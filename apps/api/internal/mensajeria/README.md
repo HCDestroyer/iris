@@ -968,7 +968,11 @@ AMI adopta la fila de una saliente del puente.
 ## Bienvenida y asistente con los equipos (contrato argosisp.md 0.9.0 §12.3–§12.5, B14 y B16)
 
 - **`bienvenida_servicio`** (§6.3, la pide Argos): variables `nombre` (≤ 60), `plan` (≤ 80), `precio_mensual`,
-  `moneda` y `codigo_cliente`, sin saltos de línea, enlaces ni 4 dígitos seguidos (422 `validacion`). Las cuentas las
+  `moneda` y `codigo_cliente`. `nombre` y `plan` pasan por `motivoTextoInseguro` (`texto_seguro.go`): sin saltos de
+  línea ni caracteres de control o formato, sin enlaces, dominios, IP ni correos, y con menos de 8 dígitos en todo el
+  valor sin contar a lo más una velocidad («100/20 Mbps», «1G/1G»; 422 `validacion`). **Riesgo residual aceptado:**
+  un teléfono escrito para parecer velocidad («Tel 55 123/456») pasa; nombre y plan vienen del catálogo y de la ficha
+  del cliente en Argos, no de quien escribe por el chat. Las cuentas las
   inserta Iris (variable `cuentas`, nunca de Argos) de su instantánea (§7.8): activas, de la empresa, en GTQ, con
   titular y sin cambios en 24 h (`cambiada_en`) salvo confirmadas por un admin. Sin cuentas, la variante interna
   `bienvenida_servicio_sin_cuentas` con `detalle: sin_cuentas`. `origen { tipo: iris_orden, id }` (§6.2) solo con
