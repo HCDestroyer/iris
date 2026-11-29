@@ -33,6 +33,50 @@ const CanalAuto = "auto"
 // ContratoEntregaAuto es el primer contrato de Argos que pide avisos con canal_preferido "auto".
 const ContratoEntregaAuto = argos.ContratoEntregaAuto
 
+// ContratoAvisoBloqueado es el primer contrato con aviso.bloqueado y el motivo baja de aviso.fallido
+// (0.15.1 §6.6 y §13.3, bloque C de §10.15): un aviso auto que se queda sin canal después del 202 y
+// antes del primer envío emite aviso.bloqueado; con un canal explícito, una baja posterior al encolado
+// termina en aviso.fallido con motivo baja. Con un contrato menor, los dos casos siguen como en la
+// 0.15.0: aviso.fallido con rechazado_por_canal (detalle baja o canal_no_disponible).
+const ContratoAvisoBloqueado = "0.15.1"
+
+// contratoIris: la versión del contrato que habla Iris (Config.ContratoIris o argos.ContratoIris).
+func (m *Modulo) contratoIris() string {
+	if m.cfg.ContratoIris != "" {
+		return m.cfg.ContratoIris
+	}
+	return argos.ContratoIris
+}
+
+// argos0151: con quién está hablando Iris para un aviso de la 0.15.1 (ContratoAvisoBloqueado).
+type argos0151 struct {
+	// contrato: el Argos activo y esta versión de Iris hablan la 0.15.1. Sin conector activo, no
+	// (falla cerrado: sigue lo de la 0.15.0).
+	contrato bool
+	// alcance: además, la empresa del aviso está en el alcance del conector. aviso.bloqueado va solo a
+	// esas empresas (conAlcance): fuera, se omitiría al entregarlo y Argos se quedaría sin final.
+	alcance bool
+}
+
+// conArgos0151 mira el contrato acordado con el Argos activo, la versión de Iris y el alcance del
+// conector para la empresa.
+func (m *Modulo) conArgos0151(ctx context.Context, q *mensajeriabd.Queries, empresa int64) (argos0151, error) {
+	if iris := m.contratoIris(); !conector.VersionAlMenos(&iris, ContratoAvisoBloqueado) {
+		return argos0151{}, nil
+	}
+	c, err := q.ConectorArgosParaWebhooks(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return argos0151{}, nil
+	}
+	if err != nil {
+		return argos0151{}, err
+	}
+	if !conector.VersionAlMenos(conector.ContratoAcordado(c.ContratoRemoto, c.ContratoInformado), ContratoAvisoBloqueado) {
+		return argos0151{}, nil
+	}
+	return argos0151{contrato: true, alcance: c.AlcanceGlobal || slices.Contains(c.Empresas, empresa)}, nil
+}
+
 // canalesEntrega son los canales por los que Iris entrega avisos, en el orden de la empresa. Hoy solo
 // WhatsApp (C1, C4): un canal entra aquí solo cuando Iris lo implementa.
 var canalesEntrega = []string{CanalWhatsApp}

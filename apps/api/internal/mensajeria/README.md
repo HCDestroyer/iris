@@ -77,15 +77,16 @@ activa, 404).
 ## Eventos
 
 Emite (outbox; detalle en `.claude/integration/contratos/eventos.md`):
-`aviso.creado`, `aviso.enviado`, `aviso.entregado`, `aviso.leido`, `aviso.fallido`,
+`aviso.creado`, `aviso.enviado`, `aviso.entregado`, `aviso.leido`, `aviso.fallido`, `aviso.bloqueado` (0.15.1),
 `consentimiento.registrado`, `contacto.baja`, `canal_mensajeria.creado`, `canal_mensajeria.actualizado`,
 `canal_mensajeria.activado`, `canal_mensajeria.desactivado`, `canal_mensajeria.calidad`, `canal_mensajeria.probado`.
 
-Consume: `aviso.entregado`, `aviso.fallido` (solo los de origen `argos`) y `contacto.baja` (suscriptor
+Consume: `aviso.entregado`, `aviso.fallido`, `aviso.bloqueado` (solo los de origen `argos`) y `contacto.baja` (suscriptor
 `mensajeria.webhooks` en el relay de `cmd/worker`) para los webhooks hacia Argos (§6.6): cuerpo
 `{ id, evento, ocurrido_en, payload }`, `X-Webhook-Id` = `id` (el del evento del outbox), firma v1 con
 el secreto que Argos entregó en el canje, reintentos a 1 min, 5 min, 30 min, 2 h y 12 h, y solo al
 conector Argos activo con contrato ≥ 0.6.0 (si no, `omitido`). Cada aviso emite un solo webhook final.
+`aviso.bloqueado` va solo a un conector con contrato ≥ 0.15.1 y con la empresa en su alcance.
 
 Webhooks Iris → Argos de 0.9.0 (§6.6, B9): `ticket.estado_cambiado`, `ticket.respondido` y
 `solicitud_servicio.estado_cambiado`, solo a conectores con contrato ≥ 0.9.0, solo con `cliente_id` y
@@ -113,7 +114,17 @@ WhatsApp**: correo y Telegram los sigue mandando Argos (C4).
   `canal_no_disponible` y `detalle` (`whatsapp: sin_permiso`). Un fallo después del envío es final; hay
   un solo webhook final con el canal real. Una baja que llega después de encolar (también con `auto`)
   cierra el aviso con su único webhook final: `aviso.fallido`, `rechazado_por_canal`, detalle `baja`.
-  (El webhook `aviso.bloqueado` y el motivo `baja` son de la 0.15.1.) El mismo `envio_id` con otro `canal_preferido` es 422
+- **0.15.1 (§6.6 y §13.3, bloque C de §10.15).** Solo con contrato acordado ≥ 0.15.1
+  (`conector.ContratoAcordado`) y la versión de Iris ≥ 0.15.1 (`Config.ContratoIris`, por defecto
+  `argos.ContratoIris`, que sigue atrás hasta tener todas las partes de la 0.15.1), y solo en avisos de
+  Argos. Un aviso `auto` en cola que nunca salió (sin envío en curso ni intentos) y se queda sin canal
+  antes del primer envío (una baja, el número de avisos desconectado durante el silencio o la pausa, o
+  el préstamo del número revocado, C2), con su empresa en el alcance del conector (fuera, sigue lo de la
+  0.15.0: `aviso.bloqueado` se omitiría al entregarlo), queda `bloqueado` con `canal_no_disponible` y
+  `detalle` (`whatsapp: baja`, `whatsapp: prestamo_revocado`) y emite un solo
+  `aviso.bloqueado`; después no hay `aviso.entregado` ni `aviso.fallido`, y Argos lo reenvía por sus
+  canales (C12). Con un canal explícito, la baja posterior al encolado termina en `aviso.fallido` con
+  motivo `baja` y sin `detalle`. Con un contrato menor, sigue lo de la 0.15.0 (webhook y `GET /avisos/:id`). El mismo `envio_id` con otro `canal_preferido` es 422
   `idempotencia_reutilizada`. El tope diario no es causa del canal (`limite_diario`).
 - **Contactos (C13).** Las copias a contactos con `avisos` salen solo si el canal del titular es
   WhatsApp, con el permiso de cada número; la caché (`integracion.argos_contactos`) marca `quitado` y no

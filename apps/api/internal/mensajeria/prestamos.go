@@ -438,6 +438,15 @@ func nuevoRevocarPrestamo(m *Modulo) *auditoria.Caso[EntradaRevocarPrestamo, Pre
 				return Prestamo{}, err
 			}
 			for _, a := range avisos {
+				// Desde la 0.15.1 (C2), un aviso auto de Argos que nunca salió queda bloqueado
+				// (aviso.bloqueado) y Argos lo reenvía por sus canales.
+				bloqueado, err := m.bloquearSiCabe(ctx, t, q, a, "prestamo_revocado")
+				if err != nil {
+					return Prestamo{}, err
+				}
+				if bloqueado {
+					continue
+				}
 				if err := m.fallar(ctx, t, a, MotivoRechazado, texto("prestamo_revocado")); err != nil {
 					return Prestamo{}, err
 				}

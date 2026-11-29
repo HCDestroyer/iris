@@ -84,6 +84,10 @@ type Config struct {
 	Ahora func() time.Time
 	// Version de Iris (User-Agent).
 	Version string
+	// ContratoIris: la versión del contrato con Argos que habla Iris ("" = argos.ContratoIris; las
+	// pruebas fijan una más nueva). Lo que Iris hace hacia Argos vale solo si la alcanzan las dos: esta
+	// y la acordada con el conector (conector.ContratoAcordado).
+	ContratoIris string
 
 	// Chat interno del equipo (contratos/chat.md).
 	// ChatPorMinuto: mensajes por minuto por usuario (30).

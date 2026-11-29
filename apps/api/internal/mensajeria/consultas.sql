@@ -199,6 +199,14 @@ SET estado = 'fallido', motivo = @motivo, detalle = @detalle, canal = coalesce(c
 WHERE id = @id
 RETURNING *;
 
+-- name: MarcarBloqueadoEnCola :one
+-- Un aviso auto que nunca salió se quedó sin canal antes del primer envío (0.15.1 §6.6,
+-- aviso.bloqueado): queda bloqueado con canal_no_disponible y Argos lo reenvía por sus canales.
+UPDATE mensajeria.avisos
+SET estado = 'bloqueado', motivo = @motivo, detalle = @detalle, finalizado_en = now(), updated_at = now()
+WHERE id = @id AND estado = 'en_cola'
+RETURNING *;
+
 -- name: AvisosSinConfirmar :many
 -- En cola desde antes de @antes (sin acuse del canal): se dan por agotados.
 SELECT id FROM mensajeria.avisos WHERE estado = 'en_cola' AND created_at < @antes ORDER BY created_at LIMIT 200;
