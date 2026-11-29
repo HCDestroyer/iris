@@ -57,26 +57,14 @@ Las maquetas viven en el scratchpad de la sesión y se pierden con ella. Las pan
 - **21 nov, aprobado por el PM:** maqueta del rediseño (capturas en el scratchpad `rediseno-iris/`), logo en degradado índigo → cian y un manual dentro de Iris (botón «?» por pantalla → `/manual/<clave>`). Fase 1 (tokens, logo, componentes base, marco y app del técnico) en `agente/rediseno`, apilada sobre #272. Manual en `agente/manual`. Fase 2: pasar las 11 tablas a listas y las fichas a `FranjaFicha`.
 - **App del técnico:** casi todo es visual (colores, barra inferior flotante, tarjetas con «Cómo llegar» y «Continuar», pestañas Hoy/Mañana/Semana). La lógica y la sincronización no cambian.
 
-## Pausa (22 nov 2026, ~07:30 UTC) — terminó el 25 nov: el PM pidió retomar el rediseño y todo lo planificado
+## Estado (29 nov 2026)
 
-El PM pausó Iris para darle prioridad a Argos. No hay agentes trabajando ni revisiones programadas. Al decir «continúa», retomar en este orden:
-
-1. Fila de fusión, cada PR con CI en verde y behind=0. Avisar a Argos al fusionar #284 y #288.
-   - #284 (contrato 0.14.2, con el arreglo de la prueba de ubicación portado).
-   - #277 (rediseño fase 1, en verde, behind=1).
-   - #289 (reloj de la prueba de ubicación; puede quedar vacía).
-   - #288 (contrato 0.14.3, sha final `8c1a7913…a07b`; base lider/contrato-0142 → main después de #284). Argos tiene el espejo en #312 y A6 implementa en #313.
-2. PRs aprobadas por seguridad que esperan el CI y marcarse listas:
-   - #280 (3c4c6dc)
-   - #279 (2669be9)
-   - #285 (16c4115)
-   - cadena de bodega #265/#268/#271/#276, ya listas; #278 (e737f35) con CI pendiente. Trae su propio arreglo de la prueba de ubicación: dejar uno solo.
-3. Por verificar:
-   - #283 (b4f027a): cambio de permisos `portal_argos.*` en las comparaciones de escalada de tokens (c9d6019, b4f027a). Revisión de seguridad antes de fusionar.
-   - #287 (0c4eff9): verificar los medios M1–M3 y los bajos. Pendiente del PM: si la plantilla de Meta del aviso de cobro exige el nombre del titular, ¿plantilla sin nombre para contactos o se acepta?
-   - #282: integrar venta-b22 cuando #287 esté aprobada y reescribir `contactoDeGestion` (instrucciones ya enviadas).
-   - #286: commit local sin subir `986c7a4` («wip: pausa») en el worktree contrato-09e. **No borrar ese worktree.** A1-ter escrito sin probar. Faltan M2 (`exige_por_anular`), los bajos 2, 5, 7, 8 y 9, las pruebas, el lint y el push.
-4. Pendientes del PM: aviso de «falla resuelta» con el tope de 6 h (#285), plantillas `falla_general` en Meta, maquetas (bodega, venta, portal, cobro por confirmar, cierre sin firma, contactos) y las respuestas que ya estaban abiertas.
+- **Publicado:** 0.39.0 (Iris informa el contrato **0.15.0**: tipo de servicio #294, corte manual #297, recordatorios por WhatsApp #295; versión única y contrato acordado #299/#304). 0.38.0 (Iris informa 0.14.3; bodega, portal P, equipos E, contactos, gestiones de cobro). Argos main informa 0.14.3: Iris cae a 0.14.3 hasta que Argos suba a 0.15.0 (lote A6 en curso; avisa al subir).
+- **Contrato 0.15.1 fusionado en los dos lados** (iris#296 = argos-isp#347, sha256 `dd72362f…98b6`): cambio de tipo de servicio (A56/B36: `cambiar-plan` en pendiente cruza tipos, `cambiar-tipo` para activos), `aviso.bloqueado` y motivo `baja` (C, ya en main #306, apagado hasta que Iris informe 0.15.1) y `contactos_registrados` (A57). Iris informa 0.15.1 solo cuando estén B36 y el código del Wi-Fi (H2); los dos esperan los lotes T1–T3 y A57 de Argos.
+- **Decisiones del PM:** código del Wi-Fi por WhatsApp (plantilla de autenticación) y correo, activable por empresa, 10 min, 5 intentos, 3 envíos por hora. Los contactos con permiso `avisos` siguen recibiendo aunque el titular se dé de baja (cada uno tiene su permiso).
+- **Decisiones del líder:** QR de coexistencia (API oficial) sí manda avisos de Argos; solo la sesión no oficial queda fuera. Bienvenida: sin enlaces, IP ni correos; se quita una velocidad (`N/M` con unidades, lados de 1–3 dígitos o 1000/1500/2000/2500/5000) y con 8 dígitos o más se rechaza; riesgo aceptado: un teléfono con forma de velocidad («55 123/456»), porque el texto viene del catálogo de Argos.
+- **Pendiente de construir:** B36 (orden `cambio_tipo`), H2 (código del Wi-Fi), pantallas de H1 (historial de equipos) y de B23 (levantar la restricción con código al número principal). Mostrar en el panel `capacidades` según el acordado (`argos/estado.go:279` usa la versión de Iris).
+- **Entorno:** tras un reinicio del contenedor, Postgres 16 puede quedar apagado y sin el rol `iris` (`pg_ctlcluster 16 main start`; rol `iris`/`iris` con CREATEDB). Disco: toda corrida pesada con `flock /tmp/iris-pesado.lock`; `go clean -cache` solo sin procesos go. Las pruebas con fecha real en vez del reloj fijo se rompen con el tiempo (#305).
 
 ## Maquetas aprobadas (25 nov 2026)
 
