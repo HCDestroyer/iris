@@ -127,7 +127,8 @@ func TestClaveSueltaYDigitosSeparados(t *testing.T) {
 	if got := TaparClaveWifi("contraseña: Perro2024!"); got != "contraseña: Perro2024!" {
 		t.Fatalf("sin cambiar_wifi no se tapa: %q", got)
 	}
-	for _, v := range []string{"Cuenta 1-2-3-4-5-6-7", "pague 12 34 56 78", "1.234.567"} {
+	// 8 o más dígitos en todo el valor (con 7, como «Plan 300 Mbps 2025», pasa).
+	for _, v := range []string{"Cuenta 1-2-3-4-5-6-7-8", "pague 12 34 56 78", "12.345.678"} {
 		if validarBienvenida("nombre", v) == "" {
 			t.Errorf("%q debía rechazarse", v)
 		}
