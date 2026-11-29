@@ -27,6 +27,9 @@ import (
 //     (River) y, en el último intento, falla con agotado.
 //
 // Cada aviso termina en un solo estado final (entregado o fallido) y emite un solo evento final.
+// Desde la 0.15.1 (§6.6), un aviso auto de Argos que se queda sin canal antes del primer envío (una
+// baja o el número de avisos desconectado mientras esperaba) termina en cambio bloqueado con
+// aviso.bloqueado, y con un canal explícito una baja posterior al encolado falla con motivo baja.
 
 const (
 	accionNada    = "nada"
@@ -62,8 +65,9 @@ type registrado struct {
 }
 
 // motivoAvisoArgos: el motivo de un aviso fallido tal como lo conoce el contrato con Argos (§6.6:
-// vencido, numero_invalido, rechazado_por_canal, agotado). Los motivos propios de la bandeja
-// (token rechazado, sin permiso) salen como rechazado_por_canal.
+// vencido, numero_invalido, rechazado_por_canal, agotado; baja desde la 0.15.1, que se decide al
+// preparar). Los motivos propios de la bandeja (token rechazado, sin permiso) salen como
+// rechazado_por_canal.
 func motivoAvisoArgos(motivo string) string {
 	if motivo == MotivoTokenInvalido || motivo == MotivoSinPermisoMeta {
 		return MotivoRechazado
@@ -121,8 +125,19 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 					return preparado{}, err
 				}
 				if err == nil && v.Estado == "baja" {
-					// También con auto: en la 0.15.0, un aviso que respondió 202 termina siempre con un
-					// único webhook final (§6.6).
+					// En la 0.15.0, también con auto: un aviso que respondió 202 termina siempre con un
+					// único webhook final (§6.6). Desde la 0.15.1, un aviso auto que nunca salió queda
+					// bloqueado (aviso.bloqueado) y, con un canal explícito, el motivo es baja.
+					nuevo, err := m.avisoDeArgos0151(ctx, q, a)
+					if err != nil {
+						return preparado{}, err
+					}
+					switch {
+					case nuevo && bloqueable(a):
+						return preparado{Accion: accionNada, Final: true}, m.bloquear(ctx, t, a, *a.Canal+": "+MotivoBaja)
+					case nuevo:
+						return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoBaja, nil)
+					}
 					return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoRechazado, texto(MotivoBaja))
 				}
 			}
@@ -131,6 +146,21 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 				return preparado{}, err
 			}
 			if r == nil || a.Destino == nil {
+				// El número de avisos se desconectó (o se desactivó) mientras el aviso esperaba. Desde
+				// la 0.15.1, un aviso auto que nunca salió queda bloqueado (aviso.bloqueado).
+				if !a.AvisoPadreID.Valid && bloqueable(a) {
+					nuevo, err := m.avisoDeArgos0151(ctx, q, a)
+					if err != nil {
+						return preparado{}, err
+					}
+					if nuevo {
+						canal := CanalWhatsApp
+						if a.Canal != nil {
+							canal = *a.Canal
+						}
+						return preparado{Accion: accionNada, Final: true}, m.bloquear(ctx, t, a, canal+": "+MotivoCanalNoDisponible)
+					}
+				}
 				return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoRechazado, texto("canal_no_disponible"))
 			}
 			if r.fila != nil && r.fila.PausadoHasta != nil && r.fila.PausadoHasta.After(ahora) {
@@ -249,6 +279,36 @@ func (m *Modulo) fallar(ctx context.Context, t *auditoria.Tx, a mensajeriabd.Men
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
 	return t.Emitir("aviso.fallido", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
 		"canal": f.Canal, "motivo": motivo, "detalle": f.Detalle, "origen": f.Origen, "cliente_id": f.ClienteID})
+}
+
+// bloqueable: el aviso es auto, todavía está en cola y nunca salió (ni un envío en curso ni un intento
+// que el canal no aceptó). Solo así puede terminar con aviso.bloqueado (0.15.1 §6.6).
+func bloqueable(a mensajeriabd.MensajeriaAviso) bool {
+	return a.CanalPreferido == CanalAuto && a.Estado == EstadoEnCola && a.EnviadoEn == nil && a.ProveedorID == nil && a.Intentos == 0
+}
+
+// avisoDeArgos0151: el aviso lo pidió Argos y el contrato acordado (y el de Iris) es ≥ 0.15.1. Los
+// avisos de Iris (origen iris) no cambian: no van a Argos.
+func (m *Modulo) avisoDeArgos0151(ctx context.Context, q *mensajeriabd.Queries, a mensajeriabd.MensajeriaAviso) (bool, error) {
+	if a.Origen != "argos" {
+		return false, nil
+	}
+	return m.conAvisoBloqueado(ctx, q)
+}
+
+// bloquear deja bloqueado con canal_no_disponible un aviso auto que nunca salió y emite
+// aviso.bloqueado (0.15.1 §6.6): es su único webhook, después no hay aviso.entregado ni aviso.fallido.
+// detalle: el canal y la causa («whatsapp: baja»), nunca el número.
+func (m *Modulo) bloquear(ctx context.Context, t *auditoria.Tx, a mensajeriabd.MensajeriaAviso, detalle string) error {
+	d := recortar(detalle, 500)
+	motivo := MotivoCanalNoDisponible
+	f, err := mensajeriabd.New(t).MarcarBloqueadoEnCola(ctx, mensajeriabd.MarcarBloqueadoEnColaParams{ID: a.ID, Motivo: &motivo, Detalle: &d})
+	if err != nil {
+		return err
+	}
+	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
+	return t.Emitir("aviso.bloqueado", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
+		"cliente_id": f.ClienteID, "canal": f.Canal, "origen": f.Origen, "motivo": motivo, "detalle": f.Detalle})
 }
 
 // entregar deja el aviso entregado y emite aviso.entregado (el webhook final hacia Argos). Una

@@ -143,7 +143,9 @@ func (m *Modulo) Registrar(api huma.API) {
 		"Una integración solo pide las plantillas con `pide: argos` (si no, 422 `plantilla_no_permitida`) y nunca `prioridad: urgente` (422). " +
 		"Responde 202 `{ aviso_id, estado: en_cola | bloqueado, motivo? }`; un bloqueado (`sin_permiso`, `baja`, `limite_diario`, `sin_contacto`, `canal_no_disponible`) no se reintenta. " +
 		"En horario de silencio (21:00–07:00 Guatemala) queda en cola y sale al terminar; si para entonces venció, `aviso.fallido` con `vencido`. " +
-		"Cada aviso en cola termina en un solo webhook: `aviso.entregado` o `aviso.fallido` (§6.6)."
+		"Cada aviso en cola termina en un solo webhook: `aviso.entregado` o `aviso.fallido` (§6.6). " +
+		"Desde 0.15.1, un aviso `auto` que se queda sin canal antes del primer envío termina con `aviso.bloqueado` (`canal_no_disponible`), " +
+		"y con un canal explícito una baja posterior al encolado termina en `aviso.fallido` con motivo `baja`."
 	huma.Register(api, enviar, func(ctx context.Context, in *entradaAvisoHTTP) (*salidaAviso, error) {
 		in.Body.IdempotencyKey = in.IdempotencyKey
 		r, err := m.EnviarAviso.Ejecutar(ctx, in.Body)

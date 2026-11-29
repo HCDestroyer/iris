@@ -25,7 +25,7 @@ import (
 )
 
 // Webhooks Iris → Argos (contrato 0.6.0 §6.6, forma de 0.6.1). Siguen la regla del outbox: el
-// relay del worker entrega aviso.entregado, aviso.fallido y contacto.baja al suscriptor
+// relay del worker entrega aviso.entregado, aviso.fallido, aviso.bloqueado (0.15.1) y contacto.baja al suscriptor
 // «mensajeria.webhooks», que los deja en mensajeria.webhooks_salida con el id del evento (estable:
 // X-Webhook-Id = id del cuerpo, Argos deduplica por él). El proceso de mensajería los entrega:
 //
@@ -62,7 +62,7 @@ const ContratoVinculos = "0.14.0"
 var EsperasWebhook = []time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 12 * time.Hour}
 
 // EventosWebhook son los eventos del outbox que van a Argos.
-var EventosWebhook = []string{"aviso.entregado", "aviso.fallido", "contacto.baja", "prospecto.estado_cambiado",
+var EventosWebhook = []string{"aviso.entregado", "aviso.fallido", eventoAvisoBloqueado, "contacto.baja", "prospecto.estado_cambiado",
 	"ticket.estado_cambiado", "ticket.respondido", "solicitud_servicio.estado_cambiado",
 	"cuadrilla.creada", "cuadrilla.actualizada", eventoVinculado, eventoDesvinculado, eventoCorteManual}
 
@@ -71,6 +71,8 @@ const (
 	eventoDesvinculado = "tecnico.argos_desvinculado"
 	// eventoCorteManual: el estado del corte manual del cable (0.15.0 §13.2, B34; lo emite campo).
 	eventoCorteManual = "corte_manual.estado_cambiado"
+	// eventoAvisoBloqueado: un aviso auto que se quedó sin canal antes del primer envío (0.15.1 §6.6).
+	eventoAvisoBloqueado = "aviso.bloqueado"
 )
 
 // contratoMinimoEvento: los eventos que Argos solo recibe con un contrato más nuevo que
@@ -90,13 +92,17 @@ var contratoMinimoEvento = map[string]string{
 	eventoDesvinculado: ContratoVinculos,
 	// 0.15.0 §6.6 y §13.2: corte manual de respaldo.
 	eventoCorteManual: "0.15.0",
+	// 0.15.1 §6.6 y §13.3: Argos reenvía por sus canales el aviso auto que no salió.
+	eventoAvisoBloqueado: ContratoAvisoBloqueado,
 }
 
 // conAlcance: los eventos que Argos recibe solo si su empresa está en el alcance del conector (§6.6:
 // tickets y solicitudes de clientes dentro del alcance).
 var conAlcance = map[string]bool{"ticket.estado_cambiado": true, "ticket.respondido": true, "solicitud_servicio.estado_cambiado": true,
 	// 0.15.0 §13.2: el corte manual solo a la empresa del alcance (y solo al conector que lo pidió, abajo).
-	eventoCorteManual: true}
+	eventoCorteManual: true,
+	// 0.15.1 §6.6: el aviso es de una empresa que pidió Argos; fuera del alcance, omitido.
+	eventoAvisoBloqueado: true}
 
 // ContratoMinimo devuelve la versión del contrato con que Argos recibe el evento.
 func ContratoMinimo(evento string) string {
@@ -116,7 +122,9 @@ func payloadArgos(evento string, crudo json.RawMessage) (map[string]any, bool) {
 	campos := map[string][]string{
 		"aviso.entregado": {"aviso_id", "idempotency_key", "empresa_id", "canal", "entregado_en", "leido_en"},
 		"aviso.fallido":   {"aviso_id", "idempotency_key", "empresa_id", "canal", "motivo", "detalle"},
-		"contacto.baja":   {"cliente_id", "empresa_id", "canal", "ocurrido_en", "origen"},
+		// 0.15.1 §6.6: motivo siempre canal_no_disponible; origen siempre argos (los de Iris no van).
+		eventoAvisoBloqueado: {"aviso_id", "idempotency_key", "empresa_id", "cliente_id", "canal", "origen", "motivo", "detalle"},
+		"contacto.baja":      {"cliente_id", "empresa_id", "canal", "ocurrido_en", "origen"},
 		// motivo_codigo: Iris no tiene códigos de motivo en el embudo (el motivo es texto de una
 		// persona y nunca viaja): siempre null.
 		"prospecto.estado_cambiado": {"prospecto_id", "empresa_id", "de", "a", "motivo_codigo"},

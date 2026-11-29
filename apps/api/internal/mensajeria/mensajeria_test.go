@@ -569,9 +569,10 @@ func TestBloqueos(t *testing.T) {
 	if n := len(l.cuerpo["data"].([]any)); n != len(mensajeria.Catalogo) {
 		t.Fatalf("plantillas: %d", n)
 	}
-	// Los bloqueados no emiten webhooks.
+	// Los bloqueados al crearlos no emiten webhooks (solo un aviso auto que se queda sin canal después
+	// del 202 emite aviso.bloqueado, 0.15.1 §6.6).
 	e.publicar()
-	if n := e.contar(`SELECT count(*) FROM mensajeria.webhooks_salida WHERE payload->>'aviso_id' IN (SELECT id::text FROM mensajeria.avisos WHERE estado = 'bloqueado')`); n != 0 {
+	if n := e.contar(`SELECT count(*) FROM mensajeria.webhooks_salida WHERE evento <> 'aviso.bloqueado' AND payload->>'aviso_id' IN (SELECT id::text FROM mensajeria.avisos WHERE estado = 'bloqueado')`); n != 0 {
 		t.Fatalf("webhooks de bloqueados: %d", n)
 	}
 }
@@ -1009,7 +1010,7 @@ func TestWhatsAppCloud(t *testing.T) {
 			t.Fatalf("aviso.fallido hacia Argos con failed %d: %v", codigo, wf)
 		}
 	}
-	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'aviso.fallido' AND payload->>'motivo' NOT IN ('vencido', 'numero_invalido', 'rechazado_por_canal', 'agotado')`); n != 0 {
+	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'aviso.fallido' AND payload->>'motivo' NOT IN ('vencido', 'numero_invalido', 'rechazado_por_canal', 'agotado', 'baja')`); n != 0 {
 		t.Fatalf("aviso.fallido con un motivo fuera del contrato con Argos: %d", n)
 	}
 }
