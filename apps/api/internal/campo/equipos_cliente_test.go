@@ -62,9 +62,10 @@ func TestLoteCambioDeEquipo(t *testing.T) {
 		"motivo": "danado", "destinoSale": "funciona"})), "rechazada:validacion")
 	esperar(t, lote(t, e, ct, cambio(map[string]any{"saleUnidadId": 999, "entra": map[string]any{"serie": "ZTEGC8A1B2C3"},
 		"motivo": "actualizacion"})), "rechazada:equipo_no_en_comodato")
-	// Una fecha anterior a la asignación de la orden: 422.
+	// Una fecha anterior a la asignación de la orden: 422. Se mide desde el reloj fijo del entorno
+	// (inicio), no desde la hora real: con la hora real, la prueba dejaba de fallar 30 días después de inicio.
 	vieja := cambio(map[string]any{"saleUnidadId": 812, "entra": map[string]any{"serie": "ZTEGC8A1B2C3"}, "motivo": "danado"})
-	antes := time.Now().Add(-30 * 24 * time.Hour)
+	antes := inicio.Add(-24 * time.Hour)
 	vieja.OcurridoEn = &antes
 	esperar(t, lote(t, e, ct, vieja), "rechazada:validacion")
 

@@ -11,6 +11,10 @@ const FOTO = "SEFZIFVOQSBGT1RPIERFTCBET0NVTUVOVE8gREUgUFJVRUJB";
 
 let n = 0;
 
+// Reloj fijo, una hora después de `ocurridoEn` de las operaciones de prueba: sin él, la
+// limpieza de lo sensible con más de 7 días (VIGENCIA_SENSIBLES_MS) las borra según la fecha real.
+const RELOJ_FIJO = (): number => Date.parse("2026-11-21T16:00:00.000Z");
+
 function identidad(id: string, secuencia: number): OperacionLocal {
     return {
         id,
@@ -66,7 +70,7 @@ describe("AlmacenDexie: datos sensibles cifrados", () => {
 
     it("la fila de Dexie no tiene el documento ni la foto en claro, y se leen igual", async () => {
         const nombre = `iris-campo-cifrado-${++n}`;
-        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange } });
+        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange }, ahora: RELOJ_FIJO });
         const nota: OperacionLocal = { ...identidad("0190f000-0000-7000-8000-0000000000a2", 2), tipo: "nota.agregar", datos: { texto: "hola" } } as OperacionLocal;
         await almacen.escribir({ operaciones: { poner: [identidad("0190f000-0000-7000-8000-0000000000a1", 1), nota] } });
 
@@ -92,14 +96,14 @@ describe("AlmacenDexie: datos sensibles cifrados", () => {
         almacen.cerrar();
 
         // Tras reabrir la base (otra pestaña o reinicio), se siguen leyendo.
-        const otra = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange } });
+        const otra = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange }, ahora: RELOJ_FIJO });
         expect((await otra.cargar()).operaciones.find((o) => o.tipo === "orden.registrar_identidad")?.datos).toMatchObject({ documentoNumero: DPI });
         await otra.borrar();
     });
 
     it("al quedar aplicada se borra, y al cerrar la sesión se olvidan con su llave", async () => {
         const nombre = `iris-campo-cifrado-${++n}`;
-        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange } });
+        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange }, ahora: RELOJ_FIJO });
         const a = identidad("0190f000-0000-7000-8000-0000000000b1", 1);
         const b = identidad("0190f000-0000-7000-8000-0000000000b2", 2);
         await almacen.escribir({ operaciones: { poner: [a, b] } });
@@ -151,7 +155,7 @@ describe("AlmacenDexie: datos sensibles cifrados", () => {
         await vieja.table("operaciones").bulkPut([identidad("0190f000-0000-7000-8000-0000000000d1", 1), nota]);
         vieja.close();
 
-        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange } });
+        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange }, ahora: RELOJ_FIJO });
         expect((await almacen.cargar()).operaciones.map((o) => o.id)).toEqual([nota.id]);
         expect(textos((await filasCrudas(nombre)).operaciones).join("\n")).not.toContain(DPI);
         await almacen.borrar();
