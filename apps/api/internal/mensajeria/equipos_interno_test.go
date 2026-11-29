@@ -65,6 +65,12 @@ func TestValidarBienvenidaEnlacesYUnicode(t *testing.T) {
 		"Tel 5512 3456", "Tel 5512-3456", "Tel 55,12,34,56", "Tel (502)5512_3456", "Cuenta 3001234567", "Cuenta 300-123456-7",
 		"Cuenta \u0665\u0665\u0661\u0662\u0663\u0664\u0665\u0666", "Cuenta \u096b\u096b\u0967\u0968\u0969\u096a\u096b\u096c",
 		"Tel 5 5 1 2 3 4 5",
+		// La barra solo corta en una velocidad real (una sola barra, lados sueltos de una velocidad).
+		"Tel 5512/3456", "Tel 55/12/34/56", "Cuenta 1234/5678", "Tel 55 12/34 56", "Tel 5512/345 6", "Cuenta 3001/2345/67",
+		"Tel 1/2/3/4/5/6/7/8", "Tel \uff15\uff15\uff11\uff12/\uff13\uff14\uff15\uff16", "Tel \u0665\u0665\u0661\u0662/\u0663\u0664\u0665\u0666",
+		"Tel 55 1000/1000", "Tel 1000/1000 55",
+		// Dígitos compuestos (en círculo): cuentan como dígitos.
+		"Tel 5512 \u2464\u2464\u2464", "Tel \u2464\u2464\u2464\u2464\u2464\u2464\u2464",
 		// Rellenos invisibles que se ven como espacio.
 		"Ana\u3164\u3164\u3164\u3164Pérez", "Ana\u115f\u115f\u115f\u115fPérez", "Ana\u2800\u2800\u2800\u2800Pérez",
 		"\u3164", "\u2800\u2800",
@@ -82,7 +88,8 @@ func TestValidarBienvenidaEnlacesYUnicode(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"Fibra 100 Mbps", "Plan Hogar 2.0", "Internet 10/5", "IPTV + Internet", "Fibra 100 Mbps (promo)", "Plan 2 x 100",
-		"Internet 100/20 Mbps", "Fibra 50 - 10", "Duo 50 + 50", "Plan 1.5 / 0.5", "Plan 300 Mbps 2025", "Fibra 1000/1000"} {
+		"Internet 100/20 Mbps", "Fibra 50 - 10", "Duo 50 + 50", "Plan 1.5 / 0.5", "Plan 300 Mbps 2025", "Fibra 1000/1000",
+		"Fibra 1000/1000 Mbps", "Internet 100/20Mbps", "Plan 2500/500 Megas", "100/20"} {
 		if msg := validarBienvenida("plan", v); msg != "" {
 			t.Errorf("plan %q: %s", v, msg)
 		}

@@ -32,8 +32,10 @@ var (
 	// reBarraConLetra: una barra pegada a una letra (bit.do/x, ruta/abc); «10/5» sí pasa.
 	reBarraConLetra = regexp.MustCompile(`\pL/|/\pL`)
 	reEspacios4     = regexp.MustCompile(`\s{4,}`)
-	// reVelocidad: una velocidad del tipo «100/20» son dos números, no uno de 5 dígitos.
-	reVelocidad = regexp.MustCompile(`(\p{Nd}{1,4})/(\p{Nd}{1,4})`)
+	// reVelocidad: una velocidad del tipo «100/20» o «1000/1000 Mbps»: dos números (ASCII, tras NFKC)
+	// de 1 a 4 dígitos con una barra, y a cada lado el inicio o el fin del texto, un espacio o la unidad
+	// (Mbps, M, MB, Megas).
+	reVelocidad = regexp.MustCompile(`(?i)(?:^|\s|mbps|megas|mb|m)([0-9]{1,4})/([0-9]{1,4})(?:$|\s|mbps|megas|mb|m)`)
 )
 
 // separadorOFormato: caracteres Unicode de control, de formato o separadores de línea o párrafo (Cc,
@@ -42,17 +44,65 @@ func separadorOFormato(r rune) bool {
 	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
-// digitosSinLetra: el mayor número de dígitos (de cualquier sistema: arábigos, devanagari…) que hay
-// sin una letra en medio; cualquier otro separador («55,12», «55_12», «(55)12», espacios) no corta,
-// salvo la barra de una velocidad («100/20»: dos números).
-func digitosSinLetra(v string) int {
-	maximo, n := 0, 0
-	for _, r := range reVelocidad.ReplaceAllString(v, "${1}a${2}") {
+// esDigito: un dígito de cualquier sistema, también uno compuesto («⑤», «⒌»: su NFKD empieza con un
+// dígito).
+func esDigito(r rune) bool {
+	if unicode.IsDigit(r) {
+		return true
+	}
+	d := []rune(norm.NFKD.String(string(r)))
+	return len(d) > 0 && unicode.IsDigit(d[0])
+}
+
+// ladoVelocidad: un lado de una velocidad real tiene hasta 3 dígitos o 4 que terminan en «00» (1000 o
+// 2500 sí, 5512 no), para que «Tel 5512/3456» no pase por velocidad.
+func ladoVelocidad(n string) bool {
+	return len(n) <= 3 || strings.HasSuffix(n, "00")
+}
+
+// esVelocidad: el texto tiene una sola barra en todo el valor y es la de una velocidad («100/20 Mbps»,
+// «Fibra 1000/1000»), sin más dígitos pegados a sus lados sin una letra en medio («Tel 55 12/34 56» no).
+func esVelocidad(v string) bool {
+	if strings.Count(v, "/") != 1 {
+		return false
+	}
+	m := reVelocidad.FindStringSubmatchIndex(v)
+	if m == nil || !ladoVelocidad(v[m[2]:m[3]]) || !ladoVelocidad(v[m[4]:m[5]]) {
+		return false
+	}
+	return !digitoAntesDeLetra([]rune(v[:m[2]]), true) && !digitoAntesDeLetra([]rune(v[m[5]:]), false)
+}
+
+// digitoAntesDeLetra: si, recorriendo rs hacia atrás (o hacia adelante), aparece un dígito antes que
+// una letra.
+func digitoAntesDeLetra(rs []rune, atras bool) bool {
+	for i := range rs {
+		r := rs[i]
+		if atras {
+			r = rs[len(rs)-1-i]
+		}
 		switch {
-		case unicode.IsDigit(r):
+		case esDigito(r):
+			return true
+		case unicode.IsLetter(r):
+			return false
+		}
+	}
+	return false
+}
+
+// digitosSinLetra: el mayor número de dígitos (de cualquier sistema: arábigos, devanagari, en círculo…)
+// que hay sin una letra en medio; cualquier otro separador («55,12», «55_12», «(55)12», espacios, una
+// barra) no corta, salvo la barra de una velocidad real («100/20»: dos números; ver esVelocidad).
+func digitosSinLetra(v string) int {
+	velocidad := esVelocidad(v)
+	maximo, n := 0, 0
+	for _, r := range v {
+		switch {
+		case esDigito(r):
 			n++
 			maximo = max(maximo, n)
-		case unicode.IsLetter(r):
+		case unicode.IsLetter(r) || (velocidad && r == '/'):
 			n = 0
 		}
 	}
