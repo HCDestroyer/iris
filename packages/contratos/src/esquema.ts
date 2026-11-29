@@ -7289,6 +7289,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{id}/equipos/estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado e historial de los equipos
+         * @description Permiso: `ordenes.ver` u `ordenes.ver_propias`. Las unidades del servicio de la orden y las que la orden instaló, retiró o cambió, con el estado que avisó Argos (`inventario.unidad_estado_cambiado`) y su historial reciente (estados y cambios de equipo, `inventario.equipo_cambiado`), sin costos, proveedor ni RMA. Solo muestra el servicio de la orden y la orden misma: el historial se recorta a los renglones de ese servicio, y `servicioId` u `ordenId` van en null si son otros. Vacío si Argos aún no avisó nada (contrato < 0.12.0).
+         */
+        get: operations["estadoEquiposOrden"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{id}/eventos": {
         parameters: {
             query?: never;
@@ -11441,6 +11461,12 @@ export interface components {
             nombre: string;
             numero: string;
         };
+        CanalMensajeriaCap: {
+            /** @enum {string} */
+            canal: "whatsapp" | "correo" | "telegram";
+            /** @description Códigos de §6.3 aprobados y usables en ese canal; uno que no está no se pide (Argos usa su texto local) */
+            codigos: string[] | null;
+        };
         CanalRef: {
             /** Format: int64 */
             id: number;
@@ -11491,7 +11517,15 @@ export interface components {
              * @description Tipo de orden; null = todos los tipos
              * @enum {string|null}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | null;
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | null;
+        };
+        CapacidadMensajeria: {
+            /** @description Solo los canales que Iris implementa y tiene operativos para la empresa (hoy solo whatsapp) */
+            canales: components["schemas"]["CanalMensajeriaCap"][] | null;
+            /** Format: int64 */
+            empresa_id: number;
+            /** @description true solo si la empresa tiene al menos un canal declarado (C12) */
+            entrega_auto: boolean;
         };
         CapacidadMotor: {
             /**
@@ -11513,6 +11547,10 @@ export interface components {
         CapacidadesIris: {
             /** @description Adjuntos en los tickets del portal (§11.6) */
             adjuntos_ticket: boolean;
+            /** @description Bloque B de la 0.15.0 (§13.2): Iris atiende servicio.corte_manual_* y devuelve corte_manual.estado_cambiado */
+            corte_manual: boolean;
+            /** @description Contrato 0.15.0 §13.3 (solo en GET …/capacidades, a un Argos ≥ 0.15.0): por empresa del alcance del conector, los canales por los que Iris entrega recordatorios y los códigos de §6.3 aprobados en cada uno. Ausente = entrega_auto false para todas */
+            mensajeria?: components["schemas"]["CapacidadMensajeria"][] | null;
             /** @description Tickets del cliente en el portal de Argos (§11.3–§11.6) */
             portal_argos: boolean;
             /** @description Solicitudes de servicio (§11.7) */
@@ -11758,7 +11796,7 @@ export interface components {
              */
             tecnicoId: number;
             /** @enum {string} */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /** Format: date-time */
             ventanaFin: string | null;
             /** Format: date-time */
@@ -11972,11 +12010,23 @@ export interface components {
              */
             origen: "argos" | "instantanea";
         };
+        CoincidenciaProspecto: {
+            estado: string;
+            nombre: string;
+            /** @description Número del prospecto en Iris (P-000123) */
+            numero: string;
+            /** @description El número de la conversación es el principal del prospecto. false: es otro de sus números; no se le comparte la cotización, la dirección ni el plan */
+            principal: boolean;
+            /** Format: int64 */
+            prospectoId: number;
+        };
         CoincidenciasConv: {
             /** @description false: Argos no respondió (o no hay conector) y se usó la instantánea */
             argosConsultado: boolean;
             clientes: components["schemas"]["CoincidenciaCliente"][];
             contactosIris: components["schemas"]["ContactoIris"][];
+            /** @description Prospectos abiertos de la empresa de la conversación con este número (en cualquiera de sus teléfonos); solo los que el usuario ve con prospectos.ver */
+            prospectos: components["schemas"]["CoincidenciaProspecto"][];
         };
         ColaConversaciones: {
             activa: boolean;
@@ -12223,6 +12273,8 @@ export interface components {
             contactoIrisId: number | null;
             /** Format: int64 */
             prospectoId: number | null;
+            /** @description El número es de un prospecto registrado desde Argos pero no es su principal: no se le comparte la cotización, la dirección ni el plan (hasta confirmar con un código al principal). false sin prospecto */
+            prospectoRestringido?: boolean;
             /**
              * Format: int64
              * @description Servicio en Argos
@@ -12728,6 +12780,32 @@ export interface components {
              * @description 0 si no hay ajuste guardado
              */
             version: number;
+        };
+        CorteManualOrden: {
+            /** @enum {string} */
+            accion: "corte" | "reconexion";
+            /** @description Argos canceló con el técnico ya en camino o en sitio: si no se hizo, al cerrar queda cancelada */
+            cancelacionPedida?: boolean;
+            /** @description Código de Argos (sin_onu, instancia_no_operativa, smartolt_fallo, catv_no_soportado u otra) */
+            causa: string;
+            /** @description Por qué SmartOLT no pudo, para mostrar */
+            causaTexto: string;
+            /** @description Solo se toca este componente (cable; en un servicio mixto, el internet sigue igual) */
+            componente: string;
+            /**
+             * @description Lo que Iris informó (o informará) a Argos
+             * @enum {string}
+             */
+            estado: "abierta" | "en_curso" | "resuelta" | "no_realizada" | "cancelada";
+            /** @enum {string} */
+            motivoCodigo?: "sin_acceso" | "equipo_no_encontrado" | "otro";
+            /** Format: date-time */
+            solicitadaEn?: string;
+            /**
+             * Format: int64
+             * @description Id de la solicitud en Argos
+             */
+            solicitudId: number;
         };
         Cotizacion: {
             /** Format: date-time */
@@ -13945,11 +14023,13 @@ export interface components {
         };
         EntradaAviso: {
             /**
-             * @description Fase 1: solo whatsapp; otro medio queda bloqueado con canal_no_disponible
+             * @description whatsapp; telegram o correo quedan bloqueados con canal_no_disponible (Iris no los entrega). auto (0.15.0 §13.3, con un Argos ≥ 0.15.0): Iris elige un solo canal de los que declara en capacidades.mensajeria[] para la empresa (hoy solo whatsapp); sin ninguno, bloqueado con canal_no_disponible
              * @default whatsapp
              * @enum {string}
              */
-            canal_preferido: "whatsapp" | "telegram" | "correo";
+            canal_preferido: "whatsapp" | "telegram" | "correo" | "auto";
+            /** @description 0.15.0: solo con canal_preferido auto; la intersección del paso con los canales que Iris declara para la empresa. Sin auto, vacía, con valores repetidos o con un canal que Iris no declara: 422 canal_no_permitido. Ausente = todos los declarados */
+            canales_permitidos?: string[] | null;
             /**
              * Format: int64
              * @description Cliente en Argos
@@ -13970,11 +14050,18 @@ export interface components {
              * @enum {string}
              */
             prioridad: "normal" | "urgente";
+            /** @description 0.15.0: el paso del recordatorio de Argos que pide el aviso (informativo) */
+            recordatorio?: components["schemas"]["RecordatorioAviso"];
             /**
              * Format: int64
              * @description Servicio en Argos (opcional; debe ser del cliente y de la empresa)
              */
             servicio_id?: number | null;
+            /**
+             * Format: int64
+             * @description 0.15.0: id de la suscripción en Argos (informativo)
+             */
+            suscripcion_id?: number | null;
             /** @description Solo las variables declaradas por la plantilla (otras: 422 variable_desconocida). Montos con dos decimales, fechas YYYY-MM-DD en hora de Guatemala */
             variables?: {
                 [key: string]: string;
@@ -14636,7 +14723,7 @@ export interface components {
              * @description Tipo de orden; ausente = cualquiera
              * @enum {string}
              */
-            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
         };
         EntradaCrearProspecto: {
             /** Format: email */
@@ -14987,7 +15074,7 @@ export interface components {
              * @description Ausente = cualquiera
              * @enum {string}
              */
-            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /**
              * Format: int32
              * @description Versión leída; si cambió, 409
@@ -16906,6 +16993,31 @@ export interface components {
              */
             version: number;
         };
+        EstadoUnidad: {
+            /** Format: date-time */
+            actualizadoEn: string;
+            /** Format: int64 */
+            empresaId: number;
+            /**
+             * @description null: Argos aún no avisó su estado
+             * @enum {string|null}
+             */
+            estado: "disponible" | "en_comodato" | "por_recuperar" | "revision" | "garantia" | "dada_de_baja" | "no_recuperada" | "" | null;
+            /**
+             * Format: date-time
+             * @description La hora de Argos del estado (null: sin hora de Argos)
+             */
+            estadoEn: string | null;
+            /** @description Del más nuevo al más viejo (hasta 20) */
+            historial: components["schemas"]["MovimientoUnidad"][] | null;
+            /**
+             * Format: int64
+             * @description El servicio de la orden si Argos asocia la unidad a él; null si a ninguno o a otro
+             */
+            servicioId: number | null;
+            /** Format: int64 */
+            unidadId: number;
+        };
         EtapaSincronizacion: {
             /** @description Último error, en español y sin datos de clientes (hasta 300 caracteres) */
             error: string | null;
@@ -18655,6 +18767,38 @@ export interface components {
             /** @description Como lo manda Argos (consumo, traslado_entrada, comodato…) */
             tipo: string;
         };
+        MovimientoUnidad: {
+            a: string | null;
+            de: string | null;
+            /** @enum {string|null} */
+            destinoSale: "funciona" | "revision" | "garantia" | "danado" | "" | null;
+            motivo: string | null;
+            /**
+             * Format: date-time
+             * @description La hora del hecho en Argos (null: Argos no la mandó o venía en el futuro)
+             */
+            ocurridoEn: string | null;
+            /**
+             * Format: int64
+             * @description Solo si el cambio lo hizo esta orden (null: otra orden o ninguna)
+             */
+            ordenId: number | null;
+            /**
+             * Format: date-time
+             * @description Cuándo llegó el aviso a Iris (el historial va en este orden)
+             */
+            recibidoEn: string;
+            /**
+             * Format: int64
+             * @description Solo el servicio de la orden (los renglones de otros servicios no se muestran)
+             */
+            servicioId: number | null;
+            /**
+             * @description estado: cambió de estado; sale / entra: salió o entró en un cambio de equipo
+             * @enum {string}
+             */
+            tipo: "estado" | "sale" | "entra";
+        };
         NoMolestar: {
             activo: boolean;
             /** @description HH:MM en zonaHoraria */
@@ -18838,7 +18982,7 @@ export interface components {
             /** @description Número legible (OT-000123) */
             numero: string;
             /**
-             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado) o sistema
+             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado o corte manual del cable) o sistema
              * @enum {string}
              */
             origen?: "panel" | "api" | "argos" | "sistema" | "asistente";
@@ -18857,6 +19001,11 @@ export interface components {
              * @description Plantilla de checklist
              */
             plantillaId: number | null;
+            /**
+             * @description alta: la reconexión de cable (0.15.0 §13.2, B5)
+             * @enum {string}
+             */
+            prioridad?: "normal" | "alta";
             /** Format: date-time */
             programadaFin: string | null;
             /** Format: date-time */
@@ -18890,8 +19039,11 @@ export interface components {
              * @description Segundos pausados en las pausas ya terminadas (la en curso se cuenta desde pausadaEn)
              */
             tiempoPausadoSeg?: number;
-            /** @enum {string} */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            /**
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @enum {string}
+             */
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /** Format: int64 */
             tipoId: number;
             /** Format: int32 */
@@ -18931,6 +19083,8 @@ export interface components {
             clienteId: number | null;
             comodato: components["schemas"]["Comodato"];
             contacto: components["schemas"]["ContactoOrden"];
+            /** @description Solo en una orden de corte o reconexión de cable: la solicitud de Argos (causa visible) y lo que Iris le informa */
+            corteManual?: components["schemas"]["CorteManualOrden"];
             /** Format: date-time */
             creadoEn: string;
             /** Format: int64 */
@@ -18977,7 +19131,7 @@ export interface components {
             /** @description Número legible (OT-000123) */
             numero: string;
             /**
-             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado) o sistema
+             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado o corte manual del cable) o sistema
              * @enum {string}
              */
             origen?: "panel" | "api" | "argos" | "sistema" | "asistente";
@@ -19000,6 +19154,11 @@ export interface components {
              * @description Plantilla de checklist
              */
             plantillaId: number | null;
+            /**
+             * @description alta: la reconexión de cable (0.15.0 §13.2, B5)
+             * @enum {string}
+             */
+            prioridad?: "normal" | "alta";
             /** Format: date-time */
             programadaFin: string | null;
             /** Format: date-time */
@@ -19037,8 +19196,11 @@ export interface components {
              * @description Segundos pausados en las pausas ya terminadas (la en curso se cuenta desde pausadaEn)
              */
             tiempoPausadoSeg?: number;
-            /** @enum {string} */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            /**
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @enum {string}
+             */
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /** Format: int64 */
             tipoId: number;
             /** Format: int32 */
@@ -19075,6 +19237,8 @@ export interface components {
              */
             clienteId: number | null;
             contacto: components["schemas"]["ContactoOrden"];
+            /** @description Solo en una orden de corte o reconexión de cable: la solicitud de Argos (causa visible) y lo que Iris le informa */
+            corteManual?: components["schemas"]["CorteManualOrden"];
             /** Format: date-time */
             creadoEn: string;
             /** Format: int64 */
@@ -19121,7 +19285,7 @@ export interface components {
             /** @description Número legible (OT-000123) */
             numero: string;
             /**
-             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado) o sistema
+             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado o corte manual del cable) o sistema
              * @enum {string}
              */
             origen?: "panel" | "api" | "argos" | "sistema" | "asistente";
@@ -19142,6 +19306,11 @@ export interface components {
              * @description Plantilla de checklist
              */
             plantillaId: number | null;
+            /**
+             * @description alta: la reconexión de cable (0.15.0 §13.2, B5)
+             * @enum {string}
+             */
+            prioridad?: "normal" | "alta";
             /** Format: date-time */
             programadaFin: string | null;
             /** Format: date-time */
@@ -19177,8 +19346,11 @@ export interface components {
              * @description Segundos pausados en las pausas ya terminadas (la en curso se cuenta desde pausadaEn)
              */
             tiempoPausadoSeg?: number;
-            /** @enum {string} */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            /**
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @enum {string}
+             */
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /** Format: int64 */
             tipoId: number;
             /** Format: int32 */
@@ -19254,7 +19426,7 @@ export interface components {
             /** @description Número legible (OT-000123) */
             numero: string;
             /**
-             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado) o sistema
+             * @description De dónde vino: panel, api, asistente (la agendó el asistente de IA de mensajería), argos (retiro automático por servicio retirado o corte manual del cable) o sistema
              * @enum {string}
              */
             origen?: "panel" | "api" | "argos" | "sistema" | "asistente";
@@ -19273,6 +19445,11 @@ export interface components {
              * @description Plantilla de checklist
              */
             plantillaId: number | null;
+            /**
+             * @description alta: la reconexión de cable (0.15.0 §13.2, B5)
+             * @enum {string}
+             */
+            prioridad?: "normal" | "alta";
             /** Format: date-time */
             programadaFin: string | null;
             /** Format: date-time */
@@ -19306,8 +19483,11 @@ export interface components {
              * @description Segundos pausados en las pausas ya terminadas (la en curso se cuenta desde pausadaEn)
              */
             tiempoPausadoSeg?: number;
-            /** @enum {string} */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            /**
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @enum {string}
+             */
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /** Format: int64 */
             tipoId: number;
             /** Format: int32 */
@@ -19724,7 +19904,7 @@ export interface components {
              * @description Vacío si oculta
              * @enum {string}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "";
             /** Format: date-time */
             ventanaFin: string | null;
             /**
@@ -20321,7 +20501,7 @@ export interface components {
              * @description Tipo de orden para el que se ofrece; null = cualquiera
              * @enum {string|null}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | null;
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | null;
             /**
              * Format: int32
              * @description Versión de la fila (control de concurrencia: editar, activar y desactivar la piden)
@@ -20371,7 +20551,7 @@ export interface components {
              * @description Tipo de orden para el que se ofrece; null = cualquiera
              * @enum {string|null}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | null;
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | null;
             /**
              * Format: int32
              * @description Versión de la fila (control de concurrencia: editar, activar y desactivar la piden)
@@ -21152,6 +21332,18 @@ export interface components {
             /** @description Este navegador tiene «Recibir llamadas» encendido */
             recibe: boolean;
             vivo: boolean;
+        };
+        RecordatorioAviso: {
+            /**
+             * @description Qué dispara el recordatorio en Argos
+             * @enum {string}
+             */
+            disparador: "vencimiento" | "corte_proximo" | "promesa_por_vencer";
+            /**
+             * Format: int32
+             * @description Número del paso dentro del recordatorio
+             */
+            orden: number;
         };
         RecorridoReal: {
             /** @description false = no se puede mostrar (motivo); nunca suponer «no se movió» */
@@ -22925,7 +23117,7 @@ export interface components {
         };
         TipoOrden: {
             /** @enum {string} */
-            codigo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+            codigo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
             /**
              * Format: int32
              * @description Duración estimada
@@ -23001,7 +23193,7 @@ export interface components {
              * @description Cuándo se eliminó (borrado lógico); ausente si no está eliminado
              */
             eliminadoEn?: string;
-            /** @description Un conector activo de Argos u Horus depende de él (su iris_pat_ entregado o el de la reconexión sin confirmar): no se revoca ni se elimina aquí, sino desde Integraciones (409 token_en_uso_por_conector) */
+            /** @description Un conector activo de Argos u Horus depende de él (su iris_pat_ entregado o el de la reconexión sin confirmar; su token_portal no: se revoca aquí y el siguiente informe del contrato entrega otro): no se revoca ni se elimina aquí, sino desde Integraciones (409 token_en_uso_por_conector) */
             enUsoPorConector: boolean;
             /** Format: date-time */
             expiraEn: string | null;
@@ -23358,12 +23550,12 @@ export interface components {
         };
         Variable: {
             /**
-             * @description monto: decimal con dos decimales ("250.00"); moneda: ISO 4217; fecha: YYYY-MM-DD (Guatemala); instante: fecha o fecha y hora; texto: 1 a 200 caracteres
+             * @description monto: decimal con dos decimales ("250.00"); moneda: ISO 4217; fecha: YYYY-MM-DD (Guatemala); instante: fecha o fecha y hora; texto: 1 a 200 caracteres; concepto: 1 a 60 caracteres sin saltos de línea ni URL (si no cumple, 422 variable_invalida)
              * @enum {string}
              */
-            formato: "monto" | "moneda" | "fecha" | "instante" | "texto";
+            formato: "monto" | "moneda" | "fecha" | "instante" | "texto" | "concepto";
             nombre: string;
-            /** @description Hay que mandarla (hoy todas las del catálogo) */
+            /** @description Hay que mandarla. Una opcional se omite cuando no hay valor; nunca se manda vacía */
             obligatoria: boolean;
         };
         VariableDatoPWA: {
@@ -51477,7 +51669,7 @@ export interface operations {
                 /** @description Uno o varios estados (estado=pendiente,programada) */
                 estado?: ("pendiente" | "programada" | "en_camino" | "en_sitio" | "pausada" | "cerrada" | "fallida" | "cancelada")[] | null;
                 /** @description Uno o varios tipos */
-                tipo?: ("instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento")[] | null;
+                tipo?: ("instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv")[] | null;
                 tecnicoId?: number;
                 /** @description Solo órdenes sin técnico */
                 sinTecnico?: boolean;
@@ -53328,6 +53520,73 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    estadoEquiposOrden: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoUnidad"][] | null;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -55287,7 +55546,7 @@ export interface operations {
                 /** @description Tamaño de página */
                 limit?: number;
                 /** @description Las de ese tipo y las de cualquier tipo */
-                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento";
+                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
                 /** @description Busca en nombre y código */
                 q?: string;
                 /** @description Incluye las inactivas */
@@ -59929,7 +60188,7 @@ export interface operations {
                 /** @description Día en hora de Guatemala (YYYY-MM-DD); hoy por defecto */
                 fecha?: string;
                 /** @description Tipo de orden: duración y capacidad por tipo */
-                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "";
+                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "";
                 cuadrillaId?: number;
                 habilidad?: string;
                 /** @description Orden que se va a reprogramar: su cita actual no cuenta como ocupada */

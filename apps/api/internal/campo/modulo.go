@@ -223,6 +223,8 @@ type Modulo struct {
 	UltimasPosiciones   *auditoria.Caso[EntradaUltimasPosiciones, UltimasPosiciones]
 	MantenerPosiciones  *auditoria.Caso[struct{}, ResultadoMantenimiento]
 	RetiroDesdeArgos    *auditoria.Caso[EntradaRetiroArgos, *Orden]
+	// RegistrarCorte aplica argos.corte_manual (contrato 0.15.0 §13.2, B34).
+	RegistrarCorte *auditoria.Caso[EntradaCorteArgos, ResultadoCorte]
 	// MarcarDatosArgos: argos.datos_cambiados marca las órdenes abiertas (contrato 0.5.0; I1).
 	MarcarDatosArgos *auditoria.Caso[EntradaDatosArgos, ResultadoDatosArgos]
 	// MoverAlTitular: argos.titular_cambiado pasa las órdenes abiertas al titular nuevo (B17).
@@ -254,6 +256,8 @@ type Modulo struct {
 	autorizarEquipo *auditoria.Caso[EntradaEquipoOrden, int64]
 	CambiarWifi     *auditoria.Caso[EntradaWifiOrden, equipos.CambioWifi]
 	CambiosWifi     *auditoria.Caso[EntradaEquipoOrden, []equipos.CambioWifi]
+	// EstadoEquipos: estado e historial de las unidades de la orden según Argos (0.12.0, B27).
+	EstadoEquipos *auditoria.Caso[EntradaEquipoOrden, []argos.EstadoUnidad]
 	// Cobro de la instalación (cobro.go; 0.9.0 §3, B15).
 	RegistrarCobro    *RegistradorCobro
 	avisoCobro        *auditoria.Caso[pendientes.Registro, bool]
@@ -345,6 +349,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.UltimasPosiciones = m.nuevoUltimasPosiciones()
 	m.MantenerPosiciones = m.nuevoMantenerPosiciones()
 	m.RetiroDesdeArgos = m.nuevoRetiroDesdeArgos()
+	m.RegistrarCorte = m.nuevoRegistrarCorte()
 	m.MarcarDatosArgos = m.nuevoMarcarDatosArgos()
 	m.MoverAlTitular = m.nuevoMoverAlTitular()
 	m.AplicarDatosArgos = m.nuevoAplicarDatosArgos()
@@ -364,6 +369,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.autorizarEquipo = m.nuevoAutorizarEquipo()
 	m.CambiarWifi = m.nuevoCambiarWifi()
 	m.CambiosWifi = m.nuevoCambiosWifi()
+	m.EstadoEquipos = m.nuevoEstadoEquipos()
 	m.RegistrarCobro = &RegistradorCobro{m: m, caso: m.nuevoRegistrarCobro()}
 	m.avisoCobro = m.nuevoAvisoCobro()
 	m.activacionSinWifi = m.nuevaActivacionSinWifi()

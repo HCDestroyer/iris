@@ -121,9 +121,14 @@ type entradaAplicar struct {
 	contactos *cambioContactos
 	// red: caídas repetidas y falla general (0.13.0 §3.11), validadas: se emite el evento interno.
 	red *eventoRed
+	// equipos: inventario.equipo_cambiado o inventario.unidad_estado_cambiado (0.12.0 §2.3, B27):
+	// estado e historial de las unidades.
+	equipos *eventoEquipos
 	// titular: servicio.titular_cambiado (0.10.0 §3.4.4): se emite el evento interno si la ficha
 	// releída del titular nuevo lo confirma.
 	titular *titularCambiado
+	// corte: servicio.corte_manual_* (0.15.0 §13.2), validado: se emite argos.corte_manual.
+	corte *eventoCorte
 }
 
 // ProcesarEntrante aplica un webhook guardado: lee de Argos lo que haga falta (fuera de
@@ -208,6 +213,12 @@ func (p *ProcesarEntrante) aplicarEn(ctx context.Context, t *auditoria.Tx, in en
 		}
 		r.Resultado = "aplicado"
 	}
+	if in.equipos != nil {
+		if err := aplicarEquipos(ctx, t, q, *in.equipos); err != nil {
+			return r, err
+		}
+		r.Resultado = "aplicado"
+	}
 	if in.contactos != nil {
 		cambio, err := aplicarContactos(ctx, t, q, e, *in.contactos)
 		if err != nil {
@@ -219,6 +230,12 @@ func (p *ProcesarEntrante) aplicarEn(ctx context.Context, t *auditoria.Tx, in en
 	}
 	if in.red != nil {
 		if err := emitirRed(ctx, t, *in.red, e.ID, p.m.cfg.Encolar); err != nil {
+			return r, err
+		}
+		r.Resultado = "aplicado"
+	}
+	if in.corte != nil {
+		if err := emitirCorte(t, *in.corte); err != nil {
 			return r, err
 		}
 		r.Resultado = "aplicado"
@@ -375,6 +392,15 @@ func (p *ProcesarEntrante) Ejecutar(ctx context.Context, entranteID int64) (Resu
 			return ResultadoEntrante{}, err
 		}
 		in.e090, in.omitido = de090(e, con)
+	case EventoEquipoCambiado, EventoUnidadEstadoCambiado:
+		// 0.12.0: el payload firmado trae lo que Iris guarda (lista blanca, sin costos); la empresa debe
+		// estar en el alcance del conector.
+		con, err := conectorbd.New(bd).ConectorPorID(ctx, e.ConectorID)
+		if err != nil {
+			return ResultadoEntrante{}, err
+		}
+		in.equipos, in.omitido = deEquipos(e, con)
+		return p.aplicar.Ejecutar(ctx, in)
 	case EventoContactosCambiados:
 		// Se releen los contactos del cliente en Argos (nunca el payload, que no trae números).
 		in.contactos, in.omitido, in.errArgos = p.leerContactosWebhook(ctx, bd, e)
@@ -383,6 +409,10 @@ func (p *ProcesarEntrante) Ejecutar(ctx context.Context, entranteID int64) (Resu
 		// Solo por el webhook firmado; la empresa y cada servicio se validan (lee Argos fuera de la
 		// transacción los que Iris no conoce).
 		in.red, in.omitido, in.errArgos = p.leerRed(ctx, bd, e)
+		return p.aplicar.Ejecutar(ctx, in)
+	case EventoCorteManualSolicitado, EventoCorteManualCancelado:
+		// 0.15.0 §13.2: el payload firmado trae solo ids y códigos; se valida la empresa y el servicio.
+		in.corte, in.omitido, in.errArgos = p.leerCorte(ctx, bd, e)
 		return p.aplicar.Ejecutar(ctx, in)
 	case EventoCuentaBancariaCambiada:
 		// Se relee la cuenta en Argos y se guarda lo que diga Argos, nunca el payload (§7.8).
