@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.40.0](https://github.com/HCDestroyer/iris/compare/v0.39.0...v0.40.0) (2026-11-29)
+
+
+### Funcionalidades
+
+* **mensajeria:** contrato 0.15.1 parte C, aviso.bloqueado y motivo baja ([#306](https://github.com/HCDestroyer/iris/issues/306)) ([d77ed79](https://github.com/HCDestroyer/iris/commit/d77ed79dac03c3f47d1ffcedc0737cc6745accdb))
+
+
+### Correcciones
+
+* **mensajeria:** la bienvenida no deja pasar enlaces ajenos ni separadores Unicode ([#300](https://github.com/HCDestroyer/iris/issues/300)) ([ec13a95](https://github.com/HCDestroyer/iris/commit/ec13a95f276a8534e01e1193bc8706d84f5c152e))
+
 ## [0.39.0](https://github.com/HCDestroyer/iris/compare/v0.38.0...v0.39.0) (2026-11-29)
 
 
