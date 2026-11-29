@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
 )
 
@@ -214,6 +216,114 @@ func TestAvisoAutoConNumeroDesconectado(t *testing.T) {
 			}
 			e.exigir(g, http.StatusOK, "estado", "fallido", "motivo", "rechazado_por_canal", "detalle", "canal_no_disponible")
 			e.exigirWebhooks(id, 0, 1, 0)
+		})
+	}
+}
+
+// Un aviso auto de una empresa fuera del alcance del conector: aviso.bloqueado se omitiría al
+// entregarlo y Argos se quedaría sin final, así que sigue lo de la 0.15.0.
+func TestAvisoAutoFueraDelAlcanceEn0151(t *testing.T) {
+	e := nuevoEntorno(t, conIris0151)
+	e.usarContrato("0.15.1")
+	e.usarAlcance("{2}")
+	id := e.avisoEnSilencioConBaja("auto")
+	e.terminarSilencio(id)
+	e.exigir(e.pedir(http.MethodGet, "/api/v1/mensajeria/avisos/"+id, e.token, "", nil), http.StatusOK,
+		"estado", "fallido", "motivo", "rechazado_por_canal", "detalle", "baja")
+	e.exigirWebhooks(id, 0, 1, 0)
+	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'aviso.bloqueado' AND payload->>'aviso_id' = $1`, id); n != 0 {
+		t.Fatalf("aviso.bloqueado fuera del alcance: %d", n)
+	}
+}
+
+// Un aviso auto que ya intentó salir (un intento que el canal no aceptó o una reserva vencida) no
+// puede terminar en aviso.bloqueado: la baja lo cierra con aviso.fallido y motivo baja.
+func TestAvisoAutoQueYaIntentoSalirFallaConBaja(t *testing.T) {
+	casos := map[string]string{
+		"intentos": `UPDATE mensajeria.avisos SET intentos = 1 WHERE id = $1`,
+		"reserva":  `UPDATE mensajeria.avisos SET enviado_en = '2026-11-06T12:50:00Z' WHERE id = $1`,
+	}
+	for nombre, sql := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			e := nuevoEntorno(t, conIris0151)
+			e.usarContrato("0.15.1")
+			e.usarAlcance("{1,2}")
+			id := e.avisoEnSilencioConBaja("auto")
+			if _, err := e.bd.Exec(e.ctx, sql, id); err != nil {
+				t.Fatal(err)
+			}
+			e.terminarSilencio(id)
+			r := e.pedir(http.MethodGet, "/api/v1/mensajeria/avisos/"+id, e.token, "", nil)
+			e.exigir(r, http.StatusOK, "estado", "fallido", "motivo", "baja")
+			if r.cuerpo["detalle"] != nil {
+				t.Fatalf("detalle: %v", r.cuerpo["detalle"])
+			}
+			e.exigirWebhooks(id, 0, 1, 0)
+		})
+	}
+}
+
+// Un aviso auto de Iris (origen iris) no cambia con la 0.15.1: no va a Argos.
+func TestAvisoAutoDeIrisNoCambiaEn0151(t *testing.T) {
+	e := nuevoEntorno(t, conIris0151)
+	e.usarContrato("0.15.1")
+	e.usarAlcance("{1,2}")
+	c := e.cliente(1, "5512-3390")
+	e.consentir(c, "acepta", e.reloj.Add(-2*time.Hour))
+	e.exigir(e.consentir(c, "baja", e.reloj.Add(-time.Hour)), http.StatusCreated, "estado_vigente", "baja")
+	id := uuid.New()
+	if _, err := e.bd.Exec(e.ctx, `INSERT INTO mensajeria.avisos (id, empresa_id, cliente_id, plantilla, canal_preferido, prioridad, origen, estado, canal, destino)
+		VALUES ($1, 1, $2, 'factura_por_vencer', 'auto', 'normal', 'iris', 'en_cola', 'whatsapp', '+50255123390')`, id, c); err != nil {
+		t.Fatal(err)
+	}
+	e.enviar(id.String())
+	e.publicar()
+	var estado, motivo, detalle string
+	if err := e.bd.QueryRow(e.ctx, `SELECT estado, motivo, detalle FROM mensajeria.avisos WHERE id = $1`, id).Scan(&estado, &motivo, &detalle); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "fallido" || motivo != "rechazado_por_canal" || detalle != "baja" {
+		t.Fatalf("aviso de Iris: %s %s %s", estado, motivo, detalle)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'aviso.bloqueado' AND payload->>'aviso_id' = $1`, id.String()); n != 0 {
+		t.Fatalf("aviso.bloqueado de un aviso de Iris: %d", n)
+	}
+}
+
+// Revocar el préstamo de un número (C2): un aviso auto de Argos que nunca salió por ese número queda
+// bloqueado con aviso.bloqueado («whatsapp: prestamo_revocado»); con 0.15.0, falla como siempre.
+func TestAvisoAutoAlRevocarPrestamo(t *testing.T) {
+	for _, contrato := range []string{"0.15.1", "0.15.0"} {
+		t.Run(contrato, func(t *testing.T) {
+			e := nuevoEntorno(t, conIris0151)
+			e.usarContrato(contrato)
+			e.usarAlcance("{1,2}")
+			p := nuevoPrestamoCon(t, conIris0151)
+			aviso := uuid.New()
+			if _, err := p.bd.Exec(p.ctx, `INSERT INTO mensajeria.avisos (id, empresa_id, cliente_id, plantilla, canal_preferido, prioridad, origen, estado, canal, canal_id, destino, idempotency_key)
+				VALUES ($1, 2, 78, 'factura_por_vencer', 'auto', 'normal', 'argos', 'en_cola', 'whatsapp', $2, '+50255550002', $3)`,
+				aviso, p.canal.ID, "argos:aviso:factura_por_vencer:"+aviso.String()); err != nil {
+				t.Fatal(err)
+			}
+			l := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil)
+			pr := l.cuerpo["data"].([]any)[0].(map[string]any)
+			p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"],
+				"motivo": "Cable Norte tiene su propio número"}), http.StatusOK, "estado", "revocado")
+			var estado, motivo, detalle string
+			if err := p.bd.QueryRow(p.ctx, `SELECT estado, motivo, detalle FROM mensajeria.avisos WHERE id = $1`, aviso).Scan(&estado, &motivo, &detalle); err != nil {
+				t.Fatal(err)
+			}
+			bloqueados := p.contarOutbox("aviso.bloqueado", "'aviso_id'", aviso.String())
+			fallidos := p.contarOutbox("aviso.fallido", "'aviso_id'", aviso.String())
+			if contrato == "0.15.1" {
+				if estado != "bloqueado" || motivo != "canal_no_disponible" || detalle != "whatsapp: prestamo_revocado" || bloqueados != 1 || fallidos != 0 {
+					t.Fatalf("0.15.1: %s %s %s bloqueados=%d fallidos=%d", estado, motivo, detalle, bloqueados, fallidos)
+				}
+				return
+			}
+			if estado != "fallido" || motivo != "rechazado_por_canal" || detalle != "prestamo_revocado" || bloqueados != 0 || fallidos != 1 {
+				t.Fatalf("0.15.0: %s %s %s bloqueados=%d fallidos=%d", estado, motivo, detalle, bloqueados, fallidos)
+			}
 		})
 	}
 }

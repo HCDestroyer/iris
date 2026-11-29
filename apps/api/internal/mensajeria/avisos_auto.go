@@ -48,20 +48,33 @@ func (m *Modulo) contratoIris() string {
 	return argos.ContratoIris
 }
 
-// conAvisoBloqueado: el Argos activo y esta versión de Iris hablan la 0.15.1 (ContratoAvisoBloqueado).
-// Sin conector activo, no (falla cerrado: sigue lo de la 0.15.0).
-func (m *Modulo) conAvisoBloqueado(ctx context.Context, q *mensajeriabd.Queries) (bool, error) {
+// argos0151: con quién está hablando Iris para un aviso de la 0.15.1 (ContratoAvisoBloqueado).
+type argos0151 struct {
+	// contrato: el Argos activo y esta versión de Iris hablan la 0.15.1. Sin conector activo, no
+	// (falla cerrado: sigue lo de la 0.15.0).
+	contrato bool
+	// alcance: además, la empresa del aviso está en el alcance del conector. aviso.bloqueado va solo a
+	// esas empresas (conAlcance): fuera, se omitiría al entregarlo y Argos se quedaría sin final.
+	alcance bool
+}
+
+// conArgos0151 mira el contrato acordado con el Argos activo, la versión de Iris y el alcance del
+// conector para la empresa.
+func (m *Modulo) conArgos0151(ctx context.Context, q *mensajeriabd.Queries, empresa int64) (argos0151, error) {
 	if iris := m.contratoIris(); !conector.VersionAlMenos(&iris, ContratoAvisoBloqueado) {
-		return false, nil
+		return argos0151{}, nil
 	}
-	c, err := q.ContratoArgosActivo(ctx)
+	c, err := q.ConectorArgosParaWebhooks(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return argos0151{}, nil
 	}
 	if err != nil {
-		return false, err
+		return argos0151{}, err
 	}
-	return conector.VersionAlMenos(conector.ContratoAcordado(c.ContratoRemoto, c.ContratoInformado), ContratoAvisoBloqueado), nil
+	if !conector.VersionAlMenos(conector.ContratoAcordado(c.ContratoRemoto, c.ContratoInformado), ContratoAvisoBloqueado) {
+		return argos0151{}, nil
+	}
+	return argos0151{contrato: true, alcance: c.AlcanceGlobal || slices.Contains(c.Empresas, empresa)}, nil
 }
 
 // canalesEntrega son los canales por los que Iris entrega avisos, en el orden de la empresa. Hoy solo

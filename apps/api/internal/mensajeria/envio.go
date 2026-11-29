@@ -128,14 +128,16 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 					// En la 0.15.0, también con auto: un aviso que respondió 202 termina siempre con un
 					// único webhook final (§6.6). Desde la 0.15.1, un aviso auto que nunca salió queda
 					// bloqueado (aviso.bloqueado) y, con un canal explícito, el motivo es baja.
-					nuevo, err := m.avisoDeArgos0151(ctx, q, a)
+					// Un auto fuera del alcance del conector sigue lo de la 0.15.0: aviso.bloqueado no le
+					// llegaría a Argos.
+					v, err := m.avisoDeArgos0151(ctx, q, a)
 					if err != nil {
 						return preparado{}, err
 					}
 					switch {
-					case nuevo && bloqueable(a):
+					case v.alcance && bloqueable(a):
 						return preparado{Accion: accionNada, Final: true}, m.bloquear(ctx, t, a, *a.Canal+": "+MotivoBaja)
-					case nuevo:
+					case v.contrato && !bloqueable(a):
 						return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoBaja, nil)
 					}
 					return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoRechazado, texto(MotivoBaja))
@@ -147,18 +149,12 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 			}
 			if r == nil || a.Destino == nil {
 				// El número de avisos se desconectó (o se desactivó) mientras el aviso esperaba. Desde
-				// la 0.15.1, un aviso auto que nunca salió queda bloqueado (aviso.bloqueado).
-				if !a.AvisoPadreID.Valid && bloqueable(a) {
-					nuevo, err := m.avisoDeArgos0151(ctx, q, a)
-					if err != nil {
-						return preparado{}, err
-					}
-					if nuevo {
-						canal := CanalWhatsApp
-						if a.Canal != nil {
-							canal = *a.Canal
-						}
-						return preparado{Accion: accionNada, Final: true}, m.bloquear(ctx, t, a, canal+": "+MotivoCanalNoDisponible)
+				// la 0.15.1, un aviso auto que nunca salió queda bloqueado (aviso.bloqueado) si su empresa
+				// está en el alcance del conector.
+				if !a.AvisoPadreID.Valid {
+					bloqueado, err := m.bloquearSiCabe(ctx, t, q, a, MotivoCanalNoDisponible)
+					if err != nil || bloqueado {
+						return preparado{Accion: accionNada, Final: true}, err
 					}
 				}
 				return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoRechazado, texto("canal_no_disponible"))
@@ -287,13 +283,32 @@ func bloqueable(a mensajeriabd.MensajeriaAviso) bool {
 	return a.CanalPreferido == CanalAuto && a.Estado == EstadoEnCola && a.EnviadoEn == nil && a.ProveedorID == nil && a.Intentos == 0
 }
 
-// avisoDeArgos0151: el aviso lo pidió Argos y el contrato acordado (y el de Iris) es ≥ 0.15.1. Los
-// avisos de Iris (origen iris) no cambian: no van a Argos.
-func (m *Modulo) avisoDeArgos0151(ctx context.Context, q *mensajeriabd.Queries, a mensajeriabd.MensajeriaAviso) (bool, error) {
+// avisoDeArgos0151: el aviso lo pidió Argos, el contrato acordado (y el de Iris) es ≥ 0.15.1 y, en
+// alcance, su empresa está en el alcance del conector. Los avisos de Iris (origen iris) no cambian:
+// no van a Argos.
+func (m *Modulo) avisoDeArgos0151(ctx context.Context, q *mensajeriabd.Queries, a mensajeriabd.MensajeriaAviso) (argos0151, error) {
 	if a.Origen != "argos" {
+		return argos0151{}, nil
+	}
+	return m.conArgos0151(ctx, q, a.EmpresaID)
+}
+
+// bloquearSiCabe deja bloqueado con aviso.bloqueado (0.15.1, C2) un aviso auto de Argos que nunca
+// salió y cuyo canal dejó de servir por causa (p. ej. canal_no_disponible o prestamo_revocado), si la
+// empresa está en el alcance del conector. false: no cabe; el que llama sigue lo de la 0.15.0.
+func (m *Modulo) bloquearSiCabe(ctx context.Context, t *auditoria.Tx, q *mensajeriabd.Queries, a mensajeriabd.MensajeriaAviso, causa string) (bool, error) {
+	if !bloqueable(a) {
 		return false, nil
 	}
-	return m.conAvisoBloqueado(ctx, q)
+	v, err := m.avisoDeArgos0151(ctx, q, a)
+	if err != nil || !v.alcance {
+		return false, err
+	}
+	canal := CanalWhatsApp
+	if a.Canal != nil {
+		canal = *a.Canal
+	}
+	return true, m.bloquear(ctx, t, a, canal+": "+causa)
 }
 
 // bloquear deja bloqueado con canal_no_disponible un aviso auto que nunca salió y emite

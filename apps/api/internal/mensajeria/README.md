@@ -118,8 +118,10 @@ WhatsApp**: correo y Telegram los sigue mandando Argos (C4).
   (`conector.ContratoAcordado`) y la versión de Iris ≥ 0.15.1 (`Config.ContratoIris`, por defecto
   `argos.ContratoIris`, que sigue atrás hasta tener todas las partes de la 0.15.1), y solo en avisos de
   Argos. Un aviso `auto` en cola que nunca salió (sin envío en curso ni intentos) y se queda sin canal
-  antes del primer envío (una baja, o el número de avisos desconectado durante el silencio o la pausa)
-  queda `bloqueado` con `canal_no_disponible` y `detalle` (`whatsapp: baja`) y emite un solo
+  antes del primer envío (una baja, el número de avisos desconectado durante el silencio o la pausa, o
+  el préstamo del número revocado, C2), con su empresa en el alcance del conector (fuera, sigue lo de la
+  0.15.0: `aviso.bloqueado` se omitiría al entregarlo), queda `bloqueado` con `canal_no_disponible` y
+  `detalle` (`whatsapp: baja`, `whatsapp: prestamo_revocado`) y emite un solo
   `aviso.bloqueado`; después no hay `aviso.entregado` ni `aviso.fallido`, y Argos lo reenvía por sus
   canales (C12). Con un canal explícito, la baja posterior al encolado termina en `aviso.fallido` con
   motivo `baja` y sin `detalle`. Con un contrato menor, sigue lo de la 0.15.0 (webhook y `GET /avisos/:id`). El mismo `envio_id` con otro `canal_preferido` es 422

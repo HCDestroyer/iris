@@ -569,11 +569,19 @@ func TestBloqueos(t *testing.T) {
 	if n := len(l.cuerpo["data"].([]any)); n != len(mensajeria.Catalogo) {
 		t.Fatalf("plantillas: %d", n)
 	}
-	// Los bloqueados al crearlos no emiten webhooks (solo un aviso auto que se queda sin canal después
-	// del 202 emite aviso.bloqueado, 0.15.1 §6.6).
+	// Los bloqueados no emiten webhooks. Solo se excluyen los auto que pasaron por la cola (no nacieron
+	// bloqueados: su aviso.creado no dice bloqueado, o se insertaron en cola en una prueba): esos terminan
+	// con aviso.bloqueado (0.15.1 §6.6, avisos_bloqueado_test.go).
 	e.publicar()
-	if n := e.contar(`SELECT count(*) FROM mensajeria.webhooks_salida WHERE evento <> 'aviso.bloqueado' AND payload->>'aviso_id' IN (SELECT id::text FROM mensajeria.avisos WHERE estado = 'bloqueado')`); n != 0 {
+	if n := e.contar(`SELECT count(*) FROM mensajeria.webhooks_salida WHERE payload->>'aviso_id' IN (SELECT a.id::text FROM mensajeria.avisos a
+		WHERE a.estado = 'bloqueado' AND NOT (a.canal_preferido = 'auto' AND NOT EXISTS (SELECT 1 FROM integracion.outbox o
+			WHERE o.evento = 'aviso.creado' AND o.payload->>'aviso_id' = a.id::text AND o.payload->>'estado' = 'bloqueado')))`); n != 0 {
 		t.Fatalf("webhooks de bloqueados: %d", n)
+	}
+	// Aparte: los que nacen bloqueados (aviso.creado bloqueado) no tienen ningún webhook, de ningún evento.
+	if n := e.contar(`SELECT count(*) FROM mensajeria.webhooks_salida WHERE payload->>'aviso_id' IN (SELECT o.payload->>'aviso_id' FROM integracion.outbox o
+		WHERE o.evento = 'aviso.creado' AND o.payload->>'estado' = 'bloqueado')`); n != 0 {
+		t.Fatalf("webhooks de avisos que nacieron bloqueados: %d", n)
 	}
 }
 

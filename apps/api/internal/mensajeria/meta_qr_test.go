@@ -718,7 +718,13 @@ type prestamo struct {
 
 func nuevoPrestamo(t *testing.T, usos ...string) *prestamo {
 	t.Helper()
-	b := nuevaBandeja(t, nil)
+	return nuevoPrestamoCon(t, nil, usos...)
+}
+
+// nuevoPrestamoCon: el préstamo con algo más en la configuración (p. ej. la versión de Iris).
+func nuevoPrestamoCon(t *testing.T, ajustar func(*mensajeria.Config), usos ...string) *prestamo {
+	t.Helper()
+	b := nuevaBandeja(t, ajustar)
 	p := &prestamo{bandeja: b, sup2: b.persona([]int64{2}, rolBase("supervisor")), ag2: b.persona([]int64{2}, rolBase("soporte"))}
 	r := b.api(p.sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Soporte Norte " + pruebas.Unico()})
 	b.exigir(r, http.StatusCreated)
