@@ -27,7 +27,7 @@ func normalizarDeArgos(v string) string {
 
 const (
 	numVelocidad = `(1000|1500|2000|2500|5000|[0-9]{1,3})`
-	uniVelocidad = `(?:[\s\p{Z}]?(?:mbps|megas|mb|m))?`
+	uniVelocidad = `(?:[\s\p{Z}]?(?:mbps|megas|mb|m|gbps|gb|g))?`
 )
 
 var (
@@ -39,7 +39,7 @@ var (
 	reEspacios4     = regexp.MustCompile(`\s{4,}`)
 	// reVelocidad: una velocidad «N[unidad]/M[unidad]» («100/20», «100M/20M», «1000/1000 Mbps»): N y M
 	// de 1 a 3 dígitos ASCII (tras NFKC) o uno de 1000, 1500, 2000, 2500 y 5000; la unidad (M, MB, Mb,
-	// Mbps, Megas) es opcional, pegada o con un espacio; a cada lado, un borde (inicio o fin, un espacio
+	// Mbps, Megas, G, GB, Gb, Gbps) es opcional, pegada o con un espacio; a cada lado, un borde (inicio o fin, un espacio
 	// o «.,()+-;»). Grupos: 1 el borde izquierdo, 2 y 3 los números, 4 el borde derecho.
 	reVelocidad = regexp.MustCompile(`(?i)(^|[\s\p{Z}.,()+\-;])` + numVelocidad + uniVelocidad + `/` + numVelocidad + uniVelocidad + `($|[\s\p{Z}.,()+\-;])`)
 )
@@ -62,6 +62,10 @@ func esDigito(r rune) bool {
 
 // sinVelocidad quita del texto a lo más una velocidad (la primera; ver reVelocidad) y deja sus bordes.
 // No es velocidad si tiene dígitos a los dos lados sin una letra en medio («Tel 55 12/34 56»).
+//
+// Riesgo residual aceptado (líder, revisión de #300): un teléfono escrito para parecer una velocidad
+// («Tel 55 123/456») pasa, porque la velocidad no suma dígitos. Se acepta porque nombre y plan vienen
+// del catálogo y de la ficha del cliente en Argos, no de quien escribe por el chat.
 func sinVelocidad(v string) string {
 	m := reVelocidad.FindStringSubmatchIndex(v)
 	if m == nil || (digitoAntesDeLetra([]rune(v[:m[3]]), true) && digitoAntesDeLetra([]rune(v[m[8]:]), false)) {
@@ -127,7 +131,9 @@ func motivoTextoInseguro(valor string, r reglasTexto) string {
 		return "Sin saltos de línea ni caracteres de control o de formato"
 	case reEspacios4.MatchString(v):
 		return "Sin 4 o más espacios seguidos"
-	case strings.Contains(w, "@") || reFormaEnlace.MatchString(w) || (!r.barraEntreNumeros && strings.Contains(w, "/")) ||
+	// «@», enlaces, IP y «/» sobre el texto entero (una IP no se esconde tras la velocidad: «8.8.8.8/8»);
+	// sobre el texto sin la velocidad, solo la barra pegada a una letra («100M/20M» pasa).
+	case strings.Contains(v, "@") || reFormaEnlace.MatchString(v) || (!r.barraEntreNumeros && strings.Contains(v, "/")) ||
 		(r.barraEntreNumeros && reBarraConLetra.MatchString(w)):
 		return "Sin enlaces, dominios, direcciones IP ni correos"
 	case r.maxDigitos > 0 && contarDigitos(w) > r.maxDigitos:

@@ -73,6 +73,8 @@ func TestValidarBienvenidaEnlacesYUnicode(t *testing.T) {
 		"2500/1000 55555555", "Tel 5 5 1 2 3 4 5 6",
 		// Quitar la velocidad no abre paso a un enlace.
 		"evil 100/20.com", "100/20m.ru", "x 100M/20M/abc", "100/20 bit.do/x",
+		// Ni una IP escondida tras la velocidad.
+		"8.8.8.8/8", "192.168.1.100/20", "Ir a 10.0.0.1/24", "100/20.1.2.3",
 		// Dígitos compuestos (en círculo): cuentan como dígitos.
 		"Tel 5512 \u2464\u2464\u2464\u2464", "Tel \u2464\u2464\u2464\u2464\u2464\u2464\u2464\u2464",
 		// Rellenos invisibles que se ven como espacio.
@@ -95,7 +97,8 @@ func TestValidarBienvenidaEnlacesYUnicode(t *testing.T) {
 		"Internet 100/20 Mbps", "Fibra 50 - 10", "Duo 50 + 50", "Plan 1.5 / 0.5", "Plan 300 Mbps 2025", "Fibra 1000/1000",
 		"Fibra 1000/1000 Mbps", "Internet 100/20Mbps", "Plan 2500/500 Megas", "100/20",
 		"Plan 2025 100/20", "Plan 300/300 2025", "Fibra 1000/1000 + 2 TV", "Fibra 1000/1000.", "(1000/1000)", "Internet 100M/20M",
-		"100Mbps/20Mbps", "Plan 10/5 y 20/10", "Internet 100 Mb/20 Mb", "Plan 2500/1000 55"} {
+		"100Mbps/20Mbps", "Plan 10/5 y 20/10", "Internet 100 Mb/20 Mb", "Plan 2500/1000 55",
+		"Fibra 1 Gbps/500 Mbps", "Fibra 1G/1G"} {
 		if msg := validarBienvenida("plan", v); msg != "" {
 			t.Errorf("plan %q: %s", v, msg)
 		}
