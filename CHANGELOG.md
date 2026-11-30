@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/HCDestroyer/iris/compare/v0.40.0...v0.40.1) (2026-11-30)
+
+
+### Correcciones
+
+* **api:** aplicar la migración fuera de orden que traba la actualización desde 0.36 ([#310](https://github.com/HCDestroyer/iris/issues/310)) ([29d7548](https://github.com/HCDestroyer/iris/commit/29d75487506e805a03db9f750fb590d256795b65))
+
 ## [0.40.0](https://github.com/HCDestroyer/iris/compare/v0.39.0...v0.40.0) (2026-11-29)
 
 
