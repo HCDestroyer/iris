@@ -37,7 +37,30 @@ func Migrar(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	proveedor, err := goose.NewProvider(goose.DialectPostgres, db, archivos, goose.WithSessionLocker(candado))
+	// Una migración con marca anterior a la última aplicada solo se aplica fuera de orden si está
+	// en fueraDeOrdenPermitidas; cualquier otra detiene la actualización (como siempre en goose).
+	revisor, err := goose.NewProvider(goose.DialectPostgres, db, archivos, goose.WithSessionLocker(candado))
+	if err != nil {
+		return fmt.Errorf("goose: %w", err)
+	}
+	estados, err := revisor.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("goose status: %w", err)
+	}
+	var aplicadas, pendientes []int64
+	for _, e := range estados {
+		if e.State == goose.StateApplied {
+			aplicadas = append(aplicadas, e.Source.Version)
+		} else {
+			pendientes = append(pendientes, e.Source.Version)
+		}
+	}
+	fueraDeOrden, err := revisarFueraDeOrden(aplicadas, pendientes)
+	if err != nil {
+		return err
+	}
+	proveedor, err := goose.NewProvider(goose.DialectPostgres, db, archivos,
+		goose.WithSessionLocker(candado), goose.WithAllowOutofOrder(fueraDeOrden))
 	if err != nil {
 		return fmt.Errorf("goose: %w", err)
 	}
@@ -64,4 +87,34 @@ func Migrar(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 		log.InfoContext(ctx, "migración de River aplicada", "version", v.Version)
 	}
 	return nil
+}
+
+// fueraDeOrdenPermitidas: migraciones publicadas con una marca anterior a la última de una versión
+// previa. 20261121065851_mensajeria_plantillas_whatsapp salió en 0.37.0 con una marca anterior a
+// la última de 0.36.0 (20261121083347): sin esta lista, toda base que venía de 0.36.0 no podía
+// migrar. Solo crea tablas nuevas y no depende de las de 0.36.0. Las migraciones nuevas van
+// siempre después de la última publicada (goose create); no se agregan versiones aquí sin revisar
+// que el orden no cambie el resultado.
+var fueraDeOrdenPermitidas = map[int64]bool{20261121065851: true}
+
+// revisarFueraDeOrden dice si hay que aplicar migraciones fuera de orden. Falla si alguna pendiente
+// es anterior a la última aplicada y no está en fueraDeOrdenPermitidas.
+func revisarFueraDeOrden(aplicadas, pendientes []int64) (bool, error) {
+	var maxima int64
+	for _, v := range aplicadas {
+		if v > maxima {
+			maxima = v
+		}
+	}
+	hay := false
+	for _, v := range pendientes {
+		if v >= maxima {
+			continue
+		}
+		if !fueraDeOrdenPermitidas[v] {
+			return false, fmt.Errorf("goose up: migración %d fuera de orden (anterior a la última aplicada %d) y no está permitida", v, maxima)
+		}
+		hay = true
+	}
+	return hay, nil
 }
