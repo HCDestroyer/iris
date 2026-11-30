@@ -37,7 +37,13 @@ func Migrar(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	proveedor, err := goose.NewProvider(goose.DialectPostgres, db, archivos, goose.WithSessionLocker(candado))
+	// WithAllowOutofOrder: una migración con marca anterior a la última aplicada se aplica igual
+	// (antes que las nuevas) en lugar de detener la actualización. Pasó con
+	// 20261121065851_mensajeria_plantillas_whatsapp, que salió en 0.37.0 con una marca anterior a
+	// la última de 0.36.0: toda base que venía de 0.36.0 quedaba sin poder migrar. Las
+	// migraciones nuevas deben seguir yendo después de la última publicada (goose create).
+	proveedor, err := goose.NewProvider(goose.DialectPostgres, db, archivos,
+		goose.WithSessionLocker(candado), goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return fmt.Errorf("goose: %w", err)
 	}
