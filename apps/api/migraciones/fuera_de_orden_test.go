@@ -108,3 +108,23 @@ func TestMigrarAplicaLaMigracionFueraDeOrden(t *testing.T) {
 		t.Fatalf("aplicadas %d de %d migraciones", aplicadas, total)
 	}
 }
+
+func TestRevisarFueraDeOrden(t *testing.T) {
+	casos := []struct {
+		nombre                string
+		aplicadas, pendientes []int64
+		hay, falla            bool
+	}{
+		{"base nueva", nil, []int64{20261121065851, 20261121083347}, false, false},
+		{"al día, solo nuevas", []int64{20261121083347}, []int64{20261129150523}, false, false},
+		{"la permitida falta", []int64{20261121083347}, []int64{20261121065851, 20261129150523}, true, false},
+		{"otra fuera de orden", []int64{20261121083347}, []int64{20261121070000}, false, true},
+		{"permitida y otra", []int64{20261121083347}, []int64{20261121065851, 20261121070000}, false, true},
+	}
+	for _, c := range casos {
+		hay, err := revisarFueraDeOrden(c.aplicadas, c.pendientes)
+		if (err != nil) != c.falla || (err == nil && hay != c.hay) {
+			t.Errorf("%s: hay=%v err=%v; esperaba hay=%v falla=%v", c.nombre, hay, err, c.hay, c.falla)
+		}
+	}
+}
