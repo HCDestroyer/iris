@@ -537,7 +537,16 @@ func TestRelevoPorTCP(t *testing.T) {
 
 // abrirTCP abre una asignación por TCP (sin t.Fatal).
 func abrirTCP(b *banco, usuario, contrasena string) (net.Conn, net.PacketConn, error) {
-	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	return abrirTCPDesde(b, "", usuario, contrasena)
+}
+
+// abrirTCPDesde: lo mismo desde una IP de origen (127.0.0.x).
+func abrirTCPDesde(b *banco, origen, usuario, contrasena string) (net.Conn, net.PacketConn, error) {
+	d := net.Dialer{}
+	if origen != "" {
+		d.LocalAddr = &net.TCPAddr{IP: net.ParseIP(origen)}
+	}
+	tcp, err := d.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -726,5 +735,110 @@ func TestRelevoSinDifusion(t *testing.T) {
 		if relevo.IPAudioValida(netip.MustParseAddr(ip)) {
 			t.Fatalf("%s no debe ser una IP de audio (difusión o red)", ip)
 		}
+	}
+}
+
+// Una ráfaga de conexiones ociosas desde varias IPs (más que el tope global sin asignación), que se
+// renuevan sin parar, no deja fuera a nadie: la nueva expulsa a la ociosa más antigua. Un cliente
+// legítimo desde otra IP y otro desde una de esas IPs abren su asignación y pasan audio.
+func TestRelevoTCPRafagaDeVariasIPs(t *testing.T) {
+	// Con la edad mínima de fábrica (1 s): en plena ráfaga, una conexión nueva vive al menos eso antes de
+	// poder ser expulsada, tiempo de sobra para abrir su asignación (también con -race).
+	b := nuevoBanco(t)
+	b.config()
+	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
+	ctx, cancelar := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		cancelar()
+		wg.Wait()
+	})
+	// 9 IPs × 40 conexiones: más que 32 por IP y que 256 en total.
+	for i := 0; i < 9; i++ {
+		origen := &net.TCPAddr{IP: net.ParseIP("127.0.0." + itoa(30+i))}
+		for j := 0; j < 40; j++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				d := net.Dialer{LocalAddr: origen}
+				for ctx.Err() == nil {
+					c, err := d.DialContext(ctx, "tcp", dir)
+					if err != nil {
+						time.Sleep(5 * time.Millisecond)
+						continue
+					}
+					// Ociosa hasta que la cierren (expulsión, rechazo o plazo), y vuelta a empezar.
+					go func() {
+						<-ctx.Done()
+						_ = c.Close()
+					}()
+					_, _ = c.Read(make([]byte, 1))
+					_ = c.Close()
+					time.Sleep(5 * time.Millisecond)
+				}
+			}()
+		}
+	}
+	time.Sleep(1500 * time.Millisecond)
+	vence := time.Now().Add(10 * time.Minute)
+	for k, origen := range []string{"127.0.0.60", "127.0.0.31"} {
+		u, p := b.credencial(int64(21+k), empresa, 1, secreto, vence)
+		var relay net.PacketConn
+		var err error
+		for intento := 0; intento < 5 && relay == nil; intento++ {
+			if intento > 0 {
+				time.Sleep(300 * time.Millisecond) // como el navegador, reintenta
+			}
+			_, relay, err = abrirTCPDesde(b, origen, u, p)
+		}
+		if relay == nil {
+			t.Fatalf("desde %s no se pudo abrir la asignación en plena ráfaga: %v", origen, err)
+		}
+		_, llega := destino(t, issabel, minAudio+20+k)
+		if _, err := relay.WriteTo([]byte("hola"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 20 + k}); err != nil {
+			t.Fatal(err)
+		}
+		if !recibe(llega, "hola") {
+			t.Fatalf("desde %s el audio no llegó en plena ráfaga", origen)
+		}
+	}
+}
+
+// Una asignación UDP desde la misma ip:puerto que una conexión TCP no le quita el plazo a la TCP.
+func TestRelevoAsignacionUDPNoTocaTCP(t *testing.T) {
+	b := nuevoBancoCon(t, func(o *relevo.Opciones) { o.PlazoTCP = 500 * time.Millisecond })
+	b.config()
+	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tcp.Close() })
+	local := tcp.LocalAddr().(*net.TCPAddr)
+	conn, err := net.ListenPacket("udp4", net.JoinHostPort(relayIP, itoa(local.Port)))
+	if err != nil {
+		t.Skipf("el puerto UDP %d no está libre: %v", local.Port, err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
+	u, p := b.credencial(11, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	c, err := turn.NewClient(&turn.ClientConfig{STUNServerAddr: dir, TURNServerAddr: dir, Conn: conn, Username: u, Password: p, Realm: "iris", RTO: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	if err := c.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	relay, err := c.Allocate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = relay.Close() })
+	// La conexión TCP (sin asignación) se cierra al vencer su plazo.
+	_ = tcp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, err = tcp.Read(make([]byte, 1))
+	var ne net.Error
+	if err == nil || (errors.As(err, &ne) && ne.Timeout()) {
+		t.Fatalf("la conexión TCP siguió abierta tras la asignación UDP de la misma ip:puerto: %v", err)
 	}
 }
