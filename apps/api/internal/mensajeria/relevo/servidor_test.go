@@ -555,7 +555,7 @@ func TestRelevoTCPLimites(t *testing.T) {
 		_ = c.SetReadDeadline(time.Now().Add(plazo))
 		_, err := c.Read(make([]byte, 1))
 		var ne net.Error
-		return err != nil && !(errors.As(err, &ne) && ne.Timeout())
+		return err != nil && (!errors.As(err, &ne) || !ne.Timeout())
 	}
 	if !cerrada(abiertas[8], 2*time.Second) {
 		t.Fatal("la novena conexión de la misma IP no se cerró")

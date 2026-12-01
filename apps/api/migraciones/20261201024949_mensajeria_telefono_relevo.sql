@@ -21,6 +21,9 @@ CREATE TABLE mensajeria.telefono_relevo (
     clave_anterior_id        integer,
     anterior_hasta           timestamptz,
     secreto_rotado_en        timestamptz,
+    -- La clave vigente es la que se importó del .env (también está en ese archivo): el panel pide
+    -- cambiarla; al rotar deja de serlo.
+    secreto_importado        boolean     NOT NULL DEFAULT false,
     -- De dónde salió la configuración la última vez: el panel, el .env de una instalación anterior
     -- (importado una sola vez) o Iris (el secreto de la primera vez).
     origen                   text        NOT NULL DEFAULT 'sistema' CHECK (origen IN ('panel', 'entorno', 'sistema')),
@@ -37,10 +40,13 @@ INSERT INTO mensajeria.telefono_relevo (id) VALUES (1);
 -- Lo de cada empresa: a qué IP de la Issabel puede ir el audio y a qué puertos (rtp.conf), y cuántas
 -- asignaciones del relevo puede tener abiertas a la vez.
 ALTER TABLE mensajeria.centralitas ADD COLUMN audio_ip text CHECK (audio_ip IS NULL OR char_length(audio_ip) BETWEEN 2 AND 45);
-ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_min integer NOT NULL DEFAULT 10000 CHECK (audio_puerto_min BETWEEN 1024 AND 65535);
-ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_max integer NOT NULL DEFAULT 20000 CHECK (audio_puerto_max BETWEEN 1024 AND 65535);
+-- Desde 10000: nunca RADIUS (1812/1813), CoA (3799) ni SIP (5060/5061) de la red de la Issabel.
+ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_min integer NOT NULL DEFAULT 10000 CHECK (audio_puerto_min BETWEEN 10000 AND 65535);
+ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_max integer NOT NULL DEFAULT 20000 CHECK (audio_puerto_max BETWEEN 10000 AND 65535);
 ALTER TABLE mensajeria.centralitas ADD COLUMN relevo_max_asignaciones integer NOT NULL DEFAULT 40 CHECK (relevo_max_asignaciones BETWEEN 1 AND 200);
-ALTER TABLE mensajeria.centralitas ADD CONSTRAINT centralitas_audio_puertos CHECK (audio_puerto_min <= audio_puerto_max);
+ALTER TABLE mensajeria.centralitas ADD CONSTRAINT centralitas_audio_puertos CHECK (audio_puerto_min <= audio_puerto_max AND audio_puerto_max - audio_puerto_min < 20001);
+-- Una IP de audio por centralita: el relevo de una empresa nunca llega a la Issabel de otra.
+CREATE UNIQUE INDEX centralitas_audio_ip_unica ON mensajeria.centralitas (audio_ip) WHERE audio_ip IS NOT NULL;
 
 -- Un cambio de lo que el relevo aplica sube la generación y avisa a las réplicas de la mensajería
 -- (LISTEN iris_telefono_relevo), que mandan la configuración nueva al relevo en el momento.
@@ -56,9 +62,15 @@ $$;
 
 CREATE TRIGGER centralitas_relevo AFTER INSERT OR DELETE OR UPDATE OF empresa_id, host, activa, telefono_activo, audio_ip, audio_puerto_min, audio_puerto_max,
     relevo_max_asignaciones ON mensajeria.centralitas FOR EACH STATEMENT EXECUTE FUNCTION mensajeria.telefono_relevo_cambio();
+-- Quitar o cambiar la extensión del navegador de una persona también (su relevo se corta al momento; si
+-- desactivan a la persona, en la siguiente revisión, cada 15 s).
+CREATE TRIGGER centralita_extensiones_relevo AFTER INSERT OR DELETE OR UPDATE OF activa, tipo, usuario_id, sip_secreto_cifrado
+    ON mensajeria.centralita_extensiones FOR EACH STATEMENT EXECUTE FUNCTION mensajeria.telefono_relevo_cambio();
 
 -- +goose Down
+DROP TRIGGER centralita_extensiones_relevo ON mensajeria.centralita_extensiones;
 DROP TRIGGER centralitas_relevo ON mensajeria.centralitas;
+DROP INDEX mensajeria.centralitas_audio_ip_unica;
 DROP FUNCTION mensajeria.telefono_relevo_cambio();
 ALTER TABLE mensajeria.centralitas DROP CONSTRAINT centralitas_audio_puertos;
 ALTER TABLE mensajeria.centralitas DROP COLUMN relevo_max_asignaciones;

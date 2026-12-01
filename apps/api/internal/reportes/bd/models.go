@@ -2749,6 +2749,7 @@ type MensajeriaTelefonoRelevo struct {
 	ClaveAnteriorID        *int32
 	AnteriorHasta          *time.Time
 	SecretoRotadoEn        *time.Time
+	SecretoImportado       bool
 	Origen                 string
 	ImportadoEn            *time.Time
 	Generacion             int64

@@ -33341,6 +33341,10 @@
               "null"
             ]
           },
+          "secretoDelEntorno": {
+            "description": "La clave vigente es la que se importó del .env (también está en ese archivo): hay que cambiarla con «Cambiar la clave» y borrarla del .env",
+            "type": "boolean"
+          },
           "secretoGuardado": {
             "description": "Iris generó el secreto de las credenciales (nunca se muestra)",
             "type": "boolean"
@@ -33390,6 +33394,7 @@
           "urlsPropias",
           "urlsDeFabrica",
           "secretoGuardado",
+          "secretoDelEntorno",
           "secretoRotadoEn",
           "anteriorHasta",
           "origen",

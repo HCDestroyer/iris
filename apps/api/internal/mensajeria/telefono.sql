@@ -235,7 +235,7 @@ SELECT * FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE;
 UPDATE mensajeria.telefono_relevo SET relay_ip = sqlc.narg('relay_ip'), urls = sqlc.narg('urls')::text[], secreto_cifrado = sqlc.narg('secreto_cifrado'),
     clave_id = @clave_id, secreto_anterior_cifrado = sqlc.narg('secreto_anterior_cifrado'), clave_anterior_id = sqlc.narg('clave_anterior_id'),
     anterior_hasta = sqlc.narg('anterior_hasta'), secreto_rotado_en = sqlc.narg('secreto_rotado_en'), origen = @origen,
-    importado_en = sqlc.narg('importado_en'), generacion = generacion + 1, version = version + 1, updated_at = now()
+    importado_en = sqlc.narg('importado_en'), secreto_importado = @secreto_importado, generacion = generacion + 1, version = version + 1, updated_at = now()
 WHERE id = 1
 RETURNING *;
 
@@ -250,10 +250,26 @@ WHERE activa AND telefono_activo AND audio_ip IS NOT NULL
 ORDER BY id;
 
 -- name: ImportarAudioIP :many
--- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn (para todas).
+-- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a una
+-- sola centralita (la IP de audio es única): la primera sin IP de audio, si ninguna la tiene ya.
 UPDATE mensajeria.centralitas SET audio_ip = @audio_ip, version = version + 1, updated_at = now()
-WHERE audio_ip IS NULL
+WHERE id = (SELECT id FROM mensajeria.centralitas WHERE audio_ip IS NULL ORDER BY id LIMIT 1)
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas WHERE audio_ip = @audio_ip)
 RETURNING id, empresa_id;
 
 -- name: AudioIPEnUso :one
 SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::text;
+
+-- name: AudioIPDeOtra :one
+-- La IP de audio ya es de otra centralita (es única: el relevo de una empresa nunca llega a la Issabel de otra).
+SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::text AND id <> @id;
+
+-- name: PersonasDelRelevo :many
+-- Las personas con el teléfono de cada empresa: extensión del navegador activa y con credencial, en una
+-- centralita activa con el teléfono encendido, y la persona activa. Las demás no usan el relevo.
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, x.usuario_id
+FROM mensajeria.centralita_extensiones x
+JOIN mensajeria.centralitas c ON c.id = x.centralita_id
+JOIN nucleo.usuarios u ON u.id = x.usuario_id
+WHERE x.activa AND x.tipo = 'navegador' AND x.sip_secreto_cifrado IS NOT NULL AND c.activa AND c.telefono_activo AND u.activo
+ORDER BY 1, 2;

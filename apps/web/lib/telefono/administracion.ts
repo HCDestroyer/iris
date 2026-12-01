@@ -35,8 +35,9 @@ export function ipAudioProhibida(v: string): boolean {
     const t = v.trim().toLowerCase();
     const o = t.split(".").map(Number);
     if (o.length === 4 && o.every((n) => Number.isInteger(n))) {
-        const [a = 0, b = 0] = o;
-        return a === 0 || a === 127 || (a === 169 && b === 254) || a >= 224;
+        const [a = 0, b = 0, , d = 0] = o;
+        // También .0 y .255: sin saber la máscara pueden ser la red o la difusión dirigida de una subred.
+        return a === 0 || a === 127 || (a === 169 && b === 254) || a >= 224 || d === 0 || d === 255;
     }
     return t === "::" || t === "::1" || t.startsWith("fe80:") || t.startsWith("ff");
 }
@@ -61,10 +62,13 @@ export const esquemaTelefono = z.object({
     llamadasSimultaneas: entero(1, 100),
     confirmoRestricciones: z.boolean(),
     audioIp: ipAudio,
-    audioPuertoMin: entero(1024, 65535),
-    audioPuertoMax: entero(1024, 65535),
+    // Desde 10000 (nunca RADIUS, CoA ni SIP) y de a lo más 20001 puertos (espejo del servidor).
+    audioPuertoMin: entero(10000, 65535),
+    audioPuertoMax: entero(10000, 65535),
     relevoMaxAsignaciones: entero(1, 200),
-}).refine((v) => Number(v.audioPuertoMin) <= Number(v.audioPuertoMax), { path: ["audioPuertoMax"], message: "Tiene que ser mayor o igual que el primero" });
+})
+    .refine((v) => Number(v.audioPuertoMin) <= Number(v.audioPuertoMax), { path: ["audioPuertoMax"], message: "Tiene que ser mayor o igual que el primero" })
+    .refine((v) => Number(v.audioPuertoMax) - Number(v.audioPuertoMin) + 1 <= 20001, { path: ["audioPuertoMax"], message: "A lo más 20001 puertos (el de fábrica es 10000 a 20000)" });
 
 export type ValoresTelefono = z.infer<typeof esquemaTelefono>;
 

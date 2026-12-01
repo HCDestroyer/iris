@@ -983,7 +983,10 @@ AMI adopta la fila de una saliente del puente.
   multicast; límites por persona (4), empresa (de la centralita) y total (200). `PrepararRelevo` (al
   arrancar) importa una sola vez `IRIS_TURN_URLS`, `IRIS_TURN_SECRETO`, `IRIS_TURN_RELAY_IP` e
   `IRIS_TURN_ISSABEL_IP` de una instalación anterior y genera el secreto la primera vez.
-  `IRIS_TELEFONO_APAGADO=true` es el interruptor de emergencia del servidor.
+  `IRIS_TELEFONO_APAGADO=true` es el interruptor de emergencia del servidor. Solo usan el relevo las
+  personas con extensión del navegador activa (`PersonasDelRelevo`). La IP de audio la pone el admin de la
+  empresa solo si es la de su centralita (otra, quien tiene `empresas.todas`), es única y el rango de audio
+  va desde 10000. Por TCP, 512 conexiones en total, 8 por IP y 15 s para la primera asignación.
 - **Emite:** `telefono.relevo_cambiado`, `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
   `extension.registro_probado`, `grupo_centralita.creado`, `grupo_centralita.actualizado`,
   `llamada.directa_registrada`; y `llamada.saliente_iniciada`, `llamada.contestada`, `llamada.terminada`,

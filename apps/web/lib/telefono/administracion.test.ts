@@ -10,13 +10,15 @@ describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de 
     it("la IP de audio es obligatoria, sin puerto, y nunca loopback, link-local ni multicast", () => {
         expect(audio({}).success).toBe(true);
         expect(audio({ audioIp: "fd00::5" }).success).toBe(true);
-        for (const mala of ["", "10.20.0.5:5060", "issabel.local", "127.0.0.1", "169.254.169.254", "224.0.0.1", "0.0.0.0", "::1", "fe80::1"]) {
+        for (const mala of ["", "10.20.0.5:5060", "issabel.local", "127.0.0.1", "169.254.169.254", "224.0.0.1", "0.0.0.0", "::1", "fe80::1", "10.20.0.255", "10.20.0.0"]) {
             expect(audio({ audioIp: mala }).success, mala).toBe(false);
         }
     });
 
     it("el rango de audio va de 1024 a 65535 y en orden", () => {
         expect(audio({ audioPuertoMin: "80" }).success).toBe(false);
+        expect(audio({ audioPuertoMin: "1812", audioPuertoMax: "5061" }).success).toBe(false);
+        expect(audio({ audioPuertoMin: "10000", audioPuertoMax: "40000" }).success).toBe(false);
         expect(audio({ audioPuertoMin: "20000", audioPuertoMax: "10000" }).success).toBe(false);
         expect(audio({ relevoMaxAsignaciones: "0" }).success).toBe(false);
     });

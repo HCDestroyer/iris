@@ -68,6 +68,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         urlsPropias: false,
         urlsDeFabrica: fabrica,
         secretoGuardado: true,
+        secretoDelEntorno: true,
         secretoRotadoEn: null,
         anteriorHasta: null,
         origen: "entorno",
@@ -161,7 +162,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         if (metodo === "POST" && ruta === `${BASE}/centralita/relevo/rotar`) {
             recibido.rotaciones += 1;
             const ahora = new Date();
-            relevo = { ...relevo, secretoRotadoEn: ahora.toISOString(), anteriorHasta: new Date(ahora.getTime() + 20 * 60_000).toISOString(), origen: "panel", version: relevo.version + 1 };
+            relevo = { ...relevo, secretoDelEntorno: false, secretoRotadoEn: ahora.toISOString(), anteriorHasta: new Date(ahora.getTime() + 20 * 60_000).toISOString(), origen: "panel", version: relevo.version + 1 };
             return (await json(route, relevo), true);
         }
 

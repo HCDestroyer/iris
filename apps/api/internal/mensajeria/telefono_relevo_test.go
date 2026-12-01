@@ -62,6 +62,10 @@ func (b *bancoTelefono) sinSecretos(secretos ...string) {
 func TestRelevoImportadoDelEntornoYSinSecretos(t *testing.T) {
 	b := nuevoBancoTelefono(t)
 	r := b.relevo(b.admin)
+	// La clave vino del .env: el panel pide cambiarla (también está en ese archivo).
+	if r["secretoDelEntorno"] != true {
+		t.Fatalf("secretoDelEntorno: %v", r)
+	}
 	if r["relayIp"] != relayPrueba || r["origen"] != "entorno" || r["importadoEn"] == nil || r["secretoGuardado"] != true || r["urlsPropias"] != true ||
 		r["listo"] != true || r["apagadoEnServidor"] != false || r["puedeEditar"] != true {
 		t.Fatalf("relevo importado: %v", r)
@@ -156,7 +160,8 @@ func TestRelevoRotarSecreto(t *testing.T) {
 	antes := abrir()
 	r2 := b.api(b.admin, http.MethodPost, "/centralita/relevo/rotar", map[string]any{"version": r["version"]})
 	b.exigir(r2, http.StatusOK)
-	if r2.cuerpo["secretoRotadoEn"] == nil || r2.cuerpo["anteriorHasta"] == nil || strings.Contains(fmt.Sprint(r2.cuerpo), secretoTURN) {
+	if r2.cuerpo["secretoRotadoEn"] == nil || r2.cuerpo["anteriorHasta"] == nil || r2.cuerpo["secretoDelEntorno"] != false ||
+		strings.Contains(fmt.Sprint(r2.cuerpo), secretoTURN) {
 		t.Fatalf("rotar: %v", r2.cuerpo)
 	}
 	despues := abrir()
@@ -170,7 +175,8 @@ func TestRelevoRotarSecreto(t *testing.T) {
 		c.Secretos[1].Hasta == nil {
 		t.Fatalf("secretos del relevo: %d %v", len(c.Secretos), err)
 	}
-	if c.RelayIP != relayPrueba || len(c.Empresas) != 1 || c.Empresas[0].ID != 1 || c.Empresas[0].Issabel != issabelAudio {
+	if c.RelayIP != relayPrueba || len(c.Empresas) != 1 || c.Empresas[0].ID != 1 || c.Empresas[0].Issabel != issabelAudio ||
+		fmt.Sprint(c.Empresas[0].Usuarios) != fmt.Sprint([]int64{b.agente.id}) {
 		t.Fatalf("config: %+v", c.Empresas)
 	}
 	// Pasada la gracia, la anterior ya no viaja al relevo.
@@ -197,6 +203,8 @@ func TestTelefonoIPDeAudioYApagadoEnServidor(t *testing.T) {
 	for _, malo := range []map[string]any{
 		{"audioIp": "169.254.169.254"}, {"audioIp": "224.0.0.1"}, {"audioIp": "0.0.0.0"}, {"audioIp": relayPrueba},
 		{"audioIp": "nada"}, {"audioPuertoMin": 30000, "audioPuertoMax": 20000},
+		// Ni RADIUS (1812/1813), CoA (3799) ni SIP (5060/5061); ni rangos enormes; ni difusión dirigida.
+		{"audioPuertoMin": 1812, "audioPuertoMax": 5061}, {"audioPuertoMin": 10000, "audioPuertoMax": 40000}, {"audioIp": "10.20.0.255"},
 	} {
 		r := b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(malo))
 		if r.status != http.StatusUnprocessableEntity {
@@ -337,4 +345,46 @@ func esperarRelevo(t *testing.T, s *relevo.Servidor, cumple func(relevo.Estado) 
 	}
 	t.Fatalf("el relevo no llegó al estado esperado: %+v", e)
 	return e
+}
+
+// La IP de audio: quien solo administra su empresa solo pone la de su propia centralita; otra IP (o una
+// centralita con nombre) la pone quien opera en todas las empresas; y es única entre empresas.
+func TestAudioIPSoloLaDeSuCentralita(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	rol := "centralita_local_" + pruebas.Unico()
+	var rolID int64
+	if err := b.bd.QueryRow(b.ctx, `INSERT INTO nucleo.roles (codigo, nombre) VALUES ($1, 'Centralita local') RETURNING id`, rol).Scan(&rolID); err != nil {
+		t.Fatal(err)
+	}
+	b.sql(`INSERT INTO nucleo.roles_permisos (rol_id, permiso) VALUES ($1, 'centralita.configurar')`, rolID)
+	local := b.persona([]int64{1}, identidad.AsignacionRol{Rol: rol})
+	local.empresa = 1
+	cuerpo := func(extra map[string]any) map[string]any {
+		c := map[string]any{"version": b.version, "wssPuerto": b.sip.Puerto(), "wssRuta": "/ws", "huellaWss": b.sip.Huella(), "sipDominio": dominioSIP,
+			"prefijoSalida": "9", "llamadasPorUsuarioDia": 60, "llamadasSimultaneas": 10, "confirmoRestricciones": true}
+		for k, v := range extra {
+			c[k] = v
+		}
+		return c
+	}
+	// Otra IP (p. ej. RADIUS de la VPN o la Issabel de otra empresa): 403.
+	b.exigir(b.api(local, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.20.0.7"})), http.StatusForbidden)
+	// Dejarla como está sí (no cambia la IP).
+	r := b.api(local, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": issabelAudio, "relevoMaxAsignaciones": 9}))
+	b.exigir(r, http.StatusOK)
+	b.version = r.cuerpo["version"].(float64)
+	// La de su propia centralita (la del AMI, 127.0.0.1 en la prueba): sí.
+	r = b.api(local, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "127.0.0.1"}))
+	b.exigir(r, http.StatusOK)
+	b.version = r.cuerpo["version"].(float64)
+	// Con la centralita por nombre no se resuelve DNS: la pone quien opera en todas las empresas.
+	b.sql(`UPDATE mensajeria.centralitas SET host = 'pbx.oficina' WHERE id = $1`, b.id)
+	b.exigir(b.api(local, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.20.0.7"})), http.StatusForbidden)
+	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.20.0.7"}))
+	b.exigir(r, http.StatusOK)
+	b.version = r.cuerpo["version"].(float64)
+	// Única entre empresas: la Issabel de otra empresa no se puede tomar.
+	b.sql(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip) VALUES (2, 'Otra', '10.30.0.5', 'iris_lectura', '10.30.0.5')`)
+	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.30.0.5"})), http.StatusUnprocessableEntity,
+		"audio_ip_en_uso")
 }

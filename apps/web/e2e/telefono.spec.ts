@@ -452,6 +452,7 @@ test.describe("Teléfono: administración", () => {
         await expect(slot(page, "relay-ip")).toHaveText("10.20.0.9");
         await expect(slot(page, "puertos-relevo")).toHaveText("UDP y TCP 3478 · UDP 49160–49660");
         await expect(slot(page, "relevo-importado")).toBeVisible();
+        await expect(slot(page, "secreto-del-entorno")).toContainText("IRIS_TURN_SECRETO");
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `19-admin-relevo-${test.info().project.name}.png`), fullPage: true });
 
@@ -475,6 +476,7 @@ test.describe("Teléfono: administración", () => {
         await expect(page.getByText("Clave del relevo cambiada")).toBeVisible();
         await expect(slot(page, "secreto-relevo")).toContainText("cambiada el");
         expect(api.telefono.recibido.rotaciones).toBe(1);
+        await expect(slot(page, "secreto-del-entorno")).toHaveCount(0);
     });
 
     test("sin operar en todas las empresas: el relevo se ve pero no se cambia; y si no responde, dice qué hacer", async ({ page }) => {

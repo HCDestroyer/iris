@@ -71,6 +71,11 @@ function ContenidoRelevo({ relevo: r, alEditar, alRotar, alRevisar }: { relevo: 
                     {puertosFirewall(r.puertos)}
                 </dd>
             </dl>
+            {r.secretoDelEntorno ? (
+                <Aviso tono="warning" titulo="La clave vino del archivo .env" data-slot="secreto-del-entorno">
+                    También está escrita en el servidor. {r.puedeEditar ? "Cámbiala con «Cambiar la clave» y" : "Pide a quien administra toda la instalación que la cambie y que"} borre IRIS_TURN_SECRETO del .env.
+                </Aviso>
+            ) : null}
             {r.origen === "entorno" && r.importadoEn ? (
                 <p className="text-xs text-muted-foreground" data-slot="relevo-importado">
                     Se trajo del archivo .env del servidor el {formatearFecha(r.importadoEn)}. Desde ahora se cambia aquí.

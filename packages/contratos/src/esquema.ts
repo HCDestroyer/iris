@@ -21555,6 +21555,8 @@ export interface components {
             puertos: components["schemas"]["PuertosRelevo"];
             /** @description La IP con que la Issabel ve a Iris (de donde sale el audio del relevo) */
             relayIp: string | null;
+            /** @description La clave vigente es la que se importó del .env (también está en ese archivo): hay que cambiarla con «Cambiar la clave» y borrarla del .env */
+            secretoDelEntorno: boolean;
             /** @description Iris generó el secreto de las credenciales (nunca se muestra) */
             secretoGuardado: boolean;
             /** Format: date-time */

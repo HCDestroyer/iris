@@ -83,15 +83,16 @@ func (m *Modulo) relevoParaAbrir(ctx context.Context, q *mensajeriabd.Queries) (
 
 // RelevoTelefono es el relevo de audio de la instalación (GET /centralita/relevo). Nunca trae el secreto.
 type RelevoTelefono struct {
-	RelayIP         *string    `json:"relayIp" nullable:"true" doc:"La IP con que la Issabel ve a Iris (de donde sale el audio del relevo)"`
-	URLs            []string   `json:"urls" doc:"Las URLs del relevo que recibe el navegador (las propias o las de fábrica)"`
-	URLsPropias     bool       `json:"urlsPropias" doc:"true: las URLs se cambiaron en el panel; false: las de fábrica"`
-	URLsDeFabrica   []string   `json:"urlsDeFabrica" doc:"El dominio público de Iris (IRIS_BASE_URL) y el puerto del relevo, por UDP y TCP"`
-	SecretoGuardado bool       `json:"secretoGuardado" doc:"Iris generó el secreto de las credenciales (nunca se muestra)"`
-	SecretoRotadoEn *time.Time `json:"secretoRotadoEn" nullable:"true"`
-	AnteriorHasta   *time.Time `json:"anteriorHasta" nullable:"true" doc:"Después de rotar, hasta cuándo vale la clave anterior"`
-	Origen          string     `json:"origen" enum:"panel,entorno,sistema" doc:"entorno: se importó del .env de una instalación anterior"`
-	ImportadoEn     *time.Time `json:"importadoEn" nullable:"true"`
+	RelayIP           *string    `json:"relayIp" nullable:"true" doc:"La IP con que la Issabel ve a Iris (de donde sale el audio del relevo)"`
+	URLs              []string   `json:"urls" doc:"Las URLs del relevo que recibe el navegador (las propias o las de fábrica)"`
+	URLsPropias       bool       `json:"urlsPropias" doc:"true: las URLs se cambiaron en el panel; false: las de fábrica"`
+	URLsDeFabrica     []string   `json:"urlsDeFabrica" doc:"El dominio público de Iris (IRIS_BASE_URL) y el puerto del relevo, por UDP y TCP"`
+	SecretoGuardado   bool       `json:"secretoGuardado" doc:"Iris generó el secreto de las credenciales (nunca se muestra)"`
+	SecretoDelEntorno bool       `json:"secretoDelEntorno" doc:"La clave vigente es la que se importó del .env (también está en ese archivo): hay que cambiarla con «Cambiar la clave» y borrarla del .env"`
+	SecretoRotadoEn   *time.Time `json:"secretoRotadoEn" nullable:"true"`
+	AnteriorHasta     *time.Time `json:"anteriorHasta" nullable:"true" doc:"Después de rotar, hasta cuándo vale la clave anterior"`
+	Origen            string     `json:"origen" enum:"panel,entorno,sistema" doc:"entorno: se importó del .env de una instalación anterior"`
+	ImportadoEn       *time.Time `json:"importadoEn" nullable:"true"`
 	// ApagadoEnServidor: IRIS_TELEFONO_APAGADO=true (el interruptor de emergencia del servidor).
 	ApagadoEnServidor bool           `json:"apagadoEnServidor" doc:"IRIS_TELEFONO_APAGADO=true en el servidor: el teléfono no se puede usar en ninguna empresa"`
 	Listo             bool           `json:"listo" doc:"Tiene IP de relevo, secreto y URLs (encender el teléfono lo exige)"`
@@ -145,7 +146,7 @@ type CasosRelevo struct {
 
 func (m *Modulo) aRelevo(ctx context.Context, f mensajeriabd.MensajeriaTelefonoRelevo) RelevoTelefono {
 	r := RelevoTelefono{RelayIP: f.RelayIp, URLs: m.urlsRelevo(f), URLsPropias: len(f.Urls) > 0, URLsDeFabrica: urlsTURNDeFabrica(m.cfg.BaseURL, m.cfg.TURN.Puerto),
-		SecretoGuardado: f.SecretoCifrado != nil, SecretoRotadoEn: f.SecretoRotadoEn, AnteriorHasta: f.AnteriorHasta, Origen: f.Origen, ImportadoEn: f.ImportadoEn,
+		SecretoGuardado: f.SecretoCifrado != nil, SecretoDelEntorno: f.SecretoCifrado != nil && f.SecretoImportado, SecretoRotadoEn: f.SecretoRotadoEn, AnteriorHasta: f.AnteriorHasta, Origen: f.Origen, ImportadoEn: f.ImportadoEn,
 		ApagadoEnServidor: m.cfg.TURN.Apagado, Listo: m.relevoListo(f), PuedeEditar: operaTodaLaInstalacion(ctx),
 		Puertos: PuertosRelevo{Puerto: m.cfg.TURN.Puerto, PuertoMin: m.cfg.TURN.PuertoMin, PuertoMax: m.cfg.TURN.PuertoMax}, Version: f.Version}
 	if r.URLs == nil {
@@ -199,7 +200,7 @@ func relevoAuditable(f mensajeriabd.MensajeriaTelefonoRelevo) map[string]any {
 func guardarRelevo(ctx context.Context, q *mensajeriabd.Queries, f mensajeriabd.MensajeriaTelefonoRelevo) (mensajeriabd.MensajeriaTelefonoRelevo, error) {
 	return q.GuardarRelevoTelefono(ctx, mensajeriabd.GuardarRelevoTelefonoParams{RelayIp: f.RelayIp, Urls: f.Urls, SecretoCifrado: f.SecretoCifrado, ClaveID: f.ClaveID,
 		SecretoAnteriorCifrado: f.SecretoAnteriorCifrado, ClaveAnteriorID: f.ClaveAnteriorID, AnteriorHasta: f.AnteriorHasta, SecretoRotadoEn: f.SecretoRotadoEn,
-		Origen: f.Origen, ImportadoEn: f.ImportadoEn})
+		Origen: f.Origen, ImportadoEn: f.ImportadoEn, SecretoImportado: f.SecretoImportado})
 }
 
 func (m *Modulo) relevoParaCambiar(ctx context.Context, q *mensajeriabd.Queries, version int32) (mensajeriabd.MensajeriaTelefonoRelevo, error) {
@@ -339,7 +340,8 @@ func nuevosCasosRelevo(m *Modulo) CasosRelevo {
 				if f.SecretoCifrado, err = m.nuevoSecretoRelevo(f.ClaveID); err != nil {
 					return RelevoTelefono{}, err
 				}
-				f.SecretoRotadoEn, f.Origen = &ahora, "panel"
+				// La clave importada del .env deja de ser la vigente (vale solo su gracia de 20 min).
+				f.SecretoRotadoEn, f.Origen, f.SecretoImportado = &ahora, "panel", false
 				if f, err = guardarRelevo(ctx, q, f); err != nil {
 					return RelevoTelefono{}, err
 				}
@@ -389,6 +391,7 @@ func (m *Modulo) prepararRelevo(ctx context.Context, t *auditoria.Tx) (bool, err
 			if f.SecretoCifrado, err = m.cfg.Cifrador.Cifrar([]byte(env.Secreto), DatosAsociadosRelevo(f.ClaveID)); err != nil {
 				return false, err
 			}
+			f.SecretoImportado = true
 		}
 		if env.IssabelIP != "" {
 			ip := env.IssabelIP
@@ -456,9 +459,17 @@ func (m *Modulo) ConfigRelevo(ctx context.Context, q *mensajeriabd.Queries) (rel
 	if err != nil {
 		return relevo.Config{}, err
 	}
+	personas, err := q.PersonasDelRelevo(ctx)
+	if err != nil {
+		return relevo.Config{}, err
+	}
+	porEmpresa := map[int64][]int64{}
+	for _, p := range personas {
+		porEmpresa[p.EmpresaID] = append(porEmpresa[p.EmpresaID], p.UsuarioID)
+	}
 	for _, e := range filas {
 		c.Empresas = append(c.Empresas, relevo.Empresa{ID: e.EmpresaID, Issabel: e.AudioIp, PuertoMin: int(e.AudioPuertoMin), PuertoMax: int(e.AudioPuertoMax),
-			Max: int(e.RelevoMaxAsignaciones)})
+			Max: int(e.RelevoMaxAsignaciones), Usuarios: porEmpresa[e.EmpresaID]})
 	}
 	return c, nil
 }

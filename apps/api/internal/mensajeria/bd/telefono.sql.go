@@ -86,6 +86,23 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 	return i, err
 }
 
+const audioIPDeOtra = `-- name: AudioIPDeOtra :one
+SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = $1::text AND id <> $2
+`
+
+type AudioIPDeOtraParams struct {
+	Ip *string
+	ID int64
+}
+
+// La IP de audio ya es de otra centralita (es única: el relevo de una empresa nunca llega a la Issabel de otra).
+func (q *Queries) AudioIPDeOtra(ctx context.Context, arg AudioIPDeOtraParams) (int64, error) {
+	row := q.db.QueryRow(ctx, audioIPDeOtra, arg.Ip, arg.ID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const audioIPEnUso = `-- name: AudioIPEnUso :one
 SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = $1::text
 `
@@ -523,9 +540,9 @@ const guardarRelevoTelefono = `-- name: GuardarRelevoTelefono :one
 UPDATE mensajeria.telefono_relevo SET relay_ip = $1, urls = $2::text[], secreto_cifrado = $3,
     clave_id = $4, secreto_anterior_cifrado = $5, clave_anterior_id = $6,
     anterior_hasta = $7, secreto_rotado_en = $8, origen = $9,
-    importado_en = $10, generacion = generacion + 1, version = version + 1, updated_at = now()
+    importado_en = $10, secreto_importado = $11, generacion = generacion + 1, version = version + 1, updated_at = now()
 WHERE id = 1
-RETURNING id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, origen, importado_en, generacion, version, updated_at
+RETURNING id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, secreto_importado, origen, importado_en, generacion, version, updated_at
 `
 
 type GuardarRelevoTelefonoParams struct {
@@ -539,6 +556,7 @@ type GuardarRelevoTelefonoParams struct {
 	SecretoRotadoEn        *time.Time
 	Origen                 string
 	ImportadoEn            *time.Time
+	SecretoImportado       bool
 }
 
 // Sube la generación: el relevo aplica la configuración nueva y deja de aceptar la vieja.
@@ -554,6 +572,7 @@ func (q *Queries) GuardarRelevoTelefono(ctx context.Context, arg GuardarRelevoTe
 		arg.SecretoRotadoEn,
 		arg.Origen,
 		arg.ImportadoEn,
+		arg.SecretoImportado,
 	)
 	var i MensajeriaTelefonoRelevo
 	err := row.Scan(
@@ -566,6 +585,7 @@ func (q *Queries) GuardarRelevoTelefono(ctx context.Context, arg GuardarRelevoTe
 		&i.ClaveAnteriorID,
 		&i.AnteriorHasta,
 		&i.SecretoRotadoEn,
+		&i.SecretoImportado,
 		&i.Origen,
 		&i.ImportadoEn,
 		&i.Generacion,
@@ -728,7 +748,8 @@ func (q *Queries) GuardarTelefonoExtension(ctx context.Context, arg GuardarTelef
 
 const importarAudioIP = `-- name: ImportarAudioIP :many
 UPDATE mensajeria.centralitas SET audio_ip = $1, version = version + 1, updated_at = now()
-WHERE audio_ip IS NULL
+WHERE id = (SELECT id FROM mensajeria.centralitas WHERE audio_ip IS NULL ORDER BY id LIMIT 1)
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas WHERE audio_ip = $1)
 RETURNING id, empresa_id
 `
 
@@ -737,7 +758,8 @@ type ImportarAudioIPRow struct {
 	EmpresaID *int64
 }
 
-// IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn (para todas).
+// IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a una
+// sola centralita (la IP de audio es única): la primera sin IP de audio, si ninguna la tiene ya.
 func (q *Queries) ImportarAudioIP(ctx context.Context, audioIp *string) ([]ImportarAudioIPRow, error) {
 	rows, err := q.db.Query(ctx, importarAudioIP, audioIp)
 	if err != nil {
@@ -1374,6 +1396,42 @@ func (q *Queries) NotificarRelevo(ctx context.Context) error {
 	return err
 }
 
+const personasDelRelevo = `-- name: PersonasDelRelevo :many
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, x.usuario_id
+FROM mensajeria.centralita_extensiones x
+JOIN mensajeria.centralitas c ON c.id = x.centralita_id
+JOIN nucleo.usuarios u ON u.id = x.usuario_id
+WHERE x.activa AND x.tipo = 'navegador' AND x.sip_secreto_cifrado IS NOT NULL AND c.activa AND c.telefono_activo AND u.activo
+ORDER BY 1, 2
+`
+
+type PersonasDelRelevoRow struct {
+	EmpresaID int64
+	UsuarioID int64
+}
+
+// Las personas con el teléfono de cada empresa: extensión del navegador activa y con credencial, en una
+// centralita activa con el teléfono encendido, y la persona activa. Las demás no usan el relevo.
+func (q *Queries) PersonasDelRelevo(ctx context.Context) ([]PersonasDelRelevoRow, error) {
+	rows, err := q.db.Query(ctx, personasDelRelevo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PersonasDelRelevoRow
+	for rows.Next() {
+		var i PersonasDelRelevoRow
+		if err := rows.Scan(&i.EmpresaID, &i.UsuarioID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rechazosCentralita = `-- name: RechazosCentralita :one
 SELECT rechazos, rechazos_desde FROM mensajeria.centralitas WHERE id = $1
 `
@@ -1393,7 +1451,7 @@ func (q *Queries) RechazosCentralita(ctx context.Context, id int64) (RechazosCen
 
 const relevoTelefono = `-- name: RelevoTelefono :one
 
-SELECT id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, origen, importado_en, generacion, version, updated_at FROM mensajeria.telefono_relevo WHERE id = 1
+SELECT id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, secreto_importado, origen, importado_en, generacion, version, updated_at FROM mensajeria.telefono_relevo WHERE id = 1
 `
 
 // El relevo de audio (contratos/voz.md §3.12, E4c, «El relevo de audio») ------------------------------
@@ -1410,6 +1468,7 @@ func (q *Queries) RelevoTelefono(ctx context.Context) (MensajeriaTelefonoRelevo,
 		&i.ClaveAnteriorID,
 		&i.AnteriorHasta,
 		&i.SecretoRotadoEn,
+		&i.SecretoImportado,
 		&i.Origen,
 		&i.ImportadoEn,
 		&i.Generacion,
@@ -1420,7 +1479,7 @@ func (q *Queries) RelevoTelefono(ctx context.Context) (MensajeriaTelefonoRelevo,
 }
 
 const relevoTelefonoParaActualizar = `-- name: RelevoTelefonoParaActualizar :one
-SELECT id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, origen, importado_en, generacion, version, updated_at FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE
+SELECT id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, secreto_importado, origen, importado_en, generacion, version, updated_at FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE
 `
 
 func (q *Queries) RelevoTelefonoParaActualizar(ctx context.Context) (MensajeriaTelefonoRelevo, error) {
@@ -1436,6 +1495,7 @@ func (q *Queries) RelevoTelefonoParaActualizar(ctx context.Context) (MensajeriaT
 		&i.ClaveAnteriorID,
 		&i.AnteriorHasta,
 		&i.SecretoRotadoEn,
+		&i.SecretoImportado,
 		&i.Origen,
 		&i.ImportadoEn,
 		&i.Generacion,

@@ -3,6 +3,7 @@ package mensajeria
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/netip"
@@ -135,16 +136,36 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 			}
 			ip = ip.Unmap()
 			if !relevo.IPAudioValida(ip) && (!m.cfg.CentralitaLoopback || !ip.IsLoopback()) {
-				return campoCentralita("audioIp", "Esa IP no se permite (loopback, link-local, multicast o de difusión)")
+				return campoCentralita("audioIp", "Esa IP no se permite (loopback, link-local, multicast, de red o de difusión)")
+			}
+			txt := ip.String()
+			// Quien solo administra su empresa solo puede poner la IP de su propia centralita (la que ya usa
+			// Iris para el AMI): así no apunta el relevo a la Issabel de otra empresa ni a otro servicio de
+			// la VPN. Otra IP, o una centralita con nombre (no se resuelve DNS aquí), la pone quien opera
+			// en todas las empresas.
+			if derefTexto(f.AudioIp) != txt && !operaTodaLaInstalacion(ctx) {
+				host, err := netip.ParseAddr(strings.TrimSpace(f.Host))
+				switch {
+				case err != nil:
+					return nucleo.Prohibido("Tu centralita usa un nombre (no una IP): la IP de audio la pone quien administra toda la instalación")
+				case host.Unmap() != ip:
+					return nucleo.Prohibido(fmt.Sprintf("La IP de audio tiene que ser la de tu centralita (%s); otra la pone quien administra toda la instalación", host.Unmap()))
+				}
 			}
 			r, err := q.RelevoTelefono(ctx)
 			if err != nil {
 				return err
 			}
-			if r.RelayIp != nil && *r.RelayIp == ip.String() {
+			if r.RelayIp != nil && *r.RelayIp == txt {
 				return campoCentralita("audioIp", "Es la IP de relevo de este servidor: escribe la de la Issabel")
 			}
-			txt := ip.String()
+			otra, err := q.AudioIPDeOtra(ctx, mensajeriabd.AudioIPDeOtraParams{Ip: &txt, ID: f.ID})
+			if err != nil {
+				return err
+			}
+			if otra > 0 {
+				return nucleo.ReglaNegocio("audio_ip_en_uso", "Esa IP de audio ya es de la centralita de otra empresa")
+			}
 			f.AudioIp = &txt
 		}
 	}
@@ -154,8 +175,10 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 	if in.AudioPuertoMax != 0 {
 		f.AudioPuertoMax = in.AudioPuertoMax
 	}
-	if f.AudioPuertoMin < 1024 || f.AudioPuertoMax > 65535 || f.AudioPuertoMin > f.AudioPuertoMax {
-		return campoCentralita("audioPuertoMin", "De 1024 a 65535, y el primero no mayor que el último")
+	// Desde 10000 (nunca RADIUS 1812/1813, CoA 3799 ni SIP 5060/5061) y de a lo más 20001 puertos.
+	if f.AudioPuertoMin < relevo.MinPuertoAudio || f.AudioPuertoMax > 65535 || f.AudioPuertoMin > f.AudioPuertoMax ||
+		f.AudioPuertoMax-f.AudioPuertoMin+1 > relevo.MaxPuertosAudio {
+		return campoCentralita("audioPuertoMin", "De 10000 a 65535, el primero no mayor que el último y a lo más 20001 puertos (rtp.conf)")
 	}
 	if in.RelevoMaxAsignaciones != 0 {
 		if in.RelevoMaxAsignaciones < 1 || in.RelevoMaxAsignaciones > 200 {
