@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/pion/stun/v3"
 	"github.com/pion/turn/v4"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
@@ -32,6 +34,9 @@ const (
 	maxAudio = 40100
 )
 
+// personas con el teléfono en la empresa de prueba.
+var personas = []int64{11, 12, 13, 21, 22, 23, 31}
+
 type banco struct {
 	t     *testing.T
 	s     *relevo.Servidor
@@ -41,13 +46,22 @@ type banco struct {
 
 func nuevoBanco(t *testing.T) *banco {
 	t.Helper()
+	return nuevoBancoCon(t)
+}
+
+func nuevoBancoCon(t *testing.T, ajustes ...func(*relevo.Opciones)) *banco {
+	t.Helper()
 	b := &banco{t: t}
 	ahora := time.Now()
 	b.ahora.Store(&ahora)
-	b.s = relevo.Nuevo(relevo.Opciones{Escucha: relayIP, Puerto: 0, PuertoMin: 41000, PuertoMax: 41200, Realm: "iris",
+	op := relevo.Opciones{Escucha: relayIP, Puerto: 0, PuertoMin: 41000, PuertoMax: 41200, Realm: "iris",
 		Ahora: func() time.Time { return *b.ahora.Load() }, PermitirLoopback: true,
 		EsLocal:      func(ip netip.Addr) bool { return ip.String() == relayIP },
-		EnRedInterna: func(ip netip.Addr) bool { return netip.MustParsePrefix("172.28.10.0/24").Contains(ip) }})
+		EnRedInterna: func(ip netip.Addr) bool { return netip.MustParsePrefix("172.28.10.0/24").Contains(ip) }}
+	for _, a := range ajustes {
+		a(&op)
+	}
+	b.s = relevo.Nuevo(op)
 	t.Cleanup(b.s.Cerrar)
 	return b
 }
@@ -55,7 +69,7 @@ func nuevoBanco(t *testing.T) *banco {
 func (b *banco) config(mod ...func(*relevo.Config)) relevo.Estado {
 	b.gen++
 	c := relevo.Config{Generacion: b.gen, RelayIP: relayIP, Secretos: []relevo.Secreto{{ID: 1, Valor: secreto}}, MaxPorUsuario: 4, MaxTotal: 200,
-		Empresas: []relevo.Empresa{{ID: empresa, Issabel: issabel, PuertoMin: minAudio, PuertoMax: maxAudio, Max: 10}}}
+		Empresas: []relevo.Empresa{{ID: empresa, Issabel: issabel, PuertoMin: minAudio, PuertoMax: maxAudio, Max: 10, Usuarios: personas}}}
 	for _, m := range mod {
 		m(&c)
 	}
@@ -289,11 +303,14 @@ func TestRelevoConfiguracionInsegura(t *testing.T) {
 		"la Issabel es el propio servidor":     func(e *relevo.Empresa) { e.Issabel = relayIP },
 		"la Issabel en la red de contenedores": func(e *relevo.Empresa) { e.Issabel = "172.28.10.5" },
 		"rango con puertos privilegiados":      func(e *relevo.Empresa) { e.PuertoMin = 22 },
+		"rango con RADIUS y SIP":               func(e *relevo.Empresa) { e.PuertoMin, e.PuertoMax = 1812, 5061 },
+		"rango demasiado grande":               func(e *relevo.Empresa) { e.PuertoMin, e.PuertoMax = 10000, 40000 },
+		"difusión dirigida":                    func(e *relevo.Empresa) { e.Issabel = "10.20.0.255" },
 		"metadatos de la nube":                 func(e *relevo.Empresa) { e.Issabel = "169.254.169.254" },
 	}
 	for nombre, m := range empresaMala {
 		e := b.config(func(c *relevo.Config) {
-			mala := relevo.Empresa{ID: otraEmp, Issabel: "10.9.9.9", PuertoMin: minAudio, PuertoMax: maxAudio, Max: 5}
+			mala := relevo.Empresa{ID: otraEmp, Issabel: "10.9.9.9", PuertoMin: minAudio, PuertoMax: maxAudio, Max: 5, Usuarios: personas}
 			m(&mala)
 			c.Empresas = append(c.Empresas, mala)
 		})
@@ -353,7 +370,7 @@ func TestRelevoSocketDeControl(t *testing.T) {
 		t.Fatalf("consultar: %+v %v", e, err)
 	}
 	e, err = relevo.Enviar(ctx, socket, relevo.Config{Generacion: 5, RelayIP: relayIP, Secretos: []relevo.Secreto{{ID: 1, Valor: secreto}},
-		Empresas: []relevo.Empresa{{ID: empresa, Issabel: issabel, PuertoMin: minAudio, PuertoMax: maxAudio, Max: 10}}})
+		Empresas: []relevo.Empresa{{ID: empresa, Issabel: issabel, PuertoMin: minAudio, PuertoMax: maxAudio, Max: 10, Usuarios: personas}}})
 	if err != nil || e.Estado != relevo.EstadoEscuchando || e.Generacion != 5 {
 		t.Fatalf("enviar: %+v %v", e, err)
 	}
@@ -379,6 +396,262 @@ func TestUsuarioTURN(t *testing.T) {
 	for _, malo := range []string{"1767225600:iris-12", "1767225600:iris-u012-e3-k5", "1767225600:iris-u12-e3-k5-x", "-1:iris-u1-e1-k1", "x:iris-u1-e1-k1", "1767225600:iris-u-e3-k5"} {
 		if _, ok := relevo.LeerUsuario(malo); ok {
 			t.Fatalf("aceptó %q", malo)
+		}
+	}
+}
+
+// GO-2026-6163: un Send indication con DATA y un XOR-PEER-ADDRESS de largo 0 al final del mensaje
+// tumbaba el relevo (panic en una goroutine de pion sin recover; por TCP el mensaje llega en un buffer
+// justo). Con pion/stun ≥ v3.1.5 se descarta y el relevo sigue vivo para todas las empresas.
+func TestRelevoSendIndicationMalformada(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	m := stun.New()
+	m.Type = stun.NewType(stun.MethodSend, stun.ClassIndication)
+	m.TransactionID = stun.NewTransactionID()
+	m.WriteHeader()
+	// 48 bytes justos (20 de cabecera, DATA de 20 y el atributo vacío al final): el buffer que arma pion
+	// queda sin capacidad de sobra y leer la familia de la dirección se sale del buffer.
+	m.Add(stun.AttrData, []byte("audio-de-20-bytes-xx"))
+	m.Add(stun.AttrXORPeerAddress, []byte{})
+	m.WriteLength()
+	if len(m.Raw) != 48 {
+		t.Fatalf("el mensaje mide %d", len(m.Raw))
+	}
+
+	// Por TCP, con una asignación viva en esa conexión.
+	u, p := b.credencial(12, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tcp.Close() })
+	dir := tcp.RemoteAddr().String()
+	c, err := turn.NewClient(&turn.ClientConfig{STUNServerAddr: dir, TURNServerAddr: dir, Conn: turn.NewSTUNConn(tcp), Username: u, Password: p, Realm: "iris"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	if err := c.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	relayTCP, err := c.Allocate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = relayTCP.Close() })
+	for i := 0; i < 3; i++ {
+		if _, err := tcp.Write(m.Raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Y por UDP.
+	u, p = b.credencial(11, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	conn, relay, _, err := abrirUDP(b, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	servidor := &net.UDPAddr{IP: net.ParseIP(relayIP), Port: b.s.Estado().Puerto}
+	for i := 0; i < 3; i++ {
+		if _, err := conn.WriteTo(m.Raw, servidor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+	if e := b.s.Estado(); e.Estado != relevo.EstadoEscuchando || e.Asignaciones != 2 {
+		t.Fatalf("el relevo no siguió vivo: %+v", e)
+	}
+	// Y sigue relevando.
+	_, llega := destino(t, issabel, minAudio+1)
+	if _, err := relay.WriteTo([]byte("sigue"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 1}); err != nil {
+		t.Fatal(err)
+	}
+	if !recibe(llega, "sigue") {
+		t.Fatal("el relevo dejó de pasar audio")
+	}
+}
+
+// abrirUDP abre una asignación sin t.Fatal (sirve desde varias goroutines).
+func abrirUDP(b *banco, usuario, contrasena string) (net.PacketConn, net.PacketConn, *turn.Client, error) {
+	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	b.t.Cleanup(func() { _ = conn.Close() })
+	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
+	c, err := turn.NewClient(&turn.ClientConfig{STUNServerAddr: dir, TURNServerAddr: dir, Conn: conn, Username: usuario, Password: contrasena, Realm: "iris",
+		RTO: 200 * time.Millisecond})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	b.t.Cleanup(c.Close)
+	if err := c.Listen(); err != nil {
+		return nil, nil, nil, err
+	}
+	r, err := c.Allocate()
+	if err != nil {
+		return conn, nil, c, err
+	}
+	b.t.Cleanup(func() { _ = r.Close() })
+	return conn, r, c, nil
+}
+
+// Por TCP (el navegador detrás de un firewall que solo deja TCP): asignación, permiso y audio, con las
+// mismas reglas que por UDP.
+func TestRelevoPorTCP(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	u, p := b.credencial(12, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tcp.Close() })
+	dir := tcp.RemoteAddr().String()
+	c, err := turn.NewClient(&turn.ClientConfig{STUNServerAddr: dir, TURNServerAddr: dir, Conn: turn.NewSTUNConn(tcp), Username: u, Password: p, Realm: "iris"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	if err := c.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	relay, err := c.Allocate()
+	if err != nil {
+		t.Fatalf("asignación por TCP: %v", err)
+	}
+	t.Cleanup(func() { _ = relay.Close() })
+	_, llega := destino(t, issabel, minAudio+2)
+	if _, err := relay.WriteTo([]byte("tcp"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 2}); err != nil {
+		t.Fatal(err)
+	}
+	if !recibe(llega, "tcp") {
+		t.Fatal("por TCP el audio no llegó a la Issabel")
+	}
+	_, ajenaLlega := destino(t, ajena, minAudio+2)
+	_, _ = relay.WriteTo([]byte("tcp-ajena"), &net.UDPAddr{IP: net.ParseIP(ajena), Port: minAudio + 2})
+	if recibe(ajenaLlega, "tcp-ajena") {
+		t.Fatal("por TCP el relevo dejó pasar audio a otra IP")
+	}
+}
+
+// TCP abierto a internet: límite de conexiones por IP y plazo para abrir la primera asignación.
+func TestRelevoTCPLimites(t *testing.T) {
+	b := nuevoBancoCon(t, func(o *relevo.Opciones) { o.PlazoTCP = 300 * time.Millisecond })
+	b.config()
+	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
+	var abiertas []net.Conn
+	for i := 0; i < 9; i++ {
+		c, err := net.Dial("tcp", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		abiertas = append(abiertas, c)
+	}
+	// La novena (más de 8 desde la misma IP) se cierra al aceptarla; las otras, al vencer el plazo sin
+	// asignación.
+	cerrada := func(c net.Conn, plazo time.Duration) bool {
+		_ = c.SetReadDeadline(time.Now().Add(plazo))
+		_, err := c.Read(make([]byte, 1))
+		var ne net.Error
+		return err != nil && !(errors.As(err, &ne) && ne.Timeout())
+	}
+	if !cerrada(abiertas[8], 2*time.Second) {
+		t.Fatal("la novena conexión de la misma IP no se cerró")
+	}
+	if !cerrada(abiertas[0], 3*time.Second) {
+		t.Fatal("una conexión sin asignación no se cerró al vencer el plazo")
+	}
+}
+
+// Renovar con una credencial vencida: solo mientras su clave siga vigente y la persona habilitada; a
+// quien le quitan el teléfono se le corta el relevo.
+func TestRelevoRenovacionYPersonasQuitadas(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	ahora := *b.ahora.Load()
+	u, p := b.credencial(13, empresa, 1, secreto, ahora.Add(time.Minute))
+	conn, relay, _, err := abrirUDP(b, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := conn.LocalAddr()
+	vencida := ahora.Add(2 * time.Minute)
+	b.ahora.Store(&vencida)
+	if !b.s.AutenticarParaPrueba(u, src) {
+		t.Fatal("una asignación viva no se pudo renovar con su credencial vencida")
+	}
+	// Rotan el secreto: la anterior vale 20 min; pasada la gracia, ya no renueva.
+	hasta := vencida.Add(20 * time.Minute)
+	b.config(func(c *relevo.Config) {
+		c.Secretos = []relevo.Secreto{{ID: 2, Valor: "secreto-nuevo-0123456789"}, {ID: 1, Valor: secreto, Hasta: &hasta}}
+	})
+	if !b.s.AutenticarParaPrueba(u, src) {
+		t.Fatal("dentro de la gracia la clave anterior aún renueva")
+	}
+	despues := hasta.Add(time.Second)
+	b.ahora.Store(&despues)
+	if b.s.AutenticarParaPrueba(u, src) {
+		t.Fatal("pasada la gracia, la clave anterior todavía renueva")
+	}
+	b.ahora.Store(&ahora)
+	b.config()
+	// Le quitan el teléfono a la persona 13: su audio deja de pasar y su relevo se cierra.
+	_, llega := destino(t, issabel, minAudio+3)
+	b.config(func(c *relevo.Config) { c.Empresas[0].Usuarios = []int64{11, 12} })
+	_, _ = relay.WriteTo([]byte("quitada"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 3})
+	if recibe(llega, "quitada") {
+		t.Fatal("a una persona quitada le siguió pasando el audio")
+	}
+	if b.s.AutenticarParaPrueba(u, src) {
+		t.Fatal("una persona quitada renueva su asignación")
+	}
+	if n := b.s.RelevosAbiertos(); n != 0 {
+		t.Fatalf("su relevo sigue abierto (%d)", n)
+	}
+	// Quien no está entre las personas de la empresa no abre nada.
+	u, p = b.credencial(99, empresa, 1, secreto, ahora.Add(10*time.Minute))
+	if _, _, _, err := abrirUDP(b, u, p); err == nil {
+		t.Fatal("una persona sin teléfono abrió una asignación")
+	}
+}
+
+// El cupo y la cuenta van bajo el mismo candado: con muchas peticiones a la vez nadie pasa su límite.
+func TestRelevoLimitesConcurrentes(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config(func(c *relevo.Config) { c.MaxPorUsuario = 2 })
+	u, p := b.credencial(31, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	var ok atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, _, _, err := abrirUDP(b, u, p); err == nil {
+				ok.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok.Load() != 2 {
+		t.Fatalf("abrieron %d asignaciones con un límite de 2", ok.Load())
+	}
+}
+
+func TestRelevoSinDifusion(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	u, p := b.credencial(11, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	if _, _, _, err := abrirUDP(b, u, p); err != nil {
+		t.Fatal(err)
+	}
+	if n, todos := b.s.RelevosSinDifusion(); n != 1 || !todos {
+		t.Fatalf("relevos con SO_BROADCAST: %d %v", n, todos)
+	}
+	for _, ip := range []string{"10.20.0.255", "10.20.0.0", "192.168.1.255"} {
+		if relevo.IPAudioValida(netip.MustParseAddr(ip)) {
+			t.Fatalf("%s no debe ser una IP de audio (difusión o red)", ip)
 		}
 	}
 }

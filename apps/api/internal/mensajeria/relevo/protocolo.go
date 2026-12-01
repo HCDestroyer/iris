@@ -34,6 +34,9 @@ type Empresa struct {
 	PuertoMax int    `json:"puertoMax"`
 	// Max: asignaciones abiertas a la vez en la empresa.
 	Max int `json:"max"`
+	// Usuarios: las personas con el teléfono en la empresa (extensión del navegador activa). Quien no
+	// está no abre ni renueva una asignación, y su relevo se cierra.
+	Usuarios []int64 `json:"usuarios"`
 }
 
 // Config es todo lo que el relevo aplica. La manda la mensajería al cambiar algo y cada pocos segundos.
@@ -157,9 +160,14 @@ func IPAudioValida(ip netip.Addr) bool {
 	if ip.Is4() && ip == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
 		return false
 	}
-	// 0.0.0.0/8 («esta red»).
-	if ip.Is4() && ip.As4()[0] == 0 {
-		return false
+	if ip.Is4() {
+		b := ip.As4()
+		// 0.0.0.0/8 («esta red») y, como no se conoce la máscara de la red de la Issabel, cualquier IPv4
+		// que termine en .0 o .255 (red o difusión dirigida de una /24). El socket del relevo además va sin
+		// SO_BROADCAST.
+		if b[0] == 0 || b[3] == 0 || b[3] == 255 {
+			return false
+		}
 	}
 	return true
 }

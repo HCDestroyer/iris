@@ -34,8 +34,17 @@ type Opciones struct {
 	// EnRedInterna: la IP es de una red de contenedores de este servidor (de fábrica, las redes de las
 	// interfaces docker* y br-*): ahí están la base, la caché y los demás servicios de Iris.
 	EnRedInterna func(netip.Addr) bool
+	// PlazoTCP: cuánto puede estar una conexión TCP sin abrir una asignación (15 s; pruebas, menos).
+	PlazoTCP time.Duration
 	// PermitirLoopback: solo pruebas (la Issabel falsa escucha en 127.0.0.x). cmd/turn nunca lo pone.
 	PermitirLoopback bool
+}
+
+func (o Opciones) plazoTCP() time.Duration {
+	if o.PlazoTCP > 0 {
+		return o.PlazoTCP
+	}
+	return plazoTCPSinUso
 }
 
 // vidaViva: cuánto después de vencer su credencial una asignación viva sigue renovándose (una llamada
@@ -77,7 +86,25 @@ type empresaAplicada struct {
 	issabel  netip.Addr
 	min, max int
 	limite   int
+	// usuarios: las personas con el teléfono de esa empresa (extensión del navegador activa).
+	usuarios map[int64]bool
 }
+
+// permitido: la persona puede usar el relevo con esa empresa.
+func (a *aplicada) permitido(empresa, usuario int64) bool {
+	if a == nil || a.apagado {
+		return false
+	}
+	e, ok := a.empresas[empresa]
+	return ok && e.usuarios[usuario]
+}
+
+// Rango de audio de la Issabel: desde 10000 (nunca RADIUS 1812/1813, CoA 3799 ni SIP 5060/5061) y de
+// a lo más 20001 puertos (el de fábrica de rtp.conf es 10000–20000).
+const (
+	MinPuertoAudio  = 10000
+	MaxPuertosAudio = 20001
+)
 
 // Nuevo crea el relevo sin escuchar (escucha cuando llega una configuración completa).
 func Nuevo(op Opciones) *Servidor {
@@ -130,8 +157,10 @@ func (s *Servidor) Aplicar(c Config) Estado {
 		s.err = ""
 		s.detenerLocked()
 	case s.vivo != nil && s.vivo.relay == nueva.relay:
-		// Lo demás (empresas, límites, secretos) se aplica en caliente: cada paquete lo lee.
+		// Lo demás (empresas, personas, límites, secretos) se aplica en caliente: cada paquete lo lee, y
+		// los relevos de quien ya no puede usarlo se cierran.
 		s.err = ""
+		s.vivo.podar(nueva)
 	default:
 		s.detenerLocked()
 		if !s.op.EsLocal(nueva.relay) {
@@ -216,7 +245,7 @@ func (s *Servidor) validar(c Config) (*aplicada, error) {
 		case err != nil || e.ID < 0 || (!IPAudioValida(ip) && (!s.op.PermitirLoopback || !ip.IsLoopback())),
 			// Nunca hacia el propio servidor (sus servicios), la IP del relevo ni la red de los contenedores.
 			ip == a.relay || s.op.EsLocal(ip) || s.op.EnRedInterna(ip),
-			e.PuertoMin < 1024 || e.PuertoMax > 65535 || e.PuertoMin > e.PuertoMax:
+			e.PuertoMin < MinPuertoAudio || e.PuertoMax > 65535 || e.PuertoMin > e.PuertoMax || e.PuertoMax-e.PuertoMin+1 > MaxPuertosAudio:
 			a.rechazadas = append(a.rechazadas, e.ID)
 			continue
 		}
@@ -224,13 +253,17 @@ func (s *Servidor) validar(c Config) (*aplicada, error) {
 		if lim < 1 || lim > 200 {
 			lim = 40
 		}
-		a.empresas[e.ID] = empresaAplicada{issabel: ip, min: e.PuertoMin, max: e.PuertoMax, limite: lim}
+		usuarios := make(map[int64]bool, len(e.Usuarios))
+		for _, u := range e.Usuarios {
+			usuarios[u] = true
+		}
+		a.empresas[e.ID] = empresaAplicada{issabel: ip, min: e.PuertoMin, max: e.PuertoMax, limite: lim, usuarios: usuarios}
 	}
 	return a, nil
 }
 
-// destino: la empresa puede mandar (o recibir) audio con esa dirección.
-func (s *Servidor) destino(empresa int64, addr net.Addr) bool {
+// destino: la persona de la empresa puede mandar (o recibir) audio con esa dirección.
+func (s *Servidor) destino(empresa, persona int64, addr net.Addr) bool {
 	u, ok := addr.(*net.UDPAddr)
 	if !ok || empresa < 0 {
 		return false
@@ -240,24 +273,23 @@ func (s *Servidor) destino(empresa int64, addr net.Addr) bool {
 		return false
 	}
 	c := s.cfg.Load()
-	if c == nil || c.apagado {
+	if !c.permitido(empresa, persona) {
 		return false
 	}
-	e, ok := c.empresas[empresa]
-	return ok && e.issabel == ip.Unmap() && u.Port >= e.min && u.Port <= e.max
+	e := c.empresas[empresa]
+	return e.issabel == ip.Unmap() && u.Port >= e.min && u.Port <= e.max
 }
 
-func (s *Servidor) ipPermitida(empresa int64, peer net.IP) bool {
+func (s *Servidor) ipPermitida(empresa, persona int64, peer net.IP) bool {
 	ip, ok := netip.AddrFromSlice(peer)
 	if !ok {
 		return false
 	}
 	c := s.cfg.Load()
-	if c == nil || c.apagado {
+	if !c.permitido(empresa, persona) {
 		return false
 	}
-	e, ok := c.empresas[empresa]
-	return ok && e.issabel == ip.Unmap()
+	return c.empresas[empresa].issabel == ip.Unmap()
 }
 
 func (s *Servidor) detenerLocked() {
@@ -269,6 +301,15 @@ func (s *Servidor) detenerLocked() {
 	s.op.Log.Info("relevo detenido")
 }
 
+// Límites del TURN por TCP (el puerto está abierto a internet): conexiones abiertas en total y por IP de
+// origen, y cuánto puede estar una conexión sin abrir una asignación.
+const (
+	maxTCPTotal     = 512
+	maxTCPPorIP     = 8
+	plazoTCPSinUso  = 15 * time.Second
+	vidaReservaCupo = 5 * time.Second
+)
+
 // instancia es un servidor TURN escuchando con una IP de relevo. Al cambiar esa IP se cierra y se crea
 // otra (las asignaciones viejas se cierran con ella).
 type instancia struct {
@@ -276,6 +317,7 @@ type instancia struct {
 	relay  netip.Addr
 	puerto int
 	turn   *turn.Server
+	tcp    *escuchaTCP
 
 	mu       sync.Mutex
 	conns    map[int]*connRelevo
@@ -283,14 +325,24 @@ type instancia struct {
 	porUsr   map[[2]int64]int
 	porEmp   map[int64]int
 	n        int
+	// reservas: lugares tomados por `cupo` mientras pion crea la asignación (se confirman en `creada`
+	// o vencen solos si la creación falla): el cupo y la cuenta van bajo el mismo candado.
+	reservas map[string]reserva
+}
+
+type reserva struct {
+	empresa, usuario int64
+	hasta            time.Time
 }
 
 type cliente struct {
 	usuario string
 	empresa int64
+	persona int64
+	clave   int
 	// conflicto: la misma dirección con asignaciones de dos empresas (no se le da permiso a ninguna).
 	conflicto bool
-	clave     []byte
+	llave     []byte
 	n         int
 }
 
@@ -307,12 +359,14 @@ func (s *Servidor) arrancar(relay netip.Addr) (*instancia, error) {
 		return nil, err
 	}
 	puerto := udp.LocalAddr().(*net.UDPAddr).Port
-	tcp, err := net.Listen("tcp", net.JoinHostPort(s.op.Escucha, strconv.Itoa(puerto))) //nolint:noctx // ídem
+	l, err := net.Listen("tcp", net.JoinHostPort(s.op.Escucha, strconv.Itoa(puerto))) //nolint:noctx // ídem
 	if err != nil {
 		_ = udp.Close()
 		return nil, err
 	}
-	v := &instancia{s: s, relay: relay, puerto: puerto, conns: map[int]*connRelevo{}, clientes: map[string]cliente{}, porUsr: map[[2]int64]int{}, porEmp: map[int64]int{}}
+	v := &instancia{s: s, relay: relay, puerto: puerto, conns: map[int]*connRelevo{}, clientes: map[string]cliente{}, porUsr: map[[2]int64]int{},
+		porEmp: map[int64]int{}, reservas: map[string]reserva{}}
+	v.tcp = &escuchaTCP{Listener: l, porIP: map[netip.Addr]int{}, conns: map[string]*connTCP{}, plazo: s.op.plazoTCP()}
 	gen := &generador{v: v}
 	permiso := func(cli net.Addr, peer net.IP) bool { return v.permitir(cli, peer) }
 	srv, err := turn.NewServer(turn.ServerConfig{
@@ -325,11 +379,11 @@ func (s *Servidor) arrancar(relay netip.Addr) (*instancia, error) {
 			OnAllocationDeleted: v.borrada,
 		},
 		PacketConnConfigs: []turn.PacketConnConfig{{PacketConn: udp, RelayAddressGenerator: gen, PermissionHandler: permiso}},
-		ListenerConfigs:   []turn.ListenerConfig{{Listener: tcp, RelayAddressGenerator: gen, PermissionHandler: permiso}},
+		ListenerConfigs:   []turn.ListenerConfig{{Listener: v.tcp, RelayAddressGenerator: gen, PermissionHandler: permiso}},
 	})
 	if err != nil {
 		_ = udp.Close()
-		_ = tcp.Close()
+		_ = l.Close()
 		return nil, err
 	}
 	v.turn = srv
@@ -338,6 +392,7 @@ func (s *Servidor) arrancar(relay netip.Addr) (*instancia, error) {
 
 func (v *instancia) cerrar() {
 	_ = v.turn.Close()
+	v.tcp.cerrarTodas()
 	v.mu.Lock()
 	conns := make([]*connRelevo, 0, len(v.conns))
 	for _, c := range v.conns {
@@ -349,12 +404,35 @@ func (v *instancia) cerrar() {
 	}
 }
 
-func claveCliente(protocolo string, a net.Addr) string {
-	return strings.ToLower(protocolo) + "|" + a.String()
+// podar cierra los relevos de personas o empresas que ya no pueden usarlo (la persona se desactivó, le
+// quitaron la extensión o la empresa apagó el teléfono).
+func (v *instancia) podar(c *aplicada) {
+	v.mu.Lock()
+	var cerrar []*connRelevo
+	for _, x := range v.conns {
+		e, u := x.empresa.Load(), x.persona.Load()
+		if e < 0 {
+			continue
+		}
+		if !c.permitido(e, u) {
+			cerrar = append(cerrar, x)
+		}
+	}
+	v.mu.Unlock()
+	for _, x := range cerrar {
+		_ = x.Close()
+	}
 }
 
-// autenticar: credencial vigente de una empresa con el teléfono encendido, firmada con una clave que
-// sigue valiendo. Una asignación viva puede renovarse con su misma credencial hasta vidaViva después.
+// claveCliente identifica al cliente por su dirección (la misma para UDP y TCP: pion informa el
+// transporte del relevo, siempre UDP, y PermissionHandler recibe la dirección del cliente).
+func claveCliente(a net.Addr) string {
+	return a.String()
+}
+
+// autenticar: credencial vigente de una persona habilitada de una empresa con el teléfono encendido,
+// firmada con una clave que sigue valiendo. Una asignación viva puede renovarse con su misma credencial
+// hasta vidaViva después, mientras su clave siga vigente y la persona siga habilitada.
 func (v *instancia) autenticar(usuario, realm string, src net.Addr) ([]byte, bool) {
 	cred, ok := LeerUsuario(usuario)
 	if !ok || realm != v.s.op.Realm {
@@ -362,75 +440,92 @@ func (v *instancia) autenticar(usuario, realm string, src net.Addr) ([]byte, boo
 	}
 	ahora := v.s.ahora()
 	c := v.s.cfg.Load()
-	if c == nil || c.apagado {
+	if c == nil || c.apagado || !c.permitido(cred.Empresa, cred.Usuario) {
 		return nil, false
-	}
-	if _, ok := c.empresas[cred.Empresa]; !ok {
-		return nil, false
-	}
-	if ahora.After(cred.Vence) {
-		v.mu.Lock()
-		cl, vivo := v.clientes[claveCliente(src.Network(), src)]
-		v.mu.Unlock()
-		if !vivo || cl.usuario != usuario || ahora.After(cred.Vence.Add(vidaViva)) {
-			return nil, false
-		}
-		return cl.clave, true
 	}
 	sec, ok := c.secretos[cred.Clave]
 	if !ok || (sec.hasta != nil && ahora.After(*sec.hasta)) {
 		return nil, false
 	}
+	if ahora.After(cred.Vence) {
+		v.mu.Lock()
+		cl, vivo := v.clientes[claveCliente(src)]
+		v.mu.Unlock()
+		if !vivo || cl.usuario != usuario || ahora.After(cred.Vence.Add(vidaViva)) {
+			return nil, false
+		}
+		return cl.llave, true
+	}
 	return turn.GenerateAuthKey(usuario, realm, Contrasena(sec.valor, usuario)), true
 }
 
-// cupo: por persona, por empresa y en total.
-func (v *instancia) cupo(usuario, _ string, _ net.Addr) bool {
+// cupo: por persona, por empresa y en total. Reserva el lugar bajo el mismo candado que cuenta las
+// asignaciones; `creada` lo confirma y, si pion no llega a crearla, la reserva vence sola.
+func (v *instancia) cupo(usuario, _ string, src net.Addr) bool {
 	cred, ok := LeerUsuario(usuario)
 	if !ok {
 		return false
 	}
 	c := v.s.cfg.Load()
-	if c == nil {
+	if c == nil || !c.permitido(cred.Empresa, cred.Usuario) {
 		return false
 	}
-	e, ok := c.empresas[cred.Empresa]
-	if !ok {
-		return false
-	}
+	e := c.empresas[cred.Empresa]
+	ahora := time.Now()
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.n < c.maxTotal && v.porEmp[cred.Empresa] < e.limite && v.porUsr[[2]int64{cred.Empresa, cred.Usuario}] < c.maxUsr
+	n, porEmp, porUsr := v.n, v.porEmp[cred.Empresa], v.porUsr[[2]int64{cred.Empresa, cred.Usuario}]
+	for k, r := range v.reservas {
+		if ahora.After(r.hasta) {
+			delete(v.reservas, k)
+			continue
+		}
+		n++
+		if r.empresa == cred.Empresa {
+			porEmp++
+			if r.usuario == cred.Usuario {
+				porUsr++
+			}
+		}
+	}
+	if n >= c.maxTotal || porEmp >= e.limite || porUsr >= c.maxUsr {
+		return false
+	}
+	v.reservas[claveCliente(src)+"|"+usuario] = reserva{empresa: cred.Empresa, usuario: cred.Usuario, hasta: ahora.Add(vidaReservaCupo)}
+	return true
 }
 
-func (v *instancia) creada(src, _ net.Addr, protocolo, usuario, realm string, relay net.Addr, _ int) {
+func (v *instancia) creada(src, _ net.Addr, _, usuario, realm string, relay net.Addr, _ int) {
 	cred, ok := LeerUsuario(usuario)
 	if !ok {
 		return
 	}
-	clave, _ := v.autenticar(usuario, realm, src)
+	llave, _ := v.autenticar(usuario, realm, src)
+	v.tcp.enUso(src)
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	delete(v.reservas, claveCliente(src)+"|"+usuario)
 	v.n++
 	v.porEmp[cred.Empresa]++
 	v.porUsr[[2]int64{cred.Empresa, cred.Usuario}]++
-	k := claveCliente(protocolo, src)
+	k := claveCliente(src)
 	cl := v.clientes[k]
 	if cl.n > 0 && cl.empresa != cred.Empresa {
 		cl.conflicto = true
 	}
-	cl.empresa = cred.Empresa
-	cl.usuario, cl.clave = usuario, clave
+	cl.empresa, cl.persona, cl.clave = cred.Empresa, cred.Usuario, cred.Clave
+	cl.usuario, cl.llave = usuario, llave
 	cl.n++
 	v.clientes[k] = cl
 	if u, ok := relay.(*net.UDPAddr); ok {
 		if c := v.conns[u.Port]; c != nil {
+			c.persona.Store(cred.Usuario)
 			c.empresa.Store(cred.Empresa)
 		}
 	}
 }
 
-func (v *instancia) borrada(src, _ net.Addr, protocolo, usuario, _ string) {
+func (v *instancia) borrada(src, _ net.Addr, _, usuario, _ string) {
 	cred, ok := LeerUsuario(usuario)
 	if !ok {
 		return
@@ -447,7 +542,7 @@ func (v *instancia) borrada(src, _ net.Addr, protocolo, usuario, _ string) {
 	if v.porUsr[ku]--; v.porUsr[ku] <= 0 {
 		delete(v.porUsr, ku)
 	}
-	k := claveCliente(protocolo, src)
+	k := claveCliente(src)
 	if cl, ok := v.clientes[k]; ok {
 		if cl.n--; cl.n <= 0 {
 			delete(v.clientes, k)
@@ -460,12 +555,12 @@ func (v *instancia) borrada(src, _ net.Addr, protocolo, usuario, _ string) {
 // permitir: CreatePermission y ChannelBind solo hacia la Issabel de la empresa de la asignación.
 func (v *instancia) permitir(cli net.Addr, peer net.IP) bool {
 	v.mu.Lock()
-	cl, ok := v.clientes[claveCliente(cli.Network(), cli)]
+	cl, ok := v.clientes[claveCliente(cli)]
 	v.mu.Unlock()
 	if !ok || cl.conflicto {
 		return false
 	}
-	permitido := v.s.ipPermitida(cl.empresa, peer)
+	permitido := v.s.ipPermitida(cl.empresa, cl.persona, peer)
 	if !permitido {
 		v.s.bloq.Add(1)
 	}
@@ -497,6 +592,11 @@ func (g *generador) AllocatePacketConn(network string, pedido int) (net.PacketCo
 		if err != nil {
 			continue
 		}
+		// Nunca difusión, ni aunque una IP de audio fuera la de difusión de una subred.
+		if err := sinDifusion(conn); err != nil {
+			_ = conn.Close()
+			return nil, nil, err
+		}
 		c := &connRelevo{PacketConn: conn, v: g.v, puerto: p}
 		c.empresa.Store(-1) // hasta que la asignación quede registrada, nada pasa
 		g.v.mu.Lock()
@@ -511,19 +611,21 @@ func (g *generador) AllocateConn(string, int) (net.Conn, net.Addr, error) {
 	return nil, nil, errors.New("el relevo no abre TCP")
 }
 
-// connRelevo deja pasar solo el audio con la Issabel de su empresa y su rango de puertos, leyendo la
-// configuración vigente en cada paquete (un cambio en el panel se aplica al instante).
+// connRelevo deja pasar solo el audio con la Issabel de su empresa y su rango de puertos, mientras la
+// persona siga habilitada, leyendo la configuración vigente en cada paquete (un cambio en el panel se
+// aplica al instante).
 type connRelevo struct {
 	net.PacketConn
 	v      *instancia
 	puerto int
-	// empresa: la de la asignación (-1 mientras no se sepa).
+	// empresa y persona: las de la asignación (empresa -1 mientras no se sepa).
 	empresa atomic.Int64
+	persona atomic.Int64
 	cerrado atomic.Bool
 }
 
 func (c *connRelevo) WriteTo(p []byte, addr net.Addr) (int, error) {
-	if !c.v.s.destino(c.empresa.Load(), addr) {
+	if !c.v.s.destino(c.empresa.Load(), c.persona.Load(), addr) {
 		c.v.s.bloq.Add(1)
 		return len(p), nil
 	}
@@ -536,7 +638,7 @@ func (c *connRelevo) ReadFrom(p []byte) (int, net.Addr, error) {
 		if err != nil {
 			return n, addr, err
 		}
-		if c.v.s.destino(c.empresa.Load(), addr) {
+		if c.v.s.destino(c.empresa.Load(), c.persona.Load(), addr) {
 			return n, addr, nil
 		}
 		c.v.s.bloq.Add(1)
@@ -553,6 +655,100 @@ func (c *connRelevo) Close() error {
 	}
 	c.v.mu.Unlock()
 	return c.PacketConn.Close()
+}
+
+// escuchaTCP acota el TURN por TCP: conexiones abiertas en total y por IP de origen (las de más se
+// cierran al aceptarlas) y un plazo para abrir la primera asignación.
+type escuchaTCP struct {
+	net.Listener
+	plazo time.Duration
+
+	mu    sync.Mutex
+	total int
+	porIP map[netip.Addr]int
+	conns map[string]*connTCP
+}
+
+func (l *escuchaTCP) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		ip := ipDe(c.RemoteAddr())
+		l.mu.Lock()
+		if l.total >= maxTCPTotal || l.porIP[ip] >= maxTCPPorIP {
+			l.mu.Unlock()
+			_ = c.Close()
+			continue
+		}
+		l.total++
+		l.porIP[ip]++
+		x := &connTCP{Conn: c, l: l, ip: ip}
+		l.conns[claveCliente(c.RemoteAddr())] = x
+		l.mu.Unlock()
+		// Sin asignación en el plazo, se cierra (Read devuelve el error del plazo y pion la suelta).
+		_ = c.SetReadDeadline(time.Now().Add(l.plazo))
+		return x, nil
+	}
+}
+
+// enUso: la conexión abrió una asignación; desde ahora vale el plazo de las asignaciones de pion.
+func (l *escuchaTCP) enUso(src net.Addr) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	x := l.conns[claveCliente(src)]
+	l.mu.Unlock()
+	if x != nil && !x.usada.Swap(true) {
+		_ = x.SetReadDeadline(time.Time{})
+	}
+}
+
+func (l *escuchaTCP) cerrarTodas() {
+	l.mu.Lock()
+	cs := make([]*connTCP, 0, len(l.conns))
+	for _, c := range l.conns {
+		cs = append(cs, c)
+	}
+	l.mu.Unlock()
+	for _, c := range cs {
+		_ = c.Close()
+	}
+}
+
+type connTCP struct {
+	net.Conn
+	l       *escuchaTCP
+	ip      netip.Addr
+	usada   atomic.Bool
+	cerrada atomic.Bool
+}
+
+func (c *connTCP) Close() error {
+	if c.cerrada.Swap(true) {
+		return nil
+	}
+	c.l.mu.Lock()
+	c.l.total--
+	if c.l.porIP[c.ip]--; c.l.porIP[c.ip] <= 0 {
+		delete(c.l.porIP, c.ip)
+	}
+	if c.l.conns[claveCliente(c.RemoteAddr())] == c {
+		delete(c.l.conns, claveCliente(c.RemoteAddr()))
+	}
+	c.l.mu.Unlock()
+	return c.Conn.Close()
+}
+
+func ipDe(a net.Addr) netip.Addr {
+	if t, ok := a.(*net.TCPAddr); ok {
+		if ip, ok := netip.AddrFromSlice(t.IP); ok {
+			return ip.Unmap()
+		}
+	}
+	return netip.Addr{}
 }
 
 // ipDeEsteServidor: la IP es de una interfaz de este servidor (con la red del host, las del host).
