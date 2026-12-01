@@ -171,7 +171,7 @@ type Config struct {
 	CentralitaEventosSeg int
 
 	// Teléfono de Iris (contratos/voz.md §3.12, E4c).
-	// TURN: lo que el .env dice del relevo de audio (puertos, socket, IRIS_TELEFONO=false y lo que se
+	// TURN: lo que el .env dice del relevo de audio (puertos, socket, IRIS_TELEFONO_APAGADO y lo que se
 	// importa una vez de una instalación anterior). Lo demás se configura en el panel (telefono_relevo.go).
 	TURN TURNEntorno
 	// TelefonoLatido: cada cuánto el puente revisa la sesión, los permisos y la extensión (10 s).
@@ -519,7 +519,7 @@ type Entorno struct {
 	Meta MetaEntorno
 	// PermitirLoopbackIA: IRIS_ASISTENTE_PERMITIR_LOOPBACK (false).
 	PermitirLoopbackIA bool
-	// TURN del teléfono de Iris (IRIS_TELEFONO, IRIS_TURN_PUERTO*, IRIS_TURN_SOCKET, IRIS_TURN_VIDA y,
+	// TURN del teléfono de Iris (IRIS_TELEFONO_APAGADO, IRIS_TURN_PUERTO*, IRIS_TURN_SOCKET, IRIS_TURN_VIDA y,
 	// para importar una vez, IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_RELAY_IP, IRIS_TURN_ISSABEL_IP).
 	TURN TURNEntorno
 }

@@ -12,10 +12,8 @@ sed -e "s|^IRIS_DIR=.*|IRIS_DIR=$tmp|" -e 's|^IRIS_VERSION=.*|IRIS_VERSION=0.0.0
     -e 's|^IRIS_BASE_URL=.*|IRIS_BASE_URL=https://iris.example.com|' \
     -e 's|^IRIS_PG_CONTRASENA=.*|IRIS_PG_CONTRASENA=verificar|' \
     -e 's|^IRIS_S3_SECRET_KEY=.*|IRIS_S3_SECRET_KEY=verificar-s3|' "$aqui/.env.example" > "$tmp/.env"
-# The turn service mounts <IRIS_DIR>/secrets/turn-secreto (written by install.sh).
-mkdir -p "$tmp/secrets" && printf 'verificar-turn-secreto' > "$tmp/secrets/turn-secreto"
-docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" --profile osrm --profile telefono config --quiet
-docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" -f "$aqui/docker-compose.admin-ports.yml" --profile osrm --profile telefono config --quiet
+docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" --profile osrm config --quiet
+docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" -f "$aqui/docker-compose.admin-ports.yml" --profile osrm config --quiet
 echo "compose de producción: ok"
 
 # La mensajería borra del almacén la foto de un mensaje del chat eliminado: debe ver el mismo
@@ -26,7 +24,7 @@ mismo_almacen() { # <descripción> <argumentos de docker compose…>
     local dif
     dif="$(docker compose "$@" config --format json | jq -r '
         def almacen($s): {env: (.services[$s].environment // {} | with_entries(select(.key | test("^IRIS_(ADJUNTOS_ALMACEN|ADJUNTOS_DIR|S3_)")))),
-                          vol: ([.services[$s].volumes // [] | .[] | .target | select(. != "/run/iris/secrets")] | sort)};
+                          vol: ([.services[$s].volumes // [] | .[] | .target | select(. != "/run/iris/secrets" and . != "/run/iris-telefono")] | sort)};
         . as $c | ["mensajeria", "worker"][] as $s | select(($c | almacen($s)) != ($c | almacen("api"))) | $s')"
     if [ -n "$dif" ]; then
         echo "$desc: estos servicios no tienen el mismo almacenamiento de adjuntos que la API: $dif" >&2
@@ -55,6 +53,20 @@ secretos_push() { # <descripción> <argumentos de docker compose…>
 }
 secretos_push "compose de producción" --env-file "$tmp/.env" -f "$aqui/docker-compose.yml"
 secretos_push "compose de dev" -f "$aqui/../docker-compose.yml" --env-file "$aqui/../../.env.example" --profile app
+# El relevo del teléfono (turn): sin secretos en su entorno; el socket de control solo lo montan turn y
+# mensajería (contratos/voz.md §3.12).
+relevo="$(docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" config --format json | jq -r '
+    . as $c
+    | ([$c.services | to_entries[] | select([.value.volumes // [] | .[] | select(.target == "/run/iris-telefono")] | length > 0) | .key] | sort) as $con
+    | (if $con != ["mensajeria", "turn"] then "el socket del relevo lo montan \($con)" else empty end),
+      ($c.services.turn.environment // {} | keys[] | select(test("SECRETO|CLAVE|CONTRASENA|TOKEN")) | "turn tiene \(.) en su entorno"),
+      (if $c.services.turn.network_mode != "host" then "turn no está en la red del host" else empty end),
+      (if ($c.services.turn.cap_drop // []) != ["ALL"] then "turn con capacidades" else empty end)')"
+if [ -n "$relevo" ]; then
+    echo "compose de producción: $relevo" >&2
+    exit 1
+fi
+echo "compose de producción: relevo del teléfono sin secretos en el entorno y con el socket solo en turn y mensajería"
 for v in IRIS_FCM_PROYECTO IRIS_FCM_CREDENCIALES; do
     grep -qE "^$v=$" "$aqui/.env.example" || { echo "$v debe estar vacía en infra/produccion/.env.example" >&2; exit 1; }
 done

@@ -305,7 +305,7 @@ func nuevoCambioTelefono(m *Modulo, accion string, activar bool) *auditoria.Caso
 					return Centralita{}, nucleo.ReglaNegocio("sin_ip_audio", "Escribe la IP de audio de la Issabel: el relevo solo manda audio a esa IP")
 				}
 				if m.cfg.TURN.Apagado {
-					return Centralita{}, nucleo.ReglaNegocio("apagado_en_servidor", "Quien administra el servidor apagó el teléfono de Iris (IRIS_TELEFONO=false)")
+					return Centralita{}, nucleo.ReglaNegocio("apagado_en_servidor", "Quien administra el servidor apagó el teléfono de Iris (IRIS_TELEFONO_APAGADO=true)")
 				}
 				r, err := q.RelevoTelefono(ctx)
 				if err != nil {

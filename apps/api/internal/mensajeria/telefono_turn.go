@@ -19,9 +19,10 @@ import (
 // IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_RELAY_IP e IRIS_TURN_ISSABEL_IP de una instalación
 // anterior se importan al panel una sola vez (PrepararRelevo) y después no se leen.
 type TURNEntorno struct {
-	// Apagado: IRIS_TELEFONO=false, el interruptor de emergencia de quien administra el servidor (el
-	// teléfono no se puede usar en ninguna empresa y el relevo deja de escuchar). Sin la variable, o
-	// con true, manda el botón «Encender» del panel.
+	// Apagado: IRIS_TELEFONO_APAGADO=true, el interruptor de emergencia de quien administra el servidor
+	// (el teléfono no se puede usar en ninguna empresa y el relevo deja de escuchar). Sin la variable, o
+	// en false, manda el botón «Encender» del panel. IRIS_TELEFONO (la de antes, que encendía coturn) ya
+	// no se lee: las instalaciones la tienen en false de fábrica y no debe apagar nada.
 	Apagado bool
 	// Puerto, PuertoMin y PuertoMax del relevo (IRIS_TURN_PUERTO 3478, IRIS_TURN_PUERTO_MIN/MAX
 	// 49160–49660): las URLs de fábrica y lo que el panel muestra para el firewall.
@@ -45,16 +46,16 @@ func (t TURNEntorno) importable() bool {
 	return len(t.URLs) > 0 || t.Secreto != "" || t.RelayIP != "" || t.IssabelIP != ""
 }
 
-// TURNDesdeVariables lee las IRIS_TURN_* y IRIS_TELEFONO.
+// TURNDesdeVariables lee las IRIS_TURN_* e IRIS_TELEFONO_APAGADO.
 func TURNDesdeVariables() (TURNEntorno, error) {
 	t := TURNEntorno{Puerto: 3478, PuertoMin: 49160, PuertoMax: 49660, Socket: relevo.SocketPorDefecto}
 	var errs []string
-	if v := strings.TrimSpace(os.Getenv("IRIS_TELEFONO")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("IRIS_TELEFONO_APAGADO")); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
-			errs = append(errs, "IRIS_TELEFONO inválido (true o false): "+v)
+			errs = append(errs, "IRIS_TELEFONO_APAGADO inválido (true o false): "+v)
 		}
-		t.Apagado = err == nil && !b
+		t.Apagado = err == nil && b
 	}
 	for nombre, destino := range map[string]*int{"IRIS_TURN_PUERTO": &t.Puerto, "IRIS_TURN_PUERTO_MIN": &t.PuertoMin, "IRIS_TURN_PUERTO_MAX": &t.PuertoMax} {
 		if v := strings.TrimSpace(os.Getenv(nombre)); v != "" {

@@ -92,8 +92,8 @@ type RelevoTelefono struct {
 	AnteriorHasta   *time.Time `json:"anteriorHasta" nullable:"true" doc:"Después de rotar, hasta cuándo vale la clave anterior"`
 	Origen          string     `json:"origen" enum:"panel,entorno,sistema" doc:"entorno: se importó del .env de una instalación anterior"`
 	ImportadoEn     *time.Time `json:"importadoEn" nullable:"true"`
-	// ApagadoEnServidor: IRIS_TELEFONO=false (el interruptor de emergencia del servidor).
-	ApagadoEnServidor bool           `json:"apagadoEnServidor" doc:"IRIS_TELEFONO=false en el servidor: el teléfono no se puede usar en ninguna empresa"`
+	// ApagadoEnServidor: IRIS_TELEFONO_APAGADO=true (el interruptor de emergencia del servidor).
+	ApagadoEnServidor bool           `json:"apagadoEnServidor" doc:"IRIS_TELEFONO_APAGADO=true en el servidor: el teléfono no se puede usar en ninguna empresa"`
 	Listo             bool           `json:"listo" doc:"Tiene IP de relevo, secreto y URLs (encender el teléfono lo exige)"`
 	PuedeEditar       bool           `json:"puedeEditar" doc:"Quien mira puede cambiarlo (centralita.configurar y empresas.todas)"`
 	Puertos           PuertosRelevo  `json:"puertos"`

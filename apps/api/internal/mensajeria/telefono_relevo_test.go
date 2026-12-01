@@ -223,7 +223,7 @@ func TestTelefonoIPDeAudioYApagadoEnServidor(t *testing.T) {
 	b.exigir(r, http.StatusOK)
 	b.version = r.cuerpo["version"].(float64)
 
-	// El interruptor del servidor (IRIS_TELEFONO=false): no se enciende y nadie abre el teléfono.
+	// El interruptor del servidor (IRIS_TELEFONO_APAGADO=true): no se enciende y nadie abre el teléfono.
 	b.m.FijarTelefonoApagado(true)
 	defer b.m.FijarTelefonoApagado(false)
 	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono/activar"), map[string]any{"version": b.version}), http.StatusUnprocessableEntity,

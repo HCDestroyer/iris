@@ -170,7 +170,7 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		log.Warn("relevo: no se pudo preparar la configuración del teléfono", "err", err)
 	}
 	if ent.TURN.Apagado {
-		log.Warn("IRIS_TELEFONO=false: el teléfono de Iris queda apagado en todas las empresas (interruptor del servidor)")
+		log.Warn("IRIS_TELEFONO_APAGADO=true: el teléfono de Iris queda apagado en todas las empresas (interruptor del servidor)")
 	}
 	go m.CorrerRelevo(ctx, pool, log)
 
