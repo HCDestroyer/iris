@@ -76,7 +76,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         listo: true,
         puedeEditar: true,
         puertos: { puerto: 3478, puertoMin: 49160, puertoMax: 49660 },
-        servidor: { estado: "escuchando", motivo: null, asignaciones: 2, empresas: 1, bloqueados: 0 },
+        servidor: { estado: "escuchando", motivo: null, asignaciones: 2, empresas: 1, bloqueados: 0, audioRechazado: false },
         version: 3,
         ...o.relevo,
     };

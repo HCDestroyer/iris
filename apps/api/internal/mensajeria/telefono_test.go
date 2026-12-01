@@ -33,7 +33,7 @@ const (
 	// relayPrueba e issabelAudio: la IP de relevo de Iris y la de audio de la Issabel.
 	relayPrueba  = "10.20.0.9"
 	issabelAudio = "10.20.0.5"
-	baseIris    = "https://iris.prueba"
+	baseIris     = "https://iris.prueba"
 )
 
 type bancoTelefono struct {

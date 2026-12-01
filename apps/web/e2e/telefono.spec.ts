@@ -480,7 +480,7 @@ test.describe("Teléfono: administración", () => {
     test("sin operar en todas las empresas: el relevo se ve pero no se cambia; y si no responde, dice qué hacer", async ({ page }) => {
         await abrir(page, `${RUTA}/telefono`, {
             encendido: false,
-            telefono: { encendido: false, relevo: { puedeEditar: false, servidor: { estado: "no_responde", motivo: null, asignaciones: 0, empresas: 0, bloqueados: 0 } } },
+            telefono: { encendido: false, relevo: { puedeEditar: false, servidor: { estado: "no_responde", motivo: null, asignaciones: 0, empresas: 0, bloqueados: 0, audioRechazado: false } } },
         });
         const relevo = slot(page, "relevo-telefono");
         await expect(relevo).toHaveAttribute("data-estado", "no_responde");

@@ -22527,6 +22527,8 @@ export interface components {
              * @description Asignaciones abiertas en toda la instalación
              */
             asignaciones: number;
+            /** @description El relevo no aceptó la IP o el rango de audio de tu empresa (de este servidor o de la red de sus contenedores) */
+            audioRechazado: boolean;
             /**
              * Format: int64
              * @description Paquetes que el relevo no dejó pasar (otro destino u otro puerto) desde que arrancó

@@ -229,6 +229,9 @@ export function estadoRelevo(r: Pick<RelevoTelefono, "servidor" | "apagadoEnServ
     }
     if (!r.relayIp) return { tono: "warning", texto: "Falta la IP de relevo", detalle: "Escribe la IP de este servidor con que la Issabel lo ve (de la VPN o de la red local)." };
     const s = r.servidor;
+    if (s.audioRechazado) {
+        return { tono: "error", texto: "La IP de audio no se permite", detalle: "El relevo no la aceptó: es de este servidor o de la red de sus contenedores. Escribe la IP de la Issabel." };
+    }
     switch (s.estado) {
         case "escuchando":
             return { tono: "success", texto: "Funcionando", detalle: `${s.asignaciones} ${s.asignaciones === 1 ? "llamada pasa" : "llamadas pasan"} por el relevo ahora.` };

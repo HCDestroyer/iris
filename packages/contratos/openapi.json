@@ -36012,6 +36012,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "audioRechazado": {
+            "description": "El relevo no aceptó la IP o el rango de audio de tu empresa (de este servidor o de la red de sus contenedores)",
+            "type": "boolean"
+          },
           "bloqueados": {
             "description": "Paquetes que el relevo no dejó pasar (otro destino u otro puerto) desde que arrancó",
             "format": "int64",
@@ -36049,7 +36053,8 @@
           "motivo",
           "asignaciones",
           "empresas",
-          "bloqueados"
+          "bloqueados",
+          "audioRechazado"
         ],
         "type": "object"
       },

@@ -37,6 +37,7 @@ describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de 
             asignaciones: 2,
             empresas: 1,
             bloqueados: 0,
+            audioRechazado: false,
         });
         expect(estadoRelevo({ ...r, servidor: s("escuchando") })).toMatchObject({ tono: "success", texto: "Funcionando" });
         expect(estadoRelevo({ ...r, servidor: s("no_responde") }).detalle).toContain("irisctl");
@@ -44,6 +45,7 @@ describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de 
         expect(estadoRelevo({ ...r, servidor: s("error", "puerto_ocupado") }).texto).toContain("3478");
         expect(estadoRelevo({ ...r, relayIp: null, servidor: s("sin_configurar") }).texto).toBe("Falta la IP de relevo");
         expect(estadoRelevo({ ...r, apagadoEnServidor: true, servidor: s("apagado") }).tono).toBe("warning");
+        expect(estadoRelevo({ ...r, servidor: { ...s("escuchando"), audioRechazado: true } }).texto).toBe("La IP de audio no se permite");
         expect(puertosFirewall(r.puertos)).toBe("UDP y TCP 3478 · UDP 49160–49660");
     });
 });

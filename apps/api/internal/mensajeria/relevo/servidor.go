@@ -31,6 +31,9 @@ type Opciones struct {
 	Ahora func() time.Time
 	// EsLocal: la IP es de este servidor (de fábrica, las de sus interfaces).
 	EsLocal func(netip.Addr) bool
+	// EnRedInterna: la IP es de una red de contenedores de este servidor (de fábrica, las redes de las
+	// interfaces docker* y br-*): ahí están la base, la caché y los demás servicios de Iris.
+	EnRedInterna func(netip.Addr) bool
 	// PermitirLoopback: solo pruebas (la Issabel falsa escucha en 127.0.0.x). cmd/turn nunca lo pone.
 	PermitirLoopback bool
 }
@@ -61,6 +64,8 @@ type aplicada struct {
 	empresas map[int64]empresaAplicada
 	maxUsr   int
 	maxTotal int
+	// rechazadas: empresas cuya IP o rango de audio no se permite (se quedan sin relevo).
+	rechazadas []int64
 }
 
 type secretoAplicado struct {
@@ -88,6 +93,9 @@ func Nuevo(op Opciones) *Servidor {
 	if op.EsLocal == nil {
 		op.EsLocal = ipDeEsteServidor
 	}
+	if op.EnRedInterna == nil {
+		op.EnRedInterna = ipEnRedDeContenedores
+	}
 	s := &Servidor{op: op, ahora: op.Ahora}
 	if s.ahora == nil {
 		s.ahora = time.Now
@@ -113,6 +121,9 @@ func (s *Servidor) Aplicar(c Config) Estado {
 	}
 	s.gen = c.Generacion
 	s.cfg.Store(nueva)
+	if len(nueva.rechazadas) > 0 {
+		s.op.Log.Warn("relevo: empresas sin relevo (su IP o rango de audio no se permite)", "empresas", nueva.rechazadas)
+	}
 	escuchar := !nueva.apagado && nueva.relay.IsValid() && len(nueva.secretos) > 0 && len(nueva.empresas) > 0
 	switch {
 	case !escuchar:
@@ -169,6 +180,7 @@ func (s *Servidor) estadoLocked() Estado {
 	}
 	if c := s.cfg.Load(); c != nil {
 		e.Empresas = len(c.empresas)
+		e.Rechazadas = append([]int64(nil), c.rechazadas...)
 	}
 	return e
 }
@@ -194,19 +206,19 @@ func (s *Servidor) validar(c Config) (*aplicada, error) {
 		}
 		a.secretos[x.ID] = secretoAplicado{valor: []byte(x.Valor), hasta: x.Hasta}
 	}
+	// Una empresa con datos que no se permiten se queda fuera (sin relevo) y se informa; las demás siguen:
+	// el administrador de una empresa no puede dejar sin teléfono a las otras.
 	for _, e := range c.Empresas {
 		ip, err := netip.ParseAddr(e.Issabel)
-		// ID 0: una instalación sin empresas (la centralita sin empresa_id).
-		if err != nil || !(IPAudioValida(ip) || (s.op.PermitirLoopback && ip.IsLoopback())) || e.ID < 0 {
-			return nil, fmt.Errorf("empresa %d: IP de audio inválida", e.ID)
-		}
 		ip = ip.Unmap()
-		// Nunca hacia el propio servidor (sus servicios internos) ni hacia la IP del relevo.
-		if ip == a.relay || s.op.EsLocal(ip) {
-			return nil, fmt.Errorf("empresa %d: la IP de audio es de este servidor", e.ID)
-		}
-		if e.PuertoMin < 1024 || e.PuertoMax > 65535 || e.PuertoMin > e.PuertoMax {
-			return nil, fmt.Errorf("empresa %d: rango de audio inválido", e.ID)
+		switch {
+		// ID 0: una instalación sin empresas (la centralita sin empresa_id).
+		case err != nil || e.ID < 0 || !(IPAudioValida(ip) || (s.op.PermitirLoopback && ip.IsLoopback())),
+			// Nunca hacia el propio servidor (sus servicios), la IP del relevo ni la red de los contenedores.
+			ip == a.relay || s.op.EsLocal(ip) || s.op.EnRedInterna(ip),
+			e.PuertoMin < 1024 || e.PuertoMax > 65535 || e.PuertoMin > e.PuertoMax:
+			a.rechazadas = append(a.rechazadas, e.ID)
+			continue
 		}
 		lim := e.Max
 		if lim < 1 || lim > 200 {
@@ -553,6 +565,31 @@ func ipDeEsteServidor(ip netip.Addr) bool {
 		if n, ok := a.(*net.IPNet); ok {
 			if x, ok := netip.AddrFromSlice(n.IP); ok && x.Unmap() == ip.Unmap() {
 				return true
+			}
+		}
+	}
+	return false
+}
+
+// ipEnRedDeContenedores: la IP cae en la red de una interfaz de Docker de este servidor (docker0, br-…).
+func ipEnRedDeContenedores(ip netip.Addr) bool {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return true // sin poder revisarlo, no se arriesga
+	}
+	for _, i := range ifs {
+		if !strings.HasPrefix(i.Name, "docker") && !strings.HasPrefix(i.Name, "br-") {
+			continue
+		}
+		addrs, err := i.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				if p, err := netip.ParsePrefix(n.String()); err == nil && p.Masked().Contains(ip) {
+					return true
+				}
 			}
 		}
 	}

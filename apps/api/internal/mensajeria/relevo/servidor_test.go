@@ -46,7 +46,8 @@ func nuevoBanco(t *testing.T) *banco {
 	b.ahora.Store(&ahora)
 	b.s = relevo.Nuevo(relevo.Opciones{Escucha: relayIP, Puerto: 0, PuertoMin: 41000, PuertoMax: 41200, Realm: "iris",
 		Ahora: func() time.Time { return *b.ahora.Load() }, PermitirLoopback: true,
-		EsLocal: func(ip netip.Addr) bool { return ip.String() == relayIP }})
+		EsLocal:      func(ip netip.Addr) bool { return ip.String() == relayIP },
+		EnRedInterna: func(ip netip.Addr) bool { return netip.MustParsePrefix("172.28.10.0/24").Contains(ip) }})
 	t.Cleanup(b.s.Cerrar)
 	return b
 }
@@ -275,13 +276,28 @@ func TestRelevoLimites(t *testing.T) {
 func TestRelevoConfiguracionInsegura(t *testing.T) {
 	b := nuevoBanco(t)
 	malas := map[string]func(*relevo.Config){
-		"la Issabel es el propio servidor": func(c *relevo.Config) { c.Empresas[0].Issabel = relayIP },
-		"rango con puertos privilegiados":  func(c *relevo.Config) { c.Empresas[0].PuertoMin = 22 },
-		"secreto corto":                    func(c *relevo.Config) { c.Secretos[0].Valor = "corto" },
-		"IP de relevo inválida":            func(c *relevo.Config) { c.RelayIP = "0.0.0.0" },
+		"secreto corto":         func(c *relevo.Config) { c.Secretos[0].Valor = "corto" },
+		"IP de relevo inválida": func(c *relevo.Config) { c.RelayIP = "0.0.0.0" },
 	}
 	for nombre, m := range malas {
 		if e := b.config(m); e.Estado != relevo.EstadoError || e.Motivo != relevo.ErrorConfigInvalida {
+			t.Fatalf("%s: %+v", nombre, e)
+		}
+	}
+	// Lo de una empresa que no se permite la deja a ella sin relevo; las demás siguen.
+	empresaMala := map[string]func(*relevo.Empresa){
+		"la Issabel es el propio servidor":     func(e *relevo.Empresa) { e.Issabel = relayIP },
+		"la Issabel en la red de contenedores": func(e *relevo.Empresa) { e.Issabel = "172.28.10.5" },
+		"rango con puertos privilegiados":      func(e *relevo.Empresa) { e.PuertoMin = 22 },
+		"metadatos de la nube":                 func(e *relevo.Empresa) { e.Issabel = "169.254.169.254" },
+	}
+	for nombre, m := range empresaMala {
+		e := b.config(func(c *relevo.Config) {
+			mala := relevo.Empresa{ID: otraEmp, Issabel: "10.9.9.9", PuertoMin: minAudio, PuertoMax: maxAudio, Max: 5}
+			m(&mala)
+			c.Empresas = append(c.Empresas, mala)
+		})
+		if e.Estado != relevo.EstadoEscuchando || e.Empresas != 1 || len(e.Rechazadas) != 1 || e.Rechazadas[0] != otraEmp {
 			t.Fatalf("%s: %+v", nombre, e)
 		}
 	}

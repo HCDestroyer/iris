@@ -115,6 +115,9 @@ type ServidorRelevo struct {
 	Asignaciones int     `json:"asignaciones" doc:"Asignaciones abiertas en toda la instalación"`
 	Empresas     int     `json:"empresas" doc:"Empresas con el teléfono encendido que el relevo atiende"`
 	Bloqueados   int64   `json:"bloqueados" doc:"Paquetes que el relevo no dejó pasar (otro destino u otro puerto) desde que arrancó"`
+	// AudioRechazado: el relevo no aceptó la IP o el rango de audio de la empresa de quien mira (es del
+	// servidor, de la red de sus contenedores…): esa empresa se queda sin relevo; las demás siguen.
+	AudioRechazado bool `json:"audioRechazado" doc:"El relevo no aceptó la IP o el rango de audio de tu empresa (de este servidor o de la red de sus contenedores)"`
 }
 
 // EntradaRelevo es POST /centralita/relevo.
@@ -162,7 +165,8 @@ func (m *Modulo) servidorRelevo(ctx context.Context) ServidorRelevo {
 	if err != nil {
 		return ServidorRelevo{Estado: "no_responde"}
 	}
-	s := ServidorRelevo{Estado: e.Estado, Asignaciones: e.Asignaciones, Empresas: e.Empresas, Bloqueados: e.Bloqueados}
+	s := ServidorRelevo{Estado: e.Estado, Asignaciones: e.Asignaciones, Empresas: e.Empresas, Bloqueados: e.Bloqueados,
+		AudioRechazado: slices.Contains(e.Rechazadas, empresaDeCtx(ctx))}
 	if e.Motivo != "" {
 		s.Motivo = &e.Motivo
 	}

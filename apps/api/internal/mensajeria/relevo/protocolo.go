@@ -75,6 +75,9 @@ type Estado struct {
 	PuertoMax    int    `json:"puertoMax"`
 	// Bloqueados: paquetes que el relevo no dejó pasar (otro destino u otro puerto) desde que arrancó.
 	Bloqueados int64 `json:"bloqueados"`
+	// Rechazadas: empresas cuya IP o rango de audio no se permite (una IP de este servidor, de la red de
+	// los contenedores, loopback…): se quedan sin relevo; las demás siguen.
+	Rechazadas []int64 `json:"rechazadas,omitempty"`
 }
 
 type peticion struct {
