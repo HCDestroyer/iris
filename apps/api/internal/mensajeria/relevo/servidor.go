@@ -34,7 +34,7 @@ type Opciones struct {
 	// EnRedInterna: la IP es de una red de contenedores de este servidor (de fábrica, las redes de las
 	// interfaces docker* y br-*): ahí están la base, la caché y los demás servicios de Iris.
 	EnRedInterna func(netip.Addr) bool
-	// PlazoTCP: cuánto puede estar una conexión TCP sin abrir una asignación (15 s; pruebas, menos).
+	// PlazoTCP: cuánto puede estar una conexión TCP sin asignación (5 s; pruebas, menos).
 	PlazoTCP time.Duration
 	// PermitirLoopback: solo pruebas (la Issabel falsa escucha en 127.0.0.x). cmd/turn nunca lo pone.
 	PermitirLoopback bool
@@ -301,13 +301,20 @@ func (s *Servidor) detenerLocked() {
 	s.op.Log.Info("relevo detenido")
 }
 
-// Límites del TURN por TCP (el puerto está abierto a internet): conexiones abiertas en total y por IP de
-// origen, y cuánto puede estar una conexión sin abrir una asignación.
+// Límites del TURN por TCP (el puerto está abierto a internet). Solo cuentan contra la IP de origen las
+// conexiones que aún no tienen asignación: detrás de un NAT o CGNAT, alguien sin credenciales no puede
+// dejar sin teléfono a quienes ya hablan desde la misma IP.
+//   - maxTCPTotal (512): unas 2,5 veces el tope de asignaciones (200), dentro de ulimits nofile 4096
+//     (cada asignación usa además su socket UDP de relevo).
+//   - maxTCPSinUsoTotal (128): las que esperan su primera asignación en toda la instalación; con un
+//     plazo de 5 s, un navegador real la abre en menos de 1 s, así que 128 cubren ~25 por segundo.
+//   - maxTCPSinUsoPorIP (32): una oficina detrás de un mismo NAT abriendo el teléfono a la vez.
 const (
-	maxTCPTotal     = 512
-	maxTCPPorIP     = 8
-	plazoTCPSinUso  = 15 * time.Second
-	vidaReservaCupo = 5 * time.Second
+	maxTCPTotal       = 512
+	maxTCPSinUsoTotal = 128
+	maxTCPSinUsoPorIP = 32
+	plazoTCPSinUso    = 5 * time.Second
+	vidaReservaCupo   = 5 * time.Second
 )
 
 // instancia es un servidor TURN escuchando con una IP de relevo. Al cambiar esa IP se cierra y se crea
@@ -366,7 +373,7 @@ func (s *Servidor) arrancar(relay netip.Addr) (*instancia, error) {
 	}
 	v := &instancia{s: s, relay: relay, puerto: puerto, conns: map[int]*connRelevo{}, clientes: map[string]cliente{}, porUsr: map[[2]int64]int{},
 		porEmp: map[int64]int{}, reservas: map[string]reserva{}}
-	v.tcp = &escuchaTCP{Listener: l, porIP: map[netip.Addr]int{}, conns: map[string]*connTCP{}, plazo: s.op.plazoTCP()}
+	v.tcp = &escuchaTCP{Listener: l, sinUsoPorIP: map[netip.Addr]int{}, conns: map[string]*connTCP{}, plazo: s.op.plazoTCP()}
 	gen := &generador{v: v}
 	permiso := func(cli net.Addr, peer net.IP) bool { return v.permitir(cli, peer) }
 	srv, err := turn.NewServer(turn.ServerConfig{
@@ -526,6 +533,7 @@ func (v *instancia) creada(src, _ net.Addr, _, usuario, realm string, relay net.
 }
 
 func (v *instancia) borrada(src, _ net.Addr, _, usuario, _ string) {
+	v.tcp.libre(src)
 	cred, ok := LeerUsuario(usuario)
 	if !ok {
 		return
@@ -657,16 +665,18 @@ func (c *connRelevo) Close() error {
 	return c.PacketConn.Close()
 }
 
-// escuchaTCP acota el TURN por TCP: conexiones abiertas en total y por IP de origen (las de más se
-// cierran al aceptarlas) y un plazo para abrir la primera asignación.
+// escuchaTCP acota el TURN por TCP: conexiones abiertas en total, y las que aún no tienen asignación en
+// total y por IP de origen (las de más se cierran al aceptarlas); una conexión sin asignación tiene un
+// plazo para abrirla (también cuando se borra la que tenía).
 type escuchaTCP struct {
 	net.Listener
 	plazo time.Duration
 
-	mu    sync.Mutex
-	total int
-	porIP map[netip.Addr]int
-	conns map[string]*connTCP
+	mu          sync.Mutex
+	total       int
+	sinUso      int
+	sinUsoPorIP map[netip.Addr]int
+	conns       map[string]*connTCP
 }
 
 func (l *escuchaTCP) Accept() (net.Conn, error) {
@@ -677,19 +687,31 @@ func (l *escuchaTCP) Accept() (net.Conn, error) {
 		}
 		ip := ipDe(c.RemoteAddr())
 		l.mu.Lock()
-		if l.total >= maxTCPTotal || l.porIP[ip] >= maxTCPPorIP {
+		if l.total >= maxTCPTotal || l.sinUso >= maxTCPSinUsoTotal || l.sinUsoPorIP[ip] >= maxTCPSinUsoPorIP {
 			l.mu.Unlock()
 			_ = c.Close()
 			continue
 		}
 		l.total++
-		l.porIP[ip]++
 		x := &connTCP{Conn: c, l: l, ip: ip}
+		l.marcarSinUsoLocked(x)
 		l.conns[claveCliente(c.RemoteAddr())] = x
 		l.mu.Unlock()
-		// Sin asignación en el plazo, se cierra (Read devuelve el error del plazo y pion la suelta).
-		_ = c.SetReadDeadline(time.Now().Add(l.plazo))
 		return x, nil
+	}
+}
+
+// marcarSinUsoLocked: la conexión cuenta como «sin asignación» y tiene el plazo para abrir una.
+func (l *escuchaTCP) marcarSinUsoLocked(x *connTCP) {
+	l.sinUso++
+	l.sinUsoPorIP[x.ip]++
+	_ = x.SetReadDeadline(time.Now().Add(l.plazo))
+}
+
+func (l *escuchaTCP) quitarSinUsoLocked(x *connTCP) {
+	l.sinUso--
+	if l.sinUsoPorIP[x.ip]--; l.sinUsoPorIP[x.ip] <= 0 {
+		delete(l.sinUsoPorIP, x.ip)
 	}
 }
 
@@ -699,11 +721,39 @@ func (l *escuchaTCP) enUso(src net.Addr) {
 		return
 	}
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	x := l.conns[claveCliente(src)]
-	l.mu.Unlock()
-	if x != nil && !x.usada.Swap(true) {
+	if x == nil || x.cerrada.Load() {
+		return
+	}
+	if x.asignaciones++; x.asignaciones == 1 {
+		l.quitarSinUsoLocked(x)
 		_ = x.SetReadDeadline(time.Time{})
 	}
+}
+
+// libre: se borró una asignación de la conexión; sin ninguna, vuelve a contar como «sin asignación» y
+// recupera el plazo (no queda abierta para siempre).
+func (l *escuchaTCP) libre(src net.Addr) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	x := l.conns[claveCliente(src)]
+	if x == nil || x.cerrada.Load() || x.asignaciones == 0 {
+		return
+	}
+	if x.asignaciones--; x.asignaciones == 0 {
+		l.marcarSinUsoLocked(x)
+	}
+}
+
+// abiertas: conexiones TCP abiertas (pruebas).
+func (l *escuchaTCP) abiertas() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.total
 }
 
 func (l *escuchaTCP) cerrarTodas() {
@@ -720,10 +770,11 @@ func (l *escuchaTCP) cerrarTodas() {
 
 type connTCP struct {
 	net.Conn
-	l       *escuchaTCP
-	ip      netip.Addr
-	usada   atomic.Bool
-	cerrada atomic.Bool
+	l  *escuchaTCP
+	ip netip.Addr
+	// asignaciones: las vivas de esta conexión (bajo l.mu).
+	asignaciones int
+	cerrada      atomic.Bool
 }
 
 func (c *connTCP) Close() error {
@@ -732,8 +783,8 @@ func (c *connTCP) Close() error {
 	}
 	c.l.mu.Lock()
 	c.l.total--
-	if c.l.porIP[c.ip]--; c.l.porIP[c.ip] <= 0 {
-		delete(c.l.porIP, c.ip)
+	if c.asignaciones == 0 {
+		c.l.quitarSinUsoLocked(c)
 	}
 	if c.l.conns[claveCliente(c.RemoteAddr())] == c {
 		delete(c.l.conns, claveCliente(c.RemoteAddr()))

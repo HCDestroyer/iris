@@ -46,3 +46,14 @@ func (s *Servidor) RelevosSinDifusion() (int, bool) {
 	}
 	return len(v.conns), todos
 }
+
+// ConexionesTCP: las conexiones TCP abiertas del relevo.
+func (s *Servidor) ConexionesTCP() int {
+	s.mu.Lock()
+	v := s.vivo
+	s.mu.Unlock()
+	if v == nil {
+		return 0
+	}
+	return v.tcp.abiertas()
+}

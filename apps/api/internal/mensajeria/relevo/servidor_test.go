@@ -535,34 +535,107 @@ func TestRelevoPorTCP(t *testing.T) {
 	}
 }
 
-// TCP abierto a internet: límite de conexiones por IP y plazo para abrir la primera asignación.
+// abrirTCP abre una asignación por TCP (sin t.Fatal).
+func abrirTCP(b *banco, usuario, contrasena string) (net.Conn, net.PacketConn, error) {
+	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	if err != nil {
+		return nil, nil, err
+	}
+	b.t.Cleanup(func() { _ = tcp.Close() })
+	dir := tcp.RemoteAddr().String()
+	c, err := turn.NewClient(&turn.ClientConfig{STUNServerAddr: dir, TURNServerAddr: dir, Conn: turn.NewSTUNConn(tcp), Username: usuario, Password: contrasena,
+		Realm: "iris"})
+	if err != nil {
+		return nil, nil, err
+	}
+	b.t.Cleanup(c.Close)
+	if err := c.Listen(); err != nil {
+		return nil, nil, err
+	}
+	r, err := c.Allocate()
+	if err != nil {
+		return tcp, nil, err
+	}
+	b.t.Cleanup(func() { _ = r.Close() })
+	return tcp, r, nil
+}
+
+func esperarConexionesTCP(t *testing.T, b *banco, n int, plazo time.Duration) {
+	t.Helper()
+	hasta := time.Now().Add(plazo)
+	for time.Now().Before(hasta) {
+		if b.s.ConexionesTCP() == n {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("conexiones TCP abiertas: %d, esperaba %d", b.s.ConexionesTCP(), n)
+}
+
+// TCP abierto a internet: por IP solo cuentan las conexiones sin asignación (tope 32), así que alguien
+// sin credenciales detrás del mismo NAT no deja sin teléfono a quien ya habla; las ociosas se cierran al
+// vencer el plazo y entonces entra otro de la misma IP.
 func TestRelevoTCPLimites(t *testing.T) {
-	b := nuevoBancoCon(t, func(o *relevo.Opciones) { o.PlazoTCP = 300 * time.Millisecond })
+	b := nuevoBancoCon(t, func(o *relevo.Opciones) { o.PlazoTCP = time.Second })
 	b.config()
+	vence := time.Now().Add(10 * time.Minute)
+	u, p := b.credencial(21, empresa, 1, secreto, vence)
+	_, legitimo, err := abrirTCP(b, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
-	var abiertas []net.Conn
-	for i := 0; i < 9; i++ {
+	var ociosas []net.Conn
+	for i := 0; i < 40; i++ {
 		c, err := net.Dial("tcp", dir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = c.Close() })
-		abiertas = append(abiertas, c)
+		ociosas = append(ociosas, c)
 	}
-	// La novena (más de 8 desde la misma IP) se cierra al aceptarla; las otras, al vencer el plazo sin
-	// asignación.
 	cerrada := func(c net.Conn, plazo time.Duration) bool {
 		_ = c.SetReadDeadline(time.Now().Add(plazo))
 		_, err := c.Read(make([]byte, 1))
 		var ne net.Error
 		return err != nil && (!errors.As(err, &ne) || !ne.Timeout())
 	}
-	if !cerrada(abiertas[8], 2*time.Second) {
-		t.Fatal("la novena conexión de la misma IP no se cerró")
+	// Pasado el tope de 32 sin asignación desde la misma IP, las demás se cierran al aceptarlas.
+	if !cerrada(ociosas[39], 500*time.Millisecond) {
+		t.Fatal("la conexión 41 de la misma IP no se cerró")
 	}
-	if !cerrada(abiertas[0], 3*time.Second) {
-		t.Fatal("una conexión sin asignación no se cerró al vencer el plazo")
+	// Quien ya tenía asignación desde esa IP sigue hablando.
+	_, llega := destino(t, issabel, minAudio+7)
+	if _, err := legitimo.WriteTo([]byte("sigo"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 7}); err != nil {
+		t.Fatal(err)
 	}
+	if !recibe(llega, "sigo") {
+		t.Fatal("el cliente con asignación dejó de pasar audio")
+	}
+	// Vencido el plazo, las ociosas se cierran y entra otro de la misma IP.
+	esperarConexionesTCP(t, b, 1, 4*time.Second)
+	u, p = b.credencial(22, empresa, 1, secreto, vence)
+	if _, _, err := abrirTCP(b, u, p); err != nil {
+		t.Fatalf("otro de la misma IP no entró tras vencer las ociosas: %v", err)
+	}
+}
+
+// Una conexión TCP cuya asignación se borra vuelve a tener el plazo: no queda abierta para siempre.
+func TestRelevoTCPAsignacionBorrada(t *testing.T) {
+	b := nuevoBancoCon(t, func(o *relevo.Opciones) { o.PlazoTCP = 500 * time.Millisecond })
+	b.config()
+	u, p := b.credencial(23, empresa, 1, secreto, time.Now().Add(10*time.Minute))
+	_, relay, err := abrirTCP(b, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(800 * time.Millisecond)
+	if b.s.ConexionesTCP() != 1 {
+		t.Fatal("con asignación, la conexión no debe cerrarse por el plazo")
+	}
+	// Borrar la asignación (Refresh con vida 0).
+	_ = relay.Close()
+	esperarConexionesTCP(t, b, 0, 4*time.Second)
 }
 
 // Renovar con una credencial vencida: solo mientras su clave siga vigente y la persona habilitada; a
