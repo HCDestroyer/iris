@@ -61,6 +61,12 @@ async function pedir(metodo, ruta, cuerpo, { esperado = [200, 201], empresa = tr
         const texto = await r.text();
         const json = texto ? JSON.parse(texto) : null;
         if (esperado.includes(r.status)) return { status: r.status, json, r };
+        // Crear usuarios con permisos sensibles pide confirmar la contraseña (como el panel):
+        // se re-autentica una vez y se repite la misma petición.
+        if (r.status === 403 && json?.type === 'urn:iris:problema:reautenticacion_requerida' && intento === 1) {
+            await reautenticar();
+            continue;
+        }
         // 429/503 transitorios: reintenta con espera.
         if ((r.status === 429 || r.status >= 500) && intento < 5) {
             await new Promise((ok) => setTimeout(ok, 500 * intento));
@@ -79,6 +85,14 @@ async function iniciarSesion() {
     const galletas = r.headers.getSetCookie().map((c) => c.split(';')[0]);
     cookie = galletas.join('; ');
     csrf = (await r.json()).csrfToken;
+}
+
+let reautenticando = null;
+async function reautenticar() {
+    // Una sola a la vez: las peticiones en paralelo comparten la misma re-autenticación.
+    reautenticando ??= pedir('POST', '/api/v1/sesion/reautenticar', { contrasena: ADMIN.contrasena }, { empresa: false })
+        .finally(() => { reautenticando = null; });
+    await reautenticando;
 }
 
 async function todas(ruta) {
