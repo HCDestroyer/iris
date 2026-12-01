@@ -133,11 +133,11 @@ func (m *Modulo) audioAceptado(ctx context.Context, q *mensajeriabd.Queries, x m
 		x.AudioPuertoMax-x.AudioPuertoMin+1 > relevo.MaxPuertosAudio {
 		return false, nil
 	}
-	otra, err := q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: x.AudioIp, ID: x.CentralitaID, Host: x.Host})
+	conflicto, err := q.AudioEnConflicto(ctx, x.CentralitaID)
 	if err != nil {
 		return false, err
 	}
-	return otra == 0, nil
+	return !conflicto, nil
 }
 
 // soloSesion: una persona con su sesión (cookie del panel o de la app); un token de API o una

@@ -353,8 +353,27 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 				// El teléfono se conecta al mismo host: con otro, se apaga y hay que volver a probar el WSS y
 				// confirmar las restricciones de esa Issabel (runbook §9.3).
 				apagaTelefono := host != antes.Host && (f.TelefonoActivo || f.TelefonoProbadoEn != nil || f.RestriccionesConfirmadasEn != nil)
+				// La IP de audio sigue al host: si era la del host anterior, pasa a la del nuevo (si es una IP;
+				// si es un nombre, queda vacía); si era otra (la puso quien opera en todas las empresas), se
+				// borra y hay que volver a fijarla. Así una empresa que se muda no deja a otra que compartía
+				// la Issabel en conflicto.
+				audio, cambiaAudio, err := m.audioTrasCambioDeHost(ctx, q, antes, host)
+				if err != nil {
+					return Centralita{}, err
+				}
 				if f, err = guardarCentralita(ctx, q, f); err != nil {
 					return Centralita{}, err
+				}
+				if cambiaAudio {
+					f.AudioIp = audio
+					if f.AudioIp == nil {
+						f.TelefonoActivo = false
+					}
+					if !apagaTelefono {
+						if f, err = m.guardarTelefono(ctx, q, f); err != nil {
+							return Centralita{}, err
+						}
+					}
 				}
 				if apagaTelefono {
 					f.TelefonoActivo, f.TelefonoProbadoEn, f.RestriccionesConfirmadasEn = false, nil, nil
@@ -363,7 +382,7 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 					}
 				}
 				campos := t.RegistrarCambios("centralita", f.ID, centralitaAuditable(antes), centralitaAuditable(f))
-				if apagaTelefono {
+				if apagaTelefono || cambiaAudio {
 					campos = append(campos, t.RegistrarCambios("centralita", f.ID, telefonoAuditable(antes), telefonoAuditable(f))...)
 				}
 				if in.Secreto != nil {

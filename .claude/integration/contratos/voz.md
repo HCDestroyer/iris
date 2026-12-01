@@ -1469,8 +1469,11 @@ regla de iptables del runbook §9.5).
   cliente (nunca relevo TCP).
 - **Límites:** 4 asignaciones por persona, `relevo_max_asignaciones` por empresa (de fábrica 40, 1–200) y
   200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 512 conexiones en total; de las
-  que no tienen asignación (solo esas cuentan contra la IP de origen), 128 en total y 32 por IP, con 5 s
-  para abrir una (también cuando se borra la que tenían); el contenedor con `pids_limit` 256, `mem_limit`,
+  que no tienen asignación (solo esas cuentan contra la IP de origen), 256 en total y 32 por IP, con 5 s
+  para abrir una (también cuando se borra la que tenían); llenos los topes, la nueva expulsa a la ociosa más
+  antigua de su IP (con al menos 1 s) o, si el lleno es el global, la más antigua de la IP que más ociosas
+  tiene (quien inunda desde varias IPs solo se expulsa a sí mismo), y el total de 512 solo rechaza si lo llenan
+  conexiones con asignación; las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit`,
   `ulimits nofile` y `GOMAXPROCS=4`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
 - **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
   navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de
@@ -1480,7 +1483,11 @@ regla de iptables del runbook §9.5).
   solo puede poner la IP de la centralita de su empresa (`host`, si es una IP; si es un nombre, no se
   resuelve DNS: la pone quien opera en todas las empresas). Otra IP la pone quien tiene `empresas.todas`.
   Se repite solo entre centralitas con el mismo host (varias empresas con la misma Issabel); con otro host,
-  422 `audio_ip_en_uso` (regla del caso de uso con `pg_advisory_xact_lock`). Si el relevo rechazaría el
+  422 `audio_ip_en_uso` (regla del caso de uso con `pg_advisory_xact_lock`). Una IP de audio igual a su
+  host siempre es su propia Issabel; otra IP vale solo si ninguna otra centralita la usa con otro host (la
+  misma regla en `telefonoDisponible` y en las empresas que recibe el relevo). Al cambiar el host, la IP de
+  audio lo sigue si era la del host anterior (vacía si el nuevo es un nombre) y una puesta a mano se borra,
+  en la misma transacción y auditado. Si el relevo rechazaría el
   audio de una centralita (p. ej. cambió de host y su IP de audio quedó siendo la Issabel de otra empresa),
   `GET /telefono` y `abrir` responden `audio_no_configurado` (422) y no se entregan credenciales. Rango de audio desde 10000 y de a lo
   más 20001 puertos (nunca 1812/1813, 3799, 5060/5061). IPv4 terminadas en `.0` o `.255` no se aceptan (sin

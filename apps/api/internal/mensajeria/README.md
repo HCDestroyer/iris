@@ -987,7 +987,8 @@ AMI adopta la fila de una saliente del puente.
   personas con extensión del navegador activa (`PersonasDelRelevo`). La IP de audio la pone el admin de la
   empresa solo si es la de su centralita (otra, quien tiene `empresas.todas`), es única y el rango de audio
   va desde 10000. Varias empresas pueden compartir una Issabel (misma IP de audio y mismo host). Por TCP, 512
-  conexiones en total y, sin asignación, 128 en total y 32 por IP, con 5 s para abrir una.
+  conexiones en total y, sin asignación, 256 en total y 32 por IP (la nueva expulsa a la ociosa más
+  antigua de su IP o de la IP que más ociosas tiene), con 5 s para abrir una. Al cambiar el host de la centralita, la IP de audio lo sigue.
 - **Emite:** `telefono.relevo_cambiado`, `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
   `extension.registro_probado`, `grupo_centralita.creado`, `grupo_centralita.actualizado`,
   `llamada.directa_registrada`; y `llamada.saliente_iniciada`, `llamada.contestada`, `llamada.terminada`,

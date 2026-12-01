@@ -349,10 +349,13 @@ servidor solo queda lo que una página web no puede hacer:
   loopback, link-local o multicast, ni a una IPv4 que termine en `.0` o `.255` (como no conoce la máscara
   de la red de la Issabel, las trata como red o difusión dirigida), y sus sockets van sin `SO_BROADCAST`.
   Solo lo usan las personas con extensión del navegador activa (a quien desactivan o le quitan la extensión
-  se le corta el relevo). Por TCP acepta 512 conexiones en total; de las que aún no tienen asignación, 128
+  se le corta el relevo). Por TCP acepta 512 conexiones en total; de las que aún no tienen asignación, 256
   en total y 32 por IP de origen, y cierra la que no abre una en 5 s (también la que se queda sin la suya).
-  Las que ya hablan no cuentan contra su IP: detrás de un NAT, nadie deja sin teléfono a los demás. Varias
-  empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). El contenedor `turn`
+  Llenos esos topes, la conexión nueva expulsa a la ociosa más antigua de su IP o, si el lleno es el
+  total, de la IP que más ociosas tiene; las que ya hablan nunca se expulsan: ni desde detrás de un NAT ni con una ráfaga desde varias IPs dejan sin teléfono
+  a los demás. Varias empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). Si
+  cambias el host de la centralita, su IP de audio lo sigue (si era el host anterior; si el nuevo es un
+  nombre, queda vacía) y una IP de audio puesta a mano se borra: vuelve a revisarla en la pantalla Teléfono. El contenedor `turn`
   tiene `pids_limit: 256`, `mem_limit`, `ulimits nofile` y `GOMAXPROCS=4`.
 - Revisar el relevo desde el servidor: `irisctl logs turn` y
   `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca

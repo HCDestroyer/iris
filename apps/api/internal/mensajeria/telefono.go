@@ -162,9 +162,12 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 			if err := q.BloquearAudioIP(ctx); err != nil {
 				return err
 			}
-			otra, err := q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: &txt, ID: f.ID, Host: f.Host})
-			if err != nil {
-				return err
+			// La IP de su propio host siempre es su Issabel; otra IP no puede ser la Issabel de otra empresa.
+			otra := int64(0)
+			if !strings.EqualFold(txt, f.Host) {
+				if otra, err = q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: &txt, ID: f.ID, Host: f.Host}); err != nil {
+					return err
+				}
 			}
 			if otra > 0 {
 				return nucleo.ReglaNegocio("audio_ip_en_uso", "Esa IP de audio es de la Issabel de otra empresa (otra centralita la usa con otro host)")
@@ -190,6 +193,30 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 		f.RelevoMaxAsignaciones = in.RelevoMaxAsignaciones
 	}
 	return nil
+}
+
+// audioTrasCambioDeHost: la IP de audio que queda al cambiar el host de la centralita. Toma el candado de
+// las IP de audio. cambia = false si el host no cambió o no había IP de audio.
+func (m *Modulo) audioTrasCambioDeHost(ctx context.Context, q *mensajeriabd.Queries, antes mensajeriabd.MensajeriaCentralita, host string) (*string, bool, error) {
+	if antes.AudioIp == nil || strings.EqualFold(host, antes.Host) {
+		return antes.AudioIp, false, nil
+	}
+	if err := q.BloquearAudioIP(ctx); err != nil {
+		return nil, false, err
+	}
+	if !strings.EqualFold(*antes.AudioIp, antes.Host) {
+		return nil, true, nil
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil, true, nil
+	}
+	ip = ip.Unmap()
+	if !relevo.IPAudioValida(ip) && (!m.cfg.CentralitaLoopback || !ip.IsLoopback()) {
+		return nil, true, nil
+	}
+	txt := ip.String()
+	return &txt, true, nil
 }
 
 func (m *Modulo) guardarTelefono(ctx context.Context, q *mensajeriabd.Queries, f mensajeriabd.MensajeriaCentralita) (mensajeriabd.MensajeriaCentralita, error) {

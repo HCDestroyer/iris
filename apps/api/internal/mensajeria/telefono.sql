@@ -243,11 +243,16 @@ RETURNING *;
 SELECT pg_notify('iris_telefono_relevo', '');
 
 -- name: EmpresasDelRelevo :many
--- Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio.
-SELECT COALESCE(empresa_id, 0)::bigint AS empresa_id, audio_ip::text AS audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones
-FROM mensajeria.centralitas
-WHERE activa AND telefono_activo AND audio_ip IS NOT NULL
-ORDER BY id;
+-- Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio,
+-- sin conflicto: una IP de audio igual a su host es su propia Issabel; otra IP vale solo si ninguna otra
+-- centralita la usa con un host distinto (si no, sería la Issabel de otra empresa). La misma regla que
+-- AudioEnConflicto (telefonoDisponible).
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, c.audio_ip::text AS audio_ip, c.audio_puerto_min, c.audio_puerto_max, c.relevo_max_asignaciones
+FROM mensajeria.centralitas c
+WHERE c.activa AND c.telefono_activo AND c.audio_ip IS NOT NULL
+  AND (lower(c.audio_ip) = lower(c.host) OR NOT EXISTS (
+      SELECT 1 FROM mensajeria.centralitas o WHERE o.audio_ip = c.audio_ip AND o.id <> c.id AND lower(o.host) <> lower(c.host)))
+ORDER BY c.id;
 
 -- name: ImportarAudioIP :many
 -- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a las
@@ -263,6 +268,13 @@ SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::te
 -- Serializa los cambios de IP de audio (la regla de abajo no es un índice: dos empresas pueden compartir
 -- una Issabel).
 SELECT pg_advisory_xact_lock(hashtext('mensajeria.centralitas.audio_ip'));
+
+-- name: AudioEnConflicto :one
+-- La IP de audio de la centralita no es su host y otra centralita la usa con otro host: el relevo no la
+-- aceptaría (misma regla que EmpresasDelRelevo).
+SELECT (lower(c.audio_ip) <> lower(c.host) AND EXISTS (
+    SELECT 1 FROM mensajeria.centralitas o WHERE o.audio_ip = c.audio_ip AND o.id <> c.id AND lower(o.host) <> lower(c.host)))::boolean
+FROM mensajeria.centralitas c WHERE c.id = @id;
 
 -- name: AudioIPDeOtraIssabel :one
 -- Otra centralita usa esa IP de audio con otro host: sería la Issabel de otra empresa. Varias centralitas

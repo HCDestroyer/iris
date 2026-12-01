@@ -394,6 +394,11 @@ func (m *Modulo) prepararRelevo(ctx context.Context, t *auditoria.Tx) (bool, err
 			f.SecretoImportado = true
 		}
 		if env.IssabelIP != "" {
+			// Mismo candado que cambiar la IP de audio en el panel. Solo va a las centralitas cuyo host es esa
+			// IP (su propia Issabel): nunca quedan en conflicto.
+			if err := q.BloquearAudioIP(ctx); err != nil {
+				return false, err
+			}
 			ip := env.IssabelIP
 			filas, err := q.ImportarAudioIP(ctx, &ip)
 			if err != nil {

@@ -86,6 +86,21 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 	return i, err
 }
 
+const audioEnConflicto = `-- name: AudioEnConflicto :one
+SELECT (lower(c.audio_ip) <> lower(c.host) AND EXISTS (
+    SELECT 1 FROM mensajeria.centralitas o WHERE o.audio_ip = c.audio_ip AND o.id <> c.id AND lower(o.host) <> lower(c.host)))::boolean
+FROM mensajeria.centralitas c WHERE c.id = $1
+`
+
+// La IP de audio de la centralita no es su host y otra centralita la usa con otro host: el relevo no la
+// aceptaría (misma regla que EmpresasDelRelevo).
+func (q *Queries) AudioEnConflicto(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, audioEnConflicto, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const audioIPDeOtraIssabel = `-- name: AudioIPDeOtraIssabel :one
 SELECT count(*) FROM mensajeria.centralitas
 WHERE audio_ip = $1::text AND id <> $2 AND lower(host) <> lower($3::text)
@@ -386,10 +401,12 @@ func (q *Queries) ContarRechazoCentralita(ctx context.Context, arg ContarRechazo
 }
 
 const empresasDelRelevo = `-- name: EmpresasDelRelevo :many
-SELECT COALESCE(empresa_id, 0)::bigint AS empresa_id, audio_ip::text AS audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones
-FROM mensajeria.centralitas
-WHERE activa AND telefono_activo AND audio_ip IS NOT NULL
-ORDER BY id
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, c.audio_ip::text AS audio_ip, c.audio_puerto_min, c.audio_puerto_max, c.relevo_max_asignaciones
+FROM mensajeria.centralitas c
+WHERE c.activa AND c.telefono_activo AND c.audio_ip IS NOT NULL
+  AND (lower(c.audio_ip) = lower(c.host) OR NOT EXISTS (
+      SELECT 1 FROM mensajeria.centralitas o WHERE o.audio_ip = c.audio_ip AND o.id <> c.id AND lower(o.host) <> lower(c.host)))
+ORDER BY c.id
 `
 
 type EmpresasDelRelevoRow struct {
@@ -400,7 +417,10 @@ type EmpresasDelRelevoRow struct {
 	RelevoMaxAsignaciones int32
 }
 
-// Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio.
+// Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio,
+// sin conflicto: una IP de audio igual a su host es su propia Issabel; otra IP vale solo si ninguna otra
+// centralita la usa con un host distinto (si no, sería la Issabel de otra empresa). La misma regla que
+// AudioEnConflicto (telefonoDisponible).
 func (q *Queries) EmpresasDelRelevo(ctx context.Context) ([]EmpresasDelRelevoRow, error) {
 	rows, err := q.db.Query(ctx, empresasDelRelevo)
 	if err != nil {
