@@ -213,7 +213,7 @@ func (s *Servidor) validar(c Config) (*aplicada, error) {
 		ip = ip.Unmap()
 		switch {
 		// ID 0: una instalación sin empresas (la centralita sin empresa_id).
-		case err != nil || e.ID < 0 || !(IPAudioValida(ip) || (s.op.PermitirLoopback && ip.IsLoopback())),
+		case err != nil || e.ID < 0 || (!IPAudioValida(ip) && (!s.op.PermitirLoopback || !ip.IsLoopback())),
 			// Nunca hacia el propio servidor (sus servicios), la IP del relevo ni la red de los contenedores.
 			ip == a.relay || s.op.EsLocal(ip) || s.op.EnRedInterna(ip),
 			e.PuertoMin < 1024 || e.PuertoMax > 65535 || e.PuertoMin > e.PuertoMax:

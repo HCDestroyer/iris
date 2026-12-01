@@ -134,7 +134,7 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 				return campoCentralita("audioIp", "Escribe la IP de la Issabel (p. ej. 10.20.0.5), sin puerto")
 			}
 			ip = ip.Unmap()
-			if !(relevo.IPAudioValida(ip) || (m.cfg.CentralitaLoopback && ip.IsLoopback())) {
+			if !relevo.IPAudioValida(ip) && (!m.cfg.CentralitaLoopback || !ip.IsLoopback()) {
 				return campoCentralita("audioIp", "Esa IP no se permite (loopback, link-local, multicast o de difusión)")
 			}
 			r, err := q.RelevoTelefono(ctx)

@@ -167,5 +167,5 @@ func IPAudioValida(ip netip.Addr) bool {
 // IPRelevoValida: la IP de donde sale el audio (una IP del servidor de Iris).
 func IPRelevoValida(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsValid() && !ip.IsUnspecified() && !ip.IsMulticast() && !ip.IsLinkLocalMulticast() && !(ip.Is4() && ip.As4()[0] == 0)
+	return ip.IsValid() && !ip.IsUnspecified() && !ip.IsMulticast() && !ip.IsLinkLocalMulticast() && (!ip.Is4() || ip.As4()[0] != 0)
 }
