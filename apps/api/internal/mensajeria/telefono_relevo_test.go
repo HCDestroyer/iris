@@ -383,8 +383,26 @@ func TestAudioIPSoloLaDeSuCentralita(t *testing.T) {
 	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.20.0.7"}))
 	b.exigir(r, http.StatusOK)
 	b.version = r.cuerpo["version"].(float64)
-	// Única entre empresas: la Issabel de otra empresa no se puede tomar.
+	// La Issabel de otra empresa (otra centralita usa esa IP con otro host): 422.
 	b.sql(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip) VALUES (2, 'Otra', '10.30.0.5', 'iris_lectura', '10.30.0.5')`)
 	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.30.0.5"})), http.StatusUnprocessableEntity,
 		"audio_ip_en_uso")
+	// Dos empresas con la misma Issabel (el mismo host): las dos con audio.
+	b.sql(`UPDATE mensajeria.centralitas SET host = '10.30.0.5' WHERE id = $1`, b.id)
+	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.30.0.5"}))
+	b.exigir(r, http.StatusOK)
+	b.version = r.cuerpo["version"].(float64)
+	if n := b.contar(`SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = '10.30.0.5'`); n != 2 {
+		t.Fatalf("la Issabel compartida: %d centralitas", n)
+	}
+	// Si la centralita cambia de host y su IP de audio queda siendo la Issabel de otra empresa, el
+	// teléfono no entrega credenciales del relevo y lo dice.
+	b.sql(`UPDATE mensajeria.centralitas SET host = '10.40.0.5' WHERE id = $1`, b.id)
+	b.exigirProblema(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "panel"}), http.StatusUnprocessableEntity,
+		"audio_no_configurado")
+	mio := b.api(b.agente, http.MethodGet, "/telefono", nil)
+	b.exigir(mio, http.StatusOK)
+	if mio.cuerpo["motivo"] != "audio_no_configurado" || mio.cuerpo["disponible"] != false {
+		t.Fatalf("mi teléfono: %v", mio.cuerpo)
+	}
 }

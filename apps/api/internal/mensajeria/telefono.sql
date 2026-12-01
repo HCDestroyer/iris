@@ -83,7 +83,7 @@ WHERE id = @id;
 -- La extensión activa del usuario en la centralita de la empresa, con lo que el teléfono necesita.
 SELECT x.id, x.extension, x.tipo, x.sip_usuario, x.sip_secreto_cifrado, x.sip_guardado_en, x.sip_probado_en, x.empresa_id,
     c.id AS centralita_id, c.telefono_activo, c.host, c.wss_puerto, c.wss_ruta, c.wss_huella, coalesce(c.sip_dominio, c.host)::text AS dominio,
-    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas
+    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas, c.audio_ip, c.audio_puerto_min, c.audio_puerto_max
 FROM mensajeria.centralita_extensiones x
 JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 WHERE x.usuario_id = @usuario::bigint AND x.activa AND coalesce(c.empresa_id, 0) = @empresa::bigint
@@ -250,19 +250,25 @@ WHERE activa AND telefono_activo AND audio_ip IS NOT NULL
 ORDER BY id;
 
 -- name: ImportarAudioIP :many
--- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a una
--- sola centralita (la IP de audio es única): la primera sin IP de audio, si ninguna la tiene ya.
+-- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a las
+-- centralitas sin IP de audio cuyo host es esa IP (la misma Issabel; varias empresas pueden compartirla).
 UPDATE mensajeria.centralitas SET audio_ip = @audio_ip, version = version + 1, updated_at = now()
-WHERE id = (SELECT id FROM mensajeria.centralitas WHERE audio_ip IS NULL ORDER BY id LIMIT 1)
-  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas WHERE audio_ip = @audio_ip)
+WHERE audio_ip IS NULL AND lower(host) = lower(@audio_ip)
 RETURNING id, empresa_id;
 
 -- name: AudioIPEnUso :one
 SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::text;
 
--- name: AudioIPDeOtra :one
--- La IP de audio ya es de otra centralita (es única: el relevo de una empresa nunca llega a la Issabel de otra).
-SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::text AND id <> @id;
+-- name: BloquearAudioIP :exec
+-- Serializa los cambios de IP de audio (la regla de abajo no es un índice: dos empresas pueden compartir
+-- una Issabel).
+SELECT pg_advisory_xact_lock(hashtext('mensajeria.centralitas.audio_ip'));
+
+-- name: AudioIPDeOtraIssabel :one
+-- Otra centralita usa esa IP de audio con otro host: sería la Issabel de otra empresa. Varias centralitas
+-- pueden compartirla solo si todas tienen el mismo host (la misma Issabel).
+SELECT count(*) FROM mensajeria.centralitas
+WHERE audio_ip = sqlc.narg('ip')::text AND id <> @id AND lower(host) <> lower(@host::text);
 
 -- name: PersonasDelRelevo :many
 -- Las personas con el teléfono de cada empresa: extensión del navegador activa y con credencial, en una

@@ -165,14 +165,14 @@ export function DialogoRelevo({ relevo: r, alCerrar, alGuardar }: { relevo: Rele
     );
 }
 
-/** «Cambiar la clave»: las llamadas en curso siguen (la anterior vale 20 min). */
+/** «Cambiar la clave»: la anterior vale 20 min; las llamadas más largas se cortan y se vuelve a llamar. */
 export function ConfirmarRotarRelevo({ relevo: r, abierto, alCerrar, alRotar }: { relevo: RelevoTelefono; abierto: boolean; alCerrar: () => void; alRotar: (r: RelevoTelefono) => void }) {
     return (
         <DialogoConfirmar
             open={abierto}
             onOpenChange={(a) => !a && alCerrar()}
             titulo="¿Cambiar la clave del relevo?"
-            descripcion="Iris genera otra clave para las llamadas nuevas. Las que están en curso siguen: la anterior vale 20 minutos más. Hazlo si crees que alguien pudo verla."
+            descripcion="Iris genera otra clave. La anterior vale 20 minutos más: hazlo fuera de horario de llamadas, porque las que sigan después se cortan y hay que volver a llamar. Hazlo si crees que alguien pudo verla."
             textoConfirmar="Cambiar la clave"
             textoOcupado="Cambiando…"
             alConfirmar={async () => {

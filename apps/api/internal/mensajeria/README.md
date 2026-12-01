@@ -986,7 +986,8 @@ AMI adopta la fila de una saliente del puente.
   `IRIS_TELEFONO_APAGADO=true` es el interruptor de emergencia del servidor. Solo usan el relevo las
   personas con extensión del navegador activa (`PersonasDelRelevo`). La IP de audio la pone el admin de la
   empresa solo si es la de su centralita (otra, quien tiene `empresas.todas`), es única y el rango de audio
-  va desde 10000. Por TCP, 512 conexiones en total, 8 por IP y 15 s para la primera asignación.
+  va desde 10000. Varias empresas pueden compartir una Issabel (misma IP de audio y mismo host). Por TCP, 512
+  conexiones en total y, sin asignación, 128 en total y 32 por IP, con 5 s para abrir una.
 - **Emite:** `telefono.relevo_cambiado`, `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
   `extension.registro_probado`, `grupo_centralita.creado`, `grupo_centralita.actualizado`,
   `llamada.directa_registrada`; y `llamada.saliente_iniciada`, `llamada.contestada`, `llamada.terminada`,

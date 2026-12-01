@@ -45,8 +45,9 @@ ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_min integer NOT NULL 
 ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_max integer NOT NULL DEFAULT 20000 CHECK (audio_puerto_max BETWEEN 10000 AND 65535);
 ALTER TABLE mensajeria.centralitas ADD COLUMN relevo_max_asignaciones integer NOT NULL DEFAULT 40 CHECK (relevo_max_asignaciones BETWEEN 1 AND 200);
 ALTER TABLE mensajeria.centralitas ADD CONSTRAINT centralitas_audio_puertos CHECK (audio_puerto_min <= audio_puerto_max AND audio_puerto_max - audio_puerto_min < 20001);
--- Una IP de audio por centralita: el relevo de una empresa nunca llega a la Issabel de otra.
-CREATE UNIQUE INDEX centralitas_audio_ip_unica ON mensajeria.centralitas (audio_ip) WHERE audio_ip IS NOT NULL;
+-- La IP de audio solo se repite entre centralitas con el mismo host (la misma Issabel compartida): lo
+-- revisa el caso de uso con un candado (pg_advisory_xact_lock), no un índice.
+CREATE INDEX centralitas_audio_ip ON mensajeria.centralitas (audio_ip) WHERE audio_ip IS NOT NULL;
 
 -- Un cambio de lo que el relevo aplica sube la generación y avisa a las réplicas de la mensajería
 -- (LISTEN iris_telefono_relevo), que mandan la configuración nueva al relevo en el momento.
@@ -70,7 +71,7 @@ CREATE TRIGGER centralita_extensiones_relevo AFTER INSERT OR DELETE OR UPDATE OF
 -- +goose Down
 DROP TRIGGER centralita_extensiones_relevo ON mensajeria.centralita_extensiones;
 DROP TRIGGER centralitas_relevo ON mensajeria.centralitas;
-DROP INDEX mensajeria.centralitas_audio_ip_unica;
+DROP INDEX mensajeria.centralitas_audio_ip;
 DROP FUNCTION mensajeria.telefono_relevo_cambio();
 ALTER TABLE mensajeria.centralitas DROP CONSTRAINT centralitas_audio_puertos;
 ALTER TABLE mensajeria.centralitas DROP COLUMN relevo_max_asignaciones;

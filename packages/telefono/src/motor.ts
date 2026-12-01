@@ -83,7 +83,7 @@ export type DependenciasMotor = {
 
 export type ResultadoAbrir = { tipo: "no_disponible"; motivo: MotivoTelefono } | { tipo: "error"; error: ErrorTelefono } | { tipo: "reintentar" };
 
-const MOTIVOS: readonly MotivoTelefono[] = ["sin_centralita", "sin_extension", "extension_escritorio", "sin_credencial", "registro_sin_probar", "telefono_apagado", "turn_no_configurado"];
+const MOTIVOS: readonly MotivoTelefono[] = ["sin_centralita", "sin_extension", "extension_escritorio", "sin_credencial", "registro_sin_probar", "telefono_apagado", "turn_no_configurado", "audio_no_configurado"];
 
 /** Qué hacer con un error de `abrir`. */
 export function clasificarErrorAbrir(e: unknown, ahora: number): ResultadoAbrir {

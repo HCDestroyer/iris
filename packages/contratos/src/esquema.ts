@@ -23043,7 +23043,7 @@ export interface components {
             extension: string | null;
             limite: components["schemas"]["LimiteTelefono"];
             /** @enum {string|null} */
-            motivo: "sin_centralita" | "sin_extension" | "extension_escritorio" | "sin_credencial" | "registro_sin_probar" | "telefono_apagado" | "turn_no_configurado" | null;
+            motivo: "sin_centralita" | "sin_extension" | "extension_escritorio" | "sin_credencial" | "registro_sin_probar" | "telefono_apagado" | "turn_no_configurado" | "audio_no_configurado" | null;
             puede: components["schemas"]["PuedeTelefono"];
         };
         TelefonoProspecto: {

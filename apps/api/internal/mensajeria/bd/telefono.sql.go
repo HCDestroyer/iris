@@ -86,18 +86,21 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 	return i, err
 }
 
-const audioIPDeOtra = `-- name: AudioIPDeOtra :one
-SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = $1::text AND id <> $2
+const audioIPDeOtraIssabel = `-- name: AudioIPDeOtraIssabel :one
+SELECT count(*) FROM mensajeria.centralitas
+WHERE audio_ip = $1::text AND id <> $2 AND lower(host) <> lower($3::text)
 `
 
-type AudioIPDeOtraParams struct {
-	Ip *string
-	ID int64
+type AudioIPDeOtraIssabelParams struct {
+	Ip   *string
+	ID   int64
+	Host string
 }
 
-// La IP de audio ya es de otra centralita (es única: el relevo de una empresa nunca llega a la Issabel de otra).
-func (q *Queries) AudioIPDeOtra(ctx context.Context, arg AudioIPDeOtraParams) (int64, error) {
-	row := q.db.QueryRow(ctx, audioIPDeOtra, arg.Ip, arg.ID)
+// Otra centralita usa esa IP de audio con otro host: sería la Issabel de otra empresa. Varias centralitas
+// pueden compartirla solo si todas tienen el mismo host (la misma Issabel).
+func (q *Queries) AudioIPDeOtraIssabel(ctx context.Context, arg AudioIPDeOtraIssabelParams) (int64, error) {
+	row := q.db.QueryRow(ctx, audioIPDeOtraIssabel, arg.Ip, arg.ID, arg.Host)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -112,6 +115,17 @@ func (q *Queries) AudioIPEnUso(ctx context.Context, ip *string) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const bloquearAudioIP = `-- name: BloquearAudioIP :exec
+SELECT pg_advisory_xact_lock(hashtext('mensajeria.centralitas.audio_ip'))
+`
+
+// Serializa los cambios de IP de audio (la regla de abajo no es un índice: dos empresas pueden compartir
+// una Issabel).
+func (q *Queries) BloquearAudioIP(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, bloquearAudioIP)
+	return err
 }
 
 const borrarCredencialExtension = `-- name: BorrarCredencialExtension :exec
@@ -748,8 +762,7 @@ func (q *Queries) GuardarTelefonoExtension(ctx context.Context, arg GuardarTelef
 
 const importarAudioIP = `-- name: ImportarAudioIP :many
 UPDATE mensajeria.centralitas SET audio_ip = $1, version = version + 1, updated_at = now()
-WHERE id = (SELECT id FROM mensajeria.centralitas WHERE audio_ip IS NULL ORDER BY id LIMIT 1)
-  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas WHERE audio_ip = $1)
+WHERE audio_ip IS NULL AND lower(host) = lower($1)
 RETURNING id, empresa_id
 `
 
@@ -758,8 +771,8 @@ type ImportarAudioIPRow struct {
 	EmpresaID *int64
 }
 
-// IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a una
-// sola centralita (la IP de audio es única): la primera sin IP de audio, si ninguna la tiene ya.
+// IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a las
+// centralitas sin IP de audio cuyo host es esa IP (la misma Issabel; varias empresas pueden compartirla).
 func (q *Queries) ImportarAudioIP(ctx context.Context, audioIp *string) ([]ImportarAudioIPRow, error) {
 	rows, err := q.db.Query(ctx, importarAudioIP, audioIp)
 	if err != nil {
@@ -1552,7 +1565,7 @@ func (q *Queries) SoltarPruebaRegistro(ctx context.Context, arg SoltarPruebaRegi
 const telefonoDeUsuario = `-- name: TelefonoDeUsuario :one
 SELECT x.id, x.extension, x.tipo, x.sip_usuario, x.sip_secreto_cifrado, x.sip_guardado_en, x.sip_probado_en, x.empresa_id,
     c.id AS centralita_id, c.telefono_activo, c.host, c.wss_puerto, c.wss_ruta, c.wss_huella, coalesce(c.sip_dominio, c.host)::text AS dominio,
-    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas
+    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas, c.audio_ip, c.audio_puerto_min, c.audio_puerto_max
 FROM mensajeria.centralita_extensiones x
 JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 WHERE x.usuario_id = $1::bigint AND x.activa AND coalesce(c.empresa_id, 0) = $2::bigint
@@ -1583,6 +1596,9 @@ type TelefonoDeUsuarioRow struct {
 	PrefijoSalida         string
 	LlamadasPorUsuarioDia int32
 	LlamadasSimultaneas   int32
+	AudioIp               *string
+	AudioPuertoMin        int32
+	AudioPuertoMax        int32
 }
 
 // La extensión activa del usuario en la centralita de la empresa, con lo que el teléfono necesita.
@@ -1608,6 +1624,9 @@ func (q *Queries) TelefonoDeUsuario(ctx context.Context, arg TelefonoDeUsuarioPa
 		&i.PrefijoSalida,
 		&i.LlamadasPorUsuarioDia,
 		&i.LlamadasSimultaneas,
+		&i.AudioIp,
+		&i.AudioPuertoMin,
+		&i.AudioPuertoMax,
 	)
 	return i, err
 }

@@ -159,12 +159,15 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 			if r.RelayIp != nil && *r.RelayIp == txt {
 				return campoCentralita("audioIp", "Es la IP de relevo de este servidor: escribe la de la Issabel")
 			}
-			otra, err := q.AudioIPDeOtra(ctx, mensajeriabd.AudioIPDeOtraParams{Ip: &txt, ID: f.ID})
+			if err := q.BloquearAudioIP(ctx); err != nil {
+				return err
+			}
+			otra, err := q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: &txt, ID: f.ID, Host: f.Host})
 			if err != nil {
 				return err
 			}
 			if otra > 0 {
-				return nucleo.ReglaNegocio("audio_ip_en_uso", "Esa IP de audio ya es de la centralita de otra empresa")
+				return nucleo.ReglaNegocio("audio_ip_en_uso", "Esa IP de audio es de la Issabel de otra empresa (otra centralita la usa con otro host)")
 			}
 			f.AudioIp = &txt
 		}
