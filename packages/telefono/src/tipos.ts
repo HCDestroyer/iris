@@ -20,6 +20,10 @@ export type EntradaTelefonoExtension = Schema<"EntradaTelefonoExtension">;
 export type PruebaTelefono = Schema<"PruebaTelefono">;
 export type PruebaRegistro = Schema<"PruebaRegistro">;
 export type GrupoCentralita = Schema<"GrupoCentralita">;
+/** El relevo de audio de la instalación (§3.12, «El relevo de audio»). Nunca trae el secreto. */
+export type RelevoTelefono = Schema<"RelevoTelefono">;
+export type EntradaRelevo = Schema<"EntradaRelevo">;
+export type ServidorRelevo = Schema<"ServidorRelevo">;
 export type TipoTelefonoFicha = NonNullable<EntradaLlamarTelefono["telefono"]>;
 
 

@@ -16,6 +16,7 @@ type Problema = Schema<"Problema">;
 type Grupo = Schema<"GrupoCentralita">;
 type PruebaTelefono = Schema<"PruebaTelefono">;
 type PruebaRegistro = Schema<"PruebaRegistro">;
+type Relevo = Schema<"RelevoTelefono">;
 
 const json = (route: Route, cuerpo: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(cuerpo) });
 const problema = (route: Route, p: Problema) => route.fulfill({ status: p.status, contentType: "application/problem+json", body: JSON.stringify(p) });
@@ -38,6 +39,8 @@ export type OpcionesTelefono = {
     rechazosEsperan?: number;
     /** Teléfono de la empresa encendido al empezar (con la centralita conectada). */
     encendido?: boolean;
+    /** El relevo de audio de la instalación (§3.12, «El relevo de audio»). */
+    relevo?: Partial<Relevo>;
 };
 
 export const PERSONAS_TRANSFERIR = [
@@ -55,6 +58,27 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         extensiones: [] as unknown[],
         registros: 0,
         grupos: [] as unknown[],
+        relevos: [] as unknown[],
+        rotaciones: 0,
+    };
+    const fabrica = ["turn:iris.example.com:3478?transport=udp", "turn:iris.example.com:3478?transport=tcp"];
+    let relevo: Relevo = {
+        relayIp: "10.20.0.9",
+        urls: fabrica,
+        urlsPropias: false,
+        urlsDeFabrica: fabrica,
+        secretoGuardado: true,
+        secretoRotadoEn: null,
+        anteriorHasta: null,
+        origen: "entorno",
+        importadoEn: "2026-11-30T15:00:00Z",
+        apagadoEnServidor: false,
+        listo: true,
+        puedeEditar: true,
+        puertos: { puerto: 3478, puertoMin: 49160, puertoMax: 49660 },
+        servidor: { estado: "escuchando", motivo: null, asignaciones: 2, empresas: 1, bloqueados: 0 },
+        version: 3,
+        ...o.relevo,
     };
     const grupos: Grupo[] = [{ id: 1, nombre: "Técnicos de guardia", numero: "600", activo: true, version: 1 }];
     let mio: TelefonoMio = {
@@ -124,6 +148,23 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
             return (await json(route, { personas: PERSONAS_TRANSFERIR, grupos: grupos.filter((g) => g.activo).map(({ id, nombre, numero }) => ({ id, nombre, numero })) }), true);
         }
 
+        // El relevo de audio (de la instalación). Nunca trae el secreto.
+        if (metodo === "GET" && ruta === `${BASE}/centralita/relevo`) return (await json(route, relevo), true);
+        if (metodo === "POST" && ruta === `${BASE}/centralita/relevo`) {
+            recibido.relevos.push(c);
+            if (!relevo.puedeEditar) return (await problema(route, P("prohibido", 403, "Lo cambia quien opera en todas las empresas")), true);
+            if (c.version !== relevo.version) return (await problema(route, P("conflicto_version", 409, "Alguien más cambió el relevo")), true);
+            const urls = Array.isArray(c.urls) && c.urls.length > 0 ? (c.urls as string[]) : null;
+            relevo = { ...relevo, relayIp: String(c.relayIp), urls: urls ?? fabrica, urlsPropias: !!urls, origen: "panel", listo: true, version: relevo.version + 1 };
+            return (await json(route, relevo), true);
+        }
+        if (metodo === "POST" && ruta === `${BASE}/centralita/relevo/rotar`) {
+            recibido.rotaciones += 1;
+            const ahora = new Date();
+            relevo = { ...relevo, secretoRotadoEn: ahora.toISOString(), anteriorHasta: new Date(ahora.getTime() + 20 * 60_000).toISOString(), origen: "panel", version: relevo.version + 1 };
+            return (await json(route, relevo), true);
+        }
+
         // Administración (centralita.configurar / centralita.asignar_extension).
         const adm = /^\/api\/v1\/mensajeria\/centralitas\/(\d+)\/(telefono|telefono\/probar|telefono\/activar|telefono\/desactivar|grupos|grupos\/(\d+)\/actualizar|extensiones\/(\d+)\/telefono|extensiones\/(\d+)\/probar-registro)$/.exec(ruta);
         if (!adm) return false;
@@ -143,6 +184,10 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
                 llamadasPorUsuarioDia: Number(c.llamadasPorUsuarioDia),
                 llamadasSimultaneas: Number(c.llamadasSimultaneas),
                 restriccionesConfirmadasEn: c.confirmoRestricciones ? (antes?.restriccionesConfirmadasEn ?? new Date().toISOString()) : null,
+                ...(typeof c.audioIp === "string" ? { audioIp: c.audioIp || null } : {}),
+                ...(typeof c.audioPuertoMin === "number" ? { audioPuertoMin: c.audioPuertoMin } : {}),
+                ...(typeof c.audioPuertoMax === "number" ? { audioPuertoMax: c.audioPuertoMax } : {}),
+                ...(typeof c.relevoMaxAsignaciones === "number" ? { relevoMaxAsignaciones: c.relevoMaxAsignaciones } : {}),
                 ...(cambia ? { activo: false, probadoEn: null } : {}),
                 ...(c.confirmoRestricciones ? {} : { activo: false }),
             });
@@ -158,6 +203,8 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
             const t = cen.telefono;
             if (!t?.probadoEn) return (await problema(route, P("sin_probar", 422, "Prueba el teléfono antes de encenderlo")), true);
             if (!t.restriccionesConfirmadasEn) return (await problema(route, P("restricciones_sin_confirmar", 422, "Confirma la guía de la Issabel")), true);
+            if (!t.audioIp) return (await problema(route, P("sin_ip_audio", 422, "Escribe la IP de audio de la Issabel")), true);
+            if (!relevo.listo) return (await problema(route, P("turn_no_configurado", 422, "Falta la IP de relevo de este servidor")), true);
             recibido.activaciones += 1;
             centralita.telefono({ activo: true });
             return (await json(route, centralita.centralita()), true);

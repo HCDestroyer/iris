@@ -1,5 +1,5 @@
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import type { EntradaLlamarTelefono, EntradaTelefonoCentralita, EntradaTelefonoExtension } from "@iris/telefono";
+import type { EntradaLlamarTelefono, EntradaRelevo, EntradaTelefonoCentralita, EntradaTelefonoExtension } from "@iris/telefono";
 
 /* Llamadas a la API del teléfono de Iris (contratos/voz.md §3.12, «E4c»), con el cliente tipado. */
 
@@ -30,6 +30,21 @@ export function destinosTransferencia(signal?: AbortSignal) {
 }
 
 // Administración ---------------------------------------------------------------------------------
+
+/** `GET /centralita/relevo`: el relevo de audio de la instalación y el estado del servicio turn. */
+export function leerRelevo(signal?: AbortSignal) {
+    return resolver(api().GET(`${BASE}/centralita/relevo`, { signal }));
+}
+
+/** `POST /centralita/relevo`: la IP de relevo y, si hace falta, otras URLs (vacías = las de fábrica). */
+export function guardarRelevo(cuerpo: EntradaRelevo, clave: string) {
+    return resolver(api().POST(`${BASE}/centralita/relevo`, { params: { header: idem(clave) }, body: cuerpo }));
+}
+
+/** `POST /centralita/relevo/rotar`: Iris genera otro secreto (el anterior vale 20 min más). */
+export function rotarRelevo(version: number) {
+    return resolver(api().POST(`${BASE}/centralita/relevo/rotar`, { params: { header: idem() }, body: { version } }));
+}
 
 export function guardarTelefonoCentralita(id: number, cuerpo: EntradaTelefonoCentralita, clave: string) {
     return resolver(api().POST(`${BASE}/centralitas/{id}/telefono`, { params: { path: { id }, header: idem(clave) }, body: cuerpo }));

@@ -1,6 +1,52 @@
 import { describe, expect, it } from "vitest";
 import { ErrorApi } from "@/lib/api/errores";
-import { credencialRechazada, esperaPruebaRegistro } from "./administracion";
+import { credencialRechazada, esperaPruebaRegistro, esquemaRelevo, esquemaTelefono, estadoRelevo, puertosFirewall, urlsDelFormulario } from "./administracion";
+
+describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de audio»)", () => {
+    const base = { wssPuerto: "8089", wssRuta: "/ws", sipDominio: "", prefijoSalida: "9", llamadasPorUsuarioDia: "60", llamadasSimultaneas: "10", confirmoRestricciones: true };
+    const audio = (extra: Record<string, string>) =>
+        esquemaTelefono.safeParse({ ...base, audioIp: "10.20.0.5", audioPuertoMin: "10000", audioPuertoMax: "20000", relevoMaxAsignaciones: "40", ...extra });
+
+    it("la IP de audio es obligatoria, sin puerto, y nunca loopback, link-local ni multicast", () => {
+        expect(audio({}).success).toBe(true);
+        expect(audio({ audioIp: "fd00::5" }).success).toBe(true);
+        for (const mala of ["", "10.20.0.5:5060", "issabel.local", "127.0.0.1", "169.254.169.254", "224.0.0.1", "0.0.0.0", "::1", "fe80::1"]) {
+            expect(audio({ audioIp: mala }).success, mala).toBe(false);
+        }
+    });
+
+    it("el rango de audio va de 1024 a 65535 y en orden", () => {
+        expect(audio({ audioPuertoMin: "80" }).success).toBe(false);
+        expect(audio({ audioPuertoMin: "20000", audioPuertoMax: "10000" }).success).toBe(false);
+        expect(audio({ relevoMaxAsignaciones: "0" }).success).toBe(false);
+    });
+
+    it("la IP de relevo y las URLs (vacías = las de fábrica)", () => {
+        expect(esquemaRelevo.safeParse({ relayIp: "10.20.0.9", urls: "" }).success).toBe(true);
+        expect(esquemaRelevo.safeParse({ relayIp: "10.20.0.9", urls: "turn:iris.kns.gt:3478?transport=udp\nturn:iris.kns.gt:3478?transport=tcp" }).success).toBe(true);
+        expect(esquemaRelevo.safeParse({ relayIp: "iris.kns.gt", urls: "" }).success).toBe(false);
+        expect(esquemaRelevo.safeParse({ relayIp: "10.20.0.9", urls: "https://iris.kns.gt" }).success).toBe(false);
+        expect(urlsDelFormulario(" turn:a:1, turn:b:2\n")).toEqual(["turn:a:1", "turn:b:2"]);
+    });
+
+    it("el estado del relevo en llano, con qué hacer", () => {
+        const r = { relayIp: "10.20.0.9", apagadoEnServidor: false, puertos: { puerto: 3478, puertoMin: 49160, puertoMax: 49660 } };
+        const s = (estado: "escuchando" | "sin_configurar" | "apagado" | "error" | "no_responde", motivo: "relay_ip_no_local" | "puerto_ocupado" | null = null) => ({
+            estado,
+            motivo,
+            asignaciones: 2,
+            empresas: 1,
+            bloqueados: 0,
+        });
+        expect(estadoRelevo({ ...r, servidor: s("escuchando") })).toMatchObject({ tono: "success", texto: "Funcionando" });
+        expect(estadoRelevo({ ...r, servidor: s("no_responde") }).detalle).toContain("irisctl");
+        expect(estadoRelevo({ ...r, servidor: s("error", "relay_ip_no_local") }).texto).toBe("La IP de relevo no es de este servidor");
+        expect(estadoRelevo({ ...r, servidor: s("error", "puerto_ocupado") }).texto).toContain("3478");
+        expect(estadoRelevo({ ...r, relayIp: null, servidor: s("sin_configurar") }).texto).toBe("Falta la IP de relevo");
+        expect(estadoRelevo({ ...r, apagadoEnServidor: true, servidor: s("apagado") }).tono).toBe("warning");
+        expect(puertosFirewall(r.puertos)).toBe("UDP y TCP 3478 · UDP 49160–49660");
+    });
+});
 
 describe("«Probar registro» en espera (re-verificación de #252)", () => {
     const e = (codigo: string, reintentarEn?: number, estado = 429) => new ErrorApi({ estado, codigo, titulo: "x", reintentarEn });
