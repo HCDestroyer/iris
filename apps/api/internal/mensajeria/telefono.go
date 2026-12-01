@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/ami"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/sippuente"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
@@ -42,18 +44,25 @@ type TelefonoCentralita struct {
 	// RestriccionesConfirmadasEn: el administrador confirmó la configuración de la Issabel del runbook §9.3
 	// (contexto que solo sale a Guatemala, sin transferencias por DTMF ni desvíos). Encender la exige.
 	RestriccionesConfirmadasEn *time.Time `json:"restriccionesConfirmadasEn" nullable:"true" doc:"Cuándo el administrador confirmó las restricciones de la Issabel (runbook §9.3); encender la exige"`
+	// Lo que el relevo de audio deja pasar para esta empresa (contratos/voz.md §3.12, «El relevo de audio»).
+	AudioIP               *string `json:"audioIp" nullable:"true" doc:"La IP de audio de la Issabel: la única a la que el relevo manda audio de esta empresa (encender la exige)"`
+	AudioPuertoMin        int32   `json:"audioPuertoMin" doc:"Rango de audio de la Issabel (rtp.conf), de fábrica 10000"`
+	AudioPuertoMax        int32   `json:"audioPuertoMax" doc:"De fábrica 20000"`
+	RelevoMaxAsignaciones int32   `json:"relevoMaxAsignaciones" doc:"Asignaciones del relevo abiertas a la vez en la empresa (de fábrica 40)"`
 }
 
 func telefonoCentralitaDe(f mensajeriabd.MensajeriaCentralita) TelefonoCentralita {
 	return TelefonoCentralita{Activo: f.TelefonoActivo, WssPuerto: f.WssPuerto, WssRuta: f.WssRuta, HuellaWss: f.WssHuella, SipDominio: f.SipDominio,
 		PrefijoSalida: f.PrefijoSalida, LlamadasPorUsuarioDia: f.LlamadasPorUsuarioDia, LlamadasSimultaneas: f.LlamadasSimultaneas, ProbadoEn: f.TelefonoProbadoEn,
-		RestriccionesConfirmadasEn: f.RestriccionesConfirmadasEn}
+		RestriccionesConfirmadasEn: f.RestriccionesConfirmadasEn, AudioIP: f.AudioIp, AudioPuertoMin: f.AudioPuertoMin, AudioPuertoMax: f.AudioPuertoMax,
+		RelevoMaxAsignaciones: f.RelevoMaxAsignaciones}
 }
 
 func telefonoAuditable(f mensajeriabd.MensajeriaCentralita) map[string]any {
 	return map[string]any{"telefono_activo": f.TelefonoActivo, "wss_puerto": f.WssPuerto, "wss_ruta": f.WssRuta, "wss_huella": f.WssHuella,
 		"sip_dominio": f.SipDominio, "prefijo_salida": f.PrefijoSalida, "llamadas_por_usuario_dia": f.LlamadasPorUsuarioDia,
-		"llamadas_simultaneas": f.LlamadasSimultaneas, "restricciones_confirmadas": f.RestriccionesConfirmadasEn != nil}
+		"llamadas_simultaneas": f.LlamadasSimultaneas, "restricciones_confirmadas": f.RestriccionesConfirmadasEn != nil, "audio_ip": f.AudioIp,
+		"audio_puerto_min": f.AudioPuertoMin, "audio_puerto_max": f.AudioPuertoMax, "relevo_max_asignaciones": f.RelevoMaxAsignaciones}
 }
 
 var (
@@ -98,7 +107,12 @@ type EntradaTelefonoCentralita struct {
 	LlamadasPorUsuarioDia int32   `json:"llamadasPorUsuarioDia" minimum:"1" maximum:"300"`
 	LlamadasSimultaneas   int32   `json:"llamadasSimultaneas" minimum:"1" maximum:"100"`
 	// ConfirmoRestricciones: «Confirmo que la Issabel está configurada como dice la guía (§9.3)».
-	ConfirmoRestricciones bool `json:"confirmoRestricciones,omitempty" doc:"El administrador confirma la configuración de la Issabel del runbook §9.3: las extensiones del teléfono de Iris en un contexto que solo sale a Guatemala (prefijo + 8 dígitos) y a extensiones y grupos, TRANSFER_CONTEXT a ese contexto, sin las opciones T/t de Dial, desvíos ignorados y la ruta de salida sin internacionales. Sin esto no se puede encender"`
+	// AudioIP: null = sin cambio; "" = quitarla (apaga el teléfono).
+	AudioIP               *string `json:"audioIp,omitempty" maxLength:"45" doc:"La IP de audio de la Issabel (la que ve Iris por la VPN o la red local). Ausente: sin cambio; vacía: quitarla (apaga el teléfono)"`
+	AudioPuertoMin        int32   `json:"audioPuertoMin,omitempty" minimum:"1024" maximum:"65535" doc:"Ausente: sin cambio (de fábrica 10000)"`
+	AudioPuertoMax        int32   `json:"audioPuertoMax,omitempty" minimum:"1024" maximum:"65535" doc:"Ausente: sin cambio (de fábrica 20000)"`
+	RelevoMaxAsignaciones int32   `json:"relevoMaxAsignaciones,omitempty" minimum:"1" maximum:"200" doc:"Ausente: sin cambio (de fábrica 40)"`
+	ConfirmoRestricciones bool    `json:"confirmoRestricciones,omitempty" doc:"El administrador confirma la configuración de la Issabel del runbook §9.3: las extensiones del teléfono de Iris en un contexto que solo sale a Guatemala (prefijo + 8 dígitos) y a extensiones y grupos, TRANSFER_CONTEXT a ese contexto, sin las opciones T/t de Dial, desvíos ignorados y la ruta de salida sin internacionales. Sin esto no se puede encender"`
 }
 
 // EntradaCambioTelefono: activar y desactivar el teléfono.
@@ -107,10 +121,56 @@ type EntradaCambioTelefono struct {
 	Version int32 `json:"version" minimum:"1"`
 }
 
+// aplicarAudio: la IP de audio de la Issabel, su rango y el límite del relevo de la empresa. Sin IP de
+// audio el teléfono queda apagado (el relevo no tendría a dónde mandar el audio).
+func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *mensajeriabd.MensajeriaCentralita, in EntradaTelefonoCentralita) error {
+	if in.AudioIP != nil {
+		v := strings.TrimSpace(*in.AudioIP)
+		if v == "" {
+			f.AudioIp, f.TelefonoActivo = nil, false
+		} else {
+			ip, err := netip.ParseAddr(v)
+			if err != nil {
+				return campoCentralita("audioIp", "Escribe la IP de la Issabel (p. ej. 10.20.0.5), sin puerto")
+			}
+			ip = ip.Unmap()
+			if !(relevo.IPAudioValida(ip) || (m.cfg.CentralitaLoopback && ip.IsLoopback())) {
+				return campoCentralita("audioIp", "Esa IP no se permite (loopback, link-local, multicast o de difusión)")
+			}
+			r, err := q.RelevoTelefono(ctx)
+			if err != nil {
+				return err
+			}
+			if r.RelayIp != nil && *r.RelayIp == ip.String() {
+				return campoCentralita("audioIp", "Es la IP de relevo de este servidor: escribe la de la Issabel")
+			}
+			txt := ip.String()
+			f.AudioIp = &txt
+		}
+	}
+	if in.AudioPuertoMin != 0 {
+		f.AudioPuertoMin = in.AudioPuertoMin
+	}
+	if in.AudioPuertoMax != 0 {
+		f.AudioPuertoMax = in.AudioPuertoMax
+	}
+	if f.AudioPuertoMin < 1024 || f.AudioPuertoMax > 65535 || f.AudioPuertoMin > f.AudioPuertoMax {
+		return campoCentralita("audioPuertoMin", "De 1024 a 65535, y el primero no mayor que el último")
+	}
+	if in.RelevoMaxAsignaciones != 0 {
+		if in.RelevoMaxAsignaciones < 1 || in.RelevoMaxAsignaciones > 200 {
+			return campoCentralita("relevoMaxAsignaciones", "De 1 a 200")
+		}
+		f.RelevoMaxAsignaciones = in.RelevoMaxAsignaciones
+	}
+	return nil
+}
+
 func (m *Modulo) guardarTelefono(ctx context.Context, q *mensajeriabd.Queries, f mensajeriabd.MensajeriaCentralita) (mensajeriabd.MensajeriaCentralita, error) {
 	return q.GuardarTelefonoCentralita(ctx, mensajeriabd.GuardarTelefonoCentralitaParams{ID: f.ID, TelefonoActivo: f.TelefonoActivo, WssPuerto: f.WssPuerto,
 		WssRuta: f.WssRuta, WssHuella: f.WssHuella, SipDominio: f.SipDominio, PrefijoSalida: f.PrefijoSalida, LlamadasPorUsuarioDia: f.LlamadasPorUsuarioDia,
-		LlamadasSimultaneas: f.LlamadasSimultaneas, TelefonoProbadoEn: f.TelefonoProbadoEn, RestriccionesConfirmadasEn: f.RestriccionesConfirmadasEn})
+		LlamadasSimultaneas: f.LlamadasSimultaneas, TelefonoProbadoEn: f.TelefonoProbadoEn, RestriccionesConfirmadasEn: f.RestriccionesConfirmadasEn,
+		AudioIp: f.AudioIp, AudioPuertoMin: f.AudioPuertoMin, AudioPuertoMax: f.AudioPuertoMax, RelevoMaxAsignaciones: f.RelevoMaxAsignaciones})
 }
 
 type casosTelefono struct {
@@ -181,6 +241,9 @@ func nuevosCasosTelefono(m *Modulo) casosTelefono {
 					return Centralita{}, campoCentralita("llamadasPorUsuarioDia", "Fuera de rango")
 				}
 				antes := f
+				if err := m.aplicarAudio(ctx, q, &f, in); err != nil {
+					return Centralita{}, err
+				}
 				cambiaConexion := in.WssPuerto != f.WssPuerto || in.WssRuta != f.WssRuta || f.WssHuella == nil || *f.WssHuella != huella ||
 					derefTexto(dominio) != derefTexto(f.SipDominio)
 				f.WssPuerto, f.WssRuta, f.WssHuella, f.SipDominio, f.PrefijoSalida = in.WssPuerto, in.WssRuta, &huella, dominio, in.PrefijoSalida
@@ -238,8 +301,18 @@ func nuevoCambioTelefono(m *Modulo, accion string, activar bool) *auditoria.Caso
 					return Centralita{}, nucleo.ReglaNegocio("restricciones_sin_confirmar",
 						"Confirma que la Issabel está configurada como dice la guía (contexto que solo sale a Guatemala y sin transferencias por teclado)")
 				}
-				if !m.cfg.TURN.Configurado() {
-					return Centralita{}, nucleo.ReglaNegocio("turn_no_configurado", "La instalación no tiene el relevo de audio (TURN): pide a quien administra el servidor que lo configure")
+				if f.AudioIp == nil {
+					return Centralita{}, nucleo.ReglaNegocio("sin_ip_audio", "Escribe la IP de audio de la Issabel: el relevo solo manda audio a esa IP")
+				}
+				if m.cfg.TURN.Apagado {
+					return Centralita{}, nucleo.ReglaNegocio("apagado_en_servidor", "Quien administra el servidor apagó el teléfono de Iris (IRIS_TELEFONO=false)")
+				}
+				r, err := q.RelevoTelefono(ctx)
+				if err != nil {
+					return Centralita{}, err
+				}
+				if !m.relevoListo(r) {
+					return Centralita{}, nucleo.ReglaNegocio("turn_no_configurado", "Falta la IP de relevo de este servidor (Relevo de audio, en esta misma pantalla)")
 				}
 			}
 			antes := f

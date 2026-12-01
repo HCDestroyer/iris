@@ -95,7 +95,14 @@ func (m *Modulo) telefonoDisponible(ctx context.Context, q *mensajeriabd.Queries
 		return x, motivoRegistroSinProbar, nil
 	case !x.TelefonoActivo || x.WssHuella == nil:
 		return x, motivoTelefonoApagado, nil
-	case !m.cfg.TURN.Configurado():
+	case m.cfg.TURN.Apagado:
+		return x, motivoTelefonoApagado, nil
+	}
+	r, err := q.RelevoTelefono(ctx)
+	if err != nil {
+		return x, "", err
+	}
+	if !m.relevoListo(r) {
 		return x, motivoTURN, nil
 	}
 	return x, "", nil
@@ -433,7 +440,14 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			if u, err := q.UsuarioDeEmpresaActivo(ctx, mensajeriabd.UsuarioDeEmpresaActivoParams{Usuario: actor.ID, Empresa: 0}); err == nil {
 				nombre = u.Nombre
 			}
-			ice, iceVence := m.cfg.TURN.credencial(actor.ID, ahora)
+			rv, listo, err := m.relevoParaAbrir(ctx, q)
+			if err != nil {
+				return SesionTelefono{}, err
+			}
+			if !listo {
+				return SesionTelefono{}, problemaTelefono(motivoTURN)
+			}
+			ice, iceVence := credencialTURN(rv, m.cfg.TURN.Vida, actor.ID, empresaDeCtx(ctx), ahora)
 			return SesionTelefono{WS: RutaTelefonoSIP, Ticket: ticket, Protocolos: []string{"sip", ProtocoloTicket + ticket}, TicketVence: vence,
 				SIP: SIPTelefono{URI: "sip:" + *x.SipUsuario + "@" + x.Dominio, Usuario: *x.SipUsuario, Dominio: x.Dominio, Nombre: nombre},
 				ICE: []ServidorICE{ice}, PoliticaIce: "relay", IceVence: iceVence}, nil

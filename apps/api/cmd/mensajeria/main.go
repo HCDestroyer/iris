@@ -163,6 +163,16 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		return err
 	}
 	go m.CorrerCentralitas(ctx, pool, log)
+	// Teléfono de Iris (E4c): importa una vez el relevo de audio del .env de una instalación anterior y
+	// genera su secreto la primera vez; después manda la configuración del panel al servicio turn por su
+	// socket (sin reiniciar nada).
+	if err := m.PrepararRelevo(ctx); err != nil {
+		log.Warn("relevo: no se pudo preparar la configuración del teléfono", "err", err)
+	}
+	if ent.TURN.Apagado {
+		log.Warn("IRIS_TELEFONO=false: el teléfono de Iris queda apagado en todas las empresas (interruptor del servidor)")
+	}
+	go m.CorrerRelevo(ctx, pool, log)
 
 	clavesIdem, err := nucleo.ClavesIdempotencia(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
 	if err != nil {

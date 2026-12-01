@@ -5,8 +5,11 @@ package clave
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
@@ -51,6 +54,9 @@ const (
 	ColumnaCentralita = "mensajeria.centralitas.secreto_cifrado"
 	// ColumnaExtensionSIP: credencial SIP del navegador de una extensión (E4c; prevista, vacía en E4a).
 	ColumnaExtensionSIP = "mensajeria.centralita_extensiones.sip_secreto_cifrado"
+	// ColumnaRelevo…: el secreto del relevo de audio del teléfono (E4c) y el anterior mientras dura su gracia.
+	ColumnaRelevo         = "mensajeria.telefono_relevo.secreto_cifrado"
+	ColumnaRelevoAnterior = "mensajeria.telefono_relevo.secreto_anterior_cifrado"
 	// ColumnaCorreoSistema: contraseña del SMTP del correo del sistema (contratos/correo-sistema.md).
 	ColumnaCorreoSistema = "notificaciones.correo_ajustes.contrasena_cifrada"
 	// ColumnaTransito: la llave de datos de cada depósito de tránsito del paso del titular (el
@@ -62,7 +68,7 @@ const (
 // Columnas en el orden en que se rotan y se informan.
 var Columnas = []string{ColumnaTOTP, ColumnaTokenConector, ColumnaSecretoWebhook, ColumnaIMAP, ColumnaSMTP, ColumnaVerificador,
 	ColumnaWebhookSalida, ColumnaCanalMensajeria, ColumnaConexionMeta, ColumnaAsistente, ColumnaMotorToken, ColumnaMotorTokenSiguiente, ColumnaMotorClaveCert,
-	ColumnaMotorCodigoEnlace, ColumnaMotorClaveCertSig, ColumnaCorreoSistema, ColumnaCentralita, ColumnaExtensionSIP, ColumnaTransito}
+	ColumnaMotorCodigoEnlace, ColumnaMotorClaveCertSig, ColumnaCorreoSistema, ColumnaCentralita, ColumnaExtensionSIP, ColumnaRelevo, ColumnaRelevoAnterior, ColumnaTransito}
 
 // datoAsociadoBuzon es el de internal/soporte (buzones.go, de I2): "soporte.buzon:<id>:imap|smtp".
 // La prueba de la rotación lo verifica leyendo el buzón con el módulo de soporte.
@@ -174,6 +180,9 @@ func nuevoRotar(c *nucleo.Cifrador) *auditoria.Caso[EntradaRotar, Resultado] {
 				return Resultado{}, err
 			}
 			if err := r.centralitas(ctx, q, in.Simular); err != nil {
+				return Resultado{}, err
+			}
+			if err := r.relevo(ctx, q, in.Simular); err != nil {
 				return Resultado{}, err
 			}
 			if err := r.transito(ctx, q, in.Simular); err != nil {
@@ -490,6 +499,34 @@ func (r *rotador) centralitas(ctx context.Context, q *clavebd.Queries, simular b
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// relevo: el secreto del relevo de audio del teléfono (una fila; datos asociados con el número de clave).
+func (r *rotador) relevo(ctx context.Context, q *clavebd.Queries, simular bool) error {
+	f, err := q.RelevoTelefonoCifrado(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	nuevo, cambio, err := r.valor(ColumnaRelevo, 1, f.SecretoCifrado, mensajeria.DatosAsociadosRelevo(f.ClaveID))
+	if err != nil {
+		return err
+	}
+	anterior, cambioAnt := f.SecretoAnteriorCifrado, false
+	if f.ClaveAnteriorID != nil {
+		if anterior, cambioAnt, err = r.valor(ColumnaRelevoAnterior, 1, f.SecretoAnteriorCifrado, mensajeria.DatosAsociadosRelevo(*f.ClaveAnteriorID)); err != nil {
+			return err
+		}
+	}
+	if (cambio || cambioAnt) && !simular {
+		if !cambio {
+			nuevo = f.SecretoCifrado
+		}
+		return q.RecifrarRelevoTelefono(ctx, clavebd.RecifrarRelevoTelefonoParams{SecretoCifrado: nuevo, SecretoAnteriorCifrado: anterior})
 	}
 	return nil
 }

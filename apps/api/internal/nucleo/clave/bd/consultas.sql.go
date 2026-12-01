@@ -505,6 +505,21 @@ func (q *Queries) RecifrarMotorIA(ctx context.Context, arg RecifrarMotorIAParams
 	return err
 }
 
+const recifrarRelevoTelefono = `-- name: RecifrarRelevoTelefono :exec
+UPDATE mensajeria.telefono_relevo SET secreto_cifrado = $1, secreto_anterior_cifrado = $2
+WHERE id = 1
+`
+
+type RecifrarRelevoTelefonoParams struct {
+	SecretoCifrado         []byte
+	SecretoAnteriorCifrado []byte
+}
+
+func (q *Queries) RecifrarRelevoTelefono(ctx context.Context, arg RecifrarRelevoTelefonoParams) error {
+	_, err := q.db.Exec(ctx, recifrarRelevoTelefono, arg.SecretoCifrado, arg.SecretoAnteriorCifrado)
+	return err
+}
+
 const recifrarTOTP = `-- name: RecifrarTOTP :exec
 UPDATE nucleo.usuarios SET totp_secreto = $1 WHERE id = $2
 `
@@ -545,6 +560,30 @@ type RecifrarWebhookSalidaParams struct {
 func (q *Queries) RecifrarWebhookSalida(ctx context.Context, arg RecifrarWebhookSalidaParams) error {
 	_, err := q.db.Exec(ctx, recifrarWebhookSalida, arg.WebhookSalidaSecretoCifrado, arg.ID)
 	return err
+}
+
+const relevoTelefonoCifrado = `-- name: RelevoTelefonoCifrado :one
+SELECT clave_id, secreto_cifrado, clave_anterior_id, secreto_anterior_cifrado FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE
+`
+
+type RelevoTelefonoCifradoRow struct {
+	ClaveID                int32
+	SecretoCifrado         []byte
+	ClaveAnteriorID        *int32
+	SecretoAnteriorCifrado []byte
+}
+
+// El secreto del relevo de audio del teléfono (E4c) y el anterior mientras dure su gracia.
+func (q *Queries) RelevoTelefonoCifrado(ctx context.Context) (RelevoTelefonoCifradoRow, error) {
+	row := q.db.QueryRow(ctx, relevoTelefonoCifrado)
+	var i RelevoTelefonoCifradoRow
+	err := row.Scan(
+		&i.ClaveID,
+		&i.SecretoCifrado,
+		&i.ClaveAnteriorID,
+		&i.SecretoAnteriorCifrado,
+	)
+	return i, err
 }
 
 const tOTPCifrados = `-- name: TOTPCifrados :many

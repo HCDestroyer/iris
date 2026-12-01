@@ -196,7 +196,8 @@ func (s *Servidor) validar(c Config) (*aplicada, error) {
 	}
 	for _, e := range c.Empresas {
 		ip, err := netip.ParseAddr(e.Issabel)
-		if err != nil || !(IPAudioValida(ip) || (s.op.PermitirLoopback && ip.IsLoopback())) || e.ID <= 0 {
+		// ID 0: una instalación sin empresas (la centralita sin empresa_id).
+		if err != nil || !(IPAudioValida(ip) || (s.op.PermitirLoopback && ip.IsLoopback())) || e.ID < 0 {
 			return nil, fmt.Errorf("empresa %d: IP de audio inválida", e.ID)
 		}
 		ip = ip.Unmap()
@@ -219,7 +220,7 @@ func (s *Servidor) validar(c Config) (*aplicada, error) {
 // destino: la empresa puede mandar (o recibir) audio con esa dirección.
 func (s *Servidor) destino(empresa int64, addr net.Addr) bool {
 	u, ok := addr.(*net.UDPAddr)
-	if !ok || empresa == 0 {
+	if !ok || empresa < 0 {
 		return false
 	}
 	ip, ok := netip.AddrFromSlice(u.IP)
@@ -275,8 +276,10 @@ type instancia struct {
 type cliente struct {
 	usuario string
 	empresa int64
-	clave   []byte
-	n       int
+	// conflicto: la misma dirección con asignaciones de dos empresas (no se le da permiso a ninguna).
+	conflicto bool
+	clave     []byte
+	n         int
 }
 
 func (v *instancia) total() int {
@@ -402,11 +405,9 @@ func (v *instancia) creada(src, _ net.Addr, protocolo, usuario, realm string, re
 	k := claveCliente(protocolo, src)
 	cl := v.clientes[k]
 	if cl.n > 0 && cl.empresa != cred.Empresa {
-		// La misma dirección con dos empresas: no se le da permiso a ninguna.
-		cl.empresa = -1
-	} else {
-		cl.empresa = cred.Empresa
+		cl.conflicto = true
 	}
+	cl.empresa = cred.Empresa
 	cl.usuario, cl.clave = usuario, clave
 	cl.n++
 	v.clientes[k] = cl
@@ -449,7 +450,7 @@ func (v *instancia) permitir(cli net.Addr, peer net.IP) bool {
 	v.mu.Lock()
 	cl, ok := v.clientes[claveCliente(cli.Network(), cli)]
 	v.mu.Unlock()
-	if !ok || cl.empresa <= 0 {
+	if !ok || cl.conflicto {
 		return false
 	}
 	permitido := v.s.ipPermitida(cl.empresa, peer)
@@ -485,6 +486,7 @@ func (g *generador) AllocatePacketConn(network string, pedido int) (net.PacketCo
 			continue
 		}
 		c := &connRelevo{PacketConn: conn, v: g.v, puerto: p}
+		c.empresa.Store(-1) // hasta que la asignación quede registrada, nada pasa
 		g.v.mu.Lock()
 		g.v.conns[p] = c
 		g.v.mu.Unlock()
@@ -501,8 +503,9 @@ func (g *generador) AllocateConn(string, int) (net.Conn, net.Addr, error) {
 // configuración vigente en cada paquete (un cambio en el panel se aplica al instante).
 type connRelevo struct {
 	net.PacketConn
-	v       *instancia
-	puerto  int
+	v      *instancia
+	puerto int
+	// empresa: la de la asignación (-1 mientras no se sepa).
 	empresa atomic.Int64
 	cerrado atomic.Bool
 }

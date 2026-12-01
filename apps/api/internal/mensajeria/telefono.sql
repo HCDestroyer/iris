@@ -6,7 +6,8 @@
 UPDATE mensajeria.centralitas SET telefono_activo = @telefono_activo, wss_puerto = @wss_puerto, wss_ruta = @wss_ruta, wss_huella = sqlc.narg('wss_huella'),
     sip_dominio = sqlc.narg('sip_dominio'), prefijo_salida = @prefijo_salida, llamadas_por_usuario_dia = @llamadas_por_usuario_dia,
     llamadas_simultaneas = @llamadas_simultaneas, telefono_probado_en = sqlc.narg('telefono_probado_en'),
-    restricciones_confirmadas_en = sqlc.narg('restricciones_confirmadas_en'), version = version + 1, updated_at = now()
+    restricciones_confirmadas_en = sqlc.narg('restricciones_confirmadas_en'), audio_ip = sqlc.narg('audio_ip'), audio_puerto_min = @audio_puerto_min,
+    audio_puerto_max = @audio_puerto_max, relevo_max_asignaciones = @relevo_max_asignaciones, version = version + 1, updated_at = now()
 WHERE id = @id
 RETURNING *;
 
@@ -220,3 +221,39 @@ WHERE l.origen = 'centralita' AND l.direccion = 'entrante' AND l.estado = 'sonan
   AND right(regexp_replace(l.numero, '\D', '', 'g'), 8) = right(@digitos::text, 8)
 ORDER BY l.sono_en DESC
 LIMIT 1;
+
+-- El relevo de audio (contratos/voz.md §3.12, E4c, «El relevo de audio») ------------------------------
+
+-- name: RelevoTelefono :one
+SELECT * FROM mensajeria.telefono_relevo WHERE id = 1;
+
+-- name: RelevoTelefonoParaActualizar :one
+SELECT * FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE;
+
+-- name: GuardarRelevoTelefono :one
+-- Sube la generación: el relevo aplica la configuración nueva y deja de aceptar la vieja.
+UPDATE mensajeria.telefono_relevo SET relay_ip = sqlc.narg('relay_ip'), urls = sqlc.narg('urls')::text[], secreto_cifrado = sqlc.narg('secreto_cifrado'),
+    clave_id = @clave_id, secreto_anterior_cifrado = sqlc.narg('secreto_anterior_cifrado'), clave_anterior_id = sqlc.narg('clave_anterior_id'),
+    anterior_hasta = sqlc.narg('anterior_hasta'), secreto_rotado_en = sqlc.narg('secreto_rotado_en'), origen = @origen,
+    importado_en = sqlc.narg('importado_en'), generacion = generacion + 1, version = version + 1, updated_at = now()
+WHERE id = 1
+RETURNING *;
+
+-- name: NotificarRelevo :exec
+SELECT pg_notify('iris_telefono_relevo', '');
+
+-- name: EmpresasDelRelevo :many
+-- Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio.
+SELECT COALESCE(empresa_id, 0)::bigint AS empresa_id, audio_ip::text AS audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones
+FROM mensajeria.centralitas
+WHERE activa AND telefono_activo AND audio_ip IS NOT NULL
+ORDER BY id;
+
+-- name: ImportarAudioIP :many
+-- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn (para todas).
+UPDATE mensajeria.centralitas SET audio_ip = @audio_ip, version = version + 1, updated_at = now()
+WHERE audio_ip IS NULL
+RETURNING id, empresa_id;
+
+-- name: AudioIPEnUso :one
+SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::text;
