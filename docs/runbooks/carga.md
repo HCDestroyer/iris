@@ -28,7 +28,9 @@ Necesita Docker (con compose) y Node 22 (la siembra por la API). `make carga` ha
     - `siembra/api.mjs`, por la API como el panel: empresa 9001, 5 zonas, 10 cuadrillas, 50 técnicos
       (usuario `tecnicoNNN@carga.local`, ficha con turnos de todo el día) con **8 órdenes programadas
       hoy** cada uno (~400; solo repone las que la corrida anterior dejó fallidas), 14 usuarios de
-      soporte y 6 de despacho. Vuelve a fijar la contraseña de la corrida a todos.
+      soporte y 6 de despacho. A todos les fija una contraseña temporal (la que pone un administrador
+      lo es: con ella la API solo deja cambiarla, y todo lo demás es 403 `cambio_contrasena_requerido`)
+      y cada usuario entra y la cambia por la de la corrida (`POST /yo/contrasena`), como el panel.
     - `siembra/tickets.sql`, por SQL porque necesita historia: **10 000 tickets abiertos** (nuevo,
       abierto, en espera; mezcla de prioridades, las 9 categorías y los dos SLA) y **50 000 resueltos o
       cerrados** del último año, con su evento «creado» y sus mensajes. El 85 % de los abiertos ya

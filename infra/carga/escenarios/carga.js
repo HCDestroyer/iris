@@ -86,6 +86,18 @@ export function setup() {
     return { sesiones: iniciarSesiones(correos, CONTRASENA), inicio: Date.now() };
 }
 
+// check de status que, en los primeros fallos de cada VU, deja en el log el status y el problema
+// (application/problem+json) para saber la causa sin reproducir la corrida.
+let avisosDeFallo = 0;
+function comprobar(r, nombre, condicion) {
+    const ok = check(r, { [nombre]: condicion });
+    if (!ok && avisosDeFallo < 3) {
+        avisosDeFallo++;
+        console.warn(`${nombre}: ${r.request.method} ${r.request.url.replace(API, '')} → ${r.status} ${String(r.body || r.error).slice(0, 300)}`);
+    }
+    return ok;
+}
+
 // --- Campo --------------------------------------------------------------------------------------
 
 // Estado del técnico (cada VU tiene el suyo).
@@ -98,7 +110,7 @@ function pedirPaquete(sesion) {
     const r = http.get(`${API}/api/v1/campo/paquete?fecha=${hoyGuatemala()}`, {
         headers: cabeceras(sesion, EMPRESA, CAMPO), tags: { endpoint: 'campo_paquete', tipo: 'lectura' },
     });
-    if (!check(r, { 'paquete 200': (x) => x.status === 200 })) return;
+    if (!comprobar(r, 'paquete 200', (x) => x.status === 200)) return;
     const p = r.json();
     tec.cursor = p.cursor;
     // Las órdenes nuevas del paquete (programadas) entran a la cola; las conocidas se actualizan.
@@ -117,7 +129,7 @@ function pedirCambios(sesion) {
     const r = http.get(`${API}/api/v1/campo/cambios?cursor=${encodeURIComponent(tec.cursor || '')}&limit=100`, {
         headers: cabeceras(sesion, EMPRESA, CAMPO), tags: { endpoint: 'campo_cambios', tipo: 'lectura' },
     });
-    if (check(r, { 'cambios 200': (x) => x.status === 200 })) {
+    if (comprobar(r, 'cambios 200', (x) => x.status === 200)) {
         tec.cursor = r.json('cursor') || tec.cursor;
     }
 }
@@ -208,7 +220,7 @@ export function campo(datos) {
     const rp = http.post(`${API}/api/v1/campo/posiciones`, JSON.stringify({ dispositivoId: tec.dispositivo, enviadoEn: new Date().toISOString(), puntos }), {
         headers: cabeceras(sesion, EMPRESA, CAMPO), tags: { endpoint: 'posiciones', tipo: 'escritura' },
     });
-    check(rp, { 'posiciones 2xx': (x) => x.status >= 200 && x.status < 300 });
+    comprobar(rp, 'posiciones 2xx', (x) => x.status >= 200 && x.status < 300);
 
     // Lote de la orden en curso (la primera que no terminó).
     const orden = tec.ordenes.find((o) => o.fase <= 4);
@@ -217,7 +229,7 @@ export function campo(datos) {
         const cuerpo = JSON.stringify({ dispositivoId: tec.dispositivo, plataforma: 'k6', enviadoEn: new Date().toISOString(), cursor: tec.cursor, operaciones });
         const r = enviarLote(sesion, cuerpo);
         opsEnviadas.add(operaciones.length);
-        if (check(r, { 'sync/lote 200': (x) => x.status === 200 })) {
+        if (comprobar(r, 'sync/lote 200', (x) => x.status === 200)) {
             const resultados = r.json('resultados') || [];
             for (const res of resultados) {
                 opsRechazadas.add(res.estado === 'rechazada', { tipo: (operaciones.find((o) => o.id === res.id) || {}).tipo });
@@ -263,7 +275,7 @@ function listarTickets(sesion, yo, filtros) {
         const res = http.get(`${API}/api/v1/tickets?${consulta}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, {
             headers: cabeceras(sesion, EMPRESA), tags: { endpoint: 'tickets_listar', tipo: 'listado' },
         });
-        if (!check(res, { 'tickets 200': (x) => x.status === 200 })) break;
+        if (!comprobar(res, 'tickets 200', (x) => x.status === 200)) break;
         const j = res.json();
         tickets = tickets.concat(j.data);
         if (!j.nextCursor) break;
@@ -280,18 +292,18 @@ function soporte(sesion, u) {
     const t = elegir(tickets);
     const h = { headers: cabeceras(sesion, EMPRESA) };
     const det = http.get(`${API}/api/v1/tickets/${t.id}`, { ...h, tags: { endpoint: 'ticket_ver', tipo: 'lectura' } });
-    check(det, { 'ticket 200': (x) => x.status === 200 });
+    comprobar(det, 'ticket 200', (x) => x.status === 200);
     const msj = http.get(`${API}/api/v1/tickets/${t.id}/mensajes?limit=50`, { ...h, tags: { endpoint: 'ticket_mensajes', tipo: 'lectura' } });
-    check(msj, { 'mensajes 200': (x) => x.status === 200 });
+    comprobar(msj, 'mensajes 200', (x) => x.status === 200);
     const evs = http.get(`${API}/api/v1/tickets/${t.id}/eventos?limit=50`, { ...h, tags: { endpoint: 'ticket_eventos', tipo: 'lectura' } });
-    check(evs, { 'eventos 200': (x) => x.status === 200 });
+    comprobar(evs, 'eventos 200', (x) => x.status === 200);
     sleep(azar(2, 6)); // leer y escribir la respuesta
     if (Math.random() < 0.35) {
         const clave = uuidv7();
         const cuerpo = JSON.stringify({ cuerpo: `Hola, revisamos su caso y un técnico le contactará hoy. [carga ${clave}]` });
         const p = { headers: cabeceras(sesion, EMPRESA, { 'Idempotency-Key': clave }), tags: { endpoint: 'ticket_responder', tipo: 'escritura' } };
         const r = http.post(`${API}/api/v1/tickets/${t.id}/responder`, cuerpo, p);
-        if (check(r, { 'responder 200': (x) => x.status === 200 })) {
+        if (comprobar(r, 'responder 200', (x) => x.status === 200)) {
             respuestas.add(1);
             // A veces el panel reintenta (doble clic, red): misma clave → mismo mensaje.
             if (Math.random() < 0.1) {
@@ -319,13 +331,13 @@ function despacho(sesion) {
     const ord = http.get(`${API}/api/v1/ordenes?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}&limit=50${filtro}`, {
         ...h, tags: { endpoint: 'ordenes_listar', tipo: 'listado' },
     });
-    check(ord, { 'ordenes 200': (x) => x.status === 200 });
+    comprobar(ord, 'ordenes 200', (x) => x.status === 200);
     sleep(azar(1, 3));
     const pos = http.get(`${API}/api/v1/campo/posiciones/ultimas?maxAntiguedadMin=30`, { ...h, tags: { endpoint: 'posiciones_ultimas', tipo: 'listado' } });
-    check(pos, { 'posiciones 200': (x) => x.status === 200 });
+    comprobar(pos, 'posiciones 200', (x) => x.status === 200);
     if (Math.random() < 0.3) {
         const tecs = http.get(`${API}/api/v1/tecnicos?cuadrillaId=${elegir(usuarios.cuadrillas)}&limit=50`, { ...h, tags: { endpoint: 'tecnicos_listar', tipo: 'listado' } });
-        check(tecs, { 'tecnicos 200': (x) => x.status === 200 });
+        comprobar(tecs, 'tecnicos 200', (x) => x.status === 200);
     }
 }
 

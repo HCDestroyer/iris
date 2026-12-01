@@ -10,7 +10,7 @@
 //
 // Es repetible: busca por correo o nombre antes de crear, solo completa las órdenes «programada» de
 // hoy que falten (las que la corrida anterior dejó fallidas no cuentan) y vuelve a fijar la
-// contraseña de los usuarios de carga. La contraseña llega por CARGA_CONTRASENA (carga.sh la
+// contraseña de los usuarios de carga (temporal, y cada usuario la cambia por la de la corrida). La contraseña llega por CARGA_CONTRASENA (carga.sh la
 // genera al azar en cada corrida); nada de credenciales en el repo. Escribe en CARGA_SALIDA
 // (infra/carga/.salida, ignorada por git) usuarios.json con correos e ids, que leen k6 y la siembra
 // SQL.
@@ -160,15 +160,38 @@ async function asegurarCuadrillas(zonas) {
     return cuadrillas;
 }
 
+// La contraseña que fija el administrador es temporal (debeCambiarContrasena): con ella el usuario
+// solo puede cambiarla, y todo lo demás responde 403 cambio_contrasena_requerido. La siembra la
+// fija a CONTRASENA_TEMPORAL y cada usuario la cambia por la de la corrida, como al entrar la
+// primera vez al panel.
+const CONTRASENA_TEMPORAL = `${CONTRASENA}-temporal`;
+
+async function cambiarContrasenaPropia(correo) {
+    const r = await fetch(API + '/api/v1/sesion', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ correo, contrasena: CONTRASENA_TEMPORAL }),
+    });
+    if (r.status !== 200) throw new Error(`login de ${correo} con la temporal → ${r.status}: ${await r.text()}`);
+    const galleta = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const { csrfToken } = await r.json();
+    const cabeceras = { 'content-type': 'application/json', accept: 'application/json', cookie: galleta, 'x-csrf-token': csrfToken };
+    const c = await fetch(API + '/api/v1/yo/contrasena', {
+        method: 'POST', headers: cabeceras, body: JSON.stringify({ actual: CONTRASENA_TEMPORAL, nueva: CONTRASENA }),
+    });
+    if (c.status !== 200) throw new Error(`cambio de contraseña de ${correo} → ${c.status}: ${await c.text()}`);
+    await fetch(API + '/api/v1/sesion', { method: 'DELETE', headers: cabeceras });
+}
+
 // Crea el usuario o, si ya existe, le vuelve a fijar la contraseña de esta corrida.
 async function asegurarUsuario(existentes, correo, nombre, rol) {
-    const u = existentes.get(correo);
-    if (!u) {
-        return (await pedir('POST', '/api/v1/usuarios', {
-            nombre, correo, contrasena: CONTRASENA, tipo: 'persona', empresas: [EMPRESA], roles: [{ rol }],
+    const previo = existentes.get(correo);
+    const u = previo
+        ? (await pedir('POST', `/api/v1/usuarios/${previo.id}/editar`, { version: previo.version, contrasena: CONTRASENA_TEMPORAL })).json
+        : (await pedir('POST', '/api/v1/usuarios', {
+            nombre, correo, contrasena: CONTRASENA_TEMPORAL, tipo: 'persona', empresas: [EMPRESA], roles: [{ rol }],
         })).json;
-    }
-    return (await pedir('POST', `/api/v1/usuarios/${u.id}/editar`, { version: u.version, contrasena: CONTRASENA })).json;
+    await cambiarContrasenaPropia(correo);
+    return u;
 }
 
 const TURNOS = [1, 2, 3, 4, 5, 6, 7].map((dia) => ({ dia, inicio: '00:00', fin: '23:59' }));
