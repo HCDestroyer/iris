@@ -100,8 +100,9 @@ pnpm --filter ./apps/web dev      # http://localhost:3000
 make dev-app                      # construye api, worker y web, migra (servicio migrar) y levanta todo
 make logs                         # sigue los logs
 make parar                        # detiene (los volúmenes se conservan)
-docker compose -f infra/docker-compose.yml --env-file .env --profile app run --rm api \
-    admin crear --correo admin@iris.local --nombre Admin
+# exec y no run: api tiene IP fija (IRIS_API_IP) y un `run` chocaría con ella.
+docker compose -f infra/docker-compose.yml --env-file .env --profile app exec api \
+    iris admin crear --correo admin@iris.local --nombre Admin
 ```
 
 - `migrar` corre `iris migrar` y termina; `api` y `worker` esperan a que salga bien

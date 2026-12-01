@@ -90,8 +90,8 @@ Al conectar con el enlace que genera Argos (`https://<argos>/conectar#<código>`
 ```sh
 make dev-app                   # certificados de Mailpit, build de api/worker/web, migrar, levantar
 make logs                      # en otra terminal
-docker compose -f infra/docker-compose.yml --env-file .env --profile app run --rm api \
-    admin crear --correo admin@<dominio> --nombre "Admin lab"   # imprime la contraseña una vez
+docker compose -f infra/docker-compose.yml --env-file .env --profile app exec api \
+    iris admin crear --correo admin@<dominio> --nombre "Admin lab"   # imprime la contraseña una vez
 ```
 
 Orden de arranque: postgres, redis, minio (+ `minio-init`: bucket `iris-adjuntos`) y mailpit sanos

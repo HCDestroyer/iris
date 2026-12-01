@@ -66,7 +66,8 @@ log "levantando postgres, redis, migrar y api (proyecto iris-carga)"
 # Administrador y contraseña de esta corrida: al azar, solo en memoria (nunca en el repo).
 CONTRASENA="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 ADMIN="admin-$(date -u +%Y%m%d%H%M%S)-$RANDOM@carga.local"
-printf '%s\n' "$CONTRASENA" | "${compose[@]}" run --rm -T --no-deps api admin crear \
+# exec y no run: api tiene IP fija y un contenedor de un solo uso chocaría con ella.
+printf '%s\n' "$CONTRASENA" | "${compose[@]}" exec -T api /usr/local/bin/iris admin crear \
     --correo "$ADMIN" --nombre "Administrador de carga" --contrasena-stdin >/dev/null
 
 log "siembra por la API (empresa, zonas, cuadrillas, técnicos, órdenes del día, usuarios del panel)"
