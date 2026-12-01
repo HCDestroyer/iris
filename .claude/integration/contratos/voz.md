@@ -1468,9 +1468,10 @@ regla de iptables del runbook §9.5).
   empresas no recibe permisos. Los puertos del relevo, de 1024 a 65535; TCP solo como transporte del
   cliente (nunca relevo TCP).
 - **Límites:** 4 asignaciones por persona, `relevo_max_asignaciones` por empresa (de fábrica 40, 1–200) y
-  200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 512 conexiones en total, 8 por IP
-  de origen y 15 s para abrir la primera asignación; el contenedor con `pids_limit`, `mem_limit` y
-  `ulimits nofile`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
+  200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 512 conexiones en total; de las
+  que no tienen asignación (solo esas cuentan contra la IP de origen), 128 en total y 32 por IP, con 5 s
+  para abrir una (también cuando se borra la que tenían); el contenedor con `pids_limit` 256, `mem_limit`,
+  `ulimits nofile` y `GOMAXPROCS=4`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
 - **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
   navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de
   pasar al momento y su relevo se cierra (quitar la extensión avisa al instante; desactivar a la persona,
@@ -1478,7 +1479,10 @@ regla de iptables del runbook §9.5).
 - **IP de audio (revisión de seguridad de #312):** quien tiene `centralita.configurar` sin `empresas.todas`
   solo puede poner la IP de la centralita de su empresa (`host`, si es una IP; si es un nombre, no se
   resuelve DNS: la pone quien opera en todas las empresas). Otra IP la pone quien tiene `empresas.todas`.
-  Es única entre centralitas (índice único; 422 `audio_ip_en_uso`). Rango de audio desde 10000 y de a lo
+  Se repite solo entre centralitas con el mismo host (varias empresas con la misma Issabel); con otro host,
+  422 `audio_ip_en_uso` (regla del caso de uso con `pg_advisory_xact_lock`). Si el relevo rechazaría el
+  audio de una centralita (p. ej. cambió de host y su IP de audio quedó siendo la Issabel de otra empresa),
+  `GET /telefono` y `abrir` responden `audio_no_configurado` (422) y no se entregan credenciales. Rango de audio desde 10000 y de a lo
   más 20001 puertos (nunca 1812/1813, 3799, 5060/5061). IPv4 terminadas en `.0` o `.255` no se aceptan (sin
   la máscara pueden ser red o difusión dirigida) y los sockets del relevo van sin `SO_BROADCAST`.
 - **Dependencias:** `pion/stun` ≥ v3.1.5 (GO-2026-6163: un Send indication con XOR-PEER-ADDRESS vacío tumbaba

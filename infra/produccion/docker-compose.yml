@@ -297,10 +297,11 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
-    # Bounded even under abuse of the public TCP port: the relay itself caps TCP connections (512 total,
-    # 8 per source IP, 15 s to open an allocation) and allocations (4 per person, the company's limit,
-    # 200 in total); these keep a bug from taking the host with it.
-    pids_limit: 64
+    # Bounded even under abuse of the public TCP port: the relay itself caps TCP connections (512 total;
+    # of those without an allocation, 128 in total and 32 per source IP, with 5 s to open one) and
+    # allocations (4 per person, the company's limit, 200 in total); these keep a bug from taking the
+    # host with it. GOMAXPROCS=4 keeps the Go runtime's threads well under pids_limit on big servers.
+    pids_limit: 256
     mem_limit: 256m
     ulimits:
       nofile:
@@ -308,6 +309,7 @@ services:
         hard: 4096
     environment:
       TZ: UTC
+      GOMAXPROCS: '4'
       IRIS_TURN_PUERTO: ${IRIS_TURN_PUERTO:-3478}
       IRIS_TURN_PUERTO_MIN: ${IRIS_TURN_PUERTO_MIN:-49160}
       IRIS_TURN_PUERTO_MAX: ${IRIS_TURN_PUERTO_MAX:-49660}

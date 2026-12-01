@@ -340,15 +340,20 @@ servidor solo queda lo que una página web no puede hacer:
   (el panel avisa «La clave vino del archivo .env» hasta que lo hagas: esa clave sigue escrita en el
   servidor) y luego borra `IRIS_TURN_SECRETO`, `IRIS_TURN_URLS`, `IRIS_TURN_RELAY_IP` e
   `IRIS_TURN_ISSABEL_IP` de `/opt/iris/.env`. La clave importada deja de valer 20 minutos después de
-  cambiarla. Las llamadas en curso no se cortan al cambiar algo en el panel.
+  cambiarla. **Rota fuera de horario de llamadas:** las que duren más de 20 min tras la rotación se
+  cortan en su siguiente renovación y el agente vuelve a llamar (es a propósito: una clave cambiada deja
+  de valer de verdad). Los demás cambios del panel no cortan las llamadas en curso.
 - **Qué hace el relevo solo** (no hay que configurarlo): manda audio únicamente a la IP de audio de la
   Issabel de cada empresa y a su rango de audio (desde 10000, a lo más 20001 puertos: nunca RADIUS
   1812/1813, CoA 3799 ni SIP 5060/5061); nunca a una IP del propio servidor, de la red de los contenedores,
   loopback, link-local o multicast, ni a una IPv4 que termine en `.0` o `.255` (como no conoce la máscara
   de la red de la Issabel, las trata como red o difusión dirigida), y sus sockets van sin `SO_BROADCAST`.
   Solo lo usan las personas con extensión del navegador activa (a quien desactivan o le quitan la extensión
-  se le corta el relevo). Por TCP acepta 512 conexiones en total y 8 por IP, y cierra la que no abre una
-  asignación en 15 s. El contenedor `turn` tiene `pids_limit`, `mem_limit` y `ulimits nofile`.
+  se le corta el relevo). Por TCP acepta 512 conexiones en total; de las que aún no tienen asignación, 128
+  en total y 32 por IP de origen, y cierra la que no abre una en 5 s (también la que se queda sin la suya).
+  Las que ya hablan no cuentan contra su IP: detrás de un NAT, nadie deja sin teléfono a los demás. Varias
+  empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). El contenedor `turn`
+  tiene `pids_limit: 256`, `mem_limit`, `ulimits nofile` y `GOMAXPROCS=4`.
 - Revisar el relevo desde el servidor: `irisctl logs turn` y
   `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca
   el secreto).
@@ -369,8 +374,9 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
 3. **Relevo de audio** (de todo el servidor; lo cambia quien opera en todas las empresas): **Escribir la
    IP de relevo**, la IP de este servidor con que la Issabel lo ve (VPN o misma red). Las URLs que recibe
    el navegador salen solas del dominio de Iris y del puerto (en «Avanzado» se pueden cambiar). La clave de
-   las llamadas la genera Iris y nunca se muestra; **Cambiar la clave** genera otra (las llamadas en curso
-   siguen: la anterior vale 20 minutos más). El estado dice si el relevo está **Funcionando**, **En
+   las llamadas la genera Iris y nunca se muestra; **Cambiar la clave** genera otra (la anterior vale 20
+   minutos más: rota fuera de horario de llamadas; las que duren más de 20 min tras la rotación se cortan y
+   el agente vuelve a llamar). El estado dice si el relevo está **Funcionando**, **En
    espera** (ninguna empresa con el teléfono encendido), o qué hacer si no responde o la IP de relevo no es
    de este servidor.
 4. Guarda con la huella, el dominio SIP (vacío = la IP de la Issabel), el prefijo de salida, los límites
