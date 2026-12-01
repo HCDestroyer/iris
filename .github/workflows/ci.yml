@@ -321,6 +321,12 @@ jobs:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
 
+      # Vulnerabilidades conocidas en el relevo de audio (expuesto a internet): bloquea la PR. El resto
+      # del módulo aún tiene avisos heredados de otras dependencias; se revisan aparte.
+      - name: govulncheck del relevo del teléfono
+        working-directory: apps/api
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./cmd/turn/... ./internal/mensajeria/relevo/...
+
       - name: TURN del teléfono (arranca sano, sin privilegios ni secretos, espera la configuración y rechaza puertos < 1024)
         run: infra/produccion/probar-turn.sh
 

@@ -1468,16 +1468,32 @@ regla de iptables del runbook §9.5).
   empresas no recibe permisos. Los puertos del relevo, de 1024 a 65535; TCP solo como transporte del
   cliente (nunca relevo TCP).
 - **Límites:** 4 asignaciones por persona, `relevo_max_asignaciones` por empresa (de fábrica 40, 1–200) y
-  200 en total.
+  200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 512 conexiones en total, 8 por IP
+  de origen y 15 s para abrir la primera asignación; el contenedor con `pids_limit`, `mem_limit` y
+  `ulimits nofile`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
+- **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
+  navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de
+  pasar al momento y su relevo se cierra (quitar la extensión avisa al instante; desactivar a la persona,
+  en la siguiente revisión, cada 15 s).
+- **IP de audio (revisión de seguridad de #312):** quien tiene `centralita.configurar` sin `empresas.todas`
+  solo puede poner la IP de la centralita de su empresa (`host`, si es una IP; si es un nombre, no se
+  resuelve DNS: la pone quien opera en todas las empresas). Otra IP la pone quien tiene `empresas.todas`.
+  Es única entre centralitas (índice único; 422 `audio_ip_en_uso`). Rango de audio desde 10000 y de a lo
+  más 20001 puertos (nunca 1812/1813, 3799, 5060/5061). IPv4 terminadas en `.0` o `.255` no se aceptan (sin
+  la máscara pueden ser red o difusión dirigida) y los sockets del relevo van sin `SO_BROADCAST`.
+- **Dependencias:** `pion/stun` ≥ v3.1.5 (GO-2026-6163: un Send indication con XOR-PEER-ADDRESS vacío tumbaba
+  el relevo) y `pion/dtls` ≥ v3.1.4 (GO-2026-6165). El CI corre `govulncheck` sobre `cmd/turn` y
+  `internal/mensajeria/relevo`.
 - **Credenciales:** una credencial nueva vencida no abre nada; una asignación viva se puede renovar con
-  la suya hasta 4 h después (una llamada larga no se corta). Rotar el secreto deja la clave anterior
-  válida `2 × IRIS_TURN_VIDA` (20 min).
+  la suya hasta 4 h después (una llamada larga no se corta), solo mientras su clave siga vigente. Rotar el
+  secreto deja la clave anterior válida `2 × IRIS_TURN_VIDA` (20 min). La clave importada del `.env` queda
+  marcada (`secretoDelEntorno`) hasta que se rote: el panel pide cambiarla y borrarla del `.env`.
 - **Interruptor del servidor:** `IRIS_TELEFONO_APAGADO=true` apaga el teléfono en todas las empresas y el
   relevo deja de escuchar (422 `apagado_en_servidor` al encender; `telefono_apagado` en `GET /telefono`).
   `IRIS_TELEFONO` ya no se lee: las instalaciones la tienen en `false` de fábrica y no debe apagar nada.
 - **Compatibilidad:** al arrancar, la mensajería importa una sola vez `IRIS_TURN_SECRETO` (cifrado),
   `IRIS_TURN_RELAY_IP`, `IRIS_TURN_URLS` (si no son las de fábrica) e `IRIS_TURN_ISSABEL_IP` (como
-  `audio_ip` de las centralitas que no tengan una), con auditoría y `telefono.relevo_cambiado` (`origen:
+  `audio_ip` de la primera centralita sin una, si ninguna la tiene: es única), con auditoría y `telefono.relevo_cambiado` (`origen:
   entorno`); si no hay secreto, lo genera (`origen: sistema`). Sin `IRIS_CLAVE_CIFRADO` no guarda nada.
 
 Modelo (migración `mensajeria_telefono_relevo`):
@@ -2800,7 +2816,7 @@ todos modos a ese cliente.
 | 26 | **Escucha en vivo abusiva** (espiar a clientes o a compañeros) | Permiso propio y sensible (`llamadas.escuchar_en_vivo`), solo colas que supervisa; solo recepción; siempre visible para el agente; aviso al cliente configurable según la ley local; mudo durante capturas; auditado con duración; máximo 2 oyentes (§3.8.1) | F (permiso, visible al agente, mudo en capturas, auditoría) / C (aviso al cliente) | Supervisor de otra cola: 404. Navegador que intenta enviar audio: el motor lo descarta. Durante una captura el oyente no recibe paquetes. Cada escucha deja auditoría y evento |
 | 27 | **Clic-para-llamar como marcador libre o inyección en el AMI** (E4b) | Destino resuelto por el servidor desde el cliente o el ticket, nunca un número libre; solo nacional de fábrica; límite por usuario y día; `Originate` de plantilla fija; ningún campo con CR, LF, NUL ni `:`; eventos del AMI filtrados a extensiones registradas (§3.12) | F (resolución, validación, plantilla) / C (prefijos, límite) | Cuerpo con `numero`: 422 (campo desconocido). `contexto_salida` con salto de línea: 422 al guardar y nada llega al socket. Número internacional: 422. Evento de una extensión no registrada: no crea llamada |
 | 28 | **Puente SIP del teléfono de Iris** (E4c) | La contraseña SIP solo vive en el servidor (cifrada; Iris responde los desafíos Digest y ningún 401/407 llega al navegador); ticket de un uso (30 s) atado a la sesión, la empresa y la extensión + cookie + `Origin`; una conexión por persona; el navegador solo puede marcar destinos que dio `llamar` (número de Guatemala resuelto por el servidor, límite diario, simultáneas) o extensiones y grupos de la centralita; `REFER` solo a la lista de su empresa y sin `Replaces`; `From` fijo a su extensión; métodos y tamaños acotados; latido de 10 s que corta (BYE) al desactivar al usuario, cerrar su sesión, quitar o cambiar la extensión o apagar el teléfono; WSS con huella fijada y sin abrir la Issabel a internet | F (todo lo anterior) / C (límites) | INVITE a `sip:+15551234567@…` o a `sip:900…`: 403 local, nada llega a la Issabel. `Authorization` puesto por el navegador: se quita. REFER a un número libre: 403. Ticket reusado o de otra sesión: 403. Quitar la extensión con una llamada en curso: BYE a la Issabel en menos de 10 s |
-| 29 | **TURN como relevo abierto** (E4c; relevo propio desde el 1 dic 2026) | Credenciales efímeras (HMAC con el secreto que genera Iris, 10 min) solo para quien abrió el teléfono, con la empresa en el usuario; el relevo solo deja pasar audio a la IP de audio de la Issabel de esa empresa y a su rango (cada paquete), nunca a una IP del servidor, loopback, link-local o multicast; límites por persona, empresa y total; el audio va siempre por el relevo (`relay`), así la Issabel no recibe medios de internet | F | Permiso hacia otra IP de la red interna: rechazado y nada sale; a un puerto de la Issabel fuera del rango (5060): nada sale (`relevo/servidor_test.go`, `TestRelevoDePuntaAPunta`). Credencial vencida u otra empresa: 401 |
+| 29 | **TURN como relevo abierto** (E4c; relevo propio desde el 1 dic 2026; revisión de #312) | Credenciales efímeras (HMAC con el secreto que genera Iris, 10 min) solo para personas con extensión del navegador activa, con la empresa en el usuario; el relevo solo deja pasar audio a la IP de audio de la Issabel de esa empresa y a su rango (cada paquete, UDP y TCP), nunca a una IP del servidor, de la red de contenedores, loopback, link-local, multicast ni `.0`/`.255`, y sin `SO_BROADCAST`; la IP de audio la pone el admin de la empresa solo si es la de su centralita (otra, quien tiene `empresas.todas`), es única entre empresas y el rango va desde 10000 (nunca RADIUS, CoA ni SIP); límites por persona, empresa, total y de conexiones TCP; `pion/stun` sin GO-2026-6163; el audio va siempre por el relevo (`relay`) | F | Permiso hacia otra IP de la red interna: rechazado y nada sale; a un puerto de la Issabel fuera del rango (5060): nada sale; igual por TCP; Send indication con XOR-PEER-ADDRESS vacío: el relevo sigue vivo; admin de una empresa con otra IP de audio: 403; IP de audio de otra empresa: 422 (`relevo/servidor_test.go`, `telefono_relevo_test.go`). Credencial vencida, de otra empresa o de una persona quitada: 401 |
 
 ### 6.3 Red del servidor dedicado
 

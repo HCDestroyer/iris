@@ -297,6 +297,15 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    # Bounded even under abuse of the public TCP port: the relay itself caps TCP connections (512 total,
+    # 8 per source IP, 15 s to open an allocation) and allocations (4 per person, the company's limit,
+    # 200 in total); these keep a bug from taking the host with it.
+    pids_limit: 64
+    mem_limit: 256m
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
     environment:
       TZ: UTC
       IRIS_TURN_PUERTO: ${IRIS_TURN_PUERTO:-3478}

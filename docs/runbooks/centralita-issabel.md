@@ -332,12 +332,23 @@ servidor solo queda lo que una página web no puede hacer:
 - **Interruptor de emergencia:** `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` y `irisctl start`
   apagan el teléfono en todas las empresas y el relevo deja de escuchar, diga lo que diga el panel.
   Quítalo (o déjalo en `false`) para volver a lo del panel.
-- **Si venías de una versión con coturn:** no hay que hacer nada. La primera vez que arranca, Iris trae
-  al panel `IRIS_TURN_SECRETO`, `IRIS_TURN_RELAY_IP`, `IRIS_TURN_URLS` e `IRIS_TURN_ISSABEL_IP` (esta,
-  como IP de audio de cada Issabel que no tenga una) y desde entonces no las vuelve a leer: puedes
-  borrarlas del `.env`. `IRIS_TELEFONO` ya no se usa (ni enciende ni apaga nada). `irisctl start` borra el
-  archivo viejo `/opt/iris/secrets/turn-secreto`. Las llamadas en curso no se cortan al cambiar algo en el
-  panel.
+- **Si venías de una versión con coturn:** la primera vez que arranca, Iris trae al panel
+  `IRIS_TURN_SECRETO`, `IRIS_TURN_RELAY_IP`, `IRIS_TURN_URLS` e `IRIS_TURN_ISSABEL_IP` (esta, como IP de
+  audio de la primera centralita que no tenga una; la IP de audio es única) y desde entonces no las vuelve a
+  leer. `IRIS_TELEFONO` ya no se usa (ni enciende ni apaga nada). `irisctl start` borra el archivo viejo
+  `/opt/iris/secrets/turn-secreto`. **Después, obligatorio:** en la pantalla Teléfono, **Cambiar la clave**
+  (el panel avisa «La clave vino del archivo .env» hasta que lo hagas: esa clave sigue escrita en el
+  servidor) y luego borra `IRIS_TURN_SECRETO`, `IRIS_TURN_URLS`, `IRIS_TURN_RELAY_IP` e
+  `IRIS_TURN_ISSABEL_IP` de `/opt/iris/.env`. La clave importada deja de valer 20 minutos después de
+  cambiarla. Las llamadas en curso no se cortan al cambiar algo en el panel.
+- **Qué hace el relevo solo** (no hay que configurarlo): manda audio únicamente a la IP de audio de la
+  Issabel de cada empresa y a su rango de audio (desde 10000, a lo más 20001 puertos: nunca RADIUS
+  1812/1813, CoA 3799 ni SIP 5060/5061); nunca a una IP del propio servidor, de la red de los contenedores,
+  loopback, link-local o multicast, ni a una IPv4 que termine en `.0` o `.255` (como no conoce la máscara
+  de la red de la Issabel, las trata como red o difusión dirigida), y sus sockets van sin `SO_BROADCAST`.
+  Solo lo usan las personas con extensión del navegador activa (a quien desactivan o le quitan la extensión
+  se le corta el relevo). Por TCP acepta 512 conexiones en total y 8 por IP, y cierra la que no abre una
+  asignación en 15 s. El contenedor `turn` tiene `pids_limit`, `mem_limit` y `ulimits nofile`.
 - Revisar el relevo desde el servidor: `irisctl logs turn` y
   `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca
   el secreto).
@@ -350,8 +361,11 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
    no es la misma, no sigas).
 2. **Audio de la Issabel**: la **IP de audio de la Issabel** (la que ve Iris por la VPN o la red local; casi
    siempre la misma de la centralita, con el botón «Usar …»). Es la única IP a la que el relevo manda el
-   audio de tu empresa. En «Avanzado», el rango de audio de su `rtp.conf` (de fábrica 10000–20000) y
-   cuántas llamadas pueden pasar a la vez por el relevo (de fábrica 40).
+   audio de tu empresa, y no puede ser la de la centralita de otra empresa. Quien administra solo su
+   empresa solo puede poner **la IP de su centralita** (la del AMI); otra IP, o si la centralita está
+   escrita con un nombre, la pone quien administra toda la instalación. En «Avanzado», el rango de audio de
+   su `rtp.conf` (de fábrica 10000–20000; desde 10000 y a lo más 20001 puertos) y cuántas llamadas pueden
+   pasar a la vez por el relevo (de fábrica 40).
 3. **Relevo de audio** (de todo el servidor; lo cambia quien opera en todas las empresas): **Escribir la
    IP de relevo**, la IP de este servidor con que la Issabel lo ve (VPN o misma red). Las URLs que recibe
    el navegador salen solas del dominio de Iris y del puerto (en «Avanzado» se pueden cambiar). La clave de
