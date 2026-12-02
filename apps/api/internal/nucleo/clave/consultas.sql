@@ -135,3 +135,11 @@ FOR UPDATE;
 
 -- name: RecifrarTransito :exec
 UPDATE integracion.datos_transito SET llave_cifrada = @llave_cifrada WHERE id = @id AND llave_cifrada IS NOT NULL;
+
+-- name: RelevoTelefonoCifrado :one
+-- El secreto del relevo de audio del teléfono (E4c) y el anterior mientras dure su gracia.
+SELECT clave_id, secreto_cifrado, clave_anterior_id, secreto_anterior_cifrado FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE;
+
+-- name: RecifrarRelevoTelefono :exec
+UPDATE mensajeria.telefono_relevo SET secreto_cifrado = sqlc.narg('secreto_cifrado'), secreto_anterior_cifrado = sqlc.narg('secreto_anterior_cifrado')
+WHERE id = 1;

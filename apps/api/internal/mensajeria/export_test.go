@@ -417,3 +417,9 @@ func TaparWifiEntranteParaPrueba(ctx context.Context, canal int64, wamid string,
 	}
 	return *r, nil
 }
+
+// FijarTelefonoApagado simula el interruptor del servidor (IRIS_TELEFONO_APAGADO en true) en un módulo armado.
+func (m *Modulo) FijarTelefonoApagado(apagado bool) { m.cfg.TURN.Apagado = apagado }
+
+// SocketRelevo es el socket del relevo que usa el módulo.
+func (m *Modulo) SocketRelevo() string { return m.cfg.TURN.Socket }

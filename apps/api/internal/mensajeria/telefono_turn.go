@@ -1,9 +1,6 @@
 package mensajeria
 
 import (
-	"crypto/hmac"
-	"crypto/sha1" //nolint:gosec // la credencial efímera de TURN (TURN REST API, coturn use-auth-secret) es HMAC-SHA1 por estándar
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -12,32 +9,67 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 )
 
-// TURNEntorno es el relevo de audio del teléfono de Iris (contratos/voz.md §3.12, E4c): el servicio
-// turn (coturn) de la instalación, con credenciales efímeras.
+// TURNEntorno es lo que el servidor de Iris dice del relevo de audio del teléfono (contratos/voz.md
+// §3.12, E4c, «El relevo de audio»). Desde que el relevo se configura en el panel, del .env solo
+// quedan los puertos (hay que abrirlos en el firewall), el socket y el interruptor de emergencia.
+// IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_RELAY_IP e IRIS_TURN_ISSABEL_IP de una instalación
+// anterior se importan al panel una sola vez (PrepararRelevo) y después no se leen.
 type TURNEntorno struct {
-	// URLs que recibe el navegador (turn: y turns:).
-	URLs []string
-	// Secreto compartido con coturn (static-auth-secret). Nunca sale del servidor.
-	Secreto string
-	// Vida de cada credencial (10 min).
+	// Apagado: IRIS_TELEFONO_APAGADO=true, el interruptor de emergencia de quien administra el servidor
+	// (el teléfono no se puede usar en ninguna empresa y el relevo deja de escuchar). Sin la variable, o
+	// en false, manda el botón «Encender» del panel. IRIS_TELEFONO (la de antes, que encendía coturn) ya
+	// no se lee: las instalaciones la tienen en false de fábrica y no debe apagar nada.
+	Apagado bool
+	// Puerto, PuertoMin y PuertoMax del relevo (IRIS_TURN_PUERTO 3478, IRIS_TURN_PUERTO_MIN/MAX
+	// 49160–49660): las URLs de fábrica y lo que el panel muestra para el firewall.
+	Puerto    int
+	PuertoMin int
+	PuertoMax int
+	// Socket del relevo (IRIS_TURN_SOCKET, /run/iris-telefono/relevo.sock).
+	Socket string
+	// Vida de cada credencial (IRIS_TURN_VIDA, 10 min).
 	Vida time.Duration
-	// RelayIP: la IP de donde sale el audio del TURN hacia la Issabel (IRIS_TURN_RELAY_IP). Con ella el
-	// puente solo deja pasar SDP con candidatos de esa IP.
-	RelayIP string
+
+	// Lo que se importa una vez de una instalación anterior.
+	URLs      []string
+	Secreto   string
+	RelayIP   string
+	IssabelIP string
 }
 
-// Configurado: hay URLs, secreto y la IP del relevo (sin ella el puente no podría exigir que el audio
-// vaya solo al TURN de Iris).
-func (t TURNEntorno) Configurado() bool {
-	return len(t.URLs) > 0 && len(t.Secreto) >= 16 && t.RelayIP != ""
+// importable: el .env trae algo de la configuración anterior.
+func (t TURNEntorno) importable() bool {
+	return len(t.URLs) > 0 || t.Secreto != "" || t.RelayIP != "" || t.IssabelIP != ""
 }
 
-// TURNDesdeVariables lee IRIS_TURN_URLS (separadas por comas), IRIS_TURN_SECRETO e IRIS_TURN_VIDA.
+// TURNDesdeVariables lee las IRIS_TURN_* e IRIS_TELEFONO_APAGADO.
 func TURNDesdeVariables() (TURNEntorno, error) {
-	var t TURNEntorno
+	t := TURNEntorno{Puerto: 3478, PuertoMin: 49160, PuertoMax: 49660, Socket: relevo.SocketPorDefecto}
 	var errs []string
+	if v := strings.TrimSpace(os.Getenv("IRIS_TELEFONO_APAGADO")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, "IRIS_TELEFONO_APAGADO inválido (true o false): "+v)
+		}
+		t.Apagado = err == nil && b
+	}
+	for nombre, destino := range map[string]*int{"IRIS_TURN_PUERTO": &t.Puerto, "IRIS_TURN_PUERTO_MIN": &t.PuertoMin, "IRIS_TURN_PUERTO_MAX": &t.PuertoMax} {
+		if v := strings.TrimSpace(os.Getenv(nombre)); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1024 || n > 65535 {
+				errs = append(errs, nombre+" inválido (1024 a 65535): "+v)
+				continue
+			}
+			*destino = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("IRIS_TURN_SOCKET")); v != "" {
+		t.Socket = v
+	}
 	for _, u := range strings.Split(os.Getenv("IRIS_TURN_URLS"), ",") {
 		u = strings.TrimSpace(u)
 		if u == "" {
@@ -53,12 +85,15 @@ func TURNDesdeVariables() (TURNEntorno, error) {
 	if t.Secreto != "" && len(t.Secreto) < 16 {
 		errs = append(errs, "IRIS_TURN_SECRETO debe tener al menos 16 caracteres")
 	}
-	if v := strings.TrimSpace(os.Getenv("IRIS_TURN_RELAY_IP")); v != "" {
-		ip, err := netip.ParseAddr(v)
-		if err != nil {
-			errs = append(errs, "IRIS_TURN_RELAY_IP no es una IP: "+v)
+	for nombre, destino := range map[string]*string{"IRIS_TURN_RELAY_IP": &t.RelayIP, "IRIS_TURN_ISSABEL_IP": &t.IssabelIP} {
+		if v := strings.TrimSpace(os.Getenv(nombre)); v != "" {
+			ip, err := netip.ParseAddr(v)
+			if err != nil {
+				errs = append(errs, nombre+" no es una IP: "+v)
+				continue
+			}
+			*destino = ip.Unmap().String()
 		}
-		t.RelayIP = ip.String()
 	}
 	if v := strings.TrimSpace(os.Getenv("IRIS_TURN_VIDA")); v != "" {
 		d, err := time.ParseDuration(v)
@@ -92,6 +127,20 @@ func validarURLTURN(u string) error {
 	return nil
 }
 
+// urlsTURNDeFabrica: el dominio público de Iris (IRIS_BASE_URL) y el puerto del relevo, por UDP y TCP.
+func urlsTURNDeFabrica(baseURL string, puerto int) []string {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	host := u.Hostname()
+	if ip, err := netip.ParseAddr(host); err == nil && ip.Is6() {
+		host = "[" + host + "]"
+	}
+	p := strconv.Itoa(puerto)
+	return []string{"turn:" + host + ":" + p + "?transport=udp", "turn:" + host + ":" + p + "?transport=tcp"}
+}
+
 // ServidorICE es un servidor TURN con su credencial efímera (RTCIceServer del navegador).
 type ServidorICE struct {
 	URLs       []string `json:"urls"`
@@ -99,13 +148,11 @@ type ServidorICE struct {
 	Credential string   `json:"credential"`
 }
 
-// credencialTURN: username = <vence_unix>:iris-<usuario>, credential = base64(HMAC-SHA1(secreto, username)).
-func (t TURNEntorno) credencial(usuario int64, ahora time.Time) (ServidorICE, time.Time) {
-	// El mismo usuario TURN para la persona en cada ventana de Vida (así vale el --user-quota de coturn
-	// aunque abra el teléfono varias veces); dura entre Vida y 2 × Vida.
-	vence := ahora.Truncate(t.Vida).Add(2 * t.Vida)
-	nombre := strconv.FormatInt(vence.Unix(), 10) + ":iris-" + strconv.FormatInt(usuario, 10)
-	h := hmac.New(sha1.New, []byte(t.Secreto))
-	h.Write([]byte(nombre))
-	return ServidorICE{URLs: append([]string(nil), t.URLs...), Username: nombre, Credential: base64.StdEncoding.EncodeToString(h.Sum(nil))}, vence
+// credencialTURN: usuario «<vence>:iris-u<usuario>-e<empresa>-k<clave>» y su HMAC (relevo.Usuario).
+// El mismo usuario para la persona en cada ventana de Vida (así cuenta una sola vez para el límite de
+// asignaciones aunque abra el teléfono varias veces); dura entre Vida y 2 × Vida.
+func credencialTURN(r relevoVigente, vida time.Duration, usuario, empresa int64, ahora time.Time) (ServidorICE, time.Time) {
+	vence := ahora.Truncate(vida).Add(2 * vida)
+	nombre := relevo.Usuario(vence, usuario, empresa, r.ClaveID)
+	return ServidorICE{URLs: append([]string(nil), r.URLs...), Username: nombre, Credential: relevo.Contrasena(r.Secreto, nombre)}, vence
 }

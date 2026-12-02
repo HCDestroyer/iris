@@ -276,6 +276,19 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 					return CentralitaDeEmpresa{}, err
 				}
 				c := aCentralita(f)
+				// El conflicto se calcula en vivo (la misma regla que el relevo): si otra centralita activa y
+				// probada ya usaba esta IP de audio con otro host (p. ej. volvió a encenderse después de que
+				// esta la pusiera), el relevo no la acepta y el panel lo dice.
+				if f.AudioIp != nil && c.Telefono.AudioMotivo == nil {
+					conflicto, err := mensajeriabd.New(t).AudioEnConflicto(ctx, f.ID)
+					if err != nil {
+						return CentralitaDeEmpresa{}, err
+					}
+					if conflicto {
+						motivo := "conflicto"
+						c.Telefono.AudioMotivo = &motivo
+					}
+				}
 				return CentralitaDeEmpresa{Centralita: &c}, nil
 			},
 		}),
@@ -353,8 +366,19 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 				// El teléfono se conecta al mismo host: con otro, se apaga y hay que volver a probar el WSS y
 				// confirmar las restricciones de esa Issabel (runbook §9.3).
 				apagaTelefono := host != antes.Host && (f.TelefonoActivo || f.TelefonoProbadoEn != nil || f.RestriccionesConfirmadasEn != nil)
+				// La IP de audio no sigue al host hasta que pase la prueba del AMI (audioTrasCambioDeHost).
+				conAudio := f
+				cambiaAudio := audioTrasCambioDeHost(&conAudio, antes, host)
 				if f, err = guardarCentralita(ctx, q, f); err != nil {
 					return Centralita{}, err
+				}
+				if cambiaAudio {
+					f.AudioIp, f.AudioSigueHost, f.AudioMotivo, f.TelefonoActivo = conAudio.AudioIp, conAudio.AudioSigueHost, conAudio.AudioMotivo, false
+					if !apagaTelefono {
+						if f, err = m.guardarTelefono(ctx, q, f); err != nil {
+							return Centralita{}, err
+						}
+					}
 				}
 				if apagaTelefono {
 					f.TelefonoActivo, f.TelefonoProbadoEn, f.RestriccionesConfirmadasEn = false, nil, nil
@@ -363,7 +387,7 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 					}
 				}
 				campos := t.RegistrarCambios("centralita", f.ID, centralitaAuditable(antes), centralitaAuditable(f))
-				if apagaTelefono {
+				if apagaTelefono || cambiaAudio {
 					campos = append(campos, t.RegistrarCambios("centralita", f.ID, telefonoAuditable(antes), telefonoAuditable(f))...)
 				}
 				if in.Secreto != nil {
@@ -729,6 +753,7 @@ func nuevoMarcarProbada(m *Modulo) *auditoria.Caso[entradaProbada, Centralita] {
 			t.FijarEntidad("centralita", f.ID)
 			t.Anotar(map[string]any{"estado": in.Estado})
 			ahora := m.ahora()
+			antes := f
 			switch in.Estado {
 			case PruebaOK:
 				f.ProbadaEn = &ahora
@@ -746,6 +771,20 @@ func nuevoMarcarProbada(m *Modulo) *auditoria.Caso[entradaProbada, Centralita] {
 			}
 			if f, err = guardarCentralita(ctx, q, f); err != nil {
 				return Centralita{}, err
+			}
+			// Con el host nuevo probado, la IP de audio lo sigue (o queda sin audio con su motivo).
+			if in.Estado == PruebaOK && f.AudioSigueHost {
+				if err := m.audioTrasProbar(ctx, q, &f); err != nil {
+					return Centralita{}, err
+				}
+				if f, err = m.guardarTelefono(ctx, q, f); err != nil {
+					return Centralita{}, err
+				}
+				campos := t.RegistrarCambios("centralita", f.ID, telefonoAuditable(antes), telefonoAuditable(f))
+				if err := t.Emitir("centralita.telefono_cambiado", map[string]any{"centralita_id": f.ID, "empresa_id": f.EmpresaID, "campos": campos,
+					"activo": f.TelefonoActivo}); err != nil {
+					return Centralita{}, err
+				}
 			}
 			if !f.Activa {
 				if err := notificarMotor(ctx, q, f.ID); err != nil {

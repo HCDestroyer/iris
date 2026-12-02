@@ -202,7 +202,11 @@ services:
       IRIS_MENSAJERIA_PUERTO: '8081'
       IRIS_MENSAJERIA_SIMULADO: 'false'
       IRIS_PROXIES_CONFIABLES: ${IRIS_WEB_IP:-172.28.10.10}/32,${IRIS_API_IP:-172.28.10.11}/32
-    volumes: *api-volumes
+      # The phone's TURN relay (service turn): it gets its configuration through this socket.
+      IRIS_TURN_SOCKET: /run/iris-telefono/relevo.sock
+    volumes:
+      - ${IRIS_DIR:-/opt/iris}/certs:/run/iris/certs:ro
+      - telefono_control:/run/iris-telefono
     depends_on: *api-depende
     healthcheck:
       test: [CMD, /usr/local/bin/mensajeria, salud]
@@ -269,98 +273,62 @@ services:
         fi
         exec osrm-routed --algorithm mld --max-table-size 1000 /data/iris.osrm
 
-  # Optional TURN relay for the Iris phone (profile telefono; IRIS_TELEFONO=true in the .env). Contract
-  # .claude/integration/contratos/voz.md §3.12 (E4c) and docs/runbooks/centralita-issabel.md. The browser
-  # sends its audio here and coturn relays it only to the Issabel (IRIS_TURN_ISSABEL_IP): every other peer
-  # is denied, so it is never an open relay into the internal network. Host network: the relay ports
-  # (IRIS_TURN_PUERTO_MIN..MAX, UDP) and the listening port (IRIS_TURN_PUERTO, UDP and TCP) are opened on
-  # the host firewall. The credentials are ephemeral (HMAC of IRIS_TURN_SECRETO, the same secret the
-  # messaging service uses). coturn reads the secret from a Docker secret (<dir>/secrets/turn-secreto,
-  # written by install.sh from the .env), never from its environment (docker inspect would show it).
+  # TURN relay of the Iris phone (contract .claude/integration/contratos/voz.md §3.12, E4c, "El relevo de
+  # audio"; docs/runbooks/centralita-issabel.md §9.5). Iris's own relay (cmd/turn, pion/turn), not coturn:
+  # everything is configured in the panel (Administración › Integraciones › Centralita › Teléfono) and
+  # applied without restarting. It has no database and no secret in its environment: the messaging
+  # service sends it the configuration (relay IP, the ephemeral-credential secret, each company's Issabel
+  # audio IP and port range, limits) over a unix socket in the telefono_control volume, which only these
+  # two services mount. It only relays to the Issabel of the allocation's company and to its audio ports:
+  # never an open relay nor a way into the internal network. It does not listen until a company turns the
+  # phone on. Host network: the listening port (IRIS_TURN_PUERTO, UDP and TCP) and the relay range
+  # (IRIS_TURN_PUERTO_MIN..MAX, UDP) are opened on the host firewall; ports below 1024 are refused (it
+  # runs without privileges). IRIS_TELEFONO_APAGADO=true is the server's emergency switch.
   # Smoke test: infra/produccion/probar-turn.sh (CI, job Infra).
   turn:
-    profiles: [telefono]
-    image: coturn/coturn:4.9.0-alpine@sha256:229f87ef2428336ca2f4b4967a961cc6ad7aceb79277bc51f5a179606228d45f
+    image: ${IRIS_REGISTRY:-ghcr.io/hcdestroyer}/iris-api:${IRIS_VERSION:?IRIS_VERSION is required}
+    entrypoint: [/usr/local/bin/turn]
     restart: unless-stopped
     logging: *logging
     network_mode: host
-    # Hardened: no capabilities (only ports above 1024), no new privileges, read-only root with a small
-    # tmpfs for the generated config (the secret goes there, never on the command line seen by ps).
-    # The image's turnserver carries a file capability (cap_net_bind_service): with no-new-privileges
-    # the kernel refuses to exec it (EPERM), so the entrypoint runs a copy without it from the tmpfs
-    # (cat copies the bytes, not the extended attribute); ports below 1024 are refused anyway.
-    user: '65534:65534'
+    # Hardened: the distroless nonroot user (the same uid as mensajeria, the only one the control socket
+    # accepts), no capabilities, no new privileges, read-only root.
+    user: '65532:65532'
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
-    tmpfs:
-      - /run/turn:size=16m,mode=0700,uid=65534,gid=65534,exec
-    secrets:
-      - turn_secreto
+    # Bounded even under abuse of the public TCP port: the relay itself caps TCP connections (1536 total;
+    # of those without an allocation, 1024 in total and 32 per source IP, evicting the oldest idle one of the
+    # same IP or among the IPs with the most idle ones, never one younger than 250 ms, with 5 s to open
+    # one; 1536 TCP + 200 UDP relay sockets fit in nofile 4096, which verificar.sh checks) and
+    # allocations (4 per person, the company's limit, 200 in total); these keep a bug from taking the
+    # host with it. GOMAXPROCS=4 keeps the Go runtime's threads well under pids_limit on big servers.
+    # Memory: the relay closes a TCP connection whose STUN/ChannelData frame declares more than 4 KB, so
+    # idle connections cannot pile up big buffers; GOMEMLIMIT (below mem_limit, which verificar.sh checks)
+    # makes the GC collect before the container nears its limit, so an OOM never cuts every call.
+    pids_limit: 256
+    mem_limit: 512m
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
     environment:
-      TURN_RELAY_IP: ${IRIS_TURN_RELAY_IP:-}
-      TURN_ISSABEL_IP: ${IRIS_TURN_ISSABEL_IP:-}
-      TURN_PUERTO: ${IRIS_TURN_PUERTO:-3478}
-      TURN_PUERTO_MIN: ${IRIS_TURN_PUERTO_MIN:-49160}
-      TURN_PUERTO_MAX: ${IRIS_TURN_PUERTO_MAX:-49660}
-      TURN_REALM: ${IRIS_TURN_REALM:-iris}
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        TURN_SECRETO="$$(cat /run/secrets/turn_secreto 2> /dev/null)"
-        case "$$TURN_SECRETO" in
-          *[[:space:]]*) echo "TURN: the secret has spaces or line breaks (use openssl rand -hex 32)." >&2; exit 1 ;;
-        esac
-        if [ "$${#TURN_SECRETO}" -lt 16 ] || [ -z "$$TURN_RELAY_IP" ] || [ -z "$$TURN_ISSABEL_IP" ]; then
-          echo "TURN needs IRIS_TURN_SECRETO (16+ chars), IRIS_TURN_RELAY_IP and IRIS_TURN_ISSABEL_IP in the .env (install.sh writes the secret file)." >&2
-          exit 1
-        fi
-        # Without capabilities coturn cannot bind below 1024: refuse it here with a clear message.
-        for p in "$$TURN_PUERTO" "$$TURN_PUERTO_MIN" "$$TURN_PUERTO_MAX"; do
-          case "$$p" in
-            '' | *[!0-9]*) echo "TURN: port '$$p' is not a number." >&2; exit 1 ;;
-          esac
-          if [ "$$p" -lt 1024 ] || [ "$$p" -gt 65535 ]; then
-            echo "TURN: port $$p must be between 1024 and 65535 (coturn runs without privileges)." >&2
-            exit 1
-          fi
-        done
-        if [ "$$TURN_PUERTO_MIN" -gt "$$TURN_PUERTO_MAX" ]; then
-          echo "TURN: IRIS_TURN_PUERTO_MIN is greater than IRIS_TURN_PUERTO_MAX." >&2
-          exit 1
-        fi
-        umask 077
-        conf=/run/turn/turnserver.conf
-        {
-          echo "listening-port=$$TURN_PUERTO"
-          echo "realm=$$TURN_REALM"
-          echo "use-auth-secret"
-          echo "static-auth-secret=$$TURN_SECRETO"
-          echo "relay-ip=$$TURN_RELAY_IP"
-          echo "min-port=$$TURN_PUERTO_MIN"
-          echo "max-port=$$TURN_PUERTO_MAX"
-          echo "no-tls"
-          echo "no-dtls"
-          echo "no-tcp-relay"
-          echo "no-cli"
-          echo "fingerprint"
-          echo "no-software-attribute"
-          echo "no-multicast-peers"
-          echo "denied-peer-ip=0.0.0.0-255.255.255.255"
-          echo "denied-peer-ip=::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
-          echo "allowed-peer-ip=$$TURN_ISSABEL_IP"
-          echo "user-quota=4"
-          echo "total-quota=200"
-          echo "stale-nonce=600"
-          echo "log-file=stdout"
-          echo "pidfile=/run/turn/turnserver.pid"
-          echo "userdb=/run/turn/turndb"
-        } > "$$conf"
-        unset TURN_SECRETO
-        binario=/run/turn/turnserver
-        cat "$$(command -v turnserver)" > "$$binario" && chmod 0500 "$$binario" || exit 1
-        exec "$$binario" -c "$$conf"
+      TZ: UTC
+      GOMAXPROCS: '4'
+      GOMEMLIMIT: 180MiB
+      IRIS_TURN_PUERTO: ${IRIS_TURN_PUERTO:-3478}
+      IRIS_TURN_PUERTO_MIN: ${IRIS_TURN_PUERTO_MIN:-49160}
+      IRIS_TURN_PUERTO_MAX: ${IRIS_TURN_PUERTO_MAX:-49660}
+      IRIS_TURN_REALM: ${IRIS_TURN_REALM:-iris}
+      IRIS_TURN_SOCKET: /run/iris-telefono/relevo.sock
+    volumes:
+      - telefono_control:/run/iris-telefono
+    healthcheck:
+      test: [CMD, /usr/local/bin/turn, salud]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 5s
 
 networks:
   default:
@@ -368,12 +336,14 @@ networks:
       config:
         - subnet: ${IRIS_RED_COMPOSE:-172.28.10.0/24}
 
-secrets:
-  # Written by install.sh from IRIS_TURN_SECRETO (root:65534 0640); only the turn service mounts it.
-  turn_secreto:
-    file: ${IRIS_DIR:-/opt/iris}/secrets/turn-secreto
-
 volumes:
+  # The control socket between mensajeria and turn (in memory; only those two services mount it, both
+  # as the nonroot user).
+  telefono_control:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=65532,gid=65532,mode=0700
   pgdata:
   minio:
   osrm:

@@ -295,56 +295,120 @@ nc -zv <ip-publica-de-issabel> 8089     # desde fuera de la VPN: esperado, falla
 
 ### 9.5 En el servidor de Iris
 
-En `/opt/iris/.env` (y `irisctl start` después):
+El teléfono ya **no se configura en el `.env`**: todo va en el panel (9.6) y se aplica sin reiniciar. El
+relevo de audio (TURN) es el servicio `turn` de Iris (red del host, sin privilegios), que reemplaza a
+coturn y arranca solo con `irisctl start`; no escucha hasta que una empresa enciende el teléfono. En el
+servidor solo queda lo que una página web no puede hacer:
 
-```sh
-IRIS_TELEFONO=true
-IRIS_TURN_SECRETO=<la salida de: openssl rand -hex 32>
-IRIS_TURN_URLS=turn:iris.kns.gt:3478?transport=udp,turn:iris.kns.gt:3478?transport=tcp
-IRIS_TURN_RELAY_IP=10.20.0.9          # la IP con que la Issabel ve a Iris (VPN o misma red)
-IRIS_TURN_ISSABEL_IP=10.20.0.5        # la única IP a la que el TURN deja pasar audio
-```
+1. **Abrir los puertos del relevo en el firewall del servidor de Iris** (desde internet, para los
+   navegadores y la app): **UDP y TCP 3478** y **UDP 49160–49660**. Desde la VPN, la Issabel tiene que
+   llegar a esos mismos puertos UDP de la IP de relevo. Con `ufw`:
 
-- `irisctl start` copia `IRIS_TURN_SECRETO` a `/opt/iris/secrets/turn-secreto` (root:65534, 0640): coturn lo
-  lee como Docker secret, nunca de sus variables, y solo al arrancar. Si cambias el secreto en el `.env`,
-  corre `irisctl start`: nota el cambio, vuelve a crear el contenedor `turn` y reinicia los servicios de
-  Iris con el secreto nuevo. Las llamadas en curso pierden el audio en ese momento: hazlo fuera de horario.
-  Un `docker compose up -d` a mano **no** lo nota (la configuración del servicio no cambia) y coturn
-  seguiría con el secreto viejo. Los puertos del TURN tienen que ser de 1024 a 65535 (coturn corre sin privilegios): si no,
-  el contenedor no arranca y lo dice en `irisctl logs turn`.
-- Abre en el firewall **del servidor de Iris** (desde internet): **UDP y TCP 3478** y **UDP 49160–49660**
-  (`IRIS_TURN_PUERTO_MIN`–`MAX`). Desde la VPN, la Issabel tiene que llegar a esos mismos puertos UDP de
-  `IRIS_TURN_RELAY_IP`.
-- **El relevo solo hacia el audio de la Issabel.** coturn limita la IP (`IRIS_TURN_ISSABEL_IP`) pero no el
-  puerto: en el servidor de Iris, que lo que sale de los puertos del relevo hacia la Issabel solo vaya a su
-  rango de audio (10000–20000; cámbialo si tu `rtp.conf` usa otro):
+   ```sh
+   ufw allow 3478/udp && ufw allow 3478/tcp && ufw allow 49160:49660/udp
+   ```
 
-  ```sh
-  iptables -A OUTPUT -s 10.20.0.9 -d 10.20.0.5 -p udp --sport 49160:49660 --dport 10000:20000 -j ACCEPT
-  iptables -A OUTPUT -s 10.20.0.9 -d 10.20.0.5 -p udp --sport 49160:49660 -j DROP
-  iptables -A OUTPUT -s 10.20.0.9 -p udp --sport 49160:49660 ! -d 10.20.0.5 -j DROP
-  ```
+   Si alguno choca con otro programa, cámbialos en `/opt/iris/.env` (`IRIS_TURN_PUERTO`,
+   `IRIS_TURN_PUERTO_MIN`, `IRIS_TURN_PUERTO_MAX`; de 1024 a 65535) y corre `irisctl start`. La pantalla
+   Teléfono muestra los puertos que usa el servidor.
 
-  (con la IP de Iris en la VPN y la de la Issabel; guárdalo con `netfilter-persistent save` o el
-  mecanismo de tu distribución). Junto con 9.4, el TURN no sirve para llegar a ningún otro servicio.
+2. **Opcional, defensa extra: la regla de iptables del relevo.** El relevo ya solo deja pasar audio a la
+   IP de audio de la Issabel de cada empresa y a su rango de audio (lo revisa en cada paquete, y nunca
+   hacia una IP del propio servidor, loopback, link-local o multicast). Si además quieres que el kernel
+   lo impida, en el servidor de Iris (con tu IP de relevo, la de la Issabel y su `rtp.conf`):
+
+   ```sh
+   iptables -A OUTPUT -s 10.20.0.9 -d 10.20.0.5 -p udp --sport 49160:49660 --dport 10000:20000 -j ACCEPT
+   iptables -A OUTPUT -s 10.20.0.9 -p udp --sport 49160:49660 -j DROP
+   ```
+
+   (guárdalo con `netfilter-persistent save` o el mecanismo de tu distribución). Si cambias en el panel
+   la IP de la Issabel o su rango, cambia también esta regla.
+
 - **Proxy delante de Iris:** el WebSocket del teléfono va directo a la API (el panel no reenvía
   WebSockets). La ruta exacta `/api/v1/mensajeria/telefono/sip` se manda a `127.0.0.1:<IRIS_API_PUERTO>`
   (8080) con *upgrade* (ver [install](install.md), «Reverse proxy»). En Nginx Proxy Manager, enciende
   «Websockets Support» en el Proxy Host.
+- **Interruptor de emergencia:** `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` y `irisctl start`
+  apagan el teléfono en todas las empresas y el relevo deja de escuchar, diga lo que diga el panel.
+  Quítalo (o déjalo en `false`) para volver a lo del panel.
+- **Si venías de una versión con coturn:** la primera vez que arranca, Iris trae al panel
+  `IRIS_TURN_SECRETO`, `IRIS_TURN_RELAY_IP`, `IRIS_TURN_URLS` e `IRIS_TURN_ISSABEL_IP` (esta, como IP de
+  audio de la primera centralita que no tenga una; la IP de audio es única) y desde entonces no las vuelve a
+  leer. `IRIS_TELEFONO` ya no se usa (ni enciende ni apaga nada). `irisctl start` borra el archivo viejo
+  `/opt/iris/secrets/turn-secreto`. **Después, obligatorio:** en la pantalla Teléfono, **Cambiar la clave**
+  (el panel avisa «La clave vino del archivo .env» hasta que lo hagas: esa clave sigue escrita en el
+  servidor) y luego borra `IRIS_TURN_SECRETO`, `IRIS_TURN_URLS`, `IRIS_TURN_RELAY_IP` e
+  `IRIS_TURN_ISSABEL_IP` de `/opt/iris/.env`. La clave importada deja de valer 20 minutos después de
+  cambiarla. **Rota fuera de horario de llamadas:** las que duren más de 20 min tras la rotación se
+  cortan en su siguiente renovación y el agente vuelve a llamar (es a propósito: una clave cambiada deja
+  de valer de verdad). Los demás cambios del panel no cortan las llamadas en curso.
+- **Qué hace el relevo solo** (no hay que configurarlo): manda audio únicamente a la IP de audio de la
+  Issabel de cada empresa y a su rango de audio (desde 10000, a lo más 20001 puertos: nunca RADIUS
+  1812/1813, CoA 3799 ni SIP 5060/5061); nunca a una IP del propio servidor, de la red de los contenedores,
+  loopback, link-local o multicast, ni a una IPv4 que termine en `.0` o `.255` (como no conoce la máscara
+  de la red de la Issabel, las trata como red o difusión dirigida), y sus sockets van sin `SO_BROADCAST`.
+  Solo lo usan las personas con extensión del navegador activa (a quien desactivan o le quitan la extensión
+  se le corta el relevo). Por TCP acepta 1536 conexiones en total; de las que aún no tienen asignación, 1024
+  en total y 32 por IP de origen, y cierra la que no abre una en 5 s (también la que se queda sin la suya).
+  Llenos esos topes, la conexión nueva expulsa a la ociosa más antigua de su IP o, si el lleno es el
+  total, la más antigua entre las IPs que más ociosas tienen; solo expulsa a una que lleve al menos 250 ms
+  abierta y, si no hay ninguna así, rechaza a la nueva. Las que ya hablan nunca se expulsan.
+  **Riesgo aceptado:** para negarle el TCP nuevo a un cliente de otra IP, hay que llenar las 1024 y
+  mantener todas las de las IPs con más ociosas con menos de 250 ms: al menos 32 IPs y unas 4100 conexiones
+  TCP nuevas por segundo, sin parar. Desde la misma IP (o el mismo NAT) que el cliente bastan 32 conexiones
+  renovadas cada 250 ms (unas 130 por segundo). El UDP y las llamadas en curso no se ven afectados. Si pasa,
+  bloquea esas IPs en el firewall del servidor. Varias empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). Solo
+  cuentan como Issabel de otra empresa las centralitas **activas y con la conexión probada**; entre dos con
+  la misma IP de audio y distinto host, gana la que la tenía desde antes. Si cambias el host de la
+  centralita, su IP de audio se quita y, si era la del host anterior, se copia la del host nuevo **cuando
+  pase la prueba de la conexión** (si es la Issabel de otra empresa que ya la usaba, queda sin audio con el
+  motivo «La IP de audio es de otra empresa»; si el host es un nombre, también queda sin audio). Una IP de
+  audio puesta a mano se borra: vuelve a revisarla en la pantalla Teléfono, que dice por qué quedó vacía.
+  Si la otra centralita está apagada, quien administra toda la instalación puede volver a fijarla. El contenedor `turn`
+  tiene `pids_limit: 256`, `ulimits nofile` 4096 (1536 conexiones TCP más 200 sockets UDP de relevo),
+  `GOMAXPROCS=4`, `mem_limit: 512m` y `GOMEMLIMIT=180MiB` (por debajo de `mem_limit`; `verificar.sh` lo
+  exige): el recolector de memoria actúa antes de que el contenedor llegue a su tope, porque si se queda
+  sin memoria se cortan todas las llamadas. Por TCP, el relevo cierra la conexión que declara un mensaje
+  STUN o ChannelData de más de 4 KB (ningún cliente legítimo manda más de 1600 bytes), así que miles de
+  conexiones a medio mandar no acumulan memoria. Lee los marcos con la misma regla que pion y también
+  cierra los que no son ni uno ni otro o son ambiguos (un ChannelData con la marca de STUN), para que nadie
+  pueda desincronizar el filtro.
+- Revisar el relevo desde el servidor: `irisctl logs turn` y
+  `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca
+  el secreto).
 
 ### 9.6 En Iris
 
-1. **Administración › Integraciones › Centralita › Teléfono**: puerto `8089`, ruta `/ws`, **Probar**:
-   compara la huella con la del paso 9.1 (si no es la misma, no sigas). Guarda con la huella, el dominio SIP
-   (vacío = la IP de la Issabel), el prefijo de salida, los límites (llamadas por persona y día, de
-   fábrica 60; a la vez en la empresa, 10) y **marca «Confirmo que la Issabel está configurada como dice
-   la guía»** (9.3.1; sin eso no enciende). **Probar** otra vez (con los datos guardados) y **Encender**.
-2. **Extensiones**: a cada persona, su extensión con tipo **Navegador** y la contraseña SIP del paso 9.3
+Todo en **Administración › Integraciones › Centralita › Teléfono**:
+
+1. **WSS de la Issabel**: puerto `8089`, ruta `/ws`, **Probar**: compara la huella con la del paso 9.1 (si
+   no es la misma, no sigas).
+2. **Audio de la Issabel**: la **IP de audio de la Issabel** (la que ve Iris por la VPN o la red local; casi
+   siempre la misma de la centralita, con el botón «Usar …»). Es la única IP a la que el relevo manda el
+   audio de tu empresa, y no puede ser la de la centralita de otra empresa. Quien administra solo su
+   empresa solo puede poner **la IP de su centralita** (la del AMI); otra IP, o si la centralita está
+   escrita con un nombre, la pone quien administra toda la instalación. En «Avanzado», el rango de audio de
+   su `rtp.conf` (de fábrica 10000–20000; desde 10000 y a lo más 20001 puertos) y cuántas llamadas pueden
+   pasar a la vez por el relevo (de fábrica 40).
+3. **Relevo de audio** (de todo el servidor; lo cambia quien opera en todas las empresas): **Escribir la
+   IP de relevo**, la IP de este servidor con que la Issabel lo ve (VPN o misma red). Las URLs que recibe
+   el navegador salen solas del dominio de Iris y del puerto (en «Avanzado» se pueden cambiar). La clave de
+   las llamadas la genera Iris y nunca se muestra; **Cambiar la clave** genera otra (la anterior vale 20
+   minutos más: rota fuera de horario de llamadas; las que duren más de 20 min tras la rotación se cortan y
+   el agente vuelve a llamar). El estado dice si el relevo está **Funcionando**, **En
+   espera** (ninguna empresa con el teléfono encendido), o qué hacer si no responde o la IP de relevo no es
+   de este servidor.
+4. Guarda con la huella, el dominio SIP (vacío = la IP de la Issabel), el prefijo de salida, los límites
+   (llamadas por persona y día, de fábrica 60; a la vez en la empresa, 10) y **marca «Confirmo que la
+   Issabel está configurada como dice la guía»** (9.3.1; sin eso no enciende). Al guardar, Iris prueba con
+   lo guardado y lo **enciende** (con el botón «Encender» de la centralita también).
+5. **Extensiones**: a cada persona, su extensión con tipo **Navegador** y la contraseña SIP del paso 9.3
    (se guarda cifrada y no se vuelve a mostrar). **Probar registro** debe decir «ok»: sin eso la persona no
    puede abrir el teléfono. Si la Issabel rechaza la contraseña durante el uso, Iris corta, marca la
    extensión como «sin probar» y no deja reabrir hasta otro «Probar registro» que pase (así el navegador no
    reintenta hasta que fail2ban bloquee la IP de Iris para todos).
-3. En el panel, la persona abre su teléfono (permiso del micrófono la primera vez). Solo suena en una
+6. En el panel, la persona abre su teléfono (permiso del micrófono la primera vez). Solo suena en una
    pestaña; las otras muestran «Usar el teléfono aquí».
 
 ### 9.7 Si algo falla
@@ -355,5 +419,9 @@ IRIS_TURN_ISSABEL_IP=10.20.0.5        # la única IP a la que el TURN deja pasar
 | Probar: «No es SIP» | `transport-wss` en PJSIP y `pjsip reload`; la ruta `/ws` |
 | Probar: «El certificado cambió» | Si renovaste el certificado del 8089, compara la huella nueva; si no, avisa |
 | Probar registro: «Credenciales» | La contraseña de la extensión PJSIP y que sea la extensión del navegador |
-| No hay audio o se corta a los pocos segundos | Puertos UDP del TURN en el servidor de Iris; `IRIS_TURN_RELAY_IP` alcanzable desde la Issabel; `webrtc = yes` |
+| No hay audio o se corta a los pocos segundos | Puertos del relevo abiertos en el firewall del servidor de Iris (9.5); la IP de relevo alcanzable desde la Issabel; la IP de audio y el rango de audio de la Issabel (9.6) iguales a su `rtp.conf`; `webrtc = yes` |
+| Relevo: «El relevo no responde» | `irisctl status` y `irisctl logs turn` (el servicio `turn` tiene que estar corriendo) |
+| Relevo: «La IP de relevo no es de este servidor» | La IP de relevo tiene que ser de una interfaz del servidor de Iris (`ip addr`), la de la VPN o la de la red local |
+| Relevo: «Otro programa usa el puerto 3478» | Un coturn viejo u otro servicio: detenlo o cambia `IRIS_TURN_PUERTO` (9.5) |
+| «Apagado en el servidor» | `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` (9.5) |
 | «La centralita no responde» al abrir el teléfono | Igual que «No conecta»; Iris reintenta al volver a abrir |

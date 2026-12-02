@@ -43,6 +43,8 @@ type conexionTelefono struct {
 	guardadoEn  time.Time
 	cred        sippuente.Credencial
 	opciones    sippuente.OpcionesWSS
+	// relayIP: la IP del relevo de audio (el puente solo deja pasar SDP con candidatos de esa IP).
+	relayIP string
 }
 
 type entradaConectar struct {
@@ -140,6 +142,13 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			if err != nil {
 				return conexionTelefono{}, problemaTelefono(motivoSinCredencial)
 			}
+			rel, err := q.RelevoTelefono(ctx)
+			if err != nil {
+				return conexionTelefono{}, err
+			}
+			if !m.relevoListo(rel) {
+				return conexionTelefono{}, problemaTelefono(motivoTURN)
+			}
 			id, err := uuid.NewV7()
 			if err != nil {
 				return conexionTelefono{}, err
@@ -153,7 +162,7 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			t.Anotar(map[string]any{"dispositivo": tk.Dispositivo, "extension": x.Extension, "conexion_id": id})
 			return conexionTelefono{id: id, usuario: actor.ID, extensionID: x.ID, extension: x.Extension, centralita: x.CentralitaID, dispositivo: tk.Dispositivo,
 				guardadoEn: *x.SipGuardadoEn, cred: sippuente.Credencial{Usuario: *x.SipUsuario, Secreto: secreto, Dominio: x.Dominio},
-				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella)}, nil
+				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella), relayIP: *rel.RelayIp}, nil
 		},
 	})
 	k.revalidar = auditoria.Nuevo(auditoria.Caso[entradaRevalidar, struct{}]{
@@ -489,7 +498,7 @@ func (m *Modulo) atenderTelefono(ctx context.Context, w http.ResponseWriter, r *
 	}
 	pol := &politicaTelefono{m: m, cx: cx}
 	pol.ctx.Store(&ctx)
-	puente := sippuente.Nuevo(sippuente.Opciones{Credencial: cx.cred, Registrar: cx.dispositivo == "panel", Politica: pol, Log: log, Relevo: m.cfg.TURN.RelayIP},
+	puente := sippuente.Nuevo(sippuente.Opciones{Credencial: cx.cred, Registrar: cx.dispositivo == "panel", Politica: pol, Log: log, Relevo: cx.relayIP},
 		sippuente.NuevoLadoWS(nav, sippuente.MaxNavegador), sippuente.NuevoLadoWS(tp.cen, sippuente.MaxCentralita))
 	vigia, cancelar := context.WithCancel(ctx)
 	defer cancelar()

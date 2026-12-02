@@ -3009,6 +3009,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mensajeria/centralita/relevo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El relevo de audio del teléfono
+         * @description Permiso: `centralita.configurar`. La IP de relevo, las URLs que recibe el navegador (las de fábrica salen de IRIS_BASE_URL y del puerto), si hay secreto, los puertos del servidor (para el firewall) y el estado del servicio `turn` (`escuchando`, `sin_configurar`, `apagado`, `error` con `motivo`, `no_responde`). El relevo es de toda la instalación: verlo pide `centralita.configurar`; cambiarlo, además `empresas.todas` sin límite de alcance (si no, 403). Nunca devuelve el secreto. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c, «El relevo de audio»).
+         */
+        get: operations["verRelevoTelefono"];
+        put?: never;
+        /**
+         * Configurar el relevo de audio
+         * @description Permiso: `centralita.configurar`. Con `version`. `relayIp`: la IP con que la Issabel ve a Iris. `urls` vacío = las de fábrica. La primera vez Iris genera el secreto. Se aplica sin reiniciar. Evento `telefono.relevo_cambiado`. El relevo es de toda la instalación: verlo pide `centralita.configurar`; cambiarlo, además `empresas.todas` sin límite de alcance (si no, 403). Nunca devuelve el secreto. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c, «El relevo de audio»).
+         */
+        post: operations["guardarRelevoTelefono"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mensajeria/centralita/relevo/rotar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambiar el secreto del relevo
+         * @description Permiso: `centralita.configurar`. Con `version`. Iris genera otro secreto; el anterior sigue valiendo 2 × la vida de la credencial (20 min) para que las llamadas en curso no pierdan el audio. Evento `telefono.relevo_cambiado` (`secreto_rotado`). El relevo es de toda la instalación: verlo pide `centralita.configurar`; cambiarlo, además `empresas.todas` sin límite de alcance (si no, 403). Nunca devuelve el secreto. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c, «El relevo de audio»).
+         */
+        post: operations["rotarRelevoTelefono"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mensajeria/centralitas": {
         parameters: {
             query?: never;
@@ -3404,7 +3448,7 @@ export interface paths {
         put?: never;
         /**
          * Configurar el teléfono de Iris
-         * @description Permiso: `centralita.configurar`. Con `version`. Cambiar puerto, ruta, huella o dominio apaga el teléfono y borra la última prueba. Evento `centralita.telefono_cambiado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
+         * @description Permiso: `centralita.configurar`. Con `version`. Cambiar puerto, ruta, huella o dominio apaga el teléfono y borra la última prueba. `audioIp` (la IP de audio de la Issabel, la única a la que el relevo manda audio de la empresa), `audioPuertoMin`/`audioPuertoMax` (rtp.conf) y `relevoMaxAsignaciones` se aplican al relevo sin reiniciar; `audioIp` vacía apaga el teléfono. Evento `centralita.telefono_cambiado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
          */
         post: operations["telefonoCentralita"];
         delete?: never;
@@ -3424,7 +3468,7 @@ export interface paths {
         put?: never;
         /**
          * Encender el teléfono de Iris
-         * @description Permiso: `centralita.configurar`. Con `version`. Encender exige una prueba del WSS que pasó (422 `sin_probar`) y el TURN de la instalación (422 `turn_no_configurado`). Apagar corta las conexiones de la empresa (4003). Evento `centralita.telefono_cambiado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
+         * @description Permiso: `centralita.configurar`. Con `version`. Encender exige una prueba del WSS que pasó (422 `sin_probar`), la IP de audio de la Issabel (422 `sin_ip_audio`), el relevo de audio listo (422 `turn_no_configurado`) y que el servidor no lo tenga apagado (422 `apagado_en_servidor`). Apagar corta las conexiones de la empresa (4003). Evento `centralita.telefono_cambiado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
          */
         post: operations["activarTelefono"];
         delete?: never;
@@ -3444,7 +3488,7 @@ export interface paths {
         put?: never;
         /**
          * Apagar el teléfono de Iris
-         * @description Permiso: `centralita.configurar`. Con `version`. Encender exige una prueba del WSS que pasó (422 `sin_probar`) y el TURN de la instalación (422 `turn_no_configurado`). Apagar corta las conexiones de la empresa (4003). Evento `centralita.telefono_cambiado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
+         * @description Permiso: `centralita.configurar`. Con `version`. Encender exige una prueba del WSS que pasó (422 `sin_probar`), la IP de audio de la Issabel (422 `sin_ip_audio`), el relevo de audio listo (422 `turn_no_configurado`) y que el servidor no lo tenga apagado (422 `apagado_en_servidor`). Apagar corta las conexiones de la empresa (4003). Evento `centralita.telefono_cambiado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
          */
         post: operations["desactivarTelefono"];
         delete?: never;
@@ -16220,6 +16264,14 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        EntradaRelevo: {
+            /** @description La IP con que la Issabel ve a Iris (VPN o misma red) */
+            relayIp: string;
+            /** @description Vacío: las de fábrica. turn: o turns:, con ?transport=udp|tcp */
+            urls?: string[] | null;
+            /** Format: int32 */
+            version: number;
+        };
         EntradaResolverConv: {
             /** @description Nota interna de cierre */
             nota?: string;
@@ -16333,6 +16385,10 @@ export interface components {
         EntradaRevocarToken: {
             motivo?: string;
         };
+        EntradaRotarRelevo: {
+            /** Format: int32 */
+            version: number;
+        };
         EntradaSMTP: {
             /** @description Obligatoria con usuario al crear o al cambiar host, puerto o usuario; al editar, omitida = se conserva */
             contrasena?: string;
@@ -16368,6 +16424,18 @@ export interface components {
             version: number;
         };
         EntradaTelefonoCentralita: {
+            /** @description La IP de audio de la Issabel (la que ve Iris por la VPN o la red local). Ausente: sin cambio; vacía: quitarla (apaga el teléfono) */
+            audioIp?: string;
+            /**
+             * Format: int32
+             * @description Ausente: sin cambio (de fábrica 20000)
+             */
+            audioPuertoMax?: number;
+            /**
+             * Format: int32
+             * @description Ausente: sin cambio (de fábrica 10000)
+             */
+            audioPuertoMin?: number;
             /** @description El administrador confirma la configuración de la Issabel del runbook §9.3: las extensiones del teléfono de Iris en un contexto que solo sale a Guatemala (prefijo + 8 dígitos) y a extensiones y grupos, TRANSFER_CONTEXT a ese contexto, sin las opciones T/t de Dial, desvíos ignorados y la ruta de salida sin internacionales. Sin esto no se puede encender */
             confirmoRestricciones?: boolean;
             /** @description La huella que mostró «Probar» y que el administrador comparó con la de Issabel */
@@ -16377,6 +16445,11 @@ export interface components {
             /** Format: int32 */
             llamadasSimultaneas: number;
             prefijoSalida: string;
+            /**
+             * Format: int32
+             * @description Ausente: sin cambio (de fábrica 40)
+             */
+            relevoMaxAsignaciones?: number;
             /** @description Vacío = la dirección de la centralita */
             sipDominio?: string;
             /** Format: int32 */
@@ -21233,6 +21306,23 @@ export interface components {
             recibir: boolean;
             transferir: boolean;
         };
+        PuertosRelevo: {
+            /**
+             * Format: int64
+             * @description TURN por UDP y TCP (IRIS_TURN_PUERTO)
+             */
+            puerto: number;
+            /**
+             * Format: int64
+             * @description IRIS_TURN_PUERTO_MAX
+             */
+            puertoMax: number;
+            /**
+             * Format: int64
+             * @description Rango UDP de los relevos (IRIS_TURN_PUERTO_MIN)
+             */
+            puertoMin: number;
+        };
         PuntoPosicion: {
             /** Format: double */
             lat: number;
@@ -21442,6 +21532,44 @@ export interface components {
             siguienteNumero: string | null;
             /** Format: int64 */
             ticketId: number;
+        };
+        RelevoTelefono: {
+            /**
+             * Format: date-time
+             * @description Después de rotar, hasta cuándo vale la clave anterior
+             */
+            anteriorHasta: string | null;
+            /** @description IRIS_TELEFONO_APAGADO=true en el servidor: el teléfono no se puede usar en ninguna empresa */
+            apagadoEnServidor: boolean;
+            /** Format: date-time */
+            importadoEn: string | null;
+            /** @description Tiene IP de relevo, secreto y URLs (encender el teléfono lo exige) */
+            listo: boolean;
+            /**
+             * @description entorno: se importó del .env de una instalación anterior
+             * @enum {string}
+             */
+            origen: "panel" | "entorno" | "sistema";
+            /** @description Quien mira puede cambiarlo (centralita.configurar y empresas.todas) */
+            puedeEditar: boolean;
+            puertos: components["schemas"]["PuertosRelevo"];
+            /** @description La IP con que la Issabel ve a Iris (de donde sale el audio del relevo) */
+            relayIp: string | null;
+            /** @description La clave vigente es la que se importó del .env (también está en ese archivo): hay que cambiarla con «Cambiar la clave» y borrarla del .env */
+            secretoDelEntorno: boolean;
+            /** @description Iris generó el secreto de las credenciales (nunca se muestra) */
+            secretoGuardado: boolean;
+            /** Format: date-time */
+            secretoRotadoEn: string | null;
+            servidor: components["schemas"]["ServidorRelevo"];
+            /** @description Las URLs del relevo que recibe el navegador (las propias o las de fábrica) */
+            urls: string[] | null;
+            /** @description El dominio público de Iris (IRIS_BASE_URL) y el puerto del relevo, por UDP y TCP */
+            urlsDeFabrica: string[] | null;
+            /** @description true: las URLs se cambiaron en el panel; false: las de fábrica */
+            urlsPropias: boolean;
+            /** Format: int32 */
+            version: number;
         };
         RelojSLA: {
             /**
@@ -22395,6 +22523,29 @@ export interface components {
             tls: "tls" | "starttls";
             usuario: string;
         };
+        ServidorRelevo: {
+            /**
+             * Format: int64
+             * @description Asignaciones abiertas en toda la instalación
+             */
+            asignaciones: number;
+            /** @description El relevo no aceptó la IP o el rango de audio de tu empresa (de este servidor o de la red de sus contenedores) */
+            audioRechazado: boolean;
+            /**
+             * Format: int64
+             * @description Paquetes que el relevo no dejó pasar (otro destino u otro puerto) desde que arrancó
+             */
+            bloqueados: number;
+            /**
+             * Format: int64
+             * @description Empresas con el teléfono encendido que el relevo atiende
+             */
+            empresas: number;
+            /** @enum {string} */
+            estado: "escuchando" | "sin_configurar" | "apagado" | "error" | "no_responde";
+            /** @enum {string|null} */
+            motivo: "relay_ip_no_local" | "puerto_ocupado" | "config_invalida" | null;
+        };
         ServidorSMTP: {
             host: string;
             /** Format: int32 */
@@ -22844,6 +22995,23 @@ export interface components {
         };
         TelefonoCentralita: {
             activo: boolean;
+            /** @description La IP de audio de la Issabel: la única a la que el relevo manda audio de esta empresa (encender la exige) */
+            audioIp: string | null;
+            /**
+             * @description Sin IP de audio (o sin audio en el relevo): conflicto (la IP es la Issabel de otra empresa activa que ya la usaba; en GET /centralita se calcula en vivo, también con la IP puesta), host_cambiado (cambió el host y la IP la había puesto quien opera en todas las empresas: hay que volver a fijarla) o pendiente_prueba (se copia la del host nuevo cuando pase la prueba del AMI)
+             * @enum {string|null}
+             */
+            audioMotivo: "conflicto" | "host_cambiado" | "pendiente_prueba" | null;
+            /**
+             * Format: int32
+             * @description De fábrica 20000
+             */
+            audioPuertoMax: number;
+            /**
+             * Format: int32
+             * @description Rango de audio de la Issabel (rtp.conf), de fábrica 10000
+             */
+            audioPuertoMin: number;
             /** @description SHA-256 del certificado del WSS que confirmó un administrador */
             huellaWss: string | null;
             /** Format: int32 */
@@ -22857,6 +23025,11 @@ export interface components {
              * @description La última prueba del WSS que pasó con los datos actuales (encender la exige)
              */
             probadoEn: string | null;
+            /**
+             * Format: int32
+             * @description Asignaciones del relevo abiertas a la vez en la empresa (de fábrica 40)
+             */
+            relevoMaxAsignaciones: number;
             /**
              * Format: date-time
              * @description Cuándo el administrador confirmó las restricciones de la Issabel (runbook §9.3); encender la exige
@@ -22875,7 +23048,7 @@ export interface components {
             extension: string | null;
             limite: components["schemas"]["LimiteTelefono"];
             /** @enum {string|null} */
-            motivo: "sin_centralita" | "sin_extension" | "extension_escritorio" | "sin_credencial" | "registro_sin_probar" | "telefono_apagado" | "turn_no_configurado" | null;
+            motivo: "sin_centralita" | "sin_extension" | "extension_escritorio" | "sin_credencial" | "registro_sin_probar" | "telefono_apagado" | "turn_no_configurado" | "audio_no_configurado" | null;
             puede: components["schemas"]["PuedeTelefono"];
         };
         TelefonoProspecto: {
@@ -36273,6 +36446,206 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verRelevoTelefono: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelevoTelefono"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    guardarRelevoTelefono: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaRelevo"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelevoTelefono"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    rotarRelevoTelefono: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaRotarRelevo"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelevoTelefono"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

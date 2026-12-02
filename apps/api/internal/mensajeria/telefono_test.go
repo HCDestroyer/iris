@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,10 @@ const (
 	secretoSIP  = "clave-SIP-larga-201"
 	dominioSIP  = "pbx.oficina"
 	secretoTURN = "secreto-de-coturn-0123456789"
-	baseIris    = "https://iris.prueba"
+	// relayPrueba e issabelAudio: la IP de relevo de Iris y la de audio de la Issabel.
+	relayPrueba  = "10.20.0.9"
+	issabelAudio = "10.20.0.5"
+	baseIris     = "https://iris.prueba"
 )
 
 type bancoTelefono struct {
@@ -46,8 +50,9 @@ func nuevoBancoTelefono(t *testing.T, ajustes ...func(*mensajeria.Config)) *banc
 	t.Cleanup(falso.Cerrar)
 	x := nuevoBancoCentralita(t, func(c *mensajeria.Config) {
 		c.CentralitaPuertos = append(c.CentralitaPuertos, falso.Puerto())
+		// Una instalación anterior con el TURN en el .env: Iris lo importa al panel (PrepararRelevo).
 		c.TURN = mensajeria.TURNEntorno{URLs: []string{"turn:iris.prueba:3478?transport=udp", "turns:iris.prueba:5349?transport=tcp"}, Secreto: secretoTURN,
-			RelayIP: "10.20.0.9"}
+			RelayIP: relayPrueba, Socket: filepath.Join(t.TempDir(), "relevo.sock")}
 		c.TelefonoLatido = 150 * time.Millisecond
 		c.BaseURL = baseIris
 		c.Campo = campo.Nuevo(campo.Config{Reloj: c.Ahora, Soporte: c.Soporte, Adjuntos: campo.SinAdjuntosObligatorios{}})
@@ -62,6 +67,7 @@ func nuevoBancoTelefono(t *testing.T, ajustes ...func(*mensajeria.Config)) *banc
 	})
 	b.srv = httptest.NewServer(x.h)
 	t.Cleanup(b.srv.Close)
+	reiniciarRelevo(x.bandeja)
 	x.conectar()
 	b.configurar()
 	b.extID = x.asignar(x.agente, "201")
@@ -107,7 +113,7 @@ func (b *bancoTelefono) configurar() {
 	// Sin confirmar las restricciones de la Issabel (contexto, DTMF, desvíos) no se enciende.
 	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono"), map[string]any{"version": b.version, "wssPuerto": b.sip.Puerto(), "wssRuta": "/ws",
 		"huellaWss": b.sip.Huella(), "sipDominio": dominioSIP, "prefijoSalida": "9", "llamadasPorUsuarioDia": 60, "llamadasSimultaneas": 10,
-		"confirmoRestricciones": true})
+		"confirmoRestricciones": true, "audioIp": issabelAudio})
 	b.exigir(r, http.StatusOK)
 	b.version = r.cuerpo["version"].(float64)
 	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono/activar"), map[string]any{"version": b.version}), http.StatusUnprocessableEntity, "sin_probar")
@@ -358,7 +364,7 @@ func TestTelefonoMioYAbrir(t *testing.T) {
 	usuario := ice["username"].(string)
 	h := hmac.New(sha1.New, []byte(secretoTURN))
 	h.Write([]byte(usuario))
-	if !strings.HasSuffix(usuario, fmt.Sprintf(":iris-%d", b.agente.id)) || ice["credential"] != base64.StdEncoding.EncodeToString(h.Sum(nil)) {
+	if !strings.HasSuffix(usuario, fmt.Sprintf(":iris-u%d-e1-k0", b.agente.id)) || ice["credential"] != base64.StdEncoding.EncodeToString(h.Sum(nil)) {
 		t.Fatalf("TURN: %v", ice)
 	}
 	// El ticket es de un solo uso, de esta sesión y con Origin del panel.

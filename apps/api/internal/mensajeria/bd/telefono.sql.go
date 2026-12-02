@@ -86,6 +86,63 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 	return i, err
 }
 
+const audioEnConflicto = `-- name: AudioEnConflicto :one
+SELECT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
+        AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))::boolean
+FROM mensajeria.centralitas c WHERE c.id = $1
+`
+
+// El relevo no aceptaría la IP de audio de la centralita (misma regla que EmpresasDelRelevo).
+func (q *Queries) AudioEnConflicto(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, audioEnConflicto, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const audioIPDeOtraIssabel = `-- name: AudioIPDeOtraIssabel :one
+SELECT count(*) FROM mensajeria.centralitas
+WHERE audio_ip = $1::text AND id <> $2 AND lower(host) <> lower($3::text) AND activa AND probada_en IS NOT NULL
+`
+
+type AudioIPDeOtraIssabelParams struct {
+	Ip   *string
+	ID   int64
+	Host string
+}
+
+// Otra centralita activa y con el AMI probado usa esa IP de audio con otro host: sería la Issabel de otra
+// empresa. Varias pueden compartirla solo con el mismo host (la misma Issabel); las inactivas o sin probar
+// no cuentan (quien opera en todas las empresas puede volver a fijarla).
+func (q *Queries) AudioIPDeOtraIssabel(ctx context.Context, arg AudioIPDeOtraIssabelParams) (int64, error) {
+	row := q.db.QueryRow(ctx, audioIPDeOtraIssabel, arg.Ip, arg.ID, arg.Host)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const audioIPEnUso = `-- name: AudioIPEnUso :one
+SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = $1::text
+`
+
+func (q *Queries) AudioIPEnUso(ctx context.Context, ip *string) (int64, error) {
+	row := q.db.QueryRow(ctx, audioIPEnUso, ip)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const bloquearAudioIP = `-- name: BloquearAudioIP :exec
+SELECT pg_advisory_xact_lock(hashtext('mensajeria.centralitas.audio_ip'))
+`
+
+// Serializa los cambios de IP de audio (la regla de abajo no es un índice: dos empresas pueden compartir
+// una Issabel).
+func (q *Queries) BloquearAudioIP(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, bloquearAudioIP)
+	return err
+}
+
 const borrarCredencialExtension = `-- name: BorrarCredencialExtension :exec
 UPDATE mensajeria.centralita_extensiones SET sip_secreto_cifrado = NULL, sip_guardado_en = NULL, sip_probado_en = NULL, sip_rechazado_en = NULL, tipo = 'escritorio'
 WHERE id = $1
@@ -343,6 +400,53 @@ func (q *Queries) ContarRechazoCentralita(ctx context.Context, arg ContarRechazo
 	return i, err
 }
 
+const empresasDelRelevo = `-- name: EmpresasDelRelevo :many
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, c.audio_ip::text AS audio_ip, c.audio_puerto_min, c.audio_puerto_max, c.relevo_max_asignaciones
+FROM mensajeria.centralitas c
+WHERE c.activa AND c.telefono_activo AND c.audio_ip IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
+        AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))
+ORDER BY c.id
+`
+
+type EmpresasDelRelevoRow struct {
+	EmpresaID             int64
+	AudioIp               string
+	AudioPuertoMin        int32
+	AudioPuertoMax        int32
+	RelevoMaxAsignaciones int32
+}
+
+// Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio,
+// sin conflicto. Conflicto: otra centralita activa y con el AMI probado usa la misma IP de audio con otro
+// host (sería la Issabel de otra empresa) y la tiene desde antes: gana la que ya estaba. Las inactivas o
+// sin probar no cuentan (no le quitan el audio a nadie). La misma regla que AudioEnConflicto.
+func (q *Queries) EmpresasDelRelevo(ctx context.Context) ([]EmpresasDelRelevoRow, error) {
+	rows, err := q.db.Query(ctx, empresasDelRelevo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmpresasDelRelevoRow
+	for rows.Next() {
+		var i EmpresasDelRelevoRow
+		if err := rows.Scan(
+			&i.EmpresaID,
+			&i.AudioIp,
+			&i.AudioPuertoMin,
+			&i.AudioPuertoMax,
+			&i.RelevoMaxAsignaciones,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const grupoActivoPorNumero = `-- name: GrupoActivoPorNumero :one
 SELECT id, empresa_id, centralita_id, nombre, numero, activo, version, created_at, updated_at FROM mensajeria.centralita_grupos WHERE centralita_id = $1 AND numero = $2 AND activo
 `
@@ -466,15 +570,77 @@ func (q *Queries) GuardarGrupoCentralita(ctx context.Context, arg GuardarGrupoCe
 	return i, err
 }
 
+const guardarRelevoTelefono = `-- name: GuardarRelevoTelefono :one
+UPDATE mensajeria.telefono_relevo SET relay_ip = $1, urls = $2::text[], secreto_cifrado = $3,
+    clave_id = $4, secreto_anterior_cifrado = $5, clave_anterior_id = $6,
+    anterior_hasta = $7, secreto_rotado_en = $8, origen = $9,
+    importado_en = $10, secreto_importado = $11, generacion = generacion + 1, version = version + 1, updated_at = now()
+WHERE id = 1
+RETURNING id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, secreto_importado, origen, importado_en, generacion, version, updated_at
+`
+
+type GuardarRelevoTelefonoParams struct {
+	RelayIp                *string
+	Urls                   []string
+	SecretoCifrado         []byte
+	ClaveID                int32
+	SecretoAnteriorCifrado []byte
+	ClaveAnteriorID        *int32
+	AnteriorHasta          *time.Time
+	SecretoRotadoEn        *time.Time
+	Origen                 string
+	ImportadoEn            *time.Time
+	SecretoImportado       bool
+}
+
+// Sube la generación: el relevo aplica la configuración nueva y deja de aceptar la vieja.
+func (q *Queries) GuardarRelevoTelefono(ctx context.Context, arg GuardarRelevoTelefonoParams) (MensajeriaTelefonoRelevo, error) {
+	row := q.db.QueryRow(ctx, guardarRelevoTelefono,
+		arg.RelayIp,
+		arg.Urls,
+		arg.SecretoCifrado,
+		arg.ClaveID,
+		arg.SecretoAnteriorCifrado,
+		arg.ClaveAnteriorID,
+		arg.AnteriorHasta,
+		arg.SecretoRotadoEn,
+		arg.Origen,
+		arg.ImportadoEn,
+		arg.SecretoImportado,
+	)
+	var i MensajeriaTelefonoRelevo
+	err := row.Scan(
+		&i.ID,
+		&i.RelayIp,
+		&i.Urls,
+		&i.SecretoCifrado,
+		&i.ClaveID,
+		&i.SecretoAnteriorCifrado,
+		&i.ClaveAnteriorID,
+		&i.AnteriorHasta,
+		&i.SecretoRotadoEn,
+		&i.SecretoImportado,
+		&i.Origen,
+		&i.ImportadoEn,
+		&i.Generacion,
+		&i.Version,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const guardarTelefonoCentralita = `-- name: GuardarTelefonoCentralita :one
 
 
 UPDATE mensajeria.centralitas SET telefono_activo = $1, wss_puerto = $2, wss_ruta = $3, wss_huella = $4,
     sip_dominio = $5, prefijo_salida = $6, llamadas_por_usuario_dia = $7,
     llamadas_simultaneas = $8, telefono_probado_en = $9,
-    restricciones_confirmadas_en = $10, version = version + 1, updated_at = now()
-WHERE id = $11
-RETURNING id, empresa_id, nombre, tipo, host, puerto, usuario, secreto_cifrado, secreto_guardado_en, huella_tls, huella_vista, modo, estado, error_codigo, probada_en, conectada_en, desconectada_desde, ultimo_evento_en, activa, motor_dueno, motor_hasta, version, created_at, updated_at, telefono_activo, wss_puerto, wss_ruta, wss_huella, sip_dominio, prefijo_salida, llamadas_por_usuario_dia, llamadas_simultaneas, telefono_probado_en, restricciones_confirmadas_en, registro_pruebas, registro_pruebas_desde, rechazos, rechazos_desde, registro_en_curso_hasta
+    restricciones_confirmadas_en = $10,
+    audio_desde = CASE WHEN audio_ip IS DISTINCT FROM $11::text THEN CASE WHEN $11::text IS NULL THEN NULL ELSE now() END ELSE audio_desde END,
+    audio_ip = $11, audio_sigue_host = $12, audio_motivo = $13, audio_puerto_min = $14,
+    audio_puerto_max = $15, relevo_max_asignaciones = $16, version = version + 1, updated_at = now()
+WHERE id = $17
+RETURNING id, empresa_id, nombre, tipo, host, puerto, usuario, secreto_cifrado, secreto_guardado_en, huella_tls, huella_vista, modo, estado, error_codigo, probada_en, conectada_en, desconectada_desde, ultimo_evento_en, activa, motor_dueno, motor_hasta, version, created_at, updated_at, telefono_activo, wss_puerto, wss_ruta, wss_huella, sip_dominio, prefijo_salida, llamadas_por_usuario_dia, llamadas_simultaneas, telefono_probado_en, restricciones_confirmadas_en, registro_pruebas, registro_pruebas_desde, rechazos, rechazos_desde, registro_en_curso_hasta, audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones, audio_desde, audio_sigue_host, audio_motivo
 `
 
 type GuardarTelefonoCentralitaParams struct {
@@ -488,6 +654,12 @@ type GuardarTelefonoCentralitaParams struct {
 	LlamadasSimultaneas        int32
 	TelefonoProbadoEn          *time.Time
 	RestriccionesConfirmadasEn *time.Time
+	AudioIp                    *string
+	AudioSigueHost             bool
+	AudioMotivo                *string
+	AudioPuertoMin             int32
+	AudioPuertoMax             int32
+	RelevoMaxAsignaciones      int32
 	ID                         int64
 }
 
@@ -505,6 +677,12 @@ func (q *Queries) GuardarTelefonoCentralita(ctx context.Context, arg GuardarTele
 		arg.LlamadasSimultaneas,
 		arg.TelefonoProbadoEn,
 		arg.RestriccionesConfirmadasEn,
+		arg.AudioIp,
+		arg.AudioSigueHost,
+		arg.AudioMotivo,
+		arg.AudioPuertoMin,
+		arg.AudioPuertoMax,
+		arg.RelevoMaxAsignaciones,
 		arg.ID,
 	)
 	var i MensajeriaCentralita
@@ -548,6 +726,13 @@ func (q *Queries) GuardarTelefonoCentralita(ctx context.Context, arg GuardarTele
 		&i.Rechazos,
 		&i.RechazosDesde,
 		&i.RegistroEnCursoHasta,
+		&i.AudioIp,
+		&i.AudioPuertoMin,
+		&i.AudioPuertoMax,
+		&i.RelevoMaxAsignaciones,
+		&i.AudioDesde,
+		&i.AudioSigueHost,
+		&i.AudioMotivo,
 	)
 	return i, err
 }
@@ -602,6 +787,41 @@ func (q *Queries) GuardarTelefonoExtension(ctx context.Context, arg GuardarTelef
 		&i.RegistroPruebasDesde,
 	)
 	return i, err
+}
+
+const importarAudioIP = `-- name: ImportarAudioIP :many
+UPDATE mensajeria.centralitas c SET audio_ip = $1, audio_desde = now(), version = version + 1, updated_at = now()
+WHERE c.audio_ip IS NULL AND lower(c.host) = lower($1)
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL
+      AND o.audio_ip = $1 AND lower(o.host) <> lower(c.host))
+RETURNING id, empresa_id
+`
+
+type ImportarAudioIPRow struct {
+	ID        int64
+	EmpresaID *int64
+}
+
+// IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a las
+// centralitas sin IP de audio cuyo host es esa IP (la misma Issabel; varias empresas pueden compartirla).
+func (q *Queries) ImportarAudioIP(ctx context.Context, audioIp *string) ([]ImportarAudioIPRow, error) {
+	rows, err := q.db.Query(ctx, importarAudioIP, audioIp)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImportarAudioIPRow
+	for rows.Next() {
+		var i ImportarAudioIPRow
+		if err := rows.Scan(&i.ID, &i.EmpresaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertarGrupoCentralita = `-- name: InsertarGrupoCentralita :one
@@ -1211,6 +1431,51 @@ func (q *Queries) MarcarRegistroRechazado(ctx context.Context, arg MarcarRegistr
 	return result.RowsAffected(), nil
 }
 
+const notificarRelevo = `-- name: NotificarRelevo :exec
+SELECT pg_notify('iris_telefono_relevo', '')
+`
+
+func (q *Queries) NotificarRelevo(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, notificarRelevo)
+	return err
+}
+
+const personasDelRelevo = `-- name: PersonasDelRelevo :many
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, x.usuario_id
+FROM mensajeria.centralita_extensiones x
+JOIN mensajeria.centralitas c ON c.id = x.centralita_id
+JOIN nucleo.usuarios u ON u.id = x.usuario_id
+WHERE x.activa AND x.tipo = 'navegador' AND x.sip_secreto_cifrado IS NOT NULL AND c.activa AND c.telefono_activo AND u.activo
+ORDER BY 1, 2
+`
+
+type PersonasDelRelevoRow struct {
+	EmpresaID int64
+	UsuarioID int64
+}
+
+// Las personas con el teléfono de cada empresa: extensión del navegador activa y con credencial, en una
+// centralita activa con el teléfono encendido, y la persona activa. Las demás no usan el relevo.
+func (q *Queries) PersonasDelRelevo(ctx context.Context) ([]PersonasDelRelevoRow, error) {
+	rows, err := q.db.Query(ctx, personasDelRelevo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PersonasDelRelevoRow
+	for rows.Next() {
+		var i PersonasDelRelevoRow
+		if err := rows.Scan(&i.EmpresaID, &i.UsuarioID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rechazosCentralita = `-- name: RechazosCentralita :one
 SELECT rechazos, rechazos_desde FROM mensajeria.centralitas WHERE id = $1
 `
@@ -1225,6 +1490,62 @@ func (q *Queries) RechazosCentralita(ctx context.Context, id int64) (RechazosCen
 	row := q.db.QueryRow(ctx, rechazosCentralita, id)
 	var i RechazosCentralitaRow
 	err := row.Scan(&i.Rechazos, &i.RechazosDesde)
+	return i, err
+}
+
+const relevoTelefono = `-- name: RelevoTelefono :one
+
+SELECT id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, secreto_importado, origen, importado_en, generacion, version, updated_at FROM mensajeria.telefono_relevo WHERE id = 1
+`
+
+// El relevo de audio (contratos/voz.md §3.12, E4c, «El relevo de audio») ------------------------------
+func (q *Queries) RelevoTelefono(ctx context.Context) (MensajeriaTelefonoRelevo, error) {
+	row := q.db.QueryRow(ctx, relevoTelefono)
+	var i MensajeriaTelefonoRelevo
+	err := row.Scan(
+		&i.ID,
+		&i.RelayIp,
+		&i.Urls,
+		&i.SecretoCifrado,
+		&i.ClaveID,
+		&i.SecretoAnteriorCifrado,
+		&i.ClaveAnteriorID,
+		&i.AnteriorHasta,
+		&i.SecretoRotadoEn,
+		&i.SecretoImportado,
+		&i.Origen,
+		&i.ImportadoEn,
+		&i.Generacion,
+		&i.Version,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const relevoTelefonoParaActualizar = `-- name: RelevoTelefonoParaActualizar :one
+SELECT id, relay_ip, urls, secreto_cifrado, clave_id, secreto_anterior_cifrado, clave_anterior_id, anterior_hasta, secreto_rotado_en, secreto_importado, origen, importado_en, generacion, version, updated_at FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE
+`
+
+func (q *Queries) RelevoTelefonoParaActualizar(ctx context.Context) (MensajeriaTelefonoRelevo, error) {
+	row := q.db.QueryRow(ctx, relevoTelefonoParaActualizar)
+	var i MensajeriaTelefonoRelevo
+	err := row.Scan(
+		&i.ID,
+		&i.RelayIp,
+		&i.Urls,
+		&i.SecretoCifrado,
+		&i.ClaveID,
+		&i.SecretoAnteriorCifrado,
+		&i.ClaveAnteriorID,
+		&i.AnteriorHasta,
+		&i.SecretoRotadoEn,
+		&i.SecretoImportado,
+		&i.Origen,
+		&i.ImportadoEn,
+		&i.Generacion,
+		&i.Version,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
@@ -1275,7 +1596,7 @@ func (q *Queries) SoltarPruebaRegistro(ctx context.Context, arg SoltarPruebaRegi
 const telefonoDeUsuario = `-- name: TelefonoDeUsuario :one
 SELECT x.id, x.extension, x.tipo, x.sip_usuario, x.sip_secreto_cifrado, x.sip_guardado_en, x.sip_probado_en, x.empresa_id,
     c.id AS centralita_id, c.telefono_activo, c.host, c.wss_puerto, c.wss_ruta, c.wss_huella, coalesce(c.sip_dominio, c.host)::text AS dominio,
-    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas
+    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas, c.audio_ip, c.audio_puerto_min, c.audio_puerto_max
 FROM mensajeria.centralita_extensiones x
 JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 WHERE x.usuario_id = $1::bigint AND x.activa AND coalesce(c.empresa_id, 0) = $2::bigint
@@ -1306,6 +1627,9 @@ type TelefonoDeUsuarioRow struct {
 	PrefijoSalida         string
 	LlamadasPorUsuarioDia int32
 	LlamadasSimultaneas   int32
+	AudioIp               *string
+	AudioPuertoMin        int32
+	AudioPuertoMax        int32
 }
 
 // La extensión activa del usuario en la centralita de la empresa, con lo que el teléfono necesita.
@@ -1331,6 +1655,9 @@ func (q *Queries) TelefonoDeUsuario(ctx context.Context, arg TelefonoDeUsuarioPa
 		&i.PrefijoSalida,
 		&i.LlamadasPorUsuarioDia,
 		&i.LlamadasSimultaneas,
+		&i.AudioIp,
+		&i.AudioPuertoMin,
+		&i.AudioPuertoMax,
 	)
 	return i, err
 }

@@ -196,6 +196,8 @@ export function textoMotivo(m: MotivoTelefono | null): string {
             return "El teléfono de Iris está apagado en tu empresa.";
         case "turn_no_configurado":
             return "El servidor de Iris no tiene el relevo de audio configurado.";
+        case "audio_no_configurado":
+            return "El audio del teléfono no está configurado para esta centralita.";
         default:
             return "El teléfono de Iris no está disponible.";
     }

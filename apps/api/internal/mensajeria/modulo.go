@@ -26,6 +26,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
@@ -170,8 +171,8 @@ type Config struct {
 	CentralitaEventosSeg int
 
 	// Teléfono de Iris (contratos/voz.md §3.12, E4c).
-	// TURN: el relevo de audio de la instalación (IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_VIDA).
-	// Sin URLs o sin secreto, el teléfono no se puede encender (turn_no_configurado).
+	// TURN: lo que el .env dice del relevo de audio (puertos, socket, IRIS_TELEFONO_APAGADO y lo que se
+	// importa una vez de una instalación anterior). Lo demás se configura en el panel (telefono_relevo.go).
 	TURN TURNEntorno
 	// TelefonoLatido: cada cuánto el puente revisa la sesión, los permisos y la extensión (10 s).
 	TelefonoLatido time.Duration
@@ -191,6 +192,9 @@ type Modulo struct {
 	// saldos: caché corta de «tiene saldo vencido» por empresa y cliente (voz; solo en memoria).
 	saldosMu sync.Mutex
 	saldos   map[[2]int64]*saldoLlamada
+
+	// Relevo: el relevo de audio del teléfono de Iris (contratos/voz.md §3.12, E4c).
+	Relevo CasosRelevo
 
 	// ServidorIA: el servidor de IA de la instalación (contratos/voz.md §4).
 	ServidorIA *CasosServidorIA
@@ -400,6 +404,12 @@ func Nuevo(cfg Config) *Modulo {
 	if cfg.TURN.Vida <= 0 {
 		cfg.TURN.Vida = 10 * time.Minute
 	}
+	if cfg.TURN.Puerto == 0 {
+		cfg.TURN.Puerto, cfg.TURN.PuertoMin, cfg.TURN.PuertoMax = 3478, 49160, 49660
+	}
+	if cfg.TURN.Socket == "" {
+		cfg.TURN.Socket = relevo.SocketPorDefecto
+	}
 	if cfg.EnlaceManual <= 0 {
 		cfg.EnlaceManual = 30 * 24 * time.Hour
 	}
@@ -457,6 +467,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.Meta = nuevosCasosMeta(m)
 	m.Asistente = nuevosCasosAsistente(m)
 	m.Centralita = nuevosCasosCentralita(m)
+	m.Relevo = nuevosCasosRelevo(m)
 	m.despertarCentralitas = make(chan string, 64)
 	m.idProceso = uuid.Must(uuid.NewV7()).String()
 	m.VerEnlaceWifi = m.nuevoVerEnlaceWifi()
@@ -508,7 +519,8 @@ type Entorno struct {
 	Meta MetaEntorno
 	// PermitirLoopbackIA: IRIS_ASISTENTE_PERMITIR_LOOPBACK (false).
 	PermitirLoopbackIA bool
-	// TURN del teléfono de Iris (IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_VIDA).
+	// TURN del teléfono de Iris (IRIS_TELEFONO_APAGADO, IRIS_TURN_PUERTO*, IRIS_TURN_SOCKET, IRIS_TURN_VIDA y,
+	// para importar una vez, IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_RELAY_IP, IRIS_TURN_ISSABEL_IP).
 	TURN TURNEntorno
 }
 

@@ -112,10 +112,43 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 		func(ctx context.Context, _ *struct{}) (*cuerpo[DestinosTransferencia], error) {
 			return responder(k.Destinos.Ejecutar(ctx, struct{}{}))
 		})
+	// Relevo de audio (de la instalación).
+	rel := m.Relevo
+	dr := func(o huma.Operation, detalle string) huma.Operation {
+		o.Description += " " + detalle + " El relevo es de toda la instalación: verlo pide `centralita.configurar`; cambiarlo, además `empresas.todas` " +
+			"sin límite de alcance (si no, 403). Nunca devuelve el secreto. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c, «El relevo de audio»)."
+		return o
+	}
+	huma.Register(api, dr(op("verRelevoTelefono", http.MethodGet, "/centralita/relevo", "El relevo de audio del teléfono", conf, http.StatusOK),
+		"La IP de relevo, las URLs que recibe el navegador (las de fábrica salen de IRIS_BASE_URL y del puerto), si hay secreto, los puertos del "+
+			"servidor (para el firewall) y el estado del servicio `turn` (`escuchando`, `sin_configurar`, `apagado`, `error` con `motivo`, `no_responde`)."),
+		func(ctx context.Context, _ *struct{}) (*cuerpo[RelevoTelefono], error) {
+			return responder(rel.Ver.Ejecutar(ctx, struct{}{}))
+		})
+	huma.Register(api, dr(op("guardarRelevoTelefono", http.MethodPost, "/centralita/relevo", "Configurar el relevo de audio", conf,
+		http.StatusOK, http.StatusConflict, http.StatusForbidden),
+		"Con `version`. `relayIp`: la IP con que la Issabel ve a Iris. `urls` vacío = las de fábrica. La primera vez Iris genera el secreto. "+
+			"Se aplica sin reiniciar. Evento `telefono.relevo_cambiado`."),
+		func(ctx context.Context, in *cuerpoHTTP[EntradaRelevo]) (*cuerpo[RelevoTelefono], error) {
+			return responder(rel.Guardar.Ejecutar(ctx, in.Body))
+		})
+	huma.Register(api, dr(op("rotarRelevoTelefono", http.MethodPost, "/centralita/relevo/rotar", "Cambiar el secreto del relevo", conf,
+		http.StatusOK, http.StatusConflict, http.StatusForbidden),
+		"Con `version`. Iris genera otro secreto; el anterior sigue valiendo 2 × la vida de la credencial (20 min) para que las llamadas en "+
+			"curso no pierdan el audio. Evento `telefono.relevo_cambiado` (`secreto_rotado`)."),
+		func(ctx context.Context, in *cuerpoHTTP[EntradaRotarRelevo]) (*cuerpo[RelevoTelefono], error) {
+			r, err := rel.Rotar.Ejecutar(ctx, in.Body)
+			if err == nil {
+				nucleo.NoRepetible(ctx)
+			}
+			return responder(r, err)
+		})
 	// Administración.
 	huma.Register(api, d(op("telefonoCentralita", http.MethodPost, "/centralitas/{id}/telefono", "Configurar el teléfono de Iris", conf,
 		http.StatusOK, http.StatusConflict, http.StatusNotFound),
-		"Con `version`. Cambiar puerto, ruta, huella o dominio apaga el teléfono y borra la última prueba. Evento `centralita.telefono_cambiado`."),
+		"Con `version`. Cambiar puerto, ruta, huella o dominio apaga el teléfono y borra la última prueba. `audioIp` (la IP de audio de la "+
+			"Issabel, la única a la que el relevo manda audio de la empresa), `audioPuertoMin`/`audioPuertoMax` (rtp.conf) y `relevoMaxAsignaciones` "+
+			"se aplican al relevo sin reiniciar; `audioIp` vacía apaga el teléfono. Evento `centralita.telefono_cambiado`."),
 		func(ctx context.Context, in *centralitaAccionHTTP[EntradaTelefonoCentralita]) (*cuerpo[Centralita], error) {
 			in.Body.ID = in.ID
 			return responder(k.Configurar.Ejecutar(ctx, in.Body))
@@ -140,7 +173,8 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 		{"desactivarTelefono", "desactivar", "Apagar el teléfono de Iris", k.Desactivar.Ejecutar},
 	} {
 		huma.Register(api, d(op(a.id, http.MethodPost, "/centralitas/{id}/telefono/"+a.ruta, a.resumen, conf, http.StatusOK, http.StatusConflict, http.StatusNotFound),
-			"Con `version`. Encender exige una prueba del WSS que pasó (422 `sin_probar`) y el TURN de la instalación (422 `turn_no_configurado`). Apagar "+
+			"Con `version`. Encender exige una prueba del WSS que pasó (422 `sin_probar`), la IP de audio de la Issabel (422 `sin_ip_audio`), el "+
+				"relevo de audio listo (422 `turn_no_configurado`) y que el servidor no lo tenga apagado (422 `apagado_en_servidor`). Apagar "+
 				"corta las conexiones de la empresa (4003). Evento `centralita.telefono_cambiado`."),
 			func(ctx context.Context, in *centralitaAccionHTTP[EntradaCambioTelefono]) (*cuerpo[Centralita], error) {
 				in.Body.ID = in.ID

@@ -432,6 +432,82 @@ test.describe("Teléfono: administración", () => {
         await page.getByRole("button", { name: "Guardar" }).click();
         await expect(page.getByText("Teléfono guardado y encendido")).toBeVisible();
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ wssPuerto: 8089, wssRuta: "/ws", prefijoSalida: "9", confirmoRestricciones: true, llamadasPorUsuarioDia: 60 });
+        expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ audioIp: "10.20.0.5", audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 });
         expect(api.telefono.recibido.activaciones).toBe(1);
+    });
+
+    // Todo el audio del teléfono se configura en el panel (contratos/voz.md §3.12, «El relevo de audio»):
+    // la IP de audio de la Issabel y el relevo de la instalación, sin tocar el .env.
+    // Sin IP de audio por un conflicto (la IP es la Issabel de otra empresa que ya la usaba): el panel dice
+    // por qué, junto al campo.
+    test("sin IP de audio: el panel dice por qué", async ({ page }) => {
+        await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: false, audioMotivo: "conflicto" } });
+        await expect(slot(page, "audio-motivo")).toContainText("La IP de audio es de otra empresa");
+        await expect(page.getByLabel("IP de audio de la Issabel")).toHaveValue("");
+        await esperarSinDesbordes(page);
+    });
+
+    // La IP de audio está puesta, pero otra centralita activa ya la usaba (volvió a encenderse): el relevo no
+    // la acepta y el panel lo dice junto al campo, con la IP a la vista.
+    test("IP de audio en conflicto con otra centralita activa: el panel lo dice", async ({ page }) => {
+        await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: true, audioEnConflicto: true } });
+        await expect(slot(page, "audio-motivo")).toContainText("La IP de audio es de otra empresa");
+        await expect(page.getByLabel("IP de audio de la Issabel")).toHaveValue("10.20.0.5");
+        await esperarSinDesbordes(page);
+    });
+
+    test("el audio en el panel: la IP de la Issabel, el relevo funcionando, cambiar la IP de relevo y la clave", async ({ page }) => {
+        const { api } = await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: false } });
+        await expect(page.getByRole("heading", { name: "Teléfono en Iris" })).toBeVisible();
+        // La IP de audio de la Issabel (la validación está en lib/telefono/administracion.test.ts).
+        const ip = page.getByLabel("IP de audio de la Issabel");
+        await expect(ip).toHaveValue("10.20.0.5");
+        await ip.fill("10.20.0.6");
+        // El relevo: funcionando, sus puertos para el firewall y que se trajo del .env.
+        const relevo = slot(page, "relevo-telefono");
+        await expect(relevo).toHaveAttribute("data-estado", "escuchando");
+        await expect(slot(page, "estado-relevo")).toContainText("Funcionando");
+        await expect(slot(page, "relay-ip")).toHaveText("10.20.0.9");
+        await expect(slot(page, "puertos-relevo")).toHaveText("UDP y TCP 3478 · UDP 49160–49660");
+        await expect(slot(page, "relevo-importado")).toBeVisible();
+        await expect(slot(page, "secreto-del-entorno")).toContainText("IRIS_TURN_SECRETO");
+        await esperarSinDesbordes(page);
+        await page.screenshot({ path: path.join(carpeta, `19-admin-relevo-${test.info().project.name}.png`), fullPage: true });
+
+        // Cambiar la IP de relevo en un diálogo (se aplica sin reiniciar).
+        await relevo.getByRole("button", { name: "Cambiar la IP de relevo" }).click();
+        const dialogo = page.getByRole("dialog", { name: "IP de relevo" });
+        await expect(dialogo).toBeVisible();
+        await dialogo.getByLabel("IP de relevo").fill("10.20.0.10");
+        await esperarSinDesbordes(page);
+        await captura(page, "20-admin-relevo-ip");
+        await dialogo.getByRole("button", { name: "Guardar" }).click();
+        await expect(page.getByText("Relevo guardado")).toBeVisible();
+        await expect(slot(page, "relay-ip")).toHaveText("10.20.0.10");
+        expect(api.telefono.recibido.relevos[0]).toEqual({ version: 3, relayIp: "10.20.0.10", urls: [] });
+
+        // Cambiar la clave: pregunta antes (las llamadas en curso siguen) y nunca la muestra.
+        await relevo.getByRole("button", { name: "Cambiar la clave" }).click();
+        const confirmar = page.getByRole("alertdialog", { name: "¿Cambiar la clave del relevo?" });
+        await expect(confirmar).toContainText("20 minutos");
+        await confirmar.getByRole("button", { name: "Cambiar la clave" }).click();
+        await expect(page.getByText("Clave del relevo cambiada")).toBeVisible();
+        await expect(slot(page, "secreto-relevo")).toContainText("cambiada el");
+        expect(api.telefono.recibido.rotaciones).toBe(1);
+        await expect(slot(page, "secreto-del-entorno")).toHaveCount(0);
+    });
+
+    test("sin operar en todas las empresas: el relevo se ve pero no se cambia; y si no responde, dice qué hacer", async ({ page }) => {
+        await abrir(page, `${RUTA}/telefono`, {
+            encendido: false,
+            telefono: { encendido: false, relevo: { puedeEditar: false, servidor: { estado: "no_responde", motivo: null, asignaciones: 0, empresas: 0, bloqueados: 0, audioRechazado: false } } },
+        });
+        const relevo = slot(page, "relevo-telefono");
+        await expect(relevo).toHaveAttribute("data-estado", "no_responde");
+        await expect(slot(page, "estado-relevo")).toContainText("El relevo no responde");
+        await expect(slot(page, "detalle-relevo")).toContainText("irisctl logs turn");
+        await expect(slot(page, "relevo-solo-lectura")).toBeVisible();
+        await expect(relevo.getByRole("button", { name: "Cambiar la IP de relevo" })).toHaveCount(0);
+        await esperarSinDesbordes(page);
     });
 });

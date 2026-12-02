@@ -212,8 +212,10 @@ RewriteRule ^/api/v1/mensajeria/telefono/sip$ ws://127.0.0.1:8080/api/v1/mensaje
 reverse_proxy /api/v1/mensajeria/telefono/sip 127.0.0.1:8080
 ```
 
-Nginx Proxy Manager: turn on "Websockets Support" in the Proxy Host. The TURN relay (UDP and TCP 3478,
-UDP 49160–49200) is not behind the proxy: open those ports on the Iris server's firewall.
+Nginx Proxy Manager: turn on "Websockets Support" in the Proxy Host. The phone's TURN relay (service
+`turn`, host network; UDP and TCP 3478, UDP 49160–49660, `IRIS_TURN_PUERTO*`) is not behind the proxy:
+open those ports on the Iris server's firewall. Everything else about the phone is set in the panel
+([centralita-issabel](centralita-issabel.md) §9.5–§9.6).
 
 Client IP: the API trusts `X-Forwarded-For` only from the panel's fixed IP (`IRIS_WEB_IP`). Never put
 the Docker network or its gateway in `IRIS_PROXIES_CONFIABLES` ([lab](lab.md), "IP del cliente").

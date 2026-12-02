@@ -14,19 +14,22 @@ import type { Centralita } from "@/lib/centralita/tipos";
 import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
-import { esquemaTelefono, textoPruebaTelefono, valoresTelefono, type ValoresTelefono } from "@/lib/telefono/administracion";
-import { activarTelefono, guardarTelefonoCentralita, probarTelefonoCentralita } from "@/lib/telefono/api";
+import { esIP, esquemaTelefono, textoAudioMotivo, textoPruebaTelefono, valoresTelefono, type ValoresTelefono } from "@/lib/telefono/administracion";
+import { activarTelefono, guardarTelefonoCentralita, leerRelevo, probarTelefonoCentralita } from "@/lib/telefono/api";
+import { ConfirmarRotarRelevo, DialogoRelevo, SeccionRelevo } from "@/componentes/telefono/relevo";
 import type { PruebaTelefono } from "@iris/telefono";
 
 const VOLVER = "/administracion/integraciones/centralita";
-const CAMPOS = ["wssPuerto", "wssRuta", "sipDominio", "prefijoSalida", "llamadasPorUsuarioDia", "llamadasSimultaneas"] as const;
+const CAMPOS = ["wssPuerto", "wssRuta", "sipDominio", "prefijoSalida", "llamadasPorUsuarioDia", "llamadasSimultaneas", "audioIp", "audioPuertoMin", "audioPuertoMax", "relevoMaxAsignaciones"] as const;
 
 /**
  * `/administracion/integraciones/centralita/telefono` (`centralita.configurar`): el teléfono de
  * Iris (E4c, contratos/voz.md §3.12; runbook centralita-issabel §9). Iris llega a la Issabel por WSS
  * (8089) con el certificado fijado por su huella; el administrador prueba, compara la huella, pone
  * el prefijo y los límites y confirma que la Issabel tiene las restricciones de la guía (§9.3.1).
- * Al guardar, Iris prueba con lo guardado y lo enciende.
+ * Aquí también va el audio: la IP de audio de la Issabel (la única a la que el relevo manda audio de la
+ * empresa) y el relevo de audio de la instalación (IP de relevo y su clave; §3.12, «El relevo de
+ * audio»). Todo se aplica sin reiniciar el servidor. Al guardar, Iris prueba con lo guardado y lo enciende.
  */
 export function TelefonoCentralita() {
     const lectura = useLectura((signal) => leerCentralita(signal));
@@ -54,7 +57,11 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
     const [huellaOk, setHuellaOk] = useState(false);
     const [probando, setProbando] = useState(false);
     const [error, setError] = useState<unknown>(null);
+    const relevo = useLectura((signal) => leerRelevo(signal));
+    const [dialogoRelevo, setDialogoRelevo] = useState<"editar" | "rotar" | null>(null);
     const errores = form.formState.errors;
+    const hostEsIP = esIP(c.host);
+    const motivoAudio = textoAudioMotivo(t?.audioMotivo);
     const v = { wssPuerto: valores.wssPuerto ?? "8089", wssRuta: valores.wssRuta ?? "/ws" };
     const vigente = prueba !== null && prueba.clave === clavePrueba(v) ? prueba.resultado : null;
     // Sin cambiar el WSS se guarda con la huella confirmada antes; si cambió, hay que probar y confirmar.
@@ -98,6 +105,10 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                             llamadasPorUsuarioDia: Number(d.llamadasPorUsuarioDia),
                             llamadasSimultaneas: Number(d.llamadasSimultaneas),
                             ...(d.confirmoRestricciones ? { confirmoRestricciones: true } : {}),
+                            audioIp: d.audioIp.trim(),
+                            audioPuertoMin: Number(d.audioPuertoMin),
+                            audioPuertoMax: Number(d.audioPuertoMax),
+                            relevoMaxAsignaciones: Number(d.relevoMaxAsignaciones),
                         },
                         clave.actual(),
                     );
@@ -134,6 +145,33 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                 faltan,
                 nota: faltan.length === 0 && !t?.activo ? "Al guardar, Iris lo prueba con lo guardado y lo enciende." : undefined,
             }}
+            despues={
+                relevo.estado === "listo" ? (
+                    <>
+                        {dialogoRelevo === "editar" ? (
+                            <DialogoRelevo
+                                relevo={relevo.datos}
+                                alCerrar={() => setDialogoRelevo(null)}
+                                alGuardar={(r) => {
+                                    relevo.reemplazar(r);
+                                    setDialogoRelevo(null);
+                                    // El relevo aplica la configuración en un momento: se vuelve a mirar su estado.
+                                    window.setTimeout(() => void relevo.refrescar({ silencioso: true }), 1500);
+                                }}
+                            />
+                        ) : null}
+                        <ConfirmarRotarRelevo
+                            relevo={relevo.datos}
+                            abierto={dialogoRelevo === "rotar"}
+                            alCerrar={() => setDialogoRelevo(null)}
+                            alRotar={(r) => {
+                                relevo.reemplazar(r);
+                                setDialogoRelevo(null);
+                            }}
+                        />
+                    </>
+                ) : null
+            }
             error={
                 error ? (
                     <Aviso tono="error" titulo={error instanceof ErrorApi && error.estado === 409 ? "Alguien más cambió la centralita" : "No se pudo guardar"} data-slot="error-guardar">
@@ -166,6 +204,41 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                     </p>
                 ) : null}
             </SeccionFormulario>
+            <SeccionFormulario
+                titulo="Audio de la Issabel"
+                descripcion="El audio de las llamadas va del relevo de Iris a esta IP de la Issabel, y a ninguna otra. Es la que ve Iris por la VPN o la red local."
+            >
+                <Campo
+                    etiqueta="IP de audio de la Issabel"
+                    autoComplete="off"
+                    spellCheck={false}
+                    inputMode="decimal"
+                    placeholder={hostEsIP ? c.host : "10.20.0.5"}
+                    ayuda={hostEsIP ? `Casi siempre la misma de la centralita (${c.host}).` : "La IP de la Issabel (no su nombre)."}
+                    error={errores.audioIp?.message}
+                    {...form.register("audioIp")}
+                />
+                {motivoAudio ? (
+                    <Aviso tono="warning" titulo={motivoAudio.titulo} data-slot="audio-motivo">
+                        {motivoAudio.detalle}
+                    </Aviso>
+                ) : null}
+                {hostEsIP && !valores.audioIp ? (
+                    <div>
+                        <Boton variante="fantasma" tamano="sm" onClick={() => form.setValue("audioIp", c.host, { shouldDirty: true, shouldValidate: true })}>
+                            Usar {c.host}
+                        </Boton>
+                    </div>
+                ) : null}
+                <Desplegable titulo="Avanzado: puertos de audio y límite">
+                    <div className="grid gap-3 pt-2 sm:grid-cols-3">
+                        <CampoNumero etiqueta="Audio desde el puerto" minimo={1024} maximo={65535} ayuda="rtp.conf (rtpstart), de fábrica 10000." error={errores.audioPuertoMin?.message} {...form.register("audioPuertoMin")} />
+                        <CampoNumero etiqueta="Hasta el puerto" minimo={1024} maximo={65535} ayuda="rtp.conf (rtpend), de fábrica 20000." error={errores.audioPuertoMax?.message} {...form.register("audioPuertoMax")} />
+                        <CampoNumero etiqueta="Llamadas por el relevo a la vez" minimo={1} maximo={200} ayuda="En la empresa, de fábrica 40." error={errores.relevoMaxAsignaciones?.message} {...form.register("relevoMaxAsignaciones")} />
+                    </div>
+                </Desplegable>
+            </SeccionFormulario>
+            <SeccionRelevo lectura={relevo} alEditar={() => setDialogoRelevo("editar")} alRotar={() => setDialogoRelevo("rotar")} />
             <SeccionFormulario titulo="Salir a la calle">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Campo

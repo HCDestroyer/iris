@@ -330,6 +330,7 @@ Una tarea está terminada solo si:
 | `llamada.tomada` / `llamada.transferida` | mensajeria (voz, E3) | llamada_id, conversacion_id, empresa_id, usuario_id; de (asistente o usuario_id), a_usuario_id (o null), a_cola_id (o null) |
 | `llamada.escucha_iniciada` / `llamada.escucha_terminada` | mensajeria (voz, E3) | llamada_id, conversacion_id, empresa_id, usuario_id (quien escucha); duracion_seg (terminada) |
 | `canal_mensajeria.llamadas_cambiadas` | mensajeria (voz) | canal_id, empresa_id, campos[], llamadas_activas |
+| `telefono.relevo_cambiado` | mensajeria (voz, relevo de audio de la instalación) | campos[] (relay_ip, urls, secreto), origen (panel, entorno, sistema), secreto_rotado, relay_ip (bool); empresa_id null; nunca el secreto ni las IPs |
 | `centralita.telefono_cambiado` / `centralita.telefono_probado` | mensajeria (voz, E4c) | centralita_id, empresa_id; campos[], activo (cambiado); estado (probado); nunca un secreto |
 | `extension.telefono_cambiado` / `extension.registro_probado` | mensajeria (voz, E4c) | centralita_id, empresa_id, extension_id, usuario_id; tipo, credencial (guardada, borrada, sin_cambio) (cambiado); estado, origen (probado); nunca la contraseña |
 | `grupo_centralita.creado` / `grupo_centralita.actualizado` | mensajeria (voz, E4c) | grupo_id, centralita_id, empresa_id; nombre, numero (creado); campos[], activo (actualizado) |

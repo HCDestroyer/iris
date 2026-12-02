@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
@@ -50,6 +52,9 @@ const (
 	motivoTelefonoApagado     = "telefono_apagado"
 	motivoTURN                = "turn_no_configurado"
 	motivoRegistroSinProbar   = "registro_sin_probar"
+	// motivoAudio: el relevo rechazaría el audio de esta centralita (sin IP de audio válida, su rango, o
+	// la IP es de la Issabel de otra empresa): no se entregan credenciales del relevo.
+	motivoAudio = "audio_no_configurado"
 )
 
 var detallesTelefono = map[string]string{
@@ -60,6 +65,7 @@ var detallesTelefono = map[string]string{
 	motivoTelefonoApagado:     "El teléfono de Iris está apagado en tu empresa",
 	motivoTURN:                "La instalación no tiene el relevo de audio (TURN)",
 	motivoRegistroSinProbar:   "Tu extensión no pasó «Probar registro»: pide que la prueben en Administración",
+	motivoAudio:               "El audio del teléfono no está configurado para esta centralita",
 }
 
 func problemaTelefono(motivo string) *nucleo.Problema {
@@ -95,10 +101,43 @@ func (m *Modulo) telefonoDisponible(ctx context.Context, q *mensajeriabd.Queries
 		return x, motivoRegistroSinProbar, nil
 	case !x.TelefonoActivo || x.WssHuella == nil:
 		return x, motivoTelefonoApagado, nil
-	case !m.cfg.TURN.Configurado():
+	case m.cfg.TURN.Apagado:
+		return x, motivoTelefonoApagado, nil
+	}
+	r, err := q.RelevoTelefono(ctx)
+	if err != nil {
+		return x, "", err
+	}
+	if !m.relevoListo(r) {
 		return x, motivoTURN, nil
 	}
+	if ok, err := m.audioAceptado(ctx, q, x, r); err != nil || !ok {
+		return x, motivoAudio, err
+	}
 	return x, "", nil
+}
+
+// audioAceptado: el relevo aceptaría el audio de esta centralita (las mismas reglas que aplica el
+// relevo, más que su IP no sea la de la Issabel de otra empresa). Si no, no se entregan credenciales.
+func (m *Modulo) audioAceptado(ctx context.Context, q *mensajeriabd.Queries, x mensajeriabd.TelefonoDeUsuarioRow, r mensajeriabd.MensajeriaTelefonoRelevo) (bool, error) {
+	if x.AudioIp == nil {
+		return false, nil
+	}
+	ip, err := netip.ParseAddr(*x.AudioIp)
+	if err != nil {
+		return false, nil
+	}
+	ip = ip.Unmap()
+	if (!relevo.IPAudioValida(ip) && (!m.cfg.CentralitaLoopback || !ip.IsLoopback())) || (r.RelayIp != nil && *r.RelayIp == ip.String()) ||
+		x.AudioPuertoMin < relevo.MinPuertoAudio || x.AudioPuertoMax > 65535 || x.AudioPuertoMin > x.AudioPuertoMax ||
+		x.AudioPuertoMax-x.AudioPuertoMin+1 > relevo.MaxPuertosAudio {
+		return false, nil
+	}
+	conflicto, err := q.AudioEnConflicto(ctx, x.CentralitaID)
+	if err != nil {
+		return false, err
+	}
+	return !conflicto, nil
 }
 
 // soloSesion: una persona con su sesión (cookie del panel o de la app); un token de API o una
@@ -128,7 +167,7 @@ type LimiteTelefono struct {
 // TelefonoMio es GET /telefono.
 type TelefonoMio struct {
 	Disponible   bool           `json:"disponible"`
-	Motivo       *string        `json:"motivo" nullable:"true" enum:"sin_centralita,sin_extension,extension_escritorio,sin_credencial,registro_sin_probar,telefono_apagado,turn_no_configurado"`
+	Motivo       *string        `json:"motivo" nullable:"true" enum:"sin_centralita,sin_extension,extension_escritorio,sin_credencial,registro_sin_probar,telefono_apagado,turn_no_configurado,audio_no_configurado"`
 	Extension    *string        `json:"extension" nullable:"true"`
 	Dispositivos []string       `json:"dispositivos" doc:"Dónde se puede usar: panel (llama y recibe) y app (primera etapa, solo llama)"`
 	Puede        PuedeTelefono  `json:"puede"`
@@ -433,7 +472,14 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			if u, err := q.UsuarioDeEmpresaActivo(ctx, mensajeriabd.UsuarioDeEmpresaActivoParams{Usuario: actor.ID, Empresa: 0}); err == nil {
 				nombre = u.Nombre
 			}
-			ice, iceVence := m.cfg.TURN.credencial(actor.ID, ahora)
+			rv, listo, err := m.relevoParaAbrir(ctx, q)
+			if err != nil {
+				return SesionTelefono{}, err
+			}
+			if !listo {
+				return SesionTelefono{}, problemaTelefono(motivoTURN)
+			}
+			ice, iceVence := credencialTURN(rv, m.cfg.TURN.Vida, actor.ID, empresaDeCtx(ctx), ahora)
 			return SesionTelefono{WS: RutaTelefonoSIP, Ticket: ticket, Protocolos: []string{"sip", ProtocoloTicket + ticket}, TicketVence: vence,
 				SIP: SIPTelefono{URI: "sip:" + *x.SipUsuario + "@" + x.Dominio, Usuario: *x.SipUsuario, Dominio: x.Dominio, Nombre: nombre},
 				ICE: []ServidorICE{ice}, PoliticaIce: "relay", IceVence: iceVence}, nil

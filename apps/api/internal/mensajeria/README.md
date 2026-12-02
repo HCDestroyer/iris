@@ -962,18 +962,46 @@ el WebSocket del navegador (`GET /telefono/sip`, con ticket de un uso de `POST /
 la Issabel (8089, certificado fijado por huella), responde los desafíos Digest con la credencial guardada
 (la contraseña SIP nunca sale del servidor), deja marcar solo los destinos de `POST /telefono/llamar` (o
 extensiones y grupos) y transferir solo a `transferir/destinos`. Un latido (`TelefonoLatido`, 10 s) revisa
-sesión, permisos y extensión y corta con BYE. El audio va por el TURN de la instalación (`IRIS_TURN_*`,
-credenciales efímeras). Casos de uso en `telefono*.go`; consultas en `telefono.sql`. Las llamadas siguen en
+sesión, permisos y extensión y corta con BYE. El audio va por el relevo de audio (TURN) de Iris, con
+credenciales efímeras. Casos de uso en `telefono*.go`; consultas en `telefono.sql`. Las llamadas siguen en
 `mensajeria.llamadas` (`origen = centralita` con `puente`, `origen = celular` las directas de la app) y el
 AMI adopta la fila de una saliente del puente.
 
-- **Emite:** `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
+- **Relevo de audio** (§3.12, «El relevo de audio»; `telefono_relevo.go`, `relevo/`, `cmd/turn`): un TURN
+  propio sobre `pion/turn` que corre como servicio `turn` (red del host, sin base ni secretos en su entorno)
+  y reemplaza a coturn. Todo se configura en el panel y se aplica sin reiniciar: la IP de relevo, las URLs y
+  el secreto son de la instalación (`mensajeria.telefono_relevo`, una fila; cambiarlos pide
+  `centralita.configurar` + `empresas.todas`); la IP de audio de la Issabel, su rango y el límite de
+  asignaciones son de cada empresa (`centralitas.audio_ip`, `audio_puerto_min/max`,
+  `relevo_max_asignaciones`). Iris genera el secreto (cifrado con `IRIS_CLAVE_CIFRADO`, rotado por
+  `iris clave rotar`) y lo cambia desde el panel; la clave anterior vale 2 × la vida de la credencial. El
+  usuario TURN es `<vence>:iris-u<usuario>-e<empresa>-k<clave>`. `CorrerRelevo` manda la configuración al
+  relevo por un socket unix (`IRIS_TURN_SOCKET`) al cambiar algo (`LISTEN iris_telefono_relevo`, que avisa
+  un disparador de `centralitas`) y cada 15 s; el relevo ignora una generación vieja. El relevo solo deja
+  pasar audio a la Issabel de la empresa de cada asignación y a su rango (PermissionHandler + un
+  `PacketConn` que filtra cada paquete), nunca a una IP del propio servidor, loopback, link-local o
+  multicast; límites por persona (4), empresa (de la centralita) y total (200). `PrepararRelevo` (al
+  arrancar) importa una sola vez `IRIS_TURN_URLS`, `IRIS_TURN_SECRETO`, `IRIS_TURN_RELAY_IP` e
+  `IRIS_TURN_ISSABEL_IP` de una instalación anterior y genera el secreto la primera vez.
+  `IRIS_TELEFONO_APAGADO=true` es el interruptor de emergencia del servidor. Solo usan el relevo las
+  personas con extensión del navegador activa (`PersonasDelRelevo`). La IP de audio la pone el admin de la
+  empresa solo si es la de su centralita (otra, quien tiene `empresas.todas`), es única y el rango de audio
+  va desde 10000. Varias empresas pueden compartir una Issabel (misma IP de audio y mismo host). Por TCP, 1536
+  conexiones en total y, sin asignación, 1024 en total y 32 por IP (la nueva expulsa a la ociosa más
+  antigua de su IP o la más antigua entre las IPs que más ociosas tienen, siempre con al menos 250 ms; si no
+  hay ninguna, se rechaza), con 5 s para abrir una. Los conflictos de IP de audio solo cuentan centralitas
+  activas con el AMI probado y gana la que ya estaba (`audio_desde`). Al cambiar el host de la centralita,
+  la IP de audio se quita y se copia la del host nuevo cuando pase la prueba del AMI (`audioMotivo`).
+- **Emite:** `telefono.relevo_cambiado`, `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
   `extension.registro_probado`, `grupo_centralita.creado`, `grupo_centralita.actualizado`,
   `llamada.directa_registrada`; y `llamada.saliente_iniciada`, `llamada.contestada`, `llamada.terminada`,
   `llamada.perdida`, `llamada.fallida`, `llamada.transferida` con `origen: centralita`.
 - **Consume:** nada.
 - **Pruebas:** `sippuente/puente_test.go` (puente, Digest, CSeq y branch, rechazos, corte) contra el Asterisk
   falso de `sippuente/sipfalso`, y `telefono_test.go` de punta a punta contra Postgres y el mismo falso.
+  `relevo/servidor_test.go` (UDP real: solo hacia la Issabel y su rango, credenciales, rotación, límites,
+  configuración insegura) y `telefono_relevo_test.go` (importación del .env, permisos, rotación sin secretos
+  en auditoría ni outbox, interruptor del servidor y el relevo de verdad con la credencial de `abrir`).
 - Guía para preparar Issabel y el servidor: `docs/runbooks/centralita-issabel.md` §9.
 
 ## Bienvenida y asistente con los equipos (contrato argosisp.md 0.9.0 §12.3–§12.5, B14 y B16)

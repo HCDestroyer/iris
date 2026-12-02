@@ -1815,6 +1815,13 @@ type MensajeriaCentralita struct {
 	Rechazos                   int32
 	RechazosDesde              *time.Time
 	RegistroEnCursoHasta       *time.Time
+	AudioIp                    *string
+	AudioPuertoMin             int32
+	AudioPuertoMax             int32
+	RelevoMaxAsignaciones      int32
+	AudioDesde                 *time.Time
+	AudioSigueHost             bool
+	AudioMotivo                *string
 }
 
 type MensajeriaCentralitaExtensione struct {
@@ -2733,6 +2740,24 @@ type MensajeriaTelefonoConexione struct {
 	Replica     string
 	AbiertaEn   time.Time
 	LatidoEn    time.Time
+}
+
+type MensajeriaTelefonoRelevo struct {
+	ID                     int16
+	RelayIp                *string
+	Urls                   []string
+	SecretoCifrado         []byte
+	ClaveID                int32
+	SecretoAnteriorCifrado []byte
+	ClaveAnteriorID        *int32
+	AnteriorHasta          *time.Time
+	SecretoRotadoEn        *time.Time
+	SecretoImportado       bool
+	Origen                 string
+	ImportadoEn            *time.Time
+	Generacion             int64
+	Version                int32
+	UpdatedAt              time.Time
 }
 
 type MensajeriaTelefonoTicket struct {

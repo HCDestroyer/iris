@@ -6,7 +6,10 @@
 UPDATE mensajeria.centralitas SET telefono_activo = @telefono_activo, wss_puerto = @wss_puerto, wss_ruta = @wss_ruta, wss_huella = sqlc.narg('wss_huella'),
     sip_dominio = sqlc.narg('sip_dominio'), prefijo_salida = @prefijo_salida, llamadas_por_usuario_dia = @llamadas_por_usuario_dia,
     llamadas_simultaneas = @llamadas_simultaneas, telefono_probado_en = sqlc.narg('telefono_probado_en'),
-    restricciones_confirmadas_en = sqlc.narg('restricciones_confirmadas_en'), version = version + 1, updated_at = now()
+    restricciones_confirmadas_en = sqlc.narg('restricciones_confirmadas_en'),
+    audio_desde = CASE WHEN audio_ip IS DISTINCT FROM sqlc.narg('audio_ip')::text THEN CASE WHEN sqlc.narg('audio_ip')::text IS NULL THEN NULL ELSE now() END ELSE audio_desde END,
+    audio_ip = sqlc.narg('audio_ip'), audio_sigue_host = @audio_sigue_host, audio_motivo = sqlc.narg('audio_motivo'), audio_puerto_min = @audio_puerto_min,
+    audio_puerto_max = @audio_puerto_max, relevo_max_asignaciones = @relevo_max_asignaciones, version = version + 1, updated_at = now()
 WHERE id = @id
 RETURNING *;
 
@@ -82,7 +85,7 @@ WHERE id = @id;
 -- La extensión activa del usuario en la centralita de la empresa, con lo que el teléfono necesita.
 SELECT x.id, x.extension, x.tipo, x.sip_usuario, x.sip_secreto_cifrado, x.sip_guardado_en, x.sip_probado_en, x.empresa_id,
     c.id AS centralita_id, c.telefono_activo, c.host, c.wss_puerto, c.wss_ruta, c.wss_huella, coalesce(c.sip_dominio, c.host)::text AS dominio,
-    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas
+    c.prefijo_salida, c.llamadas_por_usuario_dia, c.llamadas_simultaneas, c.audio_ip, c.audio_puerto_min, c.audio_puerto_max
 FROM mensajeria.centralita_extensiones x
 JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 WHERE x.usuario_id = @usuario::bigint AND x.activa AND coalesce(c.empresa_id, 0) = @empresa::bigint
@@ -220,3 +223,75 @@ WHERE l.origen = 'centralita' AND l.direccion = 'entrante' AND l.estado = 'sonan
   AND right(regexp_replace(l.numero, '\D', '', 'g'), 8) = right(@digitos::text, 8)
 ORDER BY l.sono_en DESC
 LIMIT 1;
+
+-- El relevo de audio (contratos/voz.md §3.12, E4c, «El relevo de audio») ------------------------------
+
+-- name: RelevoTelefono :one
+SELECT * FROM mensajeria.telefono_relevo WHERE id = 1;
+
+-- name: RelevoTelefonoParaActualizar :one
+SELECT * FROM mensajeria.telefono_relevo WHERE id = 1 FOR UPDATE;
+
+-- name: GuardarRelevoTelefono :one
+-- Sube la generación: el relevo aplica la configuración nueva y deja de aceptar la vieja.
+UPDATE mensajeria.telefono_relevo SET relay_ip = sqlc.narg('relay_ip'), urls = sqlc.narg('urls')::text[], secreto_cifrado = sqlc.narg('secreto_cifrado'),
+    clave_id = @clave_id, secreto_anterior_cifrado = sqlc.narg('secreto_anterior_cifrado'), clave_anterior_id = sqlc.narg('clave_anterior_id'),
+    anterior_hasta = sqlc.narg('anterior_hasta'), secreto_rotado_en = sqlc.narg('secreto_rotado_en'), origen = @origen,
+    importado_en = sqlc.narg('importado_en'), secreto_importado = @secreto_importado, generacion = generacion + 1, version = version + 1, updated_at = now()
+WHERE id = 1
+RETURNING *;
+
+-- name: NotificarRelevo :exec
+SELECT pg_notify('iris_telefono_relevo', '');
+
+-- name: EmpresasDelRelevo :many
+-- Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio,
+-- sin conflicto. Conflicto: otra centralita activa y con el AMI probado usa la misma IP de audio con otro
+-- host (sería la Issabel de otra empresa) y la tiene desde antes: gana la que ya estaba. Las inactivas o
+-- sin probar no cuentan (no le quitan el audio a nadie). La misma regla que AudioEnConflicto.
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, c.audio_ip::text AS audio_ip, c.audio_puerto_min, c.audio_puerto_max, c.relevo_max_asignaciones
+FROM mensajeria.centralitas c
+WHERE c.activa AND c.telefono_activo AND c.audio_ip IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
+        AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))
+ORDER BY c.id;
+
+-- name: ImportarAudioIP :many
+-- IRIS_TURN_ISSABEL_IP de una instalación anterior: la única IP a la que dejaba pasar coturn. Va a las
+-- centralitas sin IP de audio cuyo host es esa IP (la misma Issabel; varias empresas pueden compartirla).
+UPDATE mensajeria.centralitas c SET audio_ip = @audio_ip, audio_desde = now(), version = version + 1, updated_at = now()
+WHERE c.audio_ip IS NULL AND lower(c.host) = lower(@audio_ip)
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL
+      AND o.audio_ip = @audio_ip AND lower(o.host) <> lower(c.host))
+RETURNING id, empresa_id;
+
+-- name: AudioIPEnUso :one
+SELECT count(*) FROM mensajeria.centralitas WHERE audio_ip = sqlc.narg('ip')::text;
+
+-- name: BloquearAudioIP :exec
+-- Serializa los cambios de IP de audio (la regla de abajo no es un índice: dos empresas pueden compartir
+-- una Issabel).
+SELECT pg_advisory_xact_lock(hashtext('mensajeria.centralitas.audio_ip'));
+
+-- name: AudioEnConflicto :one
+-- El relevo no aceptaría la IP de audio de la centralita (misma regla que EmpresasDelRelevo).
+SELECT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
+        AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))::boolean
+FROM mensajeria.centralitas c WHERE c.id = @id;
+
+-- name: AudioIPDeOtraIssabel :one
+-- Otra centralita activa y con el AMI probado usa esa IP de audio con otro host: sería la Issabel de otra
+-- empresa. Varias pueden compartirla solo con el mismo host (la misma Issabel); las inactivas o sin probar
+-- no cuentan (quien opera en todas las empresas puede volver a fijarla).
+SELECT count(*) FROM mensajeria.centralitas
+WHERE audio_ip = sqlc.narg('ip')::text AND id <> @id AND lower(host) <> lower(@host::text) AND activa AND probada_en IS NOT NULL;
+
+-- name: PersonasDelRelevo :many
+-- Las personas con el teléfono de cada empresa: extensión del navegador activa y con credencial, en una
+-- centralita activa con el teléfono encendido, y la persona activa. Las demás no usan el relevo.
+SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, x.usuario_id
+FROM mensajeria.centralita_extensiones x
+JOIN mensajeria.centralitas c ON c.id = x.centralita_id
+JOIN nucleo.usuarios u ON u.id = x.usuario_id
+WHERE x.activa AND x.tipo = 'navegador' AND x.sip_secreto_cifrado IS NOT NULL AND c.activa AND c.telefono_activo AND u.activo
+ORDER BY 1, 2;

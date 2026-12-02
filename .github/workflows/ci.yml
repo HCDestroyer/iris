@@ -315,7 +315,18 @@ jobs:
       - name: Compose y paquete de producción
         run: infra/produccion/verificar.sh
 
-      - name: TURN del teléfono (arranca, sigue vivo y rechaza puertos < 1024)
+      # El relevo del teléfono (cmd/turn) se compila aquí para la prueba de humo del servicio turn.
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      # Vulnerabilidades conocidas en las dependencias del relevo de audio (expuesto a internet): bloquea
+      # la PR. Las de la biblioteca estándar solo se informan (se corrigen subiendo Go).
+      - name: govulncheck del relevo del teléfono
+        run: scripts/vulns-relevo.sh
+
+      - name: TURN del teléfono (arranca sano, sin privilegios ni secretos, espera la configuración y rechaza puertos < 1024)
         run: infra/produccion/probar-turn.sh
 
       - name: bash -n y shellcheck
