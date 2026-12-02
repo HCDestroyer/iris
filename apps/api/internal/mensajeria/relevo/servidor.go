@@ -1,6 +1,7 @@
 package relevo
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -876,6 +877,65 @@ type connTCP struct {
 	// asignaciones: las vivas de esta conexión (bajo l.mu).
 	asignaciones int
 	cerrada      atomic.Bool
+	// El marco TURN en curso (solo lo toca la lectura, una a la vez): la cabecera que llega en partes y
+	// los bytes que faltan del cuerpo.
+	cabecera  [4]byte
+	nCabecera int
+	resta     int
+}
+
+// maxTramaTCP: el tamaño declarado más grande que se acepta para un mensaje STUN o un ChannelData por
+// TCP. pion lee en un búfer de 1600 bytes (InboundMTU) y descarta lo que no cabe, así que ningún cliente
+// legítimo manda más; quien declara un marco enorme (65 000 bytes) y no lo termina haría que pion lo
+// junte entero en memoria, conexión por conexión. Se cierra la conexión al ver la cabecera.
+const maxTramaTCP = 4096
+
+var errTramaTCPGrande = errors.New("relevo: marco TURN por TCP más grande que el permitido")
+
+// Read: lo que lee pion, revisando el tamaño que declara cada marco antes de que pion lo junte.
+func (c *connTCP) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 && !c.revisarMarcos(p[:n]) {
+		_ = c.Close()
+		return 0, errTramaTCPGrande
+	}
+	return n, err
+}
+
+// revisarMarcos sigue el flujo como pion (consumeSingleTURNFrame): STUN (dos bits 00, 20 bytes de
+// cabecera más su largo) o ChannelData (bits 01, 4 de cabecera más el largo redondeado a 4). false si un
+// marco declara más de maxTramaTCP o no es ninguno de los dos.
+func (c *connTCP) revisarMarcos(b []byte) bool {
+	for len(b) > 0 {
+		if c.resta > 0 {
+			k := min(c.resta, len(b))
+			c.resta -= k
+			b = b[k:]
+			continue
+		}
+		k := copy(c.cabecera[c.nCabecera:], b)
+		c.nCabecera += k
+		b = b[k:]
+		if c.nCabecera < len(c.cabecera) {
+			return true
+		}
+		c.nCabecera = 0
+		largo := int(binary.BigEndian.Uint16(c.cabecera[2:4]))
+		var total int
+		switch c.cabecera[0] >> 6 {
+		case 0:
+			total = 20 + largo
+		case 1:
+			total = 4 + (largo+3)&^3
+		default:
+			return false
+		}
+		if total > maxTramaTCP {
+			return false
+		}
+		c.resta = total - len(c.cabecera)
+	}
+	return true
 }
 
 func (c *connTCP) Close() error {

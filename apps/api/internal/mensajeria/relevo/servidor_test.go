@@ -887,3 +887,27 @@ func TestRelevoTCPUnaPorIPEnMuchasIPs(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	legitimosEnRafaga(t, b, []string{"127.0.0.60", "127.0.0.61"}, minAudio+40)
 }
+
+// Un marco STUN que declara 65 000 bytes y no se termina (quien quiere que pion lo junte en memoria,
+// conexión por conexión) cierra la conexión en cuanto llega su cabecera; uno normal sigue funcionando.
+func TestRelevoTCPMarcoGrandeCierra(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tcp.Close() })
+	cab := []byte{0x00, 0x01, 0xfd, 0xe8, 0x21, 0x12, 0xa4, 0x42, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+	if _, err := tcp.Write(append(cab, make([]byte, 1000)...)); err != nil {
+		t.Fatal(err)
+	}
+	_ = tcp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, err = tcp.Read(make([]byte, 1))
+	var ne net.Error
+	if err == nil || (errors.As(err, &ne) && ne.Timeout()) {
+		t.Fatalf("la conexión siguió abierta con un marco de 65 000 bytes: %v", err)
+	}
+	// Un cliente normal por TCP abre su asignación y pasa audio.
+	legitimosEnRafaga(t, b, []string{"127.0.0.63"}, minAudio+50)
+}

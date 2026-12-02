@@ -303,8 +303,11 @@ services:
     # one; 1536 TCP + 200 UDP relay sockets fit in nofile 4096, which verificar.sh checks) and
     # allocations (4 per person, the company's limit, 200 in total); these keep a bug from taking the
     # host with it. GOMAXPROCS=4 keeps the Go runtime's threads well under pids_limit on big servers.
+    # Memory: the relay closes a TCP connection whose STUN/ChannelData frame declares more than 4 KB, so
+    # idle connections cannot pile up big buffers; GOMEMLIMIT (below mem_limit, which verificar.sh checks)
+    # makes the GC collect before the container nears its limit, so an OOM never cuts every call.
     pids_limit: 256
-    mem_limit: 256m
+    mem_limit: 512m
     ulimits:
       nofile:
         soft: 4096
@@ -312,6 +315,7 @@ services:
     environment:
       TZ: UTC
       GOMAXPROCS: '4'
+      GOMEMLIMIT: 180MiB
       IRIS_TURN_PUERTO: ${IRIS_TURN_PUERTO:-3478}
       IRIS_TURN_PUERTO_MIN: ${IRIS_TURN_PUERTO_MIN:-49160}
       IRIS_TURN_PUERTO_MAX: ${IRIS_TURN_PUERTO_MAX:-49660}

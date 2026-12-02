@@ -1477,8 +1477,9 @@ regla de iptables del runbook §9.5).
   su asignación, no cuenta. El total de 1536 solo rechaza si lo llenan conexiones con asignación. **Riesgo
   aceptado:** negarle el TCP nuevo a un cliente de otra IP exige al menos 32 IPs y unas 4100 conexiones
   nuevas por segundo sostenidas (todas las de las IPs con más ociosas con menos de 250 ms); desde su misma IP
-  o NAT, unas 130 por segundo. El UDP y las llamadas en curso no se ven afectados (runbook §9.5); las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit`,
-  `ulimits nofile` y `GOMAXPROCS=4`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
+  o NAT, unas 130 por segundo. El UDP y las llamadas en curso no se ven afectados (runbook §9.5); las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit` 512m con `GOMEMLIMIT=180MiB` por debajo,
+  `ulimits nofile` y `GOMAXPROCS=4`. Por TCP, un marco STUN o ChannelData que declara más de 4 KB cierra la conexión
+  (pion lo juntaría entero en memoria). UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
 - **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
   navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de
   pasar al momento y su relevo se cierra (quitar la extensión avisa al instante; desactivar a la persona,

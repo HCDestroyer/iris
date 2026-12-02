@@ -366,7 +366,12 @@ servidor solo queda lo que una página web no puede hacer:
   motivo «La IP de audio es de otra empresa»; si el host es un nombre, también queda sin audio). Una IP de
   audio puesta a mano se borra: vuelve a revisarla en la pantalla Teléfono, que dice por qué quedó vacía.
   Si la otra centralita está apagada, quien administra toda la instalación puede volver a fijarla. El contenedor `turn`
-  tiene `pids_limit: 256`, `mem_limit`, `ulimits nofile` y `GOMAXPROCS=4`.
+  tiene `pids_limit: 256`, `ulimits nofile` 4096 (1536 conexiones TCP más 200 sockets UDP de relevo),
+  `GOMAXPROCS=4`, `mem_limit: 512m` y `GOMEMLIMIT=180MiB` (por debajo de `mem_limit`; `verificar.sh` lo
+  exige): el recolector de memoria actúa antes de que el contenedor llegue a su tope, porque si se queda
+  sin memoria se cortan todas las llamadas. Por TCP, el relevo cierra la conexión que declara un mensaje
+  STUN o ChannelData de más de 4 KB (ningún cliente legítimo manda más de 1600 bytes), así que miles de
+  conexiones a medio mandar no acumulan memoria.
 - Revisar el relevo desde el servidor: `irisctl logs turn` y
   `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca
   el secreto).

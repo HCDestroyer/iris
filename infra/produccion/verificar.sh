@@ -67,7 +67,16 @@ relevo="$(docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" co
       # 1536 conexiones TCP del relevo + 200 sockets UDP de relevo + margen (relevo/servidor.go).
       (if ($c.services.turn.ulimits.nofile.soft // $c.services.turn.ulimits.nofile // 0 | tonumber? // 0) < 4096
        then "turn con ulimits nofile < 4096 (el relevo admite 1536 conexiones TCP)" else empty end),
-      (if ($c.services.turn.environment.GOMAXPROCS // "") != "4" then "turn sin GOMAXPROCS=4" else empty end)')"
+      (if ($c.services.turn.environment.GOMAXPROCS // "") != "4" then "turn sin GOMAXPROCS=4" else empty end),
+      # GOMEMLIMIT por debajo de mem_limit: el GC recoge antes de que el contenedor llegue a su tope.
+      (def bytes: tostring | capture("^(?<n>[0-9]+)(?<u>[A-Za-z]*)$")
+         | (.n | tonumber) * ({"": 1, "b": 1, "k": 1024, "kb": 1024, "kib": 1024, "m": 1048576, "mb": 1048576, "mib": 1048576,
+             "g": 1073741824, "gb": 1073741824, "gib": 1073741824}[.u | ascii_downcase] // 0);
+       ($c.services.turn.environment.GOMEMLIMIT // "") as $gml
+       | ($c.services.turn.mem_limit // 0) as $ml
+       | if $gml == "" then "turn sin GOMEMLIMIT"
+         elif (($gml | bytes) // 0) == 0 or (($ml | bytes) // 0) == 0 or ($gml | bytes) >= ($ml | bytes)
+         then "turn con GOMEMLIMIT (\($gml)) que no queda por debajo de mem_limit (\($ml))" else empty end)')"
 if [ -n "$relevo" ]; then
     echo "compose de producción: $relevo" >&2
     exit 1
