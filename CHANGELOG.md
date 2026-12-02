@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.2](https://github.com/HCDestroyer/iris/compare/v0.40.1...v0.40.2) (2026-12-02)
+
+
+### Correcciones
+
+* **infra:** prueba de carga y creación del primer administrador con la IP fija de la API ([#313](https://github.com/HCDestroyer/iris/issues/313)) ([3c8f466](https://github.com/HCDestroyer/iris/commit/3c8f4668ac07f83c5dda75d07f0e9e2be758d0a0))
+
 ## [0.40.1](https://github.com/HCDestroyer/iris/compare/v0.40.0...v0.40.1) (2026-11-30)
 
 
