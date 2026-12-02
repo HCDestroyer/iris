@@ -911,3 +911,25 @@ func TestRelevoTCPMarcoGrandeCierra(t *testing.T) {
 	// Un cliente normal por TCP abre su asignación y pasa audio.
 	legitimosEnRafaga(t, b, []string{"127.0.0.63"}, minAudio+50)
 }
+
+// Regresión de la revisión de 3758674c: un ChannelData con la cookie en [4:8] para desincronizar el
+// filtro de pion, una cabecera STUN de 65 000 bytes y 64 KB de cabeceras vacías. La conexión se cierra.
+func TestRelevoTCPMarcoAmbiguoCierra(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	tcp, err := net.Dial("tcp", net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tcp.Close() })
+	go func() {
+		_, _ = tcp.Write(relevo.AtaqueDesincronizar()) // puede fallar a medias: el relevo ya cerró
+	}()
+	_ = tcp.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, err = tcp.Read(make([]byte, 1))
+	var ne net.Error
+	if err == nil || (errors.As(err, &ne) && ne.Timeout()) {
+		t.Fatalf("la conexión siguió abierta con el marco ambiguo: %v", err)
+	}
+	legitimosEnRafaga(t, b, []string{"127.0.0.64"}, minAudio+60)
+}

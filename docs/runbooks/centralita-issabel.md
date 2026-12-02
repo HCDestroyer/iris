@@ -371,7 +371,9 @@ servidor solo queda lo que una página web no puede hacer:
   exige): el recolector de memoria actúa antes de que el contenedor llegue a su tope, porque si se queda
   sin memoria se cortan todas las llamadas. Por TCP, el relevo cierra la conexión que declara un mensaje
   STUN o ChannelData de más de 4 KB (ningún cliente legítimo manda más de 1600 bytes), así que miles de
-  conexiones a medio mandar no acumulan memoria.
+  conexiones a medio mandar no acumulan memoria. Lee los marcos con la misma regla que pion y también
+  cierra los que no son ni uno ni otro o son ambiguos (un ChannelData con la marca de STUN), para que nadie
+  pueda desincronizar el filtro.
 - Revisar el relevo desde el servidor: `irisctl logs turn` y
   `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca
   el secreto).

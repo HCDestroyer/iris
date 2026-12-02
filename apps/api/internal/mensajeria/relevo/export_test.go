@@ -57,3 +57,6 @@ func (s *Servidor) ConexionesTCP() int {
 	}
 	return v.tcp.abiertas()
 }
+
+// AtaqueDesincronizar: la secuencia de la revisión de 3758674c (ver ataqueDesincronizar).
+func AtaqueDesincronizar() []byte { return ataqueDesincronizar() }

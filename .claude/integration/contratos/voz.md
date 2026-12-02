@@ -1479,7 +1479,10 @@ regla de iptables del runbook §9.5).
   nuevas por segundo sostenidas (todas las de las IPs con más ociosas con menos de 250 ms); desde su misma IP
   o NAT, unas 130 por segundo. El UDP y las llamadas en curso no se ven afectados (runbook §9.5); las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit` 512m con `GOMEMLIMIT=180MiB` por debajo,
   `ulimits nofile` y `GOMAXPROCS=4`. Por TCP, un marco STUN o ChannelData que declara más de 4 KB cierra la conexión
-  (pion lo juntaría entero en memoria). UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
+  (pion lo juntaría entero en memoria). El filtro lee los marcos con la regla exacta de pion v4.1.4
+  (`consumeSingleTURNFrame`: la cookie en [4:8] manda STUN de 20 + largo; si no, solo un canal 0x4000–0x7FFF
+  es ChannelData) y cierra lo inválido y lo ambiguo (canal válido con la cookie), con un fuzz diferencial
+  contra una réplica de pion (`FuzzMarcosComoPion`). UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
 - **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
   navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de
   pasar al momento y su relevo se cierra (quitar la extensión avisa al instante; desactivar a la persona,

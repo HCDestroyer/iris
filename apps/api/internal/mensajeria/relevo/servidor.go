@@ -877,9 +877,9 @@ type connTCP struct {
 	// asignaciones: las vivas de esta conexión (bajo l.mu).
 	asignaciones int
 	cerrada      atomic.Bool
-	// El marco TURN en curso (solo lo toca la lectura, una a la vez): la cabecera que llega en partes y
-	// los bytes que faltan del cuerpo.
-	cabecera  [4]byte
+	// El marco TURN en curso (solo lo toca la lectura, una a la vez): los 8 primeros bytes del marco, que
+	// pueden llegar en partes, y los bytes que faltan del cuerpo.
+	cabecera  [8]byte
 	nCabecera int
 	resta     int
 }
@@ -902,9 +902,19 @@ func (c *connTCP) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// revisarMarcos sigue el flujo como pion (consumeSingleTURNFrame): STUN (dos bits 00, 20 bytes de
-// cabecera más su largo) o ChannelData (bits 01, 4 de cabecera más el largo redondeado a 4). false si un
-// marco declara más de maxTramaTCP o no es ninguno de los dos.
+// revisarMarcos sigue el flujo con la misma regla que pion v4.1.4 (consumeSingleTURNFrame), que mira el
+// búfer acumulado desde el inicio del marco:
+//   - con al menos 20 bytes y la cookie 0x2112A442 en [4:8] (stun.IsMessage), es STUN de 20 + largo, sin
+//     mirar los primeros bits;
+//   - si no, con al menos 9 bytes y un número de canal entre 0x4000 y 0x7FFF en [0:2], es ChannelData de
+//     4 + largo redondeado a 4;
+//   - si no, con 20 bytes o más, pion lo da por inválido y deja de leer.
+//
+// Una cabecera con canal válido y la cookie es ambigua: pion la lee como ChannelData o como STUN según
+// cuántos bytes tenga juntos (menos o más de 20), y así se desincronizaría del filtro. Ningún cliente
+// legítimo la manda (el propio pion la leería mal), así que se cierra. El filtro decide con los 8 primeros
+// bytes, antes que pion (que necesita 9 o 20), y cierra todo lo que pion no leería como marco válido.
+// false si un marco declara más de maxTramaTCP, es ambiguo o no es ninguno de los dos.
 func (c *connTCP) revisarMarcos(b []byte) bool {
 	for len(b) > 0 {
 		if c.resta > 0 {
@@ -919,23 +929,38 @@ func (c *connTCP) revisarMarcos(b []byte) bool {
 		if c.nCabecera < len(c.cabecera) {
 			return true
 		}
-		c.nCabecera = 0
-		largo := int(binary.BigEndian.Uint16(c.cabecera[2:4]))
-		var total int
-		switch c.cabecera[0] >> 6 {
-		case 0:
-			total = 20 + largo
-		case 1:
-			total = 4 + (largo+3)&^3
-		default:
+		total, ok := largoMarco(c.cabecera)
+		if !ok || total > maxTramaTCP {
 			return false
 		}
-		if total > maxTramaTCP {
-			return false
+		if total >= len(c.cabecera) {
+			c.nCabecera = 0
+			c.resta = total - len(c.cabecera)
+			continue
 		}
-		c.resta = total - len(c.cabecera)
+		// Un ChannelData más corto que 8 bytes: lo que sobra de la cabecera es el marco siguiente.
+		c.nCabecera = copy(c.cabecera[:], c.cabecera[total:])
 	}
 	return true
+}
+
+// largoMarco: el tamaño del marco que empieza con esta cabecera (ver revisarMarcos). false si es ambiguo o
+// no es STUN ni ChannelData.
+func largoMarco(h [8]byte) (int, bool) {
+	cookie := binary.BigEndian.Uint32(h[4:8]) == 0x2112A442
+	canal := binary.BigEndian.Uint16(h[0:2])
+	esCanal := canal >= 0x4000 && canal <= 0x7FFF
+	largo := int(binary.BigEndian.Uint16(h[2:4]))
+	switch {
+	case cookie && esCanal:
+		return 0, false
+	case cookie:
+		return 20 + largo, true
+	case esCanal:
+		return 4 + (largo+3)&^3, true
+	default:
+		return 0, false
+	}
 }
 
 func (c *connTCP) Close() error {
