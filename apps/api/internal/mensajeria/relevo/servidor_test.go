@@ -739,8 +739,10 @@ func TestRelevoSinDifusion(t *testing.T) {
 }
 
 // Una ráfaga de conexiones ociosas desde varias IPs (más que el tope global sin asignación), que se
-// renuevan sin parar, no deja fuera a nadie: la nueva expulsa a la ociosa más antigua. Un cliente
-// legítimo desde otra IP y otro desde una de esas IPs abren su asignación y pasan audio.
+// renuevan sin parar, no deja fuera a los clientes de otras IPs: las IPs de la ráfaga se emparejan y no
+// se renuevan entre sí, así que sus conexiones envejecen y el cliente nuevo expulsa a la más antigua.
+// Riesgo aceptado (runbook §9.5): desde una IP de la ráfaga (el mismo NAT) el TCP nuevo puede quedar
+// negado; quien ya tenía asignación sigue (TestRelevoTCPLimites) y el UDP no se ve afectado.
 func TestRelevoTCPRafagaDeVariasIPs(t *testing.T) {
 	// Con la edad mínima de fábrica (1 s): en plena ráfaga, una conexión nueva vive al menos eso antes de
 	// poder ser expulsada, tiempo de sobra para abrir su asignación (también con -race).
@@ -781,7 +783,7 @@ func TestRelevoTCPRafagaDeVariasIPs(t *testing.T) {
 	}
 	time.Sleep(1500 * time.Millisecond)
 	vence := time.Now().Add(10 * time.Minute)
-	for k, origen := range []string{"127.0.0.60", "127.0.0.31"} {
+	for k, origen := range []string{"127.0.0.60", "127.0.0.61"} {
 		u, p := b.credencial(int64(21+k), empresa, 1, secreto, vence)
 		var relay net.PacketConn
 		var err error
@@ -840,5 +842,64 @@ func TestRelevoAsignacionUDPNoTocaTCP(t *testing.T) {
 	var ne net.Error
 	if err == nil || (errors.As(err, &ne) && ne.Timeout()) {
 		t.Fatalf("la conexión TCP siguió abierta tras la asignación UDP de la misma ip:puerto: %v", err)
+	}
+}
+
+// Una ráfaga con una conexión por cada una de 256 IPs (el tope global sin asignación), que se renueva en
+// cuanto la cierran: la expulsión global respeta la edad mínima y toma la más antigua entre las IPs
+// empatadas, así que un cliente legítimo desde otra IP entra, abre su asignación y pasa audio.
+func TestRelevoTCPUnaPorIPEnMuchasIPs(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
+	ctx, cancelar := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		cancelar()
+		wg.Wait()
+	})
+	for i := 0; i < 256; i++ {
+		origen := &net.TCPAddr{IP: net.IPv4(127, 0, 1, byte(i))}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d := net.Dialer{LocalAddr: origen}
+			for ctx.Err() == nil {
+				c, err := d.DialContext(ctx, "tcp", dir)
+				if err != nil {
+					time.Sleep(2 * time.Millisecond)
+					continue
+				}
+				go func() {
+					<-ctx.Done()
+					_ = c.Close()
+				}()
+				_, _ = c.Read(make([]byte, 1))
+				_ = c.Close()
+			}
+		}()
+	}
+	time.Sleep(1500 * time.Millisecond)
+	vence := time.Now().Add(10 * time.Minute)
+	for k := 0; k < 2; k++ {
+		u, p := b.credencial(int64(21+k), empresa, 1, secreto, vence)
+		var relay net.PacketConn
+		var err error
+		for intento := 0; intento < 5 && relay == nil; intento++ {
+			if intento > 0 {
+				time.Sleep(300 * time.Millisecond)
+			}
+			_, relay, err = abrirTCPDesde(b, "127.0.0."+itoa(60+k), u, p)
+		}
+		if relay == nil {
+			t.Fatalf("cliente %d: no abrió su asignación en plena ráfaga: %v", k, err)
+		}
+		_, llega := destino(t, issabel, minAudio+40+k)
+		if _, err := relay.WriteTo([]byte("hola"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 40 + k}); err != nil {
+			t.Fatal(err)
+		}
+		if !recibe(llega, "hola") {
+			t.Fatalf("cliente %d: el audio no llegó en plena ráfaga", k)
+		}
 	}
 }

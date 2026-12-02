@@ -317,15 +317,15 @@ func (s *Servidor) detenerLocked() {
 //     (cada asignación usa además su socket UDP de relevo). Solo rechaza cuando las conexiones con
 //     asignación lo llenan; si no, expulsa a la ociosa más antigua.
 //   - maxTCPSinUsoTotal (256): las que esperan su primera asignación en toda la instalación; llena, la
-//     nueva expulsa a la más antigua de la IP que más ociosas tiene (si tiene más que la IP de la nueva):
-//     quien inunda desde varias IPs solo se expulsa a sí mismo, y un cliente de otra IP siempre entra.
-//     Expulsar a la más antigua de todas no basta: con la ráfaga renovándose, cualquier conexión nueva
-//     (también la legítima) duraría milisegundos.
+//     nueva expulsa, entre las IPs con más ociosas (si tienen más que la IP de la nueva), a la conexión
+//     más antigua de todas: quien inunda desde varias IPs se expulsa a sí mismo.
 //   - maxTCPSinUsoPorIP (32): una oficina detrás de un mismo NAT abriendo el teléfono a la vez; llena, la
 //     nueva expulsa a la más antigua de esa IP.
-//   - edadMinExpulsion (1 s): dentro de una misma IP, una conexión recién aceptada no se expulsa (un
-//     navegador abre su asignación en menos de 100 ms); si todas son más nuevas, la que llega se rechaza.
-//     Así quien reconecta sin parar desde la IP de un cliente legítimo no lo expulsa antes de que hable.
+//   - edadMinExpulsion (1 s): ninguna conexión con menos de esto se expulsa (un navegador abre su
+//     asignación en menos de 100 ms); si ninguna candidata la tiene, la que llega se rechaza. Así quien
+//     reconecta sin parar no expulsa a un cliente legítimo antes de que hable.
+//     Riesgo aceptado: alguien con más IPs que el tope (o dentro del mismo NAT que el cliente) puede retrasar
+//     las conexiones TCP nuevas; el UDP del relevo y las llamadas en curso no se ven afectados.
 const (
 	maxTCPTotal       = 512
 	maxTCPSinUsoTotal = 256
@@ -734,22 +734,27 @@ func (l *escuchaTCP) hacerLugar(ip netip.Addr) bool {
 		var victima *connTCP
 		switch {
 		case l.sinUsoPorIP[ip] >= maxTCPSinUsoPorIP:
-			victima = l.masAntiguaLocked(ip, true)
+			victima = l.victimaLocked(func(x *connTCP) bool { return x.ip == ip })
 		case l.sinUso >= maxTCPSinUsoTotal || l.total >= maxTCPTotal:
-			// La IP que más ociosas tiene paga; si es la de la nueva (o empata), con la edad mínima.
-			hog, n := l.ipConMasOciosasLocked()
-			if n > l.sinUsoPorIP[ip] {
-				victima = l.masAntiguaLocked(hog, false)
-			} else {
-				victima = l.masAntiguaLocked(ip, true)
+			// Pagan las IPs con más ociosas: entre las empatadas, la conexión más antigua de todas. Solo si
+			// la IP de la nueva no tiene ninguna o tiene al menos 2 menos; si no, la que llega se rechaza
+			// (tampoco expulsa a las suyas). Así las IPs de una ráfaga, que se emparejan, no se renuevan
+			// entre sí, sus conexiones envejecen y el cliente de otra IP tiene lugar.
+			n, c := l.maxOciosasPorIPLocked(), l.sinUsoPorIP[ip]
+			if n > c && (c == 0 || n-c >= 2) {
+				victima = l.victimaLocked(func(x *connTCP) bool { return l.sinUsoPorIP[x.ip] == n })
 			}
 		default:
 			l.mu.Unlock()
 			return true
 		}
+		if victima != nil {
+			// Marcada bajo el candado: si justo abre su asignación, enUso ya no la cuenta.
+			victima.expulsando = true
+		}
 		l.mu.Unlock()
 		if victima == nil {
-			// Todas las candidatas son demasiado nuevas, o el total lo llenan conexiones con asignación.
+			// Ninguna candidata tiene la edad mínima, o el total lo llenan conexiones con asignación.
 			return false
 		}
 		_ = victima.Close()
@@ -757,30 +762,29 @@ func (l *escuchaTCP) hacerLugar(ip netip.Addr) bool {
 	return false
 }
 
-// masAntiguaLocked: la ociosa más antigua de esa IP (con edad mínima, si se pide).
-func (l *escuchaTCP) masAntiguaLocked(ip netip.Addr, conEdadMin bool) *connTCP {
+// victimaLocked: la ociosa más antigua que cumple, si tiene al menos la edad mínima (para toda víctima:
+// una conexión recién aceptada nunca se expulsa). ociosas va de la más antigua a la más nueva.
+func (l *escuchaTCP) victimaLocked(cumple func(*connTCP) bool) *connTCP {
 	limite := time.Now().Add(-l.edadMin)
 	for _, x := range l.ociosas {
-		if x.ip == ip {
-			if conEdadMin && x.desde.After(limite) {
-				return nil
-			}
-			return x
+		if x.expulsando || !cumple(x) {
+			continue
 		}
+		if x.desde.After(limite) {
+			return nil
+		}
+		return x
 	}
 	return nil
 }
 
-// ipConMasOciosasLocked: la IP con más conexiones sin asignación.
-func (l *escuchaTCP) ipConMasOciosasLocked() (netip.Addr, int) {
-	var ip netip.Addr
+// maxOciosasPorIPLocked: cuántas ociosas tiene la IP que más tiene.
+func (l *escuchaTCP) maxOciosasPorIPLocked() int {
 	n := 0
-	for x, c := range l.sinUsoPorIP {
-		if c > n {
-			ip, n = x, c
-		}
+	for _, c := range l.sinUsoPorIP {
+		n = max(n, c)
 	}
-	return ip, n
+	return n
 }
 
 // marcarSinUsoLocked: la conexión cuenta como «sin asignación» y tiene el plazo para abrir una.
@@ -813,7 +817,7 @@ func (l *escuchaTCP) enUso(src net.Addr) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	x := l.conns[claveCliente(src)]
-	if x == nil || x.cerrada.Load() {
+	if x == nil || x.cerrada.Load() || x.expulsando {
 		return
 	}
 	if x.asignaciones++; x.asignaciones == 1 {
@@ -864,6 +868,8 @@ type connTCP struct {
 	ip netip.Addr
 	// desde: cuándo quedó sin asignación (bajo l.mu).
 	desde time.Time
+	// expulsando: elegida para expulsarla (bajo l.mu): ya no cuenta una asignación nueva.
+	expulsando bool
 	// asignaciones: las vivas de esta conexión (bajo l.mu).
 	asignaciones int
 	cerrada      atomic.Bool
