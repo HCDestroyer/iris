@@ -1468,15 +1468,16 @@ regla de iptables del runbook §9.5).
   empresas no recibe permisos. Los puertos del relevo, de 1024 a 65535; TCP solo como transporte del
   cliente (nunca relevo TCP).
 - **Límites:** 4 asignaciones por persona, `relevo_max_asignaciones` por empresa (de fábrica 40, 1–200) y
-  200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 512 conexiones en total; de las
-  que no tienen asignación (solo esas cuentan contra la IP de origen), 256 en total y 32 por IP, con 5 s
+  200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 1536 conexiones en total; de las
+  que no tienen asignación (solo esas cuentan contra la IP de origen), 1024 en total y 32 por IP, con 5 s
   para abrir una (también cuando se borra la que tenían); llenos los topes, la nueva expulsa a la ociosa más
   antigua de su IP o, si el lleno es el global, la más antigua entre las IPs empatadas con más ociosas (solo
-  si la IP de la nueva tiene ninguna o al menos 2 menos; si no, se rechaza). Toda víctima lleva al menos 1 s
+  si la IP de la nueva tiene ninguna o al menos 2 menos; si no, se rechaza). Toda víctima lleva al menos 250 ms
   abierta; si no hay ninguna así, se rechaza a la nueva. La víctima se marca bajo el candado: si justo abre
-  su asignación, no cuenta. El total de 512 solo rechaza si lo llenan conexiones con asignación. **Riesgo
-  aceptado:** una ráfaga desde la misma IP o el mismo NAT que un cliente legítimo puede negarle el TCP nuevo
-  mientras dure; el UDP y las llamadas en curso no se ven afectados (runbook §9.5); las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit`,
+  su asignación, no cuenta. El total de 1536 solo rechaza si lo llenan conexiones con asignación. **Riesgo
+  aceptado:** negarle el TCP nuevo a un cliente de otra IP exige al menos 32 IPs y unas 4100 conexiones
+  nuevas por segundo sostenidas (todas las de las IPs con más ociosas con menos de 250 ms); desde su misma IP
+  o NAT, unas 130 por segundo. El UDP y las llamadas en curso no se ven afectados (runbook §9.5); las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit`,
   `ulimits nofile` y `GOMAXPROCS=4`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
 - **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
   navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de

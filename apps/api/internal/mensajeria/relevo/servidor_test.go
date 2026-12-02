@@ -738,74 +738,6 @@ func TestRelevoSinDifusion(t *testing.T) {
 	}
 }
 
-// Una ráfaga de conexiones ociosas desde varias IPs (más que el tope global sin asignación), que se
-// renuevan sin parar, no deja fuera a los clientes de otras IPs: las IPs de la ráfaga se emparejan y no
-// se renuevan entre sí, así que sus conexiones envejecen y el cliente nuevo expulsa a la más antigua.
-// Riesgo aceptado (runbook §9.5): desde una IP de la ráfaga (el mismo NAT) el TCP nuevo puede quedar
-// negado; quien ya tenía asignación sigue (TestRelevoTCPLimites) y el UDP no se ve afectado.
-func TestRelevoTCPRafagaDeVariasIPs(t *testing.T) {
-	// Con la edad mínima de fábrica (1 s): en plena ráfaga, una conexión nueva vive al menos eso antes de
-	// poder ser expulsada, tiempo de sobra para abrir su asignación (también con -race).
-	b := nuevoBanco(t)
-	b.config()
-	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
-	ctx, cancelar := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	t.Cleanup(func() {
-		cancelar()
-		wg.Wait()
-	})
-	// 9 IPs × 40 conexiones: más que 32 por IP y que 256 en total.
-	for i := 0; i < 9; i++ {
-		origen := &net.TCPAddr{IP: net.ParseIP("127.0.0." + itoa(30+i))}
-		for j := 0; j < 40; j++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				d := net.Dialer{LocalAddr: origen}
-				for ctx.Err() == nil {
-					c, err := d.DialContext(ctx, "tcp", dir)
-					if err != nil {
-						time.Sleep(5 * time.Millisecond)
-						continue
-					}
-					// Ociosa hasta que la cierren (expulsión, rechazo o plazo), y vuelta a empezar.
-					go func() {
-						<-ctx.Done()
-						_ = c.Close()
-					}()
-					_, _ = c.Read(make([]byte, 1))
-					_ = c.Close()
-					time.Sleep(5 * time.Millisecond)
-				}
-			}()
-		}
-	}
-	time.Sleep(1500 * time.Millisecond)
-	vence := time.Now().Add(10 * time.Minute)
-	for k, origen := range []string{"127.0.0.60", "127.0.0.61"} {
-		u, p := b.credencial(int64(21+k), empresa, 1, secreto, vence)
-		var relay net.PacketConn
-		var err error
-		for intento := 0; intento < 5 && relay == nil; intento++ {
-			if intento > 0 {
-				time.Sleep(300 * time.Millisecond) // como el navegador, reintenta
-			}
-			_, relay, err = abrirTCPDesde(b, origen, u, p)
-		}
-		if relay == nil {
-			t.Fatalf("desde %s no se pudo abrir la asignación en plena ráfaga: %v", origen, err)
-		}
-		_, llega := destino(t, issabel, minAudio+20+k)
-		if _, err := relay.WriteTo([]byte("hola"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 20 + k}); err != nil {
-			t.Fatal(err)
-		}
-		if !recibe(llega, "hola") {
-			t.Fatalf("desde %s el audio no llegó en plena ráfaga", origen)
-		}
-	}
-}
-
 // Una asignación UDP desde la misma ip:puerto que una conexión TCP no le quita el plazo a la TCP.
 func TestRelevoAsignacionUDPNoTocaTCP(t *testing.T) {
 	b := nuevoBancoCon(t, func(o *relevo.Opciones) { o.PlazoTCP = 500 * time.Millisecond })
@@ -845,12 +777,10 @@ func TestRelevoAsignacionUDPNoTocaTCP(t *testing.T) {
 	}
 }
 
-// Una ráfaga con una conexión por cada una de 256 IPs (el tope global sin asignación), que se renueva en
-// cuanto la cierran: la expulsión global respeta la edad mínima y toma la más antigua entre las IPs
-// empatadas, así que un cliente legítimo desde otra IP entra, abre su asignación y pasa audio.
-func TestRelevoTCPUnaPorIPEnMuchasIPs(t *testing.T) {
-	b := nuevoBanco(t)
-	b.config()
+// rafagaTCP abre, desde cada IP de origen, porIP conexiones TCP ociosas que se renuevan en cuanto las
+// cierran (expulsión, rechazo o plazo), con pausa entre una y la siguiente, hasta el final de la prueba.
+func rafagaTCP(t *testing.T, b *banco, origenes []net.IP, porIP int, pausa time.Duration) {
+	t.Helper()
 	dir := net.JoinHostPort(relayIP, itoa(b.s.Estado().Puerto))
 	ctx, cancelar := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
@@ -858,30 +788,40 @@ func TestRelevoTCPUnaPorIPEnMuchasIPs(t *testing.T) {
 		cancelar()
 		wg.Wait()
 	})
-	for i := 0; i < 256; i++ {
-		origen := &net.TCPAddr{IP: net.IPv4(127, 0, 1, byte(i))}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			d := net.Dialer{LocalAddr: origen}
-			for ctx.Err() == nil {
-				c, err := d.DialContext(ctx, "tcp", dir)
-				if err != nil {
-					time.Sleep(2 * time.Millisecond)
-					continue
-				}
-				go func() {
-					<-ctx.Done()
+	for _, ip := range origenes {
+		origen := &net.TCPAddr{IP: ip}
+		for j := 0; j < porIP; j++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				d := net.Dialer{LocalAddr: origen}
+				for ctx.Err() == nil {
+					c, err := d.DialContext(ctx, "tcp", dir)
+					if err != nil {
+						time.Sleep(2 * time.Millisecond)
+						continue
+					}
+					go func() {
+						<-ctx.Done()
+						_ = c.Close()
+					}()
+					_, _ = c.Read(make([]byte, 1))
 					_ = c.Close()
-				}()
-				_, _ = c.Read(make([]byte, 1))
-				_ = c.Close()
-			}
-		}()
+					if pausa > 0 {
+						time.Sleep(pausa)
+					}
+				}
+			}()
+		}
 	}
-	time.Sleep(1500 * time.Millisecond)
+}
+
+// legitimosEnRafaga: desde cada origen, un cliente abre su asignación por TCP (reintentando como el
+// navegador) y pasa audio a la Issabel.
+func legitimosEnRafaga(t *testing.T, b *banco, origenes []string, puerto int) {
+	t.Helper()
 	vence := time.Now().Add(10 * time.Minute)
-	for k := 0; k < 2; k++ {
+	for k, origen := range origenes {
 		u, p := b.credencial(int64(21+k), empresa, 1, secreto, vence)
 		var relay net.PacketConn
 		var err error
@@ -889,17 +829,61 @@ func TestRelevoTCPUnaPorIPEnMuchasIPs(t *testing.T) {
 			if intento > 0 {
 				time.Sleep(300 * time.Millisecond)
 			}
-			_, relay, err = abrirTCPDesde(b, "127.0.0."+itoa(60+k), u, p)
+			_, relay, err = abrirTCPDesde(b, origen, u, p)
 		}
 		if relay == nil {
-			t.Fatalf("cliente %d: no abrió su asignación en plena ráfaga: %v", k, err)
+			t.Fatalf("desde %s no se pudo abrir la asignación en plena ráfaga: %v", origen, err)
 		}
-		_, llega := destino(t, issabel, minAudio+40+k)
-		if _, err := relay.WriteTo([]byte("hola"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: minAudio + 40 + k}); err != nil {
+		_, llega := destino(t, issabel, puerto+k)
+		if _, err := relay.WriteTo([]byte("hola"), &net.UDPAddr{IP: net.ParseIP(issabel), Port: puerto + k}); err != nil {
 			t.Fatal(err)
 		}
 		if !recibe(llega, "hola") {
-			t.Fatalf("cliente %d: el audio no llegó en plena ráfaga", k)
+			t.Fatalf("desde %s el audio no llegó en plena ráfaga", origen)
 		}
 	}
+}
+
+func ipsDeRafaga(desde net.IP, n int) []net.IP {
+	base := desde.To4()
+	out := make([]net.IP, n)
+	for i := range out {
+		v := int(base[2])<<8 | int(base[3]) + i
+		out[i] = net.IPv4(base[0], base[1], byte(v>>8), byte(v))
+	}
+	return out
+}
+
+// Una ráfaga desde varias IPs (36 × 40: más que 32 por IP y que las 1024 sin asignación en total), que se
+// renueva sin parar, no deja fuera a los clientes de otras IPs: las conexiones de la ráfaga envejecen más
+// allá de la edad mínima y el cliente nuevo expulsa a la más antigua de las IPs con más ociosas.
+// Riesgo aceptado (runbook §9.5): desde una IP de la ráfaga (el mismo NAT) el TCP nuevo puede quedar
+// negado; quien ya tenía asignación sigue (TestRelevoTCPLimites) y el UDP no se ve afectado.
+func TestRelevoTCPRafagaDeVariasIPs(t *testing.T) {
+	b := nuevoBanco(t) // edad mínima de fábrica (250 ms)
+	b.config()
+	rafagaTCP(t, b, ipsDeRafaga(net.IPv4(127, 0, 2, 0), 36), 40, 5*time.Millisecond)
+	time.Sleep(1500 * time.Millisecond)
+	legitimosEnRafaga(t, b, []string{"127.0.0.60", "127.0.0.61"}, minAudio+20)
+}
+
+// La ráfaga de la quinta revisión: 8 IPs × 32 conexiones que se renuevan al instante (todas con menos de
+// la edad mínima). Ya no llena el tope global (1024), así que el cliente de otra IP entra sin expulsar.
+func TestRelevoTCPRafagaJovenDeOchoIPs(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	rafagaTCP(t, b, ipsDeRafaga(net.IPv4(127, 0, 3, 0), 8), 32, 0)
+	time.Sleep(1500 * time.Millisecond)
+	legitimosEnRafaga(t, b, []string{"127.0.0.62"}, minAudio+30)
+}
+
+// Una ráfaga con una conexión por cada una de 1024 IPs (el tope global sin asignación), que se renueva en
+// cuanto la cierran: la expulsión global respeta la edad mínima y toma la más antigua entre las IPs
+// empatadas, así que un cliente legítimo desde otra IP entra, abre su asignación y pasa audio.
+func TestRelevoTCPUnaPorIPEnMuchasIPs(t *testing.T) {
+	b := nuevoBanco(t)
+	b.config()
+	rafagaTCP(t, b, ipsDeRafaga(net.IPv4(127, 0, 4, 0), 1024), 1, 0)
+	time.Sleep(1500 * time.Millisecond)
+	legitimosEnRafaga(t, b, []string{"127.0.0.60", "127.0.0.61"}, minAudio+40)
 }

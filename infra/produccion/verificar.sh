@@ -64,6 +64,9 @@ relevo="$(docker compose --env-file "$tmp/.env" -f "$aqui/docker-compose.yml" co
       (if ($c.services.turn.cap_drop // []) != ["ALL"] then "turn con capacidades" else empty end),
       (if ($c.services.turn.pids_limit // 0) < 256 or ($c.services.turn.mem_limit // 0) == 0 or ($c.services.turn.ulimits.nofile // null) == null
        then "turn sin pids_limit (≥ 256), mem_limit o ulimits nofile" else empty end),
+      # 1536 conexiones TCP del relevo + 200 sockets UDP de relevo + margen (relevo/servidor.go).
+      (if ($c.services.turn.ulimits.nofile.soft // $c.services.turn.ulimits.nofile // 0 | tonumber? // 0) < 4096
+       then "turn con ulimits nofile < 4096 (el relevo admite 1536 conexiones TCP)" else empty end),
       (if ($c.services.turn.environment.GOMAXPROCS // "") != "4" then "turn sin GOMAXPROCS=4" else empty end)')"
 if [ -n "$relevo" ]; then
     echo "compose de producción: $relevo" >&2

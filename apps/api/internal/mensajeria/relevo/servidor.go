@@ -36,7 +36,7 @@ type Opciones struct {
 	EnRedInterna func(netip.Addr) bool
 	// PlazoTCP: cuánto puede estar una conexión TCP sin asignación (5 s; pruebas, menos).
 	PlazoTCP time.Duration
-	// EdadMinExpulsionTCP: una conexión sin asignación más nueva que esto no se expulsa (1 s; pruebas).
+	// EdadMinExpulsionTCP: una conexión sin asignación más nueva que esto no se expulsa (250 ms; pruebas).
 	EdadMinExpulsionTCP time.Duration
 	// PermitirLoopback: solo pruebas (la Issabel falsa escucha en 127.0.0.x). cmd/turn nunca lo pone.
 	PermitirLoopback bool
@@ -313,25 +313,28 @@ func (s *Servidor) detenerLocked() {
 // Límites del TURN por TCP (el puerto está abierto a internet). Las conexiones que ya tienen asignación
 // nunca se expulsan; las que aún no la tienen sí, de la más antigua a la más nueva, para que una ráfaga de
 // conexiones ociosas (también detrás de un NAT o CGNAT, desde varias IPs) no deje entrar a nadie más:
-//   - maxTCPTotal (512): unas 2,5 veces el tope de asignaciones (200), dentro de ulimits nofile 4096
-//     (cada asignación usa además su socket UDP de relevo). Solo rechaza cuando las conexiones con
-//     asignación lo llenan; si no, expulsa a la ociosa más antigua.
-//   - maxTCPSinUsoTotal (256): las que esperan su primera asignación en toda la instalación; llena, la
+//   - maxTCPTotal (1536): el tope global sin asignación más 512 con asignación (2,5 veces el tope de
+//     asignaciones, 200), dentro de ulimits nofile 4096 junto a los 200 sockets UDP de relevo. Solo
+//     rechaza cuando las conexiones con asignación lo llenan; si no, expulsa a la ociosa más antigua.
+//   - maxTCPSinUsoTotal (1024): las que esperan su primera asignación en toda la instalación; llena, la
 //     nueva expulsa, entre las IPs con más ociosas (si tienen más que la IP de la nueva), a la conexión
 //     más antigua de todas: quien inunda desde varias IPs se expulsa a sí mismo.
 //   - maxTCPSinUsoPorIP (32): una oficina detrás de un mismo NAT abriendo el teléfono a la vez; llena, la
 //     nueva expulsa a la más antigua de esa IP.
-//   - edadMinExpulsion (1 s): ninguna conexión con menos de esto se expulsa (un navegador abre su
+//   - edadMinExpulsion (250 ms): ninguna conexión con menos de esto se expulsa (un navegador abre su
 //     asignación en menos de 100 ms); si ninguna candidata la tiene, la que llega se rechaza. Así quien
 //     reconecta sin parar no expulsa a un cliente legítimo antes de que hable.
-//     Riesgo aceptado: alguien con más IPs que el tope (o dentro del mismo NAT que el cliente) puede retrasar
-//     las conexiones TCP nuevas; el UDP del relevo y las llamadas en curso no se ven afectados.
+//     Riesgo aceptado: para negar el TCP nuevo a un cliente de otra IP hay que llenar las 1024 y mantener
+//     jóvenes (menos de 250 ms) todas las de las IPs con más ociosas: al menos 32 IPs y unas 4100
+//     conexiones TCP nuevas por segundo, sin parar. Desde la misma IP o el mismo NAT que el cliente bastan
+//     32 conexiones renovadas cada 250 ms (unas 130 por segundo). El UDP del relevo y las llamadas en
+//     curso no se ven afectados.
 const (
-	maxTCPTotal       = 512
-	maxTCPSinUsoTotal = 256
+	maxTCPTotal       = 1536
+	maxTCPSinUsoTotal = 1024
 	maxTCPSinUsoPorIP = 32
 	plazoTCPSinUso    = 5 * time.Second
-	edadMinExpulsion  = time.Second
+	edadMinExpulsion  = 250 * time.Millisecond
 	vidaReservaCupo   = 5 * time.Second
 )
 

@@ -349,15 +349,16 @@ servidor solo queda lo que una página web no puede hacer:
   loopback, link-local o multicast, ni a una IPv4 que termine en `.0` o `.255` (como no conoce la máscara
   de la red de la Issabel, las trata como red o difusión dirigida), y sus sockets van sin `SO_BROADCAST`.
   Solo lo usan las personas con extensión del navegador activa (a quien desactivan o le quitan la extensión
-  se le corta el relevo). Por TCP acepta 512 conexiones en total; de las que aún no tienen asignación, 256
+  se le corta el relevo). Por TCP acepta 1536 conexiones en total; de las que aún no tienen asignación, 1024
   en total y 32 por IP de origen, y cierra la que no abre una en 5 s (también la que se queda sin la suya).
   Llenos esos topes, la conexión nueva expulsa a la ociosa más antigua de su IP o, si el lleno es el
-  total, la más antigua entre las IPs que más ociosas tienen; solo expulsa a una que lleve al menos 1 s
+  total, la más antigua entre las IPs que más ociosas tienen; solo expulsa a una que lleve al menos 250 ms
   abierta y, si no hay ninguna así, rechaza a la nueva. Las que ya hablan nunca se expulsan.
-  **Riesgo aceptado:** quien inunda desde la misma IP (o el mismo NAT) que un cliente legítimo puede dejar a
-  ese cliente sin abrir una conexión TCP nueva mientras dure la ráfaga; el UDP y las llamadas en curso no se
-  ven afectados, y los clientes de otras IPs siguen entrando. Si pasa, bloquea esa IP en el firewall del
-  servidor. Varias empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). Solo
+  **Riesgo aceptado:** para negarle el TCP nuevo a un cliente de otra IP, hay que llenar las 1024 y
+  mantener todas las de las IPs con más ociosas con menos de 250 ms: al menos 32 IPs y unas 4100 conexiones
+  TCP nuevas por segundo, sin parar. Desde la misma IP (o el mismo NAT) que el cliente bastan 32 conexiones
+  renovadas cada 250 ms (unas 130 por segundo). El UDP y las llamadas en curso no se ven afectados. Si pasa,
+  bloquea esas IPs en el firewall del servidor. Varias empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). Solo
   cuentan como Issabel de otra empresa las centralitas **activas y con la conexión probada**; entre dos con
   la misma IP de audio y distinto host, gana la que la tenía desde antes. Si cambias el host de la
   centralita, su IP de audio se quita y, si era la del host anterior, se copia la del host nuevo **cuando
