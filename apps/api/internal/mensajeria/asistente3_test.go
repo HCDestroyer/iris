@@ -524,7 +524,13 @@ func TestAsistente3EfectoYAutorTipo(t *testing.T) {
 	if !tipos["entrante:cliente"] || !tipos["saliente:persona"] || !tipos["sistema:sistema"] {
 		t.Fatalf("autorTipo: %v", tipos)
 	}
-	mes := x.reloj.In(time.FixedZone("GT", -6*3600)).Format("2006-01")
+	// El mes de la conversación lo pone la base (created_at = now()), no el reloj fijo de la prueba: con el
+	// reloj, la prueba fallaba desde el 1 de diciembre.
+	var creada time.Time
+	if err := x.bd.QueryRow(x.ctx, `SELECT created_at FROM mensajeria.conversaciones WHERE id = $1`, idDe(c)).Scan(&creada); err != nil {
+		t.Fatal(err)
+	}
+	mes := creada.In(time.FixedZone("GT", -6*3600)).Format("2006-01")
 	r := x.api(x.admin, http.MethodGet, "/asistente/efecto?mes="+mes, nil)
 	x.exigir(r, http.StatusOK, "mes", mes, "totalAtendidas", "1", "resueltasSinPersona", "0", "primeraRespuestaPromedioSeg", "100")
 	por := r.cuerpo["porCategoria"].([]any)
