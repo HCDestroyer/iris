@@ -62,6 +62,8 @@ describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de 
         } as const;
         expect(estadoTelefonoCentralita(t).falta).toBe("Escribe la IP de audio de la Issabel.");
         expect(estadoTelefonoCentralita({ ...t, audioMotivo: "pendiente_prueba" }).falta).toContain("prueba de la conexión");
+        // Con la IP puesta pero en conflicto (la otra centralita volvió a encenderse): sin audio aunque esté encendido.
+        expect(estadoTelefonoCentralita({ ...t, activo: true, audioIp: "10.20.0.5", audioMotivo: "conflicto" })).toMatchObject({ tono: "warning", texto: "Sin audio" });
     });
 });
 

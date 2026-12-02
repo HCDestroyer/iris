@@ -218,7 +218,7 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                     error={errores.audioIp?.message}
                     {...form.register("audioIp")}
                 />
-                {motivoAudio && !t?.audioIp ? (
+                {motivoAudio ? (
                     <Aviso tono="warning" titulo={motivoAudio.titulo} data-slot="audio-motivo">
                         {motivoAudio.detalle}
                     </Aviso>

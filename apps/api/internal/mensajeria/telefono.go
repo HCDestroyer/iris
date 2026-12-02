@@ -51,7 +51,7 @@ type TelefonoCentralita struct {
 	AudioPuertoMax        int32   `json:"audioPuertoMax" doc:"De fábrica 20000"`
 	RelevoMaxAsignaciones int32   `json:"relevoMaxAsignaciones" doc:"Asignaciones del relevo abiertas a la vez en la empresa (de fábrica 40)"`
 	// AudioMotivo: por qué no hay IP de audio (o por qué no se usa aún).
-	AudioMotivo *string `json:"audioMotivo" nullable:"true" enum:"conflicto,host_cambiado,pendiente_prueba" doc:"Sin IP de audio: conflicto (la IP del host es la Issabel de otra empresa que ya la usaba), host_cambiado (cambió el host y la IP la había puesto quien opera en todas las empresas: hay que volver a fijarla) o pendiente_prueba (se copia la del host nuevo cuando pase la prueba del AMI)"`
+	AudioMotivo *string `json:"audioMotivo" nullable:"true" enum:"conflicto,host_cambiado,pendiente_prueba" doc:"Sin IP de audio (o sin audio en el relevo): conflicto (la IP es la Issabel de otra empresa activa que ya la usaba; en GET /centralita se calcula en vivo, también con la IP puesta), host_cambiado (cambió el host y la IP la había puesto quien opera en todas las empresas: hay que volver a fijarla) o pendiente_prueba (se copia la del host nuevo cuando pase la prueba del AMI)"`
 }
 
 func telefonoCentralitaDe(f mensajeriabd.MensajeriaCentralita) TelefonoCentralita {

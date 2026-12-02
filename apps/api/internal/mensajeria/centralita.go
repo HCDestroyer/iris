@@ -276,6 +276,19 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 					return CentralitaDeEmpresa{}, err
 				}
 				c := aCentralita(f)
+				// El conflicto se calcula en vivo (la misma regla que el relevo): si otra centralita activa y
+				// probada ya usaba esta IP de audio con otro host (p. ej. volvió a encenderse después de que
+				// esta la pusiera), el relevo no la acepta y el panel lo dice.
+				if f.AudioIp != nil && c.Telefono.AudioMotivo == nil {
+					conflicto, err := mensajeriabd.New(t).AudioEnConflicto(ctx, f.ID)
+					if err != nil {
+						return CentralitaDeEmpresa{}, err
+					}
+					if conflicto {
+						motivo := "conflicto"
+						c.Telefono.AudioMotivo = &motivo
+					}
+				}
 				return CentralitaDeEmpresa{Centralita: &c}, nil
 			},
 		}),

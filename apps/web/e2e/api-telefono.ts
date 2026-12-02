@@ -43,6 +43,8 @@ export type OpcionesTelefono = {
     relevo?: Partial<Relevo>;
     /** La centralita quedó sin IP de audio por este motivo (al cambiar el host o al probar el AMI). */
     audioMotivo?: Schema<"TelefonoCentralita">["audioMotivo"];
+    /** Con la IP de audio puesta, otra centralita activa ya la usaba: el servidor dice «conflicto» en vivo. */
+    audioEnConflicto?: boolean;
 };
 
 export const PERSONAS_TRANSFERIR = [
@@ -95,6 +97,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
     };
     if (o.encendido) centralita.telefono({ activo: true, huellaWss: HUELLA_WSS, probadoEn: new Date().toISOString(), restriccionesConfirmadasEn: new Date().toISOString() });
     if (o.audioMotivo) centralita.telefono({ activo: false, audioIp: null, audioMotivo: o.audioMotivo });
+    if (o.audioEnConflicto) centralita.telefono({ audioMotivo: "conflicto" });
 
     function sesion(): SesionTelefono {
         n += 1;

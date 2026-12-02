@@ -527,6 +527,22 @@ func TestHostNuevoNoLeQuitaElAudioALaQueYaEstaba(t *testing.T) {
 	if a, m := estado(); a == nil || *a != h || m != "" {
 		t.Fatalf("A tras fijarla: %v %q", a, m)
 	}
+	// C vuelve a encenderse (ya tenía la IP desde antes): A queda fuera del relevo y la API lo dice en vivo,
+	// con la IP puesta, en la centralita y en el teléfono de cada persona.
+	b.sql(`UPDATE mensajeria.centralitas SET activa = true WHERE id = $1`, c)
+	b.sql(`UPDATE mensajeria.centralitas SET activa = true, telefono_activo = true, wss_huella = $2, telefono_probado_en = now(),
+		restricciones_confirmadas_en = now() WHERE id = $1`, b.id, b.sip.Huella()) // A, encendida
+	if e := empresas(); e[2] != h || e[1] != "" {
+		t.Fatalf("con C de vuelta: %v", e)
+	}
+	if a, m := estado(); a == nil || *a != h || m != "conflicto" {
+		t.Fatalf("A con C de vuelta: %v %q", a, m)
+	}
+	mio := b.api(b.agente, http.MethodGet, "/telefono", nil)
+	b.exigir(mio, http.StatusOK)
+	if mio.cuerpo["motivo"] != "audio_no_configurado" {
+		t.Fatalf("mi teléfono con C de vuelta: %v", mio.cuerpo)
+	}
 }
 
 func empresasDelRelevo(b *bancoTelefono) func() map[int64]string {

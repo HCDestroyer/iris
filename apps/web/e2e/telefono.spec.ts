@@ -447,6 +447,15 @@ test.describe("Teléfono: administración", () => {
         await esperarSinDesbordes(page);
     });
 
+    // La IP de audio está puesta, pero otra centralita activa ya la usaba (volvió a encenderse): el relevo no
+    // la acepta y el panel lo dice junto al campo, con la IP a la vista.
+    test("IP de audio en conflicto con otra centralita activa: el panel lo dice", async ({ page }) => {
+        await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: true, audioEnConflicto: true } });
+        await expect(slot(page, "audio-motivo")).toContainText("La IP de audio es de otra empresa");
+        await expect(page.getByLabel("IP de audio de la Issabel")).toHaveValue("10.20.0.5");
+        await esperarSinDesbordes(page);
+    });
+
     test("el audio en el panel: la IP de la Issabel, el relevo funcionando, cambiar la IP de relevo y la clave", async ({ page }) => {
         const { api } = await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: false } });
         await expect(page.getByRole("heading", { name: "Teléfono en Iris" })).toBeVisible();

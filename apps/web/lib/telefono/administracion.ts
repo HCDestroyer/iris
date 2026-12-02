@@ -162,6 +162,7 @@ export function textoAudioMotivo(m: TelefonoCentralita["audioMotivo"] | undefine
 /** El teléfono de la empresa: un punto si está encendido; si no, lo que falta. */
 export function estadoTelefonoCentralita(t: TelefonoCentralita | undefined | null): { tono: Tono; texto: string; falta: string | null } {
     if (!t) return { tono: "neutral", texto: "Sin configurar", falta: "Configura el WSS de la Issabel." };
+    if (t.audioMotivo === "conflicto") return { tono: "warning", texto: "Sin audio", falta: textoAudioMotivo("conflicto")?.detalle ?? null };
     if (t.activo) return { tono: "success", texto: "Encendido", falta: null };
     if (!t.huellaWss) return { tono: "neutral", texto: "Sin configurar", falta: "Configura el WSS de la Issabel." };
     if (!t.restriccionesConfirmadasEn) return { tono: "warning", texto: "Apagado", falta: "Confirma que la Issabel está configurada como dice la guía." };
