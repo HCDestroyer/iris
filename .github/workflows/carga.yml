@@ -34,6 +34,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Versión de pnpm desde "packageManager" del package.json raíz. Va antes de
+      # setup-node, que con "packageManager" activa su caché de pnpm y lo necesita.
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
