@@ -550,7 +550,13 @@ create_admin() {
     local email="$1" name="${2:-Administrator}" pw out
     [[ "$email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "invalid email: '$email'"
     pw="$(rand_alnum 24)"
-    if ! out="$(printf '%s\n' "$pw" | compose run --rm --no-deps -T api admin crear \
+    # api has a fixed IP (IRIS_API_IP): a one-off `run` while it is up fails with "Address already
+    # in use". Use the running container; `run` only when api is stopped.
+    local how=(run --rm --no-deps -T api)
+    if [ -n "$(compose ps -q --status running api 2>/dev/null)" ]; then
+        how=(exec -T api /usr/local/bin/iris)
+    fi
+    if ! out="$(printf '%s\n' "$pw" | compose "${how[@]}" admin crear \
         --correo "$email" --nombre "$name" --contrasena-stdin 2>&1)"; then
         printf '%s\n' "$out" | tail -n 5 >&2
         warn "could not create the administrator $email (does it already exist?)"

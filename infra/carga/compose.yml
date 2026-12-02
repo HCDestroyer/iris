@@ -72,6 +72,10 @@ services:
       IRIS_LOG_NIVEL: warn
     ports: !override
       - 127.0.0.1:${IRIS_CARGA_API_PUERTO:-3505}:8080
+    # La base le fija a la API una IP de la red de dev (IRIS_API_IP): se mueve a la de carga.
+    networks: !override
+      default:
+        ipv4_address: ${IRIS_CARGA_API_IP:-172.28.20.11}
 
   worker:
     image: iris/worker:${IRIS_CARGA_TAG:-carga}

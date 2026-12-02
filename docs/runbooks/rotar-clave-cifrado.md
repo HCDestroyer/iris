@@ -64,10 +64,11 @@ respaldo de la base sin la clave, no hace falta: sin la clave los secretos no se
 
 4. Reinicia: `docker compose -f infra/docker-compose.yml --env-file .env --profile app up -d api worker`.
    Desde aquí, todo lo que se escribe va con la nueva y lo viejo se sigue leyendo.
-5. Simula, con la imagen de la API (trae la orden):
+5. Simula dentro del contenedor de la API, que ya trae las dos claves (con `exec`: la API tiene IP
+   fija y un `run` chocaría con ella):
 
    ```sh
-   docker compose -f infra/docker-compose.yml --env-file .env --profile app run --rm --no-deps api clave rotar --simular
+   docker compose -f infra/docker-compose.yml --env-file .env --profile app exec api iris clave rotar --simular
    ```
 
    Revisa la tabla: `rotadas` es lo que se va a re-cifrar e `ilegibles` debe ser 0.
