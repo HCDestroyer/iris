@@ -50,20 +50,31 @@ type TelefonoCentralita struct {
 	AudioPuertoMin        int32   `json:"audioPuertoMin" doc:"Rango de audio de la Issabel (rtp.conf), de fábrica 10000"`
 	AudioPuertoMax        int32   `json:"audioPuertoMax" doc:"De fábrica 20000"`
 	RelevoMaxAsignaciones int32   `json:"relevoMaxAsignaciones" doc:"Asignaciones del relevo abiertas a la vez en la empresa (de fábrica 40)"`
+	// AudioMotivo: por qué no hay IP de audio (o por qué no se usa aún).
+	AudioMotivo *string `json:"audioMotivo" nullable:"true" enum:"conflicto,host_cambiado,pendiente_prueba" doc:"Sin IP de audio: conflicto (la IP del host es la Issabel de otra empresa que ya la usaba), host_cambiado (cambió el host y la IP la había puesto quien opera en todas las empresas: hay que volver a fijarla) o pendiente_prueba (se copia la del host nuevo cuando pase la prueba del AMI)"`
 }
 
 func telefonoCentralitaDe(f mensajeriabd.MensajeriaCentralita) TelefonoCentralita {
 	return TelefonoCentralita{Activo: f.TelefonoActivo, WssPuerto: f.WssPuerto, WssRuta: f.WssRuta, HuellaWss: f.WssHuella, SipDominio: f.SipDominio,
 		PrefijoSalida: f.PrefijoSalida, LlamadasPorUsuarioDia: f.LlamadasPorUsuarioDia, LlamadasSimultaneas: f.LlamadasSimultaneas, ProbadoEn: f.TelefonoProbadoEn,
 		RestriccionesConfirmadasEn: f.RestriccionesConfirmadasEn, AudioIP: f.AudioIp, AudioPuertoMin: f.AudioPuertoMin, AudioPuertoMax: f.AudioPuertoMax,
-		RelevoMaxAsignaciones: f.RelevoMaxAsignaciones}
+		RelevoMaxAsignaciones: f.RelevoMaxAsignaciones, AudioMotivo: audioMotivo(f)}
+}
+
+func audioMotivo(f mensajeriabd.MensajeriaCentralita) *string {
+	if f.AudioSigueHost {
+		m := "pendiente_prueba"
+		return &m
+	}
+	return f.AudioMotivo
 }
 
 func telefonoAuditable(f mensajeriabd.MensajeriaCentralita) map[string]any {
 	return map[string]any{"telefono_activo": f.TelefonoActivo, "wss_puerto": f.WssPuerto, "wss_ruta": f.WssRuta, "wss_huella": f.WssHuella,
 		"sip_dominio": f.SipDominio, "prefijo_salida": f.PrefijoSalida, "llamadas_por_usuario_dia": f.LlamadasPorUsuarioDia,
 		"llamadas_simultaneas": f.LlamadasSimultaneas, "restricciones_confirmadas": f.RestriccionesConfirmadasEn != nil, "audio_ip": f.AudioIp,
-		"audio_puerto_min": f.AudioPuertoMin, "audio_puerto_max": f.AudioPuertoMax, "relevo_max_asignaciones": f.RelevoMaxAsignaciones}
+		"audio_puerto_min": f.AudioPuertoMin, "audio_puerto_max": f.AudioPuertoMax, "relevo_max_asignaciones": f.RelevoMaxAsignaciones,
+		"audio_motivo": audioMotivo(f)}
 }
 
 var (
@@ -128,7 +139,7 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 	if in.AudioIP != nil {
 		v := strings.TrimSpace(*in.AudioIP)
 		if v == "" {
-			f.AudioIp, f.TelefonoActivo = nil, false
+			f.AudioIp, f.TelefonoActivo, f.AudioSigueHost, f.AudioMotivo = nil, false, false, nil
 		} else {
 			ip, err := netip.ParseAddr(v)
 			if err != nil {
@@ -162,17 +173,16 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 			if err := q.BloquearAudioIP(ctx); err != nil {
 				return err
 			}
-			// La IP de su propio host siempre es su Issabel; otra IP no puede ser la Issabel de otra empresa.
-			otra := int64(0)
-			if !strings.EqualFold(txt, f.Host) {
-				if otra, err = q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: &txt, ID: f.ID, Host: f.Host}); err != nil {
-					return err
-				}
+			// No puede ser la Issabel de otra empresa: otra centralita activa y probada con esa IP y otro host
+			// (también si es la de su propio host: la que ya estaba no pierde su audio).
+			otra, err := q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: &txt, ID: f.ID, Host: f.Host})
+			if err != nil {
+				return err
 			}
 			if otra > 0 {
 				return nucleo.ReglaNegocio("audio_ip_en_uso", "Esa IP de audio es de la Issabel de otra empresa (otra centralita la usa con otro host)")
 			}
-			f.AudioIp = &txt
+			f.AudioIp, f.AudioSigueHost, f.AudioMotivo = &txt, false, nil
 		}
 	}
 	if in.AudioPuertoMin != 0 {
@@ -195,35 +205,64 @@ func (m *Modulo) aplicarAudio(ctx context.Context, q *mensajeriabd.Queries, f *m
 	return nil
 }
 
-// audioTrasCambioDeHost: la IP de audio que queda al cambiar el host de la centralita. Toma el candado de
-// las IP de audio. cambia = false si el host no cambió o no había IP de audio.
-func (m *Modulo) audioTrasCambioDeHost(ctx context.Context, q *mensajeriabd.Queries, antes mensajeriabd.MensajeriaCentralita, host string) (*string, bool, error) {
-	if antes.AudioIp == nil || strings.EqualFold(host, antes.Host) {
-		return antes.AudioIp, false, nil
+// audioTrasCambioDeHost: al cambiar el host, la IP de audio se quita en la misma transacción. Si era la
+// del host anterior, queda pendiente de copiar la del host nuevo cuando pase la prueba del AMI
+// (audioTrasProbar): un host sin probar no le quita el audio a ninguna otra empresa. Si era otra (la puso
+// quien opera en todas las empresas), queda con el motivo host_cambiado y hay que volver a fijarla.
+func audioTrasCambioDeHost(f *mensajeriabd.MensajeriaCentralita, antes mensajeriabd.MensajeriaCentralita, host string) bool {
+	if strings.EqualFold(host, antes.Host) {
+		return false
+	}
+	switch {
+	case antes.AudioIp != nil && strings.EqualFold(*antes.AudioIp, antes.Host), antes.AudioSigueHost:
+		f.AudioIp, f.AudioSigueHost, f.AudioMotivo = nil, true, nil
+	case antes.AudioIp != nil:
+		motivo := "host_cambiado"
+		f.AudioIp, f.AudioSigueHost, f.AudioMotivo = nil, false, &motivo
+	default:
+		return false
+	}
+	f.TelefonoActivo = false
+	return true
+}
+
+// audioTrasProbar: pasó la prueba del AMI con el host nuevo. Con el candado de las IP de audio, copia la
+// del host (si es una IP permitida y no es la Issabel de otra empresa activa que ya la usaba); si no,
+// queda sin audio con su motivo. Nunca deja fuera a la centralita que ya estaba.
+func (m *Modulo) audioTrasProbar(ctx context.Context, q *mensajeriabd.Queries, f *mensajeriabd.MensajeriaCentralita) error {
+	if !f.AudioSigueHost {
+		return nil
 	}
 	if err := q.BloquearAudioIP(ctx); err != nil {
-		return nil, false, err
+		return err
 	}
-	if !strings.EqualFold(*antes.AudioIp, antes.Host) {
-		return nil, true, nil
+	f.AudioSigueHost = false
+	ip, err := netip.ParseAddr(f.Host)
+	if err != nil || (!relevo.IPAudioValida(ip.Unmap()) && (!m.cfg.CentralitaLoopback || !ip.Unmap().IsLoopback())) {
+		motivo := "host_cambiado"
+		f.AudioIp, f.AudioMotivo = nil, &motivo
+		return nil
 	}
-	ip, err := netip.ParseAddr(host)
+	txt := ip.Unmap().String()
+	otra, err := q.AudioIPDeOtraIssabel(ctx, mensajeriabd.AudioIPDeOtraIssabelParams{Ip: &txt, ID: f.ID, Host: f.Host})
 	if err != nil {
-		return nil, true, nil
+		return err
 	}
-	ip = ip.Unmap()
-	if !relevo.IPAudioValida(ip) && (!m.cfg.CentralitaLoopback || !ip.IsLoopback()) {
-		return nil, true, nil
+	if otra > 0 {
+		motivo := "conflicto"
+		f.AudioIp, f.AudioMotivo = nil, &motivo
+		return nil
 	}
-	txt := ip.String()
-	return &txt, true, nil
+	f.AudioIp, f.AudioMotivo = &txt, nil
+	return nil
 }
 
 func (m *Modulo) guardarTelefono(ctx context.Context, q *mensajeriabd.Queries, f mensajeriabd.MensajeriaCentralita) (mensajeriabd.MensajeriaCentralita, error) {
 	return q.GuardarTelefonoCentralita(ctx, mensajeriabd.GuardarTelefonoCentralitaParams{ID: f.ID, TelefonoActivo: f.TelefonoActivo, WssPuerto: f.WssPuerto,
 		WssRuta: f.WssRuta, WssHuella: f.WssHuella, SipDominio: f.SipDominio, PrefijoSalida: f.PrefijoSalida, LlamadasPorUsuarioDia: f.LlamadasPorUsuarioDia,
 		LlamadasSimultaneas: f.LlamadasSimultaneas, TelefonoProbadoEn: f.TelefonoProbadoEn, RestriccionesConfirmadasEn: f.RestriccionesConfirmadasEn,
-		AudioIp: f.AudioIp, AudioPuertoMin: f.AudioPuertoMin, AudioPuertoMax: f.AudioPuertoMax, RelevoMaxAsignaciones: f.RelevoMaxAsignaciones})
+		AudioIp: f.AudioIp, AudioPuertoMin: f.AudioPuertoMin, AudioPuertoMax: f.AudioPuertoMax, RelevoMaxAsignaciones: f.RelevoMaxAsignaciones,
+		AudioSigueHost: f.AudioSigueHost, AudioMotivo: f.AudioMotivo})
 }
 
 type casosTelefono struct {

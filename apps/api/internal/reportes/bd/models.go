@@ -1819,6 +1819,9 @@ type MensajeriaCentralita struct {
 	AudioPuertoMin             int32
 	AudioPuertoMax             int32
 	RelevoMaxAsignaciones      int32
+	AudioDesde                 *time.Time
+	AudioSigueHost             bool
+	AudioMotivo                *string
 }
 
 type MensajeriaCentralitaExtensione struct {

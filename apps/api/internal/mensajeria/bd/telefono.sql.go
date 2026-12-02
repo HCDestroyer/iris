@@ -87,13 +87,12 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 }
 
 const audioEnConflicto = `-- name: AudioEnConflicto :one
-SELECT (lower(c.audio_ip) <> lower(c.host) AND EXISTS (
-    SELECT 1 FROM mensajeria.centralitas o WHERE o.audio_ip = c.audio_ip AND o.id <> c.id AND lower(o.host) <> lower(c.host)))::boolean
+SELECT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
+        AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))::boolean
 FROM mensajeria.centralitas c WHERE c.id = $1
 `
 
-// La IP de audio de la centralita no es su host y otra centralita la usa con otro host: el relevo no la
-// aceptaría (misma regla que EmpresasDelRelevo).
+// El relevo no aceptaría la IP de audio de la centralita (misma regla que EmpresasDelRelevo).
 func (q *Queries) AudioEnConflicto(ctx context.Context, id int64) (bool, error) {
 	row := q.db.QueryRow(ctx, audioEnConflicto, id)
 	var column_1 bool
@@ -103,7 +102,7 @@ func (q *Queries) AudioEnConflicto(ctx context.Context, id int64) (bool, error) 
 
 const audioIPDeOtraIssabel = `-- name: AudioIPDeOtraIssabel :one
 SELECT count(*) FROM mensajeria.centralitas
-WHERE audio_ip = $1::text AND id <> $2 AND lower(host) <> lower($3::text)
+WHERE audio_ip = $1::text AND id <> $2 AND lower(host) <> lower($3::text) AND activa AND probada_en IS NOT NULL
 `
 
 type AudioIPDeOtraIssabelParams struct {
@@ -112,8 +111,9 @@ type AudioIPDeOtraIssabelParams struct {
 	Host string
 }
 
-// Otra centralita usa esa IP de audio con otro host: sería la Issabel de otra empresa. Varias centralitas
-// pueden compartirla solo si todas tienen el mismo host (la misma Issabel).
+// Otra centralita activa y con el AMI probado usa esa IP de audio con otro host: sería la Issabel de otra
+// empresa. Varias pueden compartirla solo con el mismo host (la misma Issabel); las inactivas o sin probar
+// no cuentan (quien opera en todas las empresas puede volver a fijarla).
 func (q *Queries) AudioIPDeOtraIssabel(ctx context.Context, arg AudioIPDeOtraIssabelParams) (int64, error) {
 	row := q.db.QueryRow(ctx, audioIPDeOtraIssabel, arg.Ip, arg.ID, arg.Host)
 	var count int64
@@ -404,8 +404,8 @@ const empresasDelRelevo = `-- name: EmpresasDelRelevo :many
 SELECT COALESCE(c.empresa_id, 0)::bigint AS empresa_id, c.audio_ip::text AS audio_ip, c.audio_puerto_min, c.audio_puerto_max, c.relevo_max_asignaciones
 FROM mensajeria.centralitas c
 WHERE c.activa AND c.telefono_activo AND c.audio_ip IS NOT NULL
-  AND (lower(c.audio_ip) = lower(c.host) OR NOT EXISTS (
-      SELECT 1 FROM mensajeria.centralitas o WHERE o.audio_ip = c.audio_ip AND o.id <> c.id AND lower(o.host) <> lower(c.host)))
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
+        AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))
 ORDER BY c.id
 `
 
@@ -418,9 +418,9 @@ type EmpresasDelRelevoRow struct {
 }
 
 // Las empresas a las que el relevo deja pasar audio: centralita activa, teléfono encendido e IP de audio,
-// sin conflicto: una IP de audio igual a su host es su propia Issabel; otra IP vale solo si ninguna otra
-// centralita la usa con un host distinto (si no, sería la Issabel de otra empresa). La misma regla que
-// AudioEnConflicto (telefonoDisponible).
+// sin conflicto. Conflicto: otra centralita activa y con el AMI probado usa la misma IP de audio con otro
+// host (sería la Issabel de otra empresa) y la tiene desde antes: gana la que ya estaba. Las inactivas o
+// sin probar no cuentan (no le quitan el audio a nadie). La misma regla que AudioEnConflicto.
 func (q *Queries) EmpresasDelRelevo(ctx context.Context) ([]EmpresasDelRelevoRow, error) {
 	rows, err := q.db.Query(ctx, empresasDelRelevo)
 	if err != nil {
@@ -635,10 +635,12 @@ const guardarTelefonoCentralita = `-- name: GuardarTelefonoCentralita :one
 UPDATE mensajeria.centralitas SET telefono_activo = $1, wss_puerto = $2, wss_ruta = $3, wss_huella = $4,
     sip_dominio = $5, prefijo_salida = $6, llamadas_por_usuario_dia = $7,
     llamadas_simultaneas = $8, telefono_probado_en = $9,
-    restricciones_confirmadas_en = $10, audio_ip = $11, audio_puerto_min = $12,
-    audio_puerto_max = $13, relevo_max_asignaciones = $14, version = version + 1, updated_at = now()
-WHERE id = $15
-RETURNING id, empresa_id, nombre, tipo, host, puerto, usuario, secreto_cifrado, secreto_guardado_en, huella_tls, huella_vista, modo, estado, error_codigo, probada_en, conectada_en, desconectada_desde, ultimo_evento_en, activa, motor_dueno, motor_hasta, version, created_at, updated_at, telefono_activo, wss_puerto, wss_ruta, wss_huella, sip_dominio, prefijo_salida, llamadas_por_usuario_dia, llamadas_simultaneas, telefono_probado_en, restricciones_confirmadas_en, registro_pruebas, registro_pruebas_desde, rechazos, rechazos_desde, registro_en_curso_hasta, audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones
+    restricciones_confirmadas_en = $10,
+    audio_desde = CASE WHEN audio_ip IS DISTINCT FROM $11::text THEN CASE WHEN $11::text IS NULL THEN NULL ELSE now() END ELSE audio_desde END,
+    audio_ip = $11, audio_sigue_host = $12, audio_motivo = $13, audio_puerto_min = $14,
+    audio_puerto_max = $15, relevo_max_asignaciones = $16, version = version + 1, updated_at = now()
+WHERE id = $17
+RETURNING id, empresa_id, nombre, tipo, host, puerto, usuario, secreto_cifrado, secreto_guardado_en, huella_tls, huella_vista, modo, estado, error_codigo, probada_en, conectada_en, desconectada_desde, ultimo_evento_en, activa, motor_dueno, motor_hasta, version, created_at, updated_at, telefono_activo, wss_puerto, wss_ruta, wss_huella, sip_dominio, prefijo_salida, llamadas_por_usuario_dia, llamadas_simultaneas, telefono_probado_en, restricciones_confirmadas_en, registro_pruebas, registro_pruebas_desde, rechazos, rechazos_desde, registro_en_curso_hasta, audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones, audio_desde, audio_sigue_host, audio_motivo
 `
 
 type GuardarTelefonoCentralitaParams struct {
@@ -653,6 +655,8 @@ type GuardarTelefonoCentralitaParams struct {
 	TelefonoProbadoEn          *time.Time
 	RestriccionesConfirmadasEn *time.Time
 	AudioIp                    *string
+	AudioSigueHost             bool
+	AudioMotivo                *string
 	AudioPuertoMin             int32
 	AudioPuertoMax             int32
 	RelevoMaxAsignaciones      int32
@@ -674,6 +678,8 @@ func (q *Queries) GuardarTelefonoCentralita(ctx context.Context, arg GuardarTele
 		arg.TelefonoProbadoEn,
 		arg.RestriccionesConfirmadasEn,
 		arg.AudioIp,
+		arg.AudioSigueHost,
+		arg.AudioMotivo,
 		arg.AudioPuertoMin,
 		arg.AudioPuertoMax,
 		arg.RelevoMaxAsignaciones,
@@ -724,6 +730,9 @@ func (q *Queries) GuardarTelefonoCentralita(ctx context.Context, arg GuardarTele
 		&i.AudioPuertoMin,
 		&i.AudioPuertoMax,
 		&i.RelevoMaxAsignaciones,
+		&i.AudioDesde,
+		&i.AudioSigueHost,
+		&i.AudioMotivo,
 	)
 	return i, err
 }
@@ -781,8 +790,10 @@ func (q *Queries) GuardarTelefonoExtension(ctx context.Context, arg GuardarTelef
 }
 
 const importarAudioIP = `-- name: ImportarAudioIP :many
-UPDATE mensajeria.centralitas SET audio_ip = $1, version = version + 1, updated_at = now()
-WHERE audio_ip IS NULL AND lower(host) = lower($1)
+UPDATE mensajeria.centralitas c SET audio_ip = $1, audio_desde = now(), version = version + 1, updated_at = now()
+WHERE c.audio_ip IS NULL AND lower(c.host) = lower($1)
+  AND NOT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL
+      AND o.audio_ip = $1 AND lower(o.host) <> lower(c.host))
 RETURNING id, empresa_id
 `
 

@@ -352,10 +352,19 @@ servidor solo queda lo que una página web no puede hacer:
   se le corta el relevo). Por TCP acepta 512 conexiones en total; de las que aún no tienen asignación, 256
   en total y 32 por IP de origen, y cierra la que no abre una en 5 s (también la que se queda sin la suya).
   Llenos esos topes, la conexión nueva expulsa a la ociosa más antigua de su IP o, si el lleno es el
-  total, de la IP que más ociosas tiene; las que ya hablan nunca se expulsan: ni desde detrás de un NAT ni con una ráfaga desde varias IPs dejan sin teléfono
-  a los demás. Varias empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). Si
-  cambias el host de la centralita, su IP de audio lo sigue (si era el host anterior; si el nuevo es un
-  nombre, queda vacía) y una IP de audio puesta a mano se borra: vuelve a revisarla en la pantalla Teléfono. El contenedor `turn`
+  total, la más antigua entre las IPs que más ociosas tienen; solo expulsa a una que lleve al menos 1 s
+  abierta y, si no hay ninguna así, rechaza a la nueva. Las que ya hablan nunca se expulsan.
+  **Riesgo aceptado:** quien inunda desde la misma IP (o el mismo NAT) que un cliente legítimo puede dejar a
+  ese cliente sin abrir una conexión TCP nueva mientras dure la ráfaga; el UDP y las llamadas en curso no se
+  ven afectados, y los clientes de otras IPs siguen entrando. Si pasa, bloquea esa IP en el firewall del
+  servidor. Varias empresas pueden compartir una Issabel (la misma IP de audio con el mismo host). Solo
+  cuentan como Issabel de otra empresa las centralitas **activas y con la conexión probada**; entre dos con
+  la misma IP de audio y distinto host, gana la que la tenía desde antes. Si cambias el host de la
+  centralita, su IP de audio se quita y, si era la del host anterior, se copia la del host nuevo **cuando
+  pase la prueba de la conexión** (si es la Issabel de otra empresa que ya la usaba, queda sin audio con el
+  motivo «La IP de audio es de otra empresa»; si el host es un nombre, también queda sin audio). Una IP de
+  audio puesta a mano se borra: vuelve a revisarla en la pantalla Teléfono, que dice por qué quedó vacía.
+  Si la otra centralita está apagada, quien administra toda la instalación puede volver a fijarla. El contenedor `turn`
   tiene `pids_limit: 256`, `mem_limit`, `ulimits nofile` y `GOMAXPROCS=4`.
 - Revisar el relevo desde el servidor: `irisctl logs turn` y
   `docker compose -p iris exec turn /usr/local/bin/turn estado` (estado, empresas y asignaciones; nunca

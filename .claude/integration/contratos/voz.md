@@ -1471,9 +1471,12 @@ regla de iptables del runbook §9.5).
   200 en total, reservados bajo el mismo candado que las cuenta. Por TCP: 512 conexiones en total; de las
   que no tienen asignación (solo esas cuentan contra la IP de origen), 256 en total y 32 por IP, con 5 s
   para abrir una (también cuando se borra la que tenían); llenos los topes, la nueva expulsa a la ociosa más
-  antigua de su IP (con al menos 1 s) o, si el lleno es el global, la más antigua de la IP que más ociosas
-  tiene (quien inunda desde varias IPs solo se expulsa a sí mismo), y el total de 512 solo rechaza si lo llenan
-  conexiones con asignación; las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit`,
+  antigua de su IP o, si el lleno es el global, la más antigua entre las IPs empatadas con más ociosas (solo
+  si la IP de la nueva tiene ninguna o al menos 2 menos; si no, se rechaza). Toda víctima lleva al menos 1 s
+  abierta; si no hay ninguna así, se rechaza a la nueva. La víctima se marca bajo el candado: si justo abre
+  su asignación, no cuenta. El total de 512 solo rechaza si lo llenan conexiones con asignación. **Riesgo
+  aceptado:** una ráfaga desde la misma IP o el mismo NAT que un cliente legítimo puede negarle el TCP nuevo
+  mientras dure; el UDP y las llamadas en curso no se ven afectados (runbook §9.5); las asignaciones UDP nunca tocan el plazo de una conexión TCP; el contenedor con `pids_limit` 256, `mem_limit`,
   `ulimits nofile` y `GOMAXPROCS=4`. UDP y TCP con las mismas reglas (el cliente se identifica por su dirección).
 - **Solo personas habilitadas:** la configuración lleva, por empresa, las personas con extensión del
   navegador activa (y la persona activa). Quien no está no abre ni renueva una asignación, su audio deja de
@@ -1483,11 +1486,16 @@ regla de iptables del runbook §9.5).
   solo puede poner la IP de la centralita de su empresa (`host`, si es una IP; si es un nombre, no se
   resuelve DNS: la pone quien opera en todas las empresas). Otra IP la pone quien tiene `empresas.todas`.
   Se repite solo entre centralitas con el mismo host (varias empresas con la misma Issabel); con otro host,
-  422 `audio_ip_en_uso` (regla del caso de uso con `pg_advisory_xact_lock`). Una IP de audio igual a su
-  host siempre es su propia Issabel; otra IP vale solo si ninguna otra centralita la usa con otro host (la
-  misma regla en `telefonoDisponible` y en las empresas que recibe el relevo). Al cambiar el host, la IP de
-  audio lo sigue si era la del host anterior (vacía si el nuevo es un nombre) y una puesta a mano se borra,
-  en la misma transacción y auditado. Si el relevo rechazaría el
+  422 `audio_ip_en_uso` (regla del caso de uso con `pg_advisory_xact_lock`). Solo cuentan las centralitas
+  `activa` y con el AMI probado (`probada_en`): una inactiva o sin probar no le quita el audio a nadie, y
+  quien tiene `empresas.todas` puede volver a fijar la IP de una centralita activa si el conflicto viene de
+  una inactiva. Conflicto: otra centralita activa y probada usa la misma IP de audio con otro host y la
+  tiene desde antes (`audio_desde`); gana la que ya estaba (la misma regla en `telefonoDisponible` y en las
+  empresas que recibe el relevo). Al cambiar el host, la IP de audio se quita en la misma transacción
+  (auditado): si era la del host anterior, se copia la del host nuevo cuando pase la prueba del AMI, con el
+  candado y la regla de conflicto; si choca, queda sin audio y nunca desplaza a la que estaba. Una puesta a
+  mano se borra. `telefono.audioMotivo` dice por qué no hay IP de audio: `pendiente_prueba`, `conflicto` o
+  `host_cambiado`. Si el relevo rechazaría el
   audio de una centralita (p. ej. cambió de host y su IP de audio quedó siendo la Issabel de otra empresa),
   `GET /telefono` y `abrir` responden `audio_no_configurado` (422) y no se entregan credenciales. Rango de audio desde 10000 y de a lo
   más 20001 puertos (nunca 1812/1813, 3799, 5060/5061). IPv4 terminadas en `.0` o `.255` no se aceptan (sin

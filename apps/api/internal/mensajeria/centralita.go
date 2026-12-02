@@ -353,22 +353,14 @@ func nuevosCasosCentralita(m *Modulo) casosCentralita {
 				// El teléfono se conecta al mismo host: con otro, se apaga y hay que volver a probar el WSS y
 				// confirmar las restricciones de esa Issabel (runbook §9.3).
 				apagaTelefono := host != antes.Host && (f.TelefonoActivo || f.TelefonoProbadoEn != nil || f.RestriccionesConfirmadasEn != nil)
-				// La IP de audio sigue al host: si era la del host anterior, pasa a la del nuevo (si es una IP;
-				// si es un nombre, queda vacía); si era otra (la puso quien opera en todas las empresas), se
-				// borra y hay que volver a fijarla. Así una empresa que se muda no deja a otra que compartía
-				// la Issabel en conflicto.
-				audio, cambiaAudio, err := m.audioTrasCambioDeHost(ctx, q, antes, host)
-				if err != nil {
-					return Centralita{}, err
-				}
+				// La IP de audio no sigue al host hasta que pase la prueba del AMI (audioTrasCambioDeHost).
+				conAudio := f
+				cambiaAudio := audioTrasCambioDeHost(&conAudio, antes, host)
 				if f, err = guardarCentralita(ctx, q, f); err != nil {
 					return Centralita{}, err
 				}
 				if cambiaAudio {
-					f.AudioIp = audio
-					if f.AudioIp == nil {
-						f.TelefonoActivo = false
-					}
+					f.AudioIp, f.AudioSigueHost, f.AudioMotivo, f.TelefonoActivo = conAudio.AudioIp, conAudio.AudioSigueHost, conAudio.AudioMotivo, false
 					if !apagaTelefono {
 						if f, err = m.guardarTelefono(ctx, q, f); err != nil {
 							return Centralita{}, err
@@ -748,6 +740,7 @@ func nuevoMarcarProbada(m *Modulo) *auditoria.Caso[entradaProbada, Centralita] {
 			t.FijarEntidad("centralita", f.ID)
 			t.Anotar(map[string]any{"estado": in.Estado})
 			ahora := m.ahora()
+			antes := f
 			switch in.Estado {
 			case PruebaOK:
 				f.ProbadaEn = &ahora
@@ -765,6 +758,20 @@ func nuevoMarcarProbada(m *Modulo) *auditoria.Caso[entradaProbada, Centralita] {
 			}
 			if f, err = guardarCentralita(ctx, q, f); err != nil {
 				return Centralita{}, err
+			}
+			// Con el host nuevo probado, la IP de audio lo sigue (o queda sin audio con su motivo).
+			if in.Estado == PruebaOK && f.AudioSigueHost {
+				if err := m.audioTrasProbar(ctx, q, &f); err != nil {
+					return Centralita{}, err
+				}
+				if f, err = m.guardarTelefono(ctx, q, f); err != nil {
+					return Centralita{}, err
+				}
+				campos := t.RegistrarCambios("centralita", f.ID, telefonoAuditable(antes), telefonoAuditable(f))
+				if err := t.Emitir("centralita.telefono_cambiado", map[string]any{"centralita_id": f.ID, "empresa_id": f.EmpresaID, "campos": campos,
+					"activo": f.TelefonoActivo}); err != nil {
+					return Centralita{}, err
+				}
 			}
 			if !f.Activa {
 				if err := notificarMotor(ctx, q, f.ID); err != nil {

@@ -383,8 +383,15 @@ func TestAudioIPSoloLaDeSuCentralita(t *testing.T) {
 	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.20.0.7"}))
 	b.exigir(r, http.StatusOK)
 	b.version = r.cuerpo["version"].(float64)
-	// La Issabel de otra empresa (otra centralita usa esa IP con otro host): 422.
-	b.sql(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip) VALUES (2, 'Otra', '10.30.0.5', 'iris_lectura', '10.30.0.5')`)
+	// Una centralita inactiva o sin el AMI probado no es la Issabel de nadie: no estorba.
+	b.sql(`INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (3, 'Empresa 3', 'argos') ON CONFLICT DO NOTHING`)
+	b.sql(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip) VALUES (3, 'Borrador', '10.30.0.9', 'iris_lectura', '10.30.0.9')`)
+	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.30.0.9"}))
+	b.exigir(r, http.StatusOK)
+	b.version = r.cuerpo["version"].(float64)
+	// La Issabel de otra empresa (otra centralita activa y probada usa esa IP con otro host, desde antes): 422.
+	b.sql(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip, activa, probada_en, secreto_cifrado, huella_tls, audio_desde)
+		VALUES (2, 'Otra', '10.30.0.5', 'iris_lectura', '10.30.0.5', true, now(), '\x00', $1, now() - interval '1 hour')`, b.ami.Huella())
 	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo(map[string]any{"audioIp": "10.30.0.5"})), http.StatusUnprocessableEntity,
 		"audio_ip_en_uso")
 	// Dos empresas con la misma Issabel (el mismo host): las dos con audio.
@@ -408,21 +415,126 @@ func TestAudioIPSoloLaDeSuCentralita(t *testing.T) {
 }
 
 // A y B comparten la Issabel H. B (aquí, la centralita de la prueba) se muda a otro host: su IP de audio
-// la sigue (o queda vacía si el host nuevo es un nombre) y A sigue con teléfono.
+// se quita y queda pendiente de copiar la del host nuevo cuando pase la prueba del AMI; A sigue con
+// teléfono. Una IP de audio puesta a mano se borra con el motivo host_cambiado.
 func TestCambiarHostNoDejaSinTelefonoALaOtra(t *testing.T) {
 	b := nuevoBancoTelefono(t)
 	h := "127.0.0.1" // el host de la centralita de la prueba (el AMI falso)
-	b.sql(`UPDATE mensajeria.centralitas SET audio_ip = $2 WHERE id = $1`, b.id, h)
-	var otra int64
+	b.sql(`UPDATE mensajeria.centralitas SET audio_ip = $2, audio_desde = now() WHERE id = $1`, b.id, h)
 	if err := b.bd.QueryRow(b.ctx, `INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip, activa, telefono_activo, wss_huella,
-		telefono_probado_en, restricciones_confirmadas_en, secreto_cifrado, huella_tls) VALUES (2, 'A', $1, 'iris_lectura', $1, true, true, $2, now(), now(), '\x00', $2)
-		RETURNING id`, h, b.sip.Huella()).Scan(&otra); err != nil {
+		telefono_probado_en, restricciones_confirmadas_en, secreto_cifrado, huella_tls, probada_en, audio_desde)
+		VALUES (2, 'A', $1, 'iris_lectura', $1, true, true, $2, now(), now(), '\x00', $2, now(), now() - interval '1 hour')
+		RETURNING id`, h, b.sip.Huella()).Scan(new(int64)); err != nil {
 		t.Fatal(err)
 	}
-	empresas := func() map[int64]string {
+	empresas := empresasDelRelevo(b)
+	if e := empresas(); e[1] != h || e[2] != h {
+		t.Fatalf("antes: %v", e)
+	}
+	mudar := mudarCentralita(b, b.admin)
+	estado := audioDe(b)
+	// B se muda a H2 (una IP): queda sin audio, pendiente de la prueba del AMI, y A sigue con teléfono.
+	mudar("10.60.0.5")
+	if a, m := estado(); a != nil || m != "pendiente_prueba" {
+		t.Fatalf("audio de B tras mudarse: %v %q", a, m)
+	}
+	if e := empresas(); e[2] != h || e[1] != "" {
+		t.Fatalf("A se quedó sin relevo (o B entró sin probar): %v", e)
+	}
+	if n := b.contar(`SELECT count(*) FROM auditoria.cambios WHERE entidad = 'centralita' AND campo = 'audio_ip'`); n == 0 {
+		t.Fatal("el cambio de la IP de audio no quedó auditado")
+	}
+	// Y a un nombre: sigue pendiente; la prueba con un nombre la deja sin audio (no se resuelve DNS).
+	mudar("pbx.otra")
+	if a, m := estado(); a != nil || m != "pendiente_prueba" {
+		t.Fatalf("con un host por nombre: %v %q", a, m)
+	}
+	// Una IP de audio puesta a mano (otra que su host) se borra al mudarse, con su motivo.
+	b.sql(`UPDATE mensajeria.centralitas SET audio_ip = '10.70.0.5', audio_sigue_host = false, audio_desde = now() WHERE id = $1`, b.id)
+	mudar("10.80.0.5")
+	if a, m := estado(); a != nil || m != "host_cambiado" {
+		t.Fatalf("una IP de audio puesta a mano debe borrarse al cambiar de host: %v %q", a, m)
+	}
+	// Vuelve a H y pasa la prueba del AMI: comparte la Issabel con A (el mismo host), así que copia la IP.
+	b.sql(`UPDATE mensajeria.centralitas SET audio_sigue_host = true WHERE id = $1`, b.id)
+	mudar(h)
+	probar(b)
+	if a, m := estado(); a == nil || *a != h || m != "" {
+		t.Fatalf("tras la prueba con el host compartido: %v %q", a, m)
+	}
+	// Una centralita con la IP de audio de otra Issabel (otro host, y la otra la tenía desde antes) no entra
+	// en el relevo; la dueña sí.
+	b.sql(`UPDATE mensajeria.centralitas SET host = '10.80.0.5', telefono_activo = true, activa = true, wss_huella = $2, telefono_probado_en = now(),
+		restricciones_confirmadas_en = now(), probada_en = now(), audio_desde = now() WHERE id = $1`, b.id, b.sip.Huella())
+	if e := empresas(); e[2] != h || e[1] != "" {
+		t.Fatalf("en conflicto: %v", e)
+	}
+}
+
+// C tiene host por nombre y la IP de audio H puesta por quien opera en todas las empresas. El admin de A
+// cambia su host a H sin pasar el AMI: C sigue en el relevo con credenciales. Aunque A pase el AMI con ese
+// host, C, que ya estaba, no pierde su audio; A queda sin audio con el motivo conflicto. Si C se apaga, quien
+// opera en todas las empresas puede volver a fijar la IP de audio de A.
+func TestHostNuevoNoLeQuitaElAudioALaQueYaEstaba(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	h := "127.0.0.1" // la IP del AMI falso
+	rol := "centralita_local_" + pruebas.Unico()
+	var rolID int64
+	if err := b.bd.QueryRow(b.ctx, `INSERT INTO nucleo.roles (codigo, nombre) VALUES ($1, 'Centralita local') RETURNING id`, rol).Scan(&rolID); err != nil {
+		t.Fatal(err)
+	}
+	b.sql(`INSERT INTO nucleo.roles_permisos (rol_id, permiso) VALUES ($1, 'centralita.configurar')`, rolID)
+	adminA := b.persona([]int64{1}, identidad.AsignacionRol{Rol: rol})
+	adminA.empresa = 1
+
+	b.sql(`UPDATE mensajeria.centralitas SET host = '10.10.0.1', audio_ip = '10.10.0.1', audio_desde = now() WHERE id = $1`, b.id)
+	var c int64
+	if err := b.bd.QueryRow(b.ctx, `INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario, audio_ip, activa, telefono_activo, wss_huella,
+		telefono_probado_en, restricciones_confirmadas_en, secreto_cifrado, huella_tls, probada_en, audio_desde)
+		VALUES (2, 'C', 'pbx.c', 'iris_lectura', $1, true, true, $2, now(), now(), '\x00', $2, now(), now() - interval '1 hour')
+		RETURNING id`, h, b.sip.Huella()).Scan(&c); err != nil {
+		t.Fatal(err)
+	}
+	empresas := empresasDelRelevo(b)
+	estado := audioDe(b)
+	if e := empresas(); e[2] != h {
+		t.Fatalf("antes: %v", e)
+	}
+	// El admin de A muda el host a H sin probar el AMI: C sigue en el relevo, A queda pendiente.
+	mudarCentralita(b, adminA)(h)
+	if e := empresas(); e[2] != h || e[1] != "" {
+		t.Fatalf("tras mudar sin probar: %v", e)
+	}
+	if a, m := estado(); a != nil || m != "pendiente_prueba" {
+		t.Fatalf("A tras mudar: %v %q", a, m)
+	}
+	// A pasa el AMI con ese host: C no pierde su audio; A queda sin audio por conflicto.
+	probar(b)
+	if e := empresas(); e[2] != h || e[1] != "" {
+		t.Fatalf("tras probar A: %v", e)
+	}
+	if a, m := estado(); a != nil || m != "conflicto" {
+		t.Fatalf("A tras probar: %v %q", a, m)
+	}
+	// Ni el admin de A ni quien opera en todas las empresas le ponen H mientras C esté activa.
+	cuerpo := map[string]any{"version": versionDe(b), "wssPuerto": b.sip.Puerto(), "wssRuta": "/ws", "huellaWss": b.sip.Huella(), "sipDominio": dominioSIP,
+		"prefijoSalida": "9", "llamadasPorUsuarioDia": 60, "llamadasSimultaneas": 10, "confirmoRestricciones": true, "audioIp": h}
+	b.exigirProblema(b.api(adminA, http.MethodPost, b.ruta("/telefono"), cuerpo), http.StatusUnprocessableEntity, "audio_ip_en_uso")
+	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo), http.StatusUnprocessableEntity, "audio_ip_en_uso")
+	// C se apaga: quien opera en todas las empresas puede volver a fijarla.
+	b.sql(`UPDATE mensajeria.centralitas SET activa = false WHERE id = $1`, c)
+	b.exigir(b.api(b.admin, http.MethodPost, b.ruta("/telefono"), cuerpo), http.StatusOK)
+	if a, m := estado(); a == nil || *a != h || m != "" {
+		t.Fatalf("A tras fijarla: %v %q", a, m)
+	}
+}
+
+func empresasDelRelevo(b *bancoTelefono) func() map[int64]string {
+	return func() map[int64]string {
+		b.t.Helper()
 		c, err := b.m.ConfigRelevo(b.ctx, mensajeriaQ(b))
 		if err != nil {
-			t.Fatal(err)
+			b.t.Fatal(err)
 		}
 		out := map[int64]string{}
 		for _, e := range c.Empresas {
@@ -430,55 +542,46 @@ func TestCambiarHostNoDejaSinTelefonoALaOtra(t *testing.T) {
 		}
 		return out
 	}
-	if e := empresas(); e[1] != h || e[2] != h {
-		t.Fatalf("antes: %v", e)
+}
+
+func versionDe(b *bancoTelefono) float64 {
+	b.t.Helper()
+	var v int32
+	if err := b.bd.QueryRow(b.ctx, `SELECT version FROM mensajeria.centralitas WHERE id = $1`, b.id).Scan(&v); err != nil {
+		b.t.Fatal(err)
 	}
-	version := func() float64 {
-		var v int32
-		if err := b.bd.QueryRow(b.ctx, `SELECT version FROM mensajeria.centralitas WHERE id = $1`, b.id).Scan(&v); err != nil {
-			t.Fatal(err)
-		}
-		return float64(v)
-	}
-	mudar := func(host string) {
+	return float64(v)
+}
+
+func mudarCentralita(b *bancoTelefono, quien persona) func(string) {
+	return func(host string) {
 		b.t.Helper()
-		r := b.api(b.admin, http.MethodPost, b.ruta("/actualizar"), map[string]any{"version": version(), "nombre": "Oficina central", "host": host,
+		r := b.api(quien, http.MethodPost, b.ruta("/actualizar"), map[string]any{"version": versionDe(b), "nombre": "Oficina central", "host": host,
 			"puerto": b.ami.Puerto(), "usuario": "iris_lectura", "secreto": secretoAMI, "huellaTls": b.ami.Huella()})
 		b.exigir(r, http.StatusOK)
 	}
-	audio := func() *string {
+}
+
+func probar(b *bancoTelefono) {
+	b.t.Helper()
+	r := b.api(b.admin, http.MethodPost, b.ruta("/probar"), map[string]any{})
+	b.exigir(r, http.StatusOK)
+	if r.cuerpo["estado"] != "ok" {
+		b.t.Fatalf("probar: %v", r.cuerpo)
+	}
+}
+
+// audioDe: la IP de audio guardada y el motivo que muestra el panel (GET de la centralita).
+func audioDe(b *bancoTelefono) func() (*string, string) {
+	return func() (*string, string) {
+		b.t.Helper()
 		var a *string
 		if err := b.bd.QueryRow(b.ctx, `SELECT audio_ip FROM mensajeria.centralitas WHERE id = $1`, b.id).Scan(&a); err != nil {
-			t.Fatal(err)
+			b.t.Fatal(err)
 		}
-		return a
-	}
-	// B se muda a H2 (una IP): su audio pasa a H2 y A sigue con teléfono.
-	mudar("10.60.0.5")
-	if a := audio(); a == nil || *a != "10.60.0.5" {
-		t.Fatalf("audio de B tras mudarse: %v", a)
-	}
-	if e := empresas(); e[2] != h {
-		t.Fatalf("A se quedó sin relevo: %v", e)
-	}
-	if n := b.contar(`SELECT count(*) FROM auditoria.cambios WHERE entidad = 'centralita' AND campo = 'audio_ip'`); n == 0 {
-		t.Fatal("el cambio de la IP de audio no quedó auditado")
-	}
-	// Y a un nombre: queda vacía.
-	mudar("pbx.otra")
-	if a := audio(); a != nil {
-		t.Fatalf("con un host por nombre, la IP de audio debe quedar vacía: %v", *a)
-	}
-	// Una IP de audio puesta a mano (otra que su host) se borra al mudarse.
-	b.sql(`UPDATE mensajeria.centralitas SET audio_ip = '10.70.0.5' WHERE id = $1`, b.id)
-	mudar("10.80.0.5")
-	if a := audio(); a != nil {
-		t.Fatalf("una IP de audio puesta a mano debe borrarse al cambiar de host: %v", *a)
-	}
-	// Una centralita con la IP de audio de otra Issabel (otro host) no entra en el relevo; la dueña sí.
-	b.sql(`UPDATE mensajeria.centralitas SET audio_ip = $2, telefono_activo = true, activa = true, wss_huella = $3, telefono_probado_en = now(),
-		restricciones_confirmadas_en = now() WHERE id = $1`, b.id, h, b.sip.Huella())
-	if e := empresas(); e[2] != h || e[1] != "" {
-		t.Fatalf("en conflicto: %v", e)
+		r := b.api(b.admin, http.MethodGet, "/centralita", nil)
+		b.exigir(r, http.StatusOK)
+		m, _ := r.cuerpo["centralita"].(map[string]any)["telefono"].(map[string]any)["audioMotivo"].(string)
+		return a, m
 	}
 }

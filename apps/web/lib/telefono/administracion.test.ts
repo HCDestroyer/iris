@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ErrorApi } from "@/lib/api/errores";
-import { credencialRechazada, esperaPruebaRegistro, esquemaRelevo, esquemaTelefono, estadoRelevo, puertosFirewall, urlsDelFormulario } from "./administracion";
+import { credencialRechazada, esperaPruebaRegistro, esquemaRelevo, esquemaTelefono, estadoRelevo, estadoTelefonoCentralita, puertosFirewall, textoAudioMotivo, urlsDelFormulario } from "./administracion";
 
 describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de audio»)", () => {
     const base = { wssPuerto: "8089", wssRuta: "/ws", sipDominio: "", prefijoSalida: "9", llamadasPorUsuarioDia: "60", llamadasSimultaneas: "10", confirmoRestricciones: true };
@@ -49,6 +49,19 @@ describe("audio de la Issabel y relevo (contratos/voz.md §3.12, «El relevo de 
         expect(estadoRelevo({ ...r, apagadoEnServidor: true, servidor: s("apagado") }).tono).toBe("warning");
         expect(estadoRelevo({ ...r, servidor: { ...s("escuchando"), audioRechazado: true } }).texto).toBe("La IP de audio no se permite");
         expect(puertosFirewall(r.puertos)).toBe("UDP y TCP 3478 · UDP 49160–49660");
+    });
+
+    it("sin IP de audio dice por qué (conflicto, host cambiado o falta probar)", () => {
+        expect(textoAudioMotivo(null)).toBeNull();
+        expect(textoAudioMotivo("conflicto")?.titulo).toBe("La IP de audio es de otra empresa");
+        expect(textoAudioMotivo("host_cambiado")?.detalle).toContain("Escríbela otra vez");
+        expect(textoAudioMotivo("pendiente_prueba")?.detalle).toContain("prueba");
+        const t = {
+            activo: false, wssPuerto: 8089, wssRuta: "/ws", huellaWss: "AA", sipDominio: null, prefijoSalida: "", llamadasPorUsuarioDia: 60, llamadasSimultaneas: 10,
+            probadoEn: null, restriccionesConfirmadasEn: "2026-12-01T00:00:00Z", audioIp: null, audioMotivo: null, audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40,
+        } as const;
+        expect(estadoTelefonoCentralita(t).falta).toBe("Escribe la IP de audio de la Issabel.");
+        expect(estadoTelefonoCentralita({ ...t, audioMotivo: "pendiente_prueba" }).falta).toContain("prueba de la conexión");
     });
 });
 

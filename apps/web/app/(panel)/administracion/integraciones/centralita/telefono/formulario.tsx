@@ -14,7 +14,7 @@ import type { Centralita } from "@/lib/centralita/tipos";
 import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
-import { esIP, esquemaTelefono, textoPruebaTelefono, valoresTelefono, type ValoresTelefono } from "@/lib/telefono/administracion";
+import { esIP, esquemaTelefono, textoAudioMotivo, textoPruebaTelefono, valoresTelefono, type ValoresTelefono } from "@/lib/telefono/administracion";
 import { activarTelefono, guardarTelefonoCentralita, leerRelevo, probarTelefonoCentralita } from "@/lib/telefono/api";
 import { ConfirmarRotarRelevo, DialogoRelevo, SeccionRelevo } from "@/componentes/telefono/relevo";
 import type { PruebaTelefono } from "@iris/telefono";
@@ -61,6 +61,7 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
     const [dialogoRelevo, setDialogoRelevo] = useState<"editar" | "rotar" | null>(null);
     const errores = form.formState.errors;
     const hostEsIP = esIP(c.host);
+    const motivoAudio = textoAudioMotivo(t?.audioMotivo);
     const v = { wssPuerto: valores.wssPuerto ?? "8089", wssRuta: valores.wssRuta ?? "/ws" };
     const vigente = prueba !== null && prueba.clave === clavePrueba(v) ? prueba.resultado : null;
     // Sin cambiar el WSS se guarda con la huella confirmada antes; si cambió, hay que probar y confirmar.
@@ -217,6 +218,11 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                     error={errores.audioIp?.message}
                     {...form.register("audioIp")}
                 />
+                {motivoAudio && !t?.audioIp ? (
+                    <Aviso tono="warning" titulo={motivoAudio.titulo} data-slot="audio-motivo">
+                        {motivoAudio.detalle}
+                    </Aviso>
+                ) : null}
                 {hostEsIP && !valores.audioIp ? (
                     <div>
                         <Boton variante="fantasma" tamano="sm" onClick={() => form.setValue("audioIp", c.host, { shouldDirty: true, shouldValidate: true })}>

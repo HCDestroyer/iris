@@ -988,7 +988,10 @@ AMI adopta la fila de una saliente del puente.
   empresa solo si es la de su centralita (otra, quien tiene `empresas.todas`), es única y el rango de audio
   va desde 10000. Varias empresas pueden compartir una Issabel (misma IP de audio y mismo host). Por TCP, 512
   conexiones en total y, sin asignación, 256 en total y 32 por IP (la nueva expulsa a la ociosa más
-  antigua de su IP o de la IP que más ociosas tiene), con 5 s para abrir una. Al cambiar el host de la centralita, la IP de audio lo sigue.
+  antigua de su IP o la más antigua entre las IPs que más ociosas tienen, siempre con al menos 1 s; si no
+  hay ninguna, se rechaza), con 5 s para abrir una. Los conflictos de IP de audio solo cuentan centralitas
+  activas con el AMI probado y gana la que ya estaba (`audio_desde`). Al cambiar el host de la centralita,
+  la IP de audio se quita y se copia la del host nuevo cuando pase la prueba del AMI (`audioMotivo`).
 - **Emite:** `telefono.relevo_cambiado`, `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
   `extension.registro_probado`, `grupo_centralita.creado`, `grupo_centralita.actualizado`,
   `llamada.directa_registrada`; y `llamada.saliente_iniciada`, `llamada.contestada`, `llamada.terminada`,

@@ -22998,6 +22998,11 @@ export interface components {
             /** @description La IP de audio de la Issabel: la única a la que el relevo manda audio de esta empresa (encender la exige) */
             audioIp: string | null;
             /**
+             * @description Sin IP de audio: conflicto (la IP del host es la Issabel de otra empresa que ya la usaba), host_cambiado (cambió el host y la IP la había puesto quien opera en todas las empresas: hay que volver a fijarla) o pendiente_prueba (se copia la del host nuevo cuando pase la prueba del AMI)
+             * @enum {string|null}
+             */
+            audioMotivo: "conflicto" | "host_cambiado" | "pendiente_prueba" | null;
+            /**
              * Format: int32
              * @description De fábrica 20000
              */

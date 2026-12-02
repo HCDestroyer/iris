@@ -145,13 +145,27 @@ export function esperaPruebaRegistro(e: unknown): string | null {
     }
 }
 
+/** Por qué la centralita quedó sin IP de audio (lo decide el servidor al cambiar el host o al probar el AMI). */
+export function textoAudioMotivo(m: TelefonoCentralita["audioMotivo"] | undefined): { titulo: string; detalle: string } | null {
+    switch (m) {
+        case "pendiente_prueba":
+            return { titulo: "Falta probar la centralita", detalle: "Cambió el host: la IP de audio se copia del host nuevo cuando pase la prueba de la conexión con la centralita." };
+        case "conflicto":
+            return { titulo: "La IP de audio es de otra empresa", detalle: "Esa IP ya es la Issabel de otra empresa, que la usaba desde antes. Revisa el host o escribe la IP correcta." };
+        case "host_cambiado":
+            return { titulo: "Cambió el host", detalle: "La IP de audio se quitó al cambiar el host. Escríbela otra vez." };
+        default:
+            return null;
+    }
+}
+
 /** El teléfono de la empresa: un punto si está encendido; si no, lo que falta. */
 export function estadoTelefonoCentralita(t: TelefonoCentralita | undefined | null): { tono: Tono; texto: string; falta: string | null } {
     if (!t) return { tono: "neutral", texto: "Sin configurar", falta: "Configura el WSS de la Issabel." };
     if (t.activo) return { tono: "success", texto: "Encendido", falta: null };
     if (!t.huellaWss) return { tono: "neutral", texto: "Sin configurar", falta: "Configura el WSS de la Issabel." };
     if (!t.restriccionesConfirmadasEn) return { tono: "warning", texto: "Apagado", falta: "Confirma que la Issabel está configurada como dice la guía." };
-    if (!t.audioIp) return { tono: "warning", texto: "Apagado", falta: "Escribe la IP de audio de la Issabel." };
+    if (!t.audioIp) return { tono: "warning", texto: "Apagado", falta: textoAudioMotivo(t.audioMotivo)?.detalle ?? "Escribe la IP de audio de la Issabel." };
     if (!t.probadoEn) return { tono: "warning", texto: "Apagado", falta: "Prueba el teléfono con los datos guardados." };
     return { tono: "neutral", texto: "Apagado", falta: null };
 }

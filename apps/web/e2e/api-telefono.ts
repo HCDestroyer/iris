@@ -41,6 +41,8 @@ export type OpcionesTelefono = {
     encendido?: boolean;
     /** El relevo de audio de la instalación (§3.12, «El relevo de audio»). */
     relevo?: Partial<Relevo>;
+    /** La centralita quedó sin IP de audio por este motivo (al cambiar el host o al probar el AMI). */
+    audioMotivo?: Schema<"TelefonoCentralita">["audioMotivo"];
 };
 
 export const PERSONAS_TRANSFERIR = [
@@ -92,6 +94,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         ...o.mio,
     };
     if (o.encendido) centralita.telefono({ activo: true, huellaWss: HUELLA_WSS, probadoEn: new Date().toISOString(), restriccionesConfirmadasEn: new Date().toISOString() });
+    if (o.audioMotivo) centralita.telefono({ activo: false, audioIp: null, audioMotivo: o.audioMotivo });
 
     function sesion(): SesionTelefono {
         n += 1;
@@ -185,7 +188,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
                 llamadasPorUsuarioDia: Number(c.llamadasPorUsuarioDia),
                 llamadasSimultaneas: Number(c.llamadasSimultaneas),
                 restriccionesConfirmadasEn: c.confirmoRestricciones ? (antes?.restriccionesConfirmadasEn ?? new Date().toISOString()) : null,
-                ...(typeof c.audioIp === "string" ? { audioIp: c.audioIp || null } : {}),
+                ...(typeof c.audioIp === "string" ? { audioIp: c.audioIp || null, audioMotivo: null } : {}),
                 ...(typeof c.audioPuertoMin === "number" ? { audioPuertoMin: c.audioPuertoMin } : {}),
                 ...(typeof c.audioPuertoMax === "number" ? { audioPuertoMax: c.audioPuertoMax } : {}),
                 ...(typeof c.relevoMaxAsignaciones === "number" ? { relevoMaxAsignaciones: c.relevoMaxAsignaciones } : {}),

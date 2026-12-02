@@ -44,6 +44,15 @@ ALTER TABLE mensajeria.centralitas ADD COLUMN audio_ip text CHECK (audio_ip IS N
 ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_min integer NOT NULL DEFAULT 10000 CHECK (audio_puerto_min BETWEEN 10000 AND 65535);
 ALTER TABLE mensajeria.centralitas ADD COLUMN audio_puerto_max integer NOT NULL DEFAULT 20000 CHECK (audio_puerto_max BETWEEN 10000 AND 65535);
 ALTER TABLE mensajeria.centralitas ADD COLUMN relevo_max_asignaciones integer NOT NULL DEFAULT 40 CHECK (relevo_max_asignaciones BETWEEN 1 AND 200);
+-- Desde cuándo tiene esa IP de audio: entre dos centralitas en conflicto (la misma IP con distinto host),
+-- gana la que ya estaba.
+ALTER TABLE mensajeria.centralitas ADD COLUMN audio_desde timestamptz;
+-- Cambió el host y la IP de audio era la del host anterior: se copia la del host nuevo cuando pase la
+-- prueba del AMI (no antes: un host sin probar no le quita el audio a nadie).
+ALTER TABLE mensajeria.centralitas ADD COLUMN audio_sigue_host boolean NOT NULL DEFAULT false;
+-- Por qué la centralita quedó sin IP de audio (el panel lo dice): la IP es de la Issabel de otra empresa
+-- que ya la usaba, o se borró al cambiar el host (la había puesto quien opera en todas las empresas).
+ALTER TABLE mensajeria.centralitas ADD COLUMN audio_motivo text CHECK (audio_motivo IN ('conflicto', 'host_cambiado'));
 ALTER TABLE mensajeria.centralitas ADD CONSTRAINT centralitas_audio_puertos CHECK (audio_puerto_min <= audio_puerto_max AND audio_puerto_max - audio_puerto_min < 20001);
 -- La IP de audio solo se repite entre centralitas con el mismo host (la misma Issabel compartida): lo
 -- revisa el caso de uso con un candado (pg_advisory_xact_lock), no un índice.
@@ -74,6 +83,9 @@ DROP TRIGGER centralitas_relevo ON mensajeria.centralitas;
 DROP INDEX mensajeria.centralitas_audio_ip;
 DROP FUNCTION mensajeria.telefono_relevo_cambio();
 ALTER TABLE mensajeria.centralitas DROP CONSTRAINT centralitas_audio_puertos;
+ALTER TABLE mensajeria.centralitas DROP COLUMN audio_motivo;
+ALTER TABLE mensajeria.centralitas DROP COLUMN audio_sigue_host;
+ALTER TABLE mensajeria.centralitas DROP COLUMN audio_desde;
 ALTER TABLE mensajeria.centralitas DROP COLUMN relevo_max_asignaciones;
 ALTER TABLE mensajeria.centralitas DROP COLUMN audio_puerto_max;
 ALTER TABLE mensajeria.centralitas DROP COLUMN audio_puerto_min;
