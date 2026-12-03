@@ -24,6 +24,7 @@ import { apiPlantillasWA, PERMISOS_PLANTILLAS_WA, PERMISOS_PLANTILLAS_WA_SOPORTE
 import { apiRutas, type ApiRutas } from "./api-rutas";
 import { apiCorreo, type ApiCorreo, type OpcionesCorreo } from "./api-correo";
 import { apiLegal, PERMISOS_LEGAL, type ApiLegal, type OpcionesLegal } from "./api-legal";
+import { apiApariencia, PERMISOS_APARIENCIA, type ApiApariencia, type OpcionesApariencia } from "./api-apariencia";
 import { apiSistema, PERMISOS_SISTEMA, type ApiSistema, type OpcionesSistema } from "./api-sistema";
 import { PERMISO_CONFIGURAR_CORREO, PERMISO_VER_CORREO } from "../lib/correo/tipos";
 import { buzonesIniciales, resultadoPrueba } from "./datos-buzones";
@@ -331,6 +332,12 @@ export type OpcionesApi = {
      */
     legal?: OpcionesLegal;
     /**
+     * Apariencia de la instalación (e2e/api-apariencia.ts). La pública (sin sesión) se sirve siempre,
+     * con la de fábrica si no hay opción, y no cuenta en `peticiones` ni en `orden`. Con la opción, ADMIN
+     * la ve y la cambia toda; CONSULTA solo la ve.
+     */
+    apariencia?: OpcionesApariencia;
+    /**
      * Salud del sistema y almacenamiento (e2e/api-sistema.ts): ADMIN tiene `sistema.*`. Sin esta opción
      * nadie los tiene y el botón «Sistema» del encabezado no aparece.
      */
@@ -380,6 +387,8 @@ export type ApiFalsa = {
     correo: ApiCorreo;
     /** Datos legales: lo guardado y los cuerpos de `guardar`. */
     legal: ApiLegal;
+    /** Apariencia: lo guardado, las subidas, lo quitado y los restablecimientos. */
+    apariencia: ApiApariencia;
     /** Salud y almacenamiento: lecturas de la salud y pedidos de recalcular. */
     sistema: ApiSistema;
     /** «MÉTODO /api/v1/…» en el orden en que llegaron, incluido el chat del equipo (`/mensajeria/chat`). */
@@ -545,6 +554,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
     const problemas: { prefijo: string; p: Problema; n: number; exacta: boolean }[] = [];
     const correo = apiCorreo(opciones.correo);
     const legal = apiLegal(opciones.legal);
+    const apariencia = apiApariencia(opciones.apariencia);
     const sistema = apiSistema(opciones.sistema);
     const mfaPendiente = new Map<string, number>();
     const empresas = opciones.sinEmpresa ? [] : (opciones.empresas ?? []);
@@ -605,6 +615,10 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         const url = new URL(req.url());
         const ruta = url.pathname;
         const metodo = req.method();
+        // La apariencia pública la pide cada pantalla al abrir: no cuenta como petición del panel.
+        if (metodo === "GET" && (await apariencia.manejarPublica(route, ruta))) {
+            return;
+        }
         // Antes de cualquier espera: el orden de llegada queda tal cual.
         orden.push(`${metodo} ${ruta}`);
         const cabeceras = await req.allHeaders();
@@ -747,6 +761,8 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.correo && (actual.correo === ADMIN.correo || actual.correo === SUPERVISOR_ZONA.correo) ? PERMISOS_CORREO : []),
             ...(opciones.correo && actual.correo === CONSULTA.correo ? PERMISOS_CORREO.slice(0, 1) : []),
             ...(opciones.legal && actual.correo === ADMIN.correo ? PERMISOS_LEGAL : []),
+            ...(opciones.apariencia && actual.correo === ADMIN.correo ? PERMISOS_APARIENCIA : []),
+            ...(opciones.apariencia && actual.correo === CONSULTA.correo ? (["apariencia.ver", "empresas.todas"] satisfies Permiso[]) : []),
             ...(opciones.sistema && actual.correo === ADMIN.correo ? PERMISOS_SISTEMA : []),
             // Zoe tiene el permiso de ver la salud, pero no opera en todas las empresas: la API le dice 403.
             ...(opciones.sistema && actual.correo === SUPERVISOR_ZONA.correo ? PERMISOS_SISTEMA.slice(0, 1) : []),
@@ -881,6 +897,22 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         }
 
         if (ruta.startsWith("/api/v1/sistema/") && (await sistema.manejar({ route, metodo, ruta, idempotencia: cabeceras["idempotency-key"], puede: (p) => permisos.includes(p as Permiso) && (permisos.includes("empresas.todas") || modo === "sin_conector") }))) {
+            return;
+        }
+
+        if (
+            ruta.startsWith("/api/v1/apariencia") &&
+            (await apariencia.manejar({
+                route,
+                req,
+                metodo,
+                ruta,
+                cuerpo,
+                idempotencia: cabeceras["idempotency-key"],
+                puede: (p) => puede(p as Permiso),
+                sinLimiteDeEmpresa: puede("empresas.todas") || modo === "sin_conector",
+            }))
+        ) {
             return;
         }
 
@@ -1224,6 +1256,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         peticiones,
         correo,
         legal,
+        apariencia,
         sistema: sistema.api,
         avisosPanel,
         orden,

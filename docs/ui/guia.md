@@ -951,6 +951,39 @@ Contrato: `.claude/integration/contratos/legal.md`. Lógica y texto en `apps/web
       solo `.ver`, todo deshabilitado (los enlaces sí se copian). Quien no opera en todas las
       empresas ve un aviso: son datos de la instalación.
 
+## Apariencia (dic. 2026)
+
+Propia de Iris (decisión del PM, 3 dic 2026), con el modelo de la de Argos. API:
+`apps/api/internal/nucleo/apariencia` (README). Lógica del panel: `apps/web/lib/apariencia/`.
+
+- **Temas, no color libre:** 7 (Índigo de fábrica, Azul, Violeta, Esmeralda, Naranja, Rosa y
+  Pizarra), cada uno con su hex claro (tono 600/700, texto blanco encima) y oscuro (tono 400, texto
+  `#0B0F1A` encima). Todos pasan 4,5:1 (lo prueba la API, `TestTemasContraste`) y ninguno se acerca
+  a un teal (`TestTemasSinTeal`; la Esmeralda es más verde que la de Tailwind por eso). El cian del
+  acento y el logo de Iris del menú no cambian.
+- **Cómo se aplica:** el layout raíz lee `GET /api/v1/apariencia/publica` en el servidor (caché de
+  30 s) y pone `<style id="apariencia-tema">` (`cssTema`): `:root:not(.dark)` y `:root.dark`
+  sobrescriben `--iris-primario`, `-hover`, `-suave`, `-texto`, `--iris-gradiente`,
+  `--iris-gradiente-texto`, `--iris-aura-1` y `--iris-grafica-1`. Ganan por especificidad, sin
+  depender del orden de las hojas. El índigo no agrega nada. Solo entran colores `#rrggbb`
+  validados. El panel y `/entrar` la releen en el navegador (`RefrescoApariencia`, 304 si no
+  cambió); si falla, queda lo que había o el índigo de fábrica.
+- **Modo:** el predeterminado es el `defaultTheme` de next-themes; lo que la persona eligió (en su
+  cuenta o en el navegador, `iris-tema`) manda.
+- **Inicio de sesión:** la tarjeta lleva arriba el logo (o el de Iris), la marca y el eslogan
+  (`VistaMarca`); el fondo cubre la pantalla y, con fondo, el pie va sobre una tarjeta.
+- **Pantalla** `/administracion/apariencia` (`FormularioPagina` de 2 columnas en escritorio): la
+  vista previa del inicio de sesión en vivo (a la derecha, fija; arriba en el teléfono) con su
+  propio «Claro / Oscuro» (es un `.light` / `.dark` con las variables del tema encima); Color
+  (`GrupoOpciones` con la muestra clara y oscura), Modo predeterminado (`GrupoSegmentado`), Marca,
+  Inicio de sesión (logo y fondo: se ven en la vista previa al elegirlos y suben al guardar) y
+  Restablecer. Pie **«Descartar / Guardar»** (`FormularioPagina alDescartar`): Descartar vuelve a lo
+  guardado sin salir. Quitar el logo o el fondo y «Restablecer de fábrica» confirman con
+  `DialogoConfirmar peligro` (nivel 1).
+- **Pendiente del kit (`agente/kit-diseno-f1`):** cuando lleguen a main, el pie pasa a
+  `PanelBarraAccion`, las confirmaciones a `ConfirmacionModal` y las secciones a `BloqueAjustes`.
+  Administración todavía no tiene grupos («Conexiones y sistema»): la sección va en el índice.
+
 ## Llamadas de WhatsApp en el panel (voz E1, nov. 2026)
 
 Contrato: `.claude/integration/contratos/voz.md` §3. Código: `apps/web/lib/voz` (máquina de estados,

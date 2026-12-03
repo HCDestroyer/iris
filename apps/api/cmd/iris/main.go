@@ -42,6 +42,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/notificaciones"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/apariencia"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
@@ -345,6 +346,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			reportes.Nuevo(reportes.Config{}).Registrar,
 			notif.Registrar,
 			legal.Nuevo(legal.Config{}).Registrar,
+			apariencia.Nuevo(apariencia.Config{Almacen: almacen}).Registrar,
 			// Salud del sistema y uso de almacenamiento (botón «Sistema» del encabezado).
 			sistema.Nuevo(configSistema(cfg, pool, almacen, entMsj.URL)).Registrar,
 		},

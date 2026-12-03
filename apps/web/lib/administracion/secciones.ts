@@ -1,4 +1,5 @@
-import { Activity, HardDrive, Cloud, ClipboardList, MessageSquareText, Cpu, DatabaseZap, History, KeyRound, Mail, MailCheck, Map as IconoMapa, Plug, Scale, ShieldCheck, Smartphone, Users, Zap, Phone, PhoneCall, CalendarClock, BookOpen, Inbox, Settings2, Sparkles, type LucideIcon } from "lucide-react";
+import { Activity, HardDrive, Cloud, Palette, ClipboardList, MessageSquareText, Cpu, DatabaseZap, History, KeyRound, Mail, MailCheck, Map as IconoMapa, Plug, Scale, ShieldCheck, Smartphone, Users, Zap, Phone, PhoneCall, CalendarClock, BookOpen, Inbox, Settings2, Sparkles, type LucideIcon } from "lucide-react";
+import { PERMISO_VER_APARIENCIA } from "@/lib/apariencia/datos";
 import { PERMISO_CONFIGURAR_ASISTENTE } from "@/lib/asistente/permisos";
 import { PERMISOS_CUADRILLAS, PERMISOS_ZONAS } from "@/lib/agenda/permisos";
 import { PERMISO_CONFIGURAR_CORREO, PERMISO_VER_CORREO } from "@/lib/correo/tipos";
@@ -47,6 +48,13 @@ export const SECCIONES: readonly Seccion[] = [
         descripcion: "La app de Meta (o el servicio central) con que se conectan los números por QR.",
         icono: Cloud,
         permisos: [PERMISO_CONEXION_META],
+    },
+    {
+        href: "/administracion/apariencia",
+        titulo: "Apariencia",
+        descripcion: "El color de Iris, el modo con que abre y la marca, el logo y el fondo del inicio de sesión.",
+        icono: Palette,
+        permisos: [PERMISO_VER_APARIENCIA],
     },
     {
         href: "/administracion/datos-legales",
