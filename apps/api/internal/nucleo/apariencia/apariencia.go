@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,9 @@ type Config struct {
 	Almacen adjuntos.Almacen
 	// Reloj (pruebas).
 	Reloj func() time.Time
+	// DespuesDeLeerFila corre dentro de la lectura compartida, justo después de leer la fila
+	// (pruebas: deja una lectura «en vuelo» mientras otra petición cambia la apariencia).
+	DespuesDeLeerFila func()
 }
 
 // Modulo reúne los casos de uso de la apariencia.
@@ -121,8 +125,16 @@ func (m *Modulo) fila(ctx context.Context) (aparienciabd.NucleoApariencium, erro
 	}
 	generacion := m.cache.generacion
 	m.cache.mu.Unlock()
-	// Muchas lecturas a la vez con la caché vencida van a la base una sola vez.
-	v, err, _ := m.unaVez.Do("fila", func() (any, error) { return m.leerFila.Ejecutar(context.WithoutCancel(ctx), struct{}{}) })
+	// Muchas lecturas a la vez con la caché vencida van a la base una sola vez, pero solo las de la
+	// misma generación: una lectura que empieza después de un cambio (ya confirmado: la generación
+	// sube tras el COMMIT) no se une a una que empezó antes y traería la fila vieja.
+	v, err, _ := m.unaVez.Do("fila-"+strconv.FormatUint(generacion, 10), func() (any, error) {
+		f, err := m.leerFila.Ejecutar(context.WithoutCancel(ctx), struct{}{})
+		if err == nil && m.cfg.DespuesDeLeerFila != nil {
+			m.cfg.DespuesDeLeerFila()
+		}
+		return f, err
+	})
 	if err != nil {
 		return aparienciabd.NucleoApariencium{}, err
 	}

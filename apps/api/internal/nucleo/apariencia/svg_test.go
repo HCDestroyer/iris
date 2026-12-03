@@ -190,6 +190,46 @@ func TestSanearSVGCortaLaBombaDeUse(t *testing.T) {
 	}
 }
 
+// Ids repetidos: el navegador resuelve #x al primero; la revisión de <use> miraba el último. Con 7
+// niveles de 9 <use> (63) y luego 7 <g> vacíos con los mismos ids, 64 <use> daban 9^7 figuras.
+func TestSanearSVGRechazaIdsRepetidos(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg"><defs><path id="l0" d="M0 0h1v1z"/>`)
+	for n := 1; n <= 7; n++ {
+		fmt.Fprintf(&b, `<g id="l%d">`, n)
+		for range 9 {
+			fmt.Fprintf(&b, `<use href="#l%d"/>`, n-1)
+		}
+		b.WriteString(`</g>`)
+	}
+	for n := 1; n <= 7; n++ {
+		fmt.Fprintf(&b, `<g id="l%d"/>`, n)
+	}
+	b.WriteString(`</defs><use href="#l7"/></svg>`)
+	casos := map[string]string{
+		"bomba con ids repetidos (9^7)": b.String(),
+		"repetidos sin <use>":           `<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><circle id="a" r="1"/></svg>`,
+		"repetido con espacios":         `<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><circle id=" a " r="1"/></svg>`,
+		"repetido como xml:id":          `<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><circle xml:id="a" r="1"/></svg>`,
+		"xml:id e id en dos elementos":  `<svg xmlns="http://www.w3.org/2000/svg"><g xml:id="b"><rect/></g><g id="b"/></svg>`,
+	}
+	for nombre, entrada := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			if _, err := apariencia.SanearSVG([]byte(entrada)); !errors.Is(err, apariencia.ErrSVGInvalido) {
+				t.Fatalf("debió rechazar: %v", err)
+			}
+		})
+	}
+	// Un id repetido dentro de algo que se quita (un <script>) no cuenta: no llega al archivo.
+	if _, err := apariencia.SanearSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect id="a"/><foreignObject><div xmlns="http://www.w3.org/1999/xhtml" id="a"/></foreignObject></svg>`)); err != nil {
+		t.Fatalf("un id dentro de lo quitado: %v", err)
+	}
+	// Y como archivo subido, el error es svg_invalido.
+	if _, err := apariencia.PrepararArchivo(apariencia.UsoLogo, []byte(casos["repetidos sin <use>"])); codigoDe(err) != "svg_invalido" {
+		t.Fatalf("al subir: %v", err)
+	}
+}
+
 // webp arma un encabezado WebP del bloque dado con los bytes de datos del bloque.
 func webp(bloque string, datos []byte) []byte {
 	b := append([]byte("RIFF\x00\x00\x00\x00WEBP"+bloque+"\x00\x00\x00\x00"), datos...)

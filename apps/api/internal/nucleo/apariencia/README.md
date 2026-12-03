@@ -17,7 +17,7 @@ modelo de Argos (`apariencia.md` v1.0.0 de su lado) adaptado a Iris.
   JPEG y WebP (VP8, VP8L o VP8X, leído del encabezado) hasta 8192 px por lado. El SVG se reescribe
   con una lista permitida de elementos y atributos de dibujo: sin `<script>`, `<foreignObject>`,
   `<style>`, `<image>`, `<a>`, animaciones, manejadores `on*`, `href` que no sea `#id`, escapes CSS,
-  DOCTYPE ni entidades; en los valores solo funciones permitidas (`rgb`, `rgba`, `hsl`, `hsla`,
+  DOCTYPE, entidades ni ids repetidos (`id` o `xml:id`); en los valores solo funciones permitidas (`rgb`, `rgba`, `hsl`, `hsla`,
   `calc`, `var`, `min`, `max`, `clamp`, las transformaciones y `url(#id)` interno: fuera
   `image-set`, `cross-fade`, `image(`, `element(`…). Contra la bomba de `<use>`: un `<use>` no puede
   apuntar a algo que contenga otro `<use>` (directo o por lo que referencia) y hay como mucho 64

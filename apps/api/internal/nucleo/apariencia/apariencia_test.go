@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -492,6 +493,65 @@ func TestAparienciaSubirYQuitarALaVez(t *testing.T) {
 		// Para la siguiente vuelta, sin logo.
 		v = x.esperar(x.api(admin, http.MethodGet, rutaPanel, nil), http.StatusOK).cuerpo
 		x.esperar(x.api(admin, http.MethodPost, "/api/v1/apariencia/logo-login/quitar", map[string]any{"version": v["version"]}), http.StatusOK)
+	}
+}
+
+// Una lectura pública que empezó antes de un cambio no le pasa la fila vieja a una que empieza
+// después (singleflight por generación): la segunda ve el cambio y lo deja en la caché.
+func TestAparienciaLecturaEnVueloNoDejaLaFilaVieja(t *testing.T) {
+	x := nuevoEntorno(t)
+	admin := x.persona([]int64{1}, "admin")
+	var llamadas atomic.Int32
+	enVuelo, soltar := make(chan struct{}), make(chan struct{})
+	disco, err := adjuntos.NuevoDisco(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := apariencia.Nuevo(apariencia.Config{Almacen: disco, Reloj: func() time.Time { return x.reloj }, DespuesDeLeerFila: func() {
+		if llamadas.Add(1) == 1 { // la primera lectura ya leyó la fila vieja y se queda en vuelo
+			close(enVuelo)
+			<-soltar
+		}
+	}})
+	h, _ := servidor.Nuevo(servidor.Deps{BD: x.bd, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "prueba", Identidad: ident, Modulos: []func(huma.API){m.Registrar}})
+	x.h = h
+	tema := func(p map[string]any) any { pal, _ := p["paleta"].(map[string]any); return pal["color"] }
+
+	primera := make(chan map[string]any, 1)
+	go func() {
+		p, _, err := m.LeerPublica(x.ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		b, _ := json.Marshal(p)
+		var mp map[string]any
+		_ = json.Unmarshal(b, &mp)
+		primera <- mp
+	}()
+	<-enVuelo
+	// El cambio se confirma (y sube la generación) con la primera lectura todavía en vuelo.
+	x.esperar(x.api(admin, http.MethodPut, rutaPanel, guardar(1, "violeta", "sistema", "Iris", "")), http.StatusOK)
+
+	segunda := make(chan map[string]any, 1)
+	go func() {
+		segunda <- x.esperar(x.api(persona{}, http.MethodGet, rutaPublica, nil), http.StatusOK).cuerpo
+	}()
+	select {
+	case p := <-segunda:
+		if tema(p) != "violeta" {
+			t.Fatalf("la lectura posterior al cambio trajo %v", tema(p))
+		}
+	case <-time.After(10 * time.Second):
+		close(soltar)
+		t.Fatal("la lectura posterior al cambio se unió a la que estaba en vuelo")
+	}
+	close(soltar)
+	if p := <-primera; tema(p) != "indigo" {
+		t.Fatalf("la primera leyó antes del cambio: %v", tema(p))
+	}
+	// La caché quedó con la fila nueva (la vieja, de otra generación, no se guarda).
+	if p := x.esperar(x.api(persona{}, http.MethodGet, rutaPublica, nil), http.StatusOK).cuerpo; tema(p) != "violeta" {
+		t.Fatalf("la caché quedó con %v", tema(p))
 	}
 }
 

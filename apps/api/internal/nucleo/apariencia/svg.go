@@ -22,6 +22,7 @@ import (
 const (
 	nsSVG   = "http://www.w3.org/2000/svg"
 	nsXLink = "http://www.w3.org/1999/xlink"
+	nsXML   = "http://www.w3.org/XML/1998/namespace"
 	// Límites del documento: un SVG de logo o de fondo no necesita más.
 	maxProfundidadSVG = 64
 	maxElementosSVG   = 20000
@@ -157,7 +158,8 @@ func SanearSVG(entrada []byte) ([]byte, error) {
 		raiz      bool
 		cerrada   bool
 		nodos     = map[string]nodoSVG{}
-		destinos  []string // a qué apunta cada <use>
+		ids       = map[string]bool{} // todos los id y xml:id, normalizados
+		destinos  []string            // a qué apunta cada <use>
 	)
 	for {
 		tok, err := d.Token()
@@ -190,6 +192,20 @@ func SanearSVG(entrada []byte) ([]byte, error) {
 			if !permitido {
 				saltar = 1
 				continue
+			}
+			// Un id repetido se rechaza: el navegador resuelve #x al primero y la revisión de <use> de
+			// abajo vería otro (así se saltaba la bomba). Cuentan id y xml:id, sin espacios a los lados.
+			for _, at := range x.Attr {
+				if at.Name.Local == "id" && (at.Name.Space == "" || at.Name.Space == nsXML || at.Name.Space == "xml") {
+					v := strings.TrimSpace(at.Value)
+					if v == "" {
+						continue
+					}
+					if ids[v] {
+						return nil, ErrSVGInvalido
+					}
+					ids[v] = true
+				}
 			}
 			id, href, refs := escribirInicio(&salida, x, len(pila) == 0)
 			a := abierto{id: id, nodoSVG: nodoSVG{refs: refs}}
@@ -305,7 +321,7 @@ func escribirInicio(b *bytes.Buffer, e xml.StartElement, esRaiz bool) (id, href 
 		vistos[nombre] = true
 		switch nombre {
 		case "id":
-			id = valor
+			id = strings.TrimSpace(valor)
 		case "href":
 			href = valor[1:]
 			refs = append(refs, href)
