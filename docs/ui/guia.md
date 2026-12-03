@@ -1632,6 +1632,10 @@ y `/usuarios`).
   (`componentes/ajustes/marco.tsx`: título, frase y grupo del catálogo) y el contenido va en **una
   sola tarjeta**: una lista como `ListaFilas` (`sinTarjeta`, la lista es la tarjeta) y un formulario
   como `FormularioPagina tarjetaUnica`. Se pasan de 4 en 4 (§F.9 de la auditoría).
+  - **Hecho:** Roles y permisos, Tokens de API, Zonas y Cuadrillas (listas en `ListaFilas`, sin
+    tarjetas adentro; Zonas y Cuadrillas con pastillas de empresa).
+  - **Siguen:** Horarios, Respuestas rápidas, Manuales y Colas (con la bandeja) → Accesos, Actividad,
+    Datos legales, Correo y Buzones → Asistente y sus 6 subpantallas → Servidor de IA.
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos

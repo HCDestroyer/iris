@@ -10,18 +10,18 @@ import {
     EstadoVacio,
     InsigniaEstado,
     Interruptor,
+    ListaFilas,
     MenuDesplegable,
     MenuDesplegableContenido,
     MenuDesplegableDisparador,
     MenuDesplegableElemento,
-    Tarjeta,
 } from "@iris/ui";
 import { Ban, Ellipsis, KeyRound, Plug, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { useRef, useState, type ReactNode } from "react";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
-import { PieLista } from "@/componentes/pie-lista";
+import { ErrorCargarMas } from "@/componentes/pie-lista";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { formatearFecha, haceCuanto } from "@/lib/fechas";
@@ -33,7 +33,7 @@ import { accionesToken, cuantosTokens, estadoToken, PRESENTACION_ESTADO, tituloL
 type Accion = { tipo: "revocar" | "revocar_eliminar" | "eliminar"; token: TokenAPI } | { tipo: "lote"; cantidad: number };
 
 /**
- * Administración → Tokens de API: los tokens iris_pat_ de personas e integraciones. Un token vigente
+ * Ajustes › Conexiones y sistema › Tokens de API: los tokens iris_pat_ de personas e integraciones. Un token vigente
  * se revoca (deja de valer); uno revocado o vencido se elimina (sale de la lista y queda en la
  * auditoría). «Revocar y eliminar» hace las dos acciones con una sola confirmación.
  */
@@ -52,22 +52,26 @@ export function ListaTokens() {
     const [accion, setAccion] = useState<Accion | null>(null);
     const cantidad = eliminables.estado === "listo" ? eliminables.datos.cantidad : 0;
 
+    // Los filtros van en la cabecera de la lista (orden fijo: encabezado › filtros › contenido).
+    const cabecera = (
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+            <Interruptor etiqueta="Mostrar revocados y vencidos" checked={todos} onChange={(e) => setTodos(e.target.checked)} />
+            {puedeEliminar && cantidad > 0 ? (
+                <Boton variante="secundario" onClick={() => setAccion({ tipo: "lote", cantidad })} data-testid="eliminar-inactivos">
+                    <Trash2 />
+                    Eliminar revocados y vencidos ({cantidad})
+                </Boton>
+            ) : null}
+        </div>
+    );
+
     return (
-        <>
-            <EncabezadoPagina
-                titulo="Tokens de API"
-                descripcion="Accesos de integraciones y scripts. Revoca un token para que deje de valer; elimínalo para quitarlo de la lista (lo que hizo sigue en la auditoría)."
-            />
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <Interruptor etiqueta="Mostrar revocados y vencidos" checked={todos} onChange={(e) => setTodos(e.target.checked)} />
-                {puedeEliminar && cantidad > 0 ? (
-                    <Boton variante="secundario" onClick={() => setAccion({ tipo: "lote", cantidad })} data-testid="eliminar-inactivos">
-                        <Trash2 />
-                        Eliminar revocados y vencidos ({cantidad})
-                    </Boton>
-                ) : null}
-            </div>
-            <Lista key={`${todos}-${version}`} todos={todos} alAccion={setAccion} />
+        <PantallaAjustesPanel
+            id="tokens"
+            descripcion="Accesos de integraciones y scripts. Revoca un token para que deje de valer; elimínalo para quitarlo de la lista (lo que hizo sigue en la auditoría)."
+            sinTarjeta
+        >
+            <Lista key={`${todos}-${version}`} todos={todos} alAccion={setAccion} cabecera={cabecera} />
             {accion ? (
                 <Confirmar
                     accion={accion}
@@ -78,11 +82,11 @@ export function ListaTokens() {
                     }}
                 />
             ) : null}
-        </>
+        </PantallaAjustesPanel>
     );
 }
 
-function Lista({ todos, alAccion }: { todos: boolean; alAccion: (a: Accion) => void }) {
+function Lista({ todos, alAccion, cabecera }: { todos: boolean; alAccion: (a: Accion) => void; cabecera: ReactNode }) {
     const { puede } = useSesion();
     // Hora de la lectura (la lista se vuelve a montar al refrescar): vigente, vencido y «hace…».
     const [ahora] = useState(() => Date.now());
@@ -103,94 +107,91 @@ function Lista({ todos, alAccion }: { todos: boolean; alAccion: (a: Accion) => v
     const { primera } = paginado;
     if (primera.estado === "cargando") {
         return (
-            <div className="grid gap-3" aria-busy="true">
+            <div className="surface-card grid gap-3 p-4" aria-busy="true">
                 <span className="sr-only" role="status">
                     Cargando tokens…
                 </span>
-                <Esqueleto className="h-20" />
-                <Esqueleto className="h-20" />
+                <Esqueleto className="h-14" />
+                <Esqueleto className="h-14" />
             </div>
         );
     }
     if (primera.estado === "error") {
         return <ErrorLectura error={primera.error} que="los tokens" reintentar={primera.reintentar} />;
     }
-    if (paginado.items.length === 0) {
-        return (
-            <Tarjeta>
+    const nombres = usuarios.estado === "listo" ? usuarios.datos : new Map<number, Schema<"Usuario">>();
+    return (
+        <ListaFilas
+            etiqueta="Tokens"
+            cabecera={cabecera}
+            vacio={
                 <EstadoVacio
                     icono={KeyRound}
                     titulo={todos ? "Sin tokens" : "Sin tokens vigentes"}
                     descripcion={todos ? "No hay tokens de API." : "Activa «Mostrar revocados y vencidos» para ver los demás."}
                 />
-            </Tarjeta>
-        );
-    }
-    const nombres = usuarios.estado === "listo" ? usuarios.datos : new Map<number, Schema<"Usuario">>();
-    return (
-        <>
-            <ul className="grid gap-3 md:grid-cols-2" aria-label="Tokens">
-                {paginado.items.map((t) => {
-                    const estado = estadoToken(t, ahora);
-                    const p = PRESENTACION_ESTADO[estado];
-                    const dueno = nombres.get(t.usuarioId);
-                    const acciones = accionesToken(estado, puede(["tokens.revocar"]), puede(["tokens.eliminar"]), t.enUsoPorConector);
-                    return (
-                        <li key={t.id} data-token={t.id}>
-                            <Tarjeta className="flex h-full items-start gap-3 p-4">
-                                <div className="grid min-w-0 flex-1 gap-1.5">
-                                    <span className="truncate font-medium">{t.nombre}</span>
-                                    <span className="truncate text-xs text-muted-foreground">
-                                        <code>{t.prefijo}…</code> · {dueno ? `${dueno.nombre}${dueno.tipo === "integracion" ? " (integración)" : ""}` : `Usuario ${t.usuarioId}`}
-                                    </span>
+            }
+            {...(paginado.siguiente ? { alCargarMas: paginado.cargarMas, cargandoMas: paginado.cargandoMas } : {})}
+            {...(paginado.errorMas ? { errorMas: <ErrorCargarMas error={paginado.errorMas} que="tokens" reintentar={paginado.cargarMas} /> } : {})}
+        >
+            {paginado.items.map((t) => {
+                const estado = estadoToken(t, ahora);
+                const p = PRESENTACION_ESTADO[estado];
+                const dueno = nombres.get(t.usuarioId);
+                const acciones = accionesToken(estado, puede(["tokens.revocar"]), puede(["tokens.eliminar"]), t.enUsoPorConector);
+                return (
+                    <li key={t.id} data-token={t.id} className="flex min-h-16 min-w-0 items-start gap-3 px-4 py-3">
+                        <span aria-hidden className="grid size-[2.375rem] flex-none place-content-center rounded-xl bg-relleno text-muted-foreground">
+                            <KeyRound className="size-[1.0625rem]" />
+                        </span>
+                        <div className="grid min-w-0 flex-1 gap-1.5">
+                            <span className="truncate font-medium">{t.nombre}</span>
+                            <span className="truncate text-xs text-muted-foreground">
+                                <code>{t.prefijo}…</code> · {dueno ? `${dueno.nombre}${dueno.tipo === "integracion" ? " (integración)" : ""}` : `Usuario ${t.usuarioId}`}
+                            </span>
+                            <span>
+                                <InsigniaEstado tono={p.tono} icono={p.icono} texto={p.texto} />
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                                {estado === "revocado"
+                                    ? `Revocado el ${formatearFecha(t.revocadoEn)}`
+                                    : estado === "vencido"
+                                      ? `Venció el ${formatearFecha(t.expiraEn)}`
+                                      : [t.ultimoUso ? `Último uso ${haceCuanto(t.ultimoUso, ahora)}` : "Sin usar", t.expiraEn ? `vence ${formatearFecha(t.expiraEn)}` : "sin vencimiento"].join(" · ")}
+                            </span>
+                            {t.enUsoPorConector ? (
+                                <span className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="token-de-conector">
+                                    <Plug aria-hidden className="size-3.5 shrink-0" />
                                     <span>
-                                        <InsigniaEstado tono={p.tono} icono={p.icono} texto={p.texto} />
+                                        Lo usa la integración con Argos u Horus: cámbialo desde{" "}
+                                        <Link href="/administracion/integraciones" className="underline underline-offset-2">
+                                            Integraciones
+                                        </Link>
+                                        .
                                     </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {estado === "revocado"
-                                            ? `Revocado el ${formatearFecha(t.revocadoEn)}`
-                                            : estado === "vencido"
-                                              ? `Venció el ${formatearFecha(t.expiraEn)}`
-                                              : [t.ultimoUso ? `Último uso ${haceCuanto(t.ultimoUso, ahora)}` : "Sin usar", t.expiraEn ? `vence ${formatearFecha(t.expiraEn)}` : "sin vencimiento"].join(" · ")}
-                                    </span>
-                                    {t.enUsoPorConector ? (
-                                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="token-de-conector">
-                                            <Plug aria-hidden className="size-3.5 shrink-0" />
-                                            <span>
-                                                Lo usa la integración con Argos u Horus: cámbialo desde{" "}
-                                                <Link href="/administracion/integraciones" className="underline underline-offset-2">
-                                                    Integraciones
-                                                </Link>
-                                                .
-                                            </span>
-                                        </span>
-                                    ) : null}
-                                </div>
-                                {acciones.length > 0 ? (
-                                    <MenuDesplegable>
-                                        <MenuDesplegableDisparador>
-                                            <Boton variante="fantasma" tamano="sm" aria-label={`Acciones de ${t.nombre}`} className="size-9 shrink-0 p-0">
-                                                <Ellipsis aria-hidden />
-                                            </Boton>
-                                        </MenuDesplegableDisparador>
-                                        <MenuDesplegableContenido align="end" className="min-w-52">
-                                            {acciones.map((a) => (
-                                                <MenuDesplegableElemento key={a} icono={a === "revocar" ? Ban : Trash2} onSelect={() => alAccion({ tipo: a, token: t })}>
-                                                    {a === "revocar" ? "Revocar" : a === "revocar_eliminar" ? "Revocar y eliminar" : "Eliminar"}
-                                                </MenuDesplegableElemento>
-                                            ))}
-                                        </MenuDesplegableContenido>
-                                    </MenuDesplegable>
-                                ) : null}
-                            </Tarjeta>
-                        </li>
-                    );
-                })}
-            </ul>
-            <div className="mt-3 grid">
-                <PieLista paginado={paginado} que="tokens" />
-            </div>
-        </>
+                                </span>
+                            ) : null}
+                        </div>
+                        {acciones.length > 0 ? (
+                            <MenuDesplegable>
+                                <MenuDesplegableDisparador>
+                                    <Boton variante="fantasma" tamano="sm" aria-label={`Acciones de ${t.nombre}`} className="size-9 shrink-0 p-0">
+                                        <Ellipsis aria-hidden />
+                                    </Boton>
+                                </MenuDesplegableDisparador>
+                                <MenuDesplegableContenido align="end" className="min-w-52">
+                                    {acciones.map((a) => (
+                                        <MenuDesplegableElemento key={a} icono={a === "revocar" ? Ban : Trash2} onSelect={() => alAccion({ tipo: a, token: t })}>
+                                            {a === "revocar" ? "Revocar" : a === "revocar_eliminar" ? "Revocar y eliminar" : "Eliminar"}
+                                        </MenuDesplegableElemento>
+                                    ))}
+                                </MenuDesplegableContenido>
+                            </MenuDesplegable>
+                        ) : null}
+                    </li>
+                );
+            })}
+        </ListaFilas>
     );
 }
 

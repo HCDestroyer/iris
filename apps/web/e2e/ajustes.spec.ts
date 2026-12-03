@@ -1,6 +1,8 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, conSesion, simularApi } from "./api-falsa";
+import { simularAccesos } from "./api-accesos";
+import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
+import { simularTokens } from "./api-tokens";
 import { esTelefono, irA, listaAjustes, menu } from "./ayudas";
 import { esperarSinDesbordes } from "./desbordes";
 
@@ -15,8 +17,8 @@ import { esperarSinDesbordes } from "./desbordes";
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 const captura = (page: Page, nombre: string) => page.screenshot({ path: path.join(carpeta, `ajustes-${nombre}-${test.info().project.name}.png`) });
 
-async function abrir(page: Page, ruta = "/") {
-    const api = await simularApi(page);
+async function abrir(page: Page, ruta = "/", opciones: OpcionesApi = {}) {
+    const api = await simularApi(page, opciones);
     await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
     await page.goto(ruta);
     return api;
@@ -109,5 +111,35 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
         await dialogo.getByRole("searchbox", { name: "Buscar en Iris" }).fill("imap");
         await expect(dialogo.getByRole("option", { name: /Buzones que abren tickets/ })).toBeVisible();
         await expect(dialogo.getByRole("option", { name: /Buzones que abren tickets/ })).toContainText("Ajustes › Correo");
+    });
+
+    test("primer grupo en el marco: Roles, Tokens, Zonas y Cuadrillas en una sola tarjeta; pastillas solo por empresa", async ({ page }) => {
+        await abrir(page, "/administracion/zonas", { despacho: true, empresas: EMPRESAS });
+        await simularAccesos(page);
+        await simularTokens(page);
+        const pantalla = page.locator('[data-slot="pantalla-ajustes"]');
+        await expect(pantalla.getByRole("heading", { level: 1, name: "Zonas" })).toBeVisible();
+        await expect(pantalla.getByRole("button", { name: "Manual de esta pantalla" })).toBeVisible();
+        // Por empresa: una pastilla por empresa (la activa elegida).
+        await expect(pantalla.getByRole("radiogroup", { name: "Empresa" }).getByRole("radio")).toHaveText(["Cable Norte", "Fibra Sur"]);
+        // Un solo nivel de tarjeta: la lista es la tarjeta, sin tarjetas adentro.
+        await expect(pantalla.locator('[data-slot="lista-filas"]')).toHaveCount(1);
+        await expect(pantalla.locator('[data-slot="lista-filas"] .surface-card')).toHaveCount(0);
+        if (esTelefono(page)) await expect(pantalla.locator('[data-slot="grupo-pantalla-ajustes"]')).toHaveText("Equipo y accesos");
+        await esperarSinDesbordes(page);
+        await captura(page, "zonas");
+        for (const [ruta, titulo, porEmpresa] of [
+            ["/administracion/cuadrillas", "Cuadrillas", true],
+            ["/administracion/roles", "Roles y permisos", false],
+            ["/administracion/tokens", "Tokens de API", false],
+        ] as const) {
+            await page.goto(ruta);
+            await expect(pantalla.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
+            await expect(pantalla.getByRole("radiogroup", { name: "Empresa" })).toHaveCount(porEmpresa ? 1 : 0);
+            await expect(pantalla.locator('[data-slot="lista-filas"]')).toHaveCount(1, { timeout: 10_000 });
+            await expect(pantalla.locator('[data-slot="lista-filas"] .surface-card')).toHaveCount(0);
+            await esperarSinDesbordes(page);
+            await captura(page, ruta.split("/").at(-1) ?? "pantalla");
+        }
     });
 });
