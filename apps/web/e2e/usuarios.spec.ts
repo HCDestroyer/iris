@@ -42,7 +42,12 @@ test.describe("administración de usuarios", () => {
 
         // Sin tocar nada no hay isla; al tocar algo, «Crear usuario» (en la isla) valida junto a cada campo.
         await expect(islaDinamica(page)).toHaveCount(0);
-        await d.getByLabel("Correo", { exact: true }).fill("x");
+        // (Se repite si se escribió antes de que la pantalla quedara lista: lo de antes no se ve.)
+        await expect(async () => {
+            await d.getByLabel("Correo", { exact: true }).fill("");
+            await d.getByLabel("Correo", { exact: true }).fill("x");
+            await expect(islaDinamica(page)).toBeVisible({ timeout: 1_000 });
+        }).toPass();
         await guardarIsla(page).click();
         await expect(d.getByText("Escribe el nombre")).toBeVisible();
 
@@ -261,7 +266,7 @@ test.describe("técnico sin usuario", () => {
         const usuario = f.getByLabel("Usuario", { exact: true });
         await esperarOpcion(usuario, "500");
         await elegirOpcion(f.getByLabel("Cuadrilla", { exact: true }), { label: "Cuadrilla Sur" });
-        await f.getByRole("button", { name: "Crear técnico" }).click();
+        await guardarIsla(page).click();
         await expect(f).toHaveCount(0);
         await expect(page).toHaveURL(/\/tecnicos\/\d+$/);
         const alta = general.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tecnicos");

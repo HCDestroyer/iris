@@ -334,7 +334,12 @@ function Contenido({ vista, sacudiendo, proceso, alCerrarGuardado }: { vista: No
             <>
                 {punto}
                 <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--iris-isla-dinamica-atencion)]" />
-                <span className={cn(TEXTO, "min-w-[7rem] grow truncate", motivo && "whitespace-normal")} data-slot="texto-cambios">
+                <span
+                    // En el teléfono el texto cede primero y pasa a dos líneas; los botones solo bajan a
+                    // otra fila si ni ellos caben (un «Guardar» largo).
+                    className={cn(TEXTO, "min-w-[6rem] grow basis-0 leading-snug whitespace-normal sm:min-w-0 sm:basis-auto", !motivo && "sm:truncate")}
+                    data-slot="texto-cambios"
+                >
                     {sacudiendo ? "Tienes cambios sin guardar" : (motivo ?? textoCambios(c.cantidad))}
                 </span>
                 <BotonIsla tono="contorno" onClick={c.alDescartar}>

@@ -641,11 +641,14 @@ test.describe("Servidor de IA › avisos y umbrales", () => {
         const f = form(page);
         await abrirAvanzado(page);
         await f.getByLabel("Saturación: avisa si se rechazan más de (peticiones)").fill("999");
+        // El número se toma al salir del campo (como al pulsar «Guardar»).
+        await page.keyboard.press("Tab");
         await guardarIsla(page).click();
         await expect(f.getByText("Alguien más cambió los avisos", { exact: true })).toBeVisible();
         await page.reload();
         await abrirAvanzado(page);
         await form(page).getByLabel("Saturación: avisa si se rechazan más de (peticiones)").fill("999");
+        await page.keyboard.press("Tab");
         await guardarIsla(page).click();
         await expect(form(page)).toContainText("Demasiado alto para este servidor");
         await form(page).getByRole("button", { name: "Valores de fábrica" }).click();
@@ -1109,7 +1112,7 @@ test.describe("Servidor de IA › en el asistente de cada empresa", () => {
         await principal.locator('[data-slot="pruebalo"]').getByRole("button", { name: "Probar" }).click();
         await expect(principal.getByRole("status", { name: "Resultado de la prueba" })).toBeVisible();
 
-        await principal.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect.poll(() => guardados(api).length).toBe(2);
         expect(guardados(api)[1]).toMatchObject({ activo: true, proveedor: "servidor_ia", url: "", modelo: "qwen2.5:14b" });
         await captura(page, "asistente-principal-servidor-ia");
