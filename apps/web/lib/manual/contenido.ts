@@ -1,5 +1,7 @@
 import { textoPlano } from "@/componentes/manual/markdown";
+import { CATALOGO_AJUSTES, tituloGrupo } from "@/lib/ajustes/catalogo";
 import type { EntradaBusqueda } from "./busqueda";
+import { claveManualDeRuta } from "./claves";
 import datos from "./contenido.generado.json";
 
 /*
@@ -36,7 +38,7 @@ export function rutaCampo(clave: string): string {
 
 /** Nombre de cada sección (la carpeta de docs/manual) para las migas y los resultados. */
 const SECCIONES: Record<string, string> = {
-    administracion: "Administración",
+    administracion: "Ajustes",
     agenda: "Agenda",
     campo: "App del técnico",
     comercial: "Ventas",
@@ -57,6 +59,9 @@ const SECCIONES: Record<string, string> = {
 
 export function nombreSeccion(clave: string): string {
     const seccion = clave.split("/")[0] ?? "";
+    // Las páginas de Ajustes llevan el grupo del catálogo («Ajustes › WhatsApp»), el mismo de la lista.
+    const ajuste = CATALOGO_AJUSTES.find((p) => claveManualDeRuta(p.href) === clave);
+    if (ajuste) return `Ajustes › ${tituloGrupo(ajuste.grupo)}`;
     return SECCIONES[seccion] ?? seccion;
 }
 

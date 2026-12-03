@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { simularTokens } from "./api-tokens";
 import { ADMIN, CONSULTA, SUPERVISOR_ZONA, conSesion, simularApi } from "./api-falsa";
+import { listaAjustes } from "./ayudas";
 
 /*
  * Pedido del PM: «poder eliminar tokens que ya no se usan, aparte de revocarlos». Administración →
@@ -30,10 +31,10 @@ async function elegir(page: Page, id: number, nombre: string, accion: string) {
 }
 
 test.describe("tokens de API", () => {
-    test("Administración lleva a la pantalla; por defecto solo los vigentes", async ({ page, context, baseURL }, info) => {
+    test("Ajustes lleva a la pantalla; por defecto solo los vigentes", async ({ page, context, baseURL }, info) => {
         await preparar(page, context, baseURL);
         await page.goto("/administracion");
-        await page.getByRole("list", { name: "Secciones de administración" }).getByRole("link", { name: /Tokens de API/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /Tokens de API/ }).click();
         await expect(page).toHaveURL(/\/administracion\/tokens$/);
         await expect(page.getByRole("heading", { name: "Tokens de API" })).toBeVisible();
         const migas = page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });

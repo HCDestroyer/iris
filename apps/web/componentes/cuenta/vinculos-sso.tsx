@@ -232,7 +232,7 @@ function DialogoVincular({ usuarioId, alVincular }: { usuarioId: number; alVincu
                             <ErrorLectura error={conectores.error} reintentar={conectores.reintentar} que="los conectores" />
                         ) : conectores.estado === "listo" && argos.length === 0 ? (
                             <Aviso tono="warning" titulo="No hay un conector de Argos activo">
-                                Conecta y activa Argos en Administración › Integraciones.
+                                Conecta y activa Argos en Ajustes › Argos y Horus.
                             </Aviso>
                         ) : (
                             <CampoSelector etiqueta="Conector de Argos" error={errors.conectorId?.message} disabled={conectores.estado !== "listo"} {...form.register("conectorId")}>

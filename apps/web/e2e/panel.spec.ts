@@ -3,12 +3,12 @@ import { ADMIN, LECTOR, PAGINA_1, PAGINA_2, conSesion, simularApi } from "./api-
 import { avisoError, enlaceMenu, irA, sinEntradas } from "./ayudas";
 
 test.describe("menú por permisos", () => {
-    test("sin usuarios.ver, tokens.ver, tickets.ver, ordenes.*, agenda.ver prospectos.ver ni reportes.ver no aparecen Usuarios, Administración, Tickets, Órdenes, Agenda, Despacho, Comercial ni Reportes", async ({ page, context, baseURL }) => {
+    test("sin usuarios.ver, tokens.ver, tickets.ver, ordenes.*, agenda.ver prospectos.ver ni reportes.ver no aparecen Ajustes, Tickets, Órdenes, Agenda, Despacho, Comercial ni Reportes", async ({ page, context, baseURL }) => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", LECTOR.correo);
         await page.goto("/");
         await expect(await enlaceMenu(page, /^Inicio/)).toBeVisible();
-        await sinEntradas(page, [/^Comercial/, /^Agenda/, /^Despacho/, /^Tickets/, /^Órdenes/, "Usuarios", /Administración/, /^Reportes/]);
+        await sinEntradas(page, [/^Comercial/, /^Agenda/, /^Despacho/, /^Tickets/, /^Órdenes/, "Ajustes", "Usuarios", /^Reportes/]);
     });
 
     test("entrar directo a una sección sin permiso muestra «Sin permiso»", async ({ page, context, baseURL }) => {

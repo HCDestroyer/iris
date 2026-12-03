@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
 import { DETALLE_PROVEEDOR, TEXTO_OTRA, TEXTO_SUGERIDO, type OpcionesAsistente } from "./api-asistente";
-import { abrirMenu, esTelefono, hojaMas } from "./ayudas";
+import { abrirMenu, esTelefono, hojaMas, listaAjustes } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -212,7 +212,7 @@ test.describe("asistente de IA en la bandeja", () => {
         await abrir(page, {}, "/conversaciones?c=41", AGENTE_CONV.correo);
         await expect(tarjeta(page)).toContainText(TEXTO_SUGERIDO);
         await page.goto("/administracion");
-        await expect(page.getByRole("link", { name: /Asistente de IA/ })).toHaveCount(0);
+        await expect(listaAjustes(page).getByRole("link", { name: /Asistente de IA/ })).toHaveCount(0);
         await page.goto("/administracion/asistente");
         await expect(page.getByText("No tienes permiso para ver esta sección")).toBeVisible();
         await expect(page.getByRole("form", { name: "Asistente" })).toHaveCount(0);
@@ -270,14 +270,14 @@ test.describe("asistente de IA en la bandeja", () => {
 test.describe("administración › asistente de IA", () => {
     const formulario = (page: Page) => page.getByRole("form", { name: "Conexión con la IA" });
 
-    test("se llega desde Administración; proveedor, modelo, probar conexión ok y guardar con aviso", async ({ page }, info) => {
+    test("se llega desde Ajustes; proveedor, modelo, probar conexión ok y guardar con aviso", async ({ page }, info) => {
         const api = await abrir(page, {}, "/administracion");
         if (esTelefono(page)) {
             await abrirMenu(page);
-            await expect(hojaMas(page).getByRole("link", { name: "Administración" })).toBeVisible();
+            await expect(hojaMas(page).getByRole("link", { name: "Ajustes" })).toBeVisible();
             await page.keyboard.press("Escape");
         }
-        await page.getByRole("link", { name: /Asistente de IA/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /^Asistente de IA/ }).click();
         // La pantalla principal son las tres preguntas; la conexión es lo avanzado, en su ruta.
         await expect(page.getByRole("form", { name: "Asistente", exact: true })).toBeVisible();
         await page.getByRole("link", { name: "Conexión con la IA, fuentes y uso" }).click();

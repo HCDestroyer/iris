@@ -51,12 +51,13 @@ describe("menú por permisos", () => {
         expect(menuVisible(["tickets.ver"]).map((e) => e.href)).toContain("/tickets");
     });
 
-    it("usuarios.ver muestra Usuarios; buzones.ver, tokens.ver, roles.ver o permisos.ver, Administración", () => {
-        expect(menuVisible(["usuarios.ver"]).map((e) => e.href)).toContain("/usuarios");
-        expect(menuVisible(["usuarios.ver"]).map((e) => e.href)).not.toContain("/administracion");
-        for (const p of ["buzones.ver", "integraciones.ver", "tokens.ver", "roles.ver", "permisos.ver", "accesos.ver", "campo.ver_actividad"] as const) {
-            expect(menuVisible([p]).map((e) => e.href)).toContain("/administracion");
+    it("«Ajustes» (una sola entrada) con cualquier permiso de una pantalla del catálogo; Usuarios está adentro", () => {
+        // Usuarios ya no es una entrada del menú: con usuarios.ver se ve «Ajustes».
+        expect(menuVisible(["usuarios.ver"]).map((e) => e.href)).not.toContain("/usuarios");
+        for (const p of ["usuarios.ver", "buzones.ver", "integraciones.ver", "tokens.ver", "roles.ver", "accesos.ver", "campo.ver_actividad", "voz.configurar", "mensajeria.configurar"] as const) {
+            expect(menuVisible([p]).map((e) => e.etiqueta)).toContain("Ajustes");
         }
+        expect(menuVisible(["tickets.ver", "ordenes.ver"]).map((e) => e.href)).not.toContain("/administracion");
     });
 
     it("reportes.ver muestra Reportes, con pantalla; sin él no aparece", () => {
@@ -73,19 +74,23 @@ describe("menú por permisos", () => {
 
     it("marca la entrada activa por prefijo", () => {
         expect(entradaActiva("/")?.href).toBe("/");
-        expect(entradaActiva("/usuarios/7")?.href).toBe("/usuarios");
+        // Usuarios vive en Ajustes: su ruta marca «Ajustes».
+        expect(entradaActiva("/usuarios/7")?.href).toBe("/administracion");
+        expect(entradaActiva("/administracion/roles")?.href).toBe("/administracion");
         expect(entradaActiva("/usuariosx")).toBeUndefined();
     });
 
-    it("agrupa como el nuevo diseño: la operación arriba (sin título visible), Negocio y Administración", () => {
-        expect(GRUPOS.map((g) => g.etiqueta)).toEqual(["Operación", "Negocio", "Administración"]);
+    it("agrupa como el nuevo diseño: la operación arriba (sin título visible), Negocio y «Ajustes» al pie", () => {
+        expect(GRUPOS.map((g) => g.etiqueta)).toEqual(["Operación", "Negocio", "Ajustes"]);
+        // Sin título ni acordeón: solo la entrada.
+        expect(GRUPOS.find((g) => g.id === "ajustes")?.tituloOculto).toBe(true);
         expect(GRUPOS.find((g) => g.id === "operacion")?.tituloOculto).toBe(true);
         const todos = [...new Set(MENU.flatMap((e) => e.permisos ?? []))];
         const grupos = menuAgrupado(todos).map((g) => [g.etiqueta, g.entradas.map((e) => e.etiqueta)]);
         expect(grupos).toEqual([
             ["Operación", ["Inicio", "Tickets", "Conversaciones", "Equipo", "Órdenes y tareas", "Agenda", "Mapa", "Técnicos"]],
             ["Negocio", ["Comercial", "Encuestas", "Reportes"]],
-            ["Administración", ["Usuarios", "Administración"]],
+            ["Ajustes", ["Ajustes"]],
         ]);
         // Sin permisos de un grupo, el grupo no aparece.
         expect(menuAgrupado(["tickets.ver"]).map((g) => g.etiqueta)).toEqual(["Operación"]);
@@ -107,7 +112,7 @@ describe("menú por permisos", () => {
         const todos = [...new Set(MENU.flatMap((e) => e.permisos ?? []))];
         const { barra, resto } = repartoTelefono(todos);
         expect(barra.map((e) => e.etiquetaCorta ?? e.etiqueta)).toEqual(["Inicio", "Tickets", "Órdenes", "Agenda"]);
-        expect(resto.flatMap((g) => g.entradas.map((e) => e.etiqueta))).toEqual(["Conversaciones", "Equipo", "Mapa", "Técnicos", "Comercial", "Encuestas", "Reportes", "Usuarios", "Administración"]);
+        expect(resto.flatMap((g) => g.entradas.map((e) => e.etiqueta))).toEqual(["Conversaciones", "Equipo", "Mapa", "Técnicos", "Comercial", "Encuestas", "Reportes", "Ajustes"]);
         const soloTickets = repartoTelefono(["tickets.ver"]);
         expect(soloTickets.barra.map((e) => e.etiqueta)).toEqual(["Inicio", "Tickets"]);
         expect(soloTickets.resto).toEqual([]);

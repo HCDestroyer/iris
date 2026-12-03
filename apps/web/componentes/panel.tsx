@@ -304,7 +304,7 @@ function AvisosDelPanel() {
 }
 
 /**
- * Grupos del menú para la isla: la operación arriba (sin título), Negocio, «Administración» al pie.
+ * Grupos del menú para la isla: la operación arriba (sin título), Negocio y «Ajustes» fijo al pie.
  * Tickets lleva su contador en ámbar si hay SLA en riesgo o vencidos; los demás, en índigo.
  */
 function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: Readonly<Record<string, number | undefined>>, resumen: ContextoResumen): GrupoIsla[] {
@@ -314,11 +314,11 @@ function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: 
         id: g.id,
         etiqueta: g.etiqueta,
         ...(g.tituloOculto ? { tituloOculto: true } : {}),
-        ...(g.id === "administracion" ? { alPie: true } : {}),
+        ...(g.id === "ajustes" ? { alPie: true } : {}),
         entradas: g.entradas.map((e) => ({
             href: e.href,
             etiqueta: e.etiqueta,
-            ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : e.href === "/conversaciones" ? { etiquetaCorta: "Bandeja" } : e.href === "/administracion" ? { etiquetaCorta: "Admin." } : {}),
+            ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : e.href === "/conversaciones" ? { etiquetaCorta: "Bandeja" } : {}),
             icono: e.icono,
             contador: contadores[e.href],
             ...(e.href === "/tickets" && urgentes > 0 ? { tonoContador: "atencion" as const } : {}),

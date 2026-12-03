@@ -1,5 +1,5 @@
 import type { Schema } from "@iris/contratos";
-import { PERMISO_CONFIGURAR_ASISTENTE } from "./asistente/permisos";
+import { PERMISOS_AJUSTES } from "./ajustes/catalogo";
 import {
     CalendarDays,
     ChartColumn,
@@ -14,7 +14,6 @@ import {
     MessagesSquare,
     Route,
     Settings,
-    Users,
     type LucideIcon,
 } from "lucide-react";
 
@@ -22,15 +21,16 @@ export type Permiso = Schema<"Permiso">;
 
 /**
  * Grupos de la barra lateral (nuevo diseño del panel, nov. 2026), en este orden: la operación
- * diaria arriba (sin título visible), después Negocio y Administración. «Mis vistas» (las vistas
+ * diaria arriba (sin título visible), después Negocio y, fija al pie, «Ajustes». «Mis vistas» (las vistas
  * guardadas de la bandeja) no es un grupo del menú: la arma la barra lateral.
  */
-export type GrupoMenu = "operacion" | "negocio" | "administracion";
+export type GrupoMenu = "operacion" | "negocio" | "ajustes";
 
 export const GRUPOS: readonly { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean }[] = [
     { id: "operacion", etiqueta: "Operación", tituloOculto: true },
     { id: "negocio", etiqueta: "Negocio" },
-    { id: "administracion", etiqueta: "Administración" },
+    // Al pie de la isla, sin título ni acordeón: solo la entrada «Ajustes».
+    { id: "ajustes", etiqueta: "Ajustes", tituloOculto: true },
 ];
 
 export type EntradaMenu = {
@@ -52,6 +52,8 @@ export type EntradaMenu = {
      * global, pero sin entrada propia en la barra lateral.
      */
     fueraDelMenu?: boolean;
+    /** Otras rutas que también marcan esta entrada como la abierta (Ajustes: `/usuarios`). */
+    tambienEn?: readonly string[];
 };
 
 /*
@@ -103,44 +105,16 @@ export const MENU: readonly EntradaMenu[] = [
     { href: "/comercial", grupo: "negocio", etiqueta: "Comercial", icono: Handshake, permisos: ["prospectos.ver"] },
     { href: "/encuestas", grupo: "negocio", etiqueta: "Encuestas", icono: MessageSquareHeart, permisos: ["encuestas.ver"] },
     { href: "/reportes", grupo: "negocio", etiqueta: "Reportes", icono: ChartColumn, permisos: ["reportes.ver"] },
-    { href: "/usuarios", grupo: "administracion", etiqueta: "Usuarios", icono: Users, permisos: ["usuarios.ver"] },
+    // «Ajustes» (antes «Usuarios» y «Administración»): una sola entrada, fija al pie de la isla. Se
+    // muestra si hay al menos una pantalla del catálogo permitida (lib/ajustes/catalogo.ts);
+    // Usuarios está adentro, en «Equipo y accesos», y su ruta no cambia.
     {
         href: "/administracion",
-        grupo: "administracion",
-        etiqueta: "Administración",
+        grupo: "ajustes",
+        etiqueta: "Ajustes",
         icono: Settings,
-        permisos: [
-            "buzones.ver",
-            "plantillas.ver",
-            "plantillas_whatsapp.ver",
-            "integraciones.ver",
-            "tokens.ver",
-            "roles.ver",
-            "permisos.ver",
-            "accesos.ver",
-            "campo.ver_actividad",
-            "agenda.crear_cuadrilla",
-            "agenda.editar_cuadrilla",
-            "agenda.activar_cuadrilla",
-            "agenda.desactivar_cuadrilla",
-            "agenda.crear_zona",
-            "agenda.editar_zona",
-            "agenda.activar_zona",
-            "agenda.desactivar_zona",
-            "conversaciones.configurar",
-            "canales.configurar",
-            "manuales.ver",
-            "apariencia.ver",
-            // El admin de una empresa con solo `servidor_ia.ver_uso` llega por aquí a su tablero de uso.
-            "servidor_ia.ver",
-            "servidor_ia.ver_uso",
-            "centralita.configurar",
-            "centralita.asignar_extension",
-            PERMISO_CONFIGURAR_ASISTENTE,
-            // Salud del sistema y almacenamiento (solo admin por defecto).
-            "sistema.ver_salud",
-            "sistema.ver_almacenamiento",
-        ],
+        permisos: PERMISOS_AJUSTES,
+        tambienEn: ["/usuarios"],
     },
 ];
 
@@ -159,7 +133,7 @@ export function menuVisible(permisos: readonly Permiso[] | null | undefined): En
 export function entradaActiva(ruta: string): EntradaMenu | undefined {
     return [...MENU]
         .sort((a, b) => b.href.length - a.href.length)
-        .find((e) => (e.href === "/" ? ruta === "/" : ruta === e.href || ruta.startsWith(`${e.href}/`)));
+        .find((e) => (e.href === "/" ? ruta === "/" : [e.href, ...(e.tambienEn ?? [])].some((h) => ruta === h || ruta.startsWith(`${h}/`))));
 }
 
 export type GrupoVisible = { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean; entradas: EntradaMenu[] };

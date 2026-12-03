@@ -25,7 +25,7 @@ test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y l
         return;
     }
     const nav = menu(page);
-    for (const grupo of ["Operación", "Negocio", "Administración"]) {
+    for (const grupo of ["Operación", "Negocio", "Ajustes"]) {
         await expect(nav.getByRole("list", { name: grupo })).toBeVisible();
     }
     // La operación va arriba sin título visible; Tickets lleva su contador (del resumen de la bandeja).
@@ -33,7 +33,9 @@ test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y l
     await expect(nav.getByRole("list", { name: "Operación" }).getByRole("link")).toHaveText([/^Inicio$/, /^Tickets\d+$/, /^Conversaciones\d*$/, /^Órdenes y tareas$/, /^Agenda$/, /^Mapa$/, /^Técnicos$/]);
     await expect(nav.getByRole("link", { name: /^Tickets/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
     await expect(nav.getByRole("list", { name: "Negocio" }).getByRole("link")).toHaveText(["Comercial", "Encuestas", "Reportes"]);
-    await expect(nav.getByRole("list", { name: "Administración" }).getByRole("link")).toHaveText(["Usuarios", "Administración"]);
+    // «Ajustes» (antes «Usuarios» y «Administración»): una sola entrada fija al pie, sin acordeón.
+    await expect(nav.getByRole("list", { name: "Ajustes" }).getByRole("link")).toHaveText(["Ajustes"]);
+    await expect(nav.locator('[data-slot="pie-isla"]').getByRole("link")).toHaveText(["Ajustes"]);
     await expect(nav.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
     await expect(barraInferior(page)).toBeHidden();
 
@@ -92,11 +94,13 @@ test("migas en cada pantalla: sección, ficha con su número y regreso; en el te
     await expect(page).toHaveURL(/\/tickets$/);
     await expect(page.getByRole("heading", { name: "Tickets", exact: true })).toBeVisible();
 
-    // Varios niveles: Administración › Roles y permisos.
+    // Varios niveles: Ajustes › Equipo y accesos › Roles y permisos (el grupo no es enlace).
     await page.goto("/administracion/roles");
     await expect(migas(page).locator('[aria-current="page"]')).toHaveText("Roles y permisos");
-    await migas(page).getByRole("link", { name: "Administración" }).click();
-    await expect(page).toHaveURL(/\/administracion$/);
+    if (!esTelefono(page)) await expect(migas(page).getByRole("link")).toHaveText(["Ajustes"]);
+    await migas(page).getByRole("link", { name: "Ajustes" }).click();
+    // En escritorio «Ajustes» abre la última pantalla visitada; en el teléfono, el índice.
+    await expect(page).toHaveURL(esTelefono(page) ? /\/administracion$/ : /\/administracion\/roles$/);
 });
 
 test("Ctrl + K: pantallas por permiso y un ticket por número; errores con «Reintentar»", async ({ page }) => {

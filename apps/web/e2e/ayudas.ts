@@ -66,6 +66,20 @@ export async function irA(page: Page, nombre: Nombre) {
     await (await enlaceMenu(page, nombre)).click();
 }
 
+/**
+ * La lista de Ajustes (catálogo único): la isla de la izquierda en escritorio; en el teléfono, el
+ * índice a pantalla completa de «Ajustes».
+ */
+export function listaAjustes(page: Page) {
+    return page.getByRole("navigation", { name: "Ajustes", exact: true }).filter({ visible: true });
+}
+
+/** Entra a «Ajustes» desde el menú y abre una pantalla de su lista (escritorio y teléfono). */
+export async function irAAjuste(page: Page, nombre: Nombre) {
+    await irA(page, "Ajustes");
+    await listaAjustes(page).getByRole("link", { name: nombre }).click();
+}
+
 /** Ninguna de estas entradas está en el menú (en el teléfono: ni en la barra inferior ni en «Más»). */
 export async function sinEntradas(page: Page, nombres: readonly Nombre[]) {
     if (!esTelefono(page)) {

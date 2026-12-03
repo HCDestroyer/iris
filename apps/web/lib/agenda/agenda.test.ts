@@ -267,7 +267,7 @@ describe("turnos y ausencias", () => {
 });
 
 describe("menú de técnicos", () => {
-    it("Técnicos con permisos de fichas (no basta agenda.ver); cuadrillas y zonas en Administración", () => {
+    it("Técnicos con permisos de fichas (no basta agenda.ver); cuadrillas y zonas en Ajustes", () => {
         expect(menuVisible(["agenda.ver"]).map((e) => e.href)).not.toContain("/tecnicos");
         for (const p of ["agenda.crear_tecnico", "agenda.fijar_turnos", "agenda.registrar_ausencia"] as const) {
             expect(menuVisible([p]).map((e) => e.href)).toContain("/tecnicos");

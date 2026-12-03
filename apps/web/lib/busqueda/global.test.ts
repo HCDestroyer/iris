@@ -10,6 +10,12 @@ describe("buscador global", () => {
         // «Tokens de API» ya tiene pantalla: se ofrece con tokens.ver.
         expect(admin.map((p) => p.href)).toContain("/administracion/tokens");
         expect(filtrarPantallas(admin, "ROLES").map((p) => p.href)).toEqual(["/administracion/roles"]);
+        // Las de Ajustes salen del catálogo único: con su grupo y sus palabras clave.
+        expect(admin.find((p) => p.href === "/administracion/roles")?.detalle).toBe("Ajustes › Equipo y accesos");
+        expect(filtrarPantallas(admin, "imap").map((p) => p.href)).toEqual(["/administracion/buzones"]);
+        expect(filtrarPantallas(pantallasVisibles(["usuarios.ver"]), "contraseña").map((p) => p.href)).toEqual(["/usuarios"]);
+        // Lo no permitido no se encuentra.
+        expect(filtrarPantallas(admin, "whatsapp")).toEqual([]);
         expect(filtrarPantallas(pantallasVisibles(["ordenes.ver"]), "ordenes").map((p) => p.href)).toEqual(["/ordenes"]);
         expect(normalizar("  Órdenes ")).toBe("ordenes");
     });

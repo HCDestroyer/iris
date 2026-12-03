@@ -235,7 +235,7 @@ export function FormularioTecnico({ tecnico, cuadrillas, zonas, volverA, usuario
                 <CampoSelector
                     etiqueta="Cuadrilla"
                     error={mensaje("cuadrillaId", true)}
-                    ayuda={cuadrilla ? textoZonas(cuadrilla, zonas) : activas.length === 0 ? "No hay cuadrillas activas: créalas en Administración › Cuadrillas." : undefined}
+                    ayuda={cuadrilla ? textoZonas(cuadrilla, zonas) : activas.length === 0 ? "No hay cuadrillas activas: créalas en Ajustes › Cuadrillas." : undefined}
                     {...form.register("cuadrillaId")}
                 >
                     <option value="">Elige la cuadrilla</option>

@@ -38,7 +38,7 @@ export function TelefonoCentralita() {
     if (!lectura.datos) {
         return (
             <Aviso tono="warning" titulo="Primero conecta la centralita">
-                El teléfono de Iris usa la misma Issabel que la conexión de solo lectura. Conéctala en Administración › Integraciones › Centralita.
+                El teléfono de Iris usa la misma Issabel que la conexión de solo lectura. Conéctala en Ajustes › Centralita Issabel.
             </Aviso>
         );
     }

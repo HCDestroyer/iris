@@ -3,7 +3,7 @@ import type { Schema } from "@iris/contratos";
 import { expect, test, type Page } from "@playwright/test";
 import { simularAccesos } from "./api-accesos";
 import { ADMIN, CONSULTA, CONTRASENA, conSesion, simularApi, SOPORTE } from "./api-falsa";
-import { irA, pestana } from "./ayudas";
+import { irA, listaAjustes, pestana } from "./ayudas";
 import { abrirOpciones, cerrarOpciones, elegirOpcion, escribirFecha, esperarOpcion } from "./controles";
 
 // Pedido 10 del PM: Administración → Accesos, Actividad de la app y Roles; y en el usuario, sus
@@ -24,11 +24,11 @@ async function sinDesborde(page: Page) {
 }
 
 test.describe("accesos, actividad de la app y roles", () => {
-    test("Administración ofrece las tres pantallas según el permiso", async ({ page, context, baseURL }, info) => {
+    test("Ajustes ofrece las tres pantallas según el permiso", async ({ page, context, baseURL }, info) => {
         await preparar(page, context, baseURL);
         await page.goto("/");
-        await irA(page, /Administración/);
-        const secciones = page.getByRole("list", { name: "Secciones de administración" });
+        await irA(page, "Ajustes");
+        const secciones = listaAjustes(page);
         await expect(secciones.getByRole("link", { name: /Accesos/ })).toBeVisible();
         await expect(secciones.getByRole("link", { name: /Actividad de la app/ })).toBeVisible();
         await expect(secciones.getByRole("link", { name: /Roles y permisos/ })).toBeVisible();
