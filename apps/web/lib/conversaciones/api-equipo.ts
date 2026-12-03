@@ -17,6 +17,9 @@ export const cambiarDisponibilidad = (estado: EstadoDisponibilidad, version: num
     resolver(api().POST(`${M}/conversaciones/disponibilidad`, { params: { header: cabeceraIdem(clave) }, body: { estado, version } }));
 /** Sigo activa: responde la disponibilidad actual (no la cambia). */
 export const mandarLatido = () => resolver(api().POST(`${M}/conversaciones/disponibilidad/latido`));
+/** Volví tras quedar No disponible por inactividad: el servidor me devuelve a Disponible si aplica. */
+export const regresarDisponibilidad = (version: number, clave: string) =>
+    resolver(api().POST(`${M}/conversaciones/disponibilidad/regresar`, { params: { header: cabeceraIdem(clave) }, body: { version } }));
 export const leerAjustes = (signal?: AbortSignal) => resolver(api().GET(`${M}/conversaciones/ajustes`, { signal }));
 export const guardarAjustes = (cuerpo: Schema<"EntradaAjustesBandeja">, clave: string) =>
     resolver(api().POST(`${M}/conversaciones/ajustes`, { params: { header: cabeceraIdem(clave) }, body: cuerpo }));

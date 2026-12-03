@@ -4397,6 +4397,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mensajeria/conversaciones/disponibilidad/regresar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Volver a disponible al regresar
+         * @description Permiso: `conversaciones.ver`. La pide el panel con tu primera actividad real (teclado, ratón, toque o foco de la pestaña) cuando quedaste no_disponible por inactividad: vuelves a disponible con `origen: regreso` (auditado, evento `agente.disponibilidad_cambiada`). `version` la de esa disponibilidad (409 `conflicto_version` si cambió). 422 `regreso_no_aplica` si no quedaste así por inactividad (manual, horario, cierre de sesión), `regreso_apagado` si la empresa apagó `volverAlRegresar` y `fuera_de_horario` si tu horario terminó. Si ya estás disponible, solo anota la actividad y responde lo actual (sin auditar ni emitir).
+         */
+        post: operations["regresarDisponibilidadConversaciones"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mensajeria/conversaciones/eventos": {
         parameters: {
             query?: never;
@@ -10675,6 +10695,8 @@ export interface components {
              * @description 0 si nunca se cambiaron
              */
             version: number;
+            /** @description Quien quedó no_disponible por inactividad vuelve sola a disponible con su primera actividad real (encendido por defecto) */
+            volverAlRegresar: boolean;
         };
         AjustesCampo: {
             /**
@@ -13392,7 +13414,7 @@ export interface components {
              * @description Qué la dejó así
              * @enum {string}
              */
-            origen: "manual" | "cierre_sesion" | "inactividad" | "horario";
+            origen: "manual" | "cierre_sesion" | "inactividad" | "horario" | "regreso";
         };
         Dispositivo: {
             /** Format: date-time */
@@ -13889,6 +13911,8 @@ export interface components {
             minutosInactividad: number;
             /** Format: int32 */
             version: number;
+            /** @description Sin el campo, queda como estaba (encendido de fábrica) */
+            volverAlRegresar?: boolean;
         };
         EntradaAjustesPWA: {
             marketingPermitido: boolean;
@@ -16246,6 +16270,13 @@ export interface components {
             /** @description Como aparece en el documento */
             nombre: string;
             reverso?: components["schemas"]["FotoDocumento"];
+        };
+        EntradaRegresoDisponibilidad: {
+            /**
+             * Format: int32
+             * @description La de tu disponibilidad no_disponible por inactividad (GET /conversaciones/disponibilidad)
+             */
+            version: number;
         };
         EntradaReiniciarMFA: {
             /** @description Contraseña temporal (mínimo 12 caracteres, distinta de la actual) que el administrador entrega al usuario fuera de banda. Reemplaza la actual; al entrar con ella, el usuario debe cambiarla antes de cualquier otra cosa. Nunca se audita ni va en eventos */
@@ -18706,12 +18737,14 @@ export interface components {
              */
             minutosInactividad: number;
             /** @enum {string} */
-            origen: "manual" | "cierre_sesion" | "inactividad" | "horario";
+            origen: "manual" | "cierre_sesion" | "inactividad" | "horario" | "regreso";
             /**
              * Format: int32
              * @description 0 si nunca la cambiaste
              */
             version: number;
+            /** @description Si quedaste no_disponible por inactividad, tu primera actividad real en el panel te devuelve a disponible (POST /conversaciones/disponibilidad/regresar) */
+            volverAlRegresar: boolean;
         };
         MiExtension: {
             /** Format: int64 */
@@ -41868,6 +41901,78 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    regresarDisponibilidadConversaciones: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaRegresoDisponibilidad"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MiDisponibilidad"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
