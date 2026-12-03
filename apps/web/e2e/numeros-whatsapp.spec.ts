@@ -4,6 +4,7 @@ import { ADMIN, conSesion, CREDENCIALES_WA, simularApi, type ApiFalsa, type Opci
 import type { ResultadoMeta } from "./api-numeros";
 import { esTelefono } from "./ayudas";
 import { buscarDesbordes } from "./desbordes";
+import { fallarUnaVez } from "./fallar";
 import { SECCIONES_GUIA } from "../lib/numeros/guia";
 
 /*
@@ -30,23 +31,6 @@ async function esperarSinDesbordes(page: Page) {
 async function captura(page: Page, nombre: string) {
     await esperarSinDesbordes(page);
     await page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: true });
-}
-
-/**
- * La próxima petición POST a `patron` se corta sin respuesta (sin red) y se guarda la
- * `Idempotency-Key` de cada intento; las siguientes siguen a la API falsa.
- */
-async function fallarUnaVez(page: Page, patron: string): Promise<string[]> {
-    const claves: string[] = [];
-    let fallar = true;
-    await page.route(patron, async (route) => {
-        if (route.request().method() !== "POST") return route.fallback();
-        claves.push(route.request().headers()["idempotency-key"] ?? "");
-        if (!fallar) return route.fallback();
-        fallar = false;
-        await route.abort("failed");
-    });
-    return claves;
 }
 
 /** Llena los datos del número (paso 2) con valores válidos. */

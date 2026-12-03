@@ -68,6 +68,13 @@ export function ListaNumeros() {
     const clave = useClaveIdempotencia();
     // «Activar» sale a Meta (vuelve a suscribir el número): nivel 1, con su resumen.
     const [porActivar, setPorActivar] = useState<Fila | null>(null);
+    // La clave es de un número: al pedir activar otro, se estrena (con el mismo, el reintento la repite).
+    const ultimoActivar = useRef<number | null>(null);
+    const pedirActivar = (f: Fila) => {
+        if (ultimoActivar.current !== f.id) clave.renovar();
+        ultimoActivar.current = f.id;
+        setPorActivar(f);
+    };
     const leer = useCallback(
         async (signal?: AbortSignal) => {
             const [numeros, colas, horarios] = await Promise.all([
@@ -216,7 +223,7 @@ export function ListaNumeros() {
                                 horarios={horarios}
                                 conConexion={conConexion}
                                 permisos={{ credenciales, configurar, llamadas }}
-                                activar={() => setPorActivar(n)}
+                                activar={() => pedirActivar(n)}
                             />
                         ))}
                     </ul>

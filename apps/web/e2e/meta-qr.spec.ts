@@ -6,6 +6,7 @@ import { esTelefono } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV, mensaje } from "./datos-conversaciones";
 import { buscarDesbordes } from "./desbordes";
+import { fallarUnaVez } from "./fallar";
 
 /*
  * Conexión con Meta, WhatsApp por QR y préstamo de números (contratos/conversaciones.md §15).
@@ -99,8 +100,15 @@ test.describe("conexión con Meta", () => {
         await expect(boton).toBeDisabled();
         await generar.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
         await captura(page, "conexion-generar-token");
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la clave: si el primer
+        // intento sí llegó, la API devuelve el mismo token y no se pierde.
+        const claves = await fallarUnaVez(page, "**/api/v1/mensajeria/conexion-meta/actualizar");
+        await boton.click();
+        await expect(generar).toContainText("Sin conexión con Iris");
         await boton.click();
         await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
         await expect(generar).toBeHidden();
         expect(api.meta.cuerpos.filter((c) => c.ruta.endsWith("/conexion-meta/actualizar")).at(-1)?.cuerpo).toMatchObject({ generarVerifyToken: true });
     });

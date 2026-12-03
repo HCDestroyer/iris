@@ -7,6 +7,7 @@ import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
+import { fallarUnaVez } from "./fallar";
 
 /*
  * Voz E1 (contratos/voz.md §3): personas contestan llamadas de WhatsApp en el panel. «Recibir
@@ -1497,8 +1498,14 @@ test.describe("voz › ajustes", () => {
         await expect(confirmar).toContainText("los clientes ven el cambio en el chat desde ya");
         await sinDesbordes(page);
         await captura(page, "ajustes-numero-aplicar");
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la clave.
+        const claves = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/3/llamadas/aplicar");
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
+        await expect(confirmar).toContainText("Sin conexión con Iris");
         await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("WhatsApp todavía no los aplica")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
         await expect(confirmar).toBeHidden();
         const error = page.getByRole("form", { name: "Llamadas de Soporte" }).locator('[data-slot="en-whatsapp"]');
         await expect(error).toHaveAttribute("data-estado", "error");
