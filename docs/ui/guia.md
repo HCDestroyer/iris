@@ -122,8 +122,12 @@ series: 3:1). Todos los pares de texto pasan.
 - **Encabezado sin barra** (`EncabezadoPanel`): botones sueltos de 44 px, cada uno una isla
   (`BotonFlotante`), a 16 px del borde de arriba. Izquierda: Buscar (`BotonBuscar`, Ctrl K), los
   accesos rápidos «Ticket» y «Orden» y «Más» (todo lo que se puede crear). Derecha: el teléfono de
-  Iris, llamadas y chat del equipo cuando aplican, la conexión con Argos y Horus (`IndicadorEstado`:
-  un punto; gris si no se pudo leer, nunca un estado inventado), avisos y la cuenta (`MenuCuenta`:
+  Iris, llamadas y chat del equipo cuando aplican, «Sistema» (salud del servidor, con
+  `sistema.ver_salud`: `IndicadorEstado` neutro con el ícono `Activity`, punto ámbar si está
+  degradado y rojo si está caído, sin punto si todo está bien o si no se pudo leer; nunca un estado
+  inventado; lee cada 60 s con la pestaña visible y lleva a Administración › Salud. El estado de Argos
+  y Horus ya no va en el encabezado: está en Integraciones, por conector: Probada, Falla, Sin probar o
+  Apagada), avisos y la cuenta (`MenuCuenta`:
   nombre, rol y empresa; dentro, disponibilidad en la bandeja, empresa activa si hay varias, tema,
   Mi perfil, contraseña, dos pasos, «Manual y atajos» y «Cerrar sesión» al final en rojo).
 - **Área de trabajo** (`#contenido`): empieza bajo el encabezado y se desplaza por dentro; la
@@ -250,7 +254,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `TecladoTelefono`, `ControlLlamada` | `Button` (por `Boton`) | Teclas de 56 px y controles redondos de la llamada; `aria-pressed` en los que se prenden y apagan |
 | `BarraGuardar`, `FormularioPagina`, `SeccionFormulario` | — | Composición propia de Iris con `Boton`. `BarraGuardar` acepta `nota` (una línea a la izquierda: «Al guardar, Iris prueba la conexión con Meta.»). `FormularioPagina` acepta `accionTitulo` (a la derecha del título: el interruptor que enciende lo que la pantalla configura) |
 | `MenuIsla`, `IslaInferior` | `Disclosure` (grupos), `Popover` (grupos en la compacta), `Tooltip`, `Button`; enlaces de React Aria (`Link`) | Menú del panel como isla (ver «Marco del panel»). Las entradas llevan `aria-current`; en la compacta el contador es un punto y el número va en el nombre accesible. `IslaInferior`: «Accesos rápidos» del teléfono con «Más» y el botón redondo de la acción principal |
-| `EncabezadoPanel`, `BotonFlotante`, `BotonBuscar`, `IndicadorEstado` | `Button`, `Kbd`, `Tooltip` | Encabezado sin barra: islas de 44 px. `IndicadorEstado`: un punto; crece con texto (atención o peligro) cuando hay que actuar; el estado siempre en el nombre accesible y en el globo |
+| `EncabezadoPanel`, `BotonFlotante`, `BotonBuscar`, `IndicadorEstado` | `Button`, `Kbd`, `Tooltip` | Encabezado sin barra: islas de 44 px. `IndicadorEstado`: un punto; crece con texto (atención o peligro) cuando hay que actuar; tono `ninguno`: sin punto (botón neutro); el estado siempre en el nombre accesible y en el globo |
 | `MenuCuenta` | `Popover` (por `PanelEmergente`), `Menu` (por `MenuEnLinea`), `Avatar` | La cuenta: isla con avatar, nombre y «rol · empresa»; dentro, los controles (disponibilidad, empresa, tema), las opciones, «Manual y atajos» y «Cerrar sesión» al final en rojo |
 | `MenuAcciones` | `Dropdown`, `Dropdown.Section`, `Separator`, `Kbd` | Menú `⋯`: frecuentes primero (por sección), peligrosas al final, separadas y en rojo; `permitida: false` la quita; sin acciones visibles no se dibuja. `gruposMenuAcciones` arma el orden |
 | `VistaRapida` | — (por `PanelLateral` sin telón) | Flota sobre la lista sin quitarle ancho: «Vista rápida», código, título, estados, contenido que se desplaza y acciones al pie |

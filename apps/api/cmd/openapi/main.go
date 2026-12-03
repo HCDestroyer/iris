@@ -29,6 +29,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/legal"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/sistema"
 	"github.com/HCDestroyer/iris/apps/api/internal/reportes"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
@@ -67,6 +68,7 @@ func escribir(salida string) error {
 			mensajeria.Nuevo(mensajeria.Config{}).Registrar,
 			notificaciones.Nuevo(notificaciones.Config{}).Registrar,
 			legal.Nuevo(legal.Config{}).Registrar,
+			sistema.Nuevo(sistema.Config{}).Registrar,
 		},
 	})
 	crudo, err := api.OpenAPI().MarshalJSON()

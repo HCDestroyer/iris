@@ -22,7 +22,7 @@ import { ControlDisponibilidad } from "./conversaciones/disponibilidad";
 import { BuscadorGlobal } from "./buscador-global";
 import { CuentaEncabezado, MenuCuentaLista, ProveedorCuenta } from "./cuenta/menu-usuario";
 import { BotonAvisos } from "./barra-superior";
-import { AccesosRapidos, EstadoConexiones } from "./marco/encabezado";
+import { AccesosRapidos, EstadoSistema } from "./marco/encabezado";
 import { BotonChatEquipo, PanelChatEquipo } from "./chat/panel-chat";
 import { ProveedorChatEquipo, useChatEquipo } from "./chat/proveedor";
 import { MigasPanel, ProveedorMigas } from "./migas-panel";
@@ -433,7 +433,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                                     <BotonTelefono />
                                     <BotonRecibir />
                                     <BotonChatEquipo />
-                                    <EstadoConexiones />
+                                    <EstadoSistema />
                                     <BotonAvisos />
                                     <CuentaEncabezado cerrando={cerrando} cerrarSesion={cerrarSesion} />
                                 </>

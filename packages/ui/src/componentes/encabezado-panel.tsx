@@ -76,9 +76,10 @@ export function BotonBuscar({ alAbrir, texto = "Buscar…", atajo = "Ctrl K", et
     );
 }
 
-export type TonoIndicador = "bien" | "atencion" | "peligro" | "apagado";
+/** `ninguno`: sin punto (el botón neutro: todo bien, o no se sabe y no se inventa un estado). */
+export type TonoIndicador = "bien" | "atencion" | "peligro" | "apagado" | "ninguno";
 
-const COLOR_PUNTO: Record<TonoIndicador, string> = {
+const COLOR_PUNTO: Record<Exclude<TonoIndicador, "ninguno">, string> = {
     bien: "bg-[var(--iris-exito-punto)]",
     atencion: "bg-[var(--iris-atencion-punto)]",
     peligro: "bg-[var(--iris-peligro-punto)]",
@@ -116,7 +117,9 @@ export function IndicadorEstado({ icono, tono, texto, accion, alPresionar, class
             >
                 {icono}
                 {crece ? <span>{accion}</span> : null}
-                <span aria-hidden data-slot="punto-estado" className={cn("absolute top-[0.5625rem] right-[0.5625rem] size-[var(--iris-punto-tamano)] rounded-full ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]", COLOR_PUNTO[tono], crece && "hidden")} />
+                {tono === "ninguno" ? null : (
+                    <span aria-hidden data-slot="punto-estado" className={cn("absolute top-[0.5625rem] right-[0.5625rem] size-[var(--iris-punto-tamano)] rounded-full ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]", COLOR_PUNTO[tono], crece && "hidden")} />
+                )}
             </BotonFlotante>
             <Tooltip.Content offset={8} placement="bottom" data-slot="globo" className="max-w-64 rounded-md border border-border px-2.5 py-1.5 text-xs text-foreground">
                 {texto}

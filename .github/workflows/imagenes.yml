@@ -64,8 +64,8 @@ jobs:
 
       - name: Construir api, worker y web
         run: |
-          docker build -f apps/api/Dockerfile --target api --build-arg VERSION="$VERSION" -t iris/api:ci .
-          docker build -f apps/api/Dockerfile --target worker --build-arg VERSION="$VERSION" -t iris/worker:ci .
+          docker build -f apps/api/Dockerfile --target api --build-arg VERSION="$VERSION" --build-arg COMMIT="$GITHUB_SHA" -t iris/api:ci .
+          docker build -f apps/api/Dockerfile --target worker --build-arg VERSION="$VERSION" --build-arg COMMIT="$GITHUB_SHA" -t iris/worker:ci .
           docker build -f apps/web/Dockerfile -t iris/web:ci .
           docker image ls 'iris/*' --format '{{.Repository}}:{{.Tag}} {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
 

@@ -71,25 +71,35 @@ export function useConversacionChat(motor: MotorChat, id: number): VistaConversa
     return useSyncExternalStore(motor.suscribir, obtener, obtener);
 }
 
-/** Monta el chat solo con `chat.ver` y la empresa resuelta; si no, deja pasar a los hijos. */
+/**
+ * Arranque del chat: `null` sin permiso o cuando ya arrancó. `sin_empresa`: tiene `chat.ver` pero
+ * no hay empresa activa (el chat es de cada empresa).
+ */
+type Arranque = { estado: "cargando" } | { estado: "error"; error: unknown; reintentar: () => void } | { estado: "sin_empresa" };
+const ContextoArranque = createContext<Arranque | null>(null);
+const SIN_EMPRESA: Arranque = { estado: "sin_empresa" };
+
+/** Si el chat no pudo arrancar, aún arranca o falta la empresa: para decirlo con «Reintentar» o «Elegir». */
+export function useArranqueChat(): Arranque | null {
+    return useContext(ContextoArranque);
+}
+
+/**
+ * Monta el chat solo con `chat.ver` y la empresa resuelta. Sin permiso deja pasar a los hijos; con
+ * permiso y sin empresa activa (hay varias y falta elegir, o no tiene ninguna) lo dice en el
+ * arranque (`sin_empresa`), para que el ícono se vea y explique por qué no abre.
+ */
 export function ProveedorChatEquipo({ children }: { children: ReactNode }) {
     const { yo, puede } = useSesion();
-    const activo = puede(["chat.ver"]) && (yo.modoEmpresa === "sin_conector" || yo.empresaActiva !== undefined);
-    if (!activo) return children;
+    if (!puede(["chat.ver"])) return children;
+    if (yo.modoEmpresa !== "sin_conector" && yo.empresaActiva === undefined) {
+        return <ContextoArranque.Provider value={SIN_EMPRESA}>{children}</ContextoArranque.Provider>;
+    }
     return (
         <ConMotor key={`${yo.usuario.id}-${yo.empresaActiva?.id ?? 0}`} usuarioId={yo.usuario.id} empresaId={yo.empresaActiva?.id}>
             {children}
         </ConMotor>
     );
-}
-
-/** Arranque del chat: `null` mientras no hay chat (sin permiso) o ya arrancó. */
-type Arranque = { estado: "cargando" } | { estado: "error"; error: unknown; reintentar: () => void };
-const ContextoArranque = createContext<Arranque | null>(null);
-
-/** Si el chat no pudo arrancar (o aún arranca): para mostrar el error con «Reintentar». */
-export function useArranqueChat(): Arranque | null {
-    return useContext(ContextoArranque);
 }
 
 /** Lo que dura como mucho «vaciar» antes de seguir (cerrar sesión no espera más). */

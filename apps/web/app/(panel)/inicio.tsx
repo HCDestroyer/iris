@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Bloque, claseEnlaceBloque } from "@/componentes/bloque";
 import { ErrorLectura } from "@/componentes/error-lectura";
+import { TarjetaSaludServidor } from "@/componentes/sistema/tarjeta-inicio";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
 import type { Calendario, Tecnico } from "@/lib/despacho/calendario";
@@ -88,6 +89,7 @@ export function Inicio() {
                 </div>
             </div>
 
+            <TarjetaSaludServidor />
             {hayBloques ? (
                 <>
                     <Indicadores
