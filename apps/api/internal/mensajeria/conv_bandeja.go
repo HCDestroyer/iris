@@ -349,8 +349,13 @@ func nuevoPlantillasConv(m *Modulo) *auditoria.Caso[EntradaConversacion, ListaPl
 			if err != nil {
 				return ListaPlantillasConv{}, err
 			}
-			return m.plantillasDisponibles(ctx, q, canal, contextoPlantillas{empresa: empresaDeConv(c), conConversacion: true, cliente: c.ClienteID,
+			out, err := m.plantillasDisponibles(ctx, q, canal, contextoPlantillas{empresa: empresaDeConv(c), conConversacion: true, cliente: c.ClienteID,
 				servicio: c.ServicioID, clienteConfirmado: c.ClienteVerificado})
+			if err != nil {
+				return out, err
+			}
+			out.Bloqueo, err = bloqueoPlantillas(ctx, q, c, m.ahora())
+			return out, err
 		},
 	})
 }

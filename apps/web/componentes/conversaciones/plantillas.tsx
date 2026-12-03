@@ -2,7 +2,7 @@
 
 import { Aviso, Boton, Cargando, Dialogo, DialogoContenido, DialogoDisparador } from "@iris/ui";
 import { ArrowLeft, FileText, RotateCw, Send } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -76,18 +76,18 @@ export function SelectorPlantilla({
 }
 
 function ContenidoPlantillas({ conv, identidad, alEnviado }: { conv: Conversacion; identidad: Identidad; alEnviado: (m: Mensaje | undefined) => void }) {
-    const lectura = useLectura(async (signal) => (await resolver(api().GET("/api/v1/mensajeria/conversaciones/{id}/plantillas", { params: { path: { id: conv.id } }, signal }))).data ?? []);
-    const [clave, setClave] = useState<string | null>(null);
-    const lista = lectura.estado === "listo" ? lectura.datos : [];
+    const lectura = useLectura(async (signal) => await resolver(api().GET("/api/v1/mensajeria/conversaciones/{id}/plantillas", { params: { path: { id: conv.id } }, signal })));
+    const [elegidaAMano, setClave] = useState<string | null>(null);
+    // En el escritorio (lista y datos lado a lado) se ve la primera disponible al abrir; en el teléfono, la lista.
+    const [ancha] = useState(() => typeof window !== "undefined" && (window.matchMedia?.("(min-width: 1024px)").matches ?? false));
+    const lista = useMemo(() => (lectura.estado === "listo" ? (lectura.datos.data ?? []) : []), [lectura]);
+    // Por qué no se le puede mandar ninguna a este número ahora (lo mismo que diría el envío).
+    const bloqueo = lectura.estado === "listo" ? (lectura.datos.bloqueo ?? null) : null;
     const grupos = useMemo(() => agruparPlantillas(lista), [lista]);
+    const primera = grupos[0]?.principal;
+    const clave = elegidaAMano ?? (ancha && primera?.disponible ? primera.clave : null);
     const elegida = lista.find((p) => p.clave === clave);
     const variantes = grupos.find((g) => g.variantes.some((p) => p.clave === clave))?.variantes ?? [];
-    // En el escritorio se ve la primera disponible al abrir; en el teléfono, la lista.
-    useEffect(() => {
-        if (clave === null && grupos[0]?.principal.disponible && typeof window !== "undefined" && window.matchMedia?.("(min-width: 1024px)").matches) {
-            setClave(grupos[0].principal.clave);
-        }
-    }, [clave, grupos]);
     if (lectura.estado === "cargando") return <Cargando texto="Cargando plantillas…" />;
     if (lectura.estado === "error") {
         return (
@@ -107,6 +107,12 @@ function ContenidoPlantillas({ conv, identidad, alEnviado }: { conv: Conversacio
     }
     if (lista.length === 0) return <p className="text-sm text-muted-foreground">La cuenta de WhatsApp de este número no tiene plantillas en Meta. Un administrador puede crearlas en Plantillas de WhatsApp.</p>;
     return (
+        <>
+        {bloqueo ? (
+            <Aviso tono="warning" titulo="No se le puede mandar una plantilla ahora" data-slot="bloqueo-plantillas">
+                {bloqueo.texto}
+            </Aviso>
+        ) : null}
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
             <ListaPlantillas lista={lista} elegida={clave ?? undefined} alElegir={(p) => setClave(p.clave)} className={elegida ? "max-lg:hidden lg:overflow-y-auto lg:pr-1" : "overflow-y-auto pr-1"} />
             {elegida ? (
@@ -119,11 +125,13 @@ function ContenidoPlantillas({ conv, identidad, alEnviado }: { conv: Conversacio
                     alCambiarIdioma={(p) => setClave(p.clave)}
                     volver={() => setClave(null)}
                     alEnviado={alEnviado}
+                    bloqueada={bloqueo !== null}
                 />
             ) : (
                 <p className="hidden text-sm text-muted-foreground lg:block">Elige una plantilla para ver cómo la recibe el cliente.</p>
             )}
         </div>
+        </>
     );
 }
 
@@ -135,6 +143,7 @@ function FormPlantilla({
     alCambiarIdioma,
     volver,
     alEnviado,
+    bloqueada,
 }: {
     conv: Conversacion;
     identidad: Identidad;
@@ -143,6 +152,8 @@ function FormPlantilla({
     alCambiarIdioma: (p: PlantillaDisponible) => void;
     volver: () => void;
     alEnviado: (m: Mensaje | undefined) => void;
+    /** El número no admite plantillas ahora (el aviso de arriba dice por qué). */
+    bloqueada: boolean;
 }) {
     const form = useForm<{ variables: Record<string, string> }>({ defaultValues: { variables: Object.fromEntries(variablesAEscribir(plantilla).map((v) => [v.nombre, ""])) } });
     const envio = useIdEnvio();
@@ -220,7 +231,7 @@ function FormPlantilla({
                 </Aviso>
             ) : null}
             {plantilla.disponible ? (
-                <Boton type="submit" variante="tinta" tamano="sm" className="justify-self-end max-sm:sticky max-sm:bottom-0 max-sm:w-full" disabled={form.formState.isSubmitting}>
+                <Boton type="submit" variante="tinta" tamano="sm" className="justify-self-end max-sm:sticky max-sm:bottom-0 max-sm:w-full" disabled={form.formState.isSubmitting || bloqueada}>
                     {form.formState.isSubmitting ? "Enviando…" : "Enviar plantilla"}
                     <Send />
                 </Boton>

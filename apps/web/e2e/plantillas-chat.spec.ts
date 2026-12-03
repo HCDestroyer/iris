@@ -15,9 +15,9 @@ import { esperarSinDesbordes } from "./desbordes";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 
-async function abrirPlantillas(page: Page) {
+async function abrirPlantillas(page: Page, confirmado = true) {
     await page.clock.setFixedTime(new Date(AHORA_CONV));
-    const api = await simularApi(page, {});
+    const api = await simularApi(page, { conversaciones: { confirmar44: confirmado } });
     await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
     await page.goto("/conversaciones?c=44");
     await expect(page.getByText("WhatsApp solo deja mandarle una plantilla aprobada en este número")).toBeVisible();
@@ -95,6 +95,17 @@ test.describe("plantillas en la conversación", () => {
         await expect(error).toContainText("«Cambio de horario de atención»: Pausada por calidad: Meta la reactiva a las 15:00 (03/12)");
         await expect(error).not.toContainText("Datos inválidos");
         await page.screenshot({ path: path.join(carpeta, `despues-error-${info.project.name}.png`) });
+        await esperarSinDesbordes(page);
+    });
+
+    test("cliente sin confirmar fuera de la ventana: lo dice antes de elegir, no al enviar", async ({ page }, info) => {
+        const { dialogo } = await abrirPlantillas(page, false);
+        const aviso = dialogo.locator('[data-slot="bloqueo-plantillas"]');
+        await expect(aviso).toContainText("No se le puede mandar una plantilla ahora");
+        await expect(aviso).toContainText("el cliente de esta conversación no está confirmado: un supervisor debe confirmarlo");
+        await opcion(dialogo, "seguimiento_reporte").click();
+        await expect(dialogo.getByRole("button", { name: "Enviar plantilla" })).toBeDisabled();
+        await page.screenshot({ path: path.join(carpeta, `despues-bloqueo-${info.project.name}.png`) });
         await esperarSinDesbordes(page);
     });
 

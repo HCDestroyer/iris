@@ -88,12 +88,26 @@ export type OpcionesConversaciones = OpcionesBandeja11 & {
      * P2); restringido: el número no es el principal.
      */
     prospecto43?: { restringido: boolean };
+    /**
+     * La conversación 44 (ventana cerrada) con el cliente confirmado: admite plantillas. Sin esto,
+     * como el servidor, la lista trae `bloqueo: cliente_sin_confirmar` y el envío responde 422.
+     */
+    confirmar44?: boolean;
 };
 
 const BASE = "/api/v1/mensajeria";
 
 export function apiConversaciones(actorId: () => number, opciones: OpcionesConversaciones = {}) {
     const conversaciones: Conversacion[] = CONVERSACIONES.map((c) => structuredClone(c));
+    if (opciones.confirmar44) {
+        const c = conversaciones.find((x) => x.id === 44);
+        if (c) c.contacto = { ...c.contacto, verificado: true };
+    }
+    /** Como el servidor (`bloqueoPlantillas`): fuera de la ventana, un cliente sin confirmar no recibe plantillas. */
+    const bloqueoPlantillas = (c: Conversacion) =>
+        !c.ventana.abierta && c.contacto.tipo === "cliente" && !c.contacto.verificado
+            ? { codigo: "cliente_sin_confirmar" as const, texto: "Pasaron más de 24 horas y el cliente de esta conversación no está confirmado: un supervisor debe confirmarlo para mandarle plantillas." }
+            : undefined;
     if (opciones.prospecto43) {
         const c = conversaciones.find((x) => x.id === 43);
         if (c) c.contacto = { ...c.contacto, tipo: "prospecto", prospectoId: 912, prospectoRestringido: opciones.prospecto43.restringido };
@@ -409,7 +423,8 @@ export function apiConversaciones(actorId: () => number, opciones: OpcionesConve
                 return (await json(route, t), true);
             }
             if (accion === "plantillas") {
-                return (await json(route, { data: PLANTILLAS_CONV, nextCursor: null }), true);
+                const bloqueo = bloqueoPlantillas(c);
+                return (await json(route, { data: PLANTILLAS_CONV, nextCursor: null, ...(bloqueo ? { bloqueo } : {}) }), true);
             }
             if (accion === "manuales-sugeridos") {
                 const sugerido = (m: Schema<"Manual">, tipo: string, detalle: string) => ({ ...resumenManual(m), motivos: [{ tipo, detalle }] });
@@ -566,6 +581,8 @@ export function apiConversaciones(actorId: () => number, opciones: OpcionesConve
                 const elegida = pedida ? PLANTILLAS_CONV.find((p) => (pedida.plantillaId ? p.plantillaId === pedida.plantillaId : p.codigo === pedida.codigo)) : undefined;
                 if (pedida) {
                     if (!elegida) return (await problema(route, P("plantilla_no_aprobada", 422, "No se puede", { detail: "La plantilla no es de la cuenta de WhatsApp de este número" })), true);
+                    const bloqueo = bloqueoPlantillas(c);
+                    if (bloqueo) return (await problema(route, P(bloqueo.codigo, 422, "No se puede", { detail: "El número no coincide con un teléfono del cliente en Argos: un supervisor debe confirmar la asociación" })), true);
                     // Meta la pausó entre la lista y el envío: el servidor lo dice con la causa.
                     if (elegida.plantillaId === ID_PAUSADA_AL_ENVIAR) {
                         return (await problema(route, P("plantilla_no_disponible", 422, "No se puede usar esta plantilla", { detail: `«${elegida.etiqueta}»: Pausada por calidad: Meta la reactiva a las 15:00 (03/12)` })), true);

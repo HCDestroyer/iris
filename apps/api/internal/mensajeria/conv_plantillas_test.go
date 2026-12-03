@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -20,6 +21,7 @@ func plantillasDeCuentaConv(t *testing.T) (*cuentaWA, int64) {
 	r := c.apiClave(c.admin, http.MethodPost, "/plantillas-whatsapp/sugeridas/recordatorio_pago/crear", "s-"+pruebas.Unico(), map[string]any{"wabaId": c.waba, "enviar": true})
 	c.exigir(r, http.StatusCreated)
 	c.estadoWebhook(r.cuerpo["metaId"].(string), "recordatorio_pago", "APPROVED", "")
+	c.meta.fijar(c.waba, r.cuerpo["metaId"].(string), map[string]any{"status": "APPROVED"})
 	cuerpo := func(texto string, ejemplos ...string) map[string]any {
 		comp := map[string]any{"type": "BODY", "text": texto}
 		if len(ejemplos) > 0 {
@@ -129,16 +131,31 @@ func TestPlantillasConvListaTodasLasDeLaCuenta(t *testing.T) {
 // Cada rechazo dice su causa: el dato que falta, la plantilla pausada y lo que Meta devuelve después.
 func TestPlantillasConvFueraDeVentanaConCausa(t *testing.T) {
 	c, conv := plantillasDeCuentaConv(t)
-	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.conversaciones SET ultimo_entrante_en = now() - interval '30 hours' WHERE id = $1`, conv); err != nil {
-		t.Fatal(err)
-	}
+	*c.reloj = c.reloj.Add(30 * time.Hour)
 	ruta := fmt.Sprintf("/conversaciones/%d/mensajes", conv)
+	rutaLista := fmt.Sprintf("/conversaciones/%d/plantillas", conv)
 	// Texto fuera de la ventana: la causa y qué hacer.
 	e := c.api(c.supervisor, http.MethodPost, ruta, map[string]any{"id": nuevoID(), "texto": "Hola"})
 	c.exigir(e, http.StatusUnprocessableEntity, "type", "urn:iris:problema:fuera_de_ventana")
 
-	lista := c.api(c.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d/plantillas", conv), nil)
+	// Un número que no es de un cliente ni de un contacto con permiso: la lista lo dice antes de elegir
+	// (el mismo 422 que daría el envío), no después de llenar los datos.
+	lista := c.api(c.supervisor, http.MethodGet, rutaLista, nil)
 	c.exigir(lista, http.StatusOK)
+	if b, _ := lista.cuerpo["bloqueo"].(map[string]any); b == nil || b["codigo"] != "sin_permiso" || !strings.Contains(b["texto"].(string), "Pasaron más de 24 horas") {
+		t.Fatalf("bloqueo: %v", lista.cuerpo["bloqueo"])
+	}
+	// Con el cliente confirmado y su permiso de contacto, ya no hay bloqueo.
+	cliente := nuevoClienteWA(c.bandeja)
+	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.conversaciones SET cliente_id = $1, cliente_verificado = true WHERE id = $2`, cliente, conv); err != nil {
+		t.Fatal(err)
+	}
+	c.exigir(c.consentir(cliente, "acepta", c.reloj.Add(-time.Hour)), http.StatusCreated)
+	lista = c.api(c.supervisor, http.MethodGet, rutaLista, nil)
+	c.exigir(lista, http.StatusOK)
+	if lista.cuerpo["bloqueo"] != nil {
+		t.Fatalf("bloqueo con permiso: %v", lista.cuerpo["bloqueo"])
+	}
 	seg := porNombre(t, lista.cuerpo["data"].([]any), "seguimiento_soporte", "es_MX")
 	id := int64(seg["plantillaId"].(float64))
 

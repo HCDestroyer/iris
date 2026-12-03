@@ -110,7 +110,7 @@ function Formulario({ canales, colas }: { canales: Numero[]; colas: { id: number
     const plantillas = useLectura<PlantillaDisponible[]>((signal) => (canalId ? leerPlantillasNumero(canalId, signal) : Promise.resolve([])));
     const refrescarPlantillas = plantillas.reintentar;
     useEffect(() => refrescarPlantillas(), [canalId, refrescarPlantillas]);
-    const lista = plantillas.estado === "listo" ? plantillas.datos : [];
+    const lista = useMemo(() => (plantillas.estado === "listo" ? plantillas.datos : []), [plantillas]);
     const plantilla = lista.find((p) => p.clave === v.plantilla);
     const variantes = useMemo(() => agruparPlantillas(lista).find((g) => g.variantes.some((p) => p.clave === v.plantilla))?.variantes ?? [], [lista, v.plantilla]);
     const valores = (v.variables ?? {}) as Record<string, string>;

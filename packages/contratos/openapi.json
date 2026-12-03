@@ -2413,6 +2413,29 @@
         ],
         "type": "object"
       },
+      "BloqueoPlantillas": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "description": "El code del 422 que daría el envío",
+            "enum": [
+              "sin_permiso",
+              "baja",
+              "cliente_sin_confirmar"
+            ],
+            "type": "string"
+          },
+          "texto": {
+            "description": "En llano, con qué hacer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "texto"
+        ],
+        "type": "object"
+      },
       "Bodega": {
         "additionalProperties": false,
         "properties": {
@@ -22765,6 +22788,10 @@
       "ListaPlantillasConv": {
         "additionalProperties": false,
         "properties": {
+          "bloqueo": {
+            "$ref": "#/components/schemas/BloqueoPlantillas",
+            "description": "Solo en GET /conversaciones/{id}/plantillas: por qué no se puede mandar ninguna ahora (el mismo 422 que daría el envío)"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/PlantillaDisponible"

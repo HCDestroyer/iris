@@ -11126,6 +11126,15 @@ export interface components {
             /** @description HH:MM */
             inicio: string;
         };
+        BloqueoPlantillas: {
+            /**
+             * @description El code del 422 que daría el envío
+             * @enum {string}
+             */
+            codigo: "sin_permiso" | "baja" | "cliente_sin_confirmar";
+            /** @description En llano, con qué hacer */
+            texto: string;
+        };
         Bodega: {
             /** Format: int64 */
             empresaId: number;
@@ -11227,6 +11236,11 @@ export interface components {
             minutosSinDisponibles: number;
             /** @description Texto plano del saludo del bot */
             saludo: string;
+        };
+        BotonConv: {
+            texto: string;
+            /** @enum {string} */
+            tipo: "respuesta" | "url" | "telefono" | "copiar_codigo";
         };
         BotonPWA: {
             /** @description url con dato: el valor de ejemplo del final; copiar_codigo: el código de ejemplo */
@@ -11724,6 +11738,14 @@ export interface components {
             /** Format: int64 */
             id: number;
             nombre: string;
+        };
+        CausaFalla: {
+            /** @description Qué hacer ahora */
+            accion: string;
+            /** @description Lo arregla quien administra los números (token o permisos del número) */
+            numero: boolean;
+            /** @description Qué pasó, en llano */
+            texto: string;
         };
         Centralita: {
             activa: boolean;
@@ -18226,6 +18248,8 @@ export interface components {
             nextCursor?: string;
         };
         ListaPlantillasConv: {
+            /** @description Solo en GET /conversaciones/{id}/plantillas: por qué no se puede mandar ninguna ahora (el mismo 422 que daría el envío) */
+            bloqueo?: components["schemas"]["BloqueoPlantillas"];
             data: components["schemas"]["PlantillaDisponible"][];
             nextCursor: string | null;
         };
@@ -18621,6 +18645,8 @@ export interface components {
             autorTipo?: "cliente" | "persona" | "asistente_ia" | "sistema";
             /** @description Un audio que es el recado del buzón de voz de una llamada fuera de horario */
             buzonDeVoz?: boolean;
+            /** @description Con fallido: por qué no salió y qué hacer, en llano (el código de Meta traducido con un mapa; nunca su texto) */
+            causaFalla?: components["schemas"]["CausaFalla"];
             /** @description Solo para quien administra los números (mensajeria.configurar) y solo si Meta respondió con un error: el status HTTP y su código numérico. Nunca el texto de Meta ni nada del token */
             codigoFalla?: components["schemas"]["CodigoFalla"];
             /** Format: int64 */
@@ -18642,7 +18668,7 @@ export interface components {
             /** @description Con tipo llamada: la llamada de WhatsApp (contratos/voz.md §3.2) */
             llamada?: components["schemas"]["LlamadaEnMensaje"];
             menciones: components["schemas"]["UsuarioRef"][];
-            /** @description Con fallido: numero_invalido, rechazado_por_canal, fuera_de_ventana, agotado, sin_permiso, token_invalido (Meta rechazó el token del número) o sin_permiso_meta (el token no tiene permiso sobre el número) */
+            /** @description Con fallido: numero_invalido, rechazado_por_canal, fuera_de_ventana, agotado, sin_permiso, token_invalido (Meta rechazó el token del número) , sin_permiso_meta (el token no tiene permiso sobre el número), cliente_sin_confirmar, plantilla_no_disponible o dato_faltante (Iris no la mandó). La causa en llano va en causaFalla */
             motivoFalla: string | null;
             /**
              * @description No salió de Iris: telefono (mandado desde la app WhatsApp Business, «Desde el teléfono») o historial (traído de la app). Ausente = Iris (§15.2)
@@ -20562,16 +20588,44 @@ export interface components {
             wabaId: string;
         };
         PlantillaDisponible: {
+            botones: components["schemas"]["BotonConv"][];
             /**
              * @description Categoría de Meta (servicio = utility)
              * @enum {string}
              */
             categoria: "servicio" | "marketing" | "autenticacion";
+            /** @description Única en la lista («wa:<id>» o «codigo:<código>») */
+            clave: string;
+            /** @description Con plantillaId null: el código del catálogo con que se envía; si no, vacío */
             codigo: string;
-            /** @description Nombre de la plantilla en Meta */
+            disponible: boolean;
+            /** @description Encabezado de texto con {{nombre}}; null = sin encabezado de texto */
+            encabezado: string | null;
+            /** @description Nombre para personas */
+            etiqueta: string;
+            /** @description Idioma en Meta (es, es_MX, en_US…) */
+            idioma: string;
+            /**
+             * @description Con disponible false: por qué
+             * @enum {string|null}
+             */
+            motivo: "en_revision" | "pausada" | "rechazada" | "deshabilitada" | "marketing_no_permitido" | "verificacion" | "encabezado_con_archivo" | "sin_sincronizar" | "cliente_sin_confirmar" | "dato_faltante" | null;
+            /** @description El motivo en llano, listo para mostrar */
+            motivoTexto: string | null;
+            /** @description Nombre de la plantilla en Meta (técnico) */
             nombre: string;
-            variables: components["schemas"]["Variable"][];
-            /** @description Texto de referencia con {{variable}} */
+            pie: string | null;
+            /**
+             * Format: int64
+             * @description Plantilla de la cuenta: se envía con plantilla.plantillaId. null = mapa propio del número: se envía con plantilla.codigo
+             */
+            plantillaId: number | null;
+            /** @description Lleva datos del cliente de Argos: solo con un cliente (confirmado en la conversación o elegido al iniciar) */
+            requiereCliente: boolean;
+            /** @description Marcada para conversaciones (uso conversaciones): va primero */
+            sugerida: boolean;
+            variables: components["schemas"]["VariableConv"][];
+            /** @description El cuerpo que recibe el cliente, con {{nombre}} donde va cada dato que se escribe (los automáticos ya puestos) */
             vistaPrevia: string;
         };
         PlantillaFormulario: {
@@ -20677,7 +20731,14 @@ export interface components {
             versiones: components["schemas"]["VersionPlantilla"][] | null;
         };
         PlantillaMensaje: {
-            codigo: string;
+            /** @description Código del catálogo (PlantillaDisponible.codigo, con plantillaId null). En la respuesta: el nombre en Meta si salió por plantillaId */
+            codigo?: string;
+            /**
+             * Format: int64
+             * @description Plantilla de la cuenta de WhatsApp del número (PlantillaDisponible.plantillaId)
+             */
+            plantillaId?: number;
+            /** @description Los datos que se escriben (VariableConv.nombre → valor); los automáticos no van */
             variables: {
                 [key: string]: string;
             };
@@ -23763,6 +23824,29 @@ export interface components {
             nombre: string;
             /** @description Hay que mandarla. Una opcional se omite cuando no hay valor; nunca se manda vacía */
             obligatoria: boolean;
+        };
+        VariableConv: {
+            /** @description La pone Iris (nombre de la empresa o datos del cliente confirmado); no va en plantilla.variables */
+            automatica: boolean;
+            /** @description El ejemplo aprobado en Meta (pista del campo) */
+            ejemplo: string;
+            /** @description Cómo se llama el dato para personas («Monto con moneda», «Dato 2») */
+            etiqueta: string;
+            /**
+             * @description Solo plantillas por código; las de la cuenta son texto
+             * @enum {string}
+             */
+            formato: "monto" | "moneda" | "fecha" | "instante" | "texto" | "concepto";
+            /**
+             * Format: int64
+             * @description Caracteres como máximo
+             */
+            maximo: number;
+            /** @description Clave en plantilla.variables (y en la vista previa como {{nombre}}) */
+            nombre: string;
+            obligatoria: boolean;
+            /** @description Con automatica: lo que pondrá Iris (null si se sabrá al enviar, p. ej. el cliente elegido al iniciar) */
+            valor: string | null;
         };
         VariableDatoPWA: {
             dato: string;

@@ -97,6 +97,39 @@ type PlantillaDisponible struct {
 type ListaPlantillasConv struct {
 	Data       []PlantillaDisponible `json:"data"`
 	NextCursor *string               `json:"nextCursor" nullable:"true"`
+	// Bloqueo: en una conversación, por qué no se le puede mandar ninguna plantilla a ese número
+	// ahora (sin permiso de contacto, baja, cliente sin confirmar fuera de la ventana). Lo mismo que
+	// respondería el envío, dicho antes de elegir.
+	Bloqueo *BloqueoPlantillas `json:"bloqueo,omitempty" doc:"Solo en GET /conversaciones/{id}/plantillas: por qué no se puede mandar ninguna ahora (el mismo 422 que daría el envío)"`
+}
+
+// BloqueoPlantillas es el motivo por el que una conversación no admite plantillas ahora.
+type BloqueoPlantillas struct {
+	Codigo string `json:"codigo" enum:"sin_permiso,baja,cliente_sin_confirmar" doc:"El code del 422 que daría el envío"`
+	Texto  string `json:"texto" doc:"En llano, con qué hacer"`
+}
+
+// bloqueoPlantillas: el permiso de contacto de la conversación, revisado antes de elegir.
+func bloqueoPlantillas(ctx context.Context, q *mensajeriabd.Queries, c mensajeriabd.MensajeriaConversacion, ahora time.Time) (*BloqueoPlantillas, error) {
+	err := permisoPlantilla(ctx, q, c, !ventanaDe(c.UltimoEntranteEn, ahora).Abierta)
+	var pr *nucleo.Problema
+	if err == nil || !errors.As(err, &pr) {
+		return nil, err
+	}
+	b := &BloqueoPlantillas{Codigo: pr.Codigo(), Texto: pr.Detail}
+	switch b.Codigo {
+	case MotivoSinPermiso:
+		if c.ClienteID == nil {
+			b.Texto = "Pasaron más de 24 horas y este número no es de un cliente de Argos ni de un contacto de Iris con permiso: WhatsApp no deja escribirle primero. Asocia el cliente (y confírmalo) o espera a que te escriba."
+		} else {
+			b.Texto = "Pasaron más de 24 horas y el cliente no tiene permiso de contacto por WhatsApp registrado: no se le pueden mandar plantillas hasta que lo acepte o te escriba."
+		}
+	case MotivoBaja:
+		b.Texto = "Este número pidió no recibir mensajes por WhatsApp: no se le pueden mandar plantillas."
+	case MotivoClienteSinConfirmar:
+		b.Texto = "Pasaron más de 24 horas y el cliente de esta conversación no está confirmado: un supervisor debe confirmarlo para mandarle plantillas."
+	}
+	return b, nil
 }
 
 // contextoPlantillas: para quién se arma la lista.
