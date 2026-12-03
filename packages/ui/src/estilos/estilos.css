@@ -65,6 +65,12 @@
     --color-info-fondo: var(--iris-info-fondo);
     --color-neutro: var(--iris-neutro);
     --color-neutro-fondo: var(--iris-neutro-fondo);
+    /* Barra de color del `Aviso` y puntos de estado (paleta viva: verde, ámbar, rojo, celeste, gris). */
+    --color-exito-punto: var(--iris-exito-punto);
+    --color-atencion-punto: var(--iris-atencion-punto);
+    --color-peligro-punto: var(--iris-peligro-punto);
+    --color-info-punto: var(--iris-info-punto);
+    --color-neutro-punto: var(--iris-neutro-punto);
     --color-grafica-1: var(--iris-grafica-1);
     --color-grafica-2: var(--iris-grafica-2);
     --color-grafica-3: var(--iris-grafica-3);

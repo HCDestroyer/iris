@@ -27,9 +27,15 @@ describe("identidad de Iris", () => {
         expect(valor(oscuro, "fondo")).toBe("#0b0f1a");
         expect(valor(claro, "tarjeta")).toBe("#ffffff");
         expect(valor(oscuro, "tarjeta")).toBe("#121828");
-        expect(valor(claro, "borde")).toBe("#e7eaee");
+        expect(valor(claro, "borde")).toBe("#e6e8f0");
         expect(valor(oscuro, "borde")).toBe("#222a40");
-        expect(valor(claro, "radio-tarjeta")).toBe("12px");
+        expect(valor(claro, "radio-tarjeta")).toBe("16px");
+        // Lienzo con degradado suave en los dos temas (Argos) y celeste para la información.
+        expect(valor(claro, "fondo-degradado")).toMatch(/^linear-gradient\(/);
+        expect(valor(oscuro, "fondo-degradado")).toMatch(/^linear-gradient\(/);
+        expect(valor(claro, "info")).toBe("#0369a1");
+        expect(valor(oscuro, "info")).toBe("#38bdf8");
+        expect(valor(claro, "barra-accion")).toBe("0px");
         expect(valor(claro, "radio-modal")).toBe("16px");
         expect(valor(claro, "radio-isla")).toBe("20px");
         expect(valor(claro, "gradiente")).toBe("linear-gradient(135deg, #4f46e5, #06b6d4)");

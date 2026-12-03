@@ -35,10 +35,16 @@
 
   /* Superficies */
   --iris-fondo: #f8f9fa;
+  /*
+   * Lienzo con degradado suave (como Argos, dic. 2026): un velo índigo arriba a la izquierda que se
+   * pierde en el lienzo y un toque cian abajo. Todo texto sigue pasando 4,5:1 sobre el punto más
+   * oscuro del degradado (#eef1fb).
+   */
+  --iris-fondo-degradado: linear-gradient(160deg, #eef1fb 0%, #f8f9fa 42%, #f8f9fa 70%, #eefafc 100%);
   --iris-tarjeta: #ffffff;
   --iris-flotante: #ffffff;
   --iris-relleno: #f1f5f9;
-  --iris-borde: #e7eaee;
+  --iris-borde: #e6e8f0; /* el de Argos: tarjetas «isla» */
 
   /* Texto */
   --iris-texto: #0f172a;
@@ -55,10 +61,14 @@
   --iris-peligro: #b91c1c;
   --iris-peligro-fondo: #fee2e2;
   --iris-peligro-punto: #dc2626;
-  --iris-info: #1d4ed8;
-  --iris-info-fondo: #dbeafe;
+  /* Información en celeste (paleta viva de Argos), nunca el índigo de la marca. */
+  --iris-info: #0369a1;
+  --iris-info-fondo: #e0f2fe;
+  --iris-info-punto: #0ea5e9;
+  /* Gris: sin comprobar, no leído o en pausa. */
   --iris-neutro: #334155;
   --iris-neutro-fondo: #f1f5f9;
+  --iris-neutro-punto: #94a3b8;
 
   /*
    * Gráficas: 5 series en orden fijo, sin colores de estado (ni verde, ni ámbar de aviso, ni rojo,
@@ -72,7 +82,7 @@
   --iris-grafica-5: #a16207; /* amarillo 700 */
 
   /* Sombras, telón y aura */
-  --iris-sombra-tarjeta: 0 1px 2px rgb(15 23 42 / 0.04), 0 2px 8px rgb(15 23 42 / 0.04);
+  --iris-sombra-tarjeta: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.05);
   --iris-sombra-flotante: 0 10px 30px rgb(15 23 42 / 0.1), 0 2px 6px rgb(15 23 42 / 0.06);
   --iris-sombra-modal: 0 24px 60px rgb(15 23 42 / 0.22);
   --iris-telon: rgb(15 23 42 / 0.45);
@@ -81,10 +91,16 @@
 
   /* Radios */
   --iris-radio-control: 10px;
-  --iris-radio-tarjeta: 12px;
+  --iris-radio-tarjeta: 16px; /* tarjetas «isla» de Argos: 16 a 22 px */
   --iris-radio-modal: 16px;
   --iris-radio-isla: 20px;
   --iris-radio-isla-grande: 22px;
+
+  /*
+   * Alto de la barra de acción fija del teléfono (`PanelBarraAccion` lo publica mientras está a la
+   * vista; 0 sin barra o desde 1024 px). El contenido deja ese espacio abajo para no quedar tapado.
+   */
+  --iris-barra-accion: 0px;
 }
 
 /* ---------- Tema oscuro ---------- */
@@ -100,6 +116,7 @@
 
   /* Azul noche, nunca negro. */
   --iris-fondo: #0b0f1a;
+  --iris-fondo-degradado: linear-gradient(160deg, #121735 0%, #0b0f1a 42%, #0b0f1a 70%, #0a1822 100%);
   --iris-tarjeta: #121828;
   --iris-flotante: #18203a;
   --iris-relleno: #1a2236;
@@ -118,10 +135,12 @@
   --iris-peligro: #f87171;
   --iris-peligro-fondo: rgb(248 113 113 / 0.14);
   --iris-peligro-punto: #f87171;
-  --iris-info: #60a5fa;
-  --iris-info-fondo: rgb(96 165 250 / 0.14);
+  --iris-info: #38bdf8;
+  --iris-info-fondo: rgb(56 189 248 / 0.14);
+  --iris-info-punto: #38bdf8;
   --iris-neutro: #cbd5e1;
   --iris-neutro-fondo: #1f2840;
+  --iris-neutro-punto: #64748b;
 
   --iris-grafica-1: #818cf8;
   --iris-grafica-2: #22d3ee;
@@ -183,8 +202,15 @@
 }
 
 /* ---------- Base ---------- */
+/* El lienzo lleva el degradado suave (el del cuerpo y el del marco del panel), fijo al desplazar. */
+body,
+[data-slot='marco-panel'] {
+  background-color: var(--iris-fondo);
+  background-image: var(--iris-fondo-degradado);
+  background-attachment: fixed;
+}
+
 body {
-  background: var(--iris-fondo);
   color: var(--iris-texto);
   font-family: var(--iris-fuente);
 }
