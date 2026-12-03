@@ -34,19 +34,6 @@ func categoriaPlantilla(pm PlantillaMeta) string {
 	return "servicio"
 }
 
-// plantillasDisponibles: las plantillas del catálogo aprobadas en el número.
-func (m *Modulo) plantillasDisponibles(ctx context.Context, q *mensajeriabd.Queries, canal mensajeriabd.MensajeriaCanal) (ListaPlantillasConv, error) {
-	aprobadas, err := m.plantillasDeCanal(ctx, q, canal, UsoPWConversaciones)
-	out := ListaPlantillasConv{Data: []PlantillaDisponible{}}
-	for _, p := range Catalogo {
-		if pm, ok := aprobadas[p.Codigo]; ok {
-			out.Data = append(out.Data, PlantillaDisponible{Codigo: p.Codigo, Nombre: pm.Nombre, Categoria: categoriaPlantilla(pm), Variables: p.Variables,
-				VistaPrevia: p.Texto})
-		}
-	}
-	return out, err
-}
-
 // puedeIniciarDesde: el número es activo, de la empresa y de una de las colas del usuario (miembro
 // o supervisor de la cola); un supervisor global, cualquier número activo de la empresa.
 func puedeIniciarDesde(ctx context.Context, q *mensajeriabd.Queries, a alcanceConv, canal mensajeriabd.MensajeriaCanal) (bool, error) {
@@ -109,7 +96,7 @@ func nuevoPlantillasCanal(m *Modulo) *auditoria.Caso[EntradaCanalConv, ListaPlan
 			if !ok {
 				return ListaPlantillasConv{}, nucleo.NoEncontrado("El número no existe o no es de tus colas")
 			}
-			return m.plantillasDisponibles(ctx, q, canal)
+			return m.plantillasDisponibles(ctx, q, canal, contextoPlantillas{empresa: a.empresa, iniciando: true})
 		},
 	})
 }
@@ -394,7 +381,7 @@ type EntradaIniciarConv struct {
 // MarshalJSON: a la auditoría van los ids, la plantilla y el hash; nunca las variables.
 func (e EntradaIniciarConv) MarshalJSON() ([]byte, error) {
 	return json.Marshal(map[string]any{"id": e.ID, "canal_id": e.CanalID, "cliente_id": e.ClienteID, "servicio_id": e.ServicioID,
-		"contacto_iris_id": e.ContactoIrisID, "plantilla": e.Plantilla.Codigo, "hash": e.hash()})
+		"contacto_iris_id": e.ContactoIrisID, "plantilla": e.Plantilla.Codigo, "plantilla_id": e.Plantilla.PlantillaID, "hash": e.hash()})
 }
 
 func (e EntradaIniciarConv) hash() []byte {
@@ -549,23 +536,38 @@ func (m *Modulo) iniciar(ctx context.Context, t *auditoria.Tx, in entradaIniciar
 	if !ok {
 		return ConversacionIniciada{}, numeroNoPermitido()
 	}
-	// Plantilla aprobada en el número.
-	p, ok := PlantillaPorCodigo(in.Plantilla.Codigo)
-	if !ok {
-		return ConversacionIniciada{}, campoConv("plantilla.codigo", "No es una plantilla de Iris", "plantilla")
-	}
-	usables, err := m.plantillasDeCanal(ctx, q, canal, UsoPWConversaciones)
-	if err != nil {
-		return ConversacionIniciada{}, err
-	}
-	if _, ok := usables[p.Codigo]; !ok {
-		return ConversacionIniciada{}, reglaConv("plantilla_no_aprobada", "La plantilla no está aprobada en ese número")
-	}
+	// Plantilla aprobada en el número: de la cuenta (por id) o del mapa propio (por código).
 	if in.Plantilla.Variables == nil {
 		in.Plantilla.Variables = map[string]string{}
 	}
-	if err := p.validarVariables(in.Plantilla.Variables, m.ahora()); err != nil {
-		return ConversacionIniciada{}, err
+	var texto, nombrePlantilla string
+	var plantillaWA *int64
+	if in.Plantilla.PlantillaID != nil {
+		if in.Plantilla.Codigo != "" {
+			return ConversacionIniciada{}, campoConv("plantilla", "Manda plantillaId o codigo, no los dos", "plantilla")
+		}
+		pd, err := m.prepararPlantillaDirecta(ctx, q, canal, *in.Plantilla.PlantillaID, in.Plantilla.Variables,
+			contextoPlantillas{empresa: a.empresa, conConversacion: true, cliente: in.ClienteID, servicio: in.ServicioID, clienteConfirmado: in.ClienteID != nil, iniciando: true})
+		if err != nil {
+			return ConversacionIniciada{}, err
+		}
+		texto, nombrePlantilla, plantillaWA = pd.texto, pd.fila.Nombre, &pd.fila.ID
+	} else {
+		p, ok := PlantillaPorCodigo(in.Plantilla.Codigo)
+		if !ok {
+			return ConversacionIniciada{}, campoConv("plantilla.codigo", "No es una plantilla de Iris", "plantilla")
+		}
+		usables, err := m.plantillasDeCanal(ctx, q, canal, UsoPWConversaciones)
+		if err != nil {
+			return ConversacionIniciada{}, err
+		}
+		if _, ok := usables[p.Codigo]; !ok {
+			return ConversacionIniciada{}, reglaConv("plantilla_no_aprobada", "La plantilla no está aprobada en ese número: vuelve a abrir la lista de plantillas")
+		}
+		if err := p.validarVariables(in.Plantilla.Variables, m.ahora()); err != nil {
+			return ConversacionIniciada{}, err
+		}
+		texto, nombrePlantilla = p.Render(in.Plantilla.Variables), p.Codigo
 	}
 	// Destinatario: el número lo pone Iris.
 	numero, err := m.numeroDestino(ctx, q, a, in)
@@ -670,17 +672,16 @@ func (m *Modulo) iniciar(ctx context.Context, t *auditoria.Tx, in entradaIniciar
 		c.AsignadoA, c.AsignadoEn = &a.usuario, &ahora
 	}
 	c.EsperaDesde, c.SlaVenceEn, c.SlaAvisado = nil, nil, false
-	texto := p.Render(in.Plantilla.Variables)
 	vars, err := json.Marshal(in.Plantilla.Variables)
 	if err != nil {
 		return ConversacionIniciada{}, err
 	}
-	n := nuevoMensaje{id: in.ID, direccion: DirSaliente, tipo: "plantilla", texto: &texto, plantilla: &p.Codigo, variables: vars, autor: &a.usuario,
-		hash: hash, estadoEntrega: nombrePtr(EntregaEnCola)}
+	n := nuevoMensaje{id: in.ID, direccion: DirSaliente, tipo: "plantilla", texto: &texto, plantilla: &nombrePlantilla, plantillaWA: plantillaWA,
+		variables: vars, autor: &a.usuario, hash: hash, estadoEntrega: nombrePtr(EntregaEnCola)}
 	if in.IdempotencyKey != "" {
 		n.clave = &in.IdempotencyKey
 	}
-	if err := m.sistema(ctx, t, &c, EventoSistema{Tipo: "iniciada", ActorNombre: actorNombre(ctx, q, a.usuario), Plantilla: &p.Codigo}); err != nil {
+	if err := m.sistema(ctx, t, &c, EventoSistema{Tipo: "iniciada", ActorNombre: actorNombre(ctx, q, a.usuario), Plantilla: &nombrePlantilla}); err != nil {
 		return ConversacionIniciada{}, err
 	}
 	f, err := m.agregarMensaje(ctx, t, &c, n)
@@ -717,7 +718,7 @@ func (m *Modulo) iniciar(ctx context.Context, t *auditoria.Tx, in entradaIniciar
 		}
 	}
 	if err := t.Emitir("conversacion.iniciada", map[string]any{"conversacion_id": c.ID, "empresa_id": c.EmpresaID, "canal_id": c.CanalID,
-		"cola_id": c.ColaID, "mensaje_id": f.ID, "plantilla": p.Codigo, "autor_id": a.usuario, "nueva": nueva, "cliente_id": c.ClienteID,
+		"cola_id": c.ColaID, "mensaje_id": f.ID, "plantilla": nombrePlantilla, "autor_id": a.usuario, "nueva": nueva, "cliente_id": c.ClienteID,
 		"contacto_iris_id": c.ContactoIrisID}); err != nil {
 		return ConversacionIniciada{}, err
 	}

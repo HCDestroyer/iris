@@ -404,12 +404,12 @@ SELECT * FROM mensajeria.canales WHERE coalesce(empresa_id, 0) = @empresa::bigin
 -- name: InsertarMensajeConversacion :one
 INSERT INTO mensajeria.conversacion_mensajes (id, conversacion_id, empresa_id, seq, direccion, tipo, texto, adjunto_id, medio_id,
     lat, lon, plantilla, variables, autor_id, menciones, evento, respuesta_rapida_id, estado_entrega, proveedor_id, hash_contenido,
-    idempotency_key, creado_en, automatico, origen, adjunto_ancho, adjunto_alto)
+    idempotency_key, creado_en, automatico, origen, adjunto_ancho, adjunto_alto, plantilla_wa_id)
 VALUES (@id, @conversacion_id, sqlc.narg('empresa_id'), @seq, @direccion, @tipo, sqlc.narg('texto'), sqlc.narg('adjunto_id'),
     sqlc.narg('medio_id'), sqlc.narg('lat'), sqlc.narg('lon'), sqlc.narg('plantilla'), sqlc.narg('variables'), sqlc.narg('autor_id'),
     @menciones::bigint[], sqlc.narg('evento'), sqlc.narg('respuesta_rapida_id'), sqlc.narg('estado_entrega'), sqlc.narg('proveedor_id'),
     sqlc.narg('hash_contenido'), sqlc.narg('idempotency_key'), @creado_en, sqlc.narg('automatico'), sqlc.narg('origen'),
-    sqlc.narg('adjunto_ancho')::integer, sqlc.narg('adjunto_alto')::integer)
+    sqlc.narg('adjunto_ancho')::integer, sqlc.narg('adjunto_alto')::integer, sqlc.narg('plantilla_wa_id')::bigint)
 RETURNING *;
 
 -- name: MensajeConversacionPorID :one

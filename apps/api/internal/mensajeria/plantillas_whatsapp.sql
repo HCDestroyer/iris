@@ -84,6 +84,17 @@ WHERE p.waba_id = @waba_id AND coalesce(p.empresa_id, 0) = @empresa::bigint AND 
   AND (p.categoria <> 'MARKETING' OR EXISTS (SELECT 1 FROM mensajeria.plantillas_whatsapp_ajustes a WHERE a.empresa_id = @empresa::bigint AND a.marketing_permitido))
 ORDER BY p.id;
 
+-- name: PlantillasWAConversacion :many
+-- Las que la bandeja ofrece (o muestra deshabilitadas con su motivo): todas las de la cuenta de la
+-- empresa dueña que están en Meta (ni borradores ni borradas o archivadas), con o sin código.
+SELECT * FROM mensajeria.plantillas_whatsapp p
+WHERE p.waba_id = @waba_id AND coalesce(p.empresa_id, 0) = @empresa::bigint
+  AND p.estado NOT IN ('BORRADOR', 'DELETED', 'ARCHIVED', 'PENDING_DELETION')
+ORDER BY lower(p.etiqueta), p.nombre, p.idioma, p.id;
+
+-- name: PlantillaWADeCuenta :one
+SELECT * FROM mensajeria.plantillas_whatsapp WHERE id = @id AND waba_id = @waba_id AND coalesce(empresa_id, 0) = @empresa::bigint;
+
 -- name: PlantillasWACodigoDe :many
 SELECT * FROM mensajeria.plantillas_whatsapp
 WHERE waba_id = @waba_id AND coalesce(empresa_id, 0) = @empresa::bigint AND @codigo::text = ANY(codigos) AND id <> @excepto

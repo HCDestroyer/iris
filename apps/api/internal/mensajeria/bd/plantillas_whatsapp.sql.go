@@ -961,6 +961,61 @@ func (q *Queries) OtraEmpresaUsaWaba(ctx context.Context, arg OtraEmpresaUsaWaba
 	return column_1, err
 }
 
+const plantillaWADeCuenta = `-- name: PlantillaWADeCuenta :one
+SELECT id, empresa_id, waba_id, meta_id, nombre, idioma, etiqueta, categoria, categoria_anterior, categoria_cambiada_en, categoria_proxima, categoria_proxima_en, estado, estado_en, motivo, rechazo, calidad, pausada_hasta, formato, componentes, componentes_meta, codigos, parametros, usos, origen, sugerida, ediciones, enviada_en, borrada_en, borrada_por, nombre_libre_en, sincronizada_en, meta_evento_en, creada_por, version, created_at, updated_at FROM mensajeria.plantillas_whatsapp WHERE id = $1 AND waba_id = $2 AND coalesce(empresa_id, 0) = $3::bigint
+`
+
+type PlantillaWADeCuentaParams struct {
+	ID      int64
+	WabaID  string
+	Empresa int64
+}
+
+func (q *Queries) PlantillaWADeCuenta(ctx context.Context, arg PlantillaWADeCuentaParams) (MensajeriaPlantillaWA, error) {
+	row := q.db.QueryRow(ctx, plantillaWADeCuenta, arg.ID, arg.WabaID, arg.Empresa)
+	var i MensajeriaPlantillaWA
+	err := row.Scan(
+		&i.ID,
+		&i.EmpresaID,
+		&i.WabaID,
+		&i.MetaID,
+		&i.Nombre,
+		&i.Idioma,
+		&i.Etiqueta,
+		&i.Categoria,
+		&i.CategoriaAnterior,
+		&i.CategoriaCambiadaEn,
+		&i.CategoriaProxima,
+		&i.CategoriaProximaEn,
+		&i.Estado,
+		&i.EstadoEn,
+		&i.Motivo,
+		&i.Rechazo,
+		&i.Calidad,
+		&i.PausadaHasta,
+		&i.Formato,
+		&i.Componentes,
+		&i.ComponentesMeta,
+		&i.Codigos,
+		&i.Parametros,
+		&i.Usos,
+		&i.Origen,
+		&i.Sugerida,
+		&i.Ediciones,
+		&i.EnviadaEn,
+		&i.BorradaEn,
+		&i.BorradaPor,
+		&i.NombreLibreEn,
+		&i.SincronizadaEn,
+		&i.MetaEventoEn,
+		&i.CreadaPor,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const plantillaWAParaActualizar = `-- name: PlantillaWAParaActualizar :one
 SELECT id, empresa_id, waba_id, meta_id, nombre, idioma, etiqueta, categoria, categoria_anterior, categoria_cambiada_en, categoria_proxima, categoria_proxima_en, estado, estado_en, motivo, rechazo, calidad, pausada_hasta, formato, componentes, componentes_meta, codigos, parametros, usos, origen, sugerida, ediciones, enviada_en, borrada_en, borrada_por, nombre_libre_en, sincronizada_en, meta_evento_en, creada_por, version, created_at, updated_at FROM mensajeria.plantillas_whatsapp WHERE id = $1 AND coalesce(empresa_id, 0) = $2::bigint FOR UPDATE
 `
@@ -1220,6 +1275,78 @@ func (q *Queries) PlantillasWACodigoDe(ctx context.Context, arg PlantillasWACodi
 		arg.Codigo,
 		arg.Excepto,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MensajeriaPlantillaWA
+	for rows.Next() {
+		var i MensajeriaPlantillaWA
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmpresaID,
+			&i.WabaID,
+			&i.MetaID,
+			&i.Nombre,
+			&i.Idioma,
+			&i.Etiqueta,
+			&i.Categoria,
+			&i.CategoriaAnterior,
+			&i.CategoriaCambiadaEn,
+			&i.CategoriaProxima,
+			&i.CategoriaProximaEn,
+			&i.Estado,
+			&i.EstadoEn,
+			&i.Motivo,
+			&i.Rechazo,
+			&i.Calidad,
+			&i.PausadaHasta,
+			&i.Formato,
+			&i.Componentes,
+			&i.ComponentesMeta,
+			&i.Codigos,
+			&i.Parametros,
+			&i.Usos,
+			&i.Origen,
+			&i.Sugerida,
+			&i.Ediciones,
+			&i.EnviadaEn,
+			&i.BorradaEn,
+			&i.BorradaPor,
+			&i.NombreLibreEn,
+			&i.SincronizadaEn,
+			&i.MetaEventoEn,
+			&i.CreadaPor,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const plantillasWAConversacion = `-- name: PlantillasWAConversacion :many
+SELECT id, empresa_id, waba_id, meta_id, nombre, idioma, etiqueta, categoria, categoria_anterior, categoria_cambiada_en, categoria_proxima, categoria_proxima_en, estado, estado_en, motivo, rechazo, calidad, pausada_hasta, formato, componentes, componentes_meta, codigos, parametros, usos, origen, sugerida, ediciones, enviada_en, borrada_en, borrada_por, nombre_libre_en, sincronizada_en, meta_evento_en, creada_por, version, created_at, updated_at FROM mensajeria.plantillas_whatsapp p
+WHERE p.waba_id = $1 AND coalesce(p.empresa_id, 0) = $2::bigint
+  AND p.estado NOT IN ('BORRADOR', 'DELETED', 'ARCHIVED', 'PENDING_DELETION')
+ORDER BY lower(p.etiqueta), p.nombre, p.idioma, p.id
+`
+
+type PlantillasWAConversacionParams struct {
+	WabaID  string
+	Empresa int64
+}
+
+// Las que la bandeja ofrece (o muestra deshabilitadas con su motivo): todas las de la cuenta de la
+// empresa dueña que están en Meta (ni borradores ni borradas o archivadas), con o sin código.
+func (q *Queries) PlantillasWAConversacion(ctx context.Context, arg PlantillasWAConversacionParams) ([]MensajeriaPlantillaWA, error) {
+	rows, err := q.db.Query(ctx, plantillasWAConversacion, arg.WabaID, arg.Empresa)
 	if err != nil {
 		return nil, err
 	}

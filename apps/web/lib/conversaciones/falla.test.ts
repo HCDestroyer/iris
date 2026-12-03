@@ -60,6 +60,21 @@ describe("por qué no se envió un mensaje", () => {
         // Otro motivo, sin permiso: no hay nada que añadir.
         expect(explicarFalla(fallido("agotado", c), false)).toBeNull();
     });
+
+    it("Meta rechazó la plantilla después (asíncrono): la causa traducida y qué hacer, a todos", () => {
+        const causaFalla = { texto: "Meta rechazó la plantilla: la cantidad de datos no coincide con la plantilla aprobada.", accion: "Un administrador debe sincronizar las plantillas con Meta.", numero: false };
+        expect(explicarFalla({ ...fallido("rechazado_por_canal"), causaFalla }, false)).toEqual({
+            texto: "No se envió: Meta rechazó la plantilla: la cantidad de datos no coincide con la plantilla aprobada. Un administrador debe sincronizar las plantillas con Meta.",
+            revisarNumero: false,
+            codigo: null,
+        });
+        // Iris no la mandó (pausada entre el envío y la salida): el motivo de Iris; el pie no lo repite.
+        const pausada = { texto: "«Aviso»: Pausada por calidad", accion: "Elige otra plantilla.", numero: false };
+        expect(explicarFalla({ ...fallido("plantilla_no_disponible"), causaFalla: pausada }, false)?.texto).toBe("No se envió: «Aviso»: Pausada por calidad Elige otra plantilla.");
+        expect(textoEntrega({ estadoEntrega: "fallido", motivoFalla: "plantilla_no_disponible" })).toBe("no se envió");
+        // Con el pie basta (número inválido sin código).
+        expect(explicarFalla({ ...fallido("numero_invalido"), causaFalla: { texto: "El número no tiene WhatsApp.", accion: "Revisa el número.", numero: false } }, false)).toBeNull();
+    });
 });
 
 describe("llamadas rechazadas con las llamadas apagadas", () => {

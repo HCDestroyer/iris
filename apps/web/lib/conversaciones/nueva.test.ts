@@ -1,17 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { cuerpoCuandoNoHayAgentes, esquemaCuandoNoHayAgentes, MAX_OPCIONES_MENU, textoBotParaCliente } from "./menu-bot";
 import { primerNombre, textoVistaPrevia, trozosVistaPrevia, valoresIniciales, variablesFaltantes } from "./nueva";
+import type { PlantillaDisponible } from "./tipos";
 
-const PLANTILLA = {
-    codigo: "confirmar_visita",
-    nombre: "Confirmar visita técnica",
-    categoria: "servicio" as const,
-    variables: [
-        { nombre: "1", formato: "texto" as const, obligatoria: true },
-        { nombre: "2", formato: "texto" as const, obligatoria: true },
-        { nombre: "3", formato: "texto" as const, obligatoria: false },
-    ],
+const dato = (nombre: string, obligatoria: boolean, automatica = false): PlantillaDisponible["variables"][number] => ({
+    nombre,
+    etiqueta: `Dato ${nombre}`,
+    ejemplo: "",
+    formato: "texto",
+    maximo: 1024,
+    automatica,
+    valor: null,
+    obligatoria,
+});
+
+const PLANTILLA: PlantillaDisponible = {
+    clave: "wa:501",
+    plantillaId: 501,
+    codigo: "",
+    nombre: "confirmar_visita",
+    etiqueta: "Confirmar visita técnica",
+    idioma: "es",
+    categoria: "servicio",
+    variables: [dato("cliente_nombre", true, true), dato("1", true), dato("2", true), dato("3", false)],
+    encabezado: null,
     vistaPrevia: "Hola {{1}}, queremos confirmar tu visita de {{2}}.",
+    pie: null,
+    botones: [],
+    disponible: true,
+    motivo: null,
+    motivoTexto: null,
+    sugerida: false,
+    requiereCliente: true,
 };
 
 describe("vista previa de la plantilla", () => {

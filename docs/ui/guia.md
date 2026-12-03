@@ -432,6 +432,18 @@ Diseño aprobado por el PM («compactar menús, mejor integración y que nada se
       previa en vivo y «Enviar y abrir conversación» con id de envío idempotente (`useIdEnvio`).
     - **`ListaEleccion`** (`@iris/ui`): radios en filas con contenido propio (persona con su
       disponibilidad, contacto con su permiso), deshabilitadas o atenuadas.
+    - **Selector de plantillas** (dic. 2026, `componentes/conversaciones/elegir-plantilla.tsx`,
+      `e2e/plantillas-chat.spec.ts`), regla de Argos «selector con muchos elementos»: buscador (con
+      más de 5), secciones «Sugeridas», «Otras plantillas» y «No disponibles» (deshabilitadas con
+      su motivo e ícono: «En revisión en Meta», «Pausada por calidad…», «Lleva datos del
+      cliente…»), una fila por plantilla con su nombre para personas (los idiomas se eligen dentro).
+      En la conversación es una ventana amplia (lista a la izquierda; datos y vista previa a la
+      derecha, cada columna con su propio desplazamiento) y a pantalla completa en el teléfono
+      (lista → datos con «Otras plantillas»). La vista previa es la burbuja de WhatsApp:
+      encabezado, cuerpo con los datos resaltados (los que faltan, con su etiqueta en naranja), pie
+      y botones. Cada dato con su etiqueta y el ejemplo de Meta; un rechazo dice la causa
+      («Escribe «Dato 2»», «Pausada por calidad…») junto al campo y arriba, nunca solo «Datos
+      inválidos». Bajo un mensaje que falló después, la causa traducida y qué hacer.
 - **Pulido tras el uso real (nov. 2026, `e2e/bandeja-pulido.spec.ts`):**
     - **El hilo abre y se queda en el último mensaje.** Mientras estés abajo sigue abajo aunque
       cambie la altura sin que llegue nada (una foto que carga tarde, la sugerencia o el compositor

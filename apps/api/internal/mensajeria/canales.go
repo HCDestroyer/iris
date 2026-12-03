@@ -97,6 +97,8 @@ type MensajeSaliente struct {
 	Plantilla *Plantilla
 	Variables map[string]string
 	Datos     map[string]string
+	// Directa: una plantilla de la cuenta del número ya armada (en lugar de texto o de Plantilla).
+	Directa *PlantillaDirectaSaliente
 	// Medio con Texto como pie.
 	Medio *MedioSaliente
 	// PermisoLlamada: la solicitud de permiso de llamada (voz.md §3.7) en lugar de un texto.
