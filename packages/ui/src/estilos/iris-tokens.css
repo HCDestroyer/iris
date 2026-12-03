@@ -46,6 +46,15 @@
   --iris-flotante: #ffffff;
   --iris-relleno: #f1f5f9;
   --iris-borde: #e6e8f0; /* el de Argos: tarjetas «isla» */
+  /*
+   * Contenido (Argos, tableros NuevoClientes, OperFacturas, RedRouters y NuevoClienteFicha): línea
+   * entre filas y secciones más tenue que el borde, cabecera gris de las tablas de borde a borde,
+   * fila al pasar (solo si hace algo) y paneles grises sin borde para los indicadores.
+   */
+  --iris-separador: #f1f5f9;
+  --iris-cabecera-tabla: #f8fafc;
+  --iris-fila-hover: #fafaff;
+  --iris-indicador: #f8fafc;
 
   /* Texto */
   --iris-texto: #0f172a;
@@ -110,6 +119,13 @@
   --iris-barra-accion: 0px;
 
   /*
+   * Ancho del contenido (`ContenidoPagina ancho=…`): formularios y asistentes angostos y centrados,
+   * texto y ajustes a lo ancho de lectura; listas, tablas, mapas y tableros a todo el ancho.
+   */
+  --iris-ancho-formulario: 720px;
+  --iris-ancho-lectura: 960px;
+
+  /*
    * Islas de vidrio (Argos, tableros IslasA, IslasA2 y MarcoMovil): el menú, la isla de abajo del
    * teléfono, la barra de acción y las pastillas del encabezado (fase 4). Fondo casi opaco con
    * desenfoque detrás, borde tenue y sombra suave. Sin `backdrop-filter` (navegador viejo o
@@ -147,6 +163,10 @@
   --iris-flotante: #18203a;
   --iris-relleno: #1a2236;
   --iris-borde: #222a40;
+  --iris-separador: #1a2235;
+  --iris-cabecera-tabla: #0f1524;
+  --iris-fila-hover: rgb(255 255 255 / 0.03);
+  --iris-indicador: #0f1524;
 
   --iris-texto: #e2e8f0;
   --iris-texto-tenue: #a3b0c2;

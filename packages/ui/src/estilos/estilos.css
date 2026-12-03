@@ -71,6 +71,11 @@
     --color-peligro-punto: var(--iris-peligro-punto);
     --color-info-punto: var(--iris-info-punto);
     --color-neutro-punto: var(--iris-neutro-punto);
+    /* Contenido: separador entre filas, cabecera de tabla, fila al pasar e indicadores. */
+    --color-separador: var(--iris-separador);
+    --color-cabecera-tabla: var(--iris-cabecera-tabla);
+    --color-fila-hover: var(--iris-fila-hover);
+    --color-indicador: var(--iris-indicador);
     /* Texto de las insignias (en oscuro, el tono 300 como Argos). */
     --color-exito-insignia: var(--iris-exito-insignia);
     --color-atencion-insignia: var(--iris-atencion-insignia);

@@ -63,6 +63,8 @@ sistema).
 | Radios | control 10 px, tarjeta 16 px, modal 16 px, isla 22 px (el menú de Argos), isla grande 22 px (app de campo), botón y pastilla 999 px | | |
 | `--iris-isla-fondo` / `-borde` / `-sombra` / `-desenfoque` | `rgb(255 255 255 / .88)` / `rgb(226 232 240 / .9)` / `0 10px 30px rgb(15 23 42 / .08)` / `blur(14px)` | `rgb(15 20 36 / .86)` / `#222A40` / `0 18px 40px -12px rgb(0 0 0 / .6)` | islas de vidrio (tableros IslasA, IslasA2, MarcoMovil): menú, isla de abajo, barra de acción y pastillas del encabezado (fase 4) |
 | `--iris-isla-radio` / `-radio-pastilla` | 22 px / 999 px | igual | el menú y la isla de abajo / las pastillas del encabezado |
+| `--iris-separador` / `-cabecera-tabla` / `-fila-hover` / `-indicador` | `#F1F5F9` / `#F8FAFC` / `#FAFAFF` / `#F8FAFC` | `#1A2235` / `#0F1524` / blanco al 3 % / `#0F1524` | línea entre filas y secciones, cabecera de tabla, fila al pasar e indicadores (paneles grises sin borde) |
+| `--iris-ancho-formulario` / `-lectura` | 720 px / 960 px | igual | ancho del contenido (`ContenidoPagina`, `FormularioPagina`) |
 | `--iris-punto-tamano` / `-anillo` / `-anillo-color` | 8 px / 2 px / `#FFFFFF` | igual / igual / `#121828` | punto de estado sobre un ícono (avisos, conexión, contador de la isla compacta) |
 | `--iris-{exito,atencion,peligro,info,neutro}-insignia` | `#166534`, `#92400E`, `#B91C1C`, `#0369A1`, `#334155` | el tono 300: `#86EFAC`, `#FDE68A`, `#FCA5A5`, `#7DD3FC`, `#CBD5E1` | texto de las insignias (tags y badges) sobre su `-fondo` (tableros Main, Oscuro y Formularios) |
 | `--iris-barra-accion` | `0px` | igual | alto de `PanelBarraAccion` mientras se ve en el teléfono (lo publica la pieza en `<html>`); el contenido deja ese espacio abajo |
@@ -1495,10 +1497,46 @@ Vale para `ConfirmacionModal`, `AccionMotivoModal` y `DialogoConfirmar`; cada un
 | `Tarjeta` (16 px, borde `#E6E8F0`) | IslasA2 (`.card`) |
 | `Boton` (píldora; primario, contorno `.o`, peligro `.r`) | Formularios y Oscuro |
 | `BloqueAjustes`, `ResumenPares` | Configuracion y Formularios (secciones separadas por línea, títulos en versalitas) |
-| `PestanasSegmentadas` | La regla escrita de Argos (barra gris, activa en blanco). Ojo: el tablero Main dibuja las pestañas como píldora índigo suave (`.tab.on`); se dejó la regla escrita, *a confirmar con el PM* |
+| `PestanasSegmentadas` | RedRoutersMovil (`.segb` + `.ts`: barra gris, la activa en blanco con texto índigo) y la regla escrita. Main y NuevoClientes dibujan otra variante (píldora índigo suave, `.tab.on`); se dejó una sola, *a confirmar con el PM* |
+| `ListaFilas`, `FilaLista` | NuevoClientes, OperUsuarios y RedRoutersMovil: filas de 12 × 16 px y 64 px de alto, línea tenue (`--iris-separador`), hover y mano solo si la fila abre algo, ícono de 38 px con radio 12, cifras a la derecha |
+| `Tabla*` | NuevoClientes, OperFacturas y RedRouters (`.th`, `.td`): sin caja propia, cabecera gris de borde a borde en versalitas de 11 px, celdas de 12 × 16 px |
+| `ContadoresFiltro` | NuevoClientes (`.fc`): pastillas con su cifra, la elegida en índigo sólido |
+| `PanelIndicador`, contadores de `FranjaFicha` | NuevoClienteFicha (`.stat`): panel gris sin borde, ficha del ícono de 34 px |
+| `FranjaFicha` | NuevoClienteFicha: la franja es una isla de 22 px; avatar o ícono de 48 px con radio 16 |
+| `VistaRapida` | NuevoClientes (`aside.isla`): isla de 22 px que flota con la sombra de lo modal, 20 px de aire |
+| `FormularioPagina`, `SeccionFormulario`, campos | Formularios («Editar servicio») y Configuracion: secciones en una tarjeta separadas por línea, título y frase de ayuda, «Cambios sin guardar», pie «Cancelar / Guardar cambios», ayuda bajo el campo, error en rojo con ícono y asterisco en los obligatorios |
+| `Aviso` (otra vez) | RedRoutersMovil (`.av2`) dibuja el aviso con fondo `-50` y borde `-200`, sin barra. Se dejó la barra de la regla escrita, *a confirmar con el PM* |
 
 La isla de abajo y el encabezado en dos pastillas (IslasA2) son de la fase 4: aquí solo están sus
 tokens.
+
+**Qué contenedor usar** (regla de Argos):
+
+- **Modal** para 1 a 3 campos o una confirmación. Nunca un modal sobre otro.
+- **`PanelLateral`** para editar o registrar algo sin perder la lista de fondo (con telón si es un
+  formulario); **`VistaRapida`** para mirar una fila sin quitarle ancho a la lista.
+- **Página propia** (`FormularioPagina`) para más de 3 campos.
+- **`Pasos`** cuando el orden importa (asistentes: conectar, probar, confirmar).
+
+**Ancho y alineación** (`ContenidoPagina ancho=…`, `FormularioPagina ancho=…` y los tokens
+`--iris-ancho-formulario` / `--iris-ancho-lectura`):
+
+| `ancho` | Para qué | Medida |
+| --- | --- | --- |
+| `formulario` | Formularios y asistentes: centrados y angostos | ~720 px |
+| `lectura` | Texto y ajustes | ~960 px |
+| `completo` (por omisión) | Listas, tablas, mapas, bandeja y tableros | todo el ancho |
+
+- Vacíos, cargas y errores, centrados en su área (`ListaFilas` centra su vacío).
+- Datos a la izquierda; **cifras a la derecha** (`text-right tabular-nums`: el extremo de
+  `FilaLista`, la celda y el título de la columna en `Tabla`).
+- Sin `ancho`, `FormularioPagina` conserva su ancho de siempre (768 px) y `ContenidoPagina`
+  ocupa todo: las pantallas se pasan en la fase 2.
+
+**Pendiente de las pantallas (fases 2 y 3):** los contadores de las listas que todavía no filtran
+(Tickets dibuja sus vistas a mano: pasan a `ContadoresFiltro`), las filas del teléfono como en
+RedRoutersMovil (estado bajo el título con `extremoTelefono="debajo"`), los indicadores sueltos a
+`PanelIndicador` y el `ancho` de cada pantalla.
 
 **Pendiente (fase 4):** los accesos rápidos de la isla del teléfono los elige cada usuario, con
 valores por rol guardados en el servidor; `PanelBarraAccion` irá encima de `IslaInferior`.

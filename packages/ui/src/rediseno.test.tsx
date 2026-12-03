@@ -211,7 +211,7 @@ describe("ListaFilas y FilaLista", () => {
         expect(html).toMatch(/<ul aria-label="Tickets" class="[^"]*divide-y/);
         expect(html.match(/data-slot="fila-lista"/g)).toHaveLength(2);
         expect(html).toMatch(/<a[^>]*href="\/tickets\/1"/);
-        expect(html).toMatch(/data-activa="true" aria-current="true" class="[^"]*bg-primario-suave/);
+        expect(html).toMatch(/data-activa="true"(?: data-clicable="true")? aria-current="true" class="[^"]*bg-primario-suave/);
         expect(html).toContain("bg-peligro-fondo");
         expect(html).toContain("Mostrando 2 de 42");
         expect(html).toContain("Cargar más");

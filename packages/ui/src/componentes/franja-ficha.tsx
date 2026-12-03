@@ -41,11 +41,11 @@ export type PropsFranjaFicha = {
  */
 export function FranjaFicha({ titulo, detalle, icono: Icono, avatar, insignias, contadores = [], manual, accion, mas, className }: PropsFranjaFicha) {
     return (
-        <section data-slot="franja-ficha" className={cn("surface-card flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3.5 sm:px-5", className)}>
+        <section data-slot="franja-ficha" className={cn("surface-card flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 rounded-[var(--iris-isla-radio)] px-4 py-3.5 sm:px-5", className)}>
             <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
                 {avatar ??
                     (Icono ? (
-                        <span aria-hidden className="grid size-11 flex-none place-content-center rounded-xl bg-primario-suave text-primario-texto">
+                        <span aria-hidden className="grid size-12 flex-none place-content-center rounded-2xl bg-primario-suave text-primario-texto">
                             <Icono className="size-5" />
                         </span>
                     ) : null)}
@@ -65,11 +65,12 @@ export function FranjaFicha({ titulo, detalle, icono: Icono, avatar, insignias, 
                 </div>
             </div>
             {contadores.length > 0 ? (
-                <dl className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2" data-slot="contadores-ficha">
+                <dl className="flex min-w-0 flex-wrap items-center gap-2" data-slot="contadores-ficha">
                     {contadores.slice(0, 4).map((c) => (
-                        <div key={c.etiqueta} className="grid gap-0.5">
-                            <dt className="text-xs text-[var(--iris-texto-apagado)]">{c.etiqueta}</dt>
-                            <dd className="text-base font-semibold tabular-nums">{c.valor}</dd>
+                        // Indicador: panel gris sin borde (Argos, tablero NuevoClienteFicha `.stat`).
+                        <div key={c.etiqueta} data-slot="indicador" className="grid gap-0.5 rounded-[14px] bg-indicador px-3 py-2">
+                            <dt className="text-[0.6875rem] whitespace-nowrap text-[var(--iris-texto-apagado)]">{c.etiqueta}</dt>
+                            <dd className="text-base leading-tight font-semibold whitespace-nowrap tabular-nums">{c.valor}</dd>
                         </div>
                     ))}
                 </dl>

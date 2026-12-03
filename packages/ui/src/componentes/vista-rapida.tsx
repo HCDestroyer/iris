@@ -35,9 +35,9 @@ export function VistaRapida({ abierto, alCerrar, titulo, codigo, insignias, pie,
             alCerrar={alCerrar}
             etiqueta={`Vista rápida: ${titulo}`}
             data-slot="vista-rapida"
-            className={cn("sm:w-[min(23.75rem,calc(100vw-2rem))] sm:top-[11.5rem] sm:right-6 sm:bottom-6 sm:rounded-[var(--iris-radio-modal)]", className)}
+            className={cn("sm:w-[min(23.75rem,calc(100vw-2rem))] sm:top-[11.5rem] sm:right-6 sm:bottom-6 sm:rounded-[var(--iris-isla-radio)] sm:shadow-[0_0_0_1px_var(--iris-borde),var(--iris-sombra-modal)]", className)}
         >
-            <header className="flex flex-none items-start gap-3 px-4 pt-4 pb-3">
+            <header className="flex flex-none items-start gap-3 px-5 pt-5 pb-3">
                 <div className="grid min-w-0 flex-1 gap-1">
                     <p className="text-[0.6875rem] font-bold tracking-[0.06em] text-[var(--iris-texto-apagado)] uppercase">Vista rápida</p>
                     {codigo ? <p className="font-mono text-xs text-muted-foreground">{codigo}</p> : null}
@@ -50,10 +50,10 @@ export function VistaRapida({ abierto, alCerrar, titulo, codigo, insignias, pie,
                     <X />
                 </Boton>
             </header>
-            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
+            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5">
                 {children}
             </div>
-            {pie ? <footer className="grid flex-none gap-2 border-t border-border p-4">{pie}</footer> : null}
+            {pie ? <footer className="grid flex-none gap-2 border-t border-separador px-5 py-4">{pie}</footer> : null}
         </PanelLateral>
     );
 }

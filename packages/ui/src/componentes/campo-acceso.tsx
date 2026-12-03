@@ -32,7 +32,9 @@ export function CampoConIcono({ etiqueta, error, ayuda, id, className, icono: Ic
     const [mostrar, setMostrar] = useState(false);
     return (
         <div className={cn("grid gap-1.5", className)}>
-            <Etiqueta htmlFor={ids.idCampo}>{etiqueta}</Etiqueta>
+            <Etiqueta htmlFor={ids.idCampo} obligatorio={props.required}>
+                {etiqueta}
+            </Etiqueta>
             <div className="relative">
                 {Icono ? <Icono aria-hidden className={cn("pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2", visible ? "text-error" : "text-muted-foreground")} /> : null}
                 <Entrada
