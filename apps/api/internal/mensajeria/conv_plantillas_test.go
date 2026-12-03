@@ -150,7 +150,10 @@ func TestPlantillasConvFueraDeVentanaConCausa(t *testing.T) {
 	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.conversaciones SET cliente_id = $1, cliente_verificado = true WHERE id = $2`, cliente, conv); err != nil {
 		t.Fatal(err)
 	}
-	c.exigir(c.consentir(cliente, "acepta", c.reloj.Add(-time.Hour)), http.StatusCreated)
+	// 201 si es nuevo; 200 si el cliente de prueba ya lo tenía.
+	if r := c.consentir(cliente, "acepta", c.reloj.Add(-time.Hour)); r.status != http.StatusCreated && r.status != http.StatusOK {
+		t.Fatalf("permiso: %d %v", r.status, r.cuerpo)
+	}
 	lista = c.api(c.supervisor, http.MethodGet, rutaLista, nil)
 	c.exigir(lista, http.StatusOK)
 	if lista.cuerpo["bloqueo"] != nil {

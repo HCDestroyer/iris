@@ -402,7 +402,7 @@ function ErrorEnvio({ error }: { error: unknown }) {
     // La causa del servidor en llano («Escribe «Dato 2»», «Pausada por calidad…»): nunca solo «Datos inválidos».
     const explicado = explicarErrorPlantilla(error);
     return (
-        <Aviso tono="error" titulo={(e?.codigo && titulos[e.codigo]) || (e && !reintentable ? explicado.titulo : "No se pudo enviar")} data-slot="error-envio">
+        <Aviso tono="error" titulo={(e?.codigo && titulos[e.codigo]) || (e?.estado === 422 ? explicado.titulo : "No se pudo enviar")} data-slot="error-envio">
             {reintentable ? (
                 <span className="inline-flex items-center gap-1">
                     <RotateCw aria-hidden className="size-3.5" />

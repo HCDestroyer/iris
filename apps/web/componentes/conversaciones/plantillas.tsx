@@ -200,7 +200,7 @@ function FormPlantilla({
     const explicado = error ? textoError(error) : null;
 
     return (
-        <form noValidate className="grid min-h-0 content-start gap-3 overflow-y-auto pr-1" aria-label={`Plantilla ${plantilla.etiqueta}`} onSubmit={form.handleSubmit(enviar)}>
+        <form noValidate className="grid min-h-0 content-start gap-3 overflow-y-auto px-1" aria-label={`Plantilla ${plantilla.etiqueta}`} onSubmit={form.handleSubmit(enviar)}>
             <Boton variante="enlace" className="justify-self-start text-xs lg:hidden" onClick={volver}>
                 <ArrowLeft />
                 Otras plantillas

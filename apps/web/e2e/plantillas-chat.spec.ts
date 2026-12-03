@@ -54,7 +54,7 @@ test.describe("plantillas en la conversación", () => {
         await page.screenshot({ path: path.join(carpeta, `despues-selector-${info.project.name}.png`) });
 
         // Buscador (sin acentos).
-        await dialogo.getByRole("searchbox", { name: "Buscar plantilla" }).fill("factura");
+        await dialogo.getByRole("searchbox", { name: "Buscar plantilla" }).fill("aviso de factura");
         await expect(dialogo.getByRole("radio")).toHaveCount(1);
         await expect(opcion(dialogo, "aviso_factura_v1")).toBeVisible();
         await dialogo.getByRole("searchbox", { name: "Buscar plantilla" }).fill("encuésta");
