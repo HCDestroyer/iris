@@ -18,6 +18,16 @@ import (
 func plantillasDeCuentaConv(t *testing.T) (*cuentaWA, int64) {
 	t.Helper()
 	c := nuevaCuentaWA(t, nil)
+	// El número queda como el de avisos de la empresa 1 con una plantilla que lleva el nombre del cliente:
+	// al terminar se apaga (y su préstamo), para que los avisos de las pruebas que siguen no salgan por él.
+	t.Cleanup(func() {
+		if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.canal_prestamos SET activo = false, avisos_empresa = false, revocado_en = now() WHERE canal_id = $1`, c.canal); err != nil {
+			t.Error(err)
+		}
+		if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.canales SET activo = false, avisos_empresa = false WHERE id = $1`, c.canal); err != nil {
+			t.Error(err)
+		}
+	})
 	r := c.apiClave(c.admin, http.MethodPost, "/plantillas-whatsapp/sugeridas/recordatorio_pago/crear", "s-"+pruebas.Unico(), map[string]any{"wabaId": c.waba, "enviar": true})
 	c.exigir(r, http.StatusCreated)
 	c.estadoWebhook(r.cuerpo["metaId"].(string), "recordatorio_pago", "APPROVED", "")
