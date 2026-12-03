@@ -2,6 +2,7 @@ import type { Schema } from "@iris/contratos";
 import type { SeccionVerificacion } from "@iris/ui";
 import type { EstadoLectura } from "@/lib/lectura";
 import { proveedorConectado, type Categoria, type ModoAutonomo } from "./fase3";
+import { textoPausado } from "./presentacion";
 import type { AjustesAsistente } from "./tipos";
 
 /*
@@ -44,7 +45,8 @@ export function seccionesAsistente(
                   id: "preguntas",
                   titulo: "Las tres preguntas",
                   estado: "listo",
-                  detalle: `${ajustes.activo ? "Encendido" : "Apagado"} · ${NOMBRE_MODO_AUTONOMO[ajustes.modoAutonomo ?? "nunca"]}`,
+                  // «Encendido / Apagado» ya lo dice el interruptor del título: aquí solo qué hace.
+                  detalle: `${NOMBRE_MODO_AUTONOMO[ajustes.modoAutonomo ?? "nunca"].charAt(0).toUpperCase()}${NOMBRE_MODO_AUTONOMO[ajustes.modoAutonomo ?? "nunca"].slice(1)}`,
               }
             : {
                   id: "preguntas",
@@ -79,8 +81,9 @@ export function seccionesAsistente(
                 id: "limites",
                 titulo,
                 estado: "falta",
-                detalle: `Llegó al tope del mes (${miles(u.topeTokensMes)} tokens): está en pausa hasta que lo subas.`,
-                href: `${BASE_ASISTENTE}/conexion`,
+                // El único lugar que dice que llegó al tope (no hay otro aviso en la pantalla).
+                detalle: `Llegó al tope del mes (${miles(u.topeTokensMes)} tokens). ${textoPausado(u.mes)}`,
+                href: `${BASE_ASISTENTE}/limites`,
             });
         else
             secciones.push({

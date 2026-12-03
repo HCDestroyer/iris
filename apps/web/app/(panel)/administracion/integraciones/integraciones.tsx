@@ -30,7 +30,7 @@ import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, estadoConector, panelDe, panelesDeArgos, PRESENTACION_CONECTOR, SISTEMAS, sistemasSinConectar, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
-import { contarTecnicos, seccionesArgos, type ConteoTecnicos, type EstadoArgos, type Tecnico } from "@/lib/integraciones/secuencia-argos";
+import { contarTecnicosPaginando, seccionesArgos, type ConteoTecnicos, type EstadoArgos } from "@/lib/integraciones/secuencia-argos";
 import { useLectura, type EstadoLectura } from "@/lib/lectura";
 import { textoFechaHora } from "@/lib/reportes/presentacion";
 import { useSesion } from "@/lib/sesion";
@@ -49,17 +49,8 @@ function irA(id: string) {
 }
 
 /** Las fichas de técnicos activas, todas las páginas (para contar las vinculadas con Argos). */
-async function leerConteoTecnicos(signal: AbortSignal): Promise<ConteoTecnicos> {
-    const fichas: Tecnico[] = [];
-    let cursor: string | undefined;
-    // Como mucho 10 páginas de 200: más que eso no es una empresa de este tamaño.
-    for (let i = 0; i < 10; i++) {
-        const r = await resolver(api().GET("/api/v1/tecnicos", { params: { query: { activo: "true", limit: 200, ...(cursor ? { cursor } : {}) } }, signal }));
-        fichas.push(...(r.data ?? []));
-        if (!r.nextCursor) break;
-        cursor = r.nextCursor;
-    }
-    return contarTecnicos(fichas);
+function leerConteoTecnicos(signal: AbortSignal): Promise<ConteoTecnicos> {
+    return contarTecnicosPaginando((cursor) => resolver(api().GET("/api/v1/tecnicos", { params: { query: { activo: "true", limit: 200, ...(cursor ? { cursor } : {}) } }, signal })));
 }
 
 /**

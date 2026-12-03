@@ -1,7 +1,7 @@
 import { calcularAvance } from "@iris/ui";
 import { describe, expect, it, vi } from "vitest";
 import type { Conector } from "./presentacion";
-import { contarTecnicos, RUTA_ESTADO_ARGOS, seccionesArgos, type ConteoTecnicos, type EstadoArgos } from "./secuencia-argos";
+import { contarTecnicos, contarTecnicosPaginando, RUTA_ESTADO_ARGOS, seccionesArgos, type ConteoTecnicos, type EstadoArgos } from "./secuencia-argos";
 
 const conector = (extra: Partial<Conector> = {}): Conector => ({
     id: 1, sistema: "argosisp", estado: "activo", origen: "enlace_remoto", baseUrl: "https://argos.test", apiUrl: "https://argos.test", panelUrl: "https://panel.argos.test",
@@ -68,6 +68,12 @@ describe("Argos listo · N de 5", () => {
         expect(calcularAvance(fallo)).toEqual({ tipo: "incompleto", sinLeer: 1 });
         const sinPermiso = seccionesArgos([conector()], listo(estado("completa")), null);
         expect(por(sinPermiso, "tecnicos")?.estado).toBe("sin_comprobar");
+    });
+
+    it("pagina hasta el final; si queda más después del tope, falla en vez de contar a medias", async () => {
+        const pagina = (n: number, siguiente: string | null) => ({ data: [{ id: n, nombre: `T${n}`, activo: true }], nextCursor: siguiente });
+        await expect(contarTecnicosPaginando(async (c) => (c ? pagina(2, null) : pagina(1, "c2")))).resolves.toMatchObject({ total: 2, vinculados: 0 });
+        await expect(contarTecnicosPaginando(async () => pagina(1, "otra"), 3)).rejects.toThrow();
     });
 
     it("cuenta solo las fichas activas", () => {

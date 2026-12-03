@@ -50,7 +50,7 @@ import {
 import type { AjustesAsistente } from "@/lib/asistente/tipos";
 import { seccionesAsistente } from "@/lib/asistente/secuencia";
 import { conVisitas, resumenVisitas, type Visitas } from "@/lib/asistente/visitas";
-import { explicarErrorDeApi, nombreMes, textoPausado, type ExplicacionError } from "@/lib/asistente/presentacion";
+import { explicarErrorDeApi, nombreMes, type ExplicacionError } from "@/lib/asistente/presentacion";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 
@@ -165,7 +165,6 @@ function Formulario({ datos, alGuardar }: { datos: Datos; alGuardar: (d: Datos) 
             error={
                 <>
                     <SecuenciaAsistente ajustes={guardado.ajustes} categorias={guardado.categorias} />
-                    <AvisoPausa />
                     {error ? (
                         <Aviso tono="error" titulo={conflicto ? "Alguien más cambió los ajustes" : "No se pudo guardar"}>
                             {conflicto
@@ -471,25 +470,6 @@ function ResultadoPrueba({ prueba }: { prueba: PruebaMensaje }) {
 }
 
 /** Con el uso en pausa por el tope, se dice aquí (el aviso de la campana trae a esta pantalla). */
-function AvisoPausa() {
-    const uso = useLectura((signal) => leerUso(undefined, signal));
-    if (uso.estado !== "listo" || !uso.datos.pausado) return null;
-    return (
-        <Aviso
-            tono="error"
-            titulo="En pausa por el tope"
-            data-testid="uso-pausado"
-            accion={
-                <Boton asChild variante="secundario" tamano="sm">
-                    <Link href={`${BASE}/conexion#uso`}>Ver el uso y el tope</Link>
-                </Boton>
-            }
-        >
-            Se llegó al tope del mes y no sugiere ni resume. {textoPausado(uso.datos.mes)}
-        </Aviso>
-    );
-}
-
 /** «Efecto en el SLA (este mes)» (`GET /asistente/efecto`). Si no se pudo leer: «Reintentar», sin cifras. */
 function Efecto() {
     const lectura = useLectura((signal) => leerEfecto(undefined, signal));

@@ -15,7 +15,8 @@ describe("Asistente listo · N de 4", () => {
         const s = seccionesAsistente(ajustes(), [categoria()], uso(42));
         expect(s.map((x) => x.id)).toEqual(["ia", "preguntas", "tipos", "limites"]);
         expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 4, total: 4 });
-        expect(por(s, "preguntas")?.detalle).toBe("Encendido · solo sugiere respuestas");
+        // Sin repetir «Encendido / Apagado» (lo dice el interruptor).
+        expect(por(s, "preguntas")?.detalle).toBe("Solo sugiere respuestas");
         expect(por(s, "limites")?.detalle).toContain("42 %");
     });
 
@@ -35,8 +36,11 @@ describe("Asistente listo · N de 4", () => {
         expect(por(seccionesAsistente(ajustes(), [categoria(false)], uso(0)), "tipos")?.estado).toBe("falta");
     });
 
-    it("en el tope: falta y lleva a subirlo", () => {
-        expect(por(seccionesAsistente(ajustes(), [categoria()], uso(100, true)), "limites")).toMatchObject({ estado: "falta", href: "/administracion/asistente/conexion" });
+    it("en el tope: falta, dice hasta cuándo y lleva siempre a «Límites»", () => {
+        const l = por(seccionesAsistente(ajustes(), [categoria()], uso(100, true)), "limites");
+        expect(l).toMatchObject({ estado: "falta", href: "/administracion/asistente/limites" });
+        expect(l?.detalle).toContain("Pausado hasta el");
+        expect(por(seccionesAsistente(ajustes(), [categoria()], uso(42)), "limites")?.href).toBe("/administracion/asistente/limites");
     });
 
     it("sin poder leer el uso no hay total", () => {

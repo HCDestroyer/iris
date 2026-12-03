@@ -28,6 +28,25 @@ export function contarTecnicos(fichas: readonly Pick<Tecnico, "id" | "nombre" | 
     return { total: activos.length, vinculados: activos.length - sin.length, primeroSinVincular: primero ? { id: primero.id, nombre: primero.nombre } : null };
 }
 
+/** Una página de `GET /tecnicos`. */
+export type PaginaTecnicos = { data?: readonly Pick<Tecnico, "id" | "nombre" | "activo" | "argos">[] | null; nextCursor?: string | null };
+
+/**
+ * Cuenta los técnicos leyendo como mucho `paginas` páginas. Si después todavía queda `nextCursor`, no
+ * cuenta a medias: falla, y el paso queda «No se pudo leer» (la API no tiene un conteo de técnicos).
+ */
+export async function contarTecnicosPaginando(leerPagina: (cursor: string | undefined) => Promise<PaginaTecnicos>, paginas = 10): Promise<ConteoTecnicos> {
+    const fichas: Pick<Tecnico, "id" | "nombre" | "activo" | "argos">[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < paginas; i++) {
+        const r = await leerPagina(cursor);
+        fichas.push(...(r.data ?? []));
+        if (!r.nextCursor) return contarTecnicos(fichas);
+        cursor = r.nextCursor;
+    }
+    throw new Error("Demasiados técnicos para contarlos aquí");
+}
+
 /** Dónde se completa cada paso de esta misma pantalla. */
 export type AccionesSecuenciaArgos = {
     /** Lleva a «Conectar con Argos» (también sirve para volver a autorizar y traer las empresas). */
