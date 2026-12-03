@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Schema } from "@iris/contratos";
-import { avisar, Aviso, Boton, BotonManualPantalla, Campo, CampoArea, CampoNumero, CampoSelector, cn, FormularioPagina, Interruptor, liberarProteccion, SeccionFormulario } from "@iris/ui";
+import { avisar, Aviso, Boton, BotonManualPantalla, Campo, CampoArea, CampoNumero, CampoSelector, cn, ConfirmacionModal, FormularioPagina, Interruptor, liberarProteccion, SeccionFormulario } from "@iris/ui";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, PhoneIncoming, RefreshCw, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -97,13 +97,13 @@ function NumeroPorQr({ numero }: { numero: NumeroCorto }) {
  * Lo guardado también vive en WhatsApp (encendido, botón de llamar, devolución y horario): si aún
  * no se aplicó allá, se dice; si se agotaron los reintentos, error con «Reintentar».
  */
-function EnWhatsApp({ llamadas, ahora, ocupado, aplicando, alReintentar }: { llamadas: LlamadasCanal; ahora: number; ocupado: boolean; aplicando: boolean; alReintentar: () => void }) {
+function EnWhatsApp({ llamadas, ahora, ocupado, alReintentar }: { llamadas: LlamadasCanal; ahora: number; ocupado: boolean; alReintentar: () => void }) {
     const w = llamadas.whatsapp;
     if (w.estado === "aplicado") return null;
     const reintentar = (
         <Boton type="button" variante="secundario" tamano="sm" disabled={ocupado} onClick={alReintentar}>
             <RotateCw />
-            {aplicando ? "Aplicando…" : w.estado === "error" ? "Reintentar" : "Aplicar ahora"}
+            {w.estado === "error" ? "Reintentar" : "Aplicar ahora"}
         </Boton>
     );
     if (w.estado === "error") {
@@ -131,7 +131,9 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
     const router = useRouter();
     const clave = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
-    const [meta, setMeta] = useState<{ accion: "comprobar" | "sincronizar" | "aplicar" | null; error: unknown }>({ accion: null, error: null });
+    const [meta, setMeta] = useState<{ accion: "comprobar" | "sincronizar" | null; error: unknown }>({ accion: null, error: null });
+    // «Aplicar ahora» / «Reintentar» manda lo guardado a WhatsApp (Meta): nivel 1, con su resumen.
+    const [aplicar, setAplicar] = useState(false);
     const [ahora] = useState(() => Date.now());
     const form = useForm<ValoresLlamadasCanal>({ resolver: zodResolver(esquemaLlamadasCanal), defaultValues: valoresDeCanal(llamadas) });
     const v = useWatch({ control: form.control });
@@ -142,26 +144,25 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
     const cola = colas.find((c) => String(c.id) === v.colaId);
     const requisitos = llamadas.requisitos.requisitos ?? [];
 
-    async function conMeta(accion: "comprobar" | "sincronizar" | "aplicar") {
+    async function conMeta(accion: "comprobar" | "sincronizar") {
         setMeta({ accion, error: null });
         try {
-            const nuevo = await (accion === "comprobar" ? comprobarLlamadasCanal(numero.id) : accion === "sincronizar" ? sincronizarLlamadasCanal(numero.id) : aplicarLlamadasCanal(numero.id));
-            const titulo =
-                accion === "comprobar"
-                    ? nuevo.requisitos.cumple
-                        ? "El número cumple los requisitos"
-                        : "Todavía faltan requisitos"
-                    : accion === "sincronizar"
-                      ? "Ajustes leídos de Meta"
-                      : nuevo.whatsapp.estado === "aplicado"
-                        ? "Ajustes aplicados en WhatsApp"
-                        : "WhatsApp todavía no los aplica";
-            avisar({ titulo, ...(accion === "aplicar" && nuevo.whatsapp.estado !== "aplicado" ? { tono: "warning" as const } : {}) });
+            const nuevo = await (accion === "comprobar" ? comprobarLlamadasCanal(numero.id) : sincronizarLlamadasCanal(numero.id));
+            const titulo = accion === "comprobar" ? (nuevo.requisitos.cumple ? "El número cumple los requisitos" : "Todavía faltan requisitos") : "Ajustes leídos de Meta";
+            avisar({ titulo });
             setMeta({ accion: null, error: null });
             alCambiar(nuevo);
         } catch (e) {
             setMeta({ accion: null, error: e });
         }
+    }
+
+    /** Si Meta no responde, el error queda dentro del modal; lo guardado en Iris no se pierde. */
+    async function aplicarEnWhatsApp() {
+        const nuevo = await aplicarLlamadasCanal(numero.id);
+        const aplicado = nuevo.whatsapp.estado === "aplicado";
+        avisar({ titulo: aplicado ? "Ajustes aplicados en WhatsApp" : "WhatsApp todavía no los aplica", ...(aplicado ? {} : { tono: "warning" as const }) });
+        alCambiar(nuevo);
     }
 
     async function guardar(d: ValoresLlamadasCanal) {
@@ -242,7 +243,23 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
             }
         >
             <FranjaEnPruebas />
-            <EnWhatsApp llamadas={llamadas} ahora={ahora} ocupado={meta.accion !== null || sucio} aplicando={meta.accion === "aplicar"} alReintentar={() => void conMeta("aplicar")} />
+            <EnWhatsApp llamadas={llamadas} ahora={ahora} ocupado={meta.accion !== null || sucio} alReintentar={() => setAplicar(true)} />
+            <ConfirmacionModal
+                open={aplicar}
+                onOpenChange={setAplicar}
+                icono={PhoneIncoming}
+                titulo={`¿Aplicar las llamadas de ${numero.nombre} en WhatsApp?`}
+                resumen={[
+                    { etiqueta: "Número", valor: formatearNumero(numero.numero) },
+                    { etiqueta: "Recibe llamadas", valor: llamadas.llamadasActivas ? "Sí" : "No" },
+                    { etiqueta: "Botón de llamar", valor: llamadas.iconoVisible ? "Visible" : "Oculto" },
+                    { etiqueta: "Horario en WhatsApp", valor: llamadas.horasWhatsapp ? "El de Iris" : "Siempre abierto" },
+                ]}
+                efecto="Iris manda lo guardado a WhatsApp (Meta) y los clientes ven el cambio en el chat desde ya."
+                confirmar="Aplicar en WhatsApp"
+                textoOcupado="Aplicando…"
+                ejecutar={aplicarEnWhatsApp}
+            />
             {llamadas.rechazadasApagadas ? (
                 <Aviso
                     tono="warning"

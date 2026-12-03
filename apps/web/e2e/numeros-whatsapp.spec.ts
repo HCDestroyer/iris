@@ -72,6 +72,16 @@ test.describe("números de WhatsApp", () => {
         await captura(page, "lista");
 
         await fila(6).getByRole("button", { name: "Activar Ventas (anterior)" }).click();
+        // Nivel 1: el número vuelve a enviar por WhatsApp, así que se confirma con su resumen; «Volver» no hace nada.
+        const confirmar = page.getByRole("alertdialog", { name: "¿Activar Ventas (anterior)?" });
+        await expect(confirmar.getByRole("term")).toContainText(["Número", "Conexión", "Uso"]);
+        await expect(confirmar.getByRole("button", { name: "Volver" })).toBeFocused();
+        await captura(page, "lista-activar");
+        await confirmar.getByRole("button", { name: "Volver" }).click();
+        await expect(confirmar).toBeHidden();
+        expect(api.peticiones.some((p) => p.ruta.endsWith("/canales/6/activar"))).toBe(false);
+        await fila(6).getByRole("button", { name: "Activar Ventas (anterior)" }).click();
+        await confirmar.getByRole("button", { name: "Activar número" }).click();
         await expect(page.getByText("Se activó «Ventas (anterior)»")).toBeVisible();
         await expect(fila(6).locator("[data-conexion]")).toHaveText("Conectado");
         const activar = api.peticiones.find((p) => p.ruta.endsWith("/canales/6/activar"));
@@ -284,7 +294,12 @@ test.describe("números de WhatsApp", () => {
         await expect(page.locator("[data-prueba]").getByRole("heading", { name: "Conectado" })).toBeVisible();
 
         await form.getByRole("button", { name: "Generar otro: token de verificación" }).click();
-        await page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" }).getByRole("button", { name: "Generar otro" }).click();
+        // Nivel 3: deja el webhook sin verificar, así que pide escribir GENERAR antes de habilitar el botón.
+        const generarDialogo = page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" });
+        await expect(generarDialogo.getByRole("button", { name: "Generar otro" })).toBeDisabled();
+        await generarDialogo.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
+        await captura(page, "credenciales-generar-token");
+        await generarDialogo.getByRole("button", { name: "Generar otro" }).click();
         await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
         const nuevo = api.numeros.secretos.get(2)?.verifyToken ?? "";
         expect(nuevo).toMatch(/^vt_/);

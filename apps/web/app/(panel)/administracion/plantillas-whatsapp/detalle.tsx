@@ -1,6 +1,6 @@
 "use client";
 
-import { avisar, Aviso, Boton, Casilla, Dialogo, DialogoCerrar, DialogoContenido, DialogoPie, Tarjeta } from "@iris/ui";
+import { avisar, Aviso, Boton, Casilla, ConfirmacionModal, Tarjeta } from "@iris/ui";
 import { Building2, CircleAlert, Pencil, Play, Send, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -319,47 +319,58 @@ function UsosPlantilla({ p, puedeEditar, alCambiar }: { p: PlantillaWADetalle; p
     );
 }
 
-/** Confirmación de borrar (avisa el bloqueo de 30 días del nombre si estuvo aprobada). */
+/** Palabra que se escribe para borrar una plantilla (nivel 3). */
+const ESCRIBIR_BORRAR = "BORRAR";
+
+/**
+ * Borrar es nivel 3 (eliminar algo con nombre): el resumen, lo que pasa (en Meta, el nombre queda
+ * bloqueado 30 días) y escribir BORRAR para habilitar el botón rojo. El error queda dentro.
+ */
 function DialogoBorrar({ p, alCerrar, alBorrar }: { p: PlantillaWADetalle; alCerrar: () => void; alBorrar: () => void }) {
     const clave = useClaveIdempotencia();
-    const [borrando, setBorrando] = useState(false);
     const [error, setError] = useState<unknown>(null);
     const enMeta = p.metaId !== null && p.estado !== "BORRADOR";
+    // El error de Meta tiene su propio aviso (sin permiso, nombre bloqueado…): se dibuja dentro del
+    // modal y este no se cierra solo (`cerrarAlTerminar`); al borrar bien, `alBorrar` lo desmonta.
     async function borrar() {
-        setBorrando(true);
         setError(null);
         try {
             await P.borrar(p.id, p.version, clave.actual());
             clave.renovar();
-            avisar({ titulo: `«${p.etiqueta}» borrada` });
-            alBorrar();
         } catch (e) {
             clave.trasError(e);
             setError(e);
-            setBorrando(false);
+            return;
         }
+        avisar({ titulo: `«${p.etiqueta}» borrada` });
+        alBorrar();
     }
     return (
-        <Dialogo open onOpenChange={(a) => !a && !borrando && alCerrar()}>
-            <DialogoContenido titulo={`¿Borrar «${p.etiqueta}»?`} descripcion={enMeta ? "Se borra también en Meta." : "Es un borrador: solo se borra en Iris."}>
-                {enMeta ? (
-                    <ul className="grid list-disc gap-1 pl-5 text-sm">
-                        <li>Meta no deja usar el nombre «{p.nombre}» otra vez durante 30 días.</li>
-                        {p.codigos.length > 0 ? <li>Iris deja de mandar {textoCodigos(p.codigos)} por WhatsApp hasta que elijas otra.</li> : null}
-                    </ul>
-                ) : null}
-                {error ? <ErrorPlantilla error={error} /> : null}
-                <DialogoPie>
-                    <DialogoCerrar asChild>
-                        <Boton variante="contorno" disabled={borrando}>
-                            Cancelar
-                        </Boton>
-                    </DialogoCerrar>
-                    <Boton variante="contornoPeligro" onClick={() => void borrar()} disabled={borrando}>
-                        {borrando ? "Borrando…" : "Borrar"}
-                    </Boton>
-                </DialogoPie>
-            </DialogoContenido>
-        </Dialogo>
+        <ConfirmacionModal
+            open
+            onOpenChange={(a) => !a && alCerrar()}
+            peligro
+            icono={Trash2}
+            titulo={`¿Borrar «${p.etiqueta}»?`}
+            resumen={[
+                { etiqueta: "Nombre en Meta", valor: <span className="font-mono">{p.nombre}</span> },
+                { etiqueta: "Estado", valor: estadoVisible(p).texto },
+                ...(p.codigos.length > 0 ? [{ etiqueta: "Se usa para", valor: textoCodigos(p.codigos) }] : []),
+            ]}
+            efecto={enMeta ? "Se borra también en Meta y no se puede deshacer." : "Es un borrador: solo se borra en Iris."}
+            escribir={ESCRIBIR_BORRAR}
+            confirmar="Borrar plantilla"
+            textoOcupado="Borrando…"
+            cerrarAlTerminar={false}
+            ejecutar={borrar}
+        >
+            {enMeta ? (
+                <ul className="grid list-disc gap-1 pl-5 text-sm">
+                    <li>Meta no deja usar el nombre «{p.nombre}» otra vez durante 30 días.</li>
+                    {p.codigos.length > 0 ? <li>Iris deja de mandar {textoCodigos(p.codigos)} por WhatsApp hasta que elijas otra.</li> : null}
+                </ul>
+            ) : null}
+            {error ? <ErrorPlantilla error={error} /> : null}
+        </ConfirmacionModal>
     );
 }

@@ -1491,7 +1491,15 @@ test.describe("voz › ajustes", () => {
         // Al intentarlo ya, WhatsApp lo rechaza: error con «Reintentar», sin perder lo guardado.
         api.voz.forzar.aplicar = "error";
         await estado.getByRole("button", { name: "Aplicar ahora" }).click();
+        // Nivel 1: sale a Meta, así que confirma con el resumen de lo que se manda.
+        const confirmar = page.getByRole("alertdialog", { name: "¿Aplicar las llamadas de Soporte en WhatsApp?" });
+        await expect(confirmar.getByRole("term")).toHaveText(["Número", "Recibe llamadas", "Botón de llamar", "Horario en WhatsApp"]);
+        await expect(confirmar).toContainText("los clientes ven el cambio en el chat desde ya");
+        await sinDesbordes(page);
+        await captura(page, "ajustes-numero-aplicar");
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("WhatsApp todavía no los aplica")).toBeVisible();
+        await expect(confirmar).toBeHidden();
         const error = page.getByRole("form", { name: "Llamadas de Soporte" }).locator('[data-slot="en-whatsapp"]');
         await expect(error).toHaveAttribute("data-estado", "error");
         await expect(error).toContainText("No se pudo aplicar en WhatsApp");
@@ -1499,6 +1507,7 @@ test.describe("voz › ajustes", () => {
         await sinDesbordes(page);
         delete api.voz.forzar.aplicar;
         await error.getByRole("button", { name: "Reintentar" }).click();
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("Ajustes aplicados en WhatsApp")).toBeVisible();
         await expect(page.locator('[data-slot="en-whatsapp"]')).toHaveCount(0);
     });

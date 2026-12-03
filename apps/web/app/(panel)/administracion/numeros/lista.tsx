@@ -1,7 +1,7 @@
 "use client";
 
 import type { Schema } from "@iris/contratos";
-import { avisar, Aviso, Boton, cn, Esqueleto, EstadoVacio, Tarjeta } from "@iris/ui";
+import { avisar, Aviso, Boton, cn, ConfirmacionModal, Esqueleto, EstadoVacio, Tarjeta } from "@iris/ui";
 import { BookOpen, Building2, CalendarClock, Cloud, Code, Eye, History, KeyRound, MessageCircle, MessageSquareText, Phone, Plus, Power, QrCode, Share2, SlidersHorizontal, Smartphone } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -9,7 +9,6 @@ import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { EstadoConexion } from "@/componentes/numeros/estado-conexion";
 import { api, resolver } from "@/lib/api/cliente";
-import { mensajeDeError } from "@/lib/api/errores";
 import { avisoEstado } from "@/lib/avisos";
 import { CLASE_PILDORA, formatearNumero, nombreUso, tonoDeCanal } from "@/lib/conversaciones/presentacion";
 import { resumirFranjas } from "@/lib/horarios/franjas";
@@ -67,8 +66,8 @@ export function ListaNumeros() {
     const verBandeja = puede(["conversaciones.ver"]);
     const empresaActiva = yo.empresaActiva?.id ?? null;
     const clave = useClaveIdempotencia();
-    const [errorAccion, setErrorAccion] = useState<{ nombre: string; error: unknown } | null>(null);
-    const [activando, setActivando] = useState<number | null>(null);
+    // «Activar» sale a Meta (vuelve a suscribir el número): nivel 1, con su resumen.
+    const [porActivar, setPorActivar] = useState<Fila | null>(null);
     const leer = useCallback(
         async (signal?: AbortSignal) => {
             const [numeros, colas, horarios] = await Promise.all([
@@ -111,20 +110,17 @@ export function ListaNumeros() {
         return () => document.removeEventListener("visibilitychange", alVerse);
     }, [refrescar]);
 
+    /** Si falla, el error queda dentro del modal (con «Volver» o reintentar con la misma clave). */
     async function activar(f: Fila) {
-        setErrorAccion(null);
-        setActivando(f.id);
         try {
             await activarCanal(f.id, clave.actual());
             clave.renovar();
-            avisar({ titulo: avisoEstado(f.nombre, true) });
-            lectura.reintentar();
         } catch (e) {
             clave.trasError(e);
-            setErrorAccion({ nombre: f.nombre, error: e });
-        } finally {
-            setActivando(null);
+            throw e;
         }
+        avisar({ titulo: avisoEstado(f.nombre, true) });
+        lectura.reintentar();
     }
 
     const agregar = credenciales ? (
@@ -190,11 +186,6 @@ export function ListaNumeros() {
         const conConexion = credenciales;
         contenido = (
             <div className="grid gap-3">
-                {errorAccion ? (
-                    <Aviso tono="error" titulo={`No se pudo activar «${errorAccion.nombre}»`}>
-                        {mensajeDeError(errorAccion.error).titulo}
-                    </Aviso>
-                ) : null}
                 {prestados.map((n) => (
                     <Aviso key={n.id} tono="info" icono={Building2} titulo={`${n.nombre} es de ${n.prestadoPor?.nombre}`} data-aviso-prestado={n.id}>
                         {empresa ?? "Tu empresa"} lo puede usar para {listaUsos(n.usos ?? [], nombreUso)}. Las credenciales, el horario y la conexión los administra {n.prestadoPor?.nombre}.
@@ -225,8 +216,7 @@ export function ListaNumeros() {
                                 horarios={horarios}
                                 conConexion={conConexion}
                                 permisos={{ credenciales, configurar, llamadas }}
-                                activando={activando === n.id}
-                                activar={() => void activar(n)}
+                                activar={() => setPorActivar(n)}
                             />
                         ))}
                     </ul>
@@ -272,6 +262,25 @@ export function ListaNumeros() {
                 }
             />
             {contenido}
+            <ConfirmacionModal
+                open={porActivar !== null}
+                onOpenChange={(a) => !a && setPorActivar(null)}
+                icono={Power}
+                titulo={`¿Activar ${porActivar?.nombre ?? "el número"}?`}
+                resumen={
+                    porActivar
+                        ? [
+                              { etiqueta: "Número", valor: <span className="font-mono">{formatearNumero(porActivar.numero)}</span> },
+                              ...(porActivar.meta ? [{ etiqueta: "Conexión", valor: etiquetaTipoConexion(porActivar.meta.tipoConexion) }] : []),
+                              { etiqueta: "Uso", valor: (porActivar.usos ?? []).length > 0 ? listaUsos(porActivar.usos ?? [], nombreUso) : "Sin uso" },
+                          ]
+                        : []
+                }
+                efecto="Iris vuelve a enviar y recibir por WhatsApp con este número desde ya: los avisos y las conversaciones de sus usos salen por él."
+                confirmar="Activar número"
+                textoOcupado="Activando…"
+                ejecutar={() => (porActivar ? activar(porActivar) : undefined)}
+            />
         </>
     );
 }
@@ -282,7 +291,6 @@ function FilaNumero({
     horarios,
     conConexion,
     permisos,
-    activando,
     activar,
 }: {
     n: Fila;
@@ -290,7 +298,6 @@ function FilaNumero({
     horarios: Schema<"Horario">[] | null;
     conConexion: boolean;
     permisos: { credenciales: boolean; configurar: boolean; llamadas: boolean };
-    activando: boolean;
     activar: () => void;
 }) {
     const horario = horarios?.find((h) => h.id === n.horarioId);
@@ -402,9 +409,9 @@ function FilaNumero({
                             </Boton>
                         ) : null}
                         {permisos.credenciales && !n.activo ? (
-                            <Boton variante="contorno" tamano="sm" aria-label={`Activar ${n.nombre}`} disabled={activando} onClick={activar}>
+                            <Boton variante="contorno" tamano="sm" aria-label={`Activar ${n.nombre}`} onClick={activar}>
                                 <Power aria-hidden />
-                                {activando ? "Activando…" : "Activar"}
+                                Activar
                             </Boton>
                         ) : null}
                         {permisos.credenciales && desconectado ? (

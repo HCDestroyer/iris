@@ -90,6 +90,19 @@ test.describe("conexión con Meta", () => {
         expect(guardado).toMatchObject({ version: 3, modo: "propia", appId: "1298475561023344", configId: "874120336615092", graphVersion: "v23.0" });
         expect(guardado).not.toHaveProperty("appSecret");
         await expect.poll(() => api.meta.cuerpos.some((c) => c.ruta.endsWith("/conexion-meta/probar"))).toBe(true);
+
+        // Generar otro token de verificación deja el webhook de todo Iris sin verificar: nivel 3 (escribir GENERAR).
+        await form.getByRole("button", { name: "Generar otro: token de verificación" }).click();
+        const generar = page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" });
+        await expect(generar).toContainText("queda sin verificar para todo este Iris");
+        const boton = generar.getByRole("button", { name: "Generar otro" });
+        await expect(boton).toBeDisabled();
+        await generar.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
+        await captura(page, "conexion-generar-token");
+        await boton.click();
+        await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
+        await expect(generar).toBeHidden();
+        expect(api.meta.cuerpos.filter((c) => c.ruta.endsWith("/conexion-meta/actualizar")).at(-1)?.cuerpo).toMatchObject({ generarVerifyToken: true });
     });
 
     test("app compartida: Iris Cloud todavía no está disponible", async ({ page }) => {
@@ -312,9 +325,17 @@ test.describe("compartir números entre empresas", () => {
         const dialogo = page.getByRole("alertdialog", { name: "¿Dejar de compartir con Cable Norte?" });
         await expect(dialogo).toContainText("Tiene 4 conversaciones abiertas por este número");
         await expect(dialogo).toContainText("Los 12 avisos programados de Cable Norte");
-        await dialogo.getByRole("button", { name: "Dejar de compartir" }).click();
-        await expect(dialogo.getByText("Escribe el motivo (al menos 5 letras)")).toBeVisible();
+        // Nivel 2: resumen en pares arriba y el motivo obligatorio (al menos 5 letras) antes de poder confirmar.
+        const resumen = dialogo.getByRole("definition");
+        await expect(dialogo.getByRole("term")).toHaveText(["Número", "Empresa", "Conversaciones abiertas", "Avisos programados"]);
+        await expect(resumen.nth(1)).toHaveText("Cable Norte");
+        await expect(dialogo.getByRole("button", { name: "Volver" })).toBeFocused();
+        const confirmar = dialogo.getByRole("button", { name: "Dejar de compartir" });
+        await expect(confirmar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("ya");
+        await expect(confirmar).toBeDisabled();
         await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Cable Norte ya tiene su propio número");
+        await expect(confirmar).toBeEnabled();
         await captura(page, "compartir-revocar");
         await dialogo.getByRole("button", { name: "Dejar de compartir" }).click();
         await expect(page.getByText("«Avisos» ya no se comparte con Cable Norte")).toBeVisible();
