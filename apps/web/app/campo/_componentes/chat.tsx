@@ -701,14 +701,14 @@ function MenuMensaje({ m, reintentable, alCerrar }: { m: MensajeVista | null; re
                         ) : (
                             <p className="text-sm text-muted-foreground">{motivoNoEnviado(m)}</p>
                         )}
-                        <Boton variante="peligro" tamano="lg" className="h-12 justify-start md:h-12" onClick={() => void correr(() => chat.descartar(m.id), "Mensaje descartado")}>
+                        <Boton variante="contornoPeligro" tamano="lg" className="h-12 justify-start md:h-12" onClick={() => void correr(() => chat.descartar(m.id), "Mensaje descartado")}>
                             <Trash2 aria-hidden />
                             Descartar
                         </Boton>
                     </>
                 ) : null}
                 {eliminable ? (
-                    <Boton variante="peligro" tamano="lg" className="h-12 justify-start md:h-12" onClick={() => void correr(() => chat.eliminar(m.id), navigator.onLine ? "Mensaje eliminado" : "Se eliminará al volver la señal")}>
+                    <Boton variante="contornoPeligro" tamano="lg" className="h-12 justify-start md:h-12" onClick={() => void correr(() => chat.eliminar(m.id), navigator.onLine ? "Mensaje eliminado" : "Se eliminará al volver la señal")}>
                         <Trash2 aria-hidden />
                         Eliminar para todos
                     </Boton>

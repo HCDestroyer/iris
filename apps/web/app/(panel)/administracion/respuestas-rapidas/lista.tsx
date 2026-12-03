@@ -96,7 +96,7 @@ export function ListaRespuestasRapidas() {
                                                 Editar
                                             </Link>
                                         </Boton>
-                                        <Boton variante={r.activa ? "peligro" : "secundario"} tamano="sm" onClick={() => (r.activa ? setCambiar(r) : void alternar(r))}>
+                                        <Boton variante={r.activa ? "contornoPeligro" : "secundario"} tamano="sm" onClick={() => (r.activa ? setCambiar(r) : void alternar(r))}>
                                             {r.activa ? <PowerOff /> : <Power />}
                                             {r.activa ? "Desactivar" : "Activar"}
                                         </Boton>

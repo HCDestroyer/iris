@@ -167,7 +167,7 @@ function DialogoCerrar({ usuarioId, cierre, propio, alCerrar, alCancelar }: { us
                         <Boton type="button" variante="secundario" onClick={alCancelar}>
                             Cancelar
                         </Boton>
-                        <Boton type="button" variante="peligro" onClick={() => void confirmar()} disabled={enviando}>
+                        <Boton type="button" variante="contornoPeligro" onClick={() => void confirmar()} disabled={enviando}>
                             <LogOut />
                             {enviando ? "Cerrando…" : cierre.tipo === "una" ? "Cerrar sesión" : "Cerrar sesiones"}
                         </Boton>

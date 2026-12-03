@@ -222,7 +222,7 @@ function HojaNota({
                         </p>
                         {puedeCambiar ? (
                             <div className="grid grid-cols-2 gap-2">
-                                <Boton variante="peligro" tamano="lg" className="rounded-full" onClick={() => setEliminando(true)}>
+                                <Boton variante="contornoPeligro" tamano="lg" className="rounded-full" onClick={() => setEliminando(true)}>
                                     <Trash2 aria-hidden />
                                     Eliminar
                                 </Boton>

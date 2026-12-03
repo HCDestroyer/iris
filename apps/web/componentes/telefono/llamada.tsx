@@ -90,7 +90,7 @@ function VentanaEntrante({ t, llamada, otra, segunda }: { t: ContextoTelefono; l
             {!q.conocido ? <p className="text-[0.8125rem] text-muted-foreground">Este número no está en Argos ni en tus contactos. Al contestar puedes buscar al cliente o crear un ticket.</p> : null}
             {otra ? <p className="text-[0.8125rem] text-muted-foreground">Estás en otra llamada. Si contestas, esa queda <b>en espera</b> hasta que vuelvas.</p> : null}
             <div className="grid grid-cols-2 gap-2">
-                <Boton variante="peligro" className="h-11 w-full" onClick={() => t.rechazar(llamada.id)}>
+                <Boton variante="contornoPeligro" className="h-11 w-full" onClick={() => t.rechazar(llamada.id)}>
                     <PhoneOff />
                     Rechazar
                 </Boton>
@@ -163,7 +163,7 @@ export function BarraTelefono() {
                     <span className="sr-only sm:hidden">{activa.silenciada ? "Quitar el silencio" : "Silenciar"}</span>
                 </Boton>
             ) : null}
-            <Boton variante="peligro" tamano="sm" onClick={() => t.colgar(activa.id)}>
+            <Boton variante="contornoPeligro" tamano="sm" onClick={() => t.colgar(activa.id)}>
                 <PhoneOff />
                 Colgar
             </Boton>

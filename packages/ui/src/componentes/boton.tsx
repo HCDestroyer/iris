@@ -18,11 +18,14 @@ import { Ranura } from "./ranura";
  * - `enlace`: la acción de la esquina de un bloque («Agregar», «Ver todo») y la navegación en un texto.
  * - `peligro`: rojo sólido. Solo el botón de confirmar algo destructivo dentro de los modales de
  *   nivel 2 y 3 (`AccionMotivoModal`, `ConfirmacionModal`); nunca suelto en una barra.
+ * - `contornoPeligro`: contorno y texto rojos. **Temporal**: las acciones destructivas que hoy están
+ *   sueltas en una barra o una fila (colgar, descartar, quitar); en la fase 5 pasan a «Más › Cuidado»
+ *   y abren su modal.
  *
  * El relleno «suave» no es de botones: queda para insignias y avisos. `secundario` es el nombre
  * viejo de `contorno` (se ve igual) y `tinta` es la acción principal de la app de campo (`/campo`).
  */
-export type VarianteBoton = "primario" | "fantasma" | "contorno" | "enlace" | "peligro" | "tinta" | /** @deprecated usar `contorno` */ "secundario";
+export type VarianteBoton = "primario" | "fantasma" | "contorno" | "enlace" | "peligro" | "contornoPeligro" | "tinta" | /** @deprecated usar `contorno` */ "secundario";
 export type TamanoBoton = "md" | "sm" | "lg" | "icono" | "icono-sm";
 
 /** Variante de Iris → variante de HeroUI (`Button variant`). */
@@ -33,6 +36,7 @@ const VARIANTE_HEROUI = {
     contorno: "outline",
     fantasma: "ghost",
     peligro: "danger",
+    contornoPeligro: "outline",
     enlace: "ghost",
 } as const satisfies Record<VarianteBoton, string>;
 
@@ -54,6 +58,8 @@ const AJUSTE_VARIANTE: Record<VarianteBoton, string> = {
     fantasma: "text-foreground [--button-fg:var(--hx-text)]",
     // Confirmar lo destructivo: rojo sólido (blanco sobre #B91C1C: 6,47:1; oscuro, #121828 sobre #F87171: 6,40:1).
     peligro: "shadow-none",
+    // Temporal (fase 5 → «Más › Cuidado»): borde y texto en tono de error, como antes de dic. 2026.
+    contornoPeligro: "border-error/60 text-error [--button-fg:var(--hx-error)] [--button-bg-hover:color-mix(in_oklab,var(--hx-error)_10%,transparent)]",
     enlace: "h-auto bg-transparent p-0 text-primary underline-offset-4 [--button-fg:var(--hx-primary)] [--button-bg-hover:transparent] hover:underline active:scale-100",
 };
 

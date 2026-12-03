@@ -436,7 +436,7 @@ function DialogoDecidir({ boleta, accion, cliente, cerrar, alDecidida, alDecidid
                             <Boton variante="contorno">{sinSalida ? "Cerrar" : "Cancelar"}</Boton>
                         </DialogoCerrar>
                         {sinSalida ? null : (
-                            <Boton type="submit" variante={aprobar || error ? "primario" : "peligro"} disabled={form.formState.isSubmitting} className={cn(form.formState.isSubmitting && "opacity-80")}>
+                            <Boton type="submit" variante={aprobar || error ? "primario" : "contornoPeligro"} disabled={form.formState.isSubmitting} className={cn(form.formState.isSubmitting && "opacity-80")}>
                                 {reintenta ? <RotateCw /> : null}
                                 {form.formState.isSubmitting ? (aprobar ? "Aprobando…" : "Rechazando…") : textoBoton}
                             </Boton>

@@ -351,7 +351,7 @@ function DialogoCambio({
                             </DialogoCerrar>
                         )}
                         {conflicto ? null : (
-                            <Boton type="submit" variante={accion === "desactivar" ? "peligro" : "primario"} disabled={isSubmitting}>
+                            <Boton type="submit" variante={accion === "desactivar" ? "contornoPeligro" : "primario"} disabled={isSubmitting}>
                                 {accion === "activar" ? <Power /> : <CirclePower />}
                                 {isSubmitting ? "Guardando…" : accion === "activar" ? (reemplaza ? "Activar y reemplazar" : "Activar") : "Desactivar"}
                             </Boton>
