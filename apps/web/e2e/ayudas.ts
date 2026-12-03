@@ -201,3 +201,23 @@ export async function ningunaFilaOfrece(page: Page, lista: Locator, accion: stri
         await expect(menu).toHaveCount(0);
     }
 }
+
+/**
+ * Retiene la primera respuesta de la API a `metodo` + `url` hasta `soltar()`, y luego la deja seguir a
+ * la API simulada (`route.fallback`). Sirve para afirmar un estado de carga: la API simulada contesta
+ * al instante y, sin retenerla, «Cargando…» puede no llegar a verse nunca. Se registra después de
+ * `simularApi`, así que se consulta antes que ella. Los pedidos siguientes pasan sin esperar.
+ */
+export async function retenerRespuesta(page: Page, url: RegExp, metodo = "POST") {
+    let soltar: () => void = () => undefined;
+    const suelta = new Promise<void>((r) => (soltar = r));
+    let retenida = false;
+    await page.route(url, async (route) => {
+        if (route.request().method() !== metodo || retenida) return route.fallback();
+        retenida = true;
+        await suelta;
+        // La página pudo irse mientras se retenía.
+        await route.fallback().catch(() => undefined);
+    });
+    return { soltar: () => soltar() };
+}

@@ -5,7 +5,7 @@ import type { OpcionesVoz } from "./api-voz";
 import { abrirMenu, botonIsla, esTelefono, guardarIsla, hojaMas, selectorEmpresa } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
-import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
 
 /*
@@ -70,11 +70,11 @@ const acciones = (api: Api, accion: string) => api.voz.recibido.acciones.filter(
 const captura = (page: Page, nombre: string) => page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`) });
 
 /**
- * Sin desbordes, una vez asentado lo que entra con animación (el diálogo de la nota, la hoja «Más»):
- * se espera hasta 5 s a que quede en su sitio; si algo sigue fuera, falla diciendo qué.
+ * Sin desbordes, medido cuando terminó lo que entra con animación (el diálogo de la nota, la hoja
+ * «Más»): `esperarSinDesbordes` espera a que acaben sus animaciones; si algo sigue fuera, falla
+ * diciendo qué.
  */
 async function sinDesbordes(page: Page) {
-    await expect.poll(async () => (await buscarDesbordes(page)).length, { timeout: 5_000 }).toBe(0).catch(() => undefined);
     await esperarSinDesbordes(page);
 }
 
@@ -707,6 +707,10 @@ test.describe("voz › plazos, red y cierre", () => {
     });
 
     test("al volver a abrir el panel con una llamada mía viva: lo dice y ofrece colgarla (el audio no se retoma)", async ({ page }) => {
+        // Tres cargas completas del panel (abrir y dos recargas) más contestar una llamada: con 8
+        // workers en 4 núcleos cada carga tarda 3 a 6 s (medido en las trazas) y la prueba rozaba los
+        // 30 s por omisión sin estar esperando nada que no llegue.
+        test.setTimeout(60_000);
         const api = await abrir(page, "/cuenta");
         const llamada = await suena(page, api);
         await aviso(page).getByRole("button", { name: "Contestar" }).click();
@@ -731,8 +735,7 @@ test.describe("voz › plazos, red y cierre", () => {
         await page.reload();
         await page.getByRole("button", { name: "Colgar" }).click();
         await expect(confirmar.getByRole("button", { name: "Dejarla" })).toBeVisible();
-        // El diálogo entra con animación: se deja asentar antes de medir.
-        await page.clock.fastForward(1_000);
+        // El diálogo entra con animación: `sinDesbordes` mide cuando terminó (el reloj simulado no la mueve).
         await sinDesbordes(page);
         await captura(page, "otra-pestana-colgar");
         await confirmar.getByRole("button", { name: "Colgar" }).click();
