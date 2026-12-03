@@ -25,10 +25,15 @@ export type PropsAsistentePasos<I extends string> = {
     actual: I;
     /** Volver a un paso hecho. */
     alElegir?: (id: I) => void;
+    /** Pasos hechos que están en otra pantalla (p. ej. «Elegir modo»): elegirlos sale ahí, preguntando si hay cambios. */
+    salirA?: Partial<Record<I, string>>;
     /** Lo elegido hasta aquí, en partes cortas: «Oficina · 10.20.0.5 · iris_lectura». */
     resumen?: readonly (string | null | undefined | false)[];
-    /** «Anterior» y la acción del paso. */
-    botones: ReactNode;
+    /**
+     * «Anterior» y la acción del paso. Como función recibe `salir(ruta)`: para «Cancelar» o volver
+     * a otra pantalla preguntando antes si hay cambios (un `router.push` directo no pregunta).
+     */
+    botones: ReactNode | ((salir: (ruta: string) => void) => ReactNode);
     /** Hay algo escrito: salir pregunta antes. */
     sucio?: boolean;
     navegar?: (ruta: string) => void;
@@ -52,6 +57,7 @@ export function AsistentePasos<I extends string>({
     pasos,
     actual,
     alElegir,
+    salirA,
     resumen,
     botones,
     sucio = false,
@@ -77,7 +83,7 @@ export function AsistentePasos<I extends string>({
                 // En el teléfono, encima de la isla de navegación de abajo (4.875 rem desde el borde).
                 className={CLASE_SOBRE_ISLA}
             >
-                {botones}
+                {typeof botones === "function" ? botones(proteccion.salir) : botones}
             </ResumenPaso>
         </>
     );
@@ -92,7 +98,20 @@ export function AsistentePasos<I extends string>({
                 </div>
                 {descripcion ? <p className="text-sm text-muted-foreground">{descripcion}</p> : null}
             </header>
-            <Pasos etiqueta={etiquetaPasos} pasos={pasos} actual={actual} {...(alElegir ? { alElegir } : {})} />
+            <Pasos
+                etiqueta={etiquetaPasos}
+                pasos={pasos}
+                actual={actual}
+                {...(alElegir || salirA
+                    ? {
+                          alElegir: (id: I) => {
+                              const ruta = salirA?.[id];
+                              if (ruta) proteccion.salir(ruta);
+                              else alElegir?.(id);
+                          },
+                      }
+                    : {})}
+            />
             {alEnviar ? (
                 <form noValidate onSubmit={alEnviar} aria-labelledby={idTitulo} className="grid min-w-0 gap-4 [&>*]:min-w-0">
                     {cuerpo}

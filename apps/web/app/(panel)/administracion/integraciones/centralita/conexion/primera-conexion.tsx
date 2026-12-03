@@ -178,9 +178,9 @@ export function PrimeraConexion() {
                     </Aviso>
                 ) : null
             }
-            botones={
+            botones={(salir) => (
                 <>
-                    <Boton variante="contorno" onClick={() => (previo ? setPaso(previo.id) : router.push(RUTA_CENTRALITA))}>
+                    <Boton variante="contorno" onClick={() => (previo ? setPaso(previo.id) : salir(RUTA_CENTRALITA))}>
                         <ArrowLeft aria-hidden />
                         {previo ? "Anterior" : "Cancelar"}
                     </Boton>
@@ -196,7 +196,7 @@ export function PrimeraConexion() {
                         </Boton>
                     )}
                 </>
-            }
+            )}
         >
             {paso === "datos" ? (
                 <>
