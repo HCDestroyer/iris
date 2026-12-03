@@ -10,7 +10,7 @@ import { useVoz } from "./voz/proveedor";
  * Cambiar de empresa. Con una llamada viva o sonando pregunta antes y la cuelga o suelta con la
  * empresa de la llamada: después del cambio el servidor ya no la encontraría (404) y quedaría viva.
  */
-function useCambiarEmpresa(): (id: number) => Promise<void> {
+export function useCambiarEmpresa(): (id: number) => Promise<void> {
     const { elegirEmpresa } = useSesion();
     const voz = useVoz();
     return async (id) => {
