@@ -6,20 +6,38 @@ import { isValidElement, type ComponentProps, type MouseEvent, type ReactElement
 import { cn } from "../utilidades";
 import { Ranura } from "./ranura";
 
-export type VarianteBoton = "primario" | "suave" | "tinta" | "secundario" | "contorno" | "fantasma" | "peligro" | "enlace";
+/**
+ * Variantes de botón, las mismas de Argos (dic. 2026):
+ *
+ * - `primario`: índigo sólido. La acción principal, una sola por vista, con aire alrededor; su texto
+ *   es un verbo (con la cifra si aplica: «Cobrar 3»).
+ * - `fantasma`: neutro sin borde. La más usada: acciones secundarias de filas y barras, botones de
+ *   solo ícono (con `aria-label` y globo), «Más», cerrar y «Volver».
+ * - `contorno`: neutro con borde. La secundaria junto a la principal («Descartar», filtros,
+ *   «Reintentar»).
+ * - `enlace`: la acción de la esquina de un bloque («Agregar», «Ver todo») y la navegación en un texto.
+ * - `peligro`: rojo sólido. Solo el botón de confirmar algo destructivo dentro de los modales de
+ *   nivel 2 y 3 (`AccionMotivoModal`, `ConfirmacionModal`); nunca suelto en una barra.
+ *
+ * El relleno «suave» no es de botones: queda para insignias y avisos. `secundario` es el nombre
+ * viejo de `contorno` (se ve igual) y `tinta` es la acción principal de la app de campo (`/campo`).
+ */
+export type VarianteBoton = "primario" | "fantasma" | "contorno" | "enlace" | "peligro" | "tinta" | /** @deprecated usar `contorno` */ "secundario";
 export type TamanoBoton = "md" | "sm" | "lg" | "icono" | "icono-sm";
 
-/** Variante de Iris → variante de HeroUI (`Button variant`). `suave` es la `secondary` con el índigo tenue. */
+/** Variante de Iris → variante de HeroUI (`Button variant`). */
 const VARIANTE_HEROUI = {
     primario: "primary",
-    suave: "secondary",
     tinta: "primary",
-    secundario: "tertiary",
+    secundario: "outline",
     contorno: "outline",
     fantasma: "ghost",
-    peligro: "outline",
+    peligro: "danger",
     enlace: "ghost",
 } as const satisfies Record<VarianteBoton, string>;
+
+/** Neutro con borde de 1 px (`contorno` y su nombre viejo `secundario`). */
+const CONTORNO = "text-foreground [--button-fg:var(--hx-text)]";
 
 /**
  * Ajustes de Iris sobre la variante de HeroUI (rediseño, nov. 2026): píldora por omisión (quien
@@ -28,15 +46,14 @@ const VARIANTE_HEROUI = {
 const AJUSTE_VARIANTE: Record<VarianteBoton, string> = {
     // La acción primaria de la vista: índigo lleno, sin halo.
     primario: "shadow-none",
-    // Relleno índigo tenue con texto índigo: acciones de una fila («Asignar») y accesos rápidos.
-    suave: "shadow-none [--button-bg:var(--iris-primario-suave)] [--button-fg:var(--iris-primario-texto)] [--button-bg-hover:color-mix(in_oklab,var(--iris-primario)_20%,transparent)] [--button-bg-pressed:color-mix(in_oklab,var(--iris-primario)_26%,transparent)]",
     // Acción principal en tinta (app de campo): fondo del color del texto y texto del fondo, sin halo.
     tinta: "shadow-none hover:shadow-none [--hx-glow-brand:transparent] [--button-bg:var(--hx-text)] [--button-fg:var(--hx-bg)] [--button-bg-hover:color-mix(in_oklab,var(--hx-text)_88%,var(--hx-bg))] [--button-bg-pressed:color-mix(in_oklab,var(--hx-text)_80%,var(--hx-bg))]",
-    secundario: "text-foreground shadow-[0_0_0_1px_var(--hx-border)]",
-    contorno: "",
-    fantasma: "",
-    // Acción destructiva (desactivar, quitar, descartar): borde y texto en tono de error.
-    peligro: "border-error/60 text-error [--button-fg:var(--hx-error)] [--button-bg-hover:color-mix(in_oklab,var(--hx-error)_10%,transparent)]",
+    secundario: CONTORNO,
+    contorno: CONTORNO,
+    // Neutro: el texto del tema, no el índigo.
+    fantasma: "text-foreground [--button-fg:var(--hx-text)]",
+    // Confirmar lo destructivo: rojo sólido (blanco sobre #B91C1C: 6,47:1; oscuro, #121828 sobre #F87171: 6,40:1).
+    peligro: "shadow-none",
     enlace: "h-auto bg-transparent p-0 text-primary underline-offset-4 [--button-fg:var(--hx-primary)] [--button-bg-hover:transparent] hover:underline active:scale-100",
 };
 
