@@ -864,6 +864,8 @@ test.describe("Servidor de IA › mantenimiento", () => {
         const api = await abrir(page, `${RUTA}/mantenimiento`);
         await expect(slot(page, "desactivar")).toContainText("después se puede activar de nuevo desde aquí");
         await slot(page, "desactivar").getByRole("button", { name: "Desactivar…" }).click();
+        await confirmacion(page).getByRole("textbox", { name: "Motivo" }).fill("Mantenimiento del servidor");
+        await confirmacion(page).getByRole("textbox", { name: /para confirmar/ }).fill("DESACTIVAR");
         await confirmacion(page).getByRole("button", { name: "Desactivar", exact: true }).click();
         await expect(slot(page, "servidor-fuera")).toHaveAttribute("data-estado", "desactivado");
 
