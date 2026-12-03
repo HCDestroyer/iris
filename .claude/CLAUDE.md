@@ -146,7 +146,7 @@ Una tarea está terminada solo si:
 ### 12. Trabajo en paralelo
 
 - **Rama correcta:** empieza siempre con `git fetch origin && git checkout -B agente/<agente> origin/main` o desde la rama que te indique el líder.
-- **Base y puerto propios:** pruebas con `IRIS_DB=iris_test_<agente>` y `PORT=35<n>`. Nunca uses la base de otro.
+- **Base y puerto propios:** pruebas con `IRIS_DB=iris_test_<agente>`, `PORT=35<n>` y, para Playwright, `PORT_E2E=35<n>` (el servidor de pruebas se reusa fuera de CI: con el puerto de otro agente probarías su build). Nunca uses la base ni el puerto de otro.
 - **Archivos generados nunca a mano:** `packages/contratos/*`, `pnpm-lock.yaml`, `go.sum` y el código de `sqlc` se regeneran.
 - **Migraciones con `goose create`:** el nombre lleva la marca de tiempo real.
 - **Una PR se mergea solo con CI en verde contra el `main` actual,** de una en una.
