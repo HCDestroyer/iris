@@ -105,7 +105,7 @@ test.describe("Conectar con Argos", () => {
         // Sin cortar el acceso anterior, el texto dice la verdad: sigue hasta 24 h; con la casilla, se corta ya.
         await expect(reemplazar).toContainText("Su acceso a Iris sigue hasta que Argos use el nuevo (24 h como máximo).");
         await expect(reemplazar).not.toContainText("se revoca en el mismo paso");
-        await reemplazar.getByTestId("revocar-anterior").check();
+        await reemplazar.getByRole("checkbox", { name: /Cortar ya el acceso anterior/ }).check();
         await expect(reemplazar).toContainText("Su token se revoca en el mismo paso: deja de valer ya.");
         await reemplazar.getByRole("textbox", { name: "Motivo" }).fill("Argos nuevo en la nube");
         await reemplazar.getByRole("textbox", { name: /para confirmar/ }).fill("REEMPLAZAR");
