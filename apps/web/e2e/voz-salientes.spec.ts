@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
 import { abrirMenu, esTelefono, hojaMas } from "./ayudas";
-import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
 
 /*
@@ -70,7 +70,6 @@ const microfonoAbierto = (page: Page) => page.evaluate(() => window.__voz.microf
 const captura = (page: Page, nombre: string) => page.screenshot({ path: path.join(carpeta, `saliente-${nombre}-${test.info().project.name}.png`) });
 
 async function sinDesbordes(page: Page) {
-    await expect.poll(async () => (await buscarDesbordes(page)).length, { timeout: 5_000 }).toBe(0).catch(() => undefined);
     await esperarSinDesbordes(page);
 }
 
