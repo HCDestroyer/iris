@@ -42,6 +42,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/notificaciones"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/apariencia"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
@@ -340,6 +341,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			reportes.Nuevo(reportes.Config{}).Registrar,
 			notif.Registrar,
 			legal.Nuevo(legal.Config{}).Registrar,
+			apariencia.Nuevo(apariencia.Config{Almacen: almacen}).Registrar,
 		},
 		ProxiesConfiables: cfg.ProxiesConfiables,
 		// Las plantillas de WhatsApp que lee Argos (contrato 0.13.0 §6.7) también las sirve la mensajería.

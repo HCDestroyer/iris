@@ -40,7 +40,9 @@ func permitidaConTemporal(r *http.Request) bool {
 	case r.Method == http.MethodDelete && r.URL.Path == rutaIniciar:
 		return true
 	case r.Method == http.MethodGet && (r.URL.Path == "/api/v1/yo" || r.URL.Path == "/api/v1/salud" ||
-		r.URL.Path == "/api/v1/listo" || strings.HasPrefix(r.URL.Path, "/api/v1/docs") || strings.HasPrefix(r.URL.Path, "/api/v1/openapi")):
+		r.URL.Path == "/api/v1/listo" || strings.HasPrefix(r.URL.Path, "/api/v1/docs") || strings.HasPrefix(r.URL.Path, "/api/v1/openapi") ||
+		// La apariencia pública (sin datos de nadie): la pantalla de cambiar la contraseña lleva los colores y la marca.
+		r.URL.Path == "/api/v1/apariencia/publica" || strings.HasPrefix(r.URL.Path, "/api/v1/apariencia/archivos/")):
 		return true
 	}
 	return !strings.HasPrefix(r.URL.Path, "/api/")
