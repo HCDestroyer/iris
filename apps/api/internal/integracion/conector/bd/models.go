@@ -1478,6 +1478,7 @@ type MensajeriaAjustesBandeja struct {
 	MinutosInactividad int32
 	Version            int32
 	UpdatedAt          time.Time
+	VolverAlRegresar   bool
 }
 
 type MensajeriaAjustesReconexion struct {

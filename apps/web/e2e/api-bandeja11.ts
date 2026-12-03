@@ -82,6 +82,10 @@ export type OpcionesBandeja11 = {
     iniciar403?: "asociacion_requiere_permiso" | "prohibido";
     /** Estado inicial de mi disponibilidad. */
     disponibilidad?: "disponible" | "no_disponible";
+    /** Qué la dejó así al empezar (manual por defecto). */
+    origen?: Disponibilidad["origen"];
+    /** Ajuste de la empresa «Volver a disponible al regresar» (encendido por defecto). */
+    volverAlRegresar?: boolean;
 };
 
 type Estado = {
@@ -100,7 +104,8 @@ const BASE = "/api/v1/mensajeria";
 export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
     const disponibilidades = new Map<number, Disponibilidad>();
     const latidos: number[] = [];
-    let ajustes: AjustesBandeja = { minutosInactividad: 15, version: 1 };
+    const regresos: { version: unknown; idempotencia: string | undefined }[] = [];
+    let ajustes: AjustesBandeja = { minutosInactividad: 15, volverAlRegresar: opciones.volverAlRegresar ?? true, version: 1 };
     let fallas503 = opciones.iniciarFalla503 ?? 0;
     const iniciadas = new Map<string, { cuerpo: string; respuesta: Schema<"ConversacionIniciada"> }>();
     let siguienteConv = 70;
@@ -110,10 +115,18 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
         let d = disponibilidades.get(id);
         if (!d) {
             const estado = opciones.disponibilidad ?? "disponible";
-            d = { estado, origen: "manual", desde: "2026-10-28T14:00:00Z", horarioHasta: estado === "disponible" ? "2026-10-29T04:00:00Z" : null, minutosInactividad: ajustes.minutosInactividad, version: 1 };
+            d = {
+                estado,
+                origen: opciones.origen ?? "manual",
+                desde: "2026-10-28T14:00:00Z",
+                horarioHasta: estado === "disponible" ? "2026-10-29T04:00:00Z" : null,
+                minutosInactividad: ajustes.minutosInactividad,
+                volverAlRegresar: ajustes.volverAlRegresar,
+                version: 1,
+            };
             disponibilidades.set(id, d);
         }
-        return { ...d, minutosInactividad: ajustes.minutosInactividad };
+        return { ...d, minutosInactividad: ajustes.minutosInactividad, volverAlRegresar: ajustes.volverAlRegresar };
     }
 
     async function manejar(x: { route: Route; metodo: string; ruta: string; query: URLSearchParams; cuerpo: Record<string, unknown>; idempotencia: string | undefined; puede: (p: Permiso) => boolean }): Promise<boolean> {
@@ -136,6 +149,18 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
             e.enviados.push({ ruta, cuerpo, idempotencia: x.idempotencia });
             return (await json(route, nueva), true);
         }
+        if (ruta === `${BASE}/conversaciones/disponibilidad/regresar` && metodo === "POST") {
+            // Espejo del servidor: solo desde inactividad, con el ajuste encendido y la misma versión.
+            regresos.push({ version: cuerpo.version, idempotencia: x.idempotencia });
+            const d = miDisponibilidad();
+            if (d.estado === "disponible") return (await json(route, d), true);
+            if (cuerpo.version !== d.version) return conflicto();
+            if (d.origen !== "inactividad") return (await problema(route, P("regreso_no_aplica", 422, "No se puede")), true);
+            if (!ajustes.volverAlRegresar) return (await problema(route, P("regreso_apagado", 422, "No se puede")), true);
+            const nueva: Disponibilidad = { ...d, estado: "disponible", origen: "regreso", desde: new Date().toISOString(), horarioHasta: "2026-10-29T04:00:00Z", version: d.version + 1 };
+            disponibilidades.set(yo, nueva);
+            return (await json(route, nueva), true);
+        }
         if (ruta === `${BASE}/conversaciones/disponibilidad/latido` && metodo === "POST") {
             latidos.push(Date.now());
             return (await json(route, miDisponibilidad()), true);
@@ -148,7 +173,8 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
             if (!Number.isInteger(min) || min < 1 || min > 480) {
                 return (await problema(route, P("validacion", 422, "Datos inválidos", { errors: [{ field: "body.minutosInactividad", message: "Entre 1 y 480" }] })), true);
             }
-            ajustes = { minutosInactividad: min, version: ajustes.version + 1 };
+            const volver = typeof cuerpo.volverAlRegresar === "boolean" ? cuerpo.volverAlRegresar : ajustes.volverAlRegresar;
+            ajustes = { minutosInactividad: min, volverAlRegresar: volver, version: ajustes.version + 1 };
             e.enviados.push({ ruta, cuerpo, idempotencia: x.idempotencia });
             return (await json(route, ajustes), true);
         }
@@ -380,7 +406,7 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
         return false;
     }
 
-    return { manejar, latidos, disponibilidades, ajustes: () => ajustes };
+    return { manejar, latidos, regresos, disponibilidades, ajustes: () => ajustes };
 }
 
 /** Los catálogos de la API falsa con los campos de la fase 1.1. */

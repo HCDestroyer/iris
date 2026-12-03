@@ -78,6 +78,7 @@ type casosConv struct {
 	VerDisp         *auditoria.Caso[struct{}, MiDisponibilidad]
 	FijarDisp       *auditoria.Caso[EntradaDisponibilidad, MiDisponibilidad]
 	Latido          *auditoria.Caso[struct{}, latidoDisponibilidad]
+	RegresarDisp    *auditoria.Caso[EntradaRegresoDisponibilidad, regresoDisponibilidad]
 	VerAjustes      *auditoria.Caso[struct{}, AjustesBandeja]
 	FijarAjustes    *auditoria.Caso[EntradaAjustesBandeja, AjustesBandeja]
 }
@@ -103,7 +104,7 @@ func nuevosCasosConv(m *Modulo) casosConv {
 		CrearProspec: nuevoCrearProspectoConv(m), Boleta: nuevoRegistrarBoleta(m), Promesas: nuevasPromesas(m), Reconexion: nuevoPedirReconexion(m), Cambios: nuevoCambiosConv(m),
 		Supervisores: nuevoSupervisoresCola(m), Pasar: nuevoPasarConv(m), Iniciar: nuevoIniciarConv(m), Destinatarios: nuevoBuscarDestinatarios(m),
 		Destinatario: nuevoVerDestinatario(m), PlantillasCanal: nuevoPlantillasCanal(m), VerDisp: nuevoVerDisponibilidad(m),
-		FijarDisp: nuevoFijarDisponibilidad(m), Latido: nuevoLatido(m), VerAjustes: nuevoVerAjustes(m), FijarAjustes: nuevoFijarAjustes(m),
+		FijarDisp: nuevoFijarDisponibilidad(m), Latido: nuevoLatido(m), RegresarDisp: nuevoRegresarDisponibilidad(m), VerAjustes: nuevoVerAjustes(m), FijarAjustes: nuevoFijarAjustes(m),
 	}
 }
 
