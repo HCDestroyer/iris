@@ -53,6 +53,10 @@ describe("contenido como los tableros de Argos", () => {
         expect(html).toMatch(/<thead[^>]*bg-cabecera-tabla/);
         expect(html).toMatch(/<th[^>]*bg-cabecera-tabla[^>]*uppercase/);
         expect(html.match(/hover:bg-fila-hover/g)).toHaveLength(1);
+        // `data-clicable` vale con booleano, texto o presente; `false` lo apaga.
+        const fila = (props: Record<string, unknown>) => renderToStaticMarkup(<table><tbody><TablaFila {...props} /></tbody></table>);
+        for (const valor of [true, "true", ""]) expect(fila({ "data-clicable": valor })).toContain("hover:bg-fila-hover");
+        for (const valor of [false, "false", undefined]) expect(fila({ "data-clicable": valor })).not.toContain("hover:bg-fila-hover");
     });
 
     it("ContadoresFiltro: pastillas con su cifra, la elegida en índigo sólido", () => {
@@ -88,7 +92,7 @@ describe("contenido como los tableros de Argos", () => {
 describe("formularios como el tablero Formularios de Argos", () => {
     it("FormularioPagina: secciones en una tarjeta separadas por línea, con título y frase de ayuda", () => {
         const html = renderToStaticMarkup(
-            <FormularioPagina titulo="Editar servicio" alEnviar={nada} ancho="formulario">
+            <FormularioPagina titulo="Editar servicio" alEnviar={nada} ancho="formulario" tarjetaUnica>
                 <SeccionFormulario titulo="Plan y precio" descripcion="Lo que se cobra cada mes">
                     <p>campos</p>
                 </SeccionFormulario>
@@ -111,11 +115,26 @@ describe("formularios como el tablero Formularios de Argos", () => {
 
     it("con cambios: la marca «Cambios sin guardar» junto al título", () => {
         const html = renderToStaticMarkup(
-            <FormularioPagina titulo="Editar servicio" alEnviar={nada} sucio>
+            <FormularioPagina titulo="Editar servicio" alEnviar={nada} sucio tarjetaUnica>
                 <SeccionFormulario titulo="Plan">x</SeccionFormulario>
             </FormularioPagina>,
         );
         expect(html).toMatch(/data-tono="warning"[^>]*>[\s\S]*?Cambios sin guardar/);
+    });
+
+    it("por omisión (sin `tarjetaUnica`) se ve como siempre: cada sección su tarjeta y sin la marca", () => {
+        const html = renderToStaticMarkup(
+            <FormularioPagina titulo="Nuevo buzón" alEnviar={nada} sucio>
+                <SeccionFormulario titulo="Recibir">x</SeccionFormulario>
+                <div data-testid="otro-hijo">sin sección</div>
+            </FormularioPagina>,
+        );
+        expect(html).not.toContain('data-slot="secciones-formulario"');
+        expect(html).toMatch(/data-slot="seccion-formulario" class="[^"]*surface-card/);
+        expect(html).not.toContain("Cambios sin guardar");
+        // Los hijos que no son secciones quedan sueltos, como antes (no dentro de una tarjeta).
+        expect(html).toMatch(/<form[^>]*>[\s\S]*?<div data-testid="otro-hijo">/);
+        expect(html).toContain("max-w-3xl");
     });
 
     it("ContenidoPagina: formulario ~720, lectura ~960 y completo a lo ancho (por omisión)", () => {

@@ -61,7 +61,7 @@ sistema).
 | `--iris-exito/atencion/peligro/info/neutro` (+ `-fondo`, `-punto`) | `#166534`, `#92400E`, `#B91C1C`, celeste `#0369A1`, gris `#334155` sobre su fondo | `#4ADE80`, `#FBBF24`, `#F87171`, `#38BDF8` al 13–14 %, `#CBD5E1` | paleta viva de estados (verde, ámbar, rojo, celeste, gris): siempre con ícono y texto; el `-punto` es la barra del `Aviso` |
 | `--iris-grafica-1…5` | índigo `#4F46E5`, cian `#0891B2`, fucsia `#C026D3`, naranja `#C2410C`, amarillo `#A16207` | `#818CF8`, `#22D3EE`, `#E879F9`, `#FB923C`, `#FACC15` | series de gráficas; nunca un color de estado ni teal; siempre con leyenda |
 | Radios | control 10 px, tarjeta 16 px, modal 16 px, isla 22 px (el menú de Argos), isla grande 22 px (app de campo), botón y pastilla 999 px | | |
-| `--iris-isla-fondo` / `-borde` / `-sombra` / `-desenfoque` | `rgb(255 255 255 / .88)` / `rgb(226 232 240 / .9)` / `0 10px 30px rgb(15 23 42 / .08)` / `blur(14px)` | `rgb(15 20 36 / .86)` / `#222A40` / `0 18px 40px -12px rgb(0 0 0 / .6)` | islas de vidrio (tableros IslasA, IslasA2, MarcoMovil): menú, isla de abajo, barra de acción y pastillas del encabezado (fase 4) |
+| `--iris-isla-fondo` / `-borde` / `-sombra` / `-desenfoque` | `rgb(255 255 255 / .92)` / `rgb(226 232 240 / .9)` / `0 10px 30px rgb(15 23 42 / .08)` / `blur(14px)` | `rgb(15 20 36 / .92)` / `#222A40` / `0 18px 40px -12px rgb(0 0 0 / .6)` | islas de vidrio (tableros IslasA, IslasA2, MarcoMovil): menú, isla de abajo, barra de acción y pastillas del encabezado (fase 4) |
 | `--iris-isla-radio` / `-radio-pastilla` | 22 px / 999 px | igual | el menú y la isla de abajo / las pastillas del encabezado |
 | `--iris-separador` / `-cabecera-tabla` / `-fila-hover` / `-indicador` | `#F1F5F9` / `#F8FAFC` / `#FAFAFF` / `#F8FAFC` | `#1A2235` / `#0F1524` / blanco al 3 % / `#0F1524` | línea entre filas y secciones, cabecera de tabla, fila al pasar e indicadores (paneles grises sin borde) |
 | `--iris-ancho-formulario` / `-lectura` | 720 px / 960 px | igual | ancho del contenido (`ContenidoPagina`, `FormularioPagina`) |
@@ -1541,7 +1541,7 @@ Vale para `ConfirmacionModal`, `AccionMotivoModal` y `DialogoConfirmar`; cada un
 | `PanelIndicador`, contadores de `FranjaFicha` | NuevoClienteFicha (`.stat`): panel gris sin borde, ficha del ícono de 34 px |
 | `FranjaFicha` | NuevoClienteFicha: la franja es una isla de 22 px; avatar o ícono de 48 px con radio 16 |
 | `VistaRapida` | NuevoClientes (`aside.isla`): isla de 22 px que flota con la sombra de lo modal, 20 px de aire |
-| `FormularioPagina`, `SeccionFormulario`, campos | Formularios («Editar servicio») y Configuracion: secciones en una tarjeta separadas por línea, título y frase de ayuda, «Cambios sin guardar», pie «Cancelar / Guardar cambios», ayuda bajo el campo, error en rojo con ícono y asterisco en los obligatorios |
+| `FormularioPagina`, `SeccionFormulario`, campos | Formularios («Editar servicio») y Configuracion: con `tarjetaUnica`, secciones en una tarjeta separadas por línea y «Cambios sin guardar» (sin ella, como siempre: cada sección su tarjeta); título y frase de ayuda, pie «Cancelar / Guardar cambios», ayuda bajo el campo, error en rojo con ícono y asterisco en los obligatorios |
 | `Aviso` (otra vez) | RedRoutersMovil (`.av2`) dibuja el aviso con fondo `-50` y borde `-200`, sin barra. Se dejó la barra de la regla escrita, *a confirmar con el PM* |
 
 La isla de abajo y el encabezado en dos pastillas (IslasA2) son de la fase 4: aquí solo están sus
@@ -1569,6 +1569,16 @@ tokens.
   `FilaLista`, la celda y el título de la columna en `Tabla`).
 - Sin `ancho`, `FormularioPagina` conserva su ancho de siempre (768 px) y `ContenidoPagina`
   ocupa todo: las pantallas se pasan en la fase 2.
+
+**Islas y contraste:** Argos pone las islas al 86–88 %; Iris las sube a 92 % para que el texto
+apagado pase 4,5:1 aunque detrás haya lo opuesto (un mapa claro bajo la isla oscura: 4,98:1; algo
+negro bajo la clara: 4,93:1). Con `prefers-reduced-transparency: reduce`, las islas son opacas y sin
+desenfoque. La cifra de la pastilla elegida de `ContadoresFiltro` va sin velo, sobre el índigo
+sólido (6,29:1 y 6,41:1). Lo prueba `packages/ui/src/contraste-kit.test.tsx`.
+
+**`FormularioPagina tarjetaUnica`:** opcional. Sin ella la pantalla se ve igual que antes. Se pone
+en la fase 2, pantalla por pantalla, solo cuando todos sus hijos son `SeccionFormulario` y se revisó
+en 1280 y 390 px.
 
 **Pendiente de las pantallas (fases 2 y 3):** los contadores de las listas que todavía no filtran
 (Tickets dibuja sus vistas a mano: pasan a `ContadoresFiltro`), las filas del teléfono como en

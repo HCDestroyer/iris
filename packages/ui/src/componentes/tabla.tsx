@@ -40,7 +40,9 @@ export function TablaCuerpo({ className, ...props }: ComponentProps<"tbody">) {
 }
 
 export function TablaFila({ className, ...props }: ComponentProps<"tr">) {
-    const clicable = Boolean(props.onClick) || (props as Record<string, unknown>)["data-clicable"] === "true";
+    // `data-clicable` vale presente o verdadero (`true`, `"true"` o `""`); solo `false`/`"false"` lo apaga.
+    const marca = (props as Record<string, unknown>)["data-clicable"];
+    const clicable = Boolean(props.onClick) || (marca !== undefined && marca !== null && marca !== false && marca !== "false");
     return (
         <tr
             className={piezas.row({ className: cn("border-t border-separador bg-transparent transition-colors first:border-t-0", clicable && "cursor-pointer hover:bg-fila-hover", className) })}

@@ -128,10 +128,11 @@
   /*
    * Islas de vidrio (Argos, tableros IslasA, IslasA2 y MarcoMovil): el menú, la isla de abajo del
    * teléfono, la barra de acción y las pastillas del encabezado (fase 4). Fondo casi opaco con
-   * desenfoque detrás, borde tenue y sombra suave. Sin `backdrop-filter` (navegador viejo o
-   * `prefers-reduced-transparency`) el fondo al 88 % sigue dejando el texto legible.
+   * desenfoque detrás, borde tenue y sombra suave. Argos usa 86–88 %; Iris sube a 92 % para que el
+   * texto apagado pase 4,5:1 aunque detrás haya algo muy oscuro (4,93:1 sobre negro, sin contar el
+   * desenfoque). Con `prefers-reduced-transparency`, fondo opaco y sin desenfoque (abajo).
    */
-  --iris-isla-fondo: rgb(255 255 255 / 0.88);
+  --iris-isla-fondo: rgb(255 255 255 / 0.92);
   --iris-isla-borde: rgb(226 232 240 / 0.9);
   --iris-isla-sombra: 0 10px 30px rgb(15 23 42 / 0.08);
   --iris-isla-desenfoque: blur(14px);
@@ -207,8 +208,11 @@
   --iris-aura-1: rgb(79 70 229 / 0.22);
   --iris-aura-2: rgb(6 182 212 / 0.12);
 
-  /* Islas en oscuro (tablero MarcoMovil): azul noche al 86 %, borde del tema y sombra honda. */
-  --iris-isla-fondo: rgb(15 20 36 / 0.86);
+  /*
+   * Islas en oscuro (tablero MarcoMovil: azul noche al 86 %). Iris sube a 92 % para que el texto
+   * apagado pase 4,5:1 aunque detrás haya algo claro, p. ej. un mapa OSM (4,98:1 sobre blanco).
+   */
+  --iris-isla-fondo: rgb(15 20 36 / 0.92);
   --iris-isla-borde: #222a40;
   --iris-isla-sombra: 0 18px 40px -12px rgb(0 0 0 / 0.6);
   --iris-punto-anillo-color: #121828;
@@ -296,6 +300,24 @@ body {
   box-shadow:
     0 0 0 1px var(--iris-borde),
     var(--iris-sombra-tarjeta);
+}
+
+/* Sin transparencias: las islas, opacas y sin desenfoque. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  .light,
+  [data-theme='light'] {
+    --iris-isla-fondo: #ffffff;
+    --iris-isla-borde: #e2e8f0;
+    --iris-isla-desenfoque: none;
+  }
+
+  .dark,
+  [data-theme='dark'] {
+    --iris-isla-fondo: #0f1424;
+    --iris-isla-borde: #222a40;
+    --iris-isla-desenfoque: none;
+  }
 }
 
 @media (prefers-contrast: more) {

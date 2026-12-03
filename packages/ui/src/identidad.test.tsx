@@ -37,13 +37,13 @@ describe("identidad de Iris", () => {
         expect(valor(oscuro, "info")).toBe("#38bdf8");
         expect(valor(claro, "barra-accion")).toBe("0px");
         // Islas de vidrio y punto de estado de Argos (tableros IslasA2, MarcoMovil y Oscuro).
-        expect(valor(claro, "isla-fondo")).toBe("rgb(255 255 255 / 0.88)");
+        expect(valor(claro, "isla-fondo")).toBe("rgb(255 255 255 / 0.92)");
         expect(valor(claro, "isla-borde")).toBe("rgb(226 232 240 / 0.9)");
         expect(valor(claro, "isla-sombra")).toBe("0 10px 30px rgb(15 23 42 / 0.08)");
         expect(valor(claro, "isla-desenfoque")).toBe("blur(14px)");
         expect(valor(claro, "isla-radio")).toBe("22px");
         expect(valor(claro, "isla-radio-pastilla")).toBe("999px");
-        expect(valor(oscuro, "isla-fondo")).toBe("rgb(15 20 36 / 0.86)");
+        expect(valor(oscuro, "isla-fondo")).toBe("rgb(15 20 36 / 0.92)");
         expect(valor(oscuro, "isla-borde")).toBe("#222a40");
         expect(valor(claro, "punto-tamano")).toBe("8px");
         expect(valor(claro, "punto-anillo")).toBe("2px");

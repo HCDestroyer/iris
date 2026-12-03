@@ -100,7 +100,8 @@ export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, a
                                 className={cn(
                                     "tabular-nums",
                                     filtros
-                                        ? "rounded-full bg-relleno px-1.5 text-[0.6875rem] leading-[1.125rem] text-muted-foreground group-data-selected/filtro:bg-[color-mix(in_oklab,var(--iris-sobre-primario)_25%,transparent)] group-data-selected/filtro:text-primary-foreground"
+                                        ? // Elegida: sin velo, el texto sobre el índigo sólido (6,29:1 en claro, 6,41:1 en oscuro).
+                                          "rounded-full bg-relleno px-1.5 text-[0.6875rem] leading-[1.125rem] text-muted-foreground group-data-selected/filtro:bg-transparent group-data-selected/filtro:font-bold group-data-selected/filtro:text-primary-foreground"
                                         : "font-normal text-muted-foreground",
                                 )}
                                 data-slot="contador"

@@ -393,6 +393,13 @@ export type PropsFormularioPagina = {
      * Las pantallas se pasan en la fase 2.
      */
     ancho?: AnchoContenido;
+    /**
+     * Estilo de Argos (tablero Formularios): las `SeccionFormulario` en una sola tarjeta separadas por
+     * una línea y la marca «Cambios sin guardar» junto al título. Por omisión `false`: la pantalla se
+     * ve como siempre (cada sección es su propia tarjeta). Solo en pantallas ya migradas y revisadas
+     * (fase 2), cuyos hijos sean todos `SeccionFormulario`.
+     */
+    tarjetaUnica?: boolean;
     "data-testid"?: string;
     children: ReactNode;
     className?: string;
@@ -417,6 +424,7 @@ export function FormularioPagina({
     error,
     despues,
     ancho,
+    tarjetaUnica = false,
     children,
     className,
     "data-testid": testId,
@@ -447,7 +455,7 @@ export function FormularioPagina({
                                 </h1>
                                 <BotonManualPantalla />
                                 {/* Argos: la marca «Cambios sin guardar» junto al título mientras los hay. */}
-                                {hayCambios ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
+                                {tarjetaUnica && hayCambios ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
                             </div>
                             {descripcion ? (
                                 <p id={idDescripcion} className="text-sm text-muted-foreground">
@@ -467,12 +475,16 @@ export function FormularioPagina({
                     className="grid min-w-0 gap-4 [&>*]:min-w-0"
                 >
                     {error}
-                    {/* Las secciones, en una sola tarjeta y separadas por una línea (Argos, tablero Formularios). */}
-                    <ContextoSeccionesEnTarjeta value>
-                        <div data-slot="secciones-formulario" className="surface-card grid min-w-0 divide-y divide-separador [&>*]:min-w-0">
-                            {children}
-                        </div>
-                    </ContextoSeccionesEnTarjeta>
+                    {tarjetaUnica ? (
+                        // Las secciones, en una sola tarjeta y separadas por una línea (Argos, tablero Formularios).
+                        <ContextoSeccionesEnTarjeta value>
+                            <div data-slot="secciones-formulario" className="surface-card grid min-w-0 divide-y divide-separador [&>*]:min-w-0">
+                                {children}
+                            </div>
+                        </ContextoSeccionesEnTarjeta>
+                    ) : (
+                        children
+                    )}
                     <BarraGuardar
                         {...barra}
                         {...(alDescartar
