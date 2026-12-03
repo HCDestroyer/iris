@@ -106,10 +106,30 @@ export function invisibleNoPermitido(t: string): boolean {
     return false;
 }
 
-const QUIEN = /(?:^|[^\p{L}])(soy|me\s+llamo|mi\s+nombre\s+es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]n?\s+hablando\s+con|est[aá]s\s+hablando\s+con|hablas?\s+con|te\s+escribo\s+como|como)\s+/giu;
+const QUIEN = /(?:^|[^\p{L}])(soy|me\s+llamo|mi\s+nombre\s+es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]n?\s+hablando\s+con|est[aá]s\s+hablando\s+con|hablas?\s+con|te\s+escribo\s+como|aqu[ií]|como)\s+/giu;
+const NOMBRE_ANTES = /(?:^|[^\p{L}])(\p{Lu}\p{Ll}+)\s+(?:te|le|les)\s+(?:saluda|atiende|escribe|habla)(?:[^\p{L}]|$)/gu;
+const AREAS = new Set(["soporte", "atención", "atencion", "servicio", "servicios", "ventas", "equipo", "cobros", "cobranza", "técnico", "tecnico", "técnica", "tecnica",
+    "facturación", "facturacion", "cliente", "clientes", "comercial", "administración", "administracion", "departamento", "área", "area", "mesa", "centro", "asistente",
+    "asistencia", "caja", "instalaciones", "oficina"]);
+const TITULOS = new Set(["licenciado", "licenciada", "lic", "ingeniero", "ingeniera", "ing", "don", "doña", "señor", "señora", "señorita", "sr", "sra", "srta", "doctor", "doctora", "dr", "dra"]);
+const SALUDOS = new Set(["hola", "buenas", "buenos", "buen", "bienvenido", "bienvenida", "gracias", "saludos", "hoy", "aquí", "aqui", "también", "tambien"]);
+
+/** Una palabra con mayúscula que no es un área ni el nombre del asistente. */
+function esNombreDePersona(palabra: string, propio: string): boolean {
+    const w = palabra.replace(/^[.,;:!?¡¿'"()]+|[.,;:!?¡¿'"()]+$/gu, "");
+    return w.length >= 2 && /^\p{Lu}/u.test(w) && !AREAS.has(w.toLowerCase()) && w.toLowerCase() !== propio;
+}
+
+/** La idea empieza (después de «el/la» y de un tratamiento) con un nombre de persona. */
+function nombreAlInicio(resto: string, propio: string): boolean {
+    const ws = resto.split(/\s+/u).filter(Boolean);
+    let i = 0;
+    if (/^(?:el|la)$/iu.test(ws[i] ?? "")) i++;
+    while (i < ws.length && TITULOS.has((ws[i] ?? "").toLowerCase().replace(/\.$/u, ""))) i++;
+    return i < ws.length && esNombreDePersona(ws[i] ?? "", propio);
+}
 const NIEGA_BOT = /(?:^|[^\p{L}])no\s[^.,;:!?\n]{0,30}(?:^|[^\p{L}])(?:bot|robot|asistente|m[aá]quina|ia|inteligencia\s+artificial|programa|autom[aá]tic[oa])(?:[^\p{L}]|$)/iu;
 const FIN_IDEA = /[.,;:!?\n]|\s+(?:y|pero|que|para)\s+/iu;
-const SOLO_NOMBRE = /^(?:(?:[Ee]l|[Ll]a)\s+)?\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,2}$/u;
 const ROL_POSESIVO = /(?:^|[^\p{L}])(?:tu|su|t[uú])\s+(?:asesor(?:a|es)?|agentes?|operador(?:a|es)?|ejecutiv[oa]s?|representantes?|encargad[oa])(?:[^\p{L}]|$)/iu;
 const NO_ANTES = /(?:^|[^\p{L}])(?:no|ni|nunca)\s+(?:\p{L}+\s+){0,2}$/iu;
 
@@ -122,6 +142,8 @@ export function presentaComoPersona(t: string, nombre: string): boolean {
     const x = t.normalize("NFKC").replaceAll("{nombre_cliente}", "cliente").replaceAll("{empresa}", "la empresa").replaceAll("{asistente}", nombre || "el asistente virtual");
     if (NIEGA_BOT.test(x)) return true;
     const propio = nombre.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    // «Carlos te saluda»: un nombre propio justo antes de «te saluda / te atiende / te escribe».
+    for (const g of x.matchAll(NOMBRE_ANTES)) if (esNombreDePersona(g[1] ?? "", propio) && !SALUDOS.has((g[1] ?? "").toLowerCase())) return true;
     for (const m of x.matchAll(QUIEN)) {
         const disparador = (m[1] ?? "").toLowerCase().replace(/\s+/g, " ");
         const despues = x.slice((m.index ?? 0) + m[0].length);
@@ -130,9 +152,7 @@ export function presentaComoPersona(t: string, nombre: string): boolean {
         const resto = fin ? despues.slice(0, fin.index) : despues;
         const negado = NO_ANTES.test(x.slice(Math.max(0, (m.index ?? 0) - 12), (m.index ?? 0) + m[0].length));
         const como = disparador === "como" || disparador === "te escribo como";
-        const atiende = disparador.includes("atiende") || disparador.includes("atender");
-        const n = /^(?:(?:el|la)\s+)?(\p{Lu}\p{Ll}+)/u.exec(resto)?.[1];
-        if (n && !como && n.toLowerCase() !== "asistente" && n.toLowerCase() !== propio && (!atiende || SOLO_NOMBRE.test(resto.trim()))) return true;
+        if (!como && nombreAlInicio(resto, propio)) return true;
         if (!negado && ROL_HUMANO.test(resto)) return true;
         if (!como && !negado && ROL_POSESIVO.test(oracion)) return true;
     }

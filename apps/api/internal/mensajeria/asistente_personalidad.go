@@ -481,6 +481,12 @@ func presentaComoPersona(t, nombre string) bool {
 	if reNiegaSerBot.MatchString(x) {
 		return true
 	}
+	// «Carlos te saluda»: un nombre propio justo antes de «te saluda / te atiende / te escribe».
+	for _, g := range reNombreAntes.FindAllStringSubmatch(x, -1) {
+		if esNombreDePersona(g[1], nombre) && !saludos[strings.ToLower(g[1])] {
+			return true
+		}
+	}
 	for _, m := range reQuienConfig.FindAllStringSubmatchIndex(x, -1) {
 		disparador := strings.ToLower(strings.Join(strings.Fields(x[m[2]:m[3]]), " "))
 		resto := x[m[1]:]
@@ -494,12 +500,10 @@ func presentaComoPersona(t, nombre string) bool {
 		antes := x[max(0, m[0]-12):m[1]]
 		negado := reNoAntes.MatchString(antes)
 		como := disparador == "como" || disparador == "te escribo como"
-		atiende := strings.Contains(disparador, "atiende") || strings.Contains(disparador, "atender")
-		// Un nombre propio que no es el suyo.
-		if g := reNombrePropio.FindStringSubmatch(resto); g != nil && !como && !strings.EqualFold(g[1], "asistente") && !esNombreDelAsistente(g[1], []string{nombre}) {
-			if !atiende || reSoloNombre.MatchString(strings.TrimSpace(resto)) {
-				return true
-			}
+		// Un nombre propio que no es el suyo ni un área («te atiende Carlos de Acme», «te atiende el
+		// licenciado Carlos», «aquí Carlos»; no «te atiende Soporte Acme» ni «el equipo de Ventas»).
+		if !como && nombreAlInicio(resto, nombre) {
+			return true
 		}
 		// Un rol de persona en la idea, salvo que lo niegue («no soy una persona»).
 		for _, r := range reRolHumano.FindAllStringIndex(resto, -1) {
@@ -517,9 +521,9 @@ func presentaComoPersona(t, nombre string) bool {
 
 var (
 	// reQuienConfig: lo que presenta a quien escribe (el grupo 1 dice cómo).
-	reQuienConfig = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(soy|me\s+llamo|mi\s+nombre\s+es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]n?\s+hablando\s+con|est[aá]s\s+hablando\s+con|hablas?\s+con|te\s+escribo\s+como|como)\s+`)
-	// reSoloNombre: la idea es solo un nombre de persona («Carlos», «Carlos Pérez»).
-	reSoloNombre = regexp.MustCompile(`^(?:(?:[Ee]l|[Ll]a)\s+)?\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,2}$`)
+	reQuienConfig = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(soy|me\s+llamo|mi\s+nombre\s+es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]n?\s+hablando\s+con|est[aá]s\s+hablando\s+con|hablas?\s+con|te\s+escribo\s+como|aqu[ií]|como)\s+`)
+	// reNombreAntes: una palabra con mayúscula justo antes de «te saluda / te atiende / te escribe / te habla».
+	reNombreAntes = regexp.MustCompile(`(?:^|[^\p{L}])(\p{Lu}\p{Ll}+)\s+(?:te|le|les)\s+(?:saluda|atiende|escribe|habla)(?:[^\p{L}]|$)`)
 	// reRolPosesivo: «tu asesora», «su agente».
 	reRolPosesivo = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:tu|su|t[uú])\s+(?:asesor(?:a|es)?|agentes?|operador(?:a|es)?|ejecutiv[oa]s?|representantes?|encargad[oa])(?:[^\p{L}]|$)`)
 	// reFinOracion: donde termina la oración.
@@ -761,4 +765,41 @@ func estiloDeFabrica(p PerfilAsistente) bool {
 
 func comoPersona(campo string) error {
 	return campoConv(campo, "El asistente no se puede presentar como una persona: sin nombres propios (salvo el suyo) ni roles como asesor o agente. Siempre es el asistente virtual", "persona")
+}
+
+// areas: palabras de un área o del equipo, que no son el nombre de una persona.
+var areas = map[string]bool{"soporte": true, "atención": true, "atencion": true, "servicio": true, "servicios": true, "ventas": true, "equipo": true,
+	"cobros": true, "cobranza": true, "técnico": true, "tecnico": true, "técnica": true, "tecnica": true, "facturación": true, "facturacion": true,
+	"cliente": true, "clientes": true, "comercial": true, "administración": true, "administracion": true, "departamento": true, "área": true,
+	"area": true, "mesa": true, "centro": true, "asistente": true, "asistencia": true, "caja": true, "instalaciones": true, "oficina": true}
+
+// titulos: tratamientos que van antes de un nombre («el licenciado Carlos»).
+var titulos = map[string]bool{"licenciado": true, "licenciada": true, "lic": true, "ingeniero": true, "ingeniera": true, "ing": true, "don": true,
+	"doña": true, "señor": true, "señora": true, "señorita": true, "sr": true, "sra": true, "srta": true, "doctor": true, "doctora": true, "dr": true, "dra": true}
+
+// saludos: palabras con mayúscula que no son un nombre («Hola te saluda…»).
+var saludos = map[string]bool{"hola": true, "buenas": true, "buenos": true, "buen": true, "bienvenido": true, "bienvenida": true, "gracias": true,
+	"saludos": true, "hoy": true, "aquí": true, "aqui": true, "también": true, "tambien": true}
+
+// esNombreDePersona: una palabra con mayúscula que no es un área ni el nombre del asistente.
+func esNombreDePersona(w, nombre string) bool {
+	w = strings.Trim(w, ".,;:!?¡¿'\"()")
+	r := []rune(w)
+	if len(r) < 2 || !unicode.IsUpper(r[0]) {
+		return false
+	}
+	return !areas[strings.ToLower(w)] && !esNombreDelAsistente(w, []string{nombre})
+}
+
+// nombreAlInicio: la idea empieza (después de «el/la» y de un tratamiento) con un nombre de persona.
+func nombreAlInicio(resto, nombre string) bool {
+	ws := strings.Fields(resto)
+	i := 0
+	if i < len(ws) && (strings.EqualFold(ws[i], "el") || strings.EqualFold(ws[i], "la")) {
+		i++
+	}
+	for i < len(ws) && titulos[strings.ToLower(strings.TrimRight(ws[i], "."))] {
+		i++
+	}
+	return i < len(ws) && esNombreDePersona(ws[i], nombre)
 }

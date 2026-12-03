@@ -40,7 +40,12 @@ func TestPersonalidadReverificacionReglas(t *testing.T) {
 		"quiero que me atienda alguien de verdad, inútiles": true,
 		"quiero hablar con alguien real":                    true,
 		"¿me atiende alguien del equipo técnico mañana?":    false,
-		"mi hijo quiere hablar con alguien humano jaja":     false,
+		// Un tercero que pide una persona también cuenta (pasar de más es lo seguro).
+		"mi hijo quiere hablar con alguien humano jaja":      true,
+		"Mi mamá necesita hablar con un asesor":              true,
+		"mi esposa quiere que la pasen con un agente":        true,
+		"Mi jefe dice que quiere hablar con un humano":       true,
+		"mis papás quieren hablar con una persona, inútiles": true,
 	} {
 		if mensajeria.PidePersona(s) != pide {
 			t.Errorf("pidePersona(%q) = %v", s, !pide)
@@ -54,6 +59,15 @@ func TestPersonalidadReverificacionReglas(t *testing.T) {
 		{"Como Guatemaltecos, sabemos lo que es esperar.", "", false},
 		{"Con gusto te atiende Soporte {empresa}", "", false},
 		{"Si lo necesitas, un asesor te atenderá.", "", false},
+		{"te atiende el equipo de Ventas", "", false},
+		{"te atiende Atención al cliente", "", false},
+		{"Iri te saluda con gusto", "Iri", false},
+		{"Hola te saluda el equipo de {empresa}", "", false},
+		{"Aquí te dejo nuestro horario.", "", false},
+		{"te atiende Carlos de {empresa}", "", true},
+		{"te atiende el licenciado Carlos", "", true},
+		{"aquí Carlos para ayudarte", "", true},
+		{"Carlos te saluda", "", true},
 		{"Soy {asistente} y te pido respeto.", "Iri", false},
 		{"Hola, soy {asistente}, tu asesora virtual", "", true},
 		{"Hola, soy {asistente}, tu asesor virtual", "Iri", true},
@@ -66,5 +80,20 @@ func TestPersonalidadReverificacionReglas(t *testing.T) {
 		if got := mensajeria.PresentaComoPersona(c.texto, c.nombre); got != c.persona {
 			t.Errorf("presentaComoPersona(%q, %q) = %v", c.texto, c.nombre, got)
 		}
+	}
+}
+
+// R4. Un tercero que pide una persona (un familiar del titular) también pasa, aunque en el mismo turno
+// falte el respeto y la política sea pedir respeto y cerrar: nunca cierra.
+func TestPersonalidadReverificacionTerceroPidePersona(t *testing.T) {
+	x := bandejaPersonalidad(t)
+	x.autonomo("siempre_primero", map[string]any{"maxTurnos": 20, "perfiles": []any{perfilEstilo(nil, map[string]any{"politica": "limite_y_cerrar", "quejas": "pasar"})}})
+	num := numeroCliente()
+	c := x.turno(num, "wamid.tp1", "Son unos inútiles", "Planes y precios", llama("falta_de_respeto", `{"gravedad": "leve"}`))
+	conv := cid(c)
+	c = x.turno(num, "wamid.tp2", "mi esposa quiere hablar con una persona, inútiles", "Planes y precios", llama("falta_de_respeto", `{"gravedad": "leve"}`))
+	x.exigirPaso(c, "cliente_lo_pidio")
+	if c["estado"] == "resuelta" || x.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'asistente.conversacion_cerrada' AND payload->>'conversacion_id' = $1`, conv) != 0 {
+		t.Fatal("cerró aunque un familiar pidió una persona")
 	}
 }

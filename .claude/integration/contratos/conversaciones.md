@@ -2945,9 +2945,12 @@ Acciones del turno nuevas: `poner_limite` y `cerrar_por_respeto` (`asistente.acc
 - Solo `pasar_a_persona` con `cliente_lo_pidio` se adelanta a las demás llamadas. Una falta grave en
   la misma respuesta se conserva con cualquier motivo de paso: etiqueta «Amenaza o acoso», nota de
   advertencia y `grave: true` en `asistente.paso_a_persona`.
-- El detector de «pide una persona» ya no toma «¿me atiende alguien del equipo…?» ni un pedido de otra
-  persona («mi hijo quiere hablar con…»).
+- El detector de «pide una persona» ya no toma «¿me atiende alguien del equipo…?». Un tercero que pide
+  una persona («mi esposa quiere hablar con una persona», un familiar del titular) sí cuenta: pasar de
+  más es lo seguro.
 - El validador de «persona» de los textos de estilo: «como» solo cuenta con un rol («como tu asesor»);
-  «te atiende» solo toma un nombre si la idea es solo un nombre («te atiende Carlos», no «te atiende
-  Soporte Acme»); un rol posesivo («tu asesora») cuenta en toda la oración, aunque venga después de
+  después de «te atiende» o «aquí», o antes de «te saluda», un nombre propio se rechaza salvo que sea
+  una palabra de área (Soporte, Atención, Ventas, Equipo…) o el nombre del asistente («te atiende
+  Carlos de Acme», «te atiende el licenciado Carlos» y «Carlos te saluda» no; «te atiende Soporte
+  Acme» y «el equipo de Ventas» sí); un rol posesivo («tu asesora») cuenta en toda la oración, aunque venga después de
   una coma.

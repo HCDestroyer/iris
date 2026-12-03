@@ -385,12 +385,9 @@ func accionesDe(perfil PerfilAsistente, porCola []AccionesCola, cola *int64) map
 
 // rePidePersona: el cliente pide, sin vueltas, hablar con una persona (el servidor lo detecta aunque
 // el modelo no).
-var rePidePersona = regexp.MustCompile(`(?i)\b(?:hablar|hablarle|comunicar(?:me)?|contactar|p[aá]s[ae]me|pasar|atienda|atender)\b[^.?!\n]{0,40}\b(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b|\b(?:quiero|necesito|deseo|prefiero)\s+(?:a\s+)?(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b` +
+var rePidePersona = regexp.MustCompile(`(?i)\b(?:hablar|hablarle|comunicar(?:me)?|contactar|p[aá]s[ae]me|pasar|pasen|pase|atienda|atender)\b[^.?!\n]{0,40}\b(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b|\b(?:quiero|necesito|deseo|prefiero)\s+(?:a\s+)?(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b` +
 	// «que me atienda alguien de verdad», «hablar con alguien real».
 	`|\b(?:hablar|hablarle|atienda|atender|conteste|responda|comunicar(?:me)?|p[aá]s[ae]me)\b[^.?!\n]{0,30}\balguien\s+(?:real|de\s+verdad|humano)\b`)
-
-// reOtroPide: lo pide otra persona, no quien escribe («mi hijo quiere hablar con alguien humano»).
-var reOtroPide = regexp.MustCompile(`(?i)\b(?:mi|mis|su|sus|tu|tus)\s+\p{L}+\s+(?:quiere|quieren|necesita|necesitan|desea|pide|dice\s+que\s+quiere)\s*$`)
 
 // reNoPide: una negación antes del pedido («no quiero hablar con una persona», «no hace falta…»).
 var reNoPide = regexp.MustCompile(`(?i)\b(?:no|ni|tampoco|sin)\s+(?:me\s+|es\s+|hace\s+falta\s+|necesito\s+|quiero\s+|deseo\s+)*$|\b(?:no|ni|tampoco)\s+(?:me\s+)?(?:quiero|necesito|deseo|hace\s+falta|pases?|p[aá]s[ae]me)\b`)
@@ -406,8 +403,8 @@ func pidePersona(texto string) bool {
 			continue
 		}
 		desde := max(0, loc[0]-25)
-		antes := parte[max(0, loc[0]-40):loc[0]]
-		if !reNoPide.MatchString(parte[desde:loc[0]]) && !reNoPide.MatchString(parte[loc[0]:loc[1]]) && !reOtroPide.MatchString(antes) {
+		// Un tercero que pide una persona (un familiar del titular) también cuenta: pasar de más es lo seguro.
+		if !reNoPide.MatchString(parte[desde:loc[0]]) && !reNoPide.MatchString(parte[loc[0]:loc[1]]) {
 			return true
 		}
 	}
