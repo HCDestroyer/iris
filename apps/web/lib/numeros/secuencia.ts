@@ -4,7 +4,7 @@ import type { EstadoLectura } from "@/lib/lectura";
 import type { Canal } from "./tipos";
 
 /*
- * «Lista para atender por WhatsApp · N de 7» (fase 3 del rediseño, informe §B.1): datos legales →
+ * «Lista para atender por WhatsApp · N de 6» (7 con horario; fase 3 del rediseño, informe §B.1): datos legales →
  * conexión con Meta → número conectado → plantillas aprobadas → horario → cola → número configurado.
  * Cada paso sale de la API (`GET /datos-legales`, `GET /mensajeria/conexion-meta`, `GET /canales`,
  * `GET /plantillas-whatsapp`, `GET /horarios` y `GET /colas`). Sin permiso para leer algo, ese paso
@@ -104,7 +104,7 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                 const activos = hs.filter((h) => h.activo).length;
                 return activos > 0
                     ? { estado: "listo", detalle: activos === 1 ? "1 horario" : `${activos} horarios`, href: RUTAS_WHATSAPP.horarios }
-                    : { estado: "falta", detalle: "Sin horario el número atiende siempre: crea uno con las horas de atención.", href: RUTAS_WHATSAPP.horarios };
+                    : { estado: "recomendado", detalle: "Sin horario el número atiende siempre. Recomendado: uno con las horas de atención.", href: RUTAS_WHATSAPP.horarios };
             },
             "ver la bandeja",
         ),

@@ -6,7 +6,7 @@ Conectar los números de WhatsApp de la empresa para recibir y contestar mensaje
 
 ## Cómo se usa
 
-Arriba, **Lista para atender por WhatsApp · N de 7** dice qué falta, en orden y con lo que Iris leyó: **Datos legales**, **Conexión con Meta**, **Número conectado**, **Plantillas aprobadas**, **Horario de atención**, **Cola de la bandeja** y **Número configurado**. **Completar lo que falta** lleva al primer paso pendiente; cada paso de la lista también lleva a donde se hace. Si algo no se pudo leer, no se muestra cuánto falta: pulsa **Reintentar**.
+Arriba, **Lista para atender por WhatsApp · N de 6** (7 cuando ya hay horario) dice qué falta, en orden y con lo que Iris leyó: **Datos legales**, **Conexión con Meta**, **Número conectado**, **Plantillas aprobadas**, **Cola de la bandeja** y **Número configurado**. **Horario de atención** es **Recomendado**, como **Teléfono en Iris** en la centralita: sin horario el número atiende siempre y no cuenta para el total; con horario aparece **Listo**. **Completar lo que falta** lleva al primer paso pendiente; cada paso de la lista también lleva a donde se hace. Si algo no se pudo leer, no se muestra cuánto falta: pulsa **Reintentar**.
 
 1. En **Administración**, abre **Números de WhatsApp**.
 2. Pulsa **Conectar número** y elige cómo:

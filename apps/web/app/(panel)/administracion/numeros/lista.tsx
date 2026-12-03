@@ -58,7 +58,7 @@ function parte<T>(lectura: EstadoLectura<Datos>, elegir: (d: Datos) => T | null)
 }
 
 /**
- * «Números de WhatsApp» (Administración). Arriba, «Lista para atender por WhatsApp · N de 7»
+ * «Números de WhatsApp» (Administración). Arriba, «Lista para atender por WhatsApp · N de 6»
  * (fase 3 del rediseño: datos legales → conexión con Meta → número → plantillas → horario → cola →
  * número configurado), calculado con lo que devuelve la API. Debajo, los números como lista: cada
  * fila abre la ficha del número (pestañas Conexión · Uso y horario · Llamadas · Compartir)

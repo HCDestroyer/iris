@@ -18,11 +18,19 @@ const todoListo = (): DatosSecuenciaWhatsapp => ({
 });
 const por = (s: ReturnType<typeof seccionesWhatsapp>, id: string) => s.find((x) => x.id === id);
 
-describe("Lista para atender por WhatsApp · N de 7", () => {
-    it("todo listo: 7 de 7, en el orden de la guía", () => {
+describe("Lista para atender por WhatsApp · N de 6", () => {
+    it("todo listo, con horario: el horario hecho cuenta (7 de 7), como «Teléfono en Iris»", () => {
         const s = seccionesWhatsapp(todoListo());
         expect(s.map((x) => x.id)).toEqual(["legales", "meta", "numero", "plantillas", "horario", "cola", "configurar"]);
         expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 7, total: 7 });
+        // El horario cuenta como hecho cuando existe; sin él es solo recomendado (como «Teléfono en Iris»).
+        expect(por(s, "horario")?.estado).toBe("listo");
+    });
+
+    it("sin horario: «Recomendado» y no cuenta, 6 de 6", () => {
+        const s = seccionesWhatsapp({ ...todoListo(), horarios: listo([]) });
+        expect(por(s, "horario")).toMatchObject({ estado: "recomendado", href: RUTAS_WHATSAPP.horarios });
+        expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 6, total: 6, primeraPendiente: null });
     });
 
     it("sin nada: lo primero son los datos legales y cada paso lleva a hacerlo", () => {
@@ -34,7 +42,9 @@ describe("Lista para atender por WhatsApp · N de 7", () => {
             horarios: listo([]),
             colas: listo([]),
         });
-        expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 0, total: 7, primeraPendiente: { id: "legales", href: RUTAS_WHATSAPP.legales } });
+        expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 0, total: 6, primeraPendiente: { id: "legales", href: RUTAS_WHATSAPP.legales } });
+        // Sin horario: «Recomendado», no cuenta para el total pero lleva a crearlo.
+        expect(por(s, "horario")).toMatchObject({ estado: "recomendado", href: RUTAS_WHATSAPP.horarios });
         expect(por(s, "legales")?.detalle).toBe("Faltan 2 datos.");
         expect(por(s, "numero")?.href).toBe(RUTAS_WHATSAPP.nuevo);
         expect(s.filter((x) => x.id !== "configurar").every((x) => x.href)).toBe(true);
