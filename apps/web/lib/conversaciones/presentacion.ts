@@ -42,14 +42,12 @@ export const CLASE_PUNTO: Record<TonoUso, string> = {
     neutro: "bg-muted-foreground",
 };
 
-/** Clases de la píldora con el nombre del número («Soporte»). */
-export const CLASE_PILDORA: Record<TonoUso, string> = {
-    marca: "bg-primary/10 text-primary",
-    alerta: "bg-warning/10 text-warning",
-    info: "bg-info/10 text-info",
-    exito: "bg-success/10 text-success",
-    neutro: "bg-elevated text-muted-foreground",
-};
+/**
+ * Clases de la píldora con el uso o el nombre del número («Soporte», «Cobros»). Siempre neutra
+ * (gris): el uso no es un estado y no lleva el color de uno (fase 5 del rediseño, §D). Lo que
+ * distingue a cada número es su punto (`CLASE_PUNTO`) y su texto.
+ */
+export const CLASE_PILDORA_USO = "bg-elevated text-muted-foreground";
 
 /** Color de una etiqueta (tokens de Horus). */
 export const CLASE_ETIQUETA: Record<string, string> = {
