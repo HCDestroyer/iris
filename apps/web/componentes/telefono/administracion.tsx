@@ -8,7 +8,7 @@ import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import type { Centralita } from "@/lib/centralita/tipos";
 import { formatearFecha } from "@/lib/fechas";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { estadoTelefonoCentralita, textoPruebaTelefono } from "@/lib/telefono/administracion";
 import { activarTelefono, crearGrupo, desactivarTelefono, editarGrupo, leerGrupos, probarTelefonoCentralita } from "@/lib/telefono/api";
@@ -30,6 +30,8 @@ export function TarjetaTelefono({ centralita: c, configura, alCambiar }: { centr
     const [apagar, setApagar] = useState(false);
     // Encender abre el puente hasta la Issabel para contestar y llamar desde el panel: nivel 1.
     const [encender, setEncender] = useState(false);
+    const claveEncender = useClaveIdempotencia();
+    const claveApagar = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
     const hacer = async (f: () => Promise<unknown>, ok?: string) => {
         setOcupado(true);
@@ -156,7 +158,7 @@ export function TarjetaTelefono({ centralita: c, configura, alCambiar }: { centr
                 confirmar="Encender"
                 textoOcupado="Encendiendo…"
                 ejecutar={async () => {
-                    await activarTelefono(c.id, c.version);
+                    await conClave(claveEncender, (k) => activarTelefono(c.id, c.version, k));
                     avisar({ titulo: "Teléfono encendido" });
                     alCambiar();
                 }}
@@ -172,7 +174,7 @@ export function TarjetaTelefono({ centralita: c, configura, alCambiar }: { centr
                 confirmar="Apagar"
                 textoOcupado="Apagando…"
                 ejecutar={async () => {
-                    await desactivarTelefono(c.id, c.version);
+                    await conClave(claveApagar, (k) => desactivarTelefono(c.id, c.version, k));
                     avisar({ titulo: "Teléfono apagado" });
                     alCambiar();
                 }}

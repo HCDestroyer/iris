@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ErrorLectura } from "@/componentes/error-lectura";
+import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { leerCentralita } from "@/lib/centralita/api";
 import { huellaLegible } from "@/lib/centralita/presentacion";
@@ -118,7 +119,7 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                 const p = await probarTelefonoCentralita(c.id);
                 if (p.estado === "ok" && p.centralita) {
                     try {
-                        await activarTelefono(c.id, p.centralita.version);
+                        await activarTelefono(c.id, p.centralita.version, nuevaClaveIdempotencia());
                         titulo = "Teléfono guardado y encendido";
                     } catch (e) {
                         detalle = mensajeDeError(e).titulo;

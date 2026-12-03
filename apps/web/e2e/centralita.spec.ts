@@ -109,7 +109,7 @@ test.describe("Centralita: administración", () => {
         expect(api.centralita.recibido.quitadas).toBe(1);
     });
 
-    test("apagar y encender piden confirmación con su resumen (niveles 2 y 1)", async ({ page }) => {
+    test("apagar (en rojo, sin motivo: la API no lo recibe) y encender (nivel 1) confirman con su resumen; sin red, el error queda en el modal y se reintenta con la misma clave", async ({ page }) => {
         const api = await abrir(page, RUTA, { conectada: true });
         const conexion = slot(page, "conexion-centralita");
         await conexion.getByRole("button", { name: "Apagar" }).click();
@@ -119,8 +119,21 @@ test.describe("Centralita: administración", () => {
         await expect(apagar.getByRole("button", { name: "Volver" })).toBeFocused();
         await esperarSinDesbordes(page);
         await captura(page, "3c-apagar");
+        // El primer intento se corta sin respuesta: el error queda dentro y el reintento repite la clave.
+        const claves: string[] = [];
+        let cortar = true;
+        await page.route("**/api/v1/mensajeria/centralitas/*/desactivar", async (route) => {
+            claves.push(route.request().headers()["idempotency-key"] ?? "");
+            if (!cortar) return route.fallback();
+            cortar = false;
+            await route.abort("failed");
+        });
+        await apagar.getByRole("button", { name: "Apagar" }).click();
+        await expect(apagar).toContainText("Sin conexión con Iris");
         await apagar.getByRole("button", { name: "Apagar" }).click();
         await expect(page.getByText("Centralita apagada")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
         await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "desactivada");
 
         await conexion.getByRole("button", { name: "Encender" }).click();

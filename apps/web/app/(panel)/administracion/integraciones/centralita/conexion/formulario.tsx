@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { SecretoCambiable } from "@/componentes/numeros/secreto-guardado";
+import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activarCentralita, actualizarCentralita, crearCentralita, leerCentralita, probarCentralita, probarDatosCentralita } from "@/lib/centralita/api";
 import { cambiaDestino, esquemaConexion, huellaLegible, valoresConexion, type ValoresConexion } from "@/lib/centralita/presentacion";
@@ -102,7 +103,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
             if (!encendida) {
                 const p = await probarCentralita(guardada.id);
                 if (p.estado === "ok" && p.centralita) {
-                    await activarCentralita(guardada.id, p.centralita.version);
+                    await activarCentralita(guardada.id, p.centralita.version, nuevaClaveIdempotencia());
                     encendida = true;
                 }
             }

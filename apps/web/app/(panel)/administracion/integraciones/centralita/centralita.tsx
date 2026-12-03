@@ -35,7 +35,7 @@ import { PERMISO_ASIGNAR_EXTENSION, PERMISO_CONFIGURAR_CENTRALITA, type Centrali
 import { buscarPersonas, type PersonaChat } from "@/lib/chat/api";
 import { formatearFecha } from "@/lib/fechas";
 import { estadoExtension } from "@/lib/telefono/administracion";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
 
@@ -118,6 +118,8 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
     const [apagar, setApagar] = useState(false);
     // Encender empieza a escuchar la Issabel (sale del sistema): nivel 1, con su resumen.
     const [encender, setEncender] = useState(false);
+    const claveEncender = useClaveIdempotencia();
+    const claveApagar = useClaveIdempotencia();
     const [huella, setHuella] = useState(false);
     const [error, setError] = useState<unknown>(null);
     const senal = ultimaSenal(c, ahora);
@@ -236,7 +238,7 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
                 confirmar="Encender"
                 textoOcupado="Encendiendo…"
                 ejecutar={async () => {
-                    await activarCentralita(c.id, c.version);
+                    await conClave(claveEncender, (k) => activarCentralita(c.id, c.version, k));
                     avisar({ titulo: "Centralita encendida" });
                     alCambiar();
                 }}
@@ -255,7 +257,7 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
                 confirmar="Apagar"
                 textoOcupado="Apagando…"
                 ejecutar={async () => {
-                    await desactivarCentralita(c.id, c.version);
+                    await conClave(claveApagar, (k) => desactivarCentralita(c.id, c.version, k));
                     avisar({ titulo: "Centralita apagada" });
                     alCambiar();
                 }}
@@ -324,6 +326,7 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
     const lectura = useLectura((signal) => leerExtensiones(c.id, signal));
     const [asignar, setAsignar] = useState(false);
     const [quitar, setQuitar] = useState<ExtensionCentralita | null>(null);
+    const claveQuitar = useClaveIdempotencia();
     const lista = lectura.estado === "listo" ? (lectura.datos ?? []) : [];
     return (
         <Tarjeta data-slot="extensiones-centralita">
@@ -397,7 +400,7 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
                 textoOcupado="Quitando…"
                 ejecutar={async () => {
                     if (!quitar) return;
-                    await quitarExtension(c.id, quitar.id);
+                    await conClave(claveQuitar, (k) => quitarExtension(c.id, quitar.id, k));
                     avisar({ titulo: `Extensión ${quitar.extension} quitada` });
                     void lectura.refrescar({ silencioso: true });
                 }}

@@ -8,7 +8,7 @@ import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { formatearFecha } from "@/lib/fechas";
 import { erroresACampos } from "@/lib/formularios";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import type { Lectura } from "@/lib/lectura";
 import { esquemaRelevo, estadoRelevo, puertosFirewall, urlsDelFormulario, valoresRelevo, type ValoresRelevo } from "@/lib/telefono/administracion";
 import { guardarRelevo, rotarRelevo } from "@/lib/telefono/api";
@@ -173,6 +173,7 @@ const ESCRIBIR_ROTAR = "CAMBIAR";
  * y las llamadas más largas se cortan. Se escribe CAMBIAR; si falla, el error queda dentro del modal.
  */
 export function ConfirmarRotarRelevo({ relevo: r, abierto, alCerrar, alRotar }: { relevo: RelevoTelefono; abierto: boolean; alCerrar: () => void; alRotar: (r: RelevoTelefono) => void }) {
+    const clave = useClaveIdempotencia();
     return (
         <ConfirmacionModal
             open={abierto}
@@ -190,7 +191,7 @@ export function ConfirmarRotarRelevo({ relevo: r, abierto, alCerrar, alRotar }: 
             confirmar="Cambiar la clave"
             textoOcupado="Cambiando…"
             ejecutar={async () => {
-                const nuevo = await rotarRelevo(r.version);
+                const nuevo = await conClave(clave, (k) => rotarRelevo(r.version, k));
                 avisar({ titulo: "Clave del relevo cambiada" });
                 alRotar(nuevo);
             }}
