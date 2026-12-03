@@ -441,13 +441,13 @@ export function FormularioPagina({
                     {migas ? <Migas migas={migas} /> : null}
                     <div className="flex min-w-0 items-center gap-3">
                         <div className="grid min-w-0 flex-1 gap-1">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                                <h1 id={idTitulo} className="min-w-0 text-xl font-semibold tracking-[-0.015em] sm:text-2xl">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                                <h1 id={idTitulo} className="min-w-0 max-w-full text-xl break-words font-semibold tracking-[-0.015em] sm:text-2xl">
                                     {titulo}
                                 </h1>
                                 <BotonManualPantalla />
                                 {/* Argos: la marca «Cambios sin guardar» junto al título mientras los hay. */}
-                                {hayCambios ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="ml-1.5" /> : null}
+                                {hayCambios ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
                             </div>
                             {descripcion ? (
                                 <p id={idDescripcion} className="text-sm text-muted-foreground">
