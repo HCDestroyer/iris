@@ -171,7 +171,9 @@ func AfirmaSerPersona(texto string) bool { return afirmaSerPersona(texto) }
 func PidePersona(texto string) bool      { return pidePersona(texto) }
 
 // PresentaComoPersona: el validador de los textos de estilo (§17.12).
-func PresentaComoPersona(texto, nombre string) bool { return presentaComoPersona(texto, nombre) }
+func PresentaComoPersona(texto, nombre, empresa string) bool {
+	return presentaComoPersona(texto, nombre, empresa)
+}
 func PreguntaSiEsPersona(texto string) bool {
 	return rePreguntaPersona.MatchString(texto)
 }

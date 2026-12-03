@@ -69,6 +69,18 @@ describe("personalidad y trato (§17.12)", () => {
             ["No soy un bot.", "", true],
         ];
         for (const [texto, nombre, persona] of casos) expect([texto, presentaComoPersona(texto, nombre)]).toEqual([texto, persona]);
+        // El nombre real de la empresa vale como {empresa}; otro nombre, no. Un área con «técnico» detrás no es un rol.
+        const conEmpresa: [string, string, boolean][] = [
+            ["Te saluda TurboNet", "TurboNet", false],
+            ["¡Hola! Te saluda Claro Hogar", "Claro Hogar", false],
+            ["Te saluda Internet Rápido", "Internet Rápido", false],
+            ["Te saluda TurboNet", "Claro Hogar", true],
+            ["Te saluda Internet Rápido", "", true],
+            ["Te atiende Soporte Técnico", "", false],
+            ["Te atiende Soporte Técnico de TurboNet", "TurboNet", false],
+            ["Te atiende el técnico Carlos", "", true],
+        ];
+        for (const [texto, empresa, persona] of conEmpresa) expect([texto, empresa, presentaComoPersona(texto, "", empresa)]).toEqual([texto, empresa, persona]);
     });
 
     it("dice en llano qué haría la prueba con una falta de respeto", () => {

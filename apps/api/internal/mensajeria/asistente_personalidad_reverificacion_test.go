@@ -2,6 +2,8 @@ package mensajeria_test
 
 import (
 	"fmt"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
@@ -77,8 +79,27 @@ func TestPersonalidadReverificacionReglas(t *testing.T) {
 		{"Gracias, soy tu asesora del equipo.", "", true},
 		{"No soy un bot.", "", true},
 	} {
-		if got := mensajeria.PresentaComoPersona(c.texto, c.nombre); got != c.persona {
+		if got := mensajeria.PresentaComoPersona(c.texto, c.nombre, ""); got != c.persona {
 			t.Errorf("presentaComoPersona(%q, %q) = %v", c.texto, c.nombre, got)
+		}
+	}
+	// El nombre real de la empresa activa vale como {empresa}; otro nombre, no. Un área con «técnico»
+	// detrás no es un rol de persona.
+	for _, c := range []struct {
+		texto, empresa string
+		persona        bool
+	}{
+		{"Te saluda TurboNet", "TurboNet", false},
+		{"¡Hola! Te saluda Claro Hogar", "Claro Hogar", false},
+		{"Te saluda Internet Rápido", "Internet Rápido", false},
+		{"Te saluda TurboNet", "Claro Hogar", true},
+		{"Te saluda Internet Rápido", "", true},
+		{"Te atiende Soporte Técnico", "", false},
+		{"Te atiende Soporte Técnico de TurboNet", "TurboNet", false},
+		{"Te atiende el técnico Carlos", "", true},
+	} {
+		if got := mensajeria.PresentaComoPersona(c.texto, "", c.empresa); got != c.persona {
+			t.Errorf("presentaComoPersona(%q, empresa %q) = %v", c.texto, c.empresa, got)
 		}
 	}
 }
@@ -95,5 +116,19 @@ func TestPersonalidadReverificacionTerceroPidePersona(t *testing.T) {
 	x.exigirPaso(c, "cliente_lo_pidio")
 	if c["estado"] == "resuelta" || x.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'asistente.conversacion_cerrada' AND payload->>'conversacion_id' = $1`, conv) != 0 {
 		t.Fatal("cerró aunque un familiar pidió una persona")
+	}
+}
+
+// R5. Al guardar: el nombre de la empresa activa escrito tal cual vale; otro nombre da 422 y el motivo
+// dice que se use {empresa}.
+func TestPersonalidadReverificacionNombreEmpresa(t *testing.T) {
+	x := bandejaPersonalidad(t)
+	x.autonomo("siempre_primero", nil)
+	x.exigir(x.ajustes(map[string]any{"perfiles": []any{perfilEstilo(personalidadBase(map[string]any{"saludo": "¡Hola! Te saluda Empresa 1"}), nil)}}), http.StatusOK)
+	x.exigir(x.ajustes(map[string]any{"perfiles": []any{perfilEstilo(personalidadBase(map[string]any{"saludo": "Te atiende Soporte Técnico"}), nil)}}), http.StatusOK)
+	r := x.ajustes(map[string]any{"perfiles": []any{perfilEstilo(personalidadBase(map[string]any{"saludo": "Te saluda TurboNet"}), nil)}})
+	x.exigir(r, http.StatusUnprocessableEntity)
+	if e := fmt.Sprint(r.cuerpo["errors"]); !strings.Contains(e, "personalidad.saludo") || !strings.Contains(e, "Si es el nombre de la empresa, usa {empresa}") {
+		t.Fatalf("422 sin el motivo: %v", r.cuerpo)
 	}
 }

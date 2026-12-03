@@ -196,7 +196,7 @@ func porColaDe(crudo []byte) []AccionesCola {
 
 var reCodigoPerfil = regexp.MustCompile(`^[a-z][a-z0-9_]{1,29}$`)
 
-func validarPerfil(p *PerfilAsistente, campo string) error {
+func validarPerfil(p *PerfilAsistente, campo, empresa string) error {
 	p.Nombre = strings.TrimSpace(p.Nombre)
 	if p.Nombre == "" || utf8.RuneCountInString(p.Nombre) > 40 {
 		return campoConv(campo+".nombre", "Entre 1 y 40 caracteres", "texto")
@@ -212,10 +212,10 @@ func validarPerfil(p *PerfilAsistente, campo string) error {
 	if p.Limites.DiasAdelanteMax < 1 || p.Limites.DiasAdelanteMax > 14 {
 		return campoConv(campo+".limites.diasAdelanteMax", "Entre 1 y 14 días", "rango")
 	}
-	return validarEstilo(p, campo)
+	return validarEstilo(p, campo, empresa)
 }
 
-func validarPerfiles(ps []PerfilAsistente) error {
+func validarPerfiles(ps []PerfilAsistente, empresa string) error {
 	if len(ps) > MaxPerfiles {
 		return campoConv("perfiles", fmt.Sprintf("Hasta %d perfiles", MaxPerfiles), "maxItems")
 	}
@@ -232,7 +232,7 @@ func validarPerfiles(ps []PerfilAsistente) error {
 			return campoConv(campo+".codigo", "Código repetido", "unico")
 		}
 		vistos[ps[i].Codigo] = true
-		if err := validarPerfil(&ps[i], campo); err != nil {
+		if err := validarPerfil(&ps[i], campo, empresa); err != nil {
 			return err
 		}
 	}
@@ -304,7 +304,12 @@ func (m *Modulo) aplicarAutonomo(ctx context.Context, q *mensajeriabd.Queries, e
 	}
 	var err error
 	if len(in.Perfiles) > 0 {
-		if err := validarPerfiles(in.Perfiles); err != nil {
+		// El nombre de la empresa (el valor de {empresa}) vale escrito tal cual en los textos de estilo.
+		nombreEmpresa, err := q.NombreEmpresa(ctx, empresa)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return f, err
+		}
+		if err := validarPerfiles(in.Perfiles, strings.TrimSpace(nombreEmpresa)); err != nil {
 			return f, err
 		}
 		if p.Perfiles, err = json.Marshal(in.Perfiles); err != nil {

@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { avisar, Aviso, Campo, CampoNumero, CampoSelector, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AccionesAsistente } from "@/componentes/asistente/acciones";
 import { PersonalidadTrato } from "@/componentes/asistente/personalidad-trato";
@@ -11,7 +11,7 @@ import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { guardarAjustesAsistente } from "@/lib/asistente/api";
 import { exigenciaDeSaldo, NOMBRE_PRIORIDAD, PRIORIDADES, type AjustesDePrueba, type PerfilAsistente } from "@/lib/asistente/fase3";
 import { estiloDeValores } from "@/lib/asistente/personalidad";
-import { codigoDePerfil, entradaPerfiles, esDefecto, herenciaDelGeneral, esquemaPerfil, perfilDeValores, perfilesCon, perfilesDe, valoresPerfil, type ValoresPerfil } from "@/lib/asistente/fase3b";
+import { codigoDePerfil, entradaPerfiles, esDefecto, herenciaDelGeneral, esquemaPerfilPara, perfilDeValores, perfilesCon, perfilesDe, valoresPerfil, type ValoresPerfil } from "@/lib/asistente/fase3b";
 import type { AjustesAsistente } from "@/lib/asistente/tipos";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useSesion } from "@/lib/sesion";
@@ -29,12 +29,14 @@ export function FormularioPerfil({ ajustes, perfil }: { ajustes: AjustesAsistent
     const router = useRouter();
     const clave = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
-    const form = useForm<ValoresPerfil>({ resolver: zodResolver(esquemaPerfil), defaultValues: valoresPerfil(perfil) });
+    const empresa = useSesion().yo.empresaActiva?.nombre ?? "";
+    // El nombre de la empresa activa vale escrito tal cual en los textos (como en el servidor).
+    const esquema = useMemo(() => esquemaPerfilPara(empresa), [empresa]);
+    const form = useForm<ValoresPerfil>({ resolver: zodResolver(esquema), defaultValues: valoresPerfil(perfil) });
     const [saldoConNumero, daSaldo] = useWatch({ control: form.control, name: ["saldoConNumero", "acciones.dar_saldo"] });
     const errores = form.formState.errors;
     const conflicto = error instanceof ErrorApi && error.estado === 409;
     const general = perfil ? esDefecto(perfil) : false;
-    const empresa = useSesion().yo.empresaActiva?.nombre ?? "";
 
     /** «Pruébalo» con lo del formulario, sin guardar (las categorías y el modo, los guardados). */
     function ajustesDePrueba(): AjustesDePrueba {

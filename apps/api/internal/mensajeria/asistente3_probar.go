@@ -234,6 +234,11 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 		return pruebaPreparada{}, problemaIA(err)
 	}
 	out := pruebaPreparada{cfg: cfg, empresa: empresa, modo: aj.ModoAutonomo}
+	nombreISP, err := q.NombreEmpresa(ctx, empresa)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return pruebaPreparada{}, err
+	}
+	out.nombreEmpresa = strings.TrimSpace(nombreISP)
 	def := perfilesDe(aj.Perfiles)[0]
 	out.perfil = PerfilPrueba{Acciones: def.Acciones, Limites: def.Limites, ExigeVerificacionFuerte: def.ExigeVerificacionFuerte}
 	out.estilo = PerfilAsistente{Personalidad: def.Personalidad, Trato: def.Trato}
@@ -248,7 +253,7 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 		if a.Perfil != nil {
 			p := PerfilAsistente{Codigo: PerfilDefecto, Nombre: "Prueba", Acciones: a.Perfil.Acciones, Limites: a.Perfil.Limites}
 			p.Acciones.PasarAPersona = true
-			if err := validarPerfil(&p, "ajustes.perfil"); err != nil {
+			if err := validarPerfil(&p, "ajustes.perfil", out.nombreEmpresa); err != nil {
 				return pruebaPreparada{}, err
 			}
 			out.perfil = PerfilPrueba{Acciones: p.Acciones, Limites: p.Limites, ExigeVerificacionFuerte: a.Perfil.ExigeVerificacionFuerte}
@@ -260,7 +265,7 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 			if e.Trato == nil {
 				e.Trato = out.estilo.Trato
 			}
-			if err := validarEstilo(&e, "ajustes.perfil"); err != nil {
+			if err := validarEstilo(&e, "ajustes.perfil", out.nombreEmpresa); err != nil {
 				return pruebaPreparada{}, err
 			}
 			out.estilo = e
@@ -369,11 +374,6 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 	b.WriteString("\n</datos>\n" + bloque.String() + "\n<acciones>\n" + strings.Join(acciones, "; ") + "\n</acciones>\n<mensaje>\n")
 	b.WriteString(neutralizar(redactado) + "\n</mensaje>\n\nDevuelve solo el JSON.")
 	out.contexto.contenido = b.String()
-	nombreISP, err := q.NombreEmpresa(ctx, empresa)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return pruebaPreparada{}, err
-	}
-	out.nombreEmpresa = strings.TrimSpace(nombreISP)
 	out.pedido = PedidoIA{Modelo: cfg.Modelo, Instrucciones: InstruccionesProbarPara(out.estilo, out.nombreEmpresa), Contenido: out.contexto.contenido, MaxTokens: 4096}
 	if out.reserva, err = uuid.NewV7(); err != nil {
 		return pruebaPreparada{}, err

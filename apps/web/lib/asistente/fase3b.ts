@@ -10,7 +10,7 @@ import {
     type ClaveAccion,
     type PerfilAsistente,
 } from "./fase3";
-import { estiloDeValores, esquemaEstilo, valoresEstilo } from "./personalidad";
+import { estiloDeValores, esquemaEstiloPara, valoresEstilo } from "./personalidad";
 import { hastaCorto, textoMotivoReconexion } from "./reconexion-presentacion";
 import type { AjustesAsistente, EntradaAjustesAsistente } from "./tipos";
 
@@ -97,15 +97,17 @@ const acciones = z.object({
     reconexion_temporal: z.boolean(),
 });
 
-export const esquemaPerfil = z.object({
+/** El esquema del perfil; empresa: el nombre de la empresa activa (vale como {empresa} en los textos). */
+export const esquemaPerfilPara = (empresa: string) => z.object({
     nombre: z.string().trim().min(1, "Escribe el nombre del perfil").max(40, "Hasta 40 caracteres"),
     acciones,
     saldoConNumero: z.boolean(),
     prioridadMaxima: z.enum(PRIORIDADES),
     diasAdelanteMax: entero(1, 14, "Entre 1 y 14 días"),
     /** Personalidad y trato (§17.12). */
-    estilo: esquemaEstilo,
+    estilo: esquemaEstiloPara(empresa),
 });
+export const esquemaPerfil = esquemaPerfilPara("");
 export type ValoresPerfil = z.infer<typeof esquemaPerfil>;
 
 /** Un perfil nuevo empieza como el de fábrica: lo de dinero apagado. */

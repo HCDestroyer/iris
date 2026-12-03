@@ -2952,5 +2952,7 @@ Acciones del turno nuevas: `poner_limite` y `cerrar_por_respeto` (`asistente.acc
   después de «te atiende» o «aquí», o antes de «te saluda», un nombre propio se rechaza salvo que sea
   una palabra de área (Soporte, Atención, Ventas, Equipo…) o el nombre del asistente («te atiende
   Carlos de Acme», «te atiende el licenciado Carlos» y «Carlos te saluda» no; «te atiende Soporte
-  Acme» y «el equipo de Ventas» sí); un rol posesivo («tu asesora») cuenta en toda la oración, aunque venga después de
+  Acme» y «el equipo de Ventas» sí); el nombre real de la empresa activa (el valor de `{empresa}`)
+  escrito tal cual vale («Te saluda TurboNet»); otro nombre da 422 con «Si es el nombre de la empresa,
+  usa {empresa}»; y «técnico» después de una palabra de área («Soporte Técnico») no es un rol; un rol posesivo («tu asesora») cuenta en toda la oración, aunque venga después de
   una coma.

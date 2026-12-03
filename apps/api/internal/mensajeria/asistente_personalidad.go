@@ -217,7 +217,9 @@ func validarTextoEstilo(s *string, campo string, maximo int, conVariables bool) 
 	return nil
 }
 
-func validarEstilo(p *PerfilAsistente, campo string) error {
+// validarEstilo valida la personalidad y el trato. empresa: el nombre de la empresa activa (el mismo
+// valor que reemplaza {empresa}): escrito tal cual no cuenta como el nombre de una persona.
+func validarEstilo(p *PerfilAsistente, campo, empresa string) error {
 	if p.Personalidad != nil {
 		x := p.Personalidad
 		c := campo + ".personalidad"
@@ -251,13 +253,13 @@ func validarEstilo(p *PerfilAsistente, campo string) error {
 		if err := validarTextoEstilo(x.Saludo, c+".saludo", MaxSaludoAsistente, true); err != nil {
 			return err
 		}
-		if x.Saludo != nil && presentaComoPersona(*x.Saludo, deref(x.Nombre)) {
+		if x.Saludo != nil && presentaComoPersona(*x.Saludo, deref(x.Nombre), empresa) {
 			return comoPersona(c + ".saludo")
 		}
 		if err := validarTextoEstilo(x.Despedida, c+".despedida", MaxDespedidaAsistente, true); err != nil {
 			return err
 		}
-		if x.Despedida != nil && presentaComoPersona(*x.Despedida, deref(x.Nombre)) {
+		if x.Despedida != nil && presentaComoPersona(*x.Despedida, deref(x.Nombre), empresa) {
 			return comoPersona(c + ".despedida")
 		}
 		if err := validarTextoEstilo(x.Instrucciones, c+".instrucciones", MaxInstrucciones, false); err != nil {
@@ -284,13 +286,13 @@ func validarEstilo(p *PerfilAsistente, campo string) error {
 		if err := validarTextoEstilo(x.MensajeLimite, c+".mensajeLimite", MaxMensajeTrato, true); err != nil {
 			return err
 		}
-		if x.MensajeLimite != nil && presentaComoPersona(*x.MensajeLimite, nombreAsistente) {
+		if x.MensajeLimite != nil && presentaComoPersona(*x.MensajeLimite, nombreAsistente, empresa) {
 			return comoPersona(c + ".mensajeLimite")
 		}
 		if err := validarTextoEstilo(x.MensajeCierre, c+".mensajeCierre", MaxMensajeTrato, true); err != nil {
 			return err
 		}
-		if x.MensajeCierre != nil && presentaComoPersona(*x.MensajeCierre, nombreAsistente) {
+		if x.MensajeCierre != nil && presentaComoPersona(*x.MensajeCierre, nombreAsistente, empresa) {
 			return comoPersona(c + ".mensajeCierre")
 		}
 	}
@@ -472,12 +474,16 @@ func invisibleNoPermitido(t string) bool {
 // («como tu asesor»), no con cualquier mayúscula («como Cliente preferente»); «te atiende» solo toma un
 // nombre si la idea es solo un nombre («te atiende Carlos», no «te atiende Soporte Acme»); y un rol
 // posesivo («tu asesora») cuenta en toda la oración, aunque venga después de una coma.
-func presentaComoPersona(t, nombre string) bool {
+// empresa: el nombre de la empresa activa; escrito tal cual («Te saluda TurboNet») vale como {empresa}.
+func presentaComoPersona(t, nombre, empresa string) bool {
 	asistente := "el asistente virtual"
 	if nombre != "" {
 		asistente = nombre
 	}
 	x := strings.NewReplacer("{nombre_cliente}", "cliente", "{empresa}", "la empresa", "{asistente}", asistente).Replace(norm.NFKC.String(t))
+	if e := strings.TrimSpace(norm.NFKC.String(empresa)); e != "" {
+		x = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}])`+regexp.QuoteMeta(e)+`([^\p{L}\p{N}]|$)`).ReplaceAllString(x, "${1}la empresa${2}")
+	}
 	if reNiegaSerBot.MatchString(x) {
 		return true
 	}
@@ -507,6 +513,10 @@ func presentaComoPersona(t, nombre string) bool {
 		}
 		// Un rol de persona en la idea, salvo que lo niegue («no soy una persona»).
 		for _, r := range reRolHumano.FindAllStringIndex(resto, -1) {
+			// «Soporte Técnico», «equipo técnico»: después de una palabra de área no es un rol de persona.
+			if ws := strings.Fields(resto[:r[0]+1]); len(ws) > 0 && areas[strings.ToLower(strings.Trim(ws[len(ws)-1], ".,;:!?¡¿'\"()"))] {
+				continue
+			}
 			if !negado && !reNoAntes.MatchString(resto[:r[0]]+" ") {
 				return true
 			}
@@ -764,7 +774,7 @@ func estiloDeFabrica(p PerfilAsistente) bool {
 }
 
 func comoPersona(campo string) error {
-	return campoConv(campo, "El asistente no se puede presentar como una persona: sin nombres propios (salvo el suyo) ni roles como asesor o agente. Siempre es el asistente virtual", "persona")
+	return campoConv(campo, "El asistente no se puede presentar como una persona: sin nombres propios (salvo el suyo) ni roles como asesor o agente. Siempre es el asistente virtual. Si es el nombre de la empresa, usa {empresa}", "persona")
 }
 
 // areas: palabras de un área o del equipo, que no son el nombre de una persona.

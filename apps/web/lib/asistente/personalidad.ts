@@ -138,8 +138,11 @@ const NO_ANTES = /(?:^|[^\p{L}])(?:no|ni|nunca)\s+(?:\p{L}+\s+){0,2}$/iu;
  * con un rol de persona o niega ser un asistente. «como» solo cuenta con un rol; «te atiende» solo toma
  * un nombre si la idea es solo un nombre; un rol posesivo («tu asesora») cuenta en toda la oración.
  */
-export function presentaComoPersona(t: string, nombre: string): boolean {
-    const x = t.normalize("NFKC").replaceAll("{nombre_cliente}", "cliente").replaceAll("{empresa}", "la empresa").replaceAll("{asistente}", nombre || "el asistente virtual");
+export function presentaComoPersona(t: string, nombre: string, empresa = ""): boolean {
+    let x = t.normalize("NFKC").replaceAll("{nombre_cliente}", "cliente").replaceAll("{empresa}", "la empresa").replaceAll("{asistente}", nombre || "el asistente virtual");
+    // El nombre real de la empresa activa, escrito tal cual, vale como {empresa}.
+    const e = empresa.normalize("NFKC").trim();
+    if (e) x = x.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${e.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}\\p{N}]|$)`, "giu"), "$1la empresa$2");
     if (NIEGA_BOT.test(x)) return true;
     const propio = nombre.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
     // «Carlos te saluda»: un nombre propio justo antes de «te saluda / te atiende / te escribe».
@@ -153,13 +156,18 @@ export function presentaComoPersona(t: string, nombre: string): boolean {
         const negado = NO_ANTES.test(x.slice(Math.max(0, (m.index ?? 0) - 12), (m.index ?? 0) + m[0].length));
         const como = disparador === "como" || disparador === "te escribo como";
         if (!como && nombreAlInicio(resto, propio)) return true;
-        if (!negado && ROL_HUMANO.test(resto)) return true;
+        // «Soporte Técnico», «equipo técnico»: después de una palabra de área no es un rol de persona.
+        for (const r of resto.matchAll(new RegExp(ROL_HUMANO.source, "giu"))) {
+            const previa = resto.slice(0, (r.index ?? 0) + 1).split(/\s+/u).filter(Boolean).at(-1) ?? "";
+            if (AREAS.has(previa.replace(/^[.,;:!?¡¿'"()]+|[.,;:!?¡¿'"()]+$/gu, "").toLowerCase())) continue;
+            if (!negado) return true;
+        }
         if (!como && !negado && ROL_POSESIVO.test(oracion)) return true;
     }
     return false;
 }
 
-const COMO_PERSONA = "No lo presentes como una persona: sin otros nombres propios ni roles como asesor o agente";
+const COMO_PERSONA = "No lo presentes como una persona: sin otros nombres propios ni roles como asesor o agente. Si es el nombre de la empresa, usa {empresa}";
 
 function textoEstilo(max: number, conVariables: boolean) {
     return z
@@ -175,7 +183,8 @@ function textoEstilo(max: number, conVariables: boolean) {
         });
 }
 
-export const esquemaEstilo = z.object({
+/** El esquema de la personalidad y el trato; empresa: el nombre de la empresa activa (vale como {empresa}). */
+export const esquemaEstiloPara = (empresa: string) => z.object({
     personalidad: z.object({
         nombre: z
             .string()
@@ -204,9 +213,10 @@ export const esquemaEstilo = z.object({
         ["trato", "mensajeLimite", v.trato.mensajeLimite],
         ["trato", "mensajeCierre", v.trato.mensajeCierre],
     ] as const) {
-        if (texto.trim() && presentaComoPersona(texto, nombre)) ctx.addIssue({ code: "custom", path: [grupo, campo], message: COMO_PERSONA });
+        if (texto.trim() && presentaComoPersona(texto, nombre, empresa)) ctx.addIssue({ code: "custom", path: [grupo, campo], message: COMO_PERSONA });
     }
 });
+export const esquemaEstilo = esquemaEstiloPara("");
 export type ValoresEstilo = z.infer<typeof esquemaEstilo>;
 
 export function valoresEstilo(p?: Pick<PerfilAsistente, "personalidad" | "trato">): ValoresEstilo {
