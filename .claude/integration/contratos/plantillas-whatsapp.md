@@ -74,7 +74,14 @@ están en Meta (`conversaciones.md` §7.2.1), y se envían por `plantillaId`:
 - Al salir se revisa otra vez: si Meta la pausó o un dato de Iris quedó vacío, el mensaje falla con
   `plantilla_no_disponible` o `dato_faltante` y su causa; lo que Meta rechaza después se traduce con
   un mapa de códigos (`causaFalla`).
-- Un número sin cuenta registrada sigue con su mapa propio, por código (sin cambios). Una plantilla con datos del cliente de Argos (`cliente_nombre`,
+- Un número sin cuenta registrada sigue con su mapa propio, por código (sin cambios).
+- **Número prestado** (`conversaciones.md` §15.3; revisión de seguridad): la empresa que lo usa
+  prestado solo ve y manda las de la dueña con el uso `conversaciones` que hoy se pueden mandar
+  (nunca las de avisos, asistente o boletas, ni las rechazadas, en revisión o pausadas: para ella no
+  existen, 422 `plantilla_no_aprobada`), y las de marketing solo con marketing activado en **las dos**
+  empresas. Lo mismo se revisa al salir.
+- Los datos automáticos (`cliente_*`, `plan`, `empresa_nombre`) nunca se reciben: mandarlos es 422
+  `validacion` con `rule = variable_automatica`. La auditoría guarda `plantilla_id`, nunca los datos. Una plantilla con datos del cliente de Argos (`cliente_nombre`,
 `cliente_codigo`, `plan`) solo se manda en una conversación con el cliente **confirmado**; si no,
 422 `cliente_sin_confirmar` (el agente confirma el cliente o elige otra plantilla). Lo mismo para lo
 automático: el aviso de boleta fuera de la ventana no sale (`sin_aviso`) y un mensaje en cola que
