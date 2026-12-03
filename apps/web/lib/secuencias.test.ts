@@ -1,6 +1,6 @@
 import type { SeccionVerificacion } from "@iris/ui";
 import { describe, expect, it, vi } from "vitest";
-import { completarAccionable, primeraAccionable } from "./secuencias";
+import { comoRecomendado, completarAccionable, primeraAccionable, propsCompletar } from "./secuencias";
 
 const secciones: SeccionVerificacion[] = [
     { id: "a", titulo: "A", estado: "listo", href: "/a" },
@@ -23,5 +23,17 @@ describe("«Completar lo que falta» lleva a algo que se puede hacer", () => {
         completarAccionable([{ id: "e", titulo: "E", estado: "falta", alAbrir: abrir, href: "/e" }], navegar)();
         expect(abrir).toHaveBeenCalledOnce();
         expect(navegar).toHaveBeenCalledOnce();
+    });
+});
+
+describe("lo recomendado nunca cuenta", () => {
+    it("falta → «Recomendado»; listo sigue listo; los dos opcionales", () => {
+        expect(comoRecomendado({ id: "h", titulo: "Horario", estado: "falta" })).toEqual({ id: "h", titulo: "Horario", estado: "recomendado", opcional: true });
+        expect(comoRecomendado({ id: "h", titulo: "Horario", estado: "listo" })).toMatchObject({ estado: "listo", opcional: true });
+    });
+
+    it("sin nada que hacer desde aquí, «Completar» se oculta", () => {
+        expect(propsCompletar([{ id: "x", titulo: "X", estado: "sin_comprobar" }], () => undefined)).toEqual({ ocultarCompletar: true });
+        expect(propsCompletar(secciones, () => undefined)).toHaveProperty("alCompletar");
     });
 });

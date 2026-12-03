@@ -31,6 +31,11 @@ export type SeccionVerificacion = {
     href?: string;
     /** O una acción (abrir un panel). Con los dos, manda `alAbrir`. */
     alAbrir?: () => void;
+    /**
+     * No cuenta para «N de M» aunque esté listo (lo recomendado: el horario de WhatsApp, el teléfono
+     * en Iris). Su fila sí se muestra con su estado.
+     */
+    opcional?: boolean;
 };
 
 type AspectoEstado = { texto: string; tono: Tono; icono: LucideIcon; fila: TonoIconoFila };
@@ -44,8 +49,8 @@ export const ASPECTO_VERIFICACION: Record<EstadoVerificacion, AspectoEstado> = {
     no_leido: { texto: "No se pudo leer", tono: "error", icono: CircleX, fila: "peligro" },
 };
 
-/** Lo que cuenta para el avance: todo menos lo recomendado (no bloquea). */
-const cuenta = (s: SeccionVerificacion) => s.estado !== "recomendado";
+/** Lo que cuenta para el avance: todo menos lo recomendado y lo opcional (no bloquean), aunque estén listos. */
+const cuenta = (s: SeccionVerificacion) => s.estado !== "recomendado" && s.opcional !== true;
 
 export type Avance =
     /** Se pudo leer todo: N de M. */
@@ -115,6 +120,8 @@ export type PropsSecuenciaAvance = {
     /** «Completar lo que falta» lleva a la primera pendiente: su `href` o esta acción. */
     alCompletar?: (seccion: SeccionVerificacion) => void;
     textoCompletar?: string;
+    /** Sin «Completar lo que falta» (p. ej. lo que falta no se puede hacer desde aquí). */
+    ocultarCompletar?: boolean;
     /** Sin la tarjeta (va dentro de otra: un solo nivel de tarjeta). */
     sinTarjeta?: boolean;
     className?: string;
@@ -135,7 +142,7 @@ function Reintentar({ alReintentar }: { alReintentar: (() => void) | undefined }
  * Secuencia con avance: título con «N de M» y su barra, «Completar lo que falta» (lleva a la
  * primera pendiente) y la lista de secciones. Todo listo: «Todo listo» en verde y sin botón.
  */
-export function SecuenciaAvance({ titulo, secciones, cargando = false, error, alReintentar, alCompletar, textoCompletar = "Completar lo que falta", sinTarjeta = false, className }: PropsSecuenciaAvance) {
+export function SecuenciaAvance({ titulo, secciones, cargando = false, error, alReintentar, alCompletar, textoCompletar = "Completar lo que falta", ocultarCompletar = false, sinTarjeta = false, className }: PropsSecuenciaAvance) {
     const idTitulo = useId();
     const caja = cn(!sinTarjeta && "surface-card p-4 sm:p-5", "grid min-w-0 gap-3", className);
     if (cargando) {
@@ -164,7 +171,7 @@ export function SecuenciaAvance({ titulo, secciones, cargando = false, error, al
         );
     }
     const avance = calcularAvance(secciones);
-    const pendiente = avance.tipo === "contado" ? avance.primeraPendiente : null;
+    const pendiente = avance.tipo === "contado" && !ocultarCompletar ? avance.primeraPendiente : null;
     const completo = avance.tipo === "contado" && avance.hechas === avance.total;
     const textoAvance = avance.tipo === "contado" ? `${avance.hechas} de ${avance.total}` : null;
     return (

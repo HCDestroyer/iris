@@ -34,7 +34,7 @@ import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activarCentralita, asignarExtension, confirmarHuella, desactivarCentralita, leerCentralita, leerExtensiones, probarCentralita, quitarExtension } from "@/lib/centralita/api";
 import { estadoConexion, huellaLegible, textoPrueba, ultimaSenal } from "@/lib/centralita/presentacion";
 import { RUTA_CONEXION_CENTRALITA, seccionesCentralita } from "@/lib/centralita/secuencia";
-import { completarAccionable } from "@/lib/secuencias";
+import { propsCompletar } from "@/lib/secuencias";
 import { PERMISO_ASIGNAR_EXTENSION, PERMISO_CONFIGURAR_CENTRALITA, type Centralita, type ExtensionCentralita, type PruebaCentralita } from "@/lib/centralita/tipos";
 import { buscarPersonas, type PersonaChat } from "@/lib/chat/api";
 import { formatearFecha } from "@/lib/fechas";
@@ -92,6 +92,7 @@ function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centra
     const extensiones = useLectura((signal) => (asigna ? leerExtensiones(c.id, signal).then((d) => d ?? []) : Promise.resolve<ExtensionCentralita[]>([])));
     const router = useRouter();
     const secciones = seccionesCentralita(c, asigna ? extensiones : null, {
+        configura,
         irAConexion: () => irA("conexion-centralita"),
         ...(asigna ? { irAExtensiones: () => irA("extensiones-centralita") } : {}),
     });
@@ -116,7 +117,7 @@ function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centra
                     titulo="Centralita lista"
                     secciones={secciones}
                     cargando={asigna && extensiones.estado === "cargando"}
-                    alCompletar={completarAccionable(secciones, router.push)}
+                    {...propsCompletar(secciones, router.push)}
                     alReintentar={() => {
                         alCambiar();
                         if (asigna) extensiones.reintentar();

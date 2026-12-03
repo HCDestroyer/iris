@@ -38,6 +38,8 @@ export type OpcionesCentralita = {
     llamadas?: Llamada[];
     /** Las primeras N lecturas de las extensiones fallan con 500 («Centralita lista» sin total y «Reintentar»). */
     extensionesFallan?: number;
+    /** Encender la centralita recién guardada falla con 500 (la creación sí pasó). */
+    activarFalla?: boolean;
 };
 
 export const PERSONAS_CENTRALITA = [
@@ -184,6 +186,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
             return (await json(route, { ...p, centralita }), true);
         }
         if (tipo === "activar") {
+            if (o.activarFalla) return (await problema(route, P("interno", 500, "Error interno")), true);
             if (!centralita.probadaEn) return (await problema(route, P("sin_probar", 422, "Prueba la conexión antes de encenderla")), true);
             recibido.activaciones++;
             centralita = { ...centralita, activa: true, estado: "conectada", conectadaEn: new Date().toISOString(), version: centralita.version + 1 };
