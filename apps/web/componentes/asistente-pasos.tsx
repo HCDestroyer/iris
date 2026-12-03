@@ -128,7 +128,7 @@ export function AsistentePasos<I extends string>({
                 onOpenChange={(abierto) => !abierto && proteccion.seguir()}
                 titulo="¿Descartar los cambios?"
                 descripcion="Lo que escribiste en estos pasos todavía no se guardó. Si sales ahora, se pierde."
-                textoCancelar="Seguir aquí"
+                textoCancelar="Seguir editando"
                 textoConfirmar="Descartar cambios"
                 peligro
                 alConfirmar={proteccion.confirmar}
