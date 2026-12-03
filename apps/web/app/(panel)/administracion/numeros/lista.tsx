@@ -24,6 +24,7 @@ import { activarCanal, leerCanales } from "@/lib/numeros/api";
 import { enlaceGuia } from "@/lib/numeros/guia";
 import { deLaEmpresa, listaUsos, textoCompartido } from "@/lib/numeros/lista";
 import { seccionesWhatsapp, type Leida } from "@/lib/numeros/secuencia";
+import { completarAccionable } from "@/lib/secuencias";
 import type { Canal } from "@/lib/numeros/tipos";
 import { leerLista as leerPlantillas } from "@/lib/plantillas-whatsapp/api";
 import { PERMISO_VER as PERMISO_VER_PLANTILLAS_WA } from "@/lib/plantillas-whatsapp/tipos";
@@ -173,6 +174,7 @@ export function ListaNumeros() {
             titulo="Lista para atender por WhatsApp"
             secciones={secciones}
             cargando={leyendo}
+            alCompletar={completarAccionable(secciones, (ruta) => router.push(ruta))}
             alReintentar={() => {
                 for (const l of [lectura, legales, meta, plantillas]) if (l.estado === "error") l.reintentar();
             }}
