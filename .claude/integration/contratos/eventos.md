@@ -18,6 +18,14 @@ Emite el módulo `nucleo/apariencia` (README del módulo), con `empresa_id = nul
 | --- | --- | --- |
 | `apariencia.cambiada` | `campos[]` (los que cambiaron, en snake_case: `tema`, `modo_predeterminado`, `marca`, `eslogan`, `logo_login`, `fondo_login`) | `PUT /apariencia`, subir o quitar el logo o el fondo y `POST /apariencia/restablecer`, con algún cambio. Nunca los valores ni los archivos. Repetir lo mismo no emite. |
 
+## Sistema (núcleo)
+
+Emite el módulo `nucleo/sistema` (salud del sistema y uso de almacenamiento), con `empresa_id = null` (es de la instalación).
+
+| Evento | Payload | Cuándo |
+| --- | --- | --- |
+| `sistema.almacenamiento_calculado` | `calculo_id`, `origen` (`boton`: «Recalcular» del panel, 15 s; `cron`: el job diario, 5 min), `estado` (`completo`, `parcial`), `faltaron[]` (partes que no alcanzaron el plazo o fallaron: `volumenes`, `base`, `redis`, `adjuntos`, `almacen`), `duracion_ms`, `disco_porcentaje` (uso del disco de datos, o null), `base_bytes` (o null), `adjuntos_bytes` (los completos según la base, o null) | Al guardar cada cálculo en `nucleo.almacenamiento_calculos`. Nunca rutas del servidor, hosts ni claves del almacén. Nada se borra. |
+
 ## Identidad (núcleo, I1)
 
 Emite el módulo `identidad`, con `empresa_id = null` (los usuarios de Iris no pertenecen a una empresa), salvo los de empresas y membresía, que llevan la empresa afectada.

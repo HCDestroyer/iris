@@ -43,6 +43,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
+	"github.com/HCDestroyer/iris/apps/api/internal/periodicos"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 	"github.com/HCDestroyer/iris/apps/api/migraciones"
 )
@@ -144,6 +145,10 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		Workers: workers,
 		// Los casos de soporte, campo y comercial que usa la bandeja encolan jobs que trabaja cmd/worker.
 		SkipUnknownJobCheck: true,
+		// River elige un líder entre este cliente y el del worker (mismo schema) y solo el líder encola
+		// los periódicos: esta mensajería declara los mismos (el relevo del outbox, el SLA, las purgas…)
+		// para que no se detengan cuando gana ella. Los trabaja el worker, en sus colas.
+		PeriodicJobs: periodicos.Todos(pool, migraciones.EsquemaRiver, cfg.RelayIntervalo),
 	})
 	if err != nil {
 		return err
@@ -183,6 +188,8 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		Idempotencia:      nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Omitir: mensajeria.IdempotenciaPropia},
 		Modulos:           []func(huma.API){m.Registrar},
 		ProxiesConfiables: cfg.ProxiesConfiables,
+		// La salud del sistema (API) pregunta aquí por el relevo de audio del teléfono.
+		Relevo: m.EstadoRelevo,
 	})
 	srv := &http.Server{
 		Addr: ":" + strconv.Itoa(ent.Puerto), Handler: handler,

@@ -1,4 +1,4 @@
-import { Cloud, Palette, ClipboardList, MessageSquareText, Cpu, DatabaseZap, History, KeyRound, Mail, MailCheck, Map as IconoMapa, Plug, Scale, ShieldCheck, Smartphone, Users, Zap, Phone, PhoneCall, CalendarClock, BookOpen, Inbox, Settings2, Sparkles, type LucideIcon } from "lucide-react";
+import { Activity, HardDrive, Cloud, Palette, ClipboardList, MessageSquareText, Cpu, DatabaseZap, History, KeyRound, Mail, MailCheck, Map as IconoMapa, Plug, Scale, ShieldCheck, Smartphone, Users, Zap, Phone, PhoneCall, CalendarClock, BookOpen, Inbox, Settings2, Sparkles, type LucideIcon } from "lucide-react";
 import { PERMISO_VER_APARIENCIA } from "@/lib/apariencia/datos";
 import { PERMISO_CONFIGURAR_ASISTENTE } from "@/lib/asistente/permisos";
 import { PERMISOS_CUADRILLAS, PERMISOS_ZONAS } from "@/lib/agenda/permisos";
@@ -8,6 +8,7 @@ import { PERMISO_CONEXION_META } from "@/lib/meta/tipos";
 import type { Permiso } from "@/lib/menu";
 import { PERMISO_VER as PERMISO_VER_PLANTILLAS_WA } from "@/lib/plantillas-whatsapp/tipos";
 import { PERMISO_VER, PERMISO_VER_USO } from "@/lib/servidor-ia/tipos";
+import { PERMISO_VER_ALMACENAMIENTO, PERMISO_VER_SALUD } from "@/lib/sistema/salud";
 
 /** Secciones de Administración (índice y buscador global). Sin `href`: aún sin pantalla. */
 export type Seccion = { href?: string; titulo: string; descripcion: string; icono: LucideIcon; permisos: readonly Permiso[] };
@@ -152,6 +153,20 @@ export const SECCIONES: readonly Seccion[] = [
         descripcion: "La computadora con tarjeta gráfica donde trabaja el asistente: estado, uso y avisos.",
         icono: Cpu,
         permisos: [PERMISO_VER, PERMISO_VER_USO],
+    },
+    {
+        href: "/administracion/salud",
+        titulo: "Salud del sistema",
+        descripcion: "Cómo están la API, la base, las colas, los procesos, los respaldos y el servidor.",
+        icono: Activity,
+        permisos: [PERMISO_VER_SALUD],
+    },
+    {
+        href: "/administracion/almacenamiento",
+        titulo: "Almacenamiento",
+        descripcion: "Cuánto ocupan los discos, los adjuntos, la base de datos y Redis, y cuánto crecen.",
+        icono: HardDrive,
+        permisos: [PERMISO_VER_ALMACENAMIENTO],
     },
     {
         href: "/administracion/datos-sin-empresa",

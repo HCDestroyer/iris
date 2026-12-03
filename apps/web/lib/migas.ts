@@ -62,6 +62,8 @@ const ETIQUETAS: Readonly<Record<string, string>> = {
     "/administracion/correo": "Correo",
     "/administracion/apariencia": "Apariencia",
     "/administracion/datos-legales": "Datos legales",
+    "/administracion/salud": "Salud del sistema",
+    "/administracion/almacenamiento": "Almacenamiento",
     "/administracion/asistente": "Asistente de IA",
     "/administracion/asistente/conexion": "Conexión con la IA",
     "/administracion/asistente/limites": "Límites",

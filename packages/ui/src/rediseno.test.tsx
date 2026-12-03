@@ -131,6 +131,13 @@ describe("EncabezadoPanel", () => {
         expect(mal).toContain(">Argos sin conexión</span>");
         expect(mal).toContain("bg-peligro-fondo");
     });
+
+    it("IndicadorEstado: «ninguno» es el botón neutro, sin punto (todo bien o no se pudo leer)", () => {
+        const neutro = renderToStaticMarkup(<IndicadorEstado icono={<Plug />} tono="ninguno" texto="Sistema: todo bien" />);
+        expect(neutro).toMatch(/aria-label="Sistema: todo bien"/);
+        expect(neutro).not.toContain('data-slot="punto-estado"');
+        expect(neutro).toContain('data-tono="ninguno"');
+    });
 });
 
 describe("MenuCuenta", () => {
