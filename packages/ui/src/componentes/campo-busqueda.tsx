@@ -36,11 +36,11 @@ export function CampoBusqueda({ etiqueta, etiquetaVisible = true, valor, alCambi
             fullWidth
         >
             <Label className={cn("text-sm font-medium", !etiquetaVisible && "sr-only")}>{etiqueta}</Label>
-            <SearchField.Group className={cn("shadow-none", chico ? "h-8 rounded-lg" : "h-10")}>
+            <SearchField.Group className={cn("min-w-0 shadow-none", chico ? "h-8 rounded-lg" : "h-10")}>
                 <SearchField.SearchIcon>
                     <Search aria-hidden className="size-4 text-muted-foreground" />
                 </SearchField.SearchIcon>
-                <SearchField.Input placeholder={placeholder} autoComplete="off" {...(maxLength ? { maxLength } : {})} className={chico ? "text-[0.8125rem]" : "text-base sm:text-sm"} />
+                <SearchField.Input placeholder={placeholder} autoComplete="off" {...(maxLength ? { maxLength } : {})} className={cn("min-w-0", chico ? "text-[0.8125rem]" : "text-base sm:text-sm")} />
                 <SearchField.ClearButton aria-label="Borrar la búsqueda">
                     <X aria-hidden className="size-4" />
                 </SearchField.ClearButton>

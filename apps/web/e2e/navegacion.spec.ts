@@ -97,7 +97,7 @@ test("migas en cada pantalla: sección, ficha con su número y regreso; en el te
     // Varios niveles: Ajustes › Equipo y accesos › Roles y permisos (el grupo no es enlace).
     await page.goto("/administracion/roles");
     await expect(migas(page).locator('[aria-current="page"]')).toHaveText("Roles y permisos");
-    if (!esTelefono(page)) await expect(migas(page).getByRole("link")).toHaveText(["Ajustes"]);
+    if (!esTelefono(page)) await expect(migas(page).locator("a[href]")).toHaveText(["Ajustes"]);
     await migas(page).getByRole("link", { name: "Ajustes" }).click();
     // En escritorio «Ajustes» abre la última pantalla visitada; en el teléfono, el índice.
     await expect(page).toHaveURL(esTelefono(page) ? /\/administracion$/ : /\/administracion\/roles$/);

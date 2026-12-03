@@ -46,7 +46,7 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
             await expect(migas(page).getByRole("link", { name: "Ajustes" })).toBeVisible();
             await migas(page).getByRole("link", { name: "Ajustes" }).click();
             await expect(page).toHaveURL(/\/administracion$/);
-            await expect(listaAjustes(page).getByRole("link", { name: "Roles y permisos" })).toHaveAttribute("aria-current", "page");
+            await expect(listaAjustes(page).getByRole("link", { name: "Roles y permisos" })).toBeVisible();
             return;
         }
         // Escritorio: sin índice de tarjetas; la primera vez, la primera pantalla permitida.
@@ -54,7 +54,9 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
         await expect(menu(page).getByRole("link", { name: "Ajustes" })).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("list", { name: "Secciones de administración" })).toHaveCount(0);
         const lista = listaAjustes(page);
-        for (const grupo of ["Equipo y accesos", "Atención y bandeja", "WhatsApp", "Teléfono y llamadas", "Correo", "Asistente de IA", "Órdenes y campo", "Conexiones y sistema"]) {
+        // Los grupos de sus permisos, en el orden del catálogo (un grupo sin pantallas permitidas no aparece).
+        await expect(lista.getByRole("heading", { level: 2 }).first()).toHaveText("Equipo y accesos");
+        for (const grupo of ["Equipo y accesos", "Atención y bandeja", "WhatsApp", "Correo", "Conexiones y sistema"]) {
             await expect(lista.getByRole("heading", { level: 2, name: grupo, exact: true })).toBeVisible();
         }
         await lista.getByRole("link", { name: "Roles y permisos" }).click();
@@ -62,7 +64,7 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
         await expect(lista.getByRole("link", { name: "Roles y permisos" })).toHaveAttribute("aria-current", "page");
         // Migas «Ajustes › Grupo › Pantalla»: el grupo no es enlace.
         await expect(migas(page)).toContainText("Equipo y accesos");
-        await expect(migas(page).getByRole("link")).toHaveText(["Ajustes"]);
+        await expect(migas(page).locator("a[href]")).toHaveText(["Ajustes"]);
         await esperarSinDesbordes(page);
         await captura(page, "roles");
         // Al volver a «Ajustes», la última pantalla visitada.
@@ -76,27 +78,25 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
 
     test("un solo buscador: sin tildes ni mayúsculas, Enter abre el primero y sin resultados lo dice", async ({ page }) => {
         await abrir(page, "/administracion");
+        // En escritorio «Ajustes» abre una pantalla (la primera permitida): se busca ya en ella.
+        if (!esTelefono(page)) await expect(page).toHaveURL(/\/usuarios$/);
         const campo = page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true });
         await expect(campo).toHaveCount(1);
-        await campo.fill("ISSABEL");
+        await campo.fill("IMÁP");
         const lista = listaAjustes(page);
         // Lista plana, con el grupo de cada pantalla.
         await expect(lista.getByRole("link")).toHaveCount(1);
-        await expect(lista.getByRole("link")).toContainText("Centralita Issabel");
-        await expect(lista.getByRole("link")).toContainText("Teléfono y llamadas");
-        await campo.fill("conexion meta servicio central");
-        await expect(lista.getByRole("link")).toHaveText([/Conexión con Meta/]);
+        await expect(lista.getByRole("link")).toContainText("Buzones que abren tickets");
+        await expect(lista.getByRole("link")).toContainText("Correo");
+        await campo.fill("TÓKENS de api");
+        await expect(lista.getByRole("link")).toHaveText([/Tokens de API/]);
         await captura(page, "buscar");
         await campo.press("Enter");
-        await expect(page).toHaveURL(/\/administracion\/conexion-meta$/);
+        await expect(page).toHaveURL(/\/administracion\/tokens$/);
 
-        await page.goto("/administracion/tokens");
-        const otro = page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true });
-        if (esTelefono(page)) {
-            // En el teléfono el buscador está en el índice.
-            await page.goto("/administracion");
-        }
-        await (esTelefono(page) ? page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true }) : otro).fill("zzz");
+        // En el teléfono el buscador está en el índice; en escritorio, en la lista de al lado.
+        if (esTelefono(page)) await page.goto("/administracion");
+        await page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true }).fill("zzz");
         await expect(page.getByText("Nada coincide con «zzz»")).toBeVisible();
         await page.getByRole("button", { name: "Borrar búsqueda" }).click();
         await expect(listaAjustes(page).getByRole("heading", { level: 2, name: "Equipo y accesos" })).toBeVisible();

@@ -47,7 +47,8 @@ test.describe("accesos, actividad de la app y roles", () => {
     test("historial: filtros, rango inválido, intento sin usuario y «Cargar más»", async ({ page, context, baseURL }, info) => {
         const api = await preparar(page, context, baseURL);
         await page.goto("/administracion/accesos");
-        await expect(page.getByRole("heading", { name: "Accesos" })).toBeVisible();
+        // Exacto: la lista de Ajustes tiene el grupo «Equipo y accesos».
+        await expect(page.getByRole("heading", { name: "Accesos", exact: true })).toBeVisible();
         const lista = page.getByRole("list", { name: "Accesos" });
         await expect(lista.locator("[data-acceso]")).toHaveCount(50);
         // El intento con un correo inexistente aparece sin usuario (el correo no se guarda).
