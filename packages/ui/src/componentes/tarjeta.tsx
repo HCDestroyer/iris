@@ -57,7 +57,7 @@ export const RELLENO_TARJETA = "[--tarjeta-relleno:1.25rem]";
 /**
  * Variante «sangrar al borde»: un bloque dentro de `TarjetaContenido` que llega de borde a borde de
  * la tarjeta (p. ej. una tabla con su cabecera gris), sea cual sea el relleno. Sus hijos que deban
-conservar el margen usan `mx-[var(--tarjeta-relleno)]`.
+ * conservar el margen usan `mx-[var(--tarjeta-relleno)]`.
  */
 export const SANGRAR_AL_BORDE = "-mx-[var(--tarjeta-relleno)]";
 
