@@ -12,8 +12,17 @@ aprobada, permiso de contacto, límites, horario).
   `servicio_no_disponible`.
 - Schema propio `mensajeria` en la base de Iris: así comparte en la misma transacción la identidad
   (tokens `iris_pat_`, sesiones, ACL), la auditoría y el outbox, sin duplicarlos.
-- Sus jobs de River van en la cola `mensajeria` (solo la trabaja este proceso). Los periódicos los
-  encola su propio reloj (`Reloj`, únicos por periodo), no el líder de River.
+- Sus jobs de River van en la cola `mensajeria`, en su propio schema `river_mensajeria` (solo lo
+  trabaja este proceso, con su propio líder, que conoce todos sus tipos). Sus periódicos
+  (`TrabajosPeriodicos`: despacho, mantenimiento, voz y servidor de IA, únicos por periodo) los
+  declara su cliente de ese schema. Los jobs de cmd/worker que encolan los casos de soporte, campo y
+  comercial van a `river` con un cliente de solo inserción (sin `Queues`: no compite por el líder
+  del worker); `integracion.EncolarPorCola` elige por la cola, en la misma transacción.
+- Al actualizar desde una versión con un solo schema, `iris migrar` mueve a `river_mensajeria` los
+  trabajos de la cola `mensajeria` que quedaron en `river` (`migraciones.MoverColaMensajeria`:
+  pendientes, programados, por reintentar y los colgados más de 30 min; idempotente). El proceso lo
+  repite al arrancar y cada minuto, por lo que inserte un proceso de la versión anterior mientras
+  dura la actualización.
 
 ## Endpoints (`/api/v1/mensajeria`)
 

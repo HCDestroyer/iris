@@ -48,7 +48,7 @@ make respaldo
 Deja `IRIS_RESPALDO_DIR/<base>-<AAAAMMDDTHHMMSSZ>.dump.age` y su `.sha256`, y borra los de más de
 `IRIS_RESPALDO_DIAS` días (14; 0 = no borra). Si `pg_dump` falla no queda archivo con nombre final.
 El formato es `pg_dump --format=custom` de toda la base (todos los schemas, incluidos `auditoria` y
-`river`).
+`river` y `river_mensajeria`).
 
 Programar (cron del host, UTC):
 

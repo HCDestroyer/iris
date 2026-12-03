@@ -104,6 +104,16 @@ func correr() error {
 	}
 	// Encolar se resuelve al llamar: el cliente de River se arma después (lo necesita el módulo).
 	var cliente *river.Client[pgx.Tx]
+	// Los jobs de la cola mensajeria (los avisos de falla general) van al schema de la mensajería
+	// (river_mensajeria) con un cliente de solo inserción: el worker no trabaja esa cola ni compite
+	// por su líder. Los demás, al cliente del worker (river).
+	clienteMensajeria, err := integracion.NuevoClienteInsercion(pool, migraciones.EsquemaRiverMensajeria, log)
+	if err != nil {
+		return err
+	}
+	encolar := func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
+		return integracion.EncolarPorCola(cliente, map[string]*river.Client[pgx.Tx]{mensajeria.Cola: clienteMensajeria})(ctx, tx, args)
+	}
 	// Encuestas: el worker de correo deriva el enlace con la misma clave que la API.
 	clavesEnc, err := soporte.ClavesEncuestas(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
 	if err != nil {
@@ -113,9 +123,7 @@ func correr() error {
 		Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL},
 		// Conciliación de clientes de los tickets del portal de Argos (contrato 0.9.0 §11.2).
 		PortalArgos: conectorArgos,
-		Encolar: func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-			return integracion.Encolar(cliente)(ctx, tx, args)
-		}})
+		Encolar:     encolar})
 	registrarSoporte := sop.RegistrarTrabajos(pool)
 	// Salida por correo: respuestas de agentes en tickets de origen correo.
 	sop.SuscribirCorreo(bus, pool)
@@ -128,9 +136,7 @@ func correr() error {
 	// pendientes con reintentos (1 min, 5 min, 30 min, 2 h, 12 h).
 	// Cifrador: abre el depósito de tránsito del paso del titular (contrato 0.10.0 §3.4.8).
 	pend := pendientes.Nuevo(pendientes.Config{Argos: conectorArgos, Cifrador: acfg.Cifrador,
-		Encolar: func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-			return integracion.Encolar(cliente)(ctx, tx, args)
-		}})
+		Encolar: encolar})
 	pend.Suscribir(bus)
 	// Recepción de traslados (contrato 0.5.0 §3.3): arma el cuerpo con la firma PNG cuando termina de
 	// subir (adjunto.completado, el job de la operación y un barrido cada 5 min). Lee la firma del
@@ -143,9 +149,7 @@ func correr() error {
 		return fmt.Errorf("adjuntos: el almacenamiento no abre en el worker: %w", err)
 	}
 	inv := inventario.Nuevo(inventario.Config{Argos: conectorArgos, Almacen: almacen,
-		Encolar: func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-			return integracion.Encolar(cliente)(ctx, tx, args)
-		}})
+		Encolar: encolar})
 	inv.RegistrarAdjuntos()
 	inv.Suscribir(bus, pool)
 	// Adjuntos: purga de subidas abandonadas (IRIS_ADJUNTOS_ABANDONO) cada hora. No necesita el
@@ -188,9 +192,7 @@ func correr() error {
 	// POST /servicios), encola el servicio y crea la orden de instalación; barrido cada 5 min.
 	comercial.RegistrarAdjuntos()
 	com := comercial.Nuevo(comercial.Config{Altas: comercial.AltasDeArgos(conectorArgos), Campo: cmp,
-		Encolar: func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-			return integracion.Encolar(cliente)(ctx, tx, args)
-		}})
+		Encolar: encolar})
 	com.SuscribirAltas(bus, pool, log)
 	// Solicitudes del portal de Argos (0.9.0 §11.7): completada al cerrarse su orden.
 	com.SuscribirSolicitudes(bus, pool)
@@ -217,9 +219,7 @@ func correr() error {
 	}
 	msjAvisos := mensajeria.Nuevo(mensajeria.Config{Cifrador: acfg.Cifrador, Contactos: conectorArgos, Simulado: entMsj.Simulado,
 		LimiteDiario: entMsj.LimiteDiario, PorMinuto: entMsj.PorMinuto, Silencio: entMsj.Silencio, MetaURL: entMsj.MetaURL,
-		Encolar: func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-			return integracion.Encolar(cliente)(ctx, tx, args)
-		}})
+		Encolar: encolar})
 	msjAvisos.SuscribirAvisosFalla(bus, pool)
 	// Notificaciones push por FCM (contratos/push.md): suscriptor de chat, menciones, bandeja y
 	// órdenes; un job por envío y la purga de cada hora. Sin IRIS_FCM_* no manda nada.
@@ -236,16 +236,15 @@ func correr() error {
 	}
 	notif := notificaciones.Nuevo(notificaciones.Config{FCM: fcm, Estado: estPush, Log: log, Correo: correoSistema, BaseURL: cfg.BaseURL,
 		Cifrador: acfg.Cifrador, RedCorreo: ccfg.Red,
-		Encolar: func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-			return integracion.Encolar(cliente)(ctx, tx, args)
-		}})
+		Encolar: encolar})
 	notif.Suscribir(bus, pool)
 	// Avisos del panel (la campana) y su correo: el tope del asistente de IA al 80 % y al 100 %.
 	notif.SuscribirAvisos(bus, pool)
 
 	// Uso de almacenamiento (nucleo/sistema): el cálculo diario (5 min), el mismo que el botón «Recalcular».
 	sis := sistema.Nuevo(sistema.Config{Pool: pool, Version: version, RedisURL: cfg.RedisURL, Almacen: almacen,
-		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver})
+		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver,
+		EsquemaRiverMensajeria: migraciones.EsquemaRiverMensajeria})
 
 	cliente, err = integracion.NuevoClienteRiver(pool, relay, integracion.OpcionesWorker{
 		Esquema: migraciones.EsquemaRiver, RelayIntervalo: cfg.RelayIntervalo, Log: log,
@@ -272,8 +271,8 @@ func correr() error {
 			notif.RegistrarTrabajos(pool)(w)
 			sis.RegistrarTrabajos(w)
 		},
-		// La misma lista que declara la mensajería (internal/periodicos): River encola los periódicos
-		// solo en el líder, y el líder puede ser cualquiera de los dos procesos.
+		// El worker es el único que trabaja colas en river: su líder es siempre una réplica del worker,
+		// que encola estos periódicos y conoce todos los tipos del schema (internal/periodicos).
 		Periodicos: periodicos.DelWorker(),
 	})
 	if err != nil {
