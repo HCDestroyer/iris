@@ -102,6 +102,7 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Números de WhatsApp](/manual/administracion/numeros)
 - [Plantillas de WhatsApp](/manual/administracion/plantillas-whatsapp)
 - [Conexión con Meta](/manual/administracion/conexion-meta)
+- [Apariencia](/manual/administracion/apariencia)
 - [Datos legales](/manual/administracion/datos-legales)
 - [Colas](/manual/administracion/colas)
 - [Ajustes de la bandeja](/manual/administracion/bandeja)

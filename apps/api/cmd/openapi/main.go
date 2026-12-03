@@ -26,6 +26,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
 	"github.com/HCDestroyer/iris/apps/api/internal/notificaciones"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/apariencia"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/legal"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
@@ -68,6 +69,7 @@ func escribir(salida string) error {
 			mensajeria.Nuevo(mensajeria.Config{}).Registrar,
 			notificaciones.Nuevo(notificaciones.Config{}).Registrar,
 			legal.Nuevo(legal.Config{}).Registrar,
+			apariencia.Nuevo(apariencia.Config{}).Registrar,
 			sistema.Nuevo(sistema.Config{}).Registrar,
 		},
 	})
