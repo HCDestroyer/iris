@@ -48,10 +48,10 @@ test.describe("Argos listo", () => {
         const tecnicos = page.locator("#verificacion-tecnicos");
         await expect(tecnicos).toHaveAttribute("data-estado", "falta");
         await expect(tecnicos).toContainText("0 de 3 vinculados · falta Lucía Ramírez y 2 más");
-        await expect(secuencia.getByRole("link", { name: "Completar lo que falta" })).toHaveAttribute("href", "/tecnicos/21");
+        await expect(page.locator("#verificacion-tecnicos").getByRole("link")).toHaveAttribute("href", "/tecnicos/21");
         await sinDesbordar(page);
         await page.screenshot({ path: path.join(carpeta, `argos-00-argos-listo-${info.project.name}.png`), fullPage: true });
-        await secuencia.getByRole("link", { name: "Completar lo que falta" }).click();
+        await secuencia.getByRole("button", { name: "Completar lo que falta" }).click();
         await expect(page).toHaveURL(/\/tecnicos\/21$/);
     });
 

@@ -21,6 +21,7 @@ import {
     Tarjeta,
 } from "@iris/ui";
 import { CirclePower, LinkIcon, Unplug, Plug, PlugZap, Power, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -190,6 +191,7 @@ function SecuenciaArgos({
     tecnicos: EstadoLectura<ConteoTecnicos | null> | null;
     alReintentar: () => void;
 }) {
+    const router = useRouter();
     const cargando = conectores.estado === "cargando" || estado?.estado === "cargando" || tecnicos?.estado === "cargando";
     if (conectores.estado !== "listo") {
         return (
@@ -209,7 +211,13 @@ function SecuenciaArgos({
         irAConectar: () => irA("conectar-con-argos"),
         ...(argos ? { irAConector: () => irA(`conector-${argos.id}`) } : {}),
     });
-    return <SecuenciaAvance titulo="Argos listo" className="mb-4" cargando={cargando} secciones={secciones} alReintentar={alReintentar} />;
+    // «Completar lo que falta» va a la primera pendiente que tiene adónde ir (no a una «Sin comprobar» por permisos).
+    const completar = () => {
+        const s = secciones.find((x) => x.estado !== "listo" && x.estado !== "recomendado" && (x.href !== undefined || x.alAbrir !== undefined));
+        if (s?.alAbrir) s.alAbrir();
+        else if (s?.href) router.push(s.href);
+    };
+    return <SecuenciaAvance titulo="Argos listo" className="mb-4" cargando={cargando} secciones={secciones} alCompletar={completar} alReintentar={alReintentar} />;
 }
 
 /**
