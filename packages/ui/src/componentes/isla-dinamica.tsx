@@ -1,275 +1,497 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
-import { Link } from "react-aria-components";
+import { Check, CircleAlert, X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../utilidades";
+import { BarraProgreso } from "./barra-progreso";
 import { Boton, type PropsBoton } from "./boton";
+import { Cargando } from "./cargando";
+import { textoFaltan } from "./formulario-modal";
 import { Globo } from "./globo";
-import { FOCO, PUNTO_CONTADOR, type TonoContadorIsla } from "./menu-isla";
 import { altoPublicado, EVENTO_ISLA } from "./panel-barra-accion";
 
-/** Variables CSS que la isla publica en `<html>` mientras se ve (0 sin isla). */
-export const VARIABLE_ISLA_INFERIOR = "--iris-isla-inferior";
-export const VARIABLE_ISLA_RESERVA = "--iris-isla-reserva";
-
-/**
- * Forma de la isla. `telefono`: a 12 px de los bordes, a todo lo ancho, con los destinos en
- * columnas (ícono arriba y nombre abajo). `escritorio`: centrada sobre el área de trabajo, del ancho
- * de lo que lleva, con los botones en fila (ícono y nombre al lado).
+/*
+ * Isla dinámica (decisión del PM, dic. 2026; Argos, tableros IslaDinamica): una cápsula oscura,
+ * abajo y al centro, que **solo existe cuando hay algo pendiente** (como la del iPhone). No es la
+ * navegación. Sus estados, por prioridad: lo que pide acción (cambios sin guardar con su guardado y
+ * su error; una selección en una lista) y, si no, el aviso «Guardado» o un proceso largo. Con algo
+ * que pide acción, el proceso se reduce a un punto con su avance.
+ *
+ *   <ProveedorIslaDinamica>          (en el layout del panel)
+ *   useCambiosPendientes({ … })      (formularios: FormularioPagina ya lo usa)
+ *   useSeleccionIsla({ … })          (listas con casillas y acciones masivas)
+ *   useProcesoIsla().iniciar(…)      (procesos largos; sigue al cambiar de pantalla)
  */
-export type FormaIsla = "telefono" | "escritorio";
 
-type ContextoIsla = { forma: FormaIsla; compacta: boolean };
+/** Variable CSS con lo que la isla ocupa abajo mientras se ve (0 sin isla). */
+export const VARIABLE_ISLA_DINAMICA = "--iris-isla-dinamica-reserva";
 
-const Contexto = createContext<ContextoIsla>({ forma: "telefono", compacta: false });
+/** Cuánto se ve el aviso al guardar: con «Deshacer», 4 s; sin él, 2 s. */
+export const DURACION_GUARDADO_DESHACER_MS = 4000;
+export const DURACION_GUARDADO_MS = 2000;
 
-/** Estado del desplazamiento: compacta o no, y desde dónde se mide el próximo cambio. */
-export type EstadoDesplazamiento = { compacta: boolean; ancla: number };
-
-/** Por debajo de esta altura (px) la isla siempre está a tamaño completo. */
-export const ARRIBA_DEL_TODO = 24;
-/** Lo que hay que desplazar (px) en un sentido para que la isla cambie: evita el parpadeo. */
-export const UMBRAL_DESPLAZAMIENTO = 12;
-
-/**
- * Siguiente estado de la isla al desplazar hasta `y`: se compacta al bajar más de 12 px y vuelve a
- * su tamaño al subir más de 12 px (medidos desde donde cambió de sentido) o al llegar arriba.
- */
-export function siguienteEstadoIsla(estado: EstadoDesplazamiento, y: number): EstadoDesplazamiento {
-    if (y <= ARRIBA_DEL_TODO) return { compacta: false, ancla: y };
-    if (!estado.compacta) {
-        if (y < estado.ancla) return { compacta: false, ancla: y };
-        return y - estado.ancla > UMBRAL_DESPLAZAMIENTO ? { compacta: true, ancla: y } : estado;
-    }
-    if (y > estado.ancla) return { compacta: true, ancla: y };
-    return estado.ancla - y > UMBRAL_DESPLAZAMIENTO ? { compacta: false, ancla: y } : estado;
-}
-
-/**
- * ¿Se compacta la isla? Escucha el desplazamiento de la página (teléfono) y del contenedor que
- * coincide con `selector` (escritorio: el área de trabajo, `#contenido`); los desplazamientos
- * de otras listas no cuentan. Con `prefers-reduced-motion: reduce` nunca se compacta (la isla no
- * cambia de tamaño mientras se lee). `reiniciar` (p. ej. la ruta) la vuelve a tamaño completo.
- */
-export function useIslaCompacta(selector = "#contenido", reiniciar?: unknown): boolean {
-    const [compacta, setCompacta] = useState(false);
-    // Al cambiar de pantalla vuelve a tamaño completo (y el efecto empieza a medir de nuevo).
-    const [clave, setClave] = useState(reiniciar);
-    if (clave !== reiniciar) {
-        setClave(reiniciar);
-        setCompacta(false);
-    }
-    useEffect(() => {
-        if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-        const quieto = window.matchMedia("(prefers-reduced-motion: reduce)");
-        let estado: EstadoDesplazamiento = { compacta: false, ancla: 0 };
-        const alDesplazar = (evento: Event) => {
-            const origen = evento.target;
-            const y = origen === document || origen === document.documentElement ? window.scrollY : origen instanceof HTMLElement && origen.matches(selector) ? origen.scrollTop : null;
-            if (y === null) return;
-            const siguiente = quieto.matches ? { compacta: false, ancla: y } : siguienteEstadoIsla(estado, y);
-            if (siguiente.compacta !== estado.compacta) setCompacta(siguiente.compacta);
-            estado = siguiente;
-        };
-        document.addEventListener("scroll", alDesplazar, { capture: true, passive: true });
-        return () => document.removeEventListener("scroll", alDesplazar, { capture: true });
-    }, [selector, reiniciar]);
-    return compacta;
-}
-
-export type PropsIslaDinamica = {
-    /** Nombre del grupo de navegación («Accesos rápidos»). */
-    etiqueta: string;
-    forma: FormaIsla;
-    /** Compacta (al desplazar hacia abajo): solo íconos y menos alto. Con el foco adentro, no. */
-    compacta?: boolean;
-    children: ReactNode;
-    className?: string;
+export type CambiosIsla = {
+    /** Cuántos cambios hay («3 cambios sin guardar»); sin número, «Cambios sin guardar». */
+    cantidad?: number | undefined;
+    /** «Guardar» (o «Crear orden»…). */
+    textoGuardar?: string | undefined;
+    textoEnviando?: string | undefined;
+    textoDescartar?: string | undefined;
+    /** Se está guardando: «Guardando…» con el indicador. */
+    enviando: boolean;
+    /** `id` del `<form>`: «Guardar» lo envía (`type="submit"`). Sin él, `alGuardar`. */
+    formulario?: string | undefined;
+    alGuardar?: (() => void) | undefined;
+    alDescartar: () => void;
+    /** Lo obligatorio que falta: deshabilita «Guardar» y se explica en su globo. */
+    faltan?: readonly string[] | undefined;
+    motivo?: string | undefined;
+    /** No se pudo guardar: el mensaje (el `detail` de la API). Se conservan los cambios. */
+    error?: string | null | undefined;
+    /** Cierra el error (vuelve a «N cambios sin guardar»). */
+    alCerrarError?: (() => void) | undefined;
 };
 
+export type SeleccionIsla = {
+    cantidad: number;
+    /** «1 ticket seleccionado» / «5 tickets seleccionados»; sin él, «N seleccionados». */
+    texto?: string | undefined;
+    /** Una línea al lado («Q 450.00 en mora»). */
+    resumen?: ReactNode;
+    /** Las acciones masivas de la lista (`BotonIsla`); las destructivas abren su confirmación. */
+    acciones: ReactNode;
+    alQuitar: () => void;
+};
+
+export type ProcesoIsla = {
+    /** «Generando 120 de 412», «Recalculando el almacenamiento…». */
+    texto: string;
+    /** Avance (con `total`); sin él, indeterminado. */
+    hecho?: number | undefined;
+    total?: number | undefined;
+    /** Terminó: «Listo» con el check y, si hay, «Ver…». */
+    listo?: boolean | undefined;
+    ver?: { texto: string; alPresionar: () => void } | undefined;
+};
+
+export type GuardadoIsla = { texto?: string | undefined; deshacer?: (() => void) | undefined };
+
+type EstadoIsla = {
+    cambios: Map<string, CambiosIsla>;
+    seleccion: Map<string, SeleccionIsla>;
+    procesos: Map<string, ProcesoIsla>;
+    guardado: (GuardadoIsla & { clave: number }) | null;
+    sacude: number;
+};
+
+type ContextoIsla = {
+    ponerCambios: (id: string, valor: CambiosIsla | null) => void;
+    ponerSeleccion: (id: string, valor: SeleccionIsla | null) => void;
+    ponerProceso: (id: string, valor: ProcesoIsla | null) => void;
+    mostrarGuardado: (valor?: GuardadoIsla) => void;
+    /** Se intentó salir con cambios sin guardar: la isla se sacude y lo dice. */
+    sacudir: () => void;
+};
+
+const Contexto = createContext<ContextoIsla | null>(null);
+
+function conValor<T>(mapa: Map<string, T>, id: string, valor: T | null): Map<string, T> {
+    if (valor === null && !mapa.has(id)) return mapa;
+    const nuevo = new Map(mapa);
+    if (valor === null) nuevo.delete(id);
+    else nuevo.set(id, valor);
+    return nuevo;
+}
+
+/** ¿Hay una isla dinámica en el layout? (Fuera del panel, `FormularioPagina` usa su barra fija.) */
+export function useHayIslaDinamica(): boolean {
+    return useContext(Contexto) !== null;
+}
+
+/** Acciones sobre la isla (sin proveedor, no hacen nada). */
+export function useIslaDinamica(): Pick<ContextoIsla, "mostrarGuardado" | "sacudir"> {
+    const contexto = useContext(Contexto);
+    return useMemo(() => ({ mostrarGuardado: contexto?.mostrarGuardado ?? (() => undefined), sacudir: contexto?.sacudir ?? (() => undefined) }), [contexto]);
+}
+
 /**
- * Isla dinámica (decisión del PM, dic. 2026; Argos `MarcoMovil` `.isla`): una cápsula de vidrio
- * flotante a 12 px del borde de abajo, sin barra de fondo a todo el ancho, con desenfoque y sombra
- * suave (`--iris-isla-*`). Al desplazar hacia abajo se compacta (solo íconos, más angosta y más
- * baja) y al subir vuelve a su tamaño; con el foco del teclado adentro siempre está completa.
- * Mientras se ve publica lo que ocupa abajo en `--iris-isla-inferior` (la barra de acción va
- * encima) y `--iris-isla-reserva` (el espacio que deja el contenido para no quedar tapado).
+ * Registra los cambios sin guardar de un formulario mientras `valor` no sea `null`. Quien lo usa
+ * decide cuándo hay cambios: **solo cuando la persona escribió o tocó algo** (lo que la pantalla
+ * ajusta sola al cargar no cuenta; abrir y salir sin tocar nada nunca muestra la isla).
  */
-export function IslaDinamica({ etiqueta, forma, compacta = false, children, className }: PropsIslaDinamica) {
-    const ref = useRef<HTMLElement>(null);
-    const [conFoco, setConFoco] = useState(false);
-    const reducida = compacta && !conFoco;
-    const reducidaRef = useRef(reducida);
-    // Antes de pintar (y antes de que el `ResizeObserver` mida el tamaño nuevo).
-    useLayoutEffect(() => {
-        reducidaRef.current = reducida;
-    }, [reducida]);
-
+export function useCambiosPendientes(valor: CambiosIsla | null): void {
+    const contexto = useContext(Contexto);
+    const id = useId();
+    const poner = contexto?.ponerCambios;
     useEffect(() => {
-        const elemento = ref.current;
-        if (!elemento || typeof window === "undefined") return undefined;
-        const raiz = document.documentElement;
-        let reserva = -1;
-        const publicar = () => {
-            const alto = altoPublicado(elemento);
-            raiz.style.setProperty(VARIABLE_ISLA_INFERIOR, `${alto}px`);
-            // La reserva es la del tamaño completo: no cambia mientras se desplaza (ni baja mientras la
-            // isla vuelve a crecer); vuelve a 0 si la isla se va.
-            if (alto === 0 ? reserva !== 0 : !reducidaRef.current && alto > reserva) {
-                reserva = alto;
-                raiz.style.setProperty(VARIABLE_ISLA_RESERVA, `${alto}px`);
-                window.dispatchEvent(new Event(EVENTO_ISLA));
-            }
-        };
-        publicar();
-        const observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publicar);
-        observador?.observe(elemento);
-        // Con otro tamaño de ventana se mide de nuevo desde cero.
-        const alCambiarVentana = () => {
-            reserva = -1;
-            publicar();
-        };
-        window.addEventListener("resize", alCambiarVentana);
-        return () => {
-            observador?.disconnect();
-            window.removeEventListener("resize", alCambiarVentana);
-            raiz.style.setProperty(VARIABLE_ISLA_INFERIOR, "0px");
-            raiz.style.setProperty(VARIABLE_ISLA_RESERVA, "0px");
-            window.dispatchEvent(new Event(EVENTO_ISLA));
-        };
-    }, []);
+        poner?.(id, valor);
+    }, [poner, id, valor]);
+    useEffect(() => () => poner?.(id, null), [poner, id]);
+}
 
-    const salir = (evento: FocusEvent<HTMLElement>) => {
-        if (!evento.currentTarget.contains(evento.relatedTarget as Node | null)) setConFoco(false);
-    };
+/** Registra la selección de una lista (con algo elegido; `null` o 0 la quita). */
+export function useSeleccionIsla(valor: SeleccionIsla | null): void {
+    const contexto = useContext(Contexto);
+    const id = useId();
+    const poner = contexto?.ponerSeleccion;
+    useEffect(() => {
+        poner?.(id, valor && valor.cantidad > 0 ? valor : null);
+    }, [poner, id, valor]);
+    useEffect(() => () => poner?.(id, null), [poner, id]);
+}
 
+/**
+ * Procesos largos: viven en el proveedor (el layout), así que siguen visibles al cambiar de pantalla.
+ * `id` es del proceso (p. ej. `"almacenamiento"`): iniciarlo otra vez lo reemplaza.
+ */
+export function useProcesoIsla(): { poner: (id: string, valor: ProcesoIsla) => void; quitar: (id: string) => void } {
+    const contexto = useContext(Contexto);
+    return useMemo(
+        () => ({
+            poner: (id: string, valor: ProcesoIsla) => contexto?.ponerProceso(id, valor),
+            quitar: (id: string) => contexto?.ponerProceso(id, null),
+        }),
+        [contexto],
+    );
+}
+
+/** «1 cambio sin guardar», «3 cambios sin guardar» o «Cambios sin guardar». */
+export function textoCambios(cantidad: number | undefined): string {
+    if (cantidad === undefined || cantidad <= 0) return "Cambios sin guardar";
+    return cantidad === 1 ? "1 cambio sin guardar" : `${cantidad} cambios sin guardar`;
+}
+
+/** «1 seleccionado», «5 seleccionados». */
+export function textoSeleccion(cantidad: number): string {
+    return cantidad === 1 ? "1 seleccionado" : `${cantidad} seleccionados`;
+}
+
+/** «Generando 120 de 412» si hay avance; si no, el texto tal cual. */
+export function porcentajeProceso(p: Pick<ProcesoIsla, "hecho" | "total">): number | null {
+    if (p.hecho === undefined || p.total === undefined || p.total <= 0) return null;
+    return Math.max(0, Math.min(100, Math.round((p.hecho / p.total) * 100)));
+}
+
+/** Lo que la isla muestra, por prioridad. */
+export type VistaIsla =
+    | { tipo: "cambios"; cambios: CambiosIsla }
+    | { tipo: "seleccion"; seleccion: SeleccionIsla }
+    | { tipo: "guardado"; guardado: GuardadoIsla }
+    | { tipo: "proceso"; proceso: ProcesoIsla }
+    | null;
+
+/**
+ * Prioridad: lo que pide acción (cambios, luego selección) manda; después el aviso «Guardado» y al
+ * final un proceso. Sin nada, `null`: la isla no existe.
+ */
+export function vistaIsla(estado: Pick<EstadoIsla, "cambios" | "seleccion" | "procesos" | "guardado">): VistaIsla {
+    const cambios = [...estado.cambios.values()].at(-1);
+    if (cambios) return { tipo: "cambios", cambios };
+    const seleccion = [...estado.seleccion.values()].at(-1);
+    if (seleccion) return { tipo: "seleccion", seleccion };
+    if (estado.guardado) return { tipo: "guardado", guardado: estado.guardado };
+    const proceso = [...estado.procesos.values()].at(-1);
+    if (proceso) return { tipo: "proceso", proceso };
+    return null;
+}
+
+/**
+ * Proveedor de la isla (en el layout del panel): guarda lo pendiente y pinta la isla. En escritorio
+ * la isla se centra sobre el área de trabajo: entre `--iris-marco-izquierda` (el borde del menú
+ * lateral, que pone el marco) y el borde derecho.
+ */
+export function ProveedorIslaDinamica({ children }: { children: ReactNode }) {
+    const [estado, setEstado] = useState<EstadoIsla>(() => ({ cambios: new Map(), seleccion: new Map(), procesos: new Map(), guardado: null, sacude: 0 }));
+    const ponerCambios = useCallback((id: string, valor: CambiosIsla | null) => setEstado((e) => ({ ...e, cambios: conValor(e.cambios, id, valor) })), []);
+    const ponerSeleccion = useCallback((id: string, valor: SeleccionIsla | null) => setEstado((e) => ({ ...e, seleccion: conValor(e.seleccion, id, valor) })), []);
+    const ponerProceso = useCallback((id: string, valor: ProcesoIsla | null) => setEstado((e) => ({ ...e, procesos: conValor(e.procesos, id, valor) })), []);
+    const mostrarGuardado = useCallback((valor: GuardadoIsla = {}) => setEstado((e) => ({ ...e, guardado: { ...valor, clave: (e.guardado?.clave ?? 0) + 1 } })), []);
+    const sacudir = useCallback(() => setEstado((e) => ({ ...e, sacude: e.sacude + 1 })), []);
+    const contexto = useMemo<ContextoIsla>(() => ({ ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir }), [ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir]);
+
+    // «Guardado» se va solo: 4 s con «Deshacer», 2 s sin él.
+    const guardado = estado.guardado;
+    useEffect(() => {
+        if (!guardado) return undefined;
+        const espera = window.setTimeout(
+            () => setEstado((e) => (e.guardado?.clave === guardado.clave ? { ...e, guardado: null } : e)),
+            guardado.deshacer ? DURACION_GUARDADO_DESHACER_MS : DURACION_GUARDADO_MS,
+        );
+        return () => window.clearTimeout(espera);
+    }, [guardado]);
+
+    const cerrarGuardado = useCallback(() => setEstado((e) => ({ ...e, guardado: null })), []);
     return (
-        <Contexto.Provider value={{ forma, compacta: reducida }}>
-            <nav
-                ref={ref}
-                aria-label={etiqueta}
-                data-slot="isla-dinamica"
-                data-forma={forma}
-                data-compacta={reducida ? "true" : undefined}
-                // Solo el foco del teclado la abre (tras un clic, el desplazamiento la sigue compactando).
-                onFocus={(evento) => setConFoco(evento.target instanceof Element && evento.target.matches(":focus-visible"))}
-                onBlur={salir}
-                className={cn(
-                    "group/isla fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex min-w-0 items-stretch gap-0.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-1.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]",
-                    "transition-[max-width,padding] duration-200 ease-out motion-reduce:transition-none",
-                    forma === "telefono"
-                        ? // A 12 px de los bordes; compacta, más angosta y centrada.
-                          cn("inset-x-3 mx-auto", reducida ? "max-w-[17.5rem] p-1" : "max-w-[40rem]")
-                        : // Centrada sobre el área de trabajo (entre el menú y el borde derecho).
-                          cn("left-[calc((var(--iris-marco-izquierda,1rem)+100vw-1rem)/2)] max-w-[calc(100vw-var(--iris-marco-izquierda,1rem)-2rem)] -translate-x-1/2", reducida && "p-1"),
-                    className,
-                )}
-            >
-                {children}
-            </nav>
+        <Contexto.Provider value={contexto}>
+            {children}
+            <IslaDinamica estado={estado} alCerrarGuardado={cerrarGuardado} />
         </Contexto.Provider>
     );
 }
 
-/** Clases de un destino o botón de la isla según su forma (y si está compacta). */
-function claseElemento(forma: FormaIsla, tono: "actual" | "normal" | "principal"): string {
-    return cn(
-        "relative min-w-0 font-semibold transition-[min-height,height,padding] duration-200 ease-out motion-reduce:transition-none",
-        forma === "telefono"
-            ? "flex h-auto min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[0.6875rem] leading-none md:h-auto group-data-[compacta=true]/isla:min-h-10 [&_svg]:size-5"
-            : "flex h-10 items-center gap-2 rounded-full px-3.5 text-[0.8125rem] md:h-10 group-data-[compacta=true]/isla:h-9 group-data-[compacta=true]/isla:px-2.5 [&_svg]:size-[1.125rem]",
-        tono === "actual" && "bg-primario-suave text-primario-texto [--button-fg:var(--iris-primario-texto)]",
-        tono === "normal" && "text-[var(--iris-texto-apagado)] [--button-fg:var(--iris-texto-apagado)] hover:bg-[var(--iris-relleno)] hover:text-foreground",
-    );
-}
-
-/** El nombre visible: se esconde (queda para lectores) mientras la isla está compacta. */
-function Nombre({ children }: { children: ReactNode }) {
-    return <span className="max-w-full truncate group-data-[compacta=true]/isla:sr-only">{children}</span>;
-}
-
-/** Punto sobre el ícono (pendientes): el tono del contador o el que se pida. */
-function Punto({ tono, clase }: { tono: TonoContadorIsla; clase?: string | undefined }) {
-    return (
-        <span
-            aria-hidden
-            data-slot="punto-isla"
-            className={cn(
-                "absolute size-[var(--iris-punto-tamano)] rounded-full ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]",
-                PUNTO_CONTADOR[tono],
-                clase,
-            )}
-        />
-    );
-}
-
-const LUGAR_PUNTO: Record<FormaIsla, string> = {
-    telefono: "top-1.5 right-[calc(50%-1rem)] group-data-[compacta=true]/isla:top-1",
-    escritorio: "top-1.5 left-6",
-};
-
-export type PropsDestinoIsla = {
-    href: string;
-    etiqueta: string;
-    /** Nombre corto bajo el ícono («Órdenes»). */
-    etiquetaCorta?: string | undefined;
-    icono: LucideIcon;
-    /** Pendientes (solo con datos leídos): un punto; el número va en el nombre accesible. */
-    contador?: number | undefined;
-    tonoContador?: TonoContadorIsla | undefined;
-    /** Es la pantalla abierta (`aria-current="page"`). */
-    actual?: boolean | undefined;
-};
-
-/** Un destino de la isla: ícono y nombre, con su globo y un punto si hay pendientes. */
-export function DestinoIsla({ href, etiqueta, etiquetaCorta, icono: Icono, contador, tonoContador, actual = false }: PropsDestinoIsla) {
-    const { forma } = useContext(Contexto);
-    const pendientes = contador !== undefined && contador > 0;
-    const nombre = pendientes ? `${etiqueta}, ${contador}` : etiqueta;
-    return (
-        <Globo texto={etiqueta} retraso={400}>
-            <Link href={href} aria-current={actual ? "page" : undefined} aria-label={nombre} data-slot="destino-isla" className={cn(claseElemento(forma, actual ? "actual" : "normal"), FOCO)}>
-                <Icono aria-hidden />
-                <Nombre>{etiquetaCorta ?? etiqueta}</Nombre>
-                {pendientes ? <Punto tono={tonoContador ?? "marca"} clase={LUGAR_PUNTO[forma]} /> : null}
-            </Link>
-        </Globo>
-    );
-}
-
-export type PropsBotonIsla = Omit<PropsBoton, "children" | "variante" | "tamano"> & {
-    icono: LucideIcon;
-    /** El nombre visible («Más», «Avisos»). El nombre accesible va en `aria-label` si dice más. */
-    etiqueta: string;
-    /** Punto sobre el ícono (avisos sin leer, tickets por vencer). */
-    punto?: TonoContadorIsla | undefined;
-    /** Lo elegido (p. ej. «Más» cuando la pantalla abierta está ahí). */
-    actual?: boolean;
-    /** La acción principal de la pantalla (escritorio): índigo sólido. */
-    principal?: boolean;
+export type PropsBotonIsla = Omit<PropsBoton, "variante" | "tamano"> & {
+    /** `principal`: índigo («Guardar», «Reintentar»); `contorno`: «Descartar»; `peligro`: texto rojo. */
+    tono?: "principal" | "contorno" | "peligro" | "normal";
 };
 
 /**
- * Un botón de la isla («Más», «Avisos», «Recientes»): el `Boton` de HeroUI con la forma de un
- * destino. Se conecta solo con los disparadores (menú, popover) y lleva su globo.
+ * Botón de la isla: el `Boton` de HeroUI sobre la cápsula oscura, de 44 px en el teléfono y 36 px
+ * en escritorio. Las acciones masivas de una lista lo usan.
  */
-export function BotonIsla({ icono: Icono, etiqueta, punto, actual = false, principal = false, className, ...props }: PropsBotonIsla) {
-    const { forma } = useContext(Contexto);
+export function BotonIsla({ tono = "normal", className, ...props }: PropsBotonIsla) {
     return (
         <Boton
-            variante={principal ? "primario" : "fantasma"}
-            title={etiqueta}
+            variante="fantasma"
             data-slot="boton-isla"
-            className={cn(claseElemento(forma, principal ? "principal" : actual ? "actual" : "normal"), className)}
+            data-tono={tono}
+            className={cn(
+                "h-11 min-w-11 shrink-0 rounded-full px-4 text-sm font-medium md:h-11 lg:h-9 lg:min-w-9 lg:px-3.5",
+                "data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-offset-2 data-[focus-visible=true]:outline-[var(--iris-isla-dinamica-foco)]",
+                tono === "principal" &&
+                    "bg-[var(--iris-isla-dinamica-primario)] px-5 font-semibold text-[var(--iris-isla-dinamica-primario-texto)] [--button-fg:var(--iris-isla-dinamica-primario-texto)] hover:bg-[var(--iris-isla-dinamica-primario-hover)] lg:px-4",
+                tono === "contorno" &&
+                    "border border-[var(--iris-isla-dinamica-borde)] bg-transparent text-[var(--iris-isla-dinamica-secundario-texto)] [--button-fg:var(--iris-isla-dinamica-secundario-texto)] hover:bg-[var(--iris-isla-dinamica-secundario)]",
+                tono === "normal" &&
+                    "bg-[var(--iris-isla-dinamica-secundario)] text-[var(--iris-isla-dinamica-secundario-texto)] [--button-fg:var(--iris-isla-dinamica-secundario-texto)] hover:bg-[var(--iris-isla-dinamica-borde)]",
+                tono === "peligro" &&
+                    "bg-[var(--iris-isla-dinamica-secundario)] text-[var(--iris-isla-dinamica-peligro-texto)] [--button-fg:var(--iris-isla-dinamica-peligro-texto)] hover:bg-[var(--iris-isla-dinamica-borde)]",
+                "[&_svg]:size-4",
+                className,
+            )}
             {...props}
-        >
-            <Icono aria-hidden />
-            <Nombre>{etiqueta}</Nombre>
-            {punto ? <Punto tono={punto} clase={LUGAR_PUNTO[forma]} /> : null}
-        </Boton>
+        />
     );
 }
 
 // Es un `Boton` por dentro: los disparadores (menú, popover, globo) se conectan solos.
 BotonIsla.esBotonAria = true;
+
+/** ✕ redondo de la isla (quitar la selección, cerrar un error o un proceso terminado). */
+function BotonCerrar({ etiqueta, alPresionar }: { etiqueta: string; alPresionar: () => void }) {
+    return (
+        <Globo texto={etiqueta}>
+            <BotonIsla tono="contorno" aria-label={etiqueta} onClick={alPresionar} className="w-11 px-0 lg:w-9 lg:px-0">
+                <X aria-hidden />
+            </BotonIsla>
+        </Globo>
+    );
+}
+
+const TEXTO = "text-sm font-medium whitespace-nowrap";
+
+function PuntoProceso({ proceso }: { proceso: ProcesoIsla }) {
+    const pct = porcentajeProceso(proceso);
+    return (
+        <span data-slot="punto-proceso" className="flex shrink-0 items-center gap-1.5 text-xs text-[var(--iris-isla-dinamica-tenue)] tabular-nums" title={proceso.texto}>
+            <span aria-hidden className={cn("size-2 rounded-full bg-[var(--iris-isla-dinamica-avance)]", !proceso.listo && "motion-safe:animate-pulse")} />
+            <span className="sr-only">{proceso.texto}</span>
+            {proceso.listo ? null : pct === null ? null : <span aria-hidden>{pct} %</span>}
+        </span>
+    );
+}
+
+/** Lo que va adentro de la cápsula según la vista. */
+function Contenido({ vista, sacudiendo, proceso, alCerrarGuardado }: { vista: NonNullable<VistaIsla>; sacudiendo: boolean; proceso: ProcesoIsla | undefined; alCerrarGuardado: () => void }) {
+    const punto = proceso && (vista.tipo === "cambios" || vista.tipo === "seleccion") ? <PuntoProceso proceso={proceso} /> : null;
+    if (vista.tipo === "cambios") {
+        const c = vista.cambios;
+        if (c.enviando) {
+            return (
+                <>
+                    {punto}
+                    <Cargando decorativo className="text-[var(--iris-isla-dinamica-foco)]" />
+                    <span className={cn(TEXTO, "pr-3")}>{c.textoEnviando ?? "Guardando…"}</span>
+                </>
+            );
+        }
+        const faltan = c.faltan ?? [];
+        const bloqueado = faltan.length > 0;
+        const motivo = bloqueado ? (c.motivo ?? textoFaltan(faltan)) : undefined;
+        const guardar = (
+            <BotonIsla
+                tono="principal"
+                {...(c.formulario ? { type: "submit" as const, form: c.formulario } : { onClick: c.alGuardar })}
+                disabled={bloqueado}
+                {...(motivo ? { title: motivo } : {})}
+            >
+                {c.error ? "Reintentar" : (c.textoGuardar ?? "Guardar")}
+            </BotonIsla>
+        );
+        if (c.error) {
+            return (
+                <>
+                    {punto}
+                    <CircleAlert aria-hidden className="size-4 shrink-0 text-[var(--iris-isla-dinamica-peligro)]" />
+                    <span data-slot="error-isla" className="min-w-0 text-sm font-medium">
+                        {c.error}
+                    </span>
+                    {guardar}
+                    {c.alCerrarError ? <BotonCerrar etiqueta="Cerrar el error" alPresionar={c.alCerrarError} /> : null}
+                </>
+            );
+        }
+        return (
+            <>
+                {punto}
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--iris-isla-dinamica-atencion)]" />
+                <span className={cn(TEXTO, "min-w-0 truncate", motivo && "whitespace-normal")} data-slot="texto-cambios">
+                    {sacudiendo ? "Tienes cambios sin guardar" : (motivo ?? textoCambios(c.cantidad))}
+                </span>
+                <BotonIsla tono="contorno" onClick={c.alDescartar}>
+                    {c.textoDescartar ?? "Descartar"}
+                </BotonIsla>
+                {guardar}
+            </>
+        );
+    }
+    if (vista.tipo === "seleccion") {
+        const s = vista.seleccion;
+        return (
+            <>
+                {punto}
+                <div role="toolbar" aria-label="Acciones con la selección" className="flex min-w-0 items-center gap-2.5 lg:gap-3">
+                    <span className={cn(TEXTO, "font-semibold tabular-nums")}>{s.texto ?? textoSeleccion(s.cantidad)}</span>
+                    {s.resumen ? <span className="text-[0.8125rem] whitespace-nowrap text-[var(--iris-isla-dinamica-tenue)]">{s.resumen}</span> : null}
+                    {s.acciones}
+                    <BotonCerrar etiqueta="Quitar selección" alPresionar={s.alQuitar} />
+                </div>
+            </>
+        );
+    }
+    if (vista.tipo === "guardado") {
+        const g = vista.guardado;
+        const deshacer = g.deshacer;
+        return (
+            <>
+                <Check aria-hidden className="size-4 shrink-0 text-[var(--iris-isla-dinamica-exito)]" strokeWidth={3} />
+                <span className={cn(TEXTO, !deshacer && "pr-3")}>{g.texto ?? "Guardado"}</span>
+                {deshacer ? (
+                    <BotonIsla
+                        onClick={() => {
+                            alCerrarGuardado();
+                            deshacer();
+                        }}
+                    >
+                        Deshacer
+                    </BotonIsla>
+                ) : null}
+            </>
+        );
+    }
+    const p = vista.proceso;
+    const pct = porcentajeProceso(p);
+    if (p.listo) {
+        return (
+            <>
+                <Check aria-hidden className="size-4 shrink-0 text-[var(--iris-isla-dinamica-exito)]" strokeWidth={3} />
+                <span className={TEXTO}>{p.texto}</span>
+                {p.ver ? (
+                    <BotonIsla tono="principal" onClick={p.ver.alPresionar}>
+                        {p.ver.texto}
+                    </BotonIsla>
+                ) : null}
+            </>
+        );
+    }
+    return (
+        <>
+            {pct === null ? <Cargando decorativo className="text-[var(--iris-isla-dinamica-foco)]" /> : null}
+            <span className={cn(TEXTO, "tabular-nums", pct === null && "pr-3")}>{p.texto}</span>
+            {pct === null ? null : (
+                <BarraProgreso
+                    valor={pct}
+                    etiqueta={p.texto}
+                    className="w-32 shrink-0 pr-3 lg:w-40"
+                    claseRiel="bg-[var(--iris-isla-dinamica-borde)]"
+                    claseRelleno="bg-[var(--iris-isla-dinamica-avance)]"
+                />
+            )}
+        </>
+    );
+}
+
+/** El ✕ de un proceso terminado (quita el proceso). */
+function useCerrarProceso(estado: EstadoIsla): (() => void) | null {
+    const contexto = useContext(Contexto);
+    const vista = vistaIsla(estado);
+    if (vista?.tipo !== "proceso" || !vista.proceso.listo) return null;
+    const id = [...estado.procesos.entries()].find(([, p]) => p === vista.proceso)?.[0];
+    return id && contexto ? () => contexto.ponerProceso(id, null) : null;
+}
+
+/**
+ * La cápsula. Escritorio: abajo, centrada sobre el área de trabajo (`--iris-marco-izquierda`).
+ * Teléfono: justo encima de la barra de navegación (o de la barra de acción). Por encima del
+ * contenido y de los paneles laterales (sin telón); debajo de los modales. `role="status"` con
+ * `aria-live="polite"`. Mientras se ve publica lo que ocupa en `--iris-isla-dinamica-reserva`.
+ */
+function IslaDinamica({ estado, alCerrarGuardado }: { estado: EstadoIsla; alCerrarGuardado: () => void }) {
+    const vista = vistaIsla(estado);
+    const proceso = [...estado.procesos.values()].at(-1);
+    const cerrarProceso = useCerrarProceso(estado);
+    const ref = useRef<HTMLDivElement>(null);
+
+    // Se sacude un momento (y dice «Tienes cambios sin guardar») al intentar salir.
+    const [sacudiendo, setSacudiendo] = useState(false);
+    const vistoSacude = useRef(estado.sacude);
+    useEffect(() => {
+        if (estado.sacude === vistoSacude.current) return undefined;
+        vistoSacude.current = estado.sacude;
+        setSacudiendo(true);
+        const espera = window.setTimeout(() => setSacudiendo(false), 2500);
+        return () => window.clearTimeout(espera);
+    }, [estado.sacude]);
+
+    const visible = vista !== null;
+    const tipo = vista?.tipo;
+    useEffect(() => {
+        const raiz = document.documentElement;
+        const elemento = ref.current;
+        if (!visible || !elemento) {
+            raiz.style.setProperty(VARIABLE_ISLA_DINAMICA, "0px");
+            return undefined;
+        }
+        const publicar = () => raiz.style.setProperty(VARIABLE_ISLA_DINAMICA, `${altoPublicado(elemento)}px`);
+        publicar();
+        const observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publicar);
+        observador?.observe(elemento);
+        window.addEventListener("resize", publicar);
+        window.addEventListener(EVENTO_ISLA, publicar);
+        return () => {
+            observador?.disconnect();
+            window.removeEventListener("resize", publicar);
+            window.removeEventListener(EVENTO_ISLA, publicar);
+            raiz.style.setProperty(VARIABLE_ISLA_DINAMICA, "0px");
+        };
+    }, [visible, tipo]);
+
+    return (
+        <div
+            ref={ref}
+            role="status"
+            aria-live="polite"
+            data-slot="isla-dinamica"
+            data-vista={vista?.tipo}
+            className={cn(
+                "pointer-events-none fixed inset-x-3 z-[45] flex justify-center",
+                // Teléfono: encima de la barra de navegación (o de la barra de acción, si la hay).
+                "bottom-[max(max(0.75rem,env(safe-area-inset-bottom)),calc(max(var(--iris-barra-navegacion,0px),var(--iris-barra-accion,0px))+0.5rem))]",
+                // Escritorio: centrada sobre el área de trabajo, a 24 px del borde de abajo.
+                "lg:right-4 lg:bottom-6 lg:left-[var(--iris-marco-izquierda,1rem)]",
+                !visible && "hidden",
+            )}
+        >
+            {vista ? (
+                <div
+                    key={vista.tipo}
+                    data-slot="isla-dinamica-capsula"
+                    data-sacude={sacudiendo && vista.tipo === "cambios" ? "" : undefined}
+                    className="pointer-events-auto flex max-w-full min-w-0 items-center gap-2.5 rounded-full bg-[var(--iris-isla-dinamica-fondo)] py-2 pr-2 pl-5 text-[var(--iris-isla-dinamica-texto)] shadow-[var(--iris-isla-dinamica-sombra)] lg:gap-3"
+                >
+                    <Contenido vista={vista} sacudiendo={sacudiendo} proceso={proceso} alCerrarGuardado={alCerrarGuardado} />
+                    {cerrarProceso ? <BotonCerrar etiqueta="Cerrar" alPresionar={cerrarProceso} /> : null}
+                </div>
+            ) : null}
+        </div>
+    );
+}

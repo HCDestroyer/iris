@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
-import { pestana } from "./ayudas";
+import { guardarIsla, pestana } from "./ayudas";
 import { buscarSugerencias, elegirOpcion, elegirSugerencia, esperarOpcion } from "./controles";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
@@ -193,7 +193,9 @@ test.describe("alta rápida", () => {
         await page.getByRole("link", { name: "Nuevo ticket" }).click();
         await expect(page).toHaveURL(/\/tickets\/nuevo$/);
         const dialogo = page.getByRole("form", { name: "Nuevo ticket" });
-        await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+        // «Crear ticket» va en la isla en cuanto se toca algo; sin asunto valida junto al campo.
+        await elegirOpcion(dialogo.getByLabel("Prioridad"), "alta");
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Escribe el asunto")).toBeVisible();
         await dialogo.getByLabel("Asunto").fill("Sin señal en todo el sector");
         await elegirOpcion(dialogo.getByLabel("Categoría"), { label: "Sin servicio" });
@@ -202,7 +204,7 @@ test.describe("alta rápida", () => {
         await elegirSugerencia(dialogo.getByRole("combobox", { name: "Cliente en Argos" }), /María Castillo/);
         await expect(dialogo.getByTestId("cliente-elegido")).toContainText("María Castillo");
         await expect(dialogo.getByTestId("servicio-elegido")).toContainText("SV-501");
-        await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/tickets\/1000$/);
         await expect(page.getByRole("heading", { name: "Sin señal en todo el sector" })).toBeVisible();
         const alta = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets");
@@ -224,11 +226,11 @@ test.describe("alta rápida", () => {
         await expect(dialogo.getByRole("group", { name: "Datos de contacto" })).toBeVisible();
         await dialogo.getByLabel("Nombre").fill("Pedro Pérez");
         await dialogo.getByLabel("Correo").fill("no-es-correo");
-        await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Escribe un correo válido")).toBeVisible();
         await dialogo.getByLabel("Correo").fill("pedro@correo.test");
         await dialogo.getByLabel("Teléfono").fill("5555 0909");
-        await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/tickets\/1000$/);
         const alta = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets");
         expect(alta?.cuerpo).toEqual({

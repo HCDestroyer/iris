@@ -5,37 +5,37 @@
 @source "../../../packages/ui/src";
 
 /*
- * Formularios en pantalla propia (`FormularioPagina`, fase 2): la barra de guardar queda fija al
- * pie. La isla dinámica de abajo (teléfono y escritorio) se oculta mientras tanto (para salir están
- * las migas, «Cancelar» y «Atrás», que preguntan si hay cambios; la acción principal es «Guardar»)
- * y el contenido no reserva su espacio. Lo que se enfoca o se desplaza a la vista no queda debajo de
- * la barra de guardar.
+ * Formularios en pantalla propia (`FormularioPagina`): en el panel no hay barra fija al pie; con
+ * cambios, «Guardar» va en la isla dinámica, encima de la barra de navegación del teléfono. Lo que se
+ * enfoca o se desplaza a la vista no queda debajo de ellas.
  */
 html:has([data-slot="formulario-pagina"]),
 #contenido:has([data-slot="formulario-pagina"]) {
-    scroll-padding-bottom: 7rem;
+    scroll-padding-bottom: calc(max(var(--iris-barra-navegacion, 0px), var(--iris-isla-dinamica-reserva, 0px)) + 1rem);
 }
-body:has([data-slot="formulario-pagina"]) [data-slot="isla-dinamica"] {
-    display: none;
-}
-body:has([data-slot="formulario-pagina"]) #contenido {
-    padding-bottom: 0;
+
+/*
+ * Isla dinámica a la vista: los avisos emergentes de abajo a la derecha (escritorio) suben por
+ * encima de ella para no taparla.
+ */
+body:has([data-slot="isla-dinamica-capsula"]) [data-region="avisos-emergentes"][data-ubicacion="bottom end"] {
+    bottom: calc(var(--iris-isla-dinamica-reserva, 0px) + 0.5rem);
 }
 
 /*
  * Marco del panel (rediseño): el área de trabajo (`#contenido`) empieza bajo las cápsulas del
- * encabezado (escritorio: 16 + 52 + 8 px = 4.75rem; teléfono: 8 + 48 + 4 px = 3.75rem) y se desplaza
- * por dentro; en escritorio termina a 16 px del borde de abajo y en el teléfono deja lugar a la isla
- * dinámica (lo que publica en `--iris-isla-reserva`, con el área segura) y un poco de aire.
+ * encabezado (escritorio: 16 + 52 + 8 px = 4.75rem; teléfono: 8 + 50 + 2 px = 3.75rem) y se desplaza
+ * por dentro; en escritorio termina a 16 px del borde de abajo y en el teléfono deja lugar a la barra
+ * de navegación (lo que publica en `--iris-barra-navegacion`, con el área segura) y un poco de aire.
  *
  * Bandeja de conversaciones y «Equipo» (ancho completo): toman todo el alto del área de trabajo
  * (en escritorio, menos la fila de las migas, 1.75rem).
- * Con una conversación abierta en el teléfono la isla se oculta (se vuelve con «Atrás») y la
+ * Con una conversación abierta en el teléfono la barra de navegación se oculta (se vuelve con «Atrás») y la
  * bandeja toma ese alto.
  */
 [data-slot="bandeja"],
 [data-slot="equipo"] {
-    height: calc(100dvh - 3.75rem - var(--iris-isla-reserva, 0px) - 0.75rem - var(--alto-llamada, 0px));
+    height: calc(100dvh - 3.75rem - var(--iris-barra-navegacion, 0px) - 0.75rem - var(--alto-llamada, 0px));
 }
 @media (min-width: 1024px) {
     [data-slot="bandeja"],
@@ -44,8 +44,8 @@ body:has([data-slot="formulario-pagina"]) #contenido {
     }
 }
 @media (max-width: 1023.98px) {
-    body:has([data-slot="bandeja"][data-vista="conversacion"]) [data-slot="isla-dinamica"],
-    body:has([data-slot="equipo"][data-vista="conversacion"]) [data-slot="isla-dinamica"] {
+    body:has([data-slot="bandeja"][data-vista="conversacion"]) [data-slot="barra-navegacion"],
+    body:has([data-slot="equipo"][data-vista="conversacion"]) [data-slot="barra-navegacion"] {
         display: none;
     }
     [data-slot="bandeja"][data-vista="conversacion"],

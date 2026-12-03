@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
-import { abrirMenu, esTelefono, hojaMas } from "./ayudas";
+import { abrirMenu, esTelefono, guardarIsla, hojaMas } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -169,9 +169,9 @@ test.describe("bandeja 1.1", () => {
         await esperarSinDesbordes(page);
 
         // 503: el mismo id al repetir; el servidor no duplica.
-        await page.getByRole("button", { name: "Enviar y abrir conversación" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByRole("alert").filter({ hasText: "No se pudo enviar" })).toBeVisible();
-        await page.getByRole("button", { name: "Enviar y abrir conversación" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Conversación con Carlos Ruiz abierta")).toBeVisible();
         await expect(page).toHaveURL(/\/conversaciones\?c=70$/);
         const envios = api.conversaciones.enviados.filter((e) => e.ruta.endsWith("/conversaciones/iniciar"));
@@ -191,7 +191,7 @@ test.describe("bandeja 1.1", () => {
             await form.locator('[data-opcion="cliente:4101"]').click();
             await form.locator('[data-plantilla="confirmar_visita"]').click();
             await form.getByLabel("Dato 2").fill("hoy");
-            await page.getByRole("button", { name: "Enviar y abrir conversación" }).click();
+            await guardarIsla(page).click();
             const alerta = page.getByRole("alert").filter({ hasText: caso === "asociacion_requiere_permiso" ? "No puedes cambiar el contacto de esa conversación" : "No se pudo enviar" });
             await expect(alerta).toBeVisible();
             // Solo el código propio lleva el mensaje de la asociación: el 403 genérico no, aunque su texto la nombre.
@@ -229,7 +229,7 @@ test.describe("bandeja 1.1", () => {
         await expect(form.getByRole("list", { name: "Supervisores" })).toContainText("Rosa Sánchez");
         await form.getByLabel("Minutos sin agentes disponibles").fill("5");
         await esperarSinDesbordes(page);
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Cola «Soporte» guardada")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/colas$/);
         const enviados = api.conversaciones.enviados.filter((e) => e.ruta.includes("/colas/2/"));
@@ -254,7 +254,7 @@ test.describe("bandeja 1.1", () => {
         await expect(agregar).toBeDisabled();
         await expect(form).toContainText("9 de 9 opciones");
         // Las opciones nuevas van vacías: el formulario pide texto y cola.
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText("Escribe el texto de la opción").first()).toBeVisible();
         for (let i = 3; i <= 9; i++) {
             await form.getByLabel(`Texto de la opción ${i}`).fill(`Opción ${i}`);
@@ -262,7 +262,7 @@ test.describe("bandeja 1.1", () => {
         }
         await expect(form.locator('[data-slot="vista-bot"]')).toContainText("9. Opción 9");
         await esperarSinDesbordes(page);
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Número «Soporte» guardado")).toBeVisible();
         const cuerpo = api.conversaciones.configurados.at(-1) as { bot: { menu: unknown[]; minutosSinDisponibles: number; atiende: string } };
         expect(cuerpo.bot.menu).toHaveLength(9);
@@ -275,11 +275,11 @@ test.describe("bandeja 1.1", () => {
         const campo = page.getByLabel("Minutos de inactividad para pasar a No disponible");
         await expect(campo).toHaveValue("15");
         await campo.fill("0");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Entre 1 y 480 minutos")).toBeVisible();
         await campo.fill("20");
         await esperarSinDesbordes(page);
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Inactividad: 20 min para pasar a No disponible; vuelve sola a Disponible al regresar")).toBeVisible();
         expect(api.conversaciones.bandeja11.ajustes()).toEqual({ minutosInactividad: 20, volverAlRegresar: true, version: 2 });
     });
@@ -291,7 +291,7 @@ test.describe("bandeja 1.1", () => {
         await esperarSinDesbordes(page);
         await interruptor.click({ force: true });
         await expect(interruptor).not.toBeChecked();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Inactividad: 15 min para pasar a No disponible; vuelve a Disponible a mano")).toBeVisible();
         expect(api.conversaciones.bandeja11.ajustes()).toEqual({ minutosInactividad: 15, volverAlRegresar: false, version: 2 });
     });

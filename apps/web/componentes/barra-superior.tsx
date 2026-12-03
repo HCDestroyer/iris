@@ -1,6 +1,6 @@
 "use client";
 
-import { avisar, Boton, BotonFlotante, cn, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelEmergente } from "@iris/ui";
+import { avisar, Boton, BotonBarra, BotonFlotante, cn, LUGAR_PUNTO_BARRA, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelEmergente } from "@iris/ui";
 import { Bell, CheckCheck, ClipboardPlus, Handshake, LifeBuoy, Plus, RotateCw, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -123,10 +123,11 @@ function pendientesDeTickets(datos: { slaVencidos: number; slaEnRiesgo: number; 
  * 100 %, §16.9) y lo que pide actuar según el resumen de la bandeja (SLA vencido, en riesgo, sin
  * asignar). Es un punto discreto (§10): aparece con avisos sin leer o tickets vencidos o en riesgo,
  * y crece solo cuando hay que actuar (un aviso `peligro` sin leer: el asistente se pausó). Abrir un
- * aviso lo marca leído. Va en la cápsula «lo que vigilas» del encabezado, en los dos tamaños (y
- * no en la isla de abajo: un mismo dato, una vez por pantalla).
+ * aviso lo marca leído. Va una sola vez por pantalla: en escritorio en la cápsula «lo que vigilas»
+ * del encabezado; en el teléfono en la barra de navegación de abajo (`forma="barra"`, con su nombre
+ * y el punto), donde el panel se abre hacia arriba.
  */
-export function BotonAvisos() {
+export function BotonAvisos({ forma = "encabezado" }: { forma?: "encabezado" | "barra" }) {
     const resumen = useResumenTickets();
     const avisos = useAvisosPanel();
     const [abierto, setAbierto] = useState(false);
@@ -190,7 +191,11 @@ export function BotonAvisos() {
             data-actuar={actuar ? "si" : "no"}
             className={cn(
                 "absolute rounded-full",
-                actuar ? "top-1.5 right-1.5 size-2.5 bg-error ring-2 ring-[var(--iris-punto-anillo-color)]" : "top-2 right-2 size-[0.4375rem]",
+                forma === "barra"
+                    ? cn(LUGAR_PUNTO_BARRA, "ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]", actuar ? "size-2.5 bg-error" : "size-[var(--iris-punto-tamano)]")
+                    : actuar
+                      ? "top-1.5 right-1.5 size-2.5 bg-error ring-2 ring-[var(--iris-punto-anillo-color)]"
+                      : "top-2 right-2 size-[0.4375rem]",
                 !actuar && (urgentes > 0 ? "bg-error" : "bg-warning"),
             )}
         />
@@ -199,7 +204,7 @@ export function BotonAvisos() {
         <PanelEmergente
             titulo="Avisos"
             tituloVisible
-            lado="bottom end"
+            lado={forma === "barra" ? "top" : "bottom end"}
             abierto={abierto}
             alCambiar={(a) => {
                 setAbierto(a);
@@ -207,10 +212,14 @@ export function BotonAvisos() {
             }}
             className="w-80 max-w-[calc(100vw-2rem)]"
             disparador={
-                <BotonFlotante redondo aria-label={nombre} title="Avisos">
-                    <Bell />
-                    {punto}
-                </BotonFlotante>
+                forma === "barra" ? (
+                    <BotonBarra icono={Bell} etiqueta="Avisos" aria-label={nombre} marca={punto} />
+                ) : (
+                    <BotonFlotante redondo aria-label={nombre} title="Avisos">
+                        <Bell />
+                        {punto}
+                    </BotonFlotante>
+                )
             }
         >
             <div className="grid gap-3">

@@ -134,3 +134,48 @@
     --hx-grafico-1: var(--iris-grafica-1);
     --hx-grafico-2: var(--iris-grafica-2);
 }
+
+/*
+ * Isla dinámica (`IslaDinamica`): entra con un resorte corto y se sacude si se intenta salir con
+ * cambios sin guardar. Con `prefers-reduced-motion: reduce` no se anima.
+ */
+@keyframes iris-isla-entra {
+    from {
+        transform: translateY(24px) scale(0.92);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+@keyframes iris-isla-sacude {
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+    20% {
+        transform: translateX(-10px);
+    }
+    40% {
+        transform: translateX(10px);
+    }
+    60% {
+        transform: translateX(-6px);
+    }
+    80% {
+        transform: translateX(6px);
+    }
+}
+[data-slot="isla-dinamica-capsula"] {
+    animation: iris-isla-entra 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+[data-slot="isla-dinamica-capsula"][data-sacude] {
+    animation: iris-isla-sacude 0.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-slot="isla-dinamica-capsula"],
+    [data-slot="isla-dinamica-capsula"][data-sacude] {
+        animation: none;
+    }
+}

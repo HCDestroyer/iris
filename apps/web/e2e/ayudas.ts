@@ -2,6 +2,39 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 type Nombre = string | RegExp;
 
+/**
+ * La isla dinámica (solo existe con algo pendiente): en los formularios del panel lleva «Cambios
+ * sin guardar», «Descartar» y «Guardar» (o su texto: «Crear orden»…), y el error del envío.
+ */
+export function islaDinamica(page: Page) {
+    return page.locator('[data-slot="isla-dinamica-capsula"]');
+}
+
+/** Un botón de la isla dinámica («Guardar», «Crear orden», «Descartar», «Reintentar»…). */
+export function botonIsla(page: Page, nombre: Nombre) {
+    return islaDinamica(page).getByRole("button", { name: nombre, exact: typeof nombre === "string" });
+}
+
+/**
+ * El botón principal de la isla: «Guardar» (o su texto, «Crear orden»…) o, tras un error del envío,
+ * «Reintentar». Lo que la persona pulsa para enviar el formulario.
+ */
+export function guardarIsla(page: Page) {
+    return islaDinamica(page).locator('[data-slot="boton-isla"][data-tono="principal"]');
+}
+
+/**
+ * Salir con cambios sin guardar no sale: se queda en la misma pantalla, la isla se sacude y dice
+ * «Tienes cambios sin guardar» (sin diálogo).
+ */
+export async function salidaBloqueada(page: Page, intentar: () => Promise<unknown>) {
+    const antes = page.url();
+    await intentar();
+    await expect(islaDinamica(page)).toContainText("Tienes cambios sin guardar");
+    await expect(page).toHaveURL(antes);
+    await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toHaveCount(0);
+}
+
 /** Por debajo de `lg` (1024 px) no hay barra lateral: barra inferior y «Más». */
 export function esTelefono(page: Page): boolean {
     return (page.viewportSize()?.width ?? 0) < 1024;

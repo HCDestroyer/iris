@@ -7,6 +7,7 @@ import {
     Aviso,
     Boton,
     BotonEnviar,
+    BotonIsla,
     CampoSelector,
     Casilla,
     DialogoCerrar,
@@ -19,13 +20,14 @@ import {
     ListaFilas,
     MenuAcciones,
     useCambiosSinGuardar,
+    useSeleccionIsla,
     VistaRapida,
     type TonoIconoFila,
 } from "@iris/ui";
-import { Eye, Inbox, SquareArrowOutUpRight, Ticket as IconoTicket, UserRoundPlus, X } from "lucide-react";
+import { Eye, Inbox, SquareArrowOutUpRight, Ticket as IconoTicket, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { pieListaFilas } from "@/componentes/pie-lista";
@@ -191,24 +193,32 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
             onChange={(e) => setElegidos(e.target.checked ? new Set(asignables.map((t) => t.id)) : new Set())}
         />
     );
-    const barraSeleccion =
-        seleccion.length > 0 ? (
-            <div role="toolbar" aria-label="Acciones con la selección" className="flex w-full flex-wrap items-center gap-2 text-[0.8125rem]" data-testid="barra-seleccion">
-                {casillaTodos}
-                <span className="mr-auto font-semibold tabular-nums" aria-live="polite">
-                    {seleccion.length === 1 ? "1 ticket seleccionado" : `${seleccion.length} tickets seleccionados`}
-                </span>
-                <Boton tamano="sm" className="rounded-lg" onClick={() => setAsignando(seleccion)}>
-                    <UserRoundPlus />
-                    Asignar…
-                </Boton>
-                <Boton variante="fantasma" tamano="sm" onClick={() => setElegidos(new Set())}>
-                    <X />
-                    Quitar selección
-                </Boton>
-            </div>
-        ) : null;
-    // Sin selección, «Seleccionar todos» va al final de la cabecera; con selección, en su barra.
+    // La selección va en la isla dinámica: «N tickets seleccionados», «Asignar…» y la ✕ para quitarla.
+    const cantidadElegida = seleccion.length;
+    // La isla guarda su contenido: «Asignar…» toma la selección de este momento (con sus versiones).
+    const seleccionRef = useRef(seleccion);
+    useEffect(() => {
+        seleccionRef.current = seleccion;
+    });
+    const seleccionIsla = useMemo(
+        () =>
+            cantidadElegida > 0
+                ? {
+                      cantidad: cantidadElegida,
+                      texto: cantidadElegida === 1 ? "1 ticket seleccionado" : `${cantidadElegida} tickets seleccionados`,
+                      acciones: (
+                          <BotonIsla onClick={() => setAsignando(seleccionRef.current)}>
+                              <UserRoundPlus aria-hidden />
+                              Asignar…
+                          </BotonIsla>
+                      ),
+                      alQuitar: () => setElegidos(new Set()),
+                  }
+                : null,
+        [cantidadElegida],
+    );
+    useSeleccionIsla(seleccionIsla);
+    // «Seleccionar todos» va al final de la cabecera; las acciones con la selección, en la isla dinámica.
     // Los que no se pudieron asignar: aviso en la barra de la selección (no entre las filas, donde
     // taparía el estado vacío). Quedan elegidos para reintentar.
     const avisoFallidos =
@@ -237,7 +247,7 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
     const cabeceraLista = (
         <>
             {cabecera}
-            {seleccionable && seleccion.length === 0 && asignables.length > 0 ? <span className="ml-auto">{casillaTodos}</span> : null}
+            {seleccionable && asignables.length > 0 ? <span className="ml-auto">{casillaTodos}</span> : null}
         </>
     );
 
@@ -246,14 +256,7 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
             <ListaFilas
                 etiqueta="Tickets"
                 cabecera={cabeceraLista}
-                seleccion={
-                    avisoFallidos || barraSeleccion ? (
-                        <>
-                            {avisoFallidos}
-                            {barraSeleccion}
-                        </>
-                    ) : null
-                }
+                seleccion={avisoFallidos}
                 {...(leyendo ? {} : pie)}
                 vacio={
                     leyendo ?? (

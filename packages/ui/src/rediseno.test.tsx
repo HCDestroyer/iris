@@ -83,8 +83,8 @@ describe("EncabezadoPanel", () => {
         expect(html).toMatch(/<header data-slot="encabezado-panel"/);
         expect(html).not.toMatch(/border-b|glass-material/);
         expect(html).toMatch(/logo.*aria-label="Lo que haces".*izq.*aria-label="Lo que vigilas"[^>]*ml-auto.*der/s);
-        // Cada cápsula es una isla de vidrio (tokens `--iris-isla-*`) de 48 px (52 px desde 1024 px).
-        for (const t of ["bg-[var(--iris-isla-fondo)]", "border-[var(--iris-isla-borde)]", "shadow-[var(--iris-isla-sombra)]", "[backdrop-filter:var(--iris-isla-desenfoque)]", "h-12", "lg:h-[3.25rem]"]) {
+        // Cada cápsula es una isla de vidrio (tokens `--iris-isla-*`) de 50 px (52 px desde 1024 px).
+        for (const t of ["bg-[var(--iris-isla-fondo)]", "border-[var(--iris-isla-borde)]", "shadow-[var(--iris-isla-sombra)]", "[backdrop-filter:var(--iris-isla-desenfoque)]", "h-[3.125rem]", "lg:h-[3.25rem]"]) {
             expect(html).toContain(t);
         }
         expect(html.match(/data-slot="capsula-encabezado"/g)).toHaveLength(2);
@@ -99,8 +99,9 @@ describe("EncabezadoPanel", () => {
         );
         expect(html).toContain("bg-transparent");
         expect(html).toContain("shadow-none");
+        // 44 px en el teléfono (el mínimo para el dedo), 40 px desde 1024 px.
+        expect(html).toContain("size-11");
         expect(html).toContain("lg:size-10");
-        expect(html).not.toContain("size-11");
         expect(html).not.toContain("shadow-[var(--iris-sombra-flotante)]");
     });
 

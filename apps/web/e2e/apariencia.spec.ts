@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, EMPRESAS, simularApi } from "./api-falsa";
 import { FONDO_SVG, LOGO_SVG, TEMAS, type OpcionesApariencia } from "./api-apariencia";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { botonIsla, guardarIsla, islaDinamica } from "./ayudas";
 
 /*
  * Administración › Apariencia y su efecto en el panel y en el inicio de sesión
@@ -69,13 +70,14 @@ test.describe("Administración › Apariencia", () => {
         await page.getByRole("radiogroup", { name: "Modo de la vista previa" }).getByRole("radio", { name: oscuro() ? "Claro" : "Oscuro" }).click();
         await expect(page.getByTestId("boton-vista-previa")).toHaveCSS("background-color", rgb(oscuro() ? color("rosa").claro : color("rosa").oscuro));
 
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Apariencia guardada")).toBeVisible();
         expect(api.apariencia.guardados[0]?.cuerpo).toEqual({ version: 1, tema: "rosa", modoPredeterminado: "sistema", marca: "RedSur", eslogan: "Internet que llega a tu casa" });
         expect(api.apariencia.guardados[0]?.idempotencia).toBeTruthy();
         // Todo el panel cambió de color, sin recargar.
         await expect.poll(() => primarioDeLaPagina(page)).toBe(primario("rosa"));
-        await expect(page.getByRole("button", { name: "Descartar" })).toBeDisabled();
+        // Guardado: la isla dice «Guardado» y se va (sin cambios no hay nada que descartar).
+        await expect(islaDinamica(page)).toHaveCount(0, { timeout: 5000 });
         await expect.poll(() => buscarDesbordes(page)).toEqual([]);
     });
 
@@ -86,7 +88,7 @@ test.describe("Administración › Apariencia", () => {
         await f.getByRole("radio", { name: "Naranja" }).click();
         await f.getByRole("textbox", { name: "Nombre de la marca" }).fill("Otra");
         await expect(vistaPrevia(page)).toHaveAttribute("data-tema", "naranja");
-        await page.getByRole("button", { name: "Descartar" }).click();
+        await botonIsla(page, "Descartar").click();
         await expect(f.getByRole("radio", { name: "Violeta" })).toBeChecked();
         await expect(f.getByRole("textbox", { name: "Nombre de la marca" })).toHaveValue("RedSur");
         await expect(vistaPrevia(page)).toHaveAttribute("data-tema", "violeta");
@@ -110,7 +112,7 @@ test.describe("Administración › Apariencia", () => {
         await expect(vistaPrevia(page)).toHaveCSS("background-image", /blob:/);
         expect(api.apariencia.subidas).toHaveLength(0);
 
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Apariencia guardada")).toBeVisible();
         expect(api.apariencia.subidas.map((s) => s.uso)).toEqual(["logo", "fondo"]);
         // Sin cambios en el color ni la marca, no se manda el PUT.
@@ -149,7 +151,7 @@ test.describe("Administración › Apariencia", () => {
     test("409 con «Recargar»", async ({ page }) => {
         await abrir(page, { conflicto: true });
         await formulario(page).getByRole("radio", { name: "Azul" }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("error-apariencia")).toContainText("Alguien más cambió la apariencia");
         await expect(page.getByRole("button", { name: "Recargar" })).toBeVisible();
     });
@@ -162,7 +164,8 @@ test.describe("Administración › Apariencia", () => {
         await expect(f.getByRole("textbox", { name: "Nombre de la marca" })).toBeDisabled();
         await expect(page.getByRole("button", { name: "Restablecer de fábrica" })).toHaveCount(0);
         await expect(page.locator('[data-archivo="logo"] input[type="file"]')).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        // Sin poder cambiar nada, nunca hay isla (ni «Guardar»).
+        await expect(islaDinamica(page)).toHaveCount(0);
     });
 
     test("está en el índice de Administración", async ({ page }) => {

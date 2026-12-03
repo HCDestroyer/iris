@@ -4,6 +4,7 @@ import { ADMIN, CONSULTA, conSesion, EMPRESAS, simularApi, SUPERVISOR_ZONA } fro
 import { LEGAL_COMPLETO, type OpcionesLegal } from "./api-legal";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 import { CLAVES, IDIOMAS, RUTAS, RUTAS_PUBLICAS, TITULOS } from "../lib/legal/paginas";
+import { guardarIsla, islaDinamica } from "./ayudas";
 
 /*
  * Páginas legales públicas y Administración › Datos legales (`.claude/integration/contratos/legal.md`).
@@ -152,14 +153,14 @@ test.describe("Administración › Datos legales", () => {
 
         // Validación espejo: un correo que no es uno solo no se manda.
         await f.getByRole("textbox", { name: "Correo de privacidad" }).fill("a@b.example, c@d.example");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Escribe un solo correo, como privacidad@tuempresa.com")).toBeVisible();
         expect(api.legal.guardados).toHaveLength(0);
 
         // A medias: se guarda y sigue diciendo qué falta.
         await f.getByRole("textbox", { name: "Correo de privacidad" }).fill(LEGAL_COMPLETO.correoPrivacidad);
         await f.getByRole("textbox", { name: "Nombre comercial" }).fill(LEGAL_COMPLETO.nombreComercial);
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Datos legales guardados")).toBeVisible();
         await expect(estado(page).getByRole("listitem")).toHaveText(["La razón social", "La dirección", "El país"]);
         expect(api.legal.guardados[0]?.cuerpo).toMatchObject({ version: 0, nombreComercial: "RedSur", correoPrivacidad: "privacidad@redsur.example", razonSocial: "" });
@@ -234,7 +235,7 @@ test.describe("Administración › Datos legales", () => {
         const api = await abrir(page, { guardados: LEGAL_COMPLETO, conflicto: true, rechaza: { field: "telefono", message: "Solo dígitos, espacios, +, guiones y paréntesis" } });
         const f = formulario(page);
         await f.getByRole("textbox", { name: "País" }).fill("Honduras");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         const aviso = page.getByTestId("error-legal");
         await expect(aviso).toContainText("Alguien más cambió los datos");
         await esperarSinDesbordes(page);
@@ -243,9 +244,9 @@ test.describe("Administración › Datos legales", () => {
         await expect(aviso).toHaveCount(0);
 
         await f.getByRole("textbox", { name: "País" }).fill("Honduras");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Solo dígitos, espacios, +, guiones y paréntesis")).toBeVisible();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Datos legales guardados")).toBeVisible();
         expect(api.legal.ver().pais).toBe("Honduras");
 
@@ -265,7 +266,8 @@ test.describe("Administración › Datos legales", () => {
         const f = formulario(page);
         await expect(f.getByRole("textbox", { name: "Razón social" })).toBeDisabled();
         await expect(f.getByRole("textbox", { name: "Razón social" })).toHaveValue(LEGAL_COMPLETO.razonSocial);
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        // Sin poder cambiar nada, nunca hay isla (ni «Guardar»).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await expect(page.getByText("Puedes verlos, pero no tienes permiso para cambiarlos.")).toBeVisible();
         // Los enlaces sí los puede copiar.
         await expect(page.locator('[data-slot="enlaces-meta"] [data-valor-copiable]')).toHaveCount(6);

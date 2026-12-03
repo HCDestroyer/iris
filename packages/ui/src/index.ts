@@ -231,20 +231,36 @@ export {
 } from "./componentes/confirmacion";
 export { claveIdempotencia } from "./idempotencia";
 export {
-    ARRIBA_DEL_TODO,
+    BarraNavegacion,
+    BotonBarra,
+    DestinoBarra,
+    LUGAR_PUNTO_BARRA,
+    VARIABLE_BARRA_NAVEGACION,
+    type PropsBarraNavegacion,
+    type PropsBotonBarra,
+    type PropsDestinoBarra,
+} from "./componentes/barra-navegacion";
+export {
     BotonIsla,
-    DestinoIsla,
-    IslaDinamica,
-    siguienteEstadoIsla,
-    UMBRAL_DESPLAZAMIENTO,
-    useIslaCompacta,
-    VARIABLE_ISLA_INFERIOR,
-    VARIABLE_ISLA_RESERVA,
-    type EstadoDesplazamiento,
-    type FormaIsla,
+    DURACION_GUARDADO_DESHACER_MS,
+    DURACION_GUARDADO_MS,
+    porcentajeProceso,
+    ProveedorIslaDinamica,
+    textoCambios,
+    textoSeleccion,
+    useCambiosPendientes,
+    useHayIslaDinamica,
+    useIslaDinamica,
+    useProcesoIsla,
+    useSeleccionIsla,
+    VARIABLE_ISLA_DINAMICA,
+    vistaIsla,
+    type CambiosIsla,
+    type GuardadoIsla,
+    type ProcesoIsla,
     type PropsBotonIsla,
-    type PropsDestinoIsla,
-    type PropsIslaDinamica,
+    type SeleccionIsla,
+    type VistaIsla,
 } from "./componentes/isla-dinamica";
 export { altoConIsla, ANCHO_ESCRITORIO, EVENTO_ISLA, PanelBarraAccion, VARIABLE_BARRA_ACCION, type PropsPanelBarraAccion } from "./componentes/panel-barra-accion";
 export { estadosPasos, Pasos, ResumenPaso, textoResumen, type EstadoPaso, type PasoAsistente, type PropsPasos, type PropsResumenPaso } from "./componentes/pasos";

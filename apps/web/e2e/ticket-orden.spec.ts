@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { ADMIN, conSesion, simularApi } from "./api-falsa";
 import { elegirOpcion, escribirFecha, escribirHora, esperarOpcion } from "./controles";
+import { botonIsla, guardarIsla, islaDinamica } from "./ayudas";
 
 /*
  * Ticket y orden de la mano (pedido 3 del PM): «Crear orden y asignar» desde el ticket, igualar
@@ -25,9 +26,12 @@ test.describe("ticket y orden de la mano", () => {
         await esperarOpcion(dialogo.getByLabel("Técnico"), "");
         await esperarOpcion(dialogo.getByLabel("Cuadrilla"), "");
 
-        // Sin técnico ni cuadrilla: no deja guardar y lo explica junto al botón.
-        await expect(dialogo.getByRole("button", { name: "Crear y asignar" })).toBeDisabled();
-        await expect(dialogo.getByRole("button", { name: "Crear y asignar" })).toHaveAccessibleDescription("Falta elegir el técnico o la cuadrilla para guardar.");
+        // Sin tocar nada no hay isla (lo que la pantalla trae del ticket no cuenta).
+        await expect(islaDinamica(page)).toHaveCount(0);
+        // Al tocar algo sin técnico ni cuadrilla: no deja guardar y la isla dice por qué.
+        await dialogo.getByLabel("Trabajo a realizar").fill("Sin internet desde la mañana.");
+        await expect(botonIsla(page, "Crear y asignar")).toBeDisabled();
+        await expect(botonIsla(page, "Crear y asignar")).toHaveAccessibleDescription("Falta elegir el técnico o la cuadrilla para guardar.");
         await page.screenshot({ path: path.join(carpeta, `25-orden-ticket-sin-asignacion-${info.project.name}.png`) });
         expect(api.peticiones.some((p) => p.metodo === "POST" && p.ruta.endsWith("/crear-orden"))).toBe(false);
 
@@ -35,15 +39,15 @@ test.describe("ticket y orden de la mano", () => {
         await elegirOpcion(dialogo.getByLabel("Cuadrilla"), "1");
         await escribirFecha(dialogo, "Fecha", "2026-11-20");
         await escribirHora(dialogo, "Hora", "10:30");
-        await dialogo.getByRole("button", { name: "Crear y asignar" }).click();
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Para programar la visita elige el técnico")).toBeVisible();
 
         await elegirOpcion(dialogo.getByLabel("Técnico"), String(LUCIA));
         await page.screenshot({ path: path.join(carpeta, `25-orden-desde-ticket-${info.project.name}.png`) });
-        await dialogo.getByRole("button", { name: "Crear y asignar" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/ordenes\/1000$/);
         const post = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets/1/crear-orden");
-        expect(post?.cuerpo).toEqual({ tipo: "visita", tecnicoId: LUCIA, cuadrillaId: 1, inicio: "2026-11-20T16:30:00Z", descripcion: "Sin internet desde la mañana" });
+        expect(post?.cuerpo).toEqual({ tipo: "visita", tecnicoId: LUCIA, cuadrillaId: 1, inicio: "2026-11-20T16:30:00Z", descripcion: "Sin internet desde la mañana." });
         expect(post?.idempotencia).toBeTruthy();
         await expect(page.getByTestId("tecnico")).toHaveText("Lucía Ramírez");
 
@@ -85,7 +89,7 @@ test.describe("ticket y orden de la mano", () => {
         await esperarOpcion(dialogo.getByLabel("Técnico"), String(LUCIA));
         await elegirOpcion(dialogo.getByLabel("Técnico"), "");
         await elegirOpcion(dialogo.getByLabel("Cuadrilla"), "2");
-        await dialogo.getByRole("button", { name: "Crear y asignar" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/ordenes\/1000$/);
         await expect(page.getByTestId("tecnico")).toHaveText("Sin técnico");
 

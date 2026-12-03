@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, EMPRESAS, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, hojaMas, selectorEmpresa } from "./ayudas";
+import { abrirMenu, botonIsla, esTelefono, guardarIsla, hojaMas, selectorEmpresa } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
@@ -1419,7 +1419,7 @@ test.describe("voz › ajustes", () => {
         await expect(f.getByRole("button", { name: "Leer ajustes de Meta" })).toBeDisabled();
         await sinDesbordes(page);
         await captura(page, "ajustes-numero");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Soporte ya recibe llamadas")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/numeros$/);
         expect(api.voz.recibido.configurados).toEqual([
@@ -1449,7 +1449,7 @@ test.describe("voz › ajustes", () => {
         await f.getByLabel("Segundos que suena").blur();
         await expect(f.getByLabel("Segundos que suena")).toHaveValue("45");
         await mensaje.fill("");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f).toContainText("Escribe el mensaje");
         expect(api.voz.recibido.configurados).toHaveLength(0);
         await mensaje.fill("Te devolvemos el mensaje pronto.");
@@ -1458,14 +1458,14 @@ test.describe("voz › ajustes", () => {
         const canal = api.voz.canal(3);
         canal.requisitos = { cumple: false, requisitos: [{ codigo: "calling_habilitado", cumple: false, aviso: false, detalle: "Enciende las llamadas del número en WhatsApp Manager." }] };
         await f.getByRole("switch", { name: "Este número recibe llamadas de WhatsApp" }).click();
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f).toContainText("Todavía no se pueden encender las llamadas");
         await expect(f).toContainText("Enciende las llamadas del número en WhatsApp Manager.");
         await f.getByRole("switch", { name: "Este número recibe llamadas de WhatsApp" }).click();
 
         // Otra persona lo cambió: 409.
         canal.version += 1;
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f).toContainText("Los ajustes de este número cambiaron mientras tanto");
         await sinDesbordes(page);
 
@@ -1509,7 +1509,7 @@ test.describe("voz › ajustes", () => {
         await expect(page.getByText("Este número no puede recibir llamadas")).toBeVisible();
         await expect(page.getByText("Está conectado por QR")).toBeVisible();
         await expect(page.getByRole("switch")).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "Guardar" })).toHaveCount(0);
+        await expect(botonIsla(page, "Guardar")).toHaveCount(0);
         await sinDesbordes(page);
         await captura(page, "ajustes-numero-qr");
         await page.getByRole("link", { name: "Volver a los números" }).click();
@@ -1536,7 +1536,7 @@ test.describe("voz › ajustes", () => {
         await f.getByLabel("Segundos que suena solo a quien tiene la conversación").blur();
         await sinDesbordes(page);
         await captura(page, "ajustes-empresa");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Ajustes de llamadas guardados")).toBeVisible();
         // La grabación no existe todavía: ni se ofrece ni se manda.
         expect(api.voz.recibido.ajustes).toEqual([{ version: 3, duracionMaxPersonaMin: 45, segundosAsignado: 0, maxSalientesPorDia: 50, topeMinutosSalientesMes: 300, maxColgadasMarcandoDia: 3 }]);

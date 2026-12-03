@@ -1,12 +1,13 @@
 "use client";
 
 import { CircleDot } from "lucide-react";
-import { createContext, use, useCallback, useEffect, useId, useRef, useState, type FormEventHandler, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEventHandler, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { cn } from "../utilidades";
 import { BotonManualPantalla } from "./boton-manual";
 import { Boton } from "./boton";
 import { BotonEnviar, DialogoConfirmar, ProveedorCambios, useRegistroCambios } from "./formulario-modal";
 import { InsigniaEstado } from "./insignia-estado";
+import { useCambiosPendientes, useHayIslaDinamica, useIslaDinamica, type CambiosIsla } from "./isla-dinamica";
 import { Migas, type Miga } from "./migas";
 
 /*
@@ -119,6 +120,11 @@ export function salirDeEntradaMarcada(marca: string): Promise<void> {
     });
 }
 
+/** ¿Se soltó la protección (se guardó y se va a navegar)? */
+export function proteccionLiberada(): boolean {
+    return liberada;
+}
+
 /**
  * Suelta la protección tras guardar, antes de navegar: deja de preguntar y quita la entrada propia
  * del historial («Atrás» desde lo que se abra después no vuelve a un formulario vacío). Resuelve
@@ -136,14 +142,22 @@ export type ProteccionSalida = {
     salir: (ruta: string) => void;
     confirmar: () => void;
     seguir: () => void;
+    /** Sale a `ruta` sin preguntar (se descartaron los cambios a propósito). */
+    salirSinPreguntar: (ruta: string) => void;
 };
 
 /**
  * Protege una pantalla con cambios sin guardar: enlaces de la app, «Atrás» del navegador (con una
  * entrada propia en el historial mientras haya cambios) y recargar o cerrar (`beforeunload`).
- * `navegar` es la navegación del cliente (`router.push`); sin ella, `location.assign`.
+ * `navegar` es la navegación del cliente (`router.push`); sin ella, `location.assign`. Con
+ * `alBloquear` no pregunta: no sale y avisa (la isla dinámica se sacude); sin él, deja el destino en
+ * `pendiente` para un diálogo de confirmación.
  */
-export function useProteccionSalida(activa: boolean, navegar?: (ruta: string) => void): ProteccionSalida {
+export function useProteccionSalida(activa: boolean, navegar?: (ruta: string) => void, alBloquear?: () => void): ProteccionSalida {
+    const bloquearRef = useRef(alBloquear);
+    useEffect(() => {
+        bloquearRef.current = alBloquear;
+    }, [alBloquear]);
     const [pendiente, setPendiente] = useState<string | null>(null);
     const activaRef = useRef(activa);
     /** Ya se confirmó salir: la entrada propia del historial se deja (la navegación está en curso). */
@@ -186,7 +200,8 @@ export function useProteccionSalida(activa: boolean, navegar?: (ruta: string) =>
             if (!ruta) return;
             evento.preventDefault();
             evento.stopPropagation();
-            setPendiente(ruta);
+            if (bloquearRef.current) bloquearRef.current();
+            else setPendiente(ruta);
         };
         window.addEventListener("click", alClic, true);
         return () => window.removeEventListener("click", alClic, true);
@@ -202,7 +217,12 @@ export function useProteccionSalida(activa: boolean, navegar?: (ruta: string) =>
         }
         if (!marcada) window.history.pushState({ ...(window.history.state as object | null), [MARCA_HISTORIAL]: true }, "", window.location.href);
         const alVolver = () => {
-            if (activaRef.current && !liberada) setPendiente(ATRAS);
+            if (!activaRef.current || liberada) return;
+            if (bloquearRef.current) {
+                // No sale: vuelve a poner la entrada propia y avisa.
+                window.history.pushState({ ...(window.history.state as object | null), [MARCA_HISTORIAL]: true }, "", window.location.href);
+                bloquearRef.current();
+            } else setPendiente(ATRAS);
         };
         window.addEventListener("popstate", alVolver);
         return () => window.removeEventListener("popstate", alVolver);
@@ -211,8 +231,17 @@ export function useProteccionSalida(activa: boolean, navegar?: (ruta: string) =>
     const salir = useCallback(
         (ruta: string) => {
             const segura = rutaInterna(ruta, window.location.href) ?? "/";
-            if (activaRef.current) setPendiente(segura);
-            else ir(segura);
+            if (!activaRef.current) ir(segura);
+            else if (bloquearRef.current) bloquearRef.current();
+            else setPendiente(segura);
+        },
+        [ir],
+    );
+    const salirSinPreguntar = useCallback(
+        (ruta: string) => {
+            activaRef.current = false;
+            saliendoRef.current = true;
+            ir(rutaInterna(ruta, window.location.href) ?? "/");
         },
         [ir],
     );
@@ -228,7 +257,7 @@ export function useProteccionSalida(activa: boolean, navegar?: (ruta: string) =>
         if (destino === ATRAS) window.history.back();
         else if (destino) ir(destino);
     }, [pendiente, ir]);
-    return { pendiente, salir, confirmar, seguir };
+    return { pendiente, salir, confirmar, seguir, salirSinPreguntar };
 }
 
 const ATRAS = "\u0000atras";
@@ -405,10 +434,74 @@ export type PropsFormularioPagina = {
     className?: string;
 };
 
+/** Teclas que no cambian nada (moverse, salir): no cuentan como tocar el formulario. */
+const TECLAS_NEUTRAS = new Set(["Tab", "Shift", "Control", "Alt", "Meta", "Escape", "CapsLock", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+
+/** Controles que, al tocarlos con el puntero, pueden cambiar algo. */
+const CONTROLES = 'input, textarea, select, button, label, [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="option"], [role="spinbutton"], [role="slider"], [role="gridcell"]';
+
 /**
- * Pantalla de formulario: migas, título, secciones y la barra de guardar fija al pie. Nunca se
- * abre encima de otro formulario: tiene su propia URL y «Atrás» vuelve a donde estabas. Si sales
- * con cambios sin guardar, pregunta antes de descartarlos.
+ * ¿La persona tocó el formulario? Solo cuenta lo que ella hace (escribir, elegir, marcar): lo que la
+ * pantalla ajusta sola al cargar (valores por defecto, `reset` tras leer) no. Abrir y salir sin
+ * tocar nada nunca cuenta como cambios.
+ */
+export function esToque(evento: { type: string; target: EventTarget | null; key?: string }): boolean {
+    if (evento.type === "input" || evento.type === "change") return true;
+    if (evento.type === "keydown") return !TECLAS_NEUTRAS.has(evento.key ?? "");
+    if (evento.type === "pointerdown") return Boolean((evento.target as Element | null)?.closest?.(CONTROLES));
+    return false;
+}
+
+/** El mensaje del error del envío que la pantalla muestra arriba (el `detail` de la API). */
+function useTextoError(ref: RefObject<HTMLDivElement | null>): string {
+    const suscribir = useCallback(
+        (avisar: () => void) => {
+            const nodo = ref.current;
+            if (!nodo || typeof MutationObserver === "undefined") return () => undefined;
+            const observador = new MutationObserver(avisar);
+            observador.observe(nodo, { childList: true, subtree: true, characterData: true });
+            return () => observador.disconnect();
+        },
+        [ref],
+    );
+    return useSyncExternalStore(
+        suscribir,
+        () => {
+            const nodo = ref.current;
+            if (!nodo) return "";
+            // El `detail` de un `ErrorFormulario`; si no, el título del aviso de error de la pantalla. Los
+            // avisos que no son de error (p. ej. «Hoy los correos salen por…») no cuentan como error.
+            // Si el título es el genérico («No se pudo guardar»), dice más el texto (el `detail` de la API).
+            const limpio = (n: Element | null) => (n?.textContent ?? "").replace(/\s+/g, " ").trim();
+            const aviso = nodo.querySelector('[data-tono="error"]') ?? nodo.querySelector('[role="alert"]');
+            const titulo = limpio(aviso?.querySelector(".alert__title") ?? null);
+            const detalle = limpio(aviso?.querySelector('[data-slot="alert-description"]') ?? null);
+            const formulario = nodo.querySelector('[data-slot="error-formulario"] p');
+            const texto = formulario
+                ? limpio(formulario)
+                : aviso
+                  ? /^No se pudo/.test(titulo) && detalle
+                      ? detalle
+                      : titulo || detalle
+                  : nodo.querySelector('[data-slot="aviso"]')
+                    ? ""
+                    : limpio(nodo);
+            return texto.length > 160 ? `${texto.slice(0, 157)}…` : texto;
+        },
+        () => "",
+    );
+}
+
+/**
+ * Pantalla de formulario: migas, título y secciones. Nunca se abre encima de otro formulario: tiene
+ * su propia URL y «Atrás» vuelve a donde estabas.
+ *
+ * **En el panel (con `ProveedorIslaDinamica`)** no hay barra fija al pie: cuando la persona cambia
+ * algo, la isla dinámica muestra «Cambios sin guardar» con «Descartar» y «Guardar» (o el texto de
+ * `barra.textoGuardar`); al enviar, «Guardando…»; al terminar, «Guardado» 2 s; si falla, el mensaje
+ * del error con «Reintentar» y los cambios se conservan. Salir con cambios no sale: la isla se sacude
+ * y dice «Tienes cambios sin guardar». **Fuera del panel**, la barra fija al pie y, al salir con
+ * cambios, la pregunta de siempre.
  */
 export function FormularioPagina({
     titulo,
@@ -430,17 +523,78 @@ export function FormularioPagina({
     "data-testid": testId,
 }: PropsFormularioPagina) {
     const registro = useRegistroCambios();
+    const conIsla = useHayIslaDinamica();
+    const isla = useIslaDinamica();
+    // Solo cuenta lo que la persona tocó (lo que la pantalla ajusta sola al cargar, no).
+    const [tocado, setTocado] = useState(false);
+    const marcarToque = (evento: SyntheticEvent) => {
+        if (!tocado && esToque({ type: evento.type, target: evento.target, ...("key" in evento && typeof evento.key === "string" ? { key: evento.key } : {}) })) setTocado(true);
+    };
     // También mientras se envía: si el envío falla (validación o servidor) los cambios siguen ahí, y
     // soltar la protección a medio envío movía el historial («Atrás» propio) y luego preguntaba solo.
-    const hayCambios = sucio || registro.sucio;
-    const proteccion = useProteccionSalida(hayCambios, navegar);
+    const hayCambios = (sucio || registro.sucio) && tocado;
+    const enviando = barra?.enviando ?? false;
+    const proteccion = useProteccionSalida(hayCambios, navegar, conIsla ? isla.sacudir : undefined);
     const destinoCancelar = volverA ?? migas?.at(-2)?.href;
     const idTitulo = useId();
     const idDescripcion = useId();
+    const idFormulario = useId();
+
+    // El error del envío: lo que la pantalla muestra arriba, también en la isla (hasta cerrarlo).
+    const refError = useRef<HTMLDivElement>(null);
+    const textoError = useTextoError(refError);
+    const [errorCerrado, setErrorCerrado] = useState<string | null>(null);
+    const errorIsla = error && textoError && errorCerrado !== textoError ? textoError : null;
+
+    // «Guardado»: al terminar de enviar sin cambios pendientes, o al irse tras guardar.
+    const enviandoAntes = useRef(false);
+    const cambiosRef = useRef(hayCambios);
+    useEffect(() => {
+        cambiosRef.current = hayCambios;
+    }, [hayCambios]);
+    useEffect(() => {
+        if (enviandoAntes.current && !enviando && !cambiosRef.current && conIsla) isla.mostrarGuardado();
+        enviandoAntes.current = enviando;
+    }, [enviando, conIsla, isla]);
+    useEffect(
+        () => () => {
+            if (conIsla && (proteccionLiberada() || enviandoAntes.current)) isla.mostrarGuardado();
+        },
+        [conIsla, isla],
+    );
+
+    const { olvidar } = registro;
+    const { salirSinPreguntar } = proteccion;
+    const descartar = useCallback(() => {
+        setErrorCerrado(null);
+        if (alDescartar) {
+            alDescartar();
+            return;
+        }
+        olvidar();
+        if (destinoCancelar) salirSinPreguntar(destinoCancelar);
+        else window.history.back();
+    }, [alDescartar, olvidar, destinoCancelar, salirSinPreguntar]);
+    const cerrarError = useCallback(() => setErrorCerrado(textoError), [textoError]);
+
+    const textoGuardar = barra?.textoGuardar;
+    const textoEnviando = barra?.textoEnviando;
+    const faltan = barra?.faltan;
+    const motivo = barra?.motivo;
+    const valorIsla = useMemo<CambiosIsla | null>(
+        () =>
+            conIsla && (hayCambios || (tocado && enviando))
+                ? { enviando, formulario: idFormulario, alDescartar: descartar, textoGuardar, textoEnviando, faltan, motivo, error: errorIsla, alCerrarError: cerrarError }
+                : null,
+        [conIsla, hayCambios, tocado, enviando, idFormulario, descartar, textoGuardar, textoEnviando, faltan, motivo, errorIsla, cerrarError],
+    );
+    useCambiosPendientes(valorIsla);
+
     return (
         <ProveedorCambios valor={registro.contexto}>
             <div
                 data-slot="formulario-pagina"
+                data-isla={conIsla || undefined}
                 data-testid={testId}
                 data-ancho={ancho}
                 className={cn("grid min-w-0 gap-4 [&>*]:min-w-0", ancho ? clasesAncho(ancho) : "mx-auto w-full max-w-3xl", className)}
@@ -454,8 +608,8 @@ export function FormularioPagina({
                                     {titulo}
                                 </h1>
                                 <BotonManualPantalla />
-                                {/* Argos: la marca «Cambios sin guardar» junto al título mientras los hay. */}
-                                {tarjetaUnica && hayCambios ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
+                                {/* Fuera del panel (sin isla), la marca «Cambios sin guardar» junto al título mientras los hay. */}
+                                {tarjetaUnica && hayCambios && !conIsla ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
                             </div>
                             {descripcion ? (
                                 <p id={idDescripcion} className="text-sm text-muted-foreground">
@@ -468,13 +622,21 @@ export function FormularioPagina({
                 </header>
                 {/* El formulario se nombra con el título: `getByRole("form", { name: "Nueva orden" })`. */}
                 <form
+                    id={idFormulario}
                     noValidate
                     onSubmit={alEnviar}
+                    onInputCapture={marcarToque}
+                    onChangeCapture={marcarToque}
+                    onKeyDownCapture={marcarToque}
+                    onPointerDownCapture={marcarToque}
                     aria-labelledby={idTitulo}
                     aria-describedby={descripcion ? idDescripcion : undefined}
                     className="grid min-w-0 gap-4 [&>*]:min-w-0"
                 >
-                    {error}
+                    {/* Siempre montado (vacío sin error): la isla lee de aquí el mensaje del error. */}
+                    <div ref={refError} className="contents">
+                        {error}
+                    </div>
                     {tarjetaUnica ? (
                         // Las secciones, en una sola tarjeta y separadas por una línea (Argos, tablero Formularios).
                         <ContextoSeccionesEnTarjeta value>
@@ -485,30 +647,48 @@ export function FormularioPagina({
                     ) : (
                         children
                     )}
-                    <BarraGuardar
-                        {...barra}
-                        {...(alDescartar
-                            ? { alCancelar: alDescartar, textoCancelar: "Descartar", cancelarDeshabilitado: !hayCambios }
-                            : destinoCancelar
-                              ? { alCancelar: () => proteccion.salir(destinoCancelar) }
-                              : {})}
-                    />
+                    {conIsla ? (
+                        <>
+                            {/* Por qué no se puede guardar (p. ej. sin permiso): sin cambios no hay isla que lo diga. */}
+                            {barra?.motivo && (barra.faltan?.length ?? 0) > 0 && !hayCambios ? (
+                                <p data-slot="motivo-barra" className="min-w-0 text-sm text-muted-foreground">
+                                    {barra.motivo}
+                                </p>
+                            ) : null}
+                            {barra?.nota ? (
+                                <p data-slot="nota-barra" className="min-w-0 text-sm text-muted-foreground">
+                                    {barra.nota}
+                                </p>
+                            ) : null}
+                        </>
+                    ) : (
+                        <BarraGuardar
+                            {...barra}
+                            {...(alDescartar
+                                ? { alCancelar: alDescartar, textoCancelar: "Descartar", cancelarDeshabilitado: !hayCambios }
+                                : destinoCancelar
+                                  ? { alCancelar: () => proteccion.salir(destinoCancelar) }
+                                  : {})}
+                        />
+                    )}
                 </form>
                 {despues}
             </div>
-            <DialogoConfirmar
-                open={proteccion.pendiente !== null}
-                onOpenChange={(abierto) => !abierto && proteccion.seguir()}
-                titulo="¿Descartar los cambios?"
-                descripcion="Hay cambios sin guardar en este formulario. Si sales ahora, se pierden."
-                textoCancelar="Seguir editando"
-                textoConfirmar="Descartar cambios"
-                peligro
-                alConfirmar={() => {
-                    registro.olvidar();
-                    proteccion.confirmar();
-                }}
-            />
+            {conIsla ? null : (
+                <DialogoConfirmar
+                    open={proteccion.pendiente !== null}
+                    onOpenChange={(abierto) => !abierto && proteccion.seguir()}
+                    titulo="¿Descartar los cambios?"
+                    descripcion="Hay cambios sin guardar en este formulario. Si sales ahora, se pierden."
+                    textoCancelar="Seguir editando"
+                    textoConfirmar="Descartar cambios"
+                    peligro
+                    alConfirmar={() => {
+                        registro.olvidar();
+                        proteccion.confirmar();
+                    }}
+                />
+            )}
         </ProveedorCambios>
     );
 }

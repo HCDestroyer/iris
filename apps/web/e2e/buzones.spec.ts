@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Schema } from "@iris/contratos";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
-import { irA } from "./ayudas";
+import { guardarIsla, irA, islaDinamica } from "./ayudas";
 import { elegirOpcion } from "./controles";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
@@ -45,7 +45,10 @@ test.describe("buzones de correo", () => {
         await page.getByRole("link", { name: "Nuevo buzón" }).click();
         await expect(page).toHaveURL(/\/administracion\/buzones\/nuevo$/);
         const d = page.getByRole("form", { name: "Nuevo buzón" });
-        await d.getByRole("button", { name: "Crear buzón" }).click();
+        // Sin tocar nada no hay isla; guardar casi vacío valida como la API.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await d.getByLabel("Servidor IMAP").fill("imap.isp.gt");
+        await guardarIsla(page).click();
         await expect(d.getByText("Escribe un nombre")).toBeVisible();
         await expect(d.getByText("Escribe la contraseña IMAP")).toBeVisible();
         await expect(d.getByText("Sin authserv-id no se verifica a nadie")).toBeVisible();
@@ -55,7 +58,7 @@ test.describe("buzones de correo", () => {
         await d.getByLabel("Servidor IMAP").fill("https://imap.isp.gt");
         await d.getByLabel("Usuario IMAP").fill("ventas@isp.gt");
         await d.getByLabel("Contraseña IMAP").fill("clave-imap");
-        await d.getByRole("button", { name: "Crear buzón" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText(/Servidor inválido/)).toBeVisible();
         await d.getByLabel("Servidor IMAP").fill("IMAP.isp.gt");
         // STARTTLS cambia el puerto habitual (993 → 143).
@@ -69,7 +72,7 @@ test.describe("buzones de correo", () => {
         await d.getByLabel("Servidor SMTP").fill("smtp.isp.gt");
         await d.getByLabel("Usuario SMTP").fill("ventas@isp.gt");
         await d.getByLabel("Contraseña SMTP").fill("clave-smtp");
-        await d.getByRole("button", { name: "Crear buzón" }).click();
+        await guardarIsla(page).click();
         await expect(d).toHaveCount(0);
         await expect(page).toHaveURL(/\/administracion\/buzones$/);
 
@@ -101,12 +104,12 @@ test.describe("buzones de correo", () => {
 
         await d.getByLabel("Servidor IMAP").fill("imap2.isp.gt");
         await expect(d.getByText("Cambiaste el servidor, el puerto, el TLS o el usuario: escribe la contraseña IMAP de nuevo.")).toBeVisible();
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Cambiaste el servidor, el puerto, el TLS o el usuario: escribe la contraseña de nuevo")).toBeVisible();
         expect(api.peticiones.some((p) => p.ruta === "/api/v1/buzones/1/editar")).toBe(false);
 
         await d.getByLabel("Contraseña IMAP").fill("nueva-clave");
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d).toHaveCount(0);
         await expect(tarjeta(page, "soporte@isp.gt")).toContainText("imap2.isp.gt:993");
         const edicion = api.peticiones.find((p) => p.ruta === "/api/v1/buzones/1/editar");
@@ -127,12 +130,12 @@ test.describe("buzones de correo", () => {
         await expect(d.getByLabel("Nombre")).not.toHaveValue("");
         api.cambiarVersionBuzon(1);
         await d.getByLabel("Nombre").fill("Soporte técnico");
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Alguien más cambió este buzón")).toBeVisible();
         await d.getByRole("button", { name: "Recargar" }).click();
         await expect(d.getByText("Alguien más cambió este buzón")).toHaveCount(0);
         await expect(d.getByLabel("Nombre")).toHaveValue("Soporte técnico");
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d).toHaveCount(0);
         await expect(tarjeta(page, "soporte@isp.gt")).toContainText("Soporte técnico");
     });
@@ -200,7 +203,7 @@ test.describe("buzones de correo", () => {
         await d.getByLabel("Contraseña IMAP").fill("x");
         await d.getByRole("tab", { name: "2. Enviar" }).click();
         await d.getByLabel("Enviar las respuestas por correo").uncheck();
-        await d.getByRole("button", { name: "Crear buzón" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Tu permiso no alcanza para administrar buzones")).toBeVisible();
     });
 });
@@ -221,14 +224,15 @@ test("capturas de buzones", async ({ page, context, baseURL }, info) => {
     await page.screenshot({ path: nombre("18-buzones"), fullPage: true });
 
     await page.getByRole("link", { name: "Nuevo buzón" }).click();
-    await page.getByRole("form", { name: "Nuevo buzón" }).getByRole("button", { name: "Crear buzón" }).click();
+    await page.getByRole("form", { name: "Nuevo buzón" }).getByLabel("Servidor IMAP").fill("imap.isp.gt");
+    await guardarIsla(page).click();
     await page.screenshot({ path: nombre("19-buzon-alta") });
 
     await page.goto("/administracion/buzones");
     await tarjeta(page, "soporte@isp.gt").getByRole("link", { name: "Editar" }).click();
     const edicion = page.getByRole("form", { name: /^Editar / });
     await edicion.getByLabel("Usuario IMAP").fill("otro@isp.gt");
-    await edicion.getByRole("button", { name: "Guardar cambios" }).click();
+    await guardarIsla(page).click();
     await expect(edicion.getByText("escribe la contraseña de nuevo", { exact: false }).first()).toBeVisible();
     await edicion.getByLabel("Contraseña IMAP").scrollIntoViewIfNeeded();
     await page.screenshot({ path: nombre("20-buzon-edicion") });

@@ -12,10 +12,10 @@ export const CLASE_ISLA_ENCABEZADO =
 
 /**
  * Dentro de una cápsula del encabezado los botones no son islas sueltas: van sin borde, sin fondo y
- * sin sombra (la cápsula es la isla), de 38 px en el teléfono y 40 px desde 1024 px.
+ * sin sombra (la cápsula es la isla), de 44 px en el teléfono (el mínimo para el dedo) y 40 px desde 1024 px.
  */
 export const CLASE_EN_CAPSULA =
-    "h-[2.375rem] rounded-full border border-transparent bg-transparent text-[0.84375rem] font-semibold text-foreground shadow-none md:h-[2.375rem] lg:h-10";
+    "h-11 rounded-full border border-transparent bg-transparent text-[0.84375rem] font-semibold text-foreground shadow-none md:h-11 lg:h-10";
 
 const EnCapsula = createContext(false);
 
@@ -44,7 +44,7 @@ export function BotonFlotante({ redondo = false, acento = false, className, vari
             className={cn(
                 enCapsula ? CLASE_EN_CAPSULA : CLASE_ISLA_ENCABEZADO,
                 "relative gap-2 px-4 hover:bg-[var(--iris-relleno)] [&_svg]:size-[1.125rem]",
-                redondo && (enCapsula ? "size-[2.375rem] min-w-[2.375rem] p-0 text-muted-foreground md:size-[2.375rem] lg:size-10 lg:min-w-10" : "size-11 min-w-11 p-0 text-muted-foreground md:size-11"),
+                redondo && (enCapsula ? "size-11 min-w-11 p-0 text-muted-foreground md:size-11 lg:size-10 lg:min-w-10" : "size-11 min-w-11 p-0 text-muted-foreground md:size-11"),
                 acento && "border-transparent bg-primario-suave text-primario-texto [--button-bg:var(--iris-primario-suave)] hover:bg-[color-mix(in_oklab,var(--iris-primario)_20%,transparent)]",
                 className,
             )}
@@ -83,7 +83,7 @@ export function BotonBuscar({ alAbrir, texto = "Buscar…", atajo = "Ctrl K", et
             className={cn(
                 enCapsula
                     ? // En la cápsula: redonda en el teléfono, 250 px desde `sm` (la cápsula le da el borde).
-                      "w-[2.375rem] min-w-[2.375rem] justify-center p-0 font-medium text-[var(--iris-texto-apagado)] sm:w-[15.625rem] sm:justify-start sm:px-3.5"
+                      "w-11 min-w-11 justify-center p-0 font-medium text-[var(--iris-texto-apagado)] sm:w-[15.625rem] sm:justify-start sm:px-3.5"
                     : "size-11 min-w-11 justify-center p-0 font-medium text-[var(--iris-texto-apagado)] sm:w-[15.625rem] sm:justify-start sm:px-4 md:size-11 md:sm:w-[15.625rem]",
                 className,
             )}
@@ -156,7 +156,7 @@ export type PropsCapsulaEncabezado = {
 
 /**
  * Cápsula de vidrio del encabezado (Argos IslasA2, decisión del PM, dic. 2026): agrupa botones en
- * una sola isla flotante (`--iris-isla-*`) de 48 px en el teléfono y 52 px desde 1024 px. Los
+ * una sola isla flotante (`--iris-isla-*`) de 50 px en el teléfono y 52 px desde 1024 px. Los
  * botones de adentro (`BotonFlotante`, `BotonBuscar`, `MenuCuenta`) van sin borde ni sombra.
  */
 export function CapsulaEncabezado({ etiqueta, children, className }: PropsCapsulaEncabezado) {
@@ -166,7 +166,7 @@ export function CapsulaEncabezado({ etiqueta, children, className }: PropsCapsul
             aria-label={etiqueta}
             data-slot="capsula-encabezado"
             className={cn(
-                "flex h-12 min-w-0 items-center gap-1 rounded-[var(--iris-isla-radio-pastilla)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-1 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)] lg:h-[3.25rem] lg:p-[5px]",
+                "flex h-[3.125rem] min-w-0 items-center gap-0.5 rounded-[var(--iris-isla-radio-pastilla)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-0.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)] lg:h-[3.25rem] lg:gap-1 lg:p-[5px]",
                 className,
             )}
         >
@@ -192,7 +192,7 @@ export type PropsEncabezadoPanel = {
  */
 export function EncabezadoPanel({ inicio, izquierda, derecha, className }: PropsEncabezadoPanel) {
     return (
-        <header data-slot="encabezado-panel" className={cn("pointer-events-none flex h-12 min-w-0 items-center gap-2 lg:h-[3.25rem] lg:gap-2.5 [&>*]:pointer-events-auto", className)}>
+        <header data-slot="encabezado-panel" className={cn("pointer-events-none flex h-[3.125rem] min-w-0 items-center gap-2 lg:h-[3.25rem] lg:gap-2.5 [&>*]:pointer-events-auto", className)}>
             {inicio}
             <CapsulaEncabezado etiqueta="Lo que haces">{izquierda}</CapsulaEncabezado>
             <CapsulaEncabezado etiqueta="Lo que vigilas" className="ml-auto justify-end">

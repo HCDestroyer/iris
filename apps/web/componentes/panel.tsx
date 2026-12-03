@@ -1,10 +1,10 @@
 "use client";
 
-import { Aviso, Boton, cn, EncabezadoPanel, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
+import { Aviso, Boton, cn, EncabezadoPanel, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useId, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { limpiarClientesRecientes } from "@/lib/clientes/selector";
@@ -15,10 +15,9 @@ import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from 
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
 import { claveManualDeRuta } from "@/lib/manual/claves";
 import { entradaActiva, menuAgrupado, type GrupoVisible } from "@/lib/menu";
-import { agregarReciente, crudoRecientes, fichaDeRuta, guardarRecientes, leerRecientes, limpiarRecientes, recientesDeCrudo, suscribirRecientes, type Reciente } from "@/lib/recientes";
 import { ProveedorSesion, useSesion, useYo } from "@/lib/sesion";
 import { contadorDe, ProveedorResumenTickets, useResumenTickets, type ContextoResumen } from "@/lib/tickets/resumen";
-import { IslaPanel } from "./barra-inferior";
+import { BarraInferior } from "./barra-inferior";
 import { ControlDisponibilidad } from "./conversaciones/disponibilidad";
 import { BuscadorGlobal } from "./buscador-global";
 import { CuentaEncabezado, MenuCuentaLista, ProveedorCuenta } from "./cuenta/menu-usuario";
@@ -26,7 +25,7 @@ import { BotonAvisos } from "./barra-superior";
 import { AccesosRapidos, EstadoSistema } from "./marco/encabezado";
 import { BotonChatEquipo, PanelChatEquipo } from "./chat/panel-chat";
 import { ProveedorChatEquipo, useChatEquipo } from "./chat/proveedor";
-import { MigasPanel, ProveedorMigas, useNombreMigas } from "./migas-panel";
+import { MigasPanel, ProveedorMigas } from "./migas-panel";
 import { AyudaContextual } from "./manual/ayuda";
 import { ErrorLectura, SinEmpresa } from "./error-lectura";
 import { MisVistas, Navegacion } from "./navegacion";
@@ -296,25 +295,6 @@ function useEscritorio(): boolean {
 }
 
 /**
- * Las últimas fichas abiertas (isla de escritorio): se guardan por usuario y empresa al abrir una
- * ficha, con el número o el nombre que la ficha pone en las migas.
- */
-function useRecientes(usuarioId: number, empresaId: number): readonly Reciente[] {
-    const ruta = usePathname();
-    const nombre = useNombreMigas();
-    const crudo = useSyncExternalStore(
-        suscribirRecientes,
-        () => crudoRecientes(usuarioId, empresaId),
-        () => "",
-    );
-    useEffect(() => {
-        const tipo = fichaDeRuta(ruta);
-        if (tipo && nombre) guardarRecientes(usuarioId, empresaId, agregarReciente(leerRecientes(usuarioId, empresaId), { href: ruta, nombre, tipo }));
-    }, [ruta, nombre, usuarioId, empresaId]);
-    return useMemo(() => recientesDeCrudo(crudo), [crudo]);
-}
-
-/**
  * Avisos emergentes: abajo a la derecha en escritorio. En el teléfono, sobre la fila del
  * encabezado: así no tapan la miga «‹ …» de la pantalla, ni la isla del menú, ni «Guardar», ni las
  * hojas que suben desde abajo.
@@ -406,10 +386,8 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                 return;
             }
         }
-        // Los clientes recientes del selector, las fichas recientes y los borradores de la bandeja no
-        // sobreviven a la sesión.
+        // Los clientes recientes del selector y los borradores de la bandeja no sobreviven a la sesión.
         limpiarClientesRecientes();
-        limpiarRecientes();
         limpiarBorradores();
         router.replace("/entrar");
         router.refresh();
@@ -420,7 +398,6 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const contadores = { "/tickets": contadorDe(resumen, "activos"), "/conversaciones": noLeidos, "/equipo": chat?.contadores.todas };
 
     const urgentes = resumen?.estado === "listo" && resumen.datos.slaVencidos + resumen.datos.slaEnRiesgo > 0;
-    const recientes = useRecientes(yo.usuario.id, yo.empresaActiva?.id ?? 0);
 
     const gruposIsla = aGruposIsla(grupos, ruta, contadores, resumen);
     const claveManual = claveManualDeRuta(ruta);
@@ -431,166 +408,163 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                 <div
                     data-slot="marco-panel"
                     data-contraida={contraida || undefined}
-                    // Borde izquierdo del área de trabajo en escritorio: la isla de abajo se centra sobre ella.
+                    // Borde izquierdo del área de trabajo en escritorio: la isla dinámica se centra sobre ella.
                     style={{ "--iris-marco-izquierda": contraida ? "7rem" : "18.5rem" } as CSSProperties}
                     className="relative min-h-dvh bg-background-secondary text-[0.875rem] lg:h-dvh lg:overflow-hidden"
                 >
-                    <MenuIsla
-                        id={idBarra}
-                        grupos={gruposIsla}
-                        compacta={contraida}
-                        alAlternar={alternarContraida}
-                        marca={
-                            <Link href="/" className="block rounded-xl" aria-label="Iris, inicio">
-                                {contraida ? <LogoIris className="size-[2.375rem]" /> : <MarcaIris className="[&_svg]:size-[2.375rem]" />}
-                            </Link>
-                        }
-                        extra={
-                            <Suspense>
-                                <MisVistas />
-                            </Suspense>
-                        }
-                    />
-
-                    {/*
-                      * Encabezado sin barra: dos cápsulas de vidrio, «lo que haces» y «lo que vigilas» (con los
-                      * avisos, en los dos tamaños).
-                      */}
-                    <div className={cn("absolute top-2 right-3 left-3 z-20 lg:fixed lg:top-4 lg:right-4", contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]")}>
-                        <EncabezadoPanel
-                            inicio={
-                                <Link href="/" className="shrink-0 rounded-xl lg:hidden" aria-label="Iris, inicio">
-                                    <LogoIris className="size-10" />
+                    {/* La isla dinámica (lo pendiente: cambios sin guardar, selección, procesos) vive aquí: sigue al cambiar de pantalla. */}
+                    <ProveedorIslaDinamica>
+                        <MenuIsla
+                            id={idBarra}
+                            grupos={gruposIsla}
+                            compacta={contraida}
+                            alAlternar={alternarContraida}
+                            marca={
+                                <Link href="/" className="block rounded-xl" aria-label="Iris, inicio">
+                                    {contraida ? <LogoIris className="size-[2.375rem]" /> : <MarcaIris className="[&_svg]:size-[2.375rem]" />}
                                 </Link>
                             }
-                            izquierda={
-                                <>
-                                    <BuscadorGlobal />
-                                    <AccesosRapidos />
-                                </>
-                            }
-                            derecha={
-                                <>
-                                    <BotonTelefono />
-                                    <BotonRecibir />
-                                    <BotonChatEquipo />
-                                    <EstadoSistema />
-                                    <BotonAvisos />
-                                    <CuentaEncabezado cerrando={cerrando} cerrarSesion={cerrarSesion} />
-                                </>
+                            extra={
+                                <Suspense>
+                                    <MisVistas />
+                                </Suspense>
                             }
                         />
-                    </div>
-                    {ruta !== "/equipo" ? <PanelChatEquipo /> : null}
-                    <CapaTelefono />
-                    {voz ? (
-                        <>
-                            <AvisoLlamada />
-                            <NotaLlamada />
-                        </>
-                    ) : null}
 
-                    {/*
-                      * El área de trabajo. Escritorio: la página no se desplaza, el contenido sí (por dentro).
-                      * Teléfono: cada pantalla a pantalla completa y se desplaza la página (las listas de
-                      * React Aria se cierran si se desplaza un contenedor que no sea la página).
-                      */}
-                    <main
-                        id="contenido"
-                        data-ancho-completo={anchoCompleto || undefined}
-                        className={cn(
-                            // Teléfono: la página es el contenedor (pantalla completa) y se desplaza bajo el
-                            // encabezado; escritorio: el área de trabajo se desplaza por dentro.
-                            "pt-[3.75rem] lg:fixed lg:inset-x-0 lg:top-[4.75rem] lg:bottom-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pt-0 lg:[scrollbar-width:thin]",
-                            contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]",
-                            "lg:right-4 lg:bottom-4",
-                            // Abajo, el alto de la isla (y de la barra de acción, si la hay): el contenido
-                            // nunca queda tapado. La reserva no cambia al compactarse la isla.
-                            anchoCompleto
-                                ? "min-w-0"
-                                : "px-4 pb-[calc(max(var(--iris-barra-accion,0px),var(--iris-isla-reserva,0px))+1rem)] lg:pr-1 lg:pb-[max(1rem,calc(var(--iris-isla-reserva,0px)-0.25rem))] lg:pl-1",
-                        )}
-                    >
+                        {/*
+                          * Encabezado sin barra: dos cápsulas de vidrio, «lo que haces» y «lo que vigilas» (con los
+                          * avisos, en los dos tamaños).
+                          */}
+                        <div className={cn("absolute top-2 right-3 left-3 z-20 lg:fixed lg:top-4 lg:right-4", contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]")}>
+                            <EncabezadoPanel
+                                inicio={
+                                    <Link href="/" className="shrink-0 rounded-xl lg:hidden" aria-label="Iris, inicio">
+                                        <LogoIris className="size-10" />
+                                    </Link>
+                                }
+                                izquierda={
+                                    <>
+                                        <BuscadorGlobal />
+                                        <AccesosRapidos />
+                                    </>
+                                }
+                                derecha={
+                                    <>
+                                        <BotonTelefono />
+                                        <BotonRecibir />
+                                        <BotonChatEquipo />
+                                        <EstadoSistema />
+                                        {/* En el teléfono los avisos van en la barra de navegación de abajo. */}
+                                        {escritorio ? <BotonAvisos /> : null}
+                                        <CuentaEncabezado cerrando={cerrando} cerrarSesion={cerrarSesion} />
+                                    </>
+                                }
+                            />
+                        </div>
+                        {ruta !== "/equipo" ? <PanelChatEquipo /> : null}
+                        <CapaTelefono />
                         {voz ? (
-                            <Suspense>
-                                <BarraLlamada />
-                            </Suspense>
+                            <>
+                                <AvisoLlamada />
+                                <NotaLlamada />
+                            </>
                         ) : null}
-                        <BarraTelefono />
-                        <div className={cn(anchoCompleto ? "min-w-0" : "mx-auto max-w-[96rem] pt-1")}>
-                            {/* En la bandeja y en «Equipo» las migas van solo en escritorio, en una fila de 28 px. */}
-                            {anchoCompleto ? (
-                                <div className="hidden h-7 items-start overflow-hidden px-1 lg:flex">
-                                    <MigasPanel className="mb-0" />
-                                </div>
-                            ) : (
-                                <MigasPanel className="mb-1.5" />
-                            )}
-                            {errorCerrar ? (
-                                <Aviso
-                                    tono="error"
-                                    titulo="No se pudo cerrar la sesión"
-                                    className={anchoCompleto ? "m-3" : "mb-4"}
-                                    accion={
-                                        <Boton variante="secundario" tamano="sm" onClick={cerrarSesion}>
-                                            <RotateCw />
-                                            Reintentar
-                                        </Boton>
-                                    }
-                                >
-                                    {mensajeDeError(errorCerrar).detalle}
-                                </Aviso>
-                            ) : null}
-                            <AvisoTelefono />
-                            {avisoAdopcion ? <AvisoDatosSinEmpresa /> : null}
-                            {children}
-                        </div>
-                    </main>
 
-                    {/*
-                      * Isla dinámica abajo, la misma en los dos tamaños: la acción principal de la pantalla,
-                      * los dos accesos del rol (e Inicio en el teléfono) y «Más» (teléfono: la barra lateral
-                      * entera en una hoja; escritorio: las fichas recientes).
-                      */}
-                    <IslaPanel
-                        escritorio={escritorio}
-                        anchoCompleto={anchoCompleto}
-                        contadores={contadores}
-                        urgentes={urgentes}
-                        recientes={recientes}
-                        masAbierto={masAbierto}
-                        alCambiarMas={setMasAbierto}
-                    >
-                        <div className="mt-2 flex flex-1 flex-col gap-6">
-                            {disponibilidad ? (
-                                <section aria-label="Tu disponibilidad" className="grid gap-2 rounded-xl border border-border bg-card p-3">
-                                    <span className="text-xs font-medium text-dimmed">Conversaciones</span>
-                                    <ControlDisponibilidad />
-                                </section>
-                            ) : null}
+                        {/*
+                          * El área de trabajo. Escritorio: la página no se desplaza, el contenido sí (por dentro).
+                          * Teléfono: cada pantalla a pantalla completa y se desplaza la página (las listas de
+                          * React Aria se cierran si se desplaza un contenedor que no sea la página).
+                          */}
+                        <main
+                            id="contenido"
+                            data-ancho-completo={anchoCompleto || undefined}
+                            className={cn(
+                                // Teléfono: la página es el contenedor (pantalla completa) y se desplaza bajo el
+                                // encabezado; escritorio: el área de trabajo se desplaza por dentro.
+                                "pt-[3.75rem] lg:fixed lg:inset-x-0 lg:top-[4.75rem] lg:bottom-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pt-0 lg:[scrollbar-width:thin]",
+                                contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]",
+                                "lg:right-4 lg:bottom-4",
+                                // Abajo, lo que ocupan la barra de navegación del teléfono, la barra de acción y
+                                // la isla dinámica (solo mientras se ve): el contenido nunca queda tapado.
+                                anchoCompleto
+                                    ? "min-w-0"
+                                    : "px-4 pb-[calc(max(var(--iris-barra-accion,0px),var(--iris-barra-navegacion,0px),var(--iris-isla-dinamica-reserva,0px))+1rem)] lg:pr-1 lg:pb-[max(1rem,calc(var(--iris-isla-dinamica-reserva,0px)-0.5rem))] lg:pl-1",
+                            )}
+                        >
                             {voz ? (
-                                <section aria-label="Llamadas" className="grid gap-2 rounded-xl border border-border bg-card p-3">
-                                    <span className="text-xs font-medium text-dimmed">Llamadas</span>
-                                    <ControlRecibir />
-                                </section>
+                                <Suspense>
+                                    <BarraLlamada />
+                                </Suspense>
                             ) : null}
-                            <Navegacion grupos={grupos} contadores={contadores} alNavegar={() => setMasAbierto(false)} />
-                            <Suspense>
-                                <MisVistas alNavegar={() => setMasAbierto(false)} />
-                            </Suspense>
-                            {conEmpresa ? (
-                                <div className="grid gap-2">
-                                    <span className="text-xs font-medium text-dimmed">Empresa</span>
-                                    <SelectorEmpresa />
-                                </div>
-                            ) : null}
-                            <MenuCuentaLista cerrando={cerrando} cerrarSesion={cerrarSesion} antes={() => setMasAbierto(false)} />
-                            <div className="mt-auto grid gap-2">
-                                <span className="text-xs text-muted-foreground">Tema</span>
-                                <SelectorTema className="justify-self-start" />
+                            <BarraTelefono />
+                            <div className={cn(anchoCompleto ? "min-w-0" : "mx-auto max-w-[96rem] pt-1")}>
+                                {/* En la bandeja y en «Equipo» las migas van solo en escritorio, en una fila de 28 px. */}
+                                {anchoCompleto ? (
+                                    <div className="hidden h-7 items-start overflow-hidden px-1 lg:flex">
+                                        <MigasPanel className="mb-0" />
+                                    </div>
+                                ) : (
+                                    <MigasPanel className="mb-1.5" />
+                                )}
+                                {errorCerrar ? (
+                                    <Aviso
+                                        tono="error"
+                                        titulo="No se pudo cerrar la sesión"
+                                        className={anchoCompleto ? "m-3" : "mb-4"}
+                                        accion={
+                                            <Boton variante="secundario" tamano="sm" onClick={cerrarSesion}>
+                                                <RotateCw />
+                                                Reintentar
+                                            </Boton>
+                                        }
+                                    >
+                                        {mensajeDeError(errorCerrar).detalle}
+                                    </Aviso>
+                                ) : null}
+                                <AvisoTelefono />
+                                {avisoAdopcion ? <AvisoDatosSinEmpresa /> : null}
+                                {children}
                             </div>
-                        </div>
-                    </IslaPanel>
+                        </main>
+
+                        {/*
+                          * Teléfono: la barra de navegación abajo (Inicio, los dos accesos del rol, Avisos y
+                          * «Más», que es la barra lateral entera en una hoja). En escritorio manda el menú lateral.
+                          */}
+                        {escritorio ? null : (
+                            <BarraInferior contadores={contadores} urgentes={urgentes} masAbierto={masAbierto} alCambiarMas={setMasAbierto}>
+                                <div className="mt-2 flex flex-1 flex-col gap-6">
+                                    {disponibilidad ? (
+                                        <section aria-label="Tu disponibilidad" className="grid gap-2 rounded-xl border border-border bg-card p-3">
+                                            <span className="text-xs font-medium text-dimmed">Conversaciones</span>
+                                            <ControlDisponibilidad />
+                                        </section>
+                                    ) : null}
+                                    {voz ? (
+                                        <section aria-label="Llamadas" className="grid gap-2 rounded-xl border border-border bg-card p-3">
+                                            <span className="text-xs font-medium text-dimmed">Llamadas</span>
+                                            <ControlRecibir />
+                                        </section>
+                                    ) : null}
+                                    <Navegacion grupos={grupos} contadores={contadores} alNavegar={() => setMasAbierto(false)} />
+                                    <Suspense>
+                                        <MisVistas alNavegar={() => setMasAbierto(false)} />
+                                    </Suspense>
+                                    {conEmpresa ? (
+                                        <div className="grid gap-2">
+                                            <span className="text-xs font-medium text-dimmed">Empresa</span>
+                                            <SelectorEmpresa />
+                                        </div>
+                                    ) : null}
+                                    <MenuCuentaLista cerrando={cerrando} cerrarSesion={cerrarSesion} antes={() => setMasAbierto(false)} />
+                                    <div className="mt-auto grid gap-2">
+                                        <span className="text-xs text-muted-foreground">Tema</span>
+                                        <SelectorTema className="justify-self-start" />
+                                    </div>
+                                </div>
+                            </BarraInferior>
+                        )}
+                    </ProveedorIslaDinamica>
                 </div>
             </AyudaContextual>
         </ProveedorManual>

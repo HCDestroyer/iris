@@ -1,11 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, BarraGuardar, Boton, BotonManualPantalla, CampoSecreto, DialogoConfirmar, SeccionFormulario, useProteccionSalida } from "@iris/ui";
+import { avisar, Aviso, Boton, BotonManualPantalla, CampoSecreto, SeccionFormulario, useCambiosPendientes, useIslaDinamica, useProteccionSalida } from "@iris/ui";
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { CargaRegistro } from "@/componentes/carga-registro";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
@@ -77,7 +77,30 @@ function Conectar({ inicial, reciente }: { inicial: Canal; reciente: RecienCread
     const pideToken = !probando && !errorPrueba && (estadoToken === "token_invalido" || estadoToken === "sin_permiso");
     const form = useForm<EntradaCambiarToken, unknown, ValoresCambiarToken>({ resolver: zodResolver(esquemaCambiarToken), defaultValues: { token: "", appSecret: "" } });
     const sucio = pideToken && form.formState.isDirty;
-    const proteccion = useProteccionSalida(sucio, router.push);
+    // Salir con el token pegado sin guardar no sale: la isla se sacude y lo dice.
+    const isla = useIslaDinamica();
+    useProteccionSalida(sucio, router.push, isla.sacudir);
+    const enviando = form.formState.isSubmitting;
+    const descartar = useCallback(() => {
+        form.reset({ token: "", appSecret: "" });
+        setCambiarSecreto(false);
+    }, [form]);
+    useCambiosPendientes(
+        useMemo(
+            () =>
+                sucio || (pideToken && enviando)
+                    ? {
+                          enviando,
+                          formulario: ID_FORM_TOKEN,
+                          textoGuardar: "Guardar y probar",
+                          textoEnviando: "Guardando y probando…",
+                          alDescartar: descartar,
+                          ...(errorGuardar ? { error: `No se pudo guardar el token: ${mensajeDeError(errorGuardar).titulo}`, alCerrarError: () => setErrorGuardar(null) } : {}),
+                      }
+                    : null,
+            [sucio, pideToken, enviando, descartar, errorGuardar],
+        ),
+    );
 
     async function probar() {
         setProbando(true);
@@ -201,16 +224,9 @@ function Conectar({ inicial, reciente }: { inicial: Canal; reciente: RecienCread
                 />
             </SeccionFormulario>
 
-            {pideToken ? (
-                <BarraGuardar
-                    form={ID_FORM_TOKEN}
-                    textoGuardar="Guardar y probar"
-                    textoEnviando="Guardando y probando…"
-                    enviando={form.formState.isSubmitting}
-                    textoCancelar="Terminar después"
-                    alCancelar={() => proteccion.salir(LISTA)}
-                    nota={nota}
-                />
+            {/* «Guardar y probar» va en la isla dinámica en cuanto se pega el token nuevo. */}
+            {sucio ? (
+                <p className="min-w-0 text-sm text-muted-foreground">{nota}</p>
             ) : (
                 <PiePagina nota={nota}>
                     {conectado && puede(["canales.configurar"]) ? (
@@ -226,16 +242,6 @@ function Conectar({ inicial, reciente }: { inicial: Canal; reciente: RecienCread
             )}
 
             {generar.dialogo}
-            <DialogoConfirmar
-                open={proteccion.pendiente !== null}
-                onOpenChange={(abierto) => !abierto && proteccion.seguir()}
-                titulo="¿Descartar los cambios?"
-                descripcion="Pegaste un token que no se guardó. Si sales ahora, se pierde."
-                textoCancelar="Seguir editando"
-                textoConfirmar="Descartar cambios"
-                peligro
-                alConfirmar={proteccion.confirmar}
-            />
         </div>
     );
 }

@@ -4,6 +4,7 @@ import { ADMIN, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesFase3 } from "./api-asistente3";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
+import { guardarIsla } from "./ayudas";
 
 /*
  * Personalidad y trato del asistente, por perfil (contratos/conversaciones.md §17.12): la sección en
@@ -51,7 +52,7 @@ test.describe("Asistente › personalidad y trato", () => {
 
         // Validación espejo del servidor.
         await f.getByRole("textbox", { name: /Instrucciones adicionales/ }).fill("Manda a https://estafa.example");
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Sin enlaces ni direcciones web")).toBeVisible();
         expect(api.conversaciones.asistente.guardados).toHaveLength(0);
         await f.getByRole("textbox", { name: /Instrucciones adicionales/ }).fill("Sugiere reiniciar el router antes de abrir un ticket.");
@@ -77,7 +78,7 @@ test.describe("Asistente › personalidad y trato", () => {
         await f.getByRole("heading", { name: "Si el cliente falta el respeto" }).evaluate((e) => e.scrollIntoView({ block: "start" }));
         await captura(page, "trato");
 
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Perfil «Noche» guardado")).toBeVisible();
         const cuerpo = api.conversaciones.asistente.guardados[0] as { perfiles: Record<string, unknown>[] };
         expect(cuerpo.perfiles[1]).toMatchObject({

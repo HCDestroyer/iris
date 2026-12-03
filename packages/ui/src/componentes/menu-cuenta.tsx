@@ -88,7 +88,7 @@ export function MenuCuenta({
     };
     const avatar = (tamano: "sm" | "md") => (
         <span className="relative inline-flex flex-none">
-            <AvatarUsuario nombre={nombre} {...(tamano === "md" ? { className: "size-12 text-[0.9375rem]" } : enCapsula ? { className: "size-[2.125rem] lg:size-9" } : {})} />
+            <AvatarUsuario nombre={nombre} {...(tamano === "md" ? { className: "size-12 text-[0.9375rem]" } : enCapsula ? { className: "size-10 lg:size-9" } : {})} />
             {disponible === undefined || disponible === null ? null : (
                 <span aria-hidden data-slot="punto-disponible" className={cn("absolute -right-px -bottom-px size-2.5 rounded-full ring-2 ring-[var(--iris-tarjeta)]", disponible ? "bg-[var(--iris-exito-punto)]" : "bg-[var(--iris-texto-apagado)]")} />
             )}

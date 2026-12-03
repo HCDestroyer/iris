@@ -13,7 +13,7 @@ test.beforeEach(async ({ context, baseURL }) => {
     await conSesion(context, baseURL ?? "", ADMIN.correo);
 });
 
-test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y lo recuerda; en el teléfono hay isla inferior", async ({ page }) => {
+test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y lo recuerda; en el teléfono hay barra de navegación", async ({ page }) => {
     await simularApi(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
@@ -35,8 +35,8 @@ test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y l
     await expect(nav.getByRole("list", { name: "Negocio" }).getByRole("link")).toHaveText(["Comercial", "Encuestas", "Reportes"]);
     await expect(nav.getByRole("list", { name: "Administración" }).getByRole("link")).toHaveText(["Usuarios", "Administración"]);
     await expect(nav.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
-    // La isla de abajo también está en escritorio, sin Inicio (ya está en el menú lateral).
-    await expect(barraInferior(page).getByRole("link", { name: "Inicio" })).toHaveCount(0);
+    // En escritorio no hay barra de navegación abajo: el menú lateral ya lleva todo.
+    await expect(barraInferior(page)).toHaveCount(0);
 
     // La isla flota a 16 px de los bordes; expandida mide 248 px.
     const barra = page.getByRole("complementary", { name: "Barra lateral" });
@@ -220,17 +220,19 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
     if (!esTelefono(page)) {
-        // En escritorio la isla de abajo lleva los dos accesos y «Más» (las fichas recientes), sin Inicio.
-        await expect(barraInferior(page).getByRole("link")).toHaveText(["Tickets", "Órdenes"]);
-        await expect(barraInferior(page).getByRole("button", { name: /^Más/ })).toBeVisible();
+        // En escritorio no hay barra abajo; los avisos y la cuenta van en el encabezado.
+        await expect(barraInferior(page)).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^Avisos/ })).toHaveCount(1);
         await expect(page.getByRole("button", { name: /^Tu cuenta/ })).toBeVisible();
         return;
     }
     const barra = barraInferior(page);
     // Admin: Inicio y sus dos accesos (Tickets · Órdenes).
     await expect(barra.getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes"]);
-    // Encima de los destinos, la acción principal de Inicio («Crear»); los avisos van en el encabezado.
-    await expect(barra.getByRole("button")).toHaveText(["Crear", "Más"]);
+    // Avisos va en la barra (no en el encabezado) y «Más» al final; «Crear» es la acción de Inicio, aparte.
+    await expect(barra.getByRole("button")).toHaveText([/^Avisos/, "Más"]);
+    await expect(page.getByRole("button", { name: /^Avisos/ })).toHaveCount(1);
+    await expect(page.getByRole("group", { name: "Acción principal" }).getByRole("button", { name: "Crear" })).toBeVisible();
     await expect(barra.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
     await barra.getByRole("link", { name: "Tickets" }).click();
     await expect(page).toHaveURL(/\/tickets$/);

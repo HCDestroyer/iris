@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, CSRF, LECTOR, VENDEDORA, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
-import { avisoError, pestana } from "./ayudas";
+import { avisoError, botonIsla, guardarIsla, islaDinamica, pestana } from "./ayudas";
 import { simularTeselas } from "./teselas";
 import { elegirOpcion, escribirFecha, escribirHora, textosOpciones } from "./controles";
 
@@ -132,21 +132,24 @@ test.describe("alta rápida", () => {
         await page.getByRole("link", { name: "Nuevo prospecto" }).click();
         await expect(page).toHaveURL(/\/comercial\/nuevo$/);
         const dialogo = page.getByRole("form", { name: "Nuevo prospecto" });
-        await dialogo.getByRole("button", { name: "Crear prospecto" }).click();
+        // Sin tocar nada no hay isla; guardar casi vacío valida como la API.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await dialogo.getByLabel("Teléfono").fill("5555-1234");
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Escribe el nombre")).toBeVisible();
         await expect(dialogo.getByText("Escribe la dirección")).toBeVisible();
         await dialogo.getByLabel("Nombre").fill("Hugo duplicado");
         await dialogo.getByLabel("Dirección").fill("Zona 10");
         await dialogo.getByLabel("Latitud").fill("14.6");
-        await dialogo.getByRole("button", { name: "Crear prospecto" }).click();
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Indica latitud y longitud juntas")).toBeVisible();
         await dialogo.getByLabel("Longitud").fill("-90.5");
         await dialogo.getByLabel("Teléfono").fill("5555-9999");
         await elegirOpcion(dialogo.getByLabel("Zona"), { label: "Centro" });
-        await dialogo.getByRole("button", { name: "Crear prospecto" }).click();
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Ya hay un prospecto con ese teléfono")).toBeVisible();
         await dialogo.getByLabel("Nombre").fill("Hugo Sánchez");
-        await dialogo.getByRole("button", { name: "Crear prospecto" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/comercial\/122$/);
         await expect(page.getByRole("heading", { name: "Hugo Sánchez" })).toBeVisible();
         const altas = posts(api, "/api/v1/prospectos");
@@ -192,7 +195,7 @@ test.describe("del prospecto al cliente", () => {
         const dCot = page.getByRole("form", { name: "Cotizar" });
         await expect(dCot.getByText("Sin conexión con Argos")).toBeVisible();
         await dCot.getByRole("button", { name: "Instalación" }).click();
-        await dCot.getByRole("button", { name: "Guardar cotización" }).click();
+        await guardarIsla(page).click();
         await expect(dCot.getByText("Es obligatoria").first()).toBeVisible();
         const lineas = dCot.getByRole("list", { name: "Líneas" }).getByRole("listitem");
         await lineas.nth(0).getByLabel("Descripción").fill("Fibra 50");
@@ -201,13 +204,13 @@ test.describe("del prospecto al cliente", () => {
         // El campo no redondea: tres decimales llegan tal cual y el esquema (espejo de la API) los rechaza.
         const precio = lineas.nth(1).getByLabel("Precio unitario");
         await precio.fill("150.255");
-        await dCot.getByRole("button", { name: "Guardar cotización" }).click();
+        await guardarIsla(page).click();
         await expect(lineas.nth(1).getByText("Usa un monto como 250 o 250.50")).toBeVisible();
         await expect(precio).toHaveValue("150.255");
         expect(posts(api, "/cotizaciones")).toHaveLength(0);
         await precio.fill("150");
         await expect(dCot.getByText("Los totales los calcula Iris al guardar.")).toBeVisible();
-        await dCot.getByRole("button", { name: "Guardar cotización" }).click();
+        await guardarIsla(page).click();
         await expect(cot.getByTestId("total-mensual")).toContainText("199.99");
         await expect(cot.getByTestId("total-unico")).toContainText("150.00");
         expect(posts(api, "/cotizaciones")[0]?.cuerpo).toEqual({
@@ -274,7 +277,7 @@ test.describe("del prospecto al cliente", () => {
         await lineas.nth(1).getByLabel("Descripción").fill("Promoción");
         await lineas.nth(1).getByLabel("Monto a restar").fill("50");
         await lineas.nth(1).getByLabel("Se cobra cada mes").check();
-        await dCot.getByRole("button", { name: "Guardar cotización" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("total-mensual")).toContainText("350.00");
         // Los planes se piden con el router de la factibilidad; el descontinuado no se ofrece.
         expect(api.peticiones.find((p) => p.ruta === "/api/v1/comercial/planes")?.query.get("routerId")).toBe("501");
@@ -523,16 +526,16 @@ test("capturas del panel comercial", async ({ page, context, baseURL }, info) =>
     await page.getByTestId("cotizacion").getByRole("link", { name: "Cotizar" }).click();
     const cotizar = page.getByRole("form", { name: "Cotizar" });
     await cotizar.getByRole("button", { name: "Instalación" }).click();
-    // El aviso de «Evaluar» sigue a la vista unos segundos: nunca tapa la barra de «Guardar» y
-    // «Cancelar» (en escritorio sube por encima de ella; en el teléfono va arriba).
+    // El aviso de «Evaluar» sigue a la vista unos segundos: nunca tapa la isla con «Guardar» y
+    // «Descartar» (en escritorio sube por encima de ella; en el teléfono va arriba).
     const aviso = page.locator('[data-region="avisos-emergentes"] [data-slot="toast"]').filter({ hasText: "Factibilidad de PR-000002 evaluada" });
-    const barra = await page.locator('[data-slot="barra-guardar"]').boundingBox();
+    await expect(islaDinamica(page)).toBeVisible();
+    const barra = await islaDinamica(page).boundingBox();
     const cajaAviso = await aviso.boundingBox({ timeout: 1_000 }).catch(() => null);
-    if (barra && cajaAviso) expect(cajaAviso.y + cajaAviso.height, "el aviso no se cruza con la barra de guardar").toBeLessThanOrEqual(barra.y);
+    if (barra && cajaAviso) expect(cajaAviso.y + cajaAviso.height, "el aviso no se cruza con la isla").toBeLessThanOrEqual(barra.y);
     await page.screenshot({ path: nombre("06-cotizar") });
-    // Salir con cambios pregunta antes de descartar.
-    await cotizar.getByRole("button", { name: "Cancelar" }).click();
-    await page.getByRole("alertdialog", { name: "¿Descartar los cambios?" }).getByRole("button", { name: "Descartar cambios" }).click();
+    // «Descartar» en la isla sale sin guardar.
+    await botonIsla(page, "Descartar").click();
     await expect(page).toHaveURL(/\/comercial\/2\?pestana=cotizacion$/);
     await page.goto("/comercial/5?pestana=contrato");
     await page.getByTestId("contrato").getByRole("button", { name: "Firmar con el cliente" }).click();
