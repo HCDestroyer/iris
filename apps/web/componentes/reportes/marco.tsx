@@ -146,7 +146,7 @@ export function Seccion({ titulo, children }: { titulo: string; children: ReactN
         <section
             aria-labelledby={id}
             data-slot="seccion-reporte"
-            className="-mx-5 grid gap-2 border-t border-separador pt-4 [&>*:not(:has([data-slot=tabla]))]:mx-5"
+            className="-mx-5 grid gap-2 border-t border-separador pt-4 [&>*:not(:has(table))]:mx-5"
         >
             <h3 id={id} className="text-xs font-semibold tracking-[0.05em] text-[var(--iris-texto-apagado)] uppercase">
                 {titulo}
