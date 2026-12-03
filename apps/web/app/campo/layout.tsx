@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { AyudaContextual } from "@/componentes/manual/ayuda";
 import { RegistrarSw } from "./_componentes/registrar-sw";
 import "./campo.css";
 
@@ -29,7 +30,8 @@ export default function LayoutCampo({ children }: { children: ReactNode }) {
     return (
         <>
             <RegistrarSw />
-            {children}
+            {/* El «?» abre la ayuda encima de la vista; la vista va en `?vista=`: cambiarla la cierra. */}
+            <AyudaContextual conConsulta>{children}</AyudaContextual>
         </>
     );
 }

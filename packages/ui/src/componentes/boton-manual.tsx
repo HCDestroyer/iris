@@ -3,9 +3,10 @@
 import { Tooltip } from "@heroui/react";
 import { CircleQuestionMark } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
-import { Link } from "react-aria-components";
+import { Button, Link } from "react-aria-components";
 import { cn } from "../utilidades";
 import { variantesBoton } from "./boton";
+import { useAyuda } from "./panel-ayuda";
 
 /**
  * Clave de una pantalla en el manual: `modulo/pantalla` (o más niveles), en minúsculas, con
@@ -44,27 +45,41 @@ export type PropsBotonManual = {
 };
 
 /**
- * El «?» del manual junto al título de cada pantalla: un enlace con aspecto de botón redondo
- * (cursor de ayuda) que abre el manual en la sección de esta pantalla (`/manual/<clave>`), con su
- * nombre accesible y un globo. Navega con el enrutador de la app (`ProveedorRutas`). En `/campo`
- * va con `base="/campo/manual"` (abre sin señal).
+ * El «?» del manual junto al título de cada pantalla: botón redondo (cursor de ayuda) con su nombre
+ * accesible y un globo. Con un `ProveedorAyuda` arriba (el panel y la app de campo) abre la ayuda
+ * **en contexto**, sin salir de la pantalla: la sección del manual de esta clave en un panel lateral
+ * (escritorio) o una hoja inferior (teléfono). Sin proveedor (p. ej. el portal) es un enlace a
+ * `/manual/<clave>`. En `/campo` va con `base="/campo/manual"` (la ayuda y su enlace abren sin señal).
  */
 export function BotonManual({ clave, base = "/manual", etiqueta = "Manual de esta pantalla", tamano = "sm", className }: PropsBotonManual) {
+    const ayuda = useAyuda();
+    const href = rutaManual(clave, base);
+    const clases = cn(
+        variantesBoton({ variante: "fantasma", tamano: tamano === "sm" ? "icono-sm" : "icono" }),
+        "cursor-help text-[var(--iris-texto-apagado)] hover:text-foreground [&_svg]:size-[1.125rem]",
+        className,
+    );
+    const abierta = ayuda?.abierta?.clave === clave;
     return (
         <Tooltip delay={400} closeDelay={150}>
-            <Link
-                href={rutaManual(clave, base)}
-                aria-label={etiqueta}
-                data-slot="boton-manual"
-                data-clave={clave}
-                className={cn(
-                    variantesBoton({ variante: "fantasma", tamano: tamano === "sm" ? "icono-sm" : "icono" }),
-                    "cursor-help text-[var(--iris-texto-apagado)] hover:text-foreground [&_svg]:size-[1.125rem]",
-                    className,
-                )}
-            >
-                <CircleQuestionMark aria-hidden />
-            </Link>
+            {ayuda ? (
+                <Button
+                    aria-label={etiqueta}
+                    aria-haspopup="dialog"
+                    aria-expanded={abierta}
+                    data-slot="boton-manual"
+                    data-clave={clave}
+                    data-href={href}
+                    className={clases}
+                    onPress={(e) => ayuda.abrir({ clave, base }, e.target instanceof HTMLElement ? e.target : null)}
+                >
+                    <CircleQuestionMark aria-hidden />
+                </Button>
+            ) : (
+                <Link href={href} aria-label={etiqueta} data-slot="boton-manual" data-clave={clave} className={clases}>
+                    <CircleQuestionMark aria-hidden />
+                </Link>
+            )}
             <Tooltip.Content offset={6} placement="bottom" data-slot="globo" className="max-w-64 rounded-md border border-border px-2.5 py-1.5 text-xs text-foreground">
                 {etiqueta}
             </Tooltip.Content>
