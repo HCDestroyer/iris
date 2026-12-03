@@ -2,10 +2,10 @@
 
 import type { Schema } from "@iris/contratos";
 import {
+    AccionMotivoModal,
     avisar,
-    Aviso,
     Boton,
-    DialogoConfirmar,
+    ConfirmacionModal,
     Esqueleto,
     EstadoVacio,
     InsigniaEstado,
@@ -23,7 +23,6 @@ import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorCargarMas } from "@/componentes/pie-lista";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { mensajeDeError } from "@/lib/api/errores";
 import { formatearFecha, haceCuanto } from "@/lib/fechas";
 import { useLectura } from "@/lib/lectura";
 import { usePaginado } from "@/lib/paginado";
@@ -195,68 +194,89 @@ function Lista({ todos, alAccion, cabecera }: { todos: boolean; alAccion: (a: Ac
     );
 }
 
-function Confirmar({ accion, alCancelar, alHecho }: { accion: Accion; alCancelar: () => void; alHecho: () => void }) {
-    const [error, setError] = useState<unknown>(null);
-    // Una clave por acción: si se reintenta tras un error de red, el servidor no repite lo hecho.
-    const claves = useRef({ revocar: nuevaClaveIdempotencia(), eliminar: nuevaClaveIdempotencia() });
+/** Palabra que se escribe para eliminar tokens (nivel 3). */
+const ESCRIBIR_ELIMINAR = "ELIMINAR";
 
-    async function confirmar() {
-        setError(null);
-        let paso: "revocar" | "eliminar" = "revocar";
-        try {
-            if (accion.tipo === "lote") {
-                paso = "eliminar";
-                const r = await resolver(api().POST("/api/v1/tokens/eliminar-inactivos", { params: { header: { "Idempotency-Key": claves.current.eliminar } }, body: {} }));
+/**
+ * Confirmación por nivel (regla única de Argos):
+ * - revocar: nivel 2, motivo en la auditoría (`AccionMotivoModal`);
+ * - eliminar o revocar y eliminar uno con nombre: nivel 3, motivo y escribir ELIMINAR;
+ * - el lote: nivel 3 sin motivo (la API no lo recibe), escribir ELIMINAR.
+ * Cada modal lleva su `Idempotency-Key` y el error (p. ej. el 409 de un token que empezó a usar un
+ * conector) queda dentro.
+ */
+function Confirmar({ accion, alCancelar, alHecho }: { accion: Accion; alCancelar: () => void; alHecho: () => void }) {
+    const onOpenChange = (a: boolean) => (a ? undefined : alCancelar());
+    // El lote no pasa por `AccionMotivoModal`: su clave se guarda aquí (la misma si no hubo respuesta).
+    const claveLote = useRef(nuevaClaveIdempotencia());
+    const [ahora] = useState(() => Date.now());
+
+    if (accion.tipo === "lote") {
+        const eliminarLote = async () => {
+            try {
+                const r = await resolver(api().POST("/api/v1/tokens/eliminar-inactivos", { params: { header: { "Idempotency-Key": claveLote.current } }, body: {} }));
                 avisar({ titulo: r.eliminados === 1 ? "1 token eliminado" : `${r.eliminados} tokens eliminados`, ...(r.omitidos > 0 ? { descripcion: `${cuantosTokens(r.omitidos)} siguen: los usa un conector activo.` } : {}) });
-            } else {
-                const id = accion.token.id;
-                // Una sola acción del servidor por opción: «Revocar y eliminar» no son dos llamadas.
-                if (accion.tipo === "revocar") {
-                    await resolver(api().POST("/api/v1/tokens/{id}/revocar", { params: { path: { id }, header: { "Idempotency-Key": claves.current.revocar } }, body: {} }));
-                } else {
-                    paso = "eliminar";
-                    const ruta = accion.tipo === "eliminar" ? "/api/v1/tokens/{id}/eliminar" : "/api/v1/tokens/{id}/revocar-y-eliminar";
-                    await resolver(api().POST(ruta, { params: { path: { id }, header: { "Idempotency-Key": claves.current.eliminar } }, body: {} }));
-                }
-                avisar({ titulo: accion.tipo === "revocar" ? "Token revocado" : accion.tipo === "revocar_eliminar" ? "Token revocado y eliminado" : "Token eliminado" });
+            } catch (e) {
+                claveLote.current = claveTrasError(e, claveLote.current);
+                throw e;
             }
             alHecho();
-        } catch (e) {
-            claves.current[paso] = claveTrasError(e, claves.current[paso]);
-            setError(e);
-        }
+        };
+        return (
+            <ConfirmacionModal
+                open
+                onOpenChange={onOpenChange}
+                peligro
+                icono={Trash2}
+                titulo={tituloLote(accion.cantidad)}
+                resumen={[{ etiqueta: "Revocados y vencidos", valor: String(accion.cantidad) }]}
+                efecto="Salen de la lista. Lo que hicieron sigue en la auditoría. Los que usa un conector activo se quedan. No se puede deshacer."
+                escribir={ESCRIBIR_ELIMINAR}
+                confirmar={accion.cantidad === 1 ? "Eliminar 1 token" : `Eliminar ${accion.cantidad} tokens`}
+                textoOcupado="Eliminando…"
+                ejecutar={eliminarLote}
+            />
+        );
     }
 
-    const nombre = accion.tipo === "lote" ? "" : accion.token.nombre;
+    const { token: t, tipo } = accion;
+    const p = PRESENTACION_ESTADO[estadoToken(t, ahora)];
+    const resumen = [
+        { etiqueta: "Token", valor: <code>{t.prefijo}…</code> },
+        { etiqueta: "Estado", valor: p.texto },
+        { etiqueta: "Último uso", valor: t.ultimoUso ? formatearFecha(t.ultimoUso) : "Sin usar" },
+    ];
     const textos = {
-        revocar: { titulo: `¿Revocar «${nombre}»?`, descripcion: "Deja de valer ahora: quien lo use recibirá un error. Seguirá en la lista como revocado.", boton: "Revocar" },
+        revocar: { titulo: `¿Revocar «${t.nombre}»?`, efecto: "Deja de valer ahora: quien lo use recibirá un error. Seguirá en la lista como revocado.", boton: "Revocar", aviso: "Token revocado" },
         revocar_eliminar: {
-            titulo: `¿Revocar y eliminar «${nombre}»?`,
-            descripcion: "Deja de valer ahora y sale de la lista. Lo que hizo sigue en la auditoría. No se puede deshacer.",
+            titulo: `¿Revocar y eliminar «${t.nombre}»?`,
+            efecto: "Deja de valer ahora y sale de la lista. Lo que hizo sigue en la auditoría. No se puede deshacer.",
             boton: "Revocar y eliminar",
+            aviso: "Token revocado y eliminado",
         },
-        eliminar: { titulo: `¿Eliminar «${nombre}»?`, descripcion: "Sale de la lista. Lo que hizo sigue en la auditoría. No se puede deshacer.", boton: "Eliminar" },
-        lote: {
-            titulo: accion.tipo === "lote" ? tituloLote(accion.cantidad) : "",
-            descripcion: "Salen de la lista. Lo que hicieron sigue en la auditoría. Los que usa un conector activo se quedan. No se puede deshacer.",
-            boton: "Eliminar",
-        },
-    }[accion.tipo];
+        eliminar: { titulo: `¿Eliminar «${t.nombre}»?`, efecto: "Sale de la lista. Lo que hizo sigue en la auditoría. No se puede deshacer.", boton: "Eliminar", aviso: "Token eliminado" },
+    }[tipo];
     return (
-        <DialogoConfirmar
+        <AccionMotivoModal
             open
-            onOpenChange={(a) => (a ? undefined : alCancelar())}
-            peligro
+            onOpenChange={onOpenChange}
+            icono={tipo === "revocar" ? Ban : Trash2}
             titulo={textos.titulo}
-            descripcion={textos.descripcion}
-            textoConfirmar={textos.boton}
-            alConfirmar={confirmar}
-        >
-            {error ? (
-                <Aviso tono="error" titulo="No se pudo completar">
-                    {mensajeDeError(error).detalle ?? mensajeDeError(error).titulo}
-                </Aviso>
-            ) : null}
-        </DialogoConfirmar>
+            resumen={resumen}
+            efecto={textos.efecto}
+            placeholder={tipo === "revocar" ? "Por qué se revoca" : "Por qué se elimina"}
+            maximo={500}
+            {...(tipo === "revocar" ? {} : { escribir: ESCRIBIR_ELIMINAR })}
+            confirmar={textos.boton}
+            textoOcupado={tipo === "revocar" ? "Revocando…" : "Eliminando…"}
+            ejecutar={async (motivo, clave) => {
+                const opciones = { params: { path: { id: t.id }, header: { "Idempotency-Key": clave } }, body: { motivo } };
+                // Una sola acción del servidor por opción: «Revocar y eliminar» no son dos llamadas.
+                if (tipo === "revocar") await resolver(api().POST("/api/v1/tokens/{id}/revocar", opciones));
+                else await resolver(api().POST(tipo === "eliminar" ? "/api/v1/tokens/{id}/eliminar" : "/api/v1/tokens/{id}/revocar-y-eliminar", opciones));
+                avisar({ titulo: textos.aviso });
+                alHecho();
+            }}
+        />
     );
 }

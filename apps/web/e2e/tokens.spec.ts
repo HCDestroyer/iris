@@ -65,11 +65,19 @@ test.describe("tokens de API", () => {
         await elegir(page, 2, "Bot de Horus 2025", "Eliminar");
         const dialogo = page.getByRole("alertdialog", { name: "¿Eliminar «Bot de Horus 2025»?" });
         await expect(dialogo).toContainText("sigue en la auditoría");
-        await dialogo.getByRole("button", { name: "Eliminar" }).click();
+        // Nivel 3 (eliminar algo con nombre): motivo y escribir ELIMINAR antes de habilitar el botón rojo.
+        await expect(dialogo.getByRole("term")).toHaveText(["Token", "Estado", "Último uso"]);
+        const eliminar = dialogo.getByRole("button", { name: "Eliminar" });
+        await expect(eliminar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Ya no se usa");
+        await expect(eliminar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ELIMINAR");
+        await eliminar.click();
         await expect(page.getByText("Token eliminado")).toBeVisible();
         await expect(page.locator('[data-token="2"]')).toHaveCount(0);
         const pedido = tokens.peticiones.find((p) => p.ruta === "/api/v1/tokens/2/eliminar");
         expect(pedido?.idempotencia).toBeTruthy();
+        expect(pedido?.cuerpo).toEqual({ motivo: "Ya no se usa" });
         await expect(page.getByTestId("eliminar-inactivos")).toHaveText(/\(1\)/);
     });
 
@@ -79,6 +87,8 @@ test.describe("tokens de API", () => {
         await elegir(page, 1, "Script de reportes", "Revocar y eliminar");
         const dialogo = page.getByRole("alertdialog", { name: "¿Revocar y eliminar «Script de reportes»?" });
         await expect(dialogo).toContainText("Deja de valer ahora");
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Lo reemplaza otro script");
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ELIMINAR");
         await sinDesborde(page);
         await page.screenshot({ path: path.join(carpeta, `tokens-revocar-eliminar-${info.project.name}.png`) });
         await dialogo.getByRole("button", { name: "Revocar y eliminar" }).click();
@@ -95,7 +105,12 @@ test.describe("tokens de API", () => {
         await page.goto("/administracion/tokens");
         await page.getByText("Mostrar revocados y vencidos").click();
         await elegir(page, 1, "Script de reportes", "Revocar");
-        await page.getByRole("alertdialog", { name: "¿Revocar «Script de reportes»?" }).getByRole("button", { name: "Revocar" }).click();
+        // Nivel 2: el motivo es obligatorio y queda en la auditoría (sin escribir nada más).
+        const revocar = page.getByRole("alertdialog", { name: "¿Revocar «Script de reportes»?" });
+        await expect(revocar.getByRole("button", { name: "Revocar" })).toBeDisabled();
+        await expect(revocar.getByRole("textbox", { name: /para confirmar/ })).toHaveCount(0);
+        await revocar.getByRole("textbox", { name: "Motivo" }).fill("Se filtró en un correo");
+        await revocar.getByRole("button", { name: "Revocar" }).click();
         await expect(page.getByText("Token revocado", { exact: true })).toBeVisible();
         await expect(page.locator('[data-token="1"]')).toContainText("Revocado");
     });
@@ -105,7 +120,9 @@ test.describe("tokens de API", () => {
         await page.goto("/administracion/tokens");
         await page.getByTestId("eliminar-inactivos").click();
         const dialogo = page.getByRole("alertdialog", { name: "¿Eliminar 2 tokens revocados y vencidos?" });
-        await dialogo.getByRole("button", { name: "Eliminar" }).click();
+        await expect(dialogo.getByRole("button", { name: "Eliminar 2 tokens" })).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ELIMINAR");
+        await dialogo.getByRole("button", { name: "Eliminar 2 tokens" }).click();
         await expect(page.getByText("2 tokens eliminados")).toBeVisible();
         await expect(page.getByText("1 token siguen: los usa un conector activo.")).toBeVisible();
         await expect(page.getByTestId("eliminar-inactivos")).toHaveCount(0);
@@ -124,10 +141,12 @@ test.describe("tokens de API", () => {
         bot.enUsoPorConector = true;
         await elegir(page, 2, "Bot de Horus 2025", "Eliminar");
         const dialogo = page.getByRole("alertdialog", { name: "¿Eliminar «Bot de Horus 2025»?" });
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Ya no se usa");
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ELIMINAR");
         await dialogo.getByRole("button", { name: "Eliminar" }).click();
         await expect(dialogo.getByText("No se pudo completar")).toBeVisible();
         await expect(dialogo).toContainText("Desactiva o reemplaza el conector");
-        await dialogo.getByRole("button", { name: "Cancelar" }).click();
+        await dialogo.getByRole("button", { name: "Volver" }).click();
         await expect(page.locator('[data-token="2"]')).toBeVisible();
     });
 
