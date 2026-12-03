@@ -295,7 +295,7 @@ function Formulario({ datos, alCambiar, recargar }: { datos: Apariencia; alCambi
             <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start [&>*]:min-w-0">
                 <VistaPrevia paleta={paleta} {...vista} className="lg:sticky lg:top-0 lg:order-last" />
                 <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
-                    <SeccionFormulario titulo="Color" descripcion="El color de los botones, lo elegido y el foco. Cada tema trae su versión clara y oscura, con buen contraste en las dos. El cian del logo no cambia.">
+                    <SeccionFormulario titulo="Color" descripcion="El color de los botones, lo elegido y el foco. Cada tema trae su versión clara y oscura, con buen contraste en las dos. El índigo es el de fábrica; el cian del logo no cambia.">
                         <Controller
                             control={form.control}
                             name="tema"
@@ -393,7 +393,6 @@ function opcionesTema(temas: readonly TemaApariencia[]): OpcionGrupo<ValoresApar
                     <span className="h-full w-1/2" style={{ background: t.oscuro }} />
                 </span>
                 <span className="truncate">{t.nombre}</span>
-                {t.codigo === "indigo" ? <span className="text-xs font-normal text-muted-foreground">De fábrica</span> : null}
             </span>
         ),
     }));

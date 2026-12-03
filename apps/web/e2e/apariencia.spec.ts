@@ -51,7 +51,7 @@ test.describe("Administración › Apariencia", () => {
         await expect(vistaPrevia(page)).toHaveAttribute("data-tema", "indigo");
         expect(await primarioDeLaPagina(page)).toBe(primario("indigo"));
         // Los 7 temas, cada uno con su nombre.
-        await expect(f.getByRole("radio")).toHaveCount(7);
+        await expect(f.getByRole("radiogroup", { name: "Tema" }).getByRole("radio")).toHaveCount(7);
 
         await f.getByRole("radio", { name: "Rosa" }).click();
         await f.getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");

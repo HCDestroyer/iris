@@ -44,7 +44,7 @@ export const TEMAS: TemaApariencia[] = [
 ];
 
 /** Logo de ejemplo (SVG) y fondo de ejemplo (SVG con un degradado suave). */
-export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 48"><rect width="48" height="48" rx="12" fill="#047a47"/><path d="M12 32a12 12 0 0 1 24 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><text x="58" y="32" font-family="system-ui,sans-serif" font-size="22" font-weight="700" fill="#047a47">RedSur</text></svg>`;
+export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="12" fill="#047a47"/><path d="M12 32a12 12 0 0 1 24 0" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="24" cy="32" r="3" fill="#fff"/></svg>`;
 export const FONDO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f3d2e"/><stop offset="1" stop-color="#5fb38c"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#f)"/><circle cx="1300" cy="200" r="260" fill="#ffffff" fill-opacity="0.08"/><circle cx="250" cy="850" r="320" fill="#ffffff" fill-opacity="0.06"/></svg>`;
 
 const INDIGO: TemaApariencia = { codigo: "indigo", nombre: "Índigo", claro: "#4f46e5", claroHover: "#4338ca", oscuro: "#818cf8", oscuroHover: "#a5b4fc" };
