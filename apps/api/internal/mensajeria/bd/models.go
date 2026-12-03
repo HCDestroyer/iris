@@ -2176,6 +2176,7 @@ type MensajeriaConversacionMensaje struct {
 	FallaSubcodigo    *int32
 	AdjuntoAncho      *int32
 	AdjuntoAlto       *int32
+	PlantillaWaID     *int64
 }
 
 type MensajeriaConversacionParticipante struct {

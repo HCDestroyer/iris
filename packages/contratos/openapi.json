@@ -2721,6 +2721,28 @@
         ],
         "type": "object"
       },
+      "BotonConv": {
+        "additionalProperties": false,
+        "properties": {
+          "texto": {
+            "type": "string"
+          },
+          "tipo": {
+            "enum": [
+              "respuesta",
+              "url",
+              "telefono",
+              "copiar_codigo"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo",
+          "texto"
+        ],
+        "type": "object"
+      },
       "BotonPWA": {
         "additionalProperties": false,
         "properties": {
@@ -4301,6 +4323,29 @@
           "id",
           "codigo",
           "nombre"
+        ],
+        "type": "object"
+      },
+      "CausaFalla": {
+        "additionalProperties": false,
+        "properties": {
+          "accion": {
+            "description": "Qué hacer ahora",
+            "type": "string"
+          },
+          "numero": {
+            "description": "Lo arregla quien administra los números (token o permisos del número)",
+            "type": "boolean"
+          },
+          "texto": {
+            "description": "Qué pasó, en llano",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto",
+          "accion",
+          "numero"
         ],
         "type": "object"
       },
@@ -23849,6 +23894,10 @@
             "description": "Un audio que es el recado del buzón de voz de una llamada fuera de horario",
             "type": "boolean"
           },
+          "causaFalla": {
+            "$ref": "#/components/schemas/CausaFalla",
+            "description": "Con fallido: por qué no salió y qué hacer, en llano (el código de Meta traducido con un mapa; nunca su texto)"
+          },
           "codigoFalla": {
             "$ref": "#/components/schemas/CodigoFalla",
             "description": "Solo para quien administra los números (mensajeria.configurar) y solo si Meta respondió con un error: el status HTTP y su código numérico. Nunca el texto de Meta ni nada del token"
@@ -23921,7 +23970,7 @@
             "type": "array"
           },
           "motivoFalla": {
-            "description": "Con fallido: numero_invalido, rechazado_por_canal, fuera_de_ventana, agotado, sin_permiso, token_invalido (Meta rechazó el token del número) o sin_permiso_meta (el token no tiene permiso sobre el número)",
+            "description": "Con fallido: numero_invalido, rechazado_por_canal, fuera_de_ventana, agotado, sin_permiso, token_invalido (Meta rechazó el token del número) , sin_permiso_meta (el token no tiene permiso sobre el número), cliente_sin_confirmar, plantilla_no_disponible o dato_faltante (Iris no la mandó). La causa en llano va en causaFalla",
             "type": [
               "string",
               "null"
@@ -30227,6 +30276,12 @@
       "PlantillaDisponible": {
         "additionalProperties": false,
         "properties": {
+          "botones": {
+            "items": {
+              "$ref": "#/components/schemas/BotonConv"
+            },
+            "type": "array"
+          },
           "categoria": {
             "description": "Categoría de Meta (servicio = utility)",
             "enum": [
@@ -30236,30 +30291,113 @@
             ],
             "type": "string"
           },
-          "codigo": {
+          "clave": {
+            "description": "Única en la lista («wa:\u003cid\u003e» o «codigo:\u003ccódigo\u003e»)",
             "type": "string"
           },
-          "nombre": {
-            "description": "Nombre de la plantilla en Meta",
+          "codigo": {
+            "description": "Con plantillaId null: el código del catálogo con que se envía; si no, vacío",
             "type": "string"
+          },
+          "disponible": {
+            "type": "boolean"
+          },
+          "encabezado": {
+            "description": "Encabezado de texto con {{nombre}}; null = sin encabezado de texto",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "etiqueta": {
+            "description": "Nombre para personas",
+            "type": "string"
+          },
+          "idioma": {
+            "description": "Idioma en Meta (es, es_MX, en_US…)",
+            "type": "string"
+          },
+          "motivo": {
+            "description": "Con disponible false: por qué",
+            "enum": [
+              "en_revision",
+              "pausada",
+              "rechazada",
+              "deshabilitada",
+              "marketing_no_permitido",
+              "verificacion",
+              "encabezado_con_archivo",
+              "sin_sincronizar",
+              "cliente_sin_confirmar",
+              "dato_faltante"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "motivoTexto": {
+            "description": "El motivo en llano, listo para mostrar",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "description": "Nombre de la plantilla en Meta (técnico)",
+            "type": "string"
+          },
+          "pie": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plantillaId": {
+            "description": "Plantilla de la cuenta: se envía con plantilla.plantillaId. null = mapa propio del número: se envía con plantilla.codigo",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requiereCliente": {
+            "description": "Lleva datos del cliente de Argos: solo con un cliente (confirmado en la conversación o elegido al iniciar)",
+            "type": "boolean"
+          },
+          "sugerida": {
+            "description": "Marcada para conversaciones (uso conversaciones): va primero",
+            "type": "boolean"
           },
           "variables": {
             "items": {
-              "$ref": "#/components/schemas/Variable"
+              "$ref": "#/components/schemas/VariableConv"
             },
             "type": "array"
           },
           "vistaPrevia": {
-            "description": "Texto de referencia con {{variable}}",
+            "description": "El cuerpo que recibe el cliente, con {{nombre}} donde va cada dato que se escribe (los automáticos ya puestos)",
             "type": "string"
           }
         },
         "required": [
+          "clave",
+          "plantillaId",
           "codigo",
           "nombre",
+          "etiqueta",
+          "idioma",
           "categoria",
           "variables",
-          "vistaPrevia"
+          "encabezado",
+          "vistaPrevia",
+          "pie",
+          "botones",
+          "disponible",
+          "motivo",
+          "motivoTexto",
+          "sugerida",
+          "requiereCliente"
         ],
         "type": "object"
       },
@@ -30506,17 +30644,25 @@
         "additionalProperties": false,
         "properties": {
           "codigo": {
+            "description": "Código del catálogo (PlantillaDisponible.codigo, con plantillaId null). En la respuesta: el nombre en Meta si salió por plantillaId",
+            "maxLength": 60,
             "type": "string"
+          },
+          "plantillaId": {
+            "description": "Plantilla de la cuenta de WhatsApp del número (PlantillaDisponible.plantillaId)",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
           },
           "variables": {
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Los datos que se escriben (VariableConv.nombre → valor); los automáticos no van",
             "type": "object"
           }
         },
         "required": [
-          "codigo",
           "variables"
         ],
         "type": "object"
@@ -39503,6 +39649,65 @@
         "required": [
           "nombre",
           "formato",
+          "obligatoria"
+        ],
+        "type": "object"
+      },
+      "VariableConv": {
+        "additionalProperties": false,
+        "properties": {
+          "automatica": {
+            "description": "La pone Iris (nombre de la empresa o datos del cliente confirmado); no va en plantilla.variables",
+            "type": "boolean"
+          },
+          "ejemplo": {
+            "description": "El ejemplo aprobado en Meta (pista del campo)",
+            "type": "string"
+          },
+          "etiqueta": {
+            "description": "Cómo se llama el dato para personas («Monto con moneda», «Dato 2»)",
+            "type": "string"
+          },
+          "formato": {
+            "description": "Solo plantillas por código; las de la cuenta son texto",
+            "enum": [
+              "monto",
+              "moneda",
+              "fecha",
+              "instante",
+              "texto",
+              "concepto"
+            ],
+            "type": "string"
+          },
+          "maximo": {
+            "description": "Caracteres como máximo",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nombre": {
+            "description": "Clave en plantilla.variables (y en la vista previa como {{nombre}})",
+            "type": "string"
+          },
+          "obligatoria": {
+            "type": "boolean"
+          },
+          "valor": {
+            "description": "Con automatica: lo que pondrá Iris (null si se sabrá al enviar, p. ej. el cliente elegido al iniciar)",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "nombre",
+          "etiqueta",
+          "ejemplo",
+          "formato",
+          "maximo",
+          "automatica",
+          "valor",
           "obligatoria"
         ],
         "type": "object"

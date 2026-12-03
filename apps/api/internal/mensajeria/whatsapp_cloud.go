@@ -156,6 +156,12 @@ func (w *whatsappCloud) EnviarConversacion(ctx context.Context, msg MensajeSalie
 	}
 	cuerpo := map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": strings.TrimPrefix(msg.Destino, "+")}
 	switch {
+	case msg.Directa != nil:
+		t := map[string]any{"name": msg.Directa.Nombre, "language": map[string]any{"code": msg.Directa.Idioma}}
+		if len(msg.Directa.Componentes) > 0 {
+			t["components"] = msg.Directa.Componentes
+		}
+		cuerpo["type"], cuerpo["template"] = "template", t
 	case msg.PermisoLlamada != nil && msg.PermisoLlamada.Plantilla != "":
 		// Fuera de la ventana de 24 h: la plantilla call_permission_request aprobada del número.
 		cuerpo["type"] = "template"

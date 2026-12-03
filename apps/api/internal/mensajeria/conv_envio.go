@@ -294,7 +294,24 @@ func nuevoResponder(m *Modulo) *auditoria.Caso[EntradaResponder, MensajeConvEnvi
 					return MensajeConvEnviado{}, reglaConv("sin_permiso_de_contacto", "El cliente pidió no recibir mensajes")
 				}
 			}
-			if in.Plantilla != nil {
+			if in.Plantilla != nil && in.Plantilla.PlantillaID != nil {
+				// Plantilla de la cuenta del número (por id): la causa de cada rechazo, en llano.
+				if in.Plantilla.Codigo != "" {
+					return MensajeConvEnviado{}, campoConv("plantilla", "Manda plantillaId o codigo, no los dos", "plantilla")
+				}
+				pd, err := m.prepararPlantillaDirecta(ctx, q, canal, *in.Plantilla.PlantillaID, in.Plantilla.Variables,
+					contextoPlantillas{empresa: empresaDeConv(c), conConversacion: true, cliente: c.ClienteID, servicio: c.ServicioID, clienteConfirmado: c.ClienteVerificado})
+				if err != nil {
+					return MensajeConvEnviado{}, err
+				}
+				if err := permisoPlantilla(ctx, q, c, !ventana.Abierta); err != nil {
+					return MensajeConvEnviado{}, err
+				}
+				n.tipo, n.plantilla, n.plantillaWA, n.texto = "plantilla", &pd.fila.Nombre, &pd.fila.ID, &pd.texto
+				if n.variables, err = valoresJSON(in.Plantilla.Variables); err != nil {
+					return MensajeConvEnviado{}, err
+				}
+			} else if in.Plantilla != nil {
 				p, ok := PlantillaPorCodigo(in.Plantilla.Codigo)
 				if !ok {
 					return MensajeConvEnviado{}, campoConv("plantilla.codigo", "No es una plantilla de Iris", "plantilla")
@@ -616,7 +633,27 @@ func nuevoPrepararMensaje(m *Modulo) *auditoria.Caso[uuid.UUID, mensajePreparado
 				return mensajePreparado{}, err
 			}
 			s := MensajeSaliente{ID: f.ID, Destino: c.Numero, Texto: textoMeta}
-			if f.Plantilla != nil {
+			if f.PlantillaWaID != nil {
+				// Plantilla de la cuenta: se revisa otra vez (pudo pausarse o perder un dato) y el
+				// permiso de contacto, por si quedó retenida.
+				if err := permisoPlantilla(ctx, q, c, !ventanaDe(c.UltimoEntranteEn, ahora).Abierta); err != nil {
+					var pr *nucleo.Problema
+					if errors.As(err, &pr) {
+						return mensajePreparado{Accion: accionNada}, m.fallarMensaje(ctx, t, f, c, pr.Codigo(), pr.Detail)
+					}
+					return mensajePreparado{}, err
+				}
+				vars := map[string]string{}
+				_ = json.Unmarshal(f.Variables, &vars)
+				d, motivo, detalle, err := m.directaParaSalir(ctx, q, canal, c, *f.PlantillaWaID, vars)
+				if err != nil {
+					return mensajePreparado{}, err
+				}
+				if motivo != "" {
+					return mensajePreparado{Accion: accionNada}, m.fallarMensaje(ctx, t, f, c, motivo, detalle)
+				}
+				s.Texto, s.Directa = nil, d
+			} else if f.Plantilla != nil {
 				p, ok := PlantillaPorCodigo(*f.Plantilla)
 				if !ok {
 					return mensajePreparado{Accion: accionNada}, m.fallarMensaje(ctx, t, f, c, MotivoRechazado, "plantilla desconocida")

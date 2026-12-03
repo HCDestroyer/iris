@@ -1,18 +1,20 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AvatarUsuario, avisar, Aviso, Boton, BotonManualPantalla, Campo, CampoBusqueda, CampoSelector, cn, Esqueleto, FormularioPagina, liberarProteccion, ListaEleccion, SeccionFormulario } from "@iris/ui";
-import { Ban, CircleCheck, Info, MessageSquareText, RotateCw } from "lucide-react";
+import { AvatarUsuario, avisar, Aviso, Boton, BotonManualPantalla, CampoBusqueda, CampoSelector, cn, Esqueleto, FormularioPagina, liberarProteccion, ListaEleccion, SeccionFormulario } from "@iris/ui";
+import { Ban, CircleCheck, Info, MessageSquareText, Repeat, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
+import { ErrorApi } from "@/lib/api/errores";
 import { buscarDestinatarios, iniciarConversacion, leerNumeros, leerColas, leerPlantillasNumero } from "@/lib/conversaciones/api-equipo";
 import { textoMotivoDestinatario } from "@/lib/conversaciones/atencion";
 import type { Destinatario, Numero, PlantillaDisponible } from "@/lib/conversaciones/tipos";
 import { useIdEnvio } from "@/lib/conversaciones/id-envio";
-import { esquemaNuevaConversacion, primerNombre, trozosVistaPrevia, valoresIniciales, variablesFaltantes, type ValoresNueva } from "@/lib/conversaciones/nueva";
+import { esquemaNuevaConversacion, primerNombre, valoresIniciales, variablesFaltantes, type ValoresNueva } from "@/lib/conversaciones/nueva";
+import { agruparPlantillas, cuerpoPlantilla, erroresPorDato, explicarErrorPlantilla, variablesAEscribir } from "@/lib/conversaciones/plantillas";
+import { DatosPlantilla, EstadoPlantilla, ListaPlantillas, VistaPlantilla } from "./elegir-plantilla";
 import { CLASE_PILDORA, CLASE_PUNTO, formatearNumero, nombreUso, tonoDeCanal, usoPrincipal } from "@/lib/conversaciones/presentacion";
 import { useDiferido } from "@/lib/diferido";
 import { erroresACampos } from "@/lib/formularios";
@@ -21,8 +23,6 @@ import { ErrorLectura } from "@/componentes/error-lectura";
 
 /** Clave de un destinatario en el formulario («cliente:4101», «contacto_iris:12»). */
 const claveDe = (d: Pick<Destinatario, "tipo" | "id">) => `${d.tipo}:${d.id}`;
-
-const CATEGORIAS: Record<string, string> = { servicio: "Servicio", marketing: "Marketing", autenticacion: "Autenticación" };
 
 type Busqueda = { clave: string; estado: "cargando" } | { clave: string; estado: "error"; error: unknown } | { clave: string; estado: "listo"; datos: Destinatario[] };
 
@@ -111,8 +111,11 @@ function Formulario({ canales, colas }: { canales: Numero[]; colas: { id: number
     const refrescarPlantillas = plantillas.reintentar;
     useEffect(() => refrescarPlantillas(), [canalId, refrescarPlantillas]);
     const lista = plantillas.estado === "listo" ? plantillas.datos : [];
-    const plantilla = lista.find((p) => p.codigo === v.plantilla);
+    const plantilla = lista.find((p) => p.clave === v.plantilla);
+    const variantes = useMemo(() => agruparPlantillas(lista).find((g) => g.variantes.some((p) => p.clave === v.plantilla))?.variantes ?? [], [lista, v.plantilla]);
     const valores = (v.variables ?? {}) as Record<string, string>;
+    // Una plantilla con datos del cliente de Argos no sirve para un contacto de Iris.
+    const motivoContacto = (p: PlantillaDisponible) => (p.requiereCliente && elegidoAlDia?.tipo === "contacto_iris" ? "Lleva datos del cliente de Argos: elige un cliente o usa otra plantilla" : null);
 
     function elegirContacto(clave: string) {
         const d = resultados.estado === "listo" ? resultados.datos.find((x) => claveDe(x) === clave) : undefined;
@@ -128,21 +131,23 @@ function Formulario({ canales, colas }: { canales: Numero[]; colas: { id: number
         }
     }
 
-    function elegirPlantilla(codigo: string) {
-        const p = lista.find((x) => x.codigo === codigo);
-        form.setValue("plantilla", codigo, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+    function elegirPlantilla(clave: string) {
+        const p = lista.find((x) => x.clave === clave);
+        form.setValue("plantilla", clave, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
         form.setValue("variables", valoresIniciales(p, elegidoAlDia?.nombre), { shouldDirty: true });
     }
 
     const faltanVariables = variablesFaltantes(plantilla, valores);
+    const etiquetaDe = (n: string) => plantilla?.variables.find((x) => x.nombre === n)?.etiqueta ?? n;
+    const bloqueada = plantilla ? (plantilla.disponible ? motivoContacto(plantilla) : (plantilla.motivoTexto ?? "No disponible")) : null;
     const faltan = [
         ...(!elegidoAlDia ? ["a quién escribirle"] : !elegidoAlDia.puede ? ["un contacto que acepte mensajes"] : []),
-        ...(!plantilla ? ["la plantilla"] : []),
-        ...(faltanVariables.length ? [`las variables ${faltanVariables.map((n) => `{{${n}}}`).join(", ")}`] : []),
+        ...(!plantilla ? ["la plantilla"] : bloqueada ? ["una plantilla que se pueda usar"] : []),
+        ...(faltanVariables.length ? [`los datos ${faltanVariables.map((n) => `«${etiquetaDe(n)}»`).join(", ")}`] : []),
     ];
 
     async function enviar(d: ValoresNueva) {
-        if (!elegidoAlDia || !elegidoAlDia.puede || !plantilla || !canalId) return;
+        if (!elegidoAlDia || !elegidoAlDia.puede || !plantilla || bloqueada || !canalId) return;
         setError(null);
         const id = envio.actual();
         try {
@@ -150,7 +155,7 @@ function Formulario({ canales, colas }: { canales: Numero[]; colas: { id: number
                 id,
                 canalId,
                 ...(elegidoAlDia.tipo === "cliente" ? { clienteId: elegidoAlDia.id } : { contactoIrisId: elegidoAlDia.id }),
-                plantilla: { codigo: plantilla.codigo, variables: Object.fromEntries(plantilla.variables.map((x) => [x.nombre, (d.variables[x.nombre] ?? "").trim()])) },
+                plantilla: cuerpoPlantilla(plantilla, d.variables),
             });
             envio.renovar();
             avisar({ titulo: r.nueva ? `Conversación con ${elegidoAlDia.nombre} abierta` : `Plantilla enviada en la conversación con ${elegidoAlDia.nombre}` });
@@ -159,6 +164,8 @@ function Formulario({ canales, colas }: { canales: Numero[]; colas: { id: number
         } catch (e) {
             // Sin respuesta o 5xx: el mismo id (el servidor no duplica). Un 4xx: id nuevo.
             envio.trasError(e);
+            // Cada dato rechazado va junto a su campo; la causa, además, arriba.
+            for (const [nombre, mensaje] of Object.entries(erroresPorDato(e))) form.setError(`variables.${nombre}`, { message: mensaje });
             if (!erroresACampos(e, ["canalId", "plantilla"], form.setError)) setError(e);
         }
     }
@@ -232,65 +239,64 @@ function Formulario({ canales, colas }: { canales: Numero[]; colas: { id: number
                         ) : null}
                     </SeccionFormulario>
                     <SeccionFormulario titulo="Mensaje">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <CampoSelector
-                                etiqueta="Número de WhatsApp de salida"
-                                ayuda="Solo los números de tus colas."
-                                error={form.formState.errors.canalId?.message}
-                                {...form.register("canalId", { onChange: () => form.setValue("plantilla", "") })}
-                            >
-                                {canales.map((c) => (
-                                    <option key={c.id} value={String(c.id)}>
-                                        {`${c.nombre} · ${formatearNumero(c.numero)}`}
-                                    </option>
-                                ))}
-                            </CampoSelector>
-                            <div className="grid content-start gap-1.5">
-                                {plantillas.estado === "error" ? (
-                                    <ErrorLectura error={plantillas.error} reintentar={plantillas.reintentar} que="las plantillas" />
-                                ) : (
-                                    <CampoSelector
-                                        etiqueta="Plantilla aprobada"
-                                        value={v.plantilla ?? ""}
-                                        onChange={(e) => elegirPlantilla(e.target.value)}
-                                        error={form.formState.errors.plantilla?.message}
-                                        placeholder={plantillas.estado === "cargando" ? "Cargando…" : lista.length === 0 ? "Este número no tiene plantillas aprobadas" : "Elegir…"}
-                                        disabled={plantillas.estado !== "listo" || lista.length === 0}
-                                    >
-                                        <option value="">Elegir…</option>
-                                        {lista.map((p) => (
-                                            <option key={p.codigo} value={p.codigo}>
-                                                {p.nombre}
-                                            </option>
-                                        ))}
-                                    </CampoSelector>
-                                )}
-                                {plantilla ? (
-                                    <p className="flex items-center gap-1.5 text-sm">
-                                        <CircleCheck aria-hidden className="size-4 text-success" />
-                                        <span className="font-medium text-success">Aprobada</span>
-                                        {plantilla.categoria ? <span className="text-muted-foreground">· {CATEGORIAS[plantilla.categoria] ?? plantilla.categoria}</span> : null}
-                                    </p>
-                                ) : null}
-                            </div>
+                        <CampoSelector
+                            etiqueta="Número de WhatsApp de salida"
+                            ayuda="Solo los números de tus colas."
+                            error={form.formState.errors.canalId?.message}
+                            {...form.register("canalId", { onChange: () => form.setValue("plantilla", "") })}
+                        >
+                            {canales.map((c) => (
+                                <option key={c.id} value={String(c.id)}>
+                                    {`${c.nombre} · ${formatearNumero(c.numero)}`}
+                                </option>
+                            ))}
+                        </CampoSelector>
+                        <div className="grid content-start gap-2" data-slot="plantilla-nueva">
+                            <span className="text-sm font-medium">Plantilla</span>
+                            {plantillas.estado === "error" ? (
+                                <ErrorLectura error={plantillas.error} reintentar={plantillas.reintentar} que="las plantillas" />
+                            ) : plantillas.estado === "cargando" ? (
+                                <p className="text-sm text-muted-foreground" role="status">
+                                    Cargando plantillas…
+                                </p>
+                            ) : plantilla ? (
+                                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-primary bg-primary/5 px-3 py-2.5">
+                                    <span className="grid min-w-0 gap-1">
+                                        <span className="truncate font-semibold">{plantilla.etiqueta}</span>
+                                        <EstadoPlantilla plantilla={plantilla} />
+                                    </span>
+                                    <Boton variante="secundario" tamano="sm" onClick={() => form.setValue("plantilla", "", { shouldDirty: true })}>
+                                        <Repeat />
+                                        Cambiar plantilla
+                                    </Boton>
+                                </div>
+                            ) : (
+                                <div className="max-h-[26rem] overflow-y-auto rounded-lg">
+                                    <ListaPlantillas lista={lista} elegida={undefined} alElegir={(p) => elegirPlantilla(p.clave)} motivoExtra={motivoContacto} />
+                                </div>
+                            )}
+                            {form.formState.errors.plantilla?.message && !plantilla ? <p className="text-sm text-error">{form.formState.errors.plantilla.message}</p> : null}
                         </div>
-                        {plantilla && plantilla.variables.length > 0 ? (
+                        {plantilla && bloqueada ? (
+                            <Aviso tono="warning" titulo="No se puede usar esta plantilla">
+                                {bloqueada}
+                            </Aviso>
+                        ) : null}
+                        {plantilla && !bloqueada ? (
                             <fieldset className="grid gap-3">
-                                <legend className="mb-1 text-sm font-medium">Variables de la plantilla</legend>
-                                {plantilla.variables.map((x) => (
-                                    <Campo
-                                        key={`${plantilla.codigo}-${x.nombre}`}
-                                        etiqueta={
-                                            <span className="flex items-center gap-2">
-                                                <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">{`{{${x.nombre}}}`}</code>
-                                                {x.obligatoria ? null : <span className="text-xs font-normal text-muted-foreground">(opcional)</span>}
-                                            </span>
-                                        }
-                                        maxLength={1024}
-                                        error={faltanVariables.includes(x.nombre) && form.formState.isSubmitted ? "Escribe el valor" : undefined}
-                                        {...form.register(`variables.${x.nombre}`)}
-                                    />
-                                ))}
+                                <legend className="mb-1 text-sm font-medium">Datos de la plantilla</legend>
+                                <DatosPlantilla
+                                    plantilla={plantilla}
+                                    variantes={variantes}
+                                    alCambiarIdioma={(p) => elegirPlantilla(p.clave)}
+                                    registrar={(n) => form.register(`variables.${n}`)}
+                                    errores={Object.fromEntries(
+                                        variablesAEscribir(plantilla).map((x) => [
+                                            x.nombre,
+                                            form.formState.errors.variables?.[x.nombre]?.message ?? (faltanVariables.includes(x.nombre) && form.formState.isSubmitted ? `Escribe «${x.etiqueta}»` : undefined),
+                                        ]),
+                                    )}
+                                />
                             </fieldset>
                         ) : null}
                     </SeccionFormulario>
@@ -326,7 +332,6 @@ function FilaDestinatario({ d }: { d: Destinatario }) {
 
 /** Cómo lo verá el cliente en WhatsApp: la plantilla con las variables resaltadas. Texto plano. */
 function VistaPrevia({ plantilla, valores, nombre, canal, cola }: { plantilla: PlantillaDisponible | undefined; valores: Record<string, string>; nombre: string; canal: Numero | undefined; cola: string }) {
-    const trozos = useMemo(() => (plantilla ? trozosVistaPrevia(plantilla.vistaPrevia, valores) : []), [plantilla, valores]);
     const uso = canal ? usoPrincipal(canal.usos ?? []) : undefined;
     const tono = canal ? tonoDeCanal(canal) : "neutro";
     return (
@@ -342,21 +347,7 @@ function VistaPrevia({ plantilla, valores, nombre, canal, cola }: { plantilla: P
                         {uso ? nombreUso(uso) : canal.nombre}
                     </span>
                 ) : null}
-                {plantilla ? (
-                    <p className="max-w-[95%] justify-self-end rounded-[0.875rem] rounded-br-sm bg-primary/10 px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                        {trozos.map((t, i) =>
-                            t.tipo === "texto" ? (
-                                <span key={i}>{t.texto}</span>
-                            ) : (
-                                <mark key={i} data-variable={t.nombre} className="rounded bg-primary/15 px-0.5 text-foreground">
-                                    {t.valor}
-                                </mark>
-                            ),
-                        )}
-                    </p>
-                ) : (
-                    <p className="text-sm text-muted-foreground">Elige una plantilla para ver el mensaje.</p>
-                )}
+                <VistaPlantilla plantilla={plantilla} valores={valores} />
             </div>
             <p className="flex gap-1.5 text-xs text-muted-foreground">
                 <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -406,18 +397,19 @@ function ErrorEnvio({ error }: { error: unknown }) {
         sin_permiso: "Ese contacto no aceptó mensajes",
         sin_contacto: "El cliente no tiene número de WhatsApp en Argos",
         numero_no_permitido: "Ese número de salida no es de tus colas",
-        plantilla_no_aprobada: "La plantilla ya no está aprobada en ese número",
     };
     const reintentable = !e || e.estado === 0 || e.estado >= 500;
+    // La causa del servidor en llano («Escribe «Dato 2»», «Pausada por calidad…»): nunca solo «Datos inválidos».
+    const explicado = explicarErrorPlantilla(error);
     return (
-        <Aviso tono="error" titulo={(e?.codigo && titulos[e.codigo]) || "No se pudo enviar"}>
+        <Aviso tono="error" titulo={(e?.codigo && titulos[e.codigo]) || (e && !reintentable ? explicado.titulo : "No se pudo enviar")} data-slot="error-envio">
             {reintentable ? (
                 <span className="inline-flex items-center gap-1">
                     <RotateCw aria-hidden className="size-3.5" />
                     Vuelve a tocar «Enviar y abrir conversación»: se envía una sola vez.
                 </span>
             ) : (
-                (mensajeDeError(error).detalle ?? mensajeDeError(error).titulo)
+                (explicado.detalle ?? explicado.titulo)
             )}
         </Aviso>
     );
