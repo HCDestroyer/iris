@@ -34,13 +34,14 @@
   --iris-gradiente-texto: linear-gradient(135deg, #4f46e5, #4338ca 55%, #0e7490);
 
   /* Superficies */
-  --iris-fondo: #f8f9fa;
+  --iris-fondo: #f4f6fb; /* lienzo de Argos (tableros Main, IslasA…) */
   /*
-   * Lienzo con degradado suave (como Argos, dic. 2026): un velo índigo arriba a la izquierda que se
-   * pierde en el lienzo y un toque cian abajo. Todo texto sigue pasando 4,5:1 sobre el punto más
-   * oscuro del degradado (#eef1fb).
+   * Lienzo con degradado suave (Argos, tableros IslasA y MarcoMovil): dos luces radiales, índigo
+   * #E0E7FF arriba a la izquierda y cian #CFFAFE arriba a la derecha, sobre el lienzo. Todo texto
+   * pasa 4,5:1 sobre el punto más intenso (#E0E7FF): por eso el texto apagado es #5A6579.
    */
-  --iris-fondo-degradado: linear-gradient(160deg, #eef1fb 0%, #f8f9fa 42%, #f8f9fa 70%, #eefafc 100%);
+  --iris-fondo-degradado: radial-gradient(1200px 500px at 20% -10%, #e0e7ff 0%, transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, #cffafe 0%, transparent 55%);
   --iris-tarjeta: #ffffff;
   --iris-flotante: #ffffff;
   --iris-relleno: #f1f5f9;
@@ -49,7 +50,7 @@
   /* Texto */
   --iris-texto: #0f172a;
   --iris-texto-tenue: #475569;
-  --iris-texto-apagado: #5f6b7f; /* el #64748b de la maqueta no llega a 4,5:1 sobre el relleno */
+  --iris-texto-apagado: #5a6579; /* el #64748b de Argos no llega a 4,5:1 sobre el relleno ni el degradado */
 
   /* Estados: siempre con ícono y texto. */
   --iris-exito: #166534;
@@ -69,6 +70,12 @@
   --iris-neutro: #334155;
   --iris-neutro-fondo: #f1f5f9;
   --iris-neutro-punto: #64748b;
+  /* Texto de las insignias (tags y badges) sobre su `-fondo` (tableros Main y Formularios). */
+  --iris-exito-insignia: #166534;
+  --iris-atencion-insignia: #92400e;
+  --iris-peligro-insignia: #b91c1c;
+  --iris-info-insignia: #0369a1;
+  --iris-neutro-insignia: #334155;
 
   /*
    * Gráficas: 5 series en orden fijo, sin colores de estado (ni verde, ni ámbar de aviso, ni rojo,
@@ -93,7 +100,7 @@
   --iris-radio-control: 10px;
   --iris-radio-tarjeta: 16px; /* tarjetas «isla» de Argos: 16 a 22 px */
   --iris-radio-modal: 16px;
-  --iris-radio-isla: 20px;
+  --iris-radio-isla: 22px; /* el menú isla de Argos */
   --iris-radio-isla-grande: 22px;
 
   /*
@@ -101,6 +108,24 @@
    * vista; 0 sin barra o desde 1024 px). El contenido deja ese espacio abajo para no quedar tapado.
    */
   --iris-barra-accion: 0px;
+
+  /*
+   * Islas de vidrio (Argos, tableros IslasA, IslasA2 y MarcoMovil): el menú, la isla de abajo del
+   * teléfono, la barra de acción y las pastillas del encabezado (fase 4). Fondo casi opaco con
+   * desenfoque detrás, borde tenue y sombra suave. Sin `backdrop-filter` (navegador viejo o
+   * `prefers-reduced-transparency`) el fondo al 88 % sigue dejando el texto legible.
+   */
+  --iris-isla-fondo: rgb(255 255 255 / 0.88);
+  --iris-isla-borde: rgb(226 232 240 / 0.9);
+  --iris-isla-sombra: 0 10px 30px rgb(15 23 42 / 0.08);
+  --iris-isla-desenfoque: blur(14px);
+  --iris-isla-radio: 22px; /* el menú y la isla de abajo */
+  --iris-isla-radio-pastilla: 999px; /* las pastillas del encabezado y sus botones */
+
+  /* Punto de estado sobre un ícono (avisos, conexión, contadores): 8 px con anillo de 2 px. */
+  --iris-punto-tamano: 8px;
+  --iris-punto-anillo: 2px;
+  --iris-punto-anillo-color: #ffffff;
 }
 
 /* ---------- Tema oscuro ---------- */
@@ -116,7 +141,8 @@
 
   /* Azul noche, nunca negro. */
   --iris-fondo: #0b0f1a;
-  --iris-fondo-degradado: linear-gradient(160deg, #121735 0%, #0b0f1a 42%, #0b0f1a 70%, #0a1822 100%);
+  --iris-fondo-degradado: radial-gradient(1200px 500px at 20% -10%, rgb(79 70 229 / 0.22) 0%, transparent 60%),
+    radial-gradient(900px 400px at 100% 0%, rgb(6 182 212 / 0.12) 0%, transparent 55%);
   --iris-tarjeta: #121828;
   --iris-flotante: #18203a;
   --iris-relleno: #1a2236;
@@ -141,6 +167,12 @@
   --iris-neutro: #cbd5e1;
   --iris-neutro-fondo: #1f2840;
   --iris-neutro-punto: #94a3b8;
+  /* Insignias en oscuro (tablero Oscuro): el tono 300, más claro, sobre el fondo al 14 %. */
+  --iris-exito-insignia: #86efac;
+  --iris-atencion-insignia: #fde68a;
+  --iris-peligro-insignia: #fca5a5;
+  --iris-info-insignia: #7dd3fc;
+  --iris-neutro-insignia: #cbd5e1;
 
   --iris-grafica-1: #818cf8;
   --iris-grafica-2: #22d3ee;
@@ -154,6 +186,12 @@
   --iris-telon: rgb(0 0 0 / 0.62);
   --iris-aura-1: rgb(79 70 229 / 0.22);
   --iris-aura-2: rgb(6 182 212 / 0.12);
+
+  /* Islas en oscuro (tablero MarcoMovil): azul noche al 86 %, borde del tema y sombra honda. */
+  --iris-isla-fondo: rgb(15 20 36 / 0.86);
+  --iris-isla-borde: #222a40;
+  --iris-isla-sombra: 0 18px 40px -12px rgb(0 0 0 / 0.6);
+  --iris-punto-anillo-color: #121828;
 }
 
 /*

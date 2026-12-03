@@ -134,9 +134,9 @@ test("estilo: aviso con barra, paleta viva, pestañas de un estilo, tarjetas isl
     const oscuro = info.project.name.includes("oscuro");
     const aviso = page.locator('[data-slot="aviso"][data-tono="warning"]');
     await expect(aviso).toHaveCSS("box-shadow", oscuro ? /rgb\(251, 191, 36\) 4px 0px 0px 0px inset/ : /rgb\(217, 119, 6\) 4px 0px 0px 0px inset/);
-    await expect(page.locator('[data-slot="insignia-estado"][data-tono="info"]').first()).toHaveCSS("color", oscuro ? "rgb(56, 189, 248)" : "rgb(3, 105, 161)");
+    await expect(page.locator('[data-slot="insignia-estado"][data-tono="info"]').first()).toHaveCSS("color", oscuro ? "rgb(125, 211, 252)" : "rgb(3, 105, 161)");
     await expect(page.locator('[data-slot="tarjeta"]').first()).toHaveCSS("border-radius", "16px");
-    await expect(page.locator("body")).toHaveCSS("background-image", /linear-gradient/);
+    await expect(page.locator("body")).toHaveCSS("background-image", /radial-gradient/);
     await expect(page.getByRole("button", { name: "Eliminar", exact: true })).toHaveClass(/button--danger/);
     await sinDesborde(page);
     const carpeta = process.env.IRIS_CAPTURAS_KIT;

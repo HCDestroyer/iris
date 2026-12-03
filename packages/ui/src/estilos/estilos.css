@@ -71,6 +71,12 @@
     --color-peligro-punto: var(--iris-peligro-punto);
     --color-info-punto: var(--iris-info-punto);
     --color-neutro-punto: var(--iris-neutro-punto);
+    /* Texto de las insignias (en oscuro, el tono 300 como Argos). */
+    --color-exito-insignia: var(--iris-exito-insignia);
+    --color-atencion-insignia: var(--iris-atencion-insignia);
+    --color-peligro-insignia: var(--iris-peligro-insignia);
+    --color-info-insignia: var(--iris-info-insignia);
+    --color-neutro-insignia: var(--iris-neutro-insignia);
     --color-grafica-1: var(--iris-grafica-1);
     --color-grafica-2: var(--iris-grafica-2);
     --color-grafica-3: var(--iris-grafica-3);

@@ -51,16 +51,20 @@ sistema).
 | `--iris-secundario` | `#06B6D4` | `#22D3EE` | solo en el degradado y detalles; nunca un estado |
 | `--iris-gradiente` | `#4F46E5 → #06B6D4` (135°) | igual | sin texto encima (logo, franjas) |
 | `--iris-gradiente-texto` | `#4F46E5 → #4338CA → #0E7490` | igual | con texto blanco encima |
-| `--iris-fondo` | `#F8F9FA` | `#0B0F1A` | lienzo (azul noche, nunca negro) |
-| `--iris-fondo-degradado` | `#EEF1FB → #F8F9FA → #EEFAFC` (160°) | `#121735 → #0B0F1A → #0A1822` | degradado suave del lienzo (cuerpo y marco del panel), como Argos |
+| `--iris-fondo` | `#F4F6FB` | `#0B0F1A` | lienzo (el de Argos; azul noche en oscuro, nunca negro) |
+| `--iris-fondo-degradado` | dos `radial-gradient`: índigo `#E0E7FF` arriba a la izquierda y cian `#CFFAFE` arriba a la derecha | índigo al 22 % y cian al 12 % | degradado del lienzo (cuerpo y marco del panel), tableros IslasA y MarcoMovil |
 | `--iris-tarjeta` | `#FFFFFF` | `#121828` | tarjetas e islas |
 | `--iris-flotante` | `#FFFFFF` | `#18203A` | menús, vista rápida, paneles, modales: sólidos |
 | `--iris-relleno` | `#F1F5F9` | `#1A2236` | rellenos tenues, riel de las pestañas |
 | `--iris-borde` | `#E6E8F0` | `#222A40` | bordes de 1 px (el de las tarjetas «isla» de Argos) |
-| `--iris-texto` / `-tenue` / `-apagado` | `#0F172A` / `#475569` / `#5F6B7F` | `#E2E8F0` / `#A3B0C2` / `#8A96AA` | texto principal, secundario y terciario |
+| `--iris-texto` / `-tenue` / `-apagado` | `#0F172A` / `#475569` / `#5A6579` | `#E2E8F0` / `#A3B0C2` / `#8A96AA` | texto principal, secundario y terciario |
 | `--iris-exito/atencion/peligro/info/neutro` (+ `-fondo`, `-punto`) | `#166534`, `#92400E`, `#B91C1C`, celeste `#0369A1`, gris `#334155` sobre su fondo | `#4ADE80`, `#FBBF24`, `#F87171`, `#38BDF8` al 13–14 %, `#CBD5E1` | paleta viva de estados (verde, ámbar, rojo, celeste, gris): siempre con ícono y texto; el `-punto` es la barra del `Aviso` |
 | `--iris-grafica-1…5` | índigo `#4F46E5`, cian `#0891B2`, fucsia `#C026D3`, naranja `#C2410C`, amarillo `#A16207` | `#818CF8`, `#22D3EE`, `#E879F9`, `#FB923C`, `#FACC15` | series de gráficas; nunca un color de estado ni teal; siempre con leyenda |
-| Radios | control 10 px, tarjeta 16 px (isla de Argos: 16–22), modal 16 px, isla 20 px, isla grande 22 px (app de campo), botón píldora | | |
+| Radios | control 10 px, tarjeta 16 px, modal 16 px, isla 22 px (el menú de Argos), isla grande 22 px (app de campo), botón y pastilla 999 px | | |
+| `--iris-isla-fondo` / `-borde` / `-sombra` / `-desenfoque` | `rgb(255 255 255 / .88)` / `rgb(226 232 240 / .9)` / `0 10px 30px rgb(15 23 42 / .08)` / `blur(14px)` | `rgb(15 20 36 / .86)` / `#222A40` / `0 18px 40px -12px rgb(0 0 0 / .6)` | islas de vidrio (tableros IslasA, IslasA2, MarcoMovil): menú, isla de abajo, barra de acción y pastillas del encabezado (fase 4) |
+| `--iris-isla-radio` / `-radio-pastilla` | 22 px / 999 px | igual | el menú y la isla de abajo / las pastillas del encabezado |
+| `--iris-punto-tamano` / `-anillo` / `-anillo-color` | 8 px / 2 px / `#FFFFFF` | igual / igual / `#121828` | punto de estado sobre un ícono (avisos, conexión, contador de la isla compacta) |
+| `--iris-{exito,atencion,peligro,info,neutro}-insignia` | `#166534`, `#92400E`, `#B91C1C`, `#0369A1`, `#334155` | el tono 300: `#86EFAC`, `#FDE68A`, `#FCA5A5`, `#7DD3FC`, `#CBD5E1` | texto de las insignias (tags y badges) sobre su `-fondo` (tableros Main, Oscuro y Formularios) |
 | `--iris-barra-accion` | `0px` | igual | alto de `PanelBarraAccion` mientras se ve en el teléfono (lo publica la pieza en `<html>`); el contenido deja ese espacio abajo |
 | Sombras | `--iris-sombra-tarjeta` suave; `--iris-sombra-flotante` y `--iris-sombra-modal` marcadas; `--iris-telon` | | |
 
@@ -90,14 +94,15 @@ series: 3:1). Todos los pares de texto pasan.
 | --- | --- | --- |
 | texto / tarjeta · fondo · relleno | 17,85 · 16,94 · 16,30 | 14,35 · 15,52 · 12,85 |
 | texto tenue / tarjeta · fondo · relleno | 7,58 · 7,19 · 6,92 | 8,04 · 8,70 · 7,20 |
-| texto apagado / tarjeta · fondo · relleno | 5,39 · 5,11 · 4,92 | 5,92 · 6,40 · 5,30 |
+| texto apagado / tarjeta · fondo · relleno | 5,88 · 5,44 · 5,37 | 5,92 · 6,40 · 5,30 |
+| insignia en oscuro (tono 300) / su fondo al 14 % | — | éxito 9,03 · atención 9,90 · peligro 7,08 · info 7,83 · neutro 9,85 |
 | primario (como texto o enlace) / tarjeta · fondo | 6,29 · 5,96 | 5,93 · 6,41 |
 | sobre-primario / primario (botón principal) | 6,29 (blanco) | 6,41 (`#0B0F1A`; el blanco daría 2,98) |
 | primario-texto / primario-suave (botón suave, lo elegido) | 7,07 | 7,23 |
 | éxito · atención · peligro · info (celeste) sobre su `-fondo` | 6,49 · 6,37 · 5,30 · 5,17 | 7,80 · 8,14 · 5,29 · 6,41 |
 | info (celeste) / tarjeta · lienzo | 5,93 · 5,63 | 8,26 · 8,17 (sobre `#121735`) |
 | barra del aviso `-punto` (nunca la única señal: va con ícono y texto) / tarjeta | éxito 3,30 · atención 3,19 · peligro 4,83 · info `#0284C7` 4,10 · neutro `#64748B` 4,76 | info 8,26 · neutro `#94A3B8` 6,90 |
-| texto apagado / degradado del lienzo (su punto más oscuro) | 4,78 (`#EEF1FB`) | 5,85 (`#121735`) |
+| texto apagado / degradado del lienzo (su punto más intenso) | 4,77 (`#E0E7FF`) · 5,25 (`#CFFAFE`) | 5,26 |
 | neutro / neutro-fondo | 9,45 | 9,85 |
 | botón peligro (rojo sólido, `danger` de HeroUI) | 6,47 (blanco sobre `#B91C1C`) | 6,40 (`#121828` sobre `#F87171`) |
 | blanco / degradado con texto (`#4F46E5` · `#4338CA` · `#0E7490`) | 6,29 · 7,90 · 5,36 | igual |
@@ -1477,6 +1482,23 @@ el `message` del error. El panel fija una vez `ProveedorConfirmaciones` (en `app
 `errors[]`, sin el `title` ni mensajes crudos de JS o de red (sin respuesta: «Sin conexión con Iris…»).
 Vale para `ConfirmacionModal`, `AccionMotivoModal` y `DialogoConfirmar`; cada uno acepta su propio
 `describirError`.
+
+**Qué tablero de Argos sigue cada pieza** (los tableros de diseño que bajó el líder, dic. 2026):
+
+| Pieza o token | Tablero |
+| --- | --- |
+| Lienzo (`--iris-fondo`, `--iris-fondo-degradado`) | IslasA, IslasA2 y MarcoMovil (claro); MarcoMovil y Oscuro (oscuro) |
+| `--iris-isla-*`, `PanelBarraAccion` | IslasA2 (`.isla`), MarcoMovil (`.isla`, `.barra`) |
+| Punto de estado (`--iris-punto-*`: `IndicadorEstado`, punto de `MenuIsla`) | IslasA2 (`.pt`) |
+| `InsigniaEstado` (999 px, 12 px, peso 600, fondo suave) | Main, Formularios (claro) y Oscuro (`.badge`) |
+| `Aviso` (fondo suave y barra) | Main y Oscuro (colores y fondos suaves); la barra a la izquierda es la regla escrita de Argos (los tableros no traen un aviso) |
+| `Tarjeta` (16 px, borde `#E6E8F0`) | IslasA2 (`.card`) |
+| `Boton` (píldora; primario, contorno `.o`, peligro `.r`) | Formularios y Oscuro |
+| `BloqueAjustes`, `ResumenPares` | Configuracion y Formularios (secciones separadas por línea, títulos en versalitas) |
+| `PestanasSegmentadas` | La regla escrita de Argos (barra gris, activa en blanco). Ojo: el tablero Main dibuja las pestañas como píldora índigo suave (`.tab.on`); se dejó la regla escrita, *a confirmar con el PM* |
+
+La isla de abajo y el encabezado en dos pastillas (IslasA2) son de la fase 4: aquí solo están sus
+tokens.
 
 **Pendiente (fase 4):** los accesos rápidos de la isla del teléfono los elige cada usuario, con
 valores por rol guardados en el servidor; `PanelBarraAccion` irá encima de `IslaInferior`.

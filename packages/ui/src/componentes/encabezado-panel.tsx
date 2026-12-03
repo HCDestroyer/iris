@@ -116,7 +116,7 @@ export function IndicadorEstado({ icono, tono, texto, accion, alPresionar, class
             >
                 {icono}
                 {crece ? <span>{accion}</span> : null}
-                <span aria-hidden data-slot="punto-estado" className={cn("absolute top-[0.5625rem] right-[0.5625rem] size-[0.5625rem] rounded-full ring-2 ring-[var(--iris-tarjeta)]", COLOR_PUNTO[tono], crece && "hidden")} />
+                <span aria-hidden data-slot="punto-estado" className={cn("absolute top-[0.5625rem] right-[0.5625rem] size-[var(--iris-punto-tamano)] rounded-full ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]", COLOR_PUNTO[tono], crece && "hidden")} />
             </BotonFlotante>
             <Tooltip.Content offset={8} placement="bottom" data-slot="globo" className="max-w-64 rounded-md border border-border px-2.5 py-1.5 text-xs text-foreground">
                 {texto}

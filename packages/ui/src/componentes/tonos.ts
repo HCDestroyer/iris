@@ -30,11 +30,11 @@ export const textoPorTono: Record<Tono, string> = {
  * 4,5:1 sobre su fondo en los dos temas (`docs/ui/guia.md`, «Contraste»).
  */
 export const fondoInsigniaPorTono: Record<Tono, string> = {
-    neutral: "border-transparent bg-neutro-fondo text-neutro",
-    info: "border-transparent bg-info-fondo",
-    success: "border-transparent bg-exito-fondo",
-    warning: "border-transparent bg-atencion-fondo",
-    error: "border-transparent bg-peligro-fondo",
+    neutral: "border-transparent bg-neutro-fondo text-neutro-insignia",
+    info: "border-transparent bg-info-fondo text-info-insignia",
+    success: "border-transparent bg-exito-fondo text-exito-insignia",
+    warning: "border-transparent bg-atencion-fondo text-atencion-insignia",
+    error: "border-transparent bg-peligro-fondo text-peligro-insignia",
 };
 
 /**

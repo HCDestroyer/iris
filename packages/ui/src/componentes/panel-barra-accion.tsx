@@ -64,7 +64,7 @@ export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", cl
             data-escritorio={escritorio}
             className={cn(
                 // Teléfono: isla fija abajo, sólida, con borde y sombra; botones de 48 px.
-                "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex min-w-0 items-center gap-2.5 rounded-[var(--iris-radio-isla)] border border-border bg-[var(--iris-flotante)] p-2.5 shadow-[var(--iris-sombra-flotante)]",
+                "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex min-w-0 items-center gap-2.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-2.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]",
                 "[&_.button]:h-12 [&_.button]:text-[0.9375rem]",
                 escritorio === "oculta"
                     ? "lg:hidden"

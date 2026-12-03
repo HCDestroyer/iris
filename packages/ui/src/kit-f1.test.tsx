@@ -82,7 +82,10 @@ describe("PanelBarraAccion", () => {
         expect(html).toContain("fixed");
         expect(html).toContain("[&amp;_.button]:h-12");
         expect(html).toContain("lg:hidden");
-        expect(html).toContain("rounded-[var(--iris-radio-isla)]");
+        // Isla de vidrio de Argos (tableros IslasA2 y MarcoMovil): sus tokens `--iris-isla-*`.
+        for (const t of ["rounded-[var(--iris-isla-radio)]", "bg-[var(--iris-isla-fondo)]", "border-[var(--iris-isla-borde)]", "shadow-[var(--iris-isla-sombra)]", "[backdrop-filter:var(--iris-isla-desenfoque)]"]) {
+            expect(html).toContain(t);
+        }
     });
 
     it("publica su alto solo cuando está fija y a la vista", () => {

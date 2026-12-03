@@ -23,7 +23,7 @@ describe("identidad de Iris", () => {
         expect(valor(oscuro, "primario")).toBe("#818cf8");
         expect(valor(oscuro, "sobre-primario")).toBe("#0b0f1a");
         expect(valor(claro, "secundario")).toBe("#06b6d4");
-        expect(valor(claro, "fondo")).toBe("#f8f9fa");
+        expect(valor(claro, "fondo")).toBe("#f4f6fb");
         expect(valor(oscuro, "fondo")).toBe("#0b0f1a");
         expect(valor(claro, "tarjeta")).toBe("#ffffff");
         expect(valor(oscuro, "tarjeta")).toBe("#121828");
@@ -31,13 +31,26 @@ describe("identidad de Iris", () => {
         expect(valor(oscuro, "borde")).toBe("#222a40");
         expect(valor(claro, "radio-tarjeta")).toBe("16px");
         // Lienzo con degradado suave en los dos temas (Argos) y celeste para la información.
-        expect(valor(claro, "fondo-degradado")).toMatch(/^linear-gradient\(/);
-        expect(valor(oscuro, "fondo-degradado")).toMatch(/^linear-gradient\(/);
+        expect(valor(claro, "fondo-degradado")).toMatch(/^radial-gradient\(.*#e0e7ff[\s\S]*#cffafe/);
+        expect(valor(oscuro, "fondo-degradado")).toMatch(/^radial-gradient\(/);
         expect(valor(claro, "info")).toBe("#0369a1");
         expect(valor(oscuro, "info")).toBe("#38bdf8");
         expect(valor(claro, "barra-accion")).toBe("0px");
+        // Islas de vidrio y punto de estado de Argos (tableros IslasA2, MarcoMovil y Oscuro).
+        expect(valor(claro, "isla-fondo")).toBe("rgb(255 255 255 / 0.88)");
+        expect(valor(claro, "isla-borde")).toBe("rgb(226 232 240 / 0.9)");
+        expect(valor(claro, "isla-sombra")).toBe("0 10px 30px rgb(15 23 42 / 0.08)");
+        expect(valor(claro, "isla-desenfoque")).toBe("blur(14px)");
+        expect(valor(claro, "isla-radio")).toBe("22px");
+        expect(valor(claro, "isla-radio-pastilla")).toBe("999px");
+        expect(valor(oscuro, "isla-fondo")).toBe("rgb(15 20 36 / 0.86)");
+        expect(valor(oscuro, "isla-borde")).toBe("#222a40");
+        expect(valor(claro, "punto-tamano")).toBe("8px");
+        expect(valor(claro, "punto-anillo")).toBe("2px");
+        expect(valor(claro, "punto-anillo-color")).toBe("#ffffff");
+        expect(valor(oscuro, "punto-anillo-color")).toBe("#121828");
         expect(valor(claro, "radio-modal")).toBe("16px");
-        expect(valor(claro, "radio-isla")).toBe("20px");
+        expect(valor(claro, "radio-isla")).toBe("22px");
         expect(valor(claro, "gradiente")).toBe("linear-gradient(135deg, #4f46e5, #06b6d4)");
         expect(valor(claro, "gradiente-texto")).toBe("linear-gradient(135deg, #4f46e5, #4338ca 55%, #0e7490)");
         // Cinco series de gráficas por tema, ninguna es un color de estado.
@@ -83,7 +96,7 @@ describe("estados: icono + texto + color", () => {
         const html = renderToStaticMarkup(<InsigniaEstado tono="success" texto="MFA activo" />);
         expect(html).toContain("<svg");
         expect(html).toContain("MFA activo");
-        expect(html).toContain("text-success");
+        expect(html).toContain("text-exito-insignia");
     });
 
     it("un Aviso de error se anuncia como alerta y muestra su acción", () => {
