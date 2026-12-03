@@ -15,7 +15,7 @@ const captura = (page: Page, nombre: string) => page.screenshot({ path: path.joi
 
 const UNA = [EMPRESAS[0] ?? { id: 10, nombre: "Cable Norte" }];
 
-async function abrir(page: Page, ruta: string, sistema: OpcionesSistema | undefined = {}) {
+async function abrir(page: Page, ruta: string, sistema: OpcionesSistema | null = {}) {
     const api = await simularApi(page, { ...(sistema ? { sistema } : {}), empresas: UNA });
     await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
     await page.goto(ruta);
@@ -59,7 +59,7 @@ test.describe("Botón «Sistema» del encabezado", () => {
     });
 
     test("sin sistema.ver_salud no aparece ni se lee", async ({ page }) => {
-        const api = await abrir(page, "/", undefined);
+        const api = await abrir(page, "/", null);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expect(boton(page)).toHaveCount(0);
         expect(api.peticiones.some((p) => p.ruta.startsWith("/api/v1/sistema/"))).toBe(false);
@@ -144,7 +144,7 @@ test.describe("Administración › Almacenamiento", () => {
 
 test.describe("Integraciones (lo que mostraba el botón de conexiones)", () => {
     test("cada conector con Probada, Falla, Sin probar o Apagada; el sistema sin conectar lo dice", async ({ page }) => {
-        await abrir(page, "/administracion/integraciones", undefined);
+        await abrir(page, "/administracion/integraciones", null);
         await expect(page.locator('[data-conector="1"] [data-estado-conector="probada"]')).toContainText("Probada");
         await expect(page.locator('[data-conector="2"] [data-estado-conector="apagada"]')).toContainText("Apagada");
         await expect(page.getByTestId("sin-conectar")).toContainText("Sin conectar con Horus Flow");
