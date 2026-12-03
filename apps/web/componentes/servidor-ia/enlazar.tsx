@@ -190,10 +190,10 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
             </Aviso>
         ) : null;
 
-    const botones =
+    const botones = (salir: (ruta: string) => void) =>
         paso === "direccion" ? (
             <>
-                <Boton variante="contorno" onClick={() => router.push(RUTA as Route)}>
+                <Boton variante="contorno" onClick={() => salir(RUTA)}>
                     <ArrowLeft aria-hidden />
                     Cancelar
                 </Boton>
@@ -234,7 +234,8 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
                 etiquetaPasos="Pasos para enlazar el servidor de IA"
                 pasos={PASOS_ENLACE}
                 actual={paso}
-                resumen={[motor?.url ?? (paso === "direccion" ? null : form.getValues("url").trim()), paso === "huella" ? "Conectado" : null, coincide ? "Huella comparada" : null]}
+                // Sin resumen en la barra: la dirección ya está en el paso (un mismo dato, una sola vez).
+                sucio={paso === "direccion" && form.formState.isDirty}
                 navegar={router.push}
                 {...(paso === "direccion"
                     ? {

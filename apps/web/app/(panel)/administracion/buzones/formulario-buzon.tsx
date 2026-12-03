@@ -110,6 +110,7 @@ export function FormularioBuzon({ buzon }: Props) {
     const [creado, setCreado] = useState<Buzon | null>(null);
     const [prueba, setPrueba] = useState<ResultadoPrueba | null>(null);
     const [activando, setActivando] = useState(false);
+    const [probando, setProbando] = useState(false);
     const claveProbar = useClaveIdempotencia();
     const claveActivar = useClaveIdempotencia();
     const [antes, setAntes] = useState<Buzon | undefined>(buzon);
@@ -177,6 +178,7 @@ export function FormularioBuzon({ buzon }: Props) {
     async function probar(b: Buzon) {
         setError(null);
         setPrueba(null);
+        setProbando(true);
         try {
             setPrueba(await resolver(api().POST("/api/v1/buzones/{id}/probar", { params: { path: { id: b.id }, header: { "Idempotency-Key": claveProbar.actual() } } })));
         } catch (e) {
@@ -184,6 +186,7 @@ export function FormularioBuzon({ buzon }: Props) {
         } finally {
             // Cada prueba es un intento nuevo (la API guarda la respuesta por clave).
             claveProbar.renovar();
+            setProbando(false);
         }
     }
 
@@ -472,9 +475,9 @@ export function FormularioBuzon({ buzon }: Props) {
                                     {activando ? "Activando…" : "Activar"}
                                 </Boton>
                             ) : (
-                                <Boton variante="secundario" onClick={() => void probar(creado)}>
+                                <Boton variante="secundario" disabled={probando} onClick={() => void probar(creado)}>
                                     <Plug aria-hidden />
-                                    Probar otra vez
+                                    {probando ? "Probando… (hasta 20 s)" : "Probar otra vez"}
                                 </Boton>
                             )}
                         </>
