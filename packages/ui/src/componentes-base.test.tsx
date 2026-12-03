@@ -245,6 +245,18 @@ describe("Formulario en pantalla propia", () => {
         expect(html.indexOf("barra-guardar")).toBeLessThan(html.indexOf("</form>"));
     });
 
+    it("FormularioPagina con «Descartar / Guardar»: descartar no sale y, sin cambios, está deshabilitado", () => {
+        const html = (sucio: boolean) =>
+            renderToStaticMarkup(
+                <FormularioPagina titulo="Apariencia" alEnviar={() => undefined} volverA="/administracion" alDescartar={() => undefined} sucio={sucio}>
+                    <p>Campos</p>
+                </FormularioPagina>,
+            );
+        expect(html(false)).toMatch(/<button[^>]*disabled=""[^>]*>Descartar<\/button>/);
+        expect(html(false)).not.toContain(">Cancelar<");
+        expect(html(true)).toMatch(/<button(?![^>]*disabled="")[^>]*>Descartar<\/button>/);
+    });
+
     it("FormularioPagina: el formulario se nombra con el título; sin migas propias no las dibuja", () => {
         const html = renderToStaticMarkup(
             <FormularioPagina titulo="Nuevo ticket" descripcion="Alta rápida." alEnviar={() => undefined} volverA="/tickets" barra={{ textoGuardar: "Crear ticket" }}>
