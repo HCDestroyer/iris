@@ -52,6 +52,14 @@ async function pestanaVisible(page: Page, visible: boolean) {
     }, visible);
 }
 
+/** «Rotar credenciales» es nivel 3: se escribe ROTAR y se confirma. */
+async function confirmarRotar(page: Page) {
+    const dialogo = confirmacion(page);
+    await expect(dialogo.getByRole("button", { name: "Rotar", exact: true })).toBeDisabled();
+    await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ROTAR");
+    await dialogo.getByRole("button", { name: "Rotar", exact: true }).click();
+}
+
 test.describe("Servidor de IA › tablero", () => {
     test("línea de estado en llano, cifras de ahora, rangos, series con tabla, modelos, uso por empresa y errores", async ({ page }) => {
         await abrir(page, RUTA);
@@ -723,12 +731,12 @@ test.describe("Servidor de IA › mantenimiento", () => {
         const api = await abrir(page, `${RUTA}/mantenimiento`, { rotarEnCurso: 1 });
         const cred = slot(page, "credenciales");
         await cred.getByRole("button", { name: "Rotar credenciales" }).click();
-        await confirmacion(page).getByRole("button", { name: "Rotar", exact: true }).click();
+        await confirmarRotar(page);
         await expect(slot(page, "rotacion-en-curso")).toContainText("Ya hay un cambio de llave en curso; espera unos segundos.");
         await expect(slot(page, "error-credenciales")).toHaveCount(0);
         await expect(slot(page, "ultima-rotacion")).toContainText("2 de noviembre");
         await cred.getByRole("button", { name: "Rotar credenciales" }).click();
-        await confirmacion(page).getByRole("button", { name: "Rotar", exact: true }).click();
+        await confirmarRotar(page);
         await expect(page.getByText("Credenciales rotadas")).toBeVisible();
         await expect(slot(page, "rotacion-en-curso")).toHaveCount(0);
         expect(api.servidorIa.recibido.rotaciones).toHaveLength(2);
@@ -739,7 +747,7 @@ test.describe("Servidor de IA › mantenimiento", () => {
         const cred = slot(page, "credenciales");
         await expect(slot(page, "ultima-rotacion")).toContainText("2 de noviembre");
         await cred.getByRole("button", { name: "Rotar credenciales" }).click();
-        await confirmacion(page).getByRole("button", { name: "Rotar", exact: true }).click();
+        await confirmarRotar(page);
         const error = slot(page, "error-credenciales");
         await expect(error).toHaveAttribute("data-sin-confirmar", "true");
         await expect(error).toContainText("No se pudo confirmar el cambio. Iris recupera la conexión sola; no hace falta enlazar de nuevo.");
@@ -749,7 +757,7 @@ test.describe("Servidor de IA › mantenimiento", () => {
         await expect(page.getByText("Credenciales rotadas")).toHaveCount(0);
 
         await cred.getByRole("button", { name: "Rotar credenciales" }).click();
-        await confirmacion(page).getByRole("button", { name: "Rotar", exact: true }).click();
+        await confirmarRotar(page);
         await expect(page.getByText("Credenciales rotadas")).toBeVisible();
         await expect(error).toHaveCount(0);
         const claves = api.servidorIa.recibido.clavesRotar;
@@ -766,11 +774,14 @@ test.describe("Servidor de IA › mantenimiento", () => {
         await expect(slot(page, "ultima-rotacion")).toHaveText("Última rotación: 2 de noviembre, 09:00.");
         await cred.getByRole("button", { name: "Rotar credenciales" }).click();
         await expect(confirmacion(page)).toContainText("La anterior sigue valiendo 24 horas");
-        await confirmacion(page).getByRole("button", { name: "Rotar", exact: true }).click();
+        await confirmarRotar(page);
         await expect(page.getByText("Credenciales rotadas")).toBeVisible();
         await cred.getByRole("button", { name: "Revocar ahora" }).click();
         await expect(confirmacion(page)).toContainText("dejan de valer en el acto");
         await captura(page, "mantenimiento-revocar");
+        // Nivel 3: escribir REVOCAR habilita el botón rojo.
+        await expect(confirmacion(page).getByRole("button", { name: "Revocar ahora" })).toBeDisabled();
+        await confirmacion(page).getByRole("textbox", { name: /para confirmar/ }).fill("REVOCAR");
         await confirmacion(page).getByRole("button", { name: "Revocar ahora" }).click();
         await expect(page.getByText("Credenciales revocadas y cambiadas")).toBeVisible();
         expect(api.servidorIa.recibido.rotaciones).toEqual([{}, { revocar: true }]);
@@ -789,9 +800,14 @@ test.describe("Servidor de IA › mantenimiento", () => {
         await confirmacion(page).getByRole("button", { name: "Dejarlo activo" }).click();
         expect(api.servidorIa.recibido.desactivaciones).toHaveLength(0);
         await seccion.getByRole("button", { name: "Desactivar…" }).click();
-        await confirmacion(page).getByRole("button", { name: "Desactivar", exact: true }).click();
+        // Nivel 3: motivo (queda en la auditoría) y escribir DESACTIVAR.
+        const desactivar = confirmacion(page).getByRole("button", { name: "Desactivar", exact: true });
+        await expect(desactivar).toBeDisabled();
+        await confirmacion(page).getByRole("textbox", { name: "Motivo" }).fill("Cambiamos a un proveedor en la nube");
+        await confirmacion(page).getByRole("textbox", { name: /para confirmar/ }).fill("DESACTIVAR");
+        await desactivar.click();
         await expect.poll(() => api.servidorIa.recibido.desactivaciones.length).toBe(1);
-        expect(api.servidorIa.recibido.desactivaciones[0]).toMatchObject({ motivo: "desactivado_desde_el_panel" });
+        expect(api.servidorIa.recibido.desactivaciones[0]).toMatchObject({ motivo: "Cambiamos a un proveedor en la nube" });
 
         // Tablero: el estado dicho con claridad, sin «Probar», y una salida.
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
@@ -851,6 +867,8 @@ test.describe("Servidor de IA › mantenimiento", () => {
         const api = await abrir(page, `${RUTA}/mantenimiento`);
         await expect(slot(page, "desactivar")).toContainText("después se puede activar de nuevo desde aquí");
         await slot(page, "desactivar").getByRole("button", { name: "Desactivar…" }).click();
+        await confirmacion(page).getByRole("textbox", { name: "Motivo" }).fill("Mantenimiento del servidor");
+        await confirmacion(page).getByRole("textbox", { name: /para confirmar/ }).fill("DESACTIVAR");
         await confirmacion(page).getByRole("button", { name: "Desactivar", exact: true }).click();
         await expect(slot(page, "servidor-fuera")).toHaveAttribute("data-estado", "desactivado");
 

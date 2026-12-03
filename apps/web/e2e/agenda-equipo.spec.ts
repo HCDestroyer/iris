@@ -249,9 +249,12 @@ test.describe("técnicos", () => {
         // Desactivar pide confirmación y manda la versión.
         await page.locator('[data-tecnico="22"]').getByRole("button", { name: "Desactivar Jorge Méndez" }).click();
         await expect(confirmacion(page)).toContainText("Deja de ser asignable");
+        // Nivel 2: desactivar algo con historial pide el motivo (queda en la auditoría).
+        await expect(confirmacion(page).getByRole("button", { name: "Desactivar" })).toBeDisabled();
+        await confirmacion(page).getByRole("textbox", { name: "Motivo" }).fill("Dejó la empresa");
         await confirmacion(page).getByRole("button", { name: "Desactivar" }).click();
         await expect(confirmacion(page)).toHaveCount(0);
-        expect(ultima(api, "/api/v1/tecnicos/22/desactivar", "POST")?.cuerpo).toEqual({ version: 1 });
+        expect(ultima(api, "/api/v1/tecnicos/22/desactivar", "POST")?.cuerpo).toEqual({ version: 1, motivo: "Dejó la empresa" });
         await expect(page.locator('[data-tecnico="22"]')).toHaveCount(0);
         await page.getByRole("radio", { name: "Inactivos" }).click();
         await expect(page.locator('[data-tecnico="22"]')).toContainText("Inactivo");
@@ -385,6 +388,7 @@ test.describe("cuadrillas y zonas", () => {
         await expect(tarjeta).toContainText("Atiende: Mixco, Villa Nueva");
 
         await tarjeta.getByRole("button", { name: "Desactivar Cuadrilla Oeste" }).click();
+        await confirmacion(page).getByRole("textbox", { name: "Motivo" }).fill("Se juntó con la Cuadrilla Norte");
         await confirmacion(page).getByRole("button", { name: "Desactivar" }).click();
         await expect(tarjeta).toContainText("Inactiva");
     });
