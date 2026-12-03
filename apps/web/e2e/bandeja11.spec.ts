@@ -153,11 +153,16 @@ test.describe("bandeja 1.1", () => {
         await expect(resultados.getByRole("radio", { name: "Carlos Velásquez, La atiende otra empresa que usa este número" })).toBeDisabled();
         await resultados.locator('[data-opcion="cliente:4101"]').click();
         await expect(resultados.getByRole("radio", { name: "Carlos Ruiz, acepta mensajes" })).toBeChecked();
-        await elegirOpcion(form.getByLabel("Plantilla aprobada"), { label: "Confirmar visita técnica" });
-        await expect(form).toContainText("Aprobada");
-        await expect(form).toContainText("Servicio");
-        await expect(form.getByLabel("{{1}}")).toHaveValue("Carlos");
-        await form.getByLabel("{{2}}").fill("hoy entre 13:30 y 15:00");
+        // Selector de plantillas: sugeridas arriba, las no disponibles con su motivo; una con datos del cliente
+        // no sirve para un contacto de Iris, pero sí para un cliente.
+        const plantillas = form.locator('[data-slot="lista-plantillas"]');
+        await expect(plantillas.getByRole("radiogroup", { name: "Sugeridas" })).toContainText("Confirmar visita técnica");
+        await expect(plantillas.getByRole("radiogroup", { name: "No disponibles" })).toContainText("Pausada por calidad");
+        await expect(plantillas.locator('[data-plantilla="recordatorio_pago"]')).not.toContainText("Lleva datos del cliente");
+        await plantillas.locator('[data-plantilla="confirmar_visita"]').click();
+        await expect(form).toContainText("Aprobada · Servicio");
+        await expect(form.getByLabel("Dato 1")).toHaveValue("Carlos");
+        await form.getByLabel("Dato 2").fill("hoy entre 13:30 y 15:00");
         const vista = page.getByRole("region", { name: "Vista previa" });
         await expect(vista).toContainText("Hola Carlos, te escribimos de Soporte. Queremos confirmar tu visita técnica de hoy entre 13:30 y 15:00. ¿Te queda bien?");
         await expect(vista).toContainText("Así lo verá Carlos en WhatsApp.");
@@ -175,7 +180,7 @@ test.describe("bandeja 1.1", () => {
         expect(primero?.id).toBeTruthy();
         expect(segundo?.id).toBe(primero?.id);
         expect(envios[1]?.idempotencia).toBe(primero?.id);
-        expect(envios[0]?.cuerpo).toMatchObject({ canalId: 2, clienteId: 4101, plantilla: { codigo: "confirmar_visita", variables: { "1": "Carlos", "2": "hoy entre 13:30 y 15:00" } } });
+        expect(envios[0]?.cuerpo).toMatchObject({ canalId: 2, clienteId: 4101, plantilla: { plantillaId: 501, variables: { "1": "Carlos", "2": "hoy entre 13:30 y 15:00" } } });
     });
 
     for (const caso of ["asociacion_requiere_permiso", "prohibido"] as const) {
@@ -184,8 +189,8 @@ test.describe("bandeja 1.1", () => {
             const form = page.getByRole("form", { name: "Nueva conversación" });
             await form.getByLabel("Contacto").fill("Carlos");
             await form.locator('[data-opcion="cliente:4101"]').click();
-            await elegirOpcion(form.getByLabel("Plantilla aprobada"), { label: "Confirmar visita técnica" });
-            await form.getByLabel("{{2}}").fill("hoy");
+            await form.locator('[data-plantilla="confirmar_visita"]').click();
+            await form.getByLabel("Dato 2").fill("hoy");
             await page.getByRole("button", { name: "Enviar y abrir conversación" }).click();
             const alerta = page.getByRole("alert").filter({ hasText: caso === "asociacion_requiere_permiso" ? "No puedes cambiar el contacto de esa conversación" : "No se pudo enviar" });
             await expect(alerta).toBeVisible();

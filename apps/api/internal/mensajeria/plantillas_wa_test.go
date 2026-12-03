@@ -41,6 +41,8 @@ type metaPlantillas struct {
 	pagina     int
 	// numeros: los phone_number_id de cada cuenta (GET /{waba}/phone_numbers).
 	numeros map[string][]string
+	// rechazoEnvio: los envíos de mensajes responden este error de Meta (código, subcódigo).
+	rechazoEnvio *[2]int
 	// alListar: corre una vez mientras Iris lee las plantillas (p. ej. llega un webhook a media lectura).
 	alListar func()
 }
@@ -85,6 +87,11 @@ func (f *metaPlantillas) servir(w http.ResponseWriter, r *http.Request) {
 		var c map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&c)
 		f.envios = append(f.envios, c)
+		if f.rechazoEnvio != nil {
+			// Como Meta: 400 con su código y su texto (en inglés), que Iris nunca muestra tal cual.
+			errorMeta(w, http.StatusBadRequest, f.rechazoEnvio[0], f.rechazoEnvio[1], "(#132000) Number of parameters does not match the expected number of params")
+			return
+		}
 		responder(map[string]any{"messaging_product": "whatsapp", "messages": []map[string]any{{"id": fmt.Sprintf("wamid.%d", len(f.envios))}}})
 	case len(partes) == 2 && partes[1] == "phone_numbers" && r.Method == http.MethodGet:
 		data := []map[string]any{}
@@ -174,6 +181,13 @@ func (f *metaPlantillas) duranteLaLectura(fn func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.alListar = fn
+}
+
+// rechazarEnvios: los mensajes siguientes los rechaza Meta con ese código (nil = los acepta).
+func (f *metaPlantillas) rechazarEnvios(r *[2]int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rechazoEnvio = r
 }
 
 func (f *metaPlantillas) porPagina(n int) {

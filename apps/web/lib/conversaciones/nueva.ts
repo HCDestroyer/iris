@@ -36,10 +36,10 @@ export function primerNombre(nombre: string): string {
     return /^\+?\d/.test(nombre.trim()) ? "" : (nombre.trim().split(/\s+/)[0] ?? "");
 }
 
-/** Valores iniciales de las variables: el primer nombre del contacto en la primera variable de nombre. */
+/** Valores iniciales de los datos que se escriben: el primer nombre del contacto en el dato de nombre. */
 export function valoresIniciales(p: PlantillaDisponible | undefined, nombreContacto: string | undefined): Record<string, string> {
     const v: Record<string, string> = {};
-    for (const [i, variable] of (p?.variables ?? []).entries()) {
+    for (const [i, variable] of (p?.variables ?? []).filter((x) => !x.automatica).entries()) {
         v[variable.nombre] = nombreContacto && (variable.nombre === "nombre" || (i === 0 && variable.nombre === "1")) ? primerNombre(nombreContacto) : "";
     }
     return v;
@@ -48,13 +48,13 @@ export function valoresIniciales(p: PlantillaDisponible | undefined, nombreConta
 export const esquemaNuevaConversacion = z.object({
     contacto: z.string().min(1, "Elige a quién escribirle"),
     canalId: z.string().min(1, "Elige el número de salida"),
-    plantilla: z.string().min(1, "Elige una plantilla aprobada"),
+    plantilla: z.string().min(1, "Elige una plantilla"),
     variables: z.record(z.string(), z.string().max(1024, "Hasta 1024 caracteres")),
 });
 
 /** Variables obligatorias vacías: el servidor las rechaza (422); el panel lo dice antes. */
 export function variablesFaltantes(p: PlantillaDisponible | undefined, valores: Readonly<Record<string, string>>): string[] {
-    return (p?.variables ?? []).filter((v) => v.obligatoria && !(valores[v.nombre] ?? "").trim()).map((v) => v.nombre);
+    return (p?.variables ?? []).filter((v) => !v.automatica && v.obligatoria && !(valores[v.nombre] ?? "").trim()).map((v) => v.nombre);
 }
 
 export type ValoresNueva = z.infer<typeof esquemaNuevaConversacion>;
