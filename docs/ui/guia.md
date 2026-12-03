@@ -1565,7 +1565,16 @@ tokens.
 - **`PanelLateral`** para editar o registrar algo sin perder la lista de fondo (con telón si es un
   formulario); **`VistaRapida`** para mirar una fila sin quitarle ancho a la lista.
 - **Página propia** (`FormularioPagina`) para más de 3 campos.
-- **`Pasos`** cuando el orden importa (asistentes: conectar, probar, confirmar).
+- **`Pasos`** cuando el orden importa (asistentes: conectar, probar, confirmar). En el panel, la
+  pantalla entera es `AsistentePasos` (`apps/web/componentes/asistente-pasos.tsx`): título con su
+  «?», `Pasos` arriba, el paso en una sola tarjeta (sus partes con `BloqueAjustes`) y `ResumenPaso`
+  con «Anterior / Siguiente» al pie; en el teléfono la barra flota encima de la isla de abajo y salir
+  con cambios pregunta antes. La usan la primera conexión de la centralita, el buzón nuevo, «Agregar
+  número» y «Enlazar» del Servidor de IA.
+- **`SecuenciaAvance`** arriba de lo que se configura en orden («Centralita lista · 3 de 5»,
+  «Argos listo», «Asistente listo», «Lista para atender por WhatsApp»): cada paso se calcula en
+  `lib/<modulo>/secuencia*.ts` con lo que devolvió la API (con su prueba en Vitest); lo que no se
+  pudo leer queda «No se pudo leer» y entonces no hay total.
 
 **Ancho y alineación** (`ContenidoPagina ancho=…`, `FormularioPagina ancho=…` y los tokens
 `--iris-ancho-formulario` / `--iris-ancho-lectura`):

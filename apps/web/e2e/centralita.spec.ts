@@ -29,34 +29,63 @@ const captura = (page: Page, nombre: string) =>
 const slot = (page: Page, nombre: string) => page.locator(`[data-slot="${nombre}"]`);
 
 test.describe("Centralita: administración", () => {
-    test("conectar: probar, comparar la huella, guardar y queda encendida", async ({ page }) => {
+    test("conectar por pasos: datos, probar, comparar la huella y encender", async ({ page }) => {
         const api = await abrir(page, RUTA);
-        await expect(page.getByText("Conecta tu Issabel")).toBeVisible();
+        // Sin centralita: «Centralita lista · 0 de 5» y «Conectar centralita» lleva al primer paso.
+        const secuencia = slot(page, "secuencia-avance");
+        await expect(secuencia.getByRole("heading", { name: "Centralita lista · 0 de 5" })).toBeVisible();
+        await expect(page.getByText("docs/runbooks")).toHaveCount(0);
         await esperarSinDesbordes(page);
         await captura(page, "1-sin-centralita");
-        await page.getByRole("link", { name: "Conectar centralita" }).click();
-        await expect(page.getByRole("heading", { name: "Conexión con Issabel" })).toBeVisible();
+        await secuencia.getByRole("link", { name: "Conectar centralita" }).click();
+        await expect(page.getByRole("heading", { name: "Conectar la centralita" })).toBeVisible();
+        const pasos = page.getByRole("navigation", { name: "Pasos para conectar la centralita" });
+        await expect(pasos).toBeVisible();
+        // Paso 1: los datos. Sin ellos no se avanza.
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        await expect(page.getByText("Ponle un nombre")).toBeVisible();
         await page.getByLabel("Nombre").fill("Oficina central");
         await page.getByLabel("Dirección").fill("10.20.0.5");
         await page.getByLabel("Usuario").fill("iris_lectura");
         await page.getByLabel("Contraseña", { exact: true }).fill("una-contrasena-larga");
-        // Sin probar no se guarda.
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        await esperarSinDesbordes(page);
+        await captura(page, "1b-paso-datos");
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        // Paso 2: probar. Sin la prueba no se sigue.
+        await expect(slot(page, "paso-asistente")).toHaveAttribute("data-paso", "probar");
+        await expect(page.getByRole("button", { name: "Siguiente" })).toBeDisabled();
         await page.getByRole("button", { name: "Probar conexión" }).click();
         await expect(slot(page, "resultado-prueba")).toHaveAttribute("data-estado", "ok");
+        await expect(page.locator('[data-slot="resumen-paso"]').first()).toContainText("Oficina central · 10.20.0.5 · iris_lectura · Probada");
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        // Paso 3: la huella.
         await expect(slot(page, "huella")).toContainText("4F:9A:21:C0");
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Siguiente" })).toBeDisabled();
         await page.getByText("Es la misma que muestra mi Issabel").click();
         await esperarSinDesbordes(page);
         await captura(page, "2-conexion-probada");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        // Paso 4: el resumen y «Guardar y encender». Se puede volver a un paso hecho (escritorio).
+        await expect(slot(page, "resumen-pares")).toContainText("Solo lectura, comprobado");
+        if (test.info().project.name.startsWith("escritorio")) {
+            await pasos.getByRole("button", { name: /Conectar/ }).click();
+            await expect(page.getByLabel("Nombre")).toHaveValue("Oficina central");
+            await page.getByRole("button", { name: "Siguiente" }).click();
+            await page.getByRole("button", { name: "Siguiente" }).click();
+            await page.getByRole("button", { name: "Siguiente" }).click();
+        }
+        await captura(page, "2c-paso-encender");
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
         await expect(page.getByText("Centralita guardada y encendida")).toBeVisible();
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
         await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "conectada");
         expect(api.centralita.recibido.creadas).toHaveLength(1);
         expect(api.centralita.recibido.creadas[0]).toMatchObject({ host: "10.20.0.5", usuario: "iris_lectura", secreto: "una-contrasena-larga" });
         expect(api.centralita.recibido.activaciones).toBe(1);
-        // Cambiar un dato después de probar obliga a probar otra vez.
+        // Conectada y encendida, sin teléfono ni extensiones: 3 de 5, y lo que falta lleva a hacerlo.
+        await expect(slot(page, "secuencia-avance").getByRole("heading", { name: "Centralita lista · 3 de 5" })).toBeVisible();
+        await expect(page.locator("#verificacion-telefono")).toHaveAttribute("data-estado", "falta");
+        await expect(page.locator("#verificacion-extensiones")).toContainText("Nadie tiene extensión todavía");
     });
 
     test("un usuario con permisos de escritura no se puede guardar", async ({ page }) => {
@@ -65,10 +94,11 @@ test.describe("Centralita: administración", () => {
         await page.getByLabel("Dirección").fill("10.20.0.5");
         await page.getByLabel("Usuario").fill("admin");
         await page.getByLabel("Contraseña", { exact: true }).fill("una-contrasena-larga");
+        await page.getByRole("button", { name: "Siguiente" }).click();
         await page.getByRole("button", { name: "Probar conexión" }).click();
         await expect(slot(page, "resultado-prueba")).toContainText("Este usuario puede hacer cambios");
         await expect(slot(page, "resultado-prueba")).toContainText("Originate");
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Siguiente" })).toBeDisabled();
         await captura(page, "2b-permisos-de-mas");
     });
 
@@ -76,6 +106,10 @@ test.describe("Centralita: administración", () => {
         const api = await abrir(page, RUTA, { conectada: true, extensiones: { 14: "205" } });
         await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "conectada");
         await expect(slot(page, "extensiones-centralita")).toContainText("Rosa Pop");
+        // Todas de escritorio: el teléfono en Iris solo se recomienda (no cuenta) y está lista.
+        await expect(slot(page, "secuencia-avance").getByRole("heading", { name: "Centralita lista · 4 de 4" })).toBeVisible();
+        await expect(page.locator("#verificacion-telefono")).toHaveAttribute("data-estado", "recomendado");
+        await expect(slot(page, "extension").filter({ hasText: "Rosa Pop" })).toContainText("Solo ve quién llama");
         await esperarSinDesbordes(page);
         await captura(page, "3-conectada");
         await page.getByRole("button", { name: "Asignar extensión" }).click();
@@ -85,11 +119,25 @@ test.describe("Centralita: administración", () => {
         await dialogo.getByRole("button", { name: "Asignar" }).click();
         await expect(page.getByText("Extensión 206 asignada a Luis Chávez")).toBeVisible();
         await expect(slot(page, "extensiones-centralita")).toContainText("206");
-        await page.getByRole("button", { name: "Quitar la extensión 205 de Rosa Pop" }).click();
+        // Quitar va en el `⋯` de la fila, al final y en rojo.
+        await page.getByRole("button", { name: "Acciones de la extensión 205 de Rosa Pop" }).click();
+        await page.getByRole("menuitem", { name: "Quitar extensión" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Quitar" }).click();
         await expect(slot(page, "extensiones-centralita")).not.toContainText("Rosa Pop");
         expect(api.centralita.recibido.asignaciones).toEqual([{ usuarioId: 15, extension: "206" }]);
         expect(api.centralita.recibido.quitadas).toBe(1);
+    });
+
+    test("si no se pueden leer las extensiones, no hay total: «Reintentar»", async ({ page }) => {
+        await abrir(page, RUTA, { conectada: true, extensiones: { 14: "205" }, extensionesFallan: 1 });
+        const secuencia = slot(page, "secuencia-avance");
+        await expect(secuencia).toHaveAttribute("data-estado", "incompleto");
+        await expect(secuencia.getByRole("heading", { name: "Centralita lista", exact: true })).toBeVisible();
+        await expect(page.locator("#verificacion-extensiones")).toHaveAttribute("data-estado", "no_leido");
+        await esperarSinDesbordes(page);
+        await captura(page, "3d-sin-leer");
+        await secuencia.getByRole("button", { name: "Reintentar" }).click();
+        await expect(secuencia.getByRole("heading", { name: "Centralita lista · 4 de 4" })).toBeVisible();
     });
 
     test("sin conexión y certificado cambiado: lo dice en llano y se confirma la huella", async ({ page }) => {
@@ -99,6 +147,7 @@ test.describe("Centralita: administración", () => {
         await page.unrouteAll({ behavior: "ignoreErrors" });
         await abrir(page, RUTA, { conectada: true, estado: "huella_cambiada" });
         await expect(slot(page, "aviso-centralita-estado")).toContainText("El certificado de la centralita cambió");
+        await expect(page.locator("#verificacion-probar")).toHaveAttribute("data-estado", "falta");
         await captura(page, "3c-huella-cambiada");
         await page.getByRole("button", { name: "Comparar y confirmar" }).click();
         await expect(slot(page, "huella-nueva")).toContainText(HUELLA_NUEVA.slice(0, 2).toUpperCase());

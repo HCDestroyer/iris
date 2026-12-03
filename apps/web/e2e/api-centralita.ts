@@ -36,6 +36,8 @@ export type OpcionesCentralita = {
     navegador?: number[];
     /** Llamadas guardadas al empezar (ficha del cliente, ticket). */
     llamadas?: Llamada[];
+    /** Las primeras N lecturas de las extensiones fallan con 500 («Centralita lista» sin total y «Reintentar»). */
+    extensionesFallan?: number;
 };
 
 export const PERSONAS_CENTRALITA = [
@@ -60,6 +62,7 @@ function centralitaInicial(o: OpcionesCentralita): Centralita | null {
 export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "id" | "ocurridoEn" | "noLeidos">) => void) {
     let centralita = centralitaInicial(o);
     let siguienteExt = 100;
+    let fallosExtensiones = o.extensionesFallan ?? 0;
     const extensiones: Extension[] = Object.entries(o.extensiones ?? {}).map(([u, ext]) => ({
         id: siguienteExt++, extension: ext, usuarioId: Number(u), usuarioNombre: PERSONAS_CENTRALITA.find((p) => p.id === Number(u))?.nombre ?? "Persona",
         ...(o.navegador?.includes(Number(u))
@@ -151,7 +154,13 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         const accion = /^\/api\/v1\/mensajeria\/centralitas\/(\d+)\/(actualizar|probar|activar|desactivar|confirmar-huella|extensiones|extensiones\/asignar|extensiones\/(\d+)\/quitar)$/.exec(ruta);
         if (!accion || !centralita) return (await problema(route, P("no_encontrado", 404, "La centralita no existe")), true);
         const tipo = accion[3] ? "quitar" : accion[2];
-        if (metodo === "GET" && tipo === "extensiones") return (await json(route, { data: extensiones }), true);
+        if (metodo === "GET" && tipo === "extensiones") {
+            if (fallosExtensiones > 0) {
+                fallosExtensiones--;
+                return (await problema(route, P("interno", 500, "Error interno")), true);
+            }
+            return (await json(route, { data: extensiones }), true);
+        }
         if (tipo === "extensiones/asignar") {
             recibido.asignaciones.push(c);
             const usuarioId = Number(c?.usuarioId);
