@@ -5,9 +5,50 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
+	"strconv"
 	"testing"
 	"time"
 )
+
+// Con `Puerto: 0` el número que el sistema da a UDP puede estar tomado en TCP (el puerto local de una
+// conexión saliente sale del mismo rango efímero): el relevo pide otro en lugar de quedarse sin escuchar.
+// Aquí el primer número se toma de verdad en TCP justo antes de que el relevo lo pida.
+func TestPuertoLibreEnUDPYTCP(t *testing.T) {
+	original := escucharTCP
+	t.Cleanup(func() { escucharTCP = original })
+	var tomados []int
+	escucharTCP = func(dir string) (net.Listener, error) {
+		if len(tomados) == 0 {
+			ocupa, err := net.Listen("tcp", dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = ocupa.Close() })
+			_, p, _ := net.SplitHostPort(dir)
+			n, _ := strconv.Atoi(p)
+			tomados = append(tomados, n)
+		}
+		return original(dir)
+	}
+	s := &Servidor{op: Opciones{Escucha: "127.0.0.1"}}
+	udp, l, puerto, err := s.escuchar()
+	if err != nil {
+		t.Fatalf("no encontró un puerto libre en UDP y TCP: %v", err)
+	}
+	t.Cleanup(func() { _ = udp.Close(); _ = l.Close() })
+	if len(tomados) != 1 || puerto == tomados[0] {
+		t.Fatalf("puerto %d, tomados %v", puerto, tomados)
+	}
+	if udp.LocalAddr().(*net.UDPAddr).Port != puerto || l.Addr().(*net.TCPAddr).Port != puerto {
+		t.Fatalf("UDP %s y TCP %s no comparten el puerto %d", udp.LocalAddr(), l.Addr(), puerto)
+	}
+
+	// Con un puerto fijo es un solo intento: si está tomado, se dice (el panel muestra «puerto_ocupado»).
+	fijo := &Servidor{op: Opciones{Escucha: "127.0.0.1", Puerto: puerto}}
+	if _, _, _, err := fijo.escuchar(); err == nil {
+		t.Fatal("abrió un puerto fijo que ya estaba tomado")
+	}
+}
 
 // La víctima elegida para expulsarla queda marcada bajo el candado: si justo abre su asignación (enUso
 // entre la elección y el cierre), no se cuenta como conexión con asignación ni pierde el plazo.

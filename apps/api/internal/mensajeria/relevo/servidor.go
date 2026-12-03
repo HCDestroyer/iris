@@ -381,16 +381,44 @@ func (v *instancia) total() int {
 	return v.n
 }
 
-func (s *Servidor) arrancar(relay netip.Addr) (*instancia, error) {
-	dir := net.JoinHostPort(s.op.Escucha, strconv.Itoa(s.op.Puerto))
-	udp, err := net.ListenPacket("udp", dir) //nolint:noctx // el listener vive lo que viva la instancia
-	if err != nil {
-		return nil, err
+// escucharTCP abre el listener TCP del relevo (una variable para que las pruebas simulen un puerto
+// tomado).
+var escucharTCP = func(dir string) (net.Listener, error) {
+	return net.Listen("tcp", dir) //nolint:noctx // el listener vive lo que viva la instancia
+}
+
+// intentosPuertoLibre: cuántos puertos prueba con `Puerto: 0` hasta dar con uno libre en UDP y TCP.
+const intentosPuertoLibre = 20
+
+// escuchar abre TURN por UDP y por TCP en el mismo número de puerto. Con un puerto fijo (3478) es un
+// solo intento: si está tomado, el panel lo dice. Con `Puerto: 0` el sistema elige uno libre en UDP,
+// pero ese número puede estar tomado en TCP (p. ej. por el puerto local de una conexión saliente, que
+// sale del mismo rango efímero): entonces se suelta y se pide otro, hasta dar con uno libre en los dos.
+func (s *Servidor) escuchar() (net.PacketConn, net.Listener, int, error) {
+	intentos := 1
+	if s.op.Puerto == 0 {
+		intentos = intentosPuertoLibre
 	}
-	puerto := udp.LocalAddr().(*net.UDPAddr).Port
-	l, err := net.Listen("tcp", net.JoinHostPort(s.op.Escucha, strconv.Itoa(puerto))) //nolint:noctx // ídem
-	if err != nil {
+	var ultimo error
+	for range intentos {
+		udp, err := net.ListenPacket("udp", net.JoinHostPort(s.op.Escucha, strconv.Itoa(s.op.Puerto))) //nolint:noctx // el listener vive lo que viva la instancia
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		puerto := udp.LocalAddr().(*net.UDPAddr).Port
+		l, err := escucharTCP(net.JoinHostPort(s.op.Escucha, strconv.Itoa(puerto)))
+		if err == nil {
+			return udp, l, puerto, nil
+		}
 		_ = udp.Close()
+		ultimo = err
+	}
+	return nil, nil, 0, ultimo
+}
+
+func (s *Servidor) arrancar(relay netip.Addr) (*instancia, error) {
+	udp, l, puerto, err := s.escuchar()
+	if err != nil {
 		return nil, err
 	}
 	v := &instancia{s: s, relay: relay, puerto: puerto, conns: map[int]*connRelevo{}, clientes: map[string]cliente{}, porUsr: map[[2]int64]int{},
