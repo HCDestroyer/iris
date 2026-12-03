@@ -1622,7 +1622,9 @@ y `/usuarios`).
   buscador no encuentra lo no permitido.
 - **Escritorio:** «Ajustes» abre la **última pantalla visitada** (guardada por usuario en el
   navegador; la primera vez, la primera permitida). No hay índice de tarjetas. La lista va a la
-  izquierda en su isla (fija, con su propio scroll) y la pantalla a la derecha.
+  izquierda en su isla (fija, con su propio scroll) y la pantalla a la derecha. En Ajustes el menú principal
+  va como riel (como en la bandeja), para que la pantalla no pierda ancho; «Expandir menú» lo abre
+  mientras sigas en Ajustes.
 - **Teléfono:** «Más › Ajustes» abre la lista a pantalla completa con su buscador (el índice). Cada
   pantalla se abre a pantalla completa con «‹ Ajustes» en las migas y el grupo bajo el título.
 - **Pastillas de empresa** solo en las pantallas por empresa (`porEmpresa`): con una empresa, su

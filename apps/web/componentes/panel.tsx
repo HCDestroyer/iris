@@ -13,6 +13,7 @@ import { useNoLeidosConversaciones } from "@/lib/conversaciones/contador";
 import { ProveedorDisponibilidad, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
 import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from "@/lib/cuenta/sesion";
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
+import { esRutaAjustes } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
 import { entradaActiva, menuAgrupado, repartoTelefono, type GrupoVisible } from "@/lib/menu";
 import { ProveedorSesion, useSesion, useYo } from "@/lib/sesion";
@@ -338,9 +339,13 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const telefono = repartoTelefono(permisos);
     const [contraidaGuardada, setContraida] = useState(leerContraida);
     const anchoCompleto = esAnchoCompleto(ruta);
-    // En la bandeja el menú va como riel; «Expandir menú» lo abre solo mientras sigas ahí.
+    // En la bandeja y en Ajustes (que suma su propia lista a la izquierda) el menú va como riel;
+    // «Expandir menú» lo abre solo mientras sigas ahí (en Ajustes, en cualquiera de sus pantallas).
+    const ajustes = esRutaAjustes(ruta);
+    const riel = anchoCompleto || ajustes;
+    const claveRiel = ajustes ? "ajustes" : ruta;
     const [expandidaEn, setExpandidaEn] = useState<string | null>(null);
-    const contraida = anchoCompleto ? expandidaEn !== ruta : contraidaGuardada;
+    const contraida = riel ? expandidaEn !== claveRiel : contraidaGuardada;
     const [masAbierto, setMasAbierto] = useState(false);
     const [cerrando, setCerrando] = useState(false);
     const [errorCerrar, setErrorCerrar] = useState<unknown>(null);
@@ -350,8 +355,8 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const voz = useVoz();
 
     function alternarContraida() {
-        if (anchoCompleto) {
-            setExpandidaEn((e) => (e === ruta ? null : ruta));
+        if (riel) {
+            setExpandidaEn((e) => (e === claveRiel ? null : claveRiel));
             return;
         }
         setContraida((c) => {

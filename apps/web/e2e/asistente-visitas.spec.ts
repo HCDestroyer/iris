@@ -95,7 +95,8 @@ test.describe("Asistente › agenda visitas: pantalla simple", () => {
         const f = principal(page);
         await expect(f.getByRole("switch", { name: /Agendar visitas/ })).toBeChecked();
         await expect(f.locator('[data-slot="como-agenda"]')).toHaveCount(0);
-        await expect(page.getByRole("link", { name: "Cómo agenda visitas" })).toHaveCount(0);
+        // En la pantalla (la lista de Ajustes siempre ofrece la suya).
+        await expect(page.locator('[data-slot="pantalla-marco-ajustes"]').getByRole("link", { name: "Cómo agenda visitas" })).toHaveCount(0);
         await page.goto(`${BASE}/visitas`);
         await expect(page.getByTestId("sin-visitas")).toContainText("Todavía no disponible");
         await expect(page.getByRole("form")).toHaveCount(0);
