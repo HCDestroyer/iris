@@ -49,7 +49,9 @@ export function CampoSecreto({ etiqueta, error, ayuda, id, className, nombre, ..
     const que = nombre ?? (typeof etiqueta === "string" ? etiqueta.toLowerCase() : "el valor");
     return (
         <div className={cn("grid gap-1.5", className)}>
-            <Etiqueta htmlFor={ids.idCampo}>{etiqueta}</Etiqueta>
+            <Etiqueta htmlFor={ids.idCampo} obligatorio={props.required}>
+                {etiqueta}
+            </Etiqueta>
             <div className="relative">
                 <Entrada
                     {...ids.control}

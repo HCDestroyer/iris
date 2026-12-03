@@ -5,7 +5,9 @@ import { defineConfig, devices } from "@playwright/test";
 const directorio = path.dirname(fileURLToPath(import.meta.url));
 
 // Pruebas del panel en escritorio (1280 px) y teléfono (390 px), en claro y oscuro. La API se
-// simula con page.route (e2e/api-falsa.ts): no hace falta la API Go. Puerto de I3: 3503.
+// simula con page.route (e2e/api-falsa.ts): no hace falta la API Go. El puerto sale de PORT_E2E
+// (3503 por omisión). Fuera de CI se reusa el servidor que ya escuche ahí, así que cada agente usa
+// el suyo (`PORT_E2E=35<n>`, docs/runbooks/desarrollo.md): si no, corre contra el build de otro.
 const puerto = Number(process.env.PORT_E2E ?? 3503);
 const baseURL = `http://127.0.0.1:${puerto}`;
 const escritorio = { viewport: { width: 1280, height: 800 } };

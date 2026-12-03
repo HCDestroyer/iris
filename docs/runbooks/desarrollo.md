@@ -139,6 +139,17 @@ Go (`openapi`, `sqlc`, `migrar`, `lint-go`, `test-go`) fallan con un mensaje si 
 Cada agente prueba contra su propia base (`iris_test_<agente>`) y su puerto (`PORT=35<n>`); nunca la
 de otro.
 
+**Playwright con su propio puerto.** El panel de las pruebas escucha en `PORT_E2E` (3503 por
+omisión, `apps/web/playwright.config.ts`). Fuera de CI, Playwright **reusa** el servidor que ya
+esté en ese puerto (`reuseExistingServer`): si otro agente dejó el suyo en el 3503, tus pruebas
+corren contra su build (otra rama, otro código) y fallan sin motivo aparente. Cada agente usa el
+suyo, el mismo número que su `PORT`:
+
+```sh
+PORT_E2E=35<n> make e2e
+PORT_E2E=35<n> IRIS_E2E_SIN_BUILD=1 pnpm --filter @iris/web exec playwright test e2e/<spec>.ts
+```
+
 ## 7. Traer `main` a tu rama
 
 ```sh

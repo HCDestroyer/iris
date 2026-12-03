@@ -51,15 +51,23 @@ sistema).
 | `--iris-secundario` | `#06B6D4` | `#22D3EE` | solo en el degradado y detalles; nunca un estado |
 | `--iris-gradiente` | `#4F46E5 → #06B6D4` (135°) | igual | sin texto encima (logo, franjas) |
 | `--iris-gradiente-texto` | `#4F46E5 → #4338CA → #0E7490` | igual | con texto blanco encima |
-| `--iris-fondo` | `#F8F9FA` | `#0B0F1A` | lienzo (azul noche, nunca negro) |
+| `--iris-fondo` | `#F4F6FB` | `#0B0F1A` | lienzo (el de Argos; azul noche en oscuro, nunca negro) |
+| `--iris-fondo-degradado` | dos `radial-gradient`: índigo `#E0E7FF` arriba a la izquierda y cian `#CFFAFE` arriba a la derecha | índigo al 22 % y cian al 12 % | degradado del lienzo (cuerpo y marco del panel), tableros IslasA y MarcoMovil |
 | `--iris-tarjeta` | `#FFFFFF` | `#121828` | tarjetas e islas |
 | `--iris-flotante` | `#FFFFFF` | `#18203A` | menús, vista rápida, paneles, modales: sólidos |
 | `--iris-relleno` | `#F1F5F9` | `#1A2236` | rellenos tenues, riel de las pestañas |
-| `--iris-borde` | `#E7EAEE` | `#222A40` | bordes de 1 px |
-| `--iris-texto` / `-tenue` / `-apagado` | `#0F172A` / `#475569` / `#5F6B7F` | `#E2E8F0` / `#A3B0C2` / `#8A96AA` | texto principal, secundario y terciario |
-| `--iris-exito/atencion/peligro/info` (+ `-fondo`, `-punto`) | `#166534`, `#92400E`, `#B91C1C`, `#1D4ED8` sobre su fondo | `#4ADE80`, `#FBBF24`, `#F87171`, `#60A5FA` al 13–14 % | estados: siempre con ícono y texto |
+| `--iris-borde` | `#E6E8F0` | `#222A40` | bordes de 1 px (el de las tarjetas «isla» de Argos) |
+| `--iris-texto` / `-tenue` / `-apagado` | `#0F172A` / `#475569` / `#5A6579` | `#E2E8F0` / `#A3B0C2` / `#8A96AA` | texto principal, secundario y terciario |
+| `--iris-exito/atencion/peligro/info/neutro` (+ `-fondo`, `-punto`) | `#166534`, `#92400E`, `#B91C1C`, celeste `#0369A1`, gris `#334155` sobre su fondo | `#4ADE80`, `#FBBF24`, `#F87171`, `#38BDF8` al 13–14 %, `#CBD5E1` | paleta viva de estados (verde, ámbar, rojo, celeste, gris): siempre con ícono y texto; el `-punto` es la barra del `Aviso` |
 | `--iris-grafica-1…5` | índigo `#4F46E5`, cian `#0891B2`, fucsia `#C026D3`, naranja `#C2410C`, amarillo `#A16207` | `#818CF8`, `#22D3EE`, `#E879F9`, `#FB923C`, `#FACC15` | series de gráficas; nunca un color de estado ni teal; siempre con leyenda |
-| Radios | control 10 px, tarjeta 12 px, modal 16 px, isla 20 px, isla grande 22 px (app de campo), botón píldora | | |
+| Radios | control 10 px, tarjeta 16 px, modal 16 px, isla 22 px (el menú de Argos), isla grande 22 px (app de campo), botón y pastilla 999 px | | |
+| `--iris-isla-fondo` / `-borde` / `-sombra` / `-desenfoque` | `rgb(255 255 255 / .92)` / `rgb(226 232 240 / .9)` / `0 10px 30px rgb(15 23 42 / .08)` / `blur(14px)` | `rgb(15 20 36 / .92)` / `#222A40` / `0 18px 40px -12px rgb(0 0 0 / .6)` | islas de vidrio (tableros IslasA, IslasA2, MarcoMovil): menú, isla de abajo, barra de acción y pastillas del encabezado (fase 4) |
+| `--iris-isla-radio` / `-radio-pastilla` | 22 px / 999 px | igual | el menú y la isla de abajo / las pastillas del encabezado |
+| `--iris-separador` / `-cabecera-tabla` / `-fila-hover` / `-indicador` | `#F1F5F9` / `#F8FAFC` / `#FAFAFF` / `#F8FAFC` | `#1A2235` / `#0F1524` / blanco al 3 % / `#0F1524` | línea entre filas y secciones, cabecera de tabla, fila al pasar e indicadores (paneles grises sin borde) |
+| `--iris-ancho-formulario` / `-lectura` | 720 px / 960 px | igual | ancho del contenido (`ContenidoPagina`, `FormularioPagina`) |
+| `--iris-punto-tamano` / `-anillo` / `-anillo-color` | 8 px / 2 px / `#FFFFFF` | igual / igual / `#121828` | punto de estado sobre un ícono (avisos, conexión, contador de la isla compacta) |
+| `--iris-{exito,atencion,peligro,info,neutro}-insignia` | `#166534`, `#92400E`, `#B91C1C`, `#0369A1`, `#334155` | el tono 300: `#86EFAC`, `#FDE68A`, `#FCA5A5`, `#7DD3FC`, `#CBD5E1` | texto de las insignias (tags y badges) sobre su `-fondo` (tableros Main, Oscuro y Formularios) |
+| `--iris-barra-accion` | `0px` | igual | alto de `PanelBarraAccion` mientras se ve en el teléfono (lo publica la pieza en `<html>`); el contenido deja ese espacio abajo |
 | Sombras | `--iris-sombra-tarjeta` suave; `--iris-sombra-flotante` y `--iris-sombra-modal` marcadas; `--iris-telon` | | |
 
 **Cambios respecto a la maqueta:** el texto apagado pasa de `#64748B` a `#5F6B7F` (el de la maqueta
@@ -88,13 +96,17 @@ series: 3:1). Todos los pares de texto pasan.
 | --- | --- | --- |
 | texto / tarjeta · fondo · relleno | 17,85 · 16,94 · 16,30 | 14,35 · 15,52 · 12,85 |
 | texto tenue / tarjeta · fondo · relleno | 7,58 · 7,19 · 6,92 | 8,04 · 8,70 · 7,20 |
-| texto apagado / tarjeta · fondo · relleno | 5,39 · 5,11 · 4,92 | 5,92 · 6,40 · 5,30 |
+| texto apagado / tarjeta · fondo · relleno | 5,88 · 5,44 · 5,37 | 5,92 · 6,40 · 5,30 |
+| insignia en oscuro (tono 300) / su fondo al 14 % | — | éxito 9,03 · atención 9,90 · peligro 7,08 · info 7,83 · neutro 9,85 |
 | primario (como texto o enlace) / tarjeta · fondo | 6,29 · 5,96 | 5,93 · 6,41 |
 | sobre-primario / primario (botón principal) | 6,29 (blanco) | 6,41 (`#0B0F1A`; el blanco daría 2,98) |
 | primario-texto / primario-suave (botón suave, lo elegido) | 7,07 | 7,23 |
-| éxito · atención · peligro · info sobre su `-fondo` | 6,49 · 6,37 · 5,30 · 5,49 | 7,80 · 8,14 · 5,29 · 5,51 |
+| éxito · atención · peligro · info (celeste) sobre su `-fondo` | 6,49 · 6,37 · 5,30 · 5,17 | 7,80 · 8,14 · 5,29 · 6,41 |
+| info (celeste) / tarjeta · lienzo | 5,93 · 5,63 | 8,26 · 8,17 (sobre `#121735`) |
+| barra del aviso `-punto` (nunca la única señal: va con ícono y texto) / tarjeta | éxito 3,30 · atención 3,19 · peligro 4,83 · info `#0284C7` 4,10 · neutro `#64748B` 4,76 | info 8,26 · neutro `#94A3B8` 6,90 |
+| texto apagado / degradado del lienzo (su punto más intenso) | 4,77 (`#E0E7FF`) · 5,25 (`#CFFAFE`) | 5,26 |
 | neutro / neutro-fondo | 9,45 | 9,85 |
-| blanco / botón peligro (`-punto`) | 4,83 | 6,40 (`#121828` sobre `#F87171`) |
+| botón peligro (rojo sólido, `danger` de HeroUI) | 6,47 (blanco sobre `#B91C1C`) | 6,40 (`#121828` sobre `#F87171`) |
 | blanco / degradado con texto (`#4F46E5` · `#4338CA` · `#0E7490`) | 6,29 · 7,90 · 5,36 | igual |
 | blanco / cian `#06B6D4` | 2,43: **no apto** para texto (por eso existe el degradado con texto) | — |
 | series 1…5 / tarjeta | 6,29 · 3,68 · 4,71 · 5,18 · 4,92 | 5,93 · 9,79 · 7,19 · 7,82 · 11,55 |
@@ -166,8 +178,9 @@ Además se mantienen las reglas de siempre:
 1. **Formularios de más de 3 campos van en pantalla propia** (`FormularioPagina`, con secciones,
    «Guardar» siempre visible al pie con `BarraGuardar` y su enlace). Un formulario nunca se abre
    encima de otro; si sales con cambios sin guardar, Iris pregunta antes de descartar.
-2. **Los diálogos son solo para confirmar y para acciones cortas (1 a 3 campos).** Las
-   confirmaciones destructivas usan `DialogoConfirmar peligro`.
+2. **Los diálogos son solo para confirmar y para acciones cortas (1 a 3 campos).** Se confirma
+   por niveles (ver «Kit fase 1»): `ConfirmacionModal` (nivel 1 y 3) y `AccionMotivoModal`
+   (nivel 2 y 3). `DialogoConfirmar` queda para descartar cambios y los usos de siempre.
 3. **Migas en cada pantalla del panel** (`Migas`). **Aviso emergente después de cada acción**
    (`avisar`), con «Deshacer» cuando se puede; los errores que piden actuar van como `Aviso` en la
    pantalla, con «Reintentar».
@@ -188,11 +201,11 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 
 | `@iris/ui` | Componente de HeroUI | Notas |
 | --- | --- | --- |
-| `Boton`, `BotonEnviar` | `Button` | Variantes de Iris → `primary`, `tertiary`, `outline`, `ghost`; medidas y radio de Iris. `disabled` → `isDisabled`; `onClick`, `type="submit"`, `data-*` y `aria-*` como siempre. Lo que el `Button` de React Aria filtra (`title`, `role`, `tabIndex`, `aria-invalid`, `aria-keyshortcuts`, el arrastre nativo `draggable`/`onDrag*` del calendario de despacho) va directo al `<button>` por `render`. Como todo `Button` de React Aria, el clic no sigue subiendo a los padres. `asChild` (un `<Link>` con aspecto de botón) usa `Ranura` con las mismas clases |
+| `Boton`, `BotonEnviar` | `Button` | Variantes de Argos (ver «Kit fase 1»): `primario` → `primary`, `fantasma` → `ghost`, `contorno` (y su nombre viejo `secundario`) → `outline`, `enlace`, `peligro` → `danger` (rojo sólido, solo en los modales), `contornoPeligro` (temporal, contorno rojo); `tinta` solo en `/campo`; medidas y radio de Iris. `disabled` → `isDisabled`; `onClick`, `type="submit"`, `data-*` y `aria-*` como siempre. Lo que el `Button` de React Aria filtra (`title`, `role`, `tabIndex`, `aria-invalid`, `aria-keyshortcuts`, el arrastre nativo `draggable`/`onDrag*` del calendario de despacho) va directo al `<button>` por `render`. Como todo `Button` de React Aria, el clic no sigue subiendo a los padres. `asChild` (un `<Link>` con aspecto de botón) usa `Ranura` con las mismas clases |
 | `Tarjeta*` | `Card`, `Card.Header`, `Card.Title` (como `<h2>`), `Card.Description`, `Card.Content`, `Card.Footer` | Acomodo neutro: cada pantalla manda con sus clases; material `surface-card` |
-| `Aviso`, `ErrorFormulario` | `Alert`, `Alert.Indicator`, `Alert.Content`, `Alert.Title` y la pieza `alert__description` | Fondo tintado opaco por tono, borde, icono de Lucide + título + texto; `role="alert"` en `error`. La descripción es un `<div>` (`Alert.Description` es un `<span>` y aquí caben párrafos y listas) |
+| `Aviso`, `ErrorFormulario` | `Alert`, `Alert.Indicator`, `Alert.Content`, `Alert.Title` y la pieza `alert__description` | Barra de color de 4 px a la izquierda (el `-punto` del tono), fondo suave opaco y sin borde, icono de Lucide + título + texto; `role="alert"` en `error`. La descripción es un `<div>` (`Alert.Description` es un `<span>` y aquí caben párrafos y listas) |
 | `Dialogo*`, `DialogoProtegido` | `Modal.Backdrop` + `Modal.Container` + `Modal.Dialog` + `Modal.Heading` | Panel sólido sobre telón; en el teléfono es una hoja inferior a lo ancho. La «X» es un `Boton` con el icono `X` de Lucide (no el `CloseButton` de HeroUI, que trae su propio icono) |
-| `DialogoConfirmar` | `AlertDialog.Backdrop` + `AlertDialog.Container` + `AlertDialog.Dialog` + `AlertDialog.Heading` | `role="alertdialog"`, foco inicial en «Cancelar», no se cierra tocando fuera |
+| `DialogoConfirmar` | — (por `ConfirmacionModal`) | Desde dic. 2026 es `ConfirmacionModal` con su comportamiento de antes: no se cierra sola y el error sube a quien la llama. «Cancelar» a la izquierda, con el foco; no se cierra tocando fuera |
 | `Hoja*`, `PanelProtegido` | `Drawer.Backdrop` + `Drawer.Content` + `Drawer.Dialog` + `Drawer.Heading` | Siempre con telón oscurecido: `fondo="transparente"` se acepta pero ya no quita el telón. Se cierra también arrastrando hacia su lado; el contenido se desplaza en vertical (`touch-action: pan-y`) |
 | `PanelEmergente` | `Popover`, `Popover.Content`, `Popover.Dialog`, `Popover.Heading` | Diálogo no modal junto al disparador |
 | `PantallaCompleta` | `Modal.Backdrop`, `Modal.Container`, `Modal.Dialog` | Pantalla modal que tapa toda la app y no se cierra tocando fuera ni con Escape (la llamada en curso de `/campo`) |
@@ -209,7 +222,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `BarraProgreso` | `ProgressBar`, `ProgressBar.Track`, `ProgressBar.Fill` | Avance sin rótulo visible (el texto lo pone la pantalla): `valor`, `maximo`, `etiqueta`, `textoValor` (→ `aria-valuetext`), `tono` (`normal`, `aviso`, `error`). `pasos`: un segmento por paso (los pasos de la orden en la app de campo). Sin rango (`maximo` 0) queda vacía, sin dividir por cero |
 | `Desplegable` | `Disclosure`, `Disclosure.Heading`, `Disclosure.Trigger`, `Disclosure.Indicator`, `Disclosure.Content` | Reemplaza a `<details>`: ayudas y ajustes «Avanzado». Cerrado por omisión (`abierto`), encabezado `h3` (`nivel`), chevron `ChevronDown` de Lucide |
 | `EstadoVacio` | `EmptyState` | |
-| `InsigniaEstado` | `Chip` suave + `Chip.Label` | `chip--success`, `--warning`, `--danger`; `info` y `neutral` con el color de Iris |
+| `InsigniaEstado` | `Chip` suave + `Chip.Label` | Paleta viva: `chip--success` (verde), `--warning` (ámbar), `--danger` (rojo); `info` (celeste) y `neutral` (gris, ícono `CircleDashed`: sin comprobar o no leído) con el color de Iris |
 | `PaletaBusqueda` | `Modal.Backdrop` + `Modal.Container` + `Modal.Dialog` y `Kbd` en la ayuda de teclas | El buscador por dentro sigue siendo el `Autocomplete` de React Aria (ver abajo) |
 | `Pestanas` | `Tabs` | Fichas con pestañas; con `href`, cada pestaña tiene URL |
 | `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro) |
@@ -247,8 +260,13 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `VistaRapida` | — (por `PanelLateral` sin telón) | Flota sobre la lista sin quitarle ancho: «Vista rápida», código, título, estados, contenido que se desplaza y acciones al pie |
 | `ListaFilas`, `FilaLista` | — (lista semántica `<ul>` con nombre; `Button` / `Link` de React Aria por fila) | Reemplazan a `Tabla`: cabecera (buscador, vistas, filtros), barra de selección, filas con casilla, ícono en su ficha de color, título y detalle, estados y menú `⋯`; pie con «Mostrando n de m» y «Cargar más». `ListBox` no sirve: las filas llevan casillas y menús |
 | `FranjaFicha` | `Card` (por `surface-card`) | Identidad (`<h1>`), estados, el «?», contadores, una acción principal y «Más», en una fila |
-| `PestanasSegmentadas` | `Tabs` (el `Tabs.Indicator` es la píldora que se desliza) | Riel de relleno con radio de 14 px, ícono + texto + contador (tono índigo, ámbar o rojo); `ancho` reparte las opciones; con `href`, cada pestaña tiene URL |
+| `PestanasSegmentadas`, `Pestanas` | `Tabs` (el `Tabs.Indicator` es la píldora que se desliza) | **Un solo estilo** (Argos): barra gris y la activa en blanco; `Pestanas` es el mismo componente con su nombre de siempre, nunca para avanzar por pasos (`Pasos`). Riel de relleno con radio de 14 px, ícono + texto + contador (tono índigo, ámbar o rojo); `ancho` reparte las opciones; con `href`, cada pestaña tiene URL |
 | `CampoMoneda` | `NumberField` con `formatOptions` de moneda (GTQ) | Montos en quetzales (`Q150.00`) con − / + que dicen su paso («Sumar Q 25.00»); el formulario recibe el número como texto (`"150"`). Sirve con `register` (puente `control-nativo`) |
+| `Pasos`, `ResumenPaso` | — (composición: `Boton`, `BarraProgreso`; HeroUI no trae «stepper») | Asistente: progreso compacto arriba (escritorio: ✓ · número actual · por venir, en una fila; 390 px: «Paso 3 de 5 · Datos» con barra por pasos). Se vuelve a un paso hecho; nunca se salta a uno por venir; `soloVer` para el embudo. `ResumenPaso`: lo elegido en una línea junto a «Anterior / Siguiente»; en el teléfono es la `PanelBarraAccion` |
+| `SecuenciaAvance`, `ListaVerificacion` | `ProgressBar` (por `BarraProgreso`), `Chip` (por `InsigniaEstado`), `Skeleton`, `Alert` | «Lista para … · N de M», barra, cada sección con ícono + texto + color (Listo, Falta, Recomendado —no cuenta—, Sin comprobar, No se pudo leer) y «Completar lo que falta», que lleva a la primera pendiente. Sin datos: el error con «Reintentar»; con una sección sin leer: la lista sin total. `calcularAvance` hace la cuenta |
+| `ConfirmacionModal`, `AccionMotivoModal`, `ResumenPares` | `AlertDialog` (`Backdrop`, `Container`, `Dialog`, `Heading`), `TextField` / `TextArea` (por `Campo`, `CampoArea`), `Surface` terciaria | Confirmación por niveles (ver «Kit fase 1»): título-pregunta, resumen en pares (panel gris sin borde), consecuencia, «Volver» a la izquierda y el verbo con el número; `escribir` (nivel 3) habilita el botón al coincidir; el error (409, 422, 501…) queda dentro. `AccionMotivoModal`: motivo obligatorio y `ejecutar(motivo, claveIdempotencia)` con una clave nueva al abrirse (`claveIdempotencia`) |
+| `BloqueAjustes` | — (sección con `<h3>`; un solo nivel de tarjeta) | Argos `ConfiguracionBloque`: separado por una línea, título en versalitas de 12 px con ícono y la acción a la derecha en la misma fila; `tono="aviso"`: panel ámbar sin borde |
+| `PanelBarraAccion` | — (composición con `Boton`) | Isla fija abajo en el teléfono (a 12 px, botones de 48 px) que publica su alto en `--iris-barra-accion`; se oculta desde 1024 px (`escritorio="en-linea"`: queda en su lugar) |
 | `AccionFija` | — (composición con `Boton`) | Barra fija abajo con el área segura: en el teléfono (`telefono`, en su lugar desde `lg`) o siempre (`siempre`, columna de la app de campo) |
 | `BotonManual`, `BotonManualPantalla`, `ProveedorManual` | `Button` de React Aria (con `ProveedorAyuda`) o `Link` (sin él) con las clases de `Button`, `Tooltip` | El «?»: con `ProveedorAyuda` arriba abre la ayuda en contexto (`aria-haspopup="dialog"`, `data-href` con la página del manual); sin él, enlace a `/manual/<clave>` (o `base="/campo/manual"`). Nombre «Manual de esta pantalla», globo y cursor de ayuda; su API (`clave`, `base`) no cambió. `esClaveManual` valida `modulo/pantalla`. `BotonManualPantalla` usa la clave del `ProveedorManual` (el marco la saca de la ruta) |
 | `PanelAyuda`, `ProveedorAyuda` | `PanelLateral` sin telón (escritorio); `Drawer.Backdrop` + `Drawer.Content placement="bottom"` + `Drawer.Dialog` + `Drawer.Handle` + `Drawer.Heading` (teléfono) | La ayuda del «?»: «Ayuda» y el título, «Cerrar la ayuda», cuerpo que se desplaza y pie fijo. Desde `sm` panel lateral sin telón; en el teléfono hoja inferior de 92 dvh con asa (modal). `ProveedorAyuda` lleva la ayuda abierta (una a la vez), la cierra al cambiar `ruta` y devuelve el foco al «?»; el contenido lo pinta la app (`renderizar`) |
@@ -264,6 +282,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `CloseButton` y los íconos por defecto de `Alert`, `Checkbox`, `Toast`… | Traen sus propios SVG; la identidad pide solo íconos de Lucide. Se pasan los de Lucide (`X`, `Check`, `CircleCheck`, los del tono) |
 | `Pagination` | Las listas de Iris paginan por cursor (`?cursor=&limit=`, regla 7): no hay número de páginas. Sigue «Cargar más» (`PieLista`) |
 | `SearchField` de HeroUI en el buscador global | El buscador es un `Autocomplete` de React Aria con foco virtual; usa el `SearchField` de React Aria que conecta con él. Cambiarlo no mejora nada visible |
+| Stepper para `Pasos` | HeroUI v3 no trae uno: `Pasos` es una lista ordenada con `aria-current="step"`, `Boton` para volver a un paso hecho y `BarraProgreso` en el teléfono |
 | `Accordion` / `Disclosure` | El único «ver más» del panel («Ver revisiones» de la cotización) ya es un `Boton` con `aria-expanded` y el contenido abajo de la fila de acciones; un `Disclosure` pondría el contenido pegado al botón |
 | `Slider`, `InputOTP`… | No reemplazan nada hecho a mano que lo pida (el código MFA es un `Campo` de 6 cifras). Están disponibles para agregarlos a `packages/ui` con nombre en español cuando una pantalla los pida |
 | `Camara`, `VisorEscaner`, `LienzoFirma`, `LogoIris`, `MarcaIris`, `SelectorArchivo` | No tienen equivalente en HeroUI (cámara con `<input capture>`, escáner con `BarcodeDetector`/ZXing, firma con pointer events, logo, `<input type="file">`). Siguen como estaban, con los tokens del tema y `Boton` por dentro |
@@ -1465,6 +1484,121 @@ veces un QR). El escáner nunca acepta en silencio el primero que ve:
 - **Siguen como `Tabla` (con motivo):** los reportes (cifras por columna que se comparan entre
   filas), las líneas de una cotización (documento con cantidades, precios y totales) y las cifras
   del estado de Argos (dato y número, sin filas que abrir). No son listas de cosas que se abren.
+
+## Kit fase 1 (dic. 2026, reglas de Argos)
+
+El PM pidió seguir las reglas de diseño de Argos. Esta fase agrega las piezas al kit sin tocar
+pantallas (salvo los tokens); las pantallas las adoptan en las fases siguientes. Página de muestra:
+`/demo-ui/kit` (solo con `IRIS_DEMO_UI=1`), probada en `e2e/kit-f1.spec.ts` en 1280 y 390 px, claro
+y oscuro.
+
+**Lo visual:** lienzo con degradado suave (`--iris-fondo-degradado`), tarjetas «isla» de 16 px con
+borde `#E6E8F0`, avisos con barra de color a la izquierda, paleta viva de estados (verde, ámbar, rojo,
+celeste, gris) y un solo estilo de pestañas. El índigo y el cian no cambian.
+
+**Botones** (las mismas variantes que Argos):
+
+| Variante | Para qué |
+| --- | --- |
+| `primario` | Índigo sólido. La acción principal: una por vista, con aire, verbo y cifra si aplica |
+| `fantasma` | Neutro sin borde. La más usada: secundarias de filas y barras, solo ícono (con `aria-label` y globo), «Más», cerrar, «Volver» |
+| `contorno` | Neutro con borde. La secundaria junto a la principal: «Descartar», filtros, «Reintentar» (`secundario` es su nombre viejo y se ve igual) |
+| `enlace` | La acción de la esquina de un bloque («Agregar», «Ver todo») y la navegación en un texto |
+| `peligro` | Rojo sólido. Solo el botón de confirmar algo destructivo dentro de los modales de nivel 2 y 3; nunca suelto en una barra (lo destructivo va en «Más» o en una sección «Cuidado» y abre el modal) |
+| `contornoPeligro` | **Temporal.** Contorno y texto rojos (el `peligro` de antes) para las acciones destructivas que hoy siguen sueltas en una barra, una fila o un diálogo viejo (colgar, rechazar, descartar, quitar, borrar). En la fase 5 esas acciones pasan a «Más › Cuidado» con su modal y la variante se quita |
+
+El relleno «suave» ya no es de botones: queda en insignias y avisos. `tinta` sigue siendo la acción
+principal de la app de campo (`/campo`). El botón verde de Argos («Cobrar») no aplica en Iris.
+Medida por omisión `md` (40 px); en la barra de acción del teléfono, 48 px.
+
+**Confirmaciones por nivel** (el problema es confirmar de menos: eliminar algo con nombre es nivel 3):
+
+| Nivel | Cuándo | Pieza |
+| --- | --- | --- |
+| 0 | Se deshace igual de fácil: interruptores, filtros, orden, quitar sin guardar | Sin modal; `avisar` con «Deshacer» si cambió algo guardado |
+| 1 | Mueve dinero o el estado de muchos, sale del sistema (Argos, Meta, la Issabel) o no se deshace con un clic | `ConfirmacionModal` con `resumen` y `efecto` (p. ej. «Sincronizar con Argos») |
+| 2 | Anular, retirar, revocar, desactivar algo con historial | `AccionMotivoModal` (motivo en la auditoría, botón rojo) |
+| 3 | Afecta la empresa entera o un periodo sin reverso simple (eliminar, rotar una conexión) | El de su nivel + `escribir="ELIMINAR"` |
+
+`AccionMotivoModal` genera una `Idempotency-Key` nueva cada vez que se abre (`claveIdempotencia`:
+`crypto.randomUUID` o `crypto.getRandomValues`, nunca `Math.random`) y no la pone en el DOM. Tras un
+error (`claveTrasErrorPorOmision`) estrena clave **solo** con una respuesta definitiva (4xx salvo 408
+y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo agotado), con 408, 429 o
+5xx (la API libera la clave) reintenta con la misma, para no duplicar la acción si el primer intento
+llegó.
+
+**Errores dentro de los modales:** por omisión, solo «No se pudo completar. Intenta otra vez.»; nunca
+el `message` del error. El panel fija una vez `ProveedorConfirmaciones` (en `app/layout.tsx`) con
+`describirErrorConfirmacion` de `lib/api/errores.ts`: muestra el `detail` del `problem+json` y sus
+`errors[]`, sin el `title` ni mensajes crudos de JS o de red (sin respuesta: «Sin conexión con Iris…»).
+Vale para `ConfirmacionModal`, `AccionMotivoModal` y `DialogoConfirmar`; cada uno acepta su propio
+`describirError`.
+
+**Qué tablero de Argos sigue cada pieza** (los tableros de diseño que bajó el líder, dic. 2026):
+
+| Pieza o token | Tablero |
+| --- | --- |
+| Lienzo (`--iris-fondo`, `--iris-fondo-degradado`) | IslasA, IslasA2 y MarcoMovil (claro); MarcoMovil y Oscuro (oscuro) |
+| `--iris-isla-*`, `PanelBarraAccion` | IslasA2 (`.isla`), MarcoMovil (`.isla`, `.barra`) |
+| Punto de estado (`--iris-punto-*`: `IndicadorEstado`, punto de `MenuIsla`) | IslasA2 (`.pt`) |
+| `InsigniaEstado` (999 px, 12 px, peso 600, fondo suave) | Main, Formularios (claro) y Oscuro (`.badge`) |
+| `Aviso` (fondo suave y barra) | Main y Oscuro (colores y fondos suaves); la barra a la izquierda es la regla escrita de Argos (los tableros no traen un aviso) |
+| `Tarjeta` (16 px, borde `#E6E8F0`) | IslasA2 (`.card`) |
+| `Boton` (píldora; primario, contorno `.o`, peligro `.r`) | Formularios y Oscuro |
+| `BloqueAjustes`, `ResumenPares` | Configuracion y Formularios (secciones separadas por línea, títulos en versalitas) |
+| `PestanasSegmentadas` | RedRoutersMovil (`.segb` + `.ts`: barra gris, la activa en blanco con texto índigo) y la regla escrita. Main y NuevoClientes dibujan otra variante (píldora índigo suave, `.tab.on`); se dejó una sola, *a confirmar con el PM* |
+| `ListaFilas`, `FilaLista` | NuevoClientes, OperUsuarios y RedRoutersMovil: filas de 12 × 16 px y 64 px de alto, línea tenue (`--iris-separador`), hover y mano solo si la fila abre algo, ícono de 38 px con radio 12, cifras a la derecha |
+| `Tabla*` | NuevoClientes, OperFacturas y RedRouters (`.th`, `.td`): sin caja propia, cabecera gris de borde a borde en versalitas de 11 px, celdas de 12 × 16 px |
+| `ContadoresFiltro` | NuevoClientes (`.fc`): pastillas con su cifra, la elegida en índigo sólido |
+| `PanelIndicador`, contadores de `FranjaFicha` | NuevoClienteFicha (`.stat`): panel gris sin borde, ficha del ícono de 34 px |
+| `FranjaFicha` | NuevoClienteFicha: la franja es una isla de 22 px; avatar o ícono de 48 px con radio 16 |
+| `VistaRapida` | NuevoClientes (`aside.isla`): isla de 22 px que flota con la sombra de lo modal, 20 px de aire |
+| `FormularioPagina`, `SeccionFormulario`, campos | Formularios («Editar servicio») y Configuracion: con `tarjetaUnica`, secciones en una tarjeta separadas por línea y «Cambios sin guardar» (sin ella, como siempre: cada sección su tarjeta); título y frase de ayuda, pie «Cancelar / Guardar cambios», ayuda bajo el campo, error en rojo con ícono y asterisco en los obligatorios |
+| `Aviso` (otra vez) | RedRoutersMovil (`.av2`) dibuja el aviso con fondo `-50` y borde `-200`, sin barra. Se dejó la barra de la regla escrita, *a confirmar con el PM* |
+
+La isla de abajo y el encabezado en dos pastillas (IslasA2) son de la fase 4: aquí solo están sus
+tokens.
+
+**Qué contenedor usar** (regla de Argos):
+
+- **Modal** para 1 a 3 campos o una confirmación. Nunca un modal sobre otro.
+- **`PanelLateral`** para editar o registrar algo sin perder la lista de fondo (con telón si es un
+  formulario); **`VistaRapida`** para mirar una fila sin quitarle ancho a la lista.
+- **Página propia** (`FormularioPagina`) para más de 3 campos.
+- **`Pasos`** cuando el orden importa (asistentes: conectar, probar, confirmar).
+
+**Ancho y alineación** (`ContenidoPagina ancho=…`, `FormularioPagina ancho=…` y los tokens
+`--iris-ancho-formulario` / `--iris-ancho-lectura`):
+
+| `ancho` | Para qué | Medida |
+| --- | --- | --- |
+| `formulario` | Formularios y asistentes: centrados y angostos | ~720 px |
+| `lectura` | Texto y ajustes | ~960 px |
+| `completo` (por omisión) | Listas, tablas, mapas, bandeja y tableros | todo el ancho |
+
+- Vacíos, cargas y errores, centrados en su área (`ListaFilas` centra su vacío).
+- Datos a la izquierda; **cifras a la derecha** (`text-right tabular-nums`: el extremo de
+  `FilaLista`, la celda y el título de la columna en `Tabla`).
+- Sin `ancho`, `FormularioPagina` conserva su ancho de siempre (768 px) y `ContenidoPagina`
+  ocupa todo: las pantallas se pasan en la fase 2.
+
+**Islas y contraste:** Argos pone las islas al 86–88 %; Iris las sube a 92 % para que el texto
+apagado pase 4,5:1 aunque detrás haya lo opuesto (un mapa claro bajo la isla oscura: 4,98:1; algo
+negro bajo la clara: 4,93:1). Con `prefers-reduced-transparency: reduce`, las islas son opacas y sin
+desenfoque. La cifra de la pastilla elegida de `ContadoresFiltro` va sin velo, sobre el índigo
+sólido (6,29:1 y 6,41:1). Lo prueba `packages/ui/src/contraste-kit.test.tsx`.
+
+**`FormularioPagina tarjetaUnica`:** opcional. Sin ella la pantalla se ve igual que antes. Se pone
+en la fase 2, pantalla por pantalla, solo cuando todos sus hijos son `SeccionFormulario` y se revisó
+en 1280 y 390 px.
+
+**Pendiente de las pantallas (fases 2 y 3):** los contadores de las listas que todavía no filtran
+(Tickets dibuja sus vistas a mano: pasan a `ContadoresFiltro`), las filas del teléfono como en
+RedRoutersMovil (estado bajo el título con `extremoTelefono="debajo"`), los indicadores sueltos a
+`PanelIndicador` y el `ancho` de cada pantalla.
+
+**Pendiente (fase 4):** los accesos rápidos de la isla del teléfono los elige cada usuario, con
+valores por rol guardados en el servidor; `PanelBarraAccion` irá encima de `IslaInferior`.
 
 ## Plan por fases
 

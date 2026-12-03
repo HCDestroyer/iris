@@ -150,7 +150,7 @@ function DialogoDescartar({ devolucion, cerrar, alHecho }: { devolucion: Devoluc
                         <Boton type="button" variante="contorno" disabled={enviando} onClick={cerrar}>
                             Cancelar
                         </Boton>
-                        <Boton type="submit" variante="peligro" disabled={enviando || !texto}>
+                        <Boton type="submit" variante="contornoPeligro" disabled={enviando || !texto}>
                             {enviando ? "Descartando…" : "Descartar"}
                         </Boton>
                     </DialogoPie>

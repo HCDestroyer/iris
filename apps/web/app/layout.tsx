@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { ProveedorApariencia } from "@/componentes/apariencia/proveedor-apariencia";
+import { ProveedorConfirmaciones } from "@/componentes/proveedor-confirmaciones";
 import { ProveedorTema } from "@/componentes/proveedor-tema";
 import { leerAparienciaPublica } from "@/lib/apariencia/leer";
 import { cssTema, ID_ESTILO_TEMA, temaInicial } from "@/lib/apariencia/tema";
@@ -33,7 +34,7 @@ export default async function LayoutRaiz({ children }: { children: ReactNode }) 
                 <ProveedorTema temaInicial={temaInicial(apariencia.modoPredeterminado)}>
                     <ProveedorApariencia inicial={apariencia}>
                         <div className="app-aura" aria-hidden="true" />
-                        {children}
+                        <ProveedorConfirmaciones>{children}</ProveedorConfirmaciones>
                     </ProveedorApariencia>
                 </ProveedorTema>
             </body>

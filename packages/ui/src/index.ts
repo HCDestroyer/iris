@@ -73,6 +73,10 @@ export {
 } from "./componentes/formulario-modal";
 export {
     BarraGuardar,
+    clasesAncho,
+    ContenidoPagina,
+    type AnchoContenido,
+    type PropsContenidoPagina,
     estadoSinMarcas,
     FormularioPagina,
     liberarProteccion,
@@ -95,7 +99,7 @@ export { BarraProgreso, Medidor, type PropsBarraProgreso, type PropsMedidor, typ
 export { GraficaSerie, topeRedondo, tramosSinDatos, ultimoConDato, type PropsGraficaSerie, type SerieGrafica } from "./componentes/grafica-serie";
 export { GrupoBotones, type PropsGrupoBotones } from "./componentes/grupo-botones";
 export { GrupoOpciones, type OpcionGrupo, type PropsGrupoOpciones } from "./componentes/grupo-opciones";
-export { GrupoSegmentado, type OpcionSegmentada, type PropsGrupoSegmentado } from "./componentes/grupo-segmentado";
+export { ContadoresFiltro, GrupoSegmentado, type OpcionSegmentada, type PropsContadoresFiltro, type PropsGrupoSegmentado } from "./componentes/grupo-segmentado";
 export { Hoja, HojaCerrar, HojaContenido, HojaDisparador, type PropsHojaContenido } from "./componentes/hoja";
 export { InsigniaEstado, type PropsInsigniaEstado } from "./componentes/insignia-estado";
 export { Interruptor, type PropsInterruptor } from "./componentes/interruptor";
@@ -204,3 +208,36 @@ export {
 } from "./componentes/menu-isla";
 export { PestanasSegmentadas, type PestanaSegmentada, type PropsPestanasSegmentadas, type TonoContador } from "./componentes/pestanas-segmentadas";
 export { VistaRapida, type PropsVistaRapida } from "./componentes/vista-rapida";
+// Fase 1 del kit (dic. 2026, reglas de Argos): pasos, secuencias, confirmaciones por nivel y ajustes.
+export { BloqueAjustes, type PropsBloqueAjustes } from "./componentes/bloque-ajustes";
+export { PanelIndicador, type PropsPanelIndicador, type TonoIndicadorPanel } from "./componentes/panel-indicador";
+export {
+    AccionMotivoModal,
+    claveTrasErrorPorOmision,
+    coincideEscribir,
+    ConfirmacionModal,
+    errorPorOmision,
+    ProveedorConfirmaciones,
+    ResumenPares,
+    TEXTO_ERROR_GENERICO,
+    type AjustesConfirmaciones,
+    type ErrorConfirmacion,
+    type ParResumen,
+    type PropsAccionMotivoModal,
+    type PropsConfirmacionModal,
+    type PropsResumenPares,
+} from "./componentes/confirmacion";
+export { claveIdempotencia } from "./idempotencia";
+export { ANCHO_ESCRITORIO, PanelBarraAccion, VARIABLE_BARRA_ACCION, type PropsPanelBarraAccion } from "./componentes/panel-barra-accion";
+export { estadosPasos, Pasos, ResumenPaso, textoResumen, type EstadoPaso, type PasoAsistente, type PropsPasos, type PropsResumenPaso } from "./componentes/pasos";
+export {
+    ASPECTO_VERIFICACION,
+    calcularAvance,
+    ListaVerificacion,
+    SecuenciaAvance,
+    type Avance,
+    type EstadoVerificacion,
+    type PropsListaVerificacion,
+    type PropsSecuenciaAvance,
+    type SeccionVerificacion,
+} from "./componentes/secuencia-avance";

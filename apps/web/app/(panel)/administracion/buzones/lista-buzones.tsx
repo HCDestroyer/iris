@@ -363,7 +363,7 @@ function TarjetaBuzon({
                             </Boton>
                         ) : null}
                         {puedeCambiar ? (
-                            <Boton variante={b.activo ? "peligro" : "contorno"} tamano="sm" onClick={b.activo ? () => setConfirmar(true) : cambiarEstado} disabled={cambiando}>
+                            <Boton variante={b.activo ? "contornoPeligro" : "contorno"} tamano="sm" onClick={b.activo ? () => setConfirmar(true) : cambiarEstado} disabled={cambiando}>
                                 {b.activo ? <PowerOff /> : <Power />}
                                 {cambiando ? (accion === "activar" ? "Activando…" : "Desactivando…") : accion === "activar" ? "Activar" : "Desactivar"}
                             </Boton>

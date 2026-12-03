@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEventHandler, type ReactNode } from "react";
+import { CircleDot } from "lucide-react";
+import { createContext, use, useCallback, useEffect, useId, useRef, useState, type FormEventHandler, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { BotonManualPantalla } from "./boton-manual";
 import { Boton } from "./boton";
 import { BotonEnviar, DialogoConfirmar, ProveedorCambios, useRegistroCambios } from "./formulario-modal";
+import { InsigniaEstado } from "./insignia-estado";
 import { Migas, type Miga } from "./migas";
 
 /*
@@ -297,6 +299,41 @@ export function BarraGuardar({
 
 // --- Página de formulario ---------------------------------------------------------------------
 
+// --- Ancho del contenido ---------------------------------------------------------------------
+
+/**
+ * Ancho del contenido de una pantalla (Argos): `formulario` (formularios y asistentes, angostos y
+ * centrados, ~720 px), `lectura` (texto y ajustes, ~960 px) o `completo` (listas, tablas, mapas,
+ * bandeja y tableros, a lo ancho).
+ */
+export type AnchoContenido = "formulario" | "lectura" | "completo";
+
+/** Clases del ancho del contenido (centrado salvo `completo`). */
+export function clasesAncho(ancho: AnchoContenido): string {
+    if (ancho === "formulario") return "mx-auto w-full max-w-[var(--iris-ancho-formulario)]";
+    if (ancho === "lectura") return "mx-auto w-full max-w-[var(--iris-ancho-lectura)]";
+    return "w-full";
+}
+
+export type PropsContenidoPagina = {
+    /** `completo` por omisión (como hasta ahora: el contenido ocupa el área de trabajo). */
+    ancho?: AnchoContenido;
+    children: ReactNode;
+    className?: string;
+};
+
+/** Contenedor del área de trabajo con su ancho (`ancho="formulario" | "lectura" | "completo"`). */
+export function ContenidoPagina({ ancho = "completo", children, className }: PropsContenidoPagina) {
+    return (
+        <div data-slot="contenido-pagina" data-ancho={ancho} className={cn("grid min-w-0 gap-4 [&>*]:min-w-0", clasesAncho(ancho), className)}>
+            {children}
+        </div>
+    );
+}
+
+/** Dentro de `FormularioPagina` las secciones comparten una tarjeta, separadas por una línea. */
+const ContextoSeccionesEnTarjeta = createContext(false);
+
 export type PropsSeccionFormulario = {
     titulo: ReactNode;
     descripcion?: ReactNode;
@@ -304,12 +341,20 @@ export type PropsSeccionFormulario = {
     className?: string;
 };
 
-/** Sección numerada del formulario («1. Cliente y servicio») en una tarjeta. */
+/**
+ * Sección del formulario: título y una frase de ayuda («Plan y precio: lo que se cobra cada mes»)
+ * y sus campos (Argos, tablero Formularios). Dentro de `FormularioPagina` las secciones van en una
+ * sola tarjeta, separadas por una línea (un solo nivel de tarjeta); suelta, es su propia tarjeta.
+ */
 export function SeccionFormulario({ titulo, descripcion, children, className }: PropsSeccionFormulario) {
+    const enTarjeta = use(ContextoSeccionesEnTarjeta);
     return (
-        <section data-slot="seccion-formulario" className={cn("surface-card grid min-w-0 gap-4 p-4 sm:p-5 [&>*]:min-w-0", className)}>
+        <section
+            data-slot="seccion-formulario"
+            className={cn("grid min-w-0 gap-4 [&>*]:min-w-0", enTarjeta ? "px-4 py-5 sm:px-6" : "surface-card p-4 sm:p-5", className)}
+        >
             <div className="grid gap-1">
-                <h2 className="text-base font-semibold tracking-[-0.015em]">{titulo}</h2>
+                <h2 className="text-[0.9375rem] font-semibold tracking-[-0.01em]">{titulo}</h2>
                 {descripcion ? <p className="text-sm text-muted-foreground">{descripcion}</p> : null}
             </div>
             {children}
@@ -343,6 +388,18 @@ export type PropsFormularioPagina = {
     error?: ReactNode;
     /** Lo que va después del formulario y fuera de él (p. ej. un diálogo con su propio envío). */
     despues?: ReactNode;
+    /**
+     * Ancho de la pantalla. Sin él, el de siempre (768 px); `formulario` es el de Argos (~720 px).
+     * Las pantallas se pasan en la fase 2.
+     */
+    ancho?: AnchoContenido;
+    /**
+     * Estilo de Argos (tablero Formularios): las `SeccionFormulario` en una sola tarjeta separadas por
+     * una línea y la marca «Cambios sin guardar» junto al título. Por omisión `false`: la pantalla se
+     * ve como siempre (cada sección es su propia tarjeta). Solo en pantallas ya migradas y revisadas
+     * (fase 2), cuyos hijos sean todos `SeccionFormulario`.
+     */
+    tarjetaUnica?: boolean;
     "data-testid"?: string;
     children: ReactNode;
     className?: string;
@@ -366,6 +423,8 @@ export function FormularioPagina({
     sucio = false,
     error,
     despues,
+    ancho,
+    tarjetaUnica = false,
     children,
     className,
     "data-testid": testId,
@@ -380,16 +439,23 @@ export function FormularioPagina({
     const idDescripcion = useId();
     return (
         <ProveedorCambios valor={registro.contexto}>
-            <div data-slot="formulario-pagina" data-testid={testId} className={cn("mx-auto grid w-full max-w-3xl min-w-0 gap-4 [&>*]:min-w-0", className)}>
+            <div
+                data-slot="formulario-pagina"
+                data-testid={testId}
+                data-ancho={ancho}
+                className={cn("grid min-w-0 gap-4 [&>*]:min-w-0", ancho ? clasesAncho(ancho) : "mx-auto w-full max-w-3xl", className)}
+            >
                 <header className="grid gap-2">
                     {migas ? <Migas migas={migas} /> : null}
                     <div className="flex min-w-0 items-center gap-3">
                         <div className="grid min-w-0 flex-1 gap-1">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                                <h1 id={idTitulo} className="min-w-0 text-xl font-semibold tracking-[-0.015em] sm:text-2xl">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                                <h1 id={idTitulo} className="min-w-0 max-w-full text-xl break-words font-semibold tracking-[-0.015em] sm:text-2xl">
                                     {titulo}
                                 </h1>
                                 <BotonManualPantalla />
+                                {/* Argos: la marca «Cambios sin guardar» junto al título mientras los hay. */}
+                                {tarjetaUnica && hayCambios ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
                             </div>
                             {descripcion ? (
                                 <p id={idDescripcion} className="text-sm text-muted-foreground">
@@ -409,7 +475,16 @@ export function FormularioPagina({
                     className="grid min-w-0 gap-4 [&>*]:min-w-0"
                 >
                     {error}
-                    {children}
+                    {tarjetaUnica ? (
+                        // Las secciones, en una sola tarjeta y separadas por una línea (Argos, tablero Formularios).
+                        <ContextoSeccionesEnTarjeta value>
+                            <div data-slot="secciones-formulario" className="surface-card grid min-w-0 divide-y divide-separador [&>*]:min-w-0">
+                                {children}
+                            </div>
+                        </ContextoSeccionesEnTarjeta>
+                    ) : (
+                        children
+                    )}
                     <BarraGuardar
                         {...barra}
                         {...(alDescartar

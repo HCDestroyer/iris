@@ -154,7 +154,7 @@ export function LlamadaEnHilo({ m }: { m: Mensaje }) {
             ) : null}
             {puedeColgar ? (
                 <div className="flex flex-wrap gap-1.5">
-                    <Boton variante="peligro" tamano="sm" onClick={() => setColgando(true)}>
+                    <Boton variante="contornoPeligro" tamano="sm" onClick={() => setColgando(true)}>
                         <PhoneOff />
                         Colgar la llamada
                     </Boton>

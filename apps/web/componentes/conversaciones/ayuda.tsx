@@ -313,7 +313,7 @@ function EnlacesEnviados({ conv }: { conv: Conversacion }) {
                                 </span>
                             </span>
                             {vigente && puede(["manuales.revocar_enlace"]) ? (
-                                <Boton variante="peligro" tamano="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => setRevocar(e)}>
+                                <Boton variante="contornoPeligro" tamano="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => setRevocar(e)}>
                                     <Ban />
                                     Revocar
                                 </Boton>

@@ -240,7 +240,7 @@ function CambiarActivo({ rol, alCambiar, recargar }: { rol: Rol; alCambiar: (r: 
                                     Cancelar
                                 </Boton>
                             </DialogoCerrar>
-                            <Boton type="button" variante={desactivar ? "peligro" : "primario"} onClick={() => void confirmar()} disabled={enviando}>
+                            <Boton type="button" variante={desactivar ? "contornoPeligro" : "primario"} onClick={() => void confirmar()} disabled={enviando}>
                                 {desactivar ? <PowerOff /> : <Power />}
                                 {enviando ? "Guardando…" : desactivar ? "Desactivar" : "Activar"}
                             </Boton>

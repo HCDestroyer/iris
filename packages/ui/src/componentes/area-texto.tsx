@@ -31,7 +31,9 @@ export function CampoArea({ etiqueta, error, ayuda, id, className, ...props }: P
     const ids = useIdsCampo(id, visible, ayuda);
     return (
         <div className={cn("grid gap-1.5", className)}>
-            <Etiqueta htmlFor={ids.idCampo}>{etiqueta}</Etiqueta>
+            <Etiqueta htmlFor={ids.idCampo} obligatorio={props.required}>
+                {etiqueta}
+            </Etiqueta>
             <AreaTexto {...ids.control} {...props} />
             <PieCampo idAyuda={ids.idAyuda} idError={ids.idError} ayuda={ayuda} error={visible} />
         </div>

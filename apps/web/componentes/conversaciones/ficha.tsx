@@ -483,7 +483,7 @@ function PermisoContacto({ contactoId, titulo }: { contactoId: number; titulo: s
                         Permitir contacto
                     </Boton>
                 ) : null}
-                <Boton variante="peligro" tamano="sm" onClick={() => setDialogo("baja")}>
+                <Boton variante="contornoPeligro" tamano="sm" onClick={() => setDialogo("baja")}>
                     Dar de baja
                 </Boton>
             </div>

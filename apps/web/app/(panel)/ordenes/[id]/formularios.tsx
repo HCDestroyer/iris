@@ -268,7 +268,7 @@ function QuitarFormulario({ orden, formulario, recargar, alHecho }: { orden: Ord
                 <DialogoCerrar asChild>
                     <Boton variante="contorno">Volver</Boton>
                 </DialogoCerrar>
-                <Boton variante="peligro" onClick={quitar} disabled={enviando || envio.conflicto}>
+                <Boton variante="contornoPeligro" onClick={quitar} disabled={enviando || envio.conflicto}>
                     <Trash2 />
                     {enviando ? "Quitando…" : "Quitar"}
                 </Boton>
