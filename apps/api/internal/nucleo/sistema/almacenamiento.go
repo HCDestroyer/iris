@@ -420,8 +420,11 @@ func (m *Modulo) medir(ctx context.Context, plazo time.Duration) (ResultadoAlmac
 				return nil, err
 			})
 		} else {
-			// El recorrido de un cálculo anterior sigue colgado: no se lanza otro.
+			// El recorrido de un cálculo anterior sigue colgado: no se lanza otro. Las partes
+			// ya lanzadas también anotan en faltaron: bajo mu.
+			mu.Lock()
 			faltaron = append(faltaron, ParteAlmacen)
+			mu.Unlock()
 		}
 	}
 	pendientes := len(lanzadas)
