@@ -1,9 +1,10 @@
 import { crearCliente, type ClienteIris } from "@iris/contratos";
+import { claveTrasErrorPorOmision } from "@iris/ui/idempotencia";
 import { limpiarClientesRecientes } from "../clientes/selector";
 import { limpiarBorradores } from "../conversaciones/borradores";
 import { CODIGO_CAMBIO_REQUERIDO, notificarCambioRequerido } from "../cuenta/sesion";
 import { CABECERA_EMPRESA, empresaGuardada, esProblemaEmpresa, notificarProblemaEmpresa, type ProblemaEmpresa } from "../empresa";
-import { ErrorApi, errorDesdeRespuesta, errorSinConexion } from "./errores";
+import { errorDesdeRespuesta, errorSinConexion } from "./errores";
 import { CODIGO_REAUTENTICACION, RUTA_REAUTENTICAR, solicitarReautenticacion } from "./reautenticacion";
 
 export const COOKIE_CSRF = "iris_csrf";
@@ -193,23 +194,13 @@ export function nuevaClaveIdempotencia(): string {
 }
 
 /**
- * Clave para el siguiente intento tras un error: si la API respondió (aunque sea con error), la
- * respuesta quedó guardada con esa clave y reusarla la repetiría; solo sin respuesta (red) se
- * reusa la misma para no duplicar la operación.
+ * Clave para el siguiente intento tras un error, con la regla única del kit
+ * (`claveTrasErrorPorOmision` de `@iris/ui/idempotencia`): clave nueva solo tras un 4xx definitivo.
+ * Sin respuesta, con 408, 429, 5xx (también el 503 `argos_no_disponible`, en el que la operación
+ * pudo llegar a Argos) o con 409 `idempotencia_en_proceso`, el reintento va con la misma clave.
  */
 export function claveTrasError(error: unknown, actual: string): string {
-    return error instanceof ErrorApi && error.estado === 0 ? actual : nuevaClaveIdempotencia();
-}
-
-/**
- * Lo mismo, para acciones que pasan por Argos: un 503 `argos_no_disponible` dice que Argos no
- * contestó a tiempo, y eso incluye un tiempo agotado en el que la operación **pudo** llegar a Argos.
- * Por eso el reintento va con la misma clave: si el primer intento sí llegó, Argos no la duplica (y
- * si entre medias se cambió algún dato, responde 409 `promesa_ya_enviada` con su explicación). Con
- * cualquier otra respuesta (un 409, p. ej.), clave nueva.
- */
-export function claveTrasErrorDeArgos(error: unknown, actual: string): string {
-    return error instanceof ErrorApi && error.estado === 503 && error.codigo === "argos_no_disponible" ? actual : claveTrasError(error, actual);
+    return claveTrasErrorPorOmision(error, actual, nuevaClaveIdempotencia);
 }
 
 let clienteNavegador: ClienteIris | undefined;

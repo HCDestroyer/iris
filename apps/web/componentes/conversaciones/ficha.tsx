@@ -937,7 +937,7 @@ function DialogoPromesa({ conv, cerrar }: { conv: ConversacionDetalle; cerrar: (
                             cerrar();
                         } catch (e) {
                             // Argos no contestó a tiempo (503; pudo llegarle): el reintento lleva la misma clave para no pedirla dos veces.
-                            clave.trasErrorDeArgos(e);
+                            clave.trasError(e);
                             if (!erroresACampos(e, ["servicioId", "venceEl"], form.setError)) setError(e);
                         }
                     })}
