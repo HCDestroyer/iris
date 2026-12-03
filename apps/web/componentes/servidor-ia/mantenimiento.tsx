@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, CampoNumero, Casilla, DialogoConfirmar, EstadoVacio, GrupoOpciones, Tarjeta } from "@iris/ui";
+import { AccionMotivoModal, avisar, Aviso, Boton, CampoNumero, Casilla, ConfirmacionModal, EstadoVacio, GrupoOpciones, Tarjeta } from "@iris/ui";
 import { Building2, Download, KeyRound, Link2, ShieldOff, Unlink, type LucideIcon } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -10,7 +10,6 @@ import { useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { CargaRegistro } from "@/componentes/carga-registro";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
-import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
@@ -21,6 +20,11 @@ import { esquemaEmpresas, type ValoresEmpresas } from "@/lib/servidor-ia/umbrale
 import { useSesion } from "@/lib/sesion";
 import { Comando, NavServidorIa, RUTA } from "./comun";
 import { ReactivarServidorIa } from "./reactivar";
+
+/** Palabras que se escriben para confirmar (nivel 3: afectan al asistente de todas las empresas). */
+const ESCRIBIR_ROTAR = "ROTAR";
+const ESCRIBIR_REVOCAR = "REVOCAR";
+const ESCRIBIR_DESACTIVAR = "DESACTIVAR";
 
 function Seccion({ icono: Icono, titulo, slot, children }: { icono: LucideIcon; titulo: string; slot: string; children: ReactNode }) {
     return (
@@ -336,27 +340,39 @@ function Credenciales({ motor, alCambiar }: { motor: Motor; alCambiar: (m: Motor
             <p className="text-[0.8125rem] text-muted-foreground" data-slot="ultima-rotacion">
                 {motor.tokenRotadoEn ? `Última rotación: ${fechaHora(motor.tokenRotadoEn)}.` : "Todavía no se han rotado."}
             </p>
-            <DialogoConfirmar
+            <ConfirmacionModal
                 open={dialogo === "rotar"}
                 onOpenChange={(a) => !a && setDialogo(null)}
+                icono={KeyRound}
                 titulo="¿Rotar las credenciales?"
-                descripcion="Iris genera una llave nueva y se la entrega al servidor. La anterior sigue valiendo 24 horas, así que nada se interrumpe."
-                textoConfirmar="Rotar"
-                textoCancelar="Cancelar"
+                resumen={[
+                    { etiqueta: "Servidor", valor: motor.nombre },
+                    { etiqueta: "Última rotación", valor: motor.tokenRotadoEn ? fechaHora(motor.tokenRotadoEn) : "Nunca" },
+                ]}
+                efecto="Iris genera una llave nueva y se la entrega al servidor. La anterior sigue valiendo 24 horas, así que nada se interrumpe."
+                escribir={ESCRIBIR_ROTAR}
+                confirmar="Rotar"
                 textoOcupado="Rotando…"
-                alConfirmar={() => hacer(false)}
+                ejecutar={() => hacer(false)}
             />
-            <DialogoConfirmar
+            <ConfirmacionModal
                 open={dialogo === "revocar"}
                 onOpenChange={(a) => !a && setDialogo(null)}
-                titulo="¿Revocar las credenciales ahora?"
-                descripcion="La llave y el certificado anteriores dejan de valer en el acto y se cambian por unos nuevos. Úsalo si crees que alguien los copió. Las respuestas que estén en camino en ese instante pueden fallar. Si lo que estuvo en riesgo fue el propio Iris, esto no basta: ejecuta «sudo iris-voz unpair» en el servidor y vuelve a enlazar."
-                textoConfirmar="Revocar ahora"
-                textoCancelar="Cancelar"
-                textoOcupado="Revocando…"
                 peligro
-                alConfirmar={() => hacer(true)}
-            />
+                icono={ShieldOff}
+                titulo="¿Revocar las credenciales ahora?"
+                resumen={[
+                    { etiqueta: "Servidor", valor: motor.nombre },
+                    { etiqueta: "Última rotación", valor: motor.tokenRotadoEn ? fechaHora(motor.tokenRotadoEn) : "Nunca" },
+                ]}
+                efecto="La llave y el certificado anteriores dejan de valer en el acto y se cambian por unos nuevos. Úsalo si crees que alguien los copió: las respuestas que estén en camino en ese instante pueden fallar."
+                escribir={ESCRIBIR_REVOCAR}
+                confirmar="Revocar ahora"
+                textoOcupado="Revocando…"
+                ejecutar={() => hacer(true)}
+            >
+                <p className="text-sm text-muted-foreground">Si lo que estuvo en riesgo fue el propio Iris, esto no basta: ejecuta «sudo iris-voz unpair» en el servidor y vuelve a enlazar.</p>
+            </ConfirmacionModal>
         </Seccion>
     );
 }
@@ -365,42 +381,39 @@ function Credenciales({ motor, alCambiar }: { motor: Motor; alCambiar: (m: Motor
 function Desenlazar({ motor }: { motor: Motor }) {
     const router = useRouter();
     const [abierto, setAbierto] = useState(false);
-    const [error, setError] = useState<unknown>(null);
     return (
         <Seccion icono={Unlink} titulo="Desactivar el servidor" slot="desactivar">
             <p className="text-sm text-muted-foreground">Iris deja de usarlo en el acto. El servidor y sus modelos no se tocan y el enlace se conserva: después se puede activar de nuevo desde aquí, sin tocar el servidor.</p>
             <p className="text-sm text-muted-foreground">Si además quieres borrar el enlace del lado del servidor (opcional), allá se ejecuta este comando; entonces, para volver a usarlo, habrá que enlazarlo con un código nuevo.</p>
             <Comando texto={COMANDO.desenlazar} />
-            {error ? (
-                <Aviso tono="error" titulo="No se pudo desactivar">
-                    {error instanceof ErrorApi && error.estado === 409 ? "Alguien más lo cambió. Recarga la página." : mensajeDeError(error).titulo}
-                </Aviso>
-            ) : null}
             <div>
                 <Boton variante="contorno" className="border-error/50 text-error" onClick={() => setAbierto(true)}>
                     <Unlink />
                     Desactivar…
                 </Boton>
             </div>
-            <DialogoConfirmar
+            <AccionMotivoModal
                 open={abierto}
                 onOpenChange={setAbierto}
+                icono={Unlink}
                 titulo={`¿Desactivar ${motor.nombre}?`}
-                descripcion="El asistente de las empresas que lo usan deja de usarlo al instante: lo que atendía solo pasa a personas y las sugerencias muestran error hasta que cada empresa elija otro proveedor o se vuelva a enlazar. No se borra ninguna conversación."
-                textoConfirmar="Desactivar"
-                textoCancelar="Dejarlo activo"
+                resumen={[{ etiqueta: "Servidor", valor: motor.nombre }]}
+                efecto="El asistente de las empresas que lo usan deja de usarlo al instante: lo que atendía solo pasa a personas y las sugerencias muestran error hasta que cada empresa elija otro proveedor o se active de nuevo. No se borra ninguna conversación."
+                placeholder="Por qué se desactiva"
+                maximo={300}
+                escribir={ESCRIBIR_DESACTIVAR}
+                confirmar="Desactivar"
+                textoVolver="Dejarlo activo"
                 textoOcupado="Desactivando…"
-                peligro
-                alConfirmar={async () => {
-                    setError(null);
-                    try {
-                        await desactivarMotor(motor.id, "desactivado_desde_el_panel", nuevaClaveIdempotencia());
-                        avisar({ titulo: "Servidor de IA desactivado", descripcion: "Iris ya no lo usa." });
-                        router.replace(RUTA as Route);
-                    } catch (e) {
-                        setError(e);
-                        setAbierto(false);
-                    }
+                describirError={(e) =>
+                    e instanceof ErrorApi && e.estado === 409
+                        ? { titulo: "Alguien más lo cambió", detalle: "Recarga la página para ver cómo quedó." }
+                        : { titulo: "No se pudo desactivar", ...(mensajeDeError(e).detalle ? { detalle: mensajeDeError(e).detalle } : {}) }
+                }
+                ejecutar={async (motivo, clave) => {
+                    await desactivarMotor(motor.id, motivo, clave);
+                    avisar({ titulo: "Servidor de IA desactivado", descripcion: "Iris ya no lo usa." });
+                    router.replace(RUTA as Route);
                 }}
             />
         </Seccion>

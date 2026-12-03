@@ -64,11 +64,11 @@ export function PantallaZonas() {
                                         nombre={z.nombre}
                                         puede={puede([z.activa ? "agenda.desactivar_zona" : "agenda.activar_zona"])}
                                         consecuencia="Una zona inactiva no se puede usar en tickets ni órdenes nuevos."
-                                        ejecutar={(accion, clave) =>
+                                        ejecutar={(accion, clave, motivo) =>
                                             resolver(
                                                 api().POST(accion === "activar" ? "/api/v1/zonas/{id}/activar" : "/api/v1/zonas/{id}/desactivar", {
                                                     params: { path: { id: z.id }, header: { "Idempotency-Key": clave } },
-                                                    body: { version: z.version },
+                                                    body: { version: z.version, ...(motivo ? { motivo } : {}) },
                                                 }),
                                             )
                                         }
