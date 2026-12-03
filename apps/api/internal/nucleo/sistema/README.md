@@ -13,7 +13,7 @@ colgada, «Sin respuesta del disco»).
   en paralelo, 1 s cada uno; lo que no responde sale `caido` o `desconocido`, nunca un 500.
     - Núcleo: `api` (versión, commit, encendida), `postgres` (ámbar ≥ 500 ms o ≥ 80 % de conexiones;
       rojo sin respuesta), `redis` (PING; ámbar ≥ 200 ms; sin `IRIS_REDIS_URL`, desconocido).
-    - Colas y eventos: cada cola de River (`cola:<nombre>`: ámbar ≥ 1 fallido en la hora o ≥ 500
+    - Colas y eventos: cada cola de River, de los schemas `river` y `river_mensajeria` (`cola:<nombre>`: ámbar ≥ 1 fallido en la hora o ≥ 500
       esperando; rojo ≥ 50 o ≥ 5000) y el `outbox` (el pendiente más viejo: ámbar ≥ 60 s, rojo ≥ 10 min).
     - Servicios: `worker` (latido: la última corrida del relevo del outbox, que corre cada
       `IRIS_RELAY_INTERVALO`; ámbar a 24 intervalos o 2 min, rojo a 60 o 5 min; el reporte de colas de
