@@ -124,24 +124,36 @@ export async function buscarDesbordes(page: Page, selector = "body"): Promise<De
 }
 
 /**
- * Animaciones CSS (y transiciones) de duración finita que aún corren en la página. Las infinitas
- * (girar, latir) y las ligadas al desplazamiento (`animation-timeline: scroll()`) no cuentan.
+ * Animaciones CSS (y transiciones) de duración finita que aún corren en la página y pueden cambiar
+ * medidas. No cuentan:
+ * - las infinitas (girar, latir) y las ligadas al desplazamiento (`animation-timeline: scroll()`);
+ * - las de un pseudoelemento (el anillo de `.live-dot::after`): `buscarDesbordes` no los mide;
+ * - las que solo tocan propiedades de pintura (`opacity`, sombras, colores), como el destello
+ *   `.ping-a` / `.ping-b`: se relanzan con cada dato nuevo y nunca mueven ni agrandan una caja.
+ * Las que tocan `transform`, tamaños o posición (la entrada de un diálogo) sí se esperan, así que esto
+ * no oculta desbordes: solo deja fuera lo que no puede causarlos.
  */
 export async function animacionesEnCurso(page: Page): Promise<string[]> {
-    return page.evaluate(() =>
-        document
+    return page.evaluate(() => {
+        const soloPintura = new Set(["offset", "computedOffset", "easing", "composite", "opacity", "textShadow", "boxShadow", "color", "backgroundColor", "borderColor", "outlineColor", "fill", "stroke", "filter"]);
+        return document
             .getAnimations()
             .filter((a) => {
                 if (!(a.timeline instanceof DocumentTimeline) || (a.playState !== "running" && !a.pending)) return false;
                 const fin = a.effect?.getComputedTiming().endTime;
-                return typeof fin === "number" && Number.isFinite(fin);
+                if (typeof fin !== "number" || !Number.isFinite(fin)) return false;
+                const efecto = a.effect instanceof KeyframeEffect ? a.effect : null;
+                if (efecto?.pseudoElement) return false;
+                const propiedades = efecto ? efecto.getKeyframes().flatMap((k) => Object.keys(k)) : [];
+                const transiciones = a instanceof CSSTransition ? [a.transitionProperty.replace(/-([a-z])/g, (_, l: string) => l.toUpperCase())] : [];
+                return [...propiedades, ...transiciones].some((p) => !soloPintura.has(p));
             })
             .map((a) => {
                 const el = (a.effect as KeyframeEffect | null)?.target;
                 const nombre = a instanceof CSSAnimation ? a.animationName : a instanceof CSSTransition ? `transición ${a.transitionProperty}` : "animación";
                 return `${nombre} en ${el ? `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 3).join(".")}` : "?"}`;
-            }),
-    );
+            });
+    });
 }
 
 /**

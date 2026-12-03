@@ -130,6 +130,16 @@ function blobDeDataUrl(url: string, mime: string): Blob {
  * 3. `canvas.toDataURL`: síncrona, siempre termina, pero en una foto grande traba el teléfono un
  *    momento y pasa por base64: solo si las otras dos se colgaron o fallaron.
  */
+/**
+ * Suelta la memoria del lienzo en cuanto se codificó: Safari en iOS tiene un tope total de memoria
+ * para lienzos y una foto de 1600 px por cada calidad probada lo alcanza si se espera al recolector.
+ * Un `toBlob` colgado nunca llega aquí: ese lienzo lo libera el recolector cuando se abandona.
+ */
+function liberar(canvas: HTMLCanvasElement | OffscreenCanvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+}
+
 function viasDelNavegador(imagen: ImageBitmap): ViaJpeg[] {
     const lienzo = (ancho: number, alto: number) => {
         const canvas = document.createElement("canvas");
@@ -153,7 +163,11 @@ function viasDelNavegador(imagen: ImageBitmap): ViaJpeg[] {
                     throw new Error("El navegador no permite procesar la foto fuera de pantalla");
                 }
                 ctx.drawImage(imagen, 0, 0, ancho, alto);
-                return await canvas.convertToBlob({ type: "image/jpeg", quality: calidad });
+                try {
+                    return await canvas.convertToBlob({ type: "image/jpeg", quality: calidad });
+                } finally {
+                    liberar(canvas);
+                }
             },
         });
     }
@@ -163,13 +177,28 @@ function viasDelNavegador(imagen: ImageBitmap): ViaJpeg[] {
             codificar: (ancho, alto, calidad) => {
                 const canvas = lienzo(ancho, alto);
                 return new Promise<Blob>((resolver, rechazar) =>
-                    canvas.toBlob((b) => (b ? resolver(b) : rechazar(new Error("No se pudo comprimir la foto"))), "image/jpeg", calidad),
+                    canvas.toBlob(
+                        (b) => {
+                            liberar(canvas);
+                            if (b) resolver(b);
+                            else rechazar(new Error("No se pudo comprimir la foto"));
+                        },
+                        "image/jpeg",
+                        calidad,
+                    ),
                 );
             },
         },
         {
             nombre: "toDataURL",
-            codificar: async (ancho, alto, calidad) => blobDeDataUrl(lienzo(ancho, alto).toDataURL("image/jpeg", calidad), "image/jpeg"),
+            codificar: async (ancho, alto, calidad) => {
+                const canvas = lienzo(ancho, alto);
+                try {
+                    return blobDeDataUrl(canvas.toDataURL("image/jpeg", calidad), "image/jpeg");
+                } finally {
+                    liberar(canvas);
+                }
+            },
         },
     );
     return vias;
