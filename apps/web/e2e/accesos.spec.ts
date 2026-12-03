@@ -163,15 +163,19 @@ test.describe("accesos, actividad de la app y roles", () => {
         expect(api.peticiones.find((p) => p.ruta === "/api/v1/roles/20/editar")?.cuerpo).toMatchObject({ version: 2, permisos: ["ordenes.ver"] });
 
         await page.getByRole("button", { name: "Desactivar rol" }).click();
-        const dialogo = page.getByRole("dialog");
+        // Nivel 2: resumen y motivo obligatorio.
+        const dialogo = page.getByRole("alertdialog", { name: /^¿Desactivar «/ });
         await expect(dialogo).toContainText("1 usuario pierde los permisos");
-        await dialogo.getByLabel("Motivo (opcional)").fill("Fin de la campaña");
-        await dialogo.getByRole("button", { name: "Desactivar" }).click();
+        await expect(dialogo.getByRole("term")).toHaveText(["Rol", "Usuarios con el rol", "Permisos"]);
+        await expect(dialogo.getByRole("button", { name: "Desactivar rol" })).toBeDisabled();
+        await dialogo.getByLabel("Motivo").fill("Fin de la campaña");
+        await dialogo.getByRole("button", { name: "Desactivar rol" }).click();
         await expect(dialogo).toHaveCount(0);
         await expect(page.getByText("Rol desactivado")).toBeVisible();
         expect(api.peticiones.find((p) => p.ruta === "/api/v1/roles/20/desactivar")?.cuerpo).toEqual({ version: 3, motivo: "Fin de la campaña" });
+        // Activar devuelve permisos a varios usuarios: nivel 1 con su resumen.
         await page.getByRole("button", { name: "Activar rol" }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Activar" }).click();
+        await page.getByRole("alertdialog", { name: /^¿Activar «/ }).getByRole("button", { name: "Activar rol" }).click();
         await expect(page.getByText("Rol desactivado")).toHaveCount(0);
     });
 
