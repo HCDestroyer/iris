@@ -128,8 +128,10 @@ type Modulo struct {
 	AvisarVentaRevisada *auditoria.Caso[EntradaAvisarVentaRevisada, ResultadoAvisarTope]
 	// AvisarSupervision: campana de los supervisores de la orden (paso_titular, contrato_sin_firma).
 	AvisarSupervision *auditoria.Caso[EntradaAvisarSupervision, ResultadoAvisarTope]
-	prepararCorreo    *auditoria.Caso[int64, *correoListo]
-	cerrarCorreo      *auditoria.Caso[ResultadoCorreo, bool]
+	// AvisarConversacionCerrada: campana de supervisión cuando el asistente cierra por faltas de respeto (§17.12).
+	AvisarConversacionCerrada *auditoria.Caso[EntradaAvisarConversacionCerrada, ResultadoAvisarTope]
+	prepararCorreo            *auditoria.Caso[int64, *correoListo]
+	cerrarCorreo              *auditoria.Caso[ResultadoCorreo, bool]
 	// Correo del sistema configurable desde el panel (contratos/correo-sistema.md).
 	VerCorreoSistema        *auditoria.Caso[EntradaVerCorreo, CorreoSistema]
 	GuardarCorreoSistema    *auditoria.Caso[EntradaGuardarCorreo, CorreoSistema]
@@ -182,6 +184,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.AvisarVerificacion = m.nuevoAvisarVerificacion()
 	m.AvisarVentaRevisada = m.nuevoAvisarVentaRevisada()
 	m.AvisarSupervision = m.nuevoAvisarSupervision()
+	m.AvisarConversacionCerrada = m.nuevoAvisarConversacionCerrada()
 	m.prepararCorreo = m.nuevoPrepararCorreo()
 	m.cerrarCorreo = m.nuevoCerrarCorreo()
 	m.VerCorreoSistema = m.nuevoVerCorreoSistema()

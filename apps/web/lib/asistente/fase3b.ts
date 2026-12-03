@@ -10,6 +10,7 @@ import {
     type ClaveAccion,
     type PerfilAsistente,
 } from "./fase3";
+import { estiloDeValores, esquemaEstiloPara, valoresEstilo } from "./personalidad";
 import { hastaCorto, textoMotivoReconexion } from "./reconexion-presentacion";
 import type { AjustesAsistente, EntradaAjustesAsistente } from "./tipos";
 
@@ -96,13 +97,17 @@ const acciones = z.object({
     reconexion_temporal: z.boolean(),
 });
 
-export const esquemaPerfil = z.object({
+/** El esquema del perfil; empresa: el nombre de la empresa activa (vale como {empresa} en los textos). */
+export const esquemaPerfilPara = (empresa: string) => z.object({
     nombre: z.string().trim().min(1, "Escribe el nombre del perfil").max(40, "Hasta 40 caracteres"),
     acciones,
     saldoConNumero: z.boolean(),
     prioridadMaxima: z.enum(PRIORIDADES),
     diasAdelanteMax: entero(1, 14, "Entre 1 y 14 días"),
+    /** Personalidad y trato (§17.12). */
+    estilo: esquemaEstiloPara(empresa),
 });
+export const esquemaPerfil = esquemaPerfilPara("");
 export type ValoresPerfil = z.infer<typeof esquemaPerfil>;
 
 /** Un perfil nuevo empieza como el de fábrica: lo de dinero apagado. */
@@ -114,6 +119,8 @@ export function valoresPerfil(p?: PerfilAsistente): ValoresPerfil {
         saldoConNumero: base.acciones.dar_saldo && !saldoExigeIdentidad(base),
         prioridadMaxima: base.limites.prioridadMaxima,
         diasAdelanteMax: String(base.limites.diasAdelanteMax),
+        // Un perfil nuevo nace con la personalidad y el trato de fábrica.
+        estilo: valoresEstilo(p),
     };
 }
 
@@ -125,6 +132,7 @@ export function perfilDeValores(d: ValoresPerfil, codigo: string, guardado?: Pic
         // Lo que este formulario no edita (`agendar_visita`, §17.10) se conserva del perfil guardado.
         exigeVerificacionFuerte: { ...guardado?.exigeVerificacionFuerte, ...exigenciaDeSaldo(d) },
         limites: { prioridadMaxima: d.prioridadMaxima, diasAdelanteMax: Number(d.diasAdelanteMax) },
+        ...estiloDeValores(d.estilo),
     };
 }
 
@@ -289,6 +297,7 @@ export function textoIdentidad(actor: string, detalle: string | undefined): stri
 const MOTIVO_PASO: Record<string, string> = {
     cliente_lo_pidio: "el cliente pidió hablar con una persona",
     enojo: "el cliente está molesto",
+    falta_respeto: "el cliente faltó el respeto",
     sin_respuesta: "no tenía con qué responder",
     herramienta_fallo: "una acción no se pudo completar",
     max_turnos: "llegó al máximo de mensajes sin resolver",

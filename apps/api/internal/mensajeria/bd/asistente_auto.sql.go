@@ -598,6 +598,42 @@ func (q *Queries) EntrantesDeMensaje(ctx context.Context, arg EntrantesDeMensaje
 	return items, nil
 }
 
+const entrantesDesdeUltimaSalida = `-- name: EntrantesDesdeUltimaSalida :many
+SELECT m.texto FROM mensajeria.conversacion_mensajes m
+WHERE m.conversacion_id = $1 AND m.direccion = 'entrante' AND m.texto IS NOT NULL AND m.creado_en >= $2
+  AND m.seq > coalesce((SELECT max(s.seq) FROM mensajeria.conversacion_mensajes s
+                        WHERE s.conversacion_id = m.conversacion_id AND s.direccion = 'saliente'), 0)
+ORDER BY m.seq DESC
+LIMIT 50
+`
+
+type EntrantesDesdeUltimaSalidaParams struct {
+	ConversacionID int64
+	Desde          time.Time
+}
+
+// §17.12 (revisión de seguridad): los mensajes del cliente desde el último mensaje que le salió (del
+// asistente o de una persona), para ver si en alguno pide hablar con una persona.
+func (q *Queries) EntrantesDesdeUltimaSalida(ctx context.Context, arg EntrantesDesdeUltimaSalidaParams) ([]*string, error) {
+	rows, err := q.db.Query(ctx, entrantesDesdeUltimaSalida, arg.ConversacionID, arg.Desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*string
+	for rows.Next() {
+		var texto *string
+		if err := rows.Scan(&texto); err != nil {
+			return nil, err
+		}
+		items = append(items, texto)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const fijarAsistenteConv = `-- name: FijarAsistenteConv :one
 UPDATE mensajeria.conversaciones
 SET asistente_estado = $1, asistente_turnos = $2, asistente_presento_en = $3, updated_at = now()

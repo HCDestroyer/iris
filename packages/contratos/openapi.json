@@ -2041,6 +2041,7 @@
             "enum": [
               "cliente_lo_pidio",
               "enojo",
+              "falta_respeto",
               "sin_respuesta",
               "herramienta_fallo",
               "max_turnos",
@@ -2452,7 +2453,7 @@
             "type": "string"
           },
           "tipo": {
-            "description": "verificacion_vencida: el cliente no respondió a la verificación tras cerrarse una falla general y el ticket asignado volvió a abierto (datos: ticket_id, numero). posible_falla_general: muchas caídas de servicios de la empresa en pocos minutos; Iris las agrupó en un ticket (contrato con Argos 0.13.0 §3.11; datos: ticket_id, tickets). paso_titular: un paso del titular quedó hecho en Argos con la orden ya cancelada, fallida o cerrada (datos: orden_id, pendiente_id, operacion, estado_orden); a los supervisores de la orden. contrato_sin_firma: la orden se cerró con el contrato regenerado sin firmar (datos: orden_id, contrato_id, prospecto_id, operacion, motivo cierre_sin_firma|cambio_tras_cierre); a los supervisores de la orden. venta_revisada: la instalación cambió el plan o el titular de una venta del vendedor (B20; datos: prospecto_id, orden_id, motivo plan|titular, cotizacion_id). argos_carga_vinculos: la carga inicial de vínculos con Argos está detenida porque algún vinculado agotó sus reintentos (contrato 0.14.0 §6.6; datos: conector_id y agotados; se reenvía desde la cola de webhooks). argos_clave_reutilizada: Argos respondió idempotency_key_reutilizada a una acción de Iris, que quedó sin hacer para una persona (contrato 0.14.0 §3.10; datos: pendiente_id, operacion, entidad, entidad_id, empresa_id y seguridad; peligro si es un cambio o un intento de recuperación). argos_certificado: cambió el certificado TLS de la API de Argos sin reconectar (contrato 0.8.0 §1.5; solo informa, datos: conector_id, huella_sha256, huella_anterior). asistente_tope: el asistente de IA de la empresa llegó al 80 % o al 100 % de su tope del mes. servidor_ia_caido, servidor_ia_incompatible y servidor_ia_umbral: el servidor de IA de la instalación no responde, no es compatible o pasó un umbral (contratos/voz.md §4.12; datos de servidor_ia_umbral: tipo vram|disco|temperatura|saturacion, valor y umbral)",
+            "description": "conversacion_cerrada_respeto: el asistente cerró una conversación por faltas de respeto repetidas (§17.12); a quienes supervisan las conversaciones de la empresa (datos: conversacion_id, cola_id). verificacion_vencida: el cliente no respondió a la verificación tras cerrarse una falla general y el ticket asignado volvió a abierto (datos: ticket_id, numero). posible_falla_general: muchas caídas de servicios de la empresa en pocos minutos; Iris las agrupó en un ticket (contrato con Argos 0.13.0 §3.11; datos: ticket_id, tickets). paso_titular: un paso del titular quedó hecho en Argos con la orden ya cancelada, fallida o cerrada (datos: orden_id, pendiente_id, operacion, estado_orden); a los supervisores de la orden. contrato_sin_firma: la orden se cerró con el contrato regenerado sin firmar (datos: orden_id, contrato_id, prospecto_id, operacion, motivo cierre_sin_firma|cambio_tras_cierre); a los supervisores de la orden. venta_revisada: la instalación cambió el plan o el titular de una venta del vendedor (B20; datos: prospecto_id, orden_id, motivo plan|titular, cotizacion_id). argos_carga_vinculos: la carga inicial de vínculos con Argos está detenida porque algún vinculado agotó sus reintentos (contrato 0.14.0 §6.6; datos: conector_id y agotados; se reenvía desde la cola de webhooks). argos_clave_reutilizada: Argos respondió idempotency_key_reutilizada a una acción de Iris, que quedó sin hacer para una persona (contrato 0.14.0 §3.10; datos: pendiente_id, operacion, entidad, entidad_id, empresa_id y seguridad; peligro si es un cambio o un intento de recuperación). argos_certificado: cambió el certificado TLS de la API de Argos sin reconectar (contrato 0.8.0 §1.5; solo informa, datos: conector_id, huella_sha256, huella_anterior). asistente_tope: el asistente de IA de la empresa llegó al 80 % o al 100 % de su tope del mes. servidor_ia_caido, servidor_ia_incompatible y servidor_ia_umbral: el servidor de IA de la instalación no responde, no es compatible o pasó un umbral (contratos/voz.md §4.12; datos de servidor_ia_umbral: tipo vram|disco|temperatura|saturacion, valor y umbral)",
             "enum": [
               "asistente_tope",
               "servidor_ia_caido",
@@ -2465,7 +2466,8 @@
               "verificacion_vencida",
               "venta_revisada",
               "paso_titular",
-              "contrato_sin_firma"
+              "contrato_sin_firma",
+              "conversacion_cerrada_respeto"
             ],
             "type": "string"
           },
@@ -24883,6 +24885,7 @@
               "sin_verificar",
               "pide_persona",
               "enojo",
+              "falta_respeto",
               "sin_respuesta"
             ],
             "type": [
@@ -24896,6 +24899,10 @@
               "string",
               "null"
             ]
+          },
+          "trato": {
+            "$ref": "#/components/schemas/TratoProbado",
+            "description": "Solo si el mensaje es una falta de respeto (§17.12): qué haría según la política"
           }
         },
         "required": [
@@ -29450,11 +29457,13 @@
             "type": "string"
           },
           "motivo": {
+            "description": "falta_respeto: lo pausó el asistente al cerrar la conversación por faltas de respeto (§17.12); sigue después de resolverse",
             "enum": [
               "manual",
               "caso_delicado",
               "respuesta_incorrecta",
-              "cliente_lo_pidio"
+              "cliente_lo_pidio",
+              "falta_respeto"
             ],
             "type": "string"
           },
@@ -29882,6 +29891,14 @@
             "maxLength": 40,
             "minLength": 1,
             "type": "string"
+          },
+          "personalidad": {
+            "$ref": "#/components/schemas/PersonalidadAsistente",
+            "description": "Cómo se presenta y escribe. Ausente = la de fábrica"
+          },
+          "trato": {
+            "$ref": "#/components/schemas/TratoAsistente",
+            "description": "Qué hace ante faltas de respeto y quejas. Ausente = el de fábrica (pasa a una persona)"
           }
         },
         "required": [
@@ -29904,6 +29921,14 @@
           },
           "limites": {
             "$ref": "#/components/schemas/LimitesAsistente"
+          },
+          "personalidad": {
+            "$ref": "#/components/schemas/PersonalidadAsistente",
+            "description": "Ausente = la del perfil general guardado"
+          },
+          "trato": {
+            "$ref": "#/components/schemas/TratoAsistente",
+            "description": "Ausente = el del perfil general guardado"
           }
         },
         "required": [
@@ -30411,6 +30436,83 @@
         "required": [
           "id",
           "nombre"
+        ],
+        "type": "object"
+      },
+      "PersonalidadAsistente": {
+        "additionalProperties": false,
+        "properties": {
+          "despedida": {
+            "description": "Con qué se despide cuando el cliente ya no necesita nada. Mismas variables",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emojis": {
+            "enum": [
+              "no",
+              "pocos",
+              "normal"
+            ],
+            "type": "string"
+          },
+          "instrucciones": {
+            "description": "Preferencias de estilo y contenido. Nunca pasan por encima de las reglas de seguridad",
+            "maxLength": 600,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "largo": {
+            "description": "corto: 1 a 3 oraciones; normal: hasta 5",
+            "enum": [
+              "corto",
+              "normal"
+            ],
+            "type": "string"
+          },
+          "nombre": {
+            "description": "Con qué nombre se presenta («Soy Iri, el asistente virtual de …»). Ausente: sin nombre. Siempre dice que es un asistente virtual",
+            "maxLength": 30,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saludo": {
+            "description": "Va antes de la presentación en el primer mensaje. Variables: {nombre_cliente}, {empresa}, {asistente}",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tono": {
+            "enum": [
+              "cercano",
+              "neutral",
+              "formal"
+            ],
+            "type": "string"
+          },
+          "tratamiento": {
+            "description": "Cómo trata al cliente",
+            "enum": [
+              "usted",
+              "tu",
+              "vos"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tono",
+          "tratamiento",
+          "emojis",
+          "largo"
         ],
         "type": "object"
       },
@@ -39851,6 +39953,86 @@
           "estado",
           "lineas",
           "puedeRecibir"
+        ],
+        "type": "object"
+      },
+      "TratoAsistente": {
+        "additionalProperties": false,
+        "properties": {
+          "mensajeCierre": {
+            "description": "Ausente: el de fábrica, según el tratamiento",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mensajeLimite": {
+            "description": "Ausente: el de fábrica, según el tratamiento",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "politica": {
+            "description": "pasar (de fábrica): a una persona de inmediato. limite_y_pasar: pide respeto una vez y, si se repite, pasa a una persona. limite_y_cerrar: pide respeto una vez y, si se repite, cierra la conversación y se pausa. Las amenazas graves y el acoso siempre pasan a una persona y marcan la conversación",
+            "enum": [
+              "pasar",
+              "limite_y_pasar",
+              "limite_y_cerrar"
+            ],
+            "type": "string"
+          },
+          "quejas": {
+            "description": "Quejas y enojo sin insultos: pasar (de fábrica) a una persona o atender con empatía",
+            "enum": [
+              "pasar",
+              "empatia"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "politica",
+          "quejas"
+        ],
+        "type": "object"
+      },
+      "TratoProbado": {
+        "additionalProperties": false,
+        "properties": {
+          "accion": {
+            "enum": [
+              "pasa_a_persona",
+              "pone_limite"
+            ],
+            "type": "string"
+          },
+          "falta": {
+            "description": "grave: amenazas o acoso (siempre pasa a una persona y marca la conversación)",
+            "enum": [
+              "leve",
+              "grave"
+            ],
+            "type": "string"
+          },
+          "siSeRepite": {
+            "description": "Con pone_limite: qué haría si vuelve a faltar el respeto",
+            "enum": [
+              "pasa_a_persona",
+              "cierra"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "falta",
+          "accion",
+          "siSeRepite"
         ],
         "type": "object"
       },

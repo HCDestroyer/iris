@@ -2863,3 +2863,116 @@ pausa) y `asistente_reanudado` (`actorNombre`, `detalle` = de dónde venía: `pa
 empresa_id, actor_id, motivo, atendia, asignado_a) y `conversacion.asistente_reanudado`
 (conversacion_id, empresa_id, actor_id, de, motivo_paso, pausa_motivo_anterior, asignado_a). Detalle en `contratos/eventos.md`.
 
+### 17.12 Personalidad y trato del asistente (por perfil)
+
+Pedido del PM (3 dic 2026): configurar cómo habla el asistente y qué hace si el cliente falta el
+respeto, por empresa y por perfil de horario. Va dentro de cada `PerfilAsistente` (§17.1), en
+`POST /mensajeria/asistente/ajustes/actualizar` (`perfiles[]`). Ausentes al guardar = los de fábrica;
+en la respuesta van siempre.
+
+```json
+"personalidad": {
+  "nombre": "Iri",                 // opcional, 2–30 letras, nunca un rol de persona
+  "tono": "cercano",               // cercano (fábrica) | neutral | formal
+  "tratamiento": "tu",             // usted | tu (fábrica) | vos
+  "emojis": "no",                  // no (fábrica) | pocos | normal
+  "largo": "corto",                // corto (fábrica, 1–3 oraciones) | normal (hasta 5)
+  "saludo": "¡Hola {nombre_cliente}! Gracias por escribir a {empresa}.",   // opcional, ≤ 200
+  "despedida": "Que tengas buen día.",                                      // opcional, ≤ 200
+  "instrucciones": "Recomienda reiniciar el router antes de abrir un ticket."  // opcional, ≤ 600
+},
+"trato": {
+  "politica": "pasar",             // pasar (fábrica) | limite_y_pasar | limite_y_cerrar
+  "mensajeLimite": "…",            // opcional, ≤ 300; ausente = el de fábrica según el tratamiento
+  "mensajeCierre": "…",            // opcional, ≤ 300
+  "quejas": "pasar"                // pasar (fábrica) | empatia
+}
+```
+
+**Validación (422 con el campo):** sin enlaces ni dominios, sin marcas `{{…}}`, sin caracteres de
+control; en saludo, despedida y mensajes solo las variables `{nombre_cliente}`, `{empresa}` y
+`{asistente}` (las reemplaza el servidor; `{nombre_cliente}` es el primer nombre del titular y solo
+si escribe el titular desde un número verificado como suyo; si no, se quita). Las instrucciones no
+llevan variables.
+
+**Presentación.** El primer mensaje empieza con el saludo propio y siempre con «Soy <nombre>, el
+asistente virtual de <empresa>.» (sin saludo: «Hola, soy …»). El saludo no puede quitar que es un
+asistente virtual. Con nombre, el asistente puede decir «soy Iri» sin que el validador lo tome por
+hacerse pasar por una persona; cualquier otro nombre propio sigue bloqueado. El aviso de «te paso
+con una persona» sigue el tratamiento (con `usted`: «Le paso con una persona…»).
+
+**Trato ante faltas de respeto.** El modelo tiene la herramienta `falta_de_respeto` (`gravedad`:
+`leve` | `grave`; grave = amenazas de daño, acoso o comentarios sexuales; ante argumentos raros,
+grave). No ejecuta nada: el servidor aplica la política del perfil y descarta el texto del modelo.
+
+| Política | Primera falta leve | Si se repite (en el mismo periodo) |
+| --- | --- | --- |
+| `pasar` (fábrica, lo de antes) | pasa a una persona (`falta_respeto`) | — |
+| `limite_y_pasar` | envía `mensajeLimite` (acción `poner_limite`) | pasa a una persona |
+| `limite_y_cerrar` | envía `mensajeLimite` | envía `mensajeCierre`, pausa el asistente (motivo `falta_respeto`) y resuelve la conversación, sin pasar a una persona (acción `cerrar_por_respeto`) |
+
+- **Grave, siempre:** pasa a una persona, la nota interna lo advierte y la conversación lleva la
+  etiqueta «Amenaza o acoso» (color `peligro`; se crea si la empresa no la tiene, con
+  `etiqueta.creada`; si la desactivaron no se pone). `asistente.paso_a_persona` con
+  `motivo: falta_respeto` y `grave: true`; `conversacion.etiquetada` con `actor_id` null.
+- **La pausa por `falta_respeto` sobrevive a la resolución** (las demás se quitan): si el cliente
+  vuelve a escribir, lo atiende una persona hasta que alguien pulse «Reanudar». Eventos:
+  `conversacion.asistente_pausado` (`actor_id` null, `motivo: falta_respeto`) y
+  `conversacion.resuelta` (`actor_id` null, `motivo: falta_respeto`).
+- **Quejas y enojo sin insultos:** `pasar` (lo de antes: `pasar_a_persona` con `enojo`) o `empatia`
+  (reconoce la molestia y ayuda; pasa solo si el cliente lo pide o no puede resolver).
+- `asistente.motivoPaso` de la conversación suma `falta_respeto`.
+
+**En el prompt.** La personalidad entra al prompt del modo autónomo, de las sugerencias y de
+«Pruébalo» en un bloque `<estilo_de_la_empresa>`: cada texto de la empresa como una sola línea,
+recortado, sin `<`/`>`, sin `{{`, sin comillas que corten la cita ni prefijos de rol. **Después** van
+las reglas obligatorias, que dicen que mandan sobre ese bloque. El estilo nunca enciende una
+herramienta ni cambia la verificación, los montos o el paso a una persona: eso lo hace cumplir el
+servidor igual que antes (lista cerrada de herramientas, verificación, validador del mensaje). En las
+sugerencias, un perfil sin nada personalizado usa las instrucciones de siempre (mismo costo).
+
+**«Pruébalo»** (`POST /mensajeria/asistente/probar-mensaje`): `ajustes.perfil.personalidad` y
+`ajustes.perfil.trato` sin guardar (validados igual). La respuesta lleva la presentación del perfil y,
+si el mensaje es una falta de respeto, `trato: { falta, accion: pasa_a_persona | pone_limite,
+siSeRepite: pasa_a_persona | cierra | null }`; con `pone_limite`, `respuesta` es el mensaje de límite.
+
+**Auditoría y eventos.** `asistente.ajustes_cambiados` suma en `campos[]` `personalidad` y `trato`
+(el diff, por código de perfil, queda en `auditoria.cambios`; el evento nunca lleva el texto libre).
+Acciones del turno nuevas: `poner_limite` y `cerrar_por_respeto` (`asistente.accion_ejecutada`).
+
+**Revisión de seguridad de #326 (lo que cambió).**
+- **Pedir una persona siempre gana.** Antes de pedir respeto o cerrar, el servidor mira todos los
+  mensajes del cliente desde la última respuesta que le salió (no solo el último); si en alguno pide
+  una persona, pasa con `cliente_lo_pidio`. Lo mismo al preparar el turno. Si en una misma respuesta
+  el modelo marca la falta y pasa a una persona, va primero `pasar_a_persona`. El detector reconoce
+  también «que me atienda alguien de verdad».
+- **Invisibles:** los textos de estilo rechazan (422, regla `invisibles`) los caracteres de formato
+  (`\p{Cf}`: anchos cero, marcas y aislantes de dirección) y de etiqueta (U+E0000–E007F); el ZWJ y
+  los selectores de variación solo valen dentro de un emoji. Al armar el prompt además se aplica NFKC
+  (los signos de ancho completo o pequeños, como `＜ ＞ ﹤ ﹥ ＂`, pasan a los comunes y se
+  neutralizan), se quitan los invisibles y las comillas dobles internas pasan a simples.
+- **Nunca como persona:** saludo, despedida, `mensajeLimite` y `mensajeCierre` no pueden presentar al
+  asistente con otro nombre propio, con un rol de persona ni negar que es un asistente (422, regla
+  `persona`: «te atiende Carlos, tu asesor»). Su propio nombre sí vale.
+- **Cierre visible:** al cerrar por faltas de respeto sale `asistente.conversacion_cerrada`
+  (`conversacion_id`, `empresa_id`, `cola_id`, `motivo: falta_respeto`) y notificaciones pone el aviso
+  `conversacion_cerrada_respeto` (nivel `alerta`, enlace a la conversación) en la campana de quienes
+  tienen `conversaciones.supervisar` en la empresa.
+- **Reanudar pregunta antes** también cuando la pausa es por `falta_respeto`.
+- El Down de la migración deja las CHECK validadas.
+
+**Re-verificación de #326.**
+- Solo `pasar_a_persona` con `cliente_lo_pidio` se adelanta a las demás llamadas. Una falta grave en
+  la misma respuesta se conserva con cualquier motivo de paso: etiqueta «Amenaza o acoso», nota de
+  advertencia y `grave: true` en `asistente.paso_a_persona`.
+- El detector de «pide una persona» ya no toma «¿me atiende alguien del equipo…?». Un tercero que pide
+  una persona («mi esposa quiere hablar con una persona», un familiar del titular) sí cuenta: pasar de
+  más es lo seguro.
+- El validador de «persona» de los textos de estilo: «como» solo cuenta con un rol («como tu asesor»);
+  después de «te atiende» o «aquí», o antes de «te saluda», un nombre propio se rechaza salvo que sea
+  una palabra de área (Soporte, Atención, Ventas, Equipo…) o el nombre del asistente («te atiende
+  Carlos de Acme», «te atiende el licenciado Carlos» y «Carlos te saluda» no; «te atiende Soporte
+  Acme» y «el equipo de Ventas» sí); el nombre real de la empresa activa (el valor de `{empresa}`)
+  escrito tal cual vale («Te saluda TurboNet»); otro nombre da 422 con «Si es el nombre de la empresa,
+  usa {empresa}»; y «técnico» después de una palabra de área («Soporte Técnico») no es un rol; un rol posesivo («tu asesora») cuenta en toda la oración, aunque venga después de
+  una coma.

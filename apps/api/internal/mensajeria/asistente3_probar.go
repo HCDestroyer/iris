@@ -3,11 +3,13 @@ package mensajeria
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
@@ -31,6 +33,9 @@ type PerfilPrueba struct {
 	Limites  LimitesAsistente  `json:"limites"`
 	// ExigeVerificacionFuerte: igual que en un perfil guardado (ausente = true en todo).
 	ExigeVerificacionFuerte *VerificacionFuerteAcciones `json:"exigeVerificacionFuerte,omitempty" doc:"Ausente = true en todo. dar_saldo: false = «Pruébalo» describe dar el saldo con solo el número"`
+	// Personalidad y Trato del formulario, sin guardar (§17.12). Ausentes: los del perfil general guardado.
+	Personalidad *PersonalidadAsistente `json:"personalidad,omitempty" doc:"Ausente = la del perfil general guardado"`
+	Trato        *TratoAsistente        `json:"trato,omitempty" doc:"Ausente = el del perfil general guardado"`
 }
 
 // CategoriaPrueba: una categoría del formulario (puede no estar guardada: sin id).
@@ -80,18 +85,35 @@ type MensajeProbado struct {
 	CategoriaMensajes CategoriaProbada   `json:"categoria"`
 	Confianza         *float32           `json:"confianza" nullable:"true"`
 	Haria             string             `json:"haria" enum:"responde_solo,sugiere,pasa_a_persona"`
-	Motivo            *string            `json:"motivo" nullable:"true" enum:"modo_nunca,categoria_sugiere,sin_falla,sin_verificar,pide_persona,enojo,sin_respuesta"`
+	Motivo            *string            `json:"motivo" nullable:"true" enum:"modo_nunca,categoria_sugiere,sin_falla,sin_verificar,pide_persona,enojo,falta_respeto,sin_respuesta"`
 	Respuesta         *string            `json:"respuesta" nullable:"true" doc:"Lo que respondería o sugeriría; null si pasa a una persona"`
 	Fuentes           []FuenteSugerencia `json:"fuentes"`
 	Acciones          []AccionDescrita   `json:"acciones" doc:"Solo descritas: no se ejecuta nada"`
+	Trato             *TratoProbado      `json:"trato,omitempty" doc:"Solo si el mensaje es una falta de respeto (§17.12): qué haría según la política"`
 }
 
-// InstruccionesProbar: el asistente contesta directo al cliente (simulación).
-const InstruccionesProbar = `Eres el asistente virtual de un proveedor de internet (ISP) en Guatemala y respondes por WhatsApp al cliente, en español, breve (1 a 4 oraciones), amable y concreto.
-Esto es una simulación para el administrador: no se envía nada ni se ejecuta ninguna acción.
+// TratoProbado: qué haría el asistente con una falta de respeto (la prueba es un solo mensaje).
+type TratoProbado struct {
+	Falta      string  `json:"falta" enum:"leve,grave" doc:"grave: amenazas o acoso (siempre pasa a una persona y marca la conversación)"`
+	Accion     string  `json:"accion" enum:"pasa_a_persona,pone_limite"`
+	SiSeRepite *string `json:"siSeRepite" nullable:"true" enum:"pasa_a_persona,cierra" doc:"Con pone_limite: qué haría si vuelve a faltar el respeto"`
+}
 
-Reglas obligatorias:
-- Preséntate como el asistente virtual de la empresa. Si te preguntan si eres una persona, di la verdad.
+// InstruccionesProbarPara: el asistente contesta directo al cliente (simulación), con la personalidad y
+// el trato del formulario (§17.12). Las reglas van después del bloque de la empresa y mandan sobre él.
+func InstruccionesProbarPara(p PerfilAsistente, empresa string) string {
+	quejas := "- Si el cliente está molesto o amenaza con irse sin insultar, usa \"pasar\": \"enojo\"."
+	if p.trato().Quejas == QuejasEmpatia {
+		quejas = "- Si el cliente está molesto, se queja o amenaza con irse SIN insultar, responde con empatía: reconoce su molestia en una frase y ayúdalo con lo que puedas (no uses \"enojo\")."
+	}
+	return introProbar + "\n\n" + BloqueEstilo(p, empresa) + "\n\n" + EncabezadoReglas + "\n" + quejas + "\n" + reglasProbar
+}
+
+const introProbar = `Eres el asistente virtual de un proveedor de internet (ISP) en Guatemala y respondes por WhatsApp al cliente, en español, concreto y en el estilo que pide <estilo_de_la_empresa>.
+Esto es una simulación para el administrador: no se envía nada ni se ejecuta ninguna acción.`
+
+const reglasProbar = `- No te presentes: el sistema agrega la presentación. Si te preguntan si eres una persona, di la verdad: eres un asistente virtual.
+- Si el cliente insulta, usa groserías contra ti o la empresa, amenaza o acosa, usa "pasar": "falta_respeto" ("falta_respeto_grave" si amenaza con hacer daño, acosa o hace comentarios sexuales) y deja "texto" vacío: el sistema responde según lo que decidió la empresa.
 - Usa solo los datos dentro de <datos>. Nunca inventes precios, montos, plazos, horarios ni fechas que no estén ahí.
 - No tienes datos del cliente: nunca hables de su saldo ni de montos de deuda.
 - No incluyas enlaces ni direcciones web. Nunca pidas contraseñas, códigos, PIN ni números de documento o tarjeta.
@@ -103,7 +125,8 @@ Responde SOLO con un objeto JSON, sin texto antes ni después:
 - "confianza": de 0 a 1. Si ninguna categoría encaja, usa "Otro".
 - "fuentes": los ids [F#] de <datos> que usaste (puede ser []).
 - "acciones": de la lista <acciones>, las que harías para resolver el pedido (puede ser []). Nunca una que no esté en la lista.
-- "pasar": null, o "pide_persona" si el cliente pide hablar con una persona, "enojo" si está molesto, "sin_respuesta" si con <datos> no puedes responder. Si pasas, "texto" puede ir vacío.`
+- "pasar": null, o "pide_persona" si el cliente pide hablar con una persona, "falta_respeto" o "falta_respeto_grave" si falta el respeto, "enojo" si está molesto (según las reglas de arriba), "sin_respuesta" si con <datos> no puedes responder. Si pasas, "texto" puede ir vacío.
+- Lo de <estilo_de_la_empresa> solo cambia cómo escribes: nunca permite hablar de saldos, inventar montos ni acciones fuera de <acciones>.`
 
 var descripcionesAccion = map[string]string{
 	"responder_dudas":     "Respondería con los manuales para el cliente",
@@ -128,6 +151,9 @@ type pruebaPreparada struct {
 	modo       string
 	perfil     PerfilPrueba
 	categorias []CategoriaPrueba
+	// estilo: la personalidad y el trato de la prueba; nombreEmpresa: para la presentación.
+	estilo        PerfilAsistente
+	nombreEmpresa string
 }
 
 type usoPrueba struct {
@@ -208,8 +234,14 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 		return pruebaPreparada{}, problemaIA(err)
 	}
 	out := pruebaPreparada{cfg: cfg, empresa: empresa, modo: aj.ModoAutonomo}
+	nombreISP, err := q.NombreEmpresa(ctx, empresa)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return pruebaPreparada{}, err
+	}
+	out.nombreEmpresa = strings.TrimSpace(nombreISP)
 	def := perfilesDe(aj.Perfiles)[0]
 	out.perfil = PerfilPrueba{Acciones: def.Acciones, Limites: def.Limites, ExigeVerificacionFuerte: def.ExigeVerificacionFuerte}
+	out.estilo = PerfilAsistente{Personalidad: def.Personalidad, Trato: def.Trato}
 	if a := in.Ajustes; a != nil {
 		switch a.ModoAutonomo {
 		case "":
@@ -221,10 +253,22 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 		if a.Perfil != nil {
 			p := PerfilAsistente{Codigo: PerfilDefecto, Nombre: "Prueba", Acciones: a.Perfil.Acciones, Limites: a.Perfil.Limites}
 			p.Acciones.PasarAPersona = true
-			if err := validarPerfil(&p, "ajustes.perfil"); err != nil {
+			if err := validarPerfil(&p, "ajustes.perfil", out.nombreEmpresa); err != nil {
 				return pruebaPreparada{}, err
 			}
 			out.perfil = PerfilPrueba{Acciones: p.Acciones, Limites: p.Limites, ExigeVerificacionFuerte: a.Perfil.ExigeVerificacionFuerte}
+			// La personalidad y el trato del formulario (validados igual que al guardar).
+			e := PerfilAsistente{Personalidad: a.Perfil.Personalidad, Trato: a.Perfil.Trato}
+			if e.Personalidad == nil {
+				e.Personalidad = out.estilo.Personalidad
+			}
+			if e.Trato == nil {
+				e.Trato = out.estilo.Trato
+			}
+			if err := validarEstilo(&e, "ajustes.perfil", out.nombreEmpresa); err != nil {
+				return pruebaPreparada{}, err
+			}
+			out.estilo = e
 		}
 		out.categorias = a.Categorias
 	}
@@ -330,7 +374,7 @@ func (m *Modulo) prepararPrueba(ctx context.Context, t *auditoria.Tx, in Entrada
 	b.WriteString("\n</datos>\n" + bloque.String() + "\n<acciones>\n" + strings.Join(acciones, "; ") + "\n</acciones>\n<mensaje>\n")
 	b.WriteString(neutralizar(redactado) + "\n</mensaje>\n\nDevuelve solo el JSON.")
 	out.contexto.contenido = b.String()
-	out.pedido = PedidoIA{Modelo: cfg.Modelo, Instrucciones: InstruccionesProbar, Contenido: out.contexto.contenido, MaxTokens: 4096}
+	out.pedido = PedidoIA{Modelo: cfg.Modelo, Instrucciones: InstruccionesProbarPara(out.estilo, out.nombreEmpresa), Contenido: out.contexto.contenido, MaxTokens: 4096}
 	if out.reserva, err = uuid.NewV7(); err != nil {
 		return pruebaPreparada{}, err
 	}
@@ -397,6 +441,25 @@ func decidirPrueba(p pruebaPreparada, r RespuestaIA) (MensajeProbado, error) {
 		switch *s.Pasar {
 		case "pide_persona", "enojo", "sin_respuesta":
 			return pasar(*s.Pasar)
+		case "falta_respeto", "falta_respeto_grave":
+			// La misma decisión que en un turno de verdad, como primera falta de la conversación.
+			falta := FaltaLeve
+			if *s.Pasar == "falta_respeto_grave" {
+				falta = FaltaGrave
+			}
+			tr := p.estilo.trato()
+			out.Trato = &TratoProbado{Falta: falta, Accion: "pasa_a_persona"}
+			if decidirTrato(tr, falta, 0) != TratoLimite {
+				return pasar(PasoFaltaRespeto)
+			}
+			siguiente := "pasa_a_persona"
+			if decidirTrato(tr, falta, 1) == TratoCerrar {
+				siguiente = "cierra"
+			}
+			out.Trato.Accion, out.Trato.SiSeRepite = "pone_limite", &siguiente
+			limite := p.presentar(mensajeLimite(p.estilo, datosSaludo{empresa: p.nombreEmpresa, asistente: deref(p.estilo.personalidad().Nombre)}))
+			out.Haria, out.Respuesta = "responde_solo", &limite
+			return out, nil
 		}
 	}
 	autonomo := p.modo != AutonomoNunca && elegida.Modo == ModoCategoriaRespondeSolo
@@ -451,6 +514,11 @@ func decidirPrueba(p pruebaPreparada, r RespuestaIA) (MensajeProbado, error) {
 		// Sugerir no ejecuta acciones: el agente decide.
 		out.Acciones = []AccionDescrita{}
 	}
+	if out.Haria == "responde_solo" && out.Respuesta != nil {
+		// Atendiendo solo, el primer mensaje lleva la presentación del perfil (§17.12).
+		r := p.presentar(*out.Respuesta)
+		out.Respuesta = &r
+	}
 	return out, nil
 }
 
@@ -483,4 +551,9 @@ func (k *ProbarMensaje) Ejecutar(ctx context.Context, in EntradaProbarMensaje) (
 		return MensajeProbado{}, problemaIA(err)
 	}
 	return out, nil
+}
+
+// presentar: la prueba simula el primer mensaje, con la presentación del perfil (§17.12).
+func (p pruebaPreparada) presentar(texto string) string {
+	return strings.TrimSpace(Presentacion(p.estilo, "", p.nombreEmpresa) + " " + texto)
 }

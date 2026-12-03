@@ -277,6 +277,21 @@ export function apiFase3(e: Contexto, opciones: OpcionesFase3 | undefined) {
         const cat = lista.find((c) => c.nombre === nombre);
         const categoriaProbada = { id: cat?.id ?? null, nombre: cat?.nombre ?? "Otro", tono: cat?.tono ?? ("neutro" as const) };
         const base = { categoria: categoriaProbada, confianza: 0.94, fuentes: [], acciones: [] };
+        // §17.12: una falta de respeto se decide con el trato del formulario.
+        if (t.includes("inútil")) {
+            const politica = ajustes?.perfil?.trato?.politica ?? "pasar";
+            if (politica === "pasar") return { ...base, haria: "pasa_a_persona", motivo: "falta_respeto", respuesta: null, trato: { falta: "leve", accion: "pasa_a_persona", siSeRepite: null } };
+            const usted = ajustes?.perfil?.personalidad?.tratamiento === "usted";
+            const limite = ajustes?.perfil?.trato?.mensajeLimite ?? (usted ? "Con gusto le ayudo, pero le pido que mantengamos el respeto." : "Con gusto te ayudo, pero te pido que mantengamos el respeto.");
+            const nombre = ajustes?.perfil?.personalidad?.nombre;
+            return {
+                ...base,
+                haria: "responde_solo",
+                motivo: null,
+                respuesta: `Hola, soy ${nombre ? `${nombre}, ` : ""}el asistente virtual. ${limite}`,
+                trato: { falta: "leve", accion: "pone_limite", siSeRepite: politica === "limite_y_cerrar" ? "cierra" : "pasa_a_persona" },
+            };
+        }
         if (t.includes("persona") || t.includes("humano")) return { ...base, haria: "pasa_a_persona", motivo: "pide_persona", respuesta: null };
         const cuerpo = {
             respuesta: RESPUESTA_PRUEBA,

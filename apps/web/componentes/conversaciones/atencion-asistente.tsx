@@ -5,7 +5,7 @@ import { ChevronDown, CirclePause, CirclePlay, Sparkles, TriangleAlert, UserChec
 import { useState, type ReactNode } from "react";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { pausarAsistente, reanudarAsistente } from "@/lib/asistente/api";
-import { franjaAtencion, MOTIVOS_PAUSA, pideConfirmarReanudar, sePuedeReanudar, type MotivoPausa } from "@/lib/asistente/atencion";
+import { franjaAtencion, MOTIVOS_PAUSA, pideConfirmarReanudar, sePuedeReanudar, tituloConfirmarReanudar, type MotivoPausa } from "@/lib/asistente/atencion";
 import { PERMISO_PAUSAR_ASISTENTE } from "@/lib/asistente/permisos";
 import type { Conversacion } from "@/lib/conversaciones/tipos";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
@@ -20,7 +20,7 @@ import { TEXTO_CAMBIO, useAtender } from "./atencion";
 
 type Pausa = {
     /** Un toque: sin motivo. Con motivo, desde el menú. */
-    pausar: (motivo?: Exclude<MotivoPausa, "manual">) => void;
+    pausar: (motivo?: Exclude<MotivoPausa, "manual" | "falta_respeto">) => void;
     /** Reanuda; si el cliente pidió una persona, pregunta antes. */
     reanudar: () => void;
     ocupado: "pausar" | "reanudar" | null;
@@ -54,7 +54,7 @@ export function usePausaAsistente(conv: Conversacion, alHecho: (c: Conversacion)
     // …y si en la conversación de ahora ya no se puede reanudar, la pregunta se cierra sola.
     if (pregunta && !sePuedeReanudar(conv)) setPregunta(null);
 
-    async function hacer(que: "pausar" | "reanudar", motivo?: Exclude<MotivoPausa, "manual">, version = conv.version) {
+    async function hacer(que: "pausar" | "reanudar", motivo?: Exclude<MotivoPausa, "manual" | "falta_respeto">, version = conv.version) {
         const clave = que === "pausar" ? clavePausar : claveReanudar;
         setOcupado(que);
         setError(null);
@@ -82,7 +82,7 @@ export function usePausaAsistente(conv: Conversacion, alHecho: (c: Conversacion)
             <DialogoConfirmar
                 open={pregunta !== null}
                 onOpenChange={(abierto) => !abierto && setPregunta(null)}
-                titulo="El cliente pidió hablar con una persona"
+                titulo={tituloConfirmarReanudar(conv)}
                 descripcion="¿Devolverle la conversación al asistente de todos modos? Queda registrado quién lo hizo."
                 textoCancelar="Dejarla como está"
                 textoConfirmar="Devolverla al asistente"

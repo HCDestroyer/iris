@@ -43,11 +43,14 @@ const (
 	// HerrElegirCliente: con un número en varios clientes, compara el número de servicio que da el
 	// cliente (§3.5, B22). No devuelve datos de ningún cliente.
 	HerrElegirCliente = "elegir_cliente"
+	// HerrFaltaRespeto: el cliente insulta, amenaza o acosa (§17.12). No ejecuta nada: el servidor
+	// aplica la política del perfil (pasar, pedir respeto o cerrar).
+	HerrFaltaRespeto = "falta_de_respeto"
 )
 
 // herramientasDeLectura: las que no cambian nada (las únicas, con pasar_a_persona, del respaldo en JSON).
 var herramientasDeLectura = map[string]bool{HerrBuscarManual: true, HerrEstadoServicio: true, HerrConsultarSaldo: true, HerrSimularPromesa: true,
-	HerrCuentasBoleta: true, HerrPasarAPersona: true}
+	HerrCuentasBoleta: true, HerrPasarAPersona: true, HerrFaltaRespeto: true}
 
 // ArgosIdentidad es el desafío de identidad de Argos (contrato con Argos §7.5): Argos compara el dato
 // y solo dice si coincide. Opcional: sin él no hay herramienta verificar_identidad.
@@ -61,6 +64,7 @@ var accionDeHerramienta = map[string]string{
 	HerrSimularPromesa: "promesa_pago", HerrPedirPromesa: "promesa_pago", HerrCuentasBoleta: "recibir_boleta", HerrRegistrarBoleta: "recibir_boleta",
 	HerrPedirReconexion: "reconexion_temporal", HerrPasarAPersona: "pasar_a_persona", HerrVerificarIdent: HerrVerificarIdent,
 	HerrOfrecerVisita: "agendar_visita", HerrAgendarVisita: "agendar_visita", HerrElegirCliente: HerrElegirCliente,
+	HerrFaltaRespeto: "pasar_a_persona",
 	// 0.9.0 §12.3 y §12.4 (B14): apagadas de fábrica.
 	HerrEstadoEquipo: AccionVerEquipo, HerrEnlaceWifi: AccionCambiarWifi,
 }
@@ -147,6 +151,9 @@ func (m *Modulo) herramientasDe(t *turnoIA) []HerramientaIA {
 			Parametros:  map[string]any{"opcion": pOpcion("La ventana que eligió el cliente", "V1", "V2", "V3")}})
 	}
 	hs = append(hs, m.herramientasEquipos(t)...)
+	hs = append(hs, HerramientaIA{Nombre: HerrFaltaRespeto,
+		Descripcion: "El cliente insulta, usa groserías contra ti o la empresa, amenaza o acosa. No escribas respuesta: el sistema contesta según lo que decidió la empresa. Termina tu turno.",
+		Parametros:  map[string]any{"gravedad": pOpcion("grave: amenaza con hacer daño, acoso o comentarios sexuales; leve: lo demás", FaltaLeve, FaltaGrave)}})
 	hs = append(hs, HerramientaIA{Nombre: HerrPasarAPersona, Descripcion: "Pasa la conversación a una persona del equipo. Termina tu turno.",
 		Parametros: map[string]any{"motivo": pOpcion("Por qué", PasoClientePidio, PasoEnojo, PasoSinRespuesta),
 			"resumen": pTexto("Resumen breve para el agente: qué pidió el cliente y qué falta")}})
@@ -167,6 +174,8 @@ type resHerramienta struct {
 	paso, resumen string
 	// sinAnotar: un reintento de algo que ya quedó anotado (no se anota ni se cuenta otra vez).
 	sinAnotar bool
+	// falta: el modelo marcó una falta de respeto (leve o grave, §17.12).
+	falta string
 }
 
 func rechazo(detalle string) resHerramienta {
@@ -242,6 +251,15 @@ func (m *Modulo) ejecutarHerramienta(ctx context.Context, t *turnoIA, l LlamadaI
 		}
 		// La acción y el evento los deja terminarTurno (asistente.paso_a_persona).
 		return resHerramienta{paso: a.Motivo, resumen: a.Resumen}
+	case HerrFaltaRespeto:
+		var a struct {
+			Gravedad string `json:"gravedad"`
+		}
+		// Ante la duda (argumentos raros), grave: siempre pasa a una persona.
+		if args(l.Argumentos, &a) != nil || a.Gravedad != FaltaLeve {
+			a.Gravedad = FaltaGrave
+		}
+		return resHerramienta{falta: a.Gravedad}
 	case HerrBuscarManual:
 		res, hecha = m.herrBuscarManual(ctx, t, l, hecha)
 	case HerrEstadoEquipo:

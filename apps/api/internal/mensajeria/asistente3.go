@@ -135,6 +135,9 @@ type PerfilAsistente struct {
 	// ExigeVerificacionFuerte: qué acciones exigen la verificación fuerte del cliente (§17.8). Ausente
 	// = todas las que pueden (true). promesa_pago y reconexion_temporal la exigen siempre.
 	ExigeVerificacionFuerte *VerificacionFuerteAcciones `json:"exigeVerificacionFuerte,omitempty" doc:"Ausente = true en todo"`
+	// Personalidad y Trato (§17.12): ausentes al guardar = los de fábrica; en la respuesta van siempre.
+	Personalidad *PersonalidadAsistente `json:"personalidad,omitempty" doc:"Cómo se presenta y escribe. Ausente = la de fábrica"`
+	Trato        *TratoAsistente        `json:"trato,omitempty" doc:"Qué hace ante faltas de respeto y quejas. Ausente = el de fábrica (pasa a una persona)"`
 	// saldoFuerte: lo que vale para dar_saldo (true si falta).
 	saldoFuerte bool
 	// visitaFuerte: lo que vale para agendar_visita (false si falta).
@@ -159,8 +162,11 @@ func perfilPorDefecto() PerfilAsistente {
 		// Por defecto solo lo que no toca dinero ni la agenda: saldo, boleta, promesa, reconexión y
 		// visita vienen apagadas y cada empresa las enciende (los perfiles ya guardados no cambian).
 		Acciones: AccionesAsistente{ResponderDudas: true, AvisarFallas: true, CrearTicket: true, PasarAPersona: true},
-		Limites:  LimitesAsistente{PrioridadMaxima: "alta", DiasAdelanteMax: 7}, saldoFuerte: true}
+		Limites:  LimitesAsistente{PrioridadMaxima: "alta", DiasAdelanteMax: 7}, saldoFuerte: true,
+		Personalidad: ptrValor(personalidadPorDefecto()), Trato: ptrValor(tratoPorDefecto())}
 }
+
+func ptrValor[T any](v T) *T { return &v }
 
 func perfilesDe(crudo []byte) []PerfilAsistente {
 	var ps []PerfilAsistente
@@ -172,6 +178,7 @@ func perfilesDe(crudo []byte) []PerfilAsistente {
 		ps[i].Acciones.PasarAPersona = true
 		ps[i].saldoFuerte = ps[i].ExigeVerificacionFuerte == nil || ps[i].ExigeVerificacionFuerte.DarSaldo
 		ps[i].visitaFuerte = ps[i].ExigeVerificacionFuerte != nil && ps[i].ExigeVerificacionFuerte.AgendarVisita
+		normalizarEstilo(&ps[i])
 	}
 	return ps
 }
@@ -189,7 +196,7 @@ func porColaDe(crudo []byte) []AccionesCola {
 
 var reCodigoPerfil = regexp.MustCompile(`^[a-z][a-z0-9_]{1,29}$`)
 
-func validarPerfil(p *PerfilAsistente, campo string) error {
+func validarPerfil(p *PerfilAsistente, campo, empresa string) error {
 	p.Nombre = strings.TrimSpace(p.Nombre)
 	if p.Nombre == "" || utf8.RuneCountInString(p.Nombre) > 40 {
 		return campoConv(campo+".nombre", "Entre 1 y 40 caracteres", "texto")
@@ -205,10 +212,10 @@ func validarPerfil(p *PerfilAsistente, campo string) error {
 	if p.Limites.DiasAdelanteMax < 1 || p.Limites.DiasAdelanteMax > 14 {
 		return campoConv(campo+".limites.diasAdelanteMax", "Entre 1 y 14 días", "rango")
 	}
-	return nil
+	return validarEstilo(p, campo, empresa)
 }
 
-func validarPerfiles(ps []PerfilAsistente) error {
+func validarPerfiles(ps []PerfilAsistente, empresa string) error {
 	if len(ps) > MaxPerfiles {
 		return campoConv("perfiles", fmt.Sprintf("Hasta %d perfiles", MaxPerfiles), "maxItems")
 	}
@@ -225,7 +232,7 @@ func validarPerfiles(ps []PerfilAsistente) error {
 			return campoConv(campo+".codigo", "Código repetido", "unico")
 		}
 		vistos[ps[i].Codigo] = true
-		if err := validarPerfil(&ps[i], campo); err != nil {
+		if err := validarPerfil(&ps[i], campo, empresa); err != nil {
 			return err
 		}
 	}
@@ -297,7 +304,12 @@ func (m *Modulo) aplicarAutonomo(ctx context.Context, q *mensajeriabd.Queries, e
 	}
 	var err error
 	if len(in.Perfiles) > 0 {
-		if err := validarPerfiles(in.Perfiles); err != nil {
+		// El nombre de la empresa (el valor de {empresa}) vale escrito tal cual en los textos de estilo.
+		nombreEmpresa, err := q.NombreEmpresa(ctx, empresa)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return f, err
+		}
+		if err := validarPerfiles(in.Perfiles, strings.TrimSpace(nombreEmpresa)); err != nil {
 			return f, err
 		}
 		if p.Perfiles, err = json.Marshal(in.Perfiles); err != nil {

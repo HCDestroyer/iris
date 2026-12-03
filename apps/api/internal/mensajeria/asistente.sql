@@ -258,3 +258,7 @@ WHERE r.conversacion_id = @conversacion_id AND r.vigente AND coalesce(r.empresa_
   AND r.cliente_id IS NOT DISTINCT FROM c.cliente_id
   AND r.generado_en >= coalesce(c.reabierta_en, '-infinity');
 
+
+-- name: EtiquetaPorNombre :one
+-- La etiqueta de la empresa con ese nombre (§17.12: «Amenaza o acoso»), activa o no.
+SELECT * FROM mensajeria.etiquetas WHERE coalesce(empresa_id, 0) = @empresa::bigint AND lower(nombre) = lower(@nombre::text) LIMIT 1;

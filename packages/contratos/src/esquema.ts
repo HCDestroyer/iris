@@ -11238,7 +11238,7 @@ export interface components {
              * @description Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía). null en cualquier otro caso
              * @enum {string|null}
              */
-            motivoPaso?: "cliente_lo_pidio" | "enojo" | "sin_respuesta" | "herramienta_fallo" | "max_turnos" | "tope" | "asistente_apagado" | null;
+            motivoPaso?: "cliente_lo_pidio" | "enojo" | "falta_respeto" | "sin_respuesta" | "herramienta_fallo" | "max_turnos" | "tope" | "asistente_apagado" | null;
             /** Format: int32 */
             turnos: number;
         };
@@ -11378,10 +11378,10 @@ export interface components {
              */
             nivel: "info" | "alerta" | "peligro";
             /**
-             * @description verificacion_vencida: el cliente no respondió a la verificación tras cerrarse una falla general y el ticket asignado volvió a abierto (datos: ticket_id, numero). posible_falla_general: muchas caídas de servicios de la empresa en pocos minutos; Iris las agrupó en un ticket (contrato con Argos 0.13.0 §3.11; datos: ticket_id, tickets). paso_titular: un paso del titular quedó hecho en Argos con la orden ya cancelada, fallida o cerrada (datos: orden_id, pendiente_id, operacion, estado_orden); a los supervisores de la orden. contrato_sin_firma: la orden se cerró con el contrato regenerado sin firmar (datos: orden_id, contrato_id, prospecto_id, operacion, motivo cierre_sin_firma|cambio_tras_cierre); a los supervisores de la orden. venta_revisada: la instalación cambió el plan o el titular de una venta del vendedor (B20; datos: prospecto_id, orden_id, motivo plan|titular, cotizacion_id). argos_carga_vinculos: la carga inicial de vínculos con Argos está detenida porque algún vinculado agotó sus reintentos (contrato 0.14.0 §6.6; datos: conector_id y agotados; se reenvía desde la cola de webhooks). argos_clave_reutilizada: Argos respondió idempotency_key_reutilizada a una acción de Iris, que quedó sin hacer para una persona (contrato 0.14.0 §3.10; datos: pendiente_id, operacion, entidad, entidad_id, empresa_id y seguridad; peligro si es un cambio o un intento de recuperación). argos_certificado: cambió el certificado TLS de la API de Argos sin reconectar (contrato 0.8.0 §1.5; solo informa, datos: conector_id, huella_sha256, huella_anterior). asistente_tope: el asistente de IA de la empresa llegó al 80 % o al 100 % de su tope del mes. servidor_ia_caido, servidor_ia_incompatible y servidor_ia_umbral: el servidor de IA de la instalación no responde, no es compatible o pasó un umbral (contratos/voz.md §4.12; datos de servidor_ia_umbral: tipo vram|disco|temperatura|saturacion, valor y umbral)
+             * @description conversacion_cerrada_respeto: el asistente cerró una conversación por faltas de respeto repetidas (§17.12); a quienes supervisan las conversaciones de la empresa (datos: conversacion_id, cola_id). verificacion_vencida: el cliente no respondió a la verificación tras cerrarse una falla general y el ticket asignado volvió a abierto (datos: ticket_id, numero). posible_falla_general: muchas caídas de servicios de la empresa en pocos minutos; Iris las agrupó en un ticket (contrato con Argos 0.13.0 §3.11; datos: ticket_id, tickets). paso_titular: un paso del titular quedó hecho en Argos con la orden ya cancelada, fallida o cerrada (datos: orden_id, pendiente_id, operacion, estado_orden); a los supervisores de la orden. contrato_sin_firma: la orden se cerró con el contrato regenerado sin firmar (datos: orden_id, contrato_id, prospecto_id, operacion, motivo cierre_sin_firma|cambio_tras_cierre); a los supervisores de la orden. venta_revisada: la instalación cambió el plan o el titular de una venta del vendedor (B20; datos: prospecto_id, orden_id, motivo plan|titular, cotizacion_id). argos_carga_vinculos: la carga inicial de vínculos con Argos está detenida porque algún vinculado agotó sus reintentos (contrato 0.14.0 §6.6; datos: conector_id y agotados; se reenvía desde la cola de webhooks). argos_clave_reutilizada: Argos respondió idempotency_key_reutilizada a una acción de Iris, que quedó sin hacer para una persona (contrato 0.14.0 §3.10; datos: pendiente_id, operacion, entidad, entidad_id, empresa_id y seguridad; peligro si es un cambio o un intento de recuperación). argos_certificado: cambió el certificado TLS de la API de Argos sin reconectar (contrato 0.8.0 §1.5; solo informa, datos: conector_id, huella_sha256, huella_anterior). asistente_tope: el asistente de IA de la empresa llegó al 80 % o al 100 % de su tope del mes. servidor_ia_caido, servidor_ia_incompatible y servidor_ia_umbral: el servidor de IA de la instalación no responde, no es compatible o pasó un umbral (contratos/voz.md §4.12; datos de servidor_ia_umbral: tipo vram|disco|temperatura|saturacion, valor y umbral)
              * @enum {string}
              */
-            tipo: "asistente_tope" | "servidor_ia_caido" | "servidor_ia_incompatible" | "servidor_ia_umbral" | "argos_certificado" | "argos_clave_reutilizada" | "argos_carga_vinculos" | "posible_falla_general" | "verificacion_vencida" | "venta_revisada" | "paso_titular" | "contrato_sin_firma";
+            tipo: "asistente_tope" | "servidor_ia_caido" | "servidor_ia_incompatible" | "servidor_ia_umbral" | "argos_certificado" | "argos_clave_reutilizada" | "argos_carga_vinculos" | "posible_falla_general" | "verificacion_vencida" | "venta_revisada" | "paso_titular" | "contrato_sin_firma" | "conversacion_cerrada_respeto";
             /** @description Texto en español, listo para mostrar */
             titulo: string;
         };
@@ -19175,9 +19175,11 @@ export interface components {
             /** @enum {string} */
             haria: "responde_solo" | "sugiere" | "pasa_a_persona";
             /** @enum {string|null} */
-            motivo: "modo_nunca" | "categoria_sugiere" | "sin_falla" | "sin_verificar" | "pide_persona" | "enojo" | "sin_respuesta" | null;
+            motivo: "modo_nunca" | "categoria_sugiere" | "sin_falla" | "sin_verificar" | "pide_persona" | "enojo" | "falta_respeto" | "sin_respuesta" | null;
             /** @description Lo que respondería o sugeriría; null si pasa a una persona */
             respuesta: string | null;
+            /** @description Solo si el mensaje es una falta de respeto (§17.12): qué haría según la política */
+            trato?: components["schemas"]["TratoProbado"];
         };
         MetaRecibido: {
             duplicado: boolean;
@@ -20602,8 +20604,11 @@ export interface components {
         PausaAsistente: {
             /** Format: date-time */
             en: string;
-            /** @enum {string} */
-            motivo: "manual" | "caso_delicado" | "respuesta_incorrecta" | "cliente_lo_pidio";
+            /**
+             * @description falta_respeto: lo pausó el asistente al cerrar la conversación por faltas de respeto (§17.12); sigue después de resolverse
+             * @enum {string}
+             */
+            motivo: "manual" | "caso_delicado" | "respuesta_incorrecta" | "cliente_lo_pidio" | "falta_respeto";
             /** @description Quién lo pausó */
             por?: components["schemas"]["UsuarioRef"];
         };
@@ -20769,12 +20774,20 @@ export interface components {
             exigeVerificacionFuerte?: components["schemas"]["VerificacionFuerteAcciones"];
             limites: components["schemas"]["LimitesAsistente"];
             nombre: string;
+            /** @description Cómo se presenta y escribe. Ausente = la de fábrica */
+            personalidad?: components["schemas"]["PersonalidadAsistente"];
+            /** @description Qué hace ante faltas de respeto y quejas. Ausente = el de fábrica (pasa a una persona) */
+            trato?: components["schemas"]["TratoAsistente"];
         };
         PerfilPrueba: {
             acciones: components["schemas"]["AccionesAsistente"];
             /** @description Ausente = true en todo. dar_saldo: false = «Pruébalo» describe dar el saldo con solo el número */
             exigeVerificacionFuerte?: components["schemas"]["VerificacionFuerteAcciones"];
             limites: components["schemas"]["LimitesAsistente"];
+            /** @description Ausente = la del perfil general guardado */
+            personalidad?: components["schemas"]["PersonalidadAsistente"];
+            /** @description Ausente = el del perfil general guardado */
+            trato?: components["schemas"]["TratoAsistente"];
         };
         Periodo: {
             /**
@@ -20888,6 +20901,30 @@ export interface components {
             /** Format: int64 */
             id: number;
             nombre: string;
+        };
+        PersonalidadAsistente: {
+            /** @description Con qué se despide cuando el cliente ya no necesita nada. Mismas variables */
+            despedida?: string | null;
+            /** @enum {string} */
+            emojis: "no" | "pocos" | "normal";
+            /** @description Preferencias de estilo y contenido. Nunca pasan por encima de las reglas de seguridad */
+            instrucciones?: string | null;
+            /**
+             * @description corto: 1 a 3 oraciones; normal: hasta 5
+             * @enum {string}
+             */
+            largo: "corto" | "normal";
+            /** @description Con qué nombre se presenta («Soy Iri, el asistente virtual de …»). Ausente: sin nombre. Siempre dice que es un asistente virtual */
+            nombre?: string | null;
+            /** @description Va antes de la presentación en el primer mensaje. Variables: {nombre_cliente}, {empresa}, {asistente} */
+            saludo?: string | null;
+            /** @enum {string} */
+            tono: "cercano" | "neutral" | "formal";
+            /**
+             * @description Cómo trata al cliente
+             * @enum {string}
+             */
+            tratamiento: "usted" | "tu" | "vos";
         };
         PlanComercial: {
             activo: boolean;
@@ -24077,6 +24114,36 @@ export interface components {
             recepcion?: components["schemas"]["EstadoRecepcion"];
             /** Format: date-time */
             recibidoEn?: string;
+        };
+        TratoAsistente: {
+            /** @description Ausente: el de fábrica, según el tratamiento */
+            mensajeCierre?: string | null;
+            /** @description Ausente: el de fábrica, según el tratamiento */
+            mensajeLimite?: string | null;
+            /**
+             * @description pasar (de fábrica): a una persona de inmediato. limite_y_pasar: pide respeto una vez y, si se repite, pasa a una persona. limite_y_cerrar: pide respeto una vez y, si se repite, cierra la conversación y se pausa. Las amenazas graves y el acoso siempre pasan a una persona y marcan la conversación
+             * @enum {string}
+             */
+            politica: "pasar" | "limite_y_pasar" | "limite_y_cerrar";
+            /**
+             * @description Quejas y enojo sin insultos: pasar (de fábrica) a una persona o atender con empatía
+             * @enum {string}
+             */
+            quejas: "pasar" | "empatia";
+        };
+        TratoProbado: {
+            /** @enum {string} */
+            accion: "pasa_a_persona" | "pone_limite";
+            /**
+             * @description grave: amenazas o acoso (siempre pasa a una persona y marca la conversación)
+             * @enum {string}
+             */
+            falta: "leve" | "grave";
+            /**
+             * @description Con pone_limite: qué haría si vuelve a faltar el respeto
+             * @enum {string|null}
+             */
+            siSeRepite: "pasa_a_persona" | "cierra" | null;
         };
         Turno: {
             /**
