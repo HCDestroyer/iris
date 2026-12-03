@@ -112,7 +112,7 @@ test("aviso emergente: sólido (no la tarjeta translúcida del modo oscuro)", as
     await esperarPanelSolido(aviso, false);
 });
 
-test("avisos de la página: fondo tintado y opaco por tono, con icono, texto y borde", async ({ page }) => {
+test("avisos de la página: fondo tintado y opaco por tono, con icono, texto y barra de color a la izquierda", async ({ page }) => {
     await page.goto("/demo-ui/capas");
     const fondoPagina = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const fondos = new Set<string>();
@@ -124,7 +124,9 @@ test("avisos de la página: fondo tintado y opaco por tono, con icono, texto y b
         const e = await estilo(aviso);
         expect(alfa(e.fondo), `fondo del aviso ${tono}: ${e.fondo}`).toBe(1);
         expect(e.fondo, `el aviso ${tono} se distingue del fondo de la página`).not.toBe(fondoPagina);
-        expect(e.borde).toBe("1px solid");
+        // Sin borde: la barra de 4 px a la izquierda (sombra interior) pone el color (Argos).
+        expect(e.borde).toMatch(/^0px/);
+        expect(e.sombra).toMatch(/4px 0px 0px 0px inset/);
         fondos.add(e.fondo);
     }
     // Cada tono tiene su propio tinte.
