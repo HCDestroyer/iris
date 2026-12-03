@@ -258,6 +258,7 @@ test.describe("conectores", () => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion/integraciones");
+        await page.getByRole("button", { name: "Avanzado" }).click();
         await page.getByRole("button", { name: "Conectar con un enlace" }).click();
         const dialogo = page.getByRole("dialog", { name: "Conectar con otro sistema" });
         await dialogo.getByLabel("Enlace de conexión").fill("https://argos.malo.test/conectar#abc123");
@@ -286,6 +287,7 @@ test.describe("conectores", () => {
         await conSesion(context, baseURL ?? "", SUPERVISOR_ZONA.correo);
         await page.goto("/administracion/integraciones");
         await expect(page.locator("[data-conector]")).toHaveCount(2);
+        await expect(page.getByRole("button", { name: "Avanzado" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Conectar con un enlace" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Conectar con Argos" })).toHaveCount(0);
     });

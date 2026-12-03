@@ -35,6 +35,44 @@ async function conectarConArgos(page: Page, panel: string): Promise<string> {
     return u.searchParams.get("state") ?? "";
 }
 
+test.describe("Argos listo", () => {
+    test("N de 5 con lo que devuelve la API; lo que falta lleva a hacerlo", async ({ page, context, baseURL }, info) => {
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/administracion/integraciones");
+        const secuencia = page.locator('[data-slot="secuencia-avance"]');
+        // Conectado, activo, sincronizado y con su empresa; ningún técnico vinculado todavía.
+        await expect(secuencia.getByRole("heading", { name: "Argos listo · 4 de 5" })).toBeVisible();
+        await expect(page.locator("#verificacion-conectar")).toHaveAttribute("data-estado", "listo");
+        await expect(page.locator("#verificacion-empresas")).toContainText("Cable Norte");
+        const tecnicos = page.locator("#verificacion-tecnicos");
+        await expect(tecnicos).toHaveAttribute("data-estado", "falta");
+        await expect(tecnicos).toContainText("0 de 3 vinculados · falta Lucía Ramírez y 2 más");
+        await expect(secuencia.getByRole("link", { name: "Completar lo que falta" })).toHaveAttribute("href", "/tecnicos/21");
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `argos-00-argos-listo-${info.project.name}.png`), fullPage: true });
+        await secuencia.getByRole("link", { name: "Completar lo que falta" }).click();
+        await expect(page).toHaveURL(/\/tecnicos\/21$/);
+    });
+
+    test("sin poder leer el estado de Argos no hay total: «Reintentar»", async ({ page, context, baseURL }, info) => {
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        let falla = true;
+        await page.route("**/api/v1/integraciones/argosisp/estado", (r) => (falla ? r.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ type: "urn:iris:problema:interno", title: "Error interno", status: 500 }) }) : r.fallback()));
+        await page.goto("/administracion/integraciones");
+        const secuencia = page.locator('[data-slot="secuencia-avance"]');
+        await expect(secuencia).toHaveAttribute("data-estado", "incompleto");
+        await expect(page.locator("#verificacion-sincronizacion")).toHaveAttribute("data-estado", "no_leido");
+        await expect(secuencia.getByRole("heading", { name: "Argos listo", exact: true })).toBeVisible();
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `argos-00b-sin-leer-${info.project.name}.png`), fullPage: true });
+        falla = false;
+        await secuencia.getByRole("button", { name: "Reintentar" }).click();
+        await expect(secuencia.getByRole("heading", { name: "Argos listo · 4 de 5" })).toBeVisible();
+    });
+});
+
 test.describe("Conectar con Argos", () => {
     test("la tarjeta muestra panel y API por separado; sin dirección válida no se puede conectar", async ({ page, context, baseURL }, info) => {
         await simularApi(page);
@@ -58,7 +96,9 @@ test.describe("Conectar con Argos", () => {
         await campo.fill(PANEL);
         await expect(tarjeta.getByRole("button", { name: "Conectar con Argos" })).toBeEnabled();
         await expect(tarjeta.getByTestId("conectando-como")).toContainText(`Conectando como ${ADMIN.nombre}`);
-        // El enlace manual de §1.3 sigue como opción avanzada.
+        // El enlace manual de §1.3 sigue como opción avanzada, en «Avanzado» (cerrado al entrar).
+        await expect(page.getByRole("button", { name: "Conectar con un enlace" })).toHaveCount(0);
+        await page.getByRole("button", { name: "Avanzado" }).click();
         await expect(page.getByRole("button", { name: "Conectar con un enlace" })).toBeVisible();
         await sinDesbordar(page);
         await page.screenshot({ path: path.join(carpeta, `argos-01-integraciones-${info.project.name}.png`), fullPage: true });
