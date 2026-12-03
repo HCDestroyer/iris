@@ -123,7 +123,39 @@ export async function buscarDesbordes(page: Page, selector = "body"): Promise<De
     });
 }
 
-/** Falla con la lista de problemas si algo se desborda o queda fuera de la pantalla. */
+/**
+ * Animaciones CSS (y transiciones) de duración finita que aún corren en la página. Las infinitas
+ * (girar, latir) y las ligadas al desplazamiento (`animation-timeline: scroll()`) no cuentan.
+ */
+export async function animacionesEnCurso(page: Page): Promise<string[]> {
+    return page.evaluate(() =>
+        document
+            .getAnimations()
+            .filter((a) => {
+                if (!(a.timeline instanceof DocumentTimeline) || (a.playState !== "running" && !a.pending)) return false;
+                const fin = a.effect?.getComputedTiming().endTime;
+                return typeof fin === "number" && Number.isFinite(fin);
+            })
+            .map((a) => {
+                const el = (a.effect as KeyframeEffect | null)?.target;
+                const nombre = a instanceof CSSAnimation ? a.animationName : a instanceof CSSTransition ? `transición ${a.transitionProperty}` : "animación";
+                return `${nombre} en ${el ? `${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 3).join(".")}` : "?"}`;
+            }),
+    );
+}
+
+/**
+ * Espera a que terminen las animaciones de entrada (diálogos, hojas, avisos). A media animación las
+ * medidas no son las finales: el contenedor de un diálogo entra con `zoom-in-105` y mide 5 a 13 px de
+ * más. El reloj simulado de Playwright (`page.clock`) no mueve las animaciones CSS, que corren con el
+ * tiempo real del navegador: por eso se pregunta a la página y no se adelanta el reloj.
+ */
+export async function esperarAnimaciones(page: Page): Promise<void> {
+    await expect.poll(() => animacionesEnCurso(page), { message: "las animaciones de duración finita terminan", intervals: [50, 100, 250] }).toEqual([]);
+}
+
+/** Falla con la lista de problemas si algo se desborda o queda fuera de la pantalla (medido ya sin animaciones en curso). */
 export async function esperarSinDesbordes(page: Page, selector = "body"): Promise<void> {
+    await esperarAnimaciones(page);
     expect(await buscarDesbordes(page, selector), "nada se desborda ni queda fuera de pantalla").toEqual([]);
 }
