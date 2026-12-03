@@ -223,9 +223,7 @@ function FormPlantilla({
                             onChange: () =>
                                 setErrores((e) => {
                                     if (!e[n]) return e;
-                                    const resto = { ...e };
-                                    delete resto[n];
-                                    return resto;
+                                    return Object.fromEntries(Object.entries(e).filter(([k]) => k !== n));
                                 }),
                         })
                     }
