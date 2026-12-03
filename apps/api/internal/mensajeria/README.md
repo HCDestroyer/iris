@@ -529,6 +529,12 @@ escribe a clientes por iniciativa propia; soporte, ventas, supervisor) y `conver
   horarios de sus colas, anotado al ponerse disponible y en cada latido) e inactividad
   (`mensajeria.ajustes_bandeja.minutos_inactividad`, 15). El latido y las acciones de la bandeja solo
   tocan `ultima_actividad`: nunca auditan ni emiten.
+- **Volver al regresar** (`regresar_disponibilidad.go`, `POST /conversaciones/disponibilidad/regresar`):
+  el panel lo pide con la primera actividad real tras quedar `no_disponible` por `inactividad`; el
+  caso bloquea la fila y valida el origen, la `version`, el ajuste `ajustes_bandeja.volver_al_regresar`
+  (encendido de fábrica) y el horario; pasa a `disponible` con origen `regreso` (auditado, evento) y
+  anota `ultima_actividad`, así un barrido que ya leyó la lista no la vuelve a vencer. Ya disponible,
+  solo anota la actividad.
 - **Bot** (`canales.bot`, minutos por cola en `colas.bot_sin_*_min`): `alRecibirBandeja` corre
   después de guardar el mensaje del cliente: respuesta al menú → fuera de horario (con el menú) → en
   horario, aviso a los disponibles (temporizador `sin_confirmacion`) o saludo inmediato

@@ -76,6 +76,17 @@ func (m *Modulo) registrarBandeja11(api huma.API) {
 		r, err := k.Latido.Ejecutar(ctx, struct{}{})
 		return responder(r.MiDisponibilidad, err)
 	})
+	reg := op("regresarDisponibilidadConversaciones", http.MethodPost, base+"/disponibilidad/regresar", "Volver a disponible al regresar", ver,
+		http.StatusOK, http.StatusConflict, http.StatusUnprocessableEntity)
+	reg.Description += " La pide el panel con tu primera actividad real (teclado, ratón, toque o foco de la pestaña) cuando quedaste no_disponible " +
+		"por inactividad: vuelves a disponible con `origen: regreso` (auditado, evento `agente.disponibilidad_cambiada`). `version` la de esa " +
+		"disponibilidad (409 `conflicto_version` si cambió). 422 `regreso_no_aplica` si no quedaste así por inactividad (manual, horario, " +
+		"cierre de sesión), `regreso_apagado` si la empresa apagó `volverAlRegresar` y `fuera_de_horario` si tu horario terminó. Si ya estás " +
+		"disponible, solo anota la actividad y responde lo actual (sin auditar ni emitir)."
+	huma.Register(api, reg, func(ctx context.Context, in *cuerpoHTTP[EntradaRegresoDisponibilidad]) (*cuerpo[MiDisponibilidad], error) {
+		r, err := k.RegresarDisp.Ejecutar(ctx, in.Body)
+		return responder(r.MiDisponibilidad, err)
+	})
 	huma.Register(api, op("verAjustesConversaciones", http.MethodGet, base+"/ajustes", "Ajustes de la bandeja de la empresa", ver, http.StatusOK),
 		func(ctx context.Context, _ *struct{}) (*cuerpo[AjustesBandeja], error) {
 			return responder(k.VerAjustes.Ejecutar(ctx, struct{}{}))

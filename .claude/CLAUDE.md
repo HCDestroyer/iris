@@ -302,8 +302,8 @@ Una tarea está terminada solo si:
 | `conversacion.iniciada` | mensajeria (bandeja) | conversacion_id, empresa_id, canal_id, cola_id, mensaje_id, plantilla, autor_id, nueva, cliente_id (o null), contacto_iris_id (o null) |
 | `conversacion.aviso_sin_atender` | mensajeria (bandeja, mantenimiento) | conversacion_id, empresa_id, cola_id, usuarios[], bot_contesta_en (o null) |
 | `conversacion.bot_atendio` / `conversacion.menu_elegido` | mensajeria (bandeja) | conversacion_id, empresa_id; cola_id, motivo (sin_confirmacion, sin_disponibles, fuera_de_horario), mensaje_id (o null), menu (bot_atendio); opcion, texto, de_cola_id, a_cola_id, etiquetas[] (menu_elegido) |
-| `agente.disponibilidad_cambiada` | mensajeria (bandeja) | usuario_id, empresa_id, estado, origen (manual, cierre_sesion, inactividad, horario), anterior, desde |
-| `conversaciones.ajustes_cambiados` | mensajeria (bandeja) | empresa_id, campos[], minutos_inactividad |
+| `agente.disponibilidad_cambiada` | mensajeria (bandeja) | usuario_id, empresa_id, estado, origen (manual, cierre_sesion, inactividad, horario, regreso), anterior, desde |
+| `conversaciones.ajustes_cambiados` | mensajeria (bandeja) | empresa_id, campos[], minutos_inactividad, volver_al_regresar |
 | `asistente.ajustes_cambiados` | mensajeria (asistente de IA) | empresa_id, campos[]; nunca la clave |
 | `asistente.sugerencia_creada` | mensajeria (asistente de IA) | sugerencia_id, conversacion_id, empresa_id, origen (automatico, boton, otra), proveedor, modelo, tokens_entrada, tokens_salida, estado, error (o null); nunca el texto |
 | `asistente.sugerencia_usada` / `asistente.sugerencia_calificada` | mensajeria (asistente de IA) | sugerencia_id, conversacion_id, empresa_id; editada (true, false o null) (usada); util (calificada) |

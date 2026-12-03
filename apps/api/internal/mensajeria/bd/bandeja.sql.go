@@ -50,17 +50,19 @@ func (q *Queries) AbiertasDeUsuarios(ctx context.Context, arg AbiertasDeUsuarios
 }
 
 const actualizarAjustesBandeja = `-- name: ActualizarAjustesBandeja :one
-UPDATE mensajeria.ajustes_bandeja SET minutos_inactividad = $1, version = version + 1, updated_at = now()
-WHERE id = $2 RETURNING id, empresa_id, minutos_inactividad, version, updated_at
+UPDATE mensajeria.ajustes_bandeja SET minutos_inactividad = $1, volver_al_regresar = $2,
+    version = version + 1, updated_at = now()
+WHERE id = $3 RETURNING id, empresa_id, minutos_inactividad, version, updated_at, volver_al_regresar
 `
 
 type ActualizarAjustesBandejaParams struct {
 	MinutosInactividad int32
+	VolverAlRegresar   bool
 	ID                 int64
 }
 
 func (q *Queries) ActualizarAjustesBandeja(ctx context.Context, arg ActualizarAjustesBandejaParams) (MensajeriaAjustesBandeja, error) {
-	row := q.db.QueryRow(ctx, actualizarAjustesBandeja, arg.MinutosInactividad, arg.ID)
+	row := q.db.QueryRow(ctx, actualizarAjustesBandeja, arg.MinutosInactividad, arg.VolverAlRegresar, arg.ID)
 	var i MensajeriaAjustesBandeja
 	err := row.Scan(
 		&i.ID,
@@ -68,6 +70,7 @@ func (q *Queries) ActualizarAjustesBandeja(ctx context.Context, arg ActualizarAj
 		&i.MinutosInactividad,
 		&i.Version,
 		&i.UpdatedAt,
+		&i.VolverAlRegresar,
 	)
 	return i, err
 }
@@ -102,7 +105,7 @@ func (q *Queries) AgenteSiempreEnHorario(ctx context.Context, arg AgenteSiempreE
 
 const ajustesBandeja = `-- name: AjustesBandeja :one
 
-SELECT id, empresa_id, minutos_inactividad, version, updated_at FROM mensajeria.ajustes_bandeja WHERE coalesce(empresa_id, 0) = $1::bigint
+SELECT id, empresa_id, minutos_inactividad, version, updated_at, volver_al_regresar FROM mensajeria.ajustes_bandeja WHERE coalesce(empresa_id, 0) = $1::bigint
 `
 
 // Ajustes de la bandeja ----------------------------------------------------------------------------
@@ -115,12 +118,13 @@ func (q *Queries) AjustesBandeja(ctx context.Context, empresa int64) (Mensajeria
 		&i.MinutosInactividad,
 		&i.Version,
 		&i.UpdatedAt,
+		&i.VolverAlRegresar,
 	)
 	return i, err
 }
 
 const ajustesBandejaParaActualizar = `-- name: AjustesBandejaParaActualizar :one
-SELECT id, empresa_id, minutos_inactividad, version, updated_at FROM mensajeria.ajustes_bandeja WHERE coalesce(empresa_id, 0) = $1::bigint FOR UPDATE
+SELECT id, empresa_id, minutos_inactividad, version, updated_at, volver_al_regresar FROM mensajeria.ajustes_bandeja WHERE coalesce(empresa_id, 0) = $1::bigint FOR UPDATE
 `
 
 func (q *Queries) AjustesBandejaParaActualizar(ctx context.Context, empresa int64) (MensajeriaAjustesBandeja, error) {
@@ -132,6 +136,7 @@ func (q *Queries) AjustesBandejaParaActualizar(ctx context.Context, empresa int6
 		&i.MinutosInactividad,
 		&i.Version,
 		&i.UpdatedAt,
+		&i.VolverAlRegresar,
 	)
 	return i, err
 }
@@ -915,18 +920,20 @@ func (q *Queries) HorariosDeAgente(ctx context.Context, arg HorariosDeAgentePara
 }
 
 const insertarAjustesBandeja = `-- name: InsertarAjustesBandeja :one
-INSERT INTO mensajeria.ajustes_bandeja (empresa_id, minutos_inactividad) VALUES ($1, $2)
+INSERT INTO mensajeria.ajustes_bandeja (empresa_id, minutos_inactividad, volver_al_regresar)
+VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING
-RETURNING id, empresa_id, minutos_inactividad, version, updated_at
+RETURNING id, empresa_id, minutos_inactividad, version, updated_at, volver_al_regresar
 `
 
 type InsertarAjustesBandejaParams struct {
 	EmpresaID          *int64
 	MinutosInactividad int32
+	VolverAlRegresar   bool
 }
 
 func (q *Queries) InsertarAjustesBandeja(ctx context.Context, arg InsertarAjustesBandejaParams) (MensajeriaAjustesBandeja, error) {
-	row := q.db.QueryRow(ctx, insertarAjustesBandeja, arg.EmpresaID, arg.MinutosInactividad)
+	row := q.db.QueryRow(ctx, insertarAjustesBandeja, arg.EmpresaID, arg.MinutosInactividad, arg.VolverAlRegresar)
 	var i MensajeriaAjustesBandeja
 	err := row.Scan(
 		&i.ID,
@@ -934,6 +941,7 @@ func (q *Queries) InsertarAjustesBandeja(ctx context.Context, arg InsertarAjuste
 		&i.MinutosInactividad,
 		&i.Version,
 		&i.UpdatedAt,
+		&i.VolverAlRegresar,
 	)
 	return i, err
 }
