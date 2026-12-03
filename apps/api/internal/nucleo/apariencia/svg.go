@@ -61,27 +61,86 @@ var atributosSVG = map[string]bool{
 
 var (
 	anclaInterna = regexp.MustCompile(`^#[A-Za-z_][A-Za-z0-9_.:-]*$`)
-	urlCSS       = regexp.MustCompile(`(?i)url\s*\(`)
-	urlInterna   = regexp.MustCompile(`(?i)url\s*\(\s*(['"]?)#[A-Za-z_][A-Za-z0-9_.:-]*['"]?\s*\)`)
+	urlInterna   = regexp.MustCompile(`(?i)^url\s*\(\s*(['"]?)#([A-Za-z_][A-Za-z0-9_.:-]*)['"]?\s*\)`)
 )
 
+// funcionesPermitidas: las únicas funciones que puede llevar un valor (un style o un atributo de
+// presentación): colores, cálculos, variables, las transformaciones de SVG y url(#id) interno.
+// Todo lo demás —image-set, -webkit-image-set, cross-fade, image, src, element, paint, attr y lo que
+// los navegadores agreguen después— queda fuera: lista permitida, no prohibida.
+var funcionesPermitidas = map[string]bool{
+	"rgb": true, "rgba": true, "hsl": true, "hsla": true, "calc": true, "var": true, "min": true, "max": true, "clamp": true,
+	"matrix": true, "translate": true, "translatex": true, "translatey": true, "scale": true, "scalex": true, "scaley": true,
+	"rotate": true, "skewx": true, "skewy": true, "url": true,
+}
+
+func esLetraFuncion(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+}
+
+// MaxUseSVG: cuántos <use> puede tener el documento.
+const MaxUseSVG = 64
+
 // valorSeguro: un valor de atributo (o un style) sin nada que cargue o ejecute: ni escapes CSS
-// (con ellos se esconde «url» o «expression»), ni @import, ni esquemas, ni url(…) que no sea #id.
-func valorSeguro(v string) bool {
+// (con ellos se esconde una función), ni @import, ni esquemas, y cada «(» de una función permitida;
+// url(…) solo como referencia interna #id. Devuelve también los #id a los que apunta.
+func valorSeguro(v string) (bool, []string) {
 	if !utf8.ValidString(v) || strings.ContainsAny(v, "\\<>\x00") {
-		return false
+		return false, nil
 	}
 	l := strings.ToLower(v)
 	for _, prohibido := range []string{"javascript:", "vbscript:", "data:", "expression", "@import", "behavior", "-moz-binding"} {
 		if strings.Contains(l, prohibido) {
-			return false
+			return false, nil
 		}
 	}
-	// Todo url( debe ser una referencia interna completa.
-	return len(urlCSS.FindAllStringIndex(v, -1)) == len(urlInterna.FindAllStringIndex(v, -1))
+	var refs []string
+	for i := 0; i < len(v); i++ {
+		if v[i] != '(' {
+			continue
+		}
+		// El nombre pegado (o con espacios) al «(», leído hacia atrás: lineal en el largo del valor.
+		fin := i
+		for fin > 0 && (v[fin-1] == ' ' || v[fin-1] == '\t' || v[fin-1] == '\n' || v[fin-1] == '\r') {
+			fin--
+		}
+		inicio := fin
+		for inicio > 0 && esLetraFuncion(v[inicio-1]) {
+			inicio--
+		}
+		nombre := strings.ToLower(v[inicio:fin])
+		if !funcionesPermitidas[nombre] {
+			return false, nil
+		}
+		if nombre == "url" {
+			u := urlInterna.FindStringSubmatch(v[inicio:])
+			if u == nil {
+				return false, nil
+			}
+			refs = append(refs, u[2])
+		}
+	}
+	return true, refs
+}
+
+// nodoSVG: lo que importa de un elemento con id para cortar la expansión de <use>.
+type nodoSVG struct {
+	conUse bool     // es un <use> o tiene uno dentro
+	refs   []string // #id a los que apunta él o algo de su interior (href y url(#id))
+}
+
+// abierto: un elemento escrito que todavía no se cerró.
+type abierto struct {
+	id string
+	nodoSVG
 }
 
 // SanearSVG devuelve el SVG reescrito solo con lo permitido, o ErrSVGInvalido.
+//
+// Además corta la expansión de <use> (la «bomba» de 10 <use> por nivel): un <use> no puede apuntar
+// a un elemento que contenga otro <use>, ni directamente ni a través de lo que ese elemento
+// referencia (otro href o un url(#id), p. ej. un patrón con <use> dentro); y no puede haber más de
+// MaxUseSVG en el documento.
 func SanearSVG(entrada []byte) ([]byte, error) {
 	entrada = bytes.TrimPrefix(entrada, []byte("\xef\xbb\xbf"))
 	if !utf8.Valid(entrada) {
@@ -91,12 +150,14 @@ func SanearSVG(entrada []byte) ([]byte, error) {
 	d.Strict = true
 	// Solo UTF-8: un encoding declarado distinto es un error (CharsetReader nil).
 	var (
-		salida      bytes.Buffer
-		profundidad int // elementos abiertos que se escriben
-		saltar      int // > 0: dentro de un elemento quitado
-		elementos   int
-		raiz        bool
-		cerrada     bool
+		salida    bytes.Buffer
+		pila      []abierto // elementos escritos abiertos
+		saltar    int       // > 0: dentro de un elemento quitado
+		elementos int
+		raiz      bool
+		cerrada   bool
+		nodos     = map[string]nodoSVG{}
+		destinos  []string // a qué apunta cada <use>
 	)
 	for {
 		tok, err := d.Token()
@@ -109,7 +170,7 @@ func SanearSVG(entrada []byte) ([]byte, error) {
 		switch x := tok.(type) {
 		case xml.StartElement:
 			elementos++
-			if elementos > maxElementosSVG || profundidad+saltar >= maxProfundidadSVG {
+			if elementos > maxElementosSVG || len(pila)+saltar >= maxProfundidadSVG {
 				return nil, ErrSVGInvalido
 			}
 			if cerrada {
@@ -130,20 +191,39 @@ func SanearSVG(entrada []byte) ([]byte, error) {
 				saltar = 1
 				continue
 			}
-			escribirInicio(&salida, x, profundidad == 0)
-			profundidad++
+			id, href, refs := escribirInicio(&salida, x, len(pila) == 0)
+			a := abierto{id: id, nodoSVG: nodoSVG{refs: refs}}
+			if x.Name.Local == "use" {
+				a.conUse = true
+				if href != "" {
+					destinos = append(destinos, href)
+				}
+				if len(destinos) > MaxUseSVG {
+					return nil, ErrSVGInvalido
+				}
+			}
+			pila = append(pila, a)
 		case xml.EndElement:
 			if saltar > 0 {
 				saltar--
 				continue
 			}
-			profundidad--
+			a := pila[len(pila)-1]
+			pila = pila[:len(pila)-1]
+			if a.id != "" {
+				nodos[a.id] = a.nodoSVG
+			}
+			if len(pila) > 0 {
+				padre := &pila[len(pila)-1]
+				padre.conUse = padre.conUse || a.conUse
+				padre.refs = append(padre.refs, a.refs...)
+			}
 			salida.WriteString("</" + x.Name.Local + ">")
-			if profundidad == 0 {
+			if len(pila) == 0 {
 				cerrada = true
 			}
 		case xml.CharData:
-			if saltar > 0 || profundidad == 0 {
+			if saltar > 0 || len(pila) == 0 {
 				continue
 			}
 			_ = xml.EscapeText(&salida, x)
@@ -157,10 +237,41 @@ func SanearSVG(entrada []byte) ([]byte, error) {
 	if !raiz || !cerrada {
 		return nil, ErrSVGInvalido
 	}
+	estado := map[string]int{} // 1: revisando (un ciclo cuenta como expansivo), 2: expansivo, 3: no
+	var expansivo func(id string) bool
+	expansivo = func(id string) bool {
+		switch estado[id] {
+		case 1, 2:
+			return true
+		case 3:
+			return false
+		}
+		n, ok := nodos[id]
+		if !ok {
+			return false // un #id que no existe no dibuja nada
+		}
+		estado[id] = 1
+		r := n.conUse
+		for _, ref := range n.refs {
+			r = r || expansivo(ref)
+		}
+		estado[id] = 3
+		if r {
+			estado[id] = 2
+		}
+		return r
+	}
+	for _, destino := range destinos {
+		if expansivo(destino) {
+			return nil, ErrSVGInvalido
+		}
+	}
 	return salida.Bytes(), nil
 }
 
-func escribirInicio(b *bytes.Buffer, e xml.StartElement, esRaiz bool) {
+// escribirInicio escribe la etiqueta con sus atributos permitidos y devuelve su id, el #id de su
+// href (sin «#») y los #id a los que apunta con url(…).
+func escribirInicio(b *bytes.Buffer, e xml.StartElement, esRaiz bool) (id, href string, refs []string) {
 	b.WriteString("<" + e.Name.Local)
 	if esRaiz {
 		b.WriteString(` xmlns="` + nsSVG + `"`)
@@ -180,16 +291,30 @@ func escribirInicio(b *bytes.Buffer, e xml.StartElement, esRaiz bool) {
 		if nombre == "xmlns" || strings.HasPrefix(strings.ToLower(nombre), "on") || !atributosSVG[nombre] || vistos[nombre] {
 			continue
 		}
-		if nombre == "href" && !anclaInterna.MatchString(strings.TrimSpace(a.Value)) {
-			continue
+		valor := a.Value
+		if nombre == "href" {
+			valor = strings.TrimSpace(valor)
+			if !anclaInterna.MatchString(valor) {
+				continue
+			}
 		}
-		if !valorSeguro(a.Value) {
+		ok, suyas := valorSeguro(valor)
+		if !ok {
 			continue
 		}
 		vistos[nombre] = true
+		switch nombre {
+		case "id":
+			id = valor
+		case "href":
+			href = valor[1:]
+			refs = append(refs, href)
+		}
+		refs = append(refs, suyas...)
 		b.WriteString(" " + nombre + `="`)
-		_ = xml.EscapeText(b, []byte(a.Value))
+		_ = xml.EscapeText(b, []byte(valor))
 		b.WriteString(`"`)
 	}
 	b.WriteString(">")
+	return id, href, refs
 }

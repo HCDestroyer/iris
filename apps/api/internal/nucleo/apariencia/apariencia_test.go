@@ -411,7 +411,7 @@ func TestAparienciaLogoYFondo(t *testing.T) {
 	x.esperar(x.api(admin, http.MethodPost, "/api/v1/apariencia/logo-login", map[string]any{"archivo": "x"}), http.StatusUnsupportedMediaType)
 
 	// Fondo: WebP por la firma.
-	webp := append([]byte("RIFF\x00\x00\x00\x00WEBPVP8L"), make([]byte, 64)...)
+	webp := append([]byte("RIFF\x00\x00\x00\x00WEBPVP8L\x00\x00\x00\x00\x2f\x3f\xc0\x0f\x00"), make([]byte, 64)...) // 64×64
 	v = x.esperar(x.subir(admin, "/api/v1/apariencia/fondo-login", webp), http.StatusOK).cuerpo
 	f, _ := v["fondoLogin"].(map[string]any)
 	if f["mime"] != "image/webp" || !strings.HasSuffix(fmt.Sprint(f["nombre"]), ".webp") {
@@ -444,6 +444,54 @@ func TestAparienciaLogoYFondo(t *testing.T) {
 	}
 	if obj := x.objetos(); len(obj) != 0 {
 		t.Fatalf("tras restablecer quedan archivos: %v", obj)
+	}
+}
+
+// Subir y quitar a la vez el mismo archivo: el borrado del almacén posterior al COMMIT de «quitar» no
+// puede alcanzar al objeto que la subida dejó vigente (cada subida tiene su propia clave).
+func TestAparienciaSubirYQuitarALaVez(t *testing.T) {
+	x := nuevoEntorno(t)
+	admin := x.persona([]int64{1}, "admin")
+	logo := pngDe(t, 32, 32)
+	for i := range 15 {
+		v := x.esperar(x.subir(admin, "/api/v1/apariencia/logo-login", logo), http.StatusOK).cuerpo
+		version := v["version"]
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			r := x.peticion(admin, http.MethodPost, "/api/v1/apariencia/logo-login/quitar", strings.NewReader(fmt.Sprintf(`{"version":%v}`, version)),
+				map[string]string{"Content-Type": "application/json"})
+			if r.status != http.StatusOK && r.status != http.StatusConflict {
+				t.Errorf("quitar: %d %s", r.status, r.crudo)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			// Tras el quitar o antes: si va antes, no cambia nada y el quitar lo quita; si va después, vuelve.
+			r := x.subir(admin, "/api/v1/apariencia/logo-login", logo)
+			if r.status != http.StatusOK {
+				t.Errorf("subir: %d %s", r.status, r.crudo)
+			}
+		}()
+		wg.Wait()
+		// Lo vigente siempre se puede servir.
+		x.reloj = x.reloj.Add(apariencia.VigenciaCache + time.Second)
+		p := x.esperar(x.api(persona{}, http.MethodGet, rutaPublica, nil), http.StatusOK).cuerpo
+		if ruta, ok := p["logoLogin"].(string); ok {
+			r := x.peticion(persona{}, http.MethodGet, ruta, nil, nil)
+			if r.status != http.StatusOK || !bytes.Equal([]byte(r.crudo), logo) {
+				t.Fatalf("vuelta %d: el logo vigente %s no se sirve (%d)", i, ruta, r.status)
+			}
+		}
+		// Si hubo logo, en el almacén queda exactamente ese; si no, ninguno.
+		obj := x.objetos()
+		if _, hay := p["logoLogin"].(string); (hay && len(obj) != 1) || (!hay && len(obj) != 0) {
+			t.Fatalf("vuelta %d: logo %v, objetos %v", i, p["logoLogin"], obj)
+		}
+		// Para la siguiente vuelta, sin logo.
+		v = x.esperar(x.api(admin, http.MethodGet, rutaPanel, nil), http.StatusOK).cuerpo
+		x.esperar(x.api(admin, http.MethodPost, "/api/v1/apariencia/logo-login/quitar", map[string]any{"version": v["version"]}), http.StatusOK)
 	}
 }
 

@@ -37,7 +37,7 @@ const (
 
 var (
 	seguridad    = []map[string][]string{{"sesion": {}}}
-	nombreValido = regexp.MustCompile(`^(logo-login|fondo-login)-[0-9a-f]{16}\.(png|jpg|webp|svg)$`)
+	nombreValido = regexp.MustCompile(`^(logo-login|fondo-login)-[0-9a-f]{16}-[0-9a-f]{8}\.(png|jpg|webp|svg)$`)
 )
 
 type cuerpo[T any] struct {

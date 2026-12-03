@@ -11077,7 +11077,7 @@ export interface components {
              * @enum {string}
              */
             mime: "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml";
-            /** @description <uso>-<16 hex del sha256>.<ext>: cambia con el contenido (se sirve inmutable) */
+            /** @description <uso>-<16 hex del sha256>-<8 hex al azar>.<ext>: único por subida (se sirve inmutable) */
             nombre: string;
             sha256: string;
             /**

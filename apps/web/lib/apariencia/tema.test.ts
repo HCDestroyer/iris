@@ -67,7 +67,7 @@ describe("tema de la apariencia", () => {
             modoPredeterminado: "oscuro",
             marca: "  RedSur ",
             eslogan: " Internet que llega ",
-            logoLogin: "/api/v1/apariencia/archivos/logo-login-0123456789abcdef.svg",
+            logoLogin: "/api/v1/apariencia/archivos/logo-login-0123456789abcdef-a1b2c3d4.svg",
             fondoLogin: "https://evil.example/fondo.png",
             version: 4,
         });
@@ -76,7 +76,7 @@ describe("tema de la apariencia", () => {
             modoPredeterminado: "oscuro",
             marca: "RedSur",
             eslogan: "Internet que llega",
-            logoLogin: "/api/v1/apariencia/archivos/logo-login-0123456789abcdef.svg",
+            logoLogin: "/api/v1/apariencia/archivos/logo-login-0123456789abcdef-a1b2c3d4.svg",
             fondoLogin: null,
             version: 4,
         });
@@ -132,7 +132,7 @@ describe("pantalla Apariencia (lógica)", () => {
             modoPredeterminado: "claro",
             marca: "RedSur",
             eslogan: "Hola",
-            logoLogin: { nombre: "logo-login-0123456789abcdef.png", url: "/api/v1/apariencia/archivos/logo-login-0123456789abcdef.png", mime: "image/png", tamano: 10, sha256: "x" },
+            logoLogin: { nombre: "logo-login-0123456789abcdef-a1b2c3d4.png", url: "/api/v1/apariencia/archivos/logo-login-0123456789abcdef-a1b2c3d4.png", mime: "image/png", tamano: 10, sha256: "x" },
             fabrica: false,
             version: 3,
             actualizadoEn: "2026-12-03T15:00:00Z",

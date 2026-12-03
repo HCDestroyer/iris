@@ -34,7 +34,7 @@ const HEX = /^#[0-9a-f]{6}$/;
 const COLORES = new Set<string>(["indigo", "azul", "violeta", "esmeralda", "naranja", "rosa", "pizarra"]);
 const MODOS = new Set<string>(["sistema", "claro", "oscuro"]);
 /** Rutas de los archivos: solo las de la API, con el nombre que arma el servidor (nunca otra URL). */
-const RUTA_ARCHIVO = /^\/api\/v1\/apariencia\/archivos\/(logo|fondo)-login-[0-9a-f]{16}\.(png|jpg|webp|svg)$/;
+const RUTA_ARCHIVO = /^\/api\/v1\/apariencia\/archivos\/(logo|fondo)-login-[0-9a-f]{16}-[0-9a-f]{8}\.(png|jpg|webp|svg)$/;
 
 function esObjeto(v: unknown): v is Record<string, unknown> {
     return typeof v === "object" && v !== null;

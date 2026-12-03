@@ -23,6 +23,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
@@ -66,6 +68,7 @@ type Modulo struct {
 	leerFila    *auditoria.Caso[struct{}, aparienciabd.NucleoApariencium]
 
 	cache    cacheFila
+	unaVez   singleflight.Group
 	lecturas atomic.Int64
 }
 
@@ -118,10 +121,12 @@ func (m *Modulo) fila(ctx context.Context) (aparienciabd.NucleoApariencium, erro
 	}
 	generacion := m.cache.generacion
 	m.cache.mu.Unlock()
-	f, err := m.leerFila.Ejecutar(ctx, struct{}{})
+	// Muchas lecturas a la vez con la caché vencida van a la base una sola vez.
+	v, err, _ := m.unaVez.Do("fila", func() (any, error) { return m.leerFila.Ejecutar(context.WithoutCancel(ctx), struct{}{}) })
 	if err != nil {
-		return f, err
+		return aparienciabd.NucleoApariencium{}, err
 	}
+	f, _ := v.(aparienciabd.NucleoApariencium)
 	m.cache.mu.Lock()
 	if m.cache.generacion == generacion {
 		m.cache.fila, m.cache.hasta = f, ahora.Add(VigenciaCache)
@@ -141,7 +146,7 @@ func (m *Modulo) invalidarCache() {
 
 // ArchivoApariencia es el logo o el fondo guardado.
 type ArchivoApariencia struct {
-	Nombre string `json:"nombre" doc:"<uso>-<16 hex del sha256>.<ext>: cambia con el contenido (se sirve inmutable)"`
+	Nombre string `json:"nombre" doc:"<uso>-<16 hex del sha256>-<8 hex al azar>.<ext>: único por subida (se sirve inmutable)"`
 	URL    string `json:"url" doc:"Ruta pública del archivo (GET, sin sesión)"`
 	Mime   string `json:"mime" enum:"image/png,image/jpeg,image/webp,image/svg+xml" doc:"Decidido por la firma del contenido"`
 	Tamano int64  `json:"tamano" doc:"Bytes (del SVG ya saneado)"`
@@ -329,7 +334,7 @@ func (m *Modulo) ArchivoPublico(ctx context.Context, nombre string) (ArchivoApar
 		if m.cfg.Almacen == nil {
 			return ArchivoApariencia{}, nil, nucleo.NoDisponible("No hay almacenamiento de archivos configurado")
 		}
-		rc, err := m.cfg.Almacen.Abrir(ctx, claveAlmacen(uso, a.Sha256))
+		rc, err := m.cfg.Almacen.Abrir(ctx, claveAlmacen(a.Nombre))
 		if err != nil {
 			slog.ErrorContext(ctx, "apariencia: abrir en el almacén", "nombre", nombre, "err", err)
 			return ArchivoApariencia{}, nil, nucleo.NoEncontrado("El archivo no está en el almacenamiento")
@@ -454,7 +459,7 @@ func (m *Modulo) aplicar(ctx context.Context, t *auditoria.Tx, antes aparienciab
 	var huerfanas []string
 	for _, uso := range []Uso{UsoLogo, UsoFondo} {
 		if a := previo.archivo(uso); a != nil && !igualArchivo(a, nuevo.archivo(uso)) {
-			huerfanas = append(huerfanas, claveAlmacen(uso, a.Sha256))
+			huerfanas = append(huerfanas, claveAlmacen(a.Nombre))
 		}
 	}
 	t.AlConfirmar(func(ctx context.Context) {
@@ -504,18 +509,22 @@ func (m *Modulo) nuevoSubir(accion string, permiso nucleo.Permiso, uso Uso) *aud
 			if m.cfg.Almacen == nil {
 				return Apariencia{}, nucleo.NoDisponible("No hay almacenamiento de archivos configurado")
 			}
-			// Primero el almacén (la clave es la huella: reescribirla con el mismo contenido es válido).
-			// Si la transacción falla después, el objeto queda sin usar y lo pisa la próxima subida igual.
-			if err := m.cfg.Almacen.Guardar(ctx, claveAlmacen(uso, listo.Sha256), bytes.NewReader(listo.Contenido),
-				int64(len(listo.Contenido)), listo.Mime, listo.Sha256); err != nil {
-				slog.ErrorContext(ctx, "apariencia: guardar en el almacén", "uso", uso.Codigo, "err", err)
-				return Apariencia{}, nucleo.NuevoProblema(503, "almacen_no_disponible", "Almacenamiento no disponible", "Vuelve a intentar en unos minutos")
-			}
 			antes, err := bloquear(ctx, t, 0)
 			if err != nil {
 				return Apariencia{}, err
 			}
 			nuevo := estadoDe(antes)
+			if a := nuevo.archivo(uso); a != nil && a.Sha256 == listo.Sha256 {
+				// El mismo archivo otra vez: nada cambia (ni se escribe otro objeto).
+				return m.aplicar(ctx, t, antes, nuevo)
+			}
+			// La clave es única por subida (nombreUnico): si la transacción falla después, el objeto
+			// queda huérfano, pero nunca pisa ni lo borra nadie que esté vigente.
+			if err := m.cfg.Almacen.Guardar(ctx, claveAlmacen(listo.Nombre), bytes.NewReader(listo.Contenido),
+				int64(len(listo.Contenido)), listo.Mime, listo.Sha256); err != nil {
+				slog.ErrorContext(ctx, "apariencia: guardar en el almacén", "uso", uso.Codigo, "err", err)
+				return Apariencia{}, nucleo.NuevoProblema(503, "almacen_no_disponible", "Almacenamiento no disponible", "Vuelve a intentar en unos minutos")
+			}
 			a := &archivoFila{Nombre: listo.Nombre, Mime: listo.Mime, Sha256: listo.Sha256, Tamano: int64(len(listo.Contenido))}
 			if uso.Codigo == UsoLogo.Codigo {
 				nuevo.Logo = a

@@ -13,8 +13,8 @@ describe("marca del inicio de sesión", () => {
     });
 
     it("con logo y eslogan: la imagen con su texto alternativo y el eslogan (escapado)", () => {
-        const html = renderToStaticMarkup(<VistaMarca marca="Redes <del> Sur" eslogan="Internet & más" logo="/api/v1/apariencia/archivos/logo-login-0123456789abcdef.png" />);
-        expect(html).toContain('src="/api/v1/apariencia/archivos/logo-login-0123456789abcdef.png"');
+        const html = renderToStaticMarkup(<VistaMarca marca="Redes <del> Sur" eslogan="Internet & más" logo="/api/v1/apariencia/archivos/logo-login-0123456789abcdef-a1b2c3d4.png" />);
+        expect(html).toContain('src="/api/v1/apariencia/archivos/logo-login-0123456789abcdef-a1b2c3d4.png"');
         expect(html).toContain('alt="Logo de Redes &lt;del&gt; Sur"');
         expect(html).toContain("Internet &amp; más");
     });
@@ -23,8 +23,8 @@ describe("marca del inicio de sesión", () => {
         const sin = renderToStaticMarkup(<FondoInicio apariencia={APARIENCIA_FABRICA}>x</FondoInicio>);
         expect(sin).toContain('data-con-fondo="false"');
         expect(sin).not.toContain("background-image");
-        const con = renderToStaticMarkup(<FondoInicio apariencia={{ ...APARIENCIA_FABRICA, fondoLogin: "/api/v1/apariencia/archivos/fondo-login-0123456789abcdef.webp" }}>x</FondoInicio>);
+        const con = renderToStaticMarkup(<FondoInicio apariencia={{ ...APARIENCIA_FABRICA, fondoLogin: "/api/v1/apariencia/archivos/fondo-login-0123456789abcdef-a1b2c3d4.webp" }}>x</FondoInicio>);
         expect(con).toContain('data-con-fondo="true"');
-        expect(con).toContain("background-image:url(&quot;/api/v1/apariencia/archivos/fondo-login-0123456789abcdef.webp&quot;)");
+        expect(con).toContain("background-image:url(&quot;/api/v1/apariencia/archivos/fondo-login-0123456789abcdef-a1b2c3d4.webp&quot;)");
     });
 });

@@ -1735,7 +1735,7 @@
             "type": "string"
           },
           "nombre": {
-            "description": "\u003cuso\u003e-\u003c16 hex del sha256\u003e.\u003cext\u003e: cambia con el contenido (se sirve inmutable)",
+            "description": "\u003cuso\u003e-\u003c16 hex del sha256\u003e-\u003c8 hex al azar\u003e.\u003cext\u003e: único por subida (se sirve inmutable)",
             "type": "string"
           },
           "sha256": {

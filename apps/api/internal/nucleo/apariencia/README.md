@@ -13,13 +13,18 @@ modelo de Argos (`apariencia.md` v1.0.0 de su lado) adaptado a Iris.
   el texto sobre el relleno suave. `TestTemasSinTeal`: ningún tono entre 160° y 200° ni a menos de
   15° del teal. El cian del acento es fijo.
 - **Archivos** (`archivo.go`, `svg.go`): el tipo se decide por la firma (PNG, JPEG, WebP; SVG si es
-  XML con `<svg`). Logo: PNG o SVG, hasta 512 KB. Fondo: PNG, JPEG, WebP o SVG, hasta 1,5 MB. El SVG
-  se reescribe con una lista permitida de elementos y atributos de dibujo: sin `<script>`,
-  `<foreignObject>`, `<style>`, `<image>`, `<a>`, animaciones, manejadores `on*`, `href` que no sea
-  `#id`, `url(…)` externas, escapes CSS, DOCTYPE ni entidades (`svg_test.go` prueba los intentos de
-  XSS). Se guardan en el almacén de adjuntos (local o S3) con la clave
-  `apariencia/<uso>-<sha256>`; el nombre público lleva 16 hex del sha256
-  (`logo-login-<hex>.svg`). Al reemplazar o quitar, el anterior se borra del almacén tras el COMMIT.
+  XML con `<svg`). Logo: PNG o SVG, hasta 512 KB. Fondo: PNG, JPEG, WebP o SVG, hasta 1,5 MB. PNG,
+  JPEG y WebP (VP8, VP8L o VP8X, leído del encabezado) hasta 8192 px por lado. El SVG se reescribe
+  con una lista permitida de elementos y atributos de dibujo: sin `<script>`, `<foreignObject>`,
+  `<style>`, `<image>`, `<a>`, animaciones, manejadores `on*`, `href` que no sea `#id`, escapes CSS,
+  DOCTYPE ni entidades; en los valores solo funciones permitidas (`rgb`, `rgba`, `hsl`, `hsla`,
+  `calc`, `var`, `min`, `max`, `clamp`, las transformaciones y `url(#id)` interno: fuera
+  `image-set`, `cross-fade`, `image(`, `element(`…). Contra la bomba de `<use>`: un `<use>` no puede
+  apuntar a algo que contenga otro `<use>` (directo o por lo que referencia) y hay como mucho 64
+  (`svg_test.go` prueba los intentos de XSS y la bomba de 10^12). Se guardan en el almacén de
+  adjuntos (local o S3) con una clave única por subida, sacada del nombre público
+  (`logo-login-<16 hex del sha256>-<8 hex al azar>.svg`): nunca se reutiliza, así que borrar el
+  anterior tras el COMMIT no alcanza a una subida simultánea.
 - **Casos de uso** (`apariencia.go`), todos con su transacción y auditoría por campo
   (`auditoria.cambios`, entidad `apariencia`; los archivos por su nombre, que lleva la huella):
     - `Ver` (`apariencia.ver`): la apariencia, `fabrica`, `version`, el catálogo `temas[]` y los límites.
@@ -28,7 +33,7 @@ modelo de Argos (`apariencia.md` v1.0.0 de su lado) adaptado a Iris.
     - `QuitarLogo` / `QuitarFondo` (`apariencia.quitar_logo` / `.quitar_fondo`) y `Restablecer`
       (`apariencia.restablecer`): con `version` (409).
     - Lectura pública (sin sesión, sin auditoría): la fila en una caché del proceso de 30 s que
-      cualquier cambio renueva.
+      cualquier cambio renueva; las lecturas simultáneas con la caché vencida van una sola vez a la base (singleflight).
   Si nada cambia, no sube la versión ni emite. Es de la instalación: exige operar sin límite de
   empresa (`empresas.todas` o una instalación sin empresas). Solo personas. Los permisos que no son
   de ver están en `nucleo.PermisosSensibles` (MFA y re-autenticación en el autologin).

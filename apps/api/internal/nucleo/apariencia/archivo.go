@@ -2,11 +2,14 @@ package apariencia
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"image"
 	_ "image/jpeg" // DecodeConfig de JPEG
 	_ "image/png"  // DecodeConfig de PNG
+	"strings"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 )
@@ -63,11 +66,23 @@ type ArchivoListo struct {
 	Mime      string
 	Contenido []byte
 	Sha256    string
-	Nombre    string // logo-login-<16 hex del sha256>.<ext>
+	Nombre    string // logo-login-<16 hex del sha256>-<8 hex al azar>.<ext>
 }
 
-// Clave en el almacén de adjuntos: por su huella (el mismo contenido, la misma clave).
-func claveAlmacen(uso Uso, sha string) string { return "apariencia/" + uso.Codigo + "-" + sha }
+// claveAlmacen: la clave en el almacén de adjuntos sale del nombre, que es único por subida (lleva
+// 8 hex al azar además de la huella). Así una clave nunca se reutiliza: el borrado de un archivo
+// reemplazado o quitado (después del COMMIT) no puede alcanzar al de una subida que, con el mismo
+// contenido, acaba de quedar vigente.
+func claveAlmacen(nombre string) string {
+	return "apariencia/" + strings.ReplaceAll(nombre, ".", "-")
+}
+
+// nombreUnico: <uso>-<16 hex del sha256>-<8 hex al azar>.<ext>.
+func nombreUnico(uso Uso, sha, mime string) string {
+	var r [4]byte
+	_, _ = rand.Read(r[:])
+	return uso.Codigo + "-" + sha[:16] + "-" + hex.EncodeToString(r[:]) + "." + extensiones[mime]
+}
 
 // PrepararArchivo comprueba el tipo por la firma, el tamaño y, si es SVG, lo sanea.
 func PrepararArchivo(uso Uso, crudo []byte) (ArchivoListo, error) {
@@ -93,6 +108,14 @@ func PrepararArchivo(uso Uso, crudo []byte) (ArchivoListo, error) {
 			return ArchivoListo{}, nucleo.ReglaNegocio("svg_invalido", "El SVG no se pudo leer: guárdalo de nuevo como SVG simple (sin scripts ni imágenes incrustadas)")
 		}
 		contenido = limpio
+	case "image/webp":
+		ancho, alto, ok := ladosWebP(crudo)
+		if !ok {
+			return ArchivoListo{}, nucleo.ReglaNegocio("imagen_invalida", "La imagen está dañada o no se pudo leer")
+		}
+		if ancho > maxLado || alto > maxLado {
+			return ArchivoListo{}, nucleo.ReglaNegocio("imagen_demasiado_grande", "La imagen mide más de 8192 píxeles de lado: redúcela")
+		}
 	case "image/png", "image/jpeg":
 		c, _, err := image.DecodeConfig(bytes.NewReader(crudo))
 		if err != nil || c.Width <= 0 || c.Height <= 0 {
@@ -107,7 +130,37 @@ func PrepararArchivo(uso Uso, crudo []byte) (ArchivoListo, error) {
 	}
 	suma := sha256.Sum256(contenido)
 	sha := hex.EncodeToString(suma[:])
-	return ArchivoListo{Mime: mime, Contenido: contenido, Sha256: sha, Nombre: uso.Codigo + "-" + sha[:16] + "." + extensiones[mime]}, nil
+	return ArchivoListo{Mime: mime, Contenido: contenido, Sha256: sha, Nombre: nombreUnico(uso, sha, mime)}, nil
+}
+
+// ladosWebP lee el ancho y el alto del encabezado del primer bloque (VP8, VP8L o VP8X), sin
+// decodificar la imagen. ok = false si el encabezado no es válido.
+func ladosWebP(b []byte) (ancho, alto int, ok bool) {
+	if len(b) < 30 {
+		return 0, 0, false
+	}
+	d := b[20:] // después de RIFF<tamaño>WEBP y el encabezado del bloque (FourCC + tamaño)
+	switch string(b[12:16]) {
+	case "VP8 ": // con pérdida: etiqueta de 3 bytes, código de inicio 9d 01 2a y lados de 14 bits
+		if d[3] != 0x9d || d[4] != 0x01 || d[5] != 0x2a {
+			return 0, 0, false
+		}
+		ancho = int(binary.LittleEndian.Uint16(d[6:8]) & 0x3fff)
+		alto = int(binary.LittleEndian.Uint16(d[8:10]) & 0x3fff)
+	case "VP8L": // sin pérdida: firma 0x2f y lados - 1 en 14 bits cada uno
+		if d[0] != 0x2f {
+			return 0, 0, false
+		}
+		v := binary.LittleEndian.Uint32(d[1:5])
+		ancho = int(v&0x3fff) + 1
+		alto = int((v>>14)&0x3fff) + 1
+	case "VP8X": // extendido: 4 bytes de banderas y lienzo - 1 en 24 bits cada lado
+		ancho = int(uint32(d[4])|uint32(d[5])<<8|uint32(d[6])<<16) + 1
+		alto = int(uint32(d[7])|uint32(d[8])<<8|uint32(d[9])<<16) + 1
+	default:
+		return 0, 0, false
+	}
+	return ancho, alto, ancho > 0 && alto > 0
 }
 
 func demasiadoGrande(uso Uso) error {

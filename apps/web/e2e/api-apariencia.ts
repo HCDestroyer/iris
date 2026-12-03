@@ -108,7 +108,7 @@ const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "
 export function apiApariencia(opciones: OpcionesApariencia | undefined) {
     let n = 0;
     const nuevoArchivo = (uso: "logo" | "fondo", mime: string, contenido: Buffer): ArchivoFalso => ({
-        nombre: `${uso}-login-${(++n).toString(16).padStart(16, "0")}.${EXT[mime] ?? "bin"}`,
+        nombre: `${uso}-login-${(++n).toString(16).padStart(16, "0")}-00c0ffee.${EXT[mime] ?? "bin"}`,
         mime,
         contenido,
     });
