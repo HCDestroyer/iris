@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -21,10 +22,23 @@ import (
 //go:embed *.sql
 var archivos embed.FS
 
-// EsquemaRiver es el schema donde viven las tablas de River.
+// EsquemaRiver es el schema de River del worker (cmd/worker): sus colas default, integracion y relay,
+// sus periódicos y su líder. La API y la mensajería solo insertan en él.
 const EsquemaRiver = "river"
 
-// Migrar aplica las migraciones goose pendientes y luego las de River (en el schema river).
+// EsquemaRiverMensajeria es el schema de River de la mensajería (cmd/mensajeria): su cola
+// ColaMensajeria, sus periódicos y su propio líder. River elige un líder por schema entre los
+// clientes que trabajan colas, y solo el líder rescata los trabajos colgados y descarta los de tipos
+// que no conoce; con un schema por proceso, cada líder conoce todos los tipos de su schema. El worker
+// y la API solo insertan en él.
+const EsquemaRiverMensajeria = "river_mensajeria"
+
+// ColaMensajeria es la cola de la mensajería (mensajeria.Cola), la única de EsquemaRiverMensajeria.
+const ColaMensajeria = "mensajeria"
+
+// Migrar aplica las migraciones goose pendientes, luego las de River (en los schemas river y
+// river_mensajeria) y por último mueve a river_mensajeria los trabajos de la cola mensajeria que
+// quedaron en river (MoverColaMensajeria).
 // Usa advisory locks: dos procesos no migran a la vez.
 func Migrar(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 	if log == nil {
@@ -72,19 +86,32 @@ func Migrar(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 		log.InfoContext(ctx, "migración aplicada", "archivo", r.Source.Path, "duracion", r.Duration)
 	}
 
-	if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+EsquemaRiver); err != nil {
-		return fmt.Errorf("river: crear schema: %w", err)
+	for _, esquema := range []string{EsquemaRiver, EsquemaRiverMensajeria} {
+		if err := migrarRiver(ctx, pool, esquema, log); err != nil {
+			return err
+		}
 	}
-	migrador, err := rivermigrate.New(riverpgxv5.New(pool), &rivermigrate.Config{Schema: EsquemaRiver, Logger: log})
+	if _, err := MoverColaMensajeria(ctx, pool, log); err != nil {
+		return fmt.Errorf("river: mover la cola mensajeria: %w", err)
+	}
+	return nil
+}
+
+// migrarRiver crea el schema y le aplica las migraciones de River.
+func migrarRiver(ctx context.Context, pool *pgxpool.Pool, esquema string, log *slog.Logger) error {
+	if _, err := pool.Exec(ctx, "CREATE SCHEMA IF NOT EXISTS "+pgx.Identifier{esquema}.Sanitize()); err != nil {
+		return fmt.Errorf("river: crear schema %s: %w", esquema, err)
+	}
+	migrador, err := rivermigrate.New(riverpgxv5.New(pool), &rivermigrate.Config{Schema: esquema, Logger: log})
 	if err != nil {
-		return fmt.Errorf("river: %w", err)
+		return fmt.Errorf("river (%s): %w", esquema, err)
 	}
 	res, err := migrador.Migrate(ctx, rivermigrate.DirectionUp, nil)
 	if err != nil {
-		return fmt.Errorf("river migrate: %w", err)
+		return fmt.Errorf("river migrate (%s): %w", esquema, err)
 	}
 	for _, v := range res.Versions {
-		log.InfoContext(ctx, "migración de River aplicada", "version", v.Version)
+		log.InfoContext(ctx, "migración de River aplicada", "schema", esquema, "version", v.Version)
 	}
 	return nil
 }

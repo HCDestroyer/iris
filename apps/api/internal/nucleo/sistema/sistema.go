@@ -115,8 +115,10 @@ type Config struct {
 	// (IRIS_SISTEMA_DISCO_BASE; vacía = la base está en el mismo disco).
 	DiscoDatos string
 	DiscoBase  string
-	// EsquemaRiver: el schema de River («river»).
-	EsquemaRiver string
+	// EsquemaRiver: el schema de River del worker («river»). EsquemaRiverMensajeria: el de la
+	// mensajería («river_mensajeria»), con su cola y su mantenimiento.
+	EsquemaRiver           string
+	EsquemaRiverMensajeria string
 	// Proc: raíz de /proc (pruebas).
 	Proc string
 	// Reloj (pruebas).
@@ -164,6 +166,9 @@ func Nuevo(cfg Config) *Modulo {
 	}
 	if cfg.EsquemaRiver == "" {
 		cfg.EsquemaRiver = "river"
+	}
+	if cfg.EsquemaRiverMensajeria == "" {
+		cfg.EsquemaRiverMensajeria = "river_mensajeria"
 	}
 	if cfg.Proc == "" {
 		cfg.Proc = "/proc"

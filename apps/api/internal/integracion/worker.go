@@ -2,6 +2,7 @@ package integracion
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -46,7 +47,8 @@ func NuevoClienteRiver(pool *pgxpool.Pool, relay *Relay, op OpcionesWorker) (*ri
 }
 
 // NuevoClienteInsercion arma un cliente de River que solo inserta jobs (la API los encola en la
-// transacción del caso de uso con InsertTx; los corre cmd/worker).
+// transacción del caso de uso con InsertTx; los corre cmd/worker). Sin Queues, no entra en la
+// elección de líder de su schema ni corre su mantenimiento (rescatador, periódicos).
 func NuevoClienteInsercion(pool *pgxpool.Pool, esquema string, log *slog.Logger) (*river.Client[pgx.Tx], error) {
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{Schema: esquema, Logger: log})
 }
@@ -57,6 +59,40 @@ func Encolar(cliente *river.Client[pgx.Tx]) func(ctx context.Context, tx pgx.Tx,
 		_, err := cliente.InsertTx(ctx, tx, args, nil)
 		return err
 	}
+}
+
+// EncolarPorCola es Encolar con un cliente por cola: los jobs cuya cola (InsertOpts().Queue) está en
+// porCola van a ese cliente y los demás a defecto. Cada cola tiene un solo schema de River (la
+// mensajería, el suyo; el worker, river) y todos insertan en la misma transacción tx. Si el cliente
+// que toca es nil, devuelve error: nunca manda el job a otro schema.
+func EncolarPorCola(defecto *river.Client[pgx.Tx], porCola map[string]*river.Client[pgx.Tx]) func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
+	return func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
+		c, err := ClientePara(defecto, porCola, args)
+		if err != nil {
+			return err
+		}
+		_, err = c.InsertTx(ctx, tx, args, nil)
+		return err
+	}
+}
+
+// ClientePara elige el cliente de River del job según su cola (ver EncolarPorCola). Una cola de
+// porCola con el cliente nil, o un defecto nil, es un error: el job no cae en silencio en otro schema.
+func ClientePara(defecto *river.Client[pgx.Tx], porCola map[string]*river.Client[pgx.Tx], args river.JobArgs) (*river.Client[pgx.Tx], error) {
+	cola := river.QueueDefault
+	if a, ok := args.(river.JobArgsWithInsertOpts); ok && a.InsertOpts().Queue != "" {
+		cola = a.InsertOpts().Queue
+	}
+	if c, ok := porCola[cola]; ok {
+		if c == nil {
+			return nil, fmt.Errorf("river: la cola %q del job %s no tiene cliente", cola, args.Kind())
+		}
+		return c, nil
+	}
+	if defecto == nil {
+		return nil, fmt.Errorf("river: sin cliente para el job %s (cola %q)", args.Kind(), cola)
+	}
+	return defecto, nil
 }
 
 // EscucharOutbox hace LISTEN iris_outbox y, por cada aviso (un COMMIT con eventos), encola el

@@ -8,7 +8,9 @@
 //	mensajeria salud        GET a /api/v1/salud local; sale 0 o 1 (healthcheck de la imagen)
 //
 // Usa la misma base de Iris (schema `mensajeria`), la misma identidad (tokens iris_pat_, sesiones y
-// ACL) y el mismo outbox y auditoría: las migraciones las aplica `iris migrar`.
+// ACL) y el mismo outbox y auditoría: las migraciones las aplica `iris migrar`. Sus jobs de River
+// viven en su propio schema (river_mensajeria), con su propio líder; en river (el del worker) solo
+// inserta.
 package main
 
 import (
@@ -43,7 +45,6 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
-	"github.com/HCDestroyer/iris/apps/api/internal/periodicos"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 	"github.com/HCDestroyer/iris/apps/api/migraciones"
 )
@@ -118,13 +119,24 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		log.Warn("mensajeria: sin almacenamiento de adjuntos; las fotos de mensajes eliminados no se borran del almacén", "err", err)
 		almacen = nil
 	}
-	var cliente *river.Client[pgx.Tx]
-	encolar := func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
-		return integracion.Encolar(cliente)(ctx, tx, args)
+	// Dos clientes de River, uno por schema (migraciones.EsquemaRiverMensajeria):
+	//   - cliente trabaja la cola `mensajeria` en river_mensajeria, con sus periódicos. Solo compiten
+	//     por el líder de ese schema las réplicas de la mensajería, y su líder conoce todos sus tipos:
+	//     el rescatador reintenta (no descarta) un trabajo colgado.
+	//   - clienteWorker solo inserta en river (sin Queues: no entra en la elección del worker). Los
+	//     casos de soporte, campo y comercial que usa la bandeja encolan ahí los jobs de cmd/worker.
+	// Los dos insertan en la misma transacción del caso de uso (encolar elige por la cola del job).
+	if err := migraciones.RevisarColaMensajeria(mensajeria.Cola); err != nil {
+		return err
 	}
-	// Bandeja: crear ticket, orden y prospecto desde una conversación reutiliza los casos de soporte,
-	// campo y comercial en la misma transacción. Sus jobs (correo, pendientes…) se insertan en sus
-	// colas y los trabaja cmd/worker (por eso SkipUnknownJobCheck).
+	var cliente *river.Client[pgx.Tx]
+	clienteWorker, err := integracion.NuevoClienteInsercion(pool, migraciones.EsquemaRiver, log)
+	if err != nil {
+		return err
+	}
+	encolar := func(ctx context.Context, tx pgx.Tx, args river.JobArgs) error {
+		return integracion.EncolarPorCola(clienteWorker, map[string]*river.Client[pgx.Tx]{mensajeria.Cola: cliente})(ctx, tx, args)
+	}
 	sop := soporte.Nuevo(soporte.Config{AsegurarArgos: conectorArgos.AsegurarInstantanea, Cifrador: cif, Encolar: encolar})
 	cmp := campo.Nuevo(campo.Config{AsegurarArgos: conectorArgos.AsegurarInstantanea, Inventario: campo.InventarioDeArgos(conectorArgos), Planes: conectorArgos, Soporte: sop,
 		Agenda: agenda.Nuevo(agenda.Config{Argos: agenda.TecnicosDeArgos(conectorArgos)})})
@@ -137,26 +149,17 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		Silencio: ent.Silencio, MetaURL: ent.MetaURL, HTTPArgos: conector.NuevoHTTP(cfg.ArgosRedesPermitidas), Version: version,
 		Encolar: encolar, Meta: ent.Meta, PermitirLoopbackIA: ent.PermitirLoopbackIA, TURN: ent.TURN,
 	})
-	workers := river.NewWorkers()
-	m.RegistrarWorkers(workers, pool)
-	cliente, err = river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Schema: migraciones.EsquemaRiver, Logger: log,
-		Queues:  map[string]river.QueueConfig{mensajeria.Cola: {MaxWorkers: 5}},
-		Workers: workers,
-		// Los casos de soporte, campo y comercial que usa la bandeja encolan jobs que trabaja cmd/worker.
-		SkipUnknownJobCheck: true,
-		// River elige un líder entre este cliente y el del worker (mismo schema) y solo el líder encola
-		// los periódicos: esta mensajería declara los mismos (el relevo del outbox, el SLA, las purgas…)
-		// para que no se detengan cuando gana ella. Los trabaja el worker, en sus colas.
-		PeriodicJobs: periodicos.Todos(pool, migraciones.EsquemaRiver, cfg.RelayIntervalo),
-	})
+	cliente, err = clienteRiver(pool, m, log)
 	if err != nil {
 		return err
 	}
 	if err := cliente.Start(ctx); err != nil {
 		return err
 	}
-	go mensajeria.Reloj(ctx, cliente, log)
+	// Los trabajos de la cola mensajeria que un proceso de la versión anterior deje en river (durante
+	// la actualización) pasan a river_mensajeria: al arrancar y cada minuto (`iris migrar` ya movió
+	// los de antes).
+	go moverColaVieja(ctx, pool, log)
 	// Chat: LISTEN iris_chat despierta los flujos SSE (GET /chat/eventos) de este proceso.
 	go m.EscucharChat(ctx, pool, log)
 	// Bandeja: LISTEN iris_conversaciones despierta los flujos SSE (GET /conversaciones/eventos).
@@ -210,6 +213,36 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 	log.Info("apagando mensajeria")
 	errSrv := srv.Shutdown(apagar)
 	return errors.Join(errSrv, cliente.Stop(apagar))
+}
+
+// clienteRiver es el cliente de River que trabaja la cola mensajeria en su schema
+// (river_mensajeria), con los workers y los periódicos de la mensajería. Sin SkipUnknownJobCheck: un
+// job de un tipo sin worker no se inserta.
+func clienteRiver(pool *pgxpool.Pool, m *mensajeria.Modulo, log *slog.Logger) (*river.Client[pgx.Tx], error) {
+	workers := river.NewWorkers()
+	m.RegistrarWorkers(workers, pool)
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Schema: migraciones.EsquemaRiverMensajeria, Logger: log,
+		Queues:       map[string]river.QueueConfig{mensajeria.Cola: {MaxWorkers: 5}},
+		Workers:      workers,
+		PeriodicJobs: mensajeria.TrabajosPeriodicos(),
+	})
+}
+
+// moverColaVieja corre migraciones.MoverColaMensajeria al arrancar y cada minuto hasta que ctx termina.
+func moverColaVieja(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if _, err := migraciones.MoverColaMensajeria(ctx, pool, log); err != nil && ctx.Err() == nil {
+			log.WarnContext(ctx, "mensajeria: mover los trabajos que quedaron en river", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // salud: GET a /api/v1/salud del proceso local (healthcheck de la imagen distroless).

@@ -15,7 +15,8 @@ internal/nucleo/servidor   chi + huma, middlewares, /salud y /listo
 internal/nucleo/pruebas    Postgres real para pruebas de integración
 internal/auditoria      base de casos de uso (Caso[In, Out]): permiso, auditoría y outbox
 internal/integracion    outbox, relay (River, único) y suscriptores internos
-migraciones/            goose (SQL embebido) + River en el schema `river`
+migraciones/            goose (SQL embebido) + River en los schemas `river` (worker) y `river_mensajeria` (mensajería)
+internal/periodicos     los periódicos de River del worker (el único líder de `river`)
 ```
 
 ## Uso

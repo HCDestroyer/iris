@@ -29,6 +29,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
@@ -213,11 +214,19 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	nucleo.AvisarClaveAnterior(log, acfg.Cifrador)
+	// Clientes de River de solo inserción (sin Queues: no entran en la elección de líder): river para
+	// los jobs de cmd/worker y river_mensajeria para los de la cola mensajeria (hoy la API no encola
+	// ninguno; si uno llega, va al schema que lo trabaja).
 	cola, err := integracion.NuevoClienteInsercion(pool, migraciones.EsquemaRiver, log)
 	if err != nil {
 		return err
 	}
-	acfg.Encolar = integracion.Encolar(cola)
+	colaMensajeria, err := integracion.NuevoClienteInsercion(pool, migraciones.EsquemaRiverMensajeria, log)
+	if err != nil {
+		return err
+	}
+	encolar := integracion.EncolarPorCola(cola, map[string]*river.Client[pgx.Tx]{mensajeria.Cola: colaMensajeria})
+	acfg.Encolar = encolar
 	conectorArgos := argos.Nuevo(acfg)
 	id, err := moduloConArgos(cfg, conectorArgos)
 	if err != nil {
@@ -246,16 +255,16 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	// Portal del cliente de Argos (contrato 0.9.0 §11): la sesión la resuelve el conector y los
 	// adjuntos van al mismo almacenamiento.
-	sop := soporte.Nuevo(soporte.Config{AsegurarArgos: conectorArgos.AsegurarInstantanea, Cifrador: acfg.Cifrador, Correo: ccfg, Portal: lportal, Encolar: integracion.Encolar(cola),
+	sop := soporte.Nuevo(soporte.Config{AsegurarArgos: conectorArgos.AsegurarInstantanea, Cifrador: acfg.Cifrador, Correo: ccfg, Portal: lportal, Encolar: encolar,
 		Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}, PortalArgos: conectorArgos, Almacen: almacen})
 	conectorHorus := horus.Nuevo(configHorus(cfg, conectorArgos))
 	// La orden acepta adjuntos (campo decide quién ve y sube); el cierre cuenta los completos.
 	campo.RegistrarAdjuntos()
 	adj := adjuntos.Nuevo(configAdjuntos(cfg, almacen))
-	pend := pendientes.Nuevo(pendientes.Config{Argos: conectorArgos, Encolar: integracion.Encolar(cola), Cifrador: acfg.Cifrador})
+	pend := pendientes.Nuevo(pendientes.Config{Argos: conectorArgos, Encolar: encolar, Cifrador: acfg.Cifrador})
 	// Inventario del técnico (contrato 0.5.0 §3.3): mi bodega, traslados y traslado.recibir del lote.
 	// La firma es un adjunto de la entidad «traslado».
-	inv := inventario.Nuevo(inventario.Config{Argos: conectorArgos, Encolar: integracion.Encolar(cola)})
+	inv := inventario.Nuevo(inventario.Config{Argos: conectorArgos, Encolar: encolar})
 	inv.RegistrarAdjuntos()
 	lpos, err := campo.LimitesPosicionesDesdeEntorno()
 	if err != nil {
@@ -272,7 +281,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Encuestas: sop.GenerarEncuestaOrden, Soporte: sop, Recepciones: inv,
 		// Paso «Confirmar titular y plan» (contrato 0.10.0 §3.4): lo sensible va cifrado al depósito
 		// de tránsito y sale a Argos por la cola de pendientes.
-		Titular: campo.ConfigTitular{Cifrador: acfg.Cifrador, Conector: campo.ConectorDeArgos(conectorArgos), Encolar: integracion.Encolar(cola)},
+		Titular: campo.ConfigTitular{Cifrador: acfg.Cifrador, Conector: campo.ConectorDeArgos(conectorArgos), Encolar: encolar},
 		// llamada.directa del lote: la anota la mensajería (fila y evento) en la transacción de la operación.
 		LlamadasDirectas: mensajeria.LlamadasDirectas{},
 		// Activación desde la orden, equipo y Wi-Fi del cliente (contrato 0.9.0 §12).
@@ -285,7 +294,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	// mensajería valida la foto al recibir el mensaje).
 	mensajeria.RegistrarAdjuntos()
 	com := comercial.Nuevo(comercial.Config{Planes: comercial.PlanesDeArgos(conectorArgos), Altas: comercial.AltasDeArgos(conectorArgos),
-		Documentos: comercial.DocumentosDeAdjuntos(adj), Campo: cmp, Encolar: integracion.Encolar(cola),
+		Documentos: comercial.DocumentosDeAdjuntos(adj), Campo: cmp, Encolar: encolar,
 		Clientes: conectorArgos, URLBase: cfg.BaseURL, PortalArgos: conectorArgos})
 	// La firma del contrato regenerado en la orden (orden.firmar_contrato, B20) la hace comercial.
 	cmp.ConectarContratos(com)
@@ -383,7 +392,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almacen, urlMensajeria string) sistema.Config {
 	return sistema.Config{
 		Pool: pool, Version: cfg.Version, Commit: commit, RedisURL: cfg.RedisURL, MensajeriaURL: urlMensajeria, Almacen: almacen,
-		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver,
+		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver, EsquemaRiverMensajeria: migraciones.EsquemaRiverMensajeria,
 		RelayIntervalo: cfg.RelayIntervalo,
 	}
 }

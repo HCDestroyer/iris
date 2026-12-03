@@ -84,7 +84,8 @@ func nuevoEntorno(t *testing.T, cfg sistema.Config) *entorno {
 	e.h, _ = servidor.Nuevo(servidor.Deps{BD: pool, Log: log, Version: "prueba", Identidad: ident, Modulos: []func(huma.API){m.Registrar}})
 	limpiar := func() {
 		for _, sql := range []string{`DELETE FROM nucleo.almacenamiento_calculos`, `DELETE FROM nucleo.respaldos`, `DELETE FROM nucleo.adjuntos`,
-			`DELETE FROM integracion.outbox`, `DELETE FROM river.river_job`, `DELETE FROM river.river_queue`} {
+			`DELETE FROM integracion.outbox`, `DELETE FROM river.river_job`, `DELETE FROM river.river_queue`,
+			`DELETE FROM river_mensajeria.river_job`, `DELETE FROM river_mensajeria.river_queue`} {
 			if _, err := pool.Exec(context.Background(), sql); err != nil {
 				t.Error(err)
 			}
@@ -638,6 +639,29 @@ func TestDiscoColgadoNoBloqueaNiAcumula(t *testing.T) {
 	// Una sola lectura colgada: las demás no lanzaron otra gorrutina.
 	if n := d.n(); n != 1 {
 		t.Fatalf("lecturas del disco lanzadas: %d", n)
+	}
+}
+
+// La cola y el mantenimiento de la mensajería viven en su propio schema de River (river_mensajeria).
+// Mientras se mueven sus trabajos al actualizar, la cola tiene filas en los dos: sale una vez, sumada.
+func TestSaludLeeElSchemaDeLaMensajeria(t *testing.T) {
+	msj := mensajeriaFalsa(t, 0, "escuchando")
+	x := nuevoEntorno(t, sistema.Config{MensajeriaURL: msj, DiscoDatos: t.TempDir()})
+	admin := x.persona("admin")
+	x.exec(`INSERT INTO river_mensajeria.river_queue (name, created_at, updated_at) VALUES ('mensajeria', now(), now())`)
+	x.exec(`INSERT INTO river_mensajeria.river_job (args, kind, max_attempts, queue, state, attempt, attempted_at, finalized_at)
+		VALUES ('{}', 'mensajeria.mantenimiento', 3, 'mensajeria', 'completed', 1, now() - interval '30 seconds', now() - interval '30 seconds')`)
+	x.exec(`INSERT INTO river_mensajeria.river_job (args, kind, max_attempts, queue, state, scheduled_at)
+		VALUES ('{}', 'mensajeria.enviar_aviso', 8, 'mensajeria', 'available', now() - interval '1 minute')`)
+	x.exec(`INSERT INTO river.river_job (args, kind, max_attempts, queue, state, scheduled_at)
+		VALUES ('{}', 'mensajeria.enviar_aviso', 8, 'mensajeria', 'available', now() - interval '2 minutes')`)
+	cs := componentes(t, x.esperar(x.api(admin, http.MethodGet, rutaSalud), http.StatusOK).cuerpo)
+	if cs["cron:mensajeria.mantenimiento"]["estado"] != "ok" {
+		t.Fatalf("mantenimiento de la bandeja: %v", cs["cron:mensajeria.mantenimiento"])
+	}
+	c := cs["cola:mensajeria"]
+	if c == nil || c["metricas"].(map[string]any)["esperando"] != float64(2) {
+		t.Fatalf("cola de mensajería: %v", c)
 	}
 }
 

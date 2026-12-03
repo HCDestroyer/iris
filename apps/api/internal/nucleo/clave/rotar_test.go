@@ -511,7 +511,7 @@ func TestTodasLasColumnasCifradasSeRotan(t *testing.T) {
 	}
 	filas, err := pruebas.Pool(t).Query(context.Background(), `
 		SELECT table_schema || '.' || table_name || '.' || column_name FROM information_schema.columns
-		WHERE data_type = 'bytea' AND table_schema NOT IN ('pg_catalog', 'information_schema', 'river')
+		WHERE data_type = 'bytea' AND table_schema NOT IN ('pg_catalog', 'information_schema', 'river', 'river_mensajeria')
 		ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
