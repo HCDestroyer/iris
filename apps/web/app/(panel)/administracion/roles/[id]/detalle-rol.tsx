@@ -1,7 +1,7 @@
 "use client";
 
-import { avisar, Aviso, Boton, CampoArea, DialogoCerrar, DialogoContenido, DialogoPie, DialogoProtegido, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { CircleCheck, CirclePause, Lock, Power, PowerOff, RotateCw, SearchX, ShieldAlert } from "lucide-react";
+import { AccionMotivoModal, avisar, Aviso, Boton, ConfirmacionModal, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
+import { CircleCheck, CirclePause, Lock, Power, PowerOff, SearchX, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
@@ -154,38 +154,50 @@ function PermisosDeRol({ rol }: { rol: Rol }) {
     );
 }
 
+/**
+ * Activar o desactivar un rol propio: cambia los permisos de todos los que lo tienen. Activar es
+ * nivel 1 (`ConfirmacionModal` con cuántos usuarios); desactivar es nivel 2 (`AccionMotivoModal`,
+ * motivo en la auditoría). Un 409 queda dentro del modal y, al cerrarlo, se relee el rol.
+ */
 function CambiarActivo({ rol, alCambiar, recargar }: { rol: Rol; alCambiar: (r: Rol) => void; recargar: () => void }) {
     const [abierto, setAbierto] = useState(false);
-    const [motivo, setMotivo] = useState("");
-    const [enviando, setEnviando] = useState(false);
-    const [error, setError] = useState<unknown>(null);
     const clave = useRef(nuevaClaveIdempotencia());
+    const conflicto = useRef(false);
     const desactivar = rol.activo;
+    const usuarios = rol.usuarios === 1 ? "1 usuario" : `${rol.usuarios} usuarios`;
+    const resumen = [
+        { etiqueta: "Rol", valor: rol.nombre },
+        { etiqueta: "Usuarios con el rol", valor: String(rol.usuarios) },
+        { etiqueta: "Permisos", valor: String((rol.permisos ?? []).length) },
+    ];
+    const onOpenChange = (a: boolean) => {
+        setAbierto(a);
+        if (!a && conflicto.current) {
+            conflicto.current = false;
+            recargar();
+        }
+    };
+    const describirError = (e: unknown) =>
+        e instanceof ErrorApi && e.estado === 409
+            ? { titulo: "Alguien más cambió el rol", detalle: "Vuelve: se lee otra vez y puedes intentarlo con los datos nuevos." }
+            : { titulo: "No se pudo completar", ...(mensajeDeError(e).detalle ? { detalle: mensajeDeError(e).detalle } : {}) };
 
-    async function confirmar() {
-        setEnviando(true);
-        setError(null);
+    async function cambiar(motivo: string, claveIdem: string) {
         try {
             const r = await resolver(
                 api().POST(desactivar ? "/api/v1/roles/{id}/desactivar" : "/api/v1/roles/{id}/activar", {
-                    params: { path: { id: rol.id }, header: { "Idempotency-Key": clave.current } },
-                    body: { version: rol.version, ...(motivo.trim() ? { motivo: motivo.trim() } : {}) },
+                    params: { path: { id: rol.id }, header: { "Idempotency-Key": claveIdem } },
+                    body: { version: rol.version, ...(motivo ? { motivo } : {}) },
                 }),
             );
-            clave.current = nuevaClaveIdempotencia();
-            setAbierto(false);
-            setMotivo("");
             avisar({ titulo: avisoEstado(r.nombre, !desactivar) });
             alCambiar(r);
         } catch (e) {
-            clave.current = claveTrasError(e, clave.current);
-            setError(e);
-        } finally {
-            setEnviando(false);
+            if (e instanceof ErrorApi && e.estado === 409) conflicto.current = true;
+            throw e;
         }
     }
 
-    const conflicto = error instanceof ErrorApi && error.estado === 409;
     return (
         <Tarjeta>
             <TarjetaContenido className="flex flex-wrap items-center justify-between gap-3 pt-5">
@@ -199,55 +211,43 @@ function CambiarActivo({ rol, alCambiar, recargar }: { rol: Rol; alCambiar: (r: 
                     {desactivar ? "Desactivar rol" : "Activar rol"}
                 </Boton>
             </TarjetaContenido>
-            <DialogoProtegido open={abierto} onOpenChange={setAbierto} sucio={motivo.trim() !== ""} ocupado={enviando}>
-                <DialogoContenido
-                    titulo={desactivar ? `¿Desactivar «${rol.nombre}»?` : `¿Activar «${rol.nombre}»?`}
-                    descripcion={
-                        desactivar
-                            ? `${rol.usuarios === 1 ? "1 usuario pierde" : `${rol.usuarios} usuarios pierden`} los permisos de este rol en su siguiente acción.`
-                            : `${rol.usuarios === 1 ? "1 usuario recupera" : `${rol.usuarios} usuarios recuperan`} los permisos de este rol.`
-                    }
-                >
-                    <div className="grid gap-4">
-                        <CampoArea etiqueta="Motivo (opcional)" rows={2} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-                        {error ? (
-                            <Aviso
-                                tono="error"
-                                titulo={conflicto ? "Alguien más cambió el rol" : "No se pudo completar"}
-                                accion={
-                                    conflicto ? (
-                                        <Boton
-                                            variante="secundario"
-                                            tamano="sm"
-                                            onClick={() => {
-                                                setAbierto(false);
-                                                setError(null);
-                                                recargar();
-                                            }}
-                                        >
-                                            <RotateCw />
-                                            Recargar
-                                        </Boton>
-                                    ) : undefined
-                                }
-                            >
-                                {mensajeDeError(error).detalle}
-                            </Aviso>
-                        ) : null}
-                        <DialogoPie>
-                            <DialogoCerrar asChild>
-                                <Boton type="button" variante="secundario">
-                                    Cancelar
-                                </Boton>
-                            </DialogoCerrar>
-                            <Boton type="button" variante={desactivar ? "contornoPeligro" : "primario"} onClick={() => void confirmar()} disabled={enviando}>
-                                {desactivar ? <PowerOff /> : <Power />}
-                                {enviando ? "Guardando…" : desactivar ? "Desactivar" : "Activar"}
-                            </Boton>
-                        </DialogoPie>
-                    </div>
-                </DialogoContenido>
-            </DialogoProtegido>
+            {desactivar ? (
+                <AccionMotivoModal
+                    open={abierto}
+                    onOpenChange={onOpenChange}
+                    icono={PowerOff}
+                    titulo={`¿Desactivar «${rol.nombre}»?`}
+                    resumen={resumen}
+                    efecto={`${usuarios} ${rol.usuarios === 1 ? "pierde" : "pierden"} los permisos de este rol en su siguiente acción. Las asignaciones se conservan.`}
+                    placeholder="Por qué se desactiva"
+                    maximo={200}
+                    confirmar="Desactivar rol"
+                    textoOcupado="Desactivando…"
+                    describirError={describirError}
+                    ejecutar={cambiar}
+                />
+            ) : (
+                <ConfirmacionModal
+                    open={abierto}
+                    onOpenChange={onOpenChange}
+                    icono={Power}
+                    titulo={`¿Activar «${rol.nombre}»?`}
+                    resumen={resumen}
+                    efecto={`${usuarios} ${rol.usuarios === 1 ? "recupera" : "recuperan"} los permisos de este rol.`}
+                    confirmar="Activar rol"
+                    textoOcupado="Activando…"
+                    describirError={describirError}
+                    ejecutar={async () => {
+                        try {
+                            await cambiar("", clave.current);
+                            clave.current = nuevaClaveIdempotencia();
+                        } catch (e) {
+                            clave.current = claveTrasError(e, clave.current);
+                            throw e;
+                        }
+                    }}
+                />
+            )}
         </Tarjeta>
     );
 }
