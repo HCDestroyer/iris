@@ -87,8 +87,8 @@ test.describe("marco del panel", () => {
         // El logo es el degradado índigo → cian.
         await expect(page.locator('a[aria-label="Iris, inicio"] stop').first()).toHaveAttribute("stop-color", "#4f46e5");
 
-        // «?» junto al título: abre el manual de esta pantalla.
-        await expect(page.getByRole("link", { name: "Manual de esta pantalla" })).toHaveAttribute("href", "/manual/inicio/tablero");
+        // «?» junto al título: abre la ayuda de esta pantalla en contexto (sin salir).
+        await expect(page.getByRole("button", { name: "Manual de esta pantalla" })).toHaveAttribute("data-href", "/manual/inicio/tablero");
 
         // Escritorio: la página no se desplaza; el área de trabajo, sí (por dentro). En el teléfono la
         // pantalla completa es el contenedor.
@@ -136,7 +136,7 @@ test.describe("marco del panel", () => {
 
         await page.goto("/tickets");
         await expect(page.getByRole("heading", { name: "Tickets", exact: true })).toBeVisible();
-        await expect(page.getByRole("link", { name: "Manual de esta pantalla" })).toHaveAttribute("href", "/manual/tickets/lista");
+        await expect(page.getByRole("button", { name: "Manual de esta pantalla" })).toHaveAttribute("data-href", "/manual/tickets/lista");
         await capturar(page, info, "tickets");
         for (const ancho of anchosTelefono(page)) {
             if (esTelefono(page)) await page.setViewportSize({ width: ancho, height: 844 });
@@ -179,7 +179,7 @@ test.describe("app del técnico", () => {
         await expect(isla.getByRole("link", { name: "Por recibir" })).toBeVisible();
         await expect(isla.getByRole("button", { name: "Acciones rápidas" })).toBeVisible();
         await expect(page.getByRole("radiogroup", { name: "Día" })).toBeVisible();
-        await expect(page.locator('[data-slot="encabezado-campo"]').getByRole("link", { name: "Manual de esta pantalla" })).toHaveAttribute("href", "/campo/manual/hoy");
+        await expect(page.locator('[data-slot="encabezado-campo"]').getByRole("button", { name: "Manual de esta pantalla" })).toHaveAttribute("data-href", "/campo/manual/hoy");
         const siguiente = page.locator('[data-slot="siguiente-orden"]');
         await expect(siguiente.getByRole("link", { name: "Cómo llegar" })).toBeVisible();
         // En escritorio, una columna centrada de 480 px.
@@ -196,7 +196,7 @@ test.describe("app del técnico", () => {
         await expect(fija).toBeInViewport();
         await expect(fija.getByRole("button", { name: "Empezar trabajo" })).toBeVisible();
         await expect(isla).toHaveCount(0);
-        await expect(page.locator('[data-slot="encabezado-campo"]').getByRole("link", { name: "Manual de esta pantalla" })).toHaveAttribute("href", "/campo/manual/orden");
+        await expect(page.locator('[data-slot="encabezado-campo"]').getByRole("button", { name: "Manual de esta pantalla" })).toHaveAttribute("data-href", "/campo/manual/orden");
         await capturar(page, info, "campo-orden");
         for (const ancho of anchosTelefono(page)) {
             if (esTelefono(page)) await page.setViewportSize({ width: ancho, height: 844 });
