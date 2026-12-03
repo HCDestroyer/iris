@@ -22,7 +22,8 @@ const loteMover = 500
 
 // MoverColaMensajeria mueve a river_mensajeria los trabajos de la cola mensajeria que quedaron en el
 // schema river: los de antes de separar los schemas y los que un proceso de la versión anterior siga
-// insertando durante la actualización. Devuelve cuántos movió.
+// insertando durante la actualización. Devuelve cuántos insertó en river_mensajeria (los duplicados
+// por clave única se borran de river y no cuentan).
 //
 //   - Se mueven los que aún no terminaron: available, scheduled, retryable y pending, con su estado, sus
 //     intentos, su fecha y su clave única. Un running colgado (más de ColgadoMensajeria) pasa como
@@ -67,16 +68,18 @@ func MoverColaMensajeria(ctx context.Context, pool *pgxpool.Pool, log *slog.Logg
 	SELECT (SELECT count(*) FROM movidos), (SELECT count(*) FROM insertados)`
 	var total int64
 	for {
-		var movidos, insertados int64
-		if err := pool.QueryRow(ctx, sql, ColaMensajeria, ColgadoMensajeria.Seconds(), loteMover).Scan(&movidos, &insertados); err != nil {
+		// sacados: borrados de river; insertados: escritos en river_mensajeria. La diferencia son los
+		// duplicados por clave única, que solo se borran.
+		var sacados, insertados int64
+		if err := pool.QueryRow(ctx, sql, ColaMensajeria, ColgadoMensajeria.Seconds(), loteMover).Scan(&sacados, &insertados); err != nil {
 			return total, err
 		}
 		total += insertados
-		if movidos > 0 {
-			log.InfoContext(ctx, "river: trabajos de la cola mensajeria movidos a su schema", "movidos", insertados,
-				"duplicados", movidos-insertados, "de", EsquemaRiver, "a", EsquemaRiverMensajeria)
+		if sacados > 0 {
+			log.InfoContext(ctx, "river: trabajos de la cola mensajeria movidos a su schema", "insertados", insertados,
+				"duplicados_borrados", sacados-insertados, "sacados", sacados, "de", EsquemaRiver, "a", EsquemaRiverMensajeria)
 		}
-		if movidos < loteMover {
+		if sacados < loteMover {
 			return total, nil
 		}
 		if err := ctx.Err(); err != nil {

@@ -11,8 +11,9 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/migraciones"
 )
 
-// MoverColaMensajeria contra Postgres (IRIS_DB=iris_test_river): los trabajos de la cola mensajeria
-// que quedaron en river pasan a river_mensajeria sin perderse, y correrlo otra vez no cambia nada.
+// MoverColaMensajeria contra Postgres (IRIS_DB=iris_test_migraciones para una base propia): los
+// trabajos de la cola mensajeria que quedaron en river pasan a river_mensajeria sin perderse, y
+// correrlo otra vez no cambia nada.
 
 func TestMain(m *testing.M) { os.Exit(pruebas.Correr(m)) }
 

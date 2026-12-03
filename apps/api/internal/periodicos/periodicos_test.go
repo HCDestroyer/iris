@@ -20,7 +20,8 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/migraciones"
 )
 
-// Los líderes de River, los periódicos y el rescatador (IRIS_DB=iris_test_river): el worker trabaja
+// Los líderes de River, los periódicos y el rescatador (contra Postgres; IRIS_DB=iris_test_periodicos
+// para una base propia): el worker trabaja
 // sus colas en river y la mensajería la suya en river_mensajeria, cada uno con su líder. Así el líder
 // de cada schema conoce todos sus tipos: el rescatador reintenta un trabajo colgado (no lo descarta)
 // y los periódicos de cada proceso corren siempre.

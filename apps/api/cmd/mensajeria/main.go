@@ -149,14 +149,7 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		Silencio: ent.Silencio, MetaURL: ent.MetaURL, HTTPArgos: conector.NuevoHTTP(cfg.ArgosRedesPermitidas), Version: version,
 		Encolar: encolar, Meta: ent.Meta, PermitirLoopbackIA: ent.PermitirLoopbackIA, TURN: ent.TURN,
 	})
-	workers := river.NewWorkers()
-	m.RegistrarWorkers(workers, pool)
-	cliente, err = river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Schema: migraciones.EsquemaRiverMensajeria, Logger: log,
-		Queues:       map[string]river.QueueConfig{mensajeria.Cola: {MaxWorkers: 5}},
-		Workers:      workers,
-		PeriodicJobs: mensajeria.TrabajosPeriodicos(),
-	})
+	cliente, err = clienteRiver(pool, m, log)
 	if err != nil {
 		return err
 	}
@@ -220,6 +213,20 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 	log.Info("apagando mensajeria")
 	errSrv := srv.Shutdown(apagar)
 	return errors.Join(errSrv, cliente.Stop(apagar))
+}
+
+// clienteRiver es el cliente de River que trabaja la cola mensajeria en su schema
+// (river_mensajeria), con los workers y los periódicos de la mensajería. Sin SkipUnknownJobCheck: un
+// job de un tipo sin worker no se inserta.
+func clienteRiver(pool *pgxpool.Pool, m *mensajeria.Modulo, log *slog.Logger) (*river.Client[pgx.Tx], error) {
+	workers := river.NewWorkers()
+	m.RegistrarWorkers(workers, pool)
+	return river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Schema: migraciones.EsquemaRiverMensajeria, Logger: log,
+		Queues:       map[string]river.QueueConfig{mensajeria.Cola: {MaxWorkers: 5}},
+		Workers:      workers,
+		PeriodicJobs: mensajeria.TrabajosPeriodicos(),
+	})
 }
 
 // moverColaVieja corre migraciones.MoverColaMensajeria al arrancar y cada minuto hasta que ctx termina.

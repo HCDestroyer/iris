@@ -102,15 +102,30 @@ func (w *trabajadorMantenimiento) Work(ctx context.Context, _ *river.Job[ArgsMan
 // de ese schema es siempre una réplica de la mensajería, que conoce estos tipos. Cada uno es único
 // por su periodo (InsertOpts), así que un cambio de líder no lo duplica.
 func TrabajosPeriodicos() []*river.PeriodicJob {
-	cada := func(d time.Duration, args river.JobArgs, alArrancar bool) *river.PeriodicJob {
-		return river.NewPeriodicJob(river.PeriodicInterval(d), func() (river.JobArgs, *river.InsertOpts) { return args, nil },
-			&river.PeriodicJobOpts{RunOnStart: alArrancar})
+	ps := Periodicos()
+	js := make([]*river.PeriodicJob, 0, len(ps))
+	for _, p := range ps {
+		args := p.Args
+		js = append(js, river.NewPeriodicJob(river.PeriodicInterval(p.Cada), func() (river.JobArgs, *river.InsertOpts) { return args, nil },
+			&river.PeriodicJobOpts{RunOnStart: p.AlArrancar}))
 	}
-	return []*river.PeriodicJob{
-		cada(10*time.Second, ArgsDespacharWebhooks{}, true),
-		cada(10*time.Second, ArgsServidorIA{}, false),
-		cada(time.Minute, ArgsMantenimiento{}, true),
-		cada(5*time.Second, ArgsMantenimientoVoz{}, false),
-		cada(5*time.Second, ArgsMetaVoz{}, false),
+	return js
+}
+
+// Periodico es un trabajo periódico de la mensajería: cada cuánto, qué encola y si va al arrancar.
+type Periodico struct {
+	Cada       time.Duration
+	Args       river.JobArgs
+	AlArrancar bool
+}
+
+// Periodicos es la lista de TrabajosPeriodicos (las pruebas revisan que cada uno tenga su worker).
+func Periodicos() []Periodico {
+	return []Periodico{
+		{10 * time.Second, ArgsDespacharWebhooks{}, true},
+		{10 * time.Second, ArgsServidorIA{}, false},
+		{time.Minute, ArgsMantenimiento{}, true},
+		{5 * time.Second, ArgsMantenimientoVoz{}, false},
+		{5 * time.Second, ArgsMetaVoz{}, false},
 	}
 }
