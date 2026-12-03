@@ -123,6 +123,7 @@ export { MenuArchivos, type OpcionArchivo, type PropsMenuArchivos } from "./comp
 export { PaletaBusqueda, type ElementoPaleta, type PropsPaletaBusqueda, type SeccionPaleta } from "./componentes/paleta-busqueda";
 export { PanelEmergente, type PropsPanelEmergente } from "./componentes/panel-emergente";
 export { PantallaCompleta, type PropsPantallaCompleta } from "./componentes/pantalla-completa";
+export { PanelAyuda, ProveedorAyuda, useAyuda, type PedidoAyuda, type PropsPanelAyuda, type PropsProveedorAyuda, type PropsRenderAyuda } from "./componentes/panel-ayuda";
 export { PanelLateral, type PropsPanelLateral } from "./componentes/panel-lateral";
 export { Pestanas, type Pestana, type PropsPestanas } from "./componentes/pestanas";
 export { SelectorArchivo, type PropsSelectorArchivo } from "./componentes/selector-archivo";
