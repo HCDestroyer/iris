@@ -113,6 +113,10 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         await expect(fila.locator("[data-conexion]")).toHaveAttribute("data-conexion", "token_invalido");
         await expect(fila).toContainText("Token vencido");
         await expect(fila.locator('[data-slot="consecuencia-conexion"]')).toHaveText("WhatsApp está rechazando los mensajes de este número.");
+        // La marca en rojo de que pide credenciales: el estado y el ícono de la fila.
+        await expect(fila.locator("[data-conexion]")).toHaveClass(/text-error/);
+        await expect(fila).toHaveAttribute("data-pide-credenciales", "true");
+        await expect(fila.locator(":scope > span[aria-hidden]").first()).toHaveClass(/text-danger/);
         await fila.scrollIntoViewIfNeeded();
         await sinDesbordes(page);
         await captura(page, "numero-marcado-por-envio");

@@ -1,15 +1,21 @@
 import type { Schema } from "@iris/contratos";
 import type { SeccionVerificacion } from "@iris/ui";
 import type { EstadoLectura } from "@/lib/lectura";
+import { comoRecomendado } from "@/lib/secuencias";
 import type { Canal } from "./tipos";
 
 /*
- * «Lista para atender por WhatsApp · N de 6» (7 con horario; fase 3 del rediseño, informe §B.1): datos legales →
+ * «Lista para atender por WhatsApp · N de 6» (el horario es recomendado y no cuenta; fase 3 del rediseño, informe §B.1): datos legales →
  * conexión con Meta → número conectado → plantillas aprobadas → horario → cola → número configurado.
  * Cada paso sale de la API (`GET /datos-legales`, `GET /mensajeria/conexion-meta`, `GET /canales`,
  * `GET /plantillas-whatsapp`, `GET /horarios` y `GET /colas`). Sin permiso para leer algo, ese paso
  * queda «Sin comprobar»; si la lectura falló, «No se pudo leer» y entonces no hay total.
  */
+
+/** La pantalla de la conexión de un número: los de QR tienen la suya («conectado»), los de la API sus credenciales. */
+function rutaConexion(n: { id: number; tipoConexion: string } | undefined): string {
+    return `/administracion/numeros/${n?.id ?? 0}/${n?.tipoConexion === "qr" ? "conectado" : "credenciales"}`;
+}
 
 export const RUTAS_WHATSAPP = {
     legales: "/administracion/datos-legales",
@@ -28,7 +34,7 @@ export type DatosSecuenciaWhatsapp = {
     legales: Leida<Pick<Schema<"DatosLegales">, "completo" | "faltan">>;
     meta: Leida<Pick<Schema<"ConexionMeta">, "estado" | "modo">>;
     /** Los números de la empresa activa (sin los prestados por otra). */
-    numeros: Leida<readonly Pick<Canal, "id" | "nombre" | "activo" | "conexion" | "colaId" | "horarioId" | "usos" | "prestadoPor">[]>;
+    numeros: Leida<readonly Pick<Canal, "id" | "nombre" | "activo" | "conexion" | "colaId" | "horarioId" | "usos" | "prestadoPor" | "tipoConexion">[]>;
     /** Plantillas aprobadas (el conteo `activas` de la lista). */
     plantillasAprobadas: Leida<number>;
     horarios: Leida<readonly Pick<Schema<"Horario">, "id" | "activo">[]>;
@@ -84,7 +90,7 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                 conectado
                     ? { estado: "listo", detalle: propios.length === 1 ? conectado.nombre : `${conectado.nombre} y ${propios.length - 1} más` }
                     : propios.length > 0
-                      ? { estado: "falta", detalle: "Ningún número está conectado: revisa su conexión.", href: `/administracion/numeros/${propios[0]?.id ?? 0}/credenciales` }
+                      ? { estado: "falta", detalle: "Ningún número está conectado: revisa su conexión.", href: rutaConexion(propios[0]) }
                       : { estado: "falta", detalle: "Agrega un número por la API de Meta o con QR.", href: RUTAS_WHATSAPP.nuevo },
             "configurar los números",
         ),
@@ -97,7 +103,7 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                     : { estado: "falta", detalle: "Sin plantillas aprobadas no se puede escribir primero al cliente.", href: RUTAS_WHATSAPP.plantillas },
             "ver las plantillas",
         ),
-        paso(
+        comoRecomendado(paso(
             { id: "horario", titulo: "Horario de atención" },
             d.horarios,
             (hs) => {
@@ -107,7 +113,7 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                     : { estado: "recomendado", detalle: "Sin horario el número atiende siempre. Recomendado: uno con las horas de atención.", href: RUTAS_WHATSAPP.horarios };
             },
             "ver la bandeja",
-        ),
+        )),
         paso(
             { id: "cola", titulo: "Cola de la bandeja" },
             d.colas,

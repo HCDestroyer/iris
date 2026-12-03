@@ -21,6 +21,7 @@ import { leerConexionMeta } from "@/lib/meta/api";
 import { diasSinTelefono, etiquetaTipoConexion, plazoRestante, textoDesconexion } from "@/lib/meta/presentacion";
 import { PERMISO_CONEXION_META } from "@/lib/meta/tipos";
 import { activarCanal, leerCanales } from "@/lib/numeros/api";
+import { presentarConexion } from "@/lib/numeros/conexion";
 import { enlaceGuia } from "@/lib/numeros/guia";
 import { deLaEmpresa, listaUsos, textoCompartido } from "@/lib/numeros/lista";
 import { seccionesWhatsapp, type Leida } from "@/lib/numeros/secuencia";
@@ -163,7 +164,9 @@ export function ListaNumeros() {
     const secciones = seccionesWhatsapp({
         legales: conPermiso(verLegales, legales),
         meta: conPermiso(conexionMeta, meta),
-        numeros: credenciales ? parte(lectura, (d) => d.numeros.map((n) => ({ ...n, conexion: n.meta?.conexion ?? "sin_probar", usos: n.usos ?? [] }))) : null,
+        numeros: credenciales
+            ? parte(lectura, (d) => d.numeros.map((n) => ({ ...n, conexion: n.meta?.conexion ?? "sin_probar", usos: n.usos ?? [], tipoConexion: n.meta?.tipoConexion ?? "api" })))
+            : null,
         plantillasAprobadas: conPermiso(verPlantillas, plantillas),
         horarios: parte(lectura, (d) => d.horarios),
         colas: parte(lectura, (d) => d.colas),
@@ -315,6 +318,7 @@ function FilaNumero({
     const dias = qr && !desconectado && m ? diasSinTelefono(m.ultimoEcoEn, m.conectadoEn) : null;
     const historialVigente = qr && m?.sincronizacion ? !plazoRestante(m.sincronizacion.plazo).vencido : false;
     const base = `/administracion/numeros/${n.id}`;
+    const pide = !prestado && m !== null && presentarConexion(m.conexion).credenciales;
     // La fila abre la ficha del número (su primera pestaña); prestado, su detalle; sin permisos, nada.
     const href = prestado
         ? permisos.credenciales
@@ -330,7 +334,7 @@ function FilaNumero({
         : [
               { id: "configurar", texto: "Configurar", icono: SlidersHorizontal, permitida: permisos.configurar && n.activo, alElegir: () => ir(`${base}/configurar`) },
               { id: "credenciales", texto: "Credenciales", icono: KeyRound, permitida: permisos.credenciales && !qr, alElegir: () => ir(`${base}/credenciales`) },
-              { id: "llamadas", texto: "Llamadas", icono: Phone, permitida: permisos.llamadas && n.activo, alElegir: () => ir(`${base}/llamadas`) },
+              { id: "llamadas", texto: "Llamadas", icono: Phone, permitida: permisos.llamadas && n.activo && !qr, alElegir: () => ir(`${base}/llamadas`) },
               { id: "compartir", texto: "Compartir", icono: Share2, permitida: permisos.configurar && n.activo && m !== null, alElegir: () => ir(`${base}/compartir`) },
               {
                   id: "historial",
@@ -390,7 +394,9 @@ function FilaNumero({
             titulo={n.nombre}
             detalle={detalleFila(n, colas, horarios)}
             icono={qr ? QrCode : MessageCircle}
-            tonoIcono={n.activo ? "marca" : "neutro"}
+            // Si pide credenciales (token vencido, sin permiso…), el ícono de la fila va en rojo, como su estado.
+            tonoIcono={pide ? "peligro" : n.activo ? "marca" : "neutro"}
+            data-pide-credenciales={pide ? "true" : undefined}
             {...(href ? { href } : {})}
             extremo={estado}
             extremoTelefono="debajo"

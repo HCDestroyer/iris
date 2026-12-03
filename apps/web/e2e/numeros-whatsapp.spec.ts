@@ -72,6 +72,10 @@ test.describe("números de WhatsApp", () => {
         await expect(fila(4).locator("[data-conexion] svg")).toHaveCount(1);
         // La fila abre la ficha del número; su `⋯` trae las acciones que le tocan.
         await expect(fila(4).getByRole("link", { name: /^Cobros/ })).toHaveAttribute("href", "/administracion/numeros/4/credenciales");
+        // Token vencido: la fila lo marca en rojo (estado e ícono) en lugar del botón «Credenciales» en rojo.
+        await expect(fila(4).locator("[data-conexion]")).toHaveClass(/text-error/);
+        await expect(fila(4)).toHaveAttribute("data-pide-credenciales", "true");
+        await expect(fila(2)).not.toHaveAttribute("data-pide-credenciales", "true");
         await page.getByRole("button", { name: "Acciones de Avisos" }).click();
         await expect(page.getByRole("menuitem", { name: "Configurar" })).toBeVisible();
         await page.keyboard.press("Escape");

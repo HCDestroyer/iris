@@ -22,6 +22,7 @@ import { idDeParametro } from "@/lib/parametros";
 import { leerNumeros } from "@/lib/conversaciones/api-equipo";
 import type { Numero } from "@/lib/conversaciones/tipos";
 import { cuerpoCuandoNoHayAgentes, esquemaCuandoNoHayAgentes, MINUTOS_SIN_CONFIRMACION, MINUTOS_SIN_DISPONIBLES } from "@/lib/conversaciones/menu-bot";
+import { useEnFichaNumero } from "@/lib/numeros/ficha-contexto";
 import { SeccionBot } from "./bot";
 
 type Canal = Numero;
@@ -94,6 +95,7 @@ function Formulario({
     const clave = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
     const f = canal.fueraDeHorario;
+    const enFicha = useEnFichaNumero();
     const form = useForm<Valores>({
         resolver: zodResolver(esquemaNumero),
         defaultValues: {
@@ -159,7 +161,9 @@ function Formulario({
     return (
         <FormularioPagina
             titulo={`Configurar ${canal.nombre}`}
-            descripcion={formatearNumero(canal.numero)}
+            // En la ficha, la franja ya dice el nombre y el número: no se repiten.
+            tituloOculto={enFicha}
+            {...(enFicha ? {} : { descripcion: formatearNumero(canal.numero) })}
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA="/administracion/numeros"

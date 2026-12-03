@@ -15,6 +15,11 @@ export function ProveedorFichaNumero({ actualizar, children }: { actualizar: (ca
     return <ContextoFicha value={actualizar}>{children}</ContextoFicha>;
 }
 
+/** ¿La pantalla va dentro de la ficha del número? (la franja ya dice nombre, número y estado). */
+export function useEnFichaNumero(): boolean {
+    return use(ContextoFicha) !== null;
+}
+
 /** Mantiene la franja de la ficha al día con el número que tiene la pantalla. Fuera de la ficha no hace nada. */
 export function useSincronizarFicha(canal: Canal | null | undefined) {
     const actualizar = use(ContextoFicha);

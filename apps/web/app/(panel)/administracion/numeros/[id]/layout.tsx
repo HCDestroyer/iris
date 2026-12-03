@@ -1,6 +1,6 @@
 "use client";
 
-import { FranjaFicha, PestanasSegmentadas } from "@iris/ui";
+import { BotonManualPantalla, FranjaFicha, PestanasSegmentadas } from "@iris/ui";
 import { MessageCircle } from "lucide-react";
 import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -11,6 +11,9 @@ import { leerCanal } from "@/lib/numeros/api";
 import { pestanasNumero, PESTANA_DE_RUTA } from "@/lib/numeros/ficha";
 import { ProveedorFichaNumero } from "@/lib/numeros/ficha-contexto";
 import { useSesion } from "@/lib/sesion";
+
+/** Pantallas que, dentro de la ficha, no repiten su título: la franja lleva su «?». */
+const TITULO_EN_FRANJA = new Set(["credenciales", "configurar"]);
 
 /**
  * Ficha del número (fase 3 del rediseño, informe §B.1): la franja con el nombre, el número y el
@@ -25,6 +28,7 @@ export default function LayoutNumero({ children }: { children: ReactNode }) {
     const { puede } = useSesion();
     const permisos = { credenciales: puede(["mensajeria.configurar"]), configurar: puede(["canales.configurar"]), llamadas: puede(["llamadas.configurar"]) };
     const id = Number(params.id);
+
     const seleccionada = PESTANA_DE_RUTA[ruta.split("/").at(-1) ?? ""];
     const leer = permisos.credenciales && Number.isSafeInteger(id) && id > 0;
     const lectura = useLectura((signal) => (leer ? leerCanal(id, signal) : Promise.resolve(null)));
@@ -41,6 +45,8 @@ export default function LayoutNumero({ children }: { children: ReactNode }) {
                     titulo={canal.nombre}
                     detalle={<span className="font-mono">{formatearNumero(canal.numero)}</span>}
                     insignias={<EstadoConexion conexion={canal.conexion} />}
+                    // Credenciales y Configurar no repiten su título (tituloOculto): su «?» va aquí.
+                    {...(TITULO_EN_FRANJA.has(ruta.split("/").at(-1) ?? "") ? { manual: <BotonManualPantalla /> } : {})}
                 />
             ) : null}
             {conFicha && pestanas.length > 1 ? (

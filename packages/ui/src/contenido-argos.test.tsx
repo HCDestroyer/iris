@@ -111,6 +111,15 @@ describe("formularios como el tablero Formularios de Argos", () => {
         // Suelta, la sección sigue siendo su propia tarjeta; sin `ancho`, el ancho de siempre.
         expect(renderToStaticMarkup(<SeccionFormulario titulo="Suelta">x</SeccionFormulario>)).toMatch(/class="[^"]*surface-card/);
         expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).toContain("max-w-3xl");
+        // `tituloOculto`: el título sigue (nombra al formulario) pero solo para lectores; sin él, nada cambia.
+        const oculto = renderToStaticMarkup(
+            <FormularioPagina titulo="Credenciales de Soporte" alEnviar={nada} tituloOculto>
+                x
+            </FormularioPagina>,
+        );
+        expect(oculto).toContain("Credenciales de Soporte");
+        expect(oculto).toMatch(/class="[^"]*sr-only[^"]*"><div class="grid min-w-0 flex-1/);
+        expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).not.toContain("sr-only\"><div class=\"grid min-w-0 flex-1");
     });
 
     it("con cambios: la marca «Cambios sin guardar» junto al título", () => {

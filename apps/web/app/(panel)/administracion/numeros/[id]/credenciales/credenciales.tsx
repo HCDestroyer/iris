@@ -23,7 +23,7 @@ import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { useIrAPrestamo, YendoAPrestamo } from "@/componentes/numeros/ir-a-prestamo";
 import { activarCanal, actualizarCanal, cuerpoActualizar, desactivarCanal, leerCanal, probarCanal } from "@/lib/numeros/api";
-import { useSincronizarFicha } from "@/lib/numeros/ficha-contexto";
+import { useEnFichaNumero, useSincronizarFicha } from "@/lib/numeros/ficha-contexto";
 import { cuando, textoUltimoMensaje, webhookUrlDe } from "@/lib/numeros/conexion";
 import { esquemaCredenciales, normalizarNumero, type EntradaCredenciales, type ValoresCredenciales } from "@/lib/numeros/esquemas";
 import type { Canal, PruebaCanal } from "@/lib/numeros/tipos";
@@ -57,6 +57,7 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     const [canal, setCanal] = useState(inicial);
     // La franja de la ficha dice el mismo estado que esta pantalla (activar, desactivar, probar).
     useSincronizarFicha(canal);
+    const enFicha = useEnFichaNumero();
     const [error, setError] = useState<unknown>(null);
     const [cambiar, setCambiar] = useState({ token: inicial.conexion === "token_invalido" || inicial.conexion === "sin_permiso", appSecret: false });
     const [prueba, setPrueba] = useState<PruebaCanal | null>(null);
@@ -152,13 +153,19 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     return (
         <FormularioPagina
             titulo={`Credenciales de ${canal.nombre}`}
-            descripcion={
-                <span className="inline-flex flex-wrap items-center gap-x-1.5">
-                    <span className="font-mono">{formatearNumero(canal.numero)}</span>
-                    <span aria-hidden>·</span>
-                    <EstadoConexion conexion={canal.conexion} />
-                </span>
-            }
+            // En la ficha, la franja ya dice el nombre, el número y el estado: no se repiten.
+            tituloOculto={enFicha}
+            {...(enFicha
+                ? {}
+                : {
+                      descripcion: (
+                          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+                              <span className="font-mono">{formatearNumero(canal.numero)}</span>
+                              <span aria-hidden>·</span>
+                              <EstadoConexion conexion={canal.conexion} />
+                          </span>
+                      ),
+                  })}
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA={LISTA}

@@ -400,6 +400,12 @@ export type PropsFormularioPagina = {
      * (fase 2), cuyos hijos sean todos `SeccionFormulario`.
      */
     tarjetaUnica?: boolean;
+    /**
+     * La pantalla va dentro de una ficha que ya dice qué es (franja con nombre, número y estado): el
+     * título queda solo para los lectores de pantalla (sigue nombrando al formulario) y no se repite
+     * a la vista, igual que su «?» (va en la franja). Por omisión `false`: nada cambia.
+     */
+    tituloOculto?: boolean;
     "data-testid"?: string;
     children: ReactNode;
     className?: string;
@@ -425,6 +431,7 @@ export function FormularioPagina({
     despues,
     ancho,
     tarjetaUnica = false,
+    tituloOculto = false,
     children,
     className,
     "data-testid": testId,
@@ -447,7 +454,7 @@ export function FormularioPagina({
             >
                 <header className="grid gap-2">
                     {migas ? <Migas migas={migas} /> : null}
-                    <div className="flex min-w-0 items-center gap-3">
+                    <div className={cn("flex min-w-0 items-center gap-3", tituloOculto && "sr-only")}>
                         <div className="grid min-w-0 flex-1 gap-1">
                             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
                                 <h1 id={idTitulo} className="min-w-0 max-w-full text-xl break-words font-semibold tracking-[-0.015em] sm:text-2xl">

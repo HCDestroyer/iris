@@ -5,7 +5,7 @@ import { RUTAS_WHATSAPP, seccionesWhatsapp, type DatosSecuenciaWhatsapp } from "
 
 const listo = <T,>(datos: T) => ({ estado: "listo" as const, datos });
 const numero = (extra: Partial<NonNullable<Extract<DatosSecuenciaWhatsapp["numeros"], { estado: "listo" }>>["datos"][number]> = {}) => ({
-    id: 1, nombre: "Soporte", activo: true, conexion: "conectado" as const, colaId: 3, horarioId: null, usos: ["soporte"], prestadoPor: undefined, ...extra,
+    id: 1, nombre: "Soporte", activo: true, conexion: "conectado" as const, colaId: 3, horarioId: null, usos: ["soporte"], prestadoPor: undefined, tipoConexion: "api" as const, ...extra,
 });
 
 const todoListo = (): DatosSecuenciaWhatsapp => ({
@@ -19,12 +19,11 @@ const todoListo = (): DatosSecuenciaWhatsapp => ({
 const por = (s: ReturnType<typeof seccionesWhatsapp>, id: string) => s.find((x) => x.id === id);
 
 describe("Lista para atender por WhatsApp · N de 6", () => {
-    it("todo listo, con horario: el horario hecho cuenta (7 de 7), como «Teléfono en Iris»", () => {
+    it("todo listo, con horario: el horario es recomendado y no cuenta ni listo (6 de 6)", () => {
         const s = seccionesWhatsapp(todoListo());
         expect(s.map((x) => x.id)).toEqual(["legales", "meta", "numero", "plantillas", "horario", "cola", "configurar"]);
-        expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 7, total: 7 });
-        // El horario cuenta como hecho cuando existe; sin él es solo recomendado (como «Teléfono en Iris»).
-        expect(por(s, "horario")?.estado).toBe("listo");
+        expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 6, total: 6 });
+        expect(por(s, "horario")).toMatchObject({ estado: "listo", opcional: true });
     });
 
     it("sin horario: «Recomendado» y no cuenta, 6 de 6", () => {
@@ -48,6 +47,11 @@ describe("Lista para atender por WhatsApp · N de 6", () => {
         expect(por(s, "legales")?.detalle).toBe("Faltan 2 datos.");
         expect(por(s, "numero")?.href).toBe(RUTAS_WHATSAPP.nuevo);
         expect(s.filter((x) => x.id !== "configurar").every((x) => x.href)).toBe(true);
+    });
+
+    it("un número QR sin conectar lleva a su pantalla de conexión, no a credenciales", () => {
+        const s = seccionesWhatsapp({ ...todoListo(), numeros: listo([numero({ conexion: "desconectado", tipoConexion: "qr" })]) });
+        expect(por(s, "numero")?.href).toBe("/administracion/numeros/1/conectado");
     });
 
     it("un número sin conectar lleva a su conexión; sin cola, a configurarlo", () => {
