@@ -20,6 +20,7 @@ import {
 } from "@iris/ui";
 import { Clock, MessageSquareText, Plug, RefreshCw, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { ErrorApi, errorSinConexion } from "@/lib/api/errores";
 
 const PASOS = [
     { id: "modo", titulo: "Elegir modo" },
@@ -40,13 +41,13 @@ const SECCIONES: SeccionVerificacion[] = [
     { id: "cola", titulo: "Cola", detalle: "Sin probar con un mensaje", estado: "sin_comprobar", href: "/demo-ui/destino" },
 ];
 
-type Registro = { motivo: string; clave: string };
+type Registro = { n: number; motivo: string; clave: string; resultado: "hecho" | "409" | "sin conexión" };
 
 /** Página de muestra de las piezas de la fase 1 del kit (solo con IRIS_DEMO_UI=1). */
 export function DemoKit() {
     const [paso, setPaso] = useState<IdPaso>("datos");
     const [modal, setModal] = useState<"sincronizar" | "eliminar" | "revocar" | null>(null);
-    const [fallarUnaVez, setFallarUnaVez] = useState(false);
+    const [falla, setFalla] = useState<"ninguna" | "409" | "red">("ninguna");
     const [registros, setRegistros] = useState<Registro[]>([]);
     const [sinLeer, setSinLeer] = useState(false);
     const [pestana, setPestana] = useState("ajustes");
@@ -116,13 +117,14 @@ export function DemoKit() {
                             <Boton variante="contorno" onClick={() => setModal("eliminar")}>
                                 Eliminar conector
                             </Boton>
-                            <Interruptor etiqueta="Fallar la primera vez (409)" checked={fallarUnaVez} onChange={(e) => setFallarUnaVez(e.target.checked)} />
+                            <Interruptor etiqueta="Fallar una vez con 409" checked={falla === "409"} onChange={(e) => setFalla(e.target.checked ? "409" : "ninguna")} />
+                            <Interruptor etiqueta="Fallar una vez sin conexión" checked={falla === "red"} onChange={(e) => setFalla(e.target.checked ? "red" : "ninguna")} />
                         </div>
                         {registros.length > 0 ? (
-                            <ul aria-label="Acciones hechas" className="grid gap-1 text-sm">
+                            <ul aria-label="Intentos" className="grid gap-1 text-sm">
                                 {registros.map((r) => (
-                                    <li key={r.clave} data-clave={r.clave}>
-                                        {r.motivo}
+                                    <li key={r.n} data-clave={r.clave} data-resultado={r.resultado}>
+                                        {r.resultado} · {r.motivo}
                                     </li>
                                 ))}
                             </ul>
@@ -154,6 +156,7 @@ export function DemoKit() {
                     <Boton variante="fantasma">Más</Boton>
                     <Boton variante="enlace">Ver todo</Boton>
                     <Boton variante="peligro">Eliminar</Boton>
+                    <Boton variante="contornoPeligro">Colgar</Boton>
                 </div>
             </Tarjeta>
 
@@ -194,11 +197,18 @@ export function DemoKit() {
                 placeholder="Por qué se revoca"
                 ejecutar={async (motivo, clave) => {
                     await new Promise((r) => setTimeout(r, 100));
-                    if (fallarUnaVez) {
-                        setFallarUnaVez(false);
-                        throw new Error("El token cambió mientras tanto (409).");
+                    const anotar = (resultado: Registro["resultado"]) => setRegistros((r) => [...r, { n: r.length + 1, motivo, clave, resultado }]);
+                    if (falla === "409") {
+                        setFalla("ninguna");
+                        anotar("409");
+                        throw new ErrorApi({ estado: 409, codigo: "version", titulo: "Conflicto interno XYZ", detalle: "El token cambió mientras tanto." });
                     }
-                    setRegistros((r) => [...r, { motivo, clave }]);
+                    if (falla === "red") {
+                        setFalla("ninguna");
+                        anotar("sin conexión");
+                        throw errorSinConexion(new TypeError("Failed to fetch"));
+                    }
+                    anotar("hecho");
                     avisar({ titulo: "Token revocado" });
                 }}
             />

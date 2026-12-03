@@ -2,7 +2,7 @@
 
 import { AlertDialog, Surface } from "@heroui/react";
 import { TriangleAlert, type LucideIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { createContext, use, useId, useMemo, useState, type ReactNode } from "react";
 import { claveIdempotencia } from "../idempotencia";
 import { cn } from "../utilidades";
 import { CampoArea } from "./area-texto";
@@ -62,10 +62,58 @@ export function ResumenPares({ pares, etiqueta, className }: PropsResumenPares) 
 /** Un error para mostrar dentro del modal. */
 export type ErrorConfirmacion = { titulo: string; detalle?: ReactNode; errores?: readonly ErrorDeCampo[] };
 
-/** Por omisión: «No se pudo completar» y el mensaje del error. La app pasa el suyo (`problem+json`). */
-export function errorPorOmision(error: unknown): ErrorConfirmacion {
-    const detalle = error instanceof Error && error.message ? error.message : undefined;
-    return { titulo: "No se pudo completar", ...(detalle ? { detalle } : {}) };
+/** Texto genérico cuando no se sabe qué pasó. */
+export const TEXTO_ERROR_GENERICO = "No se pudo completar. Intenta otra vez.";
+
+/**
+ * Por omisión, un texto genérico: **nunca** el `message` del error (puede traer el `title` del
+ * servidor, un mensaje crudo de JS o de la red). La app pasa el suyo con `ProveedorConfirmaciones`
+ * o la prop `describirError` (en el panel, `describirErrorConfirmacion` de `lib/api/errores.ts`).
+ */
+export function errorPorOmision(): ErrorConfirmacion {
+    return { titulo: TEXTO_ERROR_GENERICO };
+}
+
+/** Estado HTTP del error, si lo trae (`estado` del `ErrorApi` del panel, o `status`); 0 sin respuesta. */
+function estadoHttp(error: unknown): number {
+    if (typeof error !== "object" || error === null) return 0;
+    const e = error as { estado?: unknown; status?: unknown };
+    const valor = typeof e.estado === "number" ? e.estado : typeof e.status === "number" ? e.status : 0;
+    return Number.isFinite(valor) ? valor : 0;
+}
+
+/**
+ * Clave para reintentar tras un error. Solo una respuesta de error **definitiva** (4xx, salvo 408 y
+ * 429) estrena clave: la API guardó ese error con la anterior. Sin respuesta (red, tiempo agotado),
+ * con 408, 429 o 5xx (la API libera la clave) se reusa la misma, para no duplicar la acción si el
+ * primer intento sí llegó.
+ */
+export function claveTrasErrorPorOmision(error: unknown, clave: string, crear: () => string = claveIdempotencia): string {
+    const estado = estadoHttp(error);
+    const definitivo = estado >= 400 && estado < 500 && estado !== 408 && estado !== 429;
+    return definitivo ? crear() : clave;
+}
+
+/** Lo que la app fija una vez para todos los modales (`ProveedorConfirmaciones`). */
+export type AjustesConfirmaciones = {
+    /** Traduce el error a título, detalle y `errors[]` (el `problem+json` de la API). */
+    describirError?: (error: unknown) => ErrorConfirmacion;
+    /** Regla de la clave para reintentar (por omisión, `claveTrasErrorPorOmision`). */
+    claveTrasError?: (error: unknown, clave: string) => string;
+};
+
+const ContextoConfirmaciones = createContext<AjustesConfirmaciones>({});
+
+/** Fija `describirError` (y `claveTrasError`) para todos los modales de confirmación de adentro. */
+export function ProveedorConfirmaciones({ children, ...ajustes }: AjustesConfirmaciones & { children: ReactNode }) {
+    const { describirError, claveTrasError } = ajustes;
+    const valor = useMemo<AjustesConfirmaciones>(() => ({ ...(describirError ? { describirError } : {}), ...(claveTrasError ? { claveTrasError } : {}) }), [describirError, claveTrasError]);
+    return <ContextoConfirmaciones value={valor}>{children}</ContextoConfirmaciones>;
+}
+
+/** Siguiente clave tras un intento: la misma si salió bien no aplica (el modal se cierra). */
+export function siguienteClave(error: unknown, clave: string, regla: ((error: unknown, clave: string) => string) | undefined, crear: () => string): string {
+    return regla ? regla(error, clave) : claveTrasErrorPorOmision(error, clave, crear);
 }
 
 /** Nivel 3: ¿lo escrito coincide con la palabra pedida? Sin espacios a los lados; mayúsculas cuentan. */
@@ -97,7 +145,10 @@ type PropsComunes = {
     escribir?: string;
     /** Más angosto (28 rem en lugar de 32). */
     compacta?: boolean;
-    /** Traduce el error a título y detalle (la app usa los de su `problem+json`). */
+    /**
+     * Traduce el error a título, detalle y `errors[]`. Sin ella, la de `ProveedorConfirmaciones`; sin
+     * proveedor, un texto genérico (nunca el `message` crudo).
+     */
     describirError?: (error: unknown) => ErrorConfirmacion;
     /** Contenido extra bajo el resumen. */
     children?: ReactNode;
@@ -161,7 +212,7 @@ function Capa({ open, onOpenChange, ocupado, compacta, idDescripcion, conDescrip
 type Ejecucion = { ocupado: boolean; error: ErrorConfirmacion | null; correr: (accion: () => void | Promise<void>) => Promise<boolean> };
 
 /** Corre la acción: mientras tanto el modal no se cierra; si falla, el error queda dentro. */
-function useEjecucion(describir: (error: unknown) => ErrorConfirmacion, mostrarError: boolean): Ejecucion {
+function useEjecucion(describir: (error: unknown) => ErrorConfirmacion): Ejecucion {
     const [ocupado, setOcupado] = useState(false);
     const [error, setError] = useState<ErrorConfirmacion | null>(null);
     const correr = async (accion: () => void | Promise<void>): Promise<boolean> => {
@@ -173,7 +224,6 @@ function useEjecucion(describir: (error: unknown) => ErrorConfirmacion, mostrarE
             await r;
             return true;
         } catch (e) {
-            if (!mostrarError) throw e;
             setError(describir(e));
             return false;
         } finally {
@@ -189,8 +239,8 @@ export type PropsConfirmacionModal = PropsComunes & {
     /** La acción. Si devuelve una promesa, el modal espera; al terminar bien se cierra solo. */
     ejecutar: () => void | Promise<void>;
     /**
-     * `false`: no se cierra solo al terminar (quien lo abre lo cierra) y el error sube a quien lo
-     * llamó en lugar de quedar en el modal. Es como se comportaba `DialogoConfirmar`.
+     * `false`: no se cierra solo al terminar (quien lo abre lo cierra), como `DialogoConfirmar`. Si
+     * la acción falla, el error queda dentro del modal igual (con `describirError`).
      */
     cerrarAlTerminar?: boolean;
 };
@@ -220,7 +270,7 @@ export function CuerpoConfirmacion({
     resumen = [],
     escribir,
     compacta = false,
-    describirError = errorPorOmision,
+    describirError,
     ejecutar,
     cerrarAlTerminar = true,
     enCapa,
@@ -228,7 +278,8 @@ export function CuerpoConfirmacion({
 }: PropsConfirmacionModal & ConCapa) {
     const idDescripcion = useId();
     const [escrito, setEscrito] = useState("");
-    const { ocupado, error, correr } = useEjecucion(describirError, cerrarAlTerminar);
+    const ajustes = use(ContextoConfirmaciones);
+    const { ocupado, error, correr } = useEjecucion(describirError ?? ajustes.describirError ?? errorPorOmision);
     const listo = coincideEscribir(escrito, escribir);
     return (
         <Capa open={open} onOpenChange={onOpenChange} ocupado={ocupado} compacta={compacta} idDescripcion={idDescripcion} conDescripcion={Boolean(descripcion)} {...(enCapa === undefined ? {} : { enCapa })}>
@@ -296,9 +347,8 @@ export type PropsAccionMotivoModal = PropsComunes & {
     /** Mínimo de caracteres del motivo (1 por omisión: es obligatorio). */
     minimo?: number;
     /**
-     * Clave para reintentar tras un error. Por omisión, una nueva (la API respondió y guardó el
-     * error con la anterior). La app pasa `claveTrasError` de su cliente: sin respuesta (red caída)
-     * reusa la misma para no duplicar la acción.
+     * Clave para reintentar tras un error. Por omisión (`claveTrasErrorPorOmision`), una nueva solo
+     * tras un error definitivo (4xx salvo 408 y 429); sin respuesta, 408, 429 o 5xx, la misma.
      */
     claveTrasError?: (error: unknown, clave: string) => string;
     /** Genera las claves (por omisión `crypto.randomUUID`). */
@@ -329,7 +379,7 @@ export function CuerpoAccionMotivo({
     resumen = [],
     escribir,
     compacta = false,
-    describirError = errorPorOmision,
+    describirError,
     ejecutar,
     etiqueta = "Motivo",
     placeholder,
@@ -345,7 +395,8 @@ export function CuerpoAccionMotivo({
     const [clave, setClave] = useState(crearClave);
     const [motivo, setMotivo] = useState("");
     const [escrito, setEscrito] = useState("");
-    const { ocupado, error, correr } = useEjecucion(describirError, true);
+    const ajustes = use(ContextoConfirmaciones);
+    const { ocupado, error, correr } = useEjecucion(describirError ?? ajustes.describirError ?? errorPorOmision);
     const limpio = motivo.trim();
     const faltaMotivo = limpio.length < minimo;
     const listo = !faltaMotivo && coincideEscribir(escrito, escribir);
@@ -396,7 +447,6 @@ export function CuerpoAccionMotivo({
                     <Boton
                         variante={peligro ? "peligro" : "primario"}
                         disabled={ocupado || !listo}
-                        data-clave-idempotencia={clave}
                         onClick={async () => {
                             let fallo: unknown = null;
                             const bien = await correr(async () => {
@@ -408,7 +458,7 @@ export function CuerpoAccionMotivo({
                                 }
                             });
                             if (bien) onOpenChange(false);
-                            else setClave(claveTrasError ? claveTrasError(fallo, clave) : crearClave());
+                            else setClave(siguienteClave(fallo, clave, claveTrasError ?? ajustes.claveTrasError, crearClave));
                         }}
                     >
                         {ocupado ? (textoOcupado ?? `${confirmar}…`) : confirmar}

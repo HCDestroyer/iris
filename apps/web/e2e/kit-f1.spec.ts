@@ -88,31 +88,43 @@ test("nivel 3: el botón rojo se habilita al escribir la palabra", async ({ page
     await expect(modal).toHaveCount(0);
 });
 
-test("nivel 2: motivo obligatorio, el error se queda en el modal y la clave es nueva en cada apertura", async ({ page }) => {
+test("nivel 2: motivo obligatorio, el error se queda en el modal y la clave cambia solo cuando debe", async ({ page }) => {
     await page.goto("/demo-ui/kit");
-    await page.getByRole("switch", { name: "Fallar la primera vez (409)" }).click({ force: true });
-    await page.getByRole("button", { name: "Revocar token" }).click();
     const modal = page.getByRole("alertdialog", { name: /Revocar el token/ });
     const revocar = modal.getByRole("button", { name: "Revocar token" });
+    const intentos = page.getByRole("list", { name: "Intentos" }).getByRole("listitem");
+    const clave = async (i: number) => (await intentos.nth(i).getAttribute("data-clave")) ?? "";
+
+    // Sin conexión: el error propio (nunca el crudo) y el reintento con la MISMA clave.
+    await page.getByRole("switch", { name: "Fallar una vez sin conexión" }).click({ force: true });
+    await page.getByRole("button", { name: "Revocar token" }).click();
     await expect(revocar).toBeDisabled();
     await modal.getByRole("textbox", { name: "Motivo" }).fill("  Se filtró en un chat  ");
-    const primera = await revocar.getAttribute("data-clave-idempotencia");
     await revocar.click();
-    await expect(modal.getByRole("alert")).toContainText("El token cambió mientras tanto (409).");
-    // Tras una respuesta con error, otra clave para el reintento.
-    const segunda = await revocar.getAttribute("data-clave-idempotencia");
-    expect(segunda).not.toBe(primera);
+    await expect(modal.getByRole("alert")).toContainText("Sin conexión con Iris. Revisa tu conexión e intenta otra vez.");
+    await expect(modal.getByRole("alert")).not.toContainText("Failed to fetch");
     await revocar.click();
     await expect(modal).toHaveCount(0);
-    const hechas = page.getByRole("list", { name: "Acciones hechas" });
-    await expect(hechas.getByRole("listitem")).toHaveText(["Se filtró en un chat"]);
-    await expect(hechas.getByRole("listitem")).toHaveAttribute("data-clave", segunda ?? "");
+    await expect(intentos).toHaveText(["sin conexión · Se filtró en un chat", "hecho · Se filtró en un chat"]);
+    expect(await clave(1)).toBe(await clave(0));
 
-    // Al volver a abrir: motivo vacío y clave nueva.
+    // 409 (definitivo): solo el `detail`, nunca el `title`, y el reintento con una clave NUEVA.
+    await page.getByRole("switch", { name: "Fallar una vez con 409" }).click({ force: true });
     await page.getByRole("button", { name: "Revocar token" }).click();
     await expect(modal.getByRole("textbox", { name: "Motivo" })).toHaveValue("");
-    const tercera = await modal.getByRole("button", { name: "Revocar token" }).getAttribute("data-clave-idempotencia");
-    expect(tercera).not.toBe(segunda);
+    await modal.getByRole("textbox", { name: "Motivo" }).fill("Rotación");
+    await revocar.click();
+    await expect(modal.getByRole("alert")).toContainText("El token cambió mientras tanto.");
+    await expect(modal.getByRole("alert")).not.toContainText("Conflicto interno XYZ");
+    await revocar.click();
+    await expect(modal).toHaveCount(0);
+    await expect(intentos).toHaveCount(4);
+    // Cada apertura estrena clave, y el 409 también.
+    expect(await clave(2)).not.toBe(await clave(1));
+    expect(await clave(3)).not.toBe(await clave(2));
+    // La clave nunca queda en el DOM del modal.
+    await page.getByRole("button", { name: "Revocar token" }).click();
+    await expect(modal.locator("[data-clave-idempotencia]")).toHaveCount(0);
     await modal.getByRole("button", { name: "Volver" }).click();
     await expect(modal).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { ProveedorConfirmaciones } from "@/componentes/proveedor-confirmaciones";
 import { ProveedorTema } from "@/componentes/proveedor-tema";
 import "./globals.css";
 
@@ -22,7 +23,7 @@ export default function LayoutRaiz({ children }: { children: ReactNode }) {
             <body className="bg-background font-sans text-foreground antialiased">
                 <ProveedorTema>
                     <div className="app-aura" aria-hidden="true" />
-                    {children}
+                    <ProveedorConfirmaciones>{children}</ProveedorConfirmaciones>
                 </ProveedorTema>
             </body>
         </html>

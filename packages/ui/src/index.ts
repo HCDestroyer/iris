@@ -208,10 +208,14 @@ export { VistaRapida, type PropsVistaRapida } from "./componentes/vista-rapida";
 export { BloqueAjustes, type PropsBloqueAjustes } from "./componentes/bloque-ajustes";
 export {
     AccionMotivoModal,
+    claveTrasErrorPorOmision,
     coincideEscribir,
     ConfirmacionModal,
     errorPorOmision,
+    ProveedorConfirmaciones,
     ResumenPares,
+    TEXTO_ERROR_GENERICO,
+    type AjustesConfirmaciones,
     type ErrorConfirmacion,
     type ParResumen,
     type PropsAccionMotivoModal,

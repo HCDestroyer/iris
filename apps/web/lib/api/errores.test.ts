@@ -19,3 +19,21 @@ describe("mensajeDeError con errors[]", () => {
         expect(mensajeDeError(new ErrorApi({ estado: 500, codigo: "x", titulo: "Error" }))).toEqual({ titulo: "Error", detalle: undefined });
     });
 });
+
+describe("describirErrorConfirmacion (modales del kit)", () => {
+    it("solo el detail y los errors[]: nunca el title del servidor", async () => {
+        const { ErrorApi, describirErrorConfirmacion } = await import("./errores");
+        const e = new ErrorApi({ estado: 409, codigo: "version", titulo: "Conflicto interno XYZ", detalle: "El token cambió mientras tanto.", errores: [{ field: "body.version", message: "La versión es vieja" }] });
+        const r = describirErrorConfirmacion(e);
+        expect(r).toEqual({ titulo: "No se pudo completar", detalle: "El token cambió mientras tanto.", errores: [{ field: "body.version", message: "La versión es vieja" }] });
+        expect(JSON.stringify(r)).not.toContain("Conflicto interno XYZ");
+        // Sin detail ni errors[]: el genérico (no el title).
+        expect(describirErrorConfirmacion(new ErrorApi({ estado: 500, codigo: "x", titulo: "panic: nil pointer" }))).toEqual({ titulo: "No se pudo completar. Intenta otra vez." });
+    });
+
+    it("sin respuesta o con un error de JS: textos propios, nunca el mensaje crudo", async () => {
+        const { describirErrorConfirmacion, errorSinConexion } = await import("./errores");
+        expect(describirErrorConfirmacion(errorSinConexion(new TypeError("Failed to fetch")))).toEqual({ titulo: "Sin conexión con Iris. Revisa tu conexión e intenta otra vez." });
+        expect(describirErrorConfirmacion(new TypeError("Cannot read properties of undefined (reading 'id')"))).toEqual({ titulo: "No se pudo completar. Intenta otra vez." });
+    });
+});

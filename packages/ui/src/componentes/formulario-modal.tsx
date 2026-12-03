@@ -3,7 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Boton, type PropsBoton } from "./boton";
-import { ConfirmacionModal } from "./confirmacion";
+import { ConfirmacionModal, type ErrorConfirmacion } from "./confirmacion";
 import { Dialogo, type PropsDialogo } from "./dialogo";
 import { Hoja, HojaContenido } from "./hoja";
 
@@ -220,8 +220,13 @@ export type PropsDialogoConfirmar = {
     textoOcupado?: string;
     /** Acción destructiva: botón en tono de error e icono de advertencia. */
     peligro?: boolean;
-    /** Si devuelve una promesa, el diálogo espera (botones deshabilitados) y no se cierra solo. */
+    /**
+     * Si devuelve una promesa, el diálogo espera (botones deshabilitados) y no se cierra solo. Si la
+     * promesa falla, el error queda dentro del diálogo (con `describirError`).
+     */
     alConfirmar: () => void | Promise<void>;
+    /** Traduce el error; sin ella, la de `ProveedorConfirmaciones` o un texto genérico. */
+    describirError?: (error: unknown) => ErrorConfirmacion;
     /** Contenido extra bajo la descripción, p. ej. el aviso de error del servidor. */
     children?: ReactNode;
 };
@@ -229,8 +234,10 @@ export type PropsDialogoConfirmar = {
 /**
  * Confirmación simple (para descartar cambios y los usos de siempre). Desde dic. 2026 es
  * `ConfirmacionModal` (nivel 1) con su comportamiento de antes: no se cierra sola al terminar (quien
- * la abre la cierra) y el error sube a quien la llamó. «Cancelar» a la izquierda, con el foco. Para
- * lo nuevo, `ConfirmacionModal` (resumen, consecuencia, «escribir») o `AccionMotivoModal` (motivo).
+ * la abre la cierra). Si la acción falla, el error queda dentro con `describirError` (el del
+ * `ProveedorConfirmaciones` de la app), nunca el mensaje crudo. «Cancelar» a la izquierda, con el
+ * foco. Para lo nuevo, `ConfirmacionModal` (resumen, consecuencia, «escribir») o
+ * `AccionMotivoModal` (motivo).
  */
 export function DialogoConfirmar({
     open,
@@ -242,6 +249,7 @@ export function DialogoConfirmar({
     textoOcupado,
     peligro = false,
     alConfirmar,
+    describirError,
     children,
 }: PropsDialogoConfirmar) {
     return (
@@ -256,6 +264,7 @@ export function DialogoConfirmar({
             peligro={peligro}
             compacta
             ejecutar={alConfirmar}
+            {...(describirError ? { describirError } : {})}
             cerrarAlTerminar={false}
         >
             {children}
