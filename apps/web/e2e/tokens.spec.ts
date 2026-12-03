@@ -172,6 +172,8 @@ test.describe("integraciones: eliminar conectores apagados", () => {
         await expect(apagado).toHaveCount(0);
         expect(general.sso.eliminaciones[0]?.ruta).toBe("/api/v1/integraciones/conectores/2/eliminar");
         expect(general.sso.eliminaciones[0]?.idempotencia).toBeTruthy();
+        // El motivo va en el cuerpo (queda en la auditoría).
+        expect(general.peticiones.find((p) => p.ruta === "/api/v1/integraciones/conectores/2/eliminar")?.cuerpo).toEqual({ motivo: "Argos de pruebas que ya no existe" });
     });
 
     test("«Eliminar apagados» dice cuántos; uno en uso por la reconexión no se ofrece", async ({ page, context, baseURL }) => {

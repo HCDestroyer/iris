@@ -1,6 +1,6 @@
 "use client";
 
-import { AccionMotivoModal, Aviso, Boton, Cargando, EstadoVacio, InsigniaEstado, Tarjeta } from "@iris/ui";
+import { AccionMotivoModal, Aviso, Boton, Cargando, Casilla, EstadoVacio, InsigniaEstado, Tarjeta } from "@iris/ui";
 import { CircleCheck, CirclePower, Power, RotateCcw, Unplug } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import {
     leerVuelta,
     mensajeVuelta,
     panelDe,
+    textoAccesoAnterior,
     textoAlcance,
     type AutorizacionCompletada,
     type Conector,
@@ -190,6 +191,7 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
     const [error, setError] = useState<unknown>(null);
     // Si reemplaza al conector activo (o no se pudo comprobar), rota la conexión: nivel 3 con motivo.
     const [confirmarReemplazo, setConfirmarReemplazo] = useState(false);
+    const [revocarAnterior, setRevocarAnterior] = useState(false);
     const empresas = resumen.empresas ?? [];
     const panel = panelDe(conector);
     const activo = conector.estado === "activo";
@@ -212,7 +214,7 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
         const c = await resolver(
             api().POST("/api/v1/integraciones/conectores/{id}/activar", {
                 params: { path: { id: conector.id }, header: { "Idempotency-Key": claveIdem } },
-                body: { version: conector.version, motivo },
+                body: { version: conector.version, motivo, ...(revocarAnterior ? { revocarAnterior: true } : {}) },
             }),
         );
         setConector(c);
@@ -291,7 +293,7 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
                     <Aviso tono="warning" titulo="Reemplazará al conector activo de Argos" data-testid="aviso-reemplazo">
                         {reemplaza === "desconocido"
                             ? "No se pudo comprobar si hay otro conector de Argos activo; si lo hay, quedará apagado al activar este."
-                            : `El conector activo (${panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado y su token se revocará en el mismo paso.`}
+                            : `El conector activo (${panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado. ${textoAccesoAnterior("argosisp", false)}`}
                     </Aviso>
                 ) : null}
                 {error ? (
@@ -327,14 +329,21 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
                     },
                     { etiqueta: "Empresas", valor: String(empresas.length) },
                 ]}
-                efecto="El conector activo queda apagado y su token se revoca en el mismo paso."
+                efecto={`El conector activo queda apagado. ${textoAccesoAnterior("argosisp", revocarAnterior)}`}
                 placeholder="Por qué se cambia la conexión"
                 maximo={500}
                 escribir={ESCRIBIR_REEMPLAZAR}
                 confirmar="Activar y reemplazar"
                 textoOcupado="Activando…"
                 ejecutar={activarReemplazando}
-            />
+            >
+                <Casilla
+                    etiqueta="Cortar ya el acceso anterior (si crees que se filtró)"
+                    data-testid="revocar-anterior"
+                    checked={revocarAnterior}
+                    onChange={(e) => setRevocarAnterior(e.target.checked)}
+                />
+            </AccionMotivoModal>
         </div>
     );
 }

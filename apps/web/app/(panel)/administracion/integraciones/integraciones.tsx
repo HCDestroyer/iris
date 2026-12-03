@@ -27,7 +27,7 @@ import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, estadoConector, panelDe, panelesDeArgos, PRESENTACION_CONECTOR, SISTEMAS, sistemasSinConectar, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
+import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, estadoConector, panelDe, panelesDeArgos, PRESENTACION_CONECTOR, SISTEMAS, sistemasSinConectar, textoAccesoAnterior, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
 import { useLectura } from "@/lib/lectura";
 import { textoFechaHora } from "@/lib/reportes/presentacion";
 import { useSesion } from "@/lib/sesion";
@@ -415,8 +415,7 @@ function DialogoCambio({
                 ejecutar={enviar}
             >
                 <Aviso tono="warning" titulo={`Reemplazará al conector activo de ${sistema}`} data-testid="aviso-reemplazo">
-                    El conector activo ({panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado.{" "}
-                    {c.sistema === "argosisp" ? "Su acceso a Iris sigue hasta que Argos use el nuevo (24 h como máximo)." : "Su token se revocará en el mismo paso."}
+                    El conector activo ({panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado. {textoAccesoAnterior(c.sistema, revocarAnterior)}
                 </Aviso>
                 <Casilla etiqueta="Cortar ya el acceso anterior (si crees que se filtró)" data-testid="revocar-anterior" checked={revocarAnterior} onChange={(e) => setRevocarAnterior(e.target.checked)} />
             </AccionMotivoModal>

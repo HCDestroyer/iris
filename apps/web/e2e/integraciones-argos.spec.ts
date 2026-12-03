@@ -102,6 +102,11 @@ test.describe("Conectar con Argos", () => {
         await expect(reemplazar.getByRole("term")).toHaveText(["Nuevo", "Reemplaza a", "Empresas"]);
         const boton = reemplazar.getByRole("button", { name: "Activar y reemplazar" });
         await expect(boton).toBeDisabled();
+        // Sin cortar el acceso anterior, el texto dice la verdad: sigue hasta 24 h; con la casilla, se corta ya.
+        await expect(reemplazar).toContainText("Su acceso a Iris sigue hasta que Argos use el nuevo (24 h como máximo).");
+        await expect(reemplazar).not.toContainText("se revoca en el mismo paso");
+        await reemplazar.getByTestId("revocar-anterior").check();
+        await expect(reemplazar).toContainText("Su token se revoca en el mismo paso: deja de valer ya.");
         await reemplazar.getByRole("textbox", { name: "Motivo" }).fill("Argos nuevo en la nube");
         await reemplazar.getByRole("textbox", { name: /para confirmar/ }).fill("REEMPLAZAR");
         await sinDesbordar(page);
@@ -110,6 +115,9 @@ test.describe("Conectar con Argos", () => {
         await expect(page.getByTestId("argos-activo")).toBeVisible();
         const nuevo = api.sso.conectores.at(-1);
         expect(nuevo?.estado).toBe("activo");
+        // El motivo y «Cortar ya el acceso anterior» llegan en el cuerpo de «activar».
+        const activacion = api.peticiones.find((p) => p.ruta === `/api/v1/integraciones/conectores/${nuevo?.id}/activar`);
+        expect(activacion?.cuerpo).toEqual({ version: expect.any(Number), motivo: "Argos nuevo en la nube", revocarAnterior: true });
         expect(nuevo?.origen).toBe("autorizacion");
         expect(api.sso.conectores.find((c) => c.id === 1)?.estado).toBe("apagado");
         // Un solo envío de «completar» (la vuelta no se repite).
