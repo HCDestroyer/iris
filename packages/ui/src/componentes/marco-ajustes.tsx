@@ -233,8 +233,8 @@ export type PropsPantallaAjustes = {
     avisos?: ReactNode;
     /** Sin la tarjeta: la pantalla trae la suya (p. ej. `FormularioPagina` o una `ListaFilas`). */
     sinTarjeta?: boolean;
-    /** Pie fijo de la tarjeta («Descartar / Guardar»). */
-    pie?: ReactNode;
+    // Sin pie «Descartar / Guardar» propio: cada pantalla usa el de su formulario (FormularioPagina),
+    // que pasará a la isla dinámica de cambios sin guardar.
     children?: ReactNode;
     className?: string;
     "data-testid"?: string;
@@ -245,7 +245,7 @@ export type PropsPantallaAjustes = {
  * de empresa y la acción; debajo, el contenido en una sola tarjeta (un solo nivel de tarjeta: los
  * subgrupos van como `BloqueAjustes`).
  */
-export function PantallaAjustes({ titulo, descripcion, grupo, empresas, acciones, avisos, sinTarjeta = false, pie, children, className, "data-testid": testId }: PropsPantallaAjustes) {
+export function PantallaAjustes({ titulo, descripcion, grupo, empresas, acciones, avisos, sinTarjeta = false, children, className, "data-testid": testId }: PropsPantallaAjustes) {
     return (
         <section data-slot="pantalla-ajustes" data-testid={testId} aria-label={titulo} className={cn("grid min-w-0 content-start gap-4 [&>*]:min-w-0", className)}>
             <header className="flex min-w-0 flex-wrap items-end justify-between gap-3">
@@ -270,7 +270,6 @@ export function PantallaAjustes({ titulo, descripcion, grupo, empresas, acciones
             ) : (
                 <div data-slot="tarjeta-ajustes" className="surface-card grid min-w-0 [&>*]:min-w-0">
                     <div className="grid min-w-0 gap-4 p-4 sm:p-5 [&>*]:min-w-0">{children}</div>
-                    {pie ? <div className="sticky bottom-0 border-t border-border bg-[var(--iris-tarjeta)] px-4 py-3 sm:px-5">{pie}</div> : null}
                 </div>
             )}
         </section>
