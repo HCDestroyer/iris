@@ -8,14 +8,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Aviso } from "./componentes/aviso";
 import { BloqueAjustes } from "./componentes/bloque-ajustes";
-import { Boton } from "./componentes/boton";
-import { coincideEscribir, CuerpoAccionMotivo, CuerpoConfirmacion, errorPorOmision, ResumenPares } from "./componentes/confirmacion";
+import { Boton, variantesBoton } from "./componentes/boton";
+import { claveTrasErrorPorOmision, coincideEscribir, CuerpoAccionMotivo, CuerpoConfirmacion, errorPorOmision, ResumenPares, siguienteClave, TEXTO_ERROR_GENERICO } from "./componentes/confirmacion";
 import { InsigniaEstado } from "./componentes/insignia-estado";
 import { altoPublicado, PanelBarraAccion } from "./componentes/panel-barra-accion";
 import { estadosPasos, Pasos, ResumenPaso, textoResumen } from "./componentes/pasos";
 import { Pestanas } from "./componentes/pestanas";
 import { calcularAvance, ListaVerificacion, SecuenciaAvance, type SeccionVerificacion } from "./componentes/secuencia-avance";
-import { claveIdempotencia } from "./idempotencia";
+import { claveIdempotencia, uuidDesdeBytes } from "./idempotencia";
 
 const nada = () => undefined;
 
@@ -182,15 +182,44 @@ describe("ConfirmacionModal y AccionMotivoModal", () => {
         expect(coincideEscribir("eliminar", "ELIMINAR")).toBe(false);
     });
 
-    it("error por omisión: título fijo y el mensaje", () => {
-        expect(errorPorOmision(new Error("Versión vieja"))).toEqual({ titulo: "No se pudo completar", detalle: "Versión vieja" });
-        expect(errorPorOmision("x")).toEqual({ titulo: "No se pudo completar" });
+    it("error por omisión: texto genérico en español, nunca el mensaje crudo del error", () => {
+        expect(TEXTO_ERROR_GENERICO).toBe("No se pudo completar. Intenta otra vez.");
+        // Ni siquiera recibe el error: no hay forma de que muestre su `message`.
+        expect(errorPorOmision.length).toBe(0);
+        expect(errorPorOmision()).toEqual({ titulo: TEXTO_ERROR_GENERICO });
     });
 
-    it("Idempotency-Key: una nueva cada vez", () => {
+    it("clave tras un error: nueva solo con un 4xx definitivo (no 408 ni 429); sin respuesta o 5xx, la misma", () => {
+        let n = 0;
+        const crear = () => `nueva-${++n}`;
+        expect(claveTrasErrorPorOmision({ estado: 409 }, "k", crear)).toBe("nueva-1");
+        expect(claveTrasErrorPorOmision({ status: 422 }, "k", crear)).toBe("nueva-2");
+        for (const sinCambio of [{ estado: 0 }, { estado: 408 }, { estado: 429 }, { estado: 500 }, { status: 503 }, new TypeError("Failed to fetch"), null, "x"]) {
+            expect(claveTrasErrorPorOmision(sinCambio, "k", crear)).toBe("k");
+        }
+        // La regla de la app manda sobre la del kit.
+        expect(siguienteClave({ estado: 409 }, "k", () => "de-la-app", crear)).toBe("de-la-app");
+        expect(siguienteClave({ estado: 0 }, "k", undefined, crear)).toBe("k");
+    });
+
+    it("Idempotency-Key: una nueva cada vez, siempre con el generador criptográfico", () => {
         const a = claveIdempotencia();
-        expect(a).toMatch(/^[0-9a-f-]{20,}$/);
+        expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
         expect(claveIdempotencia()).not.toBe(a);
+        // Sin `randomUUID` (fuera de un contexto seguro): `getRandomValues`, nunca `Math.random`.
+        const original = crypto.randomUUID;
+        const azar = Math.random;
+        Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+        Math.random = () => {
+            throw new Error("no se usa Math.random");
+        };
+        try {
+            expect(claveIdempotencia()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        } finally {
+            Object.defineProperty(crypto, "randomUUID", { value: original, configurable: true });
+            Math.random = azar;
+        }
+        expect(uuidDesdeBytes(new Uint8Array(16).fill(255))).toBe("ffffffff-ffff-4fff-bfff-ffffffffffff");
     });
 
     it("nivel 1: pregunta, resumen en pares, consecuencia, «Volver» a la izquierda y el verbo con el número", () => {
@@ -232,9 +261,11 @@ describe("ConfirmacionModal y AccionMotivoModal", () => {
         expect(html).toContain("Motivo");
         expect(html).toContain("Queda en la auditoría.");
         expect(html).toMatch(/<textarea[^>]*required=""/);
-        const boton = /<button[^>]*data-clave-idempotencia="clave-1"[^>]*>/.exec(html)?.[0] ?? "";
-        expect(boton).toContain("button--danger");
+        const boton = /<button[^>]*button--danger[^>]*>Revocar<\/button>/.exec(html)?.[0] ?? "";
         expect(boton).toContain('disabled=""');
+        // La clave no queda en el DOM.
+        expect(html).not.toContain("clave-1");
+        expect(html).not.toContain("data-clave");
     });
 
     it("ResumenPares sin pares no dibuja nada", () => {
@@ -264,6 +295,14 @@ describe("BloqueAjustes", () => {
 });
 
 describe("estilo: avisos, estados y pestañas", () => {
+    it("contornoPeligro (temporal): contorno y texto rojos; peligro: rojo sólido solo para los modales", () => {
+        const contorno = variantesBoton({ variante: "contornoPeligro" });
+        expect(contorno).toContain("button--outline");
+        expect(contorno).toContain("text-error");
+        expect(contorno).not.toContain("button--danger");
+        expect(variantesBoton({ variante: "peligro" })).toContain("button--danger");
+    });
+
     it("Aviso con barra de color a la izquierda en cada tono", () => {
         for (const [tono, punto] of [
             ["success", "exito"],

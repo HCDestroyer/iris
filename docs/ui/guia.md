@@ -96,6 +96,7 @@ series: 3:1). Todos los pares de texto pasan.
 | primario-texto / primario-suave (botón suave, lo elegido) | 7,07 | 7,23 |
 | éxito · atención · peligro · info (celeste) sobre su `-fondo` | 6,49 · 6,37 · 5,30 · 5,17 | 7,80 · 8,14 · 5,29 · 6,41 |
 | info (celeste) / tarjeta · lienzo | 5,93 · 5,63 | 8,26 · 8,17 (sobre `#121735`) |
+| barra del aviso `-punto` (nunca la única señal: va con ícono y texto) / tarjeta | éxito 3,30 · atención 3,19 · peligro 4,83 · info `#0284C7` 4,10 · neutro `#64748B` 4,76 | info 8,26 · neutro `#94A3B8` 6,90 |
 | texto apagado / degradado del lienzo (su punto más oscuro) | 4,78 (`#EEF1FB`) | 5,85 (`#121735`) |
 | neutro / neutro-fondo | 9,45 | 9,85 |
 | botón peligro (rojo sólido, `danger` de HeroUI) | 6,47 (blanco sobre `#B91C1C`) | 6,40 (`#121828` sobre `#F87171`) |
@@ -189,7 +190,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 
 | `@iris/ui` | Componente de HeroUI | Notas |
 | --- | --- | --- |
-| `Boton`, `BotonEnviar` | `Button` | Variantes de Argos (ver «Kit fase 1»): `primario` → `primary`, `fantasma` → `ghost`, `contorno` (y su nombre viejo `secundario`) → `outline`, `enlace`, `peligro` → `danger` (rojo sólido); `tinta` solo en `/campo`; medidas y radio de Iris. `disabled` → `isDisabled`; `onClick`, `type="submit"`, `data-*` y `aria-*` como siempre. Lo que el `Button` de React Aria filtra (`title`, `role`, `tabIndex`, `aria-invalid`, `aria-keyshortcuts`, el arrastre nativo `draggable`/`onDrag*` del calendario de despacho) va directo al `<button>` por `render`. Como todo `Button` de React Aria, el clic no sigue subiendo a los padres. `asChild` (un `<Link>` con aspecto de botón) usa `Ranura` con las mismas clases |
+| `Boton`, `BotonEnviar` | `Button` | Variantes de Argos (ver «Kit fase 1»): `primario` → `primary`, `fantasma` → `ghost`, `contorno` (y su nombre viejo `secundario`) → `outline`, `enlace`, `peligro` → `danger` (rojo sólido, solo en los modales), `contornoPeligro` (temporal, contorno rojo); `tinta` solo en `/campo`; medidas y radio de Iris. `disabled` → `isDisabled`; `onClick`, `type="submit"`, `data-*` y `aria-*` como siempre. Lo que el `Button` de React Aria filtra (`title`, `role`, `tabIndex`, `aria-invalid`, `aria-keyshortcuts`, el arrastre nativo `draggable`/`onDrag*` del calendario de despacho) va directo al `<button>` por `render`. Como todo `Button` de React Aria, el clic no sigue subiendo a los padres. `asChild` (un `<Link>` con aspecto de botón) usa `Ranura` con las mismas clases |
 | `Tarjeta*` | `Card`, `Card.Header`, `Card.Title` (como `<h2>`), `Card.Description`, `Card.Content`, `Card.Footer` | Acomodo neutro: cada pantalla manda con sus clases; material `surface-card` |
 | `Aviso`, `ErrorFormulario` | `Alert`, `Alert.Indicator`, `Alert.Content`, `Alert.Title` y la pieza `alert__description` | Barra de color de 4 px a la izquierda (el `-punto` del tono), fondo suave opaco y sin borde, icono de Lucide + título + texto; `role="alert"` en `error`. La descripción es un `<div>` (`Alert.Description` es un `<span>` y aquí caben párrafos y listas) |
 | `Dialogo*`, `DialogoProtegido` | `Modal.Backdrop` + `Modal.Container` + `Modal.Dialog` + `Modal.Heading` | Panel sólido sobre telón; en el teléfono es una hoja inferior a lo ancho. La «X» es un `Boton` con el icono `X` de Lucide (no el `CloseButton` de HeroUI, que trae su propio icono) |
@@ -1448,6 +1449,7 @@ celeste, gris) y un solo estilo de pestañas. El índigo y el cian no cambian.
 | `contorno` | Neutro con borde. La secundaria junto a la principal: «Descartar», filtros, «Reintentar» (`secundario` es su nombre viejo y se ve igual) |
 | `enlace` | La acción de la esquina de un bloque («Agregar», «Ver todo») y la navegación en un texto |
 | `peligro` | Rojo sólido. Solo el botón de confirmar algo destructivo dentro de los modales de nivel 2 y 3; nunca suelto en una barra (lo destructivo va en «Más» o en una sección «Cuidado» y abre el modal) |
+| `contornoPeligro` | **Temporal.** Contorno y texto rojos (el `peligro` de antes) para las acciones destructivas que hoy siguen sueltas en una barra, una fila o un diálogo viejo (colgar, rechazar, descartar, quitar, borrar). En la fase 5 esas acciones pasan a «Más › Cuidado» con su modal y la variante se quita |
 
 El relleno «suave» ya no es de botones: queda en insignias y avisos. `tinta` sigue siendo la acción
 principal de la app de campo (`/campo`). El botón verde de Argos («Cobrar») no aplica en Iris.
@@ -1462,10 +1464,19 @@ Medida por omisión `md` (40 px); en la barra de acción del teléfono, 48 px.
 | 2 | Anular, retirar, revocar, desactivar algo con historial | `AccionMotivoModal` (motivo en la auditoría, botón rojo) |
 | 3 | Afecta la empresa entera o un periodo sin reverso simple (eliminar, rotar una conexión) | El de su nivel + `escribir="ELIMINAR"` |
 
-`AccionMotivoModal` genera una `Idempotency-Key` nueva cada vez que se abre y otra tras un error
-(la API ya guardó el error con la anterior); la app pasa `claveTrasError` de `lib/api/cliente.ts`
-para reusar la misma cuando no hubo respuesta. Los dos modales usan `describirError` para mostrar
-el `problem+json` dentro.
+`AccionMotivoModal` genera una `Idempotency-Key` nueva cada vez que se abre (`claveIdempotencia`:
+`crypto.randomUUID` o `crypto.getRandomValues`, nunca `Math.random`) y no la pone en el DOM. Tras un
+error (`claveTrasErrorPorOmision`) estrena clave **solo** con una respuesta definitiva (4xx salvo 408
+y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo agotado), con 408, 429 o
+5xx (la API libera la clave) reintenta con la misma, para no duplicar la acción si el primer intento
+llegó.
+
+**Errores dentro de los modales:** por omisión, solo «No se pudo completar. Intenta otra vez.»; nunca
+el `message` del error. El panel fija una vez `ProveedorConfirmaciones` (en `app/layout.tsx`) con
+`describirErrorConfirmacion` de `lib/api/errores.ts`: muestra el `detail` del `problem+json` y sus
+`errors[]`, sin el `title` ni mensajes crudos de JS o de red (sin respuesta: «Sin conexión con Iris…»).
+Vale para `ConfirmacionModal`, `AccionMotivoModal` y `DialogoConfirmar`; cada uno acepta su propio
+`describirError`.
 
 **Pendiente (fase 4):** los accesos rápidos de la isla del teléfono los elige cada usuario, con
 valores por rol guardados en el servidor; `PanelBarraAccion` irá encima de `IslaInferior`.
