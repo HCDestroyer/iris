@@ -78,3 +78,11 @@ El PM aprobó las 7 maquetas (`scratchpad/maquetas-pendientes/`): bloques de la 
   - «Pide a un supervisor» para quien no confirma;
   - decir qué dato no coincide si la API lo indica.
 - **Copias de avisos de cobro a contactos:** no salen mientras la plantilla lleve datos del titular. Pendiente del PM: una plantilla neutra aprobada en Meta.
+
+## Estado (3 dic 2026)
+
+- **Publicado 0.44.0:** plantillas de WhatsApp en el chat (#324), personalidad y trato del asistente (#326), kit de diseño F1 con las reglas de Argos (#319), River de mensajería en su schema (#325). Antes: 0.43.0 (salud del sistema y almacenamiento #322, apariencia propia #320, ícono del chat #321).
+- **Plan de diseño** (scratchpad `auditoria-ui/informe.md`, reglas de Argos en `argos-reglas.md`): sigue la fase 2 (catálogo de Ajustes, `FormularioPagina tarjetaUnica` pantalla por pantalla), fase 3 (secuencias: centralita, WhatsApp, Argos, asistente), fase 4 (isla dinámica abajo en teléfono y escritorio, encabezado en dos cápsulas, «Más», cajón de perfil, accesos por usuario), fase 5 (confirmaciones y color). Mandar a Argos capturas de la isla y el encabezado cuando estén.
+- **Deuda de pruebas:** carreras en `asistente-conversacion.spec.ts:228` y `:275`, `asistente-3.spec.ts:176` (estado pasajero) y la medición de desbordes de `voz.spec.ts:709` / `voz-salientes.spec.ts:444` a media animación; `TestRelevoLimitesConcurrentes` choca de puerto. `apps/web/lib/campo/imagen.ts:68` usa `toBlob` (mismo riesgo que la firma, arreglado en #324 con `toDataURL`).
+- **APK:** la compilación falla a veces al resolver el plugin `foojay-resolver-convention` de Gradle (0.42.0 y 0.44.0); pasa al repetir. Hace falta hacerla robusta (caché o reintento de la resolución). «Firmar APK» del workflow «Versión» falla hasta que el PM cargue los secretos ANDROID_*.
+- **Pendientes del PM:** secretos ANDROID_*, plantilla neutra en Meta, puertos del firewall para el teléfono, configuración de Issabel y del asistente (proveedor, categorías en «responde solo», horario y topes).
