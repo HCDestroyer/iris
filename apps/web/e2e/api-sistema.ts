@@ -1,6 +1,6 @@
 import type { Schema } from "@iris/contratos";
 import type { Route } from "@playwright/test";
-import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_ALMACENAMIENTO, PERMISO_VER_SALUD } from "../lib/sistema/salud";
+import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_ALMACENAMIENTO, PERMISO_VER_SALUD } from "../lib/sistema/permisos";
 
 /*
  * Salud del sistema y almacenamiento en la API falsa (`internal/nucleo/sistema`), tipados con

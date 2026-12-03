@@ -19,9 +19,8 @@ export type ComponenteSalud = Schema<"ComponenteSalud">;
 export type GrupoSalud = Schema<"GrupoSalud">;
 export type EstadoComponente = ComponenteSalud["estado"];
 
-export const PERMISO_VER_SALUD = "sistema.ver_salud" as const satisfies Permiso;
-export const PERMISO_VER_ALMACENAMIENTO = "sistema.ver_almacenamiento" as const satisfies Permiso;
-export const PERMISO_RECALCULAR_ALMACENAMIENTO = "sistema.recalcular_almacenamiento" as const satisfies Permiso;
+// Los permisos viven aparte (sin React) para que la API falsa de Playwright los pueda importar.
+export { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_ALMACENAMIENTO, PERMISO_VER_SALUD } from "./permisos";
 
 export const RUTA_SALUD = "/administracion/salud";
 export const RUTA_ALMACENAMIENTO = "/administracion/almacenamiento";
