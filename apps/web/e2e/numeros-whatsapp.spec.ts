@@ -169,7 +169,7 @@ test.describe("números de WhatsApp", () => {
             await form.getByRole("button", { name: "Anterior" }).click();
             await form.getByRole("button", { name: "Anterior" }).click();
             await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toBeVisible();
-            await page.getByRole("button", { name: "Seguir aquí" }).click();
+            await page.getByRole("button", { name: "Seguir editando" }).click();
             await expect(form).toBeVisible();
         }
     });
