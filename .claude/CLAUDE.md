@@ -349,6 +349,7 @@ Una tarea está terminada solo si:
 | `correo_sistema.ajustes_cambiados` | notificaciones (correo del sistema) | empresa_id (o null = global), campos[], activo; nunca la contraseña |
 | `correo_sistema.probado` | notificaciones (correo del sistema) | empresa_id (o null), estado (ok, error), causa (o null), usuario_id; nunca el host, el destino ni credenciales |
 | `datos_legales.cambiados` | legal (núcleo) | campos[], completo, faltan[]; nunca los valores |
+| `sistema.almacenamiento_calculado` | sistema (núcleo, uso de almacenamiento) | calculo_id, origen (boton, cron), estado (completo, parcial), faltaron[], duracion_ms, disco_porcentaje (o null), base_bytes (o null), adjuntos_bytes (o null); nunca rutas ni hosts |
 | `dispositivo.registrado` / `dispositivo.quitado` | notificaciones | dispositivo_id, usuario_id, empresa_id, token_fin; plataforma, app_version, nuevo (registrado); motivo (usuario, sesion_cerrada, token_invalido, otro_usuario, sin_acceso) (quitado); nunca el token |
 | `notificaciones.preferencias_cambiadas` | notificaciones | usuario_id, campos[], version |
 
