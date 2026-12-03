@@ -417,7 +417,10 @@ function DialogoCambio({
                 <Aviso tono="warning" titulo={`Reemplazará al conector activo de ${sistema}`} data-testid="aviso-reemplazo">
                     El conector activo ({panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado. {textoAccesoAnterior(c.sistema, revocarAnterior)}
                 </Aviso>
-                <Casilla etiqueta="Cortar ya el acceso anterior (si crees que se filtró)" data-testid="revocar-anterior" checked={revocarAnterior} onChange={(e) => setRevocarAnterior(e.target.checked)} />
+                {/* Solo Argos deja el acceso anterior vivo hasta 24 h; con Horus se corta siempre en el mismo paso. */}
+                {c.sistema === "argosisp" ? (
+                    <Casilla etiqueta="Cortar ya el acceso anterior (si crees que se filtró)" data-testid="revocar-anterior" checked={revocarAnterior} onChange={(e) => setRevocarAnterior(e.target.checked)} />
+                ) : null}
             </AccionMotivoModal>
         );
     }

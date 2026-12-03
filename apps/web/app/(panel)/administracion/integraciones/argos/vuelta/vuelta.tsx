@@ -11,6 +11,7 @@ import { quitarFragmentoDeLaUrl } from "@/lib/fragmento";
 import {
     activoQueReemplaza,
     CLAVE_PANEL_ARGOS,
+    cuerpoCambioConector,
     leerVuelta,
     mensajeVuelta,
     panelDe,
@@ -214,7 +215,7 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
         const c = await resolver(
             api().POST("/api/v1/integraciones/conectores/{id}/activar", {
                 params: { path: { id: conector.id }, header: { "Idempotency-Key": claveIdem } },
-                body: { version: conector.version, motivo, ...(revocarAnterior ? { revocarAnterior: true } : {}) },
+                body: cuerpoCambioConector("activar", conector.version, { motivo, revocarAnterior }),
             }),
         );
         setConector(c);

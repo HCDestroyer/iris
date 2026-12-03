@@ -246,6 +246,8 @@ test.describe("conectores", () => {
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("Reemplazará al conector activo de Argos");
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("https://panel.argos.fibra.test");
         await expect(dialogo.getByRole("term")).toHaveText(["Nuevo", "Reemplaza a"]);
+        // Con Argos se ofrece cortar ya el acceso anterior (si no, sigue hasta 24 h).
+        await expect(dialogo.getByRole("checkbox", { name: /Cortar ya el acceso anterior/ })).toHaveCount(1);
         const activar = dialogo.getByRole("button", { name: "Activar y reemplazar" });
         await expect(activar).toBeDisabled();
         await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Argos se mudó de servidor");
@@ -260,6 +262,17 @@ test.describe("conectores", () => {
         const pedido = api.peticiones.find((p) => p.ruta === "/api/v1/integraciones/conectores/2/activar");
         expect(pedido?.cuerpo).toEqual({ version: 1, motivo: "Argos se mudó de servidor" });
         expect(pedido?.idempotencia).toBeTruthy();
+    });
+
+    test("con Horus no hay casilla: el acceso anterior se corta siempre en el mismo paso", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page);
+        for (const c of api.sso.conectores) c.sistema = "horus";
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/administracion/integraciones");
+        await page.locator('[data-conector="2"]').getByRole("button", { name: "Activar" }).click();
+        const dialogo = page.getByRole("alertdialog", { name: "¿Activar el conector de Horus Flow y reemplazar al activo?" });
+        await expect(dialogo).toContainText("Su token se revoca en el mismo paso: deja de valer ya.");
+        await expect(dialogo.getByRole("checkbox", { name: /Cortar ya el acceso anterior/ })).toHaveCount(0);
     });
 
     test("conectar: revisa el origen antes de canjear; uno no permitido no deja seguir", async ({ page, context, baseURL }, info) => {
