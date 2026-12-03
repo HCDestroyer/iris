@@ -177,6 +177,60 @@ func (s *S3) Borrar(ctx context.Context, clave string) error {
 	return nil
 }
 
+// Recorrer implementa Recorredor: ListObjectsV2 del bucket, página por página (1000 por página).
+func (s *S3) Recorrer(ctx context.Context, fn func(clave string, tamano int64)) error {
+	u, _ := url.Parse(s.cfg.Endpoint)
+	base := u.Scheme + "://" + s.cfg.Bucket + "." + u.Host + "/"
+	if s.cfg.EstiloRuta {
+		base = s.cfg.Endpoint + "/" + url.PathEscape(s.cfg.Bucket)
+	}
+	token := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		q := url.Values{"list-type": {"2"}, "max-keys": {"1000"}}
+		if token != "" {
+			q.Set("continuation-token", token)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"?"+q.Encode(), nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("X-Amz-Content-Sha256", sha256Vacio)
+		FirmarV4(req, s.cfg.AccessKey, s.cfg.SecretKey, s.cfg.Region, "s3", sha256Vacio, s.ahora())
+		resp, err := s.http.Do(req)
+		if err != nil {
+			return fmt.Errorf("adjuntos: S3 LIST: %w", err)
+		}
+		if resp.StatusCode/100 != 2 {
+			err := errorS3("LIST", resp)
+			cerrar(resp)
+			return err
+		}
+		var pagina struct {
+			Contenido []struct {
+				Clave  string `xml:"Key"`
+				Tamano int64  `xml:"Size"`
+			} `xml:"Contents"`
+			Truncada  bool   `xml:"IsTruncated"`
+			Siguiente string `xml:"NextContinuationToken"`
+		}
+		err = xml.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&pagina)
+		cerrar(resp)
+		if err != nil {
+			return fmt.Errorf("adjuntos: S3 LIST: respuesta ilegible: %w", err)
+		}
+		for _, o := range pagina.Contenido {
+			fn(o.Clave, o.Tamano)
+		}
+		if !pagina.Truncada || pagina.Siguiente == "" {
+			return nil
+		}
+		token = pagina.Siguiente
+	}
+}
+
 func cerrar(resp *http.Response) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	_ = resp.Body.Close()

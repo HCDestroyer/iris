@@ -1,12 +1,11 @@
 "use client";
 
 import { BotonFlotante, IndicadorEstado, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento } from "@iris/ui";
-import { ClipboardPlus, Ellipsis, LifeBuoy, Plug } from "lucide-react";
+import { Activity, ClipboardPlus, Ellipsis, LifeBuoy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, resolver } from "@/lib/api/cliente";
-import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
+import { PERMISO_VER_SALUD, puntoSistema, RUTA_SALUD, textoSistema, useSaludSistema, useVeSistema } from "@/lib/sistema/salud";
 import { CREABLES } from "../barra-superior";
 
 /**
@@ -60,36 +59,25 @@ export function AccesosRapidos() {
     );
 }
 
-const NOMBRE_SISTEMA = { argosisp: "Argos", horus: "Horus" } as const;
-
 /**
- * Conexión con Argos y Horus (lo que vigilas): un punto discreto. Verde si hay un conector activo,
- * gris si está apagado o no existe (Iris sigue funcionando con datos locales). Solo con
- * `integraciones.ver`; si la lectura falla no se inventa un estado: el punto queda gris y el globo
- * lo dice. Lleva a Integraciones.
+ * Salud del sistema (lo que vigilas, decisión del PM: reemplaza al botón de integraciones; el estado de
+ * Argos y Horus está en Administración › Integraciones). Botón redondo y neutro con el ícono de
+ * actividad: punto ámbar si está degradado y rojo si está caído; sin punto si todo está bien o si la
+ * lectura falla (nunca un estado inventado). Lee cada minuto con la pestaña visible. Solo con
+ * `sistema.ver_salud` y operando en todas las empresas. Lleva a la página de Salud.
  */
-export function EstadoConexiones() {
-    const { puede } = useSesion();
+export function EstadoSistema() {
     const router = useRouter();
-    const permitido = puede(["integraciones.ver"]);
-    const lectura = useLectura(async (signal) => (permitido ? ((await resolver(api().GET("/api/v1/integraciones/conectores", { params: { query: { limit: 50 } }, signal }))).data ?? []) : null));
+    const permitido = useVeSistema(PERMISO_VER_SALUD);
+    const { salud, error } = useSaludSistema(permitido);
     if (!permitido) return null;
-    if (lectura.estado !== "listo" || lectura.datos === null) {
-        return (
-            <IndicadorEstado
-                icono={<Plug />}
-                tono="apagado"
-                texto={lectura.estado === "error" ? "No se pudo leer la conexión con Argos y Horus" : "Leyendo la conexión con Argos y Horus…"}
-                alPresionar={() => router.push("/administracion/integraciones")}
-            />
-        );
-    }
-    const activos = (["argosisp", "horus"] as const).filter((s) => lectura.datos?.some((c) => c.sistema === s && c.estado === "activo"));
-    const texto =
-        activos.length === 2
-            ? "Argos y Horus conectados"
-            : activos.length === 1
-              ? `${NOMBRE_SISTEMA[activos[0] ?? "argosisp"]} conectado; ${NOMBRE_SISTEMA[activos[0] === "horus" ? "argosisp" : "horus"]} sin conectar`
-              : "Argos y Horus sin conectar (Iris trabaja con sus datos)";
-    return <IndicadorEstado icono={<Plug />} tono={activos.length > 0 ? "bien" : "apagado"} texto={texto} alPresionar={() => router.push("/administracion/integraciones")} />;
+    const estado = salud?.estado ?? null;
+    return (
+        <IndicadorEstado
+            icono={<Activity data-slot="icono-sistema" />}
+            tono={puntoSistema(estado)}
+            texto={textoSistema(estado, error)}
+            alPresionar={() => router.push(RUTA_SALUD)}
+        />
+    );
 }

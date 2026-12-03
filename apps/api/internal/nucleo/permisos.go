@@ -419,6 +419,18 @@ const (
 	PermDatosLegalesConfigurar Permiso = "datos_legales.configurar"
 )
 
+// Salud del sistema y uso de almacenamiento (internal/nucleo/sistema). De la instalación: no dependen
+// de la empresa activa. Por defecto solo admin.
+const (
+	// PermSistemaVerSalud: el estado de los componentes de Iris (API, base, Redis, colas, procesos y
+	// host). Sin él, el botón «Sistema» del encabezado no aparece.
+	PermSistemaVerSalud Permiso = "sistema.ver_salud"
+	// PermSistemaVerAlmacenamiento: el uso de almacenamiento (volúmenes, adjuntos, base y Redis).
+	PermSistemaVerAlmacenamiento Permiso = "sistema.ver_almacenamiento"
+	// PermSistemaRecalcularAlmacenamiento: volver a medir el almacenamiento ahora (botón «Recalcular»).
+	PermSistemaRecalcularAlmacenamiento Permiso = "sistema.recalcular_almacenamiento"
+)
+
 // Chat interno del equipo (servicio cmd/mensajeria; contratos/chat.md).
 const (
 	// PermChatVer: ver las conversaciones de las que eres miembro (y las de tu alcance con
@@ -550,6 +562,8 @@ var PermisosSensibles = map[Permiso]bool{
 	PermCorreoSistemaConfigurar: true,
 	// Lo que publican las páginas legales (a quién escribe un cliente para ejercer sus derechos).
 	PermDatosLegalesConfigurar: true,
+	// Medir el almacenamiento recorre el almacén de adjuntos y la base: solo quien administra la instalación.
+	PermSistemaRecalcularAlmacenamiento: true,
 	// Voz: los ajustes de voz de la empresa (las grabaciones llegan con E1c, con sus permisos).
 	PermVozConfigurar: true,
 	// La conexión con la centralita: credenciales del AMI y huella de su certificado.
@@ -776,6 +790,9 @@ var Catalogo = []DefPermiso{
 	{PermServidorIAAdministrar, "Administrar el servidor de IA de la instalación: enlazarlo, activarlo, probarlo, rotar sus credenciales, elegir qué empresas lo usan y desactivarlo (solo con todas las empresas)"},
 	{PermServidorIAVer, "Ver el servidor de IA de la instalación: estado, versión, GPU y modelos (solo con todas las empresas)"},
 	{PermServidorIAVerUso, "Ver el uso que tu empresa hace del servidor de IA y su estado general"},
+	{PermSistemaRecalcularAlmacenamiento, "Volver a medir ahora el uso de almacenamiento (volúmenes, adjuntos, base y Redis); uno a la vez y auditado"},
+	{PermSistemaVerAlmacenamiento, "Ver el uso de almacenamiento de la instalación: volúmenes, adjuntos por tipo, base de datos y Redis"},
+	{PermSistemaVerSalud, "Ver la salud del sistema: API, base, Redis, colas, eventos, procesos, respaldos y el servidor (botón «Sistema» del encabezado)"},
 	{PermSSOEmitir, "Pedir un ticket de autologin («Ver en Iris») para abrir un ticket, una orden o un prospecto (lo usa Argos con el token del canje)"},
 	{PermTicketsAsignar, "Asignar tickets a un usuario o a una cuadrilla"},
 	{PermTicketsCerrar, "Cerrar tickets (sin resolver, con motivo)"},
@@ -1041,6 +1058,7 @@ var modulosPermiso = map[string][2]string{
 	"tokens": {"usuarios", "Usuarios y accesos"},
 	"roles":  {"roles", "Roles y permisos"}, "permisos": {"roles", "Roles y permisos"},
 	"empresas":   {"empresas", "Empresas"},
+	"sistema":    {"sistema", "Sistema"},
 	"mensajeria": {"mensajeria", "Mensajería"}, "plantillas_whatsapp": {"mensajeria", "Mensajería"},
 	"conversaciones": {"conversaciones", "Conversaciones con clientes"}, "canales": {"conversaciones", "Conversaciones con clientes"},
 	"manuales": {"conversaciones", "Conversaciones con clientes"},

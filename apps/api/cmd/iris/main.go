@@ -47,12 +47,17 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/legal"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/sistema"
 	"github.com/HCDestroyer/iris/apps/api/internal/reportes"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 	"github.com/HCDestroyer/iris/apps/api/migraciones"
 )
 
-var version = "0.0.0-dev"
+var (
+	version = "0.0.0-dev"
+	// commit de la imagen (-ldflags "-X main.commit=…"); lo muestra la salud del sistema.
+	commit = ""
+)
 
 func main() {
 	if err := correr(os.Args[1:]); err != nil {
@@ -340,6 +345,8 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			reportes.Nuevo(reportes.Config{}).Registrar,
 			notif.Registrar,
 			legal.Nuevo(legal.Config{}).Registrar,
+			// Salud del sistema y uso de almacenamiento (botón «Sistema» del encabezado).
+			sistema.Nuevo(configSistema(cfg, pool, almacen, entMsj.URL)).Registrar,
 		},
 		ProxiesConfiables: cfg.ProxiesConfiables,
 		// Las plantillas de WhatsApp que lee Argos (contrato 0.13.0 §6.7) también las sirve la mensajería.
@@ -368,6 +375,15 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	defer cancelar()
 	log.Info("apagando iris")
 	return srv.Shutdown(apagar)
+}
+
+// configSistema arma la salud del sistema y el cálculo del almacenamiento.
+func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almacen, urlMensajeria string) sistema.Config {
+	return sistema.Config{
+		Pool: pool, Version: cfg.Version, Commit: commit, RedisURL: cfg.RedisURL, MensajeriaURL: urlMensajeria, Almacen: almacen,
+		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver,
+		RelayIntervalo: cfg.RelayIntervalo,
+	}
 }
 
 // configAdjuntos arma la configuración del módulo de adjuntos desde el entorno.

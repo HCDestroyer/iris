@@ -88,9 +88,9 @@ jobs:
         run: |
           dueno="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
           base="ghcr.io/$dueno"
-          docker build -f apps/api/Dockerfile --target api --build-arg VERSION="$VERSION" \
+          docker build -f apps/api/Dockerfile --target api --build-arg VERSION="$VERSION" --build-arg COMMIT="$GITHUB_SHA" \
             -t "$base/iris-api:$VERSION" -t "$base/iris-api:latest" .
-          docker build -f apps/api/Dockerfile --target worker --build-arg VERSION="$VERSION" \
+          docker build -f apps/api/Dockerfile --target worker --build-arg VERSION="$VERSION" --build-arg COMMIT="$GITHUB_SHA" \
             -t "$base/iris-worker:$VERSION" -t "$base/iris-worker:latest" .
           docker build -f apps/web/Dockerfile -t "$base/iris-web:$VERSION" -t "$base/iris-web:latest" .
           for i in iris-api iris-worker iris-web; do

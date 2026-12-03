@@ -136,6 +136,9 @@ export const MENU: readonly EntradaMenu[] = [
             "centralita.configurar",
             "centralita.asignar_extension",
             PERMISO_CONFIGURAR_ASISTENTE,
+            // Salud del sistema y almacenamiento (solo admin por defecto).
+            "sistema.ver_salud",
+            "sistema.ver_almacenamiento",
         ],
     },
 ];

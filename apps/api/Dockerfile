@@ -22,8 +22,9 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=secret,id=ca_extra,requir
     go mod download
 COPY apps/api/ ./
 ARG VERSION=0.0.0-dev
+ARG COMMIT=
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    go build -ldflags "-s -w -X main.version=${VERSION}" -o /salida/ ./cmd/iris ./cmd/worker ./cmd/mensajeria ./cmd/turn
+    go build -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /salida/ ./cmd/iris ./cmd/worker ./cmd/mensajeria ./cmd/turn
 
 # Base común de las dos imágenes finales (fijada por digest: static-debian12:nonroot).
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS final

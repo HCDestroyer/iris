@@ -15,9 +15,13 @@ Conectar Iris con ArgosISP (clientes, servicios, facturación e inventario) y co
 
 ## Qué significa cada estado
 
-- **Activo:** Iris usa este conector. Puede haber como mucho uno activo por sistema.
-- **Apagado:** no se usa.
-- **Sin conectores:** Iris trabaja solo con sus datos.
+- **Probada:** el conector está activo y el otro sistema respondió bien (o ya mandó avisos). Puede haber como mucho uno activo por sistema.
+- **Falla:** el conector está activo, pero la última vez el otro sistema no respondió bien. Abre el diagnóstico.
+- **Sin probar:** el conector está activo y todavía no hay respuesta ni avisos del otro sistema.
+- **Apagada:** no se usa.
+- **Sin conectar con Argos (u Horus Flow):** no hay conector activo de ese sistema; Iris trabaja solo con sus datos.
+
+Antes, este estado estaba en un botón del encabezado; ahora ese lugar es **Sistema** (la salud del servidor).
 
 ## Preguntas frecuentes
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -130,4 +131,36 @@ func (d *Disco) Borrar(_ context.Context, clave string) error {
 		return err
 	}
 	return nil
+}
+
+// Recorredor lo implementa un almacenamiento que puede listar sus objetos con su tamaño: lo usa el
+// cálculo del uso de almacenamiento (nucleo/sistema). fn se llama por objeto; Recorrer termina con
+// el error de ctx cuando vence el plazo (lo recorrido hasta ahí ya se contó).
+type Recorredor interface {
+	Recorrer(ctx context.Context, fn func(clave string, tamano int64)) error
+}
+
+// Recorrer implementa Recorredor: recorre el directorio (sin los temporales de una subida en curso).
+func (d *Disco) Recorrer(ctx context.Context, fn func(clave string, tamano int64)) error {
+	return filepath.WalkDir(d.dir, func(ruta string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".subida-") {
+			return nil
+		}
+		info, err := e.Info()
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil // se borró mientras se recorría
+			}
+			return err
+		}
+		rel, _ := filepath.Rel(d.dir, ruta)
+		fn(filepath.ToSlash(rel), info.Size())
+		return nil
+	})
 }

@@ -100,6 +100,14 @@ type Config struct {
 	S3EstiloRuta                                             bool
 	// Version de la compilación (-ldflags "-X main.version=…").
 	Version string
+	// Salud del sistema (internal/nucleo/sistema):
+	//  IRIS_REDIS_URL: Redis (solo caché); la salud le hace PING y el cálculo lee su memoria.
+	//  IRIS_SISTEMA_DISCO_DATOS: carpeta cuyo disco es el de datos (vacía: la de los adjuntos
+	//  locales o «/»). IRIS_SISTEMA_DISCO_BASE: la del volumen de la base si está montado aparte
+	//  (vacía: la base comparte el disco de datos). Nunca se muestran en el panel.
+	RedisURL          string
+	SistemaDiscoDatos string
+	SistemaDiscoBase  string
 }
 
 // PuertoDesdeEntorno lee IRIS_PUERTO (o PORT); 3500 si no hay ninguna. Lo usan Cargar y
@@ -151,6 +159,10 @@ func Cargar() (Config, error) {
 		S3AccessKey:       os.Getenv("IRIS_S3_ACCESS_KEY"),
 		S3SecretKey:       os.Getenv("IRIS_S3_SECRET_KEY"),
 		S3EstiloRuta:      true,
+
+		RedisURL:          strings.TrimSpace(os.Getenv("IRIS_REDIS_URL")),
+		SistemaDiscoDatos: strings.TrimSpace(os.Getenv("IRIS_SISTEMA_DISCO_DATOS")),
+		SistemaDiscoBase:  strings.TrimSpace(os.Getenv("IRIS_SISTEMA_DISCO_BASE")),
 	}
 	var errs []string
 	if c.DBURL == "" {
