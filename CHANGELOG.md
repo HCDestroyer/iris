@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.44.0](https://github.com/HCDestroyer/iris/compare/v0.43.0...v0.44.0) (2026-12-03)
+
+
+### Funcionalidades
+
+* **mensajeria:** personalidad y trato del asistente por perfil ([#326](https://github.com/HCDestroyer/iris/issues/326)) ([c4797fd](https://github.com/HCDestroyer/iris/commit/c4797fdbce22730e7e286e7f8128629f5e17b021))
+* **ui:** kit fase 1 con las reglas de Argos (pasos, secuencias, confirmaciones por nivel y estilo) ([#319](https://github.com/HCDestroyer/iris/issues/319)) ([f750fcb](https://github.com/HCDestroyer/iris/commit/f750fcb88c135f4e960479f6f7e99dc5d01e65d6))
+
+
+### Correcciones
+
+* **conversaciones:** todas las plantillas de la cuenta en la bandeja y la causa de cada error ([#324](https://github.com/HCDestroyer/iris/issues/324)) ([de37b24](https://github.com/HCDestroyer/iris/commit/de37b24fe9ea92863741fbb79909c4fb387694e9))
+* **mensajeria:** líder de River propio en el schema river_mensajeria ([#325](https://github.com/HCDestroyer/iris/issues/325)) ([79c265f](https://github.com/HCDestroyer/iris/commit/79c265fcad7e6548fe608411ae5a376df6dac882))
+
 ## [0.43.0](https://github.com/HCDestroyer/iris/compare/v0.42.0...v0.43.0) (2026-12-03)
 
 
