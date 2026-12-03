@@ -19,3 +19,19 @@ export function completarAccionable(secciones: readonly SeccionVerificacion[], n
         else if (s?.href) navegar(s.href);
     };
 }
+
+/**
+ * Un paso recomendado (el horario de WhatsApp, el teléfono en Iris cuando nadie contesta en el panel):
+ * nunca cuenta para «N de M», ni cuando falta ni cuando está listo. Si falta, se ve «Recomendado».
+ */
+export function comoRecomendado(s: SeccionVerificacion): SeccionVerificacion {
+    return { ...s, estado: s.estado === "falta" ? "recomendado" : s.estado, opcional: true };
+}
+
+/**
+ * Las props de «Completar lo que falta» para `SecuenciaAvance`: va a la primera pendiente que tiene
+ * adónde ir; si ninguna lo tiene (p. ej. todo lo que falta es «Sin comprobar»), el botón no se muestra.
+ */
+export function propsCompletar(secciones: readonly SeccionVerificacion[], navegar: (ruta: string) => void): { alCompletar: () => void } | { ocultarCompletar: true } {
+    return primeraAccionable(secciones) ? { alCompletar: completarAccionable(secciones, navegar) } : { ocultarCompletar: true };
+}

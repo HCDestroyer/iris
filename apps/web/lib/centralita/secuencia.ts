@@ -1,6 +1,7 @@
 import type { SeccionVerificacion } from "@iris/ui";
 import type { EstadoLectura } from "@/lib/lectura";
 import { credencialRechazada, estadoTelefonoCentralita } from "@/lib/telefono/administracion";
+import { comoRecomendado } from "@/lib/secuencias";
 import { estadoConexion } from "./presentacion";
 import type { Centralita, ExtensionCentralita } from "./tipos";
 
@@ -32,6 +33,11 @@ export type AccionesSecuenciaCentralita = {
     irAConexion?: () => void;
     /** Lleva a la tarjeta de las extensiones (asignar). */
     irAExtensiones?: () => void;
+    /**
+     * La persona puede configurar la centralita (`centralita.configurar`). Sin eso, probar, encender,
+     * la conexión y el teléfono se muestran solo como texto: no llevan a algo que no puede hacer.
+     */
+    configura?: boolean;
 };
 
 const ERRORES_DE_PRUEBA = new Set<Centralita["errorCodigo"]>(["huella_cambiada", "permisos_de_mas", "credenciales"]);
@@ -114,7 +120,10 @@ export function seccionesCentralita(
     acciones: AccionesSecuenciaCentralita = {},
     ahora: number = Date.now(),
 ): SeccionVerificacion[] {
-    const irConexion = acciones.irAConexion ? { alAbrir: acciones.irAConexion } : { href: RUTA_CONEXION_CENTRALITA };
+    const configura = acciones.configura ?? true;
+    const irConexion = !configura ? {} : acciones.irAConexion ? { alAbrir: acciones.irAConexion } : { href: RUTA_CONEXION_CENTRALITA };
+    const aConexion = configura ? { href: RUTA_CONEXION_CENTRALITA } : {};
+    const aTelefono = configura ? { href: RUTA_TELEFONO_CENTRALITA } : {};
     if (!c) {
         return [
             {
@@ -122,7 +131,7 @@ export function seccionesCentralita(
                 titulo: "Conectar la centralita",
                 estado: "falta",
                 detalle: "La dirección de tu Issabel y un usuario de solo lectura.",
-                href: RUTA_CONEXION_CENTRALITA,
+                ...aConexion,
             },
             {
                 id: "probar",
@@ -157,8 +166,9 @@ export function seccionesCentralita(
             id: "conectar",
             titulo: "Conectar la centralita",
             estado: "listo",
-            detalle: `${c.nombre} · ${c.host}`,
-            href: RUTA_CONEXION_CENTRALITA,
+            // El nombre y la dirección ya están en el título y en la tarjeta de la conexión.
+            detalle: "Con un usuario de solo lectura",
+            ...aConexion,
         },
         probada
             ? {
@@ -188,20 +198,17 @@ export function seccionesCentralita(
                   detalle: !c.activa ? (probada ? "Está apagada: enciéndela." : "Se enciende después de probarla.") : (conexion.detalle ?? conexion.texto),
                   ...irConexion,
               },
-        telefonoListo
-            ? {
-                  id: "telefono",
-                  titulo: "Teléfono en Iris",
-                  estado: "listo",
-                  detalle: `wss://${c.host}:${c.telefono.wssPuerto}${c.telefono.wssRuta}`,
-              }
-            : {
-                  id: "telefono",
-                  titulo: "Teléfono en Iris",
-                  estado: soloEscritorio ? "recomendado" : "falta",
-                  detalle: soloEscritorio ? "Nadie contesta en Iris: solo hace falta si alguien va a contestar en el panel." : (telefono.falta ?? "Falta encenderlo."),
-                  href: RUTA_TELEFONO_CENTRALITA,
-              },
+        ((s: SeccionVerificacion) => (soloEscritorio ? comoRecomendado(s) : s))(
+            telefonoListo
+                ? { id: "telefono", titulo: "Teléfono en Iris", estado: "listo", detalle: "Contestan y llaman desde el panel" }
+                : {
+                      id: "telefono",
+                      titulo: "Teléfono en Iris",
+                      estado: "falta",
+                      detalle: soloEscritorio ? "Nadie contesta en Iris: solo hace falta si alguien va a contestar en el panel." : (telefono.falta ?? "Falta encenderlo."),
+                      ...aTelefono,
+                  },
+        ),
         seccionExtensiones(extensiones, acciones, true),
     ];
 }

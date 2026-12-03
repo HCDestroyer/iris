@@ -27,7 +27,10 @@ export type PropsAsistentePasos<I extends string> = {
     alElegir?: (id: I) => void;
     /** Pasos hechos que están en otra pantalla (p. ej. «Elegir modo»): elegirlos sale ahí, preguntando si hay cambios. */
     salirA?: Partial<Record<I, string>>;
-    /** Lo elegido hasta aquí, en partes cortas: «Oficina · 10.20.0.5 · iris_lectura». */
+    /**
+     * Lo elegido hasta aquí, en partes cortas: «Oficina · 10.20.0.5 · iris_lectura». En el último
+     * paso no se muestra: ese paso es el resumen (un mismo dato, una sola vez por pantalla).
+     */
     resumen?: readonly (string | null | undefined | false)[];
     /**
      * «Anterior» y la acción del paso. Como función recibe `salir(ruta)`: para «Cancelar» o volver
@@ -78,7 +81,7 @@ export function AsistentePasos<I extends string>({
                 {children}
             </div>
             <ResumenPaso
-                resumen={resumen}
+                resumen={pasos.at(-1)?.id === actual ? [] : resumen}
                 etiqueta="Acciones del paso"
                 // En el teléfono, encima de la isla de navegación de abajo (4.875 rem desde el borde).
                 className={CLASE_SOBRE_ISLA}
