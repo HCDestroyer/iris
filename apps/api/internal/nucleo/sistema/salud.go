@@ -258,23 +258,38 @@ func (m *Modulo) tabla(nombre string) string {
 	return pgx.Identifier{m.cfg.EsquemaRiver, nombre}.Sanitize()
 }
 
+// tablaMensajeria: la tabla de River de la mensajería (su propio schema).
+func (m *Modulo) tablaMensajeria(nombre string) string {
+	return pgx.Identifier{m.cfg.EsquemaRiverMensajeria, nombre}.Sanitize()
+}
+
+// conteosCola: lo que tiene cada cola en una tabla river_job (ver chequeoColas).
+const conteosCola = `SELECT queue,
+		count(*) FILTER (WHERE state = 'available' AND scheduled_at <= now()) AS esperando,
+		min(scheduled_at) FILTER (WHERE state = 'available' AND scheduled_at <= now()) AS espera_desde,
+		count(*) FILTER (WHERE state IN ('discarded', 'retryable')) AS fallidos
+	FROM %s
+	WHERE (state = 'available' AND scheduled_at <= now())
+	   OR (state = 'discarded' AND finalized_at > now() - interval '1 hour')
+	   OR (state = 'retryable' AND attempted_at > now() - interval '1 hour')
+	GROUP BY queue`
+
 func (m *Modulo) chequeoColas(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	// Las colas que River conoce (las de cada proceso, aunque estén vacías) y lo que tiene cada una:
 	// esperando (disponibles ya vencidas) y fallidos en la última hora (descartados o por reintentar).
+	// Las dos tablas de River: la del worker (river) y la de la mensajería (river_mensajeria). Una
+	// cola con filas en las dos (la de la mensajería mientras se mueven sus trabajos, al actualizar)
+	// sale una vez, con la suma.
 	filas, err := m.cfg.Pool.Query(ctx, `
 		WITH conteos AS (
-			SELECT queue,
-				count(*) FILTER (WHERE state = 'available' AND scheduled_at <= now()) AS esperando,
-				min(scheduled_at) FILTER (WHERE state = 'available' AND scheduled_at <= now()) AS espera_desde,
-				count(*) FILTER (WHERE state IN ('discarded', 'retryable')) AS fallidos
-			FROM `+m.tabla("river_job")+`
-			WHERE (state = 'available' AND scheduled_at <= now())
-			   OR (state = 'discarded' AND finalized_at > now() - interval '1 hour')
-			   OR (state = 'retryable' AND attempted_at > now() - interval '1 hour')
-			GROUP BY queue)
-		SELECT coalesce(q.name, c.queue), coalesce(c.esperando, 0), c.espera_desde, coalesce(c.fallidos, 0)
-		FROM `+m.tabla("river_queue")+` q FULL JOIN conteos c ON c.queue = q.name
+			SELECT queue, sum(esperando) AS esperando, min(espera_desde) AS espera_desde, sum(fallidos) AS fallidos
+			FROM (`+fmt.Sprintf(conteosCola, m.tabla("river_job"))+` UNION ALL `+fmt.Sprintf(conteosCola, m.tablaMensajeria("river_job"))+`) x
+			GROUP BY queue),
+		colas AS (
+			SELECT name FROM `+m.tabla("river_queue")+` UNION SELECT name FROM `+m.tablaMensajeria("river_queue")+`)
+		SELECT coalesce(q.name, c.queue), coalesce(c.esperando, 0)::bigint, c.espera_desde, coalesce(c.fallidos, 0)::bigint
+		FROM colas q FULL JOIN conteos c ON c.queue = q.name
 		ORDER BY 1`)
 	if err != nil {
 		return []ComponenteSalud{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
@@ -521,7 +536,11 @@ func (m *Modulo) chequeoCrons(ctx context.Context) []ComponenteSalud {
 		}
 		kinds, tareas = append(kinds, t.kind), append(tareas, t)
 	}
-	filas, err := m.cfg.Pool.Query(ctx, `SELECT k, (SELECT max(finalized_at) FROM `+m.tabla("river_job")+` WHERE kind = k AND state = 'completed')
+	// Cada tarea corre en uno de los dos schemas de River (el mantenimiento de la bandeja, en el de la
+	// mensajería); se leen los dos, y vale la corrida más reciente.
+	filas, err := m.cfg.Pool.Query(ctx, `SELECT k, greatest(
+			(SELECT max(finalized_at) FROM `+m.tabla("river_job")+` WHERE kind = k AND state = 'completed'),
+			(SELECT max(finalized_at) FROM `+m.tablaMensajeria("river_job")+` WHERE kind = k AND state = 'completed'))
 		FROM unnest($1::text[]) WITH ORDINALITY AS t(k, n) ORDER BY n`, kinds)
 	if err != nil {
 		return []ComponenteSalud{componente("crons", "Tareas programadas", EstadoDesconocido, "No se pudieron leer las corridas")}

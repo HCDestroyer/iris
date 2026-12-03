@@ -1,23 +1,21 @@
-// Package periodicos reúne los trabajos periódicos de River de Iris en una sola lista.
+// Package periodicos reúne los trabajos periódicos de River del worker en una sola lista.
 //
-// River elige un líder entre TODOS los clientes que trabajan colas en el mismo schema (el worker y la
-// mensajería) y solo el líder encola los periódicos, con su propia lista. Si la mensajería ganaba la
-// elección sin declararlos, dejaban de encolarse el relevo periódico del outbox, el SLA, las purgas y
-// los demás crons hasta que el worker volviera a ser líder. Por eso cada proceso que trabaja colas
-// declara la misma lista: gane quien gane, se encolan igual (encolar no exige el worker del trabajo:
-// lo inserta en su cola y lo trabaja el worker).
+// River elige un líder entre los clientes que trabajan colas en el mismo schema, y solo el líder
+// encola los periódicos y rescata los trabajos colgados (el rescatador descarta los de tipos que su
+// cliente no tiene registrados). Por eso cada proceso que trabaja colas tiene su propio schema: en
+// river solo trabaja cmd/worker, que declara esta lista y conoce todos sus tipos; la mensajería trabaja
+// su cola en river_mensajeria, con sus propios periódicos (mensajeria.TrabajosPeriodicos), y en river
+// solo inserta, con un cliente sin Queues que no entra en la elección.
 package periodicos
 
 import (
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/comercial"
-	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/inventario"
@@ -31,7 +29,7 @@ import (
 )
 
 // DelWorker son los periódicos de los módulos, sin el relevo del outbox (integracion.NuevoClienteRiver
-// lo agrega al cliente del worker).
+// lo agrega al cliente del worker). Solo los declara cmd/worker.
 func DelWorker() []*river.PeriodicJob {
 	return append(argos.TrabajosPeriodicos(0), soporte.TrabajoPeriodicoSLA(time.Minute), soporte.TrabajoPeriodicoConciliar(),
 		soporte.TrabajoPeriodicoBuzones(time.Minute), pendientes.TrabajoPeriodico(time.Minute), pendientes.TrabajoPurgaTransito(),
@@ -52,13 +50,4 @@ func DelWorker() []*river.PeriodicJob {
 		notificaciones.TrabajoPeriodicoPurga(time.Hour),
 		// Uso de almacenamiento: una vez al día y al arrancar.
 		sistema.TrabajoPeriodicoAlmacenamiento())
-}
-
-// Todos son los del worker más el relevo del outbox: los declara cualquier otro proceso cuyo cliente
-// de River trabaje colas en el mismo schema (la mensajería), porque puede quedar de líder.
-func Todos(pool *pgxpool.Pool, esquema string, relayIntervalo time.Duration) []*river.PeriodicJob {
-	if relayIntervalo <= 0 {
-		relayIntervalo = 5 * time.Second
-	}
-	return append([]*river.PeriodicJob{integracion.TrabajoPeriodicoRelay(relayIntervalo, pool, esquema)}, DelWorker()...)
 }
