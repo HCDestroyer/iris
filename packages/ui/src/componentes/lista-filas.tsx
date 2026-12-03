@@ -173,7 +173,7 @@ export function FilaLista({
                     data-slot="extremo-fila"
                     className={cn(
                         // Cifras alineadas (montos, conteos) a la derecha, como en Argos.
-                        "relative z-[1] flex-none items-center gap-2 text-right tabular-nums",
+                        "relative z-[1] flex-none items-center gap-2 tabular-nums sm:text-right",
                         extremoTelefono === "debajo" ? "order-last flex w-full flex-wrap sm:order-none sm:w-auto sm:flex-nowrap" : "hidden sm:flex",
                     )}
                 >

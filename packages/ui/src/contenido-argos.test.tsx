@@ -21,7 +21,7 @@ describe("contenido como los tableros de Argos", () => {
         expect(conEnlace).toContain('data-clicable="true"');
         expect(conEnlace).toContain("hover:bg-fila-hover");
         expect(conEnlace).toContain("cursor-pointer");
-        expect(conEnlace).toContain("text-right tabular-nums");
+        expect(conEnlace).toContain("tabular-nums sm:text-right");
         expect(conEnlace).toContain("size-[2.375rem]");
         const quieta = renderToStaticMarkup(<FilaLista titulo="Solo se lee" />);
         expect(quieta).not.toContain("hover:bg-fila-hover");
