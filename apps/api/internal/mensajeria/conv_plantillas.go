@@ -160,7 +160,7 @@ func (m *Modulo) plantillasDisponibles(ctx context.Context, q *mensajeriabd.Quer
 	if err != nil {
 		return out, err
 	}
-	marketing, err := marketingPermitido(ctx, q, duena)
+	reglas, err := reglasDeCuenta(ctx, q, duena, cp.empresa)
 	if err != nil {
 		return out, err
 	}
@@ -170,10 +170,45 @@ func (m *Modulo) plantillasDisponibles(ctx context.Context, q *mensajeriabd.Quer
 	}
 	ahora := m.ahora()
 	for _, f := range filas {
-		out.Data = append(out.Data, plantillaDeCuenta(f, ahora, marketing, cp, auto))
+		if !reglas.visible(f, ahora) {
+			continue
+		}
+		out.Data = append(out.Data, plantillaDeCuenta(f, ahora, reglas.marketing, cp, auto))
 	}
 	ordenarPlantillas(out.Data)
 	return out, nil
+}
+
+// reglasCuenta: qué plantillas de la cuenta puede ver y mandar la empresa de la conversación.
+type reglasCuenta struct {
+	// prestado: la conversación es de otra empresa que usa el número prestado (§15.3).
+	prestado bool
+	// marketing: la dueña lo tiene activado y, en un préstamo, también la prestataria.
+	marketing bool
+}
+
+func reglasDeCuenta(ctx context.Context, q *mensajeriabd.Queries, duena, empresa int64) (reglasCuenta, error) {
+	r := reglasCuenta{prestado: empresa != duena}
+	var err error
+	if r.marketing, err = marketingPermitido(ctx, q, duena); err != nil || !r.marketing || !r.prestado {
+		return r, err
+	}
+	r.marketing, err = marketingPermitido(ctx, q, empresa)
+	return r, err
+}
+
+// visible: con el número propio, todas las de la cuenta; prestado, solo las que la dueña marcó para
+// conversaciones y que hoy se pueden mandar (nunca las de avisos, asistente o boletas, ni las
+// rechazadas, en revisión o pausadas: son de la dueña).
+func (r reglasCuenta) visible(f mensajeriabd.MensajeriaPlantillaWA, ahora time.Time) bool {
+	if !r.prestado {
+		return true
+	}
+	if !slices.Contains(f.Usos, UsoPWConversaciones) {
+		return false
+	}
+	motivo, _ := disponibilidadPW(f, definicionDe(f.Componentes), ahora, r.marketing)
+	return motivo == ""
 }
 
 // plantillasPorCodigo: un número sin cuenta registrada (o de otra empresa en la cuenta) usa su mapa
@@ -527,15 +562,19 @@ func (m *Modulo) prepararPlantillaDirecta(ctx context.Context, q *mensajeriabd.Q
 	if err != nil {
 		return plantillaDirecta{}, err
 	}
-	marketing, err := marketingPermitido(ctx, q, duena)
+	reglas, err := reglasDeCuenta(ctx, q, duena, cp.empresa)
 	if err != nil {
 		return plantillaDirecta{}, err
+	}
+	// Prestado: una que la empresa no puede ver es como si no existiera (no se dice por qué).
+	if !reglas.visible(f, m.ahora()) {
+		return plantillaDirecta{}, reglaConv("plantilla_no_aprobada", "La plantilla no es de la cuenta de WhatsApp de este número: vuelve a abrir la lista de plantillas")
 	}
 	auto, err := m.datosAutomaticos(ctx, q, cp)
 	if err != nil {
 		return plantillaDirecta{}, err
 	}
-	p := plantillaDeCuenta(f, m.ahora(), marketing, cp, auto)
+	p := plantillaDeCuenta(f, m.ahora(), reglas.marketing, cp, auto)
 	if !p.Disponible {
 		codigo := "plantilla_no_disponible"
 		if *p.Motivo == MotivoListaClienteSinConfirm || *p.Motivo == MotivoListaMarketing {
@@ -548,11 +587,12 @@ func (m *Modulo) prepararPlantillaDirecta(ctx context.Context, q *mensajeriabd.Q
 	d := definicionDe(f.Componentes)
 	datos := map[string]string{}
 	var errs []nucleo.ErrorCampo
-	conocidas := map[string]bool{}
+	conocidas, automaticas := map[string]bool{}, map[string]string{}
 	for _, v := range p.Variables {
 		conocidas[v.Nombre] = true
 		campo := "plantilla.variables." + v.Nombre
 		if v.Automatica {
+			automaticas[v.Nombre] = v.Etiqueta
 			if v.Valor != nil {
 				datos[v.Nombre] = *v.Valor
 			}
@@ -573,8 +613,12 @@ func (m *Modulo) prepararPlantillaDirecta(ctx context.Context, q *mensajeriabd.Q
 		}
 	}
 	for k := range vars {
-		if !conocidas[k] {
+		switch {
+		case !conocidas[k]:
 			errs = append(errs, nucleo.ErrorCampo{Field: "plantilla.variables." + k, Message: "La plantilla no tiene el dato «" + k + "»", Rule: "variable_desconocida"})
+		case automaticas[k] != "":
+			// Lo pone Iris (de Argos o de la empresa): nunca lo que mande el cliente HTTP.
+			errs = append(errs, nucleo.ErrorCampo{Field: "plantilla.variables." + k, Message: "«" + automaticas[k] + "» lo pone Iris: no se manda", Rule: "variable_automatica"})
 		}
 	}
 	if len(errs) > 0 {
@@ -654,16 +698,19 @@ func (m *Modulo) directaParaSalir(ctx context.Context, q *mensajeriabd.Queries, 
 	if err != nil {
 		return nil, "", "", err
 	}
-	marketing, err := marketingPermitido(ctx, q, duena)
+	cp := contextoPlantillas{empresa: empresaDeConv(c), conConversacion: true, cliente: c.ClienteID, servicio: c.ServicioID, clienteConfirmado: c.ClienteVerificado}
+	reglas, err := reglasDeCuenta(ctx, q, duena, cp.empresa)
 	if err != nil {
 		return nil, "", "", err
 	}
-	cp := contextoPlantillas{empresa: empresaDeConv(c), conConversacion: true, cliente: c.ClienteID, servicio: c.ServicioID, clienteConfirmado: c.ClienteVerificado}
+	if !reglas.visible(f, m.ahora()) {
+		return nil, MotivoPlantillaNoDisponible, "La plantilla ya no se puede usar desde este número prestado: elige otra", nil
+	}
 	auto, err := m.datosAutomaticos(ctx, q, cp)
 	if err != nil {
 		return nil, "", "", err
 	}
-	p := plantillaDeCuenta(f, m.ahora(), marketing, cp, auto)
+	p := plantillaDeCuenta(f, m.ahora(), reglas.marketing, cp, auto)
 	if !p.Disponible {
 		motivo := MotivoPlantillaNoDisponible
 		switch *p.Motivo {
@@ -678,9 +725,13 @@ func (m *Modulo) directaParaSalir(ctx context.Context, q *mensajeriabd.Queries, 
 	for k, v := range vars {
 		datos[k] = v
 	}
+	// Lo automático lo pone Iris, siempre (aunque se hubiera guardado algo con esa clave).
 	for _, v := range p.Variables {
-		if v.Automatica && v.Valor != nil {
-			datos[v.Nombre] = *v.Valor
+		if v.Automatica {
+			delete(datos, v.Nombre)
+			if v.Valor != nil {
+				datos[v.Nombre] = *v.Valor
+			}
 		}
 	}
 	s, faltante := componentesDirecta(f, datos)

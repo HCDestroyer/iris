@@ -195,6 +195,11 @@ func TestPlantillasConvFueraDeVentanaConCausa(t *testing.T) {
 	if ok.cuerpo["texto"] != "Hola, te escribimos de Kingnet por tu reporte TK-2040. ¿Sigues con el problema?" {
 		t.Fatalf("texto en el hilo: %v", ok.cuerpo["texto"])
 	}
+	// La auditoría guarda qué plantilla (su id), nunca los datos.
+	if n := c.contar(`SELECT count(*) FROM auditoria.acciones WHERE entrada->>'id' = $1 AND entrada->>'plantilla_id' = $2 AND entrada::text NOT LIKE '%TK-2040%'`,
+		mid, fmt.Sprint(id)); n != 1 {
+		t.Fatalf("auditoría sin plantilla_id: %d", n)
+	}
 	antes := len(c.meta.registro().envios)
 	if _, err := c.m.ProcesarMensaje(c.ctx, uuid.MustParse(mid), false); err != nil {
 		t.Fatal(err)
@@ -236,6 +241,84 @@ func TestPlantillasConvFueraDeVentanaConCausa(t *testing.T) {
 	}
 }
 
+// Número prestado (§15.3): la empresa B solo ve y manda las plantillas de la dueña marcadas para
+// conversaciones que hoy se pueden mandar; nunca las de avisos, asistente o boletas ni las pausadas o en
+// revisión, y marketing solo con el permiso de las dos empresas.
+func TestPlantillasConvNumeroPrestado(t *testing.T) {
+	c, _ := plantillasDeCuentaConv(t)
+	sup2 := c.persona([]int64{2}, rolBase("supervisor"))
+	r := c.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Soporte B " + pruebas.Unico()})
+	c.exigir(r, http.StatusCreated)
+	cola2 := int64(r.cuerpo["id"].(float64))
+	c.exigir(c.api(c.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", c.canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}),
+		http.StatusOK, "estado", "activo")
+	// La dueña marca para conversaciones: la de soporte en es_MX, la de marketing y la pausada.
+	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.plantillas_whatsapp SET usos = '{conversaciones}'
+		WHERE waba_id = $1 AND ((nombre = 'seguimiento_soporte' AND idioma = 'es_MX') OR nombre IN ('promo_fibra', 'aviso_pausado'))`, c.waba); err != nil {
+		t.Fatal(err)
+	}
+	// Un cliente de la empresa 2 escribe: la conversación es de la 2.
+	num := numeroCliente()
+	if _, err := c.bd.Exec(c.ctx, `INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, movil, codigo, sincronizado_en, empresas)
+		VALUES ($1, 2, 'Cliente B', $2, 'CB', now(), '{2}')`, siguienteCliente.Add(1), num); err != nil {
+		t.Fatal(err)
+	}
+	c.webhookWA(fmt.Sprintf(`{"object":"whatsapp_business_account","entry":[{"changes":[{"field":"messages","value":{"metadata":{"phone_number_id":%q},`+
+		`"contacts":[{"wa_id":%q,"profile":{"name":"B"}}],"messages":[{"from":%q,"id":"wamid.%s","timestamp":"%d","type":"text","text":{"body":"Hola"}}]}}]}]}`,
+		c.pnidWA, num, num, pruebas.Unico(), c.reloj.Unix()))
+	var conv, empresa int64
+	if err := c.bd.QueryRow(c.ctx, `SELECT id, empresa_id FROM mensajeria.conversaciones WHERE canal_id = $1 AND numero = $2`, c.canal, "+"+num).Scan(&conv, &empresa); err != nil || empresa != 2 {
+		t.Fatalf("conversación de la 2: %d %v", empresa, err)
+	}
+	nombres := func() []string {
+		l := c.api(sup2, http.MethodGet, fmt.Sprintf("/conversaciones/%d/plantillas", conv), nil)
+		c.exigir(l, http.StatusOK)
+		out := []string{}
+		for _, x := range l.cuerpo["data"].([]any) {
+			p := x.(map[string]any)
+			out = append(out, fmt.Sprintf("%v/%v", p["nombre"], p["idioma"]))
+		}
+		return out
+	}
+	idDe := func(nombre, idioma string) int64 {
+		var id int64
+		if err := c.bd.QueryRow(c.ctx, `SELECT id FROM mensajeria.plantillas_whatsapp WHERE waba_id = $1 AND nombre = $2 AND idioma = $3`, c.waba, nombre, idioma).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mandar := func(id int64, vars map[string]string) respuesta {
+		return c.api(sup2, http.MethodPost, fmt.Sprintf("/conversaciones/%d/mensajes", conv), map[string]any{"id": nuevoID(), "plantilla": map[string]any{"plantillaId": id, "variables": vars}})
+	}
+	// Solo las de conversaciones que se pueden mandar (la pausada y la de marketing, no).
+	if got := fmt.Sprint(nombres()); got != "[recordatorio_pago/es seguimiento_soporte/es_MX]" {
+		t.Fatalf("plantillas de la 2: %s", got)
+	}
+	// Una sin el uso de conversaciones (solo de la dueña) no se puede mandar, aunque se sepa su id.
+	c.exigir(mandar(idDe("seguimiento_soporte", "en_US"), map[string]string{"1": "A", "2": "B"}), http.StatusUnprocessableEntity, "type", "urn:iris:problema:plantilla_no_aprobada")
+	c.exigir(mandar(idDe("aviso_pausado", "es"), map[string]string{}), http.StatusUnprocessableEntity, "type", "urn:iris:problema:plantilla_no_aprobada")
+	// Marketing activado solo en la dueña: la 2 tampoco la ve ni la manda.
+	marketing := func(empresa int64, si bool) {
+		if _, err := c.bd.Exec(c.ctx, `INSERT INTO mensajeria.plantillas_whatsapp_ajustes (empresa_id, marketing_permitido) VALUES ($1, $2)
+			ON CONFLICT (empresa_id) DO UPDATE SET marketing_permitido = $2`, empresa, si); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marketing(1, true)
+	defer marketing(1, false)
+	c.exigir(mandar(idDe("promo_fibra", "es"), map[string]string{}), http.StatusUnprocessableEntity, "type", "urn:iris:problema:plantilla_no_aprobada")
+	if got := fmt.Sprint(nombres()); strings.Contains(got, "promo_fibra") {
+		t.Fatalf("marketing sin el permiso de la 2: %s", got)
+	}
+	// Con el permiso de las dos, sí.
+	marketing(2, true)
+	defer marketing(2, false)
+	if got := fmt.Sprint(nombres()); !strings.Contains(got, "promo_fibra/es") {
+		t.Fatalf("marketing con las dos: %s", got)
+	}
+	c.exigir(mandar(idDe("promo_fibra", "es"), map[string]string{}), http.StatusCreated)
+}
+
 // Una plantilla que lleva datos del cliente no se puede usar sin el cliente confirmado: sale
 // deshabilitada con el dato que falta; con el cliente confirmado, Iris pone el dato.
 func TestPlantillasConvDatosDelCliente(t *testing.T) {
@@ -261,5 +344,15 @@ func TestPlantillasConvDatosDelCliente(t *testing.T) {
 		if x["nombre"] == "cliente_nombre" && (x["automatica"] != true || x["valor"] == nil) {
 			t.Fatalf("el nombre lo pone Iris: %v", x)
 		}
+	}
+	// Un dato automático que mande el cliente HTTP se rechaza: nunca se guarda ni sale.
+	e := c.api(c.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/mensajes", conv), map[string]any{"id": nuevoID(), "plantilla": map[string]any{
+		"plantillaId": rec["plantillaId"], "variables": map[string]string{"cliente_nombre": "Otro nombre", "monto_con_moneda": "Q 250.00", "fecha_corte": "viernes"}}})
+	c.exigir(e, http.StatusUnprocessableEntity, "type", "urn:iris:problema:validacion")
+	if errs := e.cuerpo["errors"].([]any); len(errs) != 1 || errs[0].(map[string]any)["rule"] != "variable_automatica" || errs[0].(map[string]any)["field"] != "plantilla.variables.cliente_nombre" {
+		t.Fatalf("variable automática: %v", e.cuerpo)
+	}
+	if n := c.contar(`SELECT count(*) FROM mensajeria.conversacion_mensajes WHERE conversacion_id = $1 AND variables::text LIKE '%Otro nombre%'`, conv); n != 0 {
+		t.Fatal("se guardó el dato automático del cliente")
 	}
 }

@@ -58,10 +58,11 @@ type EntradaResponder struct {
 // MarshalJSON: a la auditoría van el id, el tipo y el hash; nunca el texto ni las variables.
 func (e EntradaResponder) MarshalJSON() ([]byte, error) {
 	var plantilla *string
+	var plantillaID *int64
 	if e.Plantilla != nil {
-		plantilla = &e.Plantilla.Codigo
+		plantilla, plantillaID = &e.Plantilla.Codigo, e.Plantilla.PlantillaID
 	}
-	return json.Marshal(map[string]any{"conversacion_id": e.ConversacionID, "id": e.ID, "con_texto": e.Texto != nil, "plantilla": plantilla,
+	return json.Marshal(map[string]any{"conversacion_id": e.ConversacionID, "id": e.ID, "con_texto": e.Texto != nil, "plantilla": plantilla, "plantilla_id": plantillaID,
 		"adjunto_id": e.AdjuntoID, "respuesta_rapida_id": e.RespuestaRapidaID, "sugerencia_id": e.SugerenciaID, "cuentas": e.Cuentas,
 		"hash": hashContenidoConv(e.ConversacionID, e.Texto, e.Plantilla, e.AdjuntoID)})
 }
