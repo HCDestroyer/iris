@@ -103,10 +103,30 @@ test.describe("Centralita: administración", () => {
         await expect(quitar.getByRole("button", { name: "Volver" })).toBeFocused();
         await esperarSinDesbordes(page);
         await captura(page, "3b-quitar-extension");
+        // El primer intento se corta sin red; la clave es de cada extensión: otra extensión estrena la suya.
+        const claves: string[] = [];
+        let cortar = true;
+        await page.route("**/api/v1/mensajeria/centralitas/*/extensiones/*/quitar", async (route) => {
+            claves.push(route.request().headers()["idempotency-key"] ?? "");
+            if (!cortar) return route.fallback();
+            cortar = false;
+            await route.abort("failed");
+        });
+        await quitar.getByRole("button", { name: "Quitar extensión" }).click();
+        await expect(quitar).toContainText("Sin conexión con Iris");
+        await quitar.getByRole("button", { name: "Volver" }).click();
+        await expect(quitar).toHaveCount(0);
+        await page.getByRole("button", { name: "Quitar la extensión 206 de Luis Chávez" }).click();
+        await page.getByRole("alertdialog", { name: "¿Quitar la extensión 206 de Luis Chávez?" }).getByRole("button", { name: "Quitar extensión" }).click();
+        await expect(slot(page, "extensiones-centralita")).not.toContainText("Luis Chávez");
+        await page.getByRole("button", { name: "Quitar la extensión 205 de Rosa Pop" }).click();
         await quitar.getByRole("button", { name: "Quitar extensión" }).click();
         await expect(slot(page, "extensiones-centralita")).not.toContainText("Rosa Pop");
+        expect(claves).toHaveLength(3);
+        expect(claves[1]).not.toBe(claves[0]);
+        expect(claves[2]).not.toBe(claves[1]);
         expect(api.centralita.recibido.asignaciones).toEqual([{ usuarioId: 15, extension: "206" }]);
-        expect(api.centralita.recibido.quitadas).toBe(1);
+        expect(api.centralita.recibido.quitadas).toBe(2);
     });
 
     test("apagar (en rojo, sin motivo: la API no lo recibe) y encender (nivel 1) confirman con su resumen; sin red, el error queda en el modal y se reintenta con la misma clave", async ({ page }) => {

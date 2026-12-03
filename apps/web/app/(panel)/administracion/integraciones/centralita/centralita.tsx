@@ -24,7 +24,7 @@ import {
 } from "@iris/ui";
 import { CircleDashed, Pencil, PhoneCall, Plug, Plus, Power, PowerOff, RefreshCw, ShieldCheck, Trash2, Users } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { EnlaceExtension, TarjetaGrupos, TarjetaTelefono } from "@/componentes/telefono/administracion";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -327,6 +327,13 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
     const [asignar, setAsignar] = useState(false);
     const [quitar, setQuitar] = useState<ExtensionCentralita | null>(null);
     const claveQuitar = useClaveIdempotencia();
+    // La clave es de una extensión: al abrir el modal con otra, se estrena (con la misma, el reintento la repite).
+    const ultimaQuitar = useRef<number | null>(null);
+    const pedirQuitar = (x: ExtensionCentralita) => {
+        if (ultimaQuitar.current !== x.id) claveQuitar.renovar();
+        ultimaQuitar.current = x.id;
+        setQuitar(x);
+    };
     const lista = lectura.estado === "listo" ? (lectura.datos ?? []) : [];
     return (
         <Tarjeta data-slot="extensiones-centralita">
@@ -360,7 +367,7 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
                                         <span className="truncate text-xs text-muted-foreground">{e.donde}</span>
                                         <EstadoExtension tono={e.tono} texto={e.texto} />
                                     </span>
-                                    <Boton variante="fantasma" tamano="icono-sm" aria-label={`Quitar la extensión ${x.extension} de ${x.usuarioNombre}`} onClick={() => setQuitar(x)}>
+                                    <Boton variante="fantasma" tamano="icono-sm" aria-label={`Quitar la extensión ${x.extension} de ${x.usuarioNombre}`} onClick={() => pedirQuitar(x)}>
                                         <Trash2 />
                                     </Boton>
                                     <EnlaceExtension id={x.id} nombre={x.usuarioNombre} />
