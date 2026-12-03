@@ -70,16 +70,16 @@ export function AsistentePasos<I extends string>({
 }: PropsAsistentePasos<I>) {
     const proteccion = useProteccionSalida(sucio, navegar);
     const idTitulo = useId();
-    const tituloPaso = pasos.find((p) => p.id === actual)?.titulo ?? "";
     const cuerpo = (
         <>
             {error}
-            <section aria-label={tituloPaso} data-slot="paso-asistente" data-paso={actual} className="surface-card grid min-w-0 gap-4 p-4 sm:p-6 [&>*]:min-w-0">
+            {/* Sin nombre propio: el paso ya lo dice `Pasos` (y así no compite con las etiquetas de los campos). */}
+            <div data-slot="paso-asistente" data-paso={actual} className="surface-card grid min-w-0 gap-4 p-4 sm:p-6 [&>*]:min-w-0">
                 {children}
-            </section>
+            </div>
             <ResumenPaso
                 resumen={resumen}
-                etiqueta={`Acciones del paso «${tituloPaso}»`}
+                etiqueta="Acciones del paso"
                 // En el teléfono, encima de la isla de navegación de abajo (4.875 rem desde el borde).
                 className={CLASE_SOBRE_ISLA}
             >
