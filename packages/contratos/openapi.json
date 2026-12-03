@@ -1014,7 +1014,7 @@
         ],
         "type": "object"
       },
-      "Adjuntos": {
+      "AdjuntosAlmacenamiento": {
         "additionalProperties": false,
         "properties": {
           "almacen": {
@@ -1550,7 +1550,7 @@
         "additionalProperties": false,
         "properties": {
           "calculo": {
-            "$ref": "#/components/schemas/Calculo",
+            "$ref": "#/components/schemas/CalculoAlmacenamiento",
             "description": "El último; ausente si nunca se calculó"
           },
           "enCurso": {
@@ -1560,7 +1560,7 @@
           "historial": {
             "description": "Los 10 últimos, del más nuevo al más viejo",
             "items": {
-              "$ref": "#/components/schemas/Calculo"
+              "$ref": "#/components/schemas/CalculoAlmacenamiento"
             },
             "type": [
               "array",
@@ -3038,7 +3038,7 @@
         ],
         "type": "object"
       },
-      "Calculo": {
+      "CalculoAlmacenamiento": {
         "additionalProperties": false,
         "properties": {
           "duracionMs": {
@@ -5844,7 +5844,7 @@
         ],
         "type": "object"
       },
-      "Componente": {
+      "ComponenteSalud": {
         "additionalProperties": false,
         "properties": {
           "clave": {
@@ -21770,7 +21770,7 @@
           },
           "componentes": {
             "items": {
-              "$ref": "#/components/schemas/Componente"
+              "$ref": "#/components/schemas/ComponenteSalud"
             },
             "type": [
               "array",
@@ -34482,7 +34482,7 @@
         "additionalProperties": false,
         "properties": {
           "adjuntos": {
-            "$ref": "#/components/schemas/Adjuntos",
+            "$ref": "#/components/schemas/AdjuntosAlmacenamiento",
             "description": "Ausente si no se pudo medir (ver faltaron)"
           },
           "base": {

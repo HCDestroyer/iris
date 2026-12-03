@@ -18,7 +18,7 @@ import {
     InsigniaEstado,
     Tarjeta,
 } from "@iris/ui";
-import { CircleCheck, CirclePower, LinkIcon, Plug, PlugZap, Power, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { CirclePower, LinkIcon, Unplug, Plug, PlugZap, Power, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -26,7 +26,7 @@ import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, panelDe, panelesDeArgos, SISTEMAS, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
+import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, estadoConector, panelDe, panelesDeArgos, PRESENTACION_CONECTOR, SISTEMAS, sistemasSinConectar, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
 import { useLectura } from "@/lib/lectura";
 import { textoFechaHora } from "@/lib/reportes/presentacion";
 import { useSesion } from "@/lib/sesion";
@@ -114,15 +114,33 @@ export function Integraciones() {
                     <EstadoVacio icono={Plug} titulo="Sin conectores" descripcion="Iris funciona solo con sus datos. Conecta Argos con el botón, o Argos y Horus Flow con el enlace que generan esos sistemas." />
                 </Tarjeta>
             ) : (
+                <>
+                    <SinConectar conectores={lectura.datos} />
                 <ul className="grid gap-3" aria-label="Conectores">
                     {lectura.datos.map((c) => (
                         <FilaConector key={c.id} conector={c} todos={lectura.datos} alCambiar={refrescarTodo} />
                     ))}
                 </ul>
+                </>
             )}
             <TarjetaServidorIa />
             <TarjetaCentralita />
         </>
+    );
+}
+
+/**
+ * Los sistemas sin un conector activo (lo que decía el botón de conexiones del encabezado, que ahora
+ * es «Sistema»): Iris sigue funcionando con sus datos para lo de ese sistema.
+ */
+function SinConectar({ conectores }: { conectores: readonly Conector[] }) {
+    const faltan = sistemasSinConectar(conectores);
+    if (faltan.length === 0) return null;
+    const nombres = faltan.map((s) => SISTEMAS[s]).join(" ni ");
+    return (
+        <Aviso tono="neutral" icono={Unplug} titulo={faltan.length === 2 ? "Sin conectar con Argos ni Horus Flow" : `Sin conectar con ${nombres}`} className="mb-3" data-testid="sin-conectar">
+            Iris trabaja con sus datos{faltan.length === 2 ? "" : ` para lo de ${nombres}`}. Activa un conector para usar {faltan.length === 2 ? "esos sistemas" : "ese sistema"}.
+        </Aviso>
     );
 }
 
@@ -133,6 +151,13 @@ function panelSugerido(conectores: readonly Conector[]): string | null {
     return elegido ? panelDe(elegido) : null;
 }
 
+/** Probada, Falla, Sin probar o Apagada (ícono + texto + color). */
+function InsigniaConector({ conector }: { conector: Conector }) {
+    const e = estadoConector(conector);
+    const p = PRESENTACION_CONECTOR[e];
+    return <InsigniaEstado tono={p.tono} icono={p.icono} texto={p.texto} data-estado-conector={e} />;
+}
+
 function FilaConector({ conector: c, todos, alCambiar }: { conector: Conector; todos: readonly Conector[]; alCambiar: () => void }) {
     const { puede } = useSesion();
     const [dialogo, setDialogo] = useState<"activar" | "desactivar" | "eliminar" | null>(null);
@@ -141,11 +166,7 @@ function FilaConector({ conector: c, todos, alCambiar }: { conector: Conector; t
         <li className="surface-card grid gap-3 p-4" data-conector={c.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{SISTEMAS[c.sistema]}</span>
-                {c.estado === "activo" ? (
-                    <InsigniaEstado tono="success" icono={CircleCheck} texto="Activo" />
-                ) : (
-                    <InsigniaEstado tono="neutral" icono={CirclePower} texto="Apagado" />
-                )}
+                <InsigniaConector conector={c} />
             </div>
             <dl className="grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]" data-testid="direcciones-conector">
                 <dt className="text-muted-foreground">Panel de {SISTEMAS[c.sistema]}</dt>

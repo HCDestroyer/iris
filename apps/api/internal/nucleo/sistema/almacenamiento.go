@@ -68,8 +68,8 @@ type RecorridoAlmacen struct {
 	Completo bool  `json:"completo"`
 }
 
-// Adjuntos del cálculo.
-type Adjuntos struct {
+// AdjuntosAlmacenamiento: los adjuntos del cálculo.
+type AdjuntosAlmacenamiento struct {
 	Almacen     string              `json:"almacen" enum:"local,s3,desconocido" doc:"Dónde se guardan: carpeta local o S3 compatible (MinIO)"`
 	Numero      int64               `json:"numero"`
 	Bytes       int64               `json:"bytes"`
@@ -102,14 +102,14 @@ type BaseDatos struct {
 // ResultadoAlmacenamiento es lo medido. Lo que falta (null) está en `faltaron` o no aplica (Redis sin
 // configurar, almacén que no se recorre).
 type ResultadoAlmacenamiento struct {
-	Volumenes []Volumen     `json:"volumenes"`
-	Adjuntos  *Adjuntos     `json:"adjuntos,omitempty" doc:"Ausente si no se pudo medir (ver faltaron)"`
-	Base      *BaseDatos    `json:"base,omitempty" doc:"Ausente si no se pudo medir (ver faltaron)"`
-	Redis     *MemoriaRedis `json:"redis,omitempty" doc:"Ausente sin IRIS_REDIS_URL o si no respondió (ver faltaron)"`
+	Volumenes []Volumen               `json:"volumenes"`
+	Adjuntos  *AdjuntosAlmacenamiento `json:"adjuntos,omitempty" doc:"Ausente si no se pudo medir (ver faltaron)"`
+	Base      *BaseDatos              `json:"base,omitempty" doc:"Ausente si no se pudo medir (ver faltaron)"`
+	Redis     *MemoriaRedis           `json:"redis,omitempty" doc:"Ausente sin IRIS_REDIS_URL o si no respondió (ver faltaron)"`
 }
 
-// Calculo es una fila del historial.
-type Calculo struct {
+// CalculoAlmacenamiento es una fila del historial.
+type CalculoAlmacenamiento struct {
 	ID            int64     `json:"id"`
 	Origen        string    `json:"origen" enum:"boton,cron"`
 	Estado        string    `json:"estado" enum:"completo,parcial"`
@@ -124,10 +124,10 @@ type Calculo struct {
 
 // Almacenamiento es GET /sistema/almacenamiento (y la respuesta de recalcular).
 type Almacenamiento struct {
-	Calculo   *Calculo                 `json:"calculo,omitempty" doc:"El último; ausente si nunca se calculó"`
-	Resultado *ResultadoAlmacenamiento `json:"resultado,omitempty" doc:"Lo que midió el último cálculo; ausente si nunca se calculó"`
-	EnCurso   bool                     `json:"enCurso" doc:"Hay un cálculo corriendo ahora (recalcular respondería 409)"`
-	Historial []Calculo                `json:"historial" doc:"Los 10 últimos, del más nuevo al más viejo"`
+	CalculoAlmacenamiento *CalculoAlmacenamiento   `json:"calculo,omitempty" doc:"El último; ausente si nunca se calculó"`
+	Resultado             *ResultadoAlmacenamiento `json:"resultado,omitempty" doc:"Lo que midió el último cálculo; ausente si nunca se calculó"`
+	EnCurso               bool                     `json:"enCurso" doc:"Hay un cálculo corriendo ahora (recalcular respondería 409)"`
+	Historial             []CalculoAlmacenamiento  `json:"historial" doc:"Los 10 últimos, del más nuevo al más viejo"`
 }
 
 // CalculoResumen es lo que devuelve el job diario.
@@ -148,7 +148,7 @@ func (m *Modulo) nuevoVerAlmacenamiento() *auditoria.Caso[struct{}, Almacenamien
 
 func (m *Modulo) leer(ctx context.Context, t *auditoria.Tx) (Almacenamiento, error) {
 	q := sistemabd.New(t)
-	a := Almacenamiento{Historial: []Calculo{}}
+	a := Almacenamiento{Historial: []CalculoAlmacenamiento{}}
 	u, err := q.UltimoCalculoAlmacenamiento(ctx)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -166,7 +166,7 @@ func (m *Modulo) leer(ctx context.Context, t *auditoria.Tx) (Almacenamiento, err
 		return Almacenamiento{}, err
 	}
 	for i, f := range h {
-		c := Calculo{ID: f.ID, Origen: f.Origen, Estado: f.Estado, UsuarioID: f.UsuarioID, IniciadoEn: f.IniciadoEn, TerminadoEn: f.TerminadoEn,
+		c := CalculoAlmacenamiento{ID: f.ID, Origen: f.Origen, Estado: f.Estado, UsuarioID: f.UsuarioID, IniciadoEn: f.IniciadoEn, TerminadoEn: f.TerminadoEn,
 			DuracionMs: f.TerminadoEn.Sub(f.IniciadoEn).Milliseconds(), LimiteSeg: f.LimiteSeg, Faltaron: f.Faltaron}
 		if f.UsuarioID != nil {
 			nombre := f.UsuarioNombre
@@ -178,7 +178,7 @@ func (m *Modulo) leer(ctx context.Context, t *auditoria.Tx) (Almacenamiento, err
 		a.Historial = append(a.Historial, c)
 		if i == 0 && a.Resultado != nil {
 			ultimo := c
-			a.Calculo = &ultimo
+			a.CalculoAlmacenamiento = &ultimo
 		}
 	}
 	// El candado es de esta base (los de otra base del mismo servidor no cuentan).
@@ -344,7 +344,7 @@ func (m *Modulo) medir(ctx context.Context, plazo time.Duration) (ResultadoAlmac
 			mu.Unlock()
 		})
 	}
-	var adj *Adjuntos
+	var adj *AdjuntosAlmacenamiento
 	parte(func() {
 		a, err := m.medirAdjuntos(ctx)
 		if err != nil {
@@ -448,8 +448,8 @@ func (m *Modulo) medirBase(ctx context.Context) (BaseDatos, error) {
 	return b, err
 }
 
-func (m *Modulo) medirAdjuntos(ctx context.Context) (Adjuntos, error) {
-	a := Adjuntos{Almacen: "desconocido", Categorias: []CategoriaAdjuntos{}}
+func (m *Modulo) medirAdjuntos(ctx context.Context) (AdjuntosAlmacenamiento, error) {
+	a := AdjuntosAlmacenamiento{Almacen: "desconocido", Categorias: []CategoriaAdjuntos{}}
 	if m.cfg.Almacen != nil {
 		a.Almacen = m.cfg.Almacen.Nombre()
 	}

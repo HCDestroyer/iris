@@ -10666,7 +10666,7 @@ export interface components {
             /** @enum {string} */
             tipo: "foto" | "firma" | "documento";
         };
-        Adjuntos: {
+        AdjuntosAlmacenamiento: {
             /**
              * @description Dónde se guardan: carpeta local o S3 compatible (MinIO)
              * @enum {string}
@@ -10914,11 +10914,11 @@ export interface components {
         };
         Almacenamiento: {
             /** @description El último; ausente si nunca se calculó */
-            calculo?: components["schemas"]["Calculo"];
+            calculo?: components["schemas"]["CalculoAlmacenamiento"];
             /** @description Hay un cálculo corriendo ahora (recalcular respondería 409) */
             enCurso: boolean;
             /** @description Los 10 últimos, del más nuevo al más viejo */
-            historial: components["schemas"]["Calculo"][] | null;
+            historial: components["schemas"]["CalculoAlmacenamiento"][] | null;
             /** @description Lo que midió el último cálculo; ausente si nunca se calculó */
             resultado?: components["schemas"]["ResultadoAlmacenamiento"];
         };
@@ -11389,7 +11389,7 @@ export interface components {
             /** Format: int32 */
             total: number;
         };
-        Calculo: {
+        CalculoAlmacenamiento: {
             /** Format: int64 */
             duracionMs: number;
             /** @enum {string} */
@@ -12290,7 +12290,7 @@ export interface components {
             /** @enum {string|null} */
             motivo: "sin_conector" | "argos_no_disponible" | "sin_servicio" | null;
         };
-        Componente: {
+        ComponenteSalud: {
             /** @description Identificador estable: api, postgres, redis, cola:<nombre>, outbox, worker, mensajeria, turn, cron:<trabajo>, respaldos, cpu, memoria, disco, disco_base */
             clave: string;
             /**
@@ -18073,7 +18073,7 @@ export interface components {
         GrupoSalud: {
             /** @enum {string} */
             clave: "nucleo" | "colas" | "servicios" | "procesos" | "host";
-            componentes: components["schemas"]["Componente"][] | null;
+            componentes: components["schemas"]["ComponenteSalud"][] | null;
             /**
              * @description El peor de sus componentes (desconocido no lo baja)
              * @enum {string}
@@ -22004,7 +22004,7 @@ export interface components {
         };
         ResultadoAlmacenamiento: {
             /** @description Ausente si no se pudo medir (ver faltaron) */
-            adjuntos?: components["schemas"]["Adjuntos"];
+            adjuntos?: components["schemas"]["AdjuntosAlmacenamiento"];
             /** @description Ausente si no se pudo medir (ver faltaron) */
             base?: components["schemas"]["BaseDatos"];
             /** @description Ausente sin IRIS_REDIS_URL o si no respondió (ver faltaron) */

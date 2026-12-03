@@ -112,6 +112,8 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Asistente de IA](/manual/administracion/asistente)
 - [Servidor de IA](/manual/administracion/servidor-ia)
 - [Integraciones](/manual/administracion/integraciones)
+- [Salud del sistema](/manual/administracion/salud)
+- [Almacenamiento](/manual/administracion/almacenamiento)
 - [Conexión con Argos](/manual/administracion/argos)
 - [Centralita](/manual/administracion/centralita)
 - [Datos sin empresa](/manual/administracion/datos-sin-empresa)

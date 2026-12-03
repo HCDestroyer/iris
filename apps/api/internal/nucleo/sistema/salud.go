@@ -18,9 +18,9 @@ import (
 	sistemabd "github.com/HCDestroyer/iris/apps/api/internal/nucleo/sistema/bd"
 )
 
-// Componente es una pieza de la instalación con su estado. La lista no es fija: el panel pinta
+// ComponenteSalud es una pieza de la instalación con su estado. La lista no es fija: el panel pinta
 // cualquiera.
-type Componente struct {
+type ComponenteSalud struct {
 	Clave      string             `json:"clave" doc:"Identificador estable: api, postgres, redis, cola:<nombre>, outbox, worker, mensajeria, turn, cron:<trabajo>, respaldos, cpu, memoria, disco, disco_base"`
 	Nombre     string             `json:"nombre" doc:"Nombre para mostrar"`
 	Estado     string             `json:"estado" enum:"ok,degradado,caido,desconocido"`
@@ -32,10 +32,10 @@ type Componente struct {
 
 // GrupoSalud agrupa los componentes para el panel.
 type GrupoSalud struct {
-	Clave       string       `json:"clave" enum:"nucleo,colas,servicios,procesos,host"`
-	Nombre      string       `json:"nombre"`
-	Estado      string       `json:"estado" enum:"ok,degradado,caido,desconocido" doc:"El peor de sus componentes (desconocido no lo baja)"`
-	Componentes []Componente `json:"componentes"`
+	Clave       string            `json:"clave" enum:"nucleo,colas,servicios,procesos,host"`
+	Nombre      string            `json:"nombre"`
+	Estado      string            `json:"estado" enum:"ok,degradado,caido,desconocido" doc:"El peor de sus componentes (desconocido no lo baja)"`
+	Componentes []ComponenteSalud `json:"componentes"`
 }
 
 // Salud es GET /sistema/salud.
@@ -61,7 +61,7 @@ type chequeo struct {
 	clave    string
 	nombre   string
 	alVencer string // estado si no respondió a tiempo
-	correr   func(ctx context.Context) []Componente
+	correr   func(ctx context.Context) []ComponenteSalud
 }
 
 func ms(d time.Duration) *int64 {
@@ -69,8 +69,8 @@ func ms(d time.Duration) *int64 {
 	return &v
 }
 
-func componente(clave, nombre, estado, detalle string) Componente {
-	return Componente{Clave: clave, Nombre: nombre, Estado: estado, Detalle: detalle, Metricas: map[string]float64{}}
+func componente(clave, nombre, estado, detalle string) ComponenteSalud {
+	return ComponenteSalud{Clave: clave, Nombre: nombre, Estado: estado, Detalle: detalle, Metricas: map[string]float64{}}
 }
 
 func (m *Modulo) nuevoVerSalud() *auditoria.Caso[struct{}, Salud] {
@@ -88,7 +88,7 @@ func (m *Modulo) nuevoVerSalud() *auditoria.Caso[struct{}, Salud] {
 // lo que no responde sale caído o desconocido.
 func (m *Modulo) Revisar(ctx context.Context) Salud {
 	chequeos := m.chequeos()
-	resultados := make([][]Componente, len(chequeos))
+	resultados := make([][]ComponenteSalud, len(chequeos))
 	listos := make([]chan struct{}, len(chequeos))
 	for i, c := range chequeos {
 		listos[i] = make(chan struct{})
@@ -103,7 +103,7 @@ func (m *Modulo) Revisar(ctx context.Context) Salud {
 	limite := time.NewTimer(m.cfg.PlazoChequeo + 150*time.Millisecond)
 	defer limite.Stop()
 	vencio := false
-	porGrupo := map[string][]Componente{}
+	porGrupo := map[string][]ComponenteSalud{}
 	for i, c := range chequeos {
 		if !vencio {
 			select {
@@ -170,7 +170,7 @@ func (m *Modulo) chequeos() []chequeo {
 
 // Núcleo ---------------------------------------------------------------------------------------
 
-func (m *Modulo) chequeoAPI(context.Context) []Componente {
+func (m *Modulo) chequeoAPI(context.Context) []ComponenteSalud {
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
 	encendida := m.cfg.Reloj().Sub(m.cfg.Encendido)
@@ -189,7 +189,7 @@ func (m *Modulo) chequeoAPI(context.Context) []Componente {
 	c.Metricas["encendida_seg"] = float64(int64(encendida.Seconds()))
 	c.Metricas["memoria_mb"] = float64(mem.Sys / (1 << 20))
 	c.Metricas["gorrutinas"] = float64(runtime.NumGoroutine())
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
 func commitCorto(c string) string {
@@ -200,13 +200,13 @@ func commitCorto(c string) string {
 	return c
 }
 
-func (m *Modulo) chequeoPostgres(ctx context.Context) []Componente {
+func (m *Modulo) chequeoPostgres(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	var usadas, maximo int64
 	err := m.cfg.Pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM pg_stat_activity), current_setting('max_connections')::bigint`).Scan(&usadas, &maximo)
 	lat := time.Since(inicio)
 	if err != nil {
-		return []Componente{componente("postgres", "Base de datos", EstadoCaido, "La base de datos no responde")}
+		return []ComponenteSalud{componente("postgres", "Base de datos", EstadoCaido, "La base de datos no responde")}
 	}
 	pc := porcentaje(float64(usadas), float64(maximo))
 	c := componente("postgres", "Base de datos", EstadoOK, fmt.Sprintf("Responde en %d ms; usa %d de %d conexiones", lat.Milliseconds(), usadas, maximo))
@@ -218,23 +218,23 @@ func (m *Modulo) chequeoPostgres(ctx context.Context) []Componente {
 	case pc >= PostgresConexionesPc:
 		c.Estado, c.Detalle = EstadoDegradado, fmt.Sprintf("Usa %d de %d conexiones (%s %%)", usadas, maximo, numero(pc))
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
-func (m *Modulo) chequeoRedis(ctx context.Context) []Componente {
+func (m *Modulo) chequeoRedis(ctx context.Context) []ComponenteSalud {
 	if m.cfg.RedisURL == "" {
-		return []Componente{componente("redis", "Caché (Redis)", EstadoDesconocido, "Sin configurar (IRIS_REDIS_URL vacía)")}
+		return []ComponenteSalud{componente("redis", "Caché (Redis)", EstadoDesconocido, "Sin configurar (IRIS_REDIS_URL vacía)")}
 	}
 	lat, err := pingRedis(ctx, m.cfg.RedisURL)
 	if err != nil {
-		return []Componente{componente("redis", "Caché (Redis)", EstadoCaido, "Redis no responde")}
+		return []ComponenteSalud{componente("redis", "Caché (Redis)", EstadoCaido, "Redis no responde")}
 	}
 	c := componente("redis", "Caché (Redis)", EstadoOK, fmt.Sprintf("Responde en %d ms", lat.Milliseconds()))
 	c.LatenciaMs = ms(lat)
 	if lat.Milliseconds() >= RedisLentoMs {
 		c.Estado, c.Detalle = EstadoDegradado, fmt.Sprintf("Responde lento: %d ms (el límite es %d ms)", lat.Milliseconds(), RedisLentoMs)
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
 // Colas y eventos --------------------------------------------------------------------------------
@@ -255,7 +255,7 @@ func (m *Modulo) tabla(nombre string) string {
 	return pgx.Identifier{m.cfg.EsquemaRiver, nombre}.Sanitize()
 }
 
-func (m *Modulo) chequeoColas(ctx context.Context) []Componente {
+func (m *Modulo) chequeoColas(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	// Las colas que River conoce (las de cada proceso, aunque estén vacías) y lo que tiene cada una:
 	// esperando (disponibles ya vencidas) y fallidos en la última hora (descartados o por reintentar).
@@ -274,17 +274,17 @@ func (m *Modulo) chequeoColas(ctx context.Context) []Componente {
 		FROM `+m.tabla("river_queue")+` q FULL JOIN conteos c ON c.queue = q.name
 		ORDER BY 1`)
 	if err != nil {
-		return []Componente{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
+		return []ComponenteSalud{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
 	}
 	defer filas.Close()
 	lat := time.Since(inicio)
-	var cs []Componente
+	var cs []ComponenteSalud
 	for filas.Next() {
 		var cola string
 		var esperando, fallidos int64
 		var desde *time.Time
 		if err := filas.Scan(&cola, &esperando, &desde, &fallidos); err != nil {
-			return []Componente{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
+			return []ComponenteSalud{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
 		}
 		c := componente("cola:"+cola, nombreCola(cola), EstadoOK, "")
 		c.LatenciaMs = ms(lat)
@@ -311,24 +311,24 @@ func (m *Modulo) chequeoColas(ctx context.Context) []Componente {
 		cs = append(cs, c)
 	}
 	if filas.Err() != nil {
-		return []Componente{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
+		return []ComponenteSalud{componente("colas", "Colas de trabajos", EstadoDesconocido, "No se pudieron leer las colas")}
 	}
 	if len(cs) == 0 {
-		return []Componente{componente("colas", "Colas de trabajos", EstadoDesconocido, "Ninguna cola registrada todavía (¿arrancó el worker?)")}
+		return []ComponenteSalud{componente("colas", "Colas de trabajos", EstadoDesconocido, "Ninguna cola registrada todavía (¿arrancó el worker?)")}
 	}
 	return cs
 }
 
-func (m *Modulo) chequeoOutbox(ctx context.Context) []Componente {
+func (m *Modulo) chequeoOutbox(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	q := sistemabd.New(m.cfg.Pool)
 	p, err := q.OutboxPendiente(ctx)
 	if err != nil {
-		return []Componente{componente("outbox", "Eventos por publicar", EstadoDesconocido, "No se pudo leer el outbox")}
+		return []ComponenteSalud{componente("outbox", "Eventos por publicar", EstadoDesconocido, "No se pudo leer el outbox")}
 	}
 	fallidos, err := q.OutboxFallidosDia(ctx)
 	if err != nil {
-		return []Componente{componente("outbox", "Eventos por publicar", EstadoDesconocido, "No se pudo leer el outbox")}
+		return []ComponenteSalud{componente("outbox", "Eventos por publicar", EstadoDesconocido, "No se pudo leer el outbox")}
 	}
 	c := componente("outbox", "Eventos por publicar", EstadoOK, "Al día")
 	c.LatenciaMs = ms(time.Since(inicio))
@@ -349,7 +349,7 @@ func (m *Modulo) chequeoOutbox(ctx context.Context) []Componente {
 	if fallidos > 0 {
 		c.Detalle += "; " + plural(fallidos, "evento fallido", "eventos fallidos") + " en 24 h (se revisan a mano)"
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
 // Servicios -------------------------------------------------------------------------------------
@@ -366,20 +366,20 @@ const (
 	LatidoWorkerRojo  = 30 * time.Minute
 )
 
-func (m *Modulo) chequeoWorker(ctx context.Context) []Componente {
+func (m *Modulo) chequeoWorker(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	var ultimo *time.Time
 	err := m.cfg.Pool.QueryRow(ctx, `SELECT greatest(
 		(SELECT max(updated_at) FROM `+m.tabla("river_queue")+` WHERE name = ANY($1::text[])),
 		(SELECT max(finalized_at) FROM `+m.tabla("river_job")+` WHERE kind = $2 AND state = 'completed'))`, colasWorker, kindRelay).Scan(&ultimo)
 	if err != nil {
-		return []Componente{componente("worker", "Trabajos de fondo (worker)", EstadoDesconocido, "No se pudo leer el latido de River")}
+		return []ComponenteSalud{componente("worker", "Trabajos de fondo (worker)", EstadoDesconocido, "No se pudo leer el latido de River")}
 	}
 	c := componente("worker", "Trabajos de fondo (worker)", EstadoOK, "")
 	c.LatenciaMs = ms(time.Since(inicio))
 	if ultimo == nil {
 		c.Estado, c.Detalle = EstadoCaido, "Nunca dio señales de vida (¿está encendido el worker?)"
-		return []Componente{c}
+		return []ComponenteSalud{c}
 	}
 	edad := m.cfg.Reloj().Sub(*ultimo)
 	u := ultimo.UTC()
@@ -392,7 +392,7 @@ func (m *Modulo) chequeoWorker(ctx context.Context) []Componente {
 	case edad >= LatidoWorkerAmbar:
 		c.Estado = EstadoDegradado
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
 // saludMensajeria es lo que responde GET /api/v1/salud de cmd/mensajeria.
@@ -404,11 +404,11 @@ type saludMensajeria struct {
 
 // chequeoMensajeria pregunta a la mensajería por su salud y, con el teléfono encendido en alguna
 // empresa, por el relevo de audio (el servicio turn solo le responde a ella por su socket).
-func (m *Modulo) chequeoMensajeria(ctx context.Context) []Componente {
+func (m *Modulo) chequeoMensajeria(ctx context.Context) []ComponenteSalud {
 	encendido, errTel := sistemabd.New(m.cfg.Pool).TelefonoEncendido(ctx)
 	conTurn := errTel == nil && encendido
 	if m.cfg.MensajeriaURL == "" {
-		cs := []Componente{componente("mensajeria", "Mensajería", EstadoDesconocido, "Sin configurar (IRIS_MENSAJERIA_URL vacía)")}
+		cs := []ComponenteSalud{componente("mensajeria", "Mensajería", EstadoDesconocido, "Sin configurar (IRIS_MENSAJERIA_URL vacía)")}
 		if conTurn {
 			cs = append(cs, componente("turn", "Relevo de audio del teléfono", EstadoDesconocido, "No se pudo preguntar: la mensajería no está configurada"))
 		}
@@ -418,7 +418,7 @@ func (m *Modulo) chequeoMensajeria(ctx context.Context) []Componente {
 	s, err := m.leerSaludMensajeria(ctx)
 	lat := time.Since(inicio)
 	if err != nil {
-		cs := []Componente{componente("mensajeria", "Mensajería", EstadoCaido, "La mensajería no responde")}
+		cs := []ComponenteSalud{componente("mensajeria", "Mensajería", EstadoCaido, "La mensajería no responde")}
 		if conTurn {
 			cs = append(cs, componente("turn", "Relevo de audio del teléfono", EstadoDesconocido, "No se pudo preguntar: la mensajería no responde"))
 		}
@@ -429,7 +429,7 @@ func (m *Modulo) chequeoMensajeria(ctx context.Context) []Componente {
 		c.Detalle += " (versión " + s.Version + ")"
 	}
 	c.LatenciaMs = ms(lat)
-	cs := []Componente{c}
+	cs := []ComponenteSalud{c}
 	if conTurn {
 		t := componente("turn", "Relevo de audio del teléfono", EstadoOK, "")
 		switch s.Relevo {
@@ -490,7 +490,7 @@ var tareasProgramadas = []tareaProgramada{
 	{kind: KindCalculoAlmacenamiento, nombre: "Cálculo del almacenamiento", ambar: 26 * time.Hour},
 }
 
-func (m *Modulo) chequeoCrons(ctx context.Context) []Componente {
+func (m *Modulo) chequeoCrons(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	var kinds []string
 	var tareas []tareaProgramada
@@ -503,7 +503,7 @@ func (m *Modulo) chequeoCrons(ctx context.Context) []Componente {
 	filas, err := m.cfg.Pool.Query(ctx, `SELECT k, (SELECT max(finalized_at) FROM `+m.tabla("river_job")+` WHERE kind = k AND state = 'completed')
 		FROM unnest($1::text[]) WITH ORDINALITY AS t(k, n) ORDER BY n`, kinds)
 	if err != nil {
-		return []Componente{componente("crons", "Tareas programadas", EstadoDesconocido, "No se pudieron leer las corridas")}
+		return []ComponenteSalud{componente("crons", "Tareas programadas", EstadoDesconocido, "No se pudieron leer las corridas")}
 	}
 	ultimas, err := pgx.CollectRows(filas, func(f pgx.CollectableRow) (*time.Time, error) {
 		var k string
@@ -512,10 +512,10 @@ func (m *Modulo) chequeoCrons(ctx context.Context) []Componente {
 		return t, err
 	})
 	if err != nil || len(ultimas) != len(tareas) {
-		return []Componente{componente("crons", "Tareas programadas", EstadoDesconocido, "No se pudieron leer las corridas")}
+		return []ComponenteSalud{componente("crons", "Tareas programadas", EstadoDesconocido, "No se pudieron leer las corridas")}
 	}
 	lat := time.Since(inicio)
-	cs := make([]Componente, 0, len(tareas))
+	cs := make([]ComponenteSalud, 0, len(tareas))
 	for i, t := range tareas {
 		c := componente("cron:"+t.kind, t.nombre, EstadoOK, "")
 		c.LatenciaMs = ms(lat)
@@ -539,14 +539,14 @@ func (m *Modulo) chequeoCrons(ctx context.Context) []Componente {
 	return cs
 }
 
-func (m *Modulo) chequeoRespaldos(ctx context.Context) []Componente {
+func (m *Modulo) chequeoRespaldos(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
 	r, err := sistemabd.New(m.cfg.Pool).UltimoRespaldo(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return []Componente{componente("respaldos", "Respaldos", EstadoCaido, "No hay respaldos registrados (irisctl backup o infra/respaldo/respaldar.sh)")}
+		return []ComponenteSalud{componente("respaldos", "Respaldos", EstadoCaido, "No hay respaldos registrados (irisctl backup o infra/respaldo/respaldar.sh)")}
 	}
 	if err != nil {
-		return []Componente{componente("respaldos", "Respaldos", EstadoDesconocido, "No se pudo leer el último respaldo")}
+		return []ComponenteSalud{componente("respaldos", "Respaldos", EstadoDesconocido, "No se pudo leer el último respaldo")}
 	}
 	edad := m.cfg.Reloj().Sub(r.TerminadoEn)
 	c := componente("respaldos", "Respaldos", EstadoOK, "Último respaldo hace "+duracion(edad))
@@ -567,7 +567,7 @@ func (m *Modulo) chequeoRespaldos(ctx context.Context) []Componente {
 	case edad >= RespaldoAmbar:
 		c.Estado = EstadoDegradado
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
 // Servidor --------------------------------------------------------------------------------------
@@ -576,10 +576,10 @@ func numero(v float64) string {
 	return strings.Replace(fmt.Sprintf("%.1f", v), ".", ",", 1)
 }
 
-func (m *Modulo) chequeoCPU(context.Context) []Componente {
+func (m *Modulo) chequeoCPU(context.Context) []ComponenteSalud {
 	carga, err := cargaCinco(m.cfg.Proc)
 	if err != nil {
-		return []Componente{componente("cpu", "Procesador", EstadoDesconocido, "No se pudo leer la carga del servidor")}
+		return []ComponenteSalud{componente("cpu", "Procesador", EstadoDesconocido, "No se pudo leer la carga del servidor")}
 	}
 	nucleos := runtime.NumCPU()
 	r := carga / float64(nucleos)
@@ -591,13 +591,13 @@ func (m *Modulo) chequeoCPU(context.Context) []Componente {
 	case r >= CPUAmbar:
 		c.Estado = EstadoDegradado
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
-func (m *Modulo) chequeoMemoria(context.Context) []Componente {
+func (m *Modulo) chequeoMemoria(context.Context) []ComponenteSalud {
 	total, disponible, err := memoria(m.cfg.Proc)
 	if err != nil {
-		return []Componente{componente("memoria", "Memoria", EstadoDesconocido, "No se pudo leer la memoria del servidor")}
+		return []ComponenteSalud{componente("memoria", "Memoria", EstadoDesconocido, "No se pudo leer la memoria del servidor")}
 	}
 	usada := total - disponible
 	pc := porcentaje(float64(usada), float64(total))
@@ -609,11 +609,11 @@ func (m *Modulo) chequeoMemoria(context.Context) []Componente {
 	case pc >= MemoriaAmbarPc:
 		c.Estado = EstadoDegradado
 	}
-	return []Componente{c}
+	return []ComponenteSalud{c}
 }
 
-func (m *Modulo) chequeoDisco(context.Context) []Componente {
-	cs := []Componente{componenteDisco("disco", "Disco de datos", m.cfg.DiscoDatos)}
+func (m *Modulo) chequeoDisco(context.Context) []ComponenteSalud {
+	cs := []ComponenteSalud{componenteDisco("disco", "Disco de datos", m.cfg.DiscoDatos)}
 	if m.cfg.DiscoBase != "" {
 		cs = append(cs, componenteDisco("disco_base", "Disco de la base", m.cfg.DiscoBase))
 	}
@@ -621,7 +621,7 @@ func (m *Modulo) chequeoDisco(context.Context) []Componente {
 }
 
 // componenteDisco nunca dice la carpeta: solo cuánto se usa.
-func componenteDisco(clave, nombre, ruta string) Componente {
+func componenteDisco(clave, nombre, ruta string) ComponenteSalud {
 	d, err := disco(ruta)
 	if err != nil {
 		return componente(clave, nombre, EstadoDesconocido, "No se pudo leer el disco")
