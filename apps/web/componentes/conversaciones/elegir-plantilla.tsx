@@ -4,7 +4,7 @@ import { Campo, CampoBusqueda, CampoSelector, cn, InsigniaEstado, ListaEleccion 
 import { Ban, Clock, ExternalLink, FileText, Languages, PauseCircle, Phone, Reply, Sparkles, UserRoundCheck } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
-import { trozosVistaPrevia } from "@/lib/conversaciones/nueva";
+import { textoVistaPrevia, trozosVistaPrevia } from "@/lib/conversaciones/nueva";
 import { agruparPlantillas, filtrarPlantillas, huecos, nombreIdioma, valoresVista, variablesAEscribir, type GrupoPlantilla } from "@/lib/conversaciones/plantillas";
 import type { PlantillaDisponible } from "@/lib/conversaciones/tipos";
 
@@ -86,7 +86,7 @@ function FilaPlantilla({ g, motivo }: { g: GrupoPlantilla; motivo: string | null
                     </span>
                 ) : null}
             </span>
-            <span className="line-clamp-2 text-xs text-muted-foreground">{p.vistaPrevia}</span>
+            <span className="line-clamp-2 text-xs text-muted-foreground">{textoVistaPrevia(p.vistaPrevia, { ...huecos(p), ...valoresVista(p, {}) })}</span>
             {motivo ? (
                 <span className="flex min-w-0 items-start gap-1 text-xs text-warning" data-slot="motivo-plantilla">
                     <Icono aria-hidden className="mt-px size-3.5 shrink-0" />

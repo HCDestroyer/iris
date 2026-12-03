@@ -217,7 +217,18 @@ function FormPlantilla({
                     plantilla={plantilla}
                     variantes={variantes}
                     alCambiarIdioma={alCambiarIdioma}
-                    registrar={(n) => form.register(`variables.${n}`)}
+                    registrar={(n) =>
+                        form.register(`variables.${n}`, {
+                            // Al corregir un dato, su error se va (el de arriba se queda hasta volver a enviar).
+                            onChange: () =>
+                                setErrores((e) => {
+                                    if (!e[n]) return e;
+                                    const resto = { ...e };
+                                    delete resto[n];
+                                    return resto;
+                                }),
+                        })
+                    }
                     errores={errores}
                 />
             ) : (
