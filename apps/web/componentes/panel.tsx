@@ -4,7 +4,7 @@ import { Aviso, Boton, cn, EncabezadoPanel, Esqueleto, LogoIris, MarcaIris, Menu
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { limpiarClientesRecientes } from "@/lib/clientes/selector";
@@ -14,10 +14,11 @@ import { ProveedorDisponibilidad, useDisponibilidad } from "@/lib/conversaciones
 import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from "@/lib/cuenta/sesion";
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
 import { claveManualDeRuta } from "@/lib/manual/claves";
-import { entradaActiva, menuAgrupado, repartoTelefono, type GrupoVisible } from "@/lib/menu";
+import { entradaActiva, menuAgrupado, type GrupoVisible } from "@/lib/menu";
+import { agregarReciente, crudoRecientes, fichaDeRuta, guardarRecientes, leerRecientes, limpiarRecientes, recientesDeCrudo, suscribirRecientes, type Reciente } from "@/lib/recientes";
 import { ProveedorSesion, useSesion, useYo } from "@/lib/sesion";
 import { contadorDe, ProveedorResumenTickets, useResumenTickets, type ContextoResumen } from "@/lib/tickets/resumen";
-import { BarraInferior } from "./barra-inferior";
+import { IslaPanel } from "./barra-inferior";
 import { ControlDisponibilidad } from "./conversaciones/disponibilidad";
 import { BuscadorGlobal } from "./buscador-global";
 import { CuentaEncabezado, MenuCuentaLista, ProveedorCuenta } from "./cuenta/menu-usuario";
@@ -25,7 +26,7 @@ import { BotonAvisos } from "./barra-superior";
 import { AccesosRapidos, EstadoSistema } from "./marco/encabezado";
 import { BotonChatEquipo, PanelChatEquipo } from "./chat/panel-chat";
 import { ProveedorChatEquipo, useChatEquipo } from "./chat/proveedor";
-import { MigasPanel, ProveedorMigas } from "./migas-panel";
+import { MigasPanel, ProveedorMigas, useNombreMigas } from "./migas-panel";
 import { AyudaContextual } from "./manual/ayuda";
 import { ErrorLectura, SinEmpresa } from "./error-lectura";
 import { MisVistas, Navegacion } from "./navegacion";
@@ -285,17 +286,41 @@ function suscribirAncho(avisar: () => void) {
     return () => consulta.removeEventListener("change", avisar);
 }
 
+/** ¿Desde 1024 px? (en el servidor, escritorio: el panel se pinta en el cliente tras leer la sesión). */
+function useEscritorio(): boolean {
+    return useSyncExternalStore(
+        suscribirAncho,
+        () => window.matchMedia(CONSULTA_ESCRITORIO).matches,
+        () => true,
+    );
+}
+
+/**
+ * Las últimas fichas abiertas (isla de escritorio): se guardan por usuario y empresa al abrir una
+ * ficha, con el número o el nombre que la ficha pone en las migas.
+ */
+function useRecientes(usuarioId: number, empresaId: number): readonly Reciente[] {
+    const ruta = usePathname();
+    const nombre = useNombreMigas();
+    const crudo = useSyncExternalStore(
+        suscribirRecientes,
+        () => crudoRecientes(usuarioId, empresaId),
+        () => "",
+    );
+    useEffect(() => {
+        const tipo = fichaDeRuta(ruta);
+        if (tipo && nombre) guardarRecientes(usuarioId, empresaId, agregarReciente(leerRecientes(usuarioId, empresaId), { href: ruta, nombre, tipo }));
+    }, [ruta, nombre, usuarioId, empresaId]);
+    return useMemo(() => recientesDeCrudo(crudo), [crudo]);
+}
+
 /**
  * Avisos emergentes: abajo a la derecha en escritorio. En el teléfono, sobre la fila del
  * encabezado: así no tapan la miga «‹ …» de la pantalla, ni la isla del menú, ni «Guardar», ni las
  * hojas que suben desde abajo.
  */
 function AvisosDelPanel() {
-    const escritorio = useSyncExternalStore(
-        suscribirAncho,
-        () => window.matchMedia(CONSULTA_ESCRITORIO).matches,
-        () => true,
-    );
+    const escritorio = useEscritorio();
     return escritorio ? (
         <ProveedorAvisosEmergentes ubicacion="bottom end" />
     ) : (
@@ -318,7 +343,7 @@ function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: 
         entradas: g.entradas.map((e) => ({
             href: e.href,
             etiqueta: e.etiqueta,
-            ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : e.href === "/conversaciones" ? { etiquetaCorta: "Bandeja" } : e.href === "/administracion" ? { etiquetaCorta: "Admin." } : {}),
+            ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : e.href === "/administracion" ? { etiquetaCorta: "Admin." } : {}),
             icono: e.icono,
             contador: contadores[e.href],
             ...(e.href === "/tickets" && urgentes > 0 ? { tonoContador: "atencion" as const } : {}),
@@ -335,7 +360,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const avisoAdopcion = yo.hayDatosSinEmpresa && puede(["empresas.adoptar"]) && !ruta.startsWith("/administracion/datos-sin-empresa");
     const router = useRouter();
     const grupos = menuAgrupado(permisos);
-    const telefono = repartoTelefono(permisos);
+    const escritorio = useEscritorio();
     const [contraidaGuardada, setContraida] = useState(leerContraida);
     const anchoCompleto = esAnchoCompleto(ruta);
     // En la bandeja el menú va como riel; «Expandir menú» lo abre solo mientras sigas ahí.
@@ -381,8 +406,10 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                 return;
             }
         }
-        // Los clientes recientes del selector y los borradores de la bandeja no sobreviven a la sesión.
+        // Los clientes recientes del selector, las fichas recientes y los borradores de la bandeja no
+        // sobreviven a la sesión.
         limpiarClientesRecientes();
+        limpiarRecientes();
         limpiarBorradores();
         router.replace("/entrar");
         router.refresh();
@@ -392,13 +419,22 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const noLeidos = useNoLeidosConversaciones(puede(["conversaciones.ver"]) && (yo.modoEmpresa === "sin_conector" || yo.empresaActiva !== undefined), `${yo.empresaActiva?.id ?? 0}`);
     const contadores = { "/tickets": contadorDe(resumen, "activos"), "/conversaciones": noLeidos, "/equipo": chat?.contadores.todas };
 
+    const urgentes = resumen?.estado === "listo" && resumen.datos.slaVencidos + resumen.datos.slaEnRiesgo > 0;
+    const recientes = useRecientes(yo.usuario.id, yo.empresaActiva?.id ?? 0);
+
     const gruposIsla = aGruposIsla(grupos, ruta, contadores, resumen);
     const claveManual = claveManualDeRuta(ruta);
 
     return (
         <ProveedorManual clave={claveManual}>
             <AyudaContextual>
-                <div data-slot="marco-panel" data-contraida={contraida || undefined} className="relative min-h-dvh bg-background-secondary text-[0.875rem] lg:h-dvh lg:overflow-hidden">
+                <div
+                    data-slot="marco-panel"
+                    data-contraida={contraida || undefined}
+                    // Borde izquierdo del área de trabajo en escritorio: la isla de abajo se centra sobre ella.
+                    style={{ "--iris-marco-izquierda": contraida ? "7rem" : "18.5rem" } as CSSProperties}
+                    className="relative min-h-dvh bg-background-secondary text-[0.875rem] lg:h-dvh lg:overflow-hidden"
+                >
                     <MenuIsla
                         id={idBarra}
                         grupos={gruposIsla}
@@ -416,14 +452,19 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                         }
                     />
 
-                    {/* Encabezado sin barra: botones sueltos, cada uno una isla. */}
-                    <div className={cn("absolute top-2 right-4 left-4 z-20 lg:fixed lg:top-4", contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]")}>
+                    {/*
+                      * Encabezado sin barra: dos cápsulas de vidrio, «lo que haces» y «lo que vigilas» (con los
+                      * avisos, en los dos tamaños).
+                      */}
+                    <div className={cn("absolute top-2 right-3 left-3 z-20 lg:fixed lg:top-4 lg:right-4", contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]")}>
                         <EncabezadoPanel
+                            inicio={
+                                <Link href="/" className="shrink-0 rounded-xl lg:hidden" aria-label="Iris, inicio">
+                                    <LogoIris className="size-10" />
+                                </Link>
+                            }
                             izquierda={
                                 <>
-                                    <Link href="/" className="rounded-xl lg:hidden" aria-label="Iris, inicio">
-                                        <LogoIris className="size-10" />
-                                    </Link>
                                     <BuscadorGlobal />
                                     <AccesosRapidos />
                                 </>
@@ -463,7 +504,11 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                             "pt-[3.75rem] lg:fixed lg:inset-x-0 lg:top-[4.75rem] lg:bottom-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pt-0 lg:[scrollbar-width:thin]",
                             contraida ? "lg:left-[7rem]" : "lg:left-[18.5rem]",
                             "lg:right-4 lg:bottom-4",
-                            anchoCompleto ? "min-w-0" : "px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pr-1 lg:pb-4 lg:pl-1",
+                            // Abajo, el alto de la isla (y de la barra de acción, si la hay): el contenido
+                            // nunca queda tapado. La reserva no cambia al compactarse la isla.
+                            anchoCompleto
+                                ? "min-w-0"
+                                : "px-4 pb-[calc(max(var(--iris-barra-accion,0px),var(--iris-isla-reserva,0px))+1rem)] lg:pr-1 lg:pb-[max(1rem,calc(var(--iris-isla-reserva,0px)-0.25rem))] lg:pl-1",
                         )}
                     >
                         {voz ? (
@@ -502,8 +547,20 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                         </div>
                     </main>
 
-                    {/* Teléfono: isla de menú abajo; «Más» es la barra lateral entera en una hoja. */}
-                    <BarraInferior entradas={telefono.barra} contadores={contadores} masAbierto={masAbierto} alCambiarMas={setMasAbierto}>
+                    {/*
+                      * Isla dinámica abajo, la misma en los dos tamaños: la acción principal de la pantalla,
+                      * los dos accesos del rol (e Inicio en el teléfono) y «Más» (teléfono: la barra lateral
+                      * entera en una hoja; escritorio: las fichas recientes).
+                      */}
+                    <IslaPanel
+                        escritorio={escritorio}
+                        anchoCompleto={anchoCompleto}
+                        contadores={contadores}
+                        urgentes={urgentes}
+                        recientes={recientes}
+                        masAbierto={masAbierto}
+                        alCambiarMas={setMasAbierto}
+                    >
                         <div className="mt-2 flex flex-1 flex-col gap-6">
                             {disponibilidad ? (
                                 <section aria-label="Tu disponibilidad" className="grid gap-2 rounded-xl border border-border bg-card p-3">
@@ -533,7 +590,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                                 <SelectorTema className="justify-self-start" />
                             </div>
                         </div>
-                    </BarraInferior>
+                    </IslaPanel>
                 </div>
             </AyudaContextual>
         </ProveedorManual>

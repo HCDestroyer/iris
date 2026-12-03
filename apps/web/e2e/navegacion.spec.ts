@@ -35,7 +35,8 @@ test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y l
     await expect(nav.getByRole("list", { name: "Negocio" }).getByRole("link")).toHaveText(["Comercial", "Encuestas", "Reportes"]);
     await expect(nav.getByRole("list", { name: "Administración" }).getByRole("link")).toHaveText(["Usuarios", "Administración"]);
     await expect(nav.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
-    await expect(barraInferior(page)).toBeHidden();
+    // La isla de abajo también está en escritorio, sin Inicio (ya está en el menú lateral).
+    await expect(barraInferior(page).getByRole("link", { name: "Inicio" })).toHaveCount(0);
 
     // La isla flota a 16 px de los bordes; expandida mide 248 px.
     const barra = page.getByRole("complementary", { name: "Barra lateral" });
@@ -219,13 +220,17 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
     if (!esTelefono(page)) {
-        // En escritorio no hay barra inferior: todo está en la barra lateral y la barra superior.
-        await expect(barraInferior(page)).toBeHidden();
+        // En escritorio la isla de abajo lleva los dos accesos y «Más» (las fichas recientes), sin Inicio.
+        await expect(barraInferior(page).getByRole("link")).toHaveText(["Tickets", "Órdenes"]);
+        await expect(barraInferior(page).getByRole("button", { name: /^Más/ })).toBeVisible();
         await expect(page.getByRole("button", { name: /^Tu cuenta/ })).toBeVisible();
         return;
     }
     const barra = barraInferior(page);
-    await expect(barra.getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes", "Agenda"]);
+    // Admin: Inicio y sus dos accesos (Tickets · Órdenes).
+    await expect(barra.getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes"]);
+    // Encima de los destinos, la acción principal de Inicio («Crear»); los avisos van en el encabezado.
+    await expect(barra.getByRole("button")).toHaveText(["Crear", "Más"]);
     await expect(barra.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
     await barra.getByRole("link", { name: "Tickets" }).click();
     await expect(page).toHaveURL(/\/tickets$/);
@@ -244,7 +249,6 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
     await expect(mas).toHaveCount(0);
     await expect(page).toHaveURL(/\/cuenta$/);
 
-    // La barra respeta el área segura de abajo.
-    const relleno = await barra.evaluate((n) => getComputedStyle(n).paddingBottom);
-    expect(relleno).toMatch(/px$/);
+    // La isla respeta el área segura de abajo (flota a 12 px o sobre el área segura).
+    expect(await barra.evaluate((n) => (n as HTMLElement).className)).toContain("env(safe-area-inset-bottom)");
 });

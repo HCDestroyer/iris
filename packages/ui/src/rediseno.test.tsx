@@ -6,13 +6,13 @@ import { AccionFija } from "./componentes/accion-fija";
 import { Boton } from "./componentes/boton";
 import { BotonManual, esClaveManual, rutaManual } from "./componentes/boton-manual";
 import { CampoMoneda } from "./componentes/campo-moneda";
-import { BotonBuscar, BotonFlotante, EncabezadoPanel, IndicadorEstado } from "./componentes/encabezado-panel";
+import { BotonBuscar, BotonFlotante, CapsulaEncabezado, EncabezadoPanel, IndicadorEstado } from "./componentes/encabezado-panel";
 import { FranjaFicha } from "./componentes/franja-ficha";
 import { InsigniaEstado } from "./componentes/insignia-estado";
 import { FilaLista, ListaFilas } from "./componentes/lista-filas";
 import { gruposMenuAcciones, MenuAcciones, type AccionMenu } from "./componentes/menu-acciones";
 import { MenuCuenta } from "./componentes/menu-cuenta";
-import { IslaInferior, MenuIsla, textoContadorIsla, type GrupoIsla } from "./componentes/menu-isla";
+import { MenuIsla, textoContadorIsla, type GrupoIsla } from "./componentes/menu-isla";
 import { PestanasSegmentadas } from "./componentes/pestanas-segmentadas";
 import { VistaRapida } from "./componentes/vista-rapida";
 
@@ -75,34 +75,33 @@ describe("MenuIsla", () => {
         expect(textoContadorIsla(7)).toBe("7");
         expect(textoContadorIsla(120)).toBe("99+");
     });
-
-    it("teléfono: isla inferior «Accesos rápidos» con «Más» y el botón redondo de la acción principal", () => {
-        const html = renderToStaticMarkup(
-            <IslaInferior
-                entradas={GRUPOS[0]?.entradas ?? []}
-                mas={<Boton variante="fantasma">Más</Boton>}
-                accion={
-                    <Boton aria-label="Crear" className="size-14">
-                        +
-                    </Boton>
-                }
-            />,
-        );
-        expect(html).toMatch(/<nav aria-label="Accesos rápidos" data-slot="barra-inferior"/);
-        expect(html).toContain("rounded-full");
-        expect(html).toContain("right-[4.75rem]");
-        expect(html).toContain("env(safe-area-inset-bottom)");
-        expect(html).toMatch(/>Órdenes<\/span>/);
-        expect(html).toMatch(/aria-label="Crear"/);
-    });
 });
 
 describe("EncabezadoPanel", () => {
-    it("sin barra: dos grupos de islas sueltas (lo que haces a la izquierda, lo que vigilas a la derecha)", () => {
-        const html = renderToStaticMarkup(<EncabezadoPanel izquierda={<span>izq</span>} derecha={<span>der</span>} />);
+    it("sin barra: dos cápsulas de vidrio (lo que haces a la izquierda, lo que vigilas a la derecha)", () => {
+        const html = renderToStaticMarkup(<EncabezadoPanel inicio={<span>logo</span>} izquierda={<span>izq</span>} derecha={<span>der</span>} />);
         expect(html).toMatch(/<header data-slot="encabezado-panel"/);
         expect(html).not.toMatch(/border-b|glass-material/);
-        expect(html).toMatch(/izq.*ml-auto.*der/s);
+        expect(html).toMatch(/logo.*aria-label="Lo que haces".*izq.*aria-label="Lo que vigilas"[^>]*ml-auto.*der/s);
+        // Cada cápsula es una isla de vidrio (tokens `--iris-isla-*`) de 48 px (52 px desde 1024 px).
+        for (const t of ["bg-[var(--iris-isla-fondo)]", "border-[var(--iris-isla-borde)]", "shadow-[var(--iris-isla-sombra)]", "[backdrop-filter:var(--iris-isla-desenfoque)]", "h-12", "lg:h-[3.25rem]"]) {
+            expect(html).toContain(t);
+        }
+        expect(html.match(/data-slot="capsula-encabezado"/g)).toHaveLength(2);
+    });
+
+    it("dentro de la cápsula los botones van sin borde, sin fondo y sin sombra (la cápsula es la isla)", () => {
+        const html = renderToStaticMarkup(
+            <CapsulaEncabezado etiqueta="Lo que vigilas">
+                <BotonFlotante aria-label="Avisos" redondo />
+                <BotonBuscar alAbrir={nada} />
+            </CapsulaEncabezado>,
+        );
+        expect(html).toContain("bg-transparent");
+        expect(html).toContain("shadow-none");
+        expect(html).toContain("lg:size-10");
+        expect(html).not.toContain("size-11");
+        expect(html).not.toContain("shadow-[var(--iris-sombra-flotante)]");
     });
 
     it("Buscar: lupa, texto y Ctrl K; nombre «Buscador global» y el atajo para lectores", () => {

@@ -99,20 +99,23 @@ test.describe("marco del panel", () => {
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-        // Encabezado sin barra: botones sueltos de 44 px a 16 px del borde de arriba (8 px en el teléfono).
-        const buscar = page.getByRole("button", { name: "Buscador global" });
-        const caja = await buscar.boundingBox();
+        // Encabezado sin barra: dos cápsulas de vidrio de 52 px a 16 px del borde de arriba (48 px a 8 px
+        // en el teléfono), con los botones de 40 px (38 px) adentro.
+        const capsula = page.getByRole("group", { name: "Lo que haces" });
+        const caja = await capsula.boundingBox();
         expect(caja?.y).toBe(esTelefono(page) ? 8 : 16);
-        expect(caja?.height).toBe(44);
+        expect(caja?.height).toBe(esTelefono(page) ? 48 : 52);
+        expect((await capsula.getByRole("button", { name: "Buscador global" }).boundingBox())?.height).toBe(esTelefono(page) ? 38 : 40);
+        await expect(page.getByRole("group", { name: "Lo que vigilas" })).toBeVisible();
         expect(await page.locator('[data-slot="encabezado-panel"]').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 
         if (esTelefono(page)) {
-            // Isla de menú abajo y el botón redondo «Crear».
+            // Isla dinámica abajo a 12 px de los bordes, con la acción principal «Crear».
             const isla = page.getByRole("navigation", { name: "Accesos rápidos" });
             await expect(isla).toBeVisible();
             const islaCaja = await isla.boundingBox();
-            expect(Math.round((islaCaja?.x ?? 0))).toBe(16);
-            await expect(page.getByRole("button", { name: "Crear" })).toBeVisible();
+            expect(Math.round(islaCaja?.x ?? 0)).toBe(12);
+            await expect(isla.getByRole("button", { name: "Crear" })).toBeVisible();
         } else {
             await expect(page.getByRole("complementary", { name: "Barra lateral" })).toBeVisible();
             await expect(page.getByRole("link", { name: "Ticket", exact: true })).toHaveAttribute("href", "/tickets/nuevo");

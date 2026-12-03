@@ -30,6 +30,11 @@ export function useNombreEnMigas(nombre: string | null | undefined) {
     }, [fijar, nombre]);
 }
 
+/** El nombre del registro que la ficha abierta puso en las migas (`null` fuera de una ficha). */
+export function useNombreMigas(): string | null {
+    return useContext(Contexto)?.nombre ?? null;
+}
+
 /** Migas de la pantalla actual, arriba del contenido del panel. */
 export function MigasPanel({ className = "mb-3" }: { className?: string }) {
     const ruta = usePathname();

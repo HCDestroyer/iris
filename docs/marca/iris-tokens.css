@@ -119,6 +119,15 @@
   --iris-barra-accion: 0px;
 
   /*
+   * Isla dinámica de abajo (`IslaDinamica`, teléfono y escritorio): la publica mientras se ve, como la
+   * barra de acción. `--iris-isla-inferior` es lo que ocupa ahora desde el borde de abajo (cambia al
+   * compactarse: la barra de acción la sigue) y `--iris-isla-reserva`, lo que ocupa a tamaño completo
+   * (el espacio que deja el contenido abajo: no cambia al desplazar). 0 sin isla.
+   */
+  --iris-isla-inferior: 0px;
+  --iris-isla-reserva: 0px;
+
+  /*
    * Ancho del contenido (`ContenidoPagina ancho=…`): formularios y asistentes angostos y centrados,
    * texto y ajustes a lo ancho de lectura; listas, tablas, mapas y tableros a todo el ancho.
    */

@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, Boton, cn, Dialogo, DialogoContenido, DialogoPie, PanelEmergente, Desplegable } from "@iris/ui";
+import { Aviso, Boton, BotonFlotante, cn, Dialogo, DialogoContenido, DialogoPie, PanelEmergente, Desplegable } from "@iris/ui";
 import { AppWindow, Grid3x3, KeyRound, Lock, Mic, MicOff, Phone, PhoneCall, PhoneOff, RotateCw, Unplug, Volume2, WifiOff } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -29,29 +29,20 @@ export function BotonTelefono() {
     const Icono = c.fase === "error" ? ICONO_ERROR[c.error.tipo] : Phone;
     const disparador =
         punto.forma === "aviso" ? (
-            <Boton
-                variante="secundario"
-                tamano="sm"
+            <BotonFlotante
                 data-slot="boton-telefono"
                 data-estado={c.fase === "error" ? c.error.tipo : c.fase}
                 aria-label={`Teléfono: ${punto.texto}`}
-                className={cn("h-11 max-w-[9.5rem] gap-1.5 rounded-full bg-[var(--iris-tarjeta)] px-3.5 shadow-[var(--iris-sombra-flotante)]", punto.tono === "danger" ? "text-error shadow-[0_0_0_1px_color-mix(in_oklab,var(--hx-error)_45%,transparent)]" : "text-warning shadow-[0_0_0_1px_color-mix(in_oklab,var(--hx-warning)_45%,transparent)]")}
+                className={cn("max-w-[9.5rem] gap-1.5 px-3.5", punto.tono === "danger" ? "bg-peligro-fondo text-error" : "bg-atencion-fondo text-warning")}
             >
                 <Icono />
                 <span className="truncate text-xs font-semibold">{punto.corto}</span>
-            </Boton>
+            </BotonFlotante>
         ) : (
-            <Boton
-                variante="secundario"
-                tamano="icono-sm"
-                data-slot="boton-telefono"
-                data-estado={c.fase}
-                aria-label={`Teléfono: ${punto.texto}`}
-                className="relative size-11 min-w-11 rounded-full border border-border bg-[var(--iris-tarjeta)] p-0 text-muted-foreground shadow-[var(--iris-sombra-flotante)] md:size-11 [&_svg]:size-[1.125rem]"
-            >
+            <BotonFlotante redondo data-slot="boton-telefono" data-estado={c.fase} aria-label={`Teléfono: ${punto.texto}`}>
                 <PhoneCall />
-                <span aria-hidden className={cn("absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-card", punto.tono === "success" ? "bg-success" : "bg-[var(--iris-texto-apagado)]", c.fase === "conectando" && "motion-safe:animate-pulse")} />
-            </Boton>
+                <span aria-hidden className={cn("absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-[var(--iris-punto-anillo-color)]", punto.tono === "success" ? "bg-success" : "bg-[var(--iris-texto-apagado)]", c.fase === "conectando" && "motion-safe:animate-pulse")} />
+            </BotonFlotante>
         );
     return (
         <PanelEmergente titulo="Teléfono de Iris" lado="bottom end" abierto={abierto} alCambiar={setAbierto} className="w-[22rem] max-w-[calc(100vw-1rem)]" disparador={disparador}>

@@ -30,9 +30,28 @@ export function altoPublicado(elemento: HTMLElement): number {
     return Math.ceil(window.innerHeight - caja.top);
 }
 
+/** La isla dinámica avisa con este evento (en `window`) cuando cambia lo que reserva abajo. */
+export const EVENTO_ISLA = "iris-isla-reserva";
+
+/** Aire entre la barra y la isla dinámica (0.5rem). */
+const AIRE_SOBRE_ISLA = 8;
+
+/**
+ * Alto que la barra ocupa abajo contando la isla dinámica a tamaño completo (`reserva`, en px): si
+ * hay isla, la barra va 8 px encima de ella; si no, lo que mide desde el borde (`altoPublicado`). Así
+ * el espacio que deja el contenido no cambia mientras la isla se compacta al desplazar.
+ */
+export function altoConIsla(elemento: HTMLElement, reserva: number): number {
+    const alto = altoPublicado(elemento);
+    if (alto === 0 || reserva <= 0) return alto;
+    return Math.ceil(elemento.getBoundingClientRect().height + reserva + AIRE_SOBRE_ISLA);
+}
+
 /**
  * Barra de acción del teléfono (Argos `PanelBarraAccion`): una isla fija abajo, a 12 px de los
- * bordes y sobre el área segura, con la acción principal (botones de alto completo: 48 px). Mientras
+ * bordes y sobre el área segura, con la acción principal (botones de alto completo: 48 px). Si la
+ * isla dinámica está a la vista, va 8 px encima de ella (`--iris-isla-inferior`) y la sigue cuando se
+ * compacta. Mientras
  * se ve publica su alto en `--iris-barra-accion` (en `<html>`) para que el contenido deje ese
  * espacio abajo (`pb-[var(--iris-barra-accion)]`); al irse lo vuelve a 0. Desde 1024 px se oculta
  * (o queda en su lugar con `escritorio="en-linea"`).
@@ -43,15 +62,21 @@ export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", cl
         const elemento = ref.current;
         if (!elemento || typeof window === "undefined") return undefined;
         const raiz = document.documentElement;
-        const publicar = () => raiz.style.setProperty(VARIABLE_BARRA_ACCION, `${altoPublicado(elemento)}px`);
+        const publicar = () => {
+            const reserva = Number.parseFloat(getComputedStyle(raiz).getPropertyValue("--iris-isla-reserva")) || 0;
+            raiz.style.setProperty(VARIABLE_BARRA_ACCION, `${altoConIsla(elemento, reserva)}px`);
+        };
         publicar();
         const observador = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publicar);
         observador?.observe(elemento);
         const medio = window.matchMedia(`(min-width: ${ANCHO_ESCRITORIO}px)`);
         medio.addEventListener("change", publicar);
+        // La isla dinámica cambió de tamaño completo (apareció, se fue o cambió el ancho).
+        window.addEventListener(EVENTO_ISLA, publicar);
         return () => {
             observador?.disconnect();
             medio.removeEventListener("change", publicar);
+            window.removeEventListener(EVENTO_ISLA, publicar);
             raiz.style.setProperty(VARIABLE_BARRA_ACCION, "0px");
         };
     }, []);
@@ -64,8 +89,9 @@ export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", cl
             data-escritorio={escritorio}
             className={cn(
                 // Teléfono: isla fija abajo, sólida, con borde y sombra; botones de 48 px.
-                "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex min-w-0 items-center gap-2.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-2.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]",
-                "[&_.button]:h-12 [&_.button]:text-[0.9375rem]",
+                "fixed inset-x-3 bottom-[max(max(0.75rem,env(safe-area-inset-bottom)),calc(var(--iris-isla-inferior,0px)+0.5rem))] z-30 flex min-w-0 items-center gap-2.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-2.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]",
+                // Sigue a la isla dinámica cuando se compacta (sin animación si se pidió menos movimiento).
+                "transition-[bottom] duration-200 ease-out motion-reduce:transition-none [&_.button]:h-12 [&_.button]:text-[0.9375rem]",
                 escritorio === "oculta"
                     ? "lg:hidden"
                     : "lg:static lg:inset-auto lg:z-auto lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:[&_.button]:h-10 lg:[&_.button]:text-sm",

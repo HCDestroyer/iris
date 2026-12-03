@@ -70,7 +70,8 @@ test.describe("estructura del panel", () => {
         test.skip(!esTelefono(page), "Solo en el teléfono");
         await simularApi(page, { despacho: true });
         await page.goto("/");
-        await expect(barraInferior(page).getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes", "Agenda"]);
+        // Admin: Inicio y sus dos accesos (Tickets · Órdenes); «Crear» y «Más» son botones.
+        await expect(barraInferior(page).getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes"]);
         await abrirMenu(page);
         const nav = hojaMas(page).getByRole("navigation", { name: "Principal" });
         await expect(nav.getByRole("link", { name: /^Mapa/ })).toBeVisible();

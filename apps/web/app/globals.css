@@ -6,16 +6,16 @@
 
 /*
  * Formularios en pantalla propia (`FormularioPagina`, fase 2): la barra de guardar queda fija al
- * pie. En el teléfono la barra inferior de navegación se oculta mientras tanto (para salir están
- * las migas, «Cancelar» y «Atrás», que preguntan si hay cambios) y el contenido no reserva su
- * espacio. Lo que se enfoca o se desplaza a la vista no queda debajo de la barra de guardar.
+ * pie. La isla dinámica de abajo (teléfono y escritorio) se oculta mientras tanto (para salir están
+ * las migas, «Cancelar» y «Atrás», que preguntan si hay cambios; la acción principal es «Guardar»)
+ * y el contenido no reserva su espacio. Lo que se enfoca o se desplaza a la vista no queda debajo de
+ * la barra de guardar.
  */
 html:has([data-slot="formulario-pagina"]),
 #contenido:has([data-slot="formulario-pagina"]) {
     scroll-padding-bottom: 7rem;
 }
-body:has([data-slot="formulario-pagina"]) [data-slot="barra-inferior"],
-body:has([data-slot="formulario-pagina"]) [data-slot="barra-inferior"] + div {
+body:has([data-slot="formulario-pagina"]) [data-slot="isla-dinamica"] {
     display: none;
 }
 body:has([data-slot="formulario-pagina"]) #contenido {
@@ -23,10 +23,10 @@ body:has([data-slot="formulario-pagina"]) #contenido {
 }
 
 /*
- * Marco del panel (rediseño): el área de trabajo (`#contenido`) empieza bajo el encabezado sin
- * barra (escritorio: 16 + 44 + 16 px = 4.75rem; teléfono: 8 + 44 + 8 px = 3.75rem) y se desplaza por
- * dentro; en escritorio termina a 16 px del borde de abajo y en el teléfono deja lugar a la isla del
- * menú (16 px + 62 px + aire).
+ * Marco del panel (rediseño): el área de trabajo (`#contenido`) empieza bajo las cápsulas del
+ * encabezado (escritorio: 16 + 52 + 8 px = 4.75rem; teléfono: 8 + 48 + 4 px = 3.75rem) y se desplaza
+ * por dentro; en escritorio termina a 16 px del borde de abajo y en el teléfono deja lugar a la isla
+ * dinámica (lo que publica en `--iris-isla-reserva`, con el área segura) y un poco de aire.
  *
  * Bandeja de conversaciones y «Equipo» (ancho completo): toman todo el alto del área de trabajo
  * (en escritorio, menos la fila de las migas, 1.75rem).
@@ -35,7 +35,7 @@ body:has([data-slot="formulario-pagina"]) #contenido {
  */
 [data-slot="bandeja"],
 [data-slot="equipo"] {
-    height: calc(100dvh - 3.75rem - 5.75rem - env(safe-area-inset-bottom) - var(--alto-llamada, 0px));
+    height: calc(100dvh - 3.75rem - var(--iris-isla-reserva, 0px) - 0.75rem - var(--alto-llamada, 0px));
 }
 @media (min-width: 1024px) {
     [data-slot="bandeja"],
@@ -44,10 +44,8 @@ body:has([data-slot="formulario-pagina"]) #contenido {
     }
 }
 @media (max-width: 1023.98px) {
-    body:has([data-slot="bandeja"][data-vista="conversacion"]) [data-slot="barra-inferior"],
-    body:has([data-slot="equipo"][data-vista="conversacion"]) [data-slot="barra-inferior"],
-    body:has([data-slot="bandeja"][data-vista="conversacion"]) [data-slot="barra-inferior"] + div,
-    body:has([data-slot="equipo"][data-vista="conversacion"]) [data-slot="barra-inferior"] + div {
+    body:has([data-slot="bandeja"][data-vista="conversacion"]) [data-slot="isla-dinamica"],
+    body:has([data-slot="equipo"][data-vista="conversacion"]) [data-slot="isla-dinamica"] {
         display: none;
     }
     [data-slot="bandeja"][data-vista="conversacion"],

@@ -4,7 +4,7 @@ import { BookOpen, ChevronDown, LogOut, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { AvatarUsuario } from "./avatar-usuario";
-import { CLASE_ISLA_ENCABEZADO } from "./encabezado-panel";
+import { CLASE_EN_CAPSULA, CLASE_ISLA_ENCABEZADO, useEnCapsula } from "./encabezado-panel";
 import { Boton } from "./boton";
 import { MenuDesplegableElemento, MenuDesplegableSeparador, MenuEnLinea } from "./menu-desplegable";
 import { PanelEmergente } from "./panel-emergente";
@@ -66,6 +66,7 @@ export function MenuCuenta({
     className,
 }: PropsMenuCuenta) {
     const [interno, setInterno] = useState(false);
+    const enCapsula = useEnCapsula();
     const estaAbierto = abierto ?? interno;
     const cambiar = (a: boolean) => {
         setInterno(a);
@@ -87,7 +88,7 @@ export function MenuCuenta({
     };
     const avatar = (tamano: "sm" | "md") => (
         <span className="relative inline-flex flex-none">
-            <AvatarUsuario nombre={nombre} {...(tamano === "md" ? { className: "size-12 text-[0.9375rem]" } : {})} />
+            <AvatarUsuario nombre={nombre} {...(tamano === "md" ? { className: "size-12 text-[0.9375rem]" } : enCapsula ? { className: "size-[2.125rem] lg:size-9" } : {})} />
             {disponible === undefined || disponible === null ? null : (
                 <span aria-hidden data-slot="punto-disponible" className={cn("absolute -right-px -bottom-px size-2.5 rounded-full ring-2 ring-[var(--iris-tarjeta)]", disponible ? "bg-[var(--iris-exito-punto)]" : "bg-[var(--iris-texto-apagado)]")} />
             )}
@@ -106,7 +107,11 @@ export function MenuCuenta({
                     aria-label={`Tu cuenta: ${nombre}${estado}`}
                     title="Tu cuenta"
                     data-slot="menu-cuenta"
-                    className={cn(CLASE_ISLA_ENCABEZADO, "h-11 gap-2.5 p-1 pr-1 sm:pr-3.5 hover:bg-[var(--iris-relleno)]", className)}
+                    className={cn(
+                        enCapsula ? cn(CLASE_EN_CAPSULA, "gap-2 p-0.5 pr-0.5 sm:pr-3 lg:p-0.5 lg:pr-3") : cn(CLASE_ISLA_ENCABEZADO, "h-11 gap-2.5 p-1 pr-1 sm:pr-3.5"),
+                        "hover:bg-[var(--iris-relleno)]",
+                        className,
+                    )}
                 >
                     {avatar("sm")}
                     <span className="hidden min-w-0 text-left leading-tight md:grid">

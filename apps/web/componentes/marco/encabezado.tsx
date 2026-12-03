@@ -18,9 +18,9 @@ const ACCESOS = [
 ] as const;
 
 /**
- * Izquierda del encabezado (lo que haces): los accesos rápidos «Ticket» y «Orden» (cada uno una
- * isla) y «Más» con todo lo que se puede crear. Sin permiso para crear nada, no aparecen. En el
- * teléfono no van: crear está en el botón redondo y en «Más».
+ * Izquierda del encabezado (la cápsula «lo que haces», tras Buscar): los accesos rápidos «Ticket»
+ * y «Orden» y «Más» con todo lo que se puede crear. Sin permiso para crear nada, no aparecen. En el
+ * teléfono no van: crear está en la barra de acción de Inicio y de cada lista.
  */
 export function AccesosRapidos() {
     const { puede } = useSesion();
@@ -29,11 +29,13 @@ export function AccesosRapidos() {
     const creables = CREABLES.filter((c) => puede([c.permiso]));
     if (creables.length === 0) return null;
     return (
-        <div className="hidden items-center gap-2.5 lg:flex" data-slot="accesos-rapidos">
+        <div className="hidden items-center gap-1 lg:flex" data-slot="accesos-rapidos">
+            {/* Dentro de la cápsula «lo que haces»: una línea separa Buscar de los accesos (IslasA2). */}
+            <span aria-hidden className="mx-1 h-6 w-px bg-border" />
             {accesos.map((a) => {
                 const Icono = a.icono;
                 return (
-                    <BotonFlotante key={a.href} asChild acento={a.acento} className="max-xl:size-11 max-xl:justify-center max-xl:px-0">
+                    <BotonFlotante key={a.href} asChild acento={a.acento} className="max-xl:w-10 max-xl:min-w-10 max-xl:justify-center max-xl:px-0">
                         <Link href={a.href} aria-label={a.texto} title={a.nombre} data-acceso={a.texto.toLowerCase()}>
                             <Icono aria-hidden />
                             <span className="hidden xl:inline">{a.texto}</span>
