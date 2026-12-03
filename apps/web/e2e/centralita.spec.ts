@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
 import { HUELLA_NUEVA, llamadaCentralita, type OpcionesCentralita } from "./api-centralita";
 import { elegirOpcion } from "./controles";
-import { esperarSinDesbordes } from "./desbordes";
+import { buscarDesbordes } from "./desbordes";
 
 /*
  * Centralita Issabel, E4a (contratos/voz.md §3.12): conectar con prueba antes de guardar (huella y
@@ -26,6 +26,8 @@ async function abrir(page: Page, ruta: string, centralita: OpcionesCentralita = 
 // Las de la ventana, sin la página entera de fondo (la ventana flota arriba).
 const captura = (page: Page, nombre: string) =>
     page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: !/^[4-7]/.test(nombre) });
+// Se reintenta mientras un modal o un aviso emergente terminan de entrar (se animan con escala).
+const esperarSinDesbordes = (page: Page) => expect.poll(() => buscarDesbordes(page), { message: "nada se desborda ni queda fuera de pantalla", timeout: 5_000 }).toEqual([]);
 const slot = (page: Page, nombre: string) => page.locator(`[data-slot="${nombre}"]`);
 
 test.describe("Centralita: administración", () => {
