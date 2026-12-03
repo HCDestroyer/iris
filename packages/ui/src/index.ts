@@ -203,3 +203,31 @@ export {
 } from "./componentes/menu-isla";
 export { PestanasSegmentadas, type PestanaSegmentada, type PropsPestanasSegmentadas, type TonoContador } from "./componentes/pestanas-segmentadas";
 export { VistaRapida, type PropsVistaRapida } from "./componentes/vista-rapida";
+// Fase 1 del kit (dic. 2026, reglas de Argos): pasos, secuencias, confirmaciones por nivel y ajustes.
+export { BloqueAjustes, type PropsBloqueAjustes } from "./componentes/bloque-ajustes";
+export {
+    AccionMotivoModal,
+    coincideEscribir,
+    ConfirmacionModal,
+    errorPorOmision,
+    ResumenPares,
+    type ErrorConfirmacion,
+    type ParResumen,
+    type PropsAccionMotivoModal,
+    type PropsConfirmacionModal,
+    type PropsResumenPares,
+} from "./componentes/confirmacion";
+export { claveIdempotencia } from "./idempotencia";
+export { ANCHO_ESCRITORIO, PanelBarraAccion, VARIABLE_BARRA_ACCION, type PropsPanelBarraAccion } from "./componentes/panel-barra-accion";
+export { estadosPasos, Pasos, ResumenPaso, textoResumen, type EstadoPaso, type PasoAsistente, type PropsPasos, type PropsResumenPaso } from "./componentes/pasos";
+export {
+    ASPECTO_VERIFICACION,
+    calcularAvance,
+    ListaVerificacion,
+    SecuenciaAvance,
+    type Avance,
+    type EstadoVerificacion,
+    type PropsListaVerificacion,
+    type PropsSecuenciaAvance,
+    type SeccionVerificacion,
+} from "./componentes/secuencia-avance";
