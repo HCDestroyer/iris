@@ -106,19 +106,35 @@ export function invisibleNoPermitido(t: string): boolean {
     return false;
 }
 
-const QUIEN = /(?:^|[^\p{L}])(?:soy|me llamo|mi nombre es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]s?\s+hablando\s+con|hablas?\s+con)\s+([^.,;:!?\n]*)/giu;
-const NIEGA_BOT = /(?:^|[^\p{L}])no\s[^.,;:!?\n]{0,30}(?:^|[^\p{L}])(?:bot|robot|asistente|m[aá]quina|ia|programa)(?:[^\p{L}]|$)/iu;
+const QUIEN = /(?:^|[^\p{L}])(soy|me\s+llamo|mi\s+nombre\s+es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]n?\s+hablando\s+con|est[aá]s\s+hablando\s+con|hablas?\s+con|te\s+escribo\s+como|como)\s+/giu;
+const NIEGA_BOT = /(?:^|[^\p{L}])no\s[^.,;:!?\n]{0,30}(?:^|[^\p{L}])(?:bot|robot|asistente|m[aá]quina|ia|inteligencia\s+artificial|programa|autom[aá]tic[oa])(?:[^\p{L}]|$)/iu;
+const FIN_IDEA = /[.,;:!?\n]|\s+(?:y|pero|que|para)\s+/iu;
+const SOLO_NOMBRE = /^(?:(?:[Ee]l|[Ll]a)\s+)?\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,2}$/u;
+const ROL_POSESIVO = /(?:^|[^\p{L}])(?:tu|su|t[uú])\s+(?:asesor(?:a|es)?|agentes?|operador(?:a|es)?|ejecutiv[oa]s?|representantes?|encargad[oa])(?:[^\p{L}]|$)/iu;
+const NO_ANTES = /(?:^|[^\p{L}])(?:no|ni|nunca)\s+(?:\p{L}+\s+){0,2}$/iu;
 
-/** Espejo de `presentaComoPersona`: el texto presenta al asistente con otro nombre propio, con un rol de persona o niega ser un asistente. */
+/**
+ * Espejo de `presentaComoPersona` del servidor: el texto presenta al asistente con otro nombre propio,
+ * con un rol de persona o niega ser un asistente. «como» solo cuenta con un rol; «te atiende» solo toma
+ * un nombre si la idea es solo un nombre; un rol posesivo («tu asesora») cuenta en toda la oración.
+ */
 export function presentaComoPersona(t: string, nombre: string): boolean {
-    const x = t.replaceAll("{nombre_cliente}", "cliente").replaceAll("{empresa}", "la empresa").replaceAll("{asistente}", nombre || "el asistente virtual");
+    const x = t.normalize("NFKC").replaceAll("{nombre_cliente}", "cliente").replaceAll("{empresa}", "la empresa").replaceAll("{asistente}", nombre || "el asistente virtual");
     if (NIEGA_BOT.test(x)) return true;
     const propio = nombre.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
     for (const m of x.matchAll(QUIEN)) {
-        const resto = m[1] ?? "";
+        const disparador = (m[1] ?? "").toLowerCase().replace(/\s+/g, " ");
+        const despues = x.slice((m.index ?? 0) + m[0].length);
+        const oracion = despues.split(/[.!?\n]/u)[0] ?? "";
+        const fin = FIN_IDEA.exec(despues);
+        const resto = fin ? despues.slice(0, fin.index) : despues;
+        const negado = NO_ANTES.test(x.slice(Math.max(0, (m.index ?? 0) - 12), (m.index ?? 0) + m[0].length));
+        const como = disparador === "como" || disparador === "te escribo como";
+        const atiende = disparador.includes("atiende") || disparador.includes("atender");
         const n = /^(?:(?:el|la)\s+)?(\p{Lu}\p{Ll}+)/u.exec(resto)?.[1];
-        if (n && n.toLowerCase() !== "asistente" && n.toLowerCase() !== propio) return true;
-        if (ROL_HUMANO.test(resto) && !/(?:^|\s)no\s/i.test(m[0])) return true;
+        if (n && !como && n.toLowerCase() !== "asistente" && n.toLowerCase() !== propio && (!atiende || SOLO_NOMBRE.test(resto.trim()))) return true;
+        if (!negado && ROL_HUMANO.test(resto)) return true;
+        if (!como && !negado && ROL_POSESIVO.test(oracion)) return true;
     }
     return false;
 }

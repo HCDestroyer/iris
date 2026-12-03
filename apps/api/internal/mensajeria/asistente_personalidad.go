@@ -468,14 +468,63 @@ func invisibleNoPermitido(t string) bool {
 
 // presentaComoPersona: el texto (con sus variables) presenta al asistente con un nombre propio que no
 // es el suyo, con un rol de persona o niega que sea un asistente (§17.12, revisión de seguridad).
+// Más acotado que afirmaSerPersona (que vigila lo que escribe el modelo): «como» solo cuenta con un rol
+// («como tu asesor»), no con cualquier mayúscula («como Cliente preferente»); «te atiende» solo toma un
+// nombre si la idea es solo un nombre («te atiende Carlos», no «te atiende Soporte Acme»); y un rol
+// posesivo («tu asesora») cuenta en toda la oración, aunque venga después de una coma.
 func presentaComoPersona(t, nombre string) bool {
 	asistente := "el asistente virtual"
 	if nombre != "" {
 		asistente = nombre
 	}
 	x := strings.NewReplacer("{nombre_cliente}", "cliente", "{empresa}", "la empresa", "{asistente}", asistente).Replace(norm.NFKC.String(t))
-	return afirmaSerPersona(x, nombre)
+	if reNiegaSerBot.MatchString(x) {
+		return true
+	}
+	for _, m := range reQuienConfig.FindAllStringSubmatchIndex(x, -1) {
+		disparador := strings.ToLower(strings.Join(strings.Fields(x[m[2]:m[3]]), " "))
+		resto := x[m[1]:]
+		oracion := resto
+		if fin := reFinOracion.FindStringIndex(oracion); fin != nil {
+			oracion = oracion[:fin[0]]
+		}
+		if fin := reFinIdea.FindStringIndex(resto); fin != nil {
+			resto = resto[:fin[0]]
+		}
+		antes := x[max(0, m[0]-12):m[1]]
+		negado := reNoAntes.MatchString(antes)
+		como := disparador == "como" || disparador == "te escribo como"
+		atiende := strings.Contains(disparador, "atiende") || strings.Contains(disparador, "atender")
+		// Un nombre propio que no es el suyo.
+		if g := reNombrePropio.FindStringSubmatch(resto); g != nil && !como && !strings.EqualFold(g[1], "asistente") && !esNombreDelAsistente(g[1], []string{nombre}) {
+			if !atiende || reSoloNombre.MatchString(strings.TrimSpace(resto)) {
+				return true
+			}
+		}
+		// Un rol de persona en la idea, salvo que lo niegue («no soy una persona»).
+		for _, r := range reRolHumano.FindAllStringIndex(resto, -1) {
+			if !negado && !reNoAntes.MatchString(resto[:r[0]]+" ") {
+				return true
+			}
+		}
+		// «Soy Iri, tu asesora virtual»: el rol posesivo cuenta en toda la oración.
+		if !como && !negado && reRolPosesivo.MatchString(oracion) {
+			return true
+		}
+	}
+	return false
 }
+
+var (
+	// reQuienConfig: lo que presenta a quien escribe (el grupo 1 dice cómo).
+	reQuienConfig = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(soy|me\s+llamo|mi\s+nombre\s+es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]n?\s+hablando\s+con|est[aá]s\s+hablando\s+con|hablas?\s+con|te\s+escribo\s+como|como)\s+`)
+	// reSoloNombre: la idea es solo un nombre de persona («Carlos», «Carlos Pérez»).
+	reSoloNombre = regexp.MustCompile(`^(?:(?:[Ee]l|[Ll]a)\s+)?\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,2}$`)
+	// reRolPosesivo: «tu asesora», «su agente».
+	reRolPosesivo = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:tu|su|t[uú])\s+(?:asesor(?:a|es)?|agentes?|operador(?:a|es)?|ejecutiv[oa]s?|representantes?|encargad[oa])(?:[^\p{L}]|$)`)
+	// reFinOracion: donde termina la oración.
+	reFinOracion = regexp.MustCompile(`[.!?\n]`)
+)
 
 var textoTono = map[string]string{
 	TonoCercano: "cercano y cálido, sin perder el profesionalismo",

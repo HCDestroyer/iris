@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esquemaEstilo, estiloDeValores, presentacion, textoTratoProbado, valoresEstilo, vistaPrevia } from "./personalidad";
+import { esquemaEstilo, estiloDeValores, presentacion, presentaComoPersona, textoTratoProbado, valoresEstilo, vistaPrevia } from "./personalidad";
 
 describe("personalidad y trato (§17.12)", () => {
     it("de fábrica: tú, cercano y pasar a una persona; los textos vacíos no viajan", () => {
@@ -42,6 +42,24 @@ describe("personalidad y trato (§17.12)", () => {
         expect(usted.limite).toBe("Con gusto le ayudo, pero le pido que mantengamos el respeto.");
         expect(usted.cierre).toMatch(/^Voy a cerrar esta conversación/);
         expect(vistaPrevia(v, { nombreCliente: "Ana", empresa: "Acme" }).limite).toBeNull();
+    });
+
+    it("re-verificación: el validador de «persona» en los dos sentidos, como el servidor", () => {
+        const casos: [string, string, boolean][] = [
+            ["Hola, como Cliente preferente tienes beneficios", "", false],
+            ["Como Guatemaltecos, sabemos lo que es esperar.", "", false],
+            ["Con gusto te atiende Soporte {empresa}", "", false],
+            ["Si lo necesitas, un asesor te atenderá.", "", false],
+            ["Soy {asistente} y te pido respeto.", "Iri", false],
+            ["Hola, soy {asistente}, tu asesora virtual", "", true],
+            ["Hola, soy {asistente}, tu asesor virtual", "Iri", true],
+            ["Hola, te atiende Carlos, tu asesor.", "", true],
+            ["Te atiende Carlos Pérez", "", true],
+            ["Soy Carla y te ayudo", "Iri", true],
+            ["Gracias, soy tu asesora del equipo.", "", true],
+            ["No soy un bot.", "", true],
+        ];
+        for (const [texto, nombre, persona] of casos) expect([texto, presentaComoPersona(texto, nombre)]).toEqual([texto, persona]);
     });
 
     it("dice en llano qué haría la prueba con una falta de respeto", () => {

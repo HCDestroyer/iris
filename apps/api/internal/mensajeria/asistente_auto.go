@@ -387,7 +387,10 @@ func accionesDe(perfil PerfilAsistente, porCola []AccionesCola, cola *int64) map
 // el modelo no).
 var rePidePersona = regexp.MustCompile(`(?i)\b(?:hablar|hablarle|comunicar(?:me)?|contactar|p[aá]s[ae]me|pasar|atienda|atender)\b[^.?!\n]{0,40}\b(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b|\b(?:quiero|necesito|deseo|prefiero)\s+(?:a\s+)?(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b` +
 	// «que me atienda alguien de verdad», «hablar con alguien real».
-	`|\b(?:hablar|hablarle|atienda|atender|atiende|conteste|responda|comunicar(?:me)?|p[aá]s[ae]me)\b[^.?!\n]{0,30}\balguien\s+(?:real|de\s+verdad|humano|del\s+equipo)\b`)
+	`|\b(?:hablar|hablarle|atienda|atender|conteste|responda|comunicar(?:me)?|p[aá]s[ae]me)\b[^.?!\n]{0,30}\balguien\s+(?:real|de\s+verdad|humano)\b`)
+
+// reOtroPide: lo pide otra persona, no quien escribe («mi hijo quiere hablar con alguien humano»).
+var reOtroPide = regexp.MustCompile(`(?i)\b(?:mi|mis|su|sus|tu|tus)\s+\p{L}+\s+(?:quiere|quieren|necesita|necesitan|desea|pide|dice\s+que\s+quiere)\s*$`)
 
 // reNoPide: una negación antes del pedido («no quiero hablar con una persona», «no hace falta…»).
 var reNoPide = regexp.MustCompile(`(?i)\b(?:no|ni|tampoco|sin)\s+(?:me\s+|es\s+|hace\s+falta\s+|necesito\s+|quiero\s+|deseo\s+)*$|\b(?:no|ni|tampoco)\s+(?:me\s+)?(?:quiero|necesito|deseo|hace\s+falta|pases?|p[aá]s[ae]me)\b`)
@@ -403,7 +406,8 @@ func pidePersona(texto string) bool {
 			continue
 		}
 		desde := max(0, loc[0]-25)
-		if !reNoPide.MatchString(parte[desde:loc[0]]) && !reNoPide.MatchString(parte[loc[0]:loc[1]]) {
+		antes := parte[max(0, loc[0]-40):loc[0]]
+		if !reNoPide.MatchString(parte[desde:loc[0]]) && !reNoPide.MatchString(parte[loc[0]:loc[1]]) && !reOtroPide.MatchString(antes) {
 			return true
 		}
 	}
@@ -1110,8 +1114,12 @@ func (m *Modulo) correrTurno(ctx context.Context, t *turnoIA) resultadoTurno {
 			return r
 		}
 		paso := PasoIA{Respuesta: resp}
-		// pasar_a_persona va primero: si en la misma respuesta el modelo marca una falta de respeto y
-		// también pasa a una persona (p. ej. porque el cliente lo pidió), gana el paso (§17.12).
+		// pasar_a_persona porque el cliente lo pidió va primero: gana sobre pedir respeto o cerrar
+		// (§17.12). Una falta grave en la misma respuesta se conserva: con cualquier paso a una persona,
+		// la conversación queda marcada igual.
+		if faltaGraveEn(resp.Llamadas) {
+			r.Falta = FaltaGrave
+		}
 		for _, l := range pasarPrimero(resp.Llamadas) {
 			r.Herramientas++
 			if r.Herramientas > MaxHerramientasTurno {
@@ -1645,7 +1653,9 @@ func (m *Modulo) pasarAPersona(ctx context.Context, t *auditoria.Tx, c *mensajer
 		return err
 	}
 	nota := notaDePaso(in.Paso, in.resumen, c.AsistenteTurnos, hechas, aviso)
-	grave := in.Paso == PasoFaltaRespeto && in.Falta == FaltaGrave
+	// Una falta grave marca la conversación con cualquier motivo de paso (también si en la misma
+	// respuesta el modelo pasó por enojo o porque el cliente lo pidió).
+	grave := in.Falta == FaltaGrave
 	if grave {
 		// Amenazas graves o acoso (§17.12): siempre a una persona, con la conversación marcada.
 		nota = "Atención: el asistente detectó amenazas graves o acoso. Revisa la conversación con cuidado. " + nota
@@ -1697,7 +1707,7 @@ func (m *Modulo) pasarAPersona(ctx context.Context, t *auditoria.Tx, c *mensajer
 		return err
 	}
 	ev := map[string]any{"conversacion_id": c.ID, "empresa_id": c.EmpresaID, "motivo": in.Paso, "cola_id": c.ColaID, "turnos": c.AsistenteTurnos}
-	if in.Paso == PasoFaltaRespeto {
+	if in.Paso == PasoFaltaRespeto || grave {
 		ev["grave"] = grave
 	}
 	return t.Emitir("asistente.paso_a_persona", ev)
@@ -1849,20 +1859,48 @@ func esNombreDelAsistente(palabra string, nombres []string) bool {
 	return false
 }
 
-// pasarPrimero: las llamadas con pasar_a_persona antes que las demás (mismo orden entre ellas).
+// pasarPorPedido: la llamada es pasar_a_persona con motivo cliente_lo_pidio.
+func pasarPorPedido(l LlamadaIA) bool {
+	if l.Nombre != HerrPasarAPersona {
+		return false
+	}
+	var a struct {
+		Motivo string `json:"motivo"`
+	}
+	return json.Unmarshal(l.Argumentos, &a) == nil && a.Motivo == PasoClientePidio
+}
+
+// pasarPrimero: el pase porque el cliente lo pidió antes que las demás llamadas (el resto, en su orden).
 func pasarPrimero(ls []LlamadaIA) []LlamadaIA {
 	out := make([]LlamadaIA, 0, len(ls))
 	for _, l := range ls {
-		if l.Nombre == HerrPasarAPersona {
+		if pasarPorPedido(l) {
 			out = append(out, l)
 		}
 	}
 	for _, l := range ls {
-		if l.Nombre != HerrPasarAPersona {
+		if !pasarPorPedido(l) {
 			out = append(out, l)
 		}
 	}
 	return out
+}
+
+// faltaGraveEn: alguna llamada marca una falta de respeto grave (o con argumentos raros, que cuentan
+// como grave igual que en ejecutarHerramienta).
+func faltaGraveEn(ls []LlamadaIA) bool {
+	for _, l := range ls {
+		if l.Nombre != HerrFaltaRespeto {
+			continue
+		}
+		var a struct {
+			Gravedad string `json:"gravedad"`
+		}
+		if args(l.Argumentos, &a) != nil || a.Gravedad != FaltaLeve {
+			return true
+		}
+	}
+	return false
 }
 
 // clientePidePersona: el cliente pidió hablar con una persona en el último mensaje (extra) o en
