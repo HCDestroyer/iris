@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.43.0](https://github.com/HCDestroyer/iris/compare/v0.42.0...v0.43.0) (2026-12-03)
+
+
+### Funcionalidades
+
+* **nucleo:** Apariencia propia de Iris (temas, marca, logo y fondo del inicio de sesión) ([#320](https://github.com/HCDestroyer/iris/issues/320)) ([60d351b](https://github.com/HCDestroyer/iris/commit/60d351b8f8d35f4c05c90c3789cd27d0bf002c52))
+* **nucleo:** salud del sistema y uso de almacenamiento (botón «Sistema») ([#322](https://github.com/HCDestroyer/iris/issues/322)) ([b5c0ed9](https://github.com/HCDestroyer/iris/commit/b5c0ed947cb2af76d51f14d9eaafa62660f945fe))
+
+
+### Correcciones
+
+* **web:** el ícono del chat del equipo se ve aunque no haya empresa activa ([#321](https://github.com/HCDestroyer/iris/issues/321)) ([2a0763c](https://github.com/HCDestroyer/iris/commit/2a0763cc3f0efa3a8927a736aeb80b1422ead42f))
+
 ## [0.42.0](https://github.com/HCDestroyer/iris/compare/v0.41.0...v0.42.0) (2026-12-03)
 
 
