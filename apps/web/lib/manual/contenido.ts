@@ -76,6 +76,19 @@ export function rutaDeClave(clave: string | null): string {
     return esClaveCampo(clave) ? rutaCampo(clave) : `/manual/${clave}`;
 }
 
+/**
+ * Al revés de `rutaDeClave`: la clave de una ruta del manual (`/manual/tickets/lista` →
+ * `tickets/lista`, `/campo/manual/hoy` → `campo/hoy`), o null si no es una página del manual. La
+ * ayuda en contexto la usa para abrir dentro del panel los enlaces y resultados del manual.
+ */
+export function claveDeRuta(ruta: string): string | null {
+    const camino = ruta.split(/[?#]/)[0]?.replace(/\/$/, "") ?? "";
+    const campo = /^\/campo\/manual\/([^/]+)$/.exec(camino);
+    if (campo?.[1]) return `${SECCION_CAMPO}/${decodeURIComponent(campo[1])}`;
+    const panel = /^\/manual\/(.+)$/.exec(camino);
+    return panel?.[1] ? decodeURIComponent(panel[1]) : null;
+}
+
 /** Rutas de todas las páginas, para los resultados del buscador. */
 export function rutasDe(paginas: readonly PaginaManual[] = PAGINAS_MANUAL): Record<string, string> {
     return Object.fromEntries(paginas.map((p) => [p.clave, rutaDeClave(p.clave)]));

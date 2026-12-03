@@ -143,12 +143,20 @@ series: 3:1). Todos los pares de texto pasan.
    quita ancho) y página propia (`FormularioPagina`, más de 3 campos o con pasos).
 9. Un solo campo destacado a la vez (el que tiene el foco o el error).
 10. El scroll va dentro del contenedor.
-11. Un «?» del manual (`BotonManual`) junto a cada título; abre el manual en la sección de esa
-    pantalla. Las claves son las de `docs/manual/claves.md` (las pone el manual); el panel las saca de
-    la ruta (`apps/web/lib/manual/claves.ts`) y las muestran `EncabezadoPagina`, `FormularioPagina` y
-    los títulos propios con `BotonManualPantalla`. Dentro de `/campo` el «?» va a
-    `/campo/manual/<pantalla>` (`base="/campo/manual"`): el service worker solo controla `/campo` y
-    así abre sin señal.
+11. Un «?» del manual (`BotonManual`) junto a cada título; abre la ayuda **en contexto**, sin salir
+    de la pantalla (pedido del PM, dic. 2026): la sección del manual de esa pantalla en un panel
+    lateral sin telón a la derecha (escritorio; no es un formulario, la pantalla sigue a la vista) o
+    en una hoja que sube desde abajo a pantalla casi completa (teléfono), con su título, un buscador
+    del manual (los resultados y los enlaces del manual se abren en el mismo panel) y «Abrir el
+    manual completo» (`/manual/<clave>`, la página sigue existiendo). Se cierra con Escape, «Cerrar
+    la ayuda» y al cambiar de ruta (en `/campo`, también de vista); el foco vuelve al «?». Si la
+    sección no carga, error con «Reintentar». Las claves son las de `docs/manual/claves.md` (las pone
+    el manual); el panel las saca de la ruta (`apps/web/lib/manual/claves.ts`) y las muestran
+    `EncabezadoPagina`, `FormularioPagina` y los títulos propios con `BotonManualPantalla`. Dentro de
+    `/campo` va con `base="/campo/manual"`: el manual es un pedazo aparte del build que el service
+    worker precachea, así que la ayuda abre sin señal (y su «manual completo» es
+    `/campo/manual/<pantalla>`). El contenido lo pone la app (`AyudaContextual` y `AyudaManual` en
+    `apps/web/componentes/manual/ayuda.tsx`; la página y el panel comparten `ContenidoManual`).
 12. En el teléfono, pantalla completa y acción principal fija abajo (`AccionFija`).
 13. Un dato, una vez por pantalla.
 14. Errores con «Reintentar»; sin totales sobre datos que no se leyeron.
@@ -248,7 +256,8 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `BloqueAjustes` | — (sección con `<h3>`; un solo nivel de tarjeta) | Argos `ConfiguracionBloque`: separado por una línea, título en versalitas de 12 px con ícono y la acción a la derecha en la misma fila; `tono="aviso"`: panel ámbar sin borde |
 | `PanelBarraAccion` | — (composición con `Boton`) | Isla fija abajo en el teléfono (a 12 px, botones de 48 px) que publica su alto en `--iris-barra-accion`; se oculta desde 1024 px (`escritorio="en-linea"`: queda en su lugar) |
 | `AccionFija` | — (composición con `Boton`) | Barra fija abajo con el área segura: en el teléfono (`telefono`, en su lugar desde `lg`) o siempre (`siempre`, columna de la app de campo) |
-| `BotonManual`, `BotonManualPantalla`, `ProveedorManual` | `Link` de React Aria con las clases de `Button`, `Tooltip` | El «?»: enlace a `/manual/<clave>` (o `base="/campo/manual"`), nombre «Manual de esta pantalla», globo y cursor de ayuda. `esClaveManual` valida `modulo/pantalla`. `BotonManualPantalla` usa la clave del `ProveedorManual` (el marco la saca de la ruta) |
+| `BotonManual`, `BotonManualPantalla`, `ProveedorManual` | `Button` de React Aria (con `ProveedorAyuda`) o `Link` (sin él) con las clases de `Button`, `Tooltip` | El «?»: con `ProveedorAyuda` arriba abre la ayuda en contexto (`aria-haspopup="dialog"`, `data-href` con la página del manual); sin él, enlace a `/manual/<clave>` (o `base="/campo/manual"`). Nombre «Manual de esta pantalla», globo y cursor de ayuda; su API (`clave`, `base`) no cambió. `esClaveManual` valida `modulo/pantalla`. `BotonManualPantalla` usa la clave del `ProveedorManual` (el marco la saca de la ruta) |
+| `PanelAyuda`, `ProveedorAyuda` | `PanelLateral` sin telón (escritorio); `Drawer.Backdrop` + `Drawer.Content placement="bottom"` + `Drawer.Dialog` + `Drawer.Handle` + `Drawer.Heading` (teléfono) | La ayuda del «?»: «Ayuda» y el título, «Cerrar la ayuda», cuerpo que se desplaza y pie fijo. Desde `sm` panel lateral sin telón; en el teléfono hoja inferior de 92 dvh con asa (modal). `ProveedorAyuda` lleva la ayuda abierta (una a la vez), la cierra al cambiar `ruta` y devuelve el foco al «?»; el contenido lo pinta la app (`renderizar`) |
 
 `useCambiosSinGuardar(isDirty, isSubmitting)` sirve igual dentro de `DialogoProtegido` que dentro de
 `FormularioPagina`.
@@ -1353,7 +1362,7 @@ de sincronización (`@iris/sync`) no cambian.
   va en índigo tenue y las acciones principales en índigo (`variante="primario"`; la «tinta» negra
   de la versión anterior se fue con el rediseño). Tarjetas de 22 px de radio, sólidas.
 - **Encabezado:** fecha y, a la derecha, la nube y el GPS (discretos), el «?» del manual de la vista
-  (`/campo/manual/<pantalla>`, abre sin señal), el chat del equipo (con su punto de no leídos;
+  (ayuda en contexto en una hoja inferior, abre sin señal), el chat del equipo (con su punto de no leídos;
   antes estaba en la isla) y buscar. Debajo, «Hola, <nombre>» y Hoy · Mañana · Semana como control
   segmentado (riel de relleno, la elegida en una píldora blanca con texto índigo).
 - **Isla de menú** (píldora centrada abajo): Hoy · Por recibir · «+» (círculo índigo de 52 px) ·

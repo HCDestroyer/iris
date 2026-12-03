@@ -27,6 +27,9 @@ const (
 	OrigenDispCierreSesion = "cierre_sesion"
 	OrigenDispInactividad  = "inactividad"
 	OrigenDispHorario      = "horario"
+	// OrigenDispRegreso: volvió sola a disponible al regresar tras quedar no_disponible por
+	// inactividad (POST /conversaciones/disponibilidad/regresar).
+	OrigenDispRegreso = "regreso"
 )
 
 // MinutosInactividadPorDefecto: sin ajuste de la empresa, pasa a no_disponible a los 15 min.
@@ -201,17 +204,18 @@ func disponiblesDe(ctx context.Context, q *mensajeriabd.Queries, empresa int64, 
 // DisponibilidadAgente es el estado de un agente.
 type DisponibilidadAgente struct {
 	Estado string     `json:"estado" enum:"disponible,no_disponible"`
-	Origen string     `json:"origen" enum:"manual,cierre_sesion,inactividad,horario" doc:"Qué la dejó así"`
+	Origen string     `json:"origen" enum:"manual,cierre_sesion,inactividad,horario,regreso" doc:"Qué la dejó así"`
 	Desde  *time.Time `json:"desde" nullable:"true"`
 }
 
 // MiDisponibilidad es GET /conversaciones/disponibilidad.
 type MiDisponibilidad struct {
 	Estado             string     `json:"estado" enum:"disponible,no_disponible"`
-	Origen             string     `json:"origen" enum:"manual,cierre_sesion,inactividad,horario"`
+	Origen             string     `json:"origen" enum:"manual,cierre_sesion,inactividad,horario,regreso"`
 	Desde              *time.Time `json:"desde" nullable:"true"`
 	HorarioHasta       *time.Time `json:"horarioHasta" nullable:"true" doc:"Cierre de tu horario de trabajo: a esa hora pasas a no_disponible"`
 	MinutosInactividad int32      `json:"minutosInactividad" doc:"Sin actividad en estos minutos pasas a no_disponible"`
+	VolverAlRegresar   bool       `json:"volverAlRegresar" doc:"Si quedaste no_disponible por inactividad, tu primera actividad real en el panel te devuelve a disponible (POST /conversaciones/disponibilidad/regresar)"`
 	Version            int32      `json:"version" doc:"0 si nunca la cambiaste"`
 }
 
@@ -226,27 +230,37 @@ type latidoDisponibilidad struct {
 	MiDisponibilidad
 }
 
-func (m *Modulo) minutosInactividad(ctx context.Context, q *mensajeriabd.Queries, empresa int64) (int32, error) {
+// ajustesVigentes: los ajustes de la bandeja de la empresa (sin fila, los de fábrica).
+func (m *Modulo) ajustesVigentes(ctx context.Context, q *mensajeriabd.Queries, empresa int64) (AjustesBandeja, error) {
 	f, err := q.AjustesBandeja(ctx, empresa)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return MinutosInactividadPorDefecto, nil
+		return ajustesDeFabrica(), nil
 	}
 	if err != nil {
-		return 0, err
+		return AjustesBandeja{}, err
 	}
-	return f.MinutosInactividad, nil
+	return ajustesDeFila(f), nil
+}
+
+func ajustesDeFabrica() AjustesBandeja {
+	return AjustesBandeja{MinutosInactividad: MinutosInactividadPorDefecto, VolverAlRegresar: true}
+}
+
+func ajustesDeFila(f mensajeriabd.MensajeriaAjustesBandeja) AjustesBandeja {
+	return AjustesBandeja{MinutosInactividad: f.MinutosInactividad, VolverAlRegresar: f.VolverAlRegresar, Version: f.Version}
 }
 
 func (m *Modulo) miDisponibilidad(ctx context.Context, q *mensajeriabd.Queries, a alcanceConv, f *mensajeriabd.MensajeriaDisponibilidad) (MiDisponibilidad, error) {
-	min, err := m.minutosInactividad(ctx, q, a.empresa)
+	aj, err := m.ajustesVigentes(ctx, q, a.empresa)
 	if err != nil {
 		return MiDisponibilidad{}, err
 	}
 	if f == nil {
-		return MiDisponibilidad{Estado: NoDisponible, Origen: OrigenDispManual, MinutosInactividad: min}, nil
+		return MiDisponibilidad{Estado: NoDisponible, Origen: OrigenDispManual, MinutosInactividad: aj.MinutosInactividad, VolverAlRegresar: aj.VolverAlRegresar}, nil
 	}
 	d := f.Desde
-	return MiDisponibilidad{Estado: f.Estado, Origen: f.Origen, Desde: &d, HorarioHasta: f.HorarioHasta, MinutosInactividad: min, Version: f.Version}, nil
+	return MiDisponibilidad{Estado: f.Estado, Origen: f.Origen, Desde: &d, HorarioHasta: f.HorarioHasta, MinutosInactividad: aj.MinutosInactividad,
+		VolverAlRegresar: aj.VolverAlRegresar, Version: f.Version}, nil
 }
 
 // horarioHastaDe: el cierre más tardío de las franjas abiertas ahora en los horarios de las colas
@@ -502,6 +516,7 @@ func (m *Modulo) vencerDisponibilidades(ctx context.Context, bd mensajeriabd.DBT
 // AjustesBandeja son los ajustes de la empresa.
 type AjustesBandeja struct {
 	MinutosInactividad int32 `json:"minutosInactividad" doc:"Sin actividad en estos minutos, el agente pasa a no_disponible (15 por defecto)"`
+	VolverAlRegresar   bool  `json:"volverAlRegresar" doc:"Quien quedó no_disponible por inactividad vuelve sola a disponible con su primera actividad real (encendido por defecto)"`
 	Version            int32 `json:"version" doc:"0 si nunca se cambiaron"`
 }
 
@@ -509,9 +524,10 @@ type AjustesBandeja struct {
 type EntradaAjustesBandeja struct {
 	Version            int32 `json:"version" minimum:"0"`
 	MinutosInactividad int32 `json:"minutosInactividad" minimum:"1" maximum:"480"`
+	VolverAlRegresar   *bool `json:"volverAlRegresar,omitempty" doc:"Sin el campo, queda como estaba (encendido de fábrica)"`
 }
 
-func nuevoVerAjustes(*Modulo) *auditoria.Caso[struct{}, AjustesBandeja] {
+func nuevoVerAjustes(m *Modulo) *auditoria.Caso[struct{}, AjustesBandeja] {
 	return auditoria.Nuevo(auditoria.Caso[struct{}, AjustesBandeja]{
 		Accion: "conversaciones.ver_ajustes", Permiso: nucleo.PermConversacionesVer, AuditarExito: sinAuditar[AjustesBandeja],
 		Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (AjustesBandeja, error) {
@@ -519,11 +535,7 @@ func nuevoVerAjustes(*Modulo) *auditoria.Caso[struct{}, AjustesBandeja] {
 			if err != nil {
 				return AjustesBandeja{}, err
 			}
-			f, err := mensajeriabd.New(t).AjustesBandeja(ctx, a.empresa)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return AjustesBandeja{MinutosInactividad: MinutosInactividadPorDefecto}, nil
-			}
-			return AjustesBandeja{MinutosInactividad: f.MinutosInactividad, Version: f.Version}, err
+			return m.ajustesVigentes(ctx, mensajeriabd.New(t), a.empresa)
 		},
 	})
 }
@@ -542,13 +554,20 @@ func nuevoFijarAjustes(*Modulo) *auditoria.Caso[EntradaAjustesBandeja, AjustesBa
 			t.FijarEmpresa(a.empresa)
 			q := mensajeriabd.New(t)
 			f, err := q.AjustesBandejaParaActualizar(ctx, a.empresa)
-			anterior := int32(MinutosInactividadPorDefecto)
+			anterior := ajustesDeFabrica()
+			volver := func() bool {
+				if in.VolverAlRegresar != nil {
+					return *in.VolverAlRegresar
+				}
+				return anterior.VolverAlRegresar
+			}
 			switch {
 			case errors.Is(err, pgx.ErrNoRows):
 				if in.Version != 0 {
 					return AjustesBandeja{}, nucleo.ConflictoVersion("ajustes_bandeja", a.empresa)
 				}
-				if f, err = q.InsertarAjustesBandeja(ctx, mensajeriabd.InsertarAjustesBandejaParams{EmpresaID: a.empresaPtr(), MinutosInactividad: in.MinutosInactividad}); err != nil {
+				if f, err = q.InsertarAjustesBandeja(ctx, mensajeriabd.InsertarAjustesBandejaParams{EmpresaID: a.empresaPtr(), MinutosInactividad: in.MinutosInactividad,
+					VolverAlRegresar: volver()}); err != nil {
 					if errors.Is(err, pgx.ErrNoRows) {
 						return AjustesBandeja{}, nucleo.ConflictoVersion("ajustes_bandeja", a.empresa)
 					}
@@ -560,18 +579,21 @@ func nuevoFijarAjustes(*Modulo) *auditoria.Caso[EntradaAjustesBandeja, AjustesBa
 				if f.Version != in.Version {
 					return AjustesBandeja{}, nucleo.ConflictoVersion("ajustes_bandeja", a.empresa)
 				}
-				anterior = f.MinutosInactividad
-				if f, err = q.ActualizarAjustesBandeja(ctx, mensajeriabd.ActualizarAjustesBandejaParams{ID: f.ID, MinutosInactividad: in.MinutosInactividad}); err != nil {
+				anterior = ajustesDeFila(f)
+				if f, err = q.ActualizarAjustesBandeja(ctx, mensajeriabd.ActualizarAjustesBandejaParams{ID: f.ID, MinutosInactividad: in.MinutosInactividad,
+					VolverAlRegresar: volver()}); err != nil {
 					return AjustesBandeja{}, err
 				}
 			}
 			t.FijarEntidad("ajustes_bandeja", f.ID)
-			campos := t.RegistrarCambios("ajustes_bandeja", f.ID, map[string]any{"minutos_inactividad": anterior}, map[string]any{"minutos_inactividad": f.MinutosInactividad})
+			campos := t.RegistrarCambios("ajustes_bandeja", f.ID,
+				map[string]any{"minutos_inactividad": anterior.MinutosInactividad, "volver_al_regresar": anterior.VolverAlRegresar},
+				map[string]any{"minutos_inactividad": f.MinutosInactividad, "volver_al_regresar": f.VolverAlRegresar})
 			if campos == nil {
 				campos = []string{}
 			}
-			return AjustesBandeja{MinutosInactividad: f.MinutosInactividad, Version: f.Version},
-				t.Emitir("conversaciones.ajustes_cambiados", map[string]any{"empresa_id": f.EmpresaID, "campos": campos, "minutos_inactividad": f.MinutosInactividad})
+			return ajustesDeFila(f), t.Emitir("conversaciones.ajustes_cambiados", map[string]any{"empresa_id": f.EmpresaID, "campos": campos,
+				"minutos_inactividad": f.MinutosInactividad, "volver_al_regresar": f.VolverAlRegresar})
 		},
 	})
 }

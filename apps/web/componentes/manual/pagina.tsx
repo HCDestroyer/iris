@@ -1,6 +1,7 @@
 import { EstadoVacio, Migas, Tarjeta, TarjetaContenido, type Miga } from "@iris/ui";
 import { BookOpen } from "lucide-react";
-import { MarkdownManual, type RutaClave } from "./markdown";
+import { ContenidoManual } from "./contenido";
+import type { RutaClave } from "./markdown";
 
 /** Una página del manual: migas, el contenido y un enlace al índice al pie. */
 export function VistaPaginaManual({ fuente, migas, ruta, indice }: { fuente: string; migas: readonly Miga[]; ruta: RutaClave; indice: string }) {
@@ -9,9 +10,7 @@ export function VistaPaginaManual({ fuente, migas, ruta, indice }: { fuente: str
             <Migas migas={migas} />
             <Tarjeta>
                 <TarjetaContenido className="p-5 sm:p-7">
-                    <article data-manual="pagina">
-                        <MarkdownManual fuente={fuente} ruta={ruta} />
-                    </article>
+                    <ContenidoManual fuente={fuente} ruta={ruta} />
                 </TarjetaContenido>
             </Tarjeta>
             <p className="text-sm text-muted-foreground">

@@ -127,8 +127,8 @@ test("arriba: fecha, «Hola», nube y GPS discretos y buscar; sin avatar ni «no
     await expect(isla(page).getByRole("link")).toHaveCount(4);
     const nombres = await isla(page).getByRole("link").evaluateAll((ls) => ls.map((l) => l.getAttribute("aria-label")));
     expect(nombres).toEqual(["Hoy", "Por recibir", "Agenda", `Yo · ${TECNICO.nombre}`]);
-    // Arriba, el «?» del manual de Hoy (dentro de /campo: abre sin señal) y el chat.
-    await expect(encabezado(page).getByRole("link", { name: "Manual de esta pantalla" })).toHaveAttribute("href", "/campo/manual/hoy");
+    // Arriba, el «?» del manual de Hoy (ayuda en contexto; abre sin señal) y el chat.
+    await expect(encabezado(page).getByRole("button", { name: "Manual de esta pantalla" })).toHaveAttribute("data-href", "/campo/manual/hoy");
     await expect(encabezado(page).getByRole("button", { name: /^Chat/ })).toBeVisible();
     await expect(isla(page).getByRole("button", { name: "Acciones rápidas" })).toBeVisible();
     await revisarIsla(page, "Hoy");

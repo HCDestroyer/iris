@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Campo, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
+import { avisar, Aviso, Campo, FormularioPagina, Interruptor, liberarProteccion, SeccionFormulario } from "@iris/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -14,15 +14,21 @@ import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 
-/** Espejo de `POST /conversaciones/ajustes` (§14.5): 1 a 480 minutos. */
+/** Espejo de `POST /conversaciones/ajustes` (§14.5): 1 a 480 minutos y volver a disponible al regresar. */
 export const esquemaAjustes = z.object({
     minutosInactividad: z
         .string()
         .trim()
         .refine((v) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 480, "Entre 1 y 480 minutos"),
+    volverAlRegresar: z.boolean(),
 });
 
-/** `/administracion/bandeja`: ajustes de la bandeja de la empresa (por ahora, la inactividad). */
+/** Aviso tras guardar: los minutos y si vuelve sola a Disponible. */
+export function textoAvisoAjustes(a: Pick<AjustesBandeja, "minutosInactividad" | "volverAlRegresar">): string {
+    return `Inactividad: ${a.minutosInactividad} min para pasar a No disponible; ${a.volverAlRegresar ? "vuelve sola a Disponible al regresar" : "vuelve a Disponible a mano"}`;
+}
+
+/** `/administracion/bandeja`: ajustes de la bandeja de la empresa (la inactividad y el regreso). */
 export function AjustesDeBandeja() {
     const lectura = useLectura((signal) => leerAjustes(signal));
     return (
@@ -36,7 +42,7 @@ function Formulario({ ajustes }: { ajustes: AjustesBandeja }) {
     const router = useRouter();
     const clave = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
-    const form = useForm({ resolver: zodResolver(esquemaAjustes), defaultValues: { minutosInactividad: String(ajustes.minutosInactividad) } });
+    const form = useForm({ resolver: zodResolver(esquemaAjustes), defaultValues: { minutosInactividad: String(ajustes.minutosInactividad), volverAlRegresar: ajustes.volverAlRegresar } });
     const conflicto = error instanceof ErrorApi && error.estado === 409;
     return (
         <FormularioPagina
@@ -45,9 +51,9 @@ function Formulario({ ajustes }: { ajustes: AjustesBandeja }) {
             alEnviar={form.handleSubmit(async (d) => {
                 setError(null);
                 try {
-                    const r = await guardarAjustes({ version: ajustes.version, minutosInactividad: Number(d.minutosInactividad) }, clave.actual());
+                    const r = await guardarAjustes({ version: ajustes.version, minutosInactividad: Number(d.minutosInactividad), volverAlRegresar: d.volverAlRegresar }, clave.actual());
                     clave.renovar();
-                    avisar({ titulo: `Inactividad: ${r.minutosInactividad} min para pasar a No disponible` });
+                    avisar({ titulo: textoAvisoAjustes(r) });
                     await liberarProteccion();
                     router.replace("/administracion/colas");
                 } catch (e) {
@@ -74,6 +80,11 @@ function Formulario({ ajustes }: { ajustes: AjustesBandeja }) {
                     ayuda="Sin teclado, ratón ni la pestaña a la vista durante este tiempo, la persona pasa a No disponible. También al cerrar sesión o fuera de su horario."
                     error={form.formState.errors.minutosInactividad?.message}
                     {...form.register("minutosInactividad")}
+                />
+                <Interruptor
+                    etiqueta="Volver a disponible al regresar"
+                    ayuda="Si pasó a No disponible por inactividad, vuelve sola a Disponible en cuanto use el panel otra vez (teclado, ratón, toque o la pestaña a la vista). Nunca si se puso No disponible ella misma, al cerrar sesión ni fuera de su horario."
+                    {...form.register("volverAlRegresar")}
                 />
             </SeccionFormulario>
         </FormularioPagina>

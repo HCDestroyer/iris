@@ -275,8 +275,61 @@ test.describe("bandeja 1.1", () => {
         await campo.fill("20");
         await esperarSinDesbordes(page);
         await page.getByRole("button", { name: "Guardar" }).click();
-        await expect(page.getByText("Inactividad: 20 min para pasar a No disponible")).toBeVisible();
-        expect(api.conversaciones.bandeja11.ajustes()).toEqual({ minutosInactividad: 20, version: 2 });
+        await expect(page.getByText("Inactividad: 20 min para pasar a No disponible; vuelve sola a Disponible al regresar")).toBeVisible();
+        expect(api.conversaciones.bandeja11.ajustes()).toEqual({ minutosInactividad: 20, volverAlRegresar: true, version: 2 });
+    });
+
+    test("ajustes de la bandeja: apagar «Volver a disponible al regresar»", async ({ page }) => {
+        const api = await abrir(page, "/administracion/bandeja");
+        const interruptor = page.getByRole("switch", { name: "Volver a disponible al regresar" });
+        await expect(interruptor).toBeChecked();
+        await esperarSinDesbordes(page);
+        await interruptor.click({ force: true });
+        await expect(interruptor).not.toBeChecked();
+        await page.getByRole("button", { name: "Guardar" }).click();
+        await expect(page.getByText("Inactividad: 15 min para pasar a No disponible; vuelve a Disponible a mano")).toBeVisible();
+        expect(api.conversaciones.bandeja11.ajustes()).toEqual({ minutosInactividad: 15, volverAlRegresar: false, version: 2 });
+    });
+
+    test("No disponible por inactividad: al volver a usar el panel vuelve sola a Disponible y avisa", async ({ page }) => {
+        const api = await abrir(page, "/conversaciones", ADMIN.correo, { conversaciones: { disponibilidad: "no_disponible", origen: "inactividad" } });
+        await expect(page.getByRole("heading", { name: "Conversaciones", level: 1 })).toBeVisible();
+        await page.mouse.move(200, 200);
+        await expect(page.getByText("Volviste: estás disponible otra vez")).toBeVisible();
+        const r = api.conversaciones.bandeja11.regresos;
+        expect(r).toHaveLength(1);
+        expect(r[0]).toMatchObject({ version: 1 });
+        expect(r[0]?.idempotencia).toBeTruthy();
+        // Ya disponible: más actividad no pide otro regreso.
+        for (let i = 0; i < 5; i++) await page.mouse.move(220 + i, 220);
+        await page.keyboard.press("Shift");
+        expect(api.conversaciones.bandeja11.regresos).toHaveLength(1);
+        await esperarSinDesbordes(page);
+        const panel = await abrirDisponibilidad(page);
+        await expect(panel.getByRole("radiogroup", { name: "Tu disponibilidad en Conversaciones" }).getByRole("radio", { name: "Disponible", exact: true })).toBeChecked();
+    });
+
+    test("No disponible a mano o con el ajuste apagado: la actividad no la devuelve a Disponible", async ({ page }) => {
+        const api = await abrir(page, "/conversaciones", ADMIN.correo, { conversaciones: { disponibilidad: "no_disponible", origen: "manual" } });
+        await expect(page.getByRole("heading", { name: "Conversaciones", level: 1 })).toBeVisible();
+        // Un evento que no hizo la persona (lo dispara el código) nunca cuenta.
+        await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" })));
+        await page.mouse.move(200, 200);
+        await page.keyboard.press("Shift");
+        await page.mouse.move(260, 260);
+        await expect(page.getByText("Volviste: estás disponible otra vez")).toHaveCount(0);
+        expect(api.conversaciones.bandeja11.regresos).toHaveLength(0);
+    });
+
+    test("No disponible por inactividad con el ajuste apagado: se queda No disponible", async ({ page }) => {
+        const api = await abrir(page, "/conversaciones", ADMIN.correo, { conversaciones: { disponibilidad: "no_disponible", origen: "inactividad", volverAlRegresar: false } });
+        await expect(page.getByRole("heading", { name: "Conversaciones", level: 1 })).toBeVisible();
+        await page.mouse.move(200, 200);
+        await page.keyboard.press("Shift");
+        await page.mouse.move(260, 260);
+        expect(api.conversaciones.bandeja11.regresos).toHaveLength(0);
+        const panel = await abrirDisponibilidad(page);
+        await expect(panel.getByRole("radiogroup", { name: "Tu disponibilidad en Conversaciones" }).getByRole("radio", { name: "No disponible" })).toBeChecked();
     });
 
     test("un agente que no supervisa no ve «Pasar a…» en la conversación de otro", async ({ page }) => {

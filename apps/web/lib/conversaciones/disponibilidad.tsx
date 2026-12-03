@@ -8,9 +8,10 @@ import { ErrorApi } from "../api/errores";
 import { ZONA } from "../fechas";
 import { useLectura, type Lectura } from "../lectura";
 import { rutaEntrar, useSesion } from "../sesion";
-import { cambiarDisponibilidad, leerAgentes, leerDisponibilidad, mandarLatido } from "./api-equipo";
+import { cambiarDisponibilidad, leerAgentes, leerDisponibilidad, mandarLatido, regresarDisponibilidad } from "./api-equipo";
 import type { Disponibilidad, EstadoDisponibilidad } from "./tipos";
 import { crearLatido, esperaTrasFallos, tiemposLatido, type TrasFallo } from "./latido";
+import { crearRegreso, type Regreso } from "./regreso";
 
 /*
  * Mi disponibilidad en la bandeja (fase 1.1): «Disponible» o «No disponible». Vive en el panel (el
@@ -21,6 +22,9 @@ import { crearLatido, esperaTrasFallos, tiemposLatido, type TrasFallo } from "./
  *   actividad hace poco), como mucho uno por minuto; oculta la pestaña o sin actividad, no manda
  *   nada y el servidor te pasa a «No disponible» al cumplirse los minutos de la empresa.
  * - Al cerrar sesión, el panel avisa al servidor antes de cerrarla.
+ * - Si el servidor te pasó a «No disponible» por inactividad y la empresa lo tiene encendido, tu
+ *   primera actividad real (teclado, ratón, toque o volver a la pestaña) te devuelve a Disponible
+ *   (`regreso.ts`), con el aviso «Volviste: estás disponible otra vez».
  */
 
 type ContextoDisponibilidad = {
@@ -47,6 +51,10 @@ export function clasificarFallo(error: unknown): TrasFallo {
 }
 
 const EVENTOS_ACTIVIDAD = ["pointerdown", "keydown", "wheel", "touchstart", "mousemove", "scroll"] as const;
+/** Lo que cuenta como regresar: solo gestos de la persona (sin `scroll`, que también lo mueve el código). */
+const EVENTOS_REGRESO = ["pointerdown", "keydown", "wheel", "touchstart", "mousemove"] as const;
+
+export const TEXTO_REGRESO = "Volviste: estás disponible otra vez";
 
 export function ProveedorDisponibilidad({ children }: { children: ReactNode }) {
     const { yo } = useSesion();
@@ -169,6 +177,52 @@ export function ProveedorDisponibilidad({ children }: { children: ReactNode }) {
             window.clearInterval(revision);
         };
     }, [disponible, minutos, aplicar, sesionVencida]);
+
+    // Volver a disponible al regresar: solo eventos de la persona (`isTrusted`), nunca el latido ni
+    // la relectura. El servidor revalida que fue por inactividad y que el ajuste está encendido.
+    const regresoRef = useRef<Regreso | null>(null);
+    useEffect(() => {
+        const regreso = crearRegreso({
+            enviar: (version) =>
+                regresarDisponibilidad(version, nuevaClaveIdempotencia()).then((d) => {
+                    aplicar(d);
+                    if (d.estado === "disponible") avisar({ titulo: TEXTO_REGRESO });
+                }),
+            trasFallo: (e) => {
+                const que = clasificarFallo(e);
+                if (que === "detener") sesionVencida();
+                // Cambió mientras tanto (otra pestaña, el mantenimiento): se relee para ver la actual.
+                else if (e instanceof ErrorApi && e.estado === 409) releer.current();
+                return que;
+            },
+        });
+        regresoRef.current = regreso;
+        regreso.datos(datosRef.current);
+        const alActuar = (e: Event) => {
+            if (e.isTrusted) regreso.actividad();
+        };
+        const alVolver = () => {
+            if (document.visibilityState !== "visible") return;
+            regreso.actividad();
+            releer.current();
+        };
+        const alFoco = (e: FocusEvent) => {
+            if (e.isTrusted) regreso.actividad();
+        };
+        for (const e of EVENTOS_REGRESO) window.addEventListener(e, alActuar, { passive: true, capture: true });
+        document.addEventListener("visibilitychange", alVolver);
+        window.addEventListener("focus", alFoco);
+        return () => {
+            regreso.detener();
+            regresoRef.current = null;
+            for (const e of EVENTOS_REGRESO) window.removeEventListener(e, alActuar, { capture: true });
+            document.removeEventListener("visibilitychange", alVolver);
+            window.removeEventListener("focus", alFoco);
+        };
+    }, [aplicar, sesionVencida]);
+    useEffect(() => {
+        regresoRef.current?.datos(datos);
+    }, [datos]);
 
     const cambiar = useCallback(
         async (estado: EstadoDisponibilidad) => {
