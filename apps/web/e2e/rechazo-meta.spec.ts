@@ -161,7 +161,8 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion/numeros");
         const fila = page.locator('[data-numero="6"]');
-        await expect(fila.getByRole("button", { name: /^Activar / })).toBeVisible();
+        // Desactivado: «Activar» va en su `⋯`.
+        await expect(fila.locator("[data-conexion]")).toHaveAttribute("data-conexion", "desactivado");
         // La relectura de fondo se queda esperando con la lista de ANTES de activar.
         let soltar: (() => void) | null = null;
         let retenidas = 0;
@@ -182,13 +183,14 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         await expect.poll(() => retenidas).toBe(1);
         await expect.poll(() => cuerpoViejo.length).toBeGreaterThan(0);
         // Mientras tanto se activa el número: la lista se lee de nuevo y ya sale activo.
-        await fila.getByRole("button", { name: /^Activar / }).click();
-        await expect(fila.getByRole("button", { name: /^Activar / })).toHaveCount(0);
+        await fila.getByRole("button", { name: /^Acciones de / }).click();
+        await page.getByRole("menuitem", { name: "Activar" }).click();
+        await expect(fila.locator("[data-conexion]")).not.toHaveAttribute("data-conexion", "desactivado");
         // Llega la relectura vieja (con el 6 inactivo): se descarta.
         (soltar as (() => void) | null)?.();
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await page.waitForTimeout(300);
-        await expect(fila.getByRole("button", { name: /^Activar / })).toHaveCount(0);
+        await expect(fila.locator("[data-conexion]")).not.toHaveAttribute("data-conexion", "desactivado");
         await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
     });
 

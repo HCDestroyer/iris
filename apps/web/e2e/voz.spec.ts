@@ -1380,10 +1380,11 @@ test.describe("voz › en el hilo y en la lista", () => {
 test.describe("voz › ajustes", () => {
     test("por número: requisitos sin cumplir en llano, comprobar, encender y guardar lo que el servidor espera", async ({ page }) => {
         const api = await abrir(page, "/administracion/numeros", { voz: { sinRequisitos: true } });
-        await expect(page.getByRole("link", { name: "Llamadas de Soporte" })).toBeVisible();
         await sinDesbordes(page);
         await captura(page, "numeros-lista");
-        await page.getByRole("link", { name: "Llamadas de Soporte" }).click();
+        // «Llamadas» va en el ⋯ del número y es una pestaña de su ficha.
+        await page.getByRole("button", { name: "Acciones de Soporte" }).click();
+        await page.getByRole("menuitem", { name: "Llamadas" }).click();
         await expect(page).toHaveURL(/\/administracion\/numeros\/3\/llamadas$/);
         const f = page.getByRole("form", { name: "Llamadas de Soporte" });
         const requisitos = f.getByRole("list", { name: "Requisitos" });
@@ -1544,8 +1545,10 @@ test.describe("voz › ajustes", () => {
 
     test("sin `llamadas.configurar` no hay «Llamadas» en los números ni se entra por la URL", async ({ page }) => {
         const api = await abrir(page, "/administracion/numeros", { voz: { soloAtender: true } });
-        await expect(page.getByRole("link", { name: "Configurar Soporte" })).toBeVisible();
-        await expect(page.getByRole("link", { name: "Llamadas de Soporte" })).toHaveCount(0);
+        await page.getByRole("button", { name: "Acciones de Soporte" }).click();
+        await expect(page.getByRole("menuitem", { name: "Configurar" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Llamadas" })).toHaveCount(0);
+        await page.keyboard.press("Escape");
         await page.goto("/administracion/numeros/3/llamadas");
         await expect(page.getByRole("form", { name: "Llamadas de Soporte" })).toHaveCount(0);
         expect(api.peticiones.some((p) => p.ruta.includes("/canales/3/llamadas"))).toBe(false);

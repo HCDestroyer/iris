@@ -23,6 +23,7 @@ import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { useIrAPrestamo, YendoAPrestamo } from "@/componentes/numeros/ir-a-prestamo";
 import { activarCanal, actualizarCanal, cuerpoActualizar, desactivarCanal, leerCanal, probarCanal } from "@/lib/numeros/api";
+import { useSincronizarFicha } from "@/lib/numeros/ficha-contexto";
 import { cuando, textoUltimoMensaje, webhookUrlDe } from "@/lib/numeros/conexion";
 import { esquemaCredenciales, normalizarNumero, type EntradaCredenciales, type ValoresCredenciales } from "@/lib/numeros/esquemas";
 import type { Canal, PruebaCanal } from "@/lib/numeros/tipos";
@@ -54,6 +55,8 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     const router = useRouter();
     const { puede } = useSesion();
     const [canal, setCanal] = useState(inicial);
+    // La franja de la ficha dice el mismo estado que esta pantalla (activar, desactivar, probar).
+    useSincronizarFicha(canal);
     const [error, setError] = useState<unknown>(null);
     const [cambiar, setCambiar] = useState({ token: inicial.conexion === "token_invalido" || inicial.conexion === "sin_permiso", appSecret: false });
     const [prueba, setPrueba] = useState<PruebaCanal | null>(null);
