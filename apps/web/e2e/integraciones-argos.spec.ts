@@ -97,6 +97,16 @@ test.describe("Conectar con Argos", () => {
         await page.screenshot({ path: path.join(carpeta, `argos-02-resumen-${info.project.name}.png`), fullPage: true });
 
         await resumen.getByRole("button", { name: "Activar" }).click();
+        // Reemplaza al conector activo (rota la conexión): nivel 3, con motivo y escribir REEMPLAZAR.
+        const reemplazar = page.getByRole("alertdialog", { name: "¿Activar el conector de Argos y reemplazar al activo?" });
+        await expect(reemplazar.getByRole("term")).toHaveText(["Nuevo", "Reemplaza a", "Empresas"]);
+        const boton = reemplazar.getByRole("button", { name: "Activar y reemplazar" });
+        await expect(boton).toBeDisabled();
+        await reemplazar.getByRole("textbox", { name: "Motivo" }).fill("Argos nuevo en la nube");
+        await reemplazar.getByRole("textbox", { name: /para confirmar/ }).fill("REEMPLAZAR");
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `argos-02b-reemplazar-${info.project.name}.png`) });
+        await boton.click();
         await expect(page.getByTestId("argos-activo")).toBeVisible();
         const nuevo = api.sso.conectores.at(-1);
         expect(nuevo?.estado).toBe("activo");

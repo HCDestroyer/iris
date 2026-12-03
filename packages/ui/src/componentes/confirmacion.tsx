@@ -346,6 +346,8 @@ export type PropsAccionMotivoModal = PropsComunes & {
     ayuda?: ReactNode;
     /** Mínimo de caracteres del motivo (1 por omisión: es obligatorio). */
     minimo?: number;
+    /** Máximo de caracteres del motivo (el del validador del servidor); sin tope por omisión. */
+    maximo?: number;
     /**
      * Clave para reintentar tras un error. Por omisión (`claveTrasErrorPorOmision`), una nueva solo
      * tras un error definitivo (4xx salvo 408 y 429); sin respuesta, 408, 429 o 5xx, la misma.
@@ -385,6 +387,7 @@ export function CuerpoAccionMotivo({
     placeholder,
     ayuda = "Queda en la auditoría.",
     minimo = 1,
+    maximo,
     claveTrasError,
     crearClave = claveIdempotencia,
     enCapa,
@@ -418,6 +421,7 @@ export function CuerpoAccionMotivo({
                 ayuda={ayuda}
                 rows={3}
                 required
+                {...(maximo !== undefined ? { maxLength: maximo } : {})}
                 disabled={ocupado}
                 data-slot="motivo"
             />

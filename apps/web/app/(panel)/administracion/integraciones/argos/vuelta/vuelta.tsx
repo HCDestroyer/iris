@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, Boton, Cargando, EstadoVacio, InsigniaEstado, Tarjeta } from "@iris/ui";
+import { AccionMotivoModal, Aviso, Boton, Cargando, EstadoVacio, InsigniaEstado, Tarjeta } from "@iris/ui";
 import { CircleCheck, CirclePower, Power, RotateCcw, Unplug } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -21,6 +21,9 @@ import {
 } from "@/lib/integraciones/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { iniciarConexionArgos } from "../../conectar-argos";
+
+/** Palabra que se escribe para activar un conector que reemplaza al activo (nivel 3). */
+const ESCRIBIR_REEMPLAZAR = "REEMPLAZAR";
 
 type Paso =
     | { paso: "sin_datos" }
@@ -185,6 +188,8 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
     const [activando, setActivando] = useState(false);
     const [error, setError] = useState<unknown>(null);
+    // Si reemplaza al conector activo (o no se pudo comprobar), rota la conexión: nivel 3 con motivo.
+    const [confirmarReemplazo, setConfirmarReemplazo] = useState(false);
     const empresas = resumen.empresas ?? [];
     const panel = panelDe(conector);
     const activo = conector.estado === "activo";
@@ -198,6 +203,20 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
             });
         return () => control.abort();
     }, [resumen.conector]);
+
+    /**
+     * Sin otro conector activo, esta pantalla ya es el resumen y se activa al momento (nivel 0). Con
+     * reemplazo, el motivo y la clave vienen del modal y el error queda dentro de él.
+     */
+    async function activarReemplazando(motivo: string, claveIdem: string) {
+        const c = await resolver(
+            api().POST("/api/v1/integraciones/conectores/{id}/activar", {
+                params: { path: { id: conector.id }, header: { "Idempotency-Key": claveIdem } },
+                body: { version: conector.version, motivo },
+            }),
+        );
+        setConector(c);
+    }
 
     async function activar() {
         setActivando(true);
@@ -282,7 +301,7 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
                 ) : null}
                 {activo ? null : puede(["integraciones.activar"]) ? (
                     <div className="flex flex-wrap gap-2">
-                        <Boton onClick={() => void activar()} disabled={activando}>
+                        <Boton onClick={() => (reemplaza !== null ? setConfirmarReemplazo(true) : void activar())} disabled={activando}>
                             <Power />
                             {activando ? "Activando…" : error ? "Reintentar" : "Activar"}
                         </Boton>
@@ -294,6 +313,28 @@ function Resumen({ resumen }: { resumen: AutorizacionCompletada }) {
                     <p className="text-sm text-muted-foreground">Pide a alguien con permiso de activar integraciones que lo active en Integraciones.</p>
                 )}
             </Tarjeta>
+            <AccionMotivoModal
+                open={confirmarReemplazo}
+                onOpenChange={setConfirmarReemplazo}
+                icono={Power}
+                peligro={false}
+                titulo="¿Activar el conector de Argos y reemplazar al activo?"
+                resumen={[
+                    { etiqueta: "Nuevo", valor: <span className="break-all">{panel ?? conector.apiUrl}</span> },
+                    {
+                        etiqueta: "Reemplaza a",
+                        valor: reemplaza === "desconocido" || reemplaza === null ? "El activo, si lo hay (no se pudo comprobar)" : <span className="break-all">{panelDe(reemplaza) ?? reemplaza.apiUrl}</span>,
+                    },
+                    { etiqueta: "Empresas", valor: String(empresas.length) },
+                ]}
+                efecto="El conector activo queda apagado y su token se revoca en el mismo paso."
+                placeholder="Por qué se cambia la conexión"
+                maximo={500}
+                escribir={ESCRIBIR_REEMPLAZAR}
+                confirmar="Activar y reemplazar"
+                textoOcupado="Activando…"
+                ejecutar={activarReemplazando}
+            />
         </div>
     );
 }

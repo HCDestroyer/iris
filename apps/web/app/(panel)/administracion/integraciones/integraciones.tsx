@@ -2,14 +2,15 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+    AccionMotivoModal,
     avisar,
     Aviso,
     Boton,
     Campo,
     CampoSelector,
     Casilla,
+    ConfirmacionModal,
     DialogoCerrar,
-    DialogoConfirmar,
     DialogoContenido,
     DialogoPie,
     DialogoProtegido,
@@ -236,52 +237,71 @@ function FilaConector({ conector: c, todos, alCambiar }: { conector: Conector; t
     );
 }
 
+/** Palabra que se escribe para eliminar conectores (nivel 3). */
+const ESCRIBIR_ELIMINAR = "ELIMINAR";
+
 /**
- * Eliminar un conector apagado (o todos los apagados): sale de la lista, sus credenciales se borran
- * y el token que Iris le entregó se elimina con él. Queda en la auditoría.
+ * Eliminar un conector apagado (o todos los apagados) es nivel 3: sale de la lista, sus credenciales
+ * se borran y el token que Iris le entregó se elimina con él; no se puede deshacer. Uno solo lleva
+ * motivo (queda en la auditoría, `AccionMotivoModal`); el lote no lo recibe. Se escribe ELIMINAR y el
+ * error queda dentro del modal.
  */
 function DialogoEliminar({ conector: c, cantidad, alCerrar, alHecho }: { conector: Conector | null; cantidad: number; alCerrar: () => void; alHecho: () => void }) {
-    const [error, setError] = useState<unknown>(null);
     const clave = useRef(nuevaClaveIdempotencia());
+    const onOpenChange = (a: boolean) => (a ? undefined : alCerrar());
 
-    async function confirmar() {
-        setError(null);
-        const cabecera = { "Idempotency-Key": clave.current };
+    if (c) {
+        return (
+            <AccionMotivoModal
+                open
+                onOpenChange={onOpenChange}
+                icono={Trash2}
+                titulo={`¿Eliminar el conector de ${SISTEMAS[c.sistema]}?`}
+                resumen={[
+                    { etiqueta: "Sistema", valor: SISTEMAS[c.sistema] },
+                    { etiqueta: "Dirección", valor: <span className="break-all">{panelDe(c) ?? c.apiUrl}</span> },
+                    { etiqueta: "Estado", valor: "Apagado" },
+                ]}
+                efecto="Sale de la lista y su token se elimina. Lo que hizo sigue en la auditoría. No se puede deshacer."
+                placeholder="Por qué se elimina"
+                maximo={500}
+                escribir={ESCRIBIR_ELIMINAR}
+                confirmar="Eliminar conector"
+                textoOcupado="Eliminando…"
+                ejecutar={async (motivo, claveIdem) => {
+                    await resolver(api().POST("/api/v1/integraciones/conectores/{id}/eliminar", { params: { path: { id: c.id }, header: { "Idempotency-Key": claveIdem } }, body: { motivo } }));
+                    avisar({ titulo: `Conector de ${SISTEMAS[c.sistema]} eliminado` });
+                    alHecho();
+                }}
+            />
+        );
+    }
+
+    async function eliminarApagados() {
         try {
-            if (c) {
-                await resolver(api().POST("/api/v1/integraciones/conectores/{id}/eliminar", { params: { path: { id: c.id }, header: cabecera }, body: {} }));
-                avisar({ titulo: `Conector de ${SISTEMAS[c.sistema]} eliminado` });
-            } else {
-                const r = await resolver(api().POST("/api/v1/integraciones/conectores/eliminar-apagados", { params: { header: cabecera } }));
-                avisar({ titulo: r.eliminados === 1 ? "1 conector eliminado" : `${r.eliminados} conectores eliminados` });
-            }
+            const r = await resolver(api().POST("/api/v1/integraciones/conectores/eliminar-apagados", { params: { header: { "Idempotency-Key": clave.current } } }));
+            avisar({ titulo: r.eliminados === 1 ? "1 conector eliminado" : `${r.eliminados} conectores eliminados` });
             alHecho();
         } catch (e) {
             clave.current = claveTrasError(e, clave.current);
-            setError(e);
+            throw e;
         }
     }
 
     return (
-        <DialogoConfirmar
+        <ConfirmacionModal
             open
-            onOpenChange={(a) => (a ? undefined : alCerrar())}
+            onOpenChange={onOpenChange}
             peligro
-            titulo={c ? `¿Eliminar el conector de ${SISTEMAS[c.sistema]}?` : cantidad === 1 ? "¿Eliminar 1 conector apagado?" : `¿Eliminar ${cantidad} conectores apagados?`}
-            descripcion={
-                c
-                    ? `${panelDe(c) ?? c.apiUrl}. Sale de la lista y su token se elimina. Lo que hizo sigue en la auditoría. No se puede deshacer.`
-                    : "Salen de la lista y sus tokens se eliminan. Lo que hicieron sigue en la auditoría. No se puede deshacer."
-            }
-            textoConfirmar="Eliminar"
-            alConfirmar={confirmar}
-        >
-            {error ? (
-                <Aviso tono="error" titulo="No se pudo eliminar">
-                    {mensajeDeError(error).detalle ?? mensajeDeError(error).titulo}
-                </Aviso>
-            ) : null}
-        </DialogoConfirmar>
+            icono={Trash2}
+            titulo={cantidad === 1 ? "¿Eliminar 1 conector apagado?" : `¿Eliminar ${cantidad} conectores apagados?`}
+            resumen={[{ etiqueta: "Conectores apagados", valor: String(cantidad) }]}
+            efecto="Salen de la lista y sus tokens se eliminan. Lo que hicieron sigue en la auditoría. No se puede deshacer."
+            escribir={ESCRIBIR_ELIMINAR}
+            confirmar={cantidad === 1 ? "Eliminar 1 conector" : `Eliminar ${cantidad} conectores`}
+            textoOcupado="Eliminando…"
+            ejecutar={eliminarApagados}
+        />
     );
 }
 
@@ -296,8 +316,16 @@ function textoOrigen(origen: Conector["origen"]): string {
     }
 }
 
-const esquemaCambio = z.object({ motivo: z.string().trim().max(500, "Como mucho 500 caracteres"), revocarAnterior: z.boolean() });
+/** Palabra que se escribe para activar un conector que reemplaza al activo (nivel 3: rota la conexión). */
+const ESCRIBIR_REEMPLAZAR = "REEMPLAZAR";
 
+/**
+ * Activar o desactivar un conector, por nivel (regla única de Argos):
+ * - activar uno nuevo (sale del sistema): nivel 1, `ConfirmacionModal` con su resumen;
+ * - activar uno que **reemplaza** al activo (rota la conexión): nivel 3, motivo y escribir REEMPLAZAR;
+ * - desactivar (algo con historial): nivel 2, `AccionMotivoModal` con el motivo en la auditoría.
+ * Un 409 (otra persona lo cambió) queda dentro del modal; al cerrarlo se relee la lista.
+ */
 function DialogoCambio({
     conector: c,
     accion,
@@ -312,75 +340,107 @@ function DialogoCambio({
     alHecho: () => void;
 }) {
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
-    const [error, setError] = useState<unknown>(null);
-    const form = useForm<z.infer<typeof esquemaCambio>>({ resolver: zodResolver(esquemaCambio), defaultValues: { motivo: "", revocarAnterior: false } });
-    const { isSubmitting, errors } = form.formState;
+    const [revocarAnterior, setRevocarAnterior] = useState(false);
+    const conflicto = useRef(false);
     const sistema = SISTEMAS[c.sistema];
+    const direccion = <span className="break-all">{panelDe(c) ?? c.apiUrl}</span>;
+    const onOpenChange = (a: boolean) => {
+        if (a) return;
+        if (conflicto.current) alHecho();
+        else alCerrar();
+    };
+    const describirError = (e: unknown) =>
+        e instanceof ErrorApi && e.estado === 409
+            ? { titulo: "El conector cambió", detalle: "Otra persona lo cambió. Vuelve y ábrelo otra vez con los datos nuevos." }
+            : { titulo: "No se pudo completar", ...(mensajeDeError(e).detalle ? { detalle: mensajeDeError(e).detalle } : {}) };
 
-    async function enviar(d: z.infer<typeof esquemaCambio>) {
-        setError(null);
-        const opciones = {
-            params: { path: { id: c.id }, header: { "Idempotency-Key": clave } },
-            body: cuerpoCambioConector(accion, c.version, d),
-        };
+    async function enviar(motivo: string, claveIdem: string) {
+        const opciones = { params: { path: { id: c.id }, header: { "Idempotency-Key": claveIdem } }, body: cuerpoCambioConector(accion, c.version, { motivo, revocarAnterior }) };
         try {
             if (accion === "activar") await resolver(api().POST("/api/v1/integraciones/conectores/{id}/activar", opciones));
             else await resolver(api().POST("/api/v1/integraciones/conectores/{id}/desactivar", opciones));
-            avisar({ titulo: `Conector de ${sistema} ${accion === "activar" ? "activado" : "desactivado"}` });
-            alHecho();
         } catch (e) {
-            setClave(claveTrasError(e, clave));
-            setError(e);
+            if (e instanceof ErrorApi && e.estado === 409) conflicto.current = true;
+            throw e;
         }
+        avisar({ titulo: `Conector de ${sistema} ${accion === "activar" ? "activado" : "desactivado"}` });
+        alHecho();
     }
 
-    const conflicto = error instanceof ErrorApi && error.estado === 409;
+    if (accion === "activar" && !reemplaza) {
+        return (
+            <ConfirmacionModal
+                open
+                onOpenChange={onOpenChange}
+                icono={Power}
+                titulo={`¿Activar el conector de ${sistema}?`}
+                resumen={[
+                    { etiqueta: "Sistema", valor: sistema },
+                    { etiqueta: "Dirección", valor: direccion },
+                ]}
+                efecto={`Iris empieza a hablar con ${sistema}: recibe sus avisos y le manda las acciones pendientes.`}
+                confirmar="Activar"
+                textoOcupado="Activando…"
+                describirError={describirError}
+                ejecutar={async () => {
+                    try {
+                        await enviar("", clave);
+                    } catch (e) {
+                        setClave(claveTrasError(e, clave));
+                        throw e;
+                    }
+                }}
+            />
+        );
+    }
+
+    if (accion === "activar" && reemplaza) {
+        return (
+            <AccionMotivoModal
+                open
+                onOpenChange={onOpenChange}
+                icono={Power}
+                peligro={false}
+                titulo={`¿Activar el conector de ${sistema} y reemplazar al activo?`}
+                resumen={[
+                    { etiqueta: "Nuevo", valor: direccion },
+                    { etiqueta: "Reemplaza a", valor: <span className="break-all">{panelDe(reemplaza) ?? reemplaza.apiUrl}</span> },
+                ]}
+                placeholder="Por qué se cambia la conexión"
+                maximo={500}
+                escribir={ESCRIBIR_REEMPLAZAR}
+                confirmar="Activar y reemplazar"
+                textoOcupado="Activando…"
+                describirError={describirError}
+                ejecutar={enviar}
+            >
+                <Aviso tono="warning" titulo={`Reemplazará al conector activo de ${sistema}`} data-testid="aviso-reemplazo">
+                    El conector activo ({panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado.{" "}
+                    {c.sistema === "argosisp" ? "Su acceso a Iris sigue hasta que Argos use el nuevo (24 h como máximo)." : "Su token se revocará en el mismo paso."}
+                </Aviso>
+                <Casilla etiqueta="Cortar ya el acceso anterior (si crees que se filtró)" data-testid="revocar-anterior" checked={revocarAnterior} onChange={(e) => setRevocarAnterior(e.target.checked)} />
+            </AccionMotivoModal>
+        );
+    }
+
     return (
-        <DialogoProtegido sucio={form.formState.isDirty} ocupado={isSubmitting} open onOpenChange={(a) => !a && alCerrar()}>
-            <DialogoContenido titulo={accion === "activar" ? `Activar el conector de ${sistema}` : `Desactivar el conector de ${sistema}`} descripcion={panelDe(c) ?? c.apiUrl}>
-                <form className="grid gap-4" noValidate onSubmit={(e) => void form.handleSubmit(enviar)(e)}>
-                    {accion === "activar" && reemplaza ? (
-                        <Aviso tono="warning" titulo={`Reemplazará al conector activo de ${sistema}`} data-testid="aviso-reemplazo">
-                            El conector activo ({panelDe(reemplaza) ?? reemplaza.apiUrl}) quedará apagado.{" "}
-                            {c.sistema === "argosisp" ? "Su acceso a Iris sigue hasta que Argos use el nuevo (24 h como máximo)." : "Su token se revocará en el mismo paso."}
-                        </Aviso>
-                    ) : null}
-                    {accion === "activar" && reemplaza ? (
-                        <Casilla etiqueta="Cortar ya el acceso anterior (si crees que se filtró)" data-testid="revocar-anterior" {...form.register("revocarAnterior")} />
-                    ) : null}
-                    {accion === "desactivar" ? (
-                        <Aviso tono="warning" titulo={`Iris deja de hablar con ${sistema}`}>
-                            Se dejan de recibir sus avisos y las acciones pendientes esperan hasta que haya un conector activo.
-                        </Aviso>
-                    ) : null}
-                    <Campo etiqueta="Motivo (opcional)" maxLength={500} error={errors.motivo?.message} {...form.register("motivo")} />
-                    {error ? (
-                        <Aviso tono="error" titulo={conflicto ? "El conector cambió" : "No se pudo completar"}>
-                            {conflicto ? "Otra persona lo cambió. Cierra y vuelve a intentarlo con los datos nuevos." : (mensajeDeError(error).detalle ?? mensajeDeError(error).titulo)}
-                        </Aviso>
-                    ) : null}
-                    <DialogoPie>
-                        {conflicto ? (
-                            <Boton type="button" variante="secundario" onClick={alHecho}>
-                                Cerrar y recargar
-                            </Boton>
-                        ) : (
-                            <DialogoCerrar asChild>
-                                <Boton type="button" variante="secundario">
-                                    Cancelar
-                                </Boton>
-                            </DialogoCerrar>
-                        )}
-                        {conflicto ? null : (
-                            <Boton type="submit" variante={accion === "desactivar" ? "contornoPeligro" : "primario"} disabled={isSubmitting}>
-                                {accion === "activar" ? <Power /> : <CirclePower />}
-                                {isSubmitting ? "Guardando…" : accion === "activar" ? (reemplaza ? "Activar y reemplazar" : "Activar") : "Desactivar"}
-                            </Boton>
-                        )}
-                    </DialogoPie>
-                </form>
-            </DialogoContenido>
-        </DialogoProtegido>
+        <AccionMotivoModal
+            open
+            onOpenChange={onOpenChange}
+            icono={CirclePower}
+            titulo={`¿Desactivar el conector de ${sistema}?`}
+            resumen={[
+                { etiqueta: "Sistema", valor: sistema },
+                { etiqueta: "Dirección", valor: direccion },
+            ]}
+            efecto="Iris deja de hablar con él: se dejan de recibir sus avisos y las acciones pendientes esperan hasta que haya un conector activo."
+            placeholder="Por qué se desactiva"
+            maximo={500}
+            confirmar="Desactivar"
+            textoOcupado="Desactivando…"
+            describirError={describirError}
+            ejecutar={enviar}
+        />
     );
 }
 

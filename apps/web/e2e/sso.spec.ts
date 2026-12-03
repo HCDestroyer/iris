@@ -241,16 +241,24 @@ test.describe("conectores", () => {
         await expect(page).toHaveURL(/\/administracion\/integraciones$/);
         const nuevo = page.locator('[data-conector="2"]');
         await nuevo.getByRole("button", { name: "Activar" }).click();
-        const dialogo = page.getByRole("dialog", { name: "Activar el conector de Argos" });
+        // Nivel 3 (rota la conexión): resumen, motivo y escribir REEMPLAZAR antes de habilitar el botón.
+        const dialogo = page.getByRole("alertdialog", { name: "¿Activar el conector de Argos y reemplazar al activo?" });
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("Reemplazará al conector activo de Argos");
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("https://panel.argos.fibra.test");
-        await dialogo.getByRole("button", { name: "Activar y reemplazar" }).click();
+        await expect(dialogo.getByRole("term")).toHaveText(["Nuevo", "Reemplaza a"]);
+        const activar = dialogo.getByRole("button", { name: "Activar y reemplazar" });
+        await expect(activar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Argos se mudó de servidor");
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("REEMPLAZAR");
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `sso-05-reemplazar-${test.info().project.name}.png`) });
+        await activar.click();
         await expect(dialogo).toHaveCount(0);
         await expect(nuevo).toContainText("Sin probar");
         await expect(page.locator('[data-conector="1"]')).toContainText("Apagada");
         expect(api.sso.conectores.find((c) => c.id === 2)?.estado).toBe("activo");
         const pedido = api.peticiones.find((p) => p.ruta === "/api/v1/integraciones/conectores/2/activar");
-        expect(pedido?.cuerpo).toEqual({ version: 1 });
+        expect(pedido?.cuerpo).toEqual({ version: 1, motivo: "Argos se mudó de servidor" });
         expect(pedido?.idempotencia).toBeTruthy();
     });
 
