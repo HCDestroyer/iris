@@ -118,7 +118,7 @@ function EntradaRiel({ entrada: e }: { entrada: EntradaIsla }) {
                 {corto}
             </span>
             {e.contador !== undefined && e.contador > 0 ? (
-                <span aria-hidden data-slot="punto-contador" className={cn("absolute top-[5px] right-3 size-2 rounded-full ring-2 ring-[var(--iris-tarjeta)]", PUNTO_CONTADOR[e.tonoContador ?? "marca"])} />
+                <span aria-hidden data-slot="punto-contador" className={cn("absolute top-[5px] right-3 size-[var(--iris-punto-tamano)] rounded-full ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]", PUNTO_CONTADOR[e.tonoContador ?? "marca"])} />
             ) : null}
         </Link>
     );

@@ -145,7 +145,7 @@ export function AvisoLlamada() {
             ) : null}
             {sonando ? (
                 <div className="grid grid-cols-2 gap-2">
-                    <Boton variante="peligro" onClick={voz.rechazar} disabled={!llamada.puede.rechazar}>
+                    <Boton variante="contornoPeligro" onClick={voz.rechazar} disabled={!llamada.puede.rechazar}>
                         <PhoneOff />
                         Rechazar
                     </Boton>
@@ -261,7 +261,7 @@ export function BarraLlamada() {
                         </Link>
                     </Boton>
                 ) : null}
-                <Boton variante="peligro" tamano="sm" onClick={voz.colgar}>
+                <Boton variante="contornoPeligro" tamano="sm" onClick={voz.colgar}>
                     <PhoneOff />
                     Colgar
                 </Boton>
@@ -303,7 +303,7 @@ export function BarraLlamada() {
                 {silenciada ? <MicOff /> : <Mic />}
                 <span className="hidden sm:inline">{silenciada ? "Silenciada" : "Silenciar"}</span>
             </Boton>
-            <Boton variante="peligro" tamano="sm" onClick={voz.colgar} disabled={!llamada.puede.colgar}>
+            <Boton variante="contornoPeligro" tamano="sm" onClick={voz.colgar} disabled={!llamada.puede.colgar}>
                 <PhoneOff />
                 Colgar
             </Boton>

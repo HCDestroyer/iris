@@ -368,7 +368,7 @@ function Formulario({ datos, alCambiar, recargar }: { datos: Apariencia; alCambi
                         <SeccionFormulario titulo="Restablecer" descripcion="Vuelve todo a como viene de fábrica: índigo, modo del sistema, la marca Iris, sin eslogan, logo ni fondo.">
                             <div className="flex flex-wrap items-center gap-3">
                                 {datos.fabrica ? <InsigniaEstado tono="success" icono={CircleCheck} texto="Ya está de fábrica" /> : null}
-                                <Boton variante="peligro" onClick={() => setRestableciendo(true)} disabled={datos.fabrica}>
+                                <Boton variante="contornoPeligro" onClick={() => setRestableciendo(true)} disabled={datos.fabrica}>
                                     <Factory />
                                     Restablecer de fábrica
                                 </Boton>
@@ -456,7 +456,7 @@ function ArchivoLogin({ uso, guardado, pendiente, error, puedeSubir, puedeQuitar
                         No usar este archivo
                     </Boton>
                 ) : guardado && puedeQuitar ? (
-                    <Boton variante="peligro" onClick={alQuitar}>
+                    <Boton variante="contornoPeligro" onClick={alQuitar}>
                         <Trash2 />
                         Quitar
                     </Boton>

@@ -1,11 +1,10 @@
 "use client";
 
-import { AlertDialog } from "@heroui/react";
-import { CircleAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Aviso } from "./aviso";
 import { Boton, type PropsBoton } from "./boton";
-import { clasesContenedor, clasesFondo, clasesPanel, Dialogo, type PropsDialogo } from "./dialogo";
+import { ConfirmacionModal, type ErrorConfirmacion } from "./confirmacion";
+import { Dialogo, type PropsDialogo } from "./dialogo";
 import { Hoja, HojaContenido } from "./hoja";
 
 /*
@@ -221,16 +220,24 @@ export type PropsDialogoConfirmar = {
     textoOcupado?: string;
     /** Acción destructiva: botón en tono de error e icono de advertencia. */
     peligro?: boolean;
-    /** Si devuelve una promesa, el diálogo espera (botones deshabilitados) y no se cierra solo. */
+    /**
+     * Si devuelve una promesa, el diálogo espera (botones deshabilitados) y no se cierra solo. Si la
+     * promesa falla, el error queda dentro del diálogo (con `describirError`).
+     */
     alConfirmar: () => void | Promise<void>;
+    /** Traduce el error; sin ella, la de `ProveedorConfirmaciones` o un texto genérico. */
+    describirError?: (error: unknown) => ErrorConfirmacion;
     /** Contenido extra bajo la descripción, p. ej. el aviso de error del servidor. */
     children?: ReactNode;
 };
 
 /**
- * Confirmación (HeroUI `AlertDialog`: `role="alertdialog"` de React Aria): para acciones
- * destructivas y para descartar cambios. No se cierra tocando fuera; Escape y «Cancelar» la
- * cierran sin hacer nada. El foco empieza en «Cancelar».
+ * Confirmación simple (para descartar cambios y los usos de siempre). Desde dic. 2026 es
+ * `ConfirmacionModal` (nivel 1) con su comportamiento de antes: no se cierra sola al terminar (quien
+ * la abre la cierra). Si la acción falla, el error queda dentro con `describirError` (el del
+ * `ProveedorConfirmaciones` de la app), nunca el mensaje crudo. «Cancelar» a la izquierda, con el
+ * foco. Para lo nuevo, `ConfirmacionModal` (resumen, consecuencia, «escribir») o
+ * `AccionMotivoModal` (motivo).
  */
 export function DialogoConfirmar({
     open,
@@ -242,60 +249,32 @@ export function DialogoConfirmar({
     textoOcupado,
     peligro = false,
     alConfirmar,
+    describirError,
     children,
 }: PropsDialogoConfirmar) {
-    const [ocupado, setOcupado] = useState(false);
-    const idDescripcion = useId();
     return (
-        <AlertDialog.Backdrop
-            isOpen={open}
-            onOpenChange={(a) => !ocupado && onOpenChange(a)}
-            isDismissable={false}
-            isKeyboardDismissDisabled={ocupado}
-            variant="opaque"
-            className={clasesFondo}
+        <ConfirmacionModal
+            open={open}
+            onOpenChange={onOpenChange}
+            titulo={titulo}
+            descripcion={descripcion}
+            confirmar={textoConfirmar}
+            textoVolver={textoCancelar}
+            {...(textoOcupado !== undefined ? { textoOcupado } : {})}
+            peligro={peligro}
+            compacta
+            ejecutar={alConfirmar}
+            {...(describirError ? { describirError } : {})}
+            cerrarAlTerminar={false}
         >
-            <AlertDialog.Container placement="auto" className={clasesContenedor}>
-                <AlertDialog.Dialog aria-describedby={descripcion ? idDescripcion : undefined} className={clasesPanel("sm:w-[min(28rem,calc(100vw-2rem))]")}>
-                    <div className="flex gap-3">
-                        {peligro ? <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-error" /> : null}
-                        <div className="grid gap-1">
-                            <AlertDialog.Heading className="text-lg font-semibold tracking-[-0.015em]">{titulo}</AlertDialog.Heading>
-                            {descripcion ? (
-                                <p id={idDescripcion} className="text-sm text-muted-foreground">
-                                    {descripcion}
-                                </p>
-                            ) : null}
-                        </div>
-                    </div>
-                    {children}
-                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                        <Boton variante="contorno" disabled={ocupado} autoFocus onClick={() => onOpenChange(false)}>
-                            {textoCancelar}
-                        </Boton>
-                        <Boton
-                            variante={peligro ? "peligro" : "primario"}
-                            disabled={ocupado}
-                            onClick={async () => {
-                                const r = alConfirmar();
-                                if (r instanceof Promise) {
-                                    setOcupado(true);
-                                    try {
-                                        await r;
-                                    } finally {
-                                        setOcupado(false);
-                                    }
-                                }
-                            }}
-                        >
-                            {ocupado ? (textoOcupado ?? `${textoConfirmar}…`) : textoConfirmar}
-                        </Boton>
-                    </div>
-                </AlertDialog.Dialog>
-            </AlertDialog.Container>
-        </AlertDialog.Backdrop>
+            {children}
+        </ConfirmacionModal>
     );
 }
+
+// --- Errores del servidor (en `error-formulario.tsx`) ----------------------------------------
+
+export { asignarErrores, campoDelFormulario, ErrorFormulario, type ErrorDeCampo, type PropsErrorFormulario } from "./error-formulario";
 
 // --- Guardar --------------------------------------------------------------------------------
 
@@ -347,58 +326,3 @@ export function BotonEnviar({ faltan = [], enviando = false, textoEnviando, moti
     );
 }
 
-// --- Errores del servidor -------------------------------------------------------------------
-
-/** Un error de campo de un `problem+json` (`errors[]`). */
-export type ErrorDeCampo = { field: string; message: string };
-
-/** `body.lineas[0].precio` (API) → `lineas.0.precio` (nombre del campo en el formulario). */
-export function campoDelFormulario(field: string): string {
-    return field.replace(/^body\./, "").replace(/\[(\d+)\]/g, ".$1");
-}
-
-/**
- * Asigna los `errors[]` a los campos conocidos (`setError` de react-hook-form u otro) y devuelve
- * los que no se pudieron asignar, para mostrarlos en el aviso general del modal.
- */
-export function asignarErrores<C extends string>(
-    errores: readonly ErrorDeCampo[],
-    campos: readonly C[],
-    setError: (campo: C, error: { type: string; message: string }) => void,
-): ErrorDeCampo[] {
-    const restantes: ErrorDeCampo[] = [];
-    for (const e of errores) {
-        const campo = campoDelFormulario(e.field);
-        if ((campos as readonly string[]).includes(campo)) {
-            setError(campo as C, { type: "servidor", message: e.message });
-        } else {
-            restantes.push(e);
-        }
-    }
-    return restantes;
-}
-
-export type PropsErrorFormulario = {
-    titulo: ReactNode;
-    detalle?: ReactNode;
-    /** Errores de campo que no corresponden a ningún campo visible. */
-    errores?: readonly ErrorDeCampo[];
-    accion?: ReactNode;
-    className?: string;
-};
-
-/** Aviso de error del servidor dentro del modal, con los `errors[]` sin campo en una lista. */
-export function ErrorFormulario({ titulo, detalle, errores = [], accion, className }: PropsErrorFormulario) {
-    return (
-        <Aviso tono="error" titulo={titulo} accion={accion} className={className} data-slot="error-formulario">
-            {detalle ? <p>{detalle}</p> : null}
-            {errores.length > 0 ? (
-                <ul className="mt-1 grid list-disc gap-0.5 pl-4">
-                    {errores.map((e) => (
-                        <li key={`${e.field}:${e.message}`}>{e.message}</li>
-                    ))}
-                </ul>
-            ) : null}
-        </Aviso>
-    );
-}

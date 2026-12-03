@@ -165,7 +165,7 @@ function DialogoQuitar({ usuarioId, vinculo, propio, alCerrar, alQuitar }: { usu
                                 Cancelar
                             </Boton>
                         </DialogoCerrar>
-                        <Boton type="submit" variante="peligro" disabled={isSubmitting}>
+                        <Boton type="submit" variante="contornoPeligro" disabled={isSubmitting}>
                             <Link2Off />
                             {isSubmitting ? "Quitando…" : "Quitar vínculo"}
                         </Boton>

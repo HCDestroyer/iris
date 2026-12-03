@@ -150,16 +150,21 @@ describe("componentes de siempre, por dentro HeroUI", () => {
         expect(html.match(/type="submit"/g)).toHaveLength(1);
     });
 
-    it("variantes de Iris → variantes de HeroUI", () => {
+    it("variantes de Iris → variantes de HeroUI (las de Argos: primario, fantasma, contorno, enlace y peligro)", () => {
+        expect(variantesBoton({ variante: "primario" })).toContain("button--primary");
         expect(variantesBoton({ variante: "contorno" })).toContain("button--outline");
         expect(variantesBoton({ variante: "fantasma", tamano: "icono" })).toContain("button--icon-only");
-        expect(variantesBoton({ variante: "peligro" })).toContain("text-error");
-        expect(variantesBoton({ variante: "secundario", tamano: "sm" })).toContain("button--sm");
-        // «suave»: el relleno índigo tenue del rediseño, con texto índigo.
-        const suave = variantesBoton({ variante: "suave" });
-        expect(suave).toContain("button--secondary");
-        expect(suave).toContain("[--button-bg:var(--iris-primario-suave)]");
-        expect(suave).toContain("[--button-fg:var(--iris-primario-texto)]");
+        expect(variantesBoton({ variante: "fantasma" })).toContain("button--ghost");
+        // Peligro: rojo sólido (solo para confirmar dentro de los modales de nivel 2 y 3).
+        expect(variantesBoton({ variante: "peligro" })).toContain("button--danger");
+        expect(variantesBoton({ variante: "peligro" })).not.toContain("button--outline");
+        // `secundario` es el nombre viejo de `contorno`: se ve igual.
+        const secundario = variantesBoton({ variante: "secundario", tamano: "sm" });
+        expect(secundario).toContain("button--sm");
+        expect(secundario).toContain("button--outline");
+        expect(secundario.replace("button--sm", "button--md").replace(/h-8|px-3|md:h-8/g, "")).toBe(
+            variantesBoton({ variante: "contorno" }).replace(/h-10|px-4|md:h-10/g, ""),
+        );
         // Quien necesita otra forma pasa su `rounded-*` y gana.
         expect(renderToStaticMarkup(<Boton className="rounded-lg">x</Boton>)).not.toContain("rounded-full");
     });
@@ -256,6 +261,9 @@ describe("componentes de siempre, por dentro HeroUI", () => {
         expect(info).toContain("text-info");
         const aviso = renderToStaticMarkup(<Aviso tono="warning" titulo="Datos viejos" />);
         expect(aviso).toContain("alert--warning");
+        // Barra de color a la izquierda y fondo suave, sin borde.
+        expect(aviso).toContain("shadow-[inset_4px_0_0_var(--iris-atencion-punto)]");
+        expect(aviso).toContain("border-0");
         expect(aviso).toContain('role="status"');
         expect(renderToStaticMarkup(<Esqueleto />)).toContain("skeleton--pulse");
         expect(renderToStaticMarkup(<EstadoVacio icono={CircleCheck} titulo="Nada pendiente" />)).toContain("empty-state");

@@ -49,17 +49,17 @@ export function ListaFilas({ etiqueta, children, cabecera, seleccion, resumen, a
     const conFilas = Children.toArray(children).length > 0;
     return (
         <section data-slot="lista-filas" aria-label={etiqueta} className={cn("surface-card flex min-h-0 min-w-0 flex-col overflow-hidden", className)}>
-            {cabecera ? <div className="flex flex-none flex-wrap items-center gap-2 border-b border-border p-3">{cabecera}</div> : null}
-            {seleccion ? <div className="flex flex-none flex-wrap items-center gap-3 border-b border-border bg-primario-suave px-4 py-2 text-sm">{seleccion}</div> : null}
+            {cabecera ? <div className="flex flex-none flex-wrap items-center gap-2 border-b border-separador px-3.5 py-3">{cabecera}</div> : null}
+            {seleccion ? <div className="flex flex-none flex-wrap items-center gap-3 border-b border-separador bg-primario-suave px-4 py-2 text-sm">{seleccion}</div> : null}
             {conFilas ? (
-                <ul aria-label={etiqueta} className="min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain" {...props}>
+                <ul aria-label={etiqueta} className="min-h-0 flex-1 divide-y divide-separador overflow-y-auto overscroll-contain" {...props}>
                     {children}
                 </ul>
             ) : (
-                <div className="p-6">{vacio}</div>
+                <div className="grid min-h-40 flex-1 place-items-center p-6">{vacio}</div>
             )}
             {resumen || alCargarMas || errorMas ? (
-                <footer className="flex flex-none flex-wrap items-center gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground">
+                <footer className="flex flex-none flex-wrap items-center gap-3 border-t border-separador px-4 py-3 text-sm text-muted-foreground">
                     {resumen ? <span className="min-w-0 flex-1 truncate">{resumen}</span> : <span className="flex-1" />}
                     {errorMas ? (
                         <div className="w-full">{errorMas}</div>
@@ -133,24 +133,27 @@ export function FilaLista({
             {detalle ? <span className="block truncate text-xs text-muted-foreground">{detalle}</span> : null}
         </>
     );
+    // Hover = clic: solo la fila que hace algo (enlace o acción) cambia de fondo y muestra la mano.
+    const clicable = Boolean(alAbrir || href);
     const clasePrincipal =
         "grid min-w-0 flex-1 gap-0.5 rounded-md text-left text-sm outline-none after:absolute after:inset-0 after:content-[''] data-focus-visible:outline-2 data-focus-visible:outline-primary focus-visible:outline-2 focus-visible:outline-primary";
     return (
         <li
             data-slot="fila-lista"
             data-activa={activa ? "true" : undefined}
+            data-clicable={clicable ? "true" : undefined}
             aria-current={activa ? "true" : undefined}
             className={cn(
-                "relative flex min-w-0 items-center gap-3 px-4 py-2.5 transition-colors",
+                "relative flex min-h-16 min-w-0 items-center gap-3 px-4 py-3 transition-colors",
                 extremo && extremoTelefono === "debajo" && "flex-wrap sm:flex-nowrap",
-                activa ? "bg-primario-suave" : "hover:bg-[var(--iris-relleno)]/60",
+                activa ? "bg-primario-suave" : clicable && "cursor-pointer hover:bg-fila-hover",
                 className,
             )}
             {...props}
         >
             {casilla ? <div className="relative z-[1] flex-none">{casilla}</div> : null}
             {Icono ? (
-                <span aria-hidden className={cn("grid size-9 flex-none place-content-center rounded-[10px]", FONDO_ICONO[tonoIcono])}>
+                <span aria-hidden className={cn("grid size-[2.375rem] flex-none place-content-center rounded-xl", FONDO_ICONO[tonoIcono])}>
                     <Icono className="size-[1.0625rem]" />
                 </span>
             ) : null}
@@ -169,7 +172,8 @@ export function FilaLista({
                 <div
                     data-slot="extremo-fila"
                     className={cn(
-                        "relative z-[1] flex-none items-center gap-2",
+                        // Cifras alineadas (montos, conteos) a la derecha, como en Argos.
+                        "relative z-[1] flex-none items-center gap-2 tabular-nums sm:text-right",
                         extremoTelefono === "debajo" ? "order-last flex w-full flex-wrap sm:order-none sm:w-auto sm:flex-nowrap" : "hidden sm:flex",
                     )}
                 >

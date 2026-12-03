@@ -197,7 +197,7 @@ function Resultados({ q, visibilidad, edita, alVer: setVer }: { q: string; visib
                                                 </Link>
                                             </Boton>
                                             <Boton
-                                                variante={m.activo ? "peligro" : "secundario"}
+                                                variante={m.activo ? "contornoPeligro" : "secundario"}
                                                 tamano="sm"
                                                 onClick={() => (m.activo ? setDesactivar(m) : void alternar(m))}
                                                 aria-label={`${m.activo ? "Desactivar" : "Activar"} ${m.titulo}`}

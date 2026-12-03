@@ -155,7 +155,7 @@ function Detalle({ id, numeroVersion }: { id: number; numeroVersion: number | nu
                                 ) : null}
                                 {puedeEstado ? (
                                     <Boton
-                                        variante={p.activa ? "peligro" : "secundario"}
+                                        variante={p.activa ? "contornoPeligro" : "secundario"}
                                         tamano="sm"
                                         onClick={p.activa ? () => setConfirmar(true) : cambiarEstado}
                                         disabled={cambiando || conflicto(errorEstado)}

@@ -25,6 +25,11 @@ export type PropsGrupoSegmentado<V extends string> = {
     className?: string;
     /** Clases de cada opción sobre las de siempre (p. ej. más alta en la app de campo). */
     claseOpcion?: string;
+    /**
+     * `segmentado` (por omisión): el riel gris. `filtros`: pastillas sueltas con su cifra, la elegida
+     * en índigo sólido (Argos, tablero NuevoClientes `.fc`): los contadores que filtran una lista.
+     */
+    variante?: "segmentado" | "filtros";
 };
 
 const FLECHAS = new Set(["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Home", "End"]);
@@ -34,7 +39,8 @@ const FLECHAS = new Set(["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "Hom
  * selección única (`role="radiogroup"`, cada opción `role="radio"`). Como un grupo de radios, las
  * flechas mueven y eligen; siempre queda una elegida.
  */
-export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, alCambiar, deshabilitado = false, className, claseOpcion }: PropsGrupoSegmentado<V>) {
+export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, alCambiar, deshabilitado = false, className, claseOpcion, variante = "segmentado" }: PropsGrupoSegmentado<V>) {
+    const filtros = variante === "filtros";
     // React Aria mueve el foco con las flechas; la opción que lo recibe así queda elegida.
     const conFlechas = useRef(false);
     return (
@@ -49,7 +55,8 @@ export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, a
                 const [elegida] = [...claves];
                 if (elegida !== undefined) alCambiar(String(elegida) as V);
             }}
-            className={cn("inline-flex max-w-full flex-wrap items-center justify-start gap-0.5 rounded-md bg-elevated p-0.5", className)}
+            data-variante={variante}
+            className={cn("inline-flex max-w-full flex-wrap items-center justify-start", filtros ? "gap-2" : "gap-0.5 rounded-md bg-elevated p-0.5", className)}
         >
             {opciones.map((opcion) => {
                 const Icono = opcion.icono;
@@ -70,10 +77,18 @@ export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, a
                         }}
                         render={(dom) => <button {...(dom as ComponentProps<"button">)} title={opcion.soloIcono ? opcion.etiqueta : undefined} />}
                         className={cn(
-                            "inline-flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium",
-                            "text-muted-foreground transition-colors duration-150 hover:text-foreground",
-                            // Opción elegida inconfundible en claro y oscuro: color de marca (selección) en texto y borde.
-                            "data-selected:bg-background data-selected:font-semibold data-selected:text-primary data-selected:shadow-[0_0_0_1px_var(--hx-primary)]",
+                            filtros
+                                ? [
+                                      "group/filtro inline-flex h-[2.125rem] min-w-0 items-center justify-center gap-1.5 rounded-full border border-border bg-[var(--iris-tarjeta)] px-3 text-[0.8125rem] font-semibold",
+                                      "text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                                      "data-selected:border-primary data-selected:bg-primary data-selected:text-primary-foreground data-selected:hover:text-primary-foreground",
+                                  ]
+                                : [
+                                      "inline-flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium",
+                                      "text-muted-foreground transition-colors duration-150 hover:text-foreground",
+                                      // Opción elegida inconfundible en claro y oscuro: color de marca (selección) en texto y borde.
+                                      "data-selected:bg-background data-selected:font-semibold data-selected:text-primary data-selected:shadow-[0_0_0_1px_var(--hx-primary)]",
+                                  ],
                             "[&_svg]:size-4",
                             claseOpcion,
                         )}
@@ -81,7 +96,16 @@ export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, a
                         {Icono ? <Icono aria-hidden /> : null}
                         {opcion.soloIcono ? null : opcion.contador === undefined ? opcion.etiqueta : <span className="truncate">{opcion.etiqueta}</span>}
                         {opcion.contador !== undefined && !opcion.soloIcono ? (
-                            <span className="font-normal text-muted-foreground tabular-nums" data-slot="contador">
+                            <span
+                                className={cn(
+                                    "tabular-nums",
+                                    filtros
+                                        ? // Elegida: sin velo, el texto sobre el índigo sólido (6,29:1 en claro, 6,41:1 en oscuro).
+                                          "rounded-full bg-relleno px-1.5 text-[0.6875rem] leading-[1.125rem] text-muted-foreground group-data-selected/filtro:bg-transparent group-data-selected/filtro:font-bold group-data-selected/filtro:text-primary-foreground"
+                                        : "font-normal text-muted-foreground",
+                                )}
+                                data-slot="contador"
+                            >
                                 {opcion.contador}
                             </span>
                         ) : null}
@@ -90,4 +114,15 @@ export function GrupoSegmentado<V extends string>({ etiqueta, opciones, valor, a
             })}
         </ToggleButtonGroup>
     );
+}
+
+export type PropsContadoresFiltro<V extends string> = Omit<PropsGrupoSegmentado<V>, "variante">;
+
+/**
+ * Contadores que filtran una lista (Argos, tablero NuevoClientes): «Todos 1 284 · Al día 1 102 ·
+ * Suspendidos 47». Pastillas con su cifra; la elegida en índigo sólido. Es `GrupoSegmentado` con
+ * `variante="filtros"` (selección única, flechas para moverse). Las cifras solo si se pudieron leer.
+ */
+export function ContadoresFiltro<V extends string>(props: PropsContadoresFiltro<V>) {
+    return <GrupoSegmentado<V> {...props} variante="filtros" />;
 }

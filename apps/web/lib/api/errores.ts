@@ -127,3 +127,23 @@ export function mensajeDeError(error: unknown): { titulo: string; detalle: strin
     }
     return { titulo: "Algo salió mal", detalle: "Inténtalo de nuevo en un momento." };
 }
+
+/** Error que se muestra dentro de un modal de confirmación (`ErrorConfirmacion` de `@iris/ui`). */
+export type ErrorParaModal = { titulo: string; detalle?: string; errores?: { field: string; message: string }[] };
+
+/**
+ * Error dentro de los modales de confirmación (`ConfirmacionModal`, `AccionMotivoModal`,
+ * `DialogoConfirmar`): solo el `detail` del `problem+json` y sus `errors[]`. Nunca el `title` del
+ * servidor ni un mensaje crudo de JS o de la red: sin respuesta, un texto propio; con cualquier
+ * otro error, el genérico.
+ */
+export function describirErrorConfirmacion(error: unknown): ErrorParaModal {
+    if (!(error instanceof ErrorApi)) return { titulo: "No se pudo completar. Intenta otra vez." };
+    if (error.estado === 0) return { titulo: "Sin conexión con Iris. Revisa tu conexión e intenta otra vez." };
+    const errores = error.errores.filter((e) => e.message && e.message !== error.detalle).map((e) => ({ field: e.field, message: e.message }));
+    return {
+        titulo: error.detalle || errores.length > 0 ? "No se pudo completar" : "No se pudo completar. Intenta otra vez.",
+        ...(error.detalle ? { detalle: error.detalle } : {}),
+        ...(errores.length > 0 ? { errores } : {}),
+    };
+}

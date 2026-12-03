@@ -44,7 +44,7 @@
     --separator-secondary: var(--hx-border);
     --separator-tertiary: var(--hx-border);
 
-    /* Tarjetas sólidas (contenido): radio 12 px y sombra suave. */
+    /* Tarjetas sólidas (contenido): radio 16 px («isla» de Argos) y sombra suave. */
     --surface: var(--iris-tarjeta);
     --surface-foreground: var(--hx-text);
     --surface-hover: var(--hx-bg-muted);

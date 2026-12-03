@@ -355,7 +355,7 @@ function DialogoBorrar({ p, alCerrar, alBorrar }: { p: PlantillaWADetalle; alCer
                             Cancelar
                         </Boton>
                     </DialogoCerrar>
-                    <Boton variante="peligro" onClick={() => void borrar()} disabled={borrando}>
+                    <Boton variante="contornoPeligro" onClick={() => void borrar()} disabled={borrando}>
                         {borrando ? "Borrando…" : "Borrar"}
                     </Boton>
                 </DialogoPie>

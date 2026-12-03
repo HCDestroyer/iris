@@ -271,7 +271,7 @@ function Desvincular({ tecnico: t, alDesvincular }: { tecnico: TecnicoDetalle; a
                             Cancelar
                         </Boton>
                     </DialogoCerrar>
-                    <Boton variante="peligro" onClick={() => void desvincular()} disabled={enviando}>
+                    <Boton variante="contornoPeligro" onClick={() => void desvincular()} disabled={enviando}>
                         <Link2Off />
                         {enviando ? "Desvinculando…" : "Desvincular"}
                     </Boton>
