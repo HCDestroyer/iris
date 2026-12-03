@@ -334,7 +334,7 @@ function Contenido({ vista, sacudiendo, proceso, alCerrarGuardado }: { vista: No
             <>
                 {punto}
                 <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--iris-isla-dinamica-atencion)]" />
-                <span className={cn(TEXTO, "min-w-0 truncate", motivo && "whitespace-normal")} data-slot="texto-cambios">
+                <span className={cn(TEXTO, "min-w-[7rem] grow truncate", motivo && "whitespace-normal")} data-slot="texto-cambios">
                     {sacudiendo ? "Tienes cambios sin guardar" : (motivo ?? textoCambios(c.cantidad))}
                 </span>
                 <BotonIsla tono="contorno" onClick={c.alDescartar}>
@@ -349,7 +349,7 @@ function Contenido({ vista, sacudiendo, proceso, alCerrarGuardado }: { vista: No
         return (
             <>
                 {punto}
-                <div role="toolbar" aria-label="Acciones con la selección" className="flex min-w-0 items-center gap-2.5 lg:gap-3">
+                <div role="toolbar" aria-label="Acciones con la selección" className="flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-2 lg:gap-3">
                     <span className={cn(TEXTO, "font-semibold tabular-nums")}>{s.texto ?? textoSeleccion(s.cantidad)}</span>
                     {s.resumen ? <span className="text-[0.8125rem] whitespace-nowrap text-[var(--iris-isla-dinamica-tenue)]">{s.resumen}</span> : null}
                     {s.acciones}
@@ -486,7 +486,7 @@ function IslaDinamica({ estado, alCerrarGuardado }: { estado: EstadoIsla; alCerr
                     key={vista.tipo}
                     data-slot="isla-dinamica-capsula"
                     data-sacude={sacudiendo && vista.tipo === "cambios" ? "" : undefined}
-                    className="pointer-events-auto flex max-w-full min-w-0 items-center gap-2.5 rounded-full bg-[var(--iris-isla-dinamica-fondo)] py-2 pr-2 pl-5 text-[var(--iris-isla-dinamica-texto)] shadow-[var(--iris-isla-dinamica-sombra)] lg:gap-3"
+                    className="pointer-events-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-2 rounded-[1.75rem] bg-[var(--iris-isla-dinamica-fondo)] py-2 pr-2 pl-5 text-[var(--iris-isla-dinamica-texto)] shadow-[var(--iris-isla-dinamica-sombra)] lg:gap-3"
                 >
                     <Contenido vista={vista} sacudiendo={sacudiendo} proceso={proceso} alCerrarGuardado={alCerrarGuardado} />
                     {cerrarProceso ? <BotonCerrar etiqueta="Cerrar" alPresionar={cerrarProceso} /> : null}

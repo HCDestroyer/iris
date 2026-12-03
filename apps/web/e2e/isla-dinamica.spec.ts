@@ -93,7 +93,8 @@ test.describe("cambios sin guardar", () => {
         await capturar(page, "cambios");
 
         // Dónde va: escritorio, centrada sobre el área de trabajo a 24 px del borde; teléfono, justo
-        // encima de la barra de navegación.
+        // encima de la barra de navegación. Se mide ya asentada (la entrada es un resorte corto).
+        await isla(page).evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
         const caja = await isla(page).boundingBox();
         const ancho = page.viewportSize()?.width ?? 1280;
         const alto = page.viewportSize()?.height ?? 800;
@@ -101,7 +102,8 @@ test.describe("cambios sin guardar", () => {
             const barra = await nav(page).boundingBox();
             expect((caja?.y ?? 0) + (caja?.height ?? 0)).toBeLessThanOrEqual((barra?.y ?? 0) - 4);
         } else {
-            expect(Math.round(alto - (caja?.y ?? 0) - (caja?.height ?? 0))).toBe(24);
+            // (Se mide ya asentada: la entrada es un resorte corto.)
+            await expect.poll(async () => { const c = await isla(page).boundingBox(); return Math.round(alto - (c?.y ?? 0) - (c?.height ?? 0)); }).toBe(24);
             expect(Math.abs((caja?.x ?? 0) + (caja?.width ?? 0) / 2 - (296 + ancho - 16) / 2)).toBeLessThanOrEqual(2);
         }
         // Mientras se ve, reserva lo que ocupa abajo (para que nada quede tapado al final de la pantalla).

@@ -33,6 +33,9 @@ export async function salidaBloqueada(page: Page, intentar: () => Promise<unknow
     await expect(islaDinamica(page)).toContainText("Tienes cambios sin guardar");
     await expect(page).toHaveURL(antes);
     await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toHaveCount(0);
+    // Se espera a que deje de sacudirse: al volver a «N cambios sin guardar» cambia de ancho y sus
+    // botones se mueven (un clic en ese momento podría caer en otro botón).
+    await expect(islaDinamica(page)).not.toHaveAttribute("data-sacude", /.*/, { timeout: 5_000 });
 }
 
 /** Por debajo de `lg` (1024 px) no hay barra lateral: barra inferior y «Más». */

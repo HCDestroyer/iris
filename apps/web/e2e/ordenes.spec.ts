@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADJ } from "./datos-ordenes";
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi } from "./api-falsa";
-import { irA, pestana } from "./ayudas";
+import { botonIsla, guardarIsla, irA, islaDinamica, pestana } from "./ayudas";
 import { elegirOpcion, escribirFecha, escribirHora } from "./controles";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
@@ -226,17 +226,18 @@ test.describe("acciones del panel", () => {
         await page.getByRole("link", { name: "Nueva orden" }).click();
         await expect(page).toHaveURL(/\/ordenes\/nueva$/);
         const dialogo = page.getByRole("form", { name: "Nueva orden" });
-        // Sin cliente ni dirección no se puede guardar, y se explica junto al botón.
-        await expect(dialogo.getByRole("button", { name: "Crear orden" })).toBeDisabled();
-        await expect(dialogo.getByRole("button", { name: "Crear orden" })).toHaveAccessibleDescription("Elige el cliente o escribe la dirección para crear la orden.");
-        await dialogo.getByLabel("Dirección").fill("Lote 5, aldea El Carmen");
-        await expect(dialogo.getByRole("button", { name: "Crear orden" })).toBeEnabled();
+        // Sin tocar nada no hay isla. Al tocar algo sin cliente ni dirección no se puede guardar, y la isla dice por qué.
+        await expect(islaDinamica(page)).toHaveCount(0);
         await dialogo.getByLabel("Latitud").fill("14.5");
-        await dialogo.getByRole("button", { name: "Crear orden" }).click();
+        await expect(botonIsla(page, "Crear orden")).toBeDisabled();
+        await expect(botonIsla(page, "Crear orden")).toHaveAccessibleDescription("Elige el cliente o escribe la dirección para crear la orden.");
+        await dialogo.getByLabel("Dirección").fill("Lote 5, aldea El Carmen");
+        await expect(botonIsla(page, "Crear orden")).toBeEnabled();
+        await guardarIsla(page).click();
         await expect(dialogo.getByText("Escribe la latitud y la longitud, o ninguna")).toBeVisible();
         await dialogo.getByLabel("Longitud").fill("-90.4");
         await dialogo.getByLabel("Nombre").fill("Pedro Ixcot");
-        await dialogo.getByRole("button", { name: "Crear orden" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/ordenes\/1000$/);
         const post = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes");
         expect(post?.cuerpo).toEqual({ tipo: "instalacion", direccion: "Lote 5, aldea El Carmen", lat: 14.5, lon: -90.4, contacto: { nombre: "Pedro Ixcot" } });

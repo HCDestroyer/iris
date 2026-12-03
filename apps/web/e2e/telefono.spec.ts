@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { llamadaCentralita, type OpcionesCentralita } from "./api-centralita";
 import { ADMIN, conSesion, EMPRESAS, simularApi } from "./api-falsa";
 import type { OpcionesTelefono } from "./api-telefono";
+import { guardarIsla, islaDinamica } from "./ayudas";
 import { buscarDesbordes } from "./desbordes";
 import { simularSip, type OpcionesSip, type SipFalso } from "./sip-falso";
 
@@ -420,7 +421,8 @@ test.describe("Teléfono: administración", () => {
     test("configurar el teléfono: probar, comparar la huella, confirmar la guía y encender", async ({ page }) => {
         const { api } = await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: false } });
         await expect(page.getByRole("heading", { name: "Teléfono en Iris" })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        // Sin tocar nada no hay isla (ni «Guardar»).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await page.getByRole("button", { name: "Probar", exact: true }).click();
         await expect(slot(page, "resultado-prueba-telefono")).toHaveAttribute("data-estado", "ok");
         await page.getByText("Es la misma que muestra mi Issabel").click();
@@ -429,7 +431,7 @@ test.describe("Teléfono: administración", () => {
         await page.getByText("Confirmo que la Issabel está configurada como dice la guía").click();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `18-admin-preparar-issabel-${test.info().project.name}.png`), fullPage: true });
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Teléfono guardado y encendido")).toBeVisible();
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ wssPuerto: 8089, wssRuta: "/ws", prefijoSalida: "9", confirmoRestricciones: true, llamadasPorUsuarioDia: 60 });
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ audioIp: "10.20.0.5", audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 });
