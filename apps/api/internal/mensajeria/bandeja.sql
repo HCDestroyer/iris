@@ -169,12 +169,14 @@ SELECT * FROM mensajeria.ajustes_bandeja WHERE coalesce(empresa_id, 0) = @empres
 SELECT * FROM mensajeria.ajustes_bandeja WHERE coalesce(empresa_id, 0) = @empresa::bigint FOR UPDATE;
 
 -- name: InsertarAjustesBandeja :one
-INSERT INTO mensajeria.ajustes_bandeja (empresa_id, minutos_inactividad) VALUES (sqlc.narg('empresa_id'), @minutos_inactividad)
+INSERT INTO mensajeria.ajustes_bandeja (empresa_id, minutos_inactividad, volver_al_regresar)
+VALUES (sqlc.narg('empresa_id'), @minutos_inactividad, @volver_al_regresar)
 ON CONFLICT DO NOTHING
 RETURNING *;
 
 -- name: ActualizarAjustesBandeja :one
-UPDATE mensajeria.ajustes_bandeja SET minutos_inactividad = @minutos_inactividad, version = version + 1, updated_at = now()
+UPDATE mensajeria.ajustes_bandeja SET minutos_inactividad = @minutos_inactividad, volver_al_regresar = @volver_al_regresar,
+    version = version + 1, updated_at = now()
 WHERE id = @id RETURNING *;
 
 -- Agentes e iniciar ------------------------------------------------------------------------------

@@ -1125,15 +1125,28 @@ inactividad, el cierre de sesión o el cierre de la próxima franja que anote un
   el estado: responde la disponibilidad actual (si quedaste `no_disponible`, sigues así hasta
   cambiarla).
 - `GET /conversaciones/disponibilidad` (`conversaciones.ver`) → la tuya
-  `{ estado, origen, desde, horarioHasta, minutosInactividad, version }` (sin fila: `no_disponible`,
+  `{ estado, origen, desde, horarioHasta, minutosInactividad, volverAlRegresar, version }` (sin fila: `no_disponible`,
   `origen: manual`, `desde: null`, `version: 0`). El panel la muestra junto a tu nombre; `/yo` no
   cambia (la disponibilidad vive en el servicio de mensajería).
 - `POST /conversaciones/disponibilidad` `{ estado, version }` (`conversaciones.ver`): auditado; si
   cambia, evento `agente.disponibilidad_cambiada` (`origen: manual`). `version` es la del GET (0 la
   primera vez); 409 `conflicto_version` si cambió en otra pestaña o la cambió el mantenimiento.
-- `GET /conversaciones/ajustes` (`conversaciones.ver`) → `{ minutosInactividad, version }`;
-  `POST /conversaciones/ajustes` (`canales.configurar`) `{ version, minutosInactividad }` (1–480;
-  `version` 0 la primera vez; evento `conversaciones.ajustes_cambiados`).
+- **Volver a disponible al regresar:** `POST /conversaciones/disponibilidad/regresar` `{ version }`
+  (`conversaciones.ver`). Quien quedó `no_disponible` por `inactividad` vuelve a `disponible` con
+  `origen: regreso` en cuanto el panel ve su primera actividad real (teclado, ratón, toque o foco de
+  la pestaña; nunca el latido ni una relectura automática), y el panel avisa «Volviste: estás
+  disponible otra vez». El servidor lo valida con la fila bloqueada: el último cambio fue por
+  `inactividad` (422 `regreso_no_aplica` si fue `manual`, `horario` o `cierre_sesion`), `version` es la
+  de esa disponibilidad (409 `conflicto_version` si eligió otro estado mientras tanto), la empresa
+  tiene encendido `volverAlRegresar` (422 `regreso_apagado`) y está dentro de su horario (422
+  `fuera_de_horario`). Auditado y con evento `agente.disponibilidad_cambiada` (`origen: regreso`). Si
+  ya está `disponible`, solo cuenta como actividad (sin auditar ni emitir): repetirlo es inocuo, y con
+  la misma `Idempotency-Key` devuelve la misma respuesta. Anota `ultima_actividad`, así el
+  mantenimiento que la leyó vencida antes no la vuelve a pasar a `no_disponible`.
+- `GET /conversaciones/ajustes` (`conversaciones.ver`) → `{ minutosInactividad, volverAlRegresar, version }`;
+  `POST /conversaciones/ajustes` (`canales.configurar`) `{ version, minutosInactividad, volverAlRegresar? }`
+  (1–480; `volverAlRegresar` encendido de fábrica, sin el campo queda como estaba; `version` 0 la
+  primera vez; evento `conversaciones.ajustes_cambiados`).
 - Se ve en: `GET /conversaciones/agentes` (`disponibilidad` por agente),
   `ColaConversaciones.disponibles[]`, el detalle (`equipo[].disponible`) y `espera` de las
   conversaciones que esperan (§14.6). No hay evento del flujo por cambio de disponibilidad: el panel
