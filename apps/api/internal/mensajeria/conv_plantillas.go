@@ -30,16 +30,16 @@ import (
 
 // Motivos por los que una plantilla de la lista no se puede mandar.
 const (
-	MotivoPWEnRevision        = "en_revision"
-	MotivoPWPausada           = "pausada"
-	MotivoPWRechazada         = "rechazada"
-	MotivoPWDeshabilitada     = "deshabilitada"
-	MotivoPWMarketing         = "marketing_no_permitido"
-	MotivoPWVerificacion      = "verificacion"
-	MotivoPWArchivo           = "encabezado_con_archivo"
-	MotivoPWSinSincronizar    = "sin_sincronizar"
-	MotivoPWClienteSinConfirm = MotivoClienteSinConfirmar
-	MotivoPWDatoFaltante      = "dato_faltante"
+	MotivoListaEnRevision        = "en_revision"
+	MotivoListaPausada           = "pausada"
+	MotivoListaRechazada         = "rechazada"
+	MotivoListaDeshabilitada     = "deshabilitada"
+	MotivoListaMarketing         = "marketing_no_permitido"
+	MotivoListaVerificacion      = "verificacion"
+	MotivoListaArchivo           = "encabezado_con_archivo"
+	MotivoListaSinSincronizar    = "sin_sincronizar"
+	MotivoListaClienteSinConfirm = MotivoClienteSinConfirmar
+	MotivoListaDatoFaltante      = "dato_faltante"
 )
 
 // Motivos de un mensaje con plantilla de la cuenta que Iris no llegó a mandar.
@@ -380,12 +380,12 @@ func plantillaDeCuenta(f mensajeriabd.MensajeriaPlantillaWA, ahora time.Time, ma
 	switch {
 	case motivo != "":
 	case len(faltaCliente) > 0:
-		motivo, texto = MotivoPWClienteSinConfirm, "Lleva datos del cliente ("+strings.Join(faltaCliente, ", ")+"): confirma primero el cliente de la conversación"
+		motivo, texto = MotivoListaClienteSinConfirm, "Lleva datos del cliente ("+strings.Join(faltaCliente, ", ")+"): confirma primero el cliente de la conversación"
 		if cp.iniciando {
 			texto = "Lleva datos del cliente (" + strings.Join(faltaCliente, ", ") + "): elige un cliente de Argos o usa otra plantilla"
 		}
 	case len(faltaDato) > 0:
-		motivo, texto = MotivoPWDatoFaltante, "Falta el dato «"+strings.Join(faltaDato, "», «")+"»: Iris no lo tiene para esta conversación"
+		motivo, texto = MotivoListaDatoFaltante, "Falta el dato «"+strings.Join(faltaDato, "», «")+"»: Iris no lo tiene para esta conversación"
 	}
 	if motivo != "" {
 		out.Motivo, out.MotivoTexto = &motivo, &texto
@@ -400,28 +400,28 @@ func disponibilidadPW(f mensajeriabd.MensajeriaPlantillaWA, d DefinicionPWA, aho
 	switch f.Estado {
 	case EstadoPWAprobada, EstadoPWMarcada:
 	case EstadoPWPendiente, "IN_APPEAL":
-		return MotivoPWEnRevision, "En revisión en Meta: se podrá usar cuando la aprueben"
+		return MotivoListaEnRevision, "En revisión en Meta: se podrá usar cuando la aprueben"
 	case EstadoPWPausada:
-		return MotivoPWPausada, textoPausada(f.PausadaHasta, ahora)
+		return MotivoListaPausada, textoPausada(f.PausadaHasta, ahora)
 	case EstadoPWRechazada:
-		return MotivoPWRechazada, "Meta la rechazó: un administrador puede corregirla en Plantillas de WhatsApp"
+		return MotivoListaRechazada, "Meta la rechazó: un administrador puede corregirla en Plantillas de WhatsApp"
 	default:
-		return MotivoPWDeshabilitada, "Meta la deshabilitó: un administrador puede revisarla en Plantillas de WhatsApp"
+		return MotivoListaDeshabilitada, "Meta la deshabilitó: un administrador puede revisarla en Plantillas de WhatsApp"
 	}
 	if f.PausadaHasta != nil && f.PausadaHasta.After(ahora) {
-		return MotivoPWPausada, textoPausada(f.PausadaHasta, ahora)
+		return MotivoListaPausada, textoPausada(f.PausadaHasta, ahora)
 	}
 	if f.Categoria == CategoriaAutenticacion || d.Autenticacion != nil {
-		return MotivoPWVerificacion, "Es de verificación (códigos de un solo uso): solo la usa el portal"
+		return MotivoListaVerificacion, "Es de verificación (códigos de un solo uso): solo la usa el portal"
 	}
 	if f.Categoria == CategoriaMarketing && !marketing {
-		return MotivoPWMarketing, "Es de marketing y tu empresa no tiene activado el marketing en Plantillas de WhatsApp"
+		return MotivoListaMarketing, "Es de marketing y tu empresa no tiene activado el marketing en Plantillas de WhatsApp"
 	}
 	if d.Encabezado != nil && d.Encabezado.Tipo != "texto" {
-		return MotivoPWArchivo, "Lleva un archivo o una ubicación en el encabezado: todavía no se puede mandar desde la conversación"
+		return MotivoListaArchivo, "Lleva un archivo o una ubicación en el encabezado: todavía no se puede mandar desde la conversación"
 	}
 	if strings.TrimSpace(d.Cuerpo) == "" {
-		return MotivoPWSinSincronizar, "Iris no tiene su texto: sincroniza las plantillas con Meta en Plantillas de WhatsApp"
+		return MotivoListaSinSincronizar, "Iris no tiene su texto: sincroniza las plantillas con Meta en Plantillas de WhatsApp"
 	}
 	return "", ""
 }
@@ -538,7 +538,7 @@ func (m *Modulo) prepararPlantillaDirecta(ctx context.Context, q *mensajeriabd.Q
 	p := plantillaDeCuenta(f, m.ahora(), marketing, cp, auto)
 	if !p.Disponible {
 		codigo := "plantilla_no_disponible"
-		if *p.Motivo == MotivoPWClienteSinConfirm || *p.Motivo == MotivoPWMarketing {
+		if *p.Motivo == MotivoListaClienteSinConfirm || *p.Motivo == MotivoListaMarketing {
 			codigo = *p.Motivo
 		}
 		pr := reglaConv(codigo, "«"+p.Etiqueta+"»: "+*p.MotivoTexto)
@@ -667,9 +667,9 @@ func (m *Modulo) directaParaSalir(ctx context.Context, q *mensajeriabd.Queries, 
 	if !p.Disponible {
 		motivo := MotivoPlantillaNoDisponible
 		switch *p.Motivo {
-		case MotivoPWClienteSinConfirm:
+		case MotivoListaClienteSinConfirm:
 			motivo = MotivoClienteSinConfirmar
-		case MotivoPWDatoFaltante:
+		case MotivoListaDatoFaltante:
 			motivo = MotivoDatoFaltante
 		}
 		return nil, motivo, "«" + p.Etiqueta + "»: " + *p.MotivoTexto, nil

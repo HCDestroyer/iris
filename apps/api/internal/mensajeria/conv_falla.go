@@ -58,11 +58,11 @@ var causasMeta = map[int32]causaMeta{
 
 // causasIris: los rechazos que decide Iris antes de llamar a Meta (su detalle exacto).
 var causasIris = map[string]causaMeta{
-	"el número se desactivó":       {"El número de WhatsApp de esta conversación se desactivó en Iris.", "Avisa a un administrador."},
-	"Meta desconectó el número":    {"Meta desconectó el número de WhatsApp de esta conversación.", "Avisa a un administrador: debe reconectarlo."},
-	"prestamo_revocado":            {"Tu empresa ya no puede usar este número (el préstamo terminó).", "Escríbele desde otro número."},
-	"plantilla desconocida":        {"La plantilla ya no existe en Iris.", "Elige otra plantilla."},
-	"adjunto no disponible":        {"El archivo adjunto ya no está disponible.", "Vuelve a adjuntarlo."},
+	"el número se desactivó":            {"El número de WhatsApp de esta conversación se desactivó en Iris.", "Avisa a un administrador."},
+	"Meta desconectó el número":         {"Meta desconectó el número de WhatsApp de esta conversación.", "Avisa a un administrador: debe reconectarlo."},
+	"prestamo_revocado":                 {"Tu empresa ya no puede usar este número (el préstamo terminó).", "Escríbele desde otro número."},
+	"plantilla desconocida":             {"La plantilla ya no existe en Iris.", "Elige otra plantilla."},
+	"adjunto no disponible":             {"El archivo adjunto ya no está disponible.", "Vuelve a adjuntarlo."},
 	"plantilla no aprobada en el canal": {"La plantilla ya no está aprobada en este número.", "Elige otra plantilla."},
 }
 
