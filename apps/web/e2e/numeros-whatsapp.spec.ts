@@ -32,6 +32,23 @@ async function captura(page: Page, nombre: string) {
     await page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: true });
 }
 
+/**
+ * La próxima petición POST a `patron` se corta sin respuesta (sin red) y se guarda la
+ * `Idempotency-Key` de cada intento; las siguientes siguen a la API falsa.
+ */
+async function fallarUnaVez(page: Page, patron: string): Promise<string[]> {
+    const claves: string[] = [];
+    let fallar = true;
+    await page.route(patron, async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        claves.push(route.request().headers()["idempotency-key"] ?? "");
+        if (!fallar) return route.fallback();
+        fallar = false;
+        await route.abort("failed");
+    });
+    return claves;
+}
+
 /** Llena los datos del número (paso 2) con valores válidos. */
 async function llenarNumero(page: Page) {
     const form = page.getByRole("form", { name: "Agregar número" });
@@ -81,8 +98,15 @@ test.describe("números de WhatsApp", () => {
         await expect(confirmar).toBeHidden();
         expect(api.peticiones.some((p) => p.ruta.endsWith("/canales/6/activar"))).toBe(false);
         await fila(6).getByRole("button", { name: "Activar Ventas (anterior)" }).click();
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la misma clave.
+        const clavesActivar = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/6/activar");
+        await confirmar.getByRole("button", { name: "Activar número" }).click();
+        await expect(confirmar).toContainText("Sin conexión con Iris");
+        await expect(fila(6).getByRole("button", { name: "Activar Ventas (anterior)" })).toBeVisible();
         await confirmar.getByRole("button", { name: "Activar número" }).click();
         await expect(page.getByText("Se activó «Ventas (anterior)»")).toBeVisible();
+        expect(clavesActivar).toHaveLength(2);
+        expect(clavesActivar[1]).toBe(clavesActivar[0]);
         await expect(fila(6).locator("[data-conexion]")).toHaveText("Conectado");
         const activar = api.peticiones.find((p) => p.ruta.endsWith("/canales/6/activar"));
         expect(activar?.idempotencia).toBeTruthy();
@@ -299,8 +323,15 @@ test.describe("números de WhatsApp", () => {
         await expect(generarDialogo.getByRole("button", { name: "Generar otro" })).toBeDisabled();
         await generarDialogo.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
         await captura(page, "credenciales-generar-token");
+        // Sin respuesta, el error queda dentro del modal; el reintento repite la clave (si el primero
+        // llegó, la API devuelve el mismo token y no se pierde).
+        const clavesGenerar = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/2/actualizar");
+        await generarDialogo.getByRole("button", { name: "Generar otro" }).click();
+        await expect(generarDialogo).toContainText("Sin conexión con Iris");
         await generarDialogo.getByRole("button", { name: "Generar otro" }).click();
         await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
+        expect(clavesGenerar).toHaveLength(2);
+        expect(clavesGenerar[1]).toBe(clavesGenerar[0]);
         const nuevo = api.numeros.secretos.get(2)?.verifyToken ?? "";
         expect(nuevo).toMatch(/^vt_/);
         await expect(form.getByText(nuevo)).toHaveCount(0);

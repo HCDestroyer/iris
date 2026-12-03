@@ -58,6 +58,7 @@ function AvisoInstalacion() {
 function Formulario({ inicial }: { inicial: ConexionMeta }) {
     const router = useRouter();
     const clave = useClaveIdempotencia();
+    const claveGenerar = useClaveIdempotencia();
     const [conexion, setConexion] = useState(inicial);
     const [verifyToken, setVerifyToken] = useState<string | null>(null);
     const [error, setError] = useState<unknown>(null);
@@ -119,10 +120,19 @@ function Formulario({ inicial }: { inicial: ConexionMeta }) {
 
     /** Si falla, el error queda dentro del modal y el token de antes sigue valiendo. */
     async function generarOtro() {
-        const r = await actualizarConexionMeta(
-            { version: conexion.version, modo: "propia", appId: conexion.appId ?? "", configId: conexion.configId ?? "", graphVersion: conexion.graphVersionPropia, generarVerifyToken: true },
-            nuevaClaveIdempotencia(),
-        );
+        let r: Awaited<ReturnType<typeof actualizarConexionMeta>>;
+        try {
+            r = await actualizarConexionMeta(
+                { version: conexion.version, modo: "propia", appId: conexion.appId ?? "", configId: conexion.configId ?? "", graphVersion: conexion.graphVersionPropia, generarVerifyToken: true },
+                claveGenerar.actual(),
+            );
+            claveGenerar.renovar();
+        } catch (e) {
+            // Sin respuesta, 408, 429 o 5xx se reintenta con la misma clave: si el primer intento sí
+            // llegó, la API devuelve el mismo token y no se pierde.
+            claveGenerar.trasError(e);
+            throw e;
+        }
         setConexion(r.conexion);
         setVerifyToken(r.verifyToken);
         form.reset({ ...form.getValues(), requiereSecreto: !r.conexion.appSecretGuardadoEn });

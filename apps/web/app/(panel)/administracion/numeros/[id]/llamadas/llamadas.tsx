@@ -130,6 +130,7 @@ const TEXTO_REQUISITO = { cumple: "Listo", falta: "Falta", aviso: "Recomendado",
 function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }: Datos & { alCambiar: (l: LlamadasCanal) => void; alRecargar: () => void }) {
     const router = useRouter();
     const clave = useClaveIdempotencia();
+    const claveAplicar = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
     const [meta, setMeta] = useState<{ accion: "comprobar" | "sincronizar" | null; error: unknown }>({ accion: null, error: null });
     // «Aplicar ahora» / «Reintentar» manda lo guardado a WhatsApp (Meta): nivel 1, con su resumen.
@@ -159,7 +160,15 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
 
     /** Si Meta no responde, el error queda dentro del modal; lo guardado en Iris no se pierde. */
     async function aplicarEnWhatsApp() {
-        const nuevo = await aplicarLlamadasCanal(numero.id);
+        let nuevo: LlamadasCanal;
+        try {
+            nuevo = await aplicarLlamadasCanal(numero.id, claveAplicar.actual());
+            claveAplicar.renovar();
+        } catch (e) {
+            // Sin respuesta, 408, 429 o 5xx: el reintento del modal repite la misma clave.
+            claveAplicar.trasError(e);
+            throw e;
+        }
         const aplicado = nuevo.whatsapp.estado === "aplicado";
         avisar({ titulo: aplicado ? "Ajustes aplicados en WhatsApp" : "WhatsApp todavía no los aplica", ...(aplicado ? {} : { tono: "warning" as const }) });
         alCambiar(nuevo);

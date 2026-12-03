@@ -2,7 +2,6 @@
 
 import { Aviso, Boton } from "@iris/ui";
 import { Check, Info, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
 import { ANCLAS } from "@/lib/numeros/guia";
 import { EnlaceGuia } from "./checklist-meta";
 import { CampoCopiar } from "./campo-copiar";
@@ -19,7 +18,6 @@ export function WebhookMeta({
     verifyTokenGuardadoEn,
     alGenerarOtro,
     generando = false,
-    error,
     alPegado,
 }: {
     /** `null` antes de guardar: la URL lleva el número que Iris le da al canal. */
@@ -30,8 +28,6 @@ export function WebhookMeta({
     /** Sin ella (antes de guardar) no se ofrece «Generar otro». */
     alGenerarOtro?: () => void;
     generando?: boolean;
-    /** Aviso de un error de «Generar otro». */
-    error?: ReactNode;
     /** «Ya lo pegué en Meta»: la pantalla borra el token de su estado. */
     alPegado?: () => void;
 }) {
@@ -43,7 +39,6 @@ export function WebhookMeta({
     ) : null;
     return (
         <div className="grid min-w-0 gap-4">
-            {error}
             <CampoCopiar
                 etiqueta="URL de devolución de llamada"
                 valor={url}
