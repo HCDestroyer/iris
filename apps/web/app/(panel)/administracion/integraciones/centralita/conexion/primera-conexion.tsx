@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoSecreto, Casilla, Desplegable, liberarProteccion, PanelIndicador, ResumenPares, type PasoAsistente } from "@iris/ui";
+import { avisar, Aviso, Boton, Campo, CampoSecreto, Casilla, Desplegable, liberarProteccion, ResumenPares, type PasoAsistente } from "@iris/ui";
 import { ArrowLeft, ArrowRight, Power, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -241,7 +241,11 @@ export function PrimeraConexion() {
             ) : paso === "huella" ? (
                 <div className="grid gap-3" data-slot="huella">
                     <p className="text-sm text-muted-foreground">Pide a quien administra la Issabel la huella de su certificado y compárala con esta.</p>
-                    <PanelIndicador etiqueta="Huella del certificado" valor={<span className="font-mono text-xs break-all">{huellaLegible(vigente?.huella)}</span>} />
+                    {/* Entera, nunca cortada: hay que compararla carácter por carácter. */}
+                    <div className="grid gap-1 rounded-xl bg-relleno px-3.5 py-2.5">
+                        <span className="text-xs text-muted-foreground">Huella del certificado</span>
+                        <span className="font-mono text-xs font-semibold break-all">{huellaLegible(vigente?.huella)}</span>
+                    </div>
                     <Casilla
                         etiqueta="Es la misma que muestra mi Issabel. Si un día cambia, Iris se detiene y me avisa."
                         checked={huellaOk}
