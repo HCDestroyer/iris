@@ -41,6 +41,9 @@ export function plantillaConv(x: Partial<PlantillaDisponible> & Pick<PlantillaDi
     };
 }
 
+/** La que Meta pausa entre la lista y el envío (422 `plantilla_no_disponible`). */
+export const ID_PAUSADA_AL_ENVIAR = 515;
+
 /** La que Meta rechaza después de aceptarla en Iris (falla asíncrona, `conversacion.mensaje_fallido`). */
 export const ID_RECHAZA_META = 516;
 

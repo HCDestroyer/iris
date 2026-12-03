@@ -119,13 +119,14 @@ test.describe("bandeja de conversaciones", () => {
         await page.screenshot({ path: path.join(carpeta, `bandeja-ventana-cerrada-${info.project.name}.png`) });
         await expect(page.getByRole("textbox", { name: /Mensaje para/ })).toHaveCount(0);
         await page.getByRole("button", { name: "Elegir plantilla" }).click();
-        await page.getByRole("button", { name: /Seguimiento de soporte/ }).click();
-        await page.getByRole("button", { name: "Enviar plantilla" }).click();
-        await expect(page.getByText("Obligatoria")).toBeVisible();
-        await page.getByRole("textbox", { name: "nombre" }).fill("Don Pedro");
-        await expect(page.getByText("Hola Don Pedro, ¿pudiste volver a conectarte?")).toBeVisible();
-        await page.getByRole("button", { name: "Enviar plantilla" }).click();
-        await expect(page.getByRole("log", { name: "Mensajes" })).toContainText("Plantilla «seguimiento»");
+        const dialogo = page.getByRole("dialog", { name: "Enviar una plantilla" });
+        await dialogo.locator('[data-plantilla="seguimiento"]').click();
+        await dialogo.getByRole("button", { name: "Enviar plantilla" }).click();
+        await expect(dialogo.getByText("Escribe «Nombre»")).toBeVisible();
+        await dialogo.getByRole("textbox", { name: "Nombre" }).fill("Don Pedro");
+        await expect(dialogo.getByText("Hola Don Pedro, ¿pudiste volver a conectarte?")).toBeVisible();
+        await dialogo.getByRole("button", { name: "Enviar plantilla" }).click();
+        await expect(page.getByRole("log", { name: "Mensajes" })).toContainText("Plantilla «Seguimiento»");
         await esperarSinDesbordes(page);
     });
 

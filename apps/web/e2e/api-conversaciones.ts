@@ -5,7 +5,7 @@ import { agentesBandeja11, bandeja11, canalesBandeja11, colasBandeja11, PERMISOS
 import { apiAsistente, PERMISO_SUGERENCIAS, type OpcionesAsistente } from "./api-asistente";
 import { apiFase3 } from "./api-asistente3";
 import { recortarServicio } from "./recorte-servicio";
-import { ID_RECHAZA_META, PLANTILLAS_CONV } from "./plantillas-conv";
+import { ID_PAUSADA_AL_ENVIAR, ID_RECHAZA_META, PLANTILLAS_CONV } from "./plantillas-conv";
 import { PERMISO_CATEGORIZAR } from "../lib/asistente/permisos";
 import type { Contadores, Conversacion, Mensaje } from "../lib/conversaciones/tipos";
 import type { CuentaBancaria } from "../lib/conversaciones/cuentas";
@@ -566,6 +566,10 @@ export function apiConversaciones(actorId: () => number, opciones: OpcionesConve
                 const elegida = pedida ? PLANTILLAS_CONV.find((p) => (pedida.plantillaId ? p.plantillaId === pedida.plantillaId : p.codigo === pedida.codigo)) : undefined;
                 if (pedida) {
                     if (!elegida) return (await problema(route, P("plantilla_no_aprobada", 422, "No se puede", { detail: "La plantilla no es de la cuenta de WhatsApp de este número" })), true);
+                    // Meta la pausó entre la lista y el envío: el servidor lo dice con la causa.
+                    if (elegida.plantillaId === ID_PAUSADA_AL_ENVIAR) {
+                        return (await problema(route, P("plantilla_no_disponible", 422, "No se puede usar esta plantilla", { detail: `«${elegida.etiqueta}»: Pausada por calidad: Meta la reactiva a las 15:00 (03/12)` })), true);
+                    }
                     if (!elegida.disponible) return (await problema(route, P("plantilla_no_disponible", 422, "No se puede usar esta plantilla", { detail: `«${elegida.etiqueta}»: ${elegida.motivoTexto ?? ""}` })), true);
                     const faltan = elegida.variables.filter((v) => !v.automatica && !(pedida.variables[v.nombre] ?? "").trim());
                     if (faltan.length > 0) {

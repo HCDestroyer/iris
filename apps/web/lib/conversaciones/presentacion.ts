@@ -294,6 +294,12 @@ export function motivoFalla(motivo: string): string {
     }
 }
 
+/** El nombre técnico de una plantilla en llano: «seguimiento_reporte» → «Seguimiento reporte». */
+export function nombrePlantillaLegible(nombre: string): string {
+    const s = nombre.replace(/[_\s]+/g, " ").trim();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : nombre;
+}
+
 export function tamanoLegible(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
