@@ -202,10 +202,16 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      # Caché de ~/.gradle/caches y ~/.gradle/wrapper (la de setup-java, sin acciones nuevas): con
+      # ella Gradle no vuelve a bajar los plugins ni la distribución en cada corrida. La llave sale de
+      # pnpm-lock.yaml, que fija el plugin de React Native y los módulos de Expo (android/ no existe
+      # todavía: lo genera expo prebuild más abajo).
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Instalar dependencias
         working-directory: .
@@ -263,6 +269,34 @@ jobs:
           echo "distributionSha256Sum=${GRADLE_SHA256}" >>"$props"
 
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # La primera resolución de red de Gradle (los plugins de los settings, como
+      # foojay-resolver-convention del plugin de React Native) a veces falla de paso: «could not
+      # resolve plugin artifact» en MavenRepo, Google y el Plugin Portal a la vez (0.42.0 y 0.44.0; al
+      # repetir pasa). Se resuelve aquí, con reintentos y espera creciente, y queda en ~/.gradle:
+      # assembleRelease ya no depende de esa única resolución. En el reintento, --refresh-dependencies
+      # vuelve a preguntar a los repositorios en lugar de fiarse de lo que quedó a medias.
+      - name: Resolver plugins de Gradle (con reintentos)
+        working-directory: apps/movil/android
+        env:
+          NODE_ENV: production
+        run: |
+          set -euo pipefail
+          intentos=4
+          for ((i = 1; i <= intentos; i++)); do
+            extra=()
+            if ((i > 1)); then extra=(--refresh-dependencies); fi
+            if ./gradlew help --no-daemon --quiet "${extra[@]}"; then
+              exit 0
+            fi
+            if ((i < intentos)); then
+              espera=$((i * 30))
+              echo "::warning::Gradle no pudo resolver sus plugins (intento $i de $intentos); se reintenta en ${espera} s."
+              sleep "$espera"
+            fi
+          done
+          echo "::error::Gradle no pudo resolver sus plugins tras $intentos intentos."
+          exit 1
 
       - name: gradlew assembleRelease
         working-directory: apps/movil/android
