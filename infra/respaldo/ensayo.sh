@@ -38,13 +38,16 @@ fi
 
 "$aqui/restaurar.sh" "$respaldo" "$destino"
 
-# Conteo exacto por tabla (no las estimaciones de pg_stat): una consulta por tabla.
+# Conteo exacto por tabla (no las estimaciones de pg_stat): una consulta por tabla. Sin
+# nucleo.respaldos: respaldar.sh anota ahí el respaldo después de volcarlo (la restauración tiene
+# una fila menos a propósito).
 conteos() {
     local url="$1"
     psql "$url" -XAtq -F ' ' <<'SQL'
 select format('select %L, count(*) from %I.%I;', schemaname || '.' || tablename, schemaname, tablename)
 from pg_tables
 where schemaname not in ('pg_catalog', 'information_schema')
+  and (schemaname, tablename) <> ('nucleo', 'respaldos')
 order by schemaname, tablename
 \gexec
 SQL
