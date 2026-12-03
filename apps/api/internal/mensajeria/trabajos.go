@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
@@ -97,37 +96,21 @@ func (w *trabajadorMantenimiento) Work(ctx context.Context, _ *river.Job[ArgsMan
 	return nil
 }
 
-// Reloj encola el despacho de webhooks (cada 10 s) y el mantenimiento (cada minuto) hasta que ctx
-// termina. En lugar de trabajos periódicos de River (que solo encola el líder, y el líder puede ser
-// el worker de la API, que no conoce estos jobs), cada proceso de mensajería los encola únicos por
-// periodo: con varias réplicas, igual corre uno.
-func Reloj(ctx context.Context, cliente *river.Client[pgx.Tx], log *slog.Logger) {
-	encolar := func(args river.JobArgs) {
-		if _, err := cliente.Insert(ctx, args, nil); err != nil && ctx.Err() == nil {
-			log.WarnContext(ctx, "mensajeria: encolar trabajo del reloj", "trabajo", args.Kind(), "err", err)
-		}
+// TrabajosPeriodicos: el despacho de webhooks y el latido del servidor de IA (cada 10 s), el
+// mantenimiento (cada minuto) y la revisión de las llamadas vivas (cada 5 s, contratos/voz.md §3.3).
+// Los declara el cliente de River de cmd/mensajeria, en su propio schema (river_mensajeria): el líder
+// de ese schema es siempre una réplica de la mensajería, que conoce estos tipos. Cada uno es único
+// por su periodo (InsertOpts), así que un cambio de líder no lo duplica.
+func TrabajosPeriodicos() []*river.PeriodicJob {
+	cada := func(d time.Duration, args river.JobArgs, alArrancar bool) *river.PeriodicJob {
+		return river.NewPeriodicJob(river.PeriodicInterval(d), func() (river.JobArgs, *river.InsertOpts) { return args, nil },
+			&river.PeriodicJobOpts{RunOnStart: alArrancar})
 	}
-	encolar(ArgsDespacharWebhooks{})
-	encolar(ArgsMantenimiento{})
-	despacho, mant := time.NewTicker(10*time.Second), time.NewTicker(time.Minute)
-	defer despacho.Stop()
-	defer mant.Stop()
-	// Las llamadas vivas se revisan cada 5 s (contratos/voz.md §3.3).
-	voz := time.NewTicker(5 * time.Second)
-	defer voz.Stop()
-	for {
-		select {
-		case <-voz.C:
-			encolar(ArgsMantenimientoVoz{})
-			encolar(ArgsMetaVoz{})
-		case <-ctx.Done():
-			return
-		case <-despacho.C:
-			encolar(ArgsDespacharWebhooks{})
-			// El latido del servidor de IA (contratos/voz.md §4.5): cada 10 s.
-			encolar(ArgsServidorIA{})
-		case <-mant.C:
-			encolar(ArgsMantenimiento{})
-		}
+	return []*river.PeriodicJob{
+		cada(10*time.Second, ArgsDespacharWebhooks{}, true),
+		cada(10*time.Second, ArgsServidorIA{}, false),
+		cada(time.Minute, ArgsMantenimiento{}, true),
+		cada(5*time.Second, ArgsMantenimientoVoz{}, false),
+		cada(5*time.Second, ArgsMetaVoz{}, false),
 	}
 }

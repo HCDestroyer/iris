@@ -23,6 +23,12 @@ Los suscriptores deben ser idempotentes: un evento puede llegar más de una vez.
 
 - `NuevoClienteInsercion` + `Encolar`: la API encola jobs de River dentro de la transacción del
   caso de uso (`InsertTx`); `OpcionesWorker.Registrar` y `Periodicos` suman los de otros módulos.
+  Un cliente de solo inserción no tiene `Queues`: no entra en la elección de líder de su schema.
+- `EncolarPorCola`: un cliente por cola, en la misma transacción. River tiene un schema por proceso
+  que trabaja colas: `river` (cmd/worker: `default`, `integracion`, `relay`) y `river_mensajeria`
+  (cmd/mensajeria: `mensajeria`). Así el líder de cada schema conoce todos sus tipos y su rescatador
+  reintenta, en vez de descartar, un trabajo colgado. La API, el worker y la mensajería mandan los
+  jobs de la cola `mensajeria` a `river_mensajeria` y los demás a `river`.
 
 **Eventos:** el outbox no emite eventos de negocio; transporta todos los del catálogo
 (`.claude/integration/contratos/eventos.md`). Hoy no hay suscriptores internos registrados; los
