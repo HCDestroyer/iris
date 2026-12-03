@@ -40,6 +40,9 @@ type Deps struct {
 	// NotificacionesPush da el estado del push para /salud (configurado, sin_configurar, error);
 	// nil = no se informa.
 	NotificacionesPush func() string
+	// Relevo da el estado del relevo de audio del teléfono (servicio turn) para /salud de la
+	// mensajería (la salud del sistema de la API lo pregunta ahí); nil = no se informa.
+	Relevo func(ctx context.Context) string
 }
 
 // Nuevo devuelve el handler y la API (para leer el OpenAPI).
@@ -117,6 +120,8 @@ type estadoSalud struct {
 		Version string `json:"version"`
 		// Estado de las notificaciones push (no cambia `estado`: sin push, la API funciona igual).
 		NotificacionesPush string `json:"notificacionesPush,omitempty" enum:"configurado,sin_configurar,error" doc:"Push a la app por FCM: sin_configurar sin IRIS_FCM_PROYECTO e IRIS_FCM_CREDENCIALES; error si las credenciales no se pueden leer"`
+		// Solo en la mensajería: el estado del relevo de audio del teléfono (sin secretos).
+		Relevo string `json:"relevo,omitempty" enum:"escuchando,sin_configurar,apagado,error,no_responde" doc:"Solo el proceso de mensajería: estado del relevo de audio del teléfono (servicio turn)"`
 	}
 }
 
@@ -124,11 +129,14 @@ func registrarSistema(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "salud", Method: http.MethodGet, Path: "/api/v1/salud",
 		Summary: "El proceso responde", Tags: []string{"sistema"},
-	}, func(context.Context, *struct{}) (*estadoSalud, error) {
+	}, func(ctx context.Context, _ *struct{}) (*estadoSalud, error) {
 		s := &estadoSalud{}
 		s.Body.Estado, s.Body.Version = "ok", d.Version
 		if d.NotificacionesPush != nil {
 			s.Body.NotificacionesPush = d.NotificacionesPush()
+		}
+		if d.Relevo != nil {
+			s.Body.Relevo = d.Relevo(ctx)
 		}
 		return s, nil
 	})

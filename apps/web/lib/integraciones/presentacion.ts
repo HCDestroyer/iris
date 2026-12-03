@@ -186,6 +186,33 @@ export function conectorArgos(conectores: readonly Conector[]): Conector | undef
     return argos.find((c) => c.estado === "activo") ?? argos.at(-1);
 }
 
+/** Estado de un conector en Integraciones (decisión del PM, como Argos): Probada, Falla, Sin probar o Apagada. */
+export type EstadoConector = "probada" | "falla" | "sin_probar" | "apagada";
+
+export const PRESENTACION_CONECTOR: Record<EstadoConector, { tono: "neutral" | "success" | "warning" | "error"; icono: LucideIcon; texto: string }> = {
+    probada: { tono: "success", icono: CircleCheck, texto: "Probada" },
+    falla: { tono: "error", icono: CircleAlert, texto: "Falla" },
+    sin_probar: { tono: "warning", icono: CircleDashed, texto: "Sin probar" },
+    apagada: { tono: "neutral", icono: Unplug, texto: "Apagada" },
+};
+
+/**
+ * Apagada si el conector está apagado; activo: Probada si la última lectura del otro sistema salió
+ * bien (o, sin lectura, si ya llegó algún aviso suyo, como con Horus), Falla si salió mal y Sin
+ * probar si todavía no hay ni lectura ni aviso.
+ */
+export function estadoConector(c: Pick<Conector, "estado" | "versionEstado" | "ultimoWebhookEn">): EstadoConector {
+    if (c.estado !== "activo") return "apagada";
+    if (c.versionEstado === "ok") return "probada";
+    if (c.versionEstado) return "falla";
+    return c.ultimoWebhookEn ? "probada" : "sin_probar";
+}
+
+/** Los sistemas sin un conector activo (Iris trabaja con sus datos para lo de ese sistema). */
+export function sistemasSinConectar(conectores: readonly Pick<Conector, "sistema" | "estado">[]): Sistema[] {
+    return (["argosisp", "horus"] as const).filter((s) => !conectores.some((c) => c.sistema === s && c.estado === "activo"));
+}
+
 /** Ancla del diagnóstico del conector de Argos en `/administracion/integraciones`. */
 export const ANCLA_DIAGNOSTICO_ARGOS = "diagnostico-argos";
 /** Adónde lleva «Ver el conector de Argos» desde técnicos y bodegas. */

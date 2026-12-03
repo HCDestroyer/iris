@@ -419,6 +419,35 @@ const (
 	PermDatosLegalesConfigurar Permiso = "datos_legales.configurar"
 )
 
+// Apariencia de la instalación (internal/nucleo/apariencia): color, modo predeterminado, marca y
+// el logo y el fondo del inicio de sesión.
+const (
+	// PermAparienciaVer: ver la apariencia guardada y el catálogo de temas.
+	PermAparienciaVer Permiso = "apariencia.ver"
+	// PermAparienciaEditar: cambiar el tema, el modo predeterminado, la marca y el eslogan.
+	PermAparienciaEditar Permiso = "apariencia.editar"
+	// PermAparienciaSubirLogo / PermAparienciaQuitarLogo: el logo del inicio de sesión.
+	PermAparienciaSubirLogo  Permiso = "apariencia.subir_logo"
+	PermAparienciaQuitarLogo Permiso = "apariencia.quitar_logo"
+	// PermAparienciaSubirFondo / PermAparienciaQuitarFondo: el fondo del inicio de sesión.
+	PermAparienciaSubirFondo  Permiso = "apariencia.subir_fondo"
+	PermAparienciaQuitarFondo Permiso = "apariencia.quitar_fondo"
+	// PermAparienciaRestablecer: volver todo a los valores de fábrica (índigo, sin logo ni fondo).
+	PermAparienciaRestablecer Permiso = "apariencia.restablecer"
+)
+
+// Salud del sistema y uso de almacenamiento (internal/nucleo/sistema). De la instalación: no dependen
+// de la empresa activa. Por defecto solo admin.
+const (
+	// PermSistemaVerSalud: el estado de los componentes de Iris (API, base, Redis, colas, procesos y
+	// host). Sin él, el botón «Sistema» del encabezado no aparece.
+	PermSistemaVerSalud Permiso = "sistema.ver_salud"
+	// PermSistemaVerAlmacenamiento: el uso de almacenamiento (volúmenes, adjuntos, base y Redis).
+	PermSistemaVerAlmacenamiento Permiso = "sistema.ver_almacenamiento"
+	// PermSistemaRecalcularAlmacenamiento: volver a medir el almacenamiento ahora (botón «Recalcular»).
+	PermSistemaRecalcularAlmacenamiento Permiso = "sistema.recalcular_almacenamiento"
+)
+
 // Chat interno del equipo (servicio cmd/mensajeria; contratos/chat.md).
 const (
 	// PermChatVer: ver las conversaciones de las que eres miembro (y las de tu alcance con
@@ -550,6 +579,11 @@ var PermisosSensibles = map[Permiso]bool{
 	PermCorreoSistemaConfigurar: true,
 	// Lo que publican las páginas legales (a quién escribe un cliente para ejercer sus derechos).
 	PermDatosLegalesConfigurar: true,
+	// Lo que ve cualquiera en el inicio de sesión (marca, logo y fondo) y el color de todo el panel.
+	PermAparienciaEditar: true, PermAparienciaSubirLogo: true, PermAparienciaQuitarLogo: true,
+	PermAparienciaSubirFondo: true, PermAparienciaQuitarFondo: true, PermAparienciaRestablecer: true,
+	// Medir el almacenamiento recorre el almacén de adjuntos y la base: solo quien administra la instalación.
+	PermSistemaRecalcularAlmacenamiento: true,
 	// Voz: los ajustes de voz de la empresa (las grabaciones llegan con E1c, con sus permisos).
 	PermVozConfigurar: true,
 	// La conexión con la centralita: credenciales del AMI y huella de su certificado.
@@ -600,6 +634,13 @@ var Catalogo = []DefPermiso{
 	{PermAgendaRegistrarAusencia, "Registrar ausencias de un técnico (vacaciones, enfermedad…)"},
 	{PermAgendaVer, "Ver la agenda: zonas, cuadrillas, técnicos, citas y disponibilidad (según el alcance)"},
 	{PermAgendaVincularArgos, "Vincular la ficha de un técnico con su usuario de Argos (inventario por técnico, Argos ≥ 1.6.0) y ver los técnicos de Argos"},
+	{PermAparienciaEditar, "Cambiar la apariencia de Iris: color principal (uno de 7 temas con contraste verificado), modo predeterminado, nombre de la marca y eslogan"},
+	{PermAparienciaQuitarFondo, "Quitar la imagen de fondo del inicio de sesión"},
+	{PermAparienciaQuitarLogo, "Quitar el logo del inicio de sesión"},
+	{PermAparienciaRestablecer, "Restablecer la apariencia de fábrica (índigo, modo del sistema, marca Iris, sin logo ni fondo)"},
+	{PermAparienciaSubirFondo, "Subir la imagen de fondo del inicio de sesión (PNG, JPEG, WebP o SVG saneado, hasta 1,5 MB)"},
+	{PermAparienciaSubirLogo, "Subir el logo del inicio de sesión (PNG o SVG saneado, hasta 512 KB)"},
+	{PermAparienciaVer, "Ver la apariencia de Iris (color, modo, marca, logo y fondo del inicio de sesión) y el catálogo de temas"},
 	{PermBoletasAprobar, "Aprobar desde la conversación la boleta de pago del cliente: Argos registra el pago a nombre de tu usuario de Argos vinculado (que debe tener el permiso de caja)"},
 	{PermBoletasRechazar, "Rechazar desde la conversación la boleta de pago del cliente, con motivo y causa (lo decide tu usuario de Argos vinculado)"},
 	{PermBuzonesActivar, "Activar un buzón de correo (empieza a leer y abrir tickets)"},
@@ -776,6 +817,9 @@ var Catalogo = []DefPermiso{
 	{PermServidorIAAdministrar, "Administrar el servidor de IA de la instalación: enlazarlo, activarlo, probarlo, rotar sus credenciales, elegir qué empresas lo usan y desactivarlo (solo con todas las empresas)"},
 	{PermServidorIAVer, "Ver el servidor de IA de la instalación: estado, versión, GPU y modelos (solo con todas las empresas)"},
 	{PermServidorIAVerUso, "Ver el uso que tu empresa hace del servidor de IA y su estado general"},
+	{PermSistemaRecalcularAlmacenamiento, "Volver a medir ahora el uso de almacenamiento (volúmenes, adjuntos, base y Redis); uno a la vez y auditado"},
+	{PermSistemaVerAlmacenamiento, "Ver el uso de almacenamiento de la instalación: volúmenes, adjuntos por tipo, base de datos y Redis"},
+	{PermSistemaVerSalud, "Ver la salud del sistema: API, base, Redis, colas, eventos, procesos, respaldos y el servidor (botón «Sistema» del encabezado)"},
 	{PermSSOEmitir, "Pedir un ticket de autologin («Ver en Iris») para abrir un ticket, una orden o un prospecto (lo usa Argos con el token del canje)"},
 	{PermTicketsAsignar, "Asignar tickets a un usuario o a una cuadrilla"},
 	{PermTicketsCerrar, "Cerrar tickets (sin resolver, con motivo)"},
@@ -1041,6 +1085,7 @@ var modulosPermiso = map[string][2]string{
 	"tokens": {"usuarios", "Usuarios y accesos"},
 	"roles":  {"roles", "Roles y permisos"}, "permisos": {"roles", "Roles y permisos"},
 	"empresas":   {"empresas", "Empresas"},
+	"sistema":    {"sistema", "Sistema"},
 	"mensajeria": {"mensajeria", "Mensajería"}, "plantillas_whatsapp": {"mensajeria", "Mensajería"},
 	"conversaciones": {"conversaciones", "Conversaciones con clientes"}, "canales": {"conversaciones", "Conversaciones con clientes"},
 	"manuales": {"conversaciones", "Conversaciones con clientes"},

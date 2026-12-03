@@ -12,8 +12,10 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | Índice del manual | — | `docs/manual/indice.md` |
 | `/administracion/accesos` | `administracion/accesos` | `docs/manual/administracion/accesos.md` |
 | `/administracion/actividad-app` | `administracion/actividad-app` | `docs/manual/administracion/actividad-app.md` |
+| `/administracion/apariencia` | `administracion/apariencia` | `docs/manual/administracion/apariencia.md` |
 | `/administracion/integraciones/argos (y /vuelta)` | `administracion/argos` | `docs/manual/administracion/argos.md` |
 | `/administracion/asistente (conexión, límites, perfiles, categorías, reconexión y visitas)` | `administracion/asistente` | `docs/manual/administracion/asistente.md` |
+| `/administracion/almacenamiento` | `administracion/almacenamiento` | `docs/manual/administracion/almacenamiento.md` |
 | `/administracion/bandeja` | `administracion/bandeja` | `docs/manual/administracion/bandeja.md` |
 | `/administracion/buzones (nuevo y editar)` | `administracion/buzones` | `docs/manual/administracion/buzones.md` |
 | `/administracion/integraciones/centralita (conexión, teléfono y extensiones)` | `administracion/centralita` | `docs/manual/administracion/centralita.md` |
@@ -33,6 +35,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/administracion/plantillas-whatsapp (nueva, sugeridas, ficha y editar)` | `administracion/plantillas-whatsapp` | `docs/manual/administracion/plantillas-whatsapp.md` |
 | `/administracion/respuestas-rapidas (nueva y editar)` | `administracion/respuestas-rapidas` | `docs/manual/administracion/respuestas-rapidas.md` |
 | `/administracion/roles (nuevo y ficha)` | `administracion/roles` | `docs/manual/administracion/roles.md` |
+| `/administracion/salud` | `administracion/salud` | `docs/manual/administracion/salud.md` |
 | `/administracion/servidor-ia (avisos, enlazar y mantenimiento)` | `administracion/servidor-ia` | `docs/manual/administracion/servidor-ia.md` |
 | `/administracion/tokens` | `administracion/tokens` | `docs/manual/administracion/tokens.md` |
 | `/administracion/zonas` | `administracion/zonas` | `docs/manual/administracion/zonas.md` |

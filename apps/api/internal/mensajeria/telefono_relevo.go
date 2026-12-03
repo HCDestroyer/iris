@@ -174,6 +174,26 @@ func (m *Modulo) servidorRelevo(ctx context.Context) ServidorRelevo {
 	return s
 }
 
+// EstadoRelevo es el estado del servicio turn para /api/v1/salud de este proceso (la salud del sistema
+// de la API lo lee ahí: el socket del relevo solo lo monta la mensajería). Sin secretos ni números.
+// Con poco plazo: la salud de la API espera 1 s en total.
+func (m *Modulo) EstadoRelevo(ctx context.Context) string {
+	if m.cfg.TURN.Apagado {
+		return "apagado"
+	}
+	ctx, cancelar := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer cancelar()
+	e, err := relevo.Consultar(ctx, m.cfg.TURN.Socket)
+	if err != nil {
+		return "no_responde"
+	}
+	switch e.Estado {
+	case "escuchando", "sin_configurar", "apagado", "error":
+		return e.Estado
+	}
+	return "error"
+}
+
 // operaTodaLaInstalacion: una persona con empresas.todas sin límite de alcance (como el correo global y
 // el servidor de IA).
 func operaTodaLaInstalacion(ctx context.Context) bool {

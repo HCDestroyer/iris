@@ -239,3 +239,17 @@ sql:
         <<: *gen
         package: legalbd
         out: internal/nucleo/legal/bd
+  - <<: *base
+    queries: internal/nucleo/apariencia/consultas.sql
+    gen:
+      go:
+        <<: *gen
+        package: aparienciabd
+        out: internal/nucleo/apariencia/bd
+  - <<: *base
+    queries: internal/nucleo/sistema/consultas.sql
+    gen:
+      go:
+        <<: *gen
+        package: sistemabd
+        out: internal/nucleo/sistema/bd

@@ -54,12 +54,17 @@ if [ "$compose" = 1 ]; then
         docker compose -f "${IRIS_COMPOSE_ARCHIVO:-$raiz/infra/docker-compose.yml}" --env-file "$env_file" exec -T postgres \
             pg_dump --format=custom --compress=6 --username "$usuario" --dbname "$base"
     }
+    consultar() {
+        docker compose -f "${IRIS_COMPOSE_ARCHIVO:-$raiz/infra/docker-compose.yml}" --env-file "$env_file" exec -T postgres \
+            psql -X -q -v ON_ERROR_STOP=1 --username "$usuario" --dbname "$base" "$@"
+    }
 else
     url="$(leer IRIS_DB_URL)"
     [ -n "$url" ] || { echo "Falta IRIS_DB_URL." >&2; exit 1; }
     command -v pg_dump >/dev/null || { echo "Falta pg_dump (cliente de PostgreSQL 16)." >&2; exit 1; }
     base="$(psql "$url" -XAtqc 'select current_database()')"
     volcar() { pg_dump --format=custom --compress=6 --dbname "$url"; }
+    consultar() { psql -X -q -v ON_ERROR_STOP=1 --dbname "$url" "$@"; }
 fi
 
 mkdir -p "$dir"
@@ -73,6 +78,15 @@ volcar | age --encrypt --recipients-file "$destinatarios" --output "$parcial"
 mv "$parcial" "$dir/$nombre"
 (cd "$dir" && sha256sum "$nombre" >"$nombre.sha256")
 echo "Respaldo: $dir/$nombre ($(du -h "$dir/$nombre" | cut -f1))"
+
+# La salud del sistema (Administración › Salud) lee el último respaldo de nucleo.respaldos: solo el
+# nombre del archivo y su tamaño, nunca la carpeta. Si no se puede anotar (una base anterior a la
+# tabla), el respaldo vale igual.
+tamano="$(stat -c %s "$dir/$nombre" 2>/dev/null || wc -c <"$dir/$nombre")"
+if ! printf '%s\n' "INSERT INTO nucleo.respaldos (archivo, tamano_bytes, cifrado) VALUES (:'archivo', :'tamano', true);" |
+    consultar -v archivo="$nombre" -v tamano="${tamano//[^0-9]/}" >/dev/null; then
+    echo "Aviso: no se pudo anotar el respaldo en la base (la salud del sistema no lo verá)." >&2
+fi
 
 if [ "$dias" -gt 0 ] 2>/dev/null; then
     # Solo los archivos de respaldo de esta base: <base>-<AAAAMMDDTHHMMSSZ>.dump.age y, del
