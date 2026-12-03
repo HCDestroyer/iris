@@ -26,6 +26,8 @@ export type OpcionesSistema = {
     enCurso?: boolean;
     /** El próximo «Recalcular» queda parcial. */
     parcial?: boolean;
+    /** El próximo «Recalcular» responde 429: faltan esos segundos para poder volver a calcular. */
+    pronto?: number;
 };
 
 const hace = (seg: number) => new Date(Date.now() - seg * 1000).toISOString();
@@ -155,6 +157,7 @@ export function apiSistema(opciones: OpcionesSistema | undefined) {
     const estado = opciones?.estado ?? "degradado";
     let enCurso = opciones?.enCurso ?? false;
     let parcial = opciones?.parcial ?? false;
+    let pronto = opciones?.pronto ?? 0;
     let alm: Almacenamiento = opciones?.sinCalculo
         ? { enCurso: false, historial: [] }
         : { enCurso: false, calculo: calculo(3, "cron", "completo", 5 * 3600), resultado: resultado(false), historial: [calculo(3, "cron", "completo", 5 * 3600), calculo(2, "boton", "completo", 86400 + 600), calculo(1, "cron", "completo", 2 * 86400)] };
@@ -179,6 +182,16 @@ export function apiSistema(opciones: OpcionesSistema | undefined) {
             if (enCurso) {
                 enCurso = false;
                 return (await problema(route, { type: "urn:iris:problema:calculo_en_curso", title: "Conflicto", status: 409, detail: "Ya se está calculando el almacenamiento; espera a que termine" }), true);
+            }
+            if (pronto > 0) {
+                const s = pronto;
+                pronto = 0;
+                await route.fulfill({
+                    status: 429,
+                    headers: { "Content-Type": "application/problem+json", "Retry-After": String(s) },
+                    body: JSON.stringify({ type: "urn:iris:problema:recalculo_reciente", title: "Demasiado pronto", status: 429, detail: `Se acaba de calcular. Espera ${s} s para volver a calcular` } satisfies Problema),
+                });
+                return true;
             }
             const id = (alm.historial?.[0]?.id ?? 0) + 1;
             const nuevo = calculo(id, "boton", parcial ? "parcial" : "completo", 0);

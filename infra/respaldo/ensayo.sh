@@ -39,8 +39,7 @@ fi
 "$aqui/restaurar.sh" "$respaldo" "$destino"
 
 # Conteo exacto por tabla (no las estimaciones de pg_stat): una consulta por tabla. Sin
-# nucleo.respaldos: respaldar.sh anota ahí el respaldo después de volcarlo (la restauración tiene
-# una fila menos a propósito).
+# nucleo.respaldos, que se revisa aparte: respaldar.sh anota ahí el respaldo después de volcarlo.
 conteos() {
     local url="$1"
     psql "$url" -XAtq -F ' ' <<'SQL'
@@ -63,6 +62,14 @@ if [ "$tablas" -eq 0 ] || [ "$filas" -eq 0 ]; then
 fi
 if ! diff -u "$tmp/origen.txt" "$tmp/destino.txt"; then
     echo "Los conteos difieren entre origen y restauración." >&2
+    exit 1
+fi
+# nucleo.respaldos: exactamente una fila menos en la restauración (la del respaldo que se acaba de
+# anotar, después del volcado).
+respaldos_origen="$(psql "$origen" -XAtqc 'select count(*) from nucleo.respaldos')"
+respaldos_destino="$(psql "$destino" -XAtqc 'select count(*) from nucleo.respaldos')"
+if [ "$((respaldos_origen - respaldos_destino))" -ne 1 ]; then
+    echo "nucleo.respaldos: el origen tiene $respaldos_origen filas y la restauración $respaldos_destino (se esperaba una menos)." >&2
     exit 1
 fi
 echo "Ensayo correcto: $tablas tablas y $filas filas iguales en origen y restauración ($base_destino)."

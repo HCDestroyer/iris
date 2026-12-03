@@ -748,6 +748,8 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.correo && actual.correo === CONSULTA.correo ? PERMISOS_CORREO.slice(0, 1) : []),
             ...(opciones.legal && actual.correo === ADMIN.correo ? PERMISOS_LEGAL : []),
             ...(opciones.sistema && actual.correo === ADMIN.correo ? PERMISOS_SISTEMA : []),
+            // Zoe tiene el permiso de ver la salud, pero no opera en todas las empresas: la API le dice 403.
+            ...(opciones.sistema && actual.correo === SUPERVISOR_ZONA.correo ? PERMISOS_SISTEMA.slice(0, 1) : []),
             ...(opciones.legal && (actual.correo === CONSULTA.correo || actual.correo === SUPERVISOR_ZONA.correo) ? PERMISOS_LEGAL.slice(0, 1) : []),
             ...(opciones.legal && actual.correo === CONSULTA.correo ? (["empresas.todas"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa && actual.correo === ADMIN.correo ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : []),
@@ -878,7 +880,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             return route.fulfill({ json: opciones.enlaces ?? ({} satisfies Schema<"EnlacesExternos">) });
         }
 
-        if (ruta.startsWith("/api/v1/sistema/") && (await sistema.manejar({ route, metodo, ruta, idempotencia: cabeceras["idempotency-key"], puede: (p) => permisos.includes(p as Permiso) }))) {
+        if (ruta.startsWith("/api/v1/sistema/") && (await sistema.manejar({ route, metodo, ruta, idempotencia: cabeceras["idempotency-key"], puede: (p) => permisos.includes(p as Permiso) && (permisos.includes("empresas.todas") || modo === "sin_conector") }))) {
             return;
         }
 

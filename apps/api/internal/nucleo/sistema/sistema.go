@@ -15,14 +15,30 @@ package sistema
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 )
+
+// alcanceInstalacion: la salud y el almacenamiento son de toda la instalación. Además de su permiso,
+// los ve quien opera en todas las empresas (empresas.todas) o cualquiera en una instalación sin
+// empresas, como los datos legales y el correo global. El job diario (actor sistema) pasa siempre.
+func alcanceInstalacion(ctx context.Context) error {
+	if contexto.ActorDe(ctx).Tipo == contexto.ActorSistema {
+		return nil
+	}
+	if e := contexto.EmpresasDe(ctx); e.Todas || e.Estado == contexto.EmpresaSinConector {
+		return nil
+	}
+	return nucleo.Prohibido("La salud y el almacenamiento son de toda la instalación: los ve quien opera en todas las empresas")
+}
 
 // DiscoDatos: la carpeta cuyo disco es el de datos. IRIS_SISTEMA_DISCO_DATOS o, sin ella, la de los
 // adjuntos locales (con S3, «/»: en un contenedor es el disco donde Docker guarda sus volúmenes).
@@ -109,6 +125,11 @@ type Config struct {
 	PlazoChequeo time.Duration
 	PlazoBoton   time.Duration
 	PlazoCron    time.Duration
+	// RelayIntervalo: cada cuánto corre el relevo del outbox en el worker (IRIS_RELAY_INTERVALO): el
+	// latido del worker. Cero = 5 s.
+	RelayIntervalo time.Duration
+	// LeerDisco (pruebas): por defecto, statfs.
+	LeerDisco func(ruta string) (Disco, error)
 }
 
 // Modulo reúne los casos de uso.
@@ -119,6 +140,12 @@ type Modulo struct {
 	VerAlmacenamiento *auditoria.Caso[struct{}, Almacenamiento]
 	Recalcular        *auditoria.Caso[struct{}, Almacenamiento]
 	calcularCron      *auditoria.Caso[struct{}, CalculoResumen]
+
+	// vuelo: lecturas del disco y de /proc que no han vuelto (una a la vez por clave).
+	vuelo enVuelo
+	// recorriendo: el recorrido del almacén de un cálculo anterior sigue sin volver (un montaje
+	// colgado): el siguiente no lanza otro.
+	recorriendo atomic.Bool
 }
 
 // Nuevo arma el módulo.
@@ -146,6 +173,12 @@ func Nuevo(cfg Config) *Modulo {
 	}
 	if cfg.PlazoBoton <= 0 {
 		cfg.PlazoBoton = PlazoBoton
+	}
+	if cfg.RelayIntervalo <= 0 {
+		cfg.RelayIntervalo = 5 * time.Second
+	}
+	if cfg.LeerDisco == nil {
+		cfg.LeerDisco = disco
 	}
 	if cfg.PlazoCron <= 0 {
 		cfg.PlazoCron = PlazoCron

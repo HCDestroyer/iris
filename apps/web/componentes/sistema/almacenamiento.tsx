@@ -12,7 +12,6 @@ import { claveTrasError, nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { formatearFecha } from "@/lib/fechas";
 import { useLectura } from "@/lib/lectura";
-import { useSesion } from "@/lib/sesion";
 import {
     leerAlmacenamiento,
     NOMBRE_ALMACEN,
@@ -24,7 +23,7 @@ import {
     type ResultadoAlmacenamiento,
 } from "@/lib/sistema/almacenamiento";
 import { bytes, desdeHace, porcentaje, tonoDisco } from "@/lib/sistema/formato";
-import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_SALUD, RUTA_SALUD } from "@/lib/sistema/salud";
+import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_SALUD, RUTA_SALUD, useVeSistema } from "@/lib/sistema/salud";
 
 /**
  * Administración › Almacenamiento: lo que midió el último cálculo (el job diario o «Recalcular»):
@@ -32,12 +31,12 @@ import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_SALUD, RUTA_SALUD } from
  * historial. Nada se borra desde aquí.
  */
 export function AlmacenamientoPantalla() {
-    const { puede } = useSesion();
     const ahora = useAhora(15_000);
+    const veSalud = useVeSistema(PERMISO_VER_SALUD);
     const lectura = useLectura(leerAlmacenamiento);
     const [calculando, setCalculando] = useState(false);
     const clave = useRef(nuevaClaveIdempotencia());
-    const puedeRecalcular = puede([PERMISO_RECALCULAR_ALMACENAMIENTO]);
+    const puedeRecalcular = useVeSistema(PERMISO_RECALCULAR_ALMACENAMIENTO);
     const datos = lectura.estado === "listo" ? lectura.datos : null;
 
     async function recalcular() {
@@ -54,7 +53,12 @@ export function AlmacenamientoPantalla() {
         } catch (e) {
             clave.current = claveTrasError(e, clave.current);
             const enCurso = e instanceof ErrorApi && e.codigo === "calculo_en_curso";
-            avisar({ tono: enCurso ? "warning" : "error", titulo: enCurso ? "Ya se está calculando" : "No se pudo recalcular", descripcion: mensajeDeError(e).detalle ?? mensajeDeError(e).titulo });
+            const pronto = e instanceof ErrorApi && e.codigo === "recalculo_reciente";
+            avisar({
+                tono: enCurso || pronto ? "warning" : "error",
+                titulo: enCurso ? "Ya se está calculando" : pronto ? "Se acaba de calcular" : "No se pudo recalcular",
+                descripcion: mensajeDeError(e).detalle ?? mensajeDeError(e).titulo,
+            });
             if (enCurso) void lectura.refrescar({ silencioso: true });
         } finally {
             setCalculando(false);
@@ -73,7 +77,7 @@ export function AlmacenamientoPantalla() {
                 }
                 acciones={
                     <div className="flex flex-wrap gap-2">
-                        {puede([PERMISO_VER_SALUD]) ? (
+                        {veSalud ? (
                             <Boton variante="secundario" asChild>
                                 <Link href={RUTA_SALUD}>
                                     <Activity />

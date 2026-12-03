@@ -4,7 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -141,6 +146,9 @@ func (m *Modulo) nuevoVerAlmacenamiento() *auditoria.Caso[struct{}, Almacenamien
 		Accion: "sistema.ver_almacenamiento", Permiso: nucleo.PermSistemaVerAlmacenamiento, SinEmpresa: true,
 		AuditarExito: func(Almacenamiento) bool { return false },
 		Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (Almacenamiento, error) {
+			if err := alcanceInstalacion(ctx); err != nil {
+				return Almacenamiento{}, err
+			}
 			return m.leer(ctx, t)
 		},
 	})
@@ -194,6 +202,9 @@ func (m *Modulo) nuevoRecalcular() *auditoria.Caso[struct{}, Almacenamiento] {
 	return auditoria.Nuevo(auditoria.Caso[struct{}, Almacenamiento]{
 		Accion: "sistema.recalcular_almacenamiento", Permiso: nucleo.PermSistemaRecalcularAlmacenamiento, SinEmpresa: true,
 		Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (Almacenamiento, error) {
+			if err := alcanceInstalacion(ctx); err != nil {
+				return Almacenamiento{}, err
+			}
 			actor := contexto.ActorDe(ctx)
 			if actor.ID == 0 {
 				return Almacenamiento{}, nucleo.Prohibido("El cálculo desde el botón lo pide una persona o un token")
@@ -211,9 +222,32 @@ func (m *Modulo) nuevoCalcularCron() *auditoria.Caso[struct{}, CalculoResumen] {
 	return auditoria.Nuevo(auditoria.Caso[struct{}, CalculoResumen]{
 		Accion: "sistema.recalcular_almacenamiento", Permiso: nucleo.PermSistemaRecalcularAlmacenamiento, SinEmpresa: true,
 		Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (CalculoResumen, error) {
-			return m.calcularYGuardar(ctx, t, "cron", nil, m.cfg.PlazoCron)
+			res, err := m.calcularYGuardar(ctx, t, "cron", nil, m.cfg.PlazoCron)
+			if err != nil {
+				return res, err
+			}
+			// El historial guarda los últimos HistorialMaximo cálculos (los adjuntos y archivos nunca se tocan).
+			borrados, err := sistemabd.New(t).PurgarHistorialAlmacenamiento(ctx, HistorialMaximo)
+			if err != nil {
+				return res, err
+			}
+			t.Anotar(map[string]any{"historial_purgado": borrados})
+			return res, nil
 		},
 	})
+}
+
+// EsperaBoton: lo mínimo entre dos cálculos desde el botón (la lectura recorre el almacén y la base).
+const EsperaBoton = 2 * time.Minute
+
+// HistorialMaximo: filas del historial que se guardan (el job diario purga las más viejas).
+const HistorialMaximo = 90
+
+// errMuyPronto: el último cálculo desde el botón fue hace menos de EsperaBoton (429 con Retry-After).
+func errMuyPronto(falta time.Duration) error {
+	seg := int64((falta + time.Second - 1) / time.Second)
+	return nucleo.NuevoProblema(http.StatusTooManyRequests, "recalculo_reciente", "Demasiado pronto",
+		fmt.Sprintf("Se acaba de calcular. Espera %d s para volver a calcular", seg)).ConCabecera("Retry-After", strconv.FormatInt(seg, 10))
 }
 
 // ErrEnCurso: ya hay un cálculo corriendo (409).
@@ -240,6 +274,22 @@ func (m *Modulo) calcularYGuardar(ctx context.Context, t *auditoria.Tx, origen s
 	if !tomado {
 		conn.Release()
 		return CalculoResumen{}, errEnCurso()
+	}
+	if origen == "boton" {
+		// Con el candado tomado: dos botones a la vez no se cuelan por la ventana.
+		ultimo, err := sistemabd.New(t).UltimoCalculoBoton(ctx)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			_, _ = q.SoltarCandadoAlmacenamiento(context.WithoutCancel(ctx), claveCandado)
+			conn.Release()
+			return CalculoResumen{}, err
+		}
+		if err == nil {
+			if falta := EsperaBoton - m.ahora().Sub(ultimo); falta > 0 {
+				_, _ = q.SoltarCandadoAlmacenamiento(context.WithoutCancel(ctx), claveCandado)
+				conn.Release()
+				return CalculoResumen{}, errMuyPronto(falta)
+			}
+		}
 	}
 	defer func() {
 		// Con un contexto propio: si ctx ya venció, el candado se suelta igual.
@@ -292,91 +342,115 @@ func (m *Modulo) calcularYGuardar(ctx context.Context, t *auditoria.Tx, origen s
 }
 
 // medir corre las partes en paralelo con un solo plazo. Lo que no termina (o falla) va en faltaron.
+// Nunca espera más allá del plazo: una parte colgada (un disco NFS que no responde) se abandona, su
+// resultado tardío se descarta y el cálculo queda parcial (así el candado se suelta a tiempo).
 func (m *Modulo) medir(ctx context.Context, plazo time.Duration) (ResultadoAlmacenamiento, []string) {
 	ctx, cancelar := context.WithTimeout(ctx, plazo)
 	defer cancelar()
 	var (
-		mu       sync.Mutex
-		wg       sync.WaitGroup
-		r        = ResultadoAlmacenamiento{Volumenes: []Volumen{}}
-		faltaron []string
+		mu        sync.Mutex
+		cerrado   bool
+		r         = ResultadoAlmacenamiento{Volumenes: []Volumen{}}
+		faltaron  []string
+		adj       *AdjuntosAlmacenamiento
+		recorrido *RecorridoAlmacen
+		hechas    = map[string]bool{}
+		lanzadas  []string
 	)
-	falto := func(parte string) {
-		mu.Lock()
-		faltaron = append(faltaron, parte)
-		mu.Unlock()
-	}
-	parte := func(fn func()) {
-		wg.Add(1)
+	terminadas := make(chan string, 8)
+	// parte corre fn en su gorrutina; fn devuelve cómo guardar su resultado (o un error). Lo guarda
+	// solo si medir todavía no cerró.
+	parte := func(nombre string, fn func() (func(), error)) {
+		lanzadas = append(lanzadas, nombre)
 		go func() {
-			defer wg.Done()
-			fn()
+			guardar, err := fn()
+			mu.Lock()
+			if !cerrado {
+				if err != nil {
+					faltaron = append(faltaron, nombre)
+				}
+				if guardar != nil {
+					guardar()
+				}
+				hechas[nombre] = true
+			}
+			mu.Unlock()
+			terminadas <- nombre
 		}()
 	}
-	parte(func() {
-		vs, err := m.medirVolumenes()
-		mu.Lock()
-		defer mu.Unlock()
-		if err != nil {
-			faltaron = append(faltaron, ParteVolumenes)
-		}
-		r.Volumenes = vs
+	parte(ParteVolumenes, func() (func(), error) {
+		vs, err := m.medirVolumenes(ctx)
+		return func() { r.Volumenes = vs }, err
 	})
-	parte(func() {
+	parte(ParteBase, func() (func(), error) {
 		b, err := m.medirBase(ctx)
 		if err != nil {
-			falto(ParteBase)
-			return
+			return nil, err
 		}
-		mu.Lock()
-		r.Base = &b
-		mu.Unlock()
+		return func() { r.Base = &b }, nil
 	})
 	if m.cfg.RedisURL != "" {
-		parte(func() {
+		parte(ParteRedis, func() (func(), error) {
 			mr, err := memoriaRedis(ctx, m.cfg.RedisURL)
 			if err != nil {
-				falto(ParteRedis)
-				return
+				return nil, err
 			}
-			mu.Lock()
-			r.Redis = &mr
-			mu.Unlock()
+			return func() { r.Redis = &mr }, nil
 		})
 	}
-	var adj *AdjuntosAlmacenamiento
-	parte(func() {
+	parte(ParteAdjuntos, func() (func(), error) {
 		a, err := m.medirAdjuntos(ctx)
 		if err != nil {
-			falto(ParteAdjuntos)
-			return
+			return nil, err
 		}
-		mu.Lock()
-		adj = &a
-		mu.Unlock()
+		return func() { adj = &a }, nil
 	})
-	var recorrido *RecorridoAlmacen
+	// Lo contado del almacén se ve aunque el recorrido no vuelva (atómicos).
+	var objetos, bytesAlmacen atomic.Int64
+	conRecorrido := false
 	if rec, ok := m.cfg.Almacen.(adjuntos.Recorredor); ok {
-		parte(func() {
-			var n, bytes int64
-			err := rec.Recorrer(ctx, func(_ string, tamano int64) { n, bytes = n+1, bytes+tamano })
-			mu.Lock()
-			recorrido = &RecorridoAlmacen{Objetos: n, Bytes: bytes, Completo: err == nil}
-			mu.Unlock()
-			if err != nil {
-				falto(ParteAlmacen)
-			}
-		})
+		if m.recorriendo.CompareAndSwap(false, true) {
+			conRecorrido = true
+			parte(ParteAlmacen, func() (func(), error) {
+				defer m.recorriendo.Store(false)
+				err := rec.Recorrer(ctx, func(_ string, tamano int64) {
+					objetos.Add(1)
+					bytesAlmacen.Add(tamano)
+				})
+				return nil, err
+			})
+		} else {
+			// El recorrido de un cálculo anterior sigue colgado: no se lanza otro.
+			faltaron = append(faltaron, ParteAlmacen)
+		}
 	}
-	wg.Wait()
+	pendientes := len(lanzadas)
+espera:
+	for pendientes > 0 {
+		select {
+		case <-terminadas:
+			pendientes--
+		case <-ctx.Done():
+			break espera
+		}
+	}
+	mu.Lock()
+	cerrado = true
+	for _, nombre := range lanzadas {
+		if !hechas[nombre] {
+			faltaron = append(faltaron, nombre)
+		}
+	}
+	if conRecorrido {
+		recorrido = &RecorridoAlmacen{Objetos: objetos.Load(), Bytes: bytesAlmacen.Load(), Completo: hechas[ParteAlmacen] && !slices.Contains(faltaron, ParteAlmacen)}
+	}
 	if adj != nil {
 		adj.Recorrido = recorrido
 		r.Adjuntos = adj
 	}
-	if faltaron == nil {
-		faltaron = []string{}
-	}
-	return r, ordenar(faltaron)
+	salida := r
+	mu.Unlock()
+	return salida, ordenar(faltaron)
 }
 
 func ordenar(partes []string) []string {
@@ -393,9 +467,9 @@ func ordenar(partes []string) []string {
 	return salida
 }
 
-func (m *Modulo) medirVolumenes() ([]Volumen, error) {
+func (m *Modulo) medirVolumenes(ctx context.Context) ([]Volumen, error) {
 	vs := []Volumen{}
-	d, err := disco(m.cfg.DiscoDatos)
+	d, err := m.leerDisco(ctx, m.cfg.DiscoDatos)
 	if err != nil {
 		return vs, err
 	}
@@ -405,7 +479,7 @@ func (m *Modulo) medirVolumenes() ([]Volumen, error) {
 	}
 	vs = append(vs, Volumen{Clave: "datos", Nombre: nombre, Disco: d, Estado: estadoDisco(d.Porcentaje), Compartido: m.cfg.DiscoBase == ""})
 	if m.cfg.DiscoBase != "" {
-		b, err := disco(m.cfg.DiscoBase)
+		b, err := m.leerDisco(ctx, m.cfg.DiscoBase)
 		if err != nil {
 			return vs, err
 		}

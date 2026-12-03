@@ -79,6 +79,9 @@ func (m *Modulo) nuevoVerSalud() *auditoria.Caso[struct{}, Salud] {
 		// Lectura repetida (el botón lee cada minuto): no deja fila de auditoría.
 		AuditarExito: func(Salud) bool { return false },
 		Logica: func(ctx context.Context, _ *auditoria.Tx, _ struct{}) (Salud, error) {
+			if err := alcanceInstalacion(ctx); err != nil {
+				return Salud{}, err
+			}
 			return m.Revisar(ctx), nil
 		},
 	})
@@ -359,38 +362,56 @@ var colasWorker = []string{"default", "integracion", "relay"}
 
 const kindRelay = "integracion.relay_outbox"
 
-// Latido del worker: el relevo del outbox termina cada pocos segundos y River anota cada 10 min que
-// las colas del worker siguen atendidas (river_queue.updated_at). Lo más nuevo de los dos.
+// Latido del worker: el relevo del outbox (integracion.relay_outbox) termina cada IRIS_RELAY_INTERVALO
+// (5 s). Ámbar sin una corrida en 24 intervalos (2 min como mínimo) y rojo en 60 (5 min como mínimo).
+// river_queue.updated_at (River lo anota cada 10 min) queda solo de respaldo cuando no hay ninguna
+// corrida del relevo guardada: nunca da más que «con problemas».
 const (
-	LatidoWorkerAmbar = 12 * time.Minute
-	LatidoWorkerRojo  = 30 * time.Minute
+	LatidoWorkerAmbarMin = 2 * time.Minute
+	LatidoWorkerRojoMin  = 5 * time.Minute
+	// ColasWorkerRespaldo: con solo el reporte de las colas, hasta cuándo se cree que vive.
+	ColasWorkerRespaldo = 12 * time.Minute
 )
+
+// umbralesLatido del worker según su intervalo del relevo.
+func umbralesLatido(intervalo time.Duration) (ambar, rojo time.Duration) {
+	return max(LatidoWorkerAmbarMin, 24*intervalo), max(LatidoWorkerRojoMin, 60*intervalo)
+}
 
 func (m *Modulo) chequeoWorker(ctx context.Context) []ComponenteSalud {
 	inicio := time.Now()
-	var ultimo *time.Time
-	err := m.cfg.Pool.QueryRow(ctx, `SELECT greatest(
-		(SELECT max(updated_at) FROM `+m.tabla("river_queue")+` WHERE name = ANY($1::text[])),
-		(SELECT max(finalized_at) FROM `+m.tabla("river_job")+` WHERE kind = $2 AND state = 'completed'))`, colasWorker, kindRelay).Scan(&ultimo)
+	var relevo, colas *time.Time
+	err := m.cfg.Pool.QueryRow(ctx, `SELECT
+		(SELECT max(finalized_at) FROM `+m.tabla("river_job")+` WHERE kind = $1 AND state = 'completed'),
+		(SELECT max(updated_at) FROM `+m.tabla("river_queue")+` WHERE name = ANY($2::text[]))`, kindRelay, colasWorker).Scan(&relevo, &colas)
 	if err != nil {
 		return []ComponenteSalud{componente("worker", "Trabajos de fondo (worker)", EstadoDesconocido, "No se pudo leer el latido de River")}
 	}
 	c := componente("worker", "Trabajos de fondo (worker)", EstadoOK, "")
 	c.LatenciaMs = ms(time.Since(inicio))
-	if ultimo == nil {
-		c.Estado, c.Detalle = EstadoCaido, "Nunca dio señales de vida (¿está encendido el worker?)"
-		return []ComponenteSalud{c}
-	}
-	edad := m.cfg.Reloj().Sub(*ultimo)
-	u := ultimo.UTC()
-	c.Desde = &u
-	c.Metricas["latido_seg"] = float64(int64(edad.Seconds()))
-	c.Detalle = "Último latido hace " + duracion(edad)
+	ambar, rojo := umbralesLatido(m.cfg.RelayIntervalo)
+	ahora := m.cfg.Reloj()
 	switch {
-	case edad >= LatidoWorkerRojo:
-		c.Estado = EstadoCaido
-	case edad >= LatidoWorkerAmbar:
+	case relevo != nil:
+		edad := ahora.Sub(*relevo)
+		u := relevo.UTC()
+		c.Desde = &u
+		c.Metricas["latido_seg"] = float64(int64(edad.Seconds()))
+		c.Detalle = "Último latido hace " + duracion(edad)
+		switch {
+		case edad >= rojo:
+			c.Estado = EstadoCaido
+		case edad >= ambar:
+			c.Estado = EstadoDegradado
+		}
+	case colas != nil && ahora.Sub(*colas) < ColasWorkerRespaldo:
+		// Sin corridas del relevo guardadas: solo el reporte de las colas (respaldo).
+		u := colas.UTC()
+		c.Desde = &u
 		c.Estado = EstadoDegradado
+		c.Detalle = "Sin corridas recientes del relevo de eventos; River vio sus colas hace " + duracion(ahora.Sub(*colas))
+	default:
+		c.Estado, c.Detalle = EstadoCaido, "Sin señales de vida (¿está encendido el worker?)"
 	}
 	return []ComponenteSalud{c}
 }
@@ -576,8 +597,8 @@ func numero(v float64) string {
 	return strings.Replace(fmt.Sprintf("%.1f", v), ".", ",", 1)
 }
 
-func (m *Modulo) chequeoCPU(context.Context) []ComponenteSalud {
-	carga, err := cargaCinco(m.cfg.Proc)
+func (m *Modulo) chequeoCPU(ctx context.Context) []ComponenteSalud {
+	carga, err := m.leerCarga(ctx)
 	if err != nil {
 		return []ComponenteSalud{componente("cpu", "Procesador", EstadoDesconocido, "No se pudo leer la carga del servidor")}
 	}
@@ -594,8 +615,9 @@ func (m *Modulo) chequeoCPU(context.Context) []ComponenteSalud {
 	return []ComponenteSalud{c}
 }
 
-func (m *Modulo) chequeoMemoria(context.Context) []ComponenteSalud {
-	total, disponible, err := memoria(m.cfg.Proc)
+func (m *Modulo) chequeoMemoria(ctx context.Context) []ComponenteSalud {
+	leido, err := m.leerMemoria(ctx)
+	total, disponible := leido[0], leido[1]
 	if err != nil {
 		return []ComponenteSalud{componente("memoria", "Memoria", EstadoDesconocido, "No se pudo leer la memoria del servidor")}
 	}
@@ -612,17 +634,20 @@ func (m *Modulo) chequeoMemoria(context.Context) []ComponenteSalud {
 	return []ComponenteSalud{c}
 }
 
-func (m *Modulo) chequeoDisco(context.Context) []ComponenteSalud {
-	cs := []ComponenteSalud{componenteDisco("disco", "Disco de datos", m.cfg.DiscoDatos)}
+func (m *Modulo) chequeoDisco(ctx context.Context) []ComponenteSalud {
+	cs := []ComponenteSalud{m.componenteDisco(ctx, "disco", "Disco de datos", m.cfg.DiscoDatos)}
 	if m.cfg.DiscoBase != "" {
-		cs = append(cs, componenteDisco("disco_base", "Disco de la base", m.cfg.DiscoBase))
+		cs = append(cs, m.componenteDisco(ctx, "disco_base", "Disco de la base", m.cfg.DiscoBase))
 	}
 	return cs
 }
 
 // componenteDisco nunca dice la carpeta: solo cuánto se usa.
-func componenteDisco(clave, nombre, ruta string) ComponenteSalud {
-	d, err := disco(ruta)
+func (m *Modulo) componenteDisco(ctx context.Context, clave, nombre, ruta string) ComponenteSalud {
+	d, err := m.leerDisco(ctx, ruta)
+	if errors.Is(err, errColgado) || errors.Is(err, context.DeadlineExceeded) {
+		return componente(clave, nombre, EstadoDesconocido, "Sin respuesta del disco")
+	}
 	if err != nil {
 		return componente(clave, nombre, EstadoDesconocido, "No se pudo leer el disco")
 	}

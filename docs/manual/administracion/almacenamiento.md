@@ -23,9 +23,12 @@ Saber cuánto espacio ocupa Iris y cuánto crece: los discos del servidor, los a
 **¿Recalcular borra algo?**
 No. Solo mide. Iris nunca borra archivos por el espacio.
 
+**Dice «Se acaba de calcular».**
+Desde el botón se puede calcular una vez cada 2 minutos. Espera los segundos que indica.
+
 **Dice «Ya se está calculando».**
 Solo se calcula uno a la vez. Espera unos segundos y vuelve a intentar.
 
 ## Permisos necesarios
 
-- Ver: `sistema.ver_almacenamiento`. Recalcular: `sistema.recalcular_almacenamiento` (**Administrador**).
+- Ver: `sistema.ver_almacenamiento`. Recalcular: `sistema.recalcular_almacenamiento` (**Administrador**). Además hay que operar en todas las empresas: es de toda la instalación.

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, conSesion, EMPRESAS, simularApi } from "./api-falsa";
+import { ADMIN, conSesion, EMPRESAS, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
 import type { OpcionesSistema } from "./api-sistema";
 import { esperarSinDesbordes } from "./desbordes";
 
@@ -61,6 +61,15 @@ test.describe("Botón «Sistema» del encabezado", () => {
     test("sin sistema.ver_salud no aparece ni se lee", async ({ page }) => {
         const api = await abrir(page, "/", null);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect(boton(page)).toHaveCount(0);
+        expect(api.peticiones.some((p) => p.ruta.startsWith("/api/v1/sistema/"))).toBe(false);
+    });
+
+    test("con sistema.ver_salud pero sin operar en todas las empresas no aparece (la API respondería 403)", async ({ page }) => {
+        const api = await simularApi(page, { sistema: {}, empresas: UNA });
+        await conSesion(page.context(), test.info().project.use.baseURL ?? "", SUPERVISOR_ZONA.correo);
+        await page.goto("/administracion/salud");
+        await expect(page.getByText("Es de toda la instalación")).toBeVisible();
         await expect(boton(page)).toHaveCount(0);
         expect(api.peticiones.some((p) => p.ruta.startsWith("/api/v1/sistema/"))).toBe(false);
     });
@@ -134,6 +143,12 @@ test.describe("Administración › Almacenamiento", () => {
         await abrir(page, "/administracion/almacenamiento", { enCurso: true });
         await page.getByTestId("recalcular").click();
         await expect(page.getByText("Ya se está calculando", { exact: true })).toBeVisible();
+
+        // Desde el botón, como mucho uno cada 2 min: la API responde 429 con cuánto falta.
+        await abrir(page, "/administracion/almacenamiento", { pronto: 95 });
+        await page.getByTestId("recalcular").click();
+        await expect(page.getByText("Se acaba de calcular", { exact: true })).toBeVisible();
+        await expect(page.getByText(/Espera 95 s/)).toBeVisible();
     });
 
     test("sin cálculos todavía", async ({ page }) => {

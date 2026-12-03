@@ -7,8 +7,7 @@ import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { desdeHace } from "@/lib/sistema/formato";
-import { ESTADOS, PERMISO_VER_ALMACENAMIENTO, RUTA_ALMACENAMIENTO, useSaludSistema, type ComponenteSalud, type EstadoComponente, type Salud } from "@/lib/sistema/salud";
-import { useSesion } from "@/lib/sesion";
+import { ESTADOS, PERMISO_VER_ALMACENAMIENTO, RUTA_ALMACENAMIENTO, useSaludSistema, useVeSistema, type ComponenteSalud, type EstadoComponente, type Salud } from "@/lib/sistema/salud";
 
 const TONO_FILA: Record<EstadoComponente, TonoIconoFila> = { ok: "exito", degradado: "atencion", caido: "peligro", desconocido: "neutro" };
 const GENERAL: Record<Salud["estado"], EstadoComponente> = { ok: "ok", degradado: "degradado", caido: "caido" };
@@ -50,10 +49,9 @@ export function FilaComponente({ componente: c, ahora }: { componente: Component
  * en Integraciones.
  */
 export function SaludPantalla() {
-    const { puede } = useSesion();
     const ahora = useAhora(15_000);
     const { salud, fallo, revisando, leer } = useSaludSistema(true);
-    const veAlmacenamiento = puede([PERMISO_VER_ALMACENAMIENTO]);
+    const veAlmacenamiento = useVeSistema(PERMISO_VER_ALMACENAMIENTO);
 
     return (
         <>

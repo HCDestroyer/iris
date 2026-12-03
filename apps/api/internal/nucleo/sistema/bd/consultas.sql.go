@@ -226,6 +226,20 @@ func (q *Queries) OutboxPendiente(ctx context.Context) (OutboxPendienteRow, erro
 	return i, err
 }
 
+const purgarHistorialAlmacenamiento = `-- name: PurgarHistorialAlmacenamiento :execrows
+DELETE FROM nucleo.almacenamiento_calculos
+WHERE id NOT IN (SELECT id FROM nucleo.almacenamiento_calculos ORDER BY terminado_en DESC, id DESC LIMIT $1)
+`
+
+// El historial guarda los últimos @guardar cálculos; lo demás se borra en el job diario.
+func (q *Queries) PurgarHistorialAlmacenamiento(ctx context.Context, guardar int32) (int64, error) {
+	result, err := q.db.Exec(ctx, purgarHistorialAlmacenamiento, guardar)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const soltarCandadoAlmacenamiento = `-- name: SoltarCandadoAlmacenamiento :one
 SELECT pg_advisory_unlock($1::bigint)::boolean
 `
@@ -279,6 +293,17 @@ func (q *Queries) UltimoCalculoAlmacenamiento(ctx context.Context) (NucleoAlmace
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const ultimoCalculoBoton = `-- name: UltimoCalculoBoton :one
+SELECT terminado_en FROM nucleo.almacenamiento_calculos WHERE origen = 'boton' ORDER BY terminado_en DESC LIMIT 1
+`
+
+func (q *Queries) UltimoCalculoBoton(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, ultimoCalculoBoton)
+	var terminado_en time.Time
+	err := row.Scan(&terminado_en)
+	return terminado_en, err
 }
 
 const ultimoRespaldo = `-- name: UltimoRespaldo :one

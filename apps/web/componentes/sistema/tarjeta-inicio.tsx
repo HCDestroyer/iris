@@ -5,8 +5,7 @@ import Link from "next/link";
 import { Bloque, claseEnlaceBloque } from "@/componentes/bloque";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { useAhora } from "@/componentes/tickets/insignias";
-import { useSesion } from "@/lib/sesion";
-import { conProblemas, PERMISO_VER_SALUD, RUTA_SALUD, useSaludSistema } from "@/lib/sistema/salud";
+import { conProblemas, PERMISO_VER_SALUD, RUTA_SALUD, useSaludSistema, useVeSistema } from "@/lib/sistema/salud";
 import { FilaComponente } from "./salud";
 
 /**
@@ -14,8 +13,7 @@ import { FilaComponente } from "./salud";
  * desde cuándo; si todo está bien no ocupa lugar. Solo con `sistema.ver_salud`.
  */
 export function TarjetaSaludServidor() {
-    const { puede } = useSesion();
-    const permitido = puede([PERMISO_VER_SALUD]);
+    const permitido = useVeSistema(PERMISO_VER_SALUD);
     if (!permitido) return null;
     return <Contenido />;
 }

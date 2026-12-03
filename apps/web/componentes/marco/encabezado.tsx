@@ -5,7 +5,7 @@ import { Activity, ClipboardPlus, Ellipsis, LifeBuoy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSesion } from "@/lib/sesion";
-import { PERMISO_VER_SALUD, puntoSistema, RUTA_SALUD, textoSistema, useSaludSistema } from "@/lib/sistema/salud";
+import { PERMISO_VER_SALUD, puntoSistema, RUTA_SALUD, textoSistema, useSaludSistema, useVeSistema } from "@/lib/sistema/salud";
 import { CREABLES } from "../barra-superior";
 
 /**
@@ -64,12 +64,11 @@ export function AccesosRapidos() {
  * Argos y Horus está en Administración › Integraciones). Botón redondo y neutro con el ícono de
  * actividad: punto ámbar si está degradado y rojo si está caído; sin punto si todo está bien o si la
  * lectura falla (nunca un estado inventado). Lee cada minuto con la pestaña visible. Solo con
- * `sistema.ver_salud`. Lleva a la página de Salud.
+ * `sistema.ver_salud` y operando en todas las empresas. Lleva a la página de Salud.
  */
 export function EstadoSistema() {
-    const { puede } = useSesion();
     const router = useRouter();
-    const permitido = puede([PERMISO_VER_SALUD]);
+    const permitido = useVeSistema(PERMISO_VER_SALUD);
     const { salud, error } = useSaludSistema(permitido);
     if (!permitido) return null;
     const estado = salud?.estado ?? null;

@@ -95052,7 +95052,7 @@
     },
     "/api/v1/sistema/almacenamiento": {
       "get": {
-        "description": "Permiso `sistema.ver_almacenamiento`; no depende de la empresa activa. Devuelve el último cálculo (no mide en el momento): volúmenes con su barra (datos y, si está montada aparte, la base; 80 % ámbar y 95 % rojo), adjuntos por entidad y tipo (tamaño, número, crecimiento de 30 días y el más grande) con lo que de verdad hay en el almacén (MinIO o carpeta local), la base (tamaño, por schema y las 10 tablas mayores) y Redis (memoria usada y pico). `calculo` dice cuándo y si quedó parcial (`faltaron`); `enCurso`, si hay uno corriendo; `historial`, los 10 últimos. Sin cálculos: sin `calculo` ni `resultado`.",
+        "description": "Permiso `sistema.ver_almacenamiento` y operar en todas las empresas (si no, 403); no depende de la empresa activa. Devuelve el último cálculo (no mide en el momento): volúmenes con su barra (datos y, si está montada aparte, la base; 80 % ámbar y 95 % rojo), adjuntos por entidad y tipo (tamaño, número, crecimiento de 30 días y el más grande) con lo que de verdad hay en el almacén (MinIO o carpeta local), la base (tamaño, por schema y las 10 tablas mayores) y Redis (memoria usada y pico). `calculo` dice cuándo y si quedó parcial (`faltaron`); `enCurso`, si hay uno corriendo; `historial`, los 10 últimos (se guardan 90; el job diario purga los más viejos). Sin cálculos: sin `calculo` ni `resultado`.",
         "operationId": "verAlmacenamientoSistema",
         "responses": {
           "200": {
@@ -95119,7 +95119,7 @@
     },
     "/api/v1/sistema/almacenamiento/recalcular": {
       "post": {
-        "description": "Permiso `sistema.recalcular_almacenamiento`; auditado. Mide ahora con 15 s de límite (el job diario tiene 5 min): lo que no alcanza queda `parcial` con sus partes en `faltaron`. Uno a la vez en toda la instalación: si ya hay uno (del botón o del job), 409 `calculo_en_curso`. Guarda el cálculo en el historial, emite `sistema.almacenamiento_calculado` y responde como el GET. Nada se borra.",
+        "description": "Permiso `sistema.recalcular_almacenamiento` y operar en todas las empresas (si no, 403); auditado. Desde el botón, como mucho uno cada 2 min: antes, 429 `recalculo_reciente` («Espera N s», con `Retry-After`). Mide ahora con 15 s de límite (el job diario tiene 5 min): lo que no alcanza queda `parcial` con sus partes en `faltaron`. Uno a la vez en toda la instalación: si ya hay uno (del botón o del job), 409 `calculo_en_curso`. Guarda el cálculo en el historial, emite `sistema.almacenamiento_calculado` y responde como el GET. Nada se borra.",
         "operationId": "recalcularAlmacenamientoSistema",
         "parameters": [
           {
@@ -95191,6 +95191,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -95218,7 +95228,7 @@
     },
     "/api/v1/sistema/salud": {
       "get": {
-        "description": "Permiso `sistema.ver_salud`; no depende de la empresa activa. Revisa en paralelo, cada uno con 1 s de límite y sin caché, los componentes de Iris por grupos: núcleo (api, postgres, redis), colas y eventos (cada cola de River: esperando y fallidos de la última hora; outbox: el pendiente más viejo), servicios (worker por su latido de River, mensajería y, con el teléfono encendido en alguna empresa, el relevo turn), procesos (tareas programadas clave y respaldos) y servidor (cpu, memoria y disco de datos). Cada componente: ok, degradado, caido o desconocido, con un detalle sin secretos, hosts ni rutas. Lo que no responde sale caído o desconocido: nunca un 500 por un componente. General: caido si cae api, postgres o redis; degradado si cualquier otro está degradado o caído. Umbrales: los de Argos (salud.md v1.1.0); disco 80 % ámbar y 95 % rojo. Las integraciones (Argos, Horus) no van aquí: su estado está en `GET /integraciones/conectores`.",
+        "description": "Permiso `sistema.ver_salud` y operar en todas las empresas (`empresas.todas`, o una instalación sin empresas; si no, 403): es de toda la instalación, no depende de la empresa activa. Revisa en paralelo, cada uno con 1 s de límite y sin caché, los componentes de Iris por grupos: núcleo (api, postgres, redis), colas y eventos (cada cola de River: esperando y fallidos de la última hora; outbox: el pendiente más viejo), servicios (worker por su latido de River, mensajería y, con el teléfono encendido en alguna empresa, el relevo turn), procesos (tareas programadas clave y respaldos) y servidor (cpu, memoria y disco de datos). Cada componente: ok, degradado, caido o desconocido, con un detalle sin secretos, hosts ni rutas. Lo que no responde sale caído o desconocido: nunca un 500 por un componente. General: caido si cae api, postgres o redis; degradado si cualquier otro está degradado o caído. Umbrales: los de Argos (salud.md v1.1.0); disco 80 % ámbar y 95 % rojo. Las integraciones (Argos, Horus) no van aquí: su estado está en `GET /integraciones/conectores`.",
         "operationId": "verSaludSistema",
         "responses": {
           "200": {

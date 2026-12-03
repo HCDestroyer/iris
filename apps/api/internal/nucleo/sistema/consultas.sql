@@ -49,3 +49,11 @@ SELECT pg_try_advisory_lock(@clave::bigint)::boolean;
 
 -- name: SoltarCandadoAlmacenamiento :one
 SELECT pg_advisory_unlock(@clave::bigint)::boolean;
+
+-- name: UltimoCalculoBoton :one
+SELECT terminado_en FROM nucleo.almacenamiento_calculos WHERE origen = 'boton' ORDER BY terminado_en DESC LIMIT 1;
+
+-- name: PurgarHistorialAlmacenamiento :execrows
+-- El historial guarda los últimos @guardar cálculos; lo demás se borra en el job diario.
+DELETE FROM nucleo.almacenamiento_calculos
+WHERE id NOT IN (SELECT id FROM nucleo.almacenamiento_calculos ORDER BY terminado_en DESC, id DESC LIMIT @guardar);

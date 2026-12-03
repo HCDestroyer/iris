@@ -44,6 +44,8 @@ type entorno struct {
 	bd  nucleo.BD
 	ctx context.Context
 	h   http.Handler
+	// desfase adelanta el reloj del módulo (la espera de 2 min entre cálculos del botón).
+	desfase time.Duration
 }
 
 type persona struct {
@@ -69,16 +71,20 @@ func nuevoEntorno(t *testing.T, cfg sistema.Config) *entorno {
 		}
 	})
 	cfg.Pool = pool
+	e := &entorno{t: t, bd: pool, ctx: ctx}
+	if cfg.Reloj == nil {
+		cfg.Reloj = func() time.Time { return time.Now().Add(e.desfase) }
+	}
 	if cfg.Version == "" {
 		cfg.Version = "1.2.3"
 	}
 	m := sistema.Nuevo(cfg)
-	e := &entorno{t: t, m: m, bd: pool, ctx: ctx}
+	e.m = m
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	e.h, _ = servidor.Nuevo(servidor.Deps{BD: pool, Log: log, Version: "prueba", Identidad: ident, Modulos: []func(huma.API){m.Registrar}})
 	limpiar := func() {
 		for _, sql := range []string{`DELETE FROM nucleo.almacenamiento_calculos`, `DELETE FROM nucleo.respaldos`, `DELETE FROM nucleo.adjuntos`,
-			`DELETE FROM integracion.outbox`, `DELETE FROM river.river_job`} {
+			`DELETE FROM integracion.outbox`, `DELETE FROM river.river_job`, `DELETE FROM river.river_queue`} {
 			if _, err := pool.Exec(context.Background(), sql); err != nil {
 				t.Error(err)
 			}
@@ -268,7 +274,11 @@ func TestSaludPermisosYGrupos(t *testing.T) {
 	// Sin el permiso: 403 (el botón no aparece). lectura no lo trae.
 	x.esperar(x.api(x.persona("lectura"), http.MethodGet, rutaSalud), http.StatusForbidden)
 	x.esperar(x.api(x.persona("supervisor"), http.MethodGet, rutaSalud), http.StatusForbidden)
-	x.esperar(x.api(x.conPermisos("sistema.ver_salud"), http.MethodGet, rutaSalud), http.StatusOK)
+	x.esperar(x.api(x.conPermisos("sistema.ver_salud", "empresas.todas"), http.MethodGet, rutaSalud), http.StatusOK)
+	// El permiso solo no basta: son datos de toda la instalación (empresas.todas).
+	x.esperar(x.api(x.conPermisos("sistema.ver_salud"), http.MethodGet, rutaSalud), http.StatusForbidden)
+	x.esperar(x.api(x.conPermisos("sistema.ver_almacenamiento"), http.MethodGet, rutaAlm), http.StatusForbidden)
+	x.esperar(x.api(x.conPermisos("sistema.ver_almacenamiento", "sistema.recalcular_almacenamiento"), http.MethodPost, rutaRecalcular), http.StatusForbidden)
 
 	r := x.esperar(x.api(admin, http.MethodGet, rutaSalud), http.StatusOK)
 	if r.cuerpo["version"] != "1.2.3" || r.cuerpo["commit"] != "abcdef1234567890" {
@@ -435,7 +445,7 @@ func TestAlmacenamientoRecalcularHistorialYCandado(t *testing.T) {
 		       (gen_random_uuid(), 1, 'ticket', '2', 'documento', 'application/pdf', 99, repeat('c', 64), 0, 'pendiente', 'local', 'e1/ticket/tres', null)`)
 
 	// Permisos: ver sin recalcular; sin ninguno, 403.
-	solover := x.conPermisos("sistema.ver_almacenamiento")
+	solover := x.conPermisos("sistema.ver_almacenamiento", "empresas.todas")
 	x.esperar(x.api(x.persona("supervisor"), http.MethodGet, rutaAlm), http.StatusForbidden)
 	x.esperar(x.api(solover, http.MethodPost, rutaRecalcular), http.StatusForbidden)
 
@@ -510,13 +520,21 @@ func TestAlmacenamientoRecalcularHistorialYCandado(t *testing.T) {
 	}
 	conn.Release()
 
+	// Desde el botón, como mucho uno cada 2 min: antes, 429 con cuánto falta.
+	pronto := x.api(admin, http.MethodPost, rutaRecalcular)
+	if pronto.status != http.StatusTooManyRequests || pronto.cuerpo["type"] != "urn:iris:problema:recalculo_reciente" || !strings.Contains(pronto.crudo, "Espera ") {
+		t.Fatalf("429: %d %s", pronto.status, pronto.crudo)
+	}
+	x.desfase = 2*time.Minute + time.Second
+	x.esperar(x.api(admin, http.MethodPost, rutaRecalcular), http.StatusOK)
+
 	// El job diario: actor sistema, sin usuario, 5 min de plazo; queda primero en el historial.
 	if _, err := x.m.CalcularDiario(nucleo.ConBD(pruebas.ContextoSistema(x.bd), x.bd)); err != nil {
 		t.Fatal(err)
 	}
 	v = x.esperar(x.api(solover, http.MethodGet, rutaAlm), http.StatusOK).cuerpo
 	h := v["historial"].([]any)
-	if len(h) != 2 || h[0].(map[string]any)["origen"] != "cron" || h[0].(map[string]any)["limiteSeg"] != float64(300) || h[0].(map[string]any)["usuarioId"] != nil {
+	if len(h) != 3 || h[0].(map[string]any)["origen"] != "cron" || h[0].(map[string]any)["limiteSeg"] != float64(300) || h[0].(map[string]any)["usuarioId"] != nil {
 		t.Fatalf("historial: %v", h)
 	}
 	// Nada se borró: el adjunto sigue en el almacén y en la base.
@@ -547,5 +565,108 @@ func TestAlmacenamientoParcialPorPlazo(t *testing.T) {
 	// Sin Redis configurado no es «faltó»: no aplica.
 	if r["resultado"].(map[string]any)["redis"] != nil {
 		t.Fatalf("redis: %v", r["resultado"])
+	}
+}
+
+func TestAlmacenamientoHistorialSePurgaEnElJobDiario(t *testing.T) {
+	x := nuevoEntorno(t, sistema.Config{DiscoDatos: t.TempDir()})
+	x.exec(`INSERT INTO nucleo.almacenamiento_calculos (origen, estado, iniciado_en, terminado_en, limite_seg, resultado)
+		SELECT 'cron', 'completo', now() - make_interval(days => n), now() - make_interval(days => n), 300, '{"volumenes":[]}'
+		FROM generate_series(1, 95) n`)
+	if _, err := x.m.CalcularDiario(nucleo.ConBD(pruebas.ContextoSistema(x.bd), x.bd)); err != nil {
+		t.Fatal(err)
+	}
+	if n := x.contar(`SELECT count(*) FROM nucleo.almacenamiento_calculos`); n != sistema.HistorialMaximo {
+		t.Fatalf("historial: %d", n)
+	}
+	// Se borraron los más viejos: el de hoy sigue.
+	if n := x.contar(`SELECT count(*) FROM nucleo.almacenamiento_calculos WHERE terminado_en > now() - interval '1 hour'`); n != 1 {
+		t.Fatalf("el de hoy: %d", n)
+	}
+}
+
+// discoColgado no vuelve nunca (un montaje NFS sin respuesta), hasta que la prueba termina.
+type discoColgado struct {
+	mu       sync.Mutex
+	llamadas int
+	soltar   chan struct{}
+}
+
+func (d *discoColgado) leer(string) (sistema.Disco, error) {
+	d.mu.Lock()
+	d.llamadas++
+	d.mu.Unlock()
+	<-d.soltar
+	return sistema.Disco{}, fmt.Errorf("soltado")
+}
+
+func (d *discoColgado) n() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.llamadas
+}
+
+func TestDiscoColgadoNoBloqueaNiAcumula(t *testing.T) {
+	d := &discoColgado{soltar: make(chan struct{})}
+	t.Cleanup(func() { close(d.soltar) })
+	x := nuevoEntorno(t, sistema.Config{LeerDisco: d.leer, PlazoChequeo: 200 * time.Millisecond, PlazoBoton: 300 * time.Millisecond})
+	admin := x.persona("admin")
+
+	for range 3 {
+		inicio := time.Now()
+		cs := componentes(t, x.esperar(x.api(admin, http.MethodGet, rutaSalud), http.StatusOK).cuerpo)
+		if time.Since(inicio) > 2*time.Second {
+			t.Fatalf("la salud esperó al disco colgado")
+		}
+		if cs["disco"]["estado"] != "desconocido" || cs["disco"]["detalle"] != "Sin respuesta del disco" {
+			t.Fatalf("disco: %v", cs["disco"])
+		}
+	}
+	// Recalcular no espera al disco: queda parcial y el candado se suelta (el siguiente no da 409).
+	for i := range 2 {
+		inicio := time.Now()
+		r := x.esperar(x.api(admin, http.MethodPost, rutaRecalcular), http.StatusOK).cuerpo
+		if time.Since(inicio) > 3*time.Second {
+			t.Fatalf("el cálculo esperó al disco colgado")
+		}
+		c := r["calculo"].(map[string]any)
+		if c["estado"] != "parcial" || fmt.Sprint(c["faltaron"]) != "[volumenes]" {
+			t.Fatalf("cálculo %d: %v", i, c)
+		}
+		x.desfase += 2*time.Minute + time.Second
+	}
+	// Una sola lectura colgada: las demás no lanzaron otra gorrutina.
+	if n := d.n(); n != 1 {
+		t.Fatalf("lecturas del disco lanzadas: %d", n)
+	}
+}
+
+func TestLatidoDelWorker(t *testing.T) {
+	x := nuevoEntorno(t, sistema.Config{DiscoDatos: t.TempDir(), RelayIntervalo: 5 * time.Second})
+	admin := x.persona("admin")
+	worker := func() map[string]any {
+		return componentes(t, x.esperar(x.api(admin, http.MethodGet, rutaSalud), http.StatusOK).cuerpo)["worker"]
+	}
+	relevo := func(hace string) {
+		x.exec(`DELETE FROM river.river_job`)
+		x.exec(`INSERT INTO river.river_job (args, kind, max_attempts, queue, state, attempt, attempted_at, finalized_at)
+			VALUES ('{}', 'integracion.relay_outbox', 1, 'relay', 'completed', 1, now() - $1::interval, now() - $1::interval)`, hace)
+	}
+	// El reporte de colas de River, reciente: con un relevo viejo no salva al worker.
+	x.exec(`INSERT INTO river.river_queue (name, created_at, updated_at) VALUES ('relay', now(), now() - interval '1 minute')`)
+	for _, c := range []struct{ hace, estado string }{{"10 seconds", "ok"}, {"3 minutes", "degradado"}, {"6 minutes", "caido"}} {
+		relevo(c.hace)
+		if w := worker(); w["estado"] != c.estado {
+			t.Fatalf("relevo de hace %s: %v", c.hace, w)
+		}
+	}
+	// Sin corridas del relevo guardadas: el reporte de colas es solo respaldo (a lo más «con problemas»).
+	x.exec(`DELETE FROM river.river_job`)
+	if w := worker(); w["estado"] != "degradado" {
+		t.Fatalf("solo colas: %v", w)
+	}
+	x.exec(`DELETE FROM river.river_queue`)
+	if w := worker(); w["estado"] != "caido" {
+		t.Fatalf("sin señales: %v", w)
 	}
 }

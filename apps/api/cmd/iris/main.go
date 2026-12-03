@@ -382,6 +382,7 @@ func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almac
 	return sistema.Config{
 		Pool: pool, Version: cfg.Version, Commit: commit, RedisURL: cfg.RedisURL, MensajeriaURL: urlMensajeria, Almacen: almacen,
 		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver,
+		RelayIntervalo: cfg.RelayIntervalo,
 	}
 }
 

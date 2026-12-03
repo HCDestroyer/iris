@@ -6,6 +6,7 @@ import { CircleCheck, CircleHelp, CircleX, TriangleAlert, type LucideIcon } from
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, resolver } from "@/lib/api/cliente";
 import { useLectura } from "@/lib/lectura";
+import { useSesion } from "@/lib/sesion";
 import type { Permiso } from "@/lib/menu";
 
 /*
@@ -24,6 +25,15 @@ export const PERMISO_RECALCULAR_ALMACENAMIENTO = "sistema.recalcular_almacenamie
 
 export const RUTA_SALUD = "/administracion/salud";
 export const RUTA_ALMACENAMIENTO = "/administracion/almacenamiento";
+
+/**
+ * ¿Puede ver lo de sistema con ese permiso? Como la API: además del permiso, opera en todas las
+ * empresas (`empresas.todas`) o la instalación no tiene empresas. Es de toda la instalación.
+ */
+export function useVeSistema(permiso: Permiso): boolean {
+    const { yo, puede } = useSesion();
+    return puede([permiso]) && (yo.todasLasEmpresas || yo.modoEmpresa === "sin_conector");
+}
 
 /** El botón lee cada minuto, solo con la pestaña visible. */
 export const INTERVALO_SALUD_MS = 60_000;

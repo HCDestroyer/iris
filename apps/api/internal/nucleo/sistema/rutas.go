@@ -31,7 +31,7 @@ const sinCache = "no-store"
 func (m *Modulo) Registrar(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "verSaludSistema", Method: http.MethodGet, Path: "/api/v1/sistema/salud", Summary: "Salud del sistema",
-		Description: "Permiso `sistema.ver_salud`; no depende de la empresa activa. Revisa en paralelo, cada uno con 1 s de límite y sin caché, " +
+		Description: "Permiso `sistema.ver_salud` y operar en todas las empresas (`empresas.todas`, o una instalación sin empresas; si no, 403): es de toda la instalación, no depende de la empresa activa. Revisa en paralelo, cada uno con 1 s de límite y sin caché, " +
 			"los componentes de Iris por grupos: núcleo (api, postgres, redis), colas y eventos (cada cola de River: esperando y fallidos de la " +
 			"última hora; outbox: el pendiente más viejo), servicios (worker por su latido de River, mensajería y, con el teléfono encendido en " +
 			"alguna empresa, el relevo turn), procesos (tareas programadas clave y respaldos) y servidor (cpu, memoria y disco de datos). Cada " +
@@ -51,11 +51,11 @@ func (m *Modulo) Registrar(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "verAlmacenamientoSistema", Method: http.MethodGet, Path: "/api/v1/sistema/almacenamiento", Summary: "Uso de almacenamiento",
-		Description: "Permiso `sistema.ver_almacenamiento`; no depende de la empresa activa. Devuelve el último cálculo (no mide en el momento): " +
+		Description: "Permiso `sistema.ver_almacenamiento` y operar en todas las empresas (si no, 403); no depende de la empresa activa. Devuelve el último cálculo (no mide en el momento): " +
 			"volúmenes con su barra (datos y, si está montada aparte, la base; 80 % ámbar y 95 % rojo), adjuntos por entidad y tipo (tamaño, " +
 			"número, crecimiento de 30 días y el más grande) con lo que de verdad hay en el almacén (MinIO o carpeta local), la base (tamaño, " +
 			"por schema y las 10 tablas mayores) y Redis (memoria usada y pico). `calculo` dice cuándo y si quedó parcial (`faltaron`); " +
-			"`enCurso`, si hay uno corriendo; `historial`, los 10 últimos. Sin cálculos: sin `calculo` ni `resultado`.",
+			"`enCurso`, si hay uno corriendo; `historial`, los 10 últimos (se guardan 90; el job diario purga los más viejos). Sin cálculos: sin `calculo` ni `resultado`.",
 		Tags: []string{etiqueta}, DefaultStatus: http.StatusOK, Security: seguridad,
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
 	}, func(ctx context.Context, _ *struct{}) (*cuerpo[Almacenamiento], error) {
@@ -69,12 +69,12 @@ func (m *Modulo) Registrar(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "recalcularAlmacenamientoSistema", Method: http.MethodPost, Path: "/api/v1/sistema/almacenamiento/recalcular",
 		Summary: "Volver a medir el almacenamiento",
-		Description: "Permiso `sistema.recalcular_almacenamiento`; auditado. Mide ahora con 15 s de límite (el job diario tiene 5 min): lo que no " +
+		Description: "Permiso `sistema.recalcular_almacenamiento` y operar en todas las empresas (si no, 403); auditado. Desde el botón, como mucho uno cada 2 min: antes, 429 `recalculo_reciente` («Espera N s», con `Retry-After`). Mide ahora con 15 s de límite (el job diario tiene 5 min): lo que no " +
 			"alcanza queda `parcial` con sus partes en `faltaron`. Uno a la vez en toda la instalación: si ya hay uno (del botón o del job), " +
 			"409 `calculo_en_curso`. Guarda el cálculo en el historial, emite `sistema.almacenamiento_calculado` y responde como el GET. " +
 			"Nada se borra.",
 		Tags: []string{etiqueta}, DefaultStatus: http.StatusOK, Security: seguridad,
-		Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict},
+		Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests},
 	}, func(ctx context.Context, _ *entradaRecalcular) (*cuerpo[Almacenamiento], error) {
 		r, err := m.Recalcular.Ejecutar(ctx, struct{}{})
 		if err != nil {

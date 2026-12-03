@@ -30,4 +30,4 @@ Pide a quien administra el servidor que corra `irisctl backup` o que programe lo
 
 ## Permisos necesarios
 
-- Ver: `sistema.ver_salud` (**Administrador**). Sin él, el botón **Sistema** no aparece.
+- Ver: `sistema.ver_salud` (**Administrador**) y operar en todas las empresas. Sin eso, el botón **Sistema** no aparece.
