@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.42.0](https://github.com/HCDestroyer/iris/compare/v0.41.0...v0.42.0) (2026-12-03)
+
+
+### Funcionalidades
+
+* **mensajeria:** volver a disponible al regresar tras la inactividad ([#316](https://github.com/HCDestroyer/iris/issues/316)) ([59a9de7](https://github.com/HCDestroyer/iris/commit/59a9de741552008a821b94432e528ff7ffdfc021))
+* **ui:** ayuda del manual en contexto desde el «?» ([#317](https://github.com/HCDestroyer/iris/issues/317)) ([7a82cb1](https://github.com/HCDestroyer/iris/commit/7a82cb160ca8099a8a32d6af32ce321e25662772))
+
 ## [0.41.0](https://github.com/HCDestroyer/iris/compare/v0.40.2...v0.41.0) (2026-12-02)
 
 
