@@ -1,8 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoNumero, Casilla, Esqueleto, FormularioPagina, liberarProteccion, SeccionFormulario, Desplegable } from "@iris/ui";
-import { RefreshCw } from "lucide-react";
+import { avisar, Aviso, Boton, Campo, CampoNumero, Casilla, ConfirmacionModal, Esqueleto, FormularioPagina, liberarProteccion, SeccionFormulario, Desplegable } from "@iris/ui";
+import { Power, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -57,6 +57,7 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
     const [huellaOk, setHuellaOk] = useState(false);
     const [probando, setProbando] = useState(false);
     const [error, setError] = useState<unknown>(null);
+    const [porEncender, setPorEncender] = useState<ValoresTelefono | null>(null);
     const relevo = useLectura((signal) => leerRelevo(signal));
     const [dialogoRelevo, setDialogoRelevo] = useState<"editar" | "rotar" | null>(null);
     const errores = form.formState.errors;
@@ -85,57 +86,65 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
         }
     }
 
+    /** Guarda y, si estaba apagado y se confirmó la guía, lo prueba con lo guardado y lo enciende. */
+    async function guardar(d: ValoresTelefono) {
+        if (!huella) return;
+        setError(null);
+        try {
+            const guardada = await guardarTelefonoCentralita(
+                c.id,
+                {
+                    version: c.version,
+                    wssPuerto: Number(d.wssPuerto),
+                    wssRuta: d.wssRuta.trim(),
+                    huellaWss: huella,
+                    ...(d.sipDominio.trim() ? { sipDominio: d.sipDominio.trim().toLowerCase() } : {}),
+                    prefijoSalida: d.prefijoSalida.trim(),
+                    llamadasPorUsuarioDia: Number(d.llamadasPorUsuarioDia),
+                    llamadasSimultaneas: Number(d.llamadasSimultaneas),
+                    ...(d.confirmoRestricciones ? { confirmoRestricciones: true } : {}),
+                    audioIp: d.audioIp.trim(),
+                    audioPuertoMin: Number(d.audioPuertoMin),
+                    audioPuertoMax: Number(d.audioPuertoMax),
+                    relevoMaxAsignaciones: Number(d.relevoMaxAsignaciones),
+                },
+                clave.actual(),
+            );
+            clave.renovar();
+            // Probar lo guardado y encender: un paso menos para quien configura.
+            let titulo = "Teléfono guardado";
+            let detalle: string | undefined;
+            if (!guardada.telefono?.activo && d.confirmoRestricciones) {
+                const p = await probarTelefonoCentralita(c.id);
+                if (p.estado === "ok" && p.centralita) {
+                    try {
+                        await activarTelefono(c.id, p.centralita.version);
+                        titulo = "Teléfono guardado y encendido";
+                    } catch (e) {
+                        detalle = mensajeDeError(e).titulo;
+                    }
+                } else {
+                    detalle = textoPruebaTelefono(p).titulo;
+                }
+            }
+            avisar({ titulo, ...(detalle ? { tono: "warning" as const, descripcion: `No se encendió: ${detalle}` } : {}) });
+            await liberarProteccion();
+            router.replace(VOLVER);
+        } catch (e) {
+            clave.trasError(e);
+            if (!erroresACampos(e, [...CAMPOS], form.setError)) setError(e);
+        }
+    }
+
     return (
         <FormularioPagina
             titulo="Teléfono en Iris"
             descripcion="Contestar y llamar desde el panel con la extensión de cada persona. Iris hace de puente: la Issabel no se abre a internet."
             alEnviar={form.handleSubmit(async (d) => {
                 if (!huella) return;
-                setError(null);
-                try {
-                    const guardada = await guardarTelefonoCentralita(
-                        c.id,
-                        {
-                            version: c.version,
-                            wssPuerto: Number(d.wssPuerto),
-                            wssRuta: d.wssRuta.trim(),
-                            huellaWss: huella,
-                            ...(d.sipDominio.trim() ? { sipDominio: d.sipDominio.trim().toLowerCase() } : {}),
-                            prefijoSalida: d.prefijoSalida.trim(),
-                            llamadasPorUsuarioDia: Number(d.llamadasPorUsuarioDia),
-                            llamadasSimultaneas: Number(d.llamadasSimultaneas),
-                            ...(d.confirmoRestricciones ? { confirmoRestricciones: true } : {}),
-                            audioIp: d.audioIp.trim(),
-                            audioPuertoMin: Number(d.audioPuertoMin),
-                            audioPuertoMax: Number(d.audioPuertoMax),
-                            relevoMaxAsignaciones: Number(d.relevoMaxAsignaciones),
-                        },
-                        clave.actual(),
-                    );
-                    clave.renovar();
-                    // Probar lo guardado y encender: un paso menos para quien configura.
-                    let titulo = "Teléfono guardado";
-                    let detalle: string | undefined;
-                    if (!guardada.telefono?.activo && d.confirmoRestricciones) {
-                        const p = await probarTelefonoCentralita(c.id);
-                        if (p.estado === "ok" && p.centralita) {
-                            try {
-                                await activarTelefono(c.id, p.centralita.version);
-                                titulo = "Teléfono guardado y encendido";
-                            } catch (e) {
-                                detalle = mensajeDeError(e).titulo;
-                            }
-                        } else {
-                            detalle = textoPruebaTelefono(p).titulo;
-                        }
-                    }
-                    avisar({ titulo, ...(detalle ? { tono: "warning" as const, descripcion: `No se encendió: ${detalle}` } : {}) });
-                    await liberarProteccion();
-                    router.replace(VOLVER);
-                } catch (e) {
-                    clave.trasError(e);
-                    if (!erroresACampos(e, [...CAMPOS], form.setError)) setError(e);
-                }
+                // Encenderlo deja contestar y llamar a la calle desde el panel: nivel 1, con su resumen.
+                if (!t?.activo && d.confirmoRestricciones) setPorEncender(d);
+                else await guardar(d);
             })}
             navegar={router.push}
             volverA={VOLVER}
@@ -143,6 +152,7 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
             barra={{
                 enviando: form.formState.isSubmitting,
                 faltan,
+                ...(faltan.length === 0 && !t?.activo ? { textoGuardar: "Guardar y encender" } : {}),
                 nota: faltan.length === 0 && !t?.activo ? "Al guardar, Iris lo prueba con lo guardado y lo enciende." : undefined,
             }}
             despues={
@@ -308,6 +318,25 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                     </li>
                 </ol>
             </SeccionFormulario>
+            <ConfirmacionModal
+                open={porEncender !== null}
+                onOpenChange={(a) => !a && setPorEncender(null)}
+                icono={Power}
+                titulo="¿Guardar y encender el teléfono de Iris?"
+                resumen={
+                    porEncender
+                        ? [
+                              { etiqueta: "Iris llega a", valor: <span className="font-mono break-all">{`wss://${c.host}:${porEncender.wssPuerto}${porEncender.wssRuta.trim()}`}</span> },
+                              { etiqueta: "Prefijo de salida", valor: porEncender.prefijoSalida.trim() || "Sin prefijo" },
+                              { etiqueta: "Límites", valor: `${porEncender.llamadasPorUsuarioDia} por persona al día · ${porEncender.llamadasSimultaneas} a la vez` },
+                          ]
+                        : []
+                }
+                efecto="Iris lo prueba con lo guardado y, si todo está en orden, las personas con extensión «En Iris» contestan y llaman a la calle desde el panel."
+                confirmar="Guardar y encender"
+                textoOcupado="Guardando…"
+                ejecutar={() => (porEncender ? guardar(porEncender) : undefined)}
+            />
         </FormularioPagina>
     );
 }

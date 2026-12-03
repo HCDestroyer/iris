@@ -49,7 +49,15 @@ test.describe("Centralita: administración", () => {
         await page.getByText("Es la misma que muestra mi Issabel").click();
         await esperarSinDesbordes(page);
         await captura(page, "2-conexion-probada");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
+        // Nivel 1: encenderla empieza a escuchar la Issabel, así que confirma con su resumen.
+        const encender = page.getByRole("alertdialog", { name: "¿Guardar y encender Oficina central?" });
+        await expect(encender.getByRole("term")).toHaveText(["Dirección", "Usuario AMI", "Certificado"]);
+        await expect(encender.getByRole("definition").first()).toHaveText("10.20.0.5:5039");
+        expect(api.centralita.recibido.creadas).toHaveLength(0);
+        await esperarSinDesbordes(page);
+        await captura(page, "2c-guardar-y-encender");
+        await encender.getByRole("button", { name: "Guardar y encender" }).click();
         await expect(page.getByText("Centralita guardada y encendida")).toBeVisible();
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
         await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "conectada");
@@ -85,11 +93,43 @@ test.describe("Centralita: administración", () => {
         await dialogo.getByRole("button", { name: "Asignar" }).click();
         await expect(page.getByText("Extensión 206 asignada a Luis Chávez")).toBeVisible();
         await expect(slot(page, "extensiones-centralita")).toContainText("206");
+        // Las extensiones dicen su estado con ícono + texto + color.
+        await expect(slot(page, "estado-extension").first().locator("svg")).toHaveCount(1);
         await page.getByRole("button", { name: "Quitar la extensión 205 de Rosa Pop" }).click();
-        await page.getByRole("alertdialog").getByRole("button", { name: "Quitar" }).click();
+        const quitar = page.getByRole("alertdialog", { name: "¿Quitar la extensión 205 de Rosa Pop?" });
+        await expect(quitar.getByRole("term")).toHaveText(["Persona", "Extensión", "Dónde contesta"]);
+        await expect(quitar.getByRole("button", { name: "Volver" })).toBeFocused();
+        await esperarSinDesbordes(page);
+        await captura(page, "3b-quitar-extension");
+        await quitar.getByRole("button", { name: "Quitar extensión" }).click();
         await expect(slot(page, "extensiones-centralita")).not.toContainText("Rosa Pop");
         expect(api.centralita.recibido.asignaciones).toEqual([{ usuarioId: 15, extension: "206" }]);
         expect(api.centralita.recibido.quitadas).toBe(1);
+    });
+
+    test("apagar y encender piden confirmación con su resumen (niveles 2 y 1)", async ({ page }) => {
+        const api = await abrir(page, RUTA, { conectada: true });
+        const conexion = slot(page, "conexion-centralita");
+        await conexion.getByRole("button", { name: "Apagar" }).click();
+        const apagar = page.getByRole("alertdialog", { name: /^¿Apagar .* en Iris\?$/ });
+        await expect(apagar.getByRole("term")).toHaveText(["Dirección", "Estado"]);
+        await expect(apagar).toContainText("Issabel sigue funcionando igual");
+        await expect(apagar.getByRole("button", { name: "Volver" })).toBeFocused();
+        await esperarSinDesbordes(page);
+        await captura(page, "3c-apagar");
+        await apagar.getByRole("button", { name: "Apagar" }).click();
+        await expect(page.getByText("Centralita apagada")).toBeVisible();
+        await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "desactivada");
+
+        await conexion.getByRole("button", { name: "Encender" }).click();
+        const encender = page.getByRole("alertdialog", { name: /^¿Encender .* en Iris\?$/ });
+        await expect(encender.getByRole("term")).toHaveText(["Dirección", "Usuario AMI", "Permisos"]);
+        await encender.getByRole("button", { name: "Volver" }).click();
+        expect(api.centralita.recibido.activaciones).toBe(0);
+        await conexion.getByRole("button", { name: "Encender" }).click();
+        await encender.getByRole("button", { name: "Encender" }).click();
+        await expect(page.getByText("Centralita encendida")).toBeVisible();
+        expect(api.centralita.recibido.activaciones).toBe(1);
     });
 
     test("sin conexión y certificado cambiado: lo dice en llano y se confirma la huella", async ({ page }) => {

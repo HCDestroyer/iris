@@ -1,8 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoSecreto, Casilla, Esqueleto, FormularioPagina, liberarProteccion, SeccionFormulario, Desplegable } from "@iris/ui";
-import { RefreshCw } from "lucide-react";
+import { avisar, Aviso, Boton, Campo, CampoSecreto, Casilla, ConfirmacionModal, Esqueleto, FormularioPagina, liberarProteccion, SeccionFormulario, Desplegable } from "@iris/ui";
+import { Power, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -45,6 +45,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
     const [huellaOk, setHuellaOk] = useState(false);
     const [probando, setProbando] = useState(false);
     const [error, setError] = useState<unknown>(null);
+    const [porEncender, setPorEncender] = useState<ValoresConexion | null>(null);
     const errores = form.formState.errors;
     const v = { host: valores.host ?? "", puerto: valores.puerto ?? 5039, usuario: valores.usuario ?? "", secreto: valores.secreto ?? "", cambiarSecreto: valores.cambiarSecreto ?? false };
     const destinoCambiado = cambiaDestino(v, c);
@@ -79,50 +80,63 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
         }
     }
 
+    /** Guarda y, si estaba apagada, la prueba otra vez y la enciende. */
+    async function guardar(d: ValoresConexion) {
+        if (!vigente || vigente.estado !== "ok" || !vigente.huella) return;
+        setError(null);
+        try {
+            const cuerpo = {
+                nombre: d.nombre.trim(),
+                host: d.host.trim(),
+                puerto: d.puerto,
+                usuario: d.usuario.trim(),
+                huellaTls: vigente.huella,
+                ...(d.cambiarSecreto ? { secreto: d.secreto } : {}),
+            };
+            const guardada = c
+                ? await actualizarCentralita(c.id, { ...cuerpo, version: c.version }, clave.actual())
+                : await crearCentralita({ ...cuerpo, secreto: d.secreto }, clave.actual());
+            clave.renovar();
+            // Probar la guardada (con su huella) y encenderla: un paso menos para quien configura.
+            let encendida = guardada.activa;
+            if (!encendida) {
+                const p = await probarCentralita(guardada.id);
+                if (p.estado === "ok" && p.centralita) {
+                    await activarCentralita(guardada.id, p.centralita.version);
+                    encendida = true;
+                }
+            }
+            avisar({ titulo: encendida ? "Centralita guardada y encendida" : "Centralita guardada" });
+            await liberarProteccion();
+            router.replace(VOLVER);
+        } catch (e) {
+            clave.trasError(e);
+            if (e instanceof ErrorApi && e.codigo === "clave_requerida") {
+                form.setValue("cambiarSecreto", true);
+                form.setError("secreto", { message: "Escribe otra vez la contraseña del AMI" }, { shouldFocus: true });
+            } else if (!erroresACampos(e, ["nombre", "host", "puerto", "usuario", "secreto"], form.setError)) setError(e);
+        }
+    }
+
     return (
         <FormularioPagina
             titulo="Conexión con Issabel"
             descripcion="Iris solo escucha la centralita. Prueba antes de guardar."
             alEnviar={form.handleSubmit(async (d) => {
                 if (!vigente || vigente.estado !== "ok" || !vigente.huella) return;
-                setError(null);
-                try {
-                    const cuerpo = {
-                        nombre: d.nombre.trim(),
-                        host: d.host.trim(),
-                        puerto: d.puerto,
-                        usuario: d.usuario.trim(),
-                        huellaTls: vigente.huella,
-                        ...(d.cambiarSecreto ? { secreto: d.secreto } : {}),
-                    };
-                    const guardada = c
-                        ? await actualizarCentralita(c.id, { ...cuerpo, version: c.version }, clave.actual())
-                        : await crearCentralita({ ...cuerpo, secreto: d.secreto }, clave.actual());
-                    clave.renovar();
-                    // Probar la guardada (con su huella) y encenderla: un paso menos para quien configura.
-                    let encendida = guardada.activa;
-                    if (!encendida) {
-                        const p = await probarCentralita(guardada.id);
-                        if (p.estado === "ok" && p.centralita) {
-                            await activarCentralita(guardada.id, p.centralita.version);
-                            encendida = true;
-                        }
-                    }
-                    avisar({ titulo: encendida ? "Centralita guardada y encendida" : "Centralita guardada" });
-                    await liberarProteccion();
-                    router.replace(VOLVER);
-                } catch (e) {
-                    clave.trasError(e);
-                    if (e instanceof ErrorApi && e.codigo === "clave_requerida") {
-                        form.setValue("cambiarSecreto", true);
-                        form.setError("secreto", { message: "Escribe otra vez la contraseña del AMI" }, { shouldFocus: true });
-                    } else if (!erroresACampos(e, ["nombre", "host", "puerto", "usuario", "secreto"], form.setError)) setError(e);
-                }
+                // Encenderla empieza a escuchar la Issabel: nivel 1, con su resumen.
+                if (!c?.activa) setPorEncender(d);
+                else await guardar(d);
             })}
             navegar={router.push}
             volverA={VOLVER}
             sucio={form.formState.isDirty}
-            barra={{ enviando: form.formState.isSubmitting, faltan, nota: listo ? "Al guardar, Iris la prueba otra vez y la enciende." : undefined }}
+            barra={{
+                enviando: form.formState.isSubmitting,
+                faltan,
+                ...(!c?.activa ? { textoGuardar: "Guardar y encender" } : {}),
+                nota: listo && !c?.activa ? "Al guardar, Iris la prueba otra vez y la enciende." : undefined,
+            }}
             error={
                 error ? (
                     <Aviso tono="error" titulo={error instanceof ErrorApi && error.estado === 409 ? "Alguien más cambió la centralita" : "No se pudo guardar"} data-slot="error-guardar">
@@ -214,6 +228,25 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
                     </div>
                 </Desplegable>
             </SeccionFormulario>
+            <ConfirmacionModal
+                open={porEncender !== null}
+                onOpenChange={(a) => !a && setPorEncender(null)}
+                icono={Power}
+                titulo={`¿Guardar y encender ${porEncender?.nombre.trim() || "la centralita"}?`}
+                resumen={
+                    porEncender
+                        ? [
+                              { etiqueta: "Dirección", valor: <span className="font-mono">{`${porEncender.host.trim()}:${porEncender.puerto}`}</span> },
+                              { etiqueta: "Usuario AMI", valor: <span className="font-mono">{porEncender.usuario.trim()}</span> },
+                              { etiqueta: "Certificado", valor: "Huella confirmada" },
+                          ]
+                        : []
+                }
+                efecto="Iris la prueba otra vez, empieza a escuchar las llamadas de la Issabel y a las personas con extensión les sale la ventana de quién llama."
+                confirmar="Guardar y encender"
+                textoOcupado="Guardando…"
+                ejecutar={() => (porEncender ? guardar(porEncender) : undefined)}
+            />
         </FormularioPagina>
     );
 }
