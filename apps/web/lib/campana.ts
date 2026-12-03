@@ -16,7 +16,8 @@ import { textoPausado } from "./asistente/presentacion";
  * (0.10.0 §3.4.8, B20): la instalación cambió el plan o el titular de una venta del vendedor. A los
  * supervisores de la orden: `paso_titular` (Argos aplicó un paso del titular con la orden ya
  * cancelada, fallida o cerrada) y `contrato_sin_firma` (la orden se cerró sin la firma del contrato
- * regenerado). El texto
+ * regenerado). `conversacion_cerrada_respeto` (§17.12): el asistente cerró una conversación por
+ * faltas de respeto; a quienes supervisan las conversaciones. El texto
  * (`titulo`) lo arma el servidor; aquí solo cómo se pinta.
  */
 
@@ -27,7 +28,7 @@ export function tonoAvisoPanel(nivel: AvisoPanel["nivel"]): "info" | "warning" |
     return nivel === "peligro" ? "error" : nivel === "alerta" ? "warning" : "info";
 }
 
-const ICONO_TIPO: Record<AvisoPanel["tipo"], LucideIcon> = { asistente_tope: Sparkles, servidor_ia_caido: Server, servidor_ia_incompatible: RefreshCw, servidor_ia_umbral: Gauge, argos_certificado: ShieldAlert, argos_clave_reutilizada: KeyRound, argos_carga_vinculos: Unlink, posible_falla_general: Activity, verificacion_vencida: PhoneMissed, venta_revisada: BriefcaseBusiness, paso_titular: UserCog, contrato_sin_firma: FileWarning };
+const ICONO_TIPO: Record<AvisoPanel["tipo"], LucideIcon> = { asistente_tope: Sparkles, servidor_ia_caido: Server, servidor_ia_incompatible: RefreshCw, servidor_ia_umbral: Gauge, argos_certificado: ShieldAlert, argos_clave_reutilizada: KeyRound, argos_carga_vinculos: Unlink, posible_falla_general: Activity, verificacion_vencida: PhoneMissed, venta_revisada: BriefcaseBusiness, paso_titular: UserCog, contrato_sin_firma: FileWarning, conversacion_cerrada_respeto: ShieldAlert };
 
 /** El icono del tipo; uno que este panel aún no conoce (o un nombre heredado como «constructor») lleva la campana. */
 export function iconoAvisoPanel(tipo: AvisoPanel["tipo"]): LucideIcon {
@@ -77,6 +78,7 @@ export function detalleAvisoPanel(a: Pick<AvisoPanel, "tipo" | "nivel" | "datos"
     }
     if (tipo === "argos_certificado") return "Lo normal es la renovación automática del certificado. Iris no detuvo nada; si no la esperabas, revisa el servidor de Argos.";
     if (tipo === "paso_titular") return "Lo hecho en Argos no se deshace solo: revisa la orden y, si hace falta, corrígelo en Argos.";
+    if (tipo === "conversacion_cerrada_respeto") return "El asistente la cerró sin pasarla a una persona y quedó en pausa con ese cliente. Revísala; si vuelve a escribir, lo atiende una persona.";
     if (tipo === "contrato_sin_firma") return "Argos ya tiene el cambio, pero el titular no firmó el contrato nuevo: consigue su firma o corrígelo en Argos.";
     if (tipo !== "asistente_tope") return null;
     if (a.nivel === "peligro") {

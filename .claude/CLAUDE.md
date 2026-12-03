@@ -318,6 +318,7 @@ Una tarea está terminada solo si:
 | `reconexion.ajustes_cambiados` | mensajeria (bandeja) | empresa_id (o null), campos[], sin_personal |
 | `reconexion.cliente_avisado` | mensajeria (bandeja) | reconexion_id, conversacion_id, empresa_id, estado (cumplida, incumplida, cancelada), fin (o null), aviso_cliente (enviado, sin_aviso), mensaje_id (o null); nunca el texto |
 | `asistente.paso_a_persona` | mensajeria (asistente de IA, fase 3b) | conversacion_id, empresa_id, motivo (cliente_lo_pidio, enojo, falta_respeto, sin_respuesta, herramienta_fallo, max_turnos, persona_presente, tope), cola_id (o null), turnos; grave (solo con falta_respeto, §17.12) |
+| `asistente.conversacion_cerrada` | mensajeria (asistente de IA, §17.12) | conversacion_id, empresa_id, cola_id (o null), motivo (falta_respeto); lo consume notificaciones (aviso a supervisión) |
 | `conversacion.resumen_guardado` | mensajeria (asistente de IA, §16.4) | conversacion_id, empresa_id, resumen_id, usuario_id, proveedor, modelo, hasta_mensaje_id, tokens_entrada, tokens_salida; nunca el texto |
 | `conversacion.asistente_pausado` / `conversacion.asistente_reanudado` | mensajeria (asistente de IA, §17.11) | conversacion_id, empresa_id, actor_id (null si lo pausó el asistente), asignado_a (o null); motivo (manual, caso_delicado, respuesta_incorrecta, cliente_lo_pidio, falta_respeto §17.12), atendia (pausado); de (pausado, persona_presente, espera_persona), motivo_paso (o null), pausa_motivo_anterior (o null) (reanudado) |
 | `llamada.entrante` / `llamada.saliente_iniciada` | mensajeria (voz; contrato `voz.md`; E1: entrante; E1b: saliente) | llamada_id, conversacion_id, empresa_id, canal_id; cola_id (o null), cliente_id (o null), origen (whatsapp, centralita) (entrante); usuario_id, devolucion_id (o null) (saliente) |
@@ -344,7 +345,7 @@ Una tarea está terminada solo si:
 | `centralita.creada` / `centralita.actualizada` / `centralita.estado_cambiado` / `extension.asignada` / `extension.quitada` | mensajeria (voz, E4) | centralita_id, empresa_id; tipo, modo (creada); campos[], activa (actualizada); de, a (estado); extension_id, usuario_id (extensión); nunca el secreto |
 | `llamada.vinculada` | mensajeria (voz, E4a) | llamada_id, empresa_id, ticket_id, cliente_id (o null), usuario_id, origen (centralita) |
 | `llamada.cliente_asociado` | mensajeria (voz, E4a) | llamada_id, empresa_id, cliente_id, servicio_id (o null), usuario_id, origen (centralita) |
-| `notificaciones.avisos_creados` | notificaciones (avisos del panel) | tipo (asistente_tope, venta_revisada…), clave, empresa_id (o null), usuarios[], correo (enviar, omitido) |
+| `notificaciones.avisos_creados` | notificaciones (avisos del panel) | tipo (asistente_tope, venta_revisada, conversacion_cerrada_respeto…), clave, empresa_id (o null), usuarios[], correo (enviar, omitido) |
 | `notificaciones.correo_enviado` / `notificaciones.correo_fallido` | notificaciones (correo del sistema) | correo_id, usuario_id, tipo, clave, motivo (o null) |
 | `correo_sistema.ajustes_cambiados` | notificaciones (correo del sistema) | empresa_id (o null = global), campos[], activo; nunca la contraseña |
 | `correo_sistema.probado` | notificaciones (correo del sistema) | empresa_id (o null), estado (ok, error), causa (o null), usuario_id; nunca el host, el destino ni credenciales |

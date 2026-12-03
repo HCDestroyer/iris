@@ -19,6 +19,16 @@ describe("personalidad y trato (§17.12)", () => {
         expect(con({ nombre: "Asesor" })).toBe(false);
         expect(con({ nombre: "Iri", saludo: "¡Hola {nombre_cliente}! Gracias por escribir a {empresa}." })).toBe(true);
         expect(con({ instrucciones: "x".repeat(601) })).toBe(false);
+        // Revisión de seguridad: invisibles y presentarse como persona.
+        expect(con({ instrucciones: "Hola\u200Bmundo" })).toBe(false);
+        expect(con({ instrucciones: "texto \u202Eoculto" })).toBe(false);
+        expect(con({ instrucciones: "x\u{E0041}" })).toBe(false);
+        expect(con({ saludo: "Hola 👨\u200D💻 ❤\uFE0F" })).toBe(true);
+        expect(con({ saludo: "Hola\uFE0F" })).toBe(false);
+        expect(con({ saludo: "Hola, te atiende Carlos, tu asesor." })).toBe(false);
+        expect(con({ despedida: "Gracias, soy tu asesora." })).toBe(false);
+        expect(con({ nombre: "Iri", saludo: "Hola, soy Iri." })).toBe(true);
+        expect(esquemaEstilo.safeParse({ ...v, trato: { ...v.trato, mensajeLimite: "No soy un bot, respeta." } }).success).toBe(false);
     });
 
     it("la vista previa saluda igual que el servidor, sin IA", () => {

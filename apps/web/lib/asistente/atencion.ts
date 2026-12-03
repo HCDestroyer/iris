@@ -107,9 +107,17 @@ export function sePuedeReanudar(conv: ConAtencion): boolean {
 }
 
 /** ¿Hay que avisar antes de devolverle la conversación al asistente? (el cliente pidió una persona) */
+/** El título de la pregunta antes de reanudar: por qué hay que pensarlo. */
+export function tituloConfirmarReanudar(conv: ConAtencion): string {
+    return conv.asistente?.motivoPaso === "falta_respeto" || conv.atencionAsistente?.pausa?.motivo === "falta_respeto"
+        ? "El cliente le faltó el respeto al asistente"
+        : "El cliente pidió hablar con una persona";
+}
+
 export function pideConfirmarReanudar(conv: ConAtencion): boolean {
     const motivo = conv.asistente?.motivoPaso;
-    return motivo === "cliente_lo_pidio" || motivo === "enojo" || motivo === "falta_respeto";
+    // §17.12: también si el asistente la cerró y se pausó por faltas de respeto.
+    return motivo === "cliente_lo_pidio" || motivo === "enojo" || motivo === "falta_respeto" || conv.atencionAsistente?.pausa?.motivo === "falta_respeto";
 }
 
 /**

@@ -802,8 +802,11 @@ Emite `conversacion.categorizada`, `categoria.creada`, `categoria.actualizada` y
   resolución, y resuelve). Lo grave siempre pasa y pone la etiqueta «Amenaza o acoso».
 - **Eventos que emite:** `asistente.ajustes_cambiados` (campos `personalidad`, `trato`, nunca su
   texto), `asistente.paso_a_persona` (`falta_respeto`, `grave`), `conversacion.asistente_pausado` y
-  `conversacion.resuelta` (`motivo: falta_respeto`, `actor_id` null), `conversacion.etiquetada`,
-  `etiqueta.creada`. No consume ninguno.
+  `conversacion.resuelta` (`motivo: falta_respeto`, `actor_id` null), `asistente.conversacion_cerrada`
+  (notificaciones avisa a supervisión), `conversacion.etiquetada`, `etiqueta.creada`. No consume ninguno.
+- **Revisión de seguridad:** pedir una persona (en cualquier mensaje desde la última respuesta) gana
+  sobre pedir respeto o cerrar; los textos de estilo rechazan invisibles y presentar al asistente como
+  persona; el prompt aplica NFKC y cambia las comillas dobles internas.
 
 ## Voz, etapa E1: llamadas de WhatsApp contestadas en el panel
 

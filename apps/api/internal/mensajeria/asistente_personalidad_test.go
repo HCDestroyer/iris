@@ -138,6 +138,7 @@ func TestPersonalidadAjustes(t *testing.T) {
 		}
 	}
 	secreto := "Habla como pirata amable " + strings.Repeat("x", 10)
+	marca := x.contar(`SELECT coalesce(max(id), 0) FROM auditoria.cambios`)
 	antes := x.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'asistente.ajustes_cambiados' AND payload->'campos' ? 'personalidad' AND payload->'campos' ? 'trato'`)
 	r = x.ajustes(map[string]any{"perfiles": []any{perfilEstilo(personalidadBase(map[string]any{"nombre": "Iri", "instrucciones": secreto}),
 		map[string]any{"politica": "limite_y_pasar", "quejas": "empatia"})}})
@@ -148,10 +149,10 @@ func TestPersonalidadAjustes(t *testing.T) {
 	if n := x.contar(`SELECT count(*) FROM integracion.outbox WHERE payload::text LIKE '%pirata amable%'`); n != 0 {
 		t.Fatal("el texto libre salió en un evento")
 	}
-	if n := x.contar(`SELECT count(*) FROM auditoria.cambios WHERE entidad = 'asistente_ajustes' AND campo = 'personalidad' AND despues::text LIKE '%pirata amable%'`); n != 1 {
+	if n := x.contar(`SELECT count(*) FROM auditoria.cambios WHERE id > $1 AND entidad = 'asistente_ajustes' AND campo = 'personalidad' AND despues::text LIKE '%pirata amable%'`, marca); n != 1 {
 		t.Fatalf("auditoría por campo de la personalidad: %d", n)
 	}
-	if n := x.contar(`SELECT count(*) FROM auditoria.cambios WHERE entidad = 'asistente_ajustes' AND campo = 'trato' AND despues::text LIKE '%limite_y_pasar%'`); n != 1 {
+	if n := x.contar(`SELECT count(*) FROM auditoria.cambios WHERE id > $1 AND entidad = 'asistente_ajustes' AND campo = 'trato' AND despues::text LIKE '%limite_y_pasar%'`, marca); n != 1 {
 		t.Fatalf("auditoría por campo del trato: %d", n)
 	}
 	if n := x.contar(`SELECT count(*) FROM auditoria.cambios WHERE entidad = 'asistente_ajustes' AND campo = 'perfiles' AND despues::text LIKE '%pirata%'`); n != 0 {

@@ -385,7 +385,9 @@ func accionesDe(perfil PerfilAsistente, porCola []AccionesCola, cola *int64) map
 
 // rePidePersona: el cliente pide, sin vueltas, hablar con una persona (el servidor lo detecta aunque
 // el modelo no).
-var rePidePersona = regexp.MustCompile(`(?i)\b(?:hablar|hablarle|comunicar(?:me)?|contactar|p[aá]s[ae]me|pasar|atienda|atender)\b[^.?!\n]{0,40}\b(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b|\b(?:quiero|necesito|deseo|prefiero)\s+(?:a\s+)?(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b`)
+var rePidePersona = regexp.MustCompile(`(?i)\b(?:hablar|hablarle|comunicar(?:me)?|contactar|p[aá]s[ae]me|pasar|atienda|atender)\b[^.?!\n]{0,40}\b(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b|\b(?:quiero|necesito|deseo|prefiero)\s+(?:a\s+)?(?:una?\s+)?(?:persona|humano|agente|asesora?|operadora?|ejecutiv[oa]|representante|supervisora?)\b` +
+	// «que me atienda alguien de verdad», «hablar con alguien real».
+	`|\b(?:hablar|hablarle|atienda|atender|atiende|conteste|responda|comunicar(?:me)?|p[aá]s[ae]me)\b[^.?!\n]{0,30}\balguien\s+(?:real|de\s+verdad|humano|del\s+equipo)\b`)
 
 // reNoPide: una negación antes del pedido («no quiero hablar con una persona», «no hace falta…»).
 var reNoPide = regexp.MustCompile(`(?i)\b(?:no|ni|tampoco|sin)\s+(?:me\s+|es\s+|hace\s+falta\s+|necesito\s+|quiero\s+|deseo\s+)*$|\b(?:no|ni|tampoco)\s+(?:me\s+)?(?:quiero|necesito|deseo|hace\s+falta|pases?|p[aá]s[ae]me)\b`)
@@ -881,7 +883,10 @@ func (m *Modulo) prepararTurno(ctx context.Context, t *auditoria.Tx, in entradaT
 	if !sinTexto {
 		texto = *ultimo.Texto
 	}
-	if pidePersona(texto) {
+	// Pedir una persona en cualquiera de los mensajes desde la última respuesta (no solo el último).
+	if pide, err := m.clientePidePersona(ctx, q, c.ID, inicioEntrantes(c), texto); err != nil {
+		return nada, err
+	} else if pide {
 		return pasar(PasoClientePidio)
 	}
 	cfg, err := m.conexionAsistente(*aj)
@@ -1105,7 +1110,9 @@ func (m *Modulo) correrTurno(ctx context.Context, t *turnoIA) resultadoTurno {
 			return r
 		}
 		paso := PasoIA{Respuesta: resp}
-		for _, l := range resp.Llamadas {
+		// pasar_a_persona va primero: si en la misma respuesta el modelo marca una falta de respeto y
+		// también pasa a una persona (p. ej. porque el cliente lo pidió), gana el paso (§17.12).
+		for _, l := range pasarPrimero(resp.Llamadas) {
 			r.Herramientas++
 			if r.Herramientas > MaxHerramientasTurno {
 				// Demasiadas herramientas en un turno: no se ejecuta ninguna más y sigue una persona.
@@ -1450,6 +1457,17 @@ func (m *Modulo) terminarTurno(ctx context.Context, t *auditoria.Tx, empresa int
 	trato := ""
 	if in.Falta != "" && in.Paso == "" {
 		trato = decidirTrato(in.t.perfil.trato(), in.Falta, in.t.limitesPuestos)
+		// Pedir respeto o cerrar nunca le gana a un pedido de hablar con una persona, en cualquiera de
+		// los mensajes desde la última respuesta.
+		if trato == TratoLimite || trato == TratoCerrar {
+			pide, err := m.clientePidePersona(ctx, q, c.ID, inicioEntrantes(c), "")
+			if err != nil {
+				return err
+			}
+			if pide {
+				trato, in.Paso = "", PasoClientePidio
+			}
+		}
 		switch trato {
 		case TratoPasar:
 			in.Paso = PasoFaltaRespeto
@@ -1829,4 +1847,38 @@ func esNombreDelAsistente(palabra string, nombres []string) bool {
 		}
 	}
 	return false
+}
+
+// pasarPrimero: las llamadas con pasar_a_persona antes que las demás (mismo orden entre ellas).
+func pasarPrimero(ls []LlamadaIA) []LlamadaIA {
+	out := make([]LlamadaIA, 0, len(ls))
+	for _, l := range ls {
+		if l.Nombre == HerrPasarAPersona {
+			out = append(out, l)
+		}
+	}
+	for _, l := range ls {
+		if l.Nombre != HerrPasarAPersona {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// clientePidePersona: el cliente pidió hablar con una persona en el último mensaje (extra) o en
+// cualquiera de los suyos desde la última respuesta que le salió.
+func (m *Modulo) clientePidePersona(ctx context.Context, q *mensajeriabd.Queries, conv int64, desde time.Time, extra string) (bool, error) {
+	if pidePersona(extra) {
+		return true, nil
+	}
+	ms, err := q.EntrantesDesdeUltimaSalida(ctx, mensajeriabd.EntrantesDesdeUltimaSalidaParams{ConversacionID: conv, Desde: desde})
+	if err != nil {
+		return false, err
+	}
+	for _, t := range ms {
+		if t != nil && pidePersona(*t) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

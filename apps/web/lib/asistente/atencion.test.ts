@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { textoEvento } from "../conversaciones/presentacion";
-import { accionDeMenu, franjaAtencion, ofrecerQueSigaElAsistente, sePuedeReanudar, pideConfirmarReanudar, puntoAtencion, textoEventoAsistente, textoMotivoPausa, type AtencionAsistente } from "./atencion";
+import { accionDeMenu, franjaAtencion, ofrecerQueSigaElAsistente, sePuedeReanudar, pideConfirmarReanudar, puntoAtencion, tituloConfirmarReanudar, textoEventoAsistente, textoMotivoPausa, type AtencionAsistente } from "./atencion";
 
 const AHORA = Date.parse("2026-11-18T16:00:00Z");
 const con = (a: Partial<AtencionAsistente>, extra: object = {}) => ({ atencionAsistente: { atiende: false, motivo: null, reanudable: false, ...a } as AtencionAsistente, ...extra });
@@ -81,6 +81,15 @@ describe("antes de reanudar", () => {
         expect(pideConfirmarReanudar({ asistente: { motivoPaso: "enojo" } })).toBe(true);
         for (const motivoPaso of ["sin_respuesta", "max_turnos", null, undefined]) expect(pideConfirmarReanudar({ asistente: { motivoPaso } })).toBe(false);
         expect(pideConfirmarReanudar({})).toBe(false);
+    });
+
+    it("§17.12: pregunta también si el asistente cerró y se pausó por faltas de respeto", () => {
+        const pausada: AtencionAsistente = { atiende: false, motivo: "pausado", reanudable: true, pausa: { en: "2026-12-03T10:00:00Z", motivo: "falta_respeto" } };
+        expect(pideConfirmarReanudar({ atencionAsistente: pausada })).toBe(true);
+        expect(tituloConfirmarReanudar({ atencionAsistente: pausada })).toBe("El cliente le faltó el respeto al asistente");
+        expect(pideConfirmarReanudar({ asistente: { motivoPaso: "falta_respeto" } })).toBe(true);
+        expect(pideConfirmarReanudar({ atencionAsistente: { ...pausada, pausa: { en: "2026-12-03T10:00:00Z", motivo: "caso_delicado" } } })).toBe(false);
+        expect(tituloConfirmarReanudar({ asistente: { motivoPaso: "cliente_lo_pidio" } })).toBe("El cliente pidió hablar con una persona");
     });
 });
 

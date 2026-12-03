@@ -5,7 +5,7 @@ import { ChevronDown, CirclePause, CirclePlay, Sparkles, TriangleAlert, UserChec
 import { useState, type ReactNode } from "react";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { pausarAsistente, reanudarAsistente } from "@/lib/asistente/api";
-import { franjaAtencion, MOTIVOS_PAUSA, pideConfirmarReanudar, sePuedeReanudar, type MotivoPausa } from "@/lib/asistente/atencion";
+import { franjaAtencion, MOTIVOS_PAUSA, pideConfirmarReanudar, sePuedeReanudar, tituloConfirmarReanudar, type MotivoPausa } from "@/lib/asistente/atencion";
 import { PERMISO_PAUSAR_ASISTENTE } from "@/lib/asistente/permisos";
 import type { Conversacion } from "@/lib/conversaciones/tipos";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
@@ -82,7 +82,7 @@ export function usePausaAsistente(conv: Conversacion, alHecho: (c: Conversacion)
             <DialogoConfirmar
                 open={pregunta !== null}
                 onOpenChange={(abierto) => !abierto && setPregunta(null)}
-                titulo="El cliente pidió hablar con una persona"
+                titulo={tituloConfirmarReanudar(conv)}
                 descripcion="¿Devolverle la conversación al asistente de todos modos? Queda registrado quién lo hizo."
                 textoCancelar="Dejarla como está"
                 textoConfirmar="Devolverla al asistente"

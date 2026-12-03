@@ -2919,3 +2919,24 @@ siSeRepite: pasa_a_persona | cierra | null }`; con `pone_limite`, `respuesta` es
 **Auditoría y eventos.** `asistente.ajustes_cambiados` suma en `campos[]` `personalidad` y `trato`
 (el diff, por código de perfil, queda en `auditoria.cambios`; el evento nunca lleva el texto libre).
 Acciones del turno nuevas: `poner_limite` y `cerrar_por_respeto` (`asistente.accion_ejecutada`).
+
+**Revisión de seguridad de #326 (lo que cambió).**
+- **Pedir una persona siempre gana.** Antes de pedir respeto o cerrar, el servidor mira todos los
+  mensajes del cliente desde la última respuesta que le salió (no solo el último); si en alguno pide
+  una persona, pasa con `cliente_lo_pidio`. Lo mismo al preparar el turno. Si en una misma respuesta
+  el modelo marca la falta y pasa a una persona, va primero `pasar_a_persona`. El detector reconoce
+  también «que me atienda alguien de verdad».
+- **Invisibles:** los textos de estilo rechazan (422, regla `invisibles`) los caracteres de formato
+  (`\p{Cf}`: anchos cero, marcas y aislantes de dirección) y de etiqueta (U+E0000–E007F); el ZWJ y
+  los selectores de variación solo valen dentro de un emoji. Al armar el prompt además se aplica NFKC
+  (los signos de ancho completo o pequeños, como `＜ ＞ ﹤ ﹥ ＂`, pasan a los comunes y se
+  neutralizan), se quitan los invisibles y las comillas dobles internas pasan a simples.
+- **Nunca como persona:** saludo, despedida, `mensajeLimite` y `mensajeCierre` no pueden presentar al
+  asistente con otro nombre propio, con un rol de persona ni negar que es un asistente (422, regla
+  `persona`: «te atiende Carlos, tu asesor»). Su propio nombre sí vale.
+- **Cierre visible:** al cerrar por faltas de respeto sale `asistente.conversacion_cerrada`
+  (`conversacion_id`, `empresa_id`, `cola_id`, `motivo: falta_respeto`) y notificaciones pone el aviso
+  `conversacion_cerrada_respeto` (nivel `alerta`, enlace a la conversación) en la campana de quienes
+  tienen `conversaciones.supervisar` en la empresa.
+- **Reanudar pregunta antes** también cuando la pausa es por `falta_respeto`.
+- El Down de la migración deja las CHECK validadas.

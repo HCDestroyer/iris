@@ -462,3 +462,13 @@ RETURNING *;
 -- name: ConversacionDeReconexion :one
 -- Sin candado: para bloquear primero la conversación (el orden de PedirReconexion).
 SELECT conversacion_id FROM mensajeria.reconexiones WHERE id = @id;
+
+-- name: EntrantesDesdeUltimaSalida :many
+-- §17.12 (revisión de seguridad): los mensajes del cliente desde el último mensaje que le salió (del
+-- asistente o de una persona), para ver si en alguno pide hablar con una persona.
+SELECT m.texto FROM mensajeria.conversacion_mensajes m
+WHERE m.conversacion_id = @conversacion_id AND m.direccion = 'entrante' AND m.texto IS NOT NULL AND m.creado_en >= @desde
+  AND m.seq > coalesce((SELECT max(s.seq) FROM mensajeria.conversacion_mensajes s
+                        WHERE s.conversacion_id = m.conversacion_id AND s.direccion = 'saliente'), 0)
+ORDER BY m.seq DESC
+LIMIT 50;

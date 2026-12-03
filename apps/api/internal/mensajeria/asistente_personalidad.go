@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
@@ -190,6 +191,9 @@ func validarTextoEstilo(s *string, campo string, maximo int, conVariables bool) 
 			return campoConv(campo, "Sin caracteres de control", "texto")
 		}
 	}
+	if invisibleNoPermitido(t) {
+		return campoConv(campo, "Sin caracteres invisibles (de formato, de dirección del texto o de etiqueta)", "invisibles")
+	}
 	if reURL.MatchString(t) || reEnlaceSuelto.MatchString(t) {
 		return campoConv(campo, "Sin enlaces ni direcciones web", "sin_enlaces")
 	}
@@ -247,12 +251,22 @@ func validarEstilo(p *PerfilAsistente, campo string) error {
 		if err := validarTextoEstilo(x.Saludo, c+".saludo", MaxSaludoAsistente, true); err != nil {
 			return err
 		}
+		if x.Saludo != nil && presentaComoPersona(*x.Saludo, deref(x.Nombre)) {
+			return comoPersona(c + ".saludo")
+		}
 		if err := validarTextoEstilo(x.Despedida, c+".despedida", MaxDespedidaAsistente, true); err != nil {
 			return err
+		}
+		if x.Despedida != nil && presentaComoPersona(*x.Despedida, deref(x.Nombre)) {
+			return comoPersona(c + ".despedida")
 		}
 		if err := validarTextoEstilo(x.Instrucciones, c+".instrucciones", MaxInstrucciones, false); err != nil {
 			return err
 		}
+	}
+	nombreAsistente := ""
+	if p.Personalidad != nil {
+		nombreAsistente = deref(p.Personalidad.Nombre)
 	}
 	if p.Trato != nil {
 		x := p.Trato
@@ -270,8 +284,14 @@ func validarEstilo(p *PerfilAsistente, campo string) error {
 		if err := validarTextoEstilo(x.MensajeLimite, c+".mensajeLimite", MaxMensajeTrato, true); err != nil {
 			return err
 		}
+		if x.MensajeLimite != nil && presentaComoPersona(*x.MensajeLimite, nombreAsistente) {
+			return comoPersona(c + ".mensajeLimite")
+		}
 		if err := validarTextoEstilo(x.MensajeCierre, c+".mensajeCierre", MaxMensajeTrato, true); err != nil {
 			return err
+		}
+		if x.MensajeCierre != nil && presentaComoPersona(*x.MensajeCierre, nombreAsistente) {
+			return comoPersona(c + ".mensajeCierre")
 		}
 	}
 	normalizarEstilo(p)
@@ -391,9 +411,70 @@ func primerNombre(s string) string {
 // sanearEstilo: el texto de la empresa entra como UNA línea, sin marcas que cierren el bloque, sin
 // prefijos de rol ni comillas que corten la cita.
 func sanearEstilo(s string, n int) string {
+	// NFKC primero: los signos de ancho completo o pequeños (＜ ＞ ﹤ ﹥ ＂) pasan a los comunes y se
+	// neutralizan igual. Los invisibles (formato, dirección, etiquetas, selectores) se quitan.
+	s = norm.NFKC.String(s)
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || esSelectorVariacion(r) || (r >= 0xE0000 && r <= 0xE007F) {
+			return -1
+		}
+		return r
+	}, s)
 	s = neutralizarLinea(s)
-	s = strings.NewReplacer("«", "\"", "»", "\"", "{{", "", "}}", "", "`", "'").Replace(s)
+	// Las comillas dobles delimitan la cita en el prompt: dentro van simples.
+	s = strings.NewReplacer("\"", "'", "«", "'", "»", "'", "“", "'", "”", "'", "{{", "", "}}", "", "`", "'").Replace(s)
 	return recortarIA(s, n)
+}
+
+// esSelectorVariacion: VS1–VS16 y VS17–VS256.
+func esSelectorVariacion(r rune) bool {
+	return (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF)
+}
+
+// esEmoji: un pictograma (o un modificador de tono de piel).
+func esEmoji(r rune) bool {
+	switch {
+	case r >= 0x1F000 && r <= 0x1FAFF, r >= 0x2600 && r <= 0x27BF, r >= 0x2300 && r <= 0x23FF, r >= 0x2B00 && r <= 0x2BFF,
+		r >= 0x2190 && r <= 0x21FF, r == 0x00A9, r == 0x00AE, r == 0x203C, r == 0x2049, r == 0x2122, r == 0x2139, r == 0x3030, r == 0x303D:
+		return true
+	}
+	return unicode.Is(unicode.So, r)
+}
+
+// invisibleNoPermitido: el texto trae un carácter de formato (\p{Cf}: anchos cero, marcas y
+// aislantes de dirección), de etiqueta (U+E0000–E007F) o un selector de variación suelto. Solo se
+// aceptan el ZWJ entre dos partes de un emoji y los selectores de variación justo después de uno.
+func invisibleNoPermitido(t string) bool {
+	rs := []rune(t)
+	parteEmoji := func(i int) bool {
+		return i >= 0 && i < len(rs) && (esEmoji(rs[i]) || esSelectorVariacion(rs[i]))
+	}
+	for i, r := range rs {
+		switch {
+		case r == 0x200D:
+			if !parteEmoji(i-1) || i+1 >= len(rs) || !esEmoji(rs[i+1]) {
+				return true
+			}
+		case esSelectorVariacion(r):
+			if i == 0 || !esEmoji(rs[i-1]) {
+				return true
+			}
+		case r >= 0xE0000 && r <= 0xE007F, unicode.Is(unicode.Cf, r):
+			return true
+		}
+	}
+	return false
+}
+
+// presentaComoPersona: el texto (con sus variables) presenta al asistente con un nombre propio que no
+// es el suyo, con un rol de persona o niega que sea un asistente (§17.12, revisión de seguridad).
+func presentaComoPersona(t, nombre string) bool {
+	asistente := "el asistente virtual"
+	if nombre != "" {
+		asistente = nombre
+	}
+	x := strings.NewReplacer("{nombre_cliente}", "cliente", "{empresa}", "la empresa", "{asistente}", asistente).Replace(norm.NFKC.String(t))
+	return afirmaSerPersona(x, nombre)
 }
 
 var textoTono = map[string]string{
@@ -610,8 +691,14 @@ func (m *Modulo) cerrarPorFaltaRespeto(ctx context.Context, t *auditoria.Tx, c *
 	if err := m.emitirEventoConv(ctx, t, *c, EventoConvActualizada, nil, nil); err != nil {
 		return err
 	}
-	return t.Emitir("conversacion.resuelta", map[string]any{"conversacion_id": c.ID, "empresa_id": c.EmpresaID, "actor_id": nil,
-		"asignado_a": c.AsignadoA, "motivo": PausaFaltaRespeto})
+	if err := t.Emitir("conversacion.resuelta", map[string]any{"conversacion_id": c.ID, "empresa_id": c.EmpresaID, "actor_id": nil,
+		"asignado_a": c.AsignadoA, "motivo": PausaFaltaRespeto}); err != nil {
+		return err
+	}
+	// Para que nadie la pierda de vista: notificaciones lo pone en la campana de quienes supervisan
+	// las conversaciones de la empresa (aviso conversacion_cerrada_respeto).
+	return t.Emitir("asistente.conversacion_cerrada", map[string]any{"conversacion_id": c.ID, "empresa_id": c.EmpresaID, "cola_id": c.ColaID,
+		"motivo": PausaFaltaRespeto})
 }
 
 // estiloDeFabrica: el perfil no personalizó nada (personalidad y trato de fábrica).
@@ -621,4 +708,8 @@ func estiloDeFabrica(p PerfilAsistente) bool {
 	return per.Tono == def.Tono && per.Tratamiento == def.Tratamiento && per.Emojis == def.Emojis && per.Largo == def.Largo &&
 		per.Nombre == nil && per.Saludo == nil && per.Despedida == nil && per.Instrucciones == nil &&
 		tr.Politica == PoliticaPasar && tr.Quejas == QuejasPasar
+}
+
+func comoPersona(campo string) error {
+	return campoConv(campo, "El asistente no se puede presentar como una persona: sin nombres propios (salvo el suyo) ni roles como asesor o agente. Siempre es el asistente virtual", "persona")
 }

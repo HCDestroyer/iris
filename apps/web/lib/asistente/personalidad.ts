@@ -88,12 +88,50 @@ export const VARIABLES = ["{nombre_cliente}", "{empresa}", "{asistente}"] as con
 const ROL_HUMANO = /(?:^|[^\p{L}])(?:personas?|human[oa]s?|asesor(?:a|es)?|agentes?|operador(?:a|es)?|ejecutiv[oa]s?|representantes?|t[eé]cnic[oa]s?|supervisor(?:a|es)?|encargad[oa]|real)(?:[^\p{L}]|$)/iu;
 const NOMBRE = /^\p{L}[\p{L} '-]{1,29}$/u;
 
+const SELECTOR = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
+const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]/u;
+
+/** Formato invisible (\p{Cf}, dirección, etiquetas) o un selector suelto; solo ZWJ y selectores dentro de un emoji. */
+export function invisibleNoPermitido(t: string): boolean {
+    const rs = Array.from(t);
+    const parteEmoji = (i: number) => i >= 0 && i < rs.length && (EMOJI.test(rs[i] ?? "") || SELECTOR.test(rs[i] ?? ""));
+    for (let i = 0; i < rs.length; i++) {
+        const r = rs[i] ?? "";
+        if (r === "\u200D") {
+            if (!parteEmoji(i - 1) || !EMOJI.test(rs[i + 1] ?? "")) return true;
+        } else if (SELECTOR.test(r)) {
+            if (!EMOJI.test(rs[i - 1] ?? "")) return true;
+        } else if (/[\p{Cf}\u{E0000}-\u{E007F}]/u.test(r)) return true;
+    }
+    return false;
+}
+
+const QUIEN = /(?:^|[^\p{L}])(?:soy|me llamo|mi nombre es|(?:te|le|les)\s+(?:habla|saluda|escribe|atiende|atender[aá])|est[aá]s?\s+hablando\s+con|hablas?\s+con)\s+([^.,;:!?\n]*)/giu;
+const NIEGA_BOT = /(?:^|[^\p{L}])no\s[^.,;:!?\n]{0,30}(?:^|[^\p{L}])(?:bot|robot|asistente|m[aá]quina|ia|programa)(?:[^\p{L}]|$)/iu;
+
+/** Espejo de `presentaComoPersona`: el texto presenta al asistente con otro nombre propio, con un rol de persona o niega ser un asistente. */
+export function presentaComoPersona(t: string, nombre: string): boolean {
+    const x = t.replaceAll("{nombre_cliente}", "cliente").replaceAll("{empresa}", "la empresa").replaceAll("{asistente}", nombre || "el asistente virtual");
+    if (NIEGA_BOT.test(x)) return true;
+    const propio = nombre.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    for (const m of x.matchAll(QUIEN)) {
+        const resto = m[1] ?? "";
+        const n = /^(?:(?:el|la)\s+)?(\p{Lu}\p{Ll}+)/u.exec(resto)?.[1];
+        if (n && n.toLowerCase() !== "asistente" && n.toLowerCase() !== propio) return true;
+        if (ROL_HUMANO.test(resto) && !/(?:^|\s)no\s/i.test(m[0])) return true;
+    }
+    return false;
+}
+
+const COMO_PERSONA = "No lo presentes como una persona: sin otros nombres propios ni roles como asesor o agente";
+
 function textoEstilo(max: number, conVariables: boolean) {
     return z
         .string()
         .max(max, `Hasta ${max} caracteres`)
         .superRefine((s, ctx) => {
             if (URL.test(s) || DOMINIO.test(s)) ctx.addIssue({ code: "custom", message: "Sin enlaces ni direcciones web" });
+            if (invisibleNoPermitido(s)) ctx.addIssue({ code: "custom", message: "Sin caracteres invisibles" });
             if (s.includes("{{") || s.includes("}}")) ctx.addIssue({ code: "custom", message: "Sin marcas internas ({{…}})" });
             const variables = s.match(VARIABLE) ?? [];
             if (!conVariables && variables.length > 0) ctx.addIssue({ code: "custom", message: "Aquí no van variables entre llaves" });
@@ -121,6 +159,17 @@ export const esquemaEstilo = z.object({
         mensajeCierre: textoEstilo(MAX_MENSAJE_TRATO, true),
         quejas: z.enum(["pasar", "empatia"]),
     }),
+}).superRefine((v, ctx) => {
+    // Saludo, despedida y mensajes: el asistente nunca se presenta como una persona (espejo del servidor).
+    const nombre = v.personalidad.nombre.trim();
+    for (const [grupo, campo, texto] of [
+        ["personalidad", "saludo", v.personalidad.saludo],
+        ["personalidad", "despedida", v.personalidad.despedida],
+        ["trato", "mensajeLimite", v.trato.mensajeLimite],
+        ["trato", "mensajeCierre", v.trato.mensajeCierre],
+    ] as const) {
+        if (texto.trim() && presentaComoPersona(texto, nombre)) ctx.addIssue({ code: "custom", path: [grupo, campo], message: COMO_PERSONA });
+    }
 });
 export type ValoresEstilo = z.infer<typeof esquemaEstilo>;
 

@@ -13,6 +13,15 @@ ALTER TABLE mensajeria.conversaciones
     ADD CONSTRAINT conversaciones_asistente_pausa_motivo_ck CHECK (asistente_pausa_motivo IS NULL OR asistente_pausa_motivo IN
         ('manual', 'caso_delicado', 'respuesta_incorrecta', 'cliente_lo_pidio', 'falta_respeto')) NOT VALID;
 
+-- Aviso de campana a quienes supervisan las conversaciones cuando el asistente cierra una por faltas
+-- de respeto (asistente.conversacion_cerrada).
+ALTER TABLE notificaciones.avisos DROP CONSTRAINT avisos_tipo_check;
+ALTER TABLE notificaciones.avisos ADD CONSTRAINT avisos_tipo_check
+    CHECK (tipo IN ('asistente_tope', 'servidor_ia_caido', 'servidor_ia_incompatible', 'servidor_ia_umbral', 'argos_certificado',
+                    'venta_revisada', 'paso_titular', 'contrato_sin_firma', 'posible_falla_general', 'verificacion_vencida',
+                    'argos_clave_reutilizada', 'argos_carga_vinculos',
+                    'conversacion_cerrada_respeto'));
+
 -- El estado del asistente, por cualquier camino (igual que …_asistente_atencion_desde): lo nuevo es
 -- que la pausa por falta de respeto no se quita al resolverse.
 -- +goose StatementBegin
@@ -102,7 +111,14 @@ UPDATE mensajeria.conversaciones SET asistente_motivo_paso = 'enojo' WHERE asist
 ALTER TABLE mensajeria.conversaciones
     DROP CONSTRAINT conversaciones_asistente_pausa_motivo_ck,
     ADD CONSTRAINT conversaciones_asistente_pausa_motivo_ck CHECK (asistente_pausa_motivo IS NULL OR asistente_pausa_motivo IN
-        ('manual', 'caso_delicado', 'respuesta_incorrecta', 'cliente_lo_pidio')) NOT VALID,
+        ('manual', 'caso_delicado', 'respuesta_incorrecta', 'cliente_lo_pidio')),
     DROP CONSTRAINT conversaciones_asistente_motivo_paso_check,
     ADD CONSTRAINT conversaciones_asistente_motivo_paso_check CHECK (asistente_motivo_paso IS NULL OR asistente_motivo_paso IN
-        ('cliente_lo_pidio', 'enojo', 'sin_respuesta', 'herramienta_fallo', 'max_turnos', 'tope', 'asistente_apagado')) NOT VALID;
+        ('cliente_lo_pidio', 'enojo', 'sin_respuesta', 'herramienta_fallo', 'max_turnos', 'tope', 'asistente_apagado'));
+-- Validadas, como estaban antes de esta migración (las filas nuevas ya se limpiaron arriba).
+DELETE FROM notificaciones.avisos WHERE tipo = 'conversacion_cerrada_respeto';
+ALTER TABLE notificaciones.avisos DROP CONSTRAINT avisos_tipo_check;
+ALTER TABLE notificaciones.avisos ADD CONSTRAINT avisos_tipo_check
+    CHECK (tipo IN ('asistente_tope', 'servidor_ia_caido', 'servidor_ia_incompatible', 'servidor_ia_umbral', 'argos_certificado',
+                    'venta_revisada', 'paso_titular', 'contrato_sin_firma', 'posible_falla_general', 'verificacion_vencida',
+                    'argos_clave_reutilizada', 'argos_carga_vinculos'));

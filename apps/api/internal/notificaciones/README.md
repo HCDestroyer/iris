@@ -55,6 +55,10 @@ al log ni a la auditoría. La auditoría del dispositivo lleva `fin_fcm` (últim
   esa hora reactiva el mismo aviso (no leído, `creadoEn` nuevo, `datos.veces` + 1), sin correo. Sin
   empresa elegida, la campana devuelve solo estos avisos de la instalación (no 422). Son de la instalación: se ven en la
   campana con cualquier empresa activa. Los datos solo llevan números y un tipo de lista cerrada.
+- **Conversación cerrada por faltas de respeto** (`avisos_conversacion.go`, §17.12): el worker consume
+  `asistente.conversacion_cerrada` (`motivo: falta_respeto`) y crea el aviso `conversacion_cerrada_respeto`
+  (nivel `alerta`, enlace a la conversación, solo campana) para cada persona activa con
+  `conversaciones.supervisar` en la empresa. Clave `conversacion_cerrada_respeto:<conversación>:<evento>`.
 - **Supervisión de la instalación** (`avisos_supervision.go`, B20): el worker consume
   `orden.paso_titular_tras_cancelar` (tipo `paso_titular`, clave `paso_titular:<pendiente_id>`) y
   `orden.contrato_sin_firma` (tipo `contrato_sin_firma`, clave `contrato_sin_firma:<contrato_id>` o,
