@@ -196,6 +196,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apariencia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ver la apariencia y el catálogo de temas
+         * @description Permiso `apariencia.ver`. El tema, el modo predeterminado, la marca, el eslogan, el logo y el fondo del inicio de sesión (con tipo, tamaño y huella), `fabrica` (todo como viene), `version`, el catálogo `temas[]` (7 colores con su hex claro y oscuro) y los límites. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        get: operations["verApariencia"];
+        /**
+         * Guardar la apariencia
+         * @description Permiso `apariencia.editar`. Tema (uno del catálogo: no hay color libre), modo predeterminado (sistema, claro u oscuro), marca (1 a 60 caracteres) y eslogan (hasta 120; vacío: sin eslogan), en una línea y sin caracteres invisibles (422 con `errors[].field`). `version` la que leíste: distinta, 409. Acepta `Idempotency-Key`. El logo y el fondo se cambian con sus rutas. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        put: operations["guardarApariencia"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/archivos/{nombre}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Logo o fondo del inicio de sesión (sin sesión)
+         * @description Sin sesión. El logo o el fondo vigente por su nombre (lleva parte del sha256: un archivo nuevo es otro nombre). `Cache-Control: public, max-age=31536000, immutable`, `ETag` (sha256), `X-Content-Type-Options: nosniff` y `Content-Security-Policy` con `sandbox`. Un nombre que ya no es el vigente, 404.
+         */
+        get: operations["verArchivoApariencia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/fondo-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subir el fondo del inicio de sesión
+         * @description Permiso `apariencia.subir_fondo`. `multipart/form-data` con la parte `archivo` (PNG, JPEG, WebP o SVG, hasta 1,5 MB). El tipo se decide por la firma del contenido, nunca por el nombre (otro tipo: 422 `tipo_no_permitido`; más grande: 413 `tamano_excedido`). Un SVG se sanea (sin scripts, `foreignObject`, `style`, imágenes, enlaces externos, animaciones ni manejadores `on*`; si no se puede leer: 422 `svg_invalido`). Se guarda en el almacén de adjuntos por su huella. Reemplaza al anterior; el mismo archivo otra vez no cambia nada. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        post: operations["subirFondoLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/fondo-login/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitar el fondo del inicio de sesión
+         * @description Permiso `apariencia.quitar_fondo`. El archivo se borra del almacén. `version` la que leíste: distinta, 409. Acepta `Idempotency-Key`. Sin el fondo, no cambia nada. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        post: operations["quitarFondoLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/logo-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subir el logo del inicio de sesión
+         * @description Permiso `apariencia.subir_logo`. `multipart/form-data` con la parte `archivo` (PNG o SVG, hasta 512 KB). El tipo se decide por la firma del contenido, nunca por el nombre (otro tipo: 422 `tipo_no_permitido`; más grande: 413 `tamano_excedido`). Un SVG se sanea (sin scripts, `foreignObject`, `style`, imágenes, enlaces externos, animaciones ni manejadores `on*`; si no se puede leer: 422 `svg_invalido`). Se guarda en el almacén de adjuntos por su huella. Reemplaza al anterior; el mismo archivo otra vez no cambia nada. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        post: operations["subirLogoLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/logo-login/quitar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quitar el logo del inicio de sesión
+         * @description Permiso `apariencia.quitar_logo`. El archivo se borra del almacén. `version` la que leíste: distinta, 409. Acepta `Idempotency-Key`. Sin el logo, no cambia nada. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        post: operations["quitarLogoLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/publica": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Apariencia pública (sin sesión)
+         * @description Sin sesión. La lee el panel al arrancar, también en el inicio de sesión: la paleta del tema (hex claro y oscuro), el modo predeterminado, la marca, el eslogan y las rutas del logo y el fondo del inicio de sesión (null si no hay). Con `ETag`: con `If-None-Match` igual responde 304 sin cuerpo. `Cache-Control: no-cache` (el navegador revalida siempre). La API guarda la fila en memoria hasta 30 s (un cambio la renueva). Si falla, el panel se queda con el índigo de fábrica.
+         */
+        get: operations["verAparienciaPublica"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apariencia/restablecer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restablecer la apariencia de fábrica
+         * @description Permiso `apariencia.restablecer`. Índigo, modo del sistema, marca «Iris», sin eslogan, sin logo ni fondo (sus archivos se borran del almacén). `version` la que leíste: distinta, 409. Acepta `Idempotency-Key`. Una sola apariencia para toda la instalación: exige operar sin límite de empresa (si no, 403). Solo personas. Emite `apariencia.cambiada { campos[] }` si algo cambia (si nada cambia, no sube la versión).
+         */
+        post: operations["restablecerApariencia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/buzones": {
         parameters: {
             query?: never;
@@ -8827,6 +8991,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sistema/almacenamiento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Uso de almacenamiento
+         * @description Permiso `sistema.ver_almacenamiento` y operar en todas las empresas (si no, 403); no depende de la empresa activa. Devuelve el último cálculo (no mide en el momento): volúmenes con su barra (datos y, si está montada aparte, la base; 80 % ámbar y 95 % rojo), adjuntos por entidad y tipo (tamaño, número, crecimiento de 30 días y el más grande) con lo que de verdad hay en el almacén (MinIO o carpeta local), la base (tamaño, por schema y las 10 tablas mayores) y Redis (memoria usada y pico). `calculo` dice cuándo y si quedó parcial (`faltaron`); `enCurso`, si hay uno corriendo; `historial`, los 10 últimos (se guardan 90; el job diario purga los más viejos). Sin cálculos: sin `calculo` ni `resultado`.
+         */
+        get: operations["verAlmacenamientoSistema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sistema/almacenamiento/recalcular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Volver a medir el almacenamiento
+         * @description Permiso `sistema.recalcular_almacenamiento` y operar en todas las empresas (si no, 403); auditado. Desde el botón, como mucho uno cada 2 min: antes, 429 `recalculo_reciente` («Espera N s», con `Retry-After`). Mide ahora con 15 s de límite (el job diario tiene 5 min): lo que no alcanza queda `parcial` con sus partes en `faltaron`. Uno a la vez en toda la instalación: si ya hay uno (del botón o del job), 409 `calculo_en_curso`. Guarda el cálculo en el historial, emite `sistema.almacenamiento_calculado` y responde como el GET. Nada se borra.
+         */
+        post: operations["recalcularAlmacenamientoSistema"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sistema/salud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Salud del sistema
+         * @description Permiso `sistema.ver_salud` y operar en todas las empresas (`empresas.todas`, o una instalación sin empresas; si no, 403): es de toda la instalación, no depende de la empresa activa. Revisa en paralelo, cada uno con 1 s de límite y sin caché, los componentes de Iris por grupos: núcleo (api, postgres, redis), colas y eventos (cada cola de River: esperando y fallidos de la última hora; outbox: el pendiente más viejo), servicios (worker por su latido de River, mensajería y, con el teléfono encendido en alguna empresa, el relevo turn), procesos (tareas programadas clave y respaldos) y servidor (cpu, memoria y disco de datos). Cada componente: ok, degradado, caido o desconocido, con un detalle sin secretos, hosts ni rutas. Lo que no responde sale caído o desconocido: nunca un 500 por un componente. General: caido si cae api, postgres o redis; degradado si cualquier otro está degradado o caído. Umbrales: los de Argos (salud.md v1.1.0); disco 80 % ámbar y 95 % rojo. Las integraciones (Argos, Horus) no van aquí: su estado está en `GET /integraciones/conectores`.
+         */
+        get: operations["verSaludSistema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/slas": {
         parameters: {
             query?: never;
@@ -10606,6 +10830,22 @@ export interface components {
             /** @enum {string} */
             tipo: "foto" | "firma" | "documento";
         };
+        AdjuntosAlmacenamiento: {
+            /**
+             * @description Dónde se guardan: carpeta local o S3 compatible (MinIO)
+             * @enum {string}
+             */
+            almacen: "local" | "s3" | "desconocido";
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            bytes30Dias: number;
+            categorias: components["schemas"]["CategoriaAdjuntos"][] | null;
+            /** Format: int64 */
+            numero: number;
+            /** @description Ausente si el almacén no se puede recorrer */
+            recorrido?: components["schemas"]["RecorridoAlmacen"];
+        };
         AgenteConversaciones: {
             /**
              * Format: int64
@@ -10836,6 +11076,16 @@ export interface components {
              */
             version: number;
         };
+        Almacenamiento: {
+            /** @description El último; ausente si nunca se calculó */
+            calculo?: components["schemas"]["CalculoAlmacenamiento"];
+            /** @description Hay un cálculo corriendo ahora (recalcular respondería 409) */
+            enCurso: boolean;
+            /** @description Los 10 últimos, del más nuevo al más viejo */
+            historial: components["schemas"]["CalculoAlmacenamiento"][] | null;
+            /** @description Lo que midió el último cálculo; ausente si nunca se calculó */
+            resultado?: components["schemas"]["ResultadoAlmacenamiento"];
+        };
         Alta: {
             /** Format: int64 */
             clienteArgosId: number | null;
@@ -10865,10 +11115,71 @@ export interface components {
             /** Format: int64 */
             servicioArgosId: number | null;
         };
+        Apariencia: {
+            /** Format: date-time */
+            actualizadoEn: string;
+            eslogan: string;
+            /** @description Todo está como viene de fábrica */
+            fabrica: boolean;
+            /** @description Ausente: sin fondo */
+            fondoLogin?: components["schemas"]["ArchivoApariencia"];
+            limites: components["schemas"]["LimitesApariencia"];
+            /** @description Ausente: sin logo (el de Iris) */
+            logoLogin?: components["schemas"]["ArchivoApariencia"];
+            marca: string;
+            /** @enum {string} */
+            modoPredeterminado: "sistema" | "claro" | "oscuro";
+            /** @enum {string} */
+            tema: "indigo" | "azul" | "violeta" | "esmeralda" | "naranja" | "rosa" | "pizarra";
+            /** @description Catálogo de temas, en el orden en que se muestran (el primero es el de fábrica) */
+            temas: components["schemas"]["TemaApariencia"][] | null;
+            /** Format: int32 */
+            version: number;
+        };
+        AparienciaPublica: {
+            eslogan: string;
+            /** @description Ruta del fondo del inicio de sesión (null: sin fondo) */
+            fondoLogin: string | null;
+            /** @description Ruta del logo del inicio de sesión (null: el de Iris) */
+            logoLogin: string | null;
+            marca: string;
+            /**
+             * @description El inicial: lo que el usuario elija en su cuenta o en su navegador manda
+             * @enum {string}
+             */
+            modoPredeterminado: "sistema" | "claro" | "oscuro";
+            paleta: components["schemas"]["PaletaApariencia"];
+            /** Format: int32 */
+            version: number;
+        };
         AppCampo: {
             /** @description pwa, android, ios… */
             plataforma: string;
             version: string;
+        };
+        ArchivoApariencia: {
+            /**
+             * @description Decidido por la firma del contenido
+             * @enum {string}
+             */
+            mime: "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml";
+            /** @description <uso>-<16 hex del sha256>-<8 hex al azar>.<ext>: único por subida (se sirve inmutable) */
+            nombre: string;
+            sha256: string;
+            /**
+             * Format: int64
+             * @description Bytes (del SVG ya saneado)
+             */
+            tamano: number;
+            /** @description Ruta pública del archivo (GET, sin sesión) */
+            url: string;
+        };
+        ArchivoMayor: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            completadoEn: string | null;
+            mime: string;
         };
         Asignable: {
             ausencias: components["schemas"]["Franja"][] | null;
@@ -11096,6 +11407,12 @@ export interface components {
             id: number;
             nombre: string;
         };
+        BaseDatos: {
+            /** Format: int64 */
+            bytes: number;
+            porSchema: components["schemas"]["TamanoSchema"][] | null;
+            tablasMayores: components["schemas"]["TablaMayor"][] | null;
+        };
         Bienvenida: {
             /** Format: date-time */
             actualizadaEn: string | null;
@@ -11303,6 +11620,30 @@ export interface components {
             disponibles: number;
             /** Format: int32 */
             total: number;
+        };
+        CalculoAlmacenamiento: {
+            /** Format: int64 */
+            duracionMs: number;
+            /** @enum {string} */
+            estado: "completo" | "parcial";
+            /** @description Partes que no alcanzaron el plazo o no se pudieron medir: volumenes, base, redis, adjuntos, almacen */
+            faltaron: string[] | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            iniciadoEn: string;
+            /**
+             * Format: int32
+             * @description 15 desde el botón, 300 desde el job diario
+             */
+            limiteSeg: number;
+            /** @enum {string} */
+            origen: "boton" | "cron";
+            /** Format: date-time */
+            terminadoEn: string;
+            /** Format: int64 */
+            usuarioId: number | null;
+            usuarioNombre: string | null;
         };
         Calendario: {
             ausencias: components["schemas"]["AusenciaAgenda"][] | null;
@@ -11664,6 +12005,27 @@ export interface components {
             slaId: number | null;
             /** Format: int32 */
             version: number;
+        };
+        CategoriaAdjuntos: {
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Crecimiento de los últimos 30 días
+             */
+            bytes30Dias: number;
+            entidad: string;
+            /** @description Ausente si la categoría no tiene ninguno */
+            masGrande?: components["schemas"]["ArchivoMayor"];
+            /** Format: int64 */
+            numero: number;
+            /**
+             * Format: int64
+             * @description Los que se completaron en los últimos 30 días
+             */
+            numero30Dias: number;
+            /** @enum {string} */
+            tipo: "foto" | "firma" | "documento";
         };
         CategoriaMensajes: {
             activa: boolean;
@@ -12167,6 +12529,30 @@ export interface components {
             equipos: components["schemas"]["EquipoComodato"][] | null;
             /** @enum {string|null} */
             motivo: "sin_conector" | "argos_no_disponible" | "sin_servicio" | null;
+        };
+        ComponenteSalud: {
+            /** @description Identificador estable: api, postgres, redis, cola:<nombre>, outbox, worker, mensajeria, turn, cron:<trabajo>, respaldos, cpu, memoria, disco, disco_base */
+            clave: string;
+            /**
+             * Format: date-time
+             * @description Desde cuándo está así, cuando se sabe (el último latido, el evento más viejo, el último respaldo…)
+             */
+            desde: string | null;
+            /** @description Frase en español sencillo, sin secretos, hosts ni rutas del servidor */
+            detalle: string;
+            /** @enum {string} */
+            estado: "ok" | "degradado" | "caido" | "desconocido";
+            /**
+             * Format: int64
+             * @description Lo que tardó el chequeo; null si no aplica o no respondió
+             */
+            latenciaMs: number | null;
+            /** @description Números del chequeo (p. ej. esperando, fallidos_hora, porcentaje) */
+            metricas: {
+                [key: string]: number;
+            };
+            /** @description Nombre para mostrar */
+            nombre: string;
         };
         ComprobacionMeta: {
             /** @enum {string} */
@@ -13113,6 +13499,21 @@ export interface components {
              */
             version: number;
         };
+        CuerpoGuardarApariencia: {
+            /** @description Hasta 120 caracteres, en una línea (vacío: sin eslogan) */
+            eslogan: string;
+            /** @description De 1 a 60 caracteres, en una línea */
+            marca: string;
+            /** @enum {string} */
+            modoPredeterminado: "sistema" | "claro" | "oscuro";
+            /** @enum {string} */
+            tema: "indigo" | "azul" | "violeta" | "esmeralda" | "naranja" | "rosa" | "pizarra";
+            /**
+             * Format: int32
+             * @description La que leíste: distinta, 409
+             */
+            version: number;
+        };
         CuerpoGuardarCorreo: {
             activo: boolean;
             /** @description Solo escritura. Ausente = se conserva la guardada; "" = se borra */
@@ -13224,6 +13625,13 @@ export interface components {
         };
         CuerpoVersion: {
             /** Format: int32 */
+            version: number;
+        };
+        CuerpoVersionApariencia: {
+            /**
+             * Format: int32
+             * @description La que leíste: distinta, 409
+             */
             version: number;
         };
         CuerpoWebhook: {
@@ -17029,6 +17437,11 @@ export interface components {
              * @enum {string}
              */
             notificacionesPush?: "configurado" | "sin_configurar" | "error";
+            /**
+             * @description Solo el proceso de mensajería: estado del relevo de audio del teléfono (servicio turn)
+             * @enum {string}
+             */
+            relevo?: "escuchando" | "sin_configurar" | "apagado" | "error" | "no_responde";
             version: string;
         };
         EstadoTableroIA: {
@@ -17919,6 +18332,17 @@ export interface components {
             nombre: string;
             numero: string;
         };
+        GrupoSalud: {
+            /** @enum {string} */
+            clave: "nucleo" | "colas" | "servicios" | "procesos" | "host";
+            componentes: components["schemas"]["ComponenteSalud"][] | null;
+            /**
+             * @description El peor de sus componentes (desconocido no lo baja)
+             * @enum {string}
+             */
+            estado: "ok" | "degradado" | "caido" | "desconocido";
+            nombre: string;
+        };
         GuardiaFueraDeHorario: {
             activa: boolean;
             /** @description Conversaciones con alguna de estas etiquetas (p. ej. Empresarial) */
@@ -18102,6 +18526,16 @@ export interface components {
             porDia: number;
             /** Format: int32 */
             usadasHoy: number;
+        };
+        LimitesApariencia: {
+            /** Format: int64 */
+            eslogan: number;
+            /** Format: int64 */
+            fondoBytes: number;
+            /** Format: int64 */
+            logoBytes: number;
+            /** Format: int64 */
+            marca: number;
         };
         LimitesAsistente: {
             /**
@@ -18573,6 +19007,23 @@ export interface components {
              * @description Cuándo lo aceptó el servidor (recibido_en_iris, contrato 0.12.0)
              */
             recibidoEn?: string;
+        };
+        MemoriaRedis: {
+            /**
+             * Format: int64
+             * @description maxmemory; null = sin tope
+             */
+            maximoBytes: number | null;
+            /**
+             * Format: int64
+             * @description used_memory_peak
+             */
+            picoBytes: number;
+            /**
+             * Format: int64
+             * @description used_memory
+             */
+            usadaBytes: number;
         };
         Mensaje: {
             /** @description Ids de adjuntos (la subida llega con POST /adjuntos) */
@@ -19901,6 +20352,14 @@ export interface components {
             /** @description Cursor de la página siguiente; null si no hay más */
             nextCursor: string | null;
         };
+        PaletaApariencia: {
+            claro: string;
+            claroHover: string;
+            /** @enum {string} */
+            color: "indigo" | "azul" | "violeta" | "esmeralda" | "naranja" | "rosa" | "pizarra";
+            oscuro: string;
+            oscuroHover: string;
+        };
         Paquete: {
             /** @description Cursor para GET /campo/cambios (tomado antes de leer: puede repetir algo, nunca saltarlo) */
             cursor: string;
@@ -20346,7 +20805,7 @@ export interface components {
          * @description Permiso del ACL: nombre de la acción (`modulo.verbo`). Catálogo en internal/nucleo/permisos.go.
          * @enum {string}
          */
-        Permiso: "accesos.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
+        Permiso: "accesos.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
         PermisoInfo: {
             /** @description Se puede poner en un rol a medida. portal_argos.* no: solo los lleva integracion_argos y solo se ejercen con el token_portal */
             asignable: boolean;
@@ -21529,6 +21988,13 @@ export interface components {
              */
             orden: number;
         };
+        RecorridoAlmacen: {
+            /** Format: int64 */
+            bytes: number;
+            completo: boolean;
+            /** Format: int64 */
+            objetos: number;
+        };
         RecorridoReal: {
             /** @description false = no se puede mostrar (motivo); nunca suponer «no se movió» */
             disponible: boolean;
@@ -21854,6 +22320,15 @@ export interface components {
             /** @description Citas vivas del técnico que se cruzan con la tarea: la tarea se guardó igual; la app lo avisa */
             solapaCon: components["schemas"]["CitaEnConflicto"][] | null;
             tarea: components["schemas"]["Tarea"];
+        };
+        ResultadoAlmacenamiento: {
+            /** @description Ausente si no se pudo medir (ver faltaron) */
+            adjuntos?: components["schemas"]["AdjuntosAlmacenamiento"];
+            /** @description Ausente si no se pudo medir (ver faltaron) */
+            base?: components["schemas"]["BaseDatos"];
+            /** @description Ausente sin IRIS_REDIS_URL o si no respondió (ver faltaron) */
+            redis?: components["schemas"]["MemoriaRedis"];
+            volumenes: components["schemas"]["Volumen"][] | null;
         };
         ResultadoBusqueda: {
             data: components["schemas"]["ClienteResumen"][] | null;
@@ -22341,6 +22816,19 @@ export interface components {
             estado: "sin" | "en_tiempo" | "por_vencer" | "vencido";
             /** Format: date-time */
             venceEn: string | null;
+        };
+        Salud: {
+            /** @description Commit de la imagen; vacío si no se informó al construirla */
+            commit: string;
+            /**
+             * @description caido si cae la API, Postgres o Redis; degradado si cualquier otro está degradado o caído; ok si no. desconocido no lo baja
+             * @enum {string}
+             */
+            estado: "ok" | "degradado" | "caido";
+            grupos: components["schemas"]["GrupoSalud"][] | null;
+            /** Format: date-time */
+            revisadoEn: string;
+            version: string;
         };
         SenalesLlamada: {
             /** @description true: el cliente tiene saldo vencido. Solo en GET /llamadas/{id} y solo con clientes.estado_cuenta; ausente si no se sabe. Nunca montos */
@@ -22863,6 +23351,14 @@ export interface components {
             id: number;
             nombre: string;
         };
+        TablaMayor: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            filasEstimadas: number;
+            schema: string;
+            tabla: string;
+        };
         TableroIA: {
             avisos: components["schemas"]["AvisoServidorIA"][] | null;
             estado: components["schemas"]["EstadoTableroIA"];
@@ -22870,6 +23366,11 @@ export interface components {
             /** @description Solo con servidor_ia.ver; null para el admin de empresa o si nunca hubo lectura */
             servidor: components["schemas"]["ServidorTablero"];
             uso: components["schemas"]["UsoTableroIA"];
+        };
+        TamanoSchema: {
+            /** Format: int64 */
+            bytes: number;
+            schema: string;
         };
         Tarea: {
             /** Format: date-time */
@@ -23154,6 +23655,20 @@ export interface components {
             /** @enum {string|null} */
             relacion: "titular" | "familiar" | "otro" | null;
             whatsapp: boolean;
+        };
+        TemaApariencia: {
+            /** @description Primario del modo claro (texto blanco encima) */
+            claro: string;
+            /** @description Primario del modo claro al pasar el ratón; también el texto sobre el relleno suave */
+            claroHover: string;
+            /** @enum {string} */
+            codigo: "indigo" | "azul" | "violeta" | "esmeralda" | "naranja" | "rosa" | "pizarra";
+            /** @description Nombre para la persona («Índigo») */
+            nombre: string;
+            /** @description Primario del modo oscuro (texto #0B0F1A encima) */
+            oscuro: string;
+            /** @description Primario del modo oscuro al pasar el ratón; también el texto sobre el relleno suave */
+            oscuroHover: string;
         };
         TextoConCuenta: {
             /**
@@ -24008,6 +24523,29 @@ export interface components {
             id: string;
             /** @description Primeros 140 caracteres (texto plano); null si no tiene texto o se eliminó */
             texto: string | null;
+        };
+        Volumen: {
+            /** @enum {string} */
+            clave: "datos" | "base";
+            /** @description La base de datos vive en este mismo disco */
+            compartido: boolean;
+            /**
+             * @description 80 % ámbar (degradado) y 95 % rojo (caido)
+             * @enum {string}
+             */
+            estado: "ok" | "degradado" | "caido";
+            /**
+             * Format: int64
+             * @description Lo que puede usar Iris (sin la reserva del sistema)
+             */
+            libreBytes: number;
+            nombre: string;
+            /** Format: double */
+            porcentaje: number;
+            /** Format: int64 */
+            totalBytes: number;
+            /** Format: int64 */
+            usadoBytes: number;
         };
         WebhookRecibido: {
             /** @description true: ese id de webhook ya se había recibido; no se vuelve a procesar */
@@ -25036,6 +25574,701 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RespuestaTarea"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verApariencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    guardarApariencia: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuerpoGuardarApariencia"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verArchivoApariencia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Nombre público del archivo (logoLogin o fondoLogin de la apariencia pública) */
+                nombre: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El archivo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/svg+xml": string;
+                    "image/webp": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    subirFondoLogin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Content-Type"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description PNG, JPEG, WebP o SVG, hasta 1,5 MB
+                     */
+                    archivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    quitarFondoLogin: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuerpoVersionApariencia"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    subirLogoLogin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Content-Type"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description PNG o SVG, hasta 512 KB
+                     */
+                    archivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    quitarLogoLogin: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuerpoVersionApariencia"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verAparienciaPublica: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag de la respuesta que ya tienes: si sigue igual, 304 sin cuerpo */
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AparienciaPublica"];
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    restablecerApariencia: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuerpoVersionApariencia"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Apariencia"];
                 };
             };
             /** @description Unauthorized */
@@ -60266,6 +61499,180 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verAlmacenamientoSistema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Almacenamiento"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    recalcularAlmacenamientoSistema: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Almacenamiento"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verSaludSistema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Salud"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

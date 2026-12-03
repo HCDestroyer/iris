@@ -242,6 +242,8 @@ export type PropsBarraGuardar = {
     faltan?: readonly string[];
     motivo?: string;
     alCancelar?: () => void;
+    /** «Cancelar» (o «Descartar») deshabilitado, p. ej. sin cambios que descartar. */
+    cancelarDeshabilitado?: boolean;
     /** `id` del `<form>` si la barra queda fuera de él. */
     form?: string;
     /** Línea a la izquierda de los botones («Al guardar, Iris prueba la conexión con Meta.»). */
@@ -261,6 +263,7 @@ export function BarraGuardar({
     faltan = [],
     motivo,
     alCancelar,
+    cancelarDeshabilitado = false,
     form,
     nota,
     className,
@@ -275,7 +278,7 @@ export function BarraGuardar({
             )}
         >
             {alCancelar ? (
-                <Boton variante="contorno" onClick={alCancelar} disabled={enviando}>
+                <Boton variante="contorno" onClick={alCancelar} disabled={enviando || cancelarDeshabilitado}>
                     {textoCancelar}
                 </Boton>
             ) : null}
@@ -327,6 +330,11 @@ export type PropsFormularioPagina = {
     barra?: Omit<PropsBarraGuardar, "alCancelar" | "form">;
     /** A dónde lleva «Cancelar» (normalmente la miga anterior). */
     volverA?: string;
+    /**
+     * Pie «Descartar / Guardar» (ajustes que se editan en su lugar): «Descartar» vuelve el formulario
+     * a lo guardado sin salir de la pantalla, en vez de «Cancelar» que sale. Sin cambios, deshabilitado.
+     */
+    alDescartar?: () => void;
     /** Navegación del cliente (`router.push`). */
     navegar?: (ruta: string) => void;
     /** Cambios sin guardar conocidos por la página (se suman a los de `useCambiosSinGuardar`). */
@@ -353,6 +361,7 @@ export function FormularioPagina({
     alEnviar,
     barra,
     volverA,
+    alDescartar,
     navegar,
     sucio = false,
     error,
@@ -401,7 +410,14 @@ export function FormularioPagina({
                 >
                     {error}
                     {children}
-                    <BarraGuardar {...barra} {...(destinoCancelar ? { alCancelar: () => proteccion.salir(destinoCancelar) } : {})} />
+                    <BarraGuardar
+                        {...barra}
+                        {...(alDescartar
+                            ? { alCancelar: alDescartar, textoCancelar: "Descartar", cancelarDeshabilitado: !hayCambios }
+                            : destinoCancelar
+                              ? { alCancelar: () => proteccion.salir(destinoCancelar) }
+                              : {})}
+                    />
                 </form>
                 {despues}
             </div>

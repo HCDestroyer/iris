@@ -450,6 +450,11 @@ do_backup() {
         (cd "$dir" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
     ) || return 1
     log "Backup: $out"
+    # The system health page reads the latest backup from nucleo.respaldos (file name and size only).
+    printf '%s\n' "INSERT INTO nucleo.respaldos (archivo, tamano_bytes, cifrado) VALUES (:'archivo', :'tamano', false);" |
+        compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 --username "${user:-iris}" --dbname "${db:-iris}" \
+            -v archivo="$(basename "$out")" -v tamano="$(stat -c %s "$out")" > /dev/null ||
+        warn "could not record the backup in the database (the system health page will not see it)"
     local days
     days="$(env_get IRIS_RESPALDO_DIAS)"
     if [[ "${days:-14}" =~ ^[0-9]+$ ]] && [ "${days:-14}" -gt 0 ]; then

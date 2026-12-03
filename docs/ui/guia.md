@@ -110,8 +110,12 @@ series: 3:1). Todos los pares de texto pasan.
 - **Encabezado sin barra** (`EncabezadoPanel`): botones sueltos de 44 px, cada uno una isla
   (`BotonFlotante`), a 16 px del borde de arriba. Izquierda: Buscar (`BotonBuscar`, Ctrl K), los
   accesos rápidos «Ticket» y «Orden» y «Más» (todo lo que se puede crear). Derecha: el teléfono de
-  Iris, llamadas y chat del equipo cuando aplican, la conexión con Argos y Horus (`IndicadorEstado`:
-  un punto; gris si no se pudo leer, nunca un estado inventado), avisos y la cuenta (`MenuCuenta`:
+  Iris, llamadas y chat del equipo cuando aplican, «Sistema» (salud del servidor, con
+  `sistema.ver_salud`: `IndicadorEstado` neutro con el ícono `Activity`, punto ámbar si está
+  degradado y rojo si está caído, sin punto si todo está bien o si no se pudo leer; nunca un estado
+  inventado; lee cada 60 s con la pestaña visible y lleva a Administración › Salud. El estado de Argos
+  y Horus ya no va en el encabezado: está en Integraciones, por conector: Probada, Falla, Sin probar o
+  Apagada), avisos y la cuenta (`MenuCuenta`:
   nombre, rol y empresa; dentro, disponibilidad en la bandeja, empresa activa si hay varias, tema,
   Mi perfil, contraseña, dos pasos, «Manual y atajos» y «Cerrar sesión» al final en rojo).
 - **Área de trabajo** (`#contenido`): empieza bajo el encabezado y se desplaza por dentro; la
@@ -237,7 +241,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `TecladoTelefono`, `ControlLlamada` | `Button` (por `Boton`) | Teclas de 56 px y controles redondos de la llamada; `aria-pressed` en los que se prenden y apagan |
 | `BarraGuardar`, `FormularioPagina`, `SeccionFormulario` | — | Composición propia de Iris con `Boton`. `BarraGuardar` acepta `nota` (una línea a la izquierda: «Al guardar, Iris prueba la conexión con Meta.»). `FormularioPagina` acepta `accionTitulo` (a la derecha del título: el interruptor que enciende lo que la pantalla configura) |
 | `MenuIsla`, `IslaInferior` | `Disclosure` (grupos), `Popover` (grupos en la compacta), `Tooltip`, `Button`; enlaces de React Aria (`Link`) | Menú del panel como isla (ver «Marco del panel»). Las entradas llevan `aria-current`; en la compacta el contador es un punto y el número va en el nombre accesible. `IslaInferior`: «Accesos rápidos» del teléfono con «Más» y el botón redondo de la acción principal |
-| `EncabezadoPanel`, `BotonFlotante`, `BotonBuscar`, `IndicadorEstado` | `Button`, `Kbd`, `Tooltip` | Encabezado sin barra: islas de 44 px. `IndicadorEstado`: un punto; crece con texto (atención o peligro) cuando hay que actuar; el estado siempre en el nombre accesible y en el globo |
+| `EncabezadoPanel`, `BotonFlotante`, `BotonBuscar`, `IndicadorEstado` | `Button`, `Kbd`, `Tooltip` | Encabezado sin barra: islas de 44 px. `IndicadorEstado`: un punto; crece con texto (atención o peligro) cuando hay que actuar; tono `ninguno`: sin punto (botón neutro); el estado siempre en el nombre accesible y en el globo |
 | `MenuCuenta` | `Popover` (por `PanelEmergente`), `Menu` (por `MenuEnLinea`), `Avatar` | La cuenta: isla con avatar, nombre y «rol · empresa»; dentro, los controles (disponibilidad, empresa, tema), las opciones, «Manual y atajos» y «Cerrar sesión» al final en rojo |
 | `MenuAcciones` | `Dropdown`, `Dropdown.Section`, `Separator`, `Kbd` | Menú `⋯`: frecuentes primero (por sección), peligrosas al final, separadas y en rojo; `permitida: false` la quita; sin acciones visibles no se dibuja. `gruposMenuAcciones` arma el orden |
 | `VistaRapida` | — (por `PanelLateral` sin telón) | Flota sobre la lista sin quitarle ancho: «Vista rápida», código, título, estados, contenido que se desplaza y acciones al pie |
@@ -939,6 +943,39 @@ Contrato: `.claude/integration/contratos/legal.md`. Lógica y texto en `apps/web
     - 409 con «Recargar», 422 junto al campo, lectura fallida con «Reintentar» y sin formulario. Con
       solo `.ver`, todo deshabilitado (los enlaces sí se copian). Quien no opera en todas las
       empresas ve un aviso: son datos de la instalación.
+
+## Apariencia (dic. 2026)
+
+Propia de Iris (decisión del PM, 3 dic 2026), con el modelo de la de Argos. API:
+`apps/api/internal/nucleo/apariencia` (README). Lógica del panel: `apps/web/lib/apariencia/`.
+
+- **Temas, no color libre:** 7 (Índigo de fábrica, Azul, Violeta, Esmeralda, Naranja, Rosa y
+  Pizarra), cada uno con su hex claro (tono 600/700, texto blanco encima) y oscuro (tono 400, texto
+  `#0B0F1A` encima). Todos pasan 4,5:1 (lo prueba la API, `TestTemasContraste`) y ninguno se acerca
+  a un teal (`TestTemasSinTeal`; la Esmeralda es más verde que la de Tailwind por eso). El cian del
+  acento y el logo de Iris del menú no cambian.
+- **Cómo se aplica:** el layout raíz lee `GET /api/v1/apariencia/publica` en el servidor (caché de
+  30 s) y pone `<style id="apariencia-tema">` (`cssTema`): `:root:not(.dark)` y `:root.dark`
+  sobrescriben `--iris-primario`, `-hover`, `-suave`, `-texto`, `--iris-gradiente`,
+  `--iris-gradiente-texto`, `--iris-aura-1` y `--iris-grafica-1`. Ganan por especificidad, sin
+  depender del orden de las hojas. El índigo no agrega nada. Solo entran colores `#rrggbb`
+  validados. El panel y `/entrar` la releen en el navegador (`RefrescoApariencia`, 304 si no
+  cambió); si falla, queda lo que había o el índigo de fábrica.
+- **Modo:** el predeterminado es el `defaultTheme` de next-themes; lo que la persona eligió (en su
+  cuenta o en el navegador, `iris-tema`) manda.
+- **Inicio de sesión:** la tarjeta lleva arriba el logo (o el de Iris), la marca y el eslogan
+  (`VistaMarca`); el fondo cubre la pantalla y, con fondo, el pie va sobre una tarjeta.
+- **Pantalla** `/administracion/apariencia` (`FormularioPagina` de 2 columnas en escritorio): la
+  vista previa del inicio de sesión en vivo (a la derecha, fija; arriba en el teléfono) con su
+  propio «Claro / Oscuro» (es un `.light` / `.dark` con las variables del tema encima); Color
+  (`GrupoOpciones` con la muestra clara y oscura), Modo predeterminado (`GrupoSegmentado`), Marca,
+  Inicio de sesión (logo y fondo: se ven en la vista previa al elegirlos y suben al guardar) y
+  Restablecer. Pie **«Descartar / Guardar»** (`FormularioPagina alDescartar`): Descartar vuelve a lo
+  guardado sin salir. Quitar el logo o el fondo y «Restablecer de fábrica» confirman con
+  `DialogoConfirmar peligro` (nivel 1).
+- **Pendiente del kit (`agente/kit-diseno-f1`):** cuando lleguen a main, el pie pasa a
+  `PanelBarraAccion`, las confirmaciones a `ConfirmacionModal` y las secciones a `BloqueAjustes`.
+  Administración todavía no tiene grupos («Conexiones y sistema»): la sección va en el índice.
 
 ## Llamadas de WhatsApp en el panel (voz E1, nov. 2026)
 

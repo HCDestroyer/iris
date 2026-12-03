@@ -130,12 +130,16 @@ export const MENU: readonly EntradaMenu[] = [
             "conversaciones.configurar",
             "canales.configurar",
             "manuales.ver",
+            "apariencia.ver",
             // El admin de una empresa con solo `servidor_ia.ver_uso` llega por aquí a su tablero de uso.
             "servidor_ia.ver",
             "servidor_ia.ver_uso",
             "centralita.configurar",
             "centralita.asignar_extension",
             PERMISO_CONFIGURAR_ASISTENTE,
+            // Salud del sistema y almacenamiento (solo admin por defecto).
+            "sistema.ver_salud",
+            "sistema.ver_almacenamiento",
         ],
     },
 ];

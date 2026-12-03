@@ -3058,6 +3058,38 @@ type NucleoAdjuntosParte struct {
 	Datos     []byte
 }
 
+type NucleoAlmacenamientoCalculo struct {
+	ID          int64
+	Origen      string
+	Estado      string
+	UsuarioID   *int64
+	IniciadoEn  time.Time
+	TerminadoEn time.Time
+	LimiteSeg   int32
+	Faltaron    []string
+	Resultado   []byte
+	CreatedAt   time.Time
+}
+
+type NucleoApariencium struct {
+	ID                 int16
+	Tema               string
+	ModoPredeterminado string
+	Marca              string
+	Eslogan            string
+	LogoNombre         *string
+	LogoMime           *string
+	LogoTamano         *int64
+	LogoSha256         *string
+	FondoNombre        *string
+	FondoMime          *string
+	FondoTamano        *int64
+	FondoSha256        *string
+	Version            int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
 type NucleoConexionesApp struct {
 	UsuarioID      int64
 	App            string
@@ -3158,6 +3190,15 @@ type NucleoPortalSesione struct {
 	RevocadaEn *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type NucleoRespaldo struct {
+	ID          int64
+	TerminadoEn time.Time
+	Archivo     string
+	TamanoBytes *int64
+	Cifrado     bool
+	CreatedAt   time.Time
 }
 
 type NucleoRole struct {

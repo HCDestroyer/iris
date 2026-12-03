@@ -27,7 +27,6 @@ import (
 
 	"github.com/riverqueue/river"
 
-	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/comercial"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
@@ -43,6 +42,8 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/sistema"
+	"github.com/HCDestroyer/iris/apps/api/internal/periodicos"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 	"github.com/HCDestroyer/iris/apps/api/migraciones"
 )
@@ -242,6 +243,10 @@ func correr() error {
 	// Avisos del panel (la campana) y su correo: el tope del asistente de IA al 80 % y al 100 %.
 	notif.SuscribirAvisos(bus, pool)
 
+	// Uso de almacenamiento (nucleo/sistema): el cálculo diario (5 min), el mismo que el botón «Recalcular».
+	sis := sistema.Nuevo(sistema.Config{Pool: pool, Version: version, RedisURL: cfg.RedisURL, Almacen: almacen,
+		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver})
+
 	cliente, err = integracion.NuevoClienteRiver(pool, relay, integracion.OpcionesWorker{
 		Esquema: migraciones.EsquemaRiver, RelayIntervalo: cfg.RelayIntervalo, Log: log,
 		Registrar: func(w *river.Workers) {
@@ -265,24 +270,11 @@ func correr() error {
 			cmp.Agenda().RegistrarTrabajos(pool)(w)
 			com.RegistrarTrabajos(pool)(w)
 			notif.RegistrarTrabajos(pool)(w)
+			sis.RegistrarTrabajos(w)
 		},
-		Periodicos: append(argos.TrabajosPeriodicos(0), soporte.TrabajoPeriodicoSLA(time.Minute), soporte.TrabajoPeriodicoConciliar(),
-			soporte.TrabajoPeriodicoBuzones(time.Minute), pendientes.TrabajoPeriodico(time.Minute), pendientes.TrabajoPurgaTransito(),
-			campo.TrabajoPeriodicoActivaciones(2*time.Minute), inventario.TrabajoPeriodico(5*time.Minute),
-			adjuntos.TrabajoPeriodico(time.Hour), campo.TrabajoPeriodicoPosiciones(6*time.Hour),
-			agenda.TrabajoPeriodicoZonas(10*time.Minute),
-			// Claves de Idempotency-Key vencidas (y las de SHA-256 plano de antes del HMAC).
-			nucleo.TrabajoPeriodicoPurgaIdempotencia(time.Hour),
-			// Autorizaciones de «Conectar con Argos» vencidas: sin code_verifier y, al día, borradas.
-			conector.TrabajoPeriodicoPurgaAutorizaciones(10*time.Minute),
-			// Intentos de login vencidos (la tabla crece con cada correo de una fuerza bruta).
-			identidad.TrabajoPeriodicoPurgaIntentos(time.Hour),
-			// Sesiones y tickets del portal vencidos hace más de 30 días.
-			identidad.TrabajoPeriodicoPurgaPortal(time.Hour), comercial.TrabajoPeriodicoAltas(5*time.Minute),
-			// Historial de accesos más viejo que IRIS_ACCESOS_RETENCION_DIAS.
-			identidad.TrabajoPeriodicoPurgaAccesos(time.Hour),
-			// Dispositivos de push con la sesión o el token vencidos y envíos de más de 30 días.
-			notificaciones.TrabajoPeriodicoPurga(time.Hour)),
+		// La misma lista que declara la mensajería (internal/periodicos): River encola los periódicos
+		// solo en el líder, y el líder puede ser cualquiera de los dos procesos.
+		Periodicos: periodicos.DelWorker(),
 	})
 	if err != nil {
 		return err
