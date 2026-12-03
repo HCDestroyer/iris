@@ -24,6 +24,7 @@ import { apiPlantillasWA, PERMISOS_PLANTILLAS_WA, PERMISOS_PLANTILLAS_WA_SOPORTE
 import { apiRutas, type ApiRutas } from "./api-rutas";
 import { apiCorreo, type ApiCorreo, type OpcionesCorreo } from "./api-correo";
 import { apiLegal, PERMISOS_LEGAL, type ApiLegal, type OpcionesLegal } from "./api-legal";
+import { apiSistema, PERMISOS_SISTEMA, type ApiSistema, type OpcionesSistema } from "./api-sistema";
 import { PERMISO_CONFIGURAR_CORREO, PERMISO_VER_CORREO } from "../lib/correo/tipos";
 import { buzonesIniciales, resultadoPrueba } from "./datos-buzones";
 import type { EscenarioOrdenes } from "./datos-ordenes";
@@ -329,6 +330,11 @@ export type OpcionesApi = {
      * CONSULTA y SUPERVISOR_ZONA solo los ven (y la segunda no opera en todas las empresas: 403).
      */
     legal?: OpcionesLegal;
+    /**
+     * Salud del sistema y almacenamiento (e2e/api-sistema.ts): ADMIN tiene `sistema.*`. Sin esta opción
+     * nadie los tiene y el botón «Sistema» del encabezado no aparece.
+     */
+    sistema?: OpcionesSistema;
     /** Números de WhatsApp: alta, credenciales y conexión (e2e/api-numeros.ts). */
     numeros?: OpcionesNumeros;
     /** Conexión con Meta, QR y préstamos (e2e/api-meta.ts, contrato §15). */
@@ -374,6 +380,8 @@ export type ApiFalsa = {
     correo: ApiCorreo;
     /** Datos legales: lo guardado y los cuerpos de `guardar`. */
     legal: ApiLegal;
+    /** Salud y almacenamiento: lecturas de la salud y pedidos de recalcular. */
+    sistema: ApiSistema;
     /** «MÉTODO /api/v1/…» en el orden en que llegaron, incluido el chat del equipo (`/mensajeria/chat`). */
     orden: string[];
     /** Hace fallar `GET /yo` o `GET /usuarios` las próximas `n` veces con 500. */
@@ -537,6 +545,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
     const problemas: { prefijo: string; p: Problema; n: number; exacta: boolean }[] = [];
     const correo = apiCorreo(opciones.correo);
     const legal = apiLegal(opciones.legal);
+    const sistema = apiSistema(opciones.sistema);
     const mfaPendiente = new Map<string, number>();
     const empresas = opciones.sinEmpresa ? [] : (opciones.empresas ?? []);
     const hayRegistradas = opciones.sinEmpresa === true || empresas.length > 0;
@@ -738,6 +747,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.correo && (actual.correo === ADMIN.correo || actual.correo === SUPERVISOR_ZONA.correo) ? PERMISOS_CORREO : []),
             ...(opciones.correo && actual.correo === CONSULTA.correo ? PERMISOS_CORREO.slice(0, 1) : []),
             ...(opciones.legal && actual.correo === ADMIN.correo ? PERMISOS_LEGAL : []),
+            ...(opciones.sistema && actual.correo === ADMIN.correo ? PERMISOS_SISTEMA : []),
             ...(opciones.legal && (actual.correo === CONSULTA.correo || actual.correo === SUPERVISOR_ZONA.correo) ? PERMISOS_LEGAL.slice(0, 1) : []),
             ...(opciones.legal && actual.correo === CONSULTA.correo ? (["empresas.todas"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa && actual.correo === ADMIN.correo ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : []),
@@ -866,6 +876,10 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         if (metodo === "GET" && ruta === "/api/v1/integraciones/enlaces") {
             if (!puede("clientes.ver") && !puede("integraciones.abrir_argos")) return prohibido();
             return route.fulfill({ json: opciones.enlaces ?? ({} satisfies Schema<"EnlacesExternos">) });
+        }
+
+        if (ruta.startsWith("/api/v1/sistema/") && (await sistema.manejar({ route, metodo, ruta, idempotencia: cabeceras["idempotency-key"], puede: (p) => permisos.includes(p as Permiso) }))) {
+            return;
         }
 
         if (
@@ -1208,6 +1222,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         peticiones,
         correo,
         legal,
+        sistema: sistema.api,
         avisosPanel,
         orden,
         tickets: esc.tickets,

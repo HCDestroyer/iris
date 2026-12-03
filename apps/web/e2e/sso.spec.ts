@@ -246,8 +246,8 @@ test.describe("conectores", () => {
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("https://panel.argos.fibra.test");
         await dialogo.getByRole("button", { name: "Activar y reemplazar" }).click();
         await expect(dialogo).toHaveCount(0);
-        await expect(nuevo).toContainText("Activo");
-        await expect(page.locator('[data-conector="1"]')).toContainText("Apagado");
+        await expect(nuevo).toContainText("Sin probar");
+        await expect(page.locator('[data-conector="1"]')).toContainText("Apagada");
         expect(api.sso.conectores.find((c) => c.id === 2)?.estado).toBe("activo");
         const pedido = api.peticiones.find((p) => p.ruta === "/api/v1/integraciones/conectores/2/activar");
         expect(pedido?.cuerpo).toEqual({ version: 1 });
