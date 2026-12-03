@@ -14,7 +14,7 @@ import (
 )
 
 // Personalidad y trato del asistente (§17.12, revisión de seguridad de #326): el Down de
-// 20261203075331_mensajeria_asistente_trato deja las CHECK validadas, como estaban, y el Up vuelve a
+// 20261203125841_mensajeria_asistente_trato deja las CHECK validadas, como estaban, y el Up vuelve a
 // aplicar sin error.
 func TestAsistenteTratoDownDejaLasCheckValidadas(t *testing.T) {
 	ctx, cancelar := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -50,7 +50,7 @@ func TestAsistenteTratoDownDejaLasCheckValidadas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const version = 20261203075331
+	const version = 20261203125841
 	if _, err := p.DownTo(ctx, version-1); err != nil {
 		t.Fatalf("Down: %v", err)
 	}

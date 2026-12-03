@@ -247,7 +247,8 @@ Las notas internas y los mensajes de sistema no cambian el estado.
   "plantilla": { "codigo": "tecnico_en_camino", "variables": { … } },          // saliente con plantilla
   "autor": { "id": 7, "nombre": "Andrea" },    // saliente y nota; null en entrante y sistema
   "estadoEntrega": "leido",           // saliente: en_cola | enviado | entregado | leido | fallido
-  "motivoFalla": null,                // con fallido: numero_invalido | rechazado_por_canal | fuera_de_ventana | agotado | sin_permiso
+  "motivoFalla": null,                // con fallido: numero_invalido | rechazado_por_canal | fuera_de_ventana | agotado | sin_permiso | token_invalido | sin_permiso_meta | cliente_sin_confirmar | plantilla_no_disponible | dato_faltante
+  "causaFalla": null,                 // con fallido: { texto, accion, numero } en llano (§7.2.1)
                                       //   | token_invalido (Meta rechazó el token del número: 401 / 190)
                                       //   | sin_permiso_meta (al token le falta permiso: códigos 10 / 200–299)
   "codigoFalla": { "status": 401, "codigo": 190, "subcodigo": 463 },
@@ -691,10 +692,28 @@ el número de mensajes del cliente sin leer en las asignadas a él.
   supervisa todas las colas de la empresa. Desde la fase 1.1 una cola tiene además sus
   **supervisores** (§14.1): con `colaId`, la lista trae miembros, supervisores de la cola y
   supervisores globales. Cada agente trae `colasSupervisadas[]` y `disponibilidad` (§14.5).
-- `GET /conversaciones/{id}/plantillas` (`conversaciones.responder`) → `{ data: [{ codigo, nombre,
-  variables[{ nombre, formato, obligatoria }], vistaPrevia }] }`: las plantillas aprobadas en el
-  número de esa conversación (`nombre` = la de Meta; `vistaPrevia` = el texto de referencia con
-  `{{variable}}`). Fuera de la ventana de 24 h es lo único que se puede mandar.
+- `GET /conversaciones/{id}/plantillas` (`conversaciones.responder`) → `{ data: PlantillaDisponible[] }`
+  (dic. 2026, `plantillas-whatsapp.md` §2.1): **todas** las plantillas de la cuenta de WhatsApp
+  (WABA) del número que están en Meta, con o sin código del catálogo de Iris y con o sin el uso
+  `conversaciones`. Cada una: `clave`, `plantillaId` (null = mapa propio de un número sin cuenta: se
+  envía por `codigo`), `nombre` (Meta), `etiqueta` (para personas), `idioma`, `categoria`,
+  `variables[{ nombre, etiqueta, ejemplo, formato, maximo, automatica, valor, obligatoria }]`,
+  `encabezado`, `vistaPrevia` (el cuerpo real de Meta con `{{nombre}}`; los datos que pone Iris ya
+  puestos), `pie`, `botones[{ tipo, texto }]`, `disponible`, `motivo`/`motivoTexto` (`en_revision`,
+  `pausada`, `rechazada`, `deshabilitada`, `marketing_no_permitido`, `verificacion`,
+  `encabezado_con_archivo`, `sin_sincronizar`, `cliente_sin_confirmar`, `dato_faltante`),
+  `sugerida` (uso `conversaciones`) y `requiereCliente`. Orden: sugeridas, otras disponibles, no
+  disponibles. Fuera de la ventana de 24 h es lo único que se puede mandar.
+- Enviar una: `POST /conversaciones/{id}/mensajes` con `plantilla: { plantillaId, variables }`
+  (o `{ codigo, variables }` con `plantillaId` null). `variables` lleva solo las que no son
+  `automatica`. Cada rechazo dice su causa en `detail` y en `errors[]` (`field` =
+  `plantilla.variables.<nombre>`): 422 `validacion` (dato vacío, con saltos de línea, tabulaciones o
+  más de 4 espacios seguidos, o largo), 422 `plantilla_no_disponible` (el motivo de la lista),
+  `cliente_sin_confirmar`, `marketing_no_permitido`, `plantilla_no_aprobada` (no es de la cuenta).
+  Lo que Iris no llega a mandar después (`plantilla_no_disponible`, `dato_faltante`) y lo que Meta
+  rechaza llega en `MensajeConversacion.causaFalla { texto, accion, numero }`: el código de Meta
+  traducido con un mapa (nunca su texto); el número sigue solo en `codigoFalla`, para quien
+  administra los números.
 - `GET /colas`, `GET /etiquetas` (§2) y `GET /respuestas-rapidas` (`conversaciones.responder`).
 
 **Adjuntos del agente:** `POST /api/v1/adjuntos` acepta `entidad: "conversacion"`, `entidadId` = id
@@ -1015,8 +1034,9 @@ La respuesta no se guarda en el middleware (la clave la aplica el caso).
   puedes iniciar desde él).
 - **Plantillas del número:** `GET /conversaciones/canales/{id}/plantillas` (`conversaciones.iniciar`,
   solo personas; lectura sin auditar) → `{ data: PlantillaDisponible[], nextCursor: null }`: las
-  plantillas aprobadas en ese número, con la misma forma que `GET /conversaciones/{id}/plantillas`
-  (`codigo`, `nombre`, `categoria`, `variables[{ nombre, formato, obligatoria }]`, `vistaPrevia`);
+  plantillas de la cuenta del número, con la misma forma que `GET /conversaciones/{id}/plantillas`
+  (§7.2.1; los datos del cliente salen `automatica` con `valor` null: Iris los pone al iniciar con
+  el cliente elegido, y una con `requiereCliente` no sirve para un contacto de Iris);
   `data` es `[]` si no hay. El número debe ser uno desde el que puedes iniciar (la misma regla de
   arriba: de una de tus colas; un supervisor global, cualquiera activo de la empresa); si no, 404.
   `categoria` es la de Meta: `servicio` (utility) | `marketing` | `autenticacion`; todas las del

@@ -179,6 +179,11 @@ plantilla aprobada con ese código (un número sin WABA usa todavía `canales.pl
 cada variable recibe su dato (`parametros`): las variables del aviso, los derivados (`monto_con_moneda`,
 `fecha_corte`) y la instantánea de Argos (`cliente_nombre`, `cliente_codigo`, `plan`, `empresa_nombre`).
 
+- En la bandeja (`conv_plantillas.go`, contrato §2.1): `GET …/plantillas` lista todas las de la cuenta
+  del número (con o sin código), con su texto real y sus datos; las que no se pueden mandar, con su
+  motivo. Se envían por `plantillaId` (columna `conversacion_mensajes.plantilla_wa_id`) y se revisan
+  otra vez al salir (`plantilla_no_disponible`, `dato_faltante`). `conv_falla.go` traduce el código de
+  Meta de un mensaje fallido a `causaFalla` (texto y qué hacer; nunca el texto de Meta).
 - Casos sin Meta (`plantillas_wa_casos.go`): listar, ver, datos, cuentas, validar (reglas de Meta de
   `plantillas_wa_validar.go`), crear y editar borradores, usos, ajustes (marketing apagado de fábrica)
   y sugeridas (7 de fábrica).

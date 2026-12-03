@@ -8,7 +8,10 @@ import type { Schema } from "@iris/contratos";
 
 type CodigoFalla = Schema<"CodigoFalla">;
 /** Lo que hace falta del mensaje, con los tipos del contrato (`motivoFalla` es un texto abierto en el OpenAPI). */
-type MensajeFallido = Pick<Schema<"MensajeConversacion">, "estadoEntrega" | "motivoFalla" | "codigoFalla">;
+type MensajeFallido = Pick<Schema<"MensajeConversacion">, "estadoEntrega" | "motivoFalla" | "codigoFalla" | "causaFalla">;
+
+/** Motivos que el pie de la burbuja ya dice enteros («no se envió (número inválido)»). */
+const BASTA_EL_PIE: ReadonlySet<string> = new Set(["numero_invalido", "fuera_de_ventana", "agotado", "sin_permiso", "baja"]);
 
 export type ExplicacionFalla = {
     texto: string;
@@ -55,6 +58,12 @@ export function explicarFalla(m: MensajeFallido, administra: boolean): Explicaci
                 revisarNumero: administra,
                 codigo,
             };
+    }
+    // La causa en llano que manda el servidor (el código de Meta traducido; nunca su texto) y qué hacer.
+    if (m.causaFalla && !(m.motivoFalla && BASTA_EL_PIE.has(m.motivoFalla) && m.codigoFalla?.codigo == null)) {
+        return { texto: `No se envió: ${m.causaFalla.texto} ${m.causaFalla.accion}`.trim(), revisarNumero: false, codigo };
+    }
+    switch (m.motivoFalla) {
         case "rechazado_por_canal":
             // Depende del destinatario o de la cuenta, no del token: no hay nada que revisar en el número.
             return { texto: "WhatsApp no aceptó el mensaje.", revisarNumero: false, codigo };

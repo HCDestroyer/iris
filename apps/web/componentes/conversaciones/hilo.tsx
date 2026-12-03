@@ -4,7 +4,7 @@ import { AlbumFotos, Boton, Cargando, cn, FotoMensaje, VisorFotos, type FotoEnVi
 import { AlertTriangle, ArrowDown, ArrowLeftRight, Bot, CirclePause, FileText, History, MapPin, MessageCircle, PencilLine, PhoneCall, Plug, RotateCw, ShieldCheck, ShieldX, Smartphone, Sparkles, Timer, UserRound, Voicemail } from "lucide-react";
 import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Pendiente } from "@/lib/conversaciones/estado";
-import { hora, separadorDia, tamanoLegible, textoEntrega, textoEvento } from "@/lib/conversaciones/presentacion";
+import { hora, nombrePlantillaLegible, separadorDia, tamanoLegible, textoEntrega, textoEvento } from "@/lib/conversaciones/presentacion";
 import type { Mensaje } from "@/lib/conversaciones/tipos";
 import { esDelAsistente } from "@/lib/asistente/fase3";
 import { identidadQuedoVerificada, resultadoIdentidad } from "@/lib/asistente/fase3b";
@@ -366,7 +366,7 @@ function Burbuja({ m }: { m: Mensaje }) {
                         Ver ubicación
                     </a>
                 ) : null}
-                {m.plantilla ? <span className="text-[0.6875rem] font-semibold text-muted-foreground">Plantilla «{m.plantilla.codigo}»</span> : null}
+                {m.plantilla ? <span className="text-[0.6875rem] font-semibold text-muted-foreground">Plantilla «{nombrePlantillaLegible(m.plantilla.codigo ?? "")}»</span> : null}
                 {m.texto ? <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{m.texto}</p> : null}
                 {nota && (m.menciones?.length ?? 0) > 0 ? (
                     <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">Para {(m.menciones ?? []).map((u) => `@${u.nombre}`).join(", ")}</span>

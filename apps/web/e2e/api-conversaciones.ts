@@ -5,6 +5,7 @@ import { agentesBandeja11, bandeja11, canalesBandeja11, colasBandeja11, PERMISOS
 import { apiAsistente, PERMISO_SUGERENCIAS, type OpcionesAsistente } from "./api-asistente";
 import { apiFase3 } from "./api-asistente3";
 import { recortarServicio } from "./recorte-servicio";
+import { ID_PAUSADA_AL_ENVIAR, ID_RECHAZA_META, PLANTILLAS_CONV } from "./plantillas-conv";
 import { PERMISO_CATEGORIZAR } from "../lib/asistente/permisos";
 import type { Contadores, Conversacion, Mensaje } from "../lib/conversaciones/tipos";
 import type { CuentaBancaria } from "../lib/conversaciones/cuentas";
@@ -87,12 +88,26 @@ export type OpcionesConversaciones = OpcionesBandeja11 & {
      * P2); restringido: el número no es el principal.
      */
     prospecto43?: { restringido: boolean };
+    /**
+     * La conversación 44 (ventana cerrada) con el cliente confirmado: admite plantillas. Sin esto,
+     * como el servidor, la lista trae `bloqueo: cliente_sin_confirmar` y el envío responde 422.
+     */
+    confirmar44?: boolean;
 };
 
 const BASE = "/api/v1/mensajeria";
 
 export function apiConversaciones(actorId: () => number, opciones: OpcionesConversaciones = {}) {
     const conversaciones: Conversacion[] = CONVERSACIONES.map((c) => structuredClone(c));
+    if (opciones.confirmar44) {
+        const c = conversaciones.find((x) => x.id === 44);
+        if (c) c.contacto = { ...c.contacto, verificado: true };
+    }
+    /** Como el servidor (`bloqueoPlantillas`): fuera de la ventana, un cliente sin confirmar no recibe plantillas. */
+    const bloqueoPlantillas = (c: Conversacion) =>
+        !c.ventana.abierta && c.contacto.tipo === "cliente" && !c.contacto.verificado
+            ? { codigo: "cliente_sin_confirmar" as const, texto: "Pasaron más de 24 horas y el cliente de esta conversación no está confirmado: un supervisor debe confirmarlo para mandarle plantillas." }
+            : undefined;
     if (opciones.prospecto43) {
         const c = conversaciones.find((x) => x.id === 43);
         if (c) c.contacto = { ...c.contacto, tipo: "prospecto", prospectoId: 912, prospectoRestringido: opciones.prospecto43.restringido };
@@ -408,15 +423,8 @@ export function apiConversaciones(actorId: () => number, opciones: OpcionesConve
                 return (await json(route, t), true);
             }
             if (accion === "plantillas") {
-                return (
-                    await json(route, {
-                        data: [
-                            { codigo: "seguimiento", nombre: "Seguimiento de soporte", variables: [{ nombre: "nombre", formato: "texto", obligatoria: true }], vistaPrevia: "Hola {{nombre}}, ¿pudiste volver a conectarte?" },
-                        ],
-                        nextCursor: null,
-                    }),
-                    true
-                );
+                const bloqueo = bloqueoPlantillas(c);
+                return (await json(route, { data: PLANTILLAS_CONV, nextCursor: null, ...(bloqueo ? { bloqueo } : {}) }), true);
             }
             if (accion === "manuales-sugeridos") {
                 const sugerido = (m: Schema<"Manual">, tipo: string, detalle: string) => ({ ...resumenManual(m), motivos: [{ tipo, detalle }] });
@@ -568,6 +576,25 @@ export function apiConversaciones(actorId: () => number, opciones: OpcionesConve
                 const previo = mensajes.get(c.id)?.find((x) => x.id === id);
                 if (previo) return (await json(route, previo), true);
                 if (accion === "mensajes" && !cuerpo.plantilla && !c.ventana.abierta) return (await problema(route, P("fuera_de_ventana", 422, "La ventana de 24 h está cerrada")), true);
+                // Plantilla (como el servidor): de la lista, disponible y con cada dato escrito; si no, 422 con la causa.
+                const pedida = cuerpo.plantilla as Schema<"PlantillaMensaje"> | undefined;
+                const elegida = pedida ? PLANTILLAS_CONV.find((p) => (pedida.plantillaId ? p.plantillaId === pedida.plantillaId : p.codigo === pedida.codigo)) : undefined;
+                if (pedida) {
+                    if (!elegida) return (await problema(route, P("plantilla_no_aprobada", 422, "No se puede", { detail: "La plantilla no es de la cuenta de WhatsApp de este número" })), true);
+                    const bloqueo = bloqueoPlantillas(c);
+                    if (bloqueo) return (await problema(route, P(bloqueo.codigo, 422, "No se puede", { detail: "El número no coincide con un teléfono del cliente en Argos: un supervisor debe confirmar la asociación" })), true);
+                    // Meta la pausó entre la lista y el envío: el servidor lo dice con la causa.
+                    if (elegida.plantillaId === ID_PAUSADA_AL_ENVIAR) {
+                        return (await problema(route, P("plantilla_no_disponible", 422, "No se puede usar esta plantilla", { detail: `«${elegida.etiqueta}»: Pausada por calidad: Meta la reactiva a las 15:00 (03/12)` })), true);
+                    }
+                    if (!elegida.disponible) return (await problema(route, P("plantilla_no_disponible", 422, "No se puede usar esta plantilla", { detail: `«${elegida.etiqueta}»: ${elegida.motivoTexto ?? ""}` })), true);
+                    const faltan = elegida.variables.filter((v) => !v.automatica && !(pedida.variables[v.nombre] ?? "").trim());
+                    if (faltan.length > 0) {
+                        const errors = faltan.map((v) => ({ field: `plantilla.variables.${v.nombre}`, message: `Escribe «${v.etiqueta}»`, rule: "requerida" }));
+                        return (await problema(route, P("validacion", 422, "Revisa los datos de la plantilla", { detail: errors.map((x) => x.message).join(". "), errors })), true);
+                    }
+                    cuerpo.texto = elegida.vistaPrevia.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, n: string) => pedida.variables[n] ?? "");
+                }
                 if (accion === "mensajes") {
                     const p = asistente.alResponder(c.id, cuerpo.sugerenciaId);
                     if (p) return (await problema(route, p), true);
@@ -605,9 +632,22 @@ export function apiConversaciones(actorId: () => number, opciones: OpcionesConve
                     leidoEn: null,
                     automatico: null,
                     autorTipo: "persona",
-                    ...(cuerpo.plantilla ? { plantilla: cuerpo.plantilla as Schema<"PlantillaMensaje"> } : {}),
+                    ...(pedida && elegida ? { plantilla: { ...pedida, codigo: elegida.plantillaId !== null ? elegida.nombre : elegida.codigo } } : {}),
                 };
                 mensajes.get(c.id)?.push(nuevo);
+                if (elegida?.plantillaId === ID_RECHAZA_META) {
+                    // Meta la rechaza después (132000): el mensaje queda fallido con la causa traducida.
+                    setTimeout(() => {
+                        nuevo.estadoEntrega = "fallido";
+                        nuevo.motivoFalla = "rechazado_por_canal";
+                        nuevo.causaFalla = {
+                            texto: "Meta rechazó la plantilla: la cantidad de datos no coincide con la plantilla aprobada.",
+                            accion: "Un administrador debe sincronizar las plantillas con Meta (Plantillas de WhatsApp); luego vuelve a enviarla.",
+                            numero: false,
+                        };
+                        emitir("mensaje_actualizado", c, structuredClone(nuevo));
+                    }, 300);
+                }
                 if (accion === "mensajes") {
                     c.estado = "esperando_cliente";
                     c.ultimoMensaje = { direccion: "saliente", tipo: nuevo.tipo, texto: nuevo.texto, evento: null, creadoEn: nuevo.creadoEn, automatico: null };

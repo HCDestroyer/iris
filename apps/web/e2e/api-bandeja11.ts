@@ -11,6 +11,7 @@ import type {
     PlantillaDisponible,
 } from "../lib/conversaciones/tipos";
 import { detalle } from "./datos-conversaciones";
+import { PLANTILLAS_NUEVA } from "./plantillas-conv";
 
 /*
  * Bandeja 1.1 en la API falsa (contratos/conversaciones.md §14): disponibilidad y latido, ajustes,
@@ -51,19 +52,7 @@ export function agentesBandeja11(): Agente[] {
     ];
 }
 
-const PLANTILLAS: PlantillaDisponible[] = [
-    {
-        codigo: "confirmar_visita",
-        nombre: "Confirmar visita técnica",
-        categoria: "servicio",
-        variables: [
-            { nombre: "1", formato: "texto", obligatoria: true },
-            { nombre: "2", formato: "texto", obligatoria: true },
-        ],
-        vistaPrevia: "Hola {{1}}, te escribimos de Soporte. Queremos confirmar tu visita técnica de {{2}}. ¿Te queda bien?",
-    },
-    { codigo: "seguimiento", nombre: "Seguimiento de soporte", categoria: "servicio", variables: [{ nombre: "nombre", formato: "texto", obligatoria: true }], vistaPrevia: "Hola {{nombre}}, ¿pudiste volver a conectarte?" },
-];
+const PLANTILLAS: PlantillaDisponible[] = PLANTILLAS_NUEVA;
 
 const DESTINATARIOS: Destinatario[] = [
     { tipo: "cliente", id: 4101, nombre: "Carlos Ruiz", codigo: "C-4101", detalle: null, numero: "+50255120041", puede: true, motivo: null, conversacionId: null },
@@ -220,7 +209,16 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
             const dest = DESTINATARIOS.find((d) => (cuerpo.clienteId ? d.tipo === "cliente" && d.id === cuerpo.clienteId : d.tipo === "contacto_iris" && d.id === cuerpo.contactoIrisId));
             if (!dest) return noExiste();
             if (!dest.puede) return (await problema(route, P(dest.motivo ?? "sin_permiso", 422, "No se le puede escribir")), true);
-            const plantilla = cuerpo.plantilla as { codigo: string; variables: Record<string, string> };
+            const plantilla = cuerpo.plantilla as Schema<"PlantillaMensaje">;
+            const elegida = PLANTILLAS.find((p) => (plantilla.plantillaId ? p.plantillaId === plantilla.plantillaId : p.codigo === plantilla.codigo));
+            if (!elegida) return (await problema(route, P("plantilla_no_aprobada", 422, "No se puede", { detail: "La plantilla no es de la cuenta de WhatsApp de este número" })), true);
+            if (!elegida.disponible) return (await problema(route, P("plantilla_no_disponible", 422, "No se puede usar esta plantilla", { detail: `«${elegida.etiqueta}»: ${elegida.motivoTexto ?? ""}` })), true);
+            // Como el servidor: cada dato que se escribe, obligatorio (422 con la causa y el campo).
+            const faltan = elegida.variables.filter((v) => !v.automatica && !(plantilla.variables[v.nombre] ?? "").trim());
+            if (faltan.length > 0) {
+                const errors = faltan.map((v) => ({ field: `plantilla.variables.${v.nombre}`, message: `Escribe «${v.etiqueta}»`, rule: "requerida" }));
+                return (await problema(route, P("validacion", 422, "Revisa los datos de la plantilla", { detail: errors.map((x) => x.message).join(". "), errors })), true);
+            }
             const ahora = new Date().toISOString();
             const existente = e.conversaciones.find((c) => c.numero === dest.numero && c.canal.id === canal.id);
             const yoAgente = e.agentes.find((a) => a.id === yo);
@@ -255,7 +253,8 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
             };
             c.asignado = { id: yo, nombre: yoAgente?.nombre ?? "Ana López" };
             c.estado = "esperando_cliente";
-            const texto = PLANTILLAS.find((p) => p.codigo === plantilla.codigo)?.vistaPrevia.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, n: string) => plantilla.variables[n] ?? "") ?? null;
+            const texto = elegida.vistaPrevia.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, n: string) => plantilla.variables[n] ?? (n === "cliente_nombre" ? dest.nombre : ""));
+            const nombrePlantilla = elegida.plantillaId !== null ? elegida.nombre : elegida.codigo;
             const m: Mensaje = {
                 id,
                 conversacionId: c.id,
@@ -263,7 +262,7 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
                 direccion: "saliente",
                 tipo: "plantilla",
                 texto,
-                plantilla: { codigo: plantilla.codigo, variables: plantilla.variables },
+                plantilla: { codigo: nombrePlantilla, ...(elegida.plantillaId !== null ? { plantillaId: elegida.plantillaId } : {}), variables: plantilla.variables },
                 autor: { id: yo, nombre: c.asignado.nombre },
                 estadoEntrega: "en_cola",
                 motivoFalla: null,
@@ -288,7 +287,7 @@ export function bandeja11(e: Estado, opciones: OpcionesBandeja11 = {}) {
                     direccion: "sistema",
                     tipo: "sistema",
                     texto: null,
-                    evento: { tipo: "iniciada", actorNombre: c.asignado.nombre.split(" ")[0], plantilla: plantilla.codigo },
+                    evento: { tipo: "iniciada", actorNombre: c.asignado.nombre.split(" ")[0], plantilla: nombrePlantilla },
                     estadoEntrega: null,
                     motivoFalla: null,
                     menciones: [],

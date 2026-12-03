@@ -90,7 +90,14 @@ export function dibujarTrazos(ctx: CanvasRenderingContext2D | OffscreenCanvasRen
     }
 }
 
-/** PNG de la firma (negro sobre transparente) a `escala` × el tamaño del lienzo. Solo navegador. */
+/**
+ * PNG de la firma (negro sobre transparente) a `escala` × el tamaño del lienzo. Solo navegador.
+ *
+ * Usa `toDataURL` (síncrono) y no `toBlob`: Chromium codifica el PNG de `toBlob` en tareas
+ * ociosas y a veces nunca llama al callback (medido en la app de campo: «Confirmar recepción» se
+ * quedaba ocupado para siempre, 2 a 5 de cada 60 veces, con o sin señal). La firma es pequeña
+ * (unos 600 × 400 px), así que codificarla en el momento no se nota.
+ */
 export async function trazosAPng(trazos: readonly Trazo[], ancho: number, alto: number, escala = 2): Promise<Blob> {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(ancho * escala));
@@ -101,7 +108,15 @@ export async function trazosAPng(trazos: readonly Trazo[], ancho: number, alto: 
     }
     ctx.scale(escala, escala);
     dibujarTrazos(ctx, trazos, "#111111");
-    return new Promise((resolver, rechazar) => {
-        canvas.toBlob((blob) => (blob ? resolver(blob) : rechazar(new Error("No se pudo generar el PNG de la firma"))), "image/png");
-    });
+    const prefijo = "data:image/png;base64,";
+    const url = canvas.toDataURL("image/png");
+    if (!url.startsWith(prefijo)) {
+        throw new Error("No se pudo generar el PNG de la firma");
+    }
+    const binario = atob(url.slice(prefijo.length));
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i += 1) {
+        bytes[i] = binario.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: "image/png" });
 }

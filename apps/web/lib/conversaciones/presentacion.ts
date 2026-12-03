@@ -264,7 +264,7 @@ export function textoEntrega(m: Pick<Mensaje, "estadoEntrega" | "motivoFalla">):
 }
 
 /** Motivos de fallo que llevan su explicación propia bajo la burbuja (contratos/conversaciones.md §1.1). */
-const SE_EXPLICA_APARTE: ReadonlySet<string> = new Set(["token_invalido", "sin_permiso_meta", "rechazado_por_canal"]);
+const SE_EXPLICA_APARTE: ReadonlySet<string> = new Set(["token_invalido", "sin_permiso_meta", "rechazado_por_canal", "cliente_sin_confirmar", "plantilla_no_disponible", "dato_faltante"]);
 
 export function motivoFalla(motivo: string): string {
     switch (motivo) {
@@ -285,9 +285,19 @@ export function motivoFalla(motivo: string): string {
             return "falta un permiso en WhatsApp";
         case "cliente_sin_confirmar":
             return "cliente sin confirmar";
+        case "plantilla_no_disponible":
+            return "plantilla no disponible";
+        case "dato_faltante":
+            return "falta un dato";
         default:
             return motivo.replace(/_/g, " ");
     }
+}
+
+/** El nombre técnico de una plantilla en llano: «seguimiento_reporte» → «Seguimiento reporte». */
+export function nombrePlantillaLegible(nombre: string): string {
+    const s = nombre.replace(/[_\s]+/g, " ").trim();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : nombre;
 }
 
 export function tamanoLegible(bytes: number): string {

@@ -269,8 +269,11 @@ type AdjuntoMensaje struct {
 
 // PlantillaMensaje es la plantilla aprobada de un mensaje saliente.
 type PlantillaMensaje struct {
-	Codigo    string            `json:"codigo"`
-	Variables map[string]string `json:"variables"`
+	// Una de las dos: plantillaId (plantilla de la cuenta del número, GET …/plantillas) o codigo (mapa
+	// propio de un número sin cuenta).
+	PlantillaID *int64            `json:"plantillaId,omitempty" minimum:"1" doc:"Plantilla de la cuenta de WhatsApp del número (PlantillaDisponible.plantillaId)"`
+	Codigo      string            `json:"codigo,omitempty" maxLength:"60" doc:"Código del catálogo (PlantillaDisponible.codigo, con plantillaId null). En la respuesta: el nombre en Meta si salió por plantillaId"`
+	Variables   map[string]string `json:"variables" doc:"Los datos que se escriben (VariableConv.nombre → valor); los automáticos no van"`
 }
 
 // EventoSistema es un mensaje de sistema («Andrea creó TK-004812»): el panel arma el texto.
@@ -308,8 +311,9 @@ type MensajeConversacion struct {
 	Plantilla      *PlantillaMensaje `json:"plantilla,omitempty"`
 	Autor          *UsuarioRef       `json:"autor,omitempty" doc:"Saliente y nota; ausente en entrante, sistema y respuestas automáticas"`
 	EstadoEntrega  *string           `json:"estadoEntrega" nullable:"true" enum:"en_cola,enviado,entregado,leido,fallido"`
-	MotivoFalla    *string           `json:"motivoFalla" nullable:"true" doc:"Con fallido: numero_invalido, rechazado_por_canal, fuera_de_ventana, agotado, sin_permiso, token_invalido (Meta rechazó el token del número) o sin_permiso_meta (el token no tiene permiso sobre el número)"`
+	MotivoFalla    *string           `json:"motivoFalla" nullable:"true" doc:"Con fallido: numero_invalido, rechazado_por_canal, fuera_de_ventana, agotado, sin_permiso, token_invalido (Meta rechazó el token del número) , sin_permiso_meta (el token no tiene permiso sobre el número), cliente_sin_confirmar, plantilla_no_disponible o dato_faltante (Iris no la mandó). La causa en llano va en causaFalla"`
 	CodigoFalla    *CodigoFalla      `json:"codigoFalla,omitempty" doc:"Solo para quien administra los números (mensajeria.configurar) y solo si Meta respondió con un error: el status HTTP y su código numérico. Nunca el texto de Meta ni nada del token"`
+	CausaFalla     *CausaFalla       `json:"causaFalla,omitempty" doc:"Con fallido: por qué no salió y qué hacer, en llano (el código de Meta traducido con un mapa; nunca su texto)"`
 	Menciones      []UsuarioRef      `json:"menciones"`
 	Evento         *EventoSistema    `json:"evento,omitempty"`
 	CreadoEn       time.Time         `json:"creadoEn"`
@@ -1071,7 +1075,7 @@ func codigoFallaDe(f mensajeriabd.MensajeriaConversacionMensaje) *CodigoFalla {
 func aMensajeConv(f mensajeriabd.MensajeriaConversacionMensaje, nombres map[int64]string, estados map[uuid.UUID]mensajeriabd.EstadosAdjuntosRow) MensajeConversacion {
 	m := MensajeConversacion{ID: f.ID, ConversacionID: f.ConversacionID, Seq: f.Seq, Direccion: f.Direccion, Tipo: f.Tipo, Texto: f.Texto,
 		EstadoEntrega: f.EstadoEntrega, MotivoFalla: f.MotivoFalla, Menciones: []UsuarioRef{}, CreadoEn: f.CreadoEn, EnviadoEn: f.EnviadoEn,
-		EntregadoEn: f.EntregadoEn, LeidoEn: f.LeidoEn, Automatico: f.Automatico, Origen: f.Origen}
+		EntregadoEn: f.EntregadoEn, LeidoEn: f.LeidoEn, Automatico: f.Automatico, Origen: f.Origen, CausaFalla: causaFallaDe(f)}
 	m.AutorTipo = "sistema"
 	switch {
 	case f.Direccion == DirEntrante:
@@ -1101,7 +1105,7 @@ func aMensajeConv(f mensajeriabd.MensajeriaConversacionMensaje, nombres map[int6
 		m.Ubicacion = &UbicacionChat{Lat: *f.Lat, Lon: *f.Lon}
 	}
 	if f.Plantilla != nil {
-		p := &PlantillaMensaje{Codigo: *f.Plantilla, Variables: map[string]string{}}
+		p := &PlantillaMensaje{Codigo: *f.Plantilla, PlantillaID: f.PlantillaWaID, Variables: map[string]string{}}
 		_ = json.Unmarshal(f.Variables, &p.Variables)
 		m.Plantilla = p
 	}
@@ -1124,6 +1128,7 @@ type nuevoMensaje struct {
 	medio         *string
 	lat, lon      *float64
 	plantilla     *string
+	plantillaWA   *int64
 	variables     []byte
 	autor         *int64
 	menciones     []int64
@@ -1177,7 +1182,7 @@ func (m *Modulo) agregarMensaje(ctx context.Context, t *auditoria.Tx, c *mensaje
 		Seq: seq, Direccion: n.direccion, Tipo: n.tipo, Texto: n.texto, AdjuntoID: pgUUID(n.adjunto), MedioID: n.medio, Lat: n.lat, Lon: n.lon,
 		Plantilla: n.plantilla, Variables: n.variables, AutorID: n.autor, Menciones: n.menciones, Evento: evento, RespuestaRapidaID: n.respuesta,
 		EstadoEntrega: n.estadoEntrega, ProveedorID: n.proveedor, HashContenido: n.hash, IdempotencyKey: n.clave, CreadoEn: n.creadoEn, Automatico: n.automatico,
-		Origen: n.origen, AdjuntoAncho: n.medidas.ancho, AdjuntoAlto: n.medidas.alto})
+		Origen: n.origen, AdjuntoAncho: n.medidas.ancho, AdjuntoAlto: n.medidas.alto, PlantillaWaID: n.plantillaWA})
 	if err != nil {
 		return f, err
 	}

@@ -332,21 +332,6 @@ func nuevoListarAgentes(*Modulo) *auditoria.Caso[EntradaAgentes, ListaAgentes] {
 	})
 }
 
-// PlantillaDisponible es una plantilla aprobada en el número de la conversación.
-type PlantillaDisponible struct {
-	Codigo      string     `json:"codigo"`
-	Nombre      string     `json:"nombre" doc:"Nombre de la plantilla en Meta"`
-	Categoria   string     `json:"categoria" enum:"servicio,marketing,autenticacion" doc:"Categoría de Meta (servicio = utility)"`
-	Variables   []Variable `json:"variables"`
-	VistaPrevia string     `json:"vistaPrevia" doc:"Texto de referencia con {{variable}}"`
-}
-
-// ListaPlantillasConv es { data, nextCursor }.
-type ListaPlantillasConv struct {
-	Data       []PlantillaDisponible `json:"data"`
-	NextCursor *string               `json:"nextCursor" nullable:"true"`
-}
-
 func nuevoPlantillasConv(m *Modulo) *auditoria.Caso[EntradaConversacion, ListaPlantillasConv] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaConversacion, ListaPlantillasConv]{
 		Accion: "conversaciones.plantillas", Permiso: nucleo.PermConversacionesResponder, AuditarExito: sinAuditar[ListaPlantillasConv],
@@ -364,7 +349,13 @@ func nuevoPlantillasConv(m *Modulo) *auditoria.Caso[EntradaConversacion, ListaPl
 			if err != nil {
 				return ListaPlantillasConv{}, err
 			}
-			return m.plantillasDisponibles(ctx, q, canal)
+			out, err := m.plantillasDisponibles(ctx, q, canal, contextoPlantillas{empresa: empresaDeConv(c), conConversacion: true, cliente: c.ClienteID,
+				servicio: c.ServicioID, clienteConfirmado: c.ClienteVerificado})
+			if err != nil {
+				return out, err
+			}
+			out.Bloqueo, err = bloqueoPlantillas(ctx, q, c, m.ahora())
+			return out, err
 		},
 	})
 }
