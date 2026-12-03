@@ -27,7 +27,7 @@ async function abrir(page: Page, ruta: string, centralita: OpcionesCentralita = 
 const captura = (page: Page, nombre: string) =>
     page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: !/^[4-7]/.test(nombre) });
 // Se reintenta mientras un modal o un aviso emergente terminan de entrar (se animan con escala).
-const esperarSinDesbordes = (page: Page) => expect.poll(() => buscarDesbordes(page), { message: "nada se desborda ni queda fuera de pantalla", timeout: 5_000 }).toEqual([]);
+const esperarSinDesbordes = (page: Page, selector = "body") => expect.poll(() => buscarDesbordes(page, selector), { message: "nada se desborda ni queda fuera de pantalla", timeout: 5_000 }).toEqual([]);
 const slot = (page: Page, nombre: string) => page.locator(`[data-slot="${nombre}"]`);
 
 test.describe("Centralita: administración", () => {
