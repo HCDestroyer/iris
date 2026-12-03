@@ -11,7 +11,7 @@ import { mensajeDeError } from "@/lib/api/errores";
 import { activarCentralita, crearCentralita, probarCentralita, probarDatosCentralita } from "@/lib/centralita/api";
 import { esquemaConexion, huellaLegible, valoresConexion, type ValoresConexion } from "@/lib/centralita/presentacion";
 import { RUTA_CENTRALITA } from "@/lib/centralita/secuencia";
-import type { PruebaCentralita } from "@/lib/centralita/tipos";
+import type { Centralita, PruebaCentralita } from "@/lib/centralita/tipos";
 import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { ResultadoPrueba } from "../centralita";
@@ -115,8 +115,9 @@ export function PrimeraConexion() {
     const guardar = form.handleSubmit(async (d) => {
         if (!vigente?.huella || !confirmada) return;
         setError(null);
+        let guardada: Centralita;
         try {
-            const guardada = await crearCentralita(
+            guardada = await crearCentralita(
                 {
                     nombre: d.nombre.trim(),
                     host: d.host.trim(),
@@ -128,25 +129,34 @@ export function PrimeraConexion() {
                 clave.actual(),
             );
             clave.renovar();
-            // Probar la guardada (con su huella) y encenderla: un paso menos para quien configura.
-            let encendida = guardada.activa;
-            if (!encendida) {
+        } catch (e) {
+            clave.trasError(e);
+            if (erroresACampos(e, ["nombre", "host", "puerto", "usuario", "secreto"], form.setError)) setPaso("datos");
+            else setError(e);
+            return;
+        }
+        // Ya quedó guardada: desde aquí nunca se vuelve a crear. Se prueba (con su huella) y se
+        // enciende; si eso falla, se va a la centralita con el error a la vista (ahí se prueba otra vez).
+        let encendida = guardada.activa;
+        let fallo: unknown = null;
+        if (!encendida) {
+            try {
                 const p = await probarCentralita(guardada.id);
                 if (p.estado === "ok" && p.centralita) {
                     await activarCentralita(guardada.id, p.centralita.version);
                     encendida = true;
                 }
+            } catch (e) {
+                fallo = e;
             }
-            avisar({
-                titulo: encendida ? "Centralita guardada y encendida" : "Centralita guardada",
-            });
-            await liberarProteccion();
-            router.replace(RUTA_CENTRALITA);
-        } catch (e) {
-            clave.trasError(e);
-            if (erroresACampos(e, ["nombre", "host", "puerto", "usuario", "secreto"], form.setError)) setPaso("datos");
-            else setError(e);
         }
+        if (fallo) {
+            avisar({ tono: "error", titulo: "Centralita guardada, pero no se pudo encender", descripcion: `${mensajeDeError(fallo).titulo}. Pruébala otra vez desde aquí.` });
+        } else {
+            avisar({ titulo: encendida ? "Centralita guardada y encendida" : "Centralita guardada" });
+        }
+        await liberarProteccion();
+        router.replace(RUTA_CENTRALITA);
     });
 
     const indice = PASOS_CONEXION.findIndex((p) => p.id === paso);

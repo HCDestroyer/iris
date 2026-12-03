@@ -88,6 +88,28 @@ test.describe("Centralita: administración", () => {
         await expect(page.locator("#verificacion-extensiones")).toContainText("Nadie tiene extensión todavía");
     });
 
+    test("guardada pero sin poder encenderla: vuelve a la centralita con el error y no la crea otra vez", async ({ page }) => {
+        const api = await abrir(page, `${RUTA}/conexion`, { activarFalla: true });
+        await page.getByLabel("Nombre").fill("Oficina central");
+        await page.getByLabel("Dirección").fill("10.20.0.5");
+        await page.getByLabel("Usuario").fill("iris_lectura");
+        await page.getByLabel("Contraseña", { exact: true }).fill("una-contrasena-larga");
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        await page.getByRole("button", { name: "Probar conexión" }).click();
+        await expect(slot(page, "resultado-prueba")).toHaveAttribute("data-estado", "ok");
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        await page.getByText("Es la misma que muestra mi Issabel").click();
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        // En el último paso el resumen va una sola vez: la barra no lo repite.
+        await expect(slot(page, "resumen-pares")).toContainText("Solo lectura, comprobado");
+        await expect(page.locator('[data-slot="resumen-paso"]')).toHaveCount(0);
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
+        await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
+        await expect(page.getByText("Centralita guardada, pero no se pudo encender")).toBeVisible();
+        await expect(page.locator("#verificacion-encender")).toHaveAttribute("data-estado", "falta");
+        expect(api.centralita.recibido.creadas).toHaveLength(1);
+    });
+
     test("un usuario con permisos de escritura no se puede guardar", async ({ page }) => {
         await abrir(page, `${RUTA}/conexion`, { prueba: "permisos_de_mas" });
         await page.getByLabel("Nombre").fill("Oficina");

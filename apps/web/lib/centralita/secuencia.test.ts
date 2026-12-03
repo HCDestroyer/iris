@@ -48,6 +48,21 @@ describe("Centralita lista · N de 5", () => {
         expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 2, primeraPendiente: { id: "probar" } });
     });
 
+    it("sin `centralita.configurar`, probar, encender y el teléfono son solo texto", () => {
+        const s = seccionesCentralita(centralita({ probadaEn: null, activa: false, estado: "desactivada" }), listas([extension()]), { configura: false, irAConexion: () => undefined }, AHORA);
+        for (const id of ["conectar", "probar", "encender", "telefono"]) {
+            const x = s.find((y) => y.id === id);
+            expect(x?.href).toBeUndefined();
+            expect(x?.alAbrir).toBeUndefined();
+        }
+    });
+
+    it("«Conectar» no repite el nombre ni la dirección", () => {
+        const s = seccionesCentralita(centralita(), listas([extension()]), {}, AHORA);
+        expect(s[0]?.detalle).not.toContain("Oficina");
+        expect(s[0]?.detalle).not.toContain("10.20.0.5");
+    });
+
     it("el certificado cambió: la prueba vuelve a faltar y dice por qué", () => {
         const s = seccionesCentralita(centralita({ estado: "error", errorCodigo: "huella_cambiada" }), listas([extension()]), {}, AHORA);
         const probar = s.find((x) => x.id === "probar");
@@ -69,6 +84,10 @@ describe("Centralita lista · N de 5", () => {
         expect(s.find((x) => x.id === "telefono")?.estado).toBe("recomendado");
         // Lo recomendado no cuenta: 4 de 4.
         expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 4, total: 4 });
+        // Tampoco cuando ya está encendido: sigue siendo 4 de 4.
+        const encendido = seccionesCentralita(centralita({ telefono: { ...telefono, activo: true } }), listas([extension({ tipo: "escritorio", sipGuardadoEn: null, sipProbadoEn: null })]), {}, AHORA);
+        expect(encendido.find((x) => x.id === "telefono")).toMatchObject({ estado: "listo", opcional: true });
+        expect(calcularAvance(encendido)).toMatchObject({ tipo: "contado", hechas: 4, total: 4 });
     });
 
     it("extensiones: ninguna, una sin contraseña, una rechazada y una sin probar", () => {
