@@ -10,6 +10,7 @@ import {
     type ClaveAccion,
     type PerfilAsistente,
 } from "./fase3";
+import { estiloDeValores, esquemaEstilo, valoresEstilo } from "./personalidad";
 import { hastaCorto, textoMotivoReconexion } from "./reconexion-presentacion";
 import type { AjustesAsistente, EntradaAjustesAsistente } from "./tipos";
 
@@ -102,6 +103,8 @@ export const esquemaPerfil = z.object({
     saldoConNumero: z.boolean(),
     prioridadMaxima: z.enum(PRIORIDADES),
     diasAdelanteMax: entero(1, 14, "Entre 1 y 14 días"),
+    /** Personalidad y trato (§17.12). */
+    estilo: esquemaEstilo,
 });
 export type ValoresPerfil = z.infer<typeof esquemaPerfil>;
 
@@ -114,6 +117,8 @@ export function valoresPerfil(p?: PerfilAsistente): ValoresPerfil {
         saldoConNumero: base.acciones.dar_saldo && !saldoExigeIdentidad(base),
         prioridadMaxima: base.limites.prioridadMaxima,
         diasAdelanteMax: String(base.limites.diasAdelanteMax),
+        // Un perfil nuevo nace con la personalidad y el trato de fábrica.
+        estilo: valoresEstilo(p),
     };
 }
 
@@ -125,6 +130,7 @@ export function perfilDeValores(d: ValoresPerfil, codigo: string, guardado?: Pic
         // Lo que este formulario no edita (`agendar_visita`, §17.10) se conserva del perfil guardado.
         exigeVerificacionFuerte: { ...guardado?.exigeVerificacionFuerte, ...exigenciaDeSaldo(d) },
         limites: { prioridadMaxima: d.prioridadMaxima, diasAdelanteMax: Number(d.diasAdelanteMax) },
+        ...estiloDeValores(d.estilo),
     };
 }
 
@@ -289,6 +295,7 @@ export function textoIdentidad(actor: string, detalle: string | undefined): stri
 const MOTIVO_PASO: Record<string, string> = {
     cliente_lo_pidio: "el cliente pidió hablar con una persona",
     enojo: "el cliente está molesto",
+    falta_respeto: "el cliente faltó el respeto",
     sin_respuesta: "no tenía con qué responder",
     herramienta_fallo: "una acción no se pudo completar",
     max_turnos: "llegó al máximo de mensajes sin resolver",

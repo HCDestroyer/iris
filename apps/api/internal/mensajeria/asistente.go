@@ -620,7 +620,10 @@ func nuevoFijarAjustesAsistente(m *Modulo) *auditoria.Caso[EntradaAjustesAsisten
 				return map[string]any{"activo": x.Activo, "proveedor": x.Proveedor, "url": x.URL, "modelo": x.Modelo, "modo": x.Modo,
 					"fuentes": x.Fuentes, "tope_tokens_mes": x.TopeTokensMes, "precio_entrada_millon": x.PrecioEntradaMillon,
 					"precio_salida_millon": x.PrecioSalidaMillon, "clave_guardada": x.ClaveGuardadaEn != nil,
-					"modo_autonomo": x.ModoAutonomo, "espera_min": x.EsperaMin, "max_turnos": x.MaxTurnos, "perfiles": x.Perfiles, "por_cola": x.PorCola,
+					"modo_autonomo": x.ModoAutonomo, "espera_min": x.EsperaMin, "max_turnos": x.MaxTurnos, "perfiles": perfilesSinEstilo(x.Perfiles), "por_cola": x.PorCola,
+					// §17.12: la personalidad y el trato, cada uno su campo (por código de perfil). El texto
+					// libre queda en auditoria.cambios; el evento lleva solo los nombres de los campos.
+					"personalidad": estiloPorPerfil(x.Perfiles, true), "trato": estiloPorPerfil(x.Perfiles, false),
 					"presupuesto_autonomo_pct": x.PresupuestoAutonomoPct, "verificacion_fuerte_min": x.VerificacionFuerteMin, "visitas": x.Visitas}
 			}
 			var previo map[string]any

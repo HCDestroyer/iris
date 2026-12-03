@@ -135,6 +135,9 @@ type PerfilAsistente struct {
 	// ExigeVerificacionFuerte: qué acciones exigen la verificación fuerte del cliente (§17.8). Ausente
 	// = todas las que pueden (true). promesa_pago y reconexion_temporal la exigen siempre.
 	ExigeVerificacionFuerte *VerificacionFuerteAcciones `json:"exigeVerificacionFuerte,omitempty" doc:"Ausente = true en todo"`
+	// Personalidad y Trato (§17.12): ausentes al guardar = los de fábrica; en la respuesta van siempre.
+	Personalidad *PersonalidadAsistente `json:"personalidad,omitempty" doc:"Cómo se presenta y escribe. Ausente = la de fábrica"`
+	Trato        *TratoAsistente        `json:"trato,omitempty" doc:"Qué hace ante faltas de respeto y quejas. Ausente = el de fábrica (pasa a una persona)"`
 	// saldoFuerte: lo que vale para dar_saldo (true si falta).
 	saldoFuerte bool
 	// visitaFuerte: lo que vale para agendar_visita (false si falta).
@@ -159,8 +162,11 @@ func perfilPorDefecto() PerfilAsistente {
 		// Por defecto solo lo que no toca dinero ni la agenda: saldo, boleta, promesa, reconexión y
 		// visita vienen apagadas y cada empresa las enciende (los perfiles ya guardados no cambian).
 		Acciones: AccionesAsistente{ResponderDudas: true, AvisarFallas: true, CrearTicket: true, PasarAPersona: true},
-		Limites:  LimitesAsistente{PrioridadMaxima: "alta", DiasAdelanteMax: 7}, saldoFuerte: true}
+		Limites:  LimitesAsistente{PrioridadMaxima: "alta", DiasAdelanteMax: 7}, saldoFuerte: true,
+		Personalidad: ptrValor(personalidadPorDefecto()), Trato: ptrValor(tratoPorDefecto())}
 }
+
+func ptrValor[T any](v T) *T { return &v }
 
 func perfilesDe(crudo []byte) []PerfilAsistente {
 	var ps []PerfilAsistente
@@ -172,6 +178,7 @@ func perfilesDe(crudo []byte) []PerfilAsistente {
 		ps[i].Acciones.PasarAPersona = true
 		ps[i].saldoFuerte = ps[i].ExigeVerificacionFuerte == nil || ps[i].ExigeVerificacionFuerte.DarSaldo
 		ps[i].visitaFuerte = ps[i].ExigeVerificacionFuerte != nil && ps[i].ExigeVerificacionFuerte.AgendarVisita
+		normalizarEstilo(&ps[i])
 	}
 	return ps
 }
@@ -205,7 +212,7 @@ func validarPerfil(p *PerfilAsistente, campo string) error {
 	if p.Limites.DiasAdelanteMax < 1 || p.Limites.DiasAdelanteMax > 14 {
 		return campoConv(campo+".limites.diasAdelanteMax", "Entre 1 y 14 días", "rango")
 	}
-	return nil
+	return validarEstilo(p, campo)
 }
 
 func validarPerfiles(ps []PerfilAsistente) error {

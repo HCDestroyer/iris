@@ -312,6 +312,32 @@ func (q *Queries) DescontarReservados(ctx context.Context, arg DescontarReservad
 	return err
 }
 
+const etiquetaPorNombre = `-- name: EtiquetaPorNombre :one
+SELECT id, empresa_id, nombre, color, activa, version, created_at, updated_at FROM mensajeria.etiquetas WHERE coalesce(empresa_id, 0) = $1::bigint AND lower(nombre) = lower($2::text) LIMIT 1
+`
+
+type EtiquetaPorNombreParams struct {
+	Empresa int64
+	Nombre  string
+}
+
+// La etiqueta de la empresa con ese nombre (§17.12: «Amenaza o acoso»), activa o no.
+func (q *Queries) EtiquetaPorNombre(ctx context.Context, arg EtiquetaPorNombreParams) (MensajeriaEtiqueta, error) {
+	row := q.db.QueryRow(ctx, etiquetaPorNombre, arg.Empresa, arg.Nombre)
+	var i MensajeriaEtiqueta
+	err := row.Scan(
+		&i.ID,
+		&i.EmpresaID,
+		&i.Nombre,
+		&i.Color,
+		&i.Activa,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const etiquetasActivasEmpresa = `-- name: EtiquetasActivasEmpresa :many
 SELECT id, nombre FROM mensajeria.etiquetas WHERE coalesce(empresa_id, 0) = $1::bigint AND activa ORDER BY nombre LIMIT 100
 `

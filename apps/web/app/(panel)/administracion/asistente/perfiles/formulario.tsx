@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AccionesAsistente } from "@/componentes/asistente/acciones";
+import { PersonalidadTrato } from "@/componentes/asistente/personalidad-trato";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { guardarAjustesAsistente } from "@/lib/asistente/api";
-import { NOMBRE_PRIORIDAD, PRIORIDADES, type PerfilAsistente } from "@/lib/asistente/fase3";
+import { exigenciaDeSaldo, NOMBRE_PRIORIDAD, PRIORIDADES, type AjustesDePrueba, type PerfilAsistente } from "@/lib/asistente/fase3";
+import { estiloDeValores } from "@/lib/asistente/personalidad";
 import { codigoDePerfil, entradaPerfiles, esDefecto, herenciaDelGeneral, esquemaPerfil, perfilDeValores, perfilesCon, perfilesDe, valoresPerfil, type ValoresPerfil } from "@/lib/asistente/fase3b";
 import type { AjustesAsistente } from "@/lib/asistente/tipos";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { useSesion } from "@/lib/sesion";
 
 const LISTA = "/administracion/asistente/perfiles";
 const CAMPOS = ["nombre", "prioridadMaxima", "diasAdelanteMax"] as const;
@@ -31,6 +34,20 @@ export function FormularioPerfil({ ajustes, perfil }: { ajustes: AjustesAsistent
     const errores = form.formState.errors;
     const conflicto = error instanceof ErrorApi && error.estado === 409;
     const general = perfil ? esDefecto(perfil) : false;
+    const empresa = useSesion().yo.empresaActiva?.nombre ?? "";
+
+    /** «Pruébalo» con lo del formulario, sin guardar (las categorías y el modo, los guardados). */
+    function ajustesDePrueba(): AjustesDePrueba {
+        const d = form.getValues();
+        return {
+            perfil: {
+                acciones: { ...d.acciones, pasar_a_persona: true },
+                limites: { prioridadMaxima: d.prioridadMaxima, diasAdelanteMax: Number(d.diasAdelanteMax) },
+                exigeVerificacionFuerte: { ...perfil?.exigeVerificacionFuerte, ...exigenciaDeSaldo(d) },
+                ...estiloDeValores(d.estilo),
+            },
+        };
+    }
 
     async function guardar(d: ValoresPerfil) {
         setError(null);
@@ -103,6 +120,7 @@ export function FormularioPerfil({ ajustes, perfil }: { ajustes: AjustesAsistent
                     <CampoNumero etiqueta="Días adelante para agendar, como mucho" minimo={1} maximo={14} error={errores.diasAdelanteMax?.message} {...form.register("diasAdelanteMax")} />
                 </div>
             </SeccionFormulario>
+            <PersonalidadTrato form={form} empresa={empresa} ajustesDePrueba={ajustesDePrueba} />
         </FormularioPagina>
     );
 }

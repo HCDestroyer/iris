@@ -18,11 +18,12 @@ const MOTIVO_PAUSA: Record<string, string> = {
     caso_delicado: "caso delicado",
     respuesta_incorrecta: "respondió mal",
     cliente_lo_pidio: "lo pidió el cliente",
+    falta_respeto: "faltas de respeto",
 };
 export const textoMotivoPausa = (motivo: string | null | undefined): string | null => (motivo && Object.hasOwn(MOTIVO_PAUSA, motivo) ? (MOTIVO_PAUSA[motivo] ?? null) : null);
 
 /** Los motivos que se pueden elegir al pausar (además del toque simple, sin motivo). */
-export const MOTIVOS_PAUSA: readonly { valor: Exclude<MotivoPausa, "manual">; etiqueta: string }[] = [
+export const MOTIVOS_PAUSA: readonly { valor: Exclude<MotivoPausa, "manual" | "falta_respeto">; etiqueta: string }[] = [
     { valor: "caso_delicado", etiqueta: "Es un caso delicado" },
     { valor: "respuesta_incorrecta", etiqueta: "Respondió mal" },
     { valor: "cliente_lo_pidio", etiqueta: "Lo pidió el cliente" },
@@ -108,7 +109,7 @@ export function sePuedeReanudar(conv: ConAtencion): boolean {
 /** ¿Hay que avisar antes de devolverle la conversación al asistente? (el cliente pidió una persona) */
 export function pideConfirmarReanudar(conv: ConAtencion): boolean {
     const motivo = conv.asistente?.motivoPaso;
-    return motivo === "cliente_lo_pidio" || motivo === "enojo";
+    return motivo === "cliente_lo_pidio" || motivo === "enojo" || motivo === "falta_respeto";
 }
 
 /**

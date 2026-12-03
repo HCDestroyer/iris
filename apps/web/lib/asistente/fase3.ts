@@ -395,6 +395,7 @@ const TEXTO_MOTIVO: Record<NonNullable<PruebaMensaje["motivo"]>, string> = {
     sin_verificar: "En la prueba no hay un cliente verificado.",
     pide_persona: "Porque el cliente pide hablar con una persona.",
     enojo: "Porque el cliente está molesto.",
+    falta_respeto: "Porque el cliente faltó el respeto.",
     sin_respuesta: "Porque no encontró con qué responder.",
 };
 

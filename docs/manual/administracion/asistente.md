@@ -12,6 +12,8 @@ Configurar el asistente que sugiere respuestas en la bandeja y, si lo permites, 
 4. **Uso del mes:** pon el **Tope mensual (tokens)**. Al 80 % avisa a los administradores; al 100 % se pausa hasta el mes siguiente. Si el proveedor cobra, pon sus precios para ver el uso en dinero.
 5. **Límites del asistente:** qué puede hacer solo, la **Prioridad máxima** de los tickets que crea, cuántos días adelante puede agendar visitas y cuántos mensajes manda antes de pasar a una persona. Con **Apagado por cola** marcas lo que no debe hacer en cada cola.
 6. **Perfiles por horario:** para que haga una cosa de día y otra de noche o en fin de semana. El perfil se elige en las franjas de un [Horario](/manual/administracion/horarios).
+   En cada perfil, **Personalidad y trato** define cómo se presenta (nombre, saludo y despedida), su tono, si trata de usted, tú o vos, los emojis y el largo de sus respuestas, e **instrucciones adicionales** que nunca saltan las reglas de seguridad. La **vista previa** muestra cómo saluda sin gastar IA y **Pruébalo** responde un mensaje de ejemplo con lo que elegiste, antes de guardar.
+   **Si el cliente falta el respeto:** pasa a una persona (lo de siempre), pide respeto una vez y si sigue pasa a una persona, o pide respeto una vez y si sigue cierra la conversación (el asistente queda en pausa con ese cliente). Las amenazas y el acoso siempre pasan a una persona con la etiqueta «Amenaza o acoso».
 7. **Categorías:** con categorías, el asistente clasifica cada mensaje nuevo y lo manda a la cola que toca.
 8. **Reconexión temporal:** decide si el asistente puede pedir a Argos que reconecte a un cliente cortado mientras caja revisa su boleta.
 

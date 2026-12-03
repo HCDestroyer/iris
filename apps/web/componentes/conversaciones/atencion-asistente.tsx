@@ -20,7 +20,7 @@ import { TEXTO_CAMBIO, useAtender } from "./atencion";
 
 type Pausa = {
     /** Un toque: sin motivo. Con motivo, desde el menú. */
-    pausar: (motivo?: Exclude<MotivoPausa, "manual">) => void;
+    pausar: (motivo?: Exclude<MotivoPausa, "manual" | "falta_respeto">) => void;
     /** Reanuda; si el cliente pidió una persona, pregunta antes. */
     reanudar: () => void;
     ocupado: "pausar" | "reanudar" | null;
@@ -54,7 +54,7 @@ export function usePausaAsistente(conv: Conversacion, alHecho: (c: Conversacion)
     // …y si en la conversación de ahora ya no se puede reanudar, la pregunta se cierra sola.
     if (pregunta && !sePuedeReanudar(conv)) setPregunta(null);
 
-    async function hacer(que: "pausar" | "reanudar", motivo?: Exclude<MotivoPausa, "manual">, version = conv.version) {
+    async function hacer(que: "pausar" | "reanudar", motivo?: Exclude<MotivoPausa, "manual" | "falta_respeto">, version = conv.version) {
         const clave = que === "pausar" ? clavePausar : claveReanudar;
         setOcupado(que);
         setError(null);

@@ -46,7 +46,7 @@ const (
 type PausaAsistente struct {
 	Por    *UsuarioRef `json:"por,omitempty" doc:"Quién lo pausó"`
 	En     time.Time   `json:"en"`
-	Motivo string      `json:"motivo" enum:"manual,caso_delicado,respuesta_incorrecta,cliente_lo_pidio"`
+	Motivo string      `json:"motivo" enum:"manual,caso_delicado,respuesta_incorrecta,cliente_lo_pidio,falta_respeto" doc:"falta_respeto: lo pausó el asistente al cerrar la conversación por faltas de respeto (§17.12); sigue después de resolverse"`
 }
 
 // AtencionAsistente dice si el asistente atiende solo esta conversación ahora y, si no, por qué.

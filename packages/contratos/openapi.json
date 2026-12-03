@@ -1771,6 +1771,7 @@
             "enum": [
               "cliente_lo_pidio",
               "enojo",
+              "falta_respeto",
               "sin_respuesta",
               "herramienta_fallo",
               "max_turnos",
@@ -24144,6 +24145,7 @@
               "sin_verificar",
               "pide_persona",
               "enojo",
+              "falta_respeto",
               "sin_respuesta"
             ],
             "type": [
@@ -24157,6 +24159,10 @@
               "string",
               "null"
             ]
+          },
+          "trato": {
+            "$ref": "#/components/schemas/TratoProbado",
+            "description": "Solo si el mensaje es una falta de respeto (§17.12): qué haría según la política"
           }
         },
         "required": [
@@ -28670,11 +28676,13 @@
             "type": "string"
           },
           "motivo": {
+            "description": "falta_respeto: lo pausó el asistente al cerrar la conversación por faltas de respeto (§17.12); sigue después de resolverse",
             "enum": [
               "manual",
               "caso_delicado",
               "respuesta_incorrecta",
-              "cliente_lo_pidio"
+              "cliente_lo_pidio",
+              "falta_respeto"
             ],
             "type": "string"
           },
@@ -29102,6 +29110,14 @@
             "maxLength": 40,
             "minLength": 1,
             "type": "string"
+          },
+          "personalidad": {
+            "$ref": "#/components/schemas/PersonalidadAsistente",
+            "description": "Cómo se presenta y escribe. Ausente = la de fábrica"
+          },
+          "trato": {
+            "$ref": "#/components/schemas/TratoAsistente",
+            "description": "Qué hace ante faltas de respeto y quejas. Ausente = el de fábrica (pasa a una persona)"
           }
         },
         "required": [
@@ -29124,6 +29140,14 @@
           },
           "limites": {
             "$ref": "#/components/schemas/LimitesAsistente"
+          },
+          "personalidad": {
+            "$ref": "#/components/schemas/PersonalidadAsistente",
+            "description": "Ausente = la del perfil general guardado"
+          },
+          "trato": {
+            "$ref": "#/components/schemas/TratoAsistente",
+            "description": "Ausente = el del perfil general guardado"
           }
         },
         "required": [
@@ -29621,6 +29645,83 @@
         "required": [
           "id",
           "nombre"
+        ],
+        "type": "object"
+      },
+      "PersonalidadAsistente": {
+        "additionalProperties": false,
+        "properties": {
+          "despedida": {
+            "description": "Con qué se despide cuando el cliente ya no necesita nada. Mismas variables",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emojis": {
+            "enum": [
+              "no",
+              "pocos",
+              "normal"
+            ],
+            "type": "string"
+          },
+          "instrucciones": {
+            "description": "Preferencias de estilo y contenido. Nunca pasan por encima de las reglas de seguridad",
+            "maxLength": 600,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "largo": {
+            "description": "corto: 1 a 3 oraciones; normal: hasta 5",
+            "enum": [
+              "corto",
+              "normal"
+            ],
+            "type": "string"
+          },
+          "nombre": {
+            "description": "Con qué nombre se presenta («Soy Iri, el asistente virtual de …»). Ausente: sin nombre. Siempre dice que es un asistente virtual",
+            "maxLength": 30,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saludo": {
+            "description": "Va antes de la presentación en el primer mensaje. Variables: {nombre_cliente}, {empresa}, {asistente}",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tono": {
+            "enum": [
+              "cercano",
+              "neutral",
+              "formal"
+            ],
+            "type": "string"
+          },
+          "tratamiento": {
+            "description": "Cómo trata al cliente",
+            "enum": [
+              "usted",
+              "tu",
+              "vos"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tono",
+          "tratamiento",
+          "emojis",
+          "largo"
         ],
         "type": "object"
       },
@@ -38777,6 +38878,86 @@
           "estado",
           "lineas",
           "puedeRecibir"
+        ],
+        "type": "object"
+      },
+      "TratoAsistente": {
+        "additionalProperties": false,
+        "properties": {
+          "mensajeCierre": {
+            "description": "Ausente: el de fábrica, según el tratamiento",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mensajeLimite": {
+            "description": "Ausente: el de fábrica, según el tratamiento",
+            "maxLength": 300,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "politica": {
+            "description": "pasar (de fábrica): a una persona de inmediato. limite_y_pasar: pide respeto una vez y, si se repite, pasa a una persona. limite_y_cerrar: pide respeto una vez y, si se repite, cierra la conversación y se pausa. Las amenazas graves y el acoso siempre pasan a una persona y marcan la conversación",
+            "enum": [
+              "pasar",
+              "limite_y_pasar",
+              "limite_y_cerrar"
+            ],
+            "type": "string"
+          },
+          "quejas": {
+            "description": "Quejas y enojo sin insultos: pasar (de fábrica) a una persona o atender con empatía",
+            "enum": [
+              "pasar",
+              "empatia"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "politica",
+          "quejas"
+        ],
+        "type": "object"
+      },
+      "TratoProbado": {
+        "additionalProperties": false,
+        "properties": {
+          "accion": {
+            "enum": [
+              "pasa_a_persona",
+              "pone_limite"
+            ],
+            "type": "string"
+          },
+          "falta": {
+            "description": "grave: amenazas o acoso (siempre pasa a una persona y marca la conversación)",
+            "enum": [
+              "leve",
+              "grave"
+            ],
+            "type": "string"
+          },
+          "siSeRepite": {
+            "description": "Con pone_limite: qué haría si vuelve a faltar el respeto",
+            "enum": [
+              "pasa_a_persona",
+              "cierra"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "falta",
+          "accion",
+          "siSeRepite"
         ],
         "type": "object"
       },

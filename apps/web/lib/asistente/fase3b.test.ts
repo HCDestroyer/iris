@@ -141,6 +141,9 @@ describe("perfiles por horario (§17.1)", () => {
             acciones: { ...PERFIL_POR_DEFECTO.acciones, dar_saldo: true },
             exigeVerificacionFuerte: { dar_saldo: false },
             limites: { prioridadMaxima: "alta", diasAdelanteMax: 7 },
+            // §17.12: la personalidad y el trato de fábrica, sin textos vacíos.
+            personalidad: { tono: "cercano", tratamiento: "tu", emojis: "no", largo: "corto" },
+            trato: { politica: "pasar", quejas: "pasar" },
         });
     });
 

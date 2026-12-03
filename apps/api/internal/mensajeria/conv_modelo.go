@@ -190,7 +190,7 @@ type AsistenteConv struct {
 	Estado string `json:"estado" enum:"atendiendo,espera_persona,detenido"`
 	Turnos int32  `json:"turnos"`
 	// MotivoPaso: por qué pasó la conversación a una persona (solo con estado espera_persona).
-	MotivoPaso *string `json:"motivoPaso" nullable:"true" required:"false" enum:"cliente_lo_pidio,enojo,sin_respuesta,herramienta_fallo,max_turnos,tope,asistente_apagado" doc:"Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía). null en cualquier otro caso"`
+	MotivoPaso *string `json:"motivoPaso" nullable:"true" required:"false" enum:"cliente_lo_pidio,enojo,falta_respeto,sin_respuesta,herramienta_fallo,max_turnos,tope,asistente_apagado" doc:"Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía). null en cualquier otro caso"`
 }
 
 // EsperaConversacion es lo que el panel muestra de una conversación sin asignar (fase 1.1).
@@ -430,7 +430,7 @@ func vigenciaFuerte(ctx context.Context, q *mensajeriabd.Queries, empresa int64)
 }
 
 // motivosDePaso: los motivos de relevo que el panel puede pintar (lista cerrada).
-var motivosDePaso = []string{PasoClientePidio, PasoEnojo, PasoSinRespuesta, PasoHerramientaFallo, PasoMaxTurnos, PasoTope, PasoAsistenteApagado}
+var motivosDePaso = []string{PasoClientePidio, PasoEnojo, PasoFaltaRespeto, PasoSinRespuesta, PasoHerramientaFallo, PasoMaxTurnos, PasoTope, PasoAsistenteApagado}
 
 // PasoAsistenteApagado: apagaron el modo autónomo (o se llegó al tope) mientras el asistente atendía;
 // la conversación vuelve al camino normal sin un turno que lo registre.

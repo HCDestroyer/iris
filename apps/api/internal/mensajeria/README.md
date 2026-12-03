@@ -788,6 +788,23 @@ Emite `conversacion.categorizada`, `categoria.creada`, `categoria.actualizada` y
 - **Eventos que emite:** `conversacion.asistente_pausado`, `conversacion.asistente_reanudado`;
   `conversacion.bot_atendio` suma `respondio`. No consume ninguno.
 
+### Personalidad y trato del asistente (§17.12, `asistente_personalidad.go`)
+
+- **Qué hace:** cada perfil (`asistente_ajustes.perfiles`) lleva `personalidad` (nombre, tono,
+  tratamiento, emojis, largo, saludo, despedida e instrucciones) y `trato` (política ante faltas de
+  respeto y quejas). Entran al prompt del modo autónomo, de las sugerencias y de «Pruébalo» en el
+  bloque saneado `<estilo_de_la_empresa>`; las reglas obligatorias van después y mandan. La
+  presentación del primer mensaje la arma el servidor (`Presentacion`) y siempre dice «asistente
+  virtual».
+- **Trato:** el modelo marca la falta con la herramienta `falta_de_respeto` (leve o grave) y el
+  servidor decide (`decidirTrato`): pasar (`falta_respeto`), pedir respeto una vez (`poner_limite`) o,
+  al repetirse, pasar o cerrar (`cerrar_por_respeto`: pausa `falta_respeto`, que sobrevive a la
+  resolución, y resuelve). Lo grave siempre pasa y pone la etiqueta «Amenaza o acoso».
+- **Eventos que emite:** `asistente.ajustes_cambiados` (campos `personalidad`, `trato`, nunca su
+  texto), `asistente.paso_a_persona` (`falta_respeto`, `grave`), `conversacion.asistente_pausado` y
+  `conversacion.resuelta` (`motivo: falta_respeto`, `actor_id` null), `conversacion.etiquetada`,
+  `etiqueta.creada`. No consume ninguno.
+
 ## Voz, etapa E1: llamadas de WhatsApp contestadas en el panel
 
 Contrato: `.claude/integration/contratos/voz.md`. Código en `voz_*.go`, consultas en `voz.sql`.

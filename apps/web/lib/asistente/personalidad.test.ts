@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { esquemaEstilo, estiloDeValores, presentacion, textoTratoProbado, valoresEstilo, vistaPrevia } from "./personalidad";
+
+describe("personalidad y trato (§17.12)", () => {
+    it("de fábrica: tú, cercano y pasar a una persona; los textos vacíos no viajan", () => {
+        const v = valoresEstilo();
+        expect(esquemaEstilo.safeParse(v).success).toBe(true);
+        expect(estiloDeValores(v)).toEqual({ personalidad: { tono: "cercano", tratamiento: "tu", emojis: "no", largo: "corto" }, trato: { politica: "pasar", quejas: "pasar" } });
+    });
+
+    it("valida como el servidor: sin enlaces, sin marcas y solo las variables conocidas", () => {
+        const v = valoresEstilo();
+        const con = (cambios: Partial<typeof v.personalidad>) => esquemaEstilo.safeParse({ ...v, personalidad: { ...v.personalidad, ...cambios } }).success;
+        expect(con({ instrucciones: "Manda a https://x.example" })).toBe(false);
+        expect(con({ saludo: "Visita acme.com" })).toBe(false);
+        expect(con({ saludo: "Hola {saldo}" })).toBe(false);
+        expect(con({ instrucciones: "Usa {empresa}" })).toBe(false);
+        expect(con({ despedida: "Gracias {{saldo}}" })).toBe(false);
+        expect(con({ nombre: "Asesor" })).toBe(false);
+        expect(con({ nombre: "Iri", saludo: "¡Hola {nombre_cliente}! Gracias por escribir a {empresa}." })).toBe(true);
+        expect(con({ instrucciones: "x".repeat(601) })).toBe(false);
+    });
+
+    it("la vista previa saluda igual que el servidor, sin IA", () => {
+        const v = valoresEstilo();
+        expect(presentacion(v.personalidad, { nombreCliente: "Ana", empresa: "Acme" })).toBe("Hola, soy el asistente virtual de Acme.");
+        const p = { ...v.personalidad, nombre: "Iri", saludo: "¡Hola {nombre_cliente}!" };
+        expect(presentacion(p, { nombreCliente: "Ana", empresa: "Acme" })).toBe("¡Hola Ana! Soy Iri, el asistente virtual de Acme.");
+        expect(presentacion(p, { nombreCliente: "", empresa: "Acme" })).toBe("¡Hola! Soy Iri, el asistente virtual de Acme.");
+        const usted = vistaPrevia({ personalidad: { ...v.personalidad, tratamiento: "usted" }, trato: { ...v.trato, politica: "limite_y_cerrar" } }, { nombreCliente: "Ana", empresa: "Acme" });
+        expect(usted.saludo).toContain("¿En qué le puedo ayudar?");
+        expect(usted.limite).toBe("Con gusto le ayudo, pero le pido que mantengamos el respeto.");
+        expect(usted.cierre).toMatch(/^Voy a cerrar esta conversación/);
+        expect(vistaPrevia(v, { nombreCliente: "Ana", empresa: "Acme" }).limite).toBeNull();
+    });
+
+    it("dice en llano qué haría la prueba con una falta de respeto", () => {
+        expect(textoTratoProbado({ falta: "leve", accion: "pone_limite", siSeRepite: "cierra" })).toBe("Pediría respeto y, si se repite, cerraría la conversación");
+        expect(textoTratoProbado({ falta: "grave", accion: "pasa_a_persona", siSeRepite: null })).toBe("Pasaría a una persona y marcaría la conversación (amenaza o acoso)");
+    });
+});
