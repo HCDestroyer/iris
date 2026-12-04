@@ -1,14 +1,14 @@
 "use client";
 
-import { avisar, Aviso, Boton, Campo, DialogoConfirmar, Dialogo, DialogoContenido, DialogoPie, Esqueleto, InsigniaEstado, Interruptor, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { ChevronRight, MonitorSmartphone, Pencil, Plus, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
+import { avisar, Aviso, Boton, Campo, ConfirmacionModal, Dialogo, DialogoContenido, DialogoPie, Esqueleto, InsigniaEstado, Interruptor, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
+import { ChevronRight, MonitorSmartphone, Pencil, Plus, Power, PowerOff, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import type { Centralita } from "@/lib/centralita/tipos";
 import { formatearFecha } from "@/lib/fechas";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { estadoTelefonoCentralita, textoPruebaTelefono } from "@/lib/telefono/administracion";
 import { activarTelefono, crearGrupo, desactivarTelefono, editarGrupo, leerGrupos, probarTelefonoCentralita } from "@/lib/telefono/api";
@@ -28,6 +28,10 @@ export function TarjetaTelefono({ centralita: c, configura, alCambiar }: { centr
     const [prueba, setPrueba] = useState<PruebaTelefono | null>(null);
     const [ocupado, setOcupado] = useState(false);
     const [apagar, setApagar] = useState(false);
+    // Encender abre el puente hasta la Issabel para contestar y llamar desde el panel: nivel 1.
+    const [encender, setEncender] = useState(false);
+    const claveEncender = useClaveIdempotencia();
+    const claveApagar = useClaveIdempotencia();
     const [error, setError] = useState<unknown>(null);
     const hacer = async (f: () => Promise<unknown>, ok?: string) => {
         setOcupado(true);
@@ -130,23 +134,49 @@ export function TarjetaTelefono({ centralita: c, configura, alCambiar }: { centr
                                 Apagar
                             </Boton>
                         ) : configurado ? (
-                            <Boton disabled={ocupado || !listoParaEncender} onClick={() => void hacer(() => activarTelefono(c.id, c.version), "Teléfono encendido")}>
+                            <Boton disabled={ocupado || !listoParaEncender} onClick={() => setEncender(true)}>
                                 Encender
                             </Boton>
                         ) : null}
                     </div>
                 ) : null}
             </TarjetaContenido>
-            <DialogoConfirmar
+            <ConfirmacionModal
+                open={encender}
+                onOpenChange={setEncender}
+                icono={Power}
+                titulo="¿Encender el teléfono de Iris?"
+                resumen={
+                    t
+                        ? [
+                              { etiqueta: "Iris llega a", valor: <span className="font-mono break-all">{`wss://${c.host}:${t.wssPuerto}${t.wssRuta}`}</span> },
+                              { etiqueta: "Límites", valor: `${t.llamadasPorUsuarioDia} por persona al día · ${t.llamadasSimultaneas} a la vez` },
+                          ]
+                        : []
+                }
+                efecto="Las personas con extensión «En Iris» contestan y llaman a la calle desde el panel, por la Issabel."
+                confirmar="Encender"
+                textoOcupado="Encendiendo…"
+                ejecutar={async () => {
+                    await conClave(claveEncender, (k) => activarTelefono(c.id, c.version, k));
+                    avisar({ titulo: "Teléfono encendido" });
+                    alCambiar();
+                }}
+            />
+            <ConfirmacionModal
                 open={apagar}
                 onOpenChange={setApagar}
-                titulo="¿Apagar el teléfono de Iris?"
-                descripcion="Se cortan las llamadas que estén en curso en Iris y a nadie le vuelve a sonar en el panel. La Issabel sigue funcionando igual."
-                textoConfirmar="Apagar"
                 peligro
-                alConfirmar={async () => {
-                    await hacer(() => desactivarTelefono(c.id, c.version), "Teléfono apagado");
-                    setApagar(false);
+                icono={PowerOff}
+                titulo="¿Apagar el teléfono de Iris?"
+                resumen={t ? [{ etiqueta: "Iris llega a", valor: <span className="font-mono break-all">{`wss://${c.host}:${t.wssPuerto}${t.wssRuta}`}</span> }] : []}
+                efecto="Se cortan las llamadas que estén en curso en Iris y a nadie le vuelve a sonar en el panel. La Issabel sigue funcionando igual."
+                confirmar="Apagar"
+                textoOcupado="Apagando…"
+                ejecutar={async () => {
+                    await conClave(claveApagar, (k) => desactivarTelefono(c.id, c.version, k));
+                    avisar({ titulo: "Teléfono apagado" });
+                    alCambiar();
                 }}
             />
         </Tarjeta>

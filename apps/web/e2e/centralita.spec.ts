@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
 import { HUELLA_NUEVA, llamadaCentralita, type OpcionesCentralita } from "./api-centralita";
 import { elegirOpcion } from "./controles";
-import { esperarSinDesbordes } from "./desbordes";
+import { buscarDesbordes } from "./desbordes";
 
 /*
  * Centralita Issabel, E4a (contratos/voz.md §3.12): conectar con prueba antes de guardar (huella y
@@ -26,6 +26,8 @@ async function abrir(page: Page, ruta: string, centralita: OpcionesCentralita = 
 // Las de la ventana, sin la página entera de fondo (la ventana flota arriba).
 const captura = (page: Page, nombre: string) =>
     page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: !/^[4-7]/.test(nombre) });
+// Se reintenta mientras un modal o un aviso emergente terminan de entrar (se animan con escala).
+const esperarSinDesbordes = (page: Page, selector = "body") => expect.poll(() => buscarDesbordes(page, selector), { message: "nada se desborda ni queda fuera de pantalla", timeout: 5_000 }).toEqual([]);
 const slot = (page: Page, nombre: string) => page.locator(`[data-slot="${nombre}"]`);
 
 test.describe("Centralita: administración", () => {
@@ -49,7 +51,15 @@ test.describe("Centralita: administración", () => {
         await page.getByText("Es la misma que muestra mi Issabel").click();
         await esperarSinDesbordes(page);
         await captura(page, "2-conexion-probada");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
+        // Nivel 1: encenderla empieza a escuchar la Issabel, así que confirma con su resumen.
+        const encender = page.getByRole("alertdialog", { name: "¿Guardar y encender Oficina central?" });
+        await expect(encender.getByRole("term")).toHaveText(["Dirección", "Usuario AMI", "Certificado"]);
+        await expect(encender.getByRole("definition").first()).toHaveText("10.20.0.5:5039");
+        expect(api.centralita.recibido.creadas).toHaveLength(0);
+        await esperarSinDesbordes(page);
+        await captura(page, "2c-guardar-y-encender");
+        await encender.getByRole("button", { name: "Guardar y encender" }).click();
         await expect(page.getByText("Centralita guardada y encendida")).toBeVisible();
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
         await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "conectada");
@@ -85,11 +95,76 @@ test.describe("Centralita: administración", () => {
         await dialogo.getByRole("button", { name: "Asignar" }).click();
         await expect(page.getByText("Extensión 206 asignada a Luis Chávez")).toBeVisible();
         await expect(slot(page, "extensiones-centralita")).toContainText("206");
+        // Las extensiones dicen su estado con ícono + texto + color.
+        await expect(slot(page, "estado-extension").first().locator("svg")).toHaveCount(1);
         await page.getByRole("button", { name: "Quitar la extensión 205 de Rosa Pop" }).click();
-        await page.getByRole("alertdialog").getByRole("button", { name: "Quitar" }).click();
+        const quitar = page.getByRole("alertdialog", { name: "¿Quitar la extensión 205 de Rosa Pop?" });
+        await expect(quitar.getByRole("term")).toHaveText(["Persona", "Extensión", "Dónde contesta"]);
+        await expect(quitar.getByRole("button", { name: "Volver" })).toBeFocused();
+        await esperarSinDesbordes(page);
+        await captura(page, "3b-quitar-extension");
+        // El primer intento se corta sin red; la clave es de cada extensión: otra extensión estrena la suya.
+        const claves: string[] = [];
+        let cortar = true;
+        await page.route("**/api/v1/mensajeria/centralitas/*/extensiones/*/quitar", async (route) => {
+            claves.push(route.request().headers()["idempotency-key"] ?? "");
+            if (!cortar) return route.fallback();
+            cortar = false;
+            await route.abort("failed");
+        });
+        await quitar.getByRole("button", { name: "Quitar extensión" }).click();
+        await expect(quitar).toContainText("Sin conexión con Iris");
+        await quitar.getByRole("button", { name: "Volver" }).click();
+        await expect(quitar).toHaveCount(0);
+        await page.getByRole("button", { name: "Quitar la extensión 206 de Luis Chávez" }).click();
+        await page.getByRole("alertdialog", { name: "¿Quitar la extensión 206 de Luis Chávez?" }).getByRole("button", { name: "Quitar extensión" }).click();
+        await expect(slot(page, "extensiones-centralita")).not.toContainText("Luis Chávez");
+        await page.getByRole("button", { name: "Quitar la extensión 205 de Rosa Pop" }).click();
+        await quitar.getByRole("button", { name: "Quitar extensión" }).click();
         await expect(slot(page, "extensiones-centralita")).not.toContainText("Rosa Pop");
+        expect(claves).toHaveLength(3);
+        expect(claves[1]).not.toBe(claves[0]);
+        expect(claves[2]).not.toBe(claves[1]);
         expect(api.centralita.recibido.asignaciones).toEqual([{ usuarioId: 15, extension: "206" }]);
-        expect(api.centralita.recibido.quitadas).toBe(1);
+        expect(api.centralita.recibido.quitadas).toBe(2);
+    });
+
+    test("apagar (en rojo, sin motivo: la API no lo recibe) y encender (nivel 1) confirman con su resumen; sin red, el error queda en el modal y se reintenta con la misma clave", async ({ page }) => {
+        const api = await abrir(page, RUTA, { conectada: true });
+        const conexion = slot(page, "conexion-centralita");
+        await conexion.getByRole("button", { name: "Apagar" }).click();
+        const apagar = page.getByRole("alertdialog", { name: /^¿Apagar .* en Iris\?$/ });
+        await expect(apagar.getByRole("term")).toHaveText(["Dirección", "Estado"]);
+        await expect(apagar).toContainText("Issabel sigue funcionando igual");
+        await expect(apagar.getByRole("button", { name: "Volver" })).toBeFocused();
+        await esperarSinDesbordes(page);
+        await captura(page, "3c-apagar");
+        // El primer intento se corta sin respuesta: el error queda dentro y el reintento repite la clave.
+        const claves: string[] = [];
+        let cortar = true;
+        await page.route("**/api/v1/mensajeria/centralitas/*/desactivar", async (route) => {
+            claves.push(route.request().headers()["idempotency-key"] ?? "");
+            if (!cortar) return route.fallback();
+            cortar = false;
+            await route.abort("failed");
+        });
+        await apagar.getByRole("button", { name: "Apagar" }).click();
+        await expect(apagar).toContainText("Sin conexión con Iris");
+        await apagar.getByRole("button", { name: "Apagar" }).click();
+        await expect(page.getByText("Centralita apagada")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
+        await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "desactivada");
+
+        await conexion.getByRole("button", { name: "Encender" }).click();
+        const encender = page.getByRole("alertdialog", { name: /^¿Encender .* en Iris\?$/ });
+        await expect(encender.getByRole("term")).toHaveText(["Dirección", "Usuario AMI", "Permisos"]);
+        await encender.getByRole("button", { name: "Volver" }).click();
+        expect(api.centralita.recibido.activaciones).toBe(0);
+        await conexion.getByRole("button", { name: "Encender" }).click();
+        await encender.getByRole("button", { name: "Encender" }).click();
+        await expect(page.getByText("Centralita encendida")).toBeVisible();
+        expect(api.centralita.recibido.activaciones).toBe(1);
     });
 
     test("sin conexión y certificado cambiado: lo dice en llano y se confirma la huella", async ({ page }) => {

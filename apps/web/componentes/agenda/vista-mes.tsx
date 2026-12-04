@@ -259,7 +259,7 @@ export function VistaMes({ dia, filtros, alElegirDia, alAbrirDia, tecnicos }: Pr
                                                 className={cn(
                                                     "h-full min-h-28 w-full flex-col items-stretch justify-start gap-1 rounded-none p-2 text-left font-normal whitespace-normal",
                                                     fuera && "bg-background-secondary opacity-55",
-                                                    d === dia && "bg-primary/5 shadow-[inset_0_0_0_2px_var(--hx-primary)]",
+                                                    d === dia && "bg-primary/5 shadow-[inset_0_0_0_2px_var(--iris-primario)]",
                                                     "[&_[data-slot=insignia-estado]]:max-w-full [&_[data-slot=insignia-estado]]:truncate",
                                                 )}
                                                 data-dia={d}

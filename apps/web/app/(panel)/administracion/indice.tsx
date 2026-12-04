@@ -40,7 +40,7 @@ export function IndiceAdministracion() {
                     return (
                         <li key={s.titulo}>
                             {s.href ? (
-                                <Link href={s.href} className="block h-full rounded-[var(--hx-radius-card)]">
+                                <Link href={s.href} className="block h-full rounded-[var(--iris-radio-tarjeta)]">
                                     {cuerpo}
                                 </Link>
                             ) : (

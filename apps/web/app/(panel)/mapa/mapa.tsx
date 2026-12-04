@@ -304,7 +304,7 @@ function ListaTecnicos({
                             variante="fantasma"
                             className={cn(
                                 "h-auto w-full justify-start gap-2.5 rounded-none px-3.5 py-2.5 text-left font-normal",
-                                sel && "bg-primary/5 shadow-[inset_3px_0_0_var(--hx-primary)]",
+                                sel && "bg-primary/5 shadow-[inset_3px_0_0_var(--iris-primario)]",
                             )}
                             aria-pressed={sel}
                             data-tecnico-mapa={f.usuarioId}
