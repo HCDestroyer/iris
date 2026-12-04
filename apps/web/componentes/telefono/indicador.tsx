@@ -35,7 +35,7 @@ export function BotonTelefono() {
                 data-slot="boton-telefono"
                 data-estado={c.fase === "error" ? c.error.tipo : c.fase}
                 aria-label={`Teléfono: ${punto.texto}`}
-                className={cn("h-11 max-w-[9.5rem] gap-1.5 rounded-full bg-[var(--iris-tarjeta)] px-3.5 shadow-[var(--iris-sombra-flotante)]", punto.tono === "danger" ? "text-error shadow-[0_0_0_1px_color-mix(in_oklab,var(--hx-error)_45%,transparent)]" : "text-warning shadow-[0_0_0_1px_color-mix(in_oklab,var(--hx-warning)_45%,transparent)]")}
+                className={cn("h-11 max-w-[9.5rem] gap-1.5 rounded-full bg-[var(--iris-tarjeta)] px-3.5 shadow-[var(--iris-sombra-flotante)]", punto.tono === "danger" ? "text-error shadow-[0_0_0_1px_color-mix(in_oklab,var(--iris-peligro)_45%,transparent)]" : "text-warning shadow-[0_0_0_1px_color-mix(in_oklab,var(--iris-atencion)_45%,transparent)]")}
             >
                 <Icono />
                 <span className="truncate text-xs font-semibold">{punto.corto}</span>
@@ -283,7 +283,7 @@ export function DialogoEncender({ t }: { t: ContextoTelefono }) {
                                 </span>
                                 <span className="flex justify-end gap-2">
                                     <span className="rounded-md border border-border px-2.5 py-1">Bloquear</span>
-                                    <span className="rounded-md bg-primary px-2.5 py-1 font-semibold text-[var(--hx-on-primary)] ring-3 ring-primary/30">Permitir</span>
+                                    <span className="rounded-md bg-primary px-2.5 py-1 font-semibold text-[var(--iris-sobre-primario)] ring-3 ring-primary/30">Permitir</span>
                                 </span>
                             </div>
                         </div>

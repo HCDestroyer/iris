@@ -429,7 +429,15 @@ test.describe("Teléfono: administración", () => {
         await page.getByText("Confirmo que la Issabel está configurada como dice la guía").click();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `18-admin-preparar-issabel-${test.info().project.name}.png`), fullPage: true });
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
+        // Nivel 1: encenderlo deja llamar a la calle por la Issabel, así que confirma con su resumen.
+        const encender = page.getByRole("alertdialog", { name: "¿Guardar y encender el teléfono de Iris?" });
+        await expect(encender.getByRole("term")).toHaveText(["Iris llega a", "Prefijo de salida", "Límites"]);
+        await expect(encender.getByRole("definition").nth(1)).toHaveText("9");
+        expect(api.telefono.recibido.configuraciones).toHaveLength(0);
+        await esperarSinDesbordes(page);
+        await page.screenshot({ path: path.join(carpeta, `18b-admin-guardar-y-encender-${test.info().project.name}.png`) });
+        await encender.getByRole("button", { name: "Guardar y encender" }).click();
         await expect(page.getByText("Teléfono guardado y encendido")).toBeVisible();
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ wssPuerto: 8089, wssRuta: "/ws", prefijoSalida: "9", confirmoRestricciones: true, llamadasPorUsuarioDia: 60 });
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ audioIp: "10.20.0.5", audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 });
@@ -490,7 +498,13 @@ test.describe("Teléfono: administración", () => {
         await relevo.getByRole("button", { name: "Cambiar la clave" }).click();
         const confirmar = page.getByRole("alertdialog", { name: "¿Cambiar la clave del relevo?" });
         await expect(confirmar).toContainText("20 minutos");
-        await confirmar.getByRole("button", { name: "Cambiar la clave" }).click();
+        // Nivel 3: afecta a toda la instalación, así que se escribe CAMBIAR antes de habilitar el botón rojo.
+        await expect(confirmar.getByRole("term")).toContainText(["Alcance", "Clave actual", "La anterior vale"]);
+        const cambiar = confirmar.getByRole("button", { name: "Cambiar la clave" });
+        await expect(cambiar).toBeDisabled();
+        await confirmar.getByRole("textbox", { name: /para confirmar/ }).fill("CAMBIAR");
+        expect(api.telefono.recibido.rotaciones).toBe(0);
+        await cambiar.click();
         await expect(page.getByText("Clave del relevo cambiada")).toBeVisible();
         await expect(slot(page, "secreto-relevo")).toContainText("cambiada el");
         expect(api.telefono.recibido.rotaciones).toBe(1);

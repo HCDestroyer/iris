@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, avisar, Boton, cn, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta, Cargando, Tabla, TablaCelda, TablaCuerpo, TablaFila } from "@iris/ui";
+import { Aviso, avisar, Boton, cn, ConfirmacionModal, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta, Cargando, Tabla, TablaCelda, TablaCuerpo, TablaFila } from "@iris/ui";
 import { AlertTriangle, CheckCircle2, Circle, CircleCheck, CirclePower, Info, Plug, RefreshCw, ShieldAlert } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -8,7 +8,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { mensajeDeError } from "@/lib/api/errores";
 import { haceCuanto } from "@/lib/fechas";
 import {
     corteEnCurso,
@@ -123,13 +122,14 @@ function TarjetaSincronizacion({
     const { puede } = useSesion();
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
     const [enviando, setEnviando] = useState(false);
-    const [error, setError] = useState<unknown>(null);
+    // Sincronizar lee muchos datos de Argos (sale del sistema): nivel 1, con su resumen.
+    const [confirmar, setConfirmar] = useState(false);
     const etapas = sinc?.etapas ?? [];
     const corte = sinc ? corteEnCurso(sinc) : undefined;
 
+    /** Si falla, el error queda dentro del modal (con la misma clave si no hubo respuesta). */
     async function sincronizar() {
         setEnviando(true);
-        setError(null);
         try {
             const s = await resolver(api().POST("/api/v1/integraciones/conectores/{id}/sincronizar", { params: { path: { id: conectorId }, header: { "Idempotency-Key": clave } } }));
             setClave(nuevaClaveIdempotencia());
@@ -137,7 +137,7 @@ function TarjetaSincronizacion({
             alCambiar(s);
         } catch (e) {
             setClave(claveTrasError(e, clave));
-            setError(e);
+            throw e;
         } finally {
             setEnviando(false);
         }
@@ -183,20 +183,30 @@ function TarjetaSincronizacion({
                     {activo ? "Todavía no empieza. Empieza sola al activar el conector." : "Empieza sola cuando actives el conector en Integraciones."}
                 </p>
             )}
-            {error ? (
-                <Aviso tono="error" titulo="No se pudo sincronizar">
-                    {mensajeDeError(error).detalle ?? mensajeDeError(error).titulo}
-                </Aviso>
-            ) : null}
             {puedeSincronizar ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <Boton tamano="sm" variante={sinc?.estado === "con_errores" ? "primario" : "secundario"} onClick={() => void sincronizar()} disabled={enviando}>
+                    <Boton tamano="sm" variante={sinc?.estado === "con_errores" ? "primario" : "secundario"} onClick={() => setConfirmar(true)} disabled={enviando}>
                         <RefreshCw />
                         {enviando ? "Enviando…" : textoBotonSincronizar(sinc)}
                     </Boton>
                     <span className="text-xs text-muted-foreground">Solo lee de Argos; no cambia nada allá.</span>
                 </div>
             ) : null}
+            <ConfirmacionModal
+                open={confirmar}
+                onOpenChange={setConfirmar}
+                icono={RefreshCw}
+                titulo={sinc && sinc.estado !== "completa" ? "¿Reanudar la sincronización con Argos?" : "¿Sincronizar con Argos?"}
+                resumen={[
+                    { etiqueta: "Qué lee", valor: Object.values(NOMBRE_RECURSO).join(", ") },
+                    { etiqueta: "Clientes", valor: sinc?.excluirRetirados === false ? "Todos (este Argos no filtra retirados)" : "Con servicio no retirado" },
+                    ...(sinc ? [{ etiqueta: "La última", valor: `${TEXTO_SINCRONIZACION[sinc.estado]} · ${textoFechaHora(sinc.iniciadaEn)}` }] : []),
+                ]}
+                efecto="Iris lee de Argos y refresca su copia de lectura; puede tardar varios minutos y el avance aparece aquí. No cambia nada en Argos."
+                confirmar={textoBotonSincronizar(sinc)}
+                textoOcupado="Enviando…"
+                ejecutar={sincronizar}
+            />
         </Seccion>
     );
 }
