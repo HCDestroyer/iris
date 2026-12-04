@@ -9,7 +9,8 @@ import { BotonEnviar, DialogoConfirmar, ProveedorCambios, useRegistroCambios } f
 import { InsigniaEstado } from "./insignia-estado";
 import { DURACION_DESCARTADO_MS, useCambiosPendientes, useHayIslaDinamica, useIslaDinamica, type CambiosIsla } from "./isla-dinamica";
 import { Migas, type Miga } from "./migas";
-import { aplicarValores, leerValores } from "./valores-formulario";
+import { avisar } from "./aviso-emergente";
+import { aplicarValores, avisosSinRestaurar, leerValores } from "./valores-formulario";
 
 /*
  * Formularios en pantalla propia (regla del panel: más de 3 campos = pantalla con su URL).
@@ -573,6 +574,10 @@ export function FormularioPagina({
         setErrorCerrado(null);
         const form = document.getElementById(idFormulario);
         const valores = conIsla && form instanceof HTMLFormElement ? leerValores(form) : [];
+        const sinVolver = conIsla && form instanceof HTMLFormElement ? avisosSinRestaurar(form) : [];
+        const avisarSinVolver = () => {
+            for (const titulo of sinVolver) avisar({ tono: "warning", titulo });
+        };
         const ruta = `${window.location.pathname}${window.location.search}`;
         const aviso = (deshacer: () => void) => {
             if (valores.length > 0) isla.mostrarGuardado({ texto: "Descartado", icono: "descartado", duracion: DURACION_DESCARTADO_MS, deshacer });
@@ -580,10 +585,14 @@ export function FormularioPagina({
         if (alDescartar) {
             alDescartar();
             aviso(() => {
-                if (form instanceof HTMLFormElement && form.isConnected) aplicarValores(form, valores);
-                else {
+                if (form instanceof HTMLFormElement && form.isConnected) {
+                    aplicarValores(form, valores);
+                    avisarSinVolver();
+                } else if (navegar) {
+                    // Se guarda solo si de verdad se va al formulario.
                     isla.pedirRestauracion({ ruta, valores });
-                    if (navegar) navegar(ruta);
+                    navegar(ruta);
+                    avisarSinVolver();
                 }
             });
             return;
@@ -593,6 +602,7 @@ export function FormularioPagina({
             aviso(() => {
                 isla.pedirRestauracion({ ruta, valores });
                 navegar(ruta);
+                avisarSinVolver();
             });
         if (destinoCancelar) salirSinPreguntar(destinoCancelar);
         else window.history.back();

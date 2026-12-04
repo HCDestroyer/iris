@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADMIN, DESPACHO, EMPRESAS, SOPORTE, VENDEDORA, conSesion, simularApi } from "./api-falsa";
 import { abrirCuenta, cerrarMenu, esTelefono, selectorEmpresa } from "./ayudas";
-import { elegirOpcion, esperarOpcion } from "./controles";
+import { buscarSugerencias, elegirOpcion, elegirSugerencia, esperarOpcion } from "./controles";
 
 /*
  * Isla dinámica (decisión del PM, dic. 2026; Argos IslaDinamica): una cápsula oscura que solo
@@ -225,6 +225,55 @@ test.describe("«Descartar» tiene vuelta atrás", () => {
         await expect(f.getByLabel("Asunto")).toHaveValue("Sin señal en la colonia");
         await expect(f.getByLabel("Descripción")).toHaveValue("Desde ayer.");
         await expect(region(page)).toHaveAttribute("data-vista", "cambios");
+    });
+});
+
+test.describe("«Deshacer» no cruza de empresa ni de sesión", () => {
+    test("descartar en una empresa y cambiar a otra: «Deshacer» ya no está", async ({ page }) => {
+        await simularApi(page, { empresas: EMPRESAS });
+        await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets");
+        await page.getByRole("list", { name: "Empresas" }).getByRole("button", { name: "Cable Norte" }).click();
+        await page.getByRole("link", { name: "Nuevo ticket" }).click();
+        const f = page.getByRole("form", { name: "Nuevo ticket" });
+        await f.getByLabel("Asunto").fill("Sin señal en la colonia");
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(page).toHaveURL(/\/tickets$/);
+        await expect(isla(page)).toContainText("Descartado");
+        // Sin cambios pendientes se puede cambiar de empresa; lo descartado en Cable Norte se olvida.
+        await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
+        await cerrarMenu(page);
+        await expect(page.getByText("Antena desalineada (Fibra Sur)").filter({ visible: true })).toBeVisible();
+        await expect(isla(page).getByRole("button", { name: "Deshacer" })).toHaveCount(0);
+        // Y al volver a abrir el formulario en Fibra Sur, no trae lo de Cable Norte.
+        await page.getByRole("link", { name: "Nuevo ticket" }).click();
+        await expect(f.getByLabel("Asunto")).toHaveValue("");
+    });
+
+    test("cerrar sesión después de «Descartar» sale (no hay nada pendiente) y no queda nada", async ({ page }) => {
+        const api = await abrir(page, "/administracion/apariencia");
+        await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(isla(page)).toContainText("Descartado");
+        await abrirCuenta(page);
+        await page.getByRole("menuitem", { name: "Cerrar sesión" }).filter({ visible: true }).click();
+        await expect(page).toHaveURL(/\/entrar$/);
+        expect(api.mutaciones.some((m) => m.metodo === "DELETE" && m.ruta === "/api/v1/sesion")).toBe(true);
+        await expect(isla(page)).toHaveCount(0);
+    });
+
+    test("el cliente elegido no vuelve con «Deshacer»: lo avisa", async ({ page }) => {
+        await abrir(page, "/tickets/nuevo");
+        const f = page.getByRole("form", { name: "Nuevo ticket" });
+        await f.getByLabel("Asunto").fill("Sin señal en todo el sector");
+        const combo = f.getByRole("combobox", { name: "Cliente en Argos" });
+        await buscarSugerencias(combo, "Castillo");
+        await elegirSugerencia(combo, /María Castillo/);
+        await expect(f.getByTestId("cliente-elegido")).toContainText("María Castillo");
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await isla(page).getByRole("button", { name: "Deshacer" }).click();
+        await expect(f.getByLabel("Asunto")).toHaveValue("Sin señal en todo el sector");
+        await expect(page.locator('[data-region="avisos-emergentes"]').getByText("Vuelve a elegir el cliente")).toBeVisible();
     });
 });
 

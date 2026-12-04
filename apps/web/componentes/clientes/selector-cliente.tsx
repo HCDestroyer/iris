@@ -105,7 +105,8 @@ export function SelectorCliente({ valor, alCambiar, alConectorApagado, alBuscarS
 function ClienteElegido({ seleccion, alCambiar, alQuitar }: { seleccion: SeleccionCliente; alCambiar: () => void; alQuitar: () => void }) {
     const { cliente, servicio } = seleccion;
     return (
-        <div className="grid gap-2 rounded-md border bg-elevated p-3" data-testid="cliente-elegido">
+        // El cliente elegido no está en un control del formulario: «Deshacer» de la isla no lo devuelve y lo avisa.
+        <div className="grid gap-2 rounded-md border bg-elevated p-3" data-testid="cliente-elegido" data-sin-restaurar="Vuelve a elegir el cliente">
             <div className="flex items-start gap-3">
                 <UserRound aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                 <span className="grid min-w-0 flex-1">

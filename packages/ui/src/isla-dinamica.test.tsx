@@ -129,7 +129,22 @@ describe("BotonIsla de peligro", () => {
         const sinConfirmacion = <BotonIsla tono="peligro">Cerrar…</BotonIsla>;
         // @ts-expect-error: un clic directo no se puede con `tono="peligro"`.
         const conClic = <BotonIsla tono="peligro" onClick={nada} confirmacion={{ titulo: "x", confirmar: "x", ejecutar: async () => undefined }}>Cerrar…</BotonIsla>;
-        expect(sinConfirmacion).toBeTruthy();
-        expect(conClic).toBeTruthy();
+        const c = { titulo: "x", confirmar: "x", ejecutar: async () => undefined };
+        // @ts-expect-error: tampoco `onPressStart`.
+        const conPresion = <BotonIsla tono="peligro" onPressStart={nada} confirmacion={c}>Cerrar…</BotonIsla>;
+        // @ts-expect-error: ni `onPressUp`.
+        const conSoltar = <BotonIsla tono="peligro" onPressUp={nada} confirmacion={c}>Cerrar…</BotonIsla>;
+        // @ts-expect-error: ni `type="submit"` (enviaría un formulario sin confirmar).
+        const conEnvio = <BotonIsla tono="peligro" type="submit" confirmacion={c}>Cerrar…</BotonIsla>;
+        // @ts-expect-error: ni `form`.
+        const conForm = <BotonIsla tono="peligro" form="f1" confirmacion={c}>Cerrar…</BotonIsla>;
+        // Lo permitido: texto, className, isDisabled, aria-* y la confirmación.
+        const permitido = (
+            <BotonIsla tono="peligro" className="x" isDisabled aria-label="Cerrar 3 tickets" confirmacion={c}>
+                Cerrar…
+            </BotonIsla>
+        );
+        expect([sinConfirmacion, conClic, conPresion, conSoltar, conEnvio, conForm, permitido].every(Boolean)).toBe(true);
+        expect(renderToStaticMarkup(permitido)).toContain('aria-label="Cerrar 3 tickets"');
     });
 });

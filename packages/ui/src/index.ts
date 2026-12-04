@@ -263,10 +263,12 @@ export {
     type GuardadoIsla,
     type ProcesoIsla,
     type PropsBotonIsla,
+    type PropsBotonIslaPeligro,
     type SeleccionIsla,
     type VistaIsla,
 } from "./componentes/isla-dinamica";
-export { aplicarValores, leerValores } from "./componentes/valores-formulario";
+export { aplicarValores, avisosSinRestaurar, leerValores } from "./componentes/valores-formulario";
+export { CADUCIDAD_RESTAURACION_MS, crearAlmacenRestauracion, type AlmacenRestauracion } from "./componentes/restauracion-isla";
 export { altoConIsla, ANCHO_ESCRITORIO, EVENTO_ISLA, PanelBarraAccion, VARIABLE_BARRA_ACCION, type PropsPanelBarraAccion } from "./componentes/panel-barra-accion";
 export { estadosPasos, Pasos, ResumenPaso, textoResumen, type EstadoPaso, type PasoAsistente, type PropsPasos, type PropsResumenPaso } from "./componentes/pasos";
 export {

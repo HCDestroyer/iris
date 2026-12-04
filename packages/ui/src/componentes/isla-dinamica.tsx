@@ -10,6 +10,7 @@ import { Cargando } from "./cargando";
 import { textoFaltan } from "./formulario-modal";
 import { Globo } from "./globo";
 import { altoPublicado, EVENTO_ISLA } from "./panel-barra-accion";
+import { crearAlmacenRestauracion } from "./restauracion-isla";
 
 /*
  * Isla dinámica (decisión del PM, dic. 2026; Argos, tableros IslaDinamica): una cápsula oscura,
@@ -89,14 +90,15 @@ export type GuardadoIsla = {
 /** Un control del formulario: su `name`, cuál de los que lo comparten y su valor. */
 export type ValorCampo = { nombre: string; indice: number; tipo: "texto" | "marca"; valor: string; marcado: boolean };
 
-/** Valores de un formulario descartado, para «Deshacer» (solo en memoria). */
+/** Valores de un formulario descartado, para «Deshacer» (solo en memoria; nunca secretos). */
 export type RestauracionIsla = { ruta: string; valores: readonly ValorCampo[] };
 
 type EstadoIsla = {
     cambios: Map<string, CambiosIsla>;
     seleccion: Map<string, SeleccionIsla>;
     procesos: Map<string, ProcesoIsla>;
-    guardado: (GuardadoIsla & { clave: number }) | null;
+    /** `ambito`: la empresa (o sesión) en que se mostró; en otra no se ve. */
+    guardado: (GuardadoIsla & { clave: number; ambito?: string | undefined }) | null;
     sacude: number;
 };
 
@@ -249,12 +251,17 @@ export function vistaIsla(estado: Pick<EstadoIsla, "cambios" | "seleccion" | "pr
  * la isla se centra sobre el área de trabajo: entre `--iris-marco-izquierda` (el borde del menú
  * lateral, que pone el marco) y el borde derecho.
  */
-export function ProveedorIslaDinamica({ children }: { children: ReactNode }) {
+export function ProveedorIslaDinamica({ children, ambito = "", ruta }: { children: ReactNode; ambito?: string | undefined; ruta?: string | undefined }) {
     const [estado, setEstado] = useState<EstadoIsla>(() => ({ cambios: new Map(), seleccion: new Map(), procesos: new Map(), guardado: null, sacude: 0 }));
     const ponerCambios = useCallback((id: string, valor: CambiosIsla | null) => setEstado((e) => ({ ...e, cambios: conValor(e.cambios, id, valor) })), []);
     const ponerSeleccion = useCallback((id: string, valor: SeleccionIsla | null) => setEstado((e) => ({ ...e, seleccion: conValor(e.seleccion, id, valor) })), []);
     const ponerProceso = useCallback((id: string, valor: ProcesoIsla | null) => setEstado((e) => ({ ...e, procesos: conValor(e.procesos, id, valor) })), []);
-    const mostrarGuardado = useCallback((valor: GuardadoIsla = {}) => setEstado((e) => ({ ...e, guardado: { ...valor, clave: (e.guardado?.clave ?? 0) + 1 } })), []);
+    // El ámbito (empresa activa o sesión) en que se muestra cada aviso y se guarda lo descartado.
+    const ambitoRef = useRef(ambito);
+    useEffect(() => {
+        ambitoRef.current = ambito;
+    }, [ambito]);
+    const mostrarGuardado = useCallback((valor: GuardadoIsla = {}) => setEstado((e) => ({ ...e, guardado: { ...valor, clave: (e.guardado?.clave ?? 0) + 1, ambito: ambitoRef.current } })), []);
     const sacudir = useCallback(() => setEstado((e) => ({ ...e, sacude: e.sacude + 1 })), []);
     const hay = estado.cambios.size > 0;
     const hayRef = useRef(hay);
@@ -262,17 +269,15 @@ export function ProveedorIslaDinamica({ children }: { children: ReactNode }) {
         hayRef.current = hay;
     }, [hay]);
     const haySinGuardar = useCallback(() => hayRef.current, []);
-    // Lo descartado, hasta que se deshaga o lo reemplace otro descarte (nunca sale de la memoria).
-    const restauracion = useRef<RestauracionIsla | null>(null);
-    const pedirRestauracion = useCallback((valor: RestauracionIsla) => {
-        restauracion.current = valor;
-    }, []);
-    const tomarRestauracion = useCallback((ruta: string) => {
-        const r = restauracion.current;
-        if (!r || r.ruta !== ruta) return null;
-        restauracion.current = null;
-        return r;
-    }, []);
+    // Lo descartado que espera a su formulario tras «Deshacer»: caduca a los 10 s, al ir a otra ruta
+    // y al cambiar de empresa o de sesión (nunca sale de la memoria).
+    const [almacen] = useState(() => crearAlmacenRestauracion());
+    const pedirRestauracion = useCallback((valor: RestauracionIsla) => almacen.pedir(valor, ambitoRef.current), [almacen]);
+    const tomarRestauracion = useCallback((destino: string) => almacen.tomar(destino, ambitoRef.current), [almacen]);
+    useEffect(() => {
+        if (ruta !== undefined) almacen.alCambiarRuta(ruta);
+    }, [ruta, almacen]);
+    useEffect(() => () => almacen.olvidar(), [ambito, almacen]);
     const contexto = useMemo<ContextoIsla>(
         () => ({ ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir, haySinGuardar, pedirRestauracion, tomarRestauracion }),
         [ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir, haySinGuardar, pedirRestauracion, tomarRestauracion],
@@ -294,7 +299,8 @@ export function ProveedorIslaDinamica({ children }: { children: ReactNode }) {
         <Contexto.Provider value={contexto}>
             <ContextoHay.Provider value={hay}>
                 {children}
-                <IslaDinamica estado={estado} alCerrarGuardado={cerrarGuardado} />
+                {/* «Descartado · Deshacer» y «Guardado» son de la empresa en que se mostraron. */}
+                <IslaDinamica estado={estado.guardado && estado.guardado.ambito !== ambito ? { ...estado, guardado: null } : estado} alCerrarGuardado={cerrarGuardado} />
             </ContextoHay.Provider>
         </Contexto.Provider>
     );
@@ -311,14 +317,23 @@ export type PropsBotonIsla =
           tono?: "principal" | "contorno" | "normal";
           confirmacion?: never;
       })
-    | (Omit<BaseBotonIsla, "onClick" | "onPress"> & {
-          /**
-           * Texto rojo: una acción en lote destructiva. **Siempre** abre su confirmación de nivel 2
-           * con motivo (`AccionMotivoModal`); no hay forma de saltársela.
-           */
-          tono: "peligro";
-          confirmacion: ConfirmacionBotonIsla;
-      });
+    | PropsBotonIslaPeligro;
+
+/** Solo los `aria-*` del botón. */
+type AriaBotonIsla = { [K in keyof BaseBotonIsla as K extends `aria-${string}` ? K : never]?: BaseBotonIsla[K] };
+
+/**
+ * Texto rojo: una acción en lote destructiva. **Siempre** abre su confirmación de nivel 2 con motivo
+ * (`AccionMotivoModal`); no hay forma de saltársela. Por eso acepta una lista cerrada: el texto,
+ * `className`, `isDisabled`, los `aria-*` y la confirmación (ni `onClick`, `onPress*`, `type` ni `form`).
+ */
+export type PropsBotonIslaPeligro = AriaBotonIsla & {
+    tono: "peligro";
+    confirmacion: ConfirmacionBotonIsla;
+    children?: ReactNode;
+    className?: string | undefined;
+    isDisabled?: boolean | undefined;
+};
 
 /**
  * Botón de la isla: el `Boton` de HeroUI sobre la cápsula oscura, de 44 px en el teléfono y 36 px
@@ -330,11 +345,15 @@ export function BotonIsla(props: PropsBotonIsla) {
     return <BotonIslaBase {...resto} tono={tono} />;
 }
 
-function BotonIslaPeligro({ confirmacion, ...props }: Omit<BaseBotonIsla, "onClick" | "onPress"> & { tono: "peligro"; confirmacion: ConfirmacionBotonIsla }) {
+function BotonIslaPeligro({ confirmacion, children, className, isDisabled, ...resto }: PropsBotonIslaPeligro) {
     const [abierto, setAbierto] = useState(false);
+    // Aunque llegue algo más (con un `as`), solo pasan los `aria-*`.
+    const aria = Object.fromEntries(Object.entries(resto).filter(([k]) => k.startsWith("aria-")));
     return (
         <>
-            <BotonIslaBase aria-haspopup="dialog" {...props} tono="peligro" onClick={() => setAbierto(true)} />
+            <BotonIslaBase aria-haspopup="dialog" {...aria} className={className} disabled={isDisabled ?? false} tono="peligro" onClick={() => setAbierto(true)}>
+                {children}
+            </BotonIslaBase>
             <AccionMotivoModal peligro {...confirmacion} open={abierto} onOpenChange={setAbierto} />
         </>
     );

@@ -413,7 +413,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                     className="relative min-h-dvh bg-background-secondary text-[0.875rem] lg:h-dvh lg:overflow-hidden"
                 >
                     {/* La isla dinámica (lo pendiente: cambios sin guardar, selección, procesos) vive aquí: sigue al cambiar de pantalla. */}
-                    <ProveedorIslaDinamica>
+                    <ProveedorIslaDinamica ambito={`${yo.usuario.id}-${yo.modoEmpresa}-${yo.empresaActiva?.id ?? 0}`} ruta={ruta}>
                         <MenuIsla
                             id={idBarra}
                             grupos={gruposIsla}

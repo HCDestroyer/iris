@@ -59,6 +59,8 @@ export function CampoSecreto({ etiqueta, error, ayuda, id, className, nombre, ..
                     type={oculto && !discos ? "password" : "text"}
                     autoComplete="new-password"
                     data-oculto={oculto ? "true" : "false"}
+                    // Secreto siempre (oculto o a la vista): «Deshacer» de la isla nunca lo guarda.
+                    data-secreto=""
                     autoCorrect="off"
                     autoCapitalize="off"
                     spellCheck={false}

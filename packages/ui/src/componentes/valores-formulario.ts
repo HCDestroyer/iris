@@ -14,7 +14,13 @@ const SIN_GUARDAR = new Set(["password", "file", "hidden", "submit", "button", "
 
 function controles(form: HTMLFormElement): Control[] {
     return [...form.elements].filter(
-        (e): e is Control => (e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement) && e.name !== "" && !e.disabled && !(e instanceof HTMLInputElement && SIN_GUARDAR.has(e.type)),
+        (e): e is Control =>
+            (e instanceof HTMLInputElement || e instanceof HTMLSelectElement || e instanceof HTMLTextAreaElement) &&
+            e.name !== "" &&
+            !e.disabled &&
+            // Un secreto (`data-secreto`: contraseñas, tokens) nunca se guarda, esté oculto o a la vista.
+            !e.hasAttribute("data-secreto") &&
+            !(e instanceof HTMLInputElement && SIN_GUARDAR.has(e.type)),
     );
 }
 
@@ -34,6 +40,15 @@ function ponerValor(control: HTMLInputElement | HTMLSelectElement | HTMLTextArea
     Object.getOwnPropertyDescriptor(prototipo, "value")?.set?.call(control, valor);
     control.dispatchEvent(new Event("input", { bubbles: true }));
     control.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/**
+ * Lo elegido que no vive en un control con `name` (p. ej. el cliente de `SelectorCliente`) no se
+ * puede devolver: la pieza lo marca con `data-sin-restaurar="Vuelve a elegir el cliente"` y, tras
+ * «Deshacer», se avisa.
+ */
+export function avisosSinRestaurar(form: HTMLFormElement): string[] {
+    return [...new Set([...form.querySelectorAll<HTMLElement>("[data-sin-restaurar]")].map((e) => e.dataset.sinRestaurar ?? "").filter(Boolean))];
 }
 
 /** Vuelve a poner los valores leídos con `leerValores`. Devuelve cuántos cambió. */

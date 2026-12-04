@@ -96,6 +96,24 @@ test.describe("Administración › Correo", () => {
         await expect(page.locator('[data-slot="encendido-correo"] [data-activo="true"]')).toHaveText("Encendido");
     });
 
+    test("«Descartar» y «Deshacer» devuelven lo escrito, pero nunca la contraseña", async ({ page }) => {
+        await abrir(page);
+        const f = formulario(page);
+        await f.getByRole("textbox", { name: "Servidor" }).fill("smtp.isp.example");
+        await f.getByRole("textbox", { name: "Usuario" }).fill("avisos@isp.example");
+        const clave = f.getByLabel("Contraseña", { exact: true });
+        await clave.fill("clave-de-aplicacion");
+        // Con el ojo abierto (type=text) tampoco se guarda.
+        await f.getByRole("button", { name: /^Mostrar/ }).click();
+        await islaDinamica(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(page).toHaveURL(/\/administracion$/);
+        await islaDinamica(page).getByRole("button", { name: "Deshacer" }).click();
+        await expect(page).toHaveURL(/\/administracion\/correo$/);
+        await expect(f.getByRole("textbox", { name: "Usuario" })).toHaveValue("avisos@isp.example");
+        await expect(f.getByRole("textbox", { name: "Servidor" })).toHaveValue("smtp.isp.example");
+        await expect(f.getByLabel("Contraseña", { exact: true })).toHaveValue("");
+    });
+
     test("con uno guardado: la contraseña nunca viene, no viaja si no se toca y se puede quitar", async ({ page }) => {
         const api = await abrir(page, { guardados: { global: CORREO_GLOBAL } });
         const f = formulario(page);
