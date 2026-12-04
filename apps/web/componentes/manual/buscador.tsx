@@ -33,7 +33,7 @@ export function BuscadorManual({ entradas, rutas, children }: { entradas: readon
                                     href={rutas[r.clave] ?? `/manual/${r.clave}`}
                                     aria-labelledby={`${id}-titulo`}
                                     aria-describedby={`${id}-seccion ${id}-extracto`}
-                                    className="grid gap-1 rounded-[var(--hx-radius-card)] border border-border bg-card px-4 py-3 transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+                                    className="grid gap-1 rounded-[var(--iris-radio-tarjeta)] border border-border bg-card px-4 py-3 transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
                                 >
                                     <span id={`${id}-seccion`} className="text-xs text-muted-foreground">
                                         {r.seccion}

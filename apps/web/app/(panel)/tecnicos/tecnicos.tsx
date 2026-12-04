@@ -259,11 +259,11 @@ function TarjetaTecnico({
                     nombre={t.nombre}
                     puede={puede([t.activo ? "agenda.desactivar_tecnico" : "agenda.activar_tecnico"])}
                     consecuencia="Deja de ser asignable en la agenda y el despacho. Sus citas ya programadas no se mueven: reprográmalas si hace falta."
-                    ejecutar={(accion, clave) =>
+                    ejecutar={(accion, clave, motivo) =>
                         resolver(
                             api().POST(accion === "activar" ? "/api/v1/tecnicos/{id}/activar" : "/api/v1/tecnicos/{id}/desactivar", {
                                 params: { path: { id: t.id }, header: { "Idempotency-Key": clave } },
-                                body: { version: t.version },
+                                body: { version: t.version, ...(motivo ? { motivo } : {}) },
                             }),
                         )
                     }

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { AsistentePasos } from "@/componentes/asistente-pasos";
+import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { activarCentralita, crearCentralita, probarCentralita, probarDatosCentralita } from "@/lib/centralita/api";
 import { esquemaConexion, huellaLegible, valoresConexion, type ValoresConexion } from "@/lib/centralita/presentacion";
@@ -144,7 +145,7 @@ export function PrimeraConexion() {
             try {
                 const p = await probarCentralita(guardada.id);
                 if (p.estado === "ok" && p.centralita) {
-                    await activarCentralita(guardada.id, p.centralita.version);
+                    await activarCentralita(guardada.id, p.centralita.version, nuevaClaveIdempotencia());
                     encendida = true;
                 } else {
                     sinProbar = true;

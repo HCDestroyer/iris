@@ -195,7 +195,7 @@ export function TarjetaTarea({ tarea }: { tarea: TareaVista }) {
                 data-slot="tarea-propia"
                 data-estado={tarea.estado}
                 aria-label={`Tarea propia: ${tarea.que}`}
-                className="flex items-center gap-4 rounded-[1.375rem] border border-dashed border-[var(--hx-text-muted,var(--hx-border))] bg-[var(--campo-panel)] p-4"
+                className="flex items-center gap-4 rounded-[1.375rem] border border-dashed border-[var(--iris-texto-tenue,var(--iris-borde))] bg-[var(--campo-panel)] p-4"
             >
                 <span className="grid h-14 w-[4.5rem] shrink-0 place-content-center rounded-2xl bg-[var(--campo-panel-2)] text-lg font-semibold tabular-nums">
                     {horaTarea(tarea)}

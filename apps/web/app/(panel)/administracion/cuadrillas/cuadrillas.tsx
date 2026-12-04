@@ -66,11 +66,11 @@ export function PantallaCuadrillas() {
                                     nombre={c.nombre}
                                     puede={puede([c.activa ? "agenda.desactivar_cuadrilla" : "agenda.activar_cuadrilla"])}
                                     consecuencia="Una cuadrilla inactiva no se puede usar en tickets ni órdenes nuevos. Sus técnicos conservan la ficha."
-                                    ejecutar={(accion, clave) =>
+                                    ejecutar={(accion, clave, motivo) =>
                                         resolver(
                                             api().POST(accion === "activar" ? "/api/v1/cuadrillas/{id}/activar" : "/api/v1/cuadrillas/{id}/desactivar", {
                                                 params: { path: { id: c.id }, header: { "Idempotency-Key": clave } },
-                                                body: { version: c.version },
+                                                body: { version: c.version, ...(motivo ? { motivo } : {}) },
                                             }),
                                         )
                                     }
