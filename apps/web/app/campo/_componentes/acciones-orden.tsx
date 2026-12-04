@@ -224,7 +224,7 @@ export function AccionesPrincipales({ orden }: { orden: OrdenVista }) {
                                 Pausar
                             </Boton>
                         ) : (
-                            <Boton key={g} variante="fantasma" tamano="lg" className="text-error [--button-fg:var(--hx-error)]" onClick={() => setFallando(true)}>
+                            <Boton key={g} variante="fantasma" tamano="lg" className="text-error [--button-fg:var(--iris-peligro)]" onClick={() => setFallando(true)}>
                                 <CircleX aria-hidden />
                                 No se pudo
                             </Boton>

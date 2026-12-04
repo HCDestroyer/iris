@@ -2,13 +2,9 @@
 
 import type { Schema } from "@iris/contratos";
 import {
-    Aviso,
     Boton,
     CampoSelector,
-    Dialogo,
-    DialogoCerrar,
-    DialogoContenido,
-    DialogoPie,
+    ConfirmacionModal,
     EstadoVacio,
     Tarjeta,
     TarjetaContenido,
@@ -20,8 +16,10 @@ import { Building2, CircleCheck, DatabaseZap } from "lucide-react";
 import { useRef, useState } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { mensajeDeError } from "@/lib/api/errores";
 import { useSesion } from "@/lib/sesion";
+
+/** Palabra que se escribe para asignar los datos (nivel 3: toca a la empresa entera, sin reverso). */
+const ESCRIBIR_ASIGNAR = "ASIGNAR";
 
 /**
  * Pantalla mínima de adopción (i1.md, «Transición sin conector → con conector»): asigna a una
@@ -31,18 +29,15 @@ export function AdoptarDatos() {
     const { yo, empresas, refrescarSesion } = useSesion();
     const [empresaId, setEmpresaId] = useState<string>("");
     const [confirmar, setConfirmar] = useState(false);
-    const [enviando, setEnviando] = useState(false);
-    const [error, setError] = useState<unknown>(null);
     const [resultado, setResultado] = useState<Schema<"DatosAdoptados"> | null>(null);
     const clave = useRef(nuevaClaveIdempotencia());
     const elegida = empresas.find((e) => String(e.id) === empresaId);
 
+    /** Si falla, el error queda dentro del modal (con la misma clave si no hubo respuesta). */
     async function adoptar() {
         if (!elegida) {
             return;
         }
-        setEnviando(true);
-        setError(null);
         try {
             const datos = await resolver(
                 api().POST("/api/v1/empresas/{id}/adoptar-sin-empresa", {
@@ -55,9 +50,7 @@ export function AdoptarDatos() {
             refrescarSesion();
         } catch (e) {
             clave.current = claveTrasError(e, clave.current);
-            setError(e);
-        } finally {
-            setEnviando(false);
+            throw e;
         }
     }
 
@@ -130,32 +123,21 @@ export function AdoptarDatos() {
                     </Boton>
                 </TarjetaContenido>
             </Tarjeta>
-            <Dialogo open={confirmar} onOpenChange={(abierto) => !enviando && setConfirmar(abierto)}>
-                <DialogoContenido titulo="¿Asignar los datos sin empresa?" descripcion="No se puede deshacer desde el panel.">
-                    <p className="flex items-start gap-2 text-sm">
-                        <Building2 aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                        <span>
-                            Todos los tickets, mensajes e historial guardados sin empresa pasarán a <strong>{elegida?.nombre}</strong> y los
-                            verán solo quienes operan en ella.
-                        </span>
-                    </p>
-                    {error ? (
-                        <Aviso tono="error" titulo="No se pudieron asignar">
-                            {[mensajeDeError(error).titulo, mensajeDeError(error).detalle].filter(Boolean).join(". ")}
-                        </Aviso>
-                    ) : null}
-                    <DialogoPie>
-                        <DialogoCerrar asChild>
-                            <Boton variante="contorno" disabled={enviando}>
-                                Cancelar
-                            </Boton>
-                        </DialogoCerrar>
-                        <Boton onClick={adoptar} disabled={enviando}>
-                            {enviando ? "Asignando…" : `Asignar a ${elegida?.nombre ?? "la empresa"}`}
-                        </Boton>
-                    </DialogoPie>
-                </DialogoContenido>
-            </Dialogo>
+            <ConfirmacionModal
+                open={confirmar}
+                onOpenChange={setConfirmar}
+                icono={Building2}
+                titulo="¿Asignar los datos sin empresa?"
+                resumen={[
+                    { etiqueta: "Empresa que los recibe", valor: elegida?.nombre ?? "—" },
+                    { etiqueta: "Qué pasa", valor: "Tickets, mensajes e historial sin empresa" },
+                ]}
+                efecto={`Pasan a ${elegida?.nombre ?? "la empresa"} y los verán solo quienes operan en ella. No se puede deshacer desde el panel.`}
+                escribir={ESCRIBIR_ASIGNAR}
+                confirmar={`Asignar a ${elegida?.nombre ?? "la empresa"}`}
+                textoOcupado="Asignando…"
+                ejecutar={adoptar}
+            />
         </>
     );
 }

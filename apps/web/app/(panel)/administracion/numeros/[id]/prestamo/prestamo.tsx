@@ -11,7 +11,7 @@ import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { EstadoConexion } from "@/componentes/numeros/estado-conexion";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { CLASE_PILDORA, formatearNumero, nombreUso, tonoDeCanal } from "@/lib/conversaciones/presentacion";
+import { CLASE_PILDORA_USO, formatearNumero, nombreUso } from "@/lib/conversaciones/presentacion";
 import { useLectura } from "@/lib/lectura";
 import { configurarPrestamo, leerCanalMeta } from "@/lib/meta/api";
 import { etiquetaTipoConexion, prestamoConversa } from "@/lib/meta/presentacion";
@@ -86,7 +86,7 @@ function Detalle({ inicial, cola, verColas }: { inicial: CanalMeta; cola: string
                     <dt className="text-muted-foreground">Usos</dt>
                     <dd className="flex flex-wrap gap-1">
                         {prestamo.usos.map((u) => (
-                            <span key={u} className={cn("inline-flex h-5 items-center rounded-full px-2 text-[0.6875rem] font-semibold", CLASE_PILDORA[tonoDeCanal({ usos: [u] })])}>
+                            <span key={u} className={cn("inline-flex h-5 items-center rounded-full px-2 text-[0.6875rem] font-semibold", CLASE_PILDORA_USO)}>
                                 {nombreUso(u)}
                             </span>
                         ))}

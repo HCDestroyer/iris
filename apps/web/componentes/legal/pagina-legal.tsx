@@ -136,7 +136,7 @@ export function PaginaLegal({ clave, idioma, titular }: { clave: ClavePagina; id
                 </div>
 
                 <div className="grid gap-8 pt-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
-                    <nav aria-label={t.indice} className="self-start rounded-[var(--hx-radius-card)] border bg-background-secondary p-4 lg:sticky lg:top-20" data-slot="indice-legal">
+                    <nav aria-label={t.indice} className="self-start rounded-[var(--iris-radio-tarjeta)] border bg-background-secondary p-4 lg:sticky lg:top-20" data-slot="indice-legal">
                         <p className="pb-2 text-sm font-semibold">{t.indice}</p>
                         <ol className="grid list-decimal gap-1.5 pl-5 text-sm marker:text-muted-foreground">
                             {doc.secciones.map((s) => (

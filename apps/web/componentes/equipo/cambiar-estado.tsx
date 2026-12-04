@@ -1,6 +1,6 @@
 "use client";
 
-import { avisar, Aviso, Boton, Dialogo, DialogoCerrar, DialogoContenido, DialogoPie } from "@iris/ui";
+import { AccionMotivoModal, avisar, Aviso, Boton, type ParResumen } from "@iris/ui";
 import { Power, PowerOff } from "lucide-react";
 import { useState } from "react";
 import { mensajeDeError } from "@/lib/api/errores";
@@ -9,13 +9,16 @@ import { avisoEstado } from "@/lib/avisos";
 
 /**
  * «Activar» / «Desactivar» de un técnico, una cuadrilla o una zona (acciones explícitas con
- * `version` e `Idempotency-Key`). Desactivar pide confirmación y explica qué pasa.
+ * `version` e `Idempotency-Key`). Activar se deshace igual de fácil (nivel 0: actúa al momento).
+ * Desactivar algo con historial es nivel 2: `AccionMotivoModal` con el resumen, lo que pasa y el
+ * motivo obligatorio, que la API guarda en la auditoría; el error queda dentro del modal.
  */
 export function CambiarEstado({
     activo,
     nombre,
     puede,
     consecuencia,
+    resumen = [],
     ejecutar,
     alHecho,
 }: {
@@ -25,7 +28,10 @@ export function CambiarEstado({
     puede: boolean;
     /** Qué pasa al desactivar (se muestra en la confirmación). */
     consecuencia: string;
-    ejecutar: (accion: "activar" | "desactivar", clave: string) => Promise<unknown>;
+    /** Pares del resumen de la confirmación (además del nombre). */
+    resumen?: readonly ParResumen[];
+    /** `motivo` solo al desactivar (obligatorio; al activar va vacío). */
+    ejecutar: (accion: "activar" | "desactivar", clave: string, motivo: string) => Promise<unknown>;
     alHecho: () => void | Promise<void>;
 }) {
     const clave = useClaveIdempotencia();
@@ -33,16 +39,14 @@ export function CambiarEstado({
     const [enviando, setEnviando] = useState(false);
     const [error, setError] = useState<unknown>(null);
     if (!puede) return null;
-    const accion = activo ? "desactivar" : "activar";
 
-    async function enviar() {
+    async function activar() {
         setEnviando(true);
         setError(null);
         try {
-            await ejecutar(accion, clave.actual());
+            await ejecutar("activar", clave.actual(), "");
             clave.renovar();
-            setConfirmando(false);
-            avisar({ titulo: avisoEstado(nombre, accion === "activar") });
+            avisar({ titulo: avisoEstado(nombre, true) });
             await alHecho();
         } catch (e) {
             clave.trasError(e);
@@ -59,38 +63,33 @@ export function CambiarEstado({
                 tamano="sm"
                 aria-label={`${activo ? "Desactivar" : "Activar"} ${nombre}`}
                 disabled={enviando}
-                onClick={() => (activo ? setConfirmando(true) : void enviar())}
+                onClick={() => (activo ? setConfirmando(true) : void activar())}
             >
                 {activo ? <PowerOff /> : <Power />}
                 {activo ? "Desactivar" : enviando ? "Activando…" : "Activar"}
             </Boton>
-            {error && !confirmando ? (
-                <Aviso tono="error" titulo={`No se pudo ${accion}`} className="basis-full">
+            {error ? (
+                <Aviso tono="error" titulo="No se pudo activar" className="basis-full">
                     {[mensajeDeError(error).titulo, mensajeDeError(error).detalle].filter(Boolean).join(". ")}
                 </Aviso>
             ) : null}
-            {confirmando ? (
-                <Dialogo open onOpenChange={(a) => !a && !enviando && setConfirmando(false)}>
-                    <DialogoContenido role="alertdialog" titulo={`¿Desactivar ${nombre}?`} descripcion={consecuencia}>
-                        {error ? (
-                            <Aviso tono="error" titulo="No se pudo desactivar">
-                                {[mensajeDeError(error).titulo, mensajeDeError(error).detalle].filter(Boolean).join(". ")}
-                            </Aviso>
-                        ) : null}
-                        <DialogoPie>
-                            <DialogoCerrar asChild>
-                                <Boton variante="contorno" disabled={enviando}>
-                                    Volver
-                                </Boton>
-                            </DialogoCerrar>
-                            <Boton onClick={() => void enviar()} disabled={enviando}>
-                                <PowerOff />
-                                {enviando ? "Desactivando…" : "Desactivar"}
-                            </Boton>
-                        </DialogoPie>
-                    </DialogoContenido>
-                </Dialogo>
-            ) : null}
+            <AccionMotivoModal
+                open={confirmando}
+                onOpenChange={setConfirmando}
+                icono={PowerOff}
+                titulo={`¿Desactivar ${nombre}?`}
+                resumen={[{ etiqueta: "Nombre", valor: nombre }, ...resumen]}
+                efecto={consecuencia}
+                placeholder="Por qué se desactiva"
+                maximo={500}
+                confirmar="Desactivar"
+                textoOcupado="Desactivando…"
+                ejecutar={async (motivo, claveIdem) => {
+                    await ejecutar("desactivar", claveIdem, motivo);
+                    avisar({ titulo: avisoEstado(nombre, false) });
+                    await alHecho();
+                }}
+            />
         </>
     );
 }

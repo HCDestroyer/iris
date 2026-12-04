@@ -285,6 +285,13 @@ describe("ConfirmacionModal y AccionMotivoModal", () => {
         expect(html).not.toContain("data-clave");
     });
 
+    it("nivel 2: `maximo` pone el tope del validador del servidor en el motivo", () => {
+        const con = renderToStaticMarkup(<CuerpoAccionMotivo enCapa={false} open onOpenChange={nada} titulo="¿Dejar de compartir?" confirmar="Dejar de compartir" maximo={300} ejecutar={async () => undefined} />);
+        expect(con).toMatch(/<textarea[^>]*maxLength="300"|<textarea[^>]*maxlength="300"/);
+        const sin = renderToStaticMarkup(<CuerpoAccionMotivo enCapa={false} open onOpenChange={nada} titulo="¿Revocar?" confirmar="Revocar" ejecutar={async () => undefined} />);
+        expect(sin).not.toMatch(/maxlength=/i);
+    });
+
     it("ResumenPares sin pares no dibuja nada", () => {
         expect(renderToStaticMarkup(<ResumenPares pares={[]} />)).toBe("");
     });

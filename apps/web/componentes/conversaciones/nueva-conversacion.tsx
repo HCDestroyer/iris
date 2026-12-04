@@ -15,7 +15,7 @@ import { useIdEnvio } from "@/lib/conversaciones/id-envio";
 import { esquemaNuevaConversacion, primerNombre, valoresIniciales, variablesFaltantes, type ValoresNueva } from "@/lib/conversaciones/nueva";
 import { agruparPlantillas, cuerpoPlantilla, erroresPorDato, explicarErrorPlantilla, variablesAEscribir } from "@/lib/conversaciones/plantillas";
 import { DatosPlantilla, EstadoPlantilla, ListaPlantillas, VistaPlantilla } from "./elegir-plantilla";
-import { CLASE_PILDORA, CLASE_PUNTO, formatearNumero, nombreUso, tonoDeCanal, usoPrincipal } from "@/lib/conversaciones/presentacion";
+import { CLASE_PILDORA_USO, CLASE_PUNTO, formatearNumero, nombreUso, tonoDeCanal, usoPrincipal } from "@/lib/conversaciones/presentacion";
 import { useDiferido } from "@/lib/diferido";
 import { erroresACampos } from "@/lib/formularios";
 import { useLectura } from "@/lib/lectura";
@@ -342,7 +342,7 @@ function VistaPrevia({ plantilla, valores, nombre, canal, cola }: { plantilla: P
             </div>
             <div className="grid min-h-40 content-start gap-2 rounded-xl border border-border bg-background-secondary p-3" data-slot="vista-previa">
                 {canal ? (
-                    <span className={cn("inline-flex h-5 w-fit items-center gap-1 rounded-full px-2 text-[0.6875rem] font-semibold", CLASE_PILDORA[tono])}>
+                    <span className={cn("inline-flex h-5 w-fit items-center gap-1 rounded-full px-2 text-[0.6875rem] font-semibold", CLASE_PILDORA_USO)}>
                         <span aria-hidden className={cn("size-1.5 rounded-full", CLASE_PUNTO[tono])} />
                         {uso ? nombreUso(uso) : canal.nombre}
                     </span>
