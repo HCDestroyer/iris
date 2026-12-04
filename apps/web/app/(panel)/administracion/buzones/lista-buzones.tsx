@@ -48,7 +48,7 @@ import { esConflicto, textoErrorBuzon } from "./acciones-buzon";
 import { avisoEstado } from "@/lib/avisos";
 
 type Pagina = Schema<"PaginaBuzon">;
-type ResultadoPrueba = Schema<"ResultadoPrueba">;
+export type ResultadoPrueba = Schema<"ResultadoPrueba">;
 
 const LIMITE = 50;
 
@@ -387,7 +387,7 @@ function TarjetaBuzon({
     );
 }
 
-function ResultadoDePrueba({ prueba }: { prueba: ResultadoPrueba }) {
+export function ResultadoDePrueba({ prueba }: { prueba: ResultadoPrueba }) {
     const filas = [
         { nombre: "IMAP (entrada)", icono: Inbox, p: prueba.imap },
         ...(prueba.smtp ? [{ nombre: "SMTP (salida)", icono: Send, p: prueba.smtp }] : []),
