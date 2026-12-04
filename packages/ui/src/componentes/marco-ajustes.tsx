@@ -270,7 +270,7 @@ export function PantallaAjustes({ titulo, descripcion, grupo, empresas, acciones
                     {descripcion ? <p className="text-sm text-muted-foreground">{descripcion}</p> : null}
                     {empresas ? <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 empty:hidden">{empresas}</div> : null}
                 </div>
-                {acciones ? <div className="flex shrink-0 flex-wrap items-center gap-2">{acciones}</div> : null}
+                {acciones ? <div data-slot="acciones-pantalla-ajustes" className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{acciones}</div> : null}
             </header>
             {avisos}
             {sinTarjeta ? (

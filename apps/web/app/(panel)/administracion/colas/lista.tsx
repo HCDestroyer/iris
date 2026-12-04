@@ -1,15 +1,15 @@
 "use client";
 
-import { Boton, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta } from "@iris/ui";
-import { Inbox, Pencil, Plus, Settings2 } from "lucide-react";
+import { Boton, Esqueleto, EstadoVacio, InsigniaEstado } from "@iris/ui";
+import { Inbox, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { leerNumeros, leerColas } from "@/lib/conversaciones/api-equipo";
 import { useLectura } from "@/lib/lectura";
 
-/** «Colas» (Administración): cada cola con sus miembros, supervisores, números y tiempos. */
+/** Ajustes › Atención y bandeja › Colas: cada cola con sus miembros, supervisores, números y tiempos. */
 export function ListaColas() {
     const lectura = useLectura(async (signal) => {
         const [colas, canales] = await Promise.all([leerColas(signal), leerNumeros(signal)]);
@@ -30,19 +30,17 @@ export function ListaColas() {
         contenido = <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las colas" />;
     } else if (lectura.datos.colas.length === 0) {
         contenido = (
-            <Tarjeta>
-                <EstadoVacio icono={Inbox} titulo="Aún no hay colas" descripcion="Una cola reúne a las personas que atienden las conversaciones de uno o varios números." />
-            </Tarjeta>
+            <EstadoVacio icono={Inbox} titulo="Aún no hay colas" descripcion="Una cola reúne a las personas que atienden las conversaciones de uno o varios números." />
         );
     } else {
         const { colas, canales } = lectura.datos;
         contenido = (
-            <ul aria-label="Colas" className="overflow-hidden rounded-xl border border-border bg-card">
+            <ul aria-label="Colas" className="-mx-4 grid divide-y divide-border sm:-mx-5">
                 {colas.map((c) => {
                     const numeros = canales.filter((n) => n.colaId === c.id);
                     const disponibles = c.disponibles?.length ?? 0;
                     return (
-                        <li key={c.id} data-cola={c.id} className="grid gap-x-4 gap-y-2 border-b border-border px-4 py-3 last:border-b-0 md:grid-cols-[minmax(10rem,1.2fr)_minmax(10rem,1.4fr)_minmax(8rem,1fr)_auto] md:items-center">
+                        <li key={c.id} data-cola={c.id} className="grid gap-x-4 gap-y-2 px-4 py-3 sm:px-5 md:grid-cols-[minmax(10rem,1.2fr)_minmax(10rem,1.4fr)_minmax(8rem,1fr)_auto] md:items-center">
                             <div className="grid min-w-0 gap-0.5">
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     <span className="truncate font-semibold">{c.nombre}</span>
@@ -74,29 +72,21 @@ export function ListaColas() {
             </ul>
         );
     }
+    // «Ajustes de la bandeja» ya está en la lista de Ajustes, en el mismo grupo: no se repite aquí.
     return (
-        <>
-            <EncabezadoPagina
-                titulo="Colas"
-                descripcion="Quién atiende las conversaciones de cada número y quién las supervisa."
-                acciones={
-                    <>
-                        <Boton asChild variante="secundario">
-                            <Link href="/administracion/bandeja">
-                                <Settings2 />
-                                Ajustes de la bandeja
-                            </Link>
-                        </Boton>
-                        <Boton asChild>
-                            <Link href="/administracion/colas/nueva">
-                                <Plus />
-                                Nueva cola
-                            </Link>
-                        </Boton>
-                    </>
-                }
-            />
+        <PantallaAjustesPanel
+            id="colas"
+            descripcion="Quién atiende las conversaciones de cada número y quién las supervisa."
+            acciones={
+                <Boton asChild>
+                    <Link href="/administracion/colas/nueva">
+                        <Plus />
+                        Nueva cola
+                    </Link>
+                </Boton>
+            }
+        >
             {contenido}
-        </>
+        </PantallaAjustesPanel>
     );
 }
