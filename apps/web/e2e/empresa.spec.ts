@@ -92,9 +92,14 @@ test.describe("empresa activa", () => {
         await expect(page.getByRole("heading", { name: "Datos sin empresa" })).toBeVisible();
         await elegirOpcion(page.getByLabel("Empresa que recibe los datos"), { label: "Fibra Sur" });
         await page.getByRole("button", { name: "Asignar datos…" }).click();
-        const dialogo = page.getByRole("dialog");
-        await expect(dialogo).toContainText("¿Asignar los datos sin empresa?");
-        await dialogo.getByRole("button", { name: "Asignar a Fibra Sur" }).click();
+        // Nivel 3 (toca a la empresa entera, sin reverso): resumen y escribir ASIGNAR.
+        const dialogo = page.getByRole("alertdialog", { name: "¿Asignar los datos sin empresa?" });
+        await expect(dialogo.getByRole("definition").first()).toHaveText("Fibra Sur");
+        const asignar = dialogo.getByRole("button", { name: "Asignar a Fibra Sur" });
+        await expect(asignar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ASIGNAR");
+        expect(api.peticiones.some((p) => p.ruta.endsWith("/adoptar-sin-empresa"))).toBe(false);
+        await asignar.click();
         await expect(page.getByText("Datos asignados a Fibra Sur")).toBeVisible();
         await expect(page.getByText("Se asignaron 83 registros.")).toBeVisible();
         const adopcion = api.peticiones.find((p) => p.ruta === "/api/v1/empresas/20/adoptar-sin-empresa");
