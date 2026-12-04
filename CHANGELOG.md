@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/HCDestroyer/iris/compare/v0.45.0...v0.46.0) (2026-12-04)
+
+
+### Funcionalidades
+
+* **numeros:** confirmaciones por nivel en números y Meta (fase 5, punto 18) ([#329](https://github.com/HCDestroyer/iris/issues/329)) ([ed2138d](https://github.com/HCDestroyer/iris/commit/ed2138daa50913cc29750fd0afdb5fdeae7832a1))
+
 ## [0.45.0](https://github.com/HCDestroyer/iris/compare/v0.44.0...v0.45.0) (2026-12-04)
 
 
