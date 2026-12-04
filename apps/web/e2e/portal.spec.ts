@@ -171,12 +171,14 @@ test.describe("con sesión del portal", () => {
         await expect(page.getByText("Ya tienes varios casos en curso")).toBeVisible();
         await expect(page.getByText(detalle)).toBeVisible();
         await expect(page.getByLabel("Asunto")).toHaveValue("Otro problema");
-        // Reintentar usa otra clave (la API guardó el 429 con la primera).
+        // Reintentar usa la misma clave: un 429 dice «todavía no», no es el resultado, y la API libera
+        // la clave (nucleo/idempotencia.go), así que la misma petición se ejecuta al repetirla. Con
+        // otra clave, un primer envío que sí llegó (y cuya respuesta se perdió) abriría dos casos.
         await page.getByRole("button", { name: "Enviar" }).click();
         await expect(page.getByRole("heading", { name: "Otro problema" })).toBeVisible();
         const claves = api.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/portal/tickets").map((p) => p.idempotencia);
         expect(claves).toHaveLength(2);
-        expect(claves[0]).not.toBe(claves[1]);
+        expect(claves[1]).toBe(claves[0]);
     });
 
     test("detalle: conversación diferenciada, falla general y responder", async ({ page }) => {
