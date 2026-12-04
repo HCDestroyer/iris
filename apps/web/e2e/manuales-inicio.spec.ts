@@ -5,7 +5,7 @@ import { MANUALES_INICIO } from "../lib/manuales/inicio";
 import { ADMIN, conSesion, simularApi } from "./api-falsa";
 import { esTelefono } from "./ayudas";
 import { AHORA_CONV } from "./datos-conversaciones";
-import { esperarSinDesbordes } from "./desbordes";
+import { animacionesEnCurso, buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 
 // Con 4 workers el motor del chat (flujo, cola y verificación de la sesión) y las lecturas en serie
 // tardan más que los 5 s por defecto: 10 s por espera.
@@ -112,6 +112,23 @@ test.describe("manuales de inicio", () => {
         expect(new Set(claves).size).toBe(claves.length);
         for (const c of claves) expect(c).toMatch(/^manual-inicio:\d+:[a-z0-9-]+:r\d+$/);
         await esperarSinDesbordes(page);
+    });
+
+    test("el diálogo se mide cuando terminó de entrar: a media animación sobresale y eso no es un desborde", async ({ page }) => {
+        // En el teléfono el contenedor del modal ocupa todo el ancho y entra con `zoom-in-105`: mientras
+        // anima mide más que la pantalla (en CI se vio «left -1 right 391 > 390» en el último tramo).
+        // Aquí la entrada se alarga a 3 s para medir con seguridad a media animación.
+        test.skip(!esTelefono(page), "En escritorio el modal es angosto y centrado: aun escalado cabe.");
+        await abrir(page);
+        await page.addStyleTag({ content: ".modal__container[data-entering='true'] { animation-duration: 3s !important; }" });
+        await page.getByRole("button", { name: "Cargar manuales de inicio" }).click();
+        await expect(dialogoCarga(page).getByText(/^Ejemplos editables para un ISP/)).toBeVisible();
+        // A media entrada: la animación corre y la medición cruda ve el contenedor fuera de la pantalla.
+        expect((await animacionesEnCurso(page)).some((a) => a.includes("modal__container"))).toBe(true);
+        expect((await buscarDesbordes(page)).some((d) => d.donde.includes("modal-container"))).toBe(true);
+        // `esperarSinDesbordes` espera a que termine la entrada y entonces no hay nada fuera.
+        await esperarSinDesbordes(page);
+        expect(await animacionesEnCurso(page)).toEqual([]);
     });
 
     test("si una llamada falla, «Reintentar» sigue donde quedó sin repetir los creados", async ({ page }) => {
