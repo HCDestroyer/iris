@@ -149,6 +149,10 @@ func (g graphPlantillasHTTP) pedir(ctx context.Context, metodo, ruta string, con
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	// Nunca Idempotency-Key ni X-Idempotency-Key en estas peticiones: con esa cabecera, el transporte
+	// de Go trata el POST como idempotente y lo reintenta solo en otra conexión si la primera se
+	// cae. Meta podría aplicarlo dos veces, y el error de ese reintento (p. ej. un dial rechazado)
+	// haría que nucleo.PeticionNoEnviada diera por «no enviada» una petición que sí llegó.
 	if rd != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

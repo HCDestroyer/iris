@@ -120,3 +120,28 @@ func TestPlantillasWAEnviarNoAdoptaMismoCuerpoConOtrosBotones(t *testing.T) {
 		t.Fatalf("no debió adoptarse: %v %v", p["estado"], p["metaId"])
 	}
 }
+
+// Una de verificación (autenticación) idéntica sí se adopta, con la forma real con que Meta la
+// devuelve: cuerpo y pie con su propio texto y {{1}}, y el botón de código como URL con otp_type.
+func TestPlantillasWAEnviarAdoptaUnaDeVerificacionIdentica(t *testing.T) {
+	c := nuevaCuentaWA(t, nil)
+	b := c.apiClave(c.admin, http.MethodPost, "/plantillas-whatsapp", "n-"+pruebas.Unico(), map[string]any{"wabaId": c.waba, "etiqueta": "Código",
+		"nombre": "codigo_acceso", "idioma": "es", "categoria": "AUTHENTICATION", "definicion": map[string]any{"cuerpo": "",
+			"autenticacion": map[string]any{"caducaMinutos": 10, "avisoSeguridad": true}, "variables": []any{},
+			"botones": []map[string]any{{"tipo": "copiar_codigo", "texto": "Copiar código", "ejemplo": "482915"}}}})
+	c.exigir(b, http.StatusCreated, "estado", "BORRADOR")
+	otp := "https://www.whatsapp.com/otp/code/?otp_type=COPY_CODE&code_expiration_minutes=10&code=otp{{1}}"
+	metaID := c.meta.agregar(c.waba, map[string]any{"name": "codigo_acceso", "language": "es", "status": "PENDING", "category": "AUTHENTICATION",
+		"components": []map[string]any{
+			{"type": "BODY", "text": "*{{1}}* es tu código de verificación. Por tu seguridad, no lo compartas.", "add_security_recommendation": true},
+			{"type": "FOOTER", "text": "Este código caduca en 10 minutos.", "code_expiration_minutes": 10},
+			{"type": "BUTTONS", "buttons": []map[string]any{{"type": "URL", "text": "Copy code", "url": otp,
+				"example": []string{"https://www.whatsapp.com/otp/code/?otp_type=COPY_CODE&code_expiration_minutes=10&code=otp123456"}}}},
+		}})
+	r := c.apiClave(c.admin, http.MethodPost, fmt.Sprintf("/plantillas-whatsapp/%d/enviar", idPW(b.cuerpo)), "e-"+pruebas.Unico(),
+		map[string]any{"version": b.cuerpo["version"]})
+	c.exigir(r, http.StatusOK, "metaId", metaID)
+	if n := len(c.meta.conNombre(c.waba, "codigo_acceso")); n != 1 {
+		t.Fatalf("en Meta debe seguir una sola: %d", n)
+	}
+}

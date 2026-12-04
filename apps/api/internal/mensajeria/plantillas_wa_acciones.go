@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -411,17 +412,18 @@ type formaBotonPW struct {
 
 // formaPW normaliza los componentes (de Iris o leídos de Meta) para compararlos: sin ejemplos ni
 // handles, tipos en mayúsculas. En autenticación Meta escribe el texto del cuerpo y del pie (Iris no
-// los manda), y en COPY_CODE pone su propio texto: esos no se comparan.
+// los manda) y sus variables ({{1}}, el código) no son de Iris: ni el texto ni las variables se
+// comparan ahí. El botón de código Meta lo devuelve como URL (…/otp/code/?otp_type=COPY_CODE…) o
+// como OTP: se normaliza a OTP con su otp_type. En COPY_CODE el texto lo pone Meta: no se compara.
 func formaPW(comps []componenteMeta, categoria string) formaPlantillaPW {
 	auth := categoria == CategoriaAutenticacion
 	f := formaPlantillaPW{Componentes: []formaComponentePW{}}
 	for _, c := range comps {
 		x := formaComponentePW{Tipo: toUpper(c.Type), Formato: toUpper(c.Format), Texto: c.Text}
-		if x.Tipo == "BODY" || x.Tipo == "HEADER" {
-			f.Variables += len(variablesDeTexto(c.Text))
-		}
 		if auth && (x.Tipo == "BODY" || x.Tipo == "FOOTER") {
 			x.Texto = ""
+		} else if x.Tipo == "BODY" || x.Tipo == "HEADER" {
+			f.Variables += len(variablesDeTexto(c.Text))
 		}
 		if c.AddSecurityRecommendation != nil {
 			x.AvisoSeguridad = *c.AddSecurityRecommendation
@@ -431,15 +433,33 @@ func formaPW(comps []componenteMeta, categoria string) formaPlantillaPW {
 		}
 		for _, b := range c.Buttons {
 			bt := formaBotonPW{Tipo: toUpper(b.Type), Texto: b.Text, URL: b.URL, Telefono: b.PhoneNumber, OTP: toUpper(b.OTPType)}
-			if bt.Tipo == "COPY_CODE" {
+			if auth && bt.Tipo == "URL" {
+				if otp := otpDeURLMeta(b.URL); otp != "" {
+					bt.Tipo, bt.OTP, bt.URL = "OTP", otp, ""
+				}
+			}
+			if bt.Tipo == "OTP" {
+				bt.URL = ""
+			}
+			if bt.Tipo == "COPY_CODE" || bt.OTP == "COPY_CODE" {
 				bt.Texto = ""
 			}
-			f.Variables += len(variablesDeTexto(b.URL))
+			f.Variables += len(variablesDeTexto(bt.URL))
 			x.Botones = append(x.Botones, bt)
 		}
 		f.Componentes = append(f.Componentes, x)
 	}
 	return f
+}
+
+// otpDeURLMeta: el otp_type de la URL con que Meta devuelve el botón de código de una plantilla de
+// autenticación ("" si la URL no es de un código).
+func otpDeURLMeta(u string) string {
+	p, err := url.Parse(u)
+	if err != nil {
+		return ""
+	}
+	return toUpper(p.Query().Get("otp_type"))
 }
 
 // archivoEjemplo lee el archivo de ejemplo del encabezado (imagen, video o documento).
