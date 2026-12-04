@@ -33,6 +33,17 @@ describe("Argos listo · N de 5", () => {
         expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 0, total: 4 });
     });
 
+    it("sin permiso para conectar (sin irAConectar): «Conectar» y «Empresas» que faltan quedan como texto", () => {
+        const sinConector = seccionesArgos([], listo(estado(null, [])), listo(tecnicos(0, 0)));
+        expect(por(sinConector, "conectar")).toMatchObject({ estado: "falta" });
+        expect(por(sinConector, "conectar")?.alAbrir).toBeUndefined();
+        expect(por(sinConector, "conectar")?.href).toBeUndefined();
+        const sinEmpresas = seccionesArgos([conector({ empresas: [] })], listo(estado("completa", [])), listo(tecnicos(1, 1)));
+        expect(por(sinEmpresas, "empresas")).toMatchObject({ estado: "falta" });
+        expect(por(sinEmpresas, "empresas")?.alAbrir).toBeUndefined();
+        expect(por(sinEmpresas, "empresas")?.href).toBeUndefined();
+    });
+
     it("todo listo: 5 de 5", () => {
         const s = seccionesArgos([conector()], listo(estado("completa")), listo(tecnicos(3, 3)));
         expect(calcularAvance(s)).toMatchObject({ tipo: "contado", hechas: 5, total: 5 });

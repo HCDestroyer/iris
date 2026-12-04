@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, conSesion, simularApi } from "./api-falsa";
+import { ADMIN, conSesion, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
 
 /*
  * «Conectar con Argos» (contrato Iris ↔ ArgosISP 0.4.0 §1.4): el botón abre el panel de Argos en la
@@ -70,6 +70,28 @@ test.describe("Argos listo", () => {
         falla = false;
         await secuencia.getByRole("button", { name: "Reintentar" }).click();
         await expect(secuencia.getByRole("heading", { name: "Argos listo · 4 de 5" })).toBeVisible();
+    });
+
+    test("sin permiso para conectar: «Conectar» y «Empresas» quedan como texto y no hay «Completar»", async ({ page, context, baseURL }) => {
+        // Zoe tiene integraciones.conectar pero no todas las empresas: «Conectar con Argos» no está en la página.
+        await simularApi(page);
+        await page.route(/\/api\/v1\/integraciones\/conectores(\?.*)?$/, (r) =>
+            r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: [], nextCursor: null }) }) : r.fallback(),
+        );
+        await conSesion(context, baseURL ?? "", SUPERVISOR_ZONA.correo);
+        await page.goto("/administracion/integraciones");
+        const secuencia = page.locator('[data-slot="secuencia-avance"]');
+        await expect(secuencia.getByRole("heading", { name: /^Argos listo · \d de 5$/ })).toBeVisible();
+        // Sin conector, «Conectar» falta y queda como texto (y «Empresas» tampoco lleva a ninguna parte).
+        await expect(page.locator("#verificacion-conectar")).toHaveAttribute("data-estado", "falta");
+        for (const id of ["conectar", "empresas"]) {
+            const paso = page.locator(`#verificacion-${id}`);
+            await expect(paso.getByRole("link")).toHaveCount(0);
+            await expect(paso.getByRole("button")).toHaveCount(0);
+        }
+        await expect(page.locator("#conectar-con-argos")).toHaveCount(0);
+        await expect(secuencia.locator('[data-slot="completar"]')).toHaveCount(0);
+        await sinDesbordar(page);
     });
 });
 

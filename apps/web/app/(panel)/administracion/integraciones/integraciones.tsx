@@ -36,6 +36,7 @@ import { textoFechaHora } from "@/lib/reportes/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { TarjetaServidorIa } from "@/componentes/servidor-ia/tarjeta";
 import { TarjetaCentralita } from "@/componentes/voz/tarjeta-centralita";
+import { propsCompletar } from "@/lib/secuencias";
 import { EnlaceEstadoArgos } from "./argos/estado-argos";
 import { ConectarArgos } from "./conectar-argos";
 import { DiagnosticoArgos } from "./diagnostico-argos";
@@ -92,6 +93,7 @@ export function Integraciones() {
                 descripcion="Conectores con Argos y Horus Flow. A lo más uno activo por sistema."
             />
             <SecuenciaArgos
+                puedeConectar={puedeConectar}
                 conectores={lectura}
                 estado={verEstado ? estadoArgos : null}
                 tecnicos={verTecnicos ? tecnicos : null}
@@ -172,11 +174,14 @@ export function Integraciones() {
  * hay total: el error con «Reintentar».
  */
 function SecuenciaArgos({
+    puedeConectar,
     conectores,
     estado,
     tecnicos,
     alReintentar,
 }: {
+    /** Sin permiso para conectar (o sin todas las empresas) «Conectar con Argos» no está: esos pasos quedan como texto. */
+    puedeConectar: boolean;
     conectores: EstadoLectura<Conector[]>;
     estado: EstadoLectura<EstadoArgos | null> | null;
     tecnicos: EstadoLectura<ConteoTecnicos | null> | null;
@@ -199,16 +204,20 @@ function SecuenciaArgos({
         l === null || l.estado !== "listo" ? (l as EstadoLectura<T> | null) : l.datos === null ? null : { estado: "listo", datos: l.datos };
     const argos = conectorArgos(conectores.datos);
     const secciones = seccionesArgos(conectores.datos, quitarNulo(estado), quitarNulo(tecnicos), {
-        irAConectar: () => irA("conectar-con-argos"),
+        ...(puedeConectar ? { irAConectar: () => irA("conectar-con-argos") } : {}),
         ...(argos ? { irAConector: () => irA(`conector-${argos.id}`) } : {}),
     });
-    // «Completar lo que falta» va a la primera pendiente que tiene adónde ir (no a una «Sin comprobar» por permisos).
-    const completar = () => {
-        const s = secciones.find((x) => x.estado !== "listo" && x.estado !== "recomendado" && (x.href !== undefined || x.alAbrir !== undefined));
-        if (s?.alAbrir) s.alAbrir();
-        else if (s?.href) router.push(s.href);
-    };
-    return <SecuenciaAvance titulo="Argos listo" className="mb-4" cargando={cargando} secciones={secciones} alCompletar={completar} alReintentar={alReintentar} />;
+    // «Completar lo que falta» va a la primera pendiente que se puede hacer desde aquí; si no queda ninguna, no se muestra.
+    return (
+        <SecuenciaAvance
+            titulo="Argos listo"
+            className="mb-4"
+            cargando={cargando}
+            secciones={secciones}
+            {...propsCompletar(secciones, (ruta) => router.push(ruta))}
+            alReintentar={alReintentar}
+        />
+    );
 }
 
 /**
