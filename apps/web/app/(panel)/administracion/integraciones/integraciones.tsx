@@ -14,12 +14,15 @@ import {
     DialogoContenido,
     DialogoPie,
     DialogoProtegido,
+    Desplegable,
     Esqueleto,
     EstadoVacio,
     InsigniaEstado,
+    SecuenciaAvance,
     Tarjeta,
 } from "@iris/ui";
 import { CirclePower, LinkIcon, Unplug, Plug, PlugZap, Power, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -28,20 +31,37 @@ import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, estadoConector, panelDe, panelesDeArgos, PRESENTACION_CONECTOR, SISTEMAS, sistemasSinConectar, textoAccesoAnterior, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
-import { useLectura } from "@/lib/lectura";
+import { contarTecnicosPaginando, seccionesArgos, type ConteoTecnicos, type EstadoArgos } from "@/lib/integraciones/secuencia-argos";
+import { useLectura, type EstadoLectura } from "@/lib/lectura";
 import { textoFechaHora } from "@/lib/reportes/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { TarjetaServidorIa } from "@/componentes/servidor-ia/tarjeta";
 import { TarjetaCentralita } from "@/componentes/voz/tarjeta-centralita";
+import { propsCompletar } from "@/lib/secuencias";
 import { EnlaceEstadoArgos } from "./argos/estado-argos";
 import { ConectarArgos } from "./conectar-argos";
 import { DiagnosticoArgos } from "./diagnostico-argos";
 
+/** Lleva a una parte de esta pantalla (el scroll va dentro del contenedor) y le pasa el foco. */
+function irA(id: string) {
+    const destino = document.getElementById(id);
+    if (!destino) return;
+    destino.scrollIntoView({ behavior: "smooth", block: "start" });
+    destino.focus({ preventScroll: true });
+}
+
+/** Las fichas de técnicos activas, todas las páginas (para contar las vinculadas con Argos). */
+function leerConteoTecnicos(signal: AbortSignal): Promise<ConteoTecnicos> {
+    return contarTecnicosPaginando((cursor) => resolver(api().GET("/api/v1/tecnicos", { params: { query: { activo: "true", limit: 200, ...(cursor ? { cursor } : {}) } }, signal })));
+}
+
 /**
- * `/administracion/integraciones`: conectores con Argos y Horus. Con Argos, «Conectar con Argos»
- * lleva a aprobar la conexión en su panel (contrato 0.4.0 §1.4). Como opción avanzada, conectar
- * con un enlace pega el enlace del otro sistema y, antes de canjearlo, muestra adónde irá el token
- * de Iris (`conexion/previsualizar`); activar avisa si reemplaza al conector activo del mismo
+ * `/administracion/integraciones`: conectores con Argos y Horus. Arriba, «Argos listo · N de 5»
+ * (fase 3 del rediseño: conectar → activar → primera sincronización → empresas → técnicos
+ * vinculados), calculado con lo que devuelve la API. Con Argos, «Conectar con Argos» lleva a aprobar
+ * la conexión en su panel (contrato 0.4.0 §1.4). Conectar con un enlace es una opción avanzada (en
+ * «Avanzado», al pie): pega el enlace del otro sistema y, antes de canjearlo, muestra adónde irá el
+ * token de Iris (`conexion/previsualizar`); activar avisa si reemplaza al conector activo del mismo
  * sistema.
  */
 export function Integraciones() {
@@ -57,9 +77,14 @@ export function Integraciones() {
         puedeEliminar ? (await resolver(api().GET("/api/v1/integraciones/conectores/eliminables", { signal }))).cantidad : 0,
     );
     const apagados = eliminables.estado === "listo" ? eliminables.datos : 0;
+    const verEstado = puede(["integraciones.ver"]);
+    const verTecnicos = puede(["agenda.ver"]);
+    const estadoArgos = useLectura(async (signal) => (verEstado ? resolver(api().GET("/api/v1/integraciones/argosisp/estado", { signal })) : null));
+    const tecnicos = useLectura(async (signal) => (verTecnicos ? leerConteoTecnicos(signal) : null));
     const refrescarTodo = () => {
         void lectura.refrescar();
         void eliminables.refrescar();
+        void estadoArgos.refrescar({ silencioso: true });
     };
 
     return (
@@ -67,26 +92,28 @@ export function Integraciones() {
             <EncabezadoPagina
                 titulo="Integraciones"
                 descripcion="Conectores con Argos y Horus Flow. A lo más uno activo por sistema."
-                acciones={
-                    puedeConectar ? (
-                        <DialogoConectar
-                            alConectar={(c) => {
-                                setAviso(`Conectado con ${SISTEMAS[c.sistema]} (${c.apiUrl}). Queda apagado hasta que lo actives.`);
-                                void lectura.refrescar();
-                            }}
-                        />
-                    ) : null
-                }
+            />
+            <SecuenciaArgos
+                puedeConectar={puedeConectar}
+                conectores={lectura}
+                estado={verEstado ? estadoArgos : null}
+                tecnicos={verTecnicos ? tecnicos : null}
+                alReintentar={() => {
+                    if (lectura.estado === "error") lectura.reintentar();
+                    if (estadoArgos.estado === "error") estadoArgos.reintentar();
+                    if (tecnicos.estado === "error") tecnicos.reintentar();
+                }}
             />
             {aviso ? (
                 <Aviso tono="success" titulo="Conector creado" className="mb-4">
                     {aviso}
                 </Aviso>
             ) : null}
-            {puedeConectar && lectura.estado === "listo" ? <ConectarArgos
-                    panelSugerido={panelSugerido(lectura.datos)}
-                    panelesConocidos={panelesDeArgos(lectura.datos)}
-                /> : null}
+            {puedeConectar && lectura.estado === "listo" ? (
+                <div id="conectar-con-argos" tabIndex={-1} className="scroll-mt-4 outline-none">
+                    <ConectarArgos panelSugerido={panelSugerido(lectura.datos)} panelesConocidos={panelesDeArgos(lectura.datos)} />
+                </div>
+            ) : null}
             {puedeEliminar && apagados > 0 ? (
                 <div className="mb-3 flex justify-end">
                     <Boton variante="secundario" onClick={() => setLote(true)} data-testid="eliminar-apagados">
@@ -124,9 +151,73 @@ export function Integraciones() {
                 </ul>
                 </>
             )}
+            {puedeConectar ? (
+                <Desplegable titulo="Avanzado" className="mt-4" claseTitulo="text-sm font-medium text-muted-foreground">
+                    <div className="mt-2 grid justify-items-start gap-2 text-sm text-muted-foreground" data-testid="conectar-avanzado">
+                        <p>Conectar con el enlace que genera Argos o Horus Flow. Con Argos es más simple «Conectar con Argos».</p>
+                        <DialogoConectar
+                            alConectar={(c) => {
+                                setAviso(`Conectado con ${SISTEMAS[c.sistema]} (${c.apiUrl}). Queda apagado hasta que lo actives.`);
+                                void lectura.refrescar();
+                            }}
+                        />
+                    </div>
+                </Desplegable>
+            ) : null}
             <TarjetaServidorIa />
             <TarjetaCentralita />
         </>
+    );
+}
+
+/**
+ * «Argos listo · N de 5». Sin los conectores (o sin el estado o los técnicos, si se pueden ver) no
+ * hay total: el error con «Reintentar».
+ */
+function SecuenciaArgos({
+    puedeConectar,
+    conectores,
+    estado,
+    tecnicos,
+    alReintentar,
+}: {
+    /** Sin permiso para conectar (o sin todas las empresas) «Conectar con Argos» no está: esos pasos quedan como texto. */
+    puedeConectar: boolean;
+    conectores: EstadoLectura<Conector[]>;
+    estado: EstadoLectura<EstadoArgos | null> | null;
+    tecnicos: EstadoLectura<ConteoTecnicos | null> | null;
+    alReintentar: () => void;
+}) {
+    const router = useRouter();
+    const cargando = conectores.estado === "cargando" || estado?.estado === "cargando" || tecnicos?.estado === "cargando";
+    if (conectores.estado !== "listo") {
+        return (
+            <SecuenciaAvance
+                titulo="Argos listo"
+                className="mb-4"
+                cargando={cargando}
+                {...(conectores.estado === "error" ? { error: { detalle: "No se pudieron leer los conectores." } } : {})}
+                alReintentar={alReintentar}
+            />
+        );
+    }
+    const quitarNulo = <T,>(l: EstadoLectura<T | null> | null): EstadoLectura<T> | null =>
+        l === null || l.estado !== "listo" ? (l as EstadoLectura<T> | null) : l.datos === null ? null : { estado: "listo", datos: l.datos };
+    const argos = conectorArgos(conectores.datos);
+    const secciones = seccionesArgos(conectores.datos, quitarNulo(estado), quitarNulo(tecnicos), {
+        ...(puedeConectar ? { irAConectar: () => irA("conectar-con-argos") } : {}),
+        ...(argos ? { irAConector: () => irA(`conector-${argos.id}`) } : {}),
+    });
+    // «Completar lo que falta» va a la primera pendiente que se puede hacer desde aquí; si no queda ninguna, no se muestra.
+    return (
+        <SecuenciaAvance
+            titulo="Argos listo"
+            className="mb-4"
+            cargando={cargando}
+            secciones={secciones}
+            {...propsCompletar(secciones, (ruta) => router.push(ruta))}
+            alReintentar={alReintentar}
+        />
     );
 }
 
@@ -164,7 +255,7 @@ function FilaConector({ conector: c, todos, alCambiar }: { conector: Conector; t
     const [dialogo, setDialogo] = useState<"activar" | "desactivar" | "eliminar" | null>(null);
     const panel = panelDe(c);
     return (
-        <li className="surface-card grid gap-3 p-4" data-conector={c.id}>
+        <li id={`conector-${c.id}`} tabIndex={-1} className="surface-card grid scroll-mt-4 gap-3 p-4 outline-none" data-conector={c.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{SISTEMAS[c.sistema]}</span>
                 <InsigniaConector conector={c} />

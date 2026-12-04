@@ -32,6 +32,41 @@ const rutas = (api: Api, fin: string) => api.conversaciones.enviados.filter((e) 
 const principal = (page: Page) => page.getByRole("form", { name: "Asistente", exact: true });
 const captura = (page: Page, nombre: string, completa = true) => page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: completa });
 
+test.describe("Administración › Asistente de IA: Asistente listo", () => {
+    test("N de 4 con lo guardado y el uso del mes; si el uso no se lee, sin total y «Reintentar»", async ({ page }) => {
+        let falla = false;
+        await abrir(page, BASE);
+        // Después de la API falsa: la última ruta registrada manda.
+        await page.route("**/api/v1/mensajeria/asistente/uso*", (r) =>
+            falla ? r.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ type: "urn:iris:problema:interno", title: "Error interno", status: 500 }) }) : r.fallback(),
+        );
+        const secuencia = page.locator('[data-slot="secuencia-avance"]');
+        await expect(secuencia.getByRole("heading", { name: "Asistente listo · 4 de 4" })).toBeVisible();
+        await expect(secuencia.getByText("Todo listo")).toBeVisible();
+        await expect(page.locator("#verificacion-limites")).toContainText("Va en 42 % del tope");
+        await esperarSinDesbordes(page);
+        await captura(page, "principal-asistente-listo", false);
+        falla = true;
+        await page.reload();
+        await expect(secuencia).toHaveAttribute("data-estado", "incompleto");
+        await expect(page.locator("#verificacion-limites")).toHaveAttribute("data-estado", "no_leido");
+        await captura(page, "principal-asistente-sin-leer", false);
+        falla = false;
+        await secuencia.getByRole("button", { name: "Reintentar" }).click();
+        await expect(secuencia.getByRole("heading", { name: "Asistente listo · 4 de 4" })).toBeVisible();
+    });
+
+    test("una empresa que nunca guardó: las preguntas y los tipos de mensaje faltan", async ({ page }) => {
+        await abrir(page, BASE, { sinCategorias: true }, { ajustes: { version: 0 } });
+        const secuencia = page.locator('[data-slot="secuencia-avance"]');
+        await expect(secuencia.getByRole("heading", { name: "Asistente listo · 2 de 4" })).toBeVisible();
+        await expect(page.locator("#verificacion-preguntas")).toHaveAttribute("data-estado", "falta");
+        await expect(page.locator("#verificacion-tipos")).toContainText("Los de fábrica se crean al guardar");
+        await secuencia.getByRole("button", { name: "Completar lo que falta" }).click();
+        await expect(principal(page).getByRole("radio", { name: "Nunca" })).toBeFocused();
+    });
+});
+
 test.describe("Administración › Asistente de IA: las tres preguntas", () => {
     test("servidor que aún no actúa solo: «Próximamente», la nota de la pregunta 2 y lo demás se guarda", async ({ page }) => {
         const api = await abrir(page, BASE);
@@ -205,8 +240,10 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
     test("sin proveedor conectado: lo dice arriba con «Conectar la IA» y las tres preguntas quedan deshabilitadas", async ({ page }) => {
         await abrir(page, BASE, { autonomoDisponible: true }, { ajustes: { url: "", modelo: "", activo: false }, estado: { activo: false } });
         const f = principal(page);
-        const aviso = page.getByTestId("sin-conexion");
-        await expect(aviso).toContainText("Falta conectar la IA");
+        // «Asistente listo»: la IA es lo primero que falta y «Conectar la IA» lleva a hacerlo.
+        const aviso = page.locator('[data-slot="secuencia-avance"]');
+        await expect(page.locator("#verificacion-ia")).toHaveAttribute("data-estado", "falta");
+        await expect(page.locator("#verificacion-ia")).toContainText("Sin un proveedor de IA");
         await expect(page.getByRole("switch", { name: "Asistente encendido" })).toBeDisabled();
         for (const nombre of ["Nunca", "Cuando no hay nadie", "Siempre primero"]) await expect(f.getByRole("radio", { name: nombre })).toBeDisabled();
         await expect(f.getByRole("switch", { name: /Responder dudas/ })).toBeDisabled();
