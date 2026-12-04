@@ -72,7 +72,8 @@ test.describe("cuentas bancarias de Argos", () => {
         if (!base) throw new Error("sin respuestas rápidas de ejemplo");
         api.conversaciones.respuestas.push({ ...base, id: 990, atajo: "/cuentas", titulo: "Cuentas", texto: "Nuestra cuenta monetaria BI 000-123456-7", activa: true });
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
-        await page.goto("/administracion");
+        // El aviso va en las pantallas de Ajustes donde se corrigen esos textos.
+        await page.goto("/administracion/respuestas-rapidas");
         const aviso = page.getByTestId("textos-con-cuentas");
         await expect(aviso).toContainText("1 texto parece tener un número de cuenta escrito a mano");
         await expect(aviso.getByRole("link", { name: /Respuesta rápida \/cuentas/ })).toHaveAttribute("href", "/administracion/respuestas-rapidas/990/editar");

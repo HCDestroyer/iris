@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { RequierePermiso } from "@/componentes/requiere-permiso";
-import { MENU } from "@/lib/menu";
-import { IndiceAdministracion } from "./indice";
+import { PERMISOS_AJUSTES } from "@/lib/ajustes/catalogo";
+import { IndiceAjustes } from "./indice";
 
-export const metadata: Metadata = { title: "Administración" };
+export const metadata: Metadata = { title: "Ajustes" };
 
 export default function Pagina() {
-    const entrada = MENU.find((e) => e.href === "/administracion");
     return (
-        <RequierePermiso permisos={entrada?.permisos ?? null}>
-            <IndiceAdministracion />
+        <RequierePermiso permisos={PERMISOS_AJUSTES}>
+            <IndiceAjustes />
         </RequierePermiso>
     );
 }

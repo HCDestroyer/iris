@@ -114,7 +114,7 @@ export async function abrirEnArgos(destino: DestinoArgos | undefined, origenEspe
 
 const TEXTO_MOTIVO: Record<MotivoNoAbrio, { texto: string; reintentar: boolean }> = {
     emergentes_bloqueadas: { texto: "Permite las ventanas emergentes para abrir Argos.", reintentar: true },
-    origen_desconocido: { texto: "No hay un conector con Argos activo con la dirección de su panel, así que Iris no lo abrió. Un administrador lo revisa en Administración › Integraciones.", reintentar: false },
+    origen_desconocido: { texto: "No hay un conector con Argos activo con la dirección de su panel, así que Iris no lo abrió. Un administrador lo revisa en Ajustes › Argos y Horus.", reintentar: false },
     sin_reautenticar: { texto: "Entraste desde Argos: para abrir Argos desde aquí confirma tu contraseña de Iris.", reintentar: true },
     enlace_no_confiable: { texto: "El enlace no es del panel de Argos de tu conector, así que Iris no lo abrió. Avisa a un administrador.", reintentar: false },
 };
@@ -128,7 +128,7 @@ export function explicarErrorAbrir(e: unknown): { texto: string; reintentar: boo
     if (!(e instanceof ErrorApi)) return { texto: "No se pudo abrir Argos.", reintentar: true };
     switch (e.codigo) {
         case "conector_apagado":
-            return { texto: "El conector con Argos está apagado. Un administrador lo activa en Administración › Integraciones.", reintentar: false };
+            return { texto: "El conector con Argos está apagado. Un administrador lo activa en Ajustes › Argos y Horus.", reintentar: false };
         case "iris_apagado":
             return { texto: "Argos tiene apagada su conexión con Iris. Pide a un administrador de Argos que la active.", reintentar: false };
         case "argos_sin_aprobacion":

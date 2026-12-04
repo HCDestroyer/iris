@@ -89,7 +89,7 @@ export function SugeridasPWA() {
                 }
             />
             {lectura.estado === "cargando" ? (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+                <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" aria-busy="true">
                     {[1, 2, 3].map((i) => (
                         <Esqueleto key={i} className="h-72" />
                     ))}
@@ -107,7 +107,7 @@ export function SugeridasPWA() {
                             Cambiar
                         </Boton>
                     </Tarjeta>
-                    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Plantillas sugeridas">
+                    <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3 [&>li]:min-w-0" aria-label="Plantillas sugeridas">
                         {lectura.datos.data.map((s) => (
                             <TarjetaSugerida
                                 key={s.clave}

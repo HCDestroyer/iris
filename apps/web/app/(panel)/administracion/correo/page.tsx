@@ -4,7 +4,7 @@ import { RequierePermiso } from "@/componentes/requiere-permiso";
 import { PERMISO_CONFIGURAR_CORREO, PERMISO_VER_CORREO } from "@/lib/correo/tipos";
 import { CorreoDelSistema } from "./correo";
 
-export const metadata: Metadata = { title: "Correo" };
+export const metadata: Metadata = { title: "Correo de avisos del sistema" };
 
 export default function Pagina() {
     return (
