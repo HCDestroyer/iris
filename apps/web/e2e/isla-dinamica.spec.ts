@@ -230,6 +230,9 @@ test.describe("«Descartar» tiene vuelta atrás", () => {
 
 test.describe("«Deshacer» no cruza de empresa ni de sesión", () => {
     test("descartar en una empresa y cambiar a otra: «Deshacer» ya no está", async ({ page }) => {
+        // Reloj propio: el aviso dura 5 s y el cambio de empresa puede tardar más; se detiene el
+        // tiempo de la página para que, si «Deshacer» desaparece, sea por la empresa y no porque caducó.
+        await page.clock.install();
         await simularApi(page, { empresas: EMPRESAS });
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
         await page.goto("/tickets");
@@ -239,15 +242,22 @@ test.describe("«Deshacer» no cruza de empresa ni de sesión", () => {
         await f.getByLabel("Asunto").fill("Sin señal en la colonia");
         await isla(page).getByRole("button", { name: "Descartar" }).click();
         await expect(page).toHaveURL(/\/tickets$/);
-        await expect(isla(page)).toContainText("Descartado");
+        const deshacer = isla(page).getByRole("button", { name: "Deshacer" });
+        await expect(deshacer).toBeVisible();
+        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
         // Sin cambios pendientes se puede cambiar de empresa; lo descartado en Cable Norte se olvida.
         await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
         await cerrarMenu(page);
         await expect(page.getByText("Antena desalineada (Fibra Sur)").filter({ visible: true })).toBeVisible();
-        await expect(isla(page).getByRole("button", { name: "Deshacer" })).toHaveCount(0);
-        // Y al volver a abrir el formulario en Fibra Sur, no trae lo de Cable Norte.
-        await page.getByRole("link", { name: "Nuevo ticket" }).click();
-        await expect(f.getByLabel("Asunto")).toHaveValue("");
+        // Con el tiempo detenido el aviso no caducó: si no está es porque es de otra empresa.
+        await expect(deshacer).toHaveCount(0);
+        // De vuelta en Cable Norte (el tiempo sigue detenido) tampoco: se borró al cambiar, no se escondió.
+        await elegirOpcion(await selectorEmpresa(page), { label: "Cable Norte" });
+        await cerrarMenu(page);
+        await expect(page.getByText("Sin internet desde la mañana").filter({ visible: true })).toBeVisible();
+        await expect(deshacer).toHaveCount(0);
+        await expect(isla(page)).toHaveCount(0);
+        await page.clock.resume();
     });
 
     test("cerrar sesión después de «Descartar» sale (no hay nada pendiente) y no queda nada", async ({ page }) => {

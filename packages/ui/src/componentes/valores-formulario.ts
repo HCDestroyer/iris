@@ -11,6 +11,7 @@ import type { ValorCampo } from "./isla-dinamica";
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const SIN_GUARDAR = new Set(["password", "file", "hidden", "submit", "button", "reset", "image"]);
+const AUTOCOMPLETADO_SECRETO = new Set(["new-password", "current-password", "one-time-code"]);
 
 function controles(form: HTMLFormElement): Control[] {
     return [...form.elements].filter(
@@ -20,6 +21,8 @@ function controles(form: HTMLFormElement): Control[] {
             !e.disabled &&
             // Un secreto (`data-secreto`: contraseñas, tokens) nunca se guarda, esté oculto o a la vista.
             !e.hasAttribute("data-secreto") &&
+            // Tampoco lo que el navegador trata como contraseña o código de un solo uso.
+            !AUTOCOMPLETADO_SECRETO.has((e.getAttribute("autocomplete") ?? "").trim().toLowerCase()) &&
             !(e instanceof HTMLInputElement && SIN_GUARDAR.has(e.type)),
     );
 }

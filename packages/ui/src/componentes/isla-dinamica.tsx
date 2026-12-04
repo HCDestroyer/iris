@@ -257,11 +257,16 @@ export function ProveedorIslaDinamica({ children, ambito = "", ruta }: { childre
     const ponerSeleccion = useCallback((id: string, valor: SeleccionIsla | null) => setEstado((e) => ({ ...e, seleccion: conValor(e.seleccion, id, valor) })), []);
     const ponerProceso = useCallback((id: string, valor: ProcesoIsla | null) => setEstado((e) => ({ ...e, procesos: conValor(e.procesos, id, valor) })), []);
     // El ámbito (empresa activa o sesión) en que se muestra cada aviso y se guarda lo descartado.
-    const ambitoRef = useRef(ambito);
-    useEffect(() => {
-        ambitoRef.current = ambito;
-    }, [ambito]);
-    const mostrarGuardado = useCallback((valor: GuardadoIsla = {}) => setEstado((e) => ({ ...e, guardado: { ...valor, clave: (e.guardado?.clave ?? 0) + 1, ambito: ambitoRef.current } })), []);
+    // Al cambiar de empresa (o de sesión), «Descartado · Deshacer» y «Guardado» se borran (no solo se
+    // esconden): volver a la empresa anterior no los trae.
+    const [ambitoVisto, setAmbitoVisto] = useState(ambito);
+    if (ambitoVisto !== ambito) {
+        setAmbitoVisto(ambito);
+        setEstado((e) => (e.guardado ? { ...e, guardado: null } : e));
+    }
+    // Se usa directo (no desde un efecto): al cambiar de empresa, el formulario que se monta pide lo
+    // pendiente antes que corran los efectos del proveedor, y debe hacerlo ya con el ámbito nuevo.
+    const mostrarGuardado = useCallback((valor: GuardadoIsla = {}) => setEstado((e) => ({ ...e, guardado: { ...valor, clave: (e.guardado?.clave ?? 0) + 1, ambito } })), [ambito]);
     const sacudir = useCallback(() => setEstado((e) => ({ ...e, sacude: e.sacude + 1 })), []);
     const hay = estado.cambios.size > 0;
     const hayRef = useRef(hay);
@@ -272,8 +277,8 @@ export function ProveedorIslaDinamica({ children, ambito = "", ruta }: { childre
     // Lo descartado que espera a su formulario tras «Deshacer»: caduca a los 10 s, al ir a otra ruta
     // y al cambiar de empresa o de sesión (nunca sale de la memoria).
     const [almacen] = useState(() => crearAlmacenRestauracion());
-    const pedirRestauracion = useCallback((valor: RestauracionIsla) => almacen.pedir(valor, ambitoRef.current), [almacen]);
-    const tomarRestauracion = useCallback((destino: string) => almacen.tomar(destino, ambitoRef.current), [almacen]);
+    const pedirRestauracion = useCallback((valor: RestauracionIsla) => almacen.pedir(valor, ambito), [almacen, ambito]);
+    const tomarRestauracion = useCallback((destino: string) => almacen.tomar(destino, ambito), [almacen, ambito]);
     useEffect(() => {
         if (ruta !== undefined) almacen.alCambiarRuta(ruta);
     }, [ruta, almacen]);

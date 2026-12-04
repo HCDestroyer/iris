@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // «Descartado · Deshacer» de la isla: lo que se guarda en memoria nunca incluye secretos.
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CampoConIcono } from "./componentes/campo-acceso";
 import { Campo } from "./componentes/campo";
 import { CampoSecreto } from "./componentes/campo-secreto";
+import { ProveedorIslaDinamica, useIslaDinamica } from "./componentes/isla-dinamica";
 import { CADUCIDAD_RESTAURACION_MS, crearAlmacenRestauracion } from "./componentes/restauracion-isla";
 import { avisosSinRestaurar, leerValores } from "./componentes/valores-formulario";
 
@@ -77,6 +78,22 @@ describe("leerValores", () => {
         expect(JSON.stringify(valores)).not.toContain("clave");
     });
 
+    it("salta lo que el navegador trata como contraseña o código (autocomplete)", () => {
+        act(() =>
+            raiz.render(
+                <form>
+                    <Campo etiqueta="Nueva" name="nueva" autoComplete="new-password" />
+                    <Campo etiqueta="Actual" name="actual" autoComplete="current-password" />
+                    <Campo etiqueta="Código" name="codigo" autoComplete="one-time-code" />
+                    <Campo etiqueta="Correo" name="correo" autoComplete="email" />
+                </form>,
+            ),
+        );
+        for (const n of ["nueva", "actual", "codigo"]) escribir(n, "secreto-123");
+        escribir("correo", "ana@iris.test");
+        expect(leerValores(formulario()).map((v) => v.nombre)).toEqual(["correo"]);
+    });
+
     it("lo que no vive en un control (el cliente elegido) se avisa", () => {
         act(() =>
             raiz.render(
@@ -115,5 +132,62 @@ describe("lo descartado que espera a su formulario", () => {
         a.pedir({ ruta: "/tickets/nuevo", valores: [] }, "10");
         a.alCambiarRuta("/ordenes");
         expect(a.tomar("/tickets/nuevo", "10")).toBeNull();
+    });
+});
+
+describe("ProveedorIslaDinamica: lo descartado no cruza de empresa", () => {
+    type Acciones = ReturnType<typeof useIslaDinamica>;
+    let acciones: Acciones | null = null;
+    let tomado: unknown = "sin pedir";
+    function Pide() {
+        acciones = useIslaDinamica();
+        return null;
+    }
+    // Como el formulario al montarse: pide lo pendiente en su efecto (antes que los del proveedor).
+    function Toma() {
+        const isla = useIslaDinamica();
+        useEffect(() => {
+            tomado = isla.tomarRestauracion("/tickets/nuevo");
+        }, [isla]);
+        return null;
+    }
+
+    it("al cambiar de empresa, el formulario que se monta no recibe lo de la otra", () => {
+        act(() =>
+            raiz.render(
+                <ProveedorIslaDinamica ambito="ana-10">
+                    <Pide />
+                </ProveedorIslaDinamica>,
+            ),
+        );
+        act(() => acciones?.pedirRestauracion({ ruta: "/tickets/nuevo", valores: [{ nombre: "asunto", indice: 0, tipo: "texto", valor: "De Cable Norte", marcado: false }] }));
+        // La pantalla se remonta con la empresa nueva (como `key={clave}` en el panel).
+        act(() =>
+            raiz.render(
+                <ProveedorIslaDinamica ambito="ana-20">
+                    <Toma key="20" />
+                </ProveedorIslaDinamica>,
+            ),
+        );
+        expect(tomado).toBeNull();
+    });
+
+    it("en la misma empresa sí lo recibe", () => {
+        act(() =>
+            raiz.render(
+                <ProveedorIslaDinamica ambito="ana-10">
+                    <Pide />
+                </ProveedorIslaDinamica>,
+            ),
+        );
+        act(() => acciones?.pedirRestauracion({ ruta: "/tickets/nuevo", valores: [] }));
+        act(() =>
+            raiz.render(
+                <ProveedorIslaDinamica ambito="ana-10">
+                    <Toma key="10" />
+                </ProveedorIslaDinamica>,
+            ),
+        );
+        expect(tomado).toEqual({ ruta: "/tickets/nuevo", valores: [] });
     });
 });
