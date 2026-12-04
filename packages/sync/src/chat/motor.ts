@@ -878,7 +878,7 @@ export class MotorChat {
             if (s.foto) {
                 cuerpo.adjunto_id = s.foto.id;
             }
-            const { mensaje } = await this.transporte.enviarMensaje(s.conversacionId, cuerpo);
+            const { mensaje } = await this.enviarConClave(s.conversacionId, cuerpo);
             if (!s.foto || s.foto.fase === "subida" || mensaje.eliminado) {
                 await this.guardar({ salida: { borrar: [s.id] }, ...(s.foto ? { bytes: { borrar: [s.foto.id] } } : {}), ...this.loteMensaje(this.conFotoCompleta(mensaje, s)) });
                 this.emitir();
@@ -894,6 +894,23 @@ export class MotorChat {
             const m = this.buscarMensaje(s.mensajeId);
             await this.guardar({ salida: { borrar: [s.id] }, bytes: { borrar: [s.foto.id] }, ...(m ? this.loteMensaje(this.conFotoCompleta(m, s)) : {}) });
             this.emitir();
+        }
+    }
+
+    /**
+     * Envía con la clave = el id del mensaje. Si esa clave quedó incierta (409
+     * `idempotencia_resultado_incierto`: el envío falló después de empezar y repetirla daría el
+     * mismo 409 durante 24 h), reenvía con una clave de un solo uso: el alta es idempotente por id
+     * (si llegó, devuelve el mismo mensaje; con otro contenido, 409 `mensaje_id_reutilizado`).
+     */
+    private async enviarConClave(conversacionId: number, cuerpo: CuerpoEnviarMensaje) {
+        try {
+            return await this.transporte.enviarMensaje(conversacionId, cuerpo);
+        } catch (e) {
+            if (!(e instanceof ErrorTransporte && e.codigo === CODIGO_RESULTADO_INCIERTO)) {
+                throw e;
+            }
+            return this.transporte.enviarMensaje(conversacionId, cuerpo, `${cuerpo.id}:${this.generarId()}`);
         }
     }
 

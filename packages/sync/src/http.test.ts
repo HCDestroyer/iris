@@ -1,6 +1,7 @@
 import { crearCliente, type Schema } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
 import { ErrorTransporte } from "./errores";
+import { crearTransporteChatApi } from "./chat/http";
 import { cabecerasApp, crearSubidorApi, crearTransporteApi, crearTransportePosicionesApi, valorCabeceraApp } from "./http";
 
 interface Pedido {
@@ -292,5 +293,18 @@ describe("X-Iris-App", () => {
         const { fetch, pedidos } = fetchFalso(() => json(respuestaLote));
         await crearTransporteApi(clienteCon(fetch)).enviarLote({ dispositivoId: "d1", operaciones: [] });
         expect(pedidos[0]?.cabeceras.get("X-Iris-App")).toBeNull();
+    });
+});
+
+describe("crearTransporteChatApi", () => {
+    it("enviarMensaje usa el id como Idempotency-Key, u otra clave si se la dan", async () => {
+        const id = "0190f000-0000-7000-8000-0000000000bb";
+        const { fetch, pedidos } = fetchFalso(() =>
+            json({ id, conversacion_id: 12, seq: 1, autor_id: 5, autor_nombre: "Ana", texto: "hola", creado_en: null, enviado_en: "2026-10-28T15:00:00Z", eliminado: false, eliminado_en: null, menciones: [] }, { status: 201 }),
+        );
+        const t = crearTransporteChatApi(clienteCon(fetch));
+        await t.enviarMensaje(12, { id, texto: "hola" });
+        await t.enviarMensaje(12, { id, texto: "hola" }, `${id}:otra`);
+        expect(pedidos.map((p) => p.cabeceras.get("Idempotency-Key"))).toEqual([id, `${id}:otra`]);
     });
 });
