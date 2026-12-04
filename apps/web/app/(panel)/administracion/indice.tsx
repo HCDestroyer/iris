@@ -3,8 +3,8 @@
 import { BotonManualPantalla, Cargando } from "@iris/ui";
 import { RequierePermiso } from "@/componentes/requiere-permiso";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { claveUltimaAjustes, contextoDe, pantallaInicial } from "@/lib/ajustes/catalogo";
+import { useEffect, useRef, useState } from "react";
+import { claveUltimaAjustes, contextoDe, pantallaInicial, RUTA_AJUSTES } from "@/lib/ajustes/catalogo";
 import { leerLocal } from "@/lib/almacen";
 import { useSesion } from "@/lib/sesion";
 
@@ -20,6 +20,7 @@ export function IndiceAjustes() {
     const { yo, permisos } = useSesion();
     const router = useRouter();
     const [escritorio, setEscritorio] = useState(false);
+    const redirigido = useRef(false);
     const usuarioId = yo.usuario?.id;
     const todasLasEmpresas = yo.todasLasEmpresas;
     const modoEmpresa = yo.modoEmpresa;
@@ -27,7 +28,10 @@ export function IndiceAjustes() {
         const medio = window.matchMedia(ESCRITORIO);
         const decidir = () => {
             setEscritorio(medio.matches);
-            if (!medio.matches) return;
+            // Una sola vez y solo si se sigue en el índice: si la persona ya eligió otra pantalla en
+            // la lista (o la sesión se relee), no se la lleva de vuelta a la de inicio.
+            if (!medio.matches || redirigido.current || window.location.pathname !== RUTA_AJUSTES) return;
+            redirigido.current = true;
             const destino = pantallaInicial(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }), leerLocal(claveUltimaAjustes(usuarioId)));
             if (destino) router.replace(destino.href);
         };
