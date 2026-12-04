@@ -11,7 +11,7 @@ Ver y cuidar la computadora con tarjeta gráfica donde trabaja el asistente de I
 3. Pulsa **Probar ahora** para comprobar que responde.
 4. Revisa las gráficas de uso, peticiones por minuto y tiempo de respuesta.
 5. En **Modelos instalados** ves qué modelos tiene.
-6. En **Avisos**, **Enlazar** y **Mantenimiento** se ajustan los umbrales, se enlaza un servidor nuevo y se reparte el uso entre empresas.
+6. En **Avisos**, **Enlazar** y **Mantenimiento** se ajustan los umbrales, se enlaza un servidor nuevo y se reparte el uso entre empresas. **Enlazar** va por pasos (arriba ves en cuál vas): **Instalar**, **Dirección**, **Código** y **Huella y activar**; la acción de cada paso va al pie.
 
 ## Qué significa cada estado
 

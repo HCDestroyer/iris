@@ -32,9 +32,10 @@ async function captura(page: Page, nombre: string) {
     await page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: true });
 }
 
-/** Llena los datos del número (paso 2) con valores válidos. */
+/** Pasa al paso «Datos» y llena los datos del número con valores válidos. */
 async function llenarNumero(page: Page) {
     const form = page.getByRole("form", { name: "Agregar número" });
+    await form.getByRole("button", { name: "Siguiente" }).click();
     await form.getByRole("textbox", { name: "Nombre" }).fill("Soporte técnico");
     await form.getByRole("textbox", { name: "Número" }).fill("+502 2200 0040");
     await form.getByRole("textbox", { name: "Phone number ID" }).fill("109876543210987");
@@ -47,6 +48,10 @@ async function llenarNumero(page: Page) {
 async function agregarYProbar(page: Page, resultado?: ResultadoMeta) {
     const api = await abrir(page, "/administracion/numeros/nuevo/api", resultado ? { numeros: { resultadoNuevo: resultado } } : {});
     const form = await llenarNumero(page);
+    // Datos → Webhook → Probar: el resumen y «Guardar y probar».
+    await form.getByRole("button", { name: "Siguiente" }).click();
+    await form.getByRole("button", { name: "Siguiente" }).click();
+    await expect(form.locator('[data-slot="resumen-pares"]')).toContainText("109876543210987");
     await form.getByRole("button", { name: "Guardar y probar" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Conectar Soporte técnico" })).toBeVisible();
     return api;
@@ -65,13 +70,23 @@ test.describe("números de WhatsApp", () => {
         // «Conectado» es solo un punto; lo que pide actuar lleva icono.
         await expect(fila(2).locator("[data-conexion] svg")).toHaveCount(0);
         await expect(fila(4).locator("[data-conexion] svg")).toHaveCount(1);
-        await expect(fila(4).getByRole("link", { name: "Credenciales de Cobros" })).toHaveClass(/text-error/);
-        await expect(fila(2).getByRole("link", { name: "Configurar Avisos" })).toBeVisible();
-        await expect(fila(6).getByRole("link", { name: /Configurar/ })).toHaveCount(0);
+        // La fila abre la ficha del número; su `⋯` trae las acciones que le tocan.
+        await expect(fila(4).getByRole("link", { name: /^Cobros/ })).toHaveAttribute("href", "/administracion/numeros/4/credenciales");
+        // Token vencido: la fila lo marca en rojo (estado e ícono) en lugar del botón «Credenciales» en rojo.
+        await expect(fila(4).locator("[data-conexion]")).toHaveClass(/text-error/);
+        await expect(fila(4)).toHaveAttribute("data-pide-credenciales", "true");
+        await expect(fila(2)).not.toHaveAttribute("data-pide-credenciales", "true");
+        await page.getByRole("button", { name: "Acciones de Avisos" }).click();
+        await expect(page.getByRole("menuitem", { name: "Configurar" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Acciones de Ventas (anterior)" }).click();
+        await expect(page.getByRole("menuitem", { name: "Configurar" })).toHaveCount(0);
+        await page.keyboard.press("Escape");
         await expect(page.getByRole("link", { name: "Agregar número" })).toBeVisible();
         await captura(page, "lista");
 
-        await fila(6).getByRole("button", { name: "Activar Ventas (anterior)" }).click();
+        await page.getByRole("button", { name: "Acciones de Ventas (anterior)" }).click();
+        await page.getByRole("menuitem", { name: "Activar" }).click();
         await expect(page.getByText("Se activó «Ventas (anterior)»")).toBeVisible();
         await expect(fila(6).locator("[data-conexion]")).toHaveText("Conectado");
         const activar = api.peticiones.find((p) => p.ruta.endsWith("/canales/6/activar"));
@@ -84,12 +99,29 @@ test.describe("números de WhatsApp", () => {
         await page.goto("/administracion/numeros");
         const fila = page.locator('[data-numero="4"]');
         await expect(fila.locator("[data-conexion]")).toHaveText("Token vencido");
-        await expect(fila.getByRole("link", { name: "Credenciales de Cobros" })).toBeVisible();
-        await expect(fila.getByRole("link", { name: /Configurar/ })).toHaveCount(0);
-        // Cola, horario y empresas (sin `canales.configurar` no hay «Compartir»).
-        await expect(fila.getByText("Sin dato")).toHaveCount(3);
+        await page.getByRole("button", { name: "Acciones de Cobros" }).click();
+        await expect(page.getByRole("menuitem", { name: "Credenciales" })).toBeVisible();
+        // Sin `canales.configurar` no hay «Configurar» ni «Compartir».
+        await expect(page.getByRole("menuitem", { name: /Configurar|Compartir/ })).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        // Sin `conversaciones.ver` no se dice la cola ni el horario (ni «Sin cola»: no se pudo ver).
+        await expect(fila).not.toContainText(/Cola|Sin cola|Siempre abierto/);
         expect(api.peticiones.some((p) => p.ruta === "/api/v1/mensajeria/colas" || p.ruta === "/api/v1/mensajeria/horarios")).toBe(false);
         await expect(page.getByText("No se pudo")).toHaveCount(0);
+        await esperarSinDesbordes(page);
+    });
+
+    test("sin `canales.configurar`: horario, cola y número configurado quedan como texto, sin enlace", async ({ page }) => {
+        await abrir(page, "/administracion/numeros", { sinPermisos: ["canales.configurar"] });
+        const secuencia = page.locator('[data-slot="secuencia-avance"]').first();
+        await expect(secuencia.getByRole("heading", { name: /^Lista para atender por WhatsApp · \d de 6$/ })).toBeVisible();
+        for (const id of ["horario", "cola", "configurar"]) {
+            const fila = page.locator(`#verificacion-${id}`);
+            await expect(fila).toBeVisible();
+            await expect(fila.getByRole("link")).toHaveCount(0);
+            await expect(fila.getByRole("button")).toHaveCount(0);
+        }
+        await expect(page.getByText("No tienes permiso")).toHaveCount(0);
         await esperarSinDesbordes(page);
     });
 
@@ -106,12 +138,14 @@ test.describe("números de WhatsApp", () => {
         await abrir(page, "/administracion/numeros/nuevo/api");
         const form = page.getByRole("form", { name: "Agregar número" });
         // La primera lectura (números y colas) puede tardar con varias pruebas en paralelo.
-        await expect(form.getByRole("heading", { name: /Paso 1: En Meta/ })).toBeVisible({ timeout: 15_000 });
+        // Por pasos: «Elegir modo» ya está hecho y se está en «En Meta».
+        await expect(form.getByRole("heading", { name: "En Meta" })).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('[data-slot="paso-asistente"]')).toHaveAttribute("data-paso", "meta");
         await expect(form.getByText("Conéctalo con QR: sigue funcionando en el teléfono y también llega a Iris (coexistencia oficial de Meta).")).toBeVisible();
         await expect(form.getByRole("link", { name: "Conectar con QR" })).toHaveAttribute("href", "/administracion/numeros/nuevo/qr");
-        // El verify token lo genera el servidor: antes de guardar no hay ninguno.
-        await expect(form.getByText("Iris lo genera al guardar")).toBeVisible();
-        await form.getByRole("button", { name: "Guardar y probar" }).click();
+        await form.getByRole("button", { name: "Siguiente" }).click();
+        // En «Datos», «Siguiente» valida con el espejo del backend.
+        await form.getByRole("button", { name: "Siguiente" }).click();
         await expect(form.getByText("Escribe un nombre")).toBeVisible();
         await expect(form.getByText("Escribe el número")).toBeVisible();
         await expect(form.getByText("Pega el Phone number ID")).toBeVisible();
@@ -123,7 +157,7 @@ test.describe("números de WhatsApp", () => {
         await form.getByRole("textbox", { name: "Token de acceso" }).fill("EAAG-corto");
         await form.getByRole("textbox", { name: "App secret" }).fill("corto");
         await form.getByRole("checkbox", { name: "Soporte" }).uncheck();
-        await form.getByRole("button", { name: "Guardar y probar" }).click();
+        await form.getByRole("button", { name: "Siguiente" }).click();
         await expect(form.getByText(/E\.164/).last()).toBeVisible();
         await expect(form.getByText("Solo números (hasta 30 dígitos)")).toBeVisible();
         await expect(form.getByText("El token tiene entre 20 y 1024 caracteres")).toBeVisible();
@@ -144,9 +178,10 @@ test.describe("números de WhatsApp", () => {
         expect(page.url()).not.toContain("EAAG");
         await captura(page, "agregar-errores");
 
-        // Salir con cambios pregunta antes.
+        // Salir con cambios pregunta antes (volver hasta «Elegir modo» sale de esta pantalla).
         if (!esTelefono(page) || info.project.name.startsWith("escritorio")) {
-            await form.getByRole("button", { name: "Cancelar" }).click();
+            await form.getByRole("button", { name: "Anterior" }).click();
+            await form.getByRole("button", { name: "Anterior" }).click();
             await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toBeVisible();
             await page.getByRole("button", { name: "Seguir editando" }).click();
             await expect(form).toBeVisible();
@@ -155,6 +190,11 @@ test.describe("números de WhatsApp", () => {
 
     test("agregar número: «¿Dónde lo encuentro?» y la guía en otra pestaña", async ({ page }) => {
         await abrir(page, "/administracion/numeros/nuevo/api");
+        const form = await llenarNumero(page);
+        await form.getByRole("button", { name: "Siguiente" }).click();
+        await expect(form.getByText("Iris lo genera al guardar")).toBeVisible();
+        await form.getByRole("button", { name: "Anterior" }).click();
+        await form.getByRole("button", { name: "Anterior" }).click();
         const punto = page.locator('[data-punto="token"]');
         await punto.getByRole("button", { name: "¿Dónde lo encuentro?" }).click();
         await expect(punto.getByRole("button", { name: "¿Dónde lo encuentro?" })).toHaveAttribute("aria-expanded", "true");
