@@ -29,7 +29,15 @@ type Tx struct {
 	ganchos    []func(context.Context)
 	alFallar   []func(context.Context, pgx.Tx) error
 	eventos    int
+	// auditado: la acción quedó en auditoria.acciones al confirmar. efectosHijos: un caso anidado
+	// (savepoint) auditó o emitió; cuenta cuando se confirme el más externo.
+	auditado     bool
+	efectosHijos bool
 }
+
+// conEfectos: el caso auditó, emitió eventos o tuvo un caso anidado que lo hizo (marca
+// «confirmado con efectos» para la idempotencia: un 408 o 429 posterior ya no libera la clave).
+func (t *Tx) conEfectos() bool { return t.auditado || t.eventos > 0 || t.efectosHijos }
 
 type cambio struct {
 	entidad   string
