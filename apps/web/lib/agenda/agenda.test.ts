@@ -23,6 +23,9 @@ import { conflictosDe, cuadriculaMes, etiquetaMes, inicioMes, resumenPorDia, sin
 import { MENU, menuVisible } from "@/lib/menu";
 import { esDia } from "@/lib/despacho/fechas";
 
+/** Quien opera en todas las empresas (el alcance de siempre en estas pruebas). */
+const GLOBAL = { todasLasEmpresas: true, sinConector: false };
+
 type Cita = Schema<"CitaAgenda">;
 type Ausencia = Schema<"AusenciaAgenda">;
 type Tecnico = Schema<"Tecnico">;
@@ -268,12 +271,12 @@ describe("turnos y ausencias", () => {
 
 describe("menú de técnicos", () => {
     it("Técnicos con permisos de fichas (no basta agenda.ver); cuadrillas y zonas en Ajustes", () => {
-        expect(menuVisible(["agenda.ver"]).map((e) => e.href)).not.toContain("/tecnicos");
+        expect(menuVisible(["agenda.ver"], GLOBAL).map((e) => e.href)).not.toContain("/tecnicos");
         for (const p of ["agenda.crear_tecnico", "agenda.fijar_turnos", "agenda.registrar_ausencia"] as const) {
-            expect(menuVisible([p]).map((e) => e.href)).toContain("/tecnicos");
+            expect(menuVisible([p], GLOBAL).map((e) => e.href)).toContain("/tecnicos");
         }
-        expect(menuVisible(["agenda.crear_cuadrilla"]).map((e) => e.href)).toContain("/administracion");
-        expect(menuVisible(["agenda.crear_zona"]).map((e) => e.href)).toContain("/administracion");
+        expect(menuVisible(["agenda.crear_cuadrilla"], GLOBAL).map((e) => e.href)).toContain("/administracion");
+        expect(menuVisible(["agenda.crear_zona"], GLOBAL).map((e) => e.href)).toContain("/administracion");
         expect(MENU.find((e) => e.href === "/tecnicos")?.etiqueta).toBe("Técnicos");
     });
 });

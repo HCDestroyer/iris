@@ -1,5 +1,5 @@
 import type { Schema } from "@iris/contratos";
-import { PERMISOS_AJUSTES } from "./ajustes/catalogo";
+import { ajustesPermitidos, PERMISOS_AJUSTES } from "./ajustes/catalogo";
 import {
     CalendarDays,
     ChartColumn,
@@ -54,7 +54,20 @@ export type EntradaMenu = {
     fueraDelMenu?: boolean;
     /** Otras rutas que también marcan esta entrada como la abierta (Ajustes: `/usuarios`). */
     tambienEn?: readonly string[];
+    /**
+     * Además de los permisos, ¿se puede abrir con el alcance del usuario? (Ajustes: si hay al menos
+     * una pantalla permitida, contando las que piden todas las empresas.)
+     */
+    visible?: (permisos: readonly Permiso[], alcance: AlcanceMenu) => boolean;
 };
+
+/** El alcance del usuario (`GET /yo`): opera en todas las empresas o la instalación no tiene empresas. */
+export type AlcanceMenu = { todasLasEmpresas: boolean; sinConector: boolean };
+
+/** El alcance de un `GET /yo`. */
+export function alcanceDe(yo: { todasLasEmpresas?: boolean | undefined; modoEmpresa?: string | undefined }): AlcanceMenu {
+    return { todasLasEmpresas: yo.todasLasEmpresas === true, sinConector: yo.modoEmpresa === "sin_conector" };
+}
 
 /*
  * `despacho.ver` todavía no existe en el enum `Permiso` (pedido a I2 en
@@ -115,6 +128,8 @@ export const MENU: readonly EntradaMenu[] = [
         icono: Settings,
         permisos: PERMISOS_AJUSTES,
         tambienEn: ["/usuarios"],
+        // Nunca «Ajustes» con la lista vacía: p. ej. con solo `sistema.ver_salud` en una empresa.
+        visible: (permisos, alcance) => ajustesPermitidos({ permisos, ...alcance }).length > 0,
     },
 ];
 
@@ -124,9 +139,9 @@ export function tieneAlguno(permisos: readonly Permiso[], requeridos: readonly P
 }
 
 /** Entradas del menú que el usuario puede ver, en orden. */
-export function menuVisible(permisos: readonly Permiso[] | null | undefined): EntradaMenu[] {
+export function menuVisible(permisos: readonly Permiso[] | null | undefined, alcance: AlcanceMenu): EntradaMenu[] {
     const propios = permisos ?? [];
-    return MENU.filter((e) => tieneAlguno(propios, e.permisos));
+    return MENU.filter((e) => tieneAlguno(propios, e.permisos) && (e.visible?.(propios, alcance) ?? true));
 }
 
 /** Entrada del menú activa para una ruta (la más específica). */
@@ -139,8 +154,8 @@ export function entradaActiva(ruta: string): EntradaMenu | undefined {
 export type GrupoVisible = { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean; entradas: EntradaMenu[] };
 
 /** Entradas visibles agrupadas para la barra lateral (los grupos sin entradas no aparecen). */
-export function menuAgrupado(permisos: readonly Permiso[] | null | undefined): GrupoVisible[] {
-    const visibles = menuVisible(permisos).filter((e) => !e.fueraDelMenu);
+export function menuAgrupado(permisos: readonly Permiso[] | null | undefined, alcance: AlcanceMenu): GrupoVisible[] {
+    const visibles = menuVisible(permisos, alcance).filter((e) => !e.fueraDelMenu);
     return GRUPOS.map((g) => ({ ...g, entradas: visibles.filter((e) => e.grupo === g.id) })).filter((g) => g.entradas.length > 0);
 }
 
@@ -148,9 +163,9 @@ export function menuAgrupado(permisos: readonly Permiso[] | null | undefined): G
 export const BARRA_INFERIOR: readonly string[] = ["/", "/tickets", "/ordenes", "/agenda"];
 
 /** Barra inferior y resto del menú (lo que va en «Más»), según los permisos. */
-export function repartoTelefono(permisos: readonly Permiso[] | null | undefined): { barra: EntradaMenu[]; resto: GrupoVisible[] } {
-    const barra = menuVisible(permisos).filter((e) => BARRA_INFERIOR.includes(e.href));
-    const resto = menuAgrupado(permisos)
+export function repartoTelefono(permisos: readonly Permiso[] | null | undefined, alcance: AlcanceMenu): { barra: EntradaMenu[]; resto: GrupoVisible[] } {
+    const barra = menuVisible(permisos, alcance).filter((e) => BARRA_INFERIOR.includes(e.href));
+    const resto = menuAgrupado(permisos, alcance)
         .map((g) => ({ ...g, entradas: g.entradas.filter((e) => !BARRA_INFERIOR.includes(e.href)) }))
         .filter((g) => g.entradas.length > 0);
     return { barra, resto };

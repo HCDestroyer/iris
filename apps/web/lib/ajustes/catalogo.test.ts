@@ -18,6 +18,9 @@ import {
     PERMISOS_AJUSTES,
 } from "./catalogo";
 
+/** Quien opera en todas las empresas (el alcance de siempre en estas pruebas). */
+const GLOBAL = { todasLasEmpresas: true, sinConector: false };
+
 /** Quien opera en todas las empresas y con un servidor que manda `visitas`. */
 const todo = (permisos: readonly Permiso[] | null) => ({ permisos, todasLasEmpresas: true, sinConector: false, visitas: true });
 
@@ -87,7 +90,7 @@ describe("permisos de Ajustes", () => {
     it("sin permisos: ninguna pantalla, ningún grupo y sin «Ajustes» en el menú", () => {
         expect(ajustesPermitidos(todo([]))).toEqual([]);
         expect(gruposPermitidos(todo(null))).toEqual([]);
-        expect(menuVisible([]).map((e) => e.etiqueta)).not.toContain("Ajustes");
+        expect(menuVisible([], GLOBAL).map((e) => e.etiqueta)).not.toContain("Ajustes");
         expect(pantallaInicial(todo([]), "roles")).toBeUndefined();
     });
 
@@ -101,7 +104,7 @@ describe("permisos de Ajustes", () => {
 
     it("«Ajustes» aparece en el menú con cualquier permiso del catálogo (calculado, no a mano)", () => {
         for (const permiso of PERMISOS_AJUSTES) {
-            expect(menuVisible([permiso]).map((e) => e.etiqueta), permiso).toContain("Ajustes");
+            expect(menuVisible([permiso], GLOBAL).map((e) => e.etiqueta), permiso).toContain("Ajustes");
             expect(ajustesPermitidos(todo([permiso])).length, permiso).toBeGreaterThan(0);
         }
     });

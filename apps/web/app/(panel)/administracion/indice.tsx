@@ -1,6 +1,7 @@
 "use client";
 
 import { BotonManualPantalla, Cargando } from "@iris/ui";
+import { RequierePermiso } from "@/componentes/requiere-permiso";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { claveUltimaAjustes, contextoDe, pantallaInicial } from "@/lib/ajustes/catalogo";
@@ -34,6 +35,9 @@ export function IndiceAjustes() {
         medio.addEventListener("change", decidir);
         return () => medio.removeEventListener("change", decidir);
     }, [permisos, router, usuarioId, todasLasEmpresas, modoEmpresa]);
+    // Con permisos de Ajustes pero ninguna pantalla que pueda abrir (p. ej. solo Salud, sin operar en
+    // todas las empresas): «Sin permiso», nunca una lista vacía.
+    if (!pantallaInicial(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }), null)) return <RequierePermiso permisos={[]}>{null}</RequierePermiso>;
     return (
         <>
             <div className="flex items-center gap-1.5 lg:sr-only">

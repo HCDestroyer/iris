@@ -43,7 +43,7 @@ export function normalizar(texto: string): string {
  * Ajustes, con su grupo y sus palabras clave) y su perfil.
  */
 export function pantallasVisibles(permisos: readonly Permiso[], alcance: Omit<ContextoAjustes, "permisos">): ResultadoBusqueda[] {
-    const menu = menuVisible(permisos).map((e) => ({ id: `pantalla:${e.href}`, etiqueta: e.etiqueta, icono: e.icono, href: e.href }));
+    const menu = menuVisible(permisos, alcance).map((e) => ({ id: `pantalla:${e.href}`, etiqueta: e.etiqueta, icono: e.icono, href: e.href }));
     const ajustes = ajustesPermitidos({ ...alcance, permisos }).map((p) => ({
         id: `pantalla:${p.href}`,
         etiqueta: p.titulo,

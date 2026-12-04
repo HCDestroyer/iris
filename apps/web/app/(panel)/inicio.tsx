@@ -17,7 +17,7 @@ import { haceCuanto } from "@/lib/fechas";
 import { citasPorDia, equipoDeHoy, ESTADOS_TECNICO, puntosTendencia } from "@/lib/inicio/equipo";
 import { useLectura, type Lectura } from "@/lib/lectura";
 import { leerSLA } from "@/lib/reportes/api";
-import { menuVisible } from "@/lib/menu";
+import { alcanceDe, menuVisible } from "@/lib/menu";
 import type { Orden } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { slaCumplido, useResumenTickets, type DiaTickets } from "@/lib/tickets/resumen";
@@ -642,8 +642,8 @@ function SlaPorCategoria({ sla }: { sla: Lectura<Schema<"ReporteSLA"> | null> })
 
 /** Sin permisos para ningún bloque: accesos directos a lo que sí puede abrir. */
 function Accesos() {
-    const { permisos } = useSesion();
-    const modulos = menuVisible(permisos).filter((e) => e.href !== "/" && !e.fueraDelMenu);
+    const { yo, permisos } = useSesion();
+    const modulos = menuVisible(permisos, alcanceDe(yo)).filter((e) => e.href !== "/" && !e.fueraDelMenu);
     if (modulos.length === 0) return null;
     return (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

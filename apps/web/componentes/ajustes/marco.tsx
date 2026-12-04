@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AvisoTextosConCuentas } from "@/componentes/administracion/textos-con-cuentas";
 import { useCambiarEmpresa } from "@/componentes/selector-empresa";
-import { ajusteDeRuta, ajustePorId, claveUltimaAjustes, contextoDe, gruposPermitidos, RUTA_AJUSTES, tituloGrupo } from "@/lib/ajustes/catalogo";
+import { ajusteDeRuta, ajustePorId, ajustesPermitidos, claveUltimaAjustes, contextoDe, gruposPermitidos, RUTA_AJUSTES, tituloGrupo } from "@/lib/ajustes/catalogo";
 import { leerAjustesAsistente } from "@/lib/asistente/api";
 import { PERMISO_CONFIGURAR_ASISTENTE } from "@/lib/asistente/permisos";
 import { conVisitas } from "@/lib/asistente/visitas";
@@ -66,14 +66,17 @@ export function ListaAjustesPanel({ className }: { className?: string }) {
  * última pantalla abierta, por usuario, para volver a ella al entrar a «Ajustes».
  */
 export function MarcoAjustesPanel({ children }: { children: ReactNode }) {
-    const { yo } = useSesion();
+    const { yo, permisos } = useSesion();
     const ruta = usePathname();
     const indice = ruta === RUTA_AJUSTES;
+    // Sin ninguna pantalla que pueda abrir, no hay lista que mostrar (solo el «Sin permiso» de la página).
+    const conLista = ajustesPermitidos(contextoDe({ permisos, todasLasEmpresas: yo.todasLasEmpresas, modoEmpresa: yo.modoEmpresa })).length > 0;
     const actual = ajusteDeRuta(ruta);
     const usuarioId = yo.usuario?.id;
     useEffect(() => {
         if (actual) escribirLocal(claveUltimaAjustes(usuarioId), actual.id);
     }, [actual, usuarioId]);
+    if (!conLista) return children;
     return (
         <MarcoAjustes indice={indice} lista={<ListaAjustesPanel />}>
             {actual && CON_AVISO_CUENTAS.has(actual.id) && ruta === actual.href ? (

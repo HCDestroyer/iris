@@ -15,7 +15,7 @@ import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from 
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
 import { esRutaAjustes } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
-import { entradaActiva, menuAgrupado, repartoTelefono, type GrupoVisible } from "@/lib/menu";
+import { alcanceDe, entradaActiva, menuAgrupado, repartoTelefono, type GrupoVisible } from "@/lib/menu";
 import { ProveedorSesion, useSesion, useYo } from "@/lib/sesion";
 import { contadorDe, ProveedorResumenTickets, useResumenTickets, type ContextoResumen } from "@/lib/tickets/resumen";
 import { BarraInferior } from "./barra-inferior";
@@ -335,8 +335,9 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const conEmpresa = yo.modoEmpresa !== "sin_conector" && empresas.length > 0;
     const avisoAdopcion = yo.hayDatosSinEmpresa && puede(["empresas.adoptar"]) && !ruta.startsWith("/administracion/datos-sin-empresa");
     const router = useRouter();
-    const grupos = menuAgrupado(permisos);
-    const telefono = repartoTelefono(permisos);
+    const alcance = alcanceDe(yo);
+    const grupos = menuAgrupado(permisos, alcance);
+    const telefono = repartoTelefono(permisos, alcance);
     const [contraidaGuardada, setContraida] = useState(leerContraida);
     const anchoCompleto = esAnchoCompleto(ruta);
     // En la bandeja y en Ajustes (que suma su propia lista a la izquierda) el menú va como riel;
