@@ -38,6 +38,7 @@ import {
 import { CAMPOS_ENVIAR, pasoConError, type Paso } from "@/lib/buzones/pasos";
 import { NOMBRES_TLS } from "@/lib/buzones/presentacion";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { useSesion } from "@/lib/sesion";
 import { PRIORIDADES } from "@/lib/tickets/presentacion";
 import { esConflicto, textoErrorBuzon } from "./acciones-buzon";
 import { ResultadoDePrueba, type ResultadoPrueba } from "./lista-buzones";
@@ -106,6 +107,10 @@ const AYUDA_AUTHSERV = (
  */
 export function FormularioBuzon({ buzon }: Props) {
     const router = useRouter();
+    const { puede } = useSesion();
+    // Probar un buzón guardado es `buzones.editar` y activarlo, `buzones.activar`: sin ellos, ese paso es texto.
+    const puedeProbar = puede(["buzones.editar"]);
+    const puedeActivar = puede(["buzones.activar"]);
     const [paso, setPaso] = useState<PasoNuevo>("recibir");
     const [creado, setCreado] = useState<Buzon | null>(null);
     const [prueba, setPrueba] = useState<ResultadoPrueba | null>(null);
@@ -154,7 +159,7 @@ export function FormularioBuzon({ buzon }: Props) {
             avisar({ titulo: `Buzón «${b.nombre}» creado` });
             await liberarProteccion();
             setCreado(b);
-            await probar(b);
+            if (puedeProbar) await probar(b);
         } catch (e) {
             clave.trasError(e);
             let alguno = false;
@@ -430,6 +435,7 @@ export function FormularioBuzon({ buzon }: Props) {
             </>
         );
 
+    const pasoLaPrueba = prueba !== null && [prueba.imap, prueba.smtp].every((x) => !x || x.ok);
     if (!editando) {
         const indice = PASOS_NUEVO.findIndex((p) => p.id === paso);
         const previo = PASOS_NUEVO[indice - 1];
@@ -464,12 +470,14 @@ export function FormularioBuzon({ buzon }: Props) {
                 }}
                 error={avisoError}
                 botones={(salir) =>
-                    creado ? (
+                    creado && (!puedeProbar || (pasoLaPrueba && !puedeActivar)) ? (
+                        <Boton onClick={() => router.replace(RUTA_LISTA)}>Terminar</Boton>
+                    ) : creado ? (
                         <>
                             <Boton variante="contorno" onClick={() => router.replace(RUTA_LISTA)}>
                                 {prueba?.imap.ok ? "Terminar sin activar" : "Terminar"}
                             </Boton>
-                            {prueba && [prueba.imap, prueba.smtp].every((x) => !x || x.ok) ? (
+                            {pasoLaPrueba ? (
                                 <Boton onClick={() => void activar(creado)} disabled={activando}>
                                     <Power aria-hidden />
                                     {activando ? "Activando…" : "Activar"}
@@ -490,7 +498,7 @@ export function FormularioBuzon({ buzon }: Props) {
                             {paso === "probar" ? (
                                 <Boton type="submit" disabled={isSubmitting}>
                                     <Plug aria-hidden />
-                                    {isSubmitting ? "Creando y probando…" : "Crear y probar"}
+                                    {puedeProbar ? (isSubmitting ? "Creando y probando…" : "Crear y probar") : isSubmitting ? "Creando…" : "Crear"}
                                 </Boton>
                             ) : (
                                 <Boton type="submit">
@@ -505,7 +513,11 @@ export function FormularioBuzon({ buzon }: Props) {
                 {paso === "probar" ? (
                     <div className="grid gap-3">
                         <p className="text-sm text-muted-foreground">
-                            {creado ? "El buzón quedó creado e inactivo." : "Al crearlo, Iris prueba la conexión: entra al IMAP y, si hay salida, al SMTP. Nace inactivo."}
+                            {creado
+                                ? "El buzón quedó creado e inactivo."
+                                : puedeProbar
+                                  ? "Al crearlo, Iris prueba la conexión: entra al IMAP y, si hay salida, al SMTP. Nace inactivo."
+                                  : "Nace inactivo."}
                         </p>
                         <ResumenPares
                             etiqueta="Resumen del buzón"
@@ -522,6 +534,15 @@ export function FormularioBuzon({ buzon }: Props) {
                             </p>
                         ) : null}
                         {prueba ? <ResultadoDePrueba prueba={prueba} /> : null}
+                        {!puedeProbar ? (
+                            <p className="text-sm text-muted-foreground" data-slot="nota-permiso">
+                                Probarlo pide el permiso de editar buzones y activarlo, el de activar buzones: pídeselo a un administrador.
+                            </p>
+                        ) : creado && pasoLaPrueba && !puedeActivar ? (
+                            <p className="text-sm text-muted-foreground" data-slot="nota-permiso">
+                                La prueba salió bien. Activarlo pide el permiso de activar buzones: pídeselo a un administrador.
+                            </p>
+                        ) : null}
                         {creado && prueba && !prueba.imap.ok ? (
                             <p className="text-sm text-muted-foreground">Corrige los datos en «Editar» desde la lista de buzones y vuelve a probar.</p>
                         ) : null}

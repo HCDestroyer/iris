@@ -8,6 +8,23 @@ import { elegirOpcion } from "./controles";
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 const tarjeta = (page: Page, correo: string) => page.locator(`[data-buzon="${correo}"]`);
 
+/** Llena «Recibir» y «Enviar» con lo mínimo y llega al paso «Probar». */
+async function llenarHastaProbar(d: ReturnType<Page["getByRole"]>) {
+    await d.getByLabel("Nombre").fill("Ventas");
+    await d.getByLabel("Dirección").fill("ventas@isp.gt");
+    await d.getByLabel("Servidor IMAP").fill("imap.isp.gt");
+    await d.getByLabel("Usuario IMAP").fill("ventas@isp.gt");
+    await d.getByLabel("Contraseña IMAP").fill("clave-imap");
+    await d.getByLabel("authserv-id del servidor de correo").fill("mx.isp.gt");
+    await d.getByRole("button", { name: "Siguiente" }).click();
+    await expect(d.locator('[data-slot="paso-asistente"]')).toHaveAttribute("data-paso", "enviar");
+    await d.getByLabel("Servidor SMTP").fill("smtp.isp.gt");
+    await d.getByLabel("Usuario SMTP").fill("ventas@isp.gt");
+    await d.getByLabel("Contraseña SMTP").fill("clave-smtp");
+    await d.getByRole("button", { name: "Siguiente" }).click();
+    await expect(d.locator('[data-slot="paso-asistente"]')).toHaveAttribute("data-paso", "probar");
+}
+
 test.describe("buzones de correo", () => {
     test("Administración en el menú con buzones.ver y lista de buzones", async ({ page, context, baseURL }) => {
         await simularApi(page);
@@ -98,6 +115,38 @@ test.describe("buzones de correo", () => {
         } satisfies Partial<Schema<"EntradaCrearBuzon">>);
         // La contraseña no aparece en ninguna parte de la pantalla.
         await expect(page.getByText("clave-imap")).toHaveCount(0);
+    });
+
+    test("solo con buzones.crear: «Crear», sin probar ni activar, y «Terminar» con la nota", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page, { sinPermisos: ["buzones.editar", "buzones.activar"] });
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/administracion/buzones/nuevo");
+        const d = page.getByRole("form", { name: "Nuevo buzón" });
+        await llenarHastaProbar(d);
+        await expect(d.getByRole("button", { name: "Crear y probar" })).toHaveCount(0);
+        await expect(d.locator('[data-slot="nota-permiso"]')).toContainText("pídeselo a un administrador");
+        await d.getByRole("button", { name: "Crear", exact: true }).click();
+        await expect(d.getByText("El buzón quedó creado e inactivo.")).toBeVisible();
+        await expect(d.getByRole("button", { name: /Probar|Activar/ })).toHaveCount(0);
+        expect(api.peticiones.filter((p) => /\/api\/v1\/buzones\/\d+\/(probar|activar)$/.test(p.ruta))).toHaveLength(0);
+        await d.getByRole("button", { name: "Terminar", exact: true }).click();
+        await expect(page).toHaveURL(/\/administracion\/buzones$/);
+        await expect(tarjeta(page, "ventas@isp.gt")).toContainText("Inactivo");
+    });
+
+    test("con buzones.editar pero sin buzones.activar: prueba, y en vez de «Activar», «Terminar» con la nota", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page, { sinPermisos: ["buzones.activar"] });
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/administracion/buzones/nuevo");
+        const d = page.getByRole("form", { name: "Nuevo buzón" });
+        await llenarHastaProbar(d);
+        await d.getByRole("button", { name: "Crear y probar" }).click();
+        await expect(d.getByTestId("resultado-prueba")).toContainText("Conexión correcta");
+        await expect(d.getByRole("button", { name: "Activar", exact: true })).toHaveCount(0);
+        await expect(d.locator('[data-slot="nota-permiso"]')).toContainText("Activarlo pide el permiso de activar buzones");
+        await d.getByRole("button", { name: "Terminar", exact: true }).click();
+        await expect(page).toHaveURL(/\/administracion\/buzones$/);
+        expect(api.peticiones.filter((p) => /\/api\/v1\/buzones\/\d+\/activar$/.test(p.ruta))).toHaveLength(0);
     });
 
     test("edición: conserva la contraseña y exige reescribirla al cambiar el servidor", async ({ page, context, baseURL }) => {

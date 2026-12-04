@@ -285,6 +285,8 @@ export const EMPRESAS: Schema<"EmpresaResumen">[] = [
 ];
 
 export type OpcionesApi = {
+    /** Permisos que se le quitan al usuario con sesión (p. ej. un rol con solo `buzones.crear`). */
+    sinPermisos?: Permiso[];
     /** Avisos de la campana (`GET /yo/avisos`, §16.9) del usuario con sesión; por defecto, ninguno. */
     avisosPanel?: Schema<"AvisoPanel">[];
     /** Empresas registradas en que opera el usuario. Vacío (por defecto): modo sin conector. */
@@ -777,7 +779,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.telefono && actual.correo === ADMIN.correo ? (["centralita.llamar", "centralita.transferir"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa?.soloUso && actual.correo === LECTOR.correo ? [PERMISO_SIA_VER_USO] : []),
             ...(opciones.servidorIa && actual.correo === SUPERVISOR_ZONA.correo ? (opciones.servidorIa.zonaAdministra ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : [PERMISO_SIA_VER_USO]) : []),
-        ];
+        ].filter((p) => !opciones.sinPermisos?.includes(p));
         if (await sso.manejar({ route, metodo, ruta, actual, puede: (p) => permisos.includes(p), cuerpo, cookies, idempotencia: cabeceras["idempotency-key"] })) {
             return;
         }
