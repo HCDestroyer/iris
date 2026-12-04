@@ -1,7 +1,7 @@
 "use client";
 
 import { avisar, Aviso, Boton, Campo, DialogoConfirmar, Dialogo, DialogoContenido, DialogoPie, Esqueleto, InsigniaEstado, Interruptor, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { ChevronRight, MonitorSmartphone, Pencil, Plus, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
+import { MonitorSmartphone, Pencil, Plus, RefreshCw, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -281,16 +281,5 @@ function DialogoGrupo({ centralita: c, grupo, alCerrar, alGuardar }: { centralit
                 </DialogoPie>
             </DialogoContenido>
         </Dialogo>
-    );
-}
-
-/** El enlace a la configuración de la extensión (dónde contesta, credencial). */
-export function EnlaceExtension({ id, nombre }: { id: number; nombre: string }) {
-    return (
-        <Boton variante="fantasma" tamano="icono-sm" asChild>
-            <Link href={rutaExtension(id)} aria-label={`Configurar la extensión de ${nombre}`}>
-                <ChevronRight />
-            </Link>
-        </Boton>
     );
 }

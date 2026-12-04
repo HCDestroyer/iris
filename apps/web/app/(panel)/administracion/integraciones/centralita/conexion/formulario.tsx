@@ -9,13 +9,14 @@ import { useForm, useWatch } from "react-hook-form";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { SecretoCambiable } from "@/componentes/numeros/secreto-guardado";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { activarCentralita, actualizarCentralita, crearCentralita, leerCentralita, probarCentralita, probarDatosCentralita } from "@/lib/centralita/api";
+import { activarCentralita, actualizarCentralita, leerCentralita, probarCentralita, probarDatosCentralita } from "@/lib/centralita/api";
 import { cambiaDestino, esquemaConexion, huellaLegible, valoresConexion, type ValoresConexion } from "@/lib/centralita/presentacion";
 import type { Centralita, PruebaCentralita } from "@/lib/centralita/tipos";
 import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { ResultadoPrueba } from "../centralita";
+import { clavePrueba, GuiaIssabel, PrimeraConexion } from "./primera-conexion";
 
 const VOLVER = "/administracion/integraciones/centralita";
 
@@ -24,19 +25,18 @@ const VOLVER = "/administracion/integraciones/centralita";
  * centralita Issabel (contratos/voz.md §3.12). Se prueba antes de guardar: Iris se conecta por TLS,
  * entra con el usuario y comprueba que solo pueda leer; el administrador compara la huella del
  * certificado con la de Issabel. Al guardar, Iris la prueba otra vez y la enciende.
+ *
+ * La primera vez es un asistente por pasos (`PrimeraConexion`: Conectar → Probar → Confirmar huella
+ * → Encender); editar una que ya existe es este formulario.
  */
 export function ConexionCentralita() {
     const lectura = useLectura((signal) => leerCentralita(signal));
     if (lectura.estado === "cargando") return <Esqueleto className="h-64" />;
     if (lectura.estado === "error") return <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="la centralita" />;
-    return <Formulario centralita={lectura.datos} />;
+    return lectura.datos ? <Formulario centralita={lectura.datos} /> : <PrimeraConexion />;
 }
 
-function clavePrueba(v: Pick<ValoresConexion, "host" | "puerto" | "usuario" | "secreto" | "cambiarSecreto">): string {
-    return [v.host.trim().toLowerCase(), v.puerto, v.usuario.trim(), v.cambiarSecreto ? v.secreto : ""].join("|");
-}
-
-function Formulario({ centralita: c }: { centralita: Centralita | null }) {
+function Formulario({ centralita: c }: { centralita: Centralita }) {
     const router = useRouter();
     const clave = useClaveIdempotencia();
     const form = useForm<ValoresConexion>({ resolver: zodResolver(esquemaConexion), defaultValues: valoresConexion(c) });
@@ -69,7 +69,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
                 puerto: v.puerto,
                 usuario: v.usuario.trim(),
                 ...(v.cambiarSecreto ? { secreto: v.secreto } : {}),
-                ...(c ? { centralitaId: c.id } : {}),
+                centralitaId: c.id,
             });
             setPrueba({ clave: clavePrueba(v), resultado: r });
         } catch (e) {
@@ -95,9 +95,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
                         huellaTls: vigente.huella,
                         ...(d.cambiarSecreto ? { secreto: d.secreto } : {}),
                     };
-                    const guardada = c
-                        ? await actualizarCentralita(c.id, { ...cuerpo, version: c.version }, clave.actual())
-                        : await crearCentralita({ ...cuerpo, secreto: d.secreto }, clave.actual());
+                    const guardada = await actualizarCentralita(c.id, { ...cuerpo, version: c.version }, clave.actual());
                     clave.renovar();
                     // Probar la guardada (con su huella) y encenderla: un paso menos para quien configura.
                     let encendida = guardada.activa;
@@ -148,26 +146,22 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
             <SeccionFormulario titulo="Usuario de solo lectura (AMI)">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Campo etiqueta="Usuario" autoComplete="off" spellCheck={false} placeholder="iris_lectura" error={errores.usuario?.message} {...form.register("usuario")} />
-                    {c ? (
-                        <div className="grid gap-1.5">
-                            {destinoCambiado && !v.cambiarSecreto ? <p className="text-sm text-warning">Cambiaste la dirección o el usuario: escribe otra vez la contraseña.</p> : null}
-                            <SecretoCambiable
-                                etiqueta="Contraseña"
-                                femenino
-                                guardadoEn={c.secretoGuardadoEn}
-                                abierto={v.cambiarSecreto}
-                                abrir={() => form.setValue("cambiarSecreto", true)}
-                                cerrar={() => {
-                                    form.setValue("secreto", "");
-                                    form.clearErrors("secreto");
-                                    form.setValue("cambiarSecreto", false);
-                                }}
-                                campo={<CampoSecreto etiqueta="Contraseña" error={errores.secreto?.message} {...form.register("secreto")} />}
-                            />
-                        </div>
-                    ) : (
-                        <CampoSecreto etiqueta="Contraseña" ayuda="Se guarda cifrada y nadie la vuelve a ver." error={errores.secreto?.message} {...form.register("secreto")} />
-                    )}
+                    <div className="grid gap-1.5">
+                        {destinoCambiado && !v.cambiarSecreto ? <p className="text-sm text-warning">Cambiaste la dirección o el usuario: escribe otra vez la contraseña.</p> : null}
+                        <SecretoCambiable
+                            etiqueta="Contraseña"
+                            femenino
+                            guardadoEn={c.secretoGuardadoEn}
+                            abierto={v.cambiarSecreto}
+                            abrir={() => form.setValue("cambiarSecreto", true)}
+                            cerrar={() => {
+                                form.setValue("secreto", "");
+                                form.clearErrors("secreto");
+                                form.setValue("cambiarSecreto", false);
+                            }}
+                            campo={<CampoSecreto etiqueta="Contraseña" error={errores.secreto?.message} {...form.register("secreto")} />}
+                        />
+                    </div>
                 </div>
                 <Desplegable titulo="Avanzado" className="border-t border-border pt-3">
                     <p className="mt-2 text-sm text-muted-foreground">
@@ -197,22 +191,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
                 ) : null}
             </SeccionFormulario>
             <SeccionFormulario titulo="Cómo preparar Issabel">
-                <Desplegable titulo="Para quien administra la centralita">
-                    <div className="mt-2 grid gap-2 text-sm text-muted-foreground">
-                        <p>
-                            En <span className="font-mono">/etc/asterisk/manager_custom.conf</span>, un usuario solo para Iris, que entre solo desde la IP de Iris y solo pueda leer
-                            llamadas:
-                        </p>
-                        <pre className="overflow-x-auto rounded-lg bg-elevated p-3 font-mono text-xs text-foreground">
-                            {"[iris_lectura]\nsecret = (una contraseña larga)\ndeny = 0.0.0.0/0.0.0.0\npermit = <IP de Iris>/255.255.255.255\nread = call,cdr\nwrite =\neventfilter = !Event: RTCP*"}
-                        </pre>
-                        <p>
-                            Y el AMI cifrado en <span className="font-mono">manager.conf</span>: <span className="font-mono">tlsenable=yes</span>,{" "}
-                            <span className="font-mono">tlsbindaddr=0.0.0.0:5039</span>. Nunca abras el 5038 ni el 5039 a internet: usa una VPN. La guía completa está en
-                            «Centralita Issabel» de los manuales de instalación.
-                        </p>
-                    </div>
-                </Desplegable>
+                <GuiaIssabel />
             </SeccionFormulario>
         </FormularioPagina>
     );
