@@ -42,8 +42,8 @@ export function guardarRelevo(cuerpo: EntradaRelevo, clave: string) {
 }
 
 /** `POST /centralita/relevo/rotar`: Iris genera otro secreto (el anterior vale 20 min más). */
-export function rotarRelevo(version: number) {
-    return resolver(api().POST(`${BASE}/centralita/relevo/rotar`, { params: { header: idem() }, body: { version } }));
+export function rotarRelevo(version: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralita/relevo/rotar`, { params: { header: idem(clave) }, body: { version } }));
 }
 
 export function guardarTelefonoCentralita(id: number, cuerpo: EntradaTelefonoCentralita, clave: string) {
@@ -54,12 +54,12 @@ export function probarTelefonoCentralita(id: number, cuerpo: { wssPuerto?: numbe
     return resolver(api().POST(`${BASE}/centralitas/{id}/telefono/probar`, { params: { path: { id }, header: idem() }, body: cuerpo }));
 }
 
-export function activarTelefono(id: number, version: number) {
-    return resolver(api().POST(`${BASE}/centralitas/{id}/telefono/activar`, { params: { path: { id }, header: idem() }, body: { version } }));
+export function activarTelefono(id: number, version: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralitas/{id}/telefono/activar`, { params: { path: { id }, header: idem(clave) }, body: { version } }));
 }
 
-export function desactivarTelefono(id: number, version: number) {
-    return resolver(api().POST(`${BASE}/centralitas/{id}/telefono/desactivar`, { params: { path: { id }, header: idem() }, body: { version } }));
+export function desactivarTelefono(id: number, version: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralitas/{id}/telefono/desactivar`, { params: { path: { id }, header: idem(clave) }, body: { version } }));
 }
 
 export async function leerGrupos(id: number, signal?: AbortSignal) {

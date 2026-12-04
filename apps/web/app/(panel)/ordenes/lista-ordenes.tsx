@@ -333,7 +333,7 @@ function Columnas({ ordenes, completo, ...props }: PropsTarjeta & { ordenes: rea
                             </span>
                         </h2>
                         {de.length === 0 ? (
-                            <p className="rounded-[var(--hx-radius-card)] border border-dashed p-4 text-center text-sm text-muted-foreground">Sin órdenes</p>
+                            <p className="rounded-[var(--iris-radio-tarjeta)] border border-dashed p-4 text-center text-sm text-muted-foreground">Sin órdenes</p>
                         ) : (
                             <ul className="grid gap-2">
                                 {de.map((o) => (

@@ -5,8 +5,9 @@ import type { OpcionesVoz } from "./api-voz";
 import { abrirMenu, esTelefono, hojaMas, selectorEmpresa } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
-import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
+import { fallarUnaVez } from "./fallar";
 
 /*
  * Voz E1 (contratos/voz.md §3): personas contestan llamadas de WhatsApp en el panel. «Recibir
@@ -70,11 +71,11 @@ const acciones = (api: Api, accion: string) => api.voz.recibido.acciones.filter(
 const captura = (page: Page, nombre: string) => page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`) });
 
 /**
- * Sin desbordes, una vez asentado lo que entra con animación (el diálogo de la nota, la hoja «Más»):
- * se espera hasta 5 s a que quede en su sitio; si algo sigue fuera, falla diciendo qué.
+ * Sin desbordes, medido cuando terminó lo que entra con animación (el diálogo de la nota, la hoja
+ * «Más»): `esperarSinDesbordes` espera a que acaben sus animaciones; si algo sigue fuera, falla
+ * diciendo qué.
  */
 async function sinDesbordes(page: Page) {
-    await expect.poll(async () => (await buscarDesbordes(page)).length, { timeout: 5_000 }).toBe(0).catch(() => undefined);
     await esperarSinDesbordes(page);
 }
 
@@ -707,6 +708,10 @@ test.describe("voz › plazos, red y cierre", () => {
     });
 
     test("al volver a abrir el panel con una llamada mía viva: lo dice y ofrece colgarla (el audio no se retoma)", async ({ page }) => {
+        // Tres cargas completas del panel (abrir y dos recargas) más contestar una llamada: con 8
+        // workers en 4 núcleos cada carga tarda 3 a 6 s (medido en las trazas) y la prueba rozaba los
+        // 30 s por omisión sin estar esperando nada que no llegue.
+        test.setTimeout(60_000);
         const api = await abrir(page, "/cuenta");
         const llamada = await suena(page, api);
         await aviso(page).getByRole("button", { name: "Contestar" }).click();
@@ -731,8 +736,7 @@ test.describe("voz › plazos, red y cierre", () => {
         await page.reload();
         await page.getByRole("button", { name: "Colgar" }).click();
         await expect(confirmar.getByRole("button", { name: "Dejarla" })).toBeVisible();
-        // El diálogo entra con animación: se deja asentar antes de medir.
-        await page.clock.fastForward(1_000);
+        // El diálogo entra con animación: `sinDesbordes` mide cuando terminó (el reloj simulado no la mueve).
         await sinDesbordes(page);
         await captura(page, "otra-pestana-colgar");
         await confirmar.getByRole("button", { name: "Colgar" }).click();
@@ -1491,7 +1495,21 @@ test.describe("voz › ajustes", () => {
         // Al intentarlo ya, WhatsApp lo rechaza: error con «Reintentar», sin perder lo guardado.
         api.voz.forzar.aplicar = "error";
         await estado.getByRole("button", { name: "Aplicar ahora" }).click();
+        // Nivel 1: sale a Meta, así que confirma con el resumen de lo que se manda.
+        const confirmar = page.getByRole("alertdialog", { name: "¿Aplicar las llamadas de Soporte en WhatsApp?" });
+        await expect(confirmar.getByRole("term")).toHaveText(["Número", "Recibe llamadas", "Botón de llamar", "Horario en WhatsApp"]);
+        await expect(confirmar).toContainText("los clientes ven el cambio en el chat desde ya");
+        await sinDesbordes(page);
+        await captura(page, "ajustes-numero-aplicar");
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la clave.
+        const claves = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/3/llamadas/aplicar");
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
+        await expect(confirmar).toContainText("Sin conexión con Iris");
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("WhatsApp todavía no los aplica")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
+        await expect(confirmar).toBeHidden();
         const error = page.getByRole("form", { name: "Llamadas de Soporte" }).locator('[data-slot="en-whatsapp"]');
         await expect(error).toHaveAttribute("data-estado", "error");
         await expect(error).toContainText("No se pudo aplicar en WhatsApp");
@@ -1499,6 +1517,7 @@ test.describe("voz › ajustes", () => {
         await sinDesbordes(page);
         delete api.voz.forzar.aplicar;
         await error.getByRole("button", { name: "Reintentar" }).click();
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("Ajustes aplicados en WhatsApp")).toBeVisible();
         await expect(page.locator('[data-slot="en-whatsapp"]')).toHaveCount(0);
     });

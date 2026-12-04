@@ -269,7 +269,7 @@ export function AnilloAvance({ fraccion, texto, etiqueta }: { fraccion: number; 
             aria-label={etiqueta}
             data-slot="anillo-avance"
             className="grid size-[4.125rem] shrink-0 place-content-center rounded-full"
-            style={{ background: `conic-gradient(var(--hx-primary) 0 ${grados}deg, var(--campo-anillo) ${grados}deg 360deg)` }}
+            style={{ background: `conic-gradient(var(--iris-primario) 0 ${grados}deg, var(--campo-anillo) ${grados}deg 360deg)` }}
         >
             <span aria-hidden className="grid size-[3.25rem] place-content-center rounded-full bg-[var(--campo-heroe)] text-[0.9375rem] font-bold tabular-nums">
                 {texto}

@@ -10,10 +10,27 @@ export const TESELAS_OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const URL_WORKER = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
 export const CENTRO_GUATEMALA: [number, number] = [-90.5133, 14.6349];
 
-/** Color de un token de la identidad Horus (MapLibre no lee variables CSS). */
-export function token(nombre: string, porDefecto: string): string {
-    if (typeof document === "undefined") return porDefecto;
-    return getComputedStyle(document.documentElement).getPropertyValue(nombre).trim() || porDefecto;
+/** Un token de color de Iris (`packages/ui/src/estilos/iris-tokens.css`). */
+export type TokenIris = `--iris-${string}`;
+
+/**
+ * Gris de reserva, solo si la hoja de estilos todavía no cargó (en el servidor o en una prueba sin
+ * CSS): así una capa nunca queda con un color inválido. Con los estilos cargados, manda el token.
+ */
+export const COLOR_RESERVA = "#64748b";
+
+/**
+ * Color de un token `--iris-*` para MapLibre, que recibe los colores en JS y no lee variables CSS:
+ * se leen con `getComputedStyle` del documento (cambian con el tema, así que se vuelven a leer al
+ * cambiarlo). `leer` existe para las pruebas.
+ */
+export function token(nombre: TokenIris, leer: (nombre: string) => string = leerDelDocumento): string {
+    return leer(nombre).trim() || COLOR_RESERVA;
+}
+
+function leerDelDocumento(nombre: string): string {
+    if (typeof document === "undefined") return "";
+    return getComputedStyle(document.documentElement).getPropertyValue(nombre);
 }
 
 /** Pintura de las teselas: atenuadas en modo oscuro. */
