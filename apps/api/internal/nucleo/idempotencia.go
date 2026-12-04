@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -127,8 +129,11 @@ type marcasEjecucion struct {
 	autorizacionFallida bool // un caso respondió 401/403/… antes de ejecutar su lógica
 	confirmado          bool // algún caso confirmó su transacción
 	conEfectos          bool // algún caso confirmó su transacción y auditó o emitió eventos
-	externo             bool // se llamó a otro sistema con una operación que no es idempotente (EfectoExterno)
+	externo             int  // llamadas a otro sistema con una operación que no es idempotente (EfectoExterno, LlamadaExterna)
 }
+
+// conEfecto: algo de la petición pudo cambiar estado (aquí o en otro sistema).
+func (m *marcasEjecucion) conEfecto() bool { return m.conEfectos || m.externo > 0 }
 
 // EfectoExterno marca que la petición va a llamar a otro sistema con una operación que no es
 // idempotente allá (crear una plantilla en Meta, p. ej.). Se llama justo antes de esa llamada. Si
@@ -137,8 +142,38 @@ type marcasEjecucion struct {
 // idempotencia_resultado_incierto. Sin Idempotency-Key no hace nada.
 func EfectoExterno(ctx context.Context) {
 	if m, ok := ctx.Value(claveMarcasEjecucion(0)).(*marcasEjecucion); ok {
-		m.externo = true
+		m.externo++
 	}
+}
+
+// LlamadaExterna corre llamar marcada con EfectoExterno, salvo que falle sin haber enviado la
+// petición (PeticionNoEnviada: el nombre no resolvió o la conexión se rechazó): entonces el otro
+// sistema no recibió nada y la marca se quita, para que un 5xx libere la clave como siempre.
+func LlamadaExterna(ctx context.Context, llamar func() error) error {
+	m, _ := ctx.Value(claveMarcasEjecucion(0)).(*marcasEjecucion)
+	if m != nil {
+		m.externo++
+	}
+	err := llamar()
+	if m != nil && PeticionNoEnviada(err) {
+		m.externo--
+	}
+	return err
+}
+
+// PeticionNoEnviada: el error es de antes de enviar la petición (DNS o conexión que no se
+// estableció). Cualquier otro error de red (plazo agotado, conexión cortada a media respuesta, TLS)
+// no lo es: la petición pudo llegar.
+func PeticionNoEnviada(err error) bool {
+	if err == nil {
+		return false
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return true
+	}
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 // AutorizacionFallida marca que un caso de uso se rechazó en la autorización, antes de ejecutar
@@ -322,9 +357,17 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			r = r.WithContext(context.WithValue(context.WithValue(ctx, claveNoRepetible(0), &noRepetible), claveMarcasEjecucion(0), marcas))
 			grabadora := &grabadora{ResponseWriter: w, status: http.StatusOK}
 			defer func() {
-				// Ante un pánico la clave se libera; el pánico sigue su camino.
+				// Ante un pánico la clave se libera, salvo que ya hubiera un efecto (un caso confirmó con
+				// efectos o se llamó a otro sistema): entonces queda 'incierta', como con un 5xx. El
+				// pánico sigue su camino.
 				if rec := recover(); rec != nil {
-					_, _ = q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
+					if marcas.conEfecto() {
+						status := int32(http.StatusInternalServerError)
+						_, _ = q.CompletarIdempotencia(bdCtx, nucleobd.CompletarIdempotenciaParams{Actor: claveActor, Clave: clave, Estado: "incierta",
+							Status: &status, Reserva: reserva})
+					} else {
+						_, _ = q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
+					}
 					panic(rec)
 				}
 			}()
@@ -349,7 +392,7 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			// Un 5xx después de un efecto (un caso que confirmó con efectos, o una llamada a otro sistema
 			// marcada con EfectoExterno) no libera la clave: la acción pudo hacerse. Queda 'incierta', sin
 			// cuerpo, y repetir la clave responde 409 idempotencia_resultado_incierto.
-			incierta := grabadora.status >= 500 && (marcas.conEfectos || marcas.externo)
+			incierta := grabadora.status >= 500 && marcas.conEfecto()
 			if !incierta && (grabadora.status >= 500 || transitorio || (marcas.autorizacionFallida && !marcas.confirmado && grabadora.status >= 400)) {
 				filas, err := q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
 				if err != nil {

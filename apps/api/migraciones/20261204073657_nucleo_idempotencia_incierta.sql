@@ -8,6 +8,9 @@ ALTER TABLE nucleo.idempotencia ADD CONSTRAINT idempotencia_estado_check
     CHECK (estado IN ('en_proceso', 'completa', 'no_repetible', 'incierta'));
 
 -- +goose Down
+-- Ojo: el CHECK anterior no admite 'incierta', así que esas filas se borran. Al revertir, esas
+-- claves quedan libres y repetirlas vuelve a ejecutar la acción, que pudo haberse hecho ya (en Iris o
+-- en el otro sistema). Antes de revertir, revisa a mano las filas 'incierta' recientes.
 DELETE FROM nucleo.idempotencia WHERE estado = 'incierta';
 ALTER TABLE nucleo.idempotencia DROP CONSTRAINT idempotencia_estado_check;
 ALTER TABLE nucleo.idempotencia ADD CONSTRAINT idempotencia_estado_check

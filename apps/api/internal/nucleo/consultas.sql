@@ -10,7 +10,8 @@ SELECT * FROM nucleo.idempotencia WHERE actor = @actor AND clave = @clave;
 DELETE FROM nucleo.idempotencia WHERE actor = @actor AND clave = @clave AND expira_en < now();
 
 -- name: CompletarIdempotencia :execrows
--- estado: 'completa' (con la respuesta) o 'no_repetible' (sin cuerpo: llevaba un secreto).
+-- estado: 'completa' (con la respuesta), 'no_repetible' (sin cuerpo: llevaba un secreto) o
+-- 'incierta' (sin cuerpo: un 5xx o un pánico después de un efecto).
 -- Solo con la reserva propia: si otra petición la retomó, esta ya no la completa (0 filas).
 UPDATE nucleo.idempotencia
 SET estado = @estado, status = @status, content_type = @content_type, respuesta = @respuesta, updated_at = now()
