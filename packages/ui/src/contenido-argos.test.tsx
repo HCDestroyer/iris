@@ -113,13 +113,13 @@ describe("formularios como el tablero Formularios de Argos", () => {
         expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).toContain("max-w-3xl");
     });
 
-    it("con cambios: la marca «Cambios sin guardar» junto al título", () => {
+    it("sin que la persona toque nada, no hay marca «Cambios sin guardar» (lo que la pantalla ajusta sola no cuenta)", () => {
         const html = renderToStaticMarkup(
             <FormularioPagina titulo="Editar servicio" alEnviar={nada} sucio tarjetaUnica>
                 <SeccionFormulario titulo="Plan">x</SeccionFormulario>
             </FormularioPagina>,
         );
-        expect(html).toMatch(/data-tono="warning"[^>]*>[\s\S]*?Cambios sin guardar/);
+        expect(html).not.toContain("Cambios sin guardar");
     });
 
     it("por omisión (sin `tarjetaUnica`) se ve como siempre: cada sección su tarjeta y sin la marca", () => {

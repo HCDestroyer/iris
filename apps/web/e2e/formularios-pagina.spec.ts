@@ -2,19 +2,19 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { simularAccesos } from "./api-accesos";
 import { ADMIN, CON_MFA, ELENA, LECTOR, VENDEDORA, conSesion, simularApi } from "./api-falsa";
 import { simularUsuarios } from "./api-usuarios";
-import { pestana } from "./ayudas";
+import { botonIsla, guardarIsla, islaDinamica, pestana, salidaBloqueada } from "./ayudas";
 import { boton, elegirOpcion, esperarOpcion } from "./controles";
 
 /*
  * Fase 2 de la interfaz: los formularios de más de 3 campos van en pantalla propia
- * (`FormularioPagina`). Por cada pantalla: se llega por un enlace, tiene migas, «Guardar» se
- * explica cuando falta algo, salir con cambios pregunta (con «Atrás» y con una miga), un 422 se
- * muestra junto a su campo y al guardar hay un aviso y se abre el registro.
+ * (`FormularioPagina`). Por cada pantalla: se llega por un enlace, tiene migas, sin tocar nada no
+ * hay isla dinámica; al cambiar algo, «Guardar» va en la isla y se explica cuando falta algo; salir
+ * con cambios no sale (con «Atrás» y con una miga: la isla se sacude), un 422 se muestra junto a su
+ * campo y al guardar hay un aviso y se abre el registro.
  */
 
 const migas = (page: Page) => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });
 const avisos = (page: Page) => page.getByRole("region", { name: /notificaci/ });
-const descartar = (page: Page) => page.getByRole("alertdialog", { name: "¿Descartar los cambios?" });
 
 /** La próxima petición `POST` a `ruta` responde 422 con un error en `campo`. */
 async function un422(page: Page, ruta: string, campo: string, mensaje: string) {
@@ -31,21 +31,15 @@ async function un422(page: Page, ruta: string, campo: string, mensaje: string) {
 }
 
 /**
- * Con cambios sin guardar: «Atrás» del navegador y la miga `miga` preguntan antes de salir;
- * «Seguir editando» conserva lo escrito en `campo`.
+ * Con cambios sin guardar: «Atrás» del navegador y la miga `miga` no salen (la isla se sacude y dice
+ * «Tienes cambios sin guardar») y lo escrito en `campo` sigue ahí.
  */
 async function protegeLaSalida(page: Page, campo: Locator, valor: string, miga: string) {
     // Un campo de texto se mira con `toHaveValue`; una lista (`Selector`), por su `data-valor`.
     const sigue = async () => ((await campo.getAttribute("data-slot")) === "select-trigger" ? esperarOpcion(campo, valor) : expect(campo).toHaveValue(valor));
-    await page.goBack();
-    await expect(descartar(page)).toBeVisible();
-    await descartar(page).getByRole("button", { name: "Seguir editando" }).click();
-    await expect(descartar(page)).toHaveCount(0);
+    await salidaBloqueada(page, () => page.goBack());
     await sigue();
-
-    await migas(page).getByRole("link", { name: miga }).click();
-    await expect(descartar(page)).toBeVisible();
-    await descartar(page).getByRole("button", { name: "Seguir editando" }).click();
+    await salidaBloqueada(page, () => migas(page).getByRole("link", { name: miga }).click());
     await sigue();
 }
 
@@ -59,19 +53,21 @@ test.describe("formularios en pantalla propia", () => {
         const f = page.getByRole("form", { name: "Nuevo ticket" });
         await expect(migas(page)).toContainText("Tickets");
 
-        // El asunto es texto: se valida al enviar, junto al campo (sin selecciones obligatorias).
-        await f.getByRole("button", { name: "Crear ticket" }).click();
+        // Sin tocar nada no hay isla. El asunto vacío se valida al guardar, junto al campo.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await f.getByLabel("Descripción").fill("Desde ayer.");
+        await guardarIsla(page).click();
         await expect(f.getByText("Escribe el asunto")).toBeVisible();
 
         await f.getByLabel("Asunto").fill("Sin señal en la colonia");
         await protegeLaSalida(page, f.getByLabel("Asunto"), "Sin señal en la colonia", "Tickets");
 
         await un422(page, "/api/v1/tickets", "body.asunto", "Ya hay un ticket abierto con ese asunto");
-        await f.getByRole("button", { name: "Crear ticket" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ya hay un ticket abierto con ese asunto")).toBeVisible();
         await expect(f.getByLabel("Asunto")).toHaveAttribute("aria-invalid", "true");
 
-        await f.getByRole("button", { name: "Crear ticket" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/tickets\/1000$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: /Ticket .+ creado/ })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Sin señal en la colonia" })).toBeVisible();
@@ -88,9 +84,9 @@ test.describe("formularios en pantalla propia", () => {
         await page.getByRole("link", { name: "Nueva orden" }).click();
         await expect(page).toHaveURL(/\/ordenes\/nueva$/);
         const f = page.getByRole("form", { name: "Nueva orden" });
-        const crear = f.getByRole("button", { name: "Crear orden" });
-        await expect(crear).toBeDisabled();
-        await expect(f.getByText("Elige el cliente o escribe la dirección para crear la orden.")).toBeVisible();
+        const crear = botonIsla(page, "Crear orden");
+        // Sin tocar nada no hay isla (ni «Crear orden»).
+        await expect(islaDinamica(page)).toHaveCount(0);
 
         await f.getByLabel("Dirección").fill("Lote 5, aldea El Carmen");
         await expect(crear).toBeEnabled();
@@ -129,12 +125,13 @@ test.describe("formularios en pantalla propia", () => {
         await expect(origen).toContainText("Servicio");
         await expect(origen).toContainText("Dirección");
         expect(api.peticiones.some((p) => p.metodo === "GET" && p.ruta === "/api/v1/tickets/1")).toBe(true);
-        await expect(f.getByRole("button", { name: "Crear y asignar" })).toBeDisabled();
-        await expect(f.getByText("Falta elegir el técnico o la cuadrilla para guardar.")).toBeVisible();
+        // Lo que la pantalla trae del ticket no cuenta como cambio: sin tocar nada, no hay isla.
+        await expect(islaDinamica(page)).toHaveCount(0);
 
         await elegirOpcion(f.getByLabel("Cuadrilla"), "1");
-        await f.getByRole("button", { name: "Cancelar" }).click();
-        await descartar(page).getByRole("button", { name: "Descartar cambios" }).click();
+        await expect(botonIsla(page, "Crear y asignar")).toBeEnabled();
+        // «Descartar» (antes «Cancelar» y la pregunta) vuelve al ticket.
+        await botonIsla(page, "Descartar").click();
         await expect(page).toHaveURL(/\/tickets\/1$/);
     });
 
@@ -151,17 +148,18 @@ test.describe("formularios en pantalla propia", () => {
         // (Primero el nombre: salir del campo vacío lo marca en rojo y movería el botón bajo el clic.)
         await f.getByLabel("Nombre", { exact: true }).fill("Inés Ajú");
         await f.getByRole("button", { name: "Agregar rol" }).click();
-        await expect(f.getByRole("button", { name: "Crear usuario" })).toBeDisabled();
-        await expect(f.getByText("Falta elegir el rol de cada fila para guardar.")).toBeVisible();
+        await expect(botonIsla(page, "Crear usuario")).toBeDisabled();
+        await expect(islaDinamica(page).getByText("Falta elegir el rol de cada fila para guardar.")).toBeVisible();
+        await expect(botonIsla(page, "Crear usuario")).toHaveAccessibleDescription("Falta elegir el rol de cada fila para guardar.");
         await elegirOpcion(f.getByLabel("Rol 1", { exact: true }), { label: "Mesa de ayuda" });
-        await expect(f.getByRole("button", { name: "Crear usuario" })).toBeEnabled();
+        await expect(botonIsla(page, "Crear usuario")).toBeEnabled();
         await protegeLaSalida(page, f.getByLabel("Nombre", { exact: true }), "Inés Ajú", "Usuarios");
         await f.getByLabel("Correo", { exact: true }).fill("ines@iris.test");
         await f.getByLabel("Contraseña temporal").fill("una-clave-temporal");
         await un422(page, "/api/v1/usuarios", "body.nombre", "Ese nombre ya lo usa otra persona");
-        await f.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ese nombre ya lo usa otra persona")).toBeVisible();
-        await f.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         // La contraseña se muestra una sola vez, en la misma pantalla (nunca en la URL).
         await expect(page.getByTestId("contrasena-creada")).toHaveText("una-clave-temporal");
         await expect(page).toHaveURL(/\/usuarios\/nuevo$/);
@@ -179,14 +177,14 @@ test.describe("formularios en pantalla propia", () => {
         await expect(page).toHaveURL(/\/usuarios\/500\/editar$/);
         const e = page.getByRole("form", { name: "Editar a Inés Ajú" });
         await expect(migas(page)).toContainText("Inés Ajú");
-        await expect(e.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
-        await expect(e.getByText("Cambia el nombre o el correo para guardar.")).toBeVisible();
+        // Sin cambios no hay isla (antes, «Guardar cambios» deshabilitado con su explicación).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await e.getByLabel("Nombre", { exact: true }).fill("Inés Ajú Tzul");
         await protegeLaSalida(page, e.getByLabel("Nombre", { exact: true }), "Inés Ajú Tzul", "Inés Ajú");
         await un422(page, "/api/v1/usuarios/500/editar", "body.nombre", "El nombre es demasiado largo");
-        await e.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(e.getByText("El nombre es demasiado largo")).toBeVisible();
-        await e.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/usuarios\/500$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: "Usuario Inés Ajú Tzul guardado" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Inés Ajú Tzul" })).toBeVisible();
@@ -201,31 +199,32 @@ test.describe("formularios en pantalla propia", () => {
         await page.goto("/tecnicos");
         await page.getByRole("link", { name: "Nuevo técnico" }).click();
         const f = page.getByRole("form", { name: "Nuevo técnico" });
-        await expect(f.getByRole("button", { name: "Crear técnico" })).toHaveAccessibleDescription("Falta elegir el usuario y la cuadrilla para guardar.");
+        await expect(islaDinamica(page)).toHaveCount(0);
         await elegirOpcion(f.getByLabel("Usuario", { exact: true }), { label: "Pablo Xol · pablo@iris.test" });
+        // Con el usuario elegido falta la cuadrilla: «Crear técnico» lo explica.
+        await expect(botonIsla(page, "Crear técnico")).toHaveAccessibleDescription("Falta elegir la cuadrilla para guardar.");
         await elegirOpcion(f.getByLabel("Cuadrilla", { exact: true }), { label: "Cuadrilla Sur" });
         await f.getByLabel("Teléfono", { exact: true }).fill("5555 1234");
         await protegeLaSalida(page, f.getByLabel("Teléfono", { exact: true }), "5555 1234", "Técnicos");
         await un422(page, "/api/v1/tecnicos", "body.telefono", "Ese teléfono ya es de otro técnico");
-        await f.getByRole("button", { name: "Crear técnico" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ese teléfono ya es de otro técnico")).toBeVisible();
-        await f.getByRole("button", { name: "Crear técnico" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/tecnicos\/\d+$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: "Técnico Pablo Xol creado" })).toBeVisible();
 
-        // Editar desde la ficha: «Cancelar» vuelve a la ficha.
+        // Editar desde la ficha: «Descartar» vuelve a la ficha.
         await page.goto("/tecnicos/21");
         await page.getByRole("link", { name: "Editar", exact: true }).click();
         await expect(page).toHaveURL(/\/tecnicos\/21\/editar$/);
         const e = page.getByRole("form", { name: "Editar a Lucía Ramírez" });
-        await expect(e.getByRole("button", { name: "Guardar cambios" })).toHaveAccessibleDescription("Cambia algún dato para guardar.");
+        await expect(islaDinamica(page)).toHaveCount(0);
         await e.getByLabel("Teléfono", { exact: true }).fill("4444 0000");
         await protegeLaSalida(page, e.getByLabel("Teléfono", { exact: true }), "4444 0000", "Lucía Ramírez");
         await un422(page, "/api/v1/tecnicos/21/editar", "body.telefono", "Teléfono inválido para Guatemala");
-        await e.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(e.getByText("Teléfono inválido para Guatemala")).toBeVisible();
-        await e.getByRole("button", { name: "Cancelar" }).click();
-        await descartar(page).getByRole("button", { name: "Descartar cambios" }).click();
+        await botonIsla(page, "Descartar").click();
         await expect(page).toHaveURL(/\/tecnicos\/21$/);
 
         // Nueva ausencia (pestaña «Ausencias» de la ficha).
@@ -234,14 +233,15 @@ test.describe("formularios en pantalla propia", () => {
         await expect(page).toHaveURL(/\/tecnicos\/21\/ausencias\/nueva$/);
         const a = page.getByRole("form", { name: "Ausencia de Lucía Ramírez" });
         await expect(migas(page)).toContainText("Lucía Ramírez");
-        await expect(a.getByRole("button", { name: "Registrar ausencia" })).toHaveAccessibleDescription("Falta elegir el motivo para guardar.");
-        await elegirOpcion(a.getByLabel("Motivo", { exact: true }), { label: "Vacaciones" });
+        await expect(islaDinamica(page)).toHaveCount(0);
         await a.getByLabel("Detalle (opcional)").fill("Viaje familiar");
+        await expect(botonIsla(page, "Registrar ausencia")).toHaveAccessibleDescription("Falta elegir el motivo para guardar.");
+        await elegirOpcion(a.getByLabel("Motivo", { exact: true }), { label: "Vacaciones" });
         await protegeLaSalida(page, a.getByLabel("Detalle (opcional)"), "Viaje familiar", "Lucía Ramírez");
         await un422(page, "/api/v1/tecnicos/21/ausencias", "body.detalle", "El detalle no puede llevar enlaces");
-        await a.getByRole("button", { name: "Registrar ausencia" }).click();
+        await guardarIsla(page).click();
         await expect(a.getByText("El detalle no puede llevar enlaces")).toBeVisible();
-        await a.getByRole("button", { name: "Registrar ausencia" }).click();
+        await guardarIsla(page).click();
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: "Ausencia de Lucía Ramírez registrada" })).toBeVisible();
         // Con citas dentro de la ausencia, la pantalla las lista; «Entendido» vuelve a la ficha.
         await page.getByTestId("ausencia-conflictos").getByRole("button", { name: "Entendido" }).click();
@@ -262,9 +262,9 @@ test.describe("formularios en pantalla propia", () => {
         await protegeLaSalida(page, f.getByLabel("Nombre"), "Rosa Pérez", "Comercial");
         await f.getByLabel("Dirección").fill("4a calle, zona 1");
         await un422(page, "/api/v1/prospectos", "body.telefono", "Ya hay un prospecto con ese teléfono");
-        await f.getByRole("button", { name: "Crear prospecto" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ya hay un prospecto con ese teléfono")).toBeVisible();
-        await f.getByRole("button", { name: "Crear prospecto" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/comercial\/\d+$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: /Prospecto .+ creado/ })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Rosa Pérez" })).toBeVisible();
@@ -278,15 +278,19 @@ test.describe("formularios en pantalla propia", () => {
         await expect(page).toHaveURL(/\/comercial\/2\/cotizacion$/);
         const c = page.getByRole("form", { name: "Cotizar" });
         await expect(migas(page)).toContainText("Bruno Díaz");
-        await expect(c.getByRole("button", { name: "Guardar cotización" })).toBeDisabled();
-        await expect(c.getByText("Falta elegir el plan para guardar.")).toBeVisible();
+        await expect(islaDinamica(page)).toHaveCount(0);
+        // Al tocar algo sin plan: «Guardar cotización» deshabilitado y la isla dice qué falta.
+        await c.getByLabel("Notas (opcional)").fill("Visita el martes");
+        await expect(botonIsla(page, "Guardar cotización")).toBeDisabled();
+        await expect(islaDinamica(page).getByText("Falta elegir el plan para guardar.")).toBeVisible();
+        await expect(botonIsla(page, "Guardar cotización")).toHaveAccessibleDescription("Falta elegir el plan para guardar.");
         await elegirOpcion(c.getByLabel("Plan"), "72");
-        await expect(c.getByRole("button", { name: "Guardar cotización" })).toBeEnabled();
+        await expect(botonIsla(page, "Guardar cotización")).toBeEnabled();
         await protegeLaSalida(page, boton(c.getByLabel("Plan")), "72", "Bruno Díaz");
         await un422(page, "/api/v1/prospectos/2/cotizaciones", "body.notas", "Las notas no pueden pasar de 2000 caracteres");
-        await c.getByRole("button", { name: "Guardar cotización" }).click();
+        await guardarIsla(page).click();
         await expect(c.getByText("Las notas no pueden pasar de 2000 caracteres")).toBeVisible();
-        await c.getByRole("button", { name: "Guardar cotización" }).click();
+        await guardarIsla(page).click();
         // Vuelve a la ficha, en la pestaña «Cotización».
         await expect(page).toHaveURL(/\/comercial\/2\?pestana=cotizacion$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: /Cotización .+ creada/ })).toBeVisible();
@@ -312,7 +316,7 @@ test.describe("formularios en pantalla propia", () => {
         await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones de correo");
 
         // Falta el SMTP (paso 2): al guardar desde el paso 1 se pasa al 2 con el error a la vista.
-        await f.getByRole("button", { name: "Crear buzón" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByRole("tab", { name: "2. Enviar" })).toHaveAttribute("aria-selected", "true");
         await expect(f.getByLabel("Servidor SMTP")).toHaveAttribute("aria-invalid", "true");
         await f.getByLabel("Servidor SMTP").fill("smtp.isp.gt");
@@ -321,11 +325,11 @@ test.describe("formularios en pantalla propia", () => {
 
         // Un 422 de un campo del paso 1 vuelve a ese paso.
         await un422(page, "/api/v1/buzones", "body.imap.host", "No se pudo resolver el servidor");
-        await f.getByRole("button", { name: "Crear buzón" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByRole("tab", { name: "1. Recibir" })).toHaveAttribute("aria-selected", "true");
         await expect(f.getByText("No se pudo resolver el servidor")).toBeVisible();
 
-        await f.getByRole("button", { name: "Crear buzón" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/administracion\/buzones$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: "Buzón «Ventas» creado" })).toBeVisible();
         await expect(page.locator("li").filter({ hasText: "ventas@isp.gt" }).first()).toContainText("Inactivo");
@@ -343,7 +347,7 @@ test.describe("formularios en pantalla propia", () => {
         await f.getByLabel("Correo", { exact: true }).fill("ines@iris.test");
         await f.getByLabel("Contraseña temporal").fill("una-clave-temporal");
         await expect(f.getByLabel("Contraseña temporal")).toHaveAttribute("autocomplete", "new-password");
-        await f.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("contrasena-creada")).toHaveText("una-clave-temporal");
 
         await page.goBack();
@@ -364,7 +368,7 @@ test.describe("formularios en pantalla propia", () => {
         await f.getByLabel("Nombre", { exact: true }).fill("Inés Ajú");
         await f.getByLabel("Correo", { exact: true }).fill("ines@iris.test");
         await f.getByLabel("Contraseña temporal").fill("una-clave-temporal");
-        await f.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("contrasena-creada")).toHaveText("una-clave-temporal");
         // La entrada propia del resultado no lleva la marca del formulario.
         expect(await page.evaluate(() => (history.state as Record<string, unknown>).__irisCambiosSinGuardar)).toBeUndefined();
@@ -410,7 +414,7 @@ test.describe("formularios en pantalla propia", () => {
         await page.goto("/tickets/nuevo");
         const f = page.getByRole("form", { name: "Nuevo ticket" });
         await f.getByLabel("Asunto").fill("Sin señal en la colonia");
-        await f.getByRole("button", { name: "Crear ticket" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/tickets\/1000$/);
         const aviso = avisos(page).getByRole("alertdialog").filter({ hasText: /Ticket .+ creado/ });
         await expect(aviso).toBeVisible();

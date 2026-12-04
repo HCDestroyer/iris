@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
-import { confirmacion, enlaceMenu, irA, pestana, sinEntradas } from "./ayudas";
+import { botonIsla, confirmacion, enlaceMenu, guardarIsla, irA, islaDinamica, pestana, salidaBloqueada, sinEntradas } from "./ayudas";
 import { JORGE, LUCIA } from "./datos-agenda";
 import { elegirOpcion, escribirHora, esperarValorCampo, textosOpciones } from "./controles";
 
@@ -25,6 +25,8 @@ async function sinDesborde(page: Page) {
     const ancho = page.viewportSize()?.width ?? 0;
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
 }
+
+const migas = (page: Page) => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });
 
 test.describe("agenda de mes", () => {
     test("mes con órdenes por estado y conflictos; tocar un día abre su detalle y programa ahí", async ({ page, context, baseURL }, info) => {
@@ -165,9 +167,9 @@ test.describe("técnicos", () => {
         await page.getByRole("link", { name: "Nuevo técnico" }).click();
         await expect(page).toHaveURL(/\/tecnicos\/nuevo$/);
         const d = pantalla(page, "Nuevo técnico");
-        const crear = d.getByRole("button", { name: "Crear técnico" });
-        await expect(crear).toBeDisabled();
-        await expect(crear).toHaveAccessibleDescription("Falta elegir el usuario y la cuadrilla para guardar.");
+        const crear = botonIsla(page, "Crear técnico");
+        // Sin tocar nada no hay isla (ni «Crear técnico»).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await expect(d.getByText("Elige el usuario del técnico")).toBeVisible();
         await expect(d.getByText("Elige la cuadrilla: define las zonas que atiende")).toBeVisible();
         // El usuario se busca en el servidor con `q`.
@@ -181,6 +183,7 @@ test.describe("técnicos", () => {
         await expect.poll(async () => (await textosOpciones(d.getByLabel("Usuario", { exact: true }))).length).toBe(3);
         await elegirOpcion(d.getByLabel("Usuario", { exact: true }), { label: "Pablo Xol · pablo@iris.test" });
         await expect(crear).toBeDisabled();
+        await expect(crear).toHaveAccessibleDescription("Falta elegir la cuadrilla para guardar.");
         await elegirOpcion(d.getByLabel("Cuadrilla", { exact: true }), { label: "Cuadrilla Sur" });
         await expect(d.getByText("Atiende: Centro, Mixco")).toBeVisible();
         await d.getByLabel("Teléfono", { exact: true }).fill("llámame");
@@ -192,16 +195,17 @@ test.describe("técnicos", () => {
         await expect(crear).toBeEnabled();
         await captura(page, info, "54-tecnico-nuevo");
 
-        // Salir con cambios: confirmar; «Descartar» vuelve a la lista sin crear.
-        await d.getByRole("button", { name: "Cancelar" }).click();
-        await page.getByRole("alertdialog", { name: "¿Descartar los cambios?" }).getByRole("button", { name: "Descartar cambios" }).click();
+        // Salir con cambios no sale (la isla se sacude); «Descartar» vuelve a la lista sin crear.
+        await salidaBloqueada(page, () => migas(page).getByRole("link", { name: "Técnicos" }).click());
+        await botonIsla(page, "Descartar").click();
         await expect(page).toHaveURL(/\/tecnicos$/);
         expect(api.peticiones.some((p) => p.ruta === "/api/v1/tecnicos" && p.metodo === "POST")).toBe(false);
 
-        // Sin cambios, salir no pregunta.
+        // Sin cambios, salir sale sin más (y no hay isla).
         await page.getByRole("link", { name: "Nuevo técnico" }).click();
-        await d.getByRole("button", { name: "Cancelar" }).click();
-        await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toHaveCount(0);
+        await expect(d).toBeVisible();
+        await migas(page).getByRole("link", { name: "Técnicos" }).click();
+        await expect(islaDinamica(page)).toHaveCount(0);
         await expect(page).toHaveURL(/\/tecnicos$/);
 
         await page.getByRole("link", { name: "Nuevo técnico" }).click();
@@ -230,8 +234,8 @@ test.describe("técnicos", () => {
         await lucia.getByRole("link", { name: "Editar a Lucía Ramírez" }).click();
         await expect(page).toHaveURL(/\/tecnicos\/21\/editar\?desde=lista$/);
         const d = pantalla(page, "Editar a Lucía Ramírez");
-        const guardar = d.getByRole("button", { name: "Guardar cambios" });
-        await expect(guardar).toBeDisabled();
+        const guardar = botonIsla(page, "Guardar cambios");
+        await expect(islaDinamica(page)).toHaveCount(0);
         await d.getByLabel("Teléfono", { exact: true }).fill("4444 0000");
         await guardar.click();
         await expect(d).toHaveCount(0);
@@ -290,9 +294,9 @@ test.describe("técnicos", () => {
         await page.getByRole("link", { name: "Registrar ausencia" }).click();
         await expect(page).toHaveURL(/\/tecnicos\/21\/ausencias\/nueva$/);
         const a = pantalla(page, "Ausencia de Lucía Ramírez");
-        const registrar = a.getByRole("button", { name: "Registrar ausencia" });
-        await expect(registrar).toBeDisabled();
-        await expect(registrar).toHaveAccessibleDescription("Falta elegir el motivo para guardar.");
+        const registrar = botonIsla(page, "Registrar ausencia");
+        // Sin tocar nada no hay isla; el motivo que falta se dice junto al campo.
+        await expect(islaDinamica(page)).toHaveCount(0);
         await expect(a.getByText("Elige el motivo de la ausencia")).toBeVisible();
         await elegirOpcion(a.getByLabel("Motivo", { exact: true }), { label: "Enfermedad" });
         await expect(registrar).toBeEnabled();
@@ -324,12 +328,12 @@ test.describe("técnicos", () => {
         const d = pantalla(page, "Editar a Lucía Ramírez");
         await d.getByLabel("Teléfono", { exact: true }).fill("4444 0000");
         api.equipo.cambiarVersionTecnico(21);
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Alguien más cambió esta ficha")).toBeVisible();
         await d.getByRole("button", { name: "Recargar" }).click();
         await expect(d.getByText("Alguien más cambió esta ficha")).toHaveCount(0);
         await expect(d.getByLabel("Teléfono", { exact: true })).toHaveValue("4444 0000");
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d).toHaveCount(0);
         expect((ultima(api, "/api/v1/tecnicos/21/editar", "POST")?.cuerpo as { version: number }).version).toBe(2);
     });

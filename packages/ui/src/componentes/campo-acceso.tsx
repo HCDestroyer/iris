@@ -41,6 +41,8 @@ export function CampoConIcono({ etiqueta, error, ayuda, id, className, icono: Ic
                     {...ids.control}
                     {...props}
                     type={secreto ? (mostrar ? "text" : "password") : type}
+                    // Secreto siempre (oculto o a la vista): «Deshacer» de la isla nunca lo guarda.
+                    data-secreto={secreto ? "" : undefined}
                     className={cn("h-12 text-base", Icono && "pl-10", secreto && "pr-12")}
                 />
                 {secreto ? (

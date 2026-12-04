@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { Schema } from "@iris/contratos";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
-import { esTelefono } from "./ayudas";
+import { esTelefono, guardarIsla } from "./ayudas";
 import { AHORA_CONV, mensaje } from "./datos-conversaciones";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 
@@ -239,7 +239,7 @@ test.describe("rechazo de Meta › llamadas rechazadas con las llamadas apagadas
         await expect(interruptor).toBeChecked();
         await expect(aviso).toContainText("Quedan encendidas al guardar.");
         await expect(aviso.getByRole("button", { name: "Encender las llamadas" })).toHaveCount(0);
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Soporte ya recibe llamadas")).toBeVisible();
         expect(api.voz.recibido.configurados.at(-1)?.cuerpo).toMatchObject({ llamadasActivas: true });
         // Ya encendidas, el aviso deja de venir.
@@ -274,7 +274,7 @@ test.describe("rechazo de Meta › llamadas rechazadas con las llamadas apagadas
         const abierta = canal.version;
         canal.version += 1;
         canal.segundosSonando = 40;
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f).toContainText("Los ajustes de este número cambiaron mientras tanto");
         await expect(f).toContainText("Lo que cambiaste aquí no se guardó.");
         await sinDesbordes(page);
@@ -285,7 +285,7 @@ test.describe("rechazo de Meta › llamadas rechazadas con las llamadas apagadas
         await expect(g.getByLabel("Segundos que suena")).toHaveValue("40");
         await expect(g).not.toContainText("cambiaron mientras tanto");
         await g.locator('[data-slot="rechazadas-apagadas"]').getByRole("button", { name: "Encender las llamadas" }).click();
-        await g.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Soporte ya recibe llamadas")).toBeVisible();
         expect(api.voz.recibido.configurados.map((c) => (c.cuerpo as { version: number }).version)).toEqual([abierta, abierta + 1]);
     });

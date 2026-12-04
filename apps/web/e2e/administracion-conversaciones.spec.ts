@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, simularApi } from "./api-falsa";
-import { esTelefono } from "./ayudas";
+import { esTelefono, guardarIsla, islaDinamica } from "./ayudas";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
 
@@ -41,12 +41,12 @@ test.describe("administración de la bandeja", () => {
         await expect(form.getByText("Disponible en la fase 2.")).toBeVisible();
         // Avisos de la empresa sin el uso «Avisos»: el validador espejo lo dice.
         await form.getByRole("switch", { name: "Los avisos de la empresa salen por este número" }).check();
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText("Marca también el uso «Avisos»")).toBeVisible();
         await form.getByRole("checkbox", { name: "Avisos" }).check();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `numero-configurar-${info.project.name}.png`), fullPage: true });
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Número «Soporte» guardado")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/numeros$/);
         const cuerpo = api.conversaciones.configurados.at(-1) as { usos: string[]; avisosEmpresa: boolean; fueraDeHorario: { asistente: { activo: boolean } } };
@@ -64,13 +64,16 @@ test.describe("administración de la bandeja", () => {
         await expect(form).toBeVisible();
         await form.getByRole("button", { name: "Agregar feriado" }).click();
         await form.getByRole("textbox", { name: "Nombre" }).last().fill("Navidad");
-        await form.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText("Elige la fecha")).toBeVisible();
         await form.getByRole("button", { name: "Quitar el feriado 1" }).click();
+        // Quitar el feriado deja el horario como estaba: ya no hay nada que guardar.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await form.getByRole("textbox", { name: "Nombre" }).first().fill("Caja central");
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `horario-${info.project.name}.png`), fullPage: true });
-        await form.getByRole("button", { name: "Guardar cambios" }).click();
-        await expect(page.getByText("Horario «Caja» guardado")).toBeVisible();
+        await guardarIsla(page).click();
+        await expect(page.getByText(/Horario «Caja( central)?» guardado/)).toBeVisible();
     });
 
     test("manuales: búsqueda, vista segura sin HTML y visibilidad", async ({ page }, info) => {
@@ -100,7 +103,7 @@ test.describe("administración de la bandeja", () => {
         await form.getByRole("radio", { name: "Vista previa" }).click();
         await expect(form.getByRole("region", { name: "Vista previa" }).locator("strong")).toHaveText("192.168.1.1");
         await form.getByRole("radio", { name: /Para el cliente/ }).check();
-        await form.getByRole("button", { name: "Crear manual" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Manual «Cambio de contraseña del WiFi» creado")).toBeVisible();
     });
 
@@ -111,10 +114,10 @@ test.describe("administración de la bandeja", () => {
         await form.getByRole("textbox", { name: "Título" }).fill("Otra visita");
         await form.getByRole("textbox", { name: "Texto" }).fill("Hola {{nombre}}, vamos mañana.");
         await expect(form.getByText("Hola Carlos, vamos mañana.")).toBeVisible();
-        await form.getByRole("button", { name: "Crear respuesta" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText("Ya hay una respuesta con ese atajo")).toBeVisible();
         await form.getByRole("textbox", { name: "Atajo" }).fill("/manana");
-        await form.getByRole("button", { name: "Crear respuesta" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Respuesta «Otra visita» creada")).toBeVisible();
         await expect(page.locator('[data-respuesta="/manana"]')).toContainText("Todas las colas");
         await esperarSinDesbordes(page);

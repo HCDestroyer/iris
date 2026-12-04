@@ -63,6 +63,24 @@ describe("contraste de las piezas del kit", () => {
         expect(contraste(hex(valor(oscuro, "texto-apagado")), sobre(islaOscuro.color, islaOscuro.alfa, BLANCO))).toBeGreaterThanOrEqual(4.5);
     });
 
+    it("isla dinámica: cápsula oscura igual en los dos temas; texto, «Guardar» y botones pasan 4,5:1", () => {
+        // Los tokens van solo en el bloque claro: el oscuro no los redefine (misma cápsula).
+        expect(oscuro).not.toMatch(/--iris-isla-dinamica-fondo/);
+        const v = (n: string) => hex(valor(claro, `isla-dinamica-${n}`));
+        expect(valor(claro, "isla-dinamica-fondo")).toBe("#0f172a");
+        expect(valor(claro, "isla-dinamica-texto")).toBe("#f8fafc");
+        expect(valor(claro, "isla-dinamica-primario")).toBe("#4f46e5");
+        expect(contraste(v("texto"), v("fondo"))).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(v("tenue"), v("fondo"))).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(v("primario-texto"), v("primario"))).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(v("primario-texto"), v("primario-hover"))).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(v("secundario-texto"), v("secundario"))).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(v("secundario-texto"), v("fondo"))).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(v("peligro-texto"), v("secundario"))).toBeGreaterThanOrEqual(4.5);
+        // Íconos de estado, avance y foco (no texto): 3:1 sobre la cápsula.
+        for (const n of ["atencion", "exito", "peligro", "avance", "foco"]) expect(contraste(v(n), v("fondo"))).toBeGreaterThanOrEqual(3);
+    });
+
     it("sin transparencias (prefers-reduced-transparency): islas opacas y sin desenfoque", () => {
         const bloque = /@media \(prefers-reduced-transparency: reduce\) \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
         expect(bloque).toMatch(/--iris-isla-fondo:\s*#ffffff;/);

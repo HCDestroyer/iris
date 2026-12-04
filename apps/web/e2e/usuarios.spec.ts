@@ -3,7 +3,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { simularAccesos } from "./api-accesos";
 import { ADMIN, CON_MFA, CONSULTA, conSesion, ELENA, EMPRESAS, LECTOR, simularApi, type OpcionesApi } from "./api-falsa";
 import { simularUsuarios, type OpcionesUsuarios } from "./api-usuarios";
-import { confirmacion, pestana } from "./ayudas";
+import { botonIsla, confirmacion, guardarIsla, islaDinamica, pestana } from "./ayudas";
 import { elegirOpcion, esperarOpcion, textosOpciones } from "./controles";
 
 // «Aún no puedo crear usuarios» (PM): «Nuevo usuario» en /usuarios; en la ficha, «Editar»,
@@ -40,8 +40,15 @@ test.describe("administración de usuarios", () => {
         await expect(d).toBeVisible();
         await expect(d.getByRole("radio", { name: "Persona" })).toHaveAttribute("aria-checked", "true");
 
-        // Sin datos: los errores salen junto a cada campo.
-        await d.getByRole("button", { name: "Crear usuario" }).click();
+        // Sin tocar nada no hay isla; al tocar algo, «Crear usuario» (en la isla) valida junto a cada campo.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        // (Se repite si se escribió antes de que la pantalla quedara lista: lo de antes no se ve.)
+        await expect(async () => {
+            await d.getByLabel("Correo", { exact: true }).fill("");
+            await d.getByLabel("Correo", { exact: true }).fill("x");
+            await expect(islaDinamica(page)).toBeVisible({ timeout: 1_000 });
+        }).toPass();
+        await guardarIsla(page).click();
         await expect(d.getByText("Escribe el nombre")).toBeVisible();
 
         await d.getByLabel("Nombre", { exact: true }).fill("Marta Xol");
@@ -60,13 +67,13 @@ test.describe("administración de usuarios", () => {
 
         // Un rol sin elegir impide crear y dice qué falta.
         await d.getByRole("button", { name: "Agregar rol" }).click();
-        await expect(d.getByRole("button", { name: "Crear usuario" })).toBeDisabled();
-        await expect(d.getByText("Falta elegir el rol de cada fila para guardar.")).toBeVisible();
+        await expect(botonIsla(page, "Crear usuario")).toBeDisabled();
+        await expect(islaDinamica(page).getByText("Falta elegir el rol de cada fila para guardar.")).toBeVisible();
         await elegirOpcion(d.getByLabel("Rol 1", { exact: true }), { label: "Mesa de ayuda" });
         await d.getByRole("checkbox", { name: "Cable Norte" }).check();
         await sinDesborde(page);
         await page.screenshot({ path: path.join(carpeta, `usuarios-nuevo-${info.project.name}.png`), fullPage: true });
-        await d.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
 
         const r = page.getByTestId("usuario-creado");
         await expect(r).toContainText("Marta Xol");
@@ -97,11 +104,11 @@ test.describe("administración de usuarios", () => {
         await d.getByLabel("Nombre", { exact: true }).click();
         await expect(d.getByText("Usa al menos 12 caracteres")).toBeVisible();
         await d.getByLabel("Contraseña temporal").fill("una-clave-de-prueba");
-        await d.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Indica al menos una empresa en que operará")).toBeVisible();
 
         await d.getByRole("checkbox", { name: "Fibra Sur" }).check();
-        await d.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Ya existe un usuario con el correo ana@iris.test")).toBeVisible();
 
         // Integración: sin contraseña (entra con token) y solo con su rol de contrato.
@@ -111,7 +118,7 @@ test.describe("administración de usuarios", () => {
         await esperarOpcion(d.getByLabel("Rol 1", { exact: true }), "integracion_argos");
         await expect(d.getByText("Una integración entra solo con un token de API")).toBeVisible();
         await d.getByLabel("Correo", { exact: true }).fill("script@iris.test");
-        await d.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("usuario-creado")).toContainText("recibir un token de API");
         await expect(page.getByTestId("contrasena-creada")).toHaveCount(0);
         const altas = admin.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/usuarios");
@@ -131,19 +138,20 @@ test.describe("administración de usuarios", () => {
         await page.getByRole("link", { name: "Editar" }).click();
         await expect(page).toHaveURL(new RegExp(`/usuarios/${CON_MFA.id}/editar$`));
         const d = page.getByTestId("editar-usuario");
-        await expect(d.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+        // Sin cambios no hay isla (ni «Guardar cambios»).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await d.getByLabel("Correo", { exact: true }).fill("mario.perez@iris.test");
         await expect(d.getByText("Cambiar el correo cierra sus sesiones y su autologin")).toBeVisible();
         await sinDesborde(page);
         await page.screenshot({ path: path.join(carpeta, `usuarios-editar-${info.project.name}.png`), fullPage: true });
 
         admin.cambiarVersion(CON_MFA.id);
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d.getByText("Alguien más cambió este usuario mientras lo veías")).toBeVisible();
         await d.getByRole("button", { name: "Recargar" }).click();
         await expect(d.getByText("Alguien más cambió este usuario mientras lo veías")).toHaveCount(0);
         await expect(d.getByLabel("Correo", { exact: true })).toHaveValue("mario.perez@iris.test");
-        await d.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(d).toHaveCount(0);
         await expect(page).toHaveURL(new RegExp(`/usuarios/${CON_MFA.id}$`));
         await expect(page.getByText("mario.perez@iris.test")).toBeVisible();
@@ -246,7 +254,7 @@ test.describe("técnico sin usuario", () => {
         await d.getByRole("button", { name: "Generar" }).click();
         await sinDesborde(page);
         await page.screenshot({ path: path.join(carpeta, `usuarios-tecnico-${info.project.name}.png`), fullPage: true });
-        await d.getByRole("button", { name: "Crear usuario" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("usuario-creado")).toContainText("Rubén Chávez");
         expect(admin.peticiones.find((p) => p.ruta === "/api/v1/usuarios")?.cuerpo).toMatchObject({ roles: [{ rol: "tecnico" }], tipo: "persona" });
         await page.getByRole("button", { name: "Continuar con la ficha" }).click();
@@ -258,7 +266,7 @@ test.describe("técnico sin usuario", () => {
         const usuario = f.getByLabel("Usuario", { exact: true });
         await esperarOpcion(usuario, "500");
         await elegirOpcion(f.getByLabel("Cuadrilla", { exact: true }), { label: "Cuadrilla Sur" });
-        await f.getByRole("button", { name: "Crear técnico" }).click();
+        await guardarIsla(page).click();
         await expect(f).toHaveCount(0);
         await expect(page).toHaveURL(/\/tecnicos\/\d+$/);
         const alta = general.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tecnicos");

@@ -5,6 +5,7 @@ import type { OpcionesAsistente } from "./api-asistente";
 import { VISITAS_DE_FABRICA, type OpcionesFase3 } from "./api-asistente3";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
+import { guardarIsla } from "./ayudas";
 
 /*
  * El asistente agenda visitas (contratos/conversaciones.md §17.10): «Agendar visitas» sin
@@ -64,7 +65,7 @@ test.describe("Asistente › agenda visitas: pantalla simple", () => {
         await expect(fila.locator('[data-slot="como-agenda"]')).toHaveCount(0);
         await fila.getByRole("switch", { name: /Agendar visitas/ }).click();
         await expect(fila.locator('[data-slot="como-agenda"]')).toContainText("Antes pide DPI o NIT.");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Asistente guardado y encendido")).toBeVisible();
         const cuerpo = guardado(api);
         expect(cuerpo).not.toHaveProperty("visitas");
@@ -136,7 +137,7 @@ test.describe("Asistente › agenda visitas: cómo agenda", () => {
         await avanzado.getByRole("textbox", { name: "Visitas abiertas por cliente" }).fill("2");
         await esperarSinDesbordes(page);
         await captura(page, "visitas-avanzado");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Cómo agenda el asistente: guardado")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         const cuerpo = guardado(api);
@@ -157,14 +158,14 @@ test.describe("Asistente › agenda visitas: cómo agenda", () => {
     test("con la regla encendida, un perfil de horario nuevo con «Agendar visitas» también pide documento", async ({ page }) => {
         const api = await abrir(page, `${BASE}/visitas`);
         await formulario(page).getByRole("switch", { name: /Pedir DPI o NIT antes de agendar/ }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Cómo agenda el asistente: guardado")).toBeVisible();
         // Después se crea un perfil para otra franja, con las visitas encendidas.
         await page.goto(`${BASE}/perfiles/nuevo`);
         const f = page.getByRole("form", { name: "Nuevo perfil" });
         await f.getByRole("textbox", { name: "Nombre" }).fill("Sábado");
         await f.getByRole("switch", { name: /Agendar visitas/ }).click();
-        await page.getByRole("button", { name: "Crear perfil" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Perfil «Sábado» creado")).toBeVisible();
         const perfiles = guardado(api, 1).perfiles as { codigo: string; acciones: Record<string, boolean>; exigeVerificacionFuerte?: Record<string, boolean> }[];
         expect(perfiles.map((p) => p.codigo)).toEqual(["defecto", "noche", "sabado"]);
@@ -180,7 +181,7 @@ test.describe("Asistente › agenda visitas: cómo agenda", () => {
         await f.getByRole("textbox", { name: /Días adelante/ }).fill("");
         await f.getByRole("button", { name: "Quitar el horario 1" }).click();
         await f.getByRole("button", { name: "Agregar horario" }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Elige al menos un tipo de visita")).toBeVisible();
         await expect(f.getByText("Entre 1 y 30 días")).toBeVisible();
         await expect(f.locator('[data-bloque="2"]').getByText("Hora inválida (HH:MM)").first()).toBeVisible();
@@ -200,7 +201,7 @@ test.describe("Asistente › agenda visitas: cómo agenda", () => {
         // Se pliega antes de guardar: el error del servidor lo vuelve a abrir.
         await avanzado.getByRole("button", { name: /Avanzado/ }).click();
         await expect(avanzado.getByRole("textbox")).toHaveCount(0);
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(avanzado.getByText("Entre 1 y 100")).toBeVisible();
         await expect(avanzado.getByRole("textbox", { name: /al día en toda la empresa/ })).toHaveValue("300");
         await expect(page).toHaveURL(/\/asistente\/visitas$/);
@@ -208,7 +209,7 @@ test.describe("Asistente › agenda visitas: cómo agenda", () => {
         await esperarSinDesbordes(page);
         // Corregido, guarda.
         await avanzado.getByRole("textbox", { name: /al día en toda la empresa/ }).fill("80");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Cómo agenda el asistente: guardado")).toBeVisible();
         expect((guardado(api, 1).visitas as { visitasPorDiaEmpresa: number }).visitasPorDiaEmpresa).toBe(80);
     });

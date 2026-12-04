@@ -4,11 +4,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { Schema } from "@iris/contratos";
 import { avisar, Aviso, Campo, CampoArea, CampoSelector, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { ErrorAlta, errorEnCliente } from "@/componentes/clientes/error-alta";
 import { SelectorCliente, type SeleccionCliente } from "@/componentes/clientes/selector-cliente";
-import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { api, resolver } from "@/lib/api/cliente";
+import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { erroresACampos } from "@/lib/formularios";
 import { entradaCrearOrden, esquemaCrearOrden, type DatosCrearOrden, type EntradaFormCrearOrden } from "@/lib/ordenes/esquemas";
 import { ORDEN_TIPOS, TIPOS_ORDEN } from "@/lib/ordenes/presentacion";
@@ -47,7 +48,8 @@ export function FormularioCrearOrden({ ticket }: { ticket?: Ticket }) {
     const cliente = seleccion?.cliente ?? null;
     const [, setApagado] = useState(false);
     const [errorGeneral, setErrorGeneral] = useState<unknown>(null);
-    const clave = useRef(nuevaClaveIdempotencia());
+    // La misma clave al reintentar sin respuesta (otra solo si la API contestó).
+    const clave = useClaveIdempotencia();
     const form = useForm<EntradaFormCrearOrden, unknown, DatosCrearOrden>({ resolver: zodResolver(esquemaCrearOrden), defaultValues: vacio(ticket) });
     const errores = form.formState.errors;
     const tipoElegido = useWatch({ control: form.control, name: "tipo" });
@@ -68,12 +70,12 @@ export function FormularioCrearOrden({ ticket }: { ticket?: Ticket }) {
                 ...(cliente ? { clienteId: cliente.id } : {}),
                 ...(seleccion?.servicio ? { servicioId: seleccion.servicio.id } : {}),
             });
-            const orden = await resolver(api().POST("/api/v1/ordenes", { body: cuerpo, params: { header: { "Idempotency-Key": clave.current } } }));
+            const orden = await resolver(api().POST("/api/v1/ordenes", { body: cuerpo, params: { header: { "Idempotency-Key": clave.actual() } } }));
             avisar({ titulo: `Orden ${orden.numero} creada` });
             await liberarProteccion();
             router.replace(`/ordenes/${orden.id}`);
         } catch (error) {
-            clave.current = claveTrasError(error, clave.current);
+            clave.trasError(error);
             if (!erroresACampos(error, CAMPOS, form.setError)) {
                 setErrorGeneral(error);
             }

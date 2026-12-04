@@ -1,6 +1,6 @@
 "use client";
 
-import { avisar, Boton, cn, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelEmergente } from "@iris/ui";
+import { avisar, Boton, BotonBarra, BotonFlotante, cn, LUGAR_PUNTO_BARRA, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelEmergente, useAntesDeSalir } from "@iris/ui";
 import { Bell, CheckCheck, ClipboardPlus, Handshake, LifeBuoy, Plus, RotateCw, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ export const CREABLES: readonly Creable[] = [
 export function BotonCrear({ className }: { className?: string }) {
     const { puede } = useSesion();
     const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
     const opciones = CREABLES.filter((c) => puede([c.permiso]));
     if (opciones.length === 0) return null;
     return (
@@ -38,7 +39,7 @@ export function BotonCrear({ className }: { className?: string }) {
             </MenuDesplegableDisparador>
             <MenuDesplegableContenido align="end">
                 {opciones.map((c) => (
-                    <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => router.push(c.href)}>
+                    <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => antesDeSalir(() => router.push(c.href))}>
                         {c.etiqueta}
                     </MenuDesplegableElemento>
                 ))}
@@ -123,9 +124,11 @@ function pendientesDeTickets(datos: { slaVencidos: number; slaEnRiesgo: number; 
  * 100 %, §16.9) y lo que pide actuar según el resumen de la bandeja (SLA vencido, en riesgo, sin
  * asignar). Es un punto discreto (§10): aparece con avisos sin leer o tickets vencidos o en riesgo,
  * y crece solo cuando hay que actuar (un aviso `peligro` sin leer: el asistente se pausó). Abrir un
- * aviso lo marca leído.
+ * aviso lo marca leído. Va una sola vez por pantalla: en escritorio en la cápsula «lo que vigilas»
+ * del encabezado; en el teléfono en la barra de navegación de abajo (`forma="barra"`, con su nombre
+ * y el punto), donde el panel se abre hacia arriba.
  */
-export function BotonAvisos() {
+export function BotonAvisos({ forma = "encabezado" }: { forma?: "encabezado" | "barra" }) {
     const resumen = useResumenTickets();
     const avisos = useAvisosPanel();
     const [abierto, setAbierto] = useState(false);
@@ -181,11 +184,28 @@ export function BotonAvisos() {
         resumen?.estado === "error" ? { id: "tickets", que: "los avisos de tickets", reintentar: resumen.reintentar } : null,
     ].filter((e): e is { id: string; que: string; reintentar: () => void } => e !== null);
     const cargando = avisos.estado === "cargando" || resumen?.estado === "cargando";
+    // Punto discreto; crece (rojo, con anillo) solo cuando hay que actuar.
+    const punto = hayPunto ? (
+        <span
+            aria-hidden
+            data-testid="punto-avisos"
+            data-actuar={actuar ? "si" : "no"}
+            className={cn(
+                "absolute rounded-full",
+                forma === "barra"
+                    ? cn(LUGAR_PUNTO_BARRA, "ring-[length:var(--iris-punto-anillo)] ring-[var(--iris-punto-anillo-color)]", actuar ? "size-2.5 bg-error" : "size-[var(--iris-punto-tamano)]")
+                    : actuar
+                      ? "top-1.5 right-1.5 size-2.5 bg-error ring-2 ring-[var(--iris-punto-anillo-color)]"
+                      : "top-2 right-2 size-[0.4375rem]",
+                !actuar && (urgentes > 0 ? "bg-error" : "bg-warning"),
+            )}
+        />
+    ) : null;
     return (
         <PanelEmergente
             titulo="Avisos"
             tituloVisible
-            lado="bottom end"
+            lado={forma === "barra" ? "top" : "bottom end"}
             abierto={abierto}
             alCambiar={(a) => {
                 setAbierto(a);
@@ -193,21 +213,14 @@ export function BotonAvisos() {
             }}
             className="w-80 max-w-[calc(100vw-2rem)]"
             disparador={
-                <Boton variante="secundario" tamano="icono-sm" className="relative size-11 min-w-11 rounded-full border border-border bg-[var(--iris-tarjeta)] p-0 text-muted-foreground shadow-[var(--iris-sombra-flotante)] md:size-11 [&_svg]:size-[1.125rem]" aria-label={nombre} title="Avisos">
-                    <Bell />
-                    {hayPunto ? (
-                        <span
-                            aria-hidden
-                            data-testid="punto-avisos"
-                            data-actuar={actuar ? "si" : "no"}
-                            className={cn(
-                                "absolute rounded-full",
-                                actuar ? "top-1.5 right-1.5 size-2.5 bg-error ring-2 ring-card" : "top-2 right-2 size-[0.4375rem]",
-                                !actuar && (urgentes > 0 ? "bg-error" : "bg-warning"),
-                            )}
-                        />
-                    ) : null}
-                </Boton>
+                forma === "barra" ? (
+                    <BotonBarra icono={Bell} etiqueta="Avisos" aria-label={nombre} marca={punto} />
+                ) : (
+                    <BotonFlotante redondo aria-label={nombre} title="Avisos">
+                        <Bell />
+                        {punto}
+                    </BotonFlotante>
+                )
             }
         >
             <div className="grid gap-3">

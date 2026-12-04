@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, Boton, cn, Dialogo, DialogoContenido, Globo, PanelLateral } from "@iris/ui";
+import { Aviso, Boton, BotonFlotante, cn, Dialogo, DialogoContenido, Globo, PanelLateral } from "@iris/ui";
 import { textoContador } from "@iris/sync/chat";
 import { Building2, ChevronRight, Maximize2, MessageCircle, MessageCircleOff, MessageCircleWarning, RotateCw, SquarePen } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,8 +16,6 @@ import { useCambiarEmpresa } from "../selector-empresa";
 import { useArranqueChat, useChatEquipo } from "./proveedor";
 
 const ID_PANEL = "panel-chat-equipo";
-
-const CLASE_BOTON = "relative size-11 min-w-11 rounded-full border border-border bg-[var(--iris-tarjeta)] p-0 text-muted-foreground shadow-[var(--iris-sombra-flotante)] md:size-11 [&_svg]:size-[1.125rem]";
 
 /**
  * Ícono del chat del equipo en la barra superior, en todas las pantallas del panel. Número = lo que
@@ -36,26 +34,25 @@ export function BotonChatEquipo() {
     const enEquipo = ruta === "/equipo";
     return (
         <Globo texto="Chat del equipo">
-            <Boton
-                variante={chat.panel.abierto ? "contorno" : "secundario"}
-                tamano="icono-sm"
+            <BotonFlotante
+                redondo
                 aria-label={etiqueta}
                 aria-expanded={enEquipo ? undefined : chat.panel.abierto}
                 aria-controls={chat.panel.abierto ? ID_PANEL : undefined}
                 data-slot="boton-chat-equipo"
                 data-estado="listo"
-                className={cn(CLASE_BOTON, chat.panel.abierto && "border-primary text-primary")}
+                className={cn(chat.panel.abierto && "border-primary text-primary")}
                 onClick={() => (chat.panel.abierto ? chat.cerrarPanel() : chat.abrirPanel())}
             >
                 <MessageCircle />
                 {n > 0 ? (
-                    <span aria-hidden data-slot="insignia-chat-equipo" className="absolute -top-1.5 -right-1.5 min-w-[1.125rem] rounded-full bg-primary px-1 text-center text-[0.625rem] leading-[1.125rem] font-bold text-primary-foreground ring-2 ring-background tabular-nums">
+                    <span aria-hidden data-slot="insignia-chat-equipo" className="absolute -top-1 -right-1 min-w-[1.125rem] rounded-full bg-primary px-1 text-center text-[0.625rem] leading-[1.125rem] font-bold text-primary-foreground ring-2 ring-[var(--iris-punto-anillo-color)] tabular-nums">
                         {textoContador(n)}
                     </span>
                 ) : chat.punto ? (
-                    <span aria-hidden data-slot="punto-chat-equipo" className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-background" />
+                    <span aria-hidden data-slot="punto-chat-equipo" className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-[var(--iris-punto-anillo-color)]" />
                 ) : null}
-            </Boton>
+            </BotonFlotante>
         </Globo>
     );
 }
@@ -79,20 +76,19 @@ function BotonChatNoDisponible({ arranque }: { arranque: ArranqueChat }) {
     return (
         <>
             <Globo texto={globo}>
-                <Boton
-                    variante="secundario"
-                    tamano="icono-sm"
+                <BotonFlotante
+                    redondo
                     aria-label={globo}
                     aria-haspopup={cargando ? undefined : "dialog"}
                     aria-busy={cargando || undefined}
                     data-slot="boton-chat-equipo"
                     data-estado={arranque.estado}
-                    className={cn(CLASE_BOTON, "text-[var(--iris-texto-apagado)]", arranque.estado === "error" && "text-warning")}
+                    className={cn("text-[var(--iris-texto-apagado)]", arranque.estado === "error" && "text-warning")}
                     onClick={cargando ? undefined : () => setAbierto(true)}
                 >
                     <Icono />
-                    {arranque.estado === "error" ? <span aria-hidden className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-warning ring-2 ring-background" /> : null}
-                </Boton>
+                    {arranque.estado === "error" ? <span aria-hidden className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-warning ring-2 ring-[var(--iris-punto-anillo-color)]" /> : null}
+                </BotonFlotante>
             </Globo>
             {cargando ? null : (
                 <Dialogo open={abierto} onOpenChange={setAbierto}>

@@ -1,21 +1,6 @@
 "use client";
 
-import {
-    AvatarUsuario,
-    Boton,
-    Dialogo,
-    DialogoContenido,
-    MenuDesplegable,
-    MenuDesplegableContenido,
-    MenuDesplegableDisparador,
-    MenuDesplegableElemento,
-    MenuDesplegableEtiqueta,
-    MenuDesplegableSeparador,
-    MenuCuenta,
-    MenuEnLinea,
-    PanelEmergente,
-    type OpcionCuenta,
-} from "@iris/ui";
+import { AvatarUsuario, Boton, Dialogo, DialogoContenido, MenuCuenta, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, MenuDesplegableEtiqueta, MenuDesplegableSeparador, MenuEnLinea, type OpcionCuenta, PanelEmergente, useAntesDeSalir } from "@iris/ui";
 import { ChevronDown, CircleCheck, CircleUserRound, KeyRound, Link2, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
@@ -41,6 +26,12 @@ const Cuenta = createContext<ContextoCuenta | null>(null);
  * Dueño del diálogo «Cambiar contraseña»: vive fuera del menú para que siga abierto aunque el menú
  * (o la hoja «Más» del teléfono) se cierre al elegir la opción.
  */
+/** Cerrar sesión con cambios sin guardar no sale: la isla dinámica se sacude y lo dice. */
+function useCerrarSesionProtegido(cerrar: () => void): () => void {
+    const antesDeSalir = useAntesDeSalir();
+    return () => antesDeSalir(cerrar);
+}
+
 export function ProveedorCuenta({ children }: { children: ReactNode }) {
     const { refrescarSesion } = useSesion();
     const router = useRouter();
@@ -116,7 +107,8 @@ function OpcionesCuenta({ cerrando, cerrarSesion, antes, soloCorreo = false }: P
  * la empresa; dentro, la disponibilidad en la bandeja (si atiende conversaciones), la empresa activa
  * (si hay varias), el tema y las opciones de siempre, «Manual y atajos» y «Cerrar sesión» al final.
  */
-export function CuentaEncabezado({ cerrando, cerrarSesion }: Props) {
+export function CuentaEncabezado({ cerrando, cerrarSesion: cerrar }: Props) {
+    const cerrarSesion = useCerrarSesionProtegido(cerrar);
     const { yo, puede, empresas } = useSesion();
     const router = useRouter();
     const ruta = usePathname();
@@ -171,7 +163,8 @@ export function CuentaEncabezado({ cerrando, cerrarSesion }: Props) {
  * Menú del usuario en la barra superior: su nombre y correo, «Mi perfil», «Cambiar contraseña»,
  * «Configurar verificación en dos pasos» (si no la tiene) y «Cerrar sesión».
  */
-export function MenuUsuario({ cerrando, cerrarSesion }: Props) {
+export function MenuUsuario({ cerrando, cerrarSesion: cerrar }: Props) {
+    const cerrarSesion = useCerrarSesionProtegido(cerrar);
     const { yo } = useSesion();
     return (
         <MenuDesplegable>
@@ -200,7 +193,8 @@ function textoRol(rol: string | undefined): string {
  * La cuenta al pie de la barra lateral (nuevo diseño): iniciales, nombre y rol; abre el mismo
  * menú que en la barra superior. Contraída, solo las iniciales.
  */
-export function MenuUsuarioLateral({ cerrando, cerrarSesion, contraida = false }: Props & { contraida?: boolean }) {
+export function MenuUsuarioLateral({ cerrando, cerrarSesion: cerrar, contraida = false }: Props & { contraida?: boolean }) {
+    const cerrarSesion = useCerrarSesionProtegido(cerrar);
     const { yo } = useSesion();
     const rol = textoRol(yo.usuario.roles?.[0]?.rol);
     const disponibilidad = useDisponibilidad();
@@ -286,7 +280,8 @@ function CuentaConDisponibilidad({ cerrando, cerrarSesion, contraida, rol }: Pro
 }
 
 /** La cuenta como menú a la vista, dentro de «Más» en el teléfono; `antes` cierra la hoja. */
-export function MenuCuentaLista({ cerrando, cerrarSesion, antes }: Props & { antes: () => void }) {
+export function MenuCuentaLista({ cerrando, cerrarSesion: cerrar, antes }: Props & { antes: () => void }) {
+    const cerrarSesion = useCerrarSesionProtegido(cerrar);
     return <MenuEnLinea etiqueta="Tu cuenta">{OpcionesCuenta({ cerrando, cerrarSesion, antes })}</MenuEnLinea>;
 }
 

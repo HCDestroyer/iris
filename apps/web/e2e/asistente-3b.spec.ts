@@ -5,6 +5,7 @@ import { PERFIL_GENERAL, type OpcionesFase3 } from "./api-asistente3";
 import { elegirOpcion, esperarOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { guardarIsla, islaDinamica } from "./ayudas";
 
 /*
  * Fase 3b del asistente: atiende solo (contratos/conversaciones.md §17.8, §17.8.1 y §17.8.2). Las
@@ -66,7 +67,7 @@ test.describe("Asistente 3b › qué puede hacer solo", () => {
         await esperarSinDesbordes(page);
         await captura(page, "3b-principal");
 
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Asistente guardado y encendido")).toBeVisible();
         expect(guardado(api)).toMatchObject({
             modoAutonomo: "sin_nadie",
@@ -89,7 +90,9 @@ test.describe("Asistente 3b › qué puede hacer solo", () => {
         await expect(vigencia).toHaveValue("60");
         await expect(avanzado).toContainText("deja de atender solo");
         await vigencia.fill("");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        // El número se toma al salir del campo (como al pulsar «Guardar»).
+        await vigencia.press("Tab");
+        await guardarIsla(page).click();
         await expect(avanzado.getByText("Entre 5 y 1,440 minutos (un día)")).toBeVisible();
         expect(api.conversaciones.asistente.guardados).toHaveLength(0);
         await vigencia.fill("120");
@@ -98,7 +101,7 @@ test.describe("Asistente 3b › qué puede hacer solo", () => {
         await expect(abrirlo).toContainText("Gasta hasta el 50 % del tope atendiendo solo · la identidad vale 2 h");
         await esperarSinDesbordes(page);
         await captura(page, "3b-limites-avanzado");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Límites del asistente guardados")).toBeVisible();
         expect(guardado(api)).toMatchObject({ presupuestoAutonomoPct: 50, verificacionFuerteMin: 120, maxTurnos: 8 });
     });
@@ -140,10 +143,13 @@ test.describe("Asistente 3b › perfiles por horario", () => {
         await page.getByRole("link", { name: "Agregar perfil" }).click();
         await expect(page).toHaveURL(/\/perfiles\/nuevo$/);
         const f = page.getByRole("form", { name: "Nuevo perfil" });
-        await page.getByRole("button", { name: "Crear perfil" }).click();
+        // Sin tocar nada no hay isla; guardar sin nombre valida junto al campo.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await elegirPrioridad(f.getByLabel("Prioridad máxima de sus tickets"), "media");
+        await guardarIsla(page).click();
         await expect(f.getByText("Escribe el nombre del perfil")).toBeVisible();
         await f.getByRole("textbox", { name: "Nombre" }).fill("noche");
-        await page.getByRole("button", { name: "Crear perfil" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ya hay un perfil con ese nombre")).toBeVisible();
         expect(api.conversaciones.asistente.guardados).toHaveLength(0);
         await f.getByRole("textbox", { name: "Nombre" }).fill("Fin de semana");
@@ -155,7 +161,7 @@ test.describe("Asistente 3b › perfiles por horario", () => {
         await elegirPrioridad(f.getByLabel("Prioridad máxima de sus tickets"), "media");
         await esperarSinDesbordes(page);
         await captura(page, "3b-perfil-nuevo");
-        await page.getByRole("button", { name: "Crear perfil" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Perfil «Fin de semana» creado")).toBeVisible();
         await expect(page).toHaveURL(/\/asistente\/perfiles$/);
         const cuerpo = guardado(api);
@@ -188,7 +194,7 @@ test.describe("Asistente 3b › perfiles por horario", () => {
         await expect(f.getByRole("switch", { name: /Promesas de pago/ })).toBeChecked();
         await esperarOpcion(f.getByLabel("Prioridad máxima de sus tickets"), "media");
         await f.getByRole("textbox", { name: "Nombre" }).fill("Madrugada");
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Perfil «Madrugada» guardado")).toBeVisible();
         expect(guardado(api)).toMatchObject({ perfiles: [{ codigo: "defecto" }, { codigo: "noche", nombre: "Madrugada", acciones: { promesa_pago: true } }] });
 
@@ -217,7 +223,7 @@ test.describe("Asistente 3b › perfiles por horario", () => {
         await elegirOpcion(selector, "noche");
         await esperarSinDesbordes(page);
         await captura(page, "3b-horario-franja");
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Horario «Soporte · extendido» guardado")).toBeVisible();
         expect(api.conversaciones.horarios.find((h) => h.id === 1)).toMatchObject({ version: 4, franjas: [{ dias: [1, 2, 3, 4, 5, 6, 7], inicio: "06:00", fin: "22:00", perfil: "noche" }] });
         // La lista de perfiles ya dice dónde se usa.
@@ -252,7 +258,7 @@ test.describe("Asistente 3b › perfiles por horario", () => {
         await expect(f.locator('[data-slot="aviso-cerrar-feriado"]')).toHaveCount(0);
         await esperarOpcion(f.getByLabel("Feriado 1: qué hace el asistente"), "noche");
         await f.locator('input[name="nombre"]').fill("Soporte · feriados");
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Horario «Soporte · feriados» guardado")).toBeVisible();
         expect(api.conversaciones.horarios.find((h) => h.id === 1)?.feriados).toEqual([
             {

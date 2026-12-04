@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, CREDENCIALES_WA, simularApi, type ApiFalsa, type OpcionesApi } from "./api-falsa";
 import type { ResultadoMeta } from "./api-numeros";
-import { esTelefono } from "./ayudas";
+import { esTelefono, guardarIsla, islaDinamica, salidaBloqueada } from "./ayudas";
 import { buscarDesbordes } from "./desbordes";
 import { SECCIONES_GUIA } from "../lib/numeros/guia";
 
@@ -46,8 +46,8 @@ async function llenarNumero(page: Page) {
 
 async function agregarYProbar(page: Page, resultado?: ResultadoMeta) {
     const api = await abrir(page, "/administracion/numeros/nuevo/api", resultado ? { numeros: { resultadoNuevo: resultado } } : {});
-    const form = await llenarNumero(page);
-    await form.getByRole("button", { name: "Guardar y probar" }).click();
+    await llenarNumero(page);
+    await guardarIsla(page).click();
     await expect(page.getByRole("heading", { level: 1, name: "Conectar Soporte técnico" })).toBeVisible();
     return api;
 }
@@ -111,7 +111,10 @@ test.describe("números de WhatsApp", () => {
         await expect(form.getByRole("link", { name: "Conectar con QR" })).toHaveAttribute("href", "/administracion/numeros/nuevo/qr");
         // El verify token lo genera el servidor: antes de guardar no hay ninguno.
         await expect(form.getByText("Iris lo genera al guardar")).toBeVisible();
-        await form.getByRole("button", { name: "Guardar y probar" }).click();
+        // Sin tocar nada no hay isla; al quitar un uso aparece y «Guardar» valida todo como la API.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await form.getByRole("checkbox", { name: "Soporte" }).uncheck();
+        await guardarIsla(page).click();
         await expect(form.getByText("Escribe un nombre")).toBeVisible();
         await expect(form.getByText("Escribe el número")).toBeVisible();
         await expect(form.getByText("Pega el Phone number ID")).toBeVisible();
@@ -123,7 +126,7 @@ test.describe("números de WhatsApp", () => {
         await form.getByRole("textbox", { name: "Token de acceso" }).fill("EAAG-corto");
         await form.getByRole("textbox", { name: "App secret" }).fill("corto");
         await form.getByRole("checkbox", { name: "Soporte" }).uncheck();
-        await form.getByRole("button", { name: "Guardar y probar" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText(/E\.164/).last()).toBeVisible();
         await expect(form.getByText("Solo números (hasta 30 dígitos)")).toBeVisible();
         await expect(form.getByText("El token tiene entre 20 y 1024 caracteres")).toBeVisible();
@@ -144,11 +147,9 @@ test.describe("números de WhatsApp", () => {
         expect(page.url()).not.toContain("EAAG");
         await captura(page, "agregar-errores");
 
-        // Salir con cambios pregunta antes.
+        // Salir con cambios no sale: la isla se sacude y lo dice.
         if (!esTelefono(page) || info.project.name.startsWith("escritorio")) {
-            await form.getByRole("button", { name: "Cancelar" }).click();
-            await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toBeVisible();
-            await page.getByRole("button", { name: "Seguir editando" }).click();
+            await salidaBloqueada(page, () => page.goBack());
             await expect(form).toBeVisible();
         }
     });
@@ -228,10 +229,10 @@ test.describe("números de WhatsApp", () => {
         await prueba.getByRole("button", { name: "Cambiar token" }).click();
         const token = page.getByRole("form", { name: "Cambiar token" }).getByRole("textbox", { name: "Token de acceso" });
         await expect(token).toBeFocused();
-        await page.getByRole("button", { name: "Guardar y probar" }).click();
-        await expect(page.getByText("Pega el token nuevo")).toBeVisible();
+        // Sin escribir el token nuevo no hay nada que guardar (ni isla).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await token.fill("token-nuevo-de-prueba-0123456789");
-        await page.getByRole("button", { name: "Guardar y probar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Token guardado")).toBeVisible();
         await expect(prueba.getByRole("heading", { name: "Webhook sin verificar todavía" })).toBeVisible();
         const cambio = api.numeros.cuerpos.find((c) => c.ruta.endsWith("/actualizar"));
@@ -272,7 +273,7 @@ test.describe("números de WhatsApp", () => {
         await form.getByRole("button", { name: "Cambiar: app secret" }).click();
         await expect(form.getByText(/Vacío: se queda el guardado el 3 nov\.? 2026\./)).toBeVisible();
         await form.getByRole("textbox", { name: "Nombre" }).fill("Avisos y soporte");
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Credenciales de «Avisos y soporte» guardadas")).toBeVisible();
         const cuerpo = api.numeros.cuerpos.find((c) => c.ruta.endsWith("/2/actualizar"))?.cuerpo;
         expect(cuerpo).toMatchObject({ nombre: "Avisos y soporte", version: 1 });

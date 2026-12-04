@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { entradaActiva, GRUPOS, MENU, menuAgrupado, menuVisible, repartoTelefono } from "./menu";
+import { accesosIsla, entradaActiva, GRUPOS, MENU, menuAgrupado, menuVisible, perfilIsla, type Permiso } from "./menu";
 
 const enumPermiso: string[] = JSON.parse(
     readFileSync(fileURLToPath(new URL("../../../packages/contratos/openapi.json", import.meta.url)), "utf8"),
@@ -103,13 +103,71 @@ describe("menú por permisos", () => {
         expect(menuVisible(["tickets.ver"]).map((e) => e.href)).not.toContain("/mapa");
     });
 
-    it("teléfono: barra inferior con lo principal que se puede ver; el resto va en «Más»", () => {
-        const todos = [...new Set(MENU.flatMap((e) => e.permisos ?? []))];
-        const { barra, resto } = repartoTelefono(todos);
-        expect(barra.map((e) => e.etiquetaCorta ?? e.etiqueta)).toEqual(["Inicio", "Tickets", "Órdenes", "Agenda"]);
-        expect(resto.flatMap((g) => g.entradas.map((e) => e.etiqueta))).toEqual(["Conversaciones", "Equipo", "Mapa", "Técnicos", "Comercial", "Encuestas", "Reportes", "Usuarios", "Administración"]);
-        const soloTickets = repartoTelefono(["tickets.ver"]);
-        expect(soloTickets.barra.map((e) => e.etiqueta)).toEqual(["Inicio", "Tickets"]);
-        expect(soloTickets.resto).toEqual([]);
+    it("«Bandeja» es el nombre corto de Conversaciones (isla del teléfono y menú compacto)", () => {
+        expect(MENU.find((e) => e.href === "/conversaciones")?.etiquetaCorta).toBe("Bandeja");
+    });
+});
+
+/*
+ * Permisos de los roles base que deciden los accesos (lo que importa de `RolesBase` en
+ * apps/api/internal/nucleo/permisos.go): con esto la isla elige igual que con el rol completo.
+ */
+const ROLES: Record<string, Permiso[]> = {
+    admin: [...new Set(MENU.flatMap((e) => e.permisos ?? []))].concat(["tickets.responder", "ordenes.asignar", "ordenes.registrar", "conversaciones.responder"]),
+    supervisor: ["tickets.ver", "tickets.responder", "ordenes.ver", "ordenes.asignar", "agenda.ver", "prospectos.ver", "conversaciones.ver", "conversaciones.responder", "reportes.ver"],
+    despacho: ["tickets.ver", "tickets.crear", "tickets.asignar", "ordenes.ver", "ordenes.asignar", "ordenes.programar", "agenda.ver", "campo.ver_posiciones", "conversaciones.ver", "conversaciones.responder"],
+    tecnico: ["ordenes.ver_propias", "ordenes.registrar", "ordenes.cerrar", "chat.ver"],
+    soporte: ["tickets.ver", "tickets.responder", "tickets.crear", "conversaciones.ver", "conversaciones.responder", "encuestas.ver", "chat.ver"],
+    ventas: ["prospectos.ver", "prospectos.crear", "agenda.ver", "conversaciones.ver", "conversaciones.responder"],
+    lectura: ["tickets.ver", "ordenes.ver", "agenda.ver", "prospectos.ver", "conversaciones.ver", "reportes.ver"],
+    caja: ["conversaciones.ver", "boletas.aprobar"],
+};
+
+const accesos = (rol: string) => accesosIsla(ROLES[rol]).map((e) => e.etiquetaCorta ?? e.etiqueta);
+
+describe("isla del teléfono: dos accesos según el rol (por sus permisos)", () => {
+    it("soporte o agente: Tickets · Bandeja", () => {
+        expect(perfilIsla(ROLES.soporte)).toBe("soporte");
+        expect(accesos("soporte")).toEqual(["Tickets", "Bandeja"]);
+        // Un agente solo de conversaciones (rol propio): la bandeja, y lo que pueda ver después.
+        expect(perfilIsla(["conversaciones.ver", "conversaciones.responder"])).toBe("atencion");
+        expect(accesosIsla(["conversaciones.ver", "conversaciones.responder", "agenda.ver"]).map((e) => e.etiquetaCorta ?? e.etiqueta)).toEqual(["Bandeja", "Agenda"]);
+    });
+
+    it("técnico o despacho: Órdenes · Agenda", () => {
+        expect(perfilIsla(ROLES.despacho)).toBe("campo");
+        expect(accesos("despacho")).toEqual(["Órdenes", "Agenda"]);
+        // El técnico no ve la agenda del panel: solo Órdenes (nunca un acceso sin permiso).
+        expect(perfilIsla(ROLES.tecnico)).toBe("campo");
+        expect(accesos("tecnico")).toEqual(["Órdenes"]);
+    });
+
+    it("ventas: Comercial · Agenda", () => {
+        expect(perfilIsla(ROLES.ventas)).toBe("ventas");
+        expect(accesos("ventas")).toEqual(["Comercial", "Agenda"]);
+    });
+
+    it("supervisor o admin: Tickets · Órdenes", () => {
+        expect(perfilIsla(ROLES.supervisor)).toBe("supervision");
+        expect(accesos("supervisor")).toEqual(["Tickets", "Órdenes"]);
+        expect(perfilIsla(ROLES.admin)).toBe("supervision");
+        expect(accesos("admin")).toEqual(["Tickets", "Órdenes"]);
+    });
+
+    it("el resto (lectura, caja): los dos primeros que puede ver; nunca repite ni inventa", () => {
+        expect(perfilIsla(ROLES.lectura)).toBe("consulta");
+        expect(accesos("lectura")).toEqual(["Tickets", "Órdenes"]);
+        expect(accesos("caja")).toEqual(["Bandeja"]);
+        expect(accesosIsla([])).toEqual([]);
+        expect(accesosIsla(null)).toEqual([]);
+    });
+
+    it("nunca lleva Inicio (va fijo) ni una pantalla fuera del menú", () => {
+        for (const rol of Object.keys(ROLES)) {
+            const hrefs = accesosIsla(ROLES[rol]).map((e) => e.href);
+            expect(hrefs).not.toContain("/");
+            expect(hrefs).not.toContain("/despacho");
+            expect(new Set(hrefs).size).toBe(hrefs.length);
+        }
     });
 });

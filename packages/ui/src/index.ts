@@ -183,11 +183,15 @@ export { CampoMoneda, type PropsCampoMoneda } from "./componentes/campo-moneda";
 export {
     BotonBuscar,
     BotonFlotante,
+    CapsulaEncabezado,
+    CLASE_EN_CAPSULA,
     CLASE_ISLA_ENCABEZADO,
     EncabezadoPanel,
     IndicadorEstado,
+    useEnCapsula,
     type PropsBotonBuscar,
     type PropsBotonFlotante,
+    type PropsCapsulaEncabezado,
     type PropsEncabezadoPanel,
     type PropsIndicadorEstado,
     type TonoIndicador,
@@ -197,12 +201,10 @@ export { FilaLista, ListaFilas, type PropsFilaLista, type PropsListaFilas, type 
 export { gruposMenuAcciones, MenuAcciones, type AccionMenu, type PropsMenuAcciones } from "./componentes/menu-acciones";
 export { MenuCuenta, type OpcionCuenta, type PropsMenuCuenta } from "./componentes/menu-cuenta";
 export {
-    IslaInferior,
     MenuIsla,
     textoContadorIsla,
     type EntradaIsla,
     type GrupoIsla,
-    type PropsIslaInferior,
     type PropsMenuIsla,
     type TonoContadorIsla,
 } from "./componentes/menu-isla";
@@ -228,7 +230,46 @@ export {
     type PropsResumenPares,
 } from "./componentes/confirmacion";
 export { claveIdempotencia } from "./idempotencia";
-export { ANCHO_ESCRITORIO, PanelBarraAccion, VARIABLE_BARRA_ACCION, type PropsPanelBarraAccion } from "./componentes/panel-barra-accion";
+export {
+    BarraNavegacion,
+    BotonBarra,
+    DestinoBarra,
+    LUGAR_PUNTO_BARRA,
+    VARIABLE_BARRA_NAVEGACION,
+    type PropsBarraNavegacion,
+    type PropsBotonBarra,
+    type PropsDestinoBarra,
+} from "./componentes/barra-navegacion";
+export {
+    BotonIsla,
+    DURACION_DESCARTADO_MS,
+    DURACION_GUARDADO_DESHACER_MS,
+    DURACION_GUARDADO_MS,
+    porcentajeProceso,
+    ProveedorIslaDinamica,
+    textoCambios,
+    textoSeleccion,
+    useAntesDeSalir,
+    useCambiosPendientes,
+    useHayIslaDinamica,
+    useHaySinGuardar,
+    useIslaDinamica,
+    useProcesoIsla,
+    useSeleccionIsla,
+    VARIABLE_ISLA_DINAMICA,
+    vistaIsla,
+    type CambiosIsla,
+    type ConfirmacionBotonIsla,
+    type GuardadoIsla,
+    type ProcesoIsla,
+    type PropsBotonIsla,
+    type PropsBotonIslaPeligro,
+    type SeleccionIsla,
+    type VistaIsla,
+} from "./componentes/isla-dinamica";
+export { aplicarValores, avisosSinRestaurar, leerValores } from "./componentes/valores-formulario";
+export { CADUCIDAD_RESTAURACION_MS, crearAlmacenRestauracion, type AlmacenRestauracion } from "./componentes/restauracion-isla";
+export { altoConIsla, ANCHO_ESCRITORIO, EVENTO_ISLA, PanelBarraAccion, VARIABLE_BARRA_ACCION, type PropsPanelBarraAccion } from "./componentes/panel-barra-accion";
 export { estadosPasos, Pasos, ResumenPaso, textoResumen, type EstadoPaso, type PasoAsistente, type PropsPasos, type PropsResumenPaso } from "./componentes/pasos";
 export {
     ASPECTO_VERIFICACION,

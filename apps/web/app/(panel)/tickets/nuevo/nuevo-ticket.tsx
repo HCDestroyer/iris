@@ -3,12 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { avisar, Aviso, Campo, CampoArea, CampoSelector, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { ErrorAlta, errorEnCliente } from "@/componentes/clientes/error-alta";
 import { SelectorCliente, type SeleccionCliente } from "@/componentes/clientes/selector-cliente";
 import { useCategorias } from "@/componentes/tickets/catalogos";
-import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { api, resolver } from "@/lib/api/cliente";
+import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { vincularTicketCentralita } from "@/lib/centralita/api";
 import { erroresACampos } from "@/lib/formularios";
 import { useSesion } from "@/lib/sesion";
@@ -45,7 +46,8 @@ export function NuevoTicket() {
     // Búsqueda sin elegir o «Cambiar cliente» abierto: no se manda ni el anterior ni ninguno.
     const [clienteAMedias, setClienteAMedias] = useState<string | null>(null);
     const [errorGeneral, setErrorGeneral] = useState<unknown>(null);
-    const clave = useRef(nuevaClaveIdempotencia());
+    // La misma clave al reintentar sin respuesta (otra solo si la API contestó).
+    const clave = useClaveIdempotencia();
     const form = useForm<EntradaFormCrear, unknown, DatosCrearTicket>({ resolver: zodResolver(esquemaCrearTicket), defaultValues: VACIO });
     const errores = form.formState.errors;
     const buscarCliente = puede(["clientes.ver"]);
@@ -70,7 +72,7 @@ export function NuevoTicket() {
             if (cliente) {
                 delete cuerpo.contacto;
             }
-            const ticket = await resolver(api().POST("/api/v1/tickets", { body: cuerpo, params: { header: { "Idempotency-Key": clave.current } } }));
+            const ticket = await resolver(api().POST("/api/v1/tickets", { body: cuerpo, params: { header: { "Idempotency-Key": clave.actual() } } }));
             avisar({ titulo: `Ticket ${ticket.numero} creado` });
             if (llamada) {
                 try {
@@ -82,7 +84,7 @@ export function NuevoTicket() {
             await liberarProteccion();
             router.replace(`/tickets/${ticket.id}`);
         } catch (error) {
-            clave.current = claveTrasError(error, clave.current);
+            clave.trasError(error);
             const campos = ["asunto", "categoriaId", "prioridad", "descripcion", "contacto.nombre", "contacto.telefono", "contacto.correo"] as const;
             if (!erroresACampos(error, campos, form.setError)) {
                 setErrorGeneral(error);

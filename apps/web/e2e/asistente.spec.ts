@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
 import { DETALLE_PROVEEDOR, TEXTO_OTRA, TEXTO_SUGERIDO, type OpcionesAsistente } from "./api-asistente";
-import { abrirMenu, esTelefono, hojaMas } from "./ayudas";
+import { abrirMenu, esTelefono, guardarIsla, hojaMas, salidaBloqueada } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -310,7 +310,7 @@ test.describe("administración › asistente de IA", () => {
         await f.getByRole("checkbox", { name: /Fallas de red de Horus/ }).click();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `ajustes-${info.project.name}.png`), fullPage: true });
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Conexión con la IA guardada")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         const cuerpo = api.conversaciones.asistente.guardados[0] as Record<string, unknown>;
@@ -330,7 +330,7 @@ test.describe("administración › asistente de IA", () => {
         await expect(campo).toHaveAttribute("data-1p-ignore", /.*/);
         await expect(campo).toHaveValue("");
         await campo.fill("sk-nueva-123");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         expect(api.conversaciones.asistente.guardados[0]).toMatchObject({ clave: "sk-nueva-123", proveedor: "anthropic" });
     });
@@ -346,20 +346,20 @@ test.describe("administración › asistente de IA", () => {
         const modelo = f.getByRole("textbox", { name: "Modelo" });
         await expect(modelo).toHaveValue("qwen3:32b");
         await modelo.fill("mistral-small");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Alguien más cambió los ajustes").first()).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/asistente\/conexion$/);
         expect(api.conversaciones.asistente.guardados[0]).toMatchObject({ modelo: "mistral-small" });
     });
 
-    test("validación espejo del servidor y salir con cambios pregunta", async ({ page }) => {
+    test("validación espejo del servidor y salir con cambios no sale", async ({ page }) => {
         await abrir(page, {}, "/administracion/asistente/conexion");
         const f = formulario(page);
         await f.getByLabel("Dirección").fill("ftp://servidor");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Una dirección http:// o https:// sin usuario, contraseña ni parámetros")).toBeVisible();
-        await page.getByRole("button", { name: "Cancelar" }).click();
-        await expect(page.getByRole("alertdialog")).toBeVisible();
+        // Salir con cambios no sale: la isla se sacude y lo dice.
+        await salidaBloqueada(page, () => page.goBack());
     });
 
     const conClave = { proveedor: "openai_compatible", url: "https://openrouter.ai/api/v1", modelo: "llama3.1:8b", claveGuardadaEn: "2026-10-20T15:00:00Z" } as const;
@@ -377,11 +377,11 @@ test.describe("administración › asistente de IA", () => {
         await expect(campo).toBeVisible();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `ajustes-clave-requerida-${info.project.name}.png`) });
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Con otro proveedor u otra dirección hay que escribir la clave de nuevo").last()).toBeVisible();
         expect(api.conversaciones.asistente.guardados).toHaveLength(0);
         await campo.fill("gsk-nueva");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         expect(api.conversaciones.asistente.guardados[0]).toMatchObject({ url: "https://api.groq.com/openai/v1", clave: "gsk-nueva" });
     });
@@ -392,7 +392,7 @@ test.describe("administración › asistente de IA", () => {
         await expect(f.getByRole("group", { name: "Clave" })).toContainText("guardada el");
         await expect(f.locator(`input[name="clave"]`)).toHaveCount(0);
         await f.locator(`[data-opcion="boton"]`).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         const campo = f.locator(`input[name="clave"]`);
         await expect(campo).toBeVisible();
         await expect(campo).toHaveAttribute("aria-invalid", "true");
@@ -407,7 +407,7 @@ test.describe("administración › asistente de IA", () => {
         await expect(f.locator('[data-slot="clave-requerida"]')).toHaveText("Con otro proveedor u otra dirección hay que escribir la clave de nuevo o quitarla.");
         await f.getByRole("button", { name: "Quitar clave" }).click();
         await expect(f.locator('[data-slot="clave-quitada"]')).toContainText("La clave guardada se quitará al guardar.");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         expect(api.conversaciones.asistente.guardados[0]).toMatchObject({ url: "http://10.0.0.21:11434", clave: "" });
     });
@@ -421,7 +421,7 @@ test.describe("administración › asistente de IA", () => {
         await expect(f.locator('[data-lista-modelos="listo"]')).toBeVisible();
         expect(api.conversaciones.asistente.consultasModelos[0]).toEqual({ proveedor: "ollama", url: "http://10.0.0.30:11434" });
         await f.getByLabel("Dirección").fill("http://localhost:11434");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("No se permiten direcciones de este equipo ni de metadatos")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/asistente\/conexion$/);
     });
