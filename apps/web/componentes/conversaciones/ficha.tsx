@@ -98,7 +98,7 @@ export function FichaCliente({ conv, identidad, pestana, alCambiarPestana, alAct
                         variante="fantasma"
                         className={cn(
                             "h-10 rounded-none px-0 text-[0.8125rem] font-semibold hover:bg-transparent",
-                            actual === id ? "text-foreground shadow-[inset_0_-2px_0_var(--hx-text)]" : "text-muted-foreground",
+                            actual === id ? "text-foreground shadow-[inset_0_-2px_0_var(--iris-texto)]" : "text-muted-foreground",
                         )}
                         aria-current={actual === id ? "true" : undefined}
                         onClick={() => alCambiarPestana(id)}

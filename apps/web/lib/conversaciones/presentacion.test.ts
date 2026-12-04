@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AHORA_CONV } from "../../e2e/datos-conversaciones";
 import {
     aplicarRespuesta,
+    CLASE_PILDORA_USO,
     formatearNumero,
     horaLista,
     iniciales,
@@ -20,6 +21,11 @@ describe("presentación de la bandeja", () => {
         expect(tonoDeCanal({ usos: ["cobros"] })).toBe("alerta");
         expect(tonoDeCanal({ usos: ["avisos"] })).toBe("info");
         expect(tonoDeCanal({ usos: [] })).toBe("neutro");
+    });
+
+    it("la píldora del uso es neutra: no se parece a un estado", () => {
+        expect(CLASE_PILDORA_USO).toBe("bg-elevated text-muted-foreground");
+        expect(CLASE_PILDORA_USO).not.toMatch(/success|warning|error|info|primary/);
     });
 
     it("número de Guatemala en grupos e iniciales", () => {

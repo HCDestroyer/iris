@@ -658,7 +658,7 @@ function Accesos() {
 
 function AccesoModulo({ href, etiqueta, icono: Icono }: { href: string; etiqueta: string; icono: LucideIcon }) {
     return (
-        <Tarjeta className="h-full rounded-xl transition-shadow duration-150 hover:shadow-[0_0_0_1px_var(--hx-primary)]">
+        <Tarjeta className="h-full rounded-xl transition-shadow duration-150 hover:shadow-[0_0_0_1px_var(--iris-primario)]">
             <Link href={href} className="flex h-full items-center gap-3 rounded-[inherit] p-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                     <Icono aria-hidden className="size-5" />

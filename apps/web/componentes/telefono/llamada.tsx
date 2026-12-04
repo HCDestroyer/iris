@@ -130,7 +130,7 @@ export function BarraTelefono() {
             aria-label={llamando ? "Llamando" : "Llamada en curso"}
             data-slot="barra-telefono"
             data-fase={activa.fase}
-            className="sticky top-0 z-[15] mb-3 flex h-[3.25rem] rounded-xl border min-w-0 items-center gap-2 border-b border-primary/40 bg-[color-mix(in_oklab,var(--hx-primary)_12%,var(--hx-bg))] px-3 sm:gap-3 sm:px-4 lg:px-6"
+            className="sticky top-0 z-[15] mb-3 flex h-[3.25rem] rounded-xl border min-w-0 items-center gap-2 border-b border-primary/40 bg-[color-mix(in_oklab,var(--iris-primario)_12%,var(--iris-tarjeta))] px-3 sm:gap-3 sm:px-4 lg:px-6"
         >
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full motion-safe:animate-pulse", llamando ? "bg-warning" : activa.enEspera ? "bg-warning" : "bg-success")} />
             {llamando ? <PhoneOutgoing aria-hidden className="size-4 shrink-0 text-primary" /> : <PhoneCall aria-hidden className="size-4 shrink-0 text-primary" />}

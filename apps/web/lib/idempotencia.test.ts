@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { ErrorApi } from "./api/errores";
-import { useClaveIdempotencia, type ClaveIdempotencia } from "./idempotencia";
+import { conClave, useClaveIdempotencia, type ClaveIdempotencia } from "./idempotencia";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,5 +54,50 @@ describe("useClaveIdempotencia().trasError: la regla del kit (nueva solo tras un
         const antes = clave.actual();
         clave.renovar();
         expect(clave.actual()).not.toBe(antes);
+    });
+});
+
+/** Una clave falsa que anota lo que pasa (como `useClaveIdempotencia`, sin React). */
+function claveFalsa() {
+    let actual = "k1";
+    let n = 1;
+    const nueva = () => `k${++n}`;
+    return {
+        actual: () => actual,
+        renovar: () => {
+            actual = nueva();
+        },
+        // Como `claveTrasError`: otra solo tras un 4xx definitivo; la misma sin respuesta.
+        trasError: (e: unknown) => {
+            if (e instanceof ErrorApi && e.estado >= 400 && e.estado < 500 && e.estado !== 408 && e.estado !== 429) actual = nueva();
+        },
+    };
+}
+
+const sinRedConClave = new ErrorApi({ estado: 0, codigo: "sin_conexion", titulo: "Sin conexión" });
+const conflictoConClave = new ErrorApi({ estado: 409, codigo: "conflicto_version", titulo: "Cambió" });
+
+describe("conClave", () => {
+    it("sin respuesta, el reintento repite la clave y vuelve a lanzar el error", async () => {
+        const clave = claveFalsa();
+        const usadas: string[] = [];
+        await expect(
+            conClave(clave, async (k) => {
+                usadas.push(k);
+                throw sinRedConClave;
+            }),
+        ).rejects.toBe(sinRedConClave);
+        await conClave(clave, async (k) => {
+            usadas.push(k);
+        });
+        expect(usadas).toEqual(["k1", "k1"]);
+        // Tras salir bien, el próximo envío es otro intento.
+        expect(clave.actual()).toBe("k2");
+    });
+
+    it("con un 4xx definitivo, el reintento estrena clave", async () => {
+        const clave = claveFalsa();
+        await expect(conClave(clave, async () => Promise.reject(conflictoConClave))).rejects.toBe(conflictoConClave);
+        expect(clave.actual()).toBe("k2");
     });
 });

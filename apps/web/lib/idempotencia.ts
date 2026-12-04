@@ -31,3 +31,20 @@ export function useClaveIdempotencia(): ClaveIdempotencia {
         [],
     );
 }
+
+/**
+ * Corre una acción con la clave de `clave`: si sale bien, la renueva (el próximo envío es otro
+ * intento); si falla, aplica `trasError` (la misma clave sin respuesta, para no repetir lo que sí
+ * llegó) y vuelve a lanzar el error, que se queda en el modal que la llamó.
+ */
+export async function conClave<T>(clave: Pick<ClaveIdempotencia, "actual" | "renovar" | "trasError">, accion: (clave: string) => Promise<T>): Promise<T> {
+    let resultado: T;
+    try {
+        resultado = await accion(clave.actual());
+    } catch (e) {
+        clave.trasError(e);
+        throw e;
+    }
+    clave.renovar();
+    return resultado;
+}

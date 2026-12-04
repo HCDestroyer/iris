@@ -22,7 +22,7 @@ import { aplicarTemaTeselas, CENTRO_GUATEMALA, encuadrar, TESELAS_OSM, TEXTO_TON
 export type PuntoProspecto = { id: number; numero: string; nombre: string; estado: EstadoProspecto; lat: number; lon: number };
 
 function colores() {
-    return { viable: token("--hx-success", "#16a34a"), obra: token("--hx-warning", "#d97706") };
+    return { viable: token("--iris-exito-punto"), obra: token("--iris-atencion-punto") };
 }
 
 function estilo(oscuro: boolean): StyleSpecification {
