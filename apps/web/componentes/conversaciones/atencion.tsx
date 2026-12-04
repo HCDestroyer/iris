@@ -98,7 +98,7 @@ export function AvisoAtencion({ conv, ahora, alHecho, compacto = false, classNam
             role="group"
             aria-label={`¿Alguien atiende a ${conv.titulo}?`}
             data-slot="aviso-atencion"
-            className={cn("relative overflow-hidden rounded-lg border border-warning/40 bg-[color-mix(in_oklab,var(--hx-warning)_10%,var(--hx-bg))]", compacto ? "px-2.5 py-2" : "px-3 py-2.5", className)}
+            className={cn("relative overflow-hidden rounded-lg border border-warning/40 bg-[color-mix(in_oklab,var(--iris-atencion)_10%,var(--iris-tarjeta))]", compacto ? "px-2.5 py-2" : "px-3 py-2.5", className)}
         >
             <div className="flex min-w-0 items-center gap-2.5">
                 <Timer aria-hidden className="size-4 shrink-0 text-warning" />

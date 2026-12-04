@@ -9,10 +9,10 @@ import { presentarPrueba, type AccionPrueba, type LineaPrueba } from "@/lib/nume
 import type { PruebaCanal } from "@/lib/numeros/tipos";
 
 const FONDO: Record<Tono, string> = {
-    success: "bg-[color-mix(in_oklab,var(--hx-success)_10%,var(--hx-card))]",
-    warning: "bg-[color-mix(in_oklab,var(--hx-warning)_10%,var(--hx-card))]",
-    error: "bg-[color-mix(in_oklab,var(--hx-error)_10%,var(--hx-card))]",
-    info: "bg-[color-mix(in_oklab,var(--hx-info)_10%,var(--hx-card))]",
+    success: "bg-[color-mix(in_oklab,var(--iris-exito)_10%,var(--iris-tarjeta))]",
+    warning: "bg-[color-mix(in_oklab,var(--iris-atencion)_10%,var(--iris-tarjeta))]",
+    error: "bg-[color-mix(in_oklab,var(--iris-peligro)_10%,var(--iris-tarjeta))]",
+    info: "bg-[color-mix(in_oklab,var(--iris-info)_10%,var(--iris-tarjeta))]",
     neutral: "bg-background-secondary",
 };
 const TEXTO: Record<Tono, string> = { success: "text-success", warning: "text-warning", error: "text-error", info: "text-info", neutral: "text-muted-foreground" };

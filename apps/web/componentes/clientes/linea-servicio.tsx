@@ -148,7 +148,7 @@ export function ListaServicios({ servicios, marcadoId, textoMarca, className }: 
             {servicios.map((s) => {
                 const marcado = varios && s.id === marcadoId;
                 return (
-                    <li key={s.id} className={cn("border-border px-3 py-2.5 [&+&]:border-t", marcado && "bg-primary/5 shadow-[inset_3px_0_0_var(--hx-primary)]")}>
+                    <li key={s.id} className={cn("border-border px-3 py-2.5 [&+&]:border-t", marcado && "bg-primary/5 shadow-[inset_3px_0_0_var(--iris-primario)]")}>
                         <LineaServicio servicio={s} numerado={varios} marcado={marcado} {...(textoMarca ? { textoMarca } : {})} />
                     </li>
                 );

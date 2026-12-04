@@ -527,7 +527,7 @@ export function Compositor({ conv, identidad, ahora, alPendiente, alConfirmado, 
             <div
                 data-slot="caja-compositor"
                 className={cn(
-                    "min-w-0 rounded-[0.875rem] border bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--hx-primary)] motion-reduce:transition-none",
+                    "min-w-0 rounded-[0.875rem] border bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--iris-primario)] motion-reduce:transition-none",
                     modo === "nota" ? "border-dashed border-warning/60 bg-warning/5" : "border-border",
                 )}
             >
