@@ -1,6 +1,7 @@
 import type { Schema } from "@iris/contratos";
+import { coincideBusqueda } from "@iris/ui";
 import { CircleUserRound, ClipboardList, Handshake, LifeBuoy, UserRound, type LucideIcon } from "lucide-react";
-import { SECCIONES } from "../administracion/secciones";
+import { ajustesPermitidos, tituloGrupo, type ContextoAjustes } from "../ajustes/catalogo";
 import { menuVisible, tieneAlguno, type Permiso } from "../menu";
 
 /*
@@ -9,7 +10,15 @@ import { menuVisible, tieneAlguno, type Permiso } from "../menu";
  * Sin endpoints nuevos.
  */
 
-export type ResultadoBusqueda = { id: string; etiqueta: string; detalle?: string; icono?: LucideIcon; href: string };
+export type ResultadoBusqueda = {
+    id: string;
+    etiqueta: string;
+    detalle?: string;
+    icono?: LucideIcon;
+    href: string;
+    /** Otras palabras con que se encuentra (las de Ajustes, del catálogo). */
+    palabras?: readonly string[];
+};
 
 export type Fuente = "tickets" | "ordenes" | "prospectos" | "clientes";
 
@@ -29,24 +38,27 @@ export function normalizar(texto: string): string {
     return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 
-/** Pantallas que el usuario puede abrir: el menú, las secciones de Administración y su perfil. */
-export function pantallasVisibles(permisos: readonly Permiso[]): ResultadoBusqueda[] {
-    const menu = menuVisible(permisos).map((e) => ({ id: `pantalla:${e.href}`, etiqueta: e.etiqueta, icono: e.icono, href: e.href }));
-    const admin = SECCIONES.filter((s) => s.href && tieneAlguno(permisos, s.permisos)).map((s) => ({
-        id: `pantalla:${s.href}`,
-        etiqueta: s.titulo,
-        detalle: "Administración",
-        icono: s.icono,
-        href: s.href as string,
+/**
+ * Pantallas que el usuario puede abrir: el menú, las de Ajustes (del mismo catálogo que la lista de
+ * Ajustes, con su grupo y sus palabras clave) y su perfil.
+ */
+export function pantallasVisibles(permisos: readonly Permiso[], alcance: Omit<ContextoAjustes, "permisos">): ResultadoBusqueda[] {
+    const menu = menuVisible(permisos, alcance).map((e) => ({ id: `pantalla:${e.href}`, etiqueta: e.etiqueta, icono: e.icono, href: e.href }));
+    const ajustes = ajustesPermitidos({ ...alcance, permisos }).map((p) => ({
+        id: `pantalla:${p.href}`,
+        etiqueta: p.titulo,
+        detalle: `Ajustes › ${tituloGrupo(p.grupo)}`,
+        icono: p.icono,
+        href: p.href,
+        palabras: p.palabras,
     }));
-    return [...menu, ...admin, { id: "pantalla:/cuenta", etiqueta: "Mi perfil", icono: CircleUserRound, href: "/cuenta" }];
+    return [...menu, ...ajustes, { id: "pantalla:/cuenta", etiqueta: "Mi perfil", icono: CircleUserRound, href: "/cuenta" }];
 }
 
 /** Pantallas cuyo nombre (o sección) contiene lo escrito; sin texto, todas. */
 export function filtrarPantallas(pantallas: readonly ResultadoBusqueda[], texto: string): ResultadoBusqueda[] {
-    const t = normalizar(texto);
-    if (!t) return [...pantallas];
-    return pantallas.filter((p) => normalizar(`${p.etiqueta} ${p.detalle ?? ""}`).includes(t));
+    if (!normalizar(texto)) return [...pantallas];
+    return pantallas.filter((p) => coincideBusqueda([p.etiqueta, p.detalle, ...(p.palabras ?? [])], texto));
 }
 
 /** Fuentes que se consultan con este texto y estos permisos. */

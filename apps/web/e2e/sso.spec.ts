@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CODIGO_OK, CONSULTA, CONTRASENA, SOPORTE, SUPERVISOR_ZONA, conSesion, simularApi } from "./api-falsa";
 import { TICKETS } from "./api-sso";
-import { abrirCuenta, avisoError, esTelefono } from "./ayudas";
+import { abrirCuenta, avisoError, esTelefono, listaAjustes } from "./ayudas";
 import { elegirOpcion } from "./controles";
 
 /*
@@ -237,7 +237,7 @@ test.describe("conectores", () => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion");
-        await page.getByRole("link", { name: /Integraciones/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /Argos y Horus/ }).click();
         await expect(page).toHaveURL(/\/administracion\/integraciones$/);
         const nuevo = page.locator('[data-conector="2"]');
         await nuevo.getByRole("button", { name: "Activar" }).click();
