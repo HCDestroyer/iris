@@ -163,6 +163,37 @@ describe("crearSubidorApi", () => {
         expect(new Uint8Array(patch?.cuerpo ?? new ArrayBuffer(0))).toEqual(Uint8Array.from([5, 6, 7, 8]));
     });
 
+    it("409 idempotencia_resultado_incierto: consulta el alta con otra clave (idempotente por id) y no queda trabada", async () => {
+        const recibido: Schema<"Adjunto"> = { ...adjunto, recibido: 4 };
+        const { fetch, pedidos } = fetchFalso((p) =>
+            p.cabeceras.get("Idempotency-Key") === adjunto.id
+                ? json(problema("idempotencia_resultado_incierto", 409), { status: 409, headers: { "Content-Type": "application/problem+json" } })
+                : json(recibido, { status: 200 }),
+        );
+        const creado = await crearSubidorApi(clienteCon(fetch)).crear({
+            id: adjunto.id,
+            entidad: "orden",
+            entidadId: "12",
+            tipo: "foto",
+            mime: "image/jpeg",
+            tamano: 8,
+            sha256: "a".repeat(64),
+        });
+        expect(creado).toEqual(recibido);
+        expect(pedidos).toHaveLength(2);
+        const segunda = pedidos[1]?.cabeceras.get("Idempotency-Key") ?? "";
+        expect(segunda.startsWith(`${adjunto.id}:`)).toBe(true);
+        expect(segunda.length).toBeLessThanOrEqual(255);
+        // El mismo cuerpo: el servidor lo reconoce por id y devuelve lo recibido, sin crear otro.
+        expect(new TextDecoder().decode(pedidos[1]?.cuerpo)).toBe(new TextDecoder().decode(pedidos[0]?.cuerpo));
+    });
+
+    it("el 409 incierto nunca es definitivo: se reintenta con espera", () => {
+        const e = new ErrorTransporte("http", "incierto", 409, problema("idempotencia_resultado_incierto", 409));
+        expect(e.esReintentable).toBe(true);
+        expect(new ErrorTransporte("http", "otro", 409, problema("adjunto_existente", 409)).esReintentable).toBe(false);
+    });
+
     it("409 offset_distinto trae el Upload-Offset del servidor en el error", async () => {
         const { fetch } = fetchFalso(() =>
             json(problema("offset_distinto", 409), { status: 409, headers: { "Upload-Offset": "6", "Content-Type": "application/problem+json" } }),

@@ -13,7 +13,7 @@
 //   Todo se aplica por id (un evento puede llegar dos veces) y el cursor se guarda. 410
 //   `cursor_vencido` borra la caché (no la cola), recarga y sigue sin cursor.
 // - Nunca registra el texto de un mensaje.
-import { ErrorTransporte, CODIGO_SESION_AJENA } from "../errores";
+import { ErrorTransporte, CODIGO_RESULTADO_INCIERTO, CODIGO_SESION_AJENA } from "../errores";
 import { msDeRetryAfter } from "../posiciones";
 import { calcularEspera, ESPERA_POR_DEFECTO, relojSistema, type OpcionesEspera, type Reloj } from "../reloj";
 import type { Subidor } from "../transporte";
@@ -688,7 +688,10 @@ export class MotorChat {
             // Fallaría igual: la orden sigue cerrada. Solo «Descartar» (o reintentar si se reabre).
             throw new ErrorChatLocal("conversacion_cerrada", textoSoloLectura(conversacion) ?? "Este chat ya no admite mensajes");
         }
-        if (s.tipo === "enviar" && !s.enviado && (CODIGOS_ID_NUEVO.has(s.error?.codigo ?? "") || (s.error?.status === 409 && s.foto))) {
+        // El 409 idempotencia_resultado_incierto no dice que el id esté usado: no se sabe si se hizo.
+        // Se reintenta con el mismo id (el alta de la foto lo resuelve consultando con otra clave).
+        const incierto = s.error?.codigo === CODIGO_RESULTADO_INCIERTO;
+        if (s.tipo === "enviar" && !s.enviado && !incierto && (CODIGOS_ID_NUEVO.has(s.error?.codigo ?? "") || (s.error?.status === 409 && s.foto))) {
             // El id (o la foto) ya está en otro mensaje: sale como uno nuevo, en el mismo lugar.
             const nuevo = this.generarId();
             const lote: LoteChat = {};

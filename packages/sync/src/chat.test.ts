@@ -236,6 +236,20 @@ describe("reintentos (§3)", () => {
         expect(ids[1]).toMatch(RE_UUID7);
     });
 
+    it("409 `idempotencia_resultado_incierto`: no queda fallido; se reintenta solo con el mismo id", async () => {
+        const { motor, servidor, reloj } = await montar();
+        await arrancar(motor);
+        servidor.fallar("enviarMensaje", errorHttp(409, "idempotencia_resultado_incierto"));
+        const s = await motor.escribir(12, { texto: "hola" });
+        await vaciarPromesas(10);
+        expect(motor.obtenerEstado().fallidos).toBe(0);
+        await reloj.avanzar(10 * 60_000);
+        await vaciarPromesas(10);
+        const ids = servidor.llamadasA("enviarMensaje").map(([, c]) => (c as { id: string }).id);
+        expect(ids).toEqual([s.id, s.id]);
+        expect(motor.obtenerEstado()).toMatchObject({ pendientes: 0, fallidos: 0 });
+    });
+
     it("401: se detiene todo con la cola intacta", async () => {
         const { motor, servidor, reloj } = await montar();
         await arrancar(motor);
