@@ -771,7 +771,9 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.servidorIa && actual.correo === ADMIN.correo ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : []),
             ...(opciones.plantillasWA && actual.correo === ADMIN.correo ? PERMISOS_PLANTILLAS_WA : []),
             ...(opciones.plantillasWA && actual.correo === SOPORTE.correo ? PERMISOS_PLANTILLAS_WA_SOPORTE : []),
-            ...(opciones.centralita && actual.correo === ADMIN.correo ? (["centralita.configurar", "centralita.asignar_extension", "llamadas.ver", "llamadas.anotar"] satisfies Permiso[]) : []),
+            ...(opciones.centralita && actual.correo === ADMIN.correo
+                ? (["centralita.configurar", "centralita.asignar_extension", "llamadas.ver", "llamadas.anotar"] satisfies Permiso[]).filter((p) => !(opciones.centralita?.sinConfigurar && p === "centralita.configurar"))
+                : []),
             ...(opciones.telefono && actual.correo === ADMIN.correo ? (["centralita.llamar", "centralita.transferir"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa?.soloUso && actual.correo === LECTOR.correo ? [PERMISO_SIA_VER_USO] : []),
             ...(opciones.servidorIa && actual.correo === SUPERVISOR_ZONA.correo ? (opciones.servidorIa.zonaAdministra ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : [PERMISO_SIA_VER_USO]) : []),
