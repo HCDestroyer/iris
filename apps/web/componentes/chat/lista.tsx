@@ -74,7 +74,7 @@ export function ListaChat({ seleccionada, filtro, alFiltrar, busqueda, alBuscar,
                 ) : (
                     <ul aria-label="Lista de conversaciones del equipo">
                         {filas.map((c) => (
-                            <li key={c.id} className={cn("border-b border-border", c.id === seleccionada && "bg-primary/5 shadow-[inset_3px_0_0_var(--hx-primary)]")}>
+                            <li key={c.id} className={cn("border-b border-border", c.id === seleccionada && "bg-primary/5 shadow-[inset_3px_0_0_var(--iris-primario)]")}>
                                 <Fila c={c} actual={c.id === seleccionada} ahora={ahora} yoId={yoId} {...(hrefDe ? { href: hrefDe(c.id) } : {})} {...(alElegir ? { alElegir } : {})} />
                             </li>
                         ))}

@@ -68,7 +68,7 @@ function estilo(oscuro: boolean): StyleSpecification {
                 type: "line",
                 source: "rutas",
                 filter: ["==", ["get", "id"], "propuesta"],
-                paint: { "line-color": token("--hx-primary", "#4f46e5"), "line-width": 4, "line-opacity": 0.85 },
+                paint: { "line-color": token("--iris-primario"), "line-width": 4, "line-opacity": 0.85 },
                 layout: { "line-cap": "round", "line-join": "round" },
             },
             {
@@ -76,7 +76,7 @@ function estilo(oscuro: boolean): StyleSpecification {
                 type: "line",
                 source: "rutas",
                 filter: ["==", ["get", "id"], "real"],
-                paint: { "line-color": token("--hx-text-muted", "#6b7280"), "line-width": 3, "line-dasharray": [2, 2] },
+                paint: { "line-color": token("--iris-neutro-punto"), "line-width": 3, "line-dasharray": [2, 2] },
             },
         ],
     };
@@ -172,8 +172,8 @@ export function MapaDespacho({
         // Los tokens cambian con la clase .dark: se leen después de que next-themes la aplica.
         requestAnimationFrame(() => {
             if (mapa.current !== m) return;
-            m.setPaintProperty("ruta-propuesta", "line-color", token("--hx-primary", "#4f46e5"));
-            m.setPaintProperty("ruta-real", "line-color", token("--hx-text-muted", "#6b7280"));
+            m.setPaintProperty("ruta-propuesta", "line-color", token("--iris-primario"));
+            m.setPaintProperty("ruta-real", "line-color", token("--iris-neutro-punto"));
         });
     }, [oscuro, listo]);
 
@@ -304,7 +304,7 @@ function MarcadorOrden({ punto }: { punto: PuntoOrden }) {
                 data-sin-asignar=""
                 className="flex items-center gap-1.5"
             >
-                <span className="size-4 rounded-[4px] border-2 border-background bg-warning shadow-[0_0_0_4px_color-mix(in_oklab,var(--hx-warning)_20%,transparent)]" />
+                <span className="size-4 rounded-[4px] border-2 border-background bg-warning shadow-[0_0_0_4px_color-mix(in_oklab,var(--iris-atencion)_20%,transparent)]" />
                 <span className="rounded-md border border-border bg-background px-2 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap text-foreground shadow">
                     {punto.numero}
                 </span>

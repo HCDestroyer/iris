@@ -67,7 +67,7 @@ export function CampoCopiar({
                     aria-describedby={ayuda ? `${id}-ayuda` : undefined}
                     data-valor-copiable
                     className={cn(
-                        "flex min-h-10 min-w-0 flex-1 items-center rounded-[var(--hx-radius)] border border-border bg-background-secondary px-3 py-2 font-mono text-sm break-all select-all",
+                        "flex min-h-10 min-w-0 flex-1 items-center rounded-[var(--iris-radio-control)] border border-border bg-background-secondary px-3 py-2 font-mono text-sm break-all select-all",
                         !valor && "text-muted-foreground select-none",
                     )}
                 >

@@ -269,7 +269,7 @@ export function TarjetaSugerencia({ conv, asistente, alUsar, alActualizar }: Pro
             aria-label="Sugerencia del asistente"
             data-slot="sugerencia"
             data-estado={explicacion ? "error" : generando ? "generando" : (s?.estado ?? "lista")}
-            className="mx-3 mt-2 shrink-0 rounded-xl border border-primary/30 bg-[color-mix(in_oklab,var(--hx-primary)_6%,var(--hx-card))] @min-[700px]/conv:mx-3.5"
+            className="mx-3 mt-2 shrink-0 rounded-xl border border-primary/30 bg-[color-mix(in_oklab,var(--iris-primario)_6%,var(--iris-tarjeta))] @min-[700px]/conv:mx-3.5"
         >
             <div className="flex min-w-0 items-center gap-1 py-1 pr-1 pl-3">
                 <Boton
