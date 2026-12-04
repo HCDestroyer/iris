@@ -94,6 +94,8 @@ test("«Yo»: «Rol · Empresa», secciones, dos pasos «Apagada» y «Cerrar se
     await expect(page.getByRole("button", { name: "Verificación en dos pasos: Apagada" })).toBeVisible();
     await expect(page.getByText(/Cambiada hace/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Por enviar" })).toContainText("Todo enviado");
+    // Estado con ícono + texto + color (nunca solo el color).
+    await expect(page.locator('[data-slot="por-enviar-cuenta"] svg')).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
     // Sin desbordes a 390 px.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

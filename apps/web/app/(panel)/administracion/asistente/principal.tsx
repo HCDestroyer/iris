@@ -394,7 +394,7 @@ function Pruebalo({ form, ajustes, categorias, deshabilitado }: { form: UseFormR
     }
 
     return (
-        <section aria-labelledby="titulo-pruebalo" data-slot="pruebalo" className="grid min-w-0 gap-3 rounded-[var(--hx-radius-card)] border border-primary/30 bg-primary/[0.06] p-4 sm:p-5 [&>*]:min-w-0">
+        <section aria-labelledby="titulo-pruebalo" data-slot="pruebalo" className="grid min-w-0 gap-3 rounded-[var(--iris-radio-tarjeta)] border border-primary/30 bg-primary/[0.06] p-4 sm:p-5 [&>*]:min-w-0">
             <h2 id="titulo-pruebalo" className="flex items-center gap-2 text-base font-semibold tracking-[-0.015em]">
                 <Sparkles aria-hidden className="size-[1.125rem] text-primary" />
                 Pruébalo antes de guardar

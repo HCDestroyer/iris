@@ -106,7 +106,7 @@ export function ListaConversaciones({ className, filtros, abierta, lista, contad
                 ) : (
                     <ul aria-label="Lista de conversaciones">
                         {lista.items.map((conv) => (
-                            <li key={conv.id} className={cn("border-b border-border", conv.id === abierta && "bg-primary/5 shadow-[inset_3px_0_0_var(--hx-primary)]")}>
+                            <li key={conv.id} className={cn("border-b border-border", conv.id === abierta && "bg-primary/5 shadow-[inset_3px_0_0_var(--iris-primario)]")}>
                                 <FilaConversacion conv={conv} href={hrefDe(conv.id)} actual={conv.id === abierta} ahora={ahora} />
                                 {esperaDe(conv) ? (
                                     <div className="grid gap-1.5 px-3.5 pb-2.5 pl-[3.75rem]">

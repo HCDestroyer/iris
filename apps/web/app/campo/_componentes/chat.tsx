@@ -25,7 +25,7 @@ import {
 } from "@iris/sync/chat";
 import { iniciales, urlDeVista, type Vista } from "@iris/sync/campo";
 import { AreaTexto, Aviso, Boton, Camara, CampoBusqueda, Cargando, EstadoVacio, cn } from "@iris/ui";
-import { ArrowLeft, Ban, ChevronRight, ClipboardList, Copy, Lock, MapPin, MessageCircle, MessageSquarePlus, RefreshCw, RotateCcw, Send, Trash2, TriangleAlert, Users, WifiOff } from "lucide-react";
+import { ArrowLeft, Ban, ChevronRight, CircleAlert, ClipboardList, Clock, Copy, Lock, MapPin, MessageCircle, MessageSquarePlus, RefreshCw, RotateCcw, Send, Trash2, TriangleAlert, Users, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ErrorTransporte } from "@iris/sync";
 import { useAhora } from "@/componentes/tickets/insignias";
@@ -302,9 +302,15 @@ export function ListaChat() {
                                         <span className="flex items-center justify-between gap-2">
                                             <span className={cn("truncate text-sm", c.no_leidos > 0 ? "text-foreground" : "text-muted-foreground")}>
                                                 {c.fallidos > 0 ? (
-                                                    <span className="font-semibold text-error">No enviado · </span>
+                                                    <span className="font-semibold text-error" data-slot="fila-no-enviado">
+                                                        <CircleAlert aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
+                                                        No enviado ·{" "}
+                                                    </span>
                                                 ) : c.pendientes > 0 ? (
-                                                    <span className="text-warning">Por enviar · </span>
+                                                    <span className="text-warning" data-slot="fila-por-enviar">
+                                                        <Clock aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
+                                                        Por enviar ·{" "}
+                                                    </span>
                                                 ) : null}
                                                 {c.solo_lectura ? (
                                                     <span className="font-medium" data-slot="fila-cerrada">
@@ -631,7 +637,7 @@ function Burbuja({
                 </span>
             </div>
             {m.envio === "fallido" && reintentable ? (
-                <Boton variante="enlace" className="min-h-12 px-1 text-sm text-error [--button-fg:var(--hx-error)]" onClick={() => alReintentar(m)}>
+                <Boton variante="enlace" className="min-h-12 px-1 text-sm text-error [--button-fg:var(--iris-peligro)]" onClick={() => alReintentar(m)}>
                     <TriangleAlert aria-hidden />
                     No enviado — Reintentar
                 </Boton>

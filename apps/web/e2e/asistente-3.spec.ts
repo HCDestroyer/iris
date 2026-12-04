@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesAsistente } from "./api-asistente";
 import { RESPUESTA_PRUEBA, type OpcionesFase3 } from "./api-asistente3";
-import { esTelefono } from "./ayudas";
+import { esTelefono, retenerRespuesta } from "./ayudas";
 import { elegirOpcion, esperarOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -213,8 +213,11 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
         const f = principal(page);
         const zona = f.locator('[data-slot="pruebalo"]');
         await f.getByRole("textbox", { name: "Mensaje de prueba" }).fill("No tengo internet");
+        // La API simulada contesta al instante: se retiene la respuesta para ver la carga.
+        const respuesta = await retenerRespuesta(page, /\/asistente\/probar-mensaje$/);
         await f.getByRole("button", { name: "Probar" }).click();
         await expect(zona.getByText("El asistente está leyendo el mensaje…")).toBeVisible();
+        respuesta.soltar();
         await expect(zona.getByRole("alert")).toContainText("No se pudo probar. El servidor de IA no respondió a tiempo");
         await zona.getByRole("button", { name: "Reintentar" }).click();
         await expect(f.getByRole("status", { name: "Resultado de la prueba" }).locator('[data-slot="chip-categoria"]')).toHaveText("Sin internet");
