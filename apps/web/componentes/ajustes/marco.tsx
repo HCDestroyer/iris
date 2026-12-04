@@ -3,28 +3,59 @@
 import { GrupoSegmentado, InsigniaEstado, ListaAjustes, MarcoAjustes, PantallaAjustes, type GrupoListaAjustes, type PropsPantallaAjustes } from "@iris/ui";
 import { Building2 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AvisoTextosConCuentas } from "@/componentes/administracion/textos-con-cuentas";
 import { useCambiarEmpresa } from "@/componentes/selector-empresa";
-import { ajusteDeRuta, ajustePorId, claveUltimaAjustes, gruposPermitidos, RUTA_AJUSTES, tituloGrupo } from "@/lib/ajustes/catalogo";
+import { ajusteDeRuta, ajustePorId, claveUltimaAjustes, contextoDe, gruposPermitidos, RUTA_AJUSTES, tituloGrupo } from "@/lib/ajustes/catalogo";
+import { leerAjustesAsistente } from "@/lib/asistente/api";
+import { PERMISO_CONFIGURAR_ASISTENTE } from "@/lib/asistente/permisos";
+import { conVisitas } from "@/lib/asistente/visitas";
 import { escribirLocal } from "@/lib/almacen";
 import { useSesion } from "@/lib/sesion";
 
 /** Pantallas donde se corrigen los textos con números de cuenta escritos a mano: ahí va su aviso. */
 const CON_AVISO_CUENTAS = new Set(["respuestas-rapidas", "manuales", "horarios", "numeros"]);
 
+/**
+ * ¿El servidor manda el bloque `visitas` de los ajustes del asistente (§17.10)? Solo se pregunta con
+ * el permiso del asistente y con una empresa activa (o sin empresas); se vuelve a preguntar al
+ * cambiar de empresa. Mientras no se sabe, o si no se pudo leer, `false`: la pantalla no se lista.
+ */
+function useVisitasDisponibles(): boolean {
+    const { yo, puede } = useSesion();
+    const permitido = puede([PERMISO_CONFIGURAR_ASISTENTE]);
+    const sinConector = yo.modoEmpresa === "sin_conector";
+    const empresa = yo.empresaActiva?.id ?? null;
+    const preguntar = permitido && (sinConector || empresa !== null);
+    const [disponibles, setDisponibles] = useState<{ clave: string; visitas: boolean } | null>(null);
+    const clave = `${empresa ?? "sin"}`;
+    useEffect(() => {
+        if (!preguntar) return undefined;
+        const control = new AbortController();
+        leerAjustesAsistente(control.signal).then(
+            (ajustes) => !control.signal.aborted && setDisponibles({ clave, visitas: conVisitas(ajustes) }),
+            () => !control.signal.aborted && setDisponibles({ clave, visitas: false }),
+        );
+        return () => control.abort();
+    }, [preguntar, clave]);
+    return preguntar && disponibles?.clave === clave ? disponibles.visitas : false;
+}
+
 /** La lista de Ajustes con las pantallas que el usuario puede abrir (el catálogo único). */
 export function ListaAjustesPanel({ className }: { className?: string }) {
-    const { permisos } = useSesion();
+    const { yo, permisos } = useSesion();
     const ruta = usePathname();
+    const visitas = useVisitasDisponibles();
+    const todasLasEmpresas = yo.todasLasEmpresas === true;
+    const modoEmpresa = yo.modoEmpresa;
     const grupos = useMemo<GrupoListaAjustes[]>(
         () =>
-            gruposPermitidos(permisos).map((g) => ({
+            gruposPermitidos(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }, visitas)).map((g) => ({
                 id: g.id,
                 titulo: g.titulo,
                 entradas: g.pantallas.map((p) => ({ id: p.id, href: p.href, titulo: p.titulo, descripcion: p.descripcion, icono: p.icono, palabras: p.palabras })),
             })),
-        [permisos],
+        [permisos, todasLasEmpresas, modoEmpresa, visitas],
     );
     return <ListaAjustes grupos={grupos} actual={ajusteDeRuta(ruta)?.id} {...(className ? { className } : {})} />;
 }

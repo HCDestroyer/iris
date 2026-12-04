@@ -91,7 +91,37 @@ export type PantallaAjustes = {
      * (Conexión con Meta, Servidor de IA, Datos legales, Tokens…) no.
      */
     porEmpresa: boolean;
+    /**
+     * Permisos que solo valen operando en todas las empresas (como `useVeSistema` y
+     * `PuertaServidorIa`): con ellos y sin alcance global, la pantalla no se lista. Con
+     * `sinConector`, también vale la instalación sin empresas.
+     */
+    requiereGlobal?: { permisos: readonly Permiso[]; sinConector: boolean };
+    /** Solo si el servidor manda ese bloque (`visitas`: el asistente que agenda, §17.10). */
+    requiere?: "visitas";
 };
+
+/**
+ * Con qué se decide qué pantallas se listan: los permisos y el alcance del usuario (`GET /yo`), y lo
+ * que se sabe que trae el servidor (sin leerlo, `visitas` es `false`: no se inventa la pantalla).
+ */
+export type ContextoAjustes = {
+    permisos: readonly Permiso[] | null | undefined;
+    /** Opera en todas las empresas (`yo.todasLasEmpresas`). */
+    todasLasEmpresas: boolean;
+    /** La instalación no tiene empresas (`yo.modoEmpresa === "sin_conector"`). */
+    sinConector: boolean;
+    /** El servidor manda el bloque `visitas` de los ajustes del asistente. */
+    visitas?: boolean;
+};
+
+/** El contexto de un `GET /yo`. */
+export function contextoDe(
+    yo: { permisos?: readonly Permiso[] | null | undefined; todasLasEmpresas?: boolean | undefined; modoEmpresa?: string | undefined },
+    visitas = false,
+): ContextoAjustes {
+    return { permisos: yo.permisos, todasLasEmpresas: yo.todasLasEmpresas === true, sinConector: yo.modoEmpresa === "sin_conector", visitas };
+}
 
 export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
     // 1 · Equipo y accesos
@@ -366,6 +396,7 @@ export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
     },
     {
         id: "asistente-visitas",
+        requiere: "visitas",
         href: "/administracion/asistente/visitas",
         titulo: "Cómo agenda visitas",
         descripcion: "Qué visitas puede agendar el asistente y con cuánta anticipación.",
@@ -388,6 +419,8 @@ export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
     },
     {
         id: "servidor-ia",
+        // `ver` es de quien administra la instalación; `ver_uso`, del admin de una empresa (PuertaServidorIa).
+        requiereGlobal: { permisos: [PERMISO_VER_SERVIDOR_IA], sinConector: false },
         href: "/administracion/servidor-ia",
         titulo: "Servidor de IA",
         descripcion: "La computadora con tarjeta gráfica donde trabaja el asistente: estado, uso y avisos.",
@@ -445,6 +478,7 @@ export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
     },
     {
         id: "salud",
+        requiereGlobal: { permisos: [PERMISO_VER_SALUD], sinConector: true },
         href: "/administracion/salud",
         titulo: "Salud del sistema",
         descripcion: "Cómo están la API, la base, las colas, los procesos, los respaldos y el servidor.",
@@ -456,6 +490,7 @@ export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
     },
     {
         id: "almacenamiento",
+        requiereGlobal: { permisos: [PERMISO_VER_ALMACENAMIENTO], sinConector: true },
         href: "/administracion/almacenamiento",
         titulo: "Almacenamiento",
         descripcion: "Cuánto ocupan los discos, los adjuntos, la base de datos y Redis, y cuánto crecen.",
@@ -491,17 +526,26 @@ const alcanza = (propios: readonly Permiso[], requeridos: readonly Permiso[]) =>
 
 export const PERMISOS_AJUSTES: readonly Permiso[] = [...new Set(CATALOGO_AJUSTES.flatMap((p) => p.permisos))];
 
+/** ¿El usuario puede abrir esta pantalla? Como su `page.tsx`: un permiso que valga con su alcance. */
+export function puedeAbrir(pantalla: PantallaAjustes, ctx: ContextoAjustes): boolean {
+    if (pantalla.requiere === "visitas" && ctx.visitas !== true) return false;
+    const propios = ctx.permisos ?? [];
+    const global = pantalla.requiereGlobal;
+    if (!global) return alcanza(propios, pantalla.permisos);
+    const conAlcance = ctx.todasLasEmpresas || (global.sinConector && ctx.sinConector);
+    return pantalla.permisos.some((p) => propios.includes(p) && (conAlcance || !global.permisos.includes(p)));
+}
+
 /** Las pantallas que el usuario puede abrir, en el orden del catálogo. */
-export function ajustesPermitidos(permisos: readonly Permiso[] | null | undefined): PantallaAjustes[] {
-    const propios = permisos ?? [];
-    return CATALOGO_AJUSTES.filter((p) => alcanza(propios, p.permisos));
+export function ajustesPermitidos(ctx: ContextoAjustes): PantallaAjustes[] {
+    return CATALOGO_AJUSTES.filter((p) => puedeAbrir(p, ctx));
 }
 
 export type GrupoAjustesVisible = { id: GrupoAjustes; titulo: string; pantallas: PantallaAjustes[] };
 
 /** Grupos con sus pantallas permitidas; un grupo sin pantallas no aparece. */
-export function gruposPermitidos(permisos: readonly Permiso[] | null | undefined): GrupoAjustesVisible[] {
-    const permitidas = ajustesPermitidos(permisos);
+export function gruposPermitidos(ctx: ContextoAjustes): GrupoAjustesVisible[] {
+    const permitidas = ajustesPermitidos(ctx);
     return GRUPOS_AJUSTES.map((g) => ({ ...g, pantallas: permitidas.filter((p) => p.grupo === g.id) })).filter((g) => g.pantallas.length > 0);
 }
 
@@ -511,8 +555,8 @@ export function coincideAjuste(pantalla: PantallaAjustes, texto: string): boolea
 }
 
 /** Búsqueda en Ajustes: solo lo permitido, en lista plana y en el orden del catálogo. */
-export function buscarAjustes(permisos: readonly Permiso[] | null | undefined, texto: string): PantallaAjustes[] {
-    return ajustesPermitidos(permisos).filter((p) => coincideAjuste(p, texto));
+export function buscarAjustes(ctx: ContextoAjustes, texto: string): PantallaAjustes[] {
+    return ajustesPermitidos(ctx).filter((p) => coincideAjuste(p, texto));
 }
 
 const enRuta = (ruta: string, href: string) => ruta === href || ruta.startsWith(`${href}/`);
@@ -537,8 +581,8 @@ export function esRutaAjustes(ruta: string): boolean {
  * Pantalla con que abre «Ajustes»: la última visitada si todavía se puede abrir; si no, la primera
  * permitida. `undefined` si no hay ninguna.
  */
-export function pantallaInicial(permisos: readonly Permiso[] | null | undefined, ultimaId: string | null | undefined): PantallaAjustes | undefined {
-    const permitidas = ajustesPermitidos(permisos);
+export function pantallaInicial(ctx: ContextoAjustes, ultimaId: string | null | undefined): PantallaAjustes | undefined {
+    const permitidas = ajustesPermitidos(ctx);
     return permitidas.find((p) => p.id === ultimaId) ?? permitidas[0];
 }
 

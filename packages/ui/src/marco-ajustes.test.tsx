@@ -49,6 +49,15 @@ describe("ListaAjustes", () => {
         expect(html).not.toMatch(/data-id="roles"[^>]*aria-current/);
     });
 
+    it("el buscador controla la lista: `aria-controls` va en el `<input>`, con el id de la navegación", () => {
+        const html = renderToStaticMarkup(<ListaAjustes grupos={GRUPOS} />);
+        const id = /<nav aria-label="Ajustes" id="([^"]+)"/.exec(html)?.[1];
+        expect(id).toBeTruthy();
+        expect(html).toMatch(new RegExp(`<input[^>]*aria-controls="${id}"`));
+        // Solo el input lo lleva (no un div envolvente).
+        expect(html.match(/aria-controls=/g)).toHaveLength(1);
+    });
+
     it("lo que pide atención: punto discreto con su texto para lectores, nunca solo color", () => {
         const html = renderToStaticMarkup(<ListaAjustes grupos={GRUPOS} />);
         expect(html).toContain('data-slot="atencion-ajustes"');

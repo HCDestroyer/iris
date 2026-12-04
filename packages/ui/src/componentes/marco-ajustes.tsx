@@ -111,7 +111,8 @@ export function ListaAjustes({ grupos, actual, etiqueta = "Ajustes", alElegir, c
         }
     };
     const alTeclaLista = (e: KeyboardEvent<HTMLDivElement>) => {
-        if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Escape") return;
+        // Esc solo borra una búsqueda escrita; sin búsqueda sigue su camino (p. ej. cerrar lo de encima).
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && !(e.key === "Escape" && buscando)) return;
         const todos = enlaces();
         const i = todos.findIndex((a) => a === document.activeElement);
         if (i < 0) return;
@@ -130,9 +131,16 @@ export function ListaAjustes({ grupos, actual, etiqueta = "Ajustes", alElegir, c
 
     return (
         <div ref={ref} data-slot="lista-ajustes" className={cn("grid min-w-0 content-start gap-3", className)}>
-            {/* El campo y la lista se anuncian juntos: el campo controla los resultados. */}
-            <div onKeyDown={alTeclaCampo} aria-controls={idResultados}>
-                <CampoBusqueda etiqueta="Buscar en Ajustes" etiquetaVisible={false} valor={texto} alCambiar={setTexto} placeholder="Buscar: roles, WhatsApp, correo…" />
+            {/* El campo controla los resultados (`aria-controls` en el `<input>`). */}
+            <div onKeyDown={alTeclaCampo}>
+                <CampoBusqueda
+                    etiqueta="Buscar en Ajustes"
+                    etiquetaVisible={false}
+                    valor={texto}
+                    alCambiar={setTexto}
+                    placeholder="Buscar: roles, WhatsApp, correo…"
+                    controla={idResultados}
+                />
             </div>
             <nav aria-label={etiqueta} id={idResultados} onKeyDown={alTeclaLista} className="grid min-w-0 gap-2">
                 {buscando ? (

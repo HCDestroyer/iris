@@ -3,7 +3,7 @@
 import { BotonManualPantalla, Cargando } from "@iris/ui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { claveUltimaAjustes, pantallaInicial } from "@/lib/ajustes/catalogo";
+import { claveUltimaAjustes, contextoDe, pantallaInicial } from "@/lib/ajustes/catalogo";
 import { leerLocal } from "@/lib/almacen";
 import { useSesion } from "@/lib/sesion";
 
@@ -20,18 +20,20 @@ export function IndiceAjustes() {
     const router = useRouter();
     const [escritorio, setEscritorio] = useState(false);
     const usuarioId = yo.usuario?.id;
+    const todasLasEmpresas = yo.todasLasEmpresas;
+    const modoEmpresa = yo.modoEmpresa;
     useEffect(() => {
         const medio = window.matchMedia(ESCRITORIO);
         const decidir = () => {
             setEscritorio(medio.matches);
             if (!medio.matches) return;
-            const destino = pantallaInicial(permisos, leerLocal(claveUltimaAjustes(usuarioId)));
+            const destino = pantallaInicial(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }), leerLocal(claveUltimaAjustes(usuarioId)));
             if (destino) router.replace(destino.href);
         };
         decidir();
         medio.addEventListener("change", decidir);
         return () => medio.removeEventListener("change", decidir);
-    }, [permisos, router, usuarioId]);
+    }, [permisos, router, usuarioId, todasLasEmpresas, modoEmpresa]);
     return (
         <>
             <div className="flex items-center gap-1.5 lg:sr-only">

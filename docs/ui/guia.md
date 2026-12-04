@@ -1619,7 +1619,10 @@ y `/usuarios`).
 - **Grupos** (en este orden): Equipo y accesos · Atención y bandeja · WhatsApp · Teléfono y llamadas ·
   Correo · Asistente de IA · Órdenes y campo · Conexiones y sistema.
 - **Permisos:** una pantalla se lista solo si se puede abrir; un grupo sin pantallas no aparece; el
-  buscador no encuentra lo no permitido.
+  buscador no encuentra lo no permitido. «Se puede abrir» es como su `page.tsx`: Salud,
+  Almacenamiento y Servidor de IA (`servidor_ia.ver`) piden además operar en todas las empresas
+  (`requiereGlobal`, como `useVeSistema` y `PuertaServidorIa`); «Cómo agenda visitas» solo sale si el
+  servidor manda el bloque `visitas` (la lista lo lee con el permiso del asistente; Ctrl K no lo ofrece).
 - **Escritorio:** «Ajustes» abre la **última pantalla visitada** (guardada por usuario en el
   navegador; la primera vez, la primera permitida). No hay índice de tarjetas. La lista va a la
   izquierda en su isla (fija, con su propio scroll) y la pantalla a la derecha. En Ajustes el menú principal

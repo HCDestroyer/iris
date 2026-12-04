@@ -96,6 +96,16 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
 
         // En el teléfono el buscador está en el índice; en escritorio, en la lista de al lado.
         if (esTelefono(page)) await page.goto("/administracion");
+        // Esc en la lista sin búsqueda no se lo queda: sigue su camino (p. ej. cerrar lo de encima).
+        const enlace = listaAjustes(page).getByRole("link", { name: "Tokens de API" });
+        await enlace.focus();
+        await page.evaluate(() => {
+            const w = window as Window & { escPrevenido?: boolean };
+            delete w.escPrevenido;
+            window.addEventListener("keydown", (e) => setTimeout(() => (w.escPrevenido = e.defaultPrevented)), { once: true });
+        });
+        await page.keyboard.press("Escape");
+        await expect.poll(() => page.evaluate(() => (window as Window & { escPrevenido?: boolean }).escPrevenido)).toBe(false);
         await page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true }).fill("zzz");
         await expect(page.getByText("Nada coincide con «zzz»")).toBeVisible();
         await page.getByRole("button", { name: "Borrar búsqueda" }).click();
