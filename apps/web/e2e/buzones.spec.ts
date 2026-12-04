@@ -2,19 +2,18 @@ import path from "node:path";
 import type { Schema } from "@iris/contratos";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
-import { irA } from "./ayudas";
+import { irAAjuste, listaAjustes } from "./ayudas";
 import { elegirOpcion } from "./controles";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 const tarjeta = (page: Page, correo: string) => page.locator(`[data-buzon="${correo}"]`);
 
 test.describe("buzones de correo", () => {
-    test("Administración en el menú con buzones.ver y lista de buzones", async ({ page, context, baseURL }) => {
+    test("Ajustes en el menú con buzones.ver y lista de buzones", async ({ page, context, baseURL }) => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/");
-        await irA(page, /Administración/);
-        await page.getByRole("link", { name: /Buzones de correo/ }).click();
+        await irAAjuste(page, /Buzones que abren tickets/);
         await expect(page.getByRole("heading", { name: "Buzones de correo" })).toBeVisible();
 
         const soporte = tarjeta(page, "soporte@isp.gt");
@@ -210,7 +209,7 @@ test("capturas de buzones", async ({ page, context, baseURL }, info) => {
     await simularApi(page);
     await conSesion(context, baseURL ?? "", ADMIN.correo);
     await page.goto("/administracion");
-    await expect(page.getByRole("link", { name: /Buzones de correo/ })).toBeVisible();
+    await expect(listaAjustes(page).getByRole("link", { name: /Buzones que abren tickets/ })).toBeVisible();
     await page.screenshot({ path: nombre("17-administracion"), fullPage: true });
 
     await page.goto("/administracion/buzones");

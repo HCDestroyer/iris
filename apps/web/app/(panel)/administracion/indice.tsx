@@ -1,55 +1,54 @@
 "use client";
 
-import { InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaDescripcion, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { ChevronRight, Hourglass } from "lucide-react";
-import Link from "next/link";
-import { AvisoTextosConCuentas } from "@/componentes/administracion/textos-con-cuentas";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
-import { SECCIONES } from "@/lib/administracion/secciones";
+import { BotonManualPantalla, Cargando } from "@iris/ui";
+import { RequierePermiso } from "@/componentes/requiere-permiso";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { claveUltimaAjustes, contextoDe, pantallaInicial, RUTA_AJUSTES } from "@/lib/ajustes/catalogo";
+import { leerLocal } from "@/lib/almacen";
 import { useSesion } from "@/lib/sesion";
 
-/** Índice de Administración: solo las secciones que el usuario puede ver. */
-export function IndiceAdministracion() {
-    const { puede } = useSesion();
-    const visibles = SECCIONES.filter((s) => puede(s.permisos));
+/** Desde este ancho manda la lista lateral: «Ajustes» abre una pantalla, no un índice. */
+const ESCRITORIO = "(min-width: 1024px)";
+
+/**
+ * «Ajustes»: en escritorio abre la última pantalla visitada (la primera vez, la primera permitida);
+ * no hay índice de tarjetas. En el teléfono, el marco muestra la lista agrupada a pantalla completa
+ * con su buscador (es el índice) y esta página solo pone el título.
+ */
+export function IndiceAjustes() {
+    const { yo, permisos } = useSesion();
+    const router = useRouter();
+    const [escritorio, setEscritorio] = useState(false);
+    const redirigido = useRef(false);
+    const usuarioId = yo.usuario?.id;
+    const todasLasEmpresas = yo.todasLasEmpresas;
+    const modoEmpresa = yo.modoEmpresa;
+    useEffect(() => {
+        const medio = window.matchMedia(ESCRITORIO);
+        const decidir = () => {
+            setEscritorio(medio.matches);
+            // Una sola vez y solo si se sigue en el índice: si la persona ya eligió otra pantalla en
+            // la lista (o la sesión se relee), no se la lleva de vuelta a la de inicio.
+            if (!medio.matches || redirigido.current || window.location.pathname !== RUTA_AJUSTES) return;
+            redirigido.current = true;
+            const destino = pantallaInicial(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }), leerLocal(claveUltimaAjustes(usuarioId)));
+            if (destino) router.replace(destino.href);
+        };
+        decidir();
+        medio.addEventListener("change", decidir);
+        return () => medio.removeEventListener("change", decidir);
+    }, [permisos, router, usuarioId, todasLasEmpresas, modoEmpresa]);
+    // Con permisos de Ajustes pero ninguna pantalla que pueda abrir (p. ej. solo Salud, sin operar en
+    // todas las empresas): «Sin permiso», nunca una lista vacía.
+    if (!pantallaInicial(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }), null)) return <RequierePermiso permisos={[]}>{null}</RequierePermiso>;
     return (
         <>
-            <EncabezadoPagina titulo="Administración" />
-            <div className="mb-4 empty:hidden">
-                <AvisoTextosConCuentas />
+            <div className="flex items-center gap-1.5 lg:sr-only">
+                <h1 className="text-[1.375rem] leading-tight font-bold tracking-[-0.015em]">Ajustes</h1>
+                <BotonManualPantalla />
             </div>
-            <ul className="grid gap-3 sm:grid-cols-2" aria-label="Secciones de administración">
-                {visibles.map((s) => {
-                    const cuerpo = (
-                        <Tarjeta className={s.href ? "h-full transition-colors hover:bg-elevated" : "h-full"}>
-                            <TarjetaEncabezado className="flex flex-row items-start gap-3">
-                                <s.icono aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                                <div className="grid min-w-0 flex-1 gap-1">
-                                    <TarjetaTitulo>{s.titulo}</TarjetaTitulo>
-                                    <TarjetaDescripcion>{s.descripcion}</TarjetaDescripcion>
-                                </div>
-                                {s.href ? <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : null}
-                            </TarjetaEncabezado>
-                            {s.href ? null : (
-                                <TarjetaContenido>
-                                    <InsigniaEstado tono="neutral" icono={Hourglass} texto="Próximamente" />
-                                </TarjetaContenido>
-                            )}
-                        </Tarjeta>
-                    );
-                    return (
-                        <li key={s.titulo}>
-                            {s.href ? (
-                                <Link href={s.href} className="block h-full rounded-[var(--iris-radio-tarjeta)]">
-                                    {cuerpo}
-                                </Link>
-                            ) : (
-                                cuerpo
-                            )}
-                        </li>
-                    );
-                })}
-            </ul>
+            {escritorio ? <Cargando texto="Abriendo Ajustes…" visible /> : null}
         </>
     );
 }

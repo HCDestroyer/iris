@@ -86,7 +86,7 @@ test.describe("Administración › Plantillas de WhatsApp", () => {
         await expect(page.getByText("Usos guardados")).toBeVisible();
         expect(api.plantillasWA.recibido.usos.at(-1)).toMatchObject({ usos: ["avisos", "conversaciones"], codigos: ["corte_por_falta_de_pago"] });
 
-        await page.getByRole("button", { name: "Borrar" }).click();
+        await page.getByRole("button", { name: "Borrar", exact: true }).click();
         const dialogo = page.getByRole("dialog");
         await expect(dialogo).toContainText("no deja usar el nombre «aviso_corte» otra vez durante 30 días");
         await dialogo.getByRole("button", { name: "Borrar" }).click();
@@ -155,7 +155,7 @@ test.describe("Administración › Plantillas de WhatsApp", () => {
         await expect(page.getByRole("link", { name: "Nueva plantilla" })).toHaveCount(0);
         await page.goto(`${RUTA}/502`);
         await expect(page.getByRole("heading", { name: "Recordatorio de pago", level: 1 })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Borrar" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Borrar", exact: true })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Guardar usos" })).toHaveCount(0);
     });
 });
