@@ -43,7 +43,8 @@ type CompletarIdempotenciaParams struct {
 	Reserva     []byte
 }
 
-// estado: 'completa' (con la respuesta) o 'no_repetible' (sin cuerpo: llevaba un secreto).
+// estado: 'completa' (con la respuesta), 'no_repetible' (sin cuerpo: llevaba un secreto) o
+// 'incierta' (sin cuerpo: un 5xx o un pánico después de un efecto).
 // Solo con la reserva propia: si otra petición la retomó, esta ya no la completa (0 filas).
 func (q *Queries) CompletarIdempotencia(ctx context.Context, arg CompletarIdempotenciaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completarIdempotencia,

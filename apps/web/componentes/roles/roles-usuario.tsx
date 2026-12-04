@@ -9,6 +9,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { cuerpoAsignarRol, esquemaAsignarRol, faltaEnAsignacion, type DatosAsignarRol } from "@/lib/accesos/esquemas";
 import { textoAlcance, type Rol } from "@/lib/accesos/presentacion";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { mensajeDeError } from "@/lib/api/errores";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
@@ -45,6 +46,10 @@ export function RolesUsuario({ usuario, alCambiar }: { usuario: Usuario; alCambi
     const [error, setError] = useState<unknown>(null);
     const [quitando, setQuitando] = useState<string | null>(null);
     const claveQuitar = useRef(nuevaClaveIdempotencia());
+    // Otro usuario con el componente montado: clave nueva.
+    useRenovarClaveAlCambiar(usuario.id, () => {
+        claveQuitar.current = nuevaClaveIdempotencia();
+    });
     const asignaciones = usuario.roles ?? [];
 
     async function quitar(a: Asignacion) {
@@ -144,6 +149,10 @@ function FormularioAsignar({
     const falta = faltaEnAsignacion(valores);
     const [error, setError] = useState<unknown>(null);
     const clave = useRef(nuevaClaveIdempotencia());
+    // Otro usuario con el formulario montado: clave nueva.
+    useRenovarClaveAlCambiar(usuarioId, () => {
+        clave.current = nuevaClaveIdempotencia();
+    });
 
     async function enviar(d: DatosAsignarRol) {
         setError(null);

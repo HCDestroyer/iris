@@ -44,6 +44,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
 import type { Usuario } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { erroresACampos } from "@/lib/formularios";
 import type { Permiso } from "@/lib/menu";
@@ -346,6 +347,8 @@ export function Redactor({ ticket, usuarios, alHecho, recargar }: Omit<PropsBarr
     const [modo, setModo] = useState<"responder" | "nota_interna">(modos[0] ?? "responder");
     // La clave de la próxima petición: la misma si se reintenta tras un corte de red (claveTrasError).
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
+    // Otro ticket con el redactor montado: clave nueva.
+    useRenovarClaveAlCambiar(ticket.id, () => setClave(nuevaClaveIdempotencia()));
     const [error, setError] = useState<unknown>(null);
     const form = useForm({ resolver: zodResolver(modo === "responder" ? esquemaResponder : esquemaNotaInterna), defaultValues: { cuerpo: "" } });
     const sucio = form.formState.isDirty && !form.formState.isSubmitting;
