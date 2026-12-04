@@ -45,9 +45,43 @@ func TestPlantillasWAEnviarConRespuestaPerdidaEsInciertaYSeAdopta(t *testing.T) 
 	if len(enMeta) != 1 || enMeta[0] != r.cuerpo["metaId"] {
 		t.Fatalf("en Meta debe haber una sola, la que quedó en Iris (%v): %v", r.cuerpo["metaId"], enMeta)
 	}
+	// La adopción queda marcada en el historial y en la auditoría.
+	hist := c.plantilla(id)["historial"].([]any)
+	enviada := hist[0].(map[string]any)
+	if enviada["tipo"] != "enviada" || enviada["detalle"].(map[string]any)["adoptada"] != true {
+		t.Fatalf("historial de la adopción: %v", enviada)
+	}
+	var adoptadas int
+	if err := c.bd.QueryRow(c.ctx, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'plantillas_whatsapp.enviar'
+		AND entidad_id = $1 AND (entrada->>'adoptada')::boolean`, fmt.Sprint(id)).Scan(&adoptadas); err != nil {
+		t.Fatal(err)
+	}
+	if adoptadas != 1 {
+		t.Fatalf("la auditoría debe marcar la adopción una vez: %d", adoptadas)
+	}
 }
 
-// Una plantilla del mismo nombre creada fuera de Iris con otro cuerpo no se adopta: sigue nombre_en_uso.
+// Si la conexión con Meta se rechaza (la petición no salió), no hubo efecto: la clave se libera y
+// el reintento con la misma clave la crea.
+func TestPlantillasWAEnviarSinConexionLiberaLaClave(t *testing.T) {
+	c := nuevaCuentaWA(t, nil)
+	b := c.apiClave(c.admin, http.MethodPost, "/plantillas-whatsapp", "n-"+pruebas.Unico(), map[string]any{"wabaId": c.waba, "etiqueta": "Aviso",
+		"nombre": "aviso_sin_conexion", "idioma": "es", "categoria": "UTILITY", "definicion": map[string]any{"cuerpo": "Hola, tu servicio sigue activo.",
+			"variables": []any{}, "botones": []any{}}})
+	c.exigir(b, http.StatusCreated, "estado", "BORRADOR")
+	ruta := fmt.Sprintf("/plantillas-whatsapp/%d/enviar", idPW(b.cuerpo))
+	cuerpo := map[string]any{"version": b.cuerpo["version"]}
+	clave := "e-" + pruebas.Unico()
+	c.meta.rechazarConexionAlCrear()
+	c.exigir(c.apiClave(c.admin, http.MethodPost, ruta, clave, cuerpo), http.StatusBadGateway, "type", "urn:iris:problema:meta_no_responde")
+	if n := len(c.meta.registro().creadas); n != 0 {
+		t.Fatalf("la creación no debió llegar a Meta: %d", n)
+	}
+	c.exigir(c.apiClave(c.admin, http.MethodPost, ruta, clave, cuerpo), http.StatusOK, "estado", "PENDING")
+}
+
+// Una plantilla del mismo nombre creada fuera de Iris con otro cuerpo no se adopta: es ajena y sigue
+// siendo nombre_en_uso.
 func TestPlantillasWAEnviarNoAdoptaOtraConElMismoNombre(t *testing.T) {
 	c := nuevaCuentaWA(t, nil)
 	b := c.apiClave(c.admin, http.MethodPost, "/plantillas-whatsapp", "n-"+pruebas.Unico(), map[string]any{"wabaId": c.waba, "etiqueta": "Aviso",
@@ -59,4 +93,30 @@ func TestPlantillasWAEnviarNoAdoptaOtraConElMismoNombre(t *testing.T) {
 	r := c.apiClave(c.admin, http.MethodPost, fmt.Sprintf("/plantillas-whatsapp/%d/enviar", idPW(b.cuerpo)), "e-"+pruebas.Unico(),
 		map[string]any{"version": b.cuerpo["version"]})
 	c.exigir(r, http.StatusConflict, "type", "urn:iris:problema:nombre_en_uso")
+}
+
+// El mismo cuerpo con otros botones tampoco se adopta: se compara todo el contenido, no solo el
+// cuerpo, y la respuesta dice que en Meta está con otro contenido (con un nombre libre sugerido).
+func TestPlantillasWAEnviarNoAdoptaMismoCuerpoConOtrosBotones(t *testing.T) {
+	c := nuevaCuentaWA(t, nil)
+	cuerpoTexto := "Tu pago quedó registrado. Gracias por preferirnos."
+	b := c.apiClave(c.admin, http.MethodPost, "/plantillas-whatsapp", "n-"+pruebas.Unico(), map[string]any{"wabaId": c.waba, "etiqueta": "Pago",
+		"nombre": "pago_botones", "idioma": "es", "categoria": "UTILITY", "definicion": map[string]any{"cuerpo": cuerpoTexto,
+			"variables": []any{}, "botones": []map[string]any{{"tipo": "respuesta", "texto": "Gracias"}}}})
+	c.exigir(b, http.StatusCreated, "estado", "BORRADOR")
+	c.meta.agregar(c.waba, map[string]any{"name": "pago_botones", "language": "es", "status": "APPROVED", "category": "UTILITY", "parameter_format": "POSITIONAL",
+		"components": []map[string]any{{"type": "BODY", "text": cuerpoTexto},
+			{"type": "BUTTONS", "buttons": []map[string]any{{"type": "URL", "text": "Ver pago", "url": "https://otro.ejemplo/pago"}}}}})
+	r := c.apiClave(c.admin, http.MethodPost, fmt.Sprintf("/plantillas-whatsapp/%d/enviar", idPW(b.cuerpo)), "e-"+pruebas.Unico(),
+		map[string]any{"version": b.cuerpo["version"]})
+	c.exigir(r, http.StatusConflict, "type", "urn:iris:problema:existe_en_meta_con_otro_contenido")
+	if r.cuerpo["sugerencia"] == nil {
+		t.Fatalf("debe sugerir otro nombre: %v", r.cuerpo)
+	}
+	if n := len(c.meta.conNombre(c.waba, "pago_botones")); n != 1 {
+		t.Fatalf("en Meta sigue solo la ajena: %d", n)
+	}
+	if p := c.plantilla(idPW(b.cuerpo)); p["estado"] != "BORRADOR" || p["metaId"] != nil {
+		t.Fatalf("no debió adoptarse: %v %v", p["estado"], p["metaId"])
+	}
 }

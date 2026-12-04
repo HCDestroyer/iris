@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -48,6 +50,30 @@ type metaPlantillas struct {
 	// crearPierdeRespuesta: la próxima creación queda hecha en Meta, pero la conexión se corta antes
 	// de responder (Iris no sabe si se creó).
 	crearPierdeRespuesta bool
+	// crearSinConexion: la próxima creación no sale de Iris (conexión rechazada, antes de enviar).
+	crearSinConexion bool
+}
+
+// RoundTrip: el transporte de Iris hacia la Meta falsa; con crearSinConexion, la creación falla
+// como una conexión rechazada (la petición nunca llega a Meta).
+func (f *metaPlantillas) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	rechazar := f.crearSinConexion && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/message_templates")
+	if rechazar {
+		f.crearSinConexion = false
+	}
+	f.mu.Unlock()
+	if rechazar {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// rechazarConexionAlCrear: la próxima creación no llega a Meta (conexión rechazada).
+func (f *metaPlantillas) rechazarConexionAlCrear() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.crearSinConexion = true
 }
 
 func nuevaMetaPlantillas(t *testing.T) *metaPlantillas {
@@ -305,6 +331,7 @@ func nuevaCuentaWA(t *testing.T, plantillas map[string]any) *cuentaWA {
 	b := nuevaBandeja(t, func(c *mensajeria.Config) {
 		c.MetaURL = f.srv.URL
 		c.BaseURL = "https://iris.ejemplo.gt/"
+		c.HTTPMeta = &http.Client{Transport: f}
 	})
 	waba, pnid := nuevaWaba(), nuevaWaba()
 	f.agregarNumero(waba, pnid)
