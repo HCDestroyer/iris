@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, EMPRESAS, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, hojaMas, selectorEmpresa } from "./ayudas";
+import { abrirMenu, esTelefono, hojaMas, listaAjustes, selectorEmpresa } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -1522,7 +1522,7 @@ test.describe("voz › ajustes", () => {
 
     test("de la empresa: a quién le suena primero y duración; la grabación no se ofrece ni se manda", async ({ page }) => {
         const api = await abrir(page, "/administracion");
-        await page.getByRole("link", { name: /^Llamadas/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /^Llamadas de WhatsApp/ }).click();
         await expect(page).toHaveURL(/\/administracion\/llamadas$/);
         const f = page.getByRole("form", { name: "Ajustes de llamadas" });
         await expect(f.getByLabel("Segundos que suena solo a quien tiene la conversación")).toHaveValue("10");

@@ -139,7 +139,7 @@ export function explicarErrorBoleta(e: ErrorConCodigo, accion: AccionBoleta): Er
             return { tipo: "explicar", titulo: noSePudo, texto: e.detalle ?? "Argos no permite esta decisión." };
         case "iris_apagado":
         case "conector_apagado":
-            return { tipo: "explicar", titulo: "La conexión con Argos está apagada", texto: "Un administrador la activa en Administración › Integraciones (y en Argos, su conexión con Iris)." };
+            return { tipo: "explicar", titulo: "La conexión con Argos está apagada", texto: "Un administrador la activa en Ajustes › Argos y Horus (y en Argos, su conexión con Iris)." };
         case "comprobante_no_es_de_iris":
         case "comprobante_no_existe":
             return { tipo: "explicar", titulo: noSePudo, texto: "Argos no reconoce este comprobante como una boleta de Iris. Revísalo en Argos." };

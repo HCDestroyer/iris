@@ -4,6 +4,7 @@ import { ADMIN, CONSULTA, conSesion, EMPRESAS, simularApi, SUPERVISOR_ZONA } fro
 import { LEGAL_COMPLETO, type OpcionesLegal } from "./api-legal";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 import { CLAVES, IDIOMAS, RUTAS, RUTAS_PUBLICAS, TITULOS } from "../lib/legal/paginas";
+import { listaAjustes } from "./ayudas";
 
 /*
  * Páginas legales públicas y Administración › Datos legales (`.claude/integration/contratos/legal.md`).
@@ -280,12 +281,12 @@ test.describe("Administración › Datos legales", () => {
         await esperarSinDesbordes(otra);
     });
 
-    test("está en el índice de Administración", async ({ page }) => {
+    test("está en la lista de Ajustes", async ({ page }) => {
         const api = await simularApi(page, { legal: {}, empresas: UNA });
         void api;
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion");
-        await page.getByRole("list", { name: "Secciones de administración" }).getByRole("link", { name: /Datos legales/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /Datos legales/ }).click();
         await expect(page).toHaveURL(RUTA);
         await expect(page.getByRole("heading", { level: 1, name: "Datos legales" })).toBeVisible();
     });

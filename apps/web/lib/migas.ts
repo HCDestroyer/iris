@@ -1,4 +1,5 @@
 import type { Miga } from "@iris/ui";
+import { ajusteDeRuta, RUTA_AJUSTES, tituloGrupo } from "./ajustes/catalogo";
 
 /*
  * Migas del panel a partir de la ruta: cada pantalla con página tiene su etiqueta (la de su
@@ -23,10 +24,10 @@ const ETIQUETAS: Readonly<Record<string, string>> = {
     "/reportes": "Reportes",
     "/cuenta": "Mi perfil",
     "/cuenta/mfa": "Verificación en dos pasos",
-    "/administracion": "Administración",
+    "/administracion": "Ajustes",
     "/administracion/accesos": "Accesos",
     "/administracion/actividad-app": "Actividad de la app",
-    "/administracion/buzones": "Buzones de correo",
+    "/administracion/buzones": "Buzones que abren tickets",
     "/administracion/cuadrillas": "Cuadrillas",
     "/administracion/zonas": "Zonas",
     "/administracion/datos-sin-empresa": "Datos sin empresa",
@@ -59,7 +60,7 @@ const ETIQUETAS: Readonly<Record<string, string>> = {
     "/administracion/colas/nueva": "Nueva cola",
     "/administracion/bandeja": "Ajustes de la bandeja",
     "/administracion/llamadas": "Ajustes de llamadas",
-    "/administracion/correo": "Correo",
+    "/administracion/correo": "Correo de avisos del sistema",
     "/administracion/apariencia": "Apariencia",
     "/administracion/datos-legales": "Datos legales",
     "/administracion/salud": "Salud del sistema",
@@ -146,11 +147,25 @@ function etiqueta(ruta: string, nombre: string | null | undefined, conNombre: bo
 }
 
 /**
- * «Órdenes › ORD-1042», «Administración › Roles y permisos › Supervisor». La última es la
+ * «Órdenes › ORD-1042», «Ajustes › Equipo y accesos › Roles y permisos › Supervisor». La última es la
  * pantalla actual (sin enlace). Los tramos sin pantalla propia (p. ej. `/integraciones/argos`) se
  * saltan.
  */
 export function migasDeRuta(ruta: string, nombre?: string | null): Miga[] {
+    const migas = migasDeTramos(ruta, nombre);
+    // Ajustes: «Ajustes › Grupo › Pantalla» (el grupo no es una pantalla: sin enlace). Usuarios vive
+    // en Ajustes aunque su ruta sea `/usuarios`.
+    const ajuste = ajusteDeRuta(ruta);
+    if (!ajuste) return migas;
+    const deAjustes = migas[0]?.href === RUTA_AJUSTES;
+    const resto = deAjustes ? migas.slice(1) : migas;
+    // Si la pantalla se llama como su grupo («Asistente de IA»), el grupo no se repite.
+    const titulo = tituloGrupo(ajuste.grupo);
+    const grupo: Miga[] = resto[0]?.etiqueta === titulo ? [] : [{ etiqueta: titulo }];
+    return [{ etiqueta: ETIQUETAS[RUTA_AJUSTES] ?? "Ajustes", href: RUTA_AJUSTES }, ...grupo, ...resto];
+}
+
+function migasDeTramos(ruta: string, nombre?: string | null): Miga[] {
     const limpia = ruta.length > 1 ? ruta.replace(/\/+$/, "") : ruta;
     if (limpia === "/") return [{ etiqueta: "Inicio" }];
     const tramos = limpia.split("/").filter(Boolean);

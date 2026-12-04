@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { filtrarPantallas, fuentesActivas, normalizar, pantallasVisibles, resultadoCliente } from "./global";
 
+const TODAS = { todasLasEmpresas: true, sinConector: false };
+
 describe("buscador global", () => {
     it("pantallas: solo las que el usuario puede abrir, sin importar tildes ni mayúsculas", () => {
-        const soloTickets = pantallasVisibles(["tickets.ver"]).map((p) => p.etiqueta);
+        const soloTickets = pantallasVisibles(["tickets.ver"], TODAS).map((p) => p.etiqueta);
         expect(soloTickets).toEqual(["Inicio", "Tickets", "Mi perfil"]);
-        const admin = pantallasVisibles(["roles.ver", "buzones.ver", "tokens.ver"]);
+        const admin = pantallasVisibles(["roles.ver", "buzones.ver", "tokens.ver"], TODAS);
         expect(admin.map((p) => p.href)).toEqual(expect.arrayContaining(["/administracion", "/administracion/roles", "/administracion/buzones"]));
         // «Tokens de API» ya tiene pantalla: se ofrece con tokens.ver.
         expect(admin.map((p) => p.href)).toContain("/administracion/tokens");
         expect(filtrarPantallas(admin, "ROLES").map((p) => p.href)).toEqual(["/administracion/roles"]);
-        expect(filtrarPantallas(pantallasVisibles(["ordenes.ver"]), "ordenes").map((p) => p.href)).toEqual(["/ordenes"]);
+        // Las de Ajustes salen del catálogo único: con su grupo y sus palabras clave.
+        expect(admin.find((p) => p.href === "/administracion/roles")?.detalle).toBe("Ajustes › Equipo y accesos");
+        expect(filtrarPantallas(admin, "imap").map((p) => p.href)).toEqual(["/administracion/buzones"]);
+        expect(filtrarPantallas(pantallasVisibles(["usuarios.ver"], TODAS), "contraseña").map((p) => p.href)).toEqual(["/usuarios"]);
+        // Salud es de toda la instalación: limitado a una empresa no se ofrece.
+        expect(filtrarPantallas(pantallasVisibles(["sistema.ver_salud"], TODAS), "salud").map((p) => p.href)).toEqual(["/administracion/salud"]);
+        expect(filtrarPantallas(pantallasVisibles(["sistema.ver_salud"], { todasLasEmpresas: false, sinConector: false }), "salud")).toEqual([]);
+        // Lo no permitido no se encuentra.
+        expect(filtrarPantallas(admin, "whatsapp")).toEqual([]);
+        expect(filtrarPantallas(pantallasVisibles(["ordenes.ver"], TODAS), "ordenes").map((p) => p.href)).toEqual(["/ordenes"]);
         expect(normalizar("  Órdenes ")).toBe("ordenes");
     });
 

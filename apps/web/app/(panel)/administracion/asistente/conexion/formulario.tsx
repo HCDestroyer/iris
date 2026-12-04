@@ -82,6 +82,7 @@ function Formulario({ ajustes }: { ajustes: Ajustes }) {
 
     return (
         <FormularioPagina
+            tarjetaUnica
             titulo="Conexión con la IA"
             descripcion="El proveedor que usa el asistente, qué puede consultar y cuánto puede gastar al mes."
             alEnviar={form.handleSubmit(async (d) => {
