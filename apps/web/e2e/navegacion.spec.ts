@@ -251,6 +251,16 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
     await expect(mas).toHaveCount(0);
     await expect(page).toHaveURL(/\/cuenta$/);
 
-    // La isla respeta el área segura de abajo (flota a 12 px o sobre el área segura).
-    expect(await barra.evaluate((n) => (n as HTMLElement).className)).toContain("env(safe-area-inset-bottom)");
+    // La barra flota a 12 px del borde de abajo, o sobre el área segura si es mayor (medido con el
+    // estilo calculado, no con el texto de la clase).
+    const abajo = () => barra.evaluate((n) => getComputedStyle(n).bottom);
+    expect(await abajo()).toBe("12px");
+    // Con un área segura de 34 px (Chromium la puede simular), sube encima de ella.
+    // (Comando de CDP reciente: si este Chromium no lo trae, queda solo la medida de arriba.)
+    const cdp = (await page.context().newCDPSession(page)) as unknown as { send: (metodo: string, parametros: object) => Promise<unknown> };
+    const simulada = await cdp
+        .send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 34 } })
+        .then(() => true)
+        .catch(() => false);
+    if (simulada) await expect.poll(abajo).toBe("34px");
 });

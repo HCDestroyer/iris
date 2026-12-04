@@ -7,8 +7,9 @@ import { BotonManualPantalla } from "./boton-manual";
 import { Boton } from "./boton";
 import { BotonEnviar, DialogoConfirmar, ProveedorCambios, useRegistroCambios } from "./formulario-modal";
 import { InsigniaEstado } from "./insignia-estado";
-import { useCambiosPendientes, useHayIslaDinamica, useIslaDinamica, type CambiosIsla } from "./isla-dinamica";
+import { DURACION_DESCARTADO_MS, useCambiosPendientes, useHayIslaDinamica, useIslaDinamica, type CambiosIsla } from "./isla-dinamica";
 import { Migas, type Miga } from "./migas";
+import { aplicarValores, leerValores } from "./valores-formulario";
 
 /*
  * Formularios en pantalla propia (regla del panel: más de 3 campos = pantalla con su URL).
@@ -546,7 +547,8 @@ export function FormularioPagina({
     const [errorCerrado, setErrorCerrado] = useState<string | null>(null);
     const errorIsla = error && textoError && errorCerrado !== textoError ? textoError : null;
 
-    // «Guardado»: al terminar de enviar sin cambios pendientes, o al irse tras guardar.
+    // «Guardado»: al terminar de enviar sin cambios pendientes, o al irse tras guardar (solo si se
+    // soltó la protección: irse a medio envío no es haber guardado).
     const enviandoAntes = useRef(false);
     const cambiosRef = useRef(hayCambios);
     useEffect(() => {
@@ -558,23 +560,62 @@ export function FormularioPagina({
     }, [enviando, conIsla, isla]);
     useEffect(
         () => () => {
-            if (conIsla && (proteccionLiberada() || enviandoAntes.current)) isla.mostrarGuardado();
+            if (conIsla && proteccionLiberada()) isla.mostrarGuardado();
         },
         [conIsla, isla],
     );
 
     const { olvidar } = registro;
     const { salirSinPreguntar } = proteccion;
+    // «Descartar» tiene vuelta atrás: «Descartado · Deshacer» 5 s, con lo escrito en memoria. Al
+    // deshacer se vuelve al formulario (si se salió) y se ponen los valores otra vez.
     const descartar = useCallback(() => {
         setErrorCerrado(null);
+        const form = document.getElementById(idFormulario);
+        const valores = conIsla && form instanceof HTMLFormElement ? leerValores(form) : [];
+        const ruta = `${window.location.pathname}${window.location.search}`;
+        const aviso = (deshacer: () => void) => {
+            if (valores.length > 0) isla.mostrarGuardado({ texto: "Descartado", icono: "descartado", duracion: DURACION_DESCARTADO_MS, deshacer });
+        };
         if (alDescartar) {
             alDescartar();
+            aviso(() => {
+                if (form instanceof HTMLFormElement && form.isConnected) aplicarValores(form, valores);
+                else {
+                    isla.pedirRestauracion({ ruta, valores });
+                    if (navegar) navegar(ruta);
+                }
+            });
             return;
         }
         olvidar();
+        if (navegar)
+            aviso(() => {
+                isla.pedirRestauracion({ ruta, valores });
+                navegar(ruta);
+            });
         if (destinoCancelar) salirSinPreguntar(destinoCancelar);
         else window.history.back();
-    }, [alDescartar, olvidar, destinoCancelar, salirSinPreguntar]);
+    }, [alDescartar, olvidar, destinoCancelar, salirSinPreguntar, idFormulario, conIsla, isla, navegar]);
+
+    // Al volver con «Deshacer», los valores descartados vuelven al formulario (cuenta como tocado).
+    const { tomarRestauracion } = isla;
+    useEffect(() => {
+        if (!conIsla) return undefined;
+        const r = tomarRestauracion(`${window.location.pathname}${window.location.search}`);
+        if (!r) return undefined;
+        let vueltas = 0;
+        let espera = 0;
+        // Algunos controles llegan después (listas que se leen): se reintenta unas veces.
+        const poner = () => {
+            const form = document.getElementById(idFormulario);
+            if (form instanceof HTMLFormElement) aplicarValores(form, r.valores);
+            vueltas += 1;
+            if (vueltas < 4) espera = window.setTimeout(poner, 250);
+        };
+        espera = window.setTimeout(poner, 0);
+        return () => window.clearTimeout(espera);
+    }, [conIsla, tomarRestauracion, idFormulario]);
     const cerrarError = useCallback(() => setErrorCerrado(textoError), [textoError]);
 
     const textoGuardar = barra?.textoGuardar;
@@ -624,7 +665,11 @@ export function FormularioPagina({
                 <form
                     id={idFormulario}
                     noValidate
-                    onSubmit={alEnviar}
+                    onSubmit={(evento) => {
+                        // Un error que se repite vuelve a verse en la isla aunque se hubiera cerrado.
+                        setErrorCerrado(null);
+                        alEnviar(evento);
+                    }}
                     onInputCapture={marcarToque}
                     onChangeCapture={marcarToque}
                     onKeyDownCapture={marcarToque}

@@ -5,10 +5,11 @@ import type { Schema } from "@iris/contratos";
 import { avisar, Aviso, Boton, Campo, CampoArea, CampoFecha, CampoHora, CampoSelector, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { Usuario } from "@/componentes/tickets/catalogos";
-import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { api, resolver } from "@/lib/api/cliente";
+import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { mensajeDeError } from "@/lib/api/errores";
 import { erroresACampos } from "@/lib/formularios";
 import { useLectura } from "@/lib/lectura";
@@ -66,7 +67,8 @@ function Formulario({
     usuarios: readonly Usuario[] | null | undefined;
     alCrear: (orden: Schema<"Orden">) => void;
 }) {
-    const clave = useRef(nuevaClaveIdempotencia());
+    // La misma clave al reintentar sin respuesta (otra solo si la API contestó).
+    const clave = useClaveIdempotencia();
     const [errorGeneral, setErrorGeneral] = useState<unknown>(null);
     const cuadrillas = useLectura<Schema<"Cuadrilla">[]>(async (signal) =>
         ((await resolver(api().GET("/api/v1/cuadrillas", { signal }))).data ?? []).filter((c) => c.activa || c.id === ticket.cuadrillaId),
@@ -88,15 +90,15 @@ function Formulario({
         try {
             const orden = await resolver(
                 api().POST("/api/v1/tickets/{id}/crear-orden", {
-                    params: { path: { id: ticket.id }, header: { "Idempotency-Key": clave.current } },
+                    params: { path: { id: ticket.id }, header: { "Idempotency-Key": clave.actual() } },
                     body: entradaCrearOrdenDeTicket(datos),
                 }),
             );
-            clave.current = nuevaClaveIdempotencia();
+            clave.renovar();
             avisar({ titulo: `Orden ${orden.numero} creada para el ticket ${ticket.numero}` });
             alCrear(orden);
         } catch (error) {
-            clave.current = claveTrasError(error, clave.current);
+            clave.trasError(error);
             if (!erroresACampos(error, CAMPOS, form.setError)) {
                 setErrorGeneral(error);
             }

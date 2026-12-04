@@ -1,10 +1,11 @@
 "use client";
 
-import { Check, CircleAlert, X } from "lucide-react";
+import { Check, CircleAlert, RotateCcw, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { BarraProgreso } from "./barra-progreso";
 import { Boton, type PropsBoton } from "./boton";
+import { AccionMotivoModal, type PropsAccionMotivoModal } from "./confirmacion";
 import { Cargando } from "./cargando";
 import { textoFaltan } from "./formulario-modal";
 import { Globo } from "./globo";
@@ -29,6 +30,8 @@ export const VARIABLE_ISLA_DINAMICA = "--iris-isla-dinamica-reserva";
 /** Cuánto se ve el aviso al guardar: con «Deshacer», 4 s; sin él, 2 s. */
 export const DURACION_GUARDADO_DESHACER_MS = 4000;
 export const DURACION_GUARDADO_MS = 2000;
+/** «Descartado · Deshacer» se ve 5 s. */
+export const DURACION_DESCARTADO_MS = 5000;
 
 export type CambiosIsla = {
     /** Cuántos cambios hay («3 cambios sin guardar»); sin número, «Cambios sin guardar». */
@@ -74,7 +77,20 @@ export type ProcesoIsla = {
     ver?: { texto: string; alPresionar: () => void } | undefined;
 };
 
-export type GuardadoIsla = { texto?: string | undefined; deshacer?: (() => void) | undefined };
+export type GuardadoIsla = {
+    texto?: string | undefined;
+    deshacer?: (() => void) | undefined;
+    /** Cuánto se ve (por omisión, 4 s con «Deshacer» y 2 s sin él). */
+    duracion?: number | undefined;
+    /** `descartado`: la flecha de volver en lugar del check. */
+    icono?: "guardado" | "descartado" | undefined;
+};
+
+/** Un control del formulario: su `name`, cuál de los que lo comparten y su valor. */
+export type ValorCampo = { nombre: string; indice: number; tipo: "texto" | "marca"; valor: string; marcado: boolean };
+
+/** Valores de un formulario descartado, para «Deshacer» (solo en memoria). */
+export type RestauracionIsla = { ruta: string; valores: readonly ValorCampo[] };
 
 type EstadoIsla = {
     cambios: Map<string, CambiosIsla>;
@@ -91,9 +107,14 @@ type ContextoIsla = {
     mostrarGuardado: (valor?: GuardadoIsla) => void;
     /** Se intentó salir con cambios sin guardar: la isla se sacude y lo dice. */
     sacudir: () => void;
+    /** ¿Hay cambios sin guardar ahora mismo? (sin volver a pintar a quien pregunta). */
+    haySinGuardar: () => boolean;
+    pedirRestauracion: (valor: RestauracionIsla) => void;
+    tomarRestauracion: (ruta: string) => RestauracionIsla | null;
 };
 
 const Contexto = createContext<ContextoIsla | null>(null);
+const ContextoHay = createContext(false);
 
 function conValor<T>(mapa: Map<string, T>, id: string, valor: T | null): Map<string, T> {
     if (valor === null && !mapa.has(id)) return mapa;
@@ -109,9 +130,37 @@ export function useHayIslaDinamica(): boolean {
 }
 
 /** Acciones sobre la isla (sin proveedor, no hacen nada). */
-export function useIslaDinamica(): Pick<ContextoIsla, "mostrarGuardado" | "sacudir"> {
+export function useIslaDinamica(): Pick<ContextoIsla, "mostrarGuardado" | "sacudir" | "pedirRestauracion" | "tomarRestauracion"> {
     const contexto = useContext(Contexto);
-    return useMemo(() => ({ mostrarGuardado: contexto?.mostrarGuardado ?? (() => undefined), sacudir: contexto?.sacudir ?? (() => undefined) }), [contexto]);
+    return useMemo(
+        () => ({
+            mostrarGuardado: contexto?.mostrarGuardado ?? (() => undefined),
+            sacudir: contexto?.sacudir ?? (() => undefined),
+            pedirRestauracion: contexto?.pedirRestauracion ?? (() => undefined),
+            tomarRestauracion: contexto?.tomarRestauracion ?? (() => null),
+        }),
+        [contexto],
+    );
+}
+
+/** ¿Hay cambios sin guardar en la pantalla? (`false` fuera del panel.) */
+export function useHaySinGuardar(): boolean {
+    return useContext(ContextoHay);
+}
+
+/**
+ * Para salidas por código (buscador, menús, cambiar de empresa, cerrar sesión): con cambios sin
+ * guardar no sale y la isla se sacude; sin ellos, hace la acción.
+ */
+export function useAntesDeSalir(): (accion: () => void) => void {
+    const contexto = useContext(Contexto);
+    return useCallback(
+        (accion: () => void) => {
+            if (contexto?.haySinGuardar()) contexto.sacudir();
+            else accion();
+        },
+        [contexto],
+    );
 }
 
 /**
@@ -207,15 +256,35 @@ export function ProveedorIslaDinamica({ children }: { children: ReactNode }) {
     const ponerProceso = useCallback((id: string, valor: ProcesoIsla | null) => setEstado((e) => ({ ...e, procesos: conValor(e.procesos, id, valor) })), []);
     const mostrarGuardado = useCallback((valor: GuardadoIsla = {}) => setEstado((e) => ({ ...e, guardado: { ...valor, clave: (e.guardado?.clave ?? 0) + 1 } })), []);
     const sacudir = useCallback(() => setEstado((e) => ({ ...e, sacude: e.sacude + 1 })), []);
-    const contexto = useMemo<ContextoIsla>(() => ({ ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir }), [ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir]);
+    const hay = estado.cambios.size > 0;
+    const hayRef = useRef(hay);
+    useEffect(() => {
+        hayRef.current = hay;
+    }, [hay]);
+    const haySinGuardar = useCallback(() => hayRef.current, []);
+    // Lo descartado, hasta que se deshaga o lo reemplace otro descarte (nunca sale de la memoria).
+    const restauracion = useRef<RestauracionIsla | null>(null);
+    const pedirRestauracion = useCallback((valor: RestauracionIsla) => {
+        restauracion.current = valor;
+    }, []);
+    const tomarRestauracion = useCallback((ruta: string) => {
+        const r = restauracion.current;
+        if (!r || r.ruta !== ruta) return null;
+        restauracion.current = null;
+        return r;
+    }, []);
+    const contexto = useMemo<ContextoIsla>(
+        () => ({ ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir, haySinGuardar, pedirRestauracion, tomarRestauracion }),
+        [ponerCambios, ponerSeleccion, ponerProceso, mostrarGuardado, sacudir, haySinGuardar, pedirRestauracion, tomarRestauracion],
+    );
 
-    // «Guardado» se va solo: 4 s con «Deshacer», 2 s sin él.
+    // «Guardado» se va solo: 4 s con «Deshacer», 2 s sin él (o lo que pida: «Descartado», 5 s).
     const guardado = estado.guardado;
     useEffect(() => {
         if (!guardado) return undefined;
         const espera = window.setTimeout(
             () => setEstado((e) => (e.guardado?.clave === guardado.clave ? { ...e, guardado: null } : e)),
-            guardado.deshacer ? DURACION_GUARDADO_DESHACER_MS : DURACION_GUARDADO_MS,
+            guardado.duracion ?? (guardado.deshacer ? DURACION_GUARDADO_DESHACER_MS : DURACION_GUARDADO_MS),
         );
         return () => window.clearTimeout(espera);
     }, [guardado]);
@@ -223,22 +292,55 @@ export function ProveedorIslaDinamica({ children }: { children: ReactNode }) {
     const cerrarGuardado = useCallback(() => setEstado((e) => ({ ...e, guardado: null })), []);
     return (
         <Contexto.Provider value={contexto}>
-            {children}
-            <IslaDinamica estado={estado} alCerrarGuardado={cerrarGuardado} />
+            <ContextoHay.Provider value={hay}>
+                {children}
+                <IslaDinamica estado={estado} alCerrarGuardado={cerrarGuardado} />
+            </ContextoHay.Provider>
         </Contexto.Provider>
     );
 }
 
-export type PropsBotonIsla = Omit<PropsBoton, "variante" | "tamano"> & {
-    /** `principal`: índigo («Guardar», «Reintentar»); `contorno`: «Descartar»; `peligro`: texto rojo. */
-    tono?: "principal" | "contorno" | "peligro" | "normal";
-};
+type BaseBotonIsla = Omit<PropsBoton, "variante" | "tamano">;
+
+/** La confirmación de nivel 2 (con motivo) de una acción destructiva: obligatoria con `tono="peligro"`. */
+export type ConfirmacionBotonIsla = Omit<PropsAccionMotivoModal, "open" | "onOpenChange">;
+
+export type PropsBotonIsla =
+    | (BaseBotonIsla & {
+          /** `principal`: índigo («Guardar», «Reintentar»); `contorno`: «Descartar»; `normal`: gris. */
+          tono?: "principal" | "contorno" | "normal";
+          confirmacion?: never;
+      })
+    | (Omit<BaseBotonIsla, "onClick" | "onPress"> & {
+          /**
+           * Texto rojo: una acción en lote destructiva. **Siempre** abre su confirmación de nivel 2
+           * con motivo (`AccionMotivoModal`); no hay forma de saltársela.
+           */
+          tono: "peligro";
+          confirmacion: ConfirmacionBotonIsla;
+      });
 
 /**
  * Botón de la isla: el `Boton` de HeroUI sobre la cápsula oscura, de 44 px en el teléfono y 36 px
  * en escritorio. Las acciones masivas de una lista lo usan.
  */
-export function BotonIsla({ tono = "normal", className, ...props }: PropsBotonIsla) {
+export function BotonIsla(props: PropsBotonIsla) {
+    if (props.tono === "peligro") return <BotonIslaPeligro {...props} />;
+    const { tono = "normal", ...resto } = props;
+    return <BotonIslaBase {...resto} tono={tono} />;
+}
+
+function BotonIslaPeligro({ confirmacion, ...props }: Omit<BaseBotonIsla, "onClick" | "onPress"> & { tono: "peligro"; confirmacion: ConfirmacionBotonIsla }) {
+    const [abierto, setAbierto] = useState(false);
+    return (
+        <>
+            <BotonIslaBase aria-haspopup="dialog" {...props} tono="peligro" onClick={() => setAbierto(true)} />
+            <AccionMotivoModal peligro {...confirmacion} open={abierto} onOpenChange={setAbierto} />
+        </>
+    );
+}
+
+function BotonIslaBase({ tono, className, ...props }: BaseBotonIsla & { tono: "principal" | "contorno" | "peligro" | "normal" }) {
     return (
         <Boton
             variante="fantasma"
@@ -368,7 +470,11 @@ function Contenido({ vista, sacudiendo, proceso, alCerrarGuardado }: { vista: No
         const deshacer = g.deshacer;
         return (
             <>
-                <Check aria-hidden className="size-4 shrink-0 text-[var(--iris-isla-dinamica-exito)]" strokeWidth={3} />
+                {g.icono === "descartado" ? (
+                    <RotateCcw aria-hidden className="size-4 shrink-0 text-[var(--iris-isla-dinamica-tenue)]" />
+                ) : (
+                    <Check aria-hidden className="size-4 shrink-0 text-[var(--iris-isla-dinamica-exito)]" strokeWidth={3} />
+                )}
                 <span className={cn(TEXTO, !deshacer && "pr-3")}>{g.texto ?? "Guardado"}</span>
                 {deshacer ? (
                     <BotonIsla
@@ -449,6 +555,26 @@ function IslaDinamica({ estado, alCerrarGuardado }: { estado: EstadoIsla; alCerr
 
     const visible = vista !== null;
     const tipo = vista?.tipo;
+
+    // Foco: al cambiar de estado no se pierde (si estaba en la isla, queda en ella); con un error, va
+    // a «Reintentar».
+    const focoDentro = useRef(false);
+    const refCapsula = useRef<HTMLDivElement>(null);
+    const conError = vista?.tipo === "cambios" && Boolean(vista.cambios.error);
+    const enviandoIsla = vista?.tipo === "cambios" && vista.cambios.enviando;
+    useEffect(() => {
+        const capsula = refCapsula.current;
+        if (!capsula) return;
+        const principal = capsula.querySelector<HTMLElement>('[data-slot="boton-isla"][data-tono="principal"]:not([disabled])');
+        if (conError && principal) {
+            principal.focus();
+            focoDentro.current = true;
+            return;
+        }
+        const activo = document.activeElement;
+        if (!focoDentro.current || (activo && activo !== document.body && activo.isConnected)) return;
+        (principal ?? capsula.querySelector<HTMLElement>('[data-slot="boton-isla"]:not([disabled])') ?? capsula).focus();
+    }, [tipo, conError, enviandoIsla]);
     useEffect(() => {
         const raiz = document.documentElement;
         const elemento = ref.current;
@@ -471,12 +597,21 @@ function IslaDinamica({ estado, alCerrarGuardado }: { estado: EstadoIsla; alCerr
     }, [visible, tipo]);
 
     return (
+        <>
+        {/* Lo que se anuncia: solo el texto (no la barra de botones), siempre montado para que se lea. */}
+        <span role="status" aria-live="polite" data-slot="anuncio-isla" className="sr-only">
+            {vista ? anuncioIsla(vista, sacudiendo) : ""}
+        </span>
         <div
             ref={ref}
-            role="status"
-            aria-live="polite"
             data-slot="isla-dinamica"
             data-vista={vista?.tipo}
+            onFocus={() => {
+                focoDentro.current = true;
+            }}
+            onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) focoDentro.current = false;
+            }}
             className={cn(
                 "pointer-events-none fixed inset-x-3 z-[45] flex justify-center",
                 // Teléfono: encima de la barra de navegación (o de la barra de acción, si la hay).
@@ -489,14 +624,32 @@ function IslaDinamica({ estado, alCerrarGuardado }: { estado: EstadoIsla; alCerr
             {vista ? (
                 <div
                     key={vista.tipo}
+                    ref={refCapsula}
+                    tabIndex={-1}
                     data-slot="isla-dinamica-capsula"
                     data-sacude={sacudiendo && vista.tipo === "cambios" ? "" : undefined}
-                    className="pointer-events-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-2 rounded-[1.75rem] bg-[var(--iris-isla-dinamica-fondo)] py-2 pr-2 pl-5 text-[var(--iris-isla-dinamica-texto)] shadow-[var(--iris-isla-dinamica-sombra)] lg:gap-3"
+                    className="pointer-events-auto flex max-w-full min-w-0 flex-wrap outline-none items-center justify-end gap-x-2.5 gap-y-2 rounded-[1.75rem] bg-[var(--iris-isla-dinamica-fondo)] py-2 pr-2 pl-5 text-[var(--iris-isla-dinamica-texto)] shadow-[var(--iris-isla-dinamica-sombra)] lg:gap-3"
                 >
                     <Contenido vista={vista} sacudiendo={sacudiendo} proceso={proceso} alCerrarGuardado={alCerrarGuardado} />
                     {cerrarProceso ? <BotonCerrar etiqueta="Cerrar" alPresionar={cerrarProceso} /> : null}
                 </div>
             ) : null}
         </div>
+        </>
     );
+}
+
+/** Lo que lee el lector de pantalla para cada estado. */
+function anuncioIsla(vista: NonNullable<VistaIsla>, sacudiendo: boolean): string {
+    if (vista.tipo === "cambios") {
+        const c = vista.cambios;
+        if (c.enviando) return c.textoEnviando ?? "Guardando…";
+        if (c.error) return `No se pudo guardar: ${c.error}`;
+        if (sacudiendo) return "Tienes cambios sin guardar";
+        const faltan = c.faltan ?? [];
+        return faltan.length > 0 ? (c.motivo ?? textoFaltan(faltan)) : textoCambios(c.cantidad);
+    }
+    if (vista.tipo === "seleccion") return vista.seleccion.texto ?? textoSeleccion(vista.seleccion.cantidad);
+    if (vista.tipo === "guardado") return vista.guardado.texto ?? "Guardado";
+    return vista.proceso.texto;
 }

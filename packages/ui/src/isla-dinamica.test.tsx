@@ -51,7 +51,10 @@ describe("ProveedorIslaDinamica", () => {
                 <Con />
             </ProveedorIslaDinamica>,
         );
-        expect(html).toMatch(/<div role="status" aria-live="polite" data-slot="isla-dinamica"/);
+        // Lo que se anuncia es solo el texto (una región aparte, siempre montada); la barra de botones no.
+        expect(html).toMatch(/<span role="status" aria-live="polite" data-slot="anuncio-isla" class="sr-only"><\/span>/);
+        expect(html).toMatch(/<div data-slot="isla-dinamica"/);
+        expect(html).not.toMatch(/data-slot="isla-dinamica"[^>]*aria-live/);
         expect(html).toContain("hidden");
         expect(html).not.toContain("isla-dinamica-capsula");
     });
@@ -105,5 +108,28 @@ describe("BotonIsla", () => {
         expect(html).toContain("outline-[var(--iris-isla-dinamica-foco)]");
         const contorno = renderToStaticMarkup(<BotonIsla tono="contorno">Descartar</BotonIsla>);
         expect(contorno).toContain("border-[var(--iris-isla-dinamica-borde)]");
+    });
+});
+
+describe("BotonIsla de peligro", () => {
+    it("no acepta un clic directo: abre su confirmación con motivo (nivel 2)", () => {
+        const html = renderToStaticMarkup(
+            <BotonIsla tono="peligro" confirmacion={{ titulo: "¿Cerrar 3 tickets?", confirmar: "Cerrar 3 tickets", ejecutar: async () => undefined }}>
+                Cerrar…
+            </BotonIsla>,
+        );
+        expect(html).toContain('data-tono="peligro"');
+        expect(html).toContain('aria-haspopup="dialog"');
+        // Cerrada hasta que se pulsa: nada se ejecuta sin pasar por el modal.
+        expect(html).not.toContain("¿Cerrar 3 tickets?");
+    });
+
+    it("el tipo exige la confirmación y no deja pasar onClick", () => {
+        // @ts-expect-error: sin `confirmacion` no compila.
+        const sinConfirmacion = <BotonIsla tono="peligro">Cerrar…</BotonIsla>;
+        // @ts-expect-error: un clic directo no se puede con `tono="peligro"`.
+        const conClic = <BotonIsla tono="peligro" onClick={nada} confirmacion={{ titulo: "x", confirmar: "x", ejecutar: async () => undefined }}>Cerrar…</BotonIsla>;
+        expect(sinConfirmacion).toBeTruthy();
+        expect(conClic).toBeTruthy();
     });
 });

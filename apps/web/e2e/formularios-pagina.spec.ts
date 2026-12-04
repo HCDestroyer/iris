@@ -279,6 +279,11 @@ test.describe("formularios en pantalla propia", () => {
         const c = page.getByRole("form", { name: "Cotizar" });
         await expect(migas(page)).toContainText("Bruno Díaz");
         await expect(islaDinamica(page)).toHaveCount(0);
+        // Al tocar algo sin plan: «Guardar cotización» deshabilitado y la isla dice qué falta.
+        await c.getByLabel("Notas (opcional)").fill("Visita el martes");
+        await expect(botonIsla(page, "Guardar cotización")).toBeDisabled();
+        await expect(islaDinamica(page).getByText("Falta elegir el plan para guardar.")).toBeVisible();
+        await expect(botonIsla(page, "Guardar cotización")).toHaveAccessibleDescription("Falta elegir el plan para guardar.");
         await elegirOpcion(c.getByLabel("Plan"), "72");
         await expect(botonIsla(page, "Guardar cotización")).toBeEnabled();
         await protegeLaSalida(page, boton(c.getByLabel("Plan")), "72", "Bruno Díaz");

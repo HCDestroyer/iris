@@ -1,7 +1,8 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADMIN, DESPACHO, EMPRESAS, SOPORTE, VENDEDORA, conSesion, simularApi } from "./api-falsa";
-import { esTelefono } from "./ayudas";
+import { abrirCuenta, cerrarMenu, esTelefono, selectorEmpresa } from "./ayudas";
+import { elegirOpcion, esperarOpcion } from "./controles";
 
 /*
  * Isla dinámica (decisión del PM, dic. 2026; Argos IslaDinamica): una cápsula oscura que solo
@@ -74,8 +75,8 @@ test.describe("cambios sin guardar", () => {
         const original = await marca.inputValue();
         await marca.fill("RedSur");
         await expect(isla(page)).toBeVisible();
-        await expect(region(page)).toHaveAttribute("role", "status");
-        await expect(region(page)).toHaveAttribute("aria-live", "polite");
+        await expect(page.locator('[data-slot="anuncio-isla"]')).toHaveAttribute("role", "status");
+        await expect(page.locator('[data-slot="anuncio-isla"]')).toHaveAttribute("aria-live", "polite");
         await expect(isla(page)).toContainText("Cambios sin guardar");
         const guardar = isla(page).getByRole("button", { name: "Guardar" });
         const descartar = isla(page).getByRole("button", { name: "Descartar" });
@@ -110,10 +111,10 @@ test.describe("cambios sin guardar", () => {
         const reserva = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--iris-isla-dinamica-reserva")));
         expect(reserva).toBeGreaterThanOrEqual(Math.floor(alto - (caja?.y ?? 0)));
 
-        // Descartar: vuelve a lo guardado y la isla se va.
+        // Descartar: vuelve a lo guardado y la isla dice «Descartado» (con «Deshacer»).
         await descartar.click();
         await expect(marca).toHaveValue(original);
-        await expect(isla(page)).toHaveCount(0);
+        await expect(isla(page)).toContainText("Descartado");
 
         // Salir con cambios: no sale; la isla se sacude y lo dice.
         await marca.fill("RedSur");
@@ -144,10 +145,10 @@ test.describe("cambios sin guardar", () => {
         await abrir(page, "/administracion/apariencia");
         const marca = formulario(page).getByRole("textbox", { name: "Nombre de la marca" });
         await marca.fill("RedSur");
-        let fallo = true;
+        let fallos = 2;
         await page.route("**/api/v1/apariencia", async (route) => {
-            if (route.request().method() !== "PUT" || !fallo) return route.fallback();
-            fallo = false;
+            if (route.request().method() !== "PUT" || fallos === 0) return route.fallback();
+            fallos -= 1;
             await route.fulfill({
                 status: 503,
                 contentType: "application/problem+json",
@@ -162,7 +163,10 @@ test.describe("cambios sin guardar", () => {
         await capturar(page, "error");
         await isla(page).getByRole("button", { name: "Cerrar el error" }).click();
         await expect(isla(page)).toContainText("Cambios sin guardar");
+        // El mismo error otra vez vuelve a verse (cerrarlo no lo esconde para siempre).
         await isla(page).getByRole("button", { name: "Guardar" }).click();
+        await expect(isla(page).locator('[data-slot="error-isla"]')).toContainText("El almacenamiento no respondió");
+        await isla(page).getByRole("button", { name: "Reintentar" }).click();
         await expect(isla(page)).toContainText("Guardado");
     });
 
@@ -182,6 +186,134 @@ test.describe("cambios sin guardar", () => {
         await isla(page).getByRole("button", { name: "Cerrar el error" }).click();
         await expect(isla(page)).toContainText("Alguien más cambió la apariencia: recarga para ver el cambio.");
         await expect(isla(page).getByRole("button", { name: "Guardar" })).toBeDisabled();
+    });
+});
+
+test.describe("«Descartar» tiene vuelta atrás", () => {
+    test("en la misma pantalla: «Descartado · Deshacer» 5 s; «Deshacer» devuelve lo escrito", async ({ page }) => {
+        await abrir(page, "/administracion/apariencia");
+        const marca = formulario(page).getByRole("textbox", { name: "Nombre de la marca" });
+        const original = await marca.inputValue();
+        await marca.fill("RedSur");
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(marca).toHaveValue(original);
+        await expect(isla(page)).toContainText("Descartado");
+        await capturar(page, "descartado");
+        await isla(page).getByRole("button", { name: "Deshacer" }).click();
+        await expect(marca).toHaveValue("RedSur");
+        // Vuelve al estado anterior: cambios sin guardar.
+        await expect(region(page)).toHaveAttribute("data-vista", "cambios");
+        // Sin deshacer, el aviso se va solo a los 5 s.
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(isla(page)).toContainText("Descartado");
+        await page.waitForTimeout(4_000);
+        await expect(isla(page)).toContainText("Descartado");
+        await expect(isla(page)).toHaveCount(0, { timeout: 3_000 });
+        await expect(marca).toHaveValue(original);
+    });
+
+    test("al salir de un formulario nuevo: «Deshacer» vuelve a él con lo escrito", async ({ page }) => {
+        await abrir(page, "/tickets/nuevo");
+        const f = page.getByRole("form", { name: "Nuevo ticket" });
+        await f.getByLabel("Asunto").fill("Sin señal en la colonia");
+        await f.getByLabel("Descripción").fill("Desde ayer.");
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(page).toHaveURL(/\/tickets$/);
+        await expect(isla(page)).toContainText("Descartado");
+        await isla(page).getByRole("button", { name: "Deshacer" }).click();
+        await expect(page).toHaveURL(/\/tickets\/nuevo$/);
+        await expect(f.getByLabel("Asunto")).toHaveValue("Sin señal en la colonia");
+        await expect(f.getByLabel("Descripción")).toHaveValue("Desde ayer.");
+        await expect(region(page)).toHaveAttribute("data-vista", "cambios");
+    });
+});
+
+test.describe("salidas que no son enlaces", () => {
+    test("recargar o cerrar con cambios pide confirmar al navegador (beforeunload); sin cambios, no", async ({ page }) => {
+        await abrir(page, "/administracion/apariencia");
+        const dialogos: string[] = [];
+        page.on("dialog", (d) => {
+            dialogos.push(d.type());
+            void d.dismiss();
+        });
+        // Sin tocar nada recarga sin preguntar.
+        await page.reload();
+        await expect(formulario(page)).toBeVisible();
+        expect(dialogos).toEqual([]);
+        await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
+        await expect(isla(page)).toBeVisible();
+        await page.close({ runBeforeUnload: true });
+        await expect.poll(() => dialogos).toEqual(["beforeunload"]);
+        // Se quedó (se descartó el cierre).
+        expect(page.isClosed()).toBe(false);
+    });
+
+    test("cerrar sesión con cambios no sale: la isla se sacude", async ({ page }) => {
+        const api = await abrir(page, "/administracion/apariencia");
+        await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
+        await abrirCuenta(page);
+        await page.getByRole("menuitem", { name: "Cerrar sesión" }).filter({ visible: true }).click();
+        await expect(isla(page)).toContainText("Tienes cambios sin guardar");
+        await expect(page).toHaveURL(/\/administracion\/apariencia$/);
+        expect(api.mutaciones.some((m) => m.metodo === "DELETE" && m.ruta === "/api/v1/sesion")).toBe(false);
+        await cerrarMenu(page);
+        await expect(formulario(page).getByRole("textbox", { name: "Nombre de la marca" })).toHaveValue("RedSur");
+    });
+
+    test("cambiar de empresa con cambios no cambia: la isla se sacude", async ({ page }) => {
+        const api = await simularApi(page, { empresas: EMPRESAS });
+        await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets");
+        await page.getByRole("list", { name: "Empresas" }).getByRole("button", { name: "Cable Norte" }).click();
+        await page.getByRole("link", { name: "Nuevo ticket" }).click();
+        const f = page.getByRole("form", { name: "Nuevo ticket" });
+        await f.getByLabel("Asunto").fill("Sin señal en la colonia");
+        const lecturas = api.peticiones.length;
+        await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
+        await expect(isla(page)).toContainText("Tienes cambios sin guardar");
+        await cerrarMenu(page);
+        // Sigue en Cable Norte, con lo escrito.
+        await expect(page).toHaveURL(/\/tickets\/nuevo$/);
+        await expect(f.getByLabel("Asunto")).toHaveValue("Sin señal en la colonia");
+        expect(api.peticiones.slice(lecturas).some((p) => p.empresa === "20")).toBe(false);
+        await esperarOpcion(await selectorEmpresa(page), "10");
+        await cerrarMenu(page);
+    });
+});
+
+test.describe("«Reintentar» y la Idempotency-Key", () => {
+    test("si el primer intento se corta sin red, «Reintentar» desde la isla manda la misma clave", async ({ page }) => {
+        await abrir(page, "/tickets/nuevo");
+        const f = page.getByRole("form", { name: "Nuevo ticket" });
+        await f.getByLabel("Asunto").fill("Sin señal en la colonia");
+        const claves: string[] = [];
+        await page.route("**/api/v1/tickets", async (route) => {
+            if (route.request().method() !== "POST") return route.fallback();
+            claves.push(route.request().headers()["idempotency-key"] ?? "");
+            if (claves.length === 1) return route.abort("internetdisconnected");
+            return route.fallback();
+        });
+        await isla(page).getByRole("button", { name: "Crear ticket" }).click();
+        const reintentar = isla(page).getByRole("button", { name: "Reintentar" });
+        await expect(reintentar).toBeVisible();
+        // Con un error, el foco va a «Reintentar».
+        await expect(reintentar).toBeFocused();
+        await reintentar.click();
+        await expect(page).toHaveURL(/\/tickets\/\d+$/);
+        expect(claves).toHaveLength(2);
+        expect(claves[0]).toBeTruthy();
+        expect(claves[1]).toBe(claves[0]);
+    });
+});
+
+test.describe("anuncios", () => {
+    test("se anuncia solo el texto (no la barra de botones)", async ({ page }) => {
+        await abrir(page, "/administracion/apariencia");
+        await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
+        await expect(page.locator('[data-slot="anuncio-isla"]')).toHaveText("Cambios sin guardar");
+        await expect(page.locator('[data-slot="anuncio-isla"]')).toHaveAttribute("aria-live", "polite");
+        await expect(region(page)).not.toHaveAttribute("aria-live", /.*/);
+        await expect(region(page)).not.toHaveAttribute("role", /.*/);
     });
 });
 
@@ -227,6 +359,42 @@ test.describe("proceso largo", () => {
         await isla(page).getByRole("button", { name: "Cerrar" }).click();
         await expect(isla(page)).toHaveCount(0);
         expect(api.sistema.recalculos).toHaveLength(1);
+    });
+
+    test("con cambios sin guardar y un proceso a la vez, la isla muestra los cambios y el proceso queda como un punto con su avance", async ({ page }) => {
+        await simularApi(page, { empresas: UNA, sistema: {}, apariencia: {} });
+        await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
+        await page.goto("/administracion/almacenamiento");
+        let soltar: () => void = () => undefined;
+        const espera = new Promise<void>((r) => (soltar = r));
+        await page.route("**/api/v1/sistema/almacenamiento/recalcular", async (route) => {
+            await espera;
+            await route.fallback();
+        });
+        await page.getByTestId("recalcular").click();
+        await expect(isla(page)).toContainText("Recalculando el almacenamiento…");
+        await expect(isla(page).locator('[data-slot="punto-proceso"]')).toHaveCount(0);
+        // A otra pantalla sin recargar (el proceso vive en el marco) y se toca un formulario.
+        await page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true }).getByRole("link", { name: "Administración" }).click();
+        await page.getByRole("link", { name: /Apariencia/ }).click();
+        await expect(page).toHaveURL(/\/administracion\/apariencia$/);
+        await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
+        // Mandan los cambios (piden actuar); el proceso sigue como un punto, con su texto para el lector.
+        await expect(region(page)).toHaveAttribute("data-vista", "cambios");
+        await expect(isla(page).locator('[data-slot="texto-cambios"]')).toHaveText("Cambios sin guardar");
+        const punto = isla(page).locator('[data-slot="punto-proceso"]');
+        await expect(punto).toBeVisible();
+        await expect(punto).toHaveAttribute("title", "Recalculando el almacenamiento…");
+        await capturar(page, "cambios-con-proceso");
+        // Al terminar el proceso, el punto se queda (listo) y la isla sigue con los cambios.
+        soltar();
+        await expect(punto).not.toHaveAttribute("title", "Recalculando el almacenamiento…");
+        await expect(region(page)).toHaveAttribute("data-vista", "cambios");
+        // Al descartar: primero «Descartado · Deshacer» y, cuando se va, otra vez el proceso (ya listo).
+        await isla(page).getByRole("button", { name: "Descartar" }).click();
+        await expect(isla(page)).toContainText("Descartado");
+        await expect(region(page)).toHaveAttribute("data-vista", "proceso", { timeout: 8_000 });
+        await expect(isla(page)).toContainText("Almacenamiento recalculado");
     });
 });
 
@@ -274,6 +442,26 @@ test.describe("barra de navegación del teléfono", () => {
 test.describe("escritorio", () => {
     test.beforeEach(({ page }) => {
         test.skip(esTelefono(page), "Solo en escritorio");
+    });
+
+    test("la isla va centrada sobre el área de contenido, con el menú expandido y compacto", async ({ page }) => {
+        await abrir(page, "/administracion/apariencia");
+        await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
+        await expect(isla(page)).toBeVisible();
+        const centros = async () => {
+            await isla(page).evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
+            const i = await isla(page).boundingBox();
+            const c = await page.locator("#contenido").boundingBox();
+            return { isla: (i?.x ?? 0) + (i?.width ?? 0) / 2, contenido: (c?.x ?? 0) + (c?.width ?? 0) / 2, izquierda: c?.x ?? 0 };
+        };
+        const expandido = await centros();
+        expect(expandido.izquierda).toBe(296);
+        expect(Math.abs(expandido.isla - expandido.contenido)).toBeLessThanOrEqual(2);
+        // Con el menú compacto el contenido se ensancha y la isla lo sigue.
+        await page.getByRole("button", { name: "Contraer menú" }).click();
+        await expect(page.getByRole("complementary", { name: "Barra lateral" })).toHaveAttribute("data-contraida", "true");
+        await expect.poll(async () => (await centros()).izquierda).toBe(112);
+        await expect.poll(async () => { const c = await centros(); return Math.abs(c.isla - c.contenido) <= 2; }).toBe(true);
     });
 
     test("sin barra de navegación abajo (manda el menú lateral) y la isla no reserva espacio si no está", async ({ page }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { avisar, Boton, BotonBarra, BotonFlotante, cn, LUGAR_PUNTO_BARRA, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelEmergente } from "@iris/ui";
+import { avisar, Boton, BotonBarra, BotonFlotante, cn, LUGAR_PUNTO_BARRA, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelEmergente, useAntesDeSalir } from "@iris/ui";
 import { Bell, CheckCheck, ClipboardPlus, Handshake, LifeBuoy, Plus, RotateCw, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -26,6 +26,7 @@ export const CREABLES: readonly Creable[] = [
 export function BotonCrear({ className }: { className?: string }) {
     const { puede } = useSesion();
     const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
     const opciones = CREABLES.filter((c) => puede([c.permiso]));
     if (opciones.length === 0) return null;
     return (
@@ -38,7 +39,7 @@ export function BotonCrear({ className }: { className?: string }) {
             </MenuDesplegableDisparador>
             <MenuDesplegableContenido align="end">
                 {opciones.map((c) => (
-                    <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => router.push(c.href)}>
+                    <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => antesDeSalir(() => router.push(c.href))}>
                         {c.etiqueta}
                     </MenuDesplegableElemento>
                 ))}

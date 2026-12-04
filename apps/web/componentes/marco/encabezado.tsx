@@ -1,6 +1,6 @@
 "use client";
 
-import { BotonFlotante, IndicadorEstado, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento } from "@iris/ui";
+import { BotonFlotante, IndicadorEstado, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, useAntesDeSalir } from "@iris/ui";
 import { Activity, ClipboardPlus, Ellipsis, LifeBuoy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,6 +25,7 @@ const ACCESOS = [
 export function AccesosRapidos() {
     const { puede } = useSesion();
     const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
     const accesos = ACCESOS.filter((a) => puede([a.permiso]));
     const creables = CREABLES.filter((c) => puede([c.permiso]));
     if (creables.length === 0) return null;
@@ -51,7 +52,7 @@ export function AccesosRapidos() {
                 </MenuDesplegableDisparador>
                 <MenuDesplegableContenido align="start">
                     {creables.map((c) => (
-                        <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => router.push(c.href)}>
+                        <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => antesDeSalir(() => router.push(c.href))}>
                             {c.etiqueta}
                         </MenuDesplegableElemento>
                     ))}
@@ -70,6 +71,7 @@ export function AccesosRapidos() {
  */
 export function EstadoSistema() {
     const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
     const permitido = useVeSistema(PERMISO_VER_SALUD);
     const { salud, error } = useSaludSistema(permitido);
     if (!permitido) return null;
@@ -79,7 +81,7 @@ export function EstadoSistema() {
             icono={<Activity data-slot="icono-sistema" />}
             tono={puntoSistema(estado)}
             texto={textoSistema(estado, error)}
-            alPresionar={() => router.push(RUTA_SALUD)}
+            alPresionar={() => antesDeSalir(() => router.push(RUTA_SALUD))}
         />
     );
 }

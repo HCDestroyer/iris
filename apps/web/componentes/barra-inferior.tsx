@@ -1,18 +1,6 @@
 "use client";
 
-import {
-    Boton,
-    BotonBarra,
-    BarraNavegacion,
-    DestinoBarra,
-    Hoja,
-    HojaContenido,
-    MenuDesplegable,
-    MenuDesplegableContenido,
-    MenuDesplegableDisparador,
-    MenuDesplegableElemento,
-    PanelBarraAccion,
-} from "@iris/ui";
+import { BarraNavegacion, Boton, BotonBarra, DestinoBarra, Hoja, HojaContenido, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelBarraAccion, useAntesDeSalir } from "@iris/ui";
 import { Ellipsis, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -81,6 +69,7 @@ export function BarraInferior({ contadores, urgentes, masAbierto, alCambiarMas, 
  */
 function AccionInicio() {
     const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
     const { puede } = useSesion();
     const opciones = CREABLES.filter((c) => puede([c.permiso]));
     const unica = opciones.length === 1 ? opciones[0] : undefined;
@@ -109,7 +98,7 @@ function AccionInicio() {
                 </MenuDesplegableDisparador>
                 <MenuDesplegableContenido align="center">
                     {opciones.map((c) => (
-                        <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => router.push(c.href)}>
+                        <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => antesDeSalir(() => router.push(c.href))}>
                             {c.etiqueta}
                         </MenuDesplegableElemento>
                     ))}

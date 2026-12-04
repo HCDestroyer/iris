@@ -1644,12 +1644,23 @@ está (ni reserva espacio). **No** es la navegación ni lleva accesos.
 - **Estilo:** cápsula oscura igual en los dos temas, con los tokens `--iris-isla-dinamica-*`
   (`#0F172A` con texto `#F8FAFC`: 17,1:1; «Guardar» blanco sobre `#4F46E5`: 6,29:1; botón
   secundario 12,6:1; lo prueba `contraste-kit.test.tsx`). Botones de 44 px en el teléfono y 36 px en
-  escritorio, con foco visible. `role="status"` y `aria-live="polite"`. Entra con un resorte corto
+  escritorio, con foco visible. Solo el texto se anuncia (`role="status"` y `aria-live="polite"` en
+  una región aparte, no en la barra de botones). El foco no se pierde al cambiar de estado (si
+  estaba en la isla, queda en ella); con un error va a «Reintentar». Entra con un resorte corto
   (0,28 s); sin animación con `prefers-reduced-motion`.
+- **«Descartar» tiene vuelta atrás:** «Descartado · Deshacer» 5 s, con lo escrito en memoria (nunca
+  contraseñas ni archivos). «Deshacer» vuelve al formulario si se salió y pone los valores otra vez
+  (`leerValores` / `aplicarValores`).
+- **Salidas por código** (buscador global, «Crear», «Sistema», cambiar de empresa, cerrar sesión):
+  pasan por `useAntesDeSalir()`; con cambios no salen y la isla se sacude. `useHaySinGuardar()` dice
+  si los hay. Los enlaces, «Atrás» y recargar ya los cubre `useProteccionSalida`.
+- **Acciones en lote destructivas:** `BotonIsla tono="peligro"` exige `confirmacion` y siempre abre
+  la confirmación de nivel 2 con motivo (`AccionMotivoModal`); no acepta un clic directo.
 - **API** (`@iris/ui`): `ProveedorIslaDinamica` (en el layout del panel, dentro del marco),
   `useCambiosPendientes(valor | null)`, `useSeleccionIsla(valor | null)`, `useProcesoIsla()`
   (`poner(id, { texto, hecho?, total?, listo?, ver? })`, `quitar(id)`), `useIslaDinamica()`
-  (`mostrarGuardado({ deshacer? })`, `sacudir()`) y `BotonIsla`.
+  (`mostrarGuardado({ deshacer?, duracion?, icono? })`, `sacudir()`), `useHaySinGuardar()`,
+  `useAntesDeSalir()` y `BotonIsla`.
 - **`FormularioPagina` ya la usa:** en el panel no dibuja `BarraGuardar` ni la marca «Cambios sin
   guardar» junto al título; «Guardar» de la isla envía el `<form>` (`form=id`), «Descartar» llama
   `alDescartar` (ajustes en su lugar) o sale a `volverA` sin preguntar. `barra.nota` queda como una
@@ -1659,8 +1670,9 @@ está (ni reserva espacio). **No** es la navegación ni lleva accesos.
   lista de Tickets («Asignar…», la casilla «Seleccionar todos» queda en la cabecera) y «Recalcular»
   de Almacenamiento (proceso sin avance: «Recalculando el almacenamiento…» → «Almacenamiento
   recalculado · Ver»).
-- **Pendiente:** «Deshacer» en los formularios que puedan deshacer (hoy ninguno lo ofrece) y quitar el
-  aviso emergente «… guardado» de las pantallas que ya muestran «Guardado» en la isla.
+- **Pendiente:** «Deshacer» después de guardar en los formularios que puedan deshacerlo (hoy ninguno lo
+  ofrece) y quitar el aviso emergente «… guardado» de las pantallas que ya muestran «Guardado» en la
+  isla.
 
 ### Barra de navegación del teléfono (`BarraNavegacion`)
 

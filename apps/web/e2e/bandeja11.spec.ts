@@ -33,6 +33,22 @@ async function abrirDisponibilidad(page: Page) {
     return page.getByRole("dialog", { name: "Tu cuenta y disponibilidad" });
 }
 
+/** Espera a que el área de trabajo (y la página) dejen de desplazarse: dos cuadros sin cambio. */
+async function quieto(page: Page) {
+    await expect
+        .poll(() =>
+            page.evaluate(
+                () =>
+                    new Promise<boolean>((r) => {
+                        const pos = () => `${document.querySelector("#contenido")?.scrollTop ?? 0}:${window.scrollY}`;
+                        const antes = pos();
+                        requestAnimationFrame(() => requestAnimationFrame(() => r(pos() === antes)));
+                    }),
+            ),
+        )
+        .toBe(true);
+}
+
 test.describe("bandeja 1.1", () => {
     test("disponibilidad junto a la cuenta: explica cuándo se pasa a No disponible y avisa al cambiar", async ({ page }) => {
         const api = await abrir(page, "/conversaciones");
@@ -221,7 +237,16 @@ test.describe("bandeja 1.1", () => {
         await expect(form.getByRole("checkbox", { name: /Asistente de IA \(fase 2\)/ })).toBeDisabled();
         await form.getByRole("button", { name: "Quitar a Ana López" }).last().click();
         const agregar = form.getByRole("combobox", { name: "Agregar a supervisores" });
+        // Quitar a Ana dejó cambios: la isla aparece y reserva su alto abajo (scroll-padding). Al enfocar
+        // un campo que queda en esa franja, el área de trabajo se desplaza para dejarlo a la vista, y
+        // React Aria cierra la lista de un combobox si se desplaza un contenedor suyo. `fill` enfoca y
+        // escribe en el mismo instante: la lista se abría y ese desplazamiento la cerraba. Se enfoca
+        // primero y se espera a que el desplazamiento termine (como hace una persona) antes de escribir.
+        await expect(page.locator('[data-slot="isla-dinamica-capsula"]')).toBeVisible();
+        await agregar.focus();
+        await quieto(page);
         await agregar.fill("Rosa S");
+        await expect(page.getByRole("option", { name: /Rosa Sánchez/ })).toBeVisible();
         // En el teléfono la lista queda junto a la ayuda del campo: el clic va directo a la opción.
         await page.getByRole("option", { name: /Rosa Sánchez/ }).dispatchEvent("click");
         // La lista sigue abierta para agregar a otra persona; Escape la cierra.
