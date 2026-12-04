@@ -2,7 +2,7 @@
 
 import { Aviso, Boton, GrupoSegmentado, cn, type OpcionSegmentada } from "@iris/ui";
 import { APARIENCIAS, estadoDosPasos, lineaPerfil, totalPorEnviar, type Apariencia } from "@iris/sync/campo";
-import { Building2, ChevronRight, CloudUpload, KeyRound, LogOut, Moon, Package, RefreshCw, ShieldCheck, Smartphone, Sun, type LucideIcon } from "lucide-react";
+import { Building2, ChevronRight, CircleCheck, Clock, CloudUpload, KeyRound, LogOut, Moon, Package, RefreshCw, ShieldCheck, Smartphone, Sun, type LucideIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { ErrorApi } from "@/lib/api/errores";
@@ -178,9 +178,15 @@ function Perfil({ nombreEmpresa, pedirEmpresa, bajarPaquete }: { nombreEmpresa: 
                         etiqueta={enCola > 0 ? `Por enviar (${enCola})` : "Por enviar"}
                         derecha={
                             enCola > 0 ? (
-                                <span className="text-[0.9375rem] font-bold text-warning tabular-nums">{enCola}</span>
+                                <span className="inline-flex items-center gap-1 text-[0.9375rem] font-bold text-warning tabular-nums" data-slot="por-enviar-cuenta">
+                                    <Clock aria-hidden className="size-4" />
+                                    {enCola}
+                                </span>
                             ) : (
-                                <span className="text-[0.9375rem] text-muted-foreground">Todo enviado</span>
+                                <span className="inline-flex items-center gap-1 text-[0.9375rem] text-muted-foreground" data-slot="por-enviar-cuenta">
+                                    <CircleCheck aria-hidden className="size-4" />
+                                    Todo enviado
+                                </span>
                             )
                         }
                         alPresionar={() => navegar({ tipo: "pendientes" })}

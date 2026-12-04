@@ -8,6 +8,16 @@ export type Previsualizacion = Schema<"Previsualizacion">;
 
 export const SISTEMAS: Record<Sistema, string> = { argosisp: "Argos", horus: "Horus Flow" };
 
+/**
+ * Qué pasa con el acceso del conector reemplazado (`conexion.go`, «revocarAnterior»): con Argos
+ * (confirma la reconexión) su token sigue valiendo hasta que Argos use el nuevo, o 24 h, salvo que
+ * se pida cortarlo ya; con Horus se revoca en el mismo paso.
+ */
+export function textoAccesoAnterior(sistema: Sistema, revocarAnterior: boolean): string {
+    if (revocarAnterior || sistema !== "argosisp") return "Su token se revoca en el mismo paso: deja de valer ya.";
+    return "Su acceso a Iris sigue hasta que Argos use el nuevo (24 h como máximo).";
+}
+
 /** El conector activo del mismo sistema que se apagaría al activar `c` (a lo más uno por sistema). */
 export function activoQueReemplaza(c: Pick<Conector, "id" | "sistema">, todos: readonly Conector[]): Conector | undefined {
     return todos.find((x) => x.sistema === c.sistema && x.estado === "activo" && x.id !== c.id);

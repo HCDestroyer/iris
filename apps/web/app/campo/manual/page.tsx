@@ -18,7 +18,7 @@ export default function PaginaIndiceManualCampo() {
                         <li key={p.clave}>
                             <a
                                 href={rutasDe([p])[p.clave]}
-                                className="flex min-h-12 items-center rounded-[var(--hx-radius-card)] border border-border bg-card px-4 py-3 font-medium transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
+                                className="flex min-h-12 items-center rounded-[var(--iris-radio-tarjeta)] border border-border bg-card px-4 py-3 font-medium transition-colors hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary"
                             >
                                 {p.titulo}
                             </a>

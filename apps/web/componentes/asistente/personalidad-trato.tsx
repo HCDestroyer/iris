@@ -186,7 +186,7 @@ export function PersonalidadTrato<T extends ConEstilo>({
 /** La vista previa: burbujas de WhatsApp armadas con lo elegido (sin IA). */
 function VistaPrevia({ saludo, limite, cierre, despedida }: { saludo: string; limite: string | null; cierre: string | null; despedida: string | null }) {
     return (
-        <aside aria-labelledby="titulo-vista-previa" data-slot="vista-previa" className="grid h-fit min-w-0 gap-2.5 rounded-[var(--hx-radius-card)] border border-primary/25 bg-primary/[0.05] p-4 lg:sticky lg:top-0">
+        <aside aria-labelledby="titulo-vista-previa" data-slot="vista-previa" className="grid h-fit min-w-0 gap-2.5 rounded-[var(--iris-radio-tarjeta)] border border-primary/25 bg-primary/[0.05] p-4 lg:sticky lg:top-0">
             <h3 id="titulo-vista-previa" className="flex items-center gap-2 text-sm font-semibold">
                 <MessageCircleHeart aria-hidden className="size-4 text-primary" />
                 Así saluda
@@ -247,7 +247,7 @@ function ProbarEstilo({ ajustesDePrueba, hayErrores }: { ajustesDePrueba: () => 
 
     const prueba = estado.tipo === "hecho" ? estado.prueba : null;
     return (
-        <section aria-labelledby="titulo-probar-estilo" data-slot="probar-estilo" className="grid min-w-0 gap-3 rounded-[var(--hx-radius-card)] border border-primary/30 bg-primary/[0.06] p-4 sm:p-5 [&>*]:min-w-0">
+        <section aria-labelledby="titulo-probar-estilo" data-slot="probar-estilo" className="grid min-w-0 gap-3 rounded-[var(--iris-radio-tarjeta)] border border-primary/30 bg-primary/[0.06] p-4 sm:p-5 [&>*]:min-w-0">
             <h2 id="titulo-probar-estilo" className="flex items-center gap-2 text-base font-semibold tracking-[-0.015em]">
                 <Sparkles aria-hidden className="size-[1.125rem] text-primary" />
                 Pruébalo antes de guardar

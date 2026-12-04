@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conectorArgos, cuerpoCambioConector, esquemaPanelArgos, leerVuelta, mensajeVuelta, origenPanel, panelDe, panelDesconocido, panelesDeArgos, presentacionVersion, RUTA_DIAGNOSTICO_ARGOS, textoAlcance, type Conector } from "./presentacion";
+import { conectorArgos, cuerpoCambioConector, esquemaPanelArgos, leerVuelta, mensajeVuelta, origenPanel, panelDe, panelDesconocido, panelesDeArgos, presentacionVersion, RUTA_DIAGNOSTICO_ARGOS, textoAccesoAnterior, textoAlcance, type Conector } from "./presentacion";
 
 describe("origenPanel", () => {
     it("normaliza al origen https://host[:puerto]", () => {
@@ -126,5 +126,14 @@ describe("conectorArgos", () => {
         expect(conectorArgos([c(1, "argosisp", "apagado"), c(3, "argosisp", "apagado")])?.id).toBe(3);
         expect(conectorArgos([c(4, "horus", "activo")])).toBeUndefined();
         expect(RUTA_DIAGNOSTICO_ARGOS).toBe("/administracion/integraciones#diagnostico-argos");
+    });
+});
+
+describe("acceso del conector reemplazado", () => {
+    it("con Argos sigue hasta 24 h salvo que se corte ya; con Horus se revoca en el mismo paso", () => {
+        expect(textoAccesoAnterior("argosisp", false)).toContain("24 h como máximo");
+        expect(textoAccesoAnterior("argosisp", false)).not.toContain("revoca");
+        expect(textoAccesoAnterior("argosisp", true)).toContain("deja de valer ya");
+        expect(textoAccesoAnterior("horus", false)).toContain("deja de valer ya");
     });
 });

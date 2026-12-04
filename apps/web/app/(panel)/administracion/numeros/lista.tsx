@@ -11,7 +11,7 @@ import { EstadoConexion } from "@/componentes/numeros/estado-conexion";
 import { api, resolver } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { avisoEstado } from "@/lib/avisos";
-import { CLASE_PILDORA, formatearNumero, nombreUso, tonoDeCanal } from "@/lib/conversaciones/presentacion";
+import { CLASE_PILDORA_USO, formatearNumero, nombreUso } from "@/lib/conversaciones/presentacion";
 import { resumirFranjas } from "@/lib/horarios/franjas";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
@@ -316,7 +316,7 @@ function FilaNumero({
             <div className="flex flex-wrap content-start gap-1 [grid-area:uso]">
                 {n.avisosEmpresa ? <span className="inline-flex h-5 items-center rounded-full bg-info/10 px-2 text-[0.6875rem] font-semibold whitespace-nowrap text-info lg:hidden">Avisos de la empresa</span> : null}
                 {(n.usos ?? []).map((u) => (
-                    <span key={u} className={cn("inline-flex h-5 items-center rounded-full px-2 text-[0.6875rem] font-semibold", CLASE_PILDORA[tonoDeCanal({ usos: [u] })])}>
+                    <span key={u} className={cn("inline-flex h-5 items-center rounded-full px-2 text-[0.6875rem] font-semibold", CLASE_PILDORA_USO)}>
                         {nombreUso(u)}
                     </span>
                 ))}

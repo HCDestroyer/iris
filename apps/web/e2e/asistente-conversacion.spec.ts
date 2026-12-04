@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import type { Schema } from "@iris/contratos";
 import { ADMIN, CONSULTA, conSesion, simularApi } from "./api-falsa";
-import { esTelefono } from "./ayudas";
+import { esTelefono, retenerRespuesta } from "./ayudas";
 import { AHORA_CONV, detalle, mensaje } from "./datos-conversaciones";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 
@@ -24,6 +24,8 @@ const hace = (min: number) => new Date(AHORA_CONV - min * 60_000).toISOString();
 const conv = (page: Page) => page.getByRole("region", { name: /^Conversación con / });
 const franja = (page: Page) => conv(page).locator('[data-slot="franja-asistente"]');
 const pedidos = (api: Api, fin: string) => api.conversaciones.enviados.filter((e) => e.ruta.endsWith(fin));
+/** La próxima respuesta a una lectura del detalle de la conversación 41 que llega al navegador. */
+const proximaLectura = (page: Page) => page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/v1/mensajeria/conversaciones/41");
 
 async function abrir(page: Page, preparar: (api: Api) => void, opciones: Opciones = { conversaciones: { asistente: { inicial: null } } }, correo = ADMIN.correo) {
     await page.clock.setFixedTime(new Date(AHORA_CONV));
@@ -228,8 +230,14 @@ test.describe("asistente por conversación › quién atiende, pausar y reanudar
     test("si cambió sin que el panel se enterara, confirmar manda la versión de cuando se preguntó: 409 y no se reanuda", async ({ page }) => {
         const api = await abrir(page, con({ atiende: false, motivo: "persona_asignada", reanudable: false }));
         await conv(page).getByRole("button", { name: /^Asignada a / }).click();
+        const relectura = proximaLectura(page);
         await page.getByRole("menuitem", { name: "Quitar asignación" }).click();
         const pregunta = page.getByRole("alertdialog").or(page.getByRole("dialog")).filter({ hasText: "¿Que la siga atendiendo el asistente?" });
+        await expect(pregunta).toBeVisible();
+        // Quitar la asignación emite `conversacion_actualizada` y el panel relee el detalle de fondo
+        // (600 ms después). Si el cambio de abajo se hiciera antes de esa relectura, el panel se
+        // enteraría y la pregunta se cerraría sola, como debe: se espera a que la relectura llegue.
+        await relectura;
         await expect(pregunta).toBeVisible();
         const c = api.conversaciones.conversaciones.find((x) => x.id === 41);
         const alPreguntar = c?.version ?? 0;
@@ -277,10 +285,13 @@ test.describe("asistente por conversación › resumen guardado en la ficha", ()
         const resumen = await ficha(page);
         await expect(resumen.locator('[data-slot="resumen-desactualizado"]')).toHaveText("Hay 2 mensajes nuevos desde este resumen");
         await captura(page, "resumen-desactualizado");
+        // La API simulada contesta al instante: se retiene la respuesta para ver el «mientras se genera».
+        const generado = await retenerRespuesta(page, /\/mensajeria\/conversaciones\/41\/resumen$/);
         await resumen.getByRole("button", { name: "Actualizar resumen" }).click();
         await expect(resumen.getByRole("status")).toContainText("Actualizando el resumen…");
         // Mientras se genera, el anterior no desaparece.
         await expect(resumen).toContainText("Sin internet desde las 7");
+        generado.soltar();
         await expect(resumen).toContainText("Cliente sin internet desde la mañana");
         await expect(resumen.locator('[data-slot="resumen-pie"]')).toContainText("Generado por Ana");
         await expect(resumen.locator('[data-slot="resumen-desactualizado"]')).toHaveCount(0);

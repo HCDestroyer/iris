@@ -68,7 +68,7 @@ export function ListaRoles() {
                 <ul className="grid gap-3 md:grid-cols-2" aria-label="Roles">
                     {roles.map((r) => (
                         <li key={r.id} data-rol={r.codigo}>
-                            <Link href={`/administracion/roles/${r.id}`} className="block h-full rounded-[var(--hx-radius-card)]">
+                            <Link href={`/administracion/roles/${r.id}`} className="block h-full rounded-[var(--iris-radio-tarjeta)]">
                                 <Tarjeta className="flex h-full items-start gap-3 p-4 transition-colors hover:bg-elevated">
                                     <div className="grid min-w-0 flex-1 gap-2">
                                         <div className="grid gap-0.5">
