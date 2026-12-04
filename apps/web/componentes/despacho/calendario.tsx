@@ -190,7 +190,7 @@ function BloqueAusencia({ a, style, className }: { a: AusenciaAgenda; style?: Re
             title={`${textoAusencia(a.motivo)} · ${horaDe(a.inicio)}–${horaDe(a.fin)}`}
             className={cn(
                 "flex items-center gap-1 overflow-hidden rounded-md border border-dashed border-border px-1.5 text-xs text-muted-foreground",
-                "bg-[repeating-linear-gradient(135deg,var(--hx-elevated)_0_6px,transparent_6px_12px)]",
+                "bg-[repeating-linear-gradient(135deg,var(--iris-relleno)_0_6px,transparent_6px_12px)]",
                 className,
             )}
         >

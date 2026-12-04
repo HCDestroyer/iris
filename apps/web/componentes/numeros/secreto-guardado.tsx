@@ -34,7 +34,7 @@ export function SecretoGuardado({
             <div
                 role="group"
                 aria-labelledby={id}
-                className="flex min-h-10 min-w-0 items-center gap-2 rounded-[var(--hx-radius)] border border-dashed border-border px-3 py-1 text-sm text-muted-foreground"
+                className="flex min-h-10 min-w-0 items-center gap-2 rounded-[var(--iris-radio-control)] border border-dashed border-border px-3 py-1 text-sm text-muted-foreground"
             >
                 <Lock aria-hidden className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1">

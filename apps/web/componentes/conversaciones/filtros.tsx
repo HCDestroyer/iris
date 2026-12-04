@@ -4,7 +4,7 @@ import { Boton, Casilla, cn, PanelEmergente } from "@iris/ui";
 import { ListFilter, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cuantosFiltros, FILTROS_INICIALES, type Filtros } from "@/lib/conversaciones/estado";
-import { CLASE_PILDORA, CLASE_PUNTO, nombreUso, tonoDeCanal, usoPrincipal } from "@/lib/conversaciones/presentacion";
+import { CLASE_PILDORA_USO, CLASE_PUNTO, nombreUso, tonoDeCanal, usoPrincipal } from "@/lib/conversaciones/presentacion";
 import type { CanalRef, Contadores } from "@/lib/conversaciones/tipos";
 import { useCatalogos } from "./catalogos";
 
@@ -151,7 +151,7 @@ export function PildoraCanal({ canal, className }: { canal: Pick<CanalRef, "nomb
     const tono = tonoDeCanal(canal);
     const uso = usoPrincipal(canal.usos ?? []);
     return (
-        <span className={cn("inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-full px-2 text-[0.71875rem] font-semibold", CLASE_PILDORA[tono], className)}>
+        <span className={cn("inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-full px-2 text-[0.71875rem] font-semibold", CLASE_PILDORA_USO, className)}>
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", CLASE_PUNTO[tono])} />
             <span className="truncate">{canal.nombre || (uso ? nombreUso(uso) : "Número")}</span>
         </span>
