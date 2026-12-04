@@ -179,8 +179,50 @@ jobs:
 
       # Solo Chromium (escritorio y teléfono 390 px se emulan en él; playwright.config.ts). Versión
       # del navegador = la de @playwright/test fijada en apps/web.
+      #
+      # `playwright install --with-deps` se colgó dos veces en apt (un mirror que no contestaba) hasta
+      # que GitHub canceló el job a los 60 min (#344 shard 2, #332 job 144776456729). Ahora:
+      # - el navegador sale de la caché por versión de Playwright (sin descarga si no cambió);
+      # - apt solo corre si faltan dependencias del sistema (`install-deps --dry-run` lo simula
+      #   con `apt-get -s`, sin red) y lleva plazos por conexión, reintentos y espera por el candado;
+      # - cada intento tiene su tope y el paso entero 15 min: lo peor es un job fallido, nunca colgado.
+      - name: Versión de Playwright
+        id: playwright
+        run: echo "version=$(pnpm --filter @iris/web exec playwright --version | awk '{print $2}')" >>"$GITHUB_OUTPUT"
+
+      # actions/cache v6.1.0 fijada por SHA (acción nueva en el repo).
+      - name: Caché del navegador de Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-chromium
+
       - name: Instalar Chromium para Playwright
-        run: pnpm --filter @iris/web exec playwright install --with-deps chromium
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          # Plazos de apt: sin ellos una conexión que no contesta espera para siempre.
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            'DPkg::Lock::Timeout "120";' | sudo tee /etc/apt/apt.conf.d/99iris-plazos >/dev/null
+          # reintentar <segundos> <comando…>: 3 intentos con tope y espera creciente. Si un intento
+          # vence, se termina su apt (que si no seguiría con el candado tomado).
+          reintentar() {
+            local tope=$1; shift
+            for i in 1 2 3; do
+              if timeout -k 15 "$tope" "$@"; then return 0; fi
+              echo "::warning::Intento $i de 3 falló o venció (${tope} s): $*"
+              sudo pkill -f 'apt-get' || true
+              if ((i < 3)); then sleep $((i * 20)); fi
+            done
+            return 1
+          }
+          if pnpm --filter @iris/web exec playwright install-deps --dry-run chromium; then
+            echo "Las dependencias del sistema de Chromium ya están: no se usa apt."
+          else
+            reintentar 300 pnpm --filter @iris/web exec playwright install-deps chromium
+          fi
+          # Con la caché del navegador vigente no descarga nada.
+          reintentar 300 pnpm --filter @iris/web exec playwright install chromium
 
       # Reutiliza el build anterior (next start); la API se simula con page.route.
       - name: Playwright (escritorio y teléfono, claro y oscuro)
