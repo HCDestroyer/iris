@@ -7,21 +7,24 @@ import {
     Campo,
     CampoSelector,
     Casilla,
+    cn,
+    ConfirmacionModal,
     Dialogo,
-    DialogoConfirmar,
     DialogoContenido,
     DialogoPie,
     Esqueleto,
     EstadoVacio,
+    iconoPorTono,
     InsigniaEstado,
     Tarjeta,
     TarjetaContenido,
     TarjetaEncabezado,
     TarjetaTitulo,
+    type Tono,
 } from "@iris/ui";
-import { Pencil, PhoneCall, Plug, Plus, RefreshCw, ShieldCheck, Trash2, Users } from "lucide-react";
+import { CircleDashed, Pencil, PhoneCall, Plug, Plus, Power, PowerOff, RefreshCw, ShieldCheck, Trash2, Users } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { EnlaceExtension, TarjetaGrupos, TarjetaTelefono } from "@/componentes/telefono/administracion";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -32,7 +35,7 @@ import { PERMISO_ASIGNAR_EXTENSION, PERMISO_CONFIGURAR_CENTRALITA, type Centrali
 import { buscarPersonas, type PersonaChat } from "@/lib/chat/api";
 import { formatearFecha } from "@/lib/fechas";
 import { estadoExtension } from "@/lib/telefono/administracion";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
 
@@ -113,21 +116,12 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
     const [prueba, setPrueba] = useState<PruebaCentralita | null>(null);
     const [ocupado, setOcupado] = useState(false);
     const [apagar, setApagar] = useState(false);
+    // Encender empieza a escuchar la Issabel (sale del sistema): nivel 1, con su resumen.
+    const [encender, setEncender] = useState(false);
+    const claveEncender = useClaveIdempotencia();
+    const claveApagar = useClaveIdempotencia();
     const [huella, setHuella] = useState(false);
     const [error, setError] = useState<unknown>(null);
-    const hacer = async (f: () => Promise<unknown>, ok: string) => {
-        setOcupado(true);
-        setError(null);
-        try {
-            await f();
-            avisar({ titulo: ok });
-            alCambiar();
-        } catch (err) {
-            setError(err);
-        } finally {
-            setOcupado(false);
-        }
-    };
     const senal = ultimaSenal(c, ahora);
     return (
         <Tarjeta data-slot="conexion-centralita">
@@ -183,7 +177,10 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
                                 Solo lectura, comprobado
                             </span>
                         ) : (
-                            <span className="text-muted-foreground">Sin probar</span>
+                            <span className="flex items-center gap-1.5 text-muted-foreground" data-slot="permisos-sin-probar">
+                                <CircleDashed aria-hidden className="size-4" />
+                                Sin probar
+                            </span>
                         )}
                     </dd>
                 </dl>
@@ -219,7 +216,7 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
                                 Apagar
                             </Boton>
                         ) : (
-                            <Boton disabled={ocupado || !c.probadaEn} onClick={() => void hacer(() => activarCentralita(c.id, c.version), "Centralita encendida")}>
+                            <Boton disabled={ocupado || !c.probadaEn} onClick={() => setEncender(true)}>
                                 Encender
                             </Boton>
                         )}
@@ -227,16 +224,42 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
                 ) : null}
                 {configura && !c.activa && !c.probadaEn ? <p className="text-sm text-muted-foreground">Prueba la conexión para poder encenderla.</p> : null}
             </TarjetaContenido>
-            <DialogoConfirmar
+            <ConfirmacionModal
+                open={encender}
+                onOpenChange={setEncender}
+                icono={Power}
+                titulo={`¿Encender ${c.nombre} en Iris?`}
+                resumen={[
+                    { etiqueta: "Dirección", valor: <span className="font-mono">{`${c.host}:${c.puerto}`}</span> },
+                    { etiqueta: "Usuario AMI", valor: <span className="font-mono">{c.usuario}</span> },
+                    { etiqueta: "Permisos", valor: "Solo lectura, comprobado" },
+                ]}
+                efecto="Iris empieza a escuchar las llamadas de la Issabel y a las personas con extensión les sale la ventana de quién llama."
+                confirmar="Encender"
+                textoOcupado="Encendiendo…"
+                ejecutar={async () => {
+                    await conClave(claveEncender, (k) => activarCentralita(c.id, c.version, k));
+                    avisar({ titulo: "Centralita encendida" });
+                    alCambiar();
+                }}
+            />
+            <ConfirmacionModal
                 open={apagar}
                 onOpenChange={setApagar}
-                titulo="¿Apagar la centralita en Iris?"
-                descripcion="Iris deja de escuchar: no salen ventanas ni se guardan llamadas. Issabel sigue funcionando igual."
-                textoConfirmar="Apagar"
                 peligro
-                alConfirmar={async () => {
-                    await hacer(() => desactivarCentralita(c.id, c.version), "Centralita apagada");
-                    setApagar(false);
+                icono={PowerOff}
+                titulo={`¿Apagar ${c.nombre} en Iris?`}
+                resumen={[
+                    { etiqueta: "Dirección", valor: <span className="font-mono">{`${c.host}:${c.puerto}`}</span> },
+                    { etiqueta: "Estado", valor: e.texto },
+                ]}
+                efecto="Iris deja de escuchar: no salen ventanas ni se guardan llamadas. Issabel sigue funcionando igual."
+                confirmar="Apagar"
+                textoOcupado="Apagando…"
+                ejecutar={async () => {
+                    await conClave(claveApagar, (k) => desactivarCentralita(c.id, c.version, k));
+                    avisar({ titulo: "Centralita apagada" });
+                    alCambiar();
                 }}
             />
             {huella && c.huellaVista ? <ConfirmarHuella centralita={c} alCerrar={() => setHuella(false)} alConfirmar={alCambiar} /> : null}
@@ -303,6 +326,14 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
     const lectura = useLectura((signal) => leerExtensiones(c.id, signal));
     const [asignar, setAsignar] = useState(false);
     const [quitar, setQuitar] = useState<ExtensionCentralita | null>(null);
+    const claveQuitar = useClaveIdempotencia();
+    // La clave es de una extensión: al abrir el modal con otra, se estrena (con la misma, el reintento la repite).
+    const ultimaQuitar = useRef<number | null>(null);
+    const pedirQuitar = (x: ExtensionCentralita) => {
+        if (ultimaQuitar.current !== x.id) claveQuitar.renovar();
+        ultimaQuitar.current = x.id;
+        setQuitar(x);
+    };
     const lista = lectura.estado === "listo" ? (lectura.datos ?? []) : [];
     return (
         <Tarjeta data-slot="extensiones-centralita">
@@ -334,9 +365,9 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
                                     <span className="grid min-w-0 flex-1">
                                         <span className="truncate font-medium">{x.usuarioNombre}</span>
                                         <span className="truncate text-xs text-muted-foreground">{e.donde}</span>
-                                        <span className={e.tono === "success" ? "text-xs text-success" : e.tono === "error" ? "text-xs text-error" : e.tono === "warning" ? "text-xs text-warning" : "text-xs text-muted-foreground"}>{e.texto}</span>
+                                        <EstadoExtension tono={e.tono} texto={e.texto} />
                                     </span>
-                                    <Boton variante="fantasma" tamano="icono-sm" aria-label={`Quitar la extensión ${x.extension} de ${x.usuarioNombre}`} onClick={() => setQuitar(x)}>
+                                    <Boton variante="fantasma" tamano="icono-sm" aria-label={`Quitar la extensión ${x.extension} de ${x.usuarioNombre}`} onClick={() => pedirQuitar(x)}>
                                         <Trash2 />
                                     </Boton>
                                     <EnlaceExtension id={x.id} nombre={x.usuarioNombre} />
@@ -356,26 +387,45 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
                     }}
                 />
             ) : null}
-            <DialogoConfirmar
+            <ConfirmacionModal
                 open={quitar !== null}
                 onOpenChange={(a) => !a && setQuitar(null)}
-                titulo={quitar ? `¿Quitar la extensión ${quitar.extension} de ${quitar.usuarioNombre}?` : ""}
-                descripcion="Ya no le saldrá la ventana. Sus llamadas anteriores se quedan."
-                textoConfirmar="Quitar"
                 peligro
-                alConfirmar={async () => {
+                icono={Trash2}
+                titulo={quitar ? `¿Quitar la extensión ${quitar.extension} de ${quitar.usuarioNombre}?` : ""}
+                resumen={
+                    quitar
+                        ? [
+                              { etiqueta: "Persona", valor: quitar.usuarioNombre },
+                              { etiqueta: "Extensión", valor: quitar.extension },
+                              { etiqueta: "Dónde contesta", valor: estadoExtension(quitar).donde },
+                          ]
+                        : []
+                }
+                efecto="Ya no le saldrá la ventana ni podrá contestar desde Iris. Sus llamadas anteriores se quedan."
+                confirmar="Quitar extensión"
+                textoOcupado="Quitando…"
+                ejecutar={async () => {
                     if (!quitar) return;
-                    try {
-                        await quitarExtension(c.id, quitar.id);
-                        avisar({ titulo: `Extensión ${quitar.extension} quitada` });
-                        setQuitar(null);
-                        void lectura.refrescar({ silencioso: true });
-                    } catch (e) {
-                        avisar({ tono: "error", titulo: mensajeDeError(e).titulo });
-                    }
+                    await conClave(claveQuitar, (k) => quitarExtension(c.id, quitar.id, k));
+                    avisar({ titulo: `Extensión ${quitar.extension} quitada` });
+                    void lectura.refrescar({ silencioso: true });
                 }}
             />
         </Tarjeta>
+    );
+}
+
+const CLASE_TONO: Record<Tono, string> = { success: "text-success", error: "text-error", warning: "text-warning", info: "text-info", neutral: "text-muted-foreground" };
+
+/** Estado de la extensión: ícono + texto + color (nunca solo el color). */
+function EstadoExtension({ tono, texto }: { tono: Tono; texto: string }) {
+    const Icono = iconoPorTono[tono];
+    return (
+        <span className={cn("flex min-w-0 items-start gap-1 text-xs", CLASE_TONO[tono])} data-slot="estado-extension" data-tono={tono}>
+            <Icono aria-hidden className="mt-px size-3.5 shrink-0" />
+            <span className="min-w-0">{texto}</span>
+        </span>
     );
 }
 
