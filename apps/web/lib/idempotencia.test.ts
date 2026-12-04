@@ -42,6 +42,7 @@ describe("useClaveIdempotencia().trasError: la regla del kit (nueva solo tras un
         ["sin red (estado 0)", error(0, "sin_conexion")],
         ["sin red (TypeError de fetch)", new TypeError("Failed to fetch")],
         ["409 idempotencia_en_proceso", error(409, "idempotencia_en_proceso")],
+        ["409 idempotencia_no_repetible", error(409, "idempotencia_no_repetible")],
     ])("%s: el reintento lleva la misma clave", (_, e) => {
         const clave = montar();
         const antes = clave.actual();
