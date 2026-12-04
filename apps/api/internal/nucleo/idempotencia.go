@@ -127,6 +127,18 @@ type marcasEjecucion struct {
 	autorizacionFallida bool // un caso respondió 401/403/… antes de ejecutar su lógica
 	confirmado          bool // algún caso confirmó su transacción
 	conEfectos          bool // algún caso confirmó su transacción y auditó o emitió eventos
+	externo             bool // se llamó a otro sistema con una operación que no es idempotente (EfectoExterno)
+}
+
+// EfectoExterno marca que la petición va a llamar a otro sistema con una operación que no es
+// idempotente allá (crear una plantilla en Meta, p. ej.). Se llama justo antes de esa llamada. Si
+// después la petición falla con un 5xx, no se sabe si el otro sistema la aplicó: la clave no se
+// libera (repetirla podría hacerla dos veces) y queda 'incierta'; repetirla responde 409
+// idempotencia_resultado_incierto. Sin Idempotency-Key no hace nada.
+func EfectoExterno(ctx context.Context) {
+	if m, ok := ctx.Value(claveMarcasEjecucion(0)).(*marcasEjecucion); ok {
+		m.externo = true
+	}
 }
 
 // AutorizacionFallida marca que un caso de uso se rechazó en la autorización, antes de ejecutar
@@ -175,7 +187,7 @@ func claveDeActor(a contexto.Actor) string {
 //     con la cabecera Idempotent-Replayed: true;
 //   - misma clave con otra petición → 422 idempotencia_reutilizada;
 //   - misma clave mientras la primera sigue en curso → 409 idempotencia_en_proceso;
-//   - si la primera respondió 5xx, o un caso de uso la rechazó en la autorización antes de
+//   - si la primera respondió 5xx sin efectos, o un caso de uso la rechazó en la autorización antes de
 //     ejecutar nada (401, 403, empresa por elegir; nucleo.AutorizacionFallida) sin que otro caso
 //     de la petición se confirmara, la clave se libera y se puede reintentar;
 //   - un 408 o un 429 se responde solo ANTES de cualquier efecto (un tope, «todavía no»): libera la
@@ -190,6 +202,8 @@ func claveDeActor(a contexto.Actor) string {
 //     reintento);
 //   - si la respuesta llevaba un secreto (NoRepetible), no se guarda su cuerpo y repetir la
 //     clave responde 409 idempotencia_no_repetible;
+//   - un 5xx después de un efecto (un caso confirmó con efectos, o EfectoExterno) no libera la clave:
+//     queda 'incierta' y repetirla responde 409 idempotencia_resultado_incierto;
 //   - si la fila se guardó con una clave HMAC que el servidor ya no conoce (se rotó
 //     IRIS_CLAVE_CIFRADO y se quitó la anterior), no se puede comparar: 422
 //     idempotencia_no_verificable (no se ejecuta otra vez a ciegas).
@@ -332,7 +346,11 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			deRegla := regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
 				regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes()))
 			transitorio := (tope || deRegla) && !marcas.conEfectos
-			if grabadora.status >= 500 || transitorio || (marcas.autorizacionFallida && !marcas.confirmado && grabadora.status >= 400) {
+			// Un 5xx después de un efecto (un caso que confirmó con efectos, o una llamada a otro sistema
+			// marcada con EfectoExterno) no libera la clave: la acción pudo hacerse. Queda 'incierta', sin
+			// cuerpo, y repetir la clave responde 409 idempotencia_resultado_incierto.
+			incierta := grabadora.status >= 500 && (marcas.conEfectos || marcas.externo)
+			if !incierta && (grabadora.status >= 500 || transitorio || (marcas.autorizacionFallida && !marcas.confirmado && grabadora.status >= 400)) {
 				filas, err := q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
 				if err != nil {
 					op.Log.ErrorContext(ctx, "idempotencia: liberar clave", "err", err)
@@ -346,7 +364,10 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			completa := nucleobd.CompletarIdempotenciaParams{
 				Actor: claveActor, Clave: clave, Estado: "completa", Status: &status, ContentType: &tipo, Respuesta: grabadora.cuerpo.Bytes(),
 			}
-			if noRepetible {
+			switch {
+			case incierta:
+				completa.Estado, completa.ContentType, completa.Respuesta = "incierta", nil, nil
+			case noRepetible:
 				completa.Estado, completa.ContentType, completa.Respuesta = "no_repetible", nil, nil
 			}
 			completa.Reserva = reserva
@@ -380,6 +401,10 @@ func (op OpcionesIdempotencia) responderPrevia(ctx context.Context, w http.Respo
 		EscribirProblema(w, NuevoProblema(http.StatusUnprocessableEntity, codigo,
 			"Clave de idempotencia reutilizada",
 			"La clave ya se usó con otra petición (método, ruta o cuerpo distintos)"))
+	case previa.Estado == "incierta":
+		EscribirProblema(w, Conflicto("idempotencia_resultado_incierto",
+			"La operación con esta clave falló después de empezar a aplicarse y puede que se haya hecho; "+
+				"revisa el resultado antes de repetirla con otra clave"))
 	case previa.Estado == "no_repetible":
 		EscribirProblema(w, Conflicto("idempotencia_no_repetible",
 			"La operación ya se hizo con esta clave, pero su respuesta llevaba un secreto que no se guarda; "+

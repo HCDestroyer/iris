@@ -275,8 +275,19 @@ func (m *Modulo) llamarMetaPW(ctx context.Context, l llamadaPW) (RespuestaCrearM
 			}
 			handle = h
 		}
+		// Desde aquí Meta puede aplicar el cambio aunque su respuesta no llegue: un 5xx de la petición
+		// deja la clave de idempotencia 'incierta' en lugar de liberarla.
+		nucleo.EfectoExterno(ctx)
 		if l.tipo == "enviar" {
-			return g.Crear(ctx, l.cuenta, cuerpoCrearMeta(l.nombre, l.idioma, l.categoria, l.formato, l.definicion, handle))
+			r, err := g.Crear(ctx, l.cuenta, cuerpoCrearMeta(l.nombre, l.idioma, l.categoria, l.formato, l.definicion, handle))
+			if esNombreEnUsoMeta(err) {
+				// Un envío anterior pudo crearla aunque su respuesta se perdiera: si en Meta está la
+				// misma (nombre, idioma, categoría y cuerpo), se adopta en lugar de fallar o de crearla otra vez.
+				if p, ok := m.plantillaYaCreada(ctx, g, l); ok {
+					return RespuestaCrearMeta{ID: p.ID, Status: p.Status, Category: p.Category}, nil
+				}
+			}
+			return r, err
 		}
 		cuerpo := map[string]any{"components": componentesAMeta(l.categoria, l.formato, l.definicion, handle)}
 		if l.cambiaCat {
@@ -284,11 +295,45 @@ func (m *Modulo) llamarMetaPW(ctx context.Context, l llamadaPW) (RespuestaCrearM
 		}
 		return RespuestaCrearMeta{}, g.Editar(ctx, l.cuenta, l.metaID, cuerpo)
 	case "borrar":
+		nucleo.EfectoExterno(ctx)
 		return RespuestaCrearMeta{}, g.Borrar(ctx, l.cuenta, l.nombre, l.metaID)
 	case "reanudar":
+		nucleo.EfectoExterno(ctx)
 		return RespuestaCrearMeta{}, g.Reanudar(ctx, l.cuenta, l.metaID)
 	}
 	return RespuestaCrearMeta{}, fmt.Errorf("plantillas: acción desconocida %q", l.tipo)
+}
+
+// esNombreEnUsoMeta: Meta rechazó crear porque ya tiene ese nombre en ese idioma (100/2388024).
+func esNombreEnUsoMeta(err error) bool {
+	var e *ErrMetaPlantilla
+	return errors.As(err, &e) && e.Codigo == 100 && e.Subcodigo == 2388024
+}
+
+// plantillaYaCreada busca en Meta la plantilla que Iris iba a crear: mismo nombre, idioma y
+// categoría, y el mismo texto del cuerpo. Solo así se adopta (una del mismo nombre creada fuera de
+// Iris con otro contenido sigue siendo nombre_en_uso).
+func (m *Modulo) plantillaYaCreada(ctx context.Context, g GraphPlantillas, l llamadaPW) (PlantillaMetaLeida, bool) {
+	leidas, err := g.Listar(ctx, l.cuenta)
+	if err != nil {
+		return PlantillaMetaLeida{}, false
+	}
+	for _, p := range leidas {
+		if p.ID == "" || p.Name != l.nombre || p.Language != l.idioma || !strings.EqualFold(p.Category, l.categoria) ||
+			toUpper(p.Status) == EstadoPWBorrada {
+			continue
+		}
+		var comps []componenteMeta
+		if json.Unmarshal(p.Components, &comps) != nil {
+			continue
+		}
+		for _, c := range comps {
+			if strings.EqualFold(c.Type, "BODY") && c.Text == l.definicion.Cuerpo {
+				return p, true
+			}
+		}
+	}
+	return PlantillaMetaLeida{}, false
 }
 
 // archivoEjemplo lee el archivo de ejemplo del encabezado (imagen, video o documento).

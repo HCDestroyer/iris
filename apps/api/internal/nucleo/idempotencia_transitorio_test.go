@@ -68,3 +68,55 @@ func TestIdempotenciaLiberaClaveCon408Y429(t *testing.T) {
 		})
 	}
 }
+
+// Un 5xx después de llamar a otro sistema (EfectoExterno) no libera la clave: no se sabe si se hizo.
+// Repetir la clave responde 409 idempotencia_resultado_incierto sin ejecutar; un 5xx sin efecto la
+// sigue liberando.
+func TestIdempotencia5xxTrasEfectoExternoQuedaIncierta(t *testing.T) {
+	pool := pruebas.Pool(t)
+	actor := contexto.Actor{Tipo: contexto.ActorUsuario, ID: 987656}
+	for _, caso := range []struct {
+		nombre   string
+		externo  bool
+		incierta bool
+	}{
+		{"502 tras llamar a otro sistema", true, true},
+		{"502 sin efecto", false, false},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			ejecuciones := 0
+			h := nucleo.MiddlewareIdempotencia(nucleo.OpcionesIdempotencia{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ejecuciones++
+				if caso.externo {
+					nucleo.EfectoExterno(r.Context())
+				}
+				if ejecuciones == 1 {
+					nucleo.EscribirProblema(w, nucleo.NuevoProblema(http.StatusBadGateway, "otro_no_responde", "No respondió", "El otro sistema no contestó"))
+					return
+				}
+				w.WriteHeader(http.StatusCreated)
+			}))
+			clave := "incierta-" + pruebas.Unico()
+			pedir := func() *httptest.ResponseRecorder {
+				r := httptest.NewRequest(http.MethodPost, "/api/v1/prueba-incierta", strings.NewReader(`{"a":1}`))
+				r.Header.Set(nucleo.CabeceraIdempotencia, clave)
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r.WithContext(contexto.ConActor(nucleo.ConBD(context.Background(), pool), actor, contexto.Permisos{})))
+				return w
+			}
+			if w := pedir(); w.Code != http.StatusBadGateway {
+				t.Fatalf("primero: %d %s", w.Code, w.Body)
+			}
+			w := pedir()
+			if caso.incierta {
+				if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "idempotencia_resultado_incierto") || ejecuciones != 1 {
+					t.Fatalf("tras un efecto externo el reintento no se ejecuta: %d %s (ejecuciones %d)", w.Code, w.Body, ejecuciones)
+				}
+				return
+			}
+			if w.Code != http.StatusCreated || ejecuciones != 2 {
+				t.Fatalf("sin efecto la clave se libera: %d %s (ejecuciones %d)", w.Code, w.Body, ejecuciones)
+			}
+		})
+	}
+}
