@@ -178,13 +178,21 @@ test.describe("integraciones: eliminar conectores apagados", () => {
         await apagado.getByRole("button", { name: "Eliminar" }).click();
         const dialogo = page.getByRole("alertdialog", { name: "¿Eliminar el conector de Argos?" });
         await expect(dialogo).toContainText("su token se elimina");
+        // Nivel 3: motivo (queda en la auditoría) y escribir ELIMINAR antes de habilitar el botón rojo.
+        const eliminar = dialogo.getByRole("button", { name: "Eliminar conector" });
+        await expect(eliminar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Argos de pruebas que ya no existe");
+        await expect(eliminar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ELIMINAR");
         await sinDesborde(page);
         await page.screenshot({ path: path.join(carpeta, `integraciones-eliminar-${info.project.name}.png`) });
-        await dialogo.getByRole("button", { name: "Eliminar" }).click();
+        await eliminar.click();
         await expect(page.getByText("Conector de Argos eliminado")).toBeVisible();
         await expect(apagado).toHaveCount(0);
         expect(general.sso.eliminaciones[0]?.ruta).toBe("/api/v1/integraciones/conectores/2/eliminar");
         expect(general.sso.eliminaciones[0]?.idempotencia).toBeTruthy();
+        // El motivo va en el cuerpo (queda en la auditoría).
+        expect(general.peticiones.find((p) => p.ruta === "/api/v1/integraciones/conectores/2/eliminar")?.cuerpo).toEqual({ motivo: "Argos de pruebas que ya no existe" });
     });
 
     test("«Eliminar apagados» dice cuántos; uno en uso por la reconexión no se ofrece", async ({ page, context, baseURL }) => {
@@ -197,7 +205,9 @@ test.describe("integraciones: eliminar conectores apagados", () => {
         await expect(page.locator('[data-conector="3"]').getByRole("button", { name: "Eliminar" })).toHaveCount(0);
         await page.getByTestId("eliminar-apagados").click();
         const dialogo = page.getByRole("alertdialog", { name: "¿Eliminar 1 conector apagado?" });
-        await dialogo.getByRole("button", { name: "Eliminar" }).click();
+        await expect(dialogo.getByRole("button", { name: "Eliminar 1 conector" })).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("ELIMINAR");
+        await dialogo.getByRole("button", { name: "Eliminar 1 conector" }).click();
         await expect(page.getByText("1 conector eliminado")).toBeVisible();
         await expect(page.locator('[data-conector="2"]')).toHaveCount(0);
         await expect(page.locator('[data-conector="3"]')).toBeVisible();
