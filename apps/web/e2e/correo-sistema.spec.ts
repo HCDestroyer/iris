@@ -34,7 +34,7 @@ async function elegirSeguridad(control: Locator, valor: string) {
     await esperarOpcion(control, valor);
 }
 
-const formulario = (page: Page) => page.getByRole("form", { name: "Correo", exact: true });
+const formulario = (page: Page) => page.getByRole("form", { name: "Correo de avisos del sistema", exact: true });
 const origen = (page: Page) => page.getByTestId("origen-correo");
 const captura = (page: Page, nombre: string, completa = true) => page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: completa });
 

@@ -52,8 +52,8 @@ describe("migas de los formularios en pantalla propia", () => {
             { etiqueta: "Prospecto", href: "/comercial/3" },
             { etiqueta: "Cotización" },
         ]);
-        // El buzón no tiene ficha: «Buzones de correo › Editar buzón».
-        expect(migasDeRuta("/administracion/buzones/4/editar").map((m) => m.etiqueta)).toEqual(["Ajustes", "Correo", "Buzones de correo", "Editar buzón"]);
+        // El buzón no tiene ficha: «Buzones que abren tickets › Editar buzón».
+        expect(migasDeRuta("/administracion/buzones/4/editar").map((m) => m.etiqueta)).toEqual(["Ajustes", "Correo", "Buzones que abren tickets", "Editar buzón"]);
     });
 
     it("números de WhatsApp: el nombre del número va entre la lista y la subpantalla", () => {

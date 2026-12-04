@@ -1643,8 +1643,12 @@ y `/usuarios`).
     la tarjeta única, separadas por una línea y sin caja propia; con pastillas de empresa) y «Ajustes de
     la bandeja» como `FormularioPagina tarjetaUnica`. Colas ya no repite el botón «Ajustes de la
     bandeja»: está en la lista, en el mismo grupo.
-  - **Siguen:** Accesos, Actividad, Datos legales, Correo y Buzones → Asistente y sus 6 subpantallas →
-    Servidor de IA.
+  - **Hecho (grupo 3):** Accesos y Actividad de la app (filtros y lista en la misma tarjeta, filas
+    separadas por una línea; la lista de accesos también en la ficha del usuario), Datos legales y
+    «Correo de avisos del sistema» como `FormularioPagina tarjetaUnica` (los enlaces para Meta y
+    «Pruébalo» son bloques de la tarjeta, no otra caja) y Buzones solo en el marco (sus tarjetas las
+    rehace el frente del buzón por pasos). Los títulos de Correo y Buzones son los del catálogo.
+  - **Siguen:** Asistente y sus 6 subpantallas → Servidor de IA.
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos

@@ -1,6 +1,6 @@
 "use client";
 
-import { Esqueleto, EstadoVacio, Tarjeta } from "@iris/ui";
+import { Esqueleto, EstadoVacio } from "@iris/ui";
 import { History } from "lucide-react";
 import Link from "next/link";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -15,7 +15,8 @@ import { Canal, InsigniaResultado } from "./insignias";
 const LIMITE = 50;
 
 /**
- * Historial de accesos con cursor: del más reciente al más antiguo. Con `usuarioId` lee
+ * Historial de accesos con cursor: del más reciente al más antiguo. Va dentro de una tarjeta (la de
+ * Ajustes › Accesos o la de la ficha del usuario): las filas se separan con una línea, sin caja propia. Con `usuarioId` lee
  * `GET /usuarios/{id}/accesos`; si no, `GET /accesos` con los filtros.
  */
 export function ListaAccesos({ query, usuarioId, limite = LIMITE, conUsuario = true }: { query: QueryAccesos; usuarioId?: number; limite?: number; conUsuario?: boolean }) {
@@ -44,14 +45,12 @@ export function ListaAccesos({ query, usuarioId, limite = LIMITE, conUsuario = t
     }
     if (paginado.items.length === 0) {
         return (
-            <Tarjeta>
-                <EstadoVacio icono={History} titulo="Sin accesos" descripcion="No hay accesos con estos filtros." />
-            </Tarjeta>
+            <EstadoVacio icono={History} titulo="Sin accesos" descripcion="No hay accesos con estos filtros." />
         );
     }
     return (
         <div className="grid gap-3">
-            <ul className="grid gap-2" aria-label="Accesos">
+            <ul className="grid divide-y divide-border" aria-label="Accesos">
                 {paginado.items.map((a) => (
                     <li key={a.id} data-acceso={a.id}>
                         <FilaAcceso acceso={a} conUsuario={conUsuario} />
@@ -65,7 +64,7 @@ export function ListaAccesos({ query, usuarioId, limite = LIMITE, conUsuario = t
 
 function FilaAcceso({ acceso: a, conUsuario }: { acceso: Acceso; conUsuario: boolean }) {
     return (
-        <Tarjeta className="grid gap-2 p-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-4">
+        <div className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-4">
             <div className="grid min-w-0 gap-1">
                 <time className="text-sm font-medium tabular-nums" dateTime={a.creadoEn}>
                     {formatearFecha(a.creadoEn)}
@@ -91,6 +90,6 @@ function FilaAcceso({ acceso: a, conUsuario }: { acceso: Acceso; conUsuario: boo
                 </span>
                 <span className="truncate tabular-nums">IP {a.ip || "—"}</span>
             </div>
-        </Tarjeta>
+        </div>
     );
 }
