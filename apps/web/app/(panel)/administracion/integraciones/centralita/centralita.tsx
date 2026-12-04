@@ -75,9 +75,14 @@ export function PaginaCentralita() {
                 <div className="grid gap-4">
                     <SecuenciaAvance
                         titulo="Centralita lista"
-                        secciones={seccionesCentralita(null, null)}
-                        {...(configura ? { textoCompletar: "Conectar centralita" } : { alCompletar: () => avisar({ tono: "info", titulo: "Pide a un administrador que conecte la centralita." }) })}
+                        secciones={seccionesCentralita(null, null, { configura })}
+                        {...(configura ? { textoCompletar: "Conectar centralita" } : { ocultarCompletar: true })}
                     />
+                    {configura ? null : (
+                        <p className="text-sm text-muted-foreground" data-slot="nota-sin-permiso">
+                            Pide a un administrador que conecte la centralita.
+                        </p>
+                    )}
                     <Aviso tono="info" titulo="Iris solo escucha la centralita">
                         No marca por ella, no graba y no cambia nada en tu Issabel. Necesitas un usuario AMI de solo lectura: el primer paso trae la guía para quien la administra.
                     </Aviso>

@@ -110,6 +110,42 @@ test.describe("Centralita: administración", () => {
         expect(api.centralita.recibido.creadas).toHaveLength(1);
     });
 
+    test("guardada pero la prueba no sale bien: aviso de advertencia, nunca de éxito, y sigue apagada", async ({ page }) => {
+        const api = await abrir(page, `${RUTA}/conexion`, { pruebaGuardada: "no_conecta" });
+        await page.getByLabel("Nombre").fill("Oficina central");
+        await page.getByLabel("Dirección").fill("10.20.0.5");
+        await page.getByLabel("Usuario").fill("iris_lectura");
+        await page.getByLabel("Contraseña", { exact: true }).fill("una-contrasena-larga");
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        await page.getByRole("button", { name: "Probar conexión" }).click();
+        await expect(slot(page, "resultado-prueba")).toHaveAttribute("data-estado", "ok");
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        await page.getByText("Es la misma que muestra mi Issabel").click();
+        await page.getByRole("button", { name: "Siguiente" }).click();
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
+        await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
+        // Advertencia (ícono de alerta en amarillo), no el verde de éxito.
+        const aviso = page.locator('[data-region="avisos-emergentes"] [data-slot="toast"]').filter({ hasText: "Guardada, falta probarla" });
+        await expect(aviso).toBeVisible();
+        await expect(aviso.locator("svg.text-warning")).toHaveCount(1);
+        await expect(aviso.locator("svg.text-success")).toHaveCount(0);
+        await expect(page.getByText("Centralita guardada y encendida")).toHaveCount(0);
+        await expect(page.getByText(/^Centralita guardada$/)).toHaveCount(0);
+        await expect(page.locator("#verificacion-encender")).toHaveAttribute("data-estado", "falta");
+        expect(api.centralita.recibido.creadas).toHaveLength(1);
+        expect(api.centralita.recibido.activaciones).toBe(0);
+    });
+
+    test("sin centralita y sin permiso para conectarla: sin «Completar», con la nota para pedírsela a un administrador", async ({ page }) => {
+        await abrir(page, RUTA, { sinConfigurar: true });
+        await expect(page.locator('[data-slot="secuencia-avance"]').first()).toContainText("Centralita lista");
+        await expect(page.locator('[data-slot="completar"]')).toHaveCount(0);
+        await expect(slot(page, "nota-sin-permiso")).toHaveText("Pide a un administrador que conecte la centralita.");
+        // Los pasos quedan como texto: ninguno lleva a la conexión.
+        await expect(page.locator(`a[href="${RUTA}/conexion"]`)).toHaveCount(0);
+        await esperarSinDesbordes(page);
+    });
+
     test("un usuario con permisos de escritura no se puede guardar", async ({ page }) => {
         await abrir(page, `${RUTA}/conexion`, { prueba: "permisos_de_mas" });
         await page.getByLabel("Nombre").fill("Oficina");
