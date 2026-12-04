@@ -5,7 +5,7 @@ import { Pencil, Plus, Power, Tags } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ChipCategoria } from "@/componentes/asistente/chip-categoria";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activarCategoria, leerCategorias } from "@/lib/asistente/api-fase3";
@@ -55,22 +55,23 @@ export function ListaCategorias() {
             </ul>
         );
     }
+    // Solo el marco de Ajustes: las filas las rehace el frente del asistente.
     return (
-        <>
-            <EncabezadoPagina
-                titulo="Categorías de mensajes"
-                descripcion="El asistente clasifica cada mensaje nuevo. Cada categoría tiene su cola, su tiempo de respuesta y lo que el asistente hace solo."
-                acciones={
-                    <Boton asChild>
-                        <Link href={`${BASE}/nueva`}>
-                            <Plus />
-                            Agregar categoría
-                        </Link>
-                    </Boton>
-                }
-            />
+        <PantallaAjustesPanel
+            id="asistente-categorias"
+            descripcion="El asistente clasifica cada mensaje nuevo. Cada categoría tiene su cola, su tiempo de respuesta y lo que el asistente hace solo."
+            acciones={
+                <Boton asChild>
+                    <Link href={`${BASE}/nueva`}>
+                        <Plus />
+                        Agregar categoría
+                    </Link>
+                </Boton>
+            }
+            sinTarjeta
+        >
             {contenido}
-        </>
+        </PantallaAjustesPanel>
     );
 }
 

@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { simularAccesos } from "./api-accesos";
 import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
+import type { OpcionesFase3 } from "./api-asistente3";
 import { simularTokens } from "./api-tokens";
 import { esTelefono, irA, listaAjustes, menu } from "./ayudas";
 import { AHORA_CONV } from "./datos-conversaciones";
@@ -24,6 +25,9 @@ async function abrir(page: Page, ruta = "/", opciones: OpcionesApi = {}) {
     await page.goto(ruta);
     return api;
 }
+
+/** El asistente de la fase 3b (perfiles por horario, autónomo), como en las pruebas del asistente. */
+const TRES_B: OpcionesFase3 = { autonomoDisponible: true, ajustes: { modoAutonomo: "sin_nadie" } };
 
 const migas = (page: Page) => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });
 
@@ -235,5 +239,42 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
         await expect(pantalla.getByTestId("pastilla-empresa")).toHaveText("Cable Norte");
         await sinDesbordes();
         await captura(page, "buzones");
+    });
+
+    test("cuarto grupo en el marco: el asistente y sus subpantallas con la cabecera del catálogo o la tarjeta única", async ({ page }) => {
+        await page.clock.setFixedTime(new Date(AHORA_CONV));
+        await abrir(page, "/administracion/asistente/perfiles", { conversaciones: { asistente: { fase3: TRES_B } } });
+        const pantalla = page.locator('[data-slot="pantalla-ajustes"]');
+        const sinDesbordes = async () => {
+            await esperarSinDesbordes(page);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        };
+        // Las listas: solo el marco (título del catálogo con su «?»); sus filas las rehace el frente del asistente.
+        for (const [ruta, titulo, lista] of [
+            ["/administracion/asistente/perfiles", "Perfiles por horario", "Perfiles"],
+            ["/administracion/asistente/categorias", "Categorías de mensajes", "Categorías"],
+        ] as const) {
+            if (!page.url().endsWith(ruta)) await page.goto(ruta);
+            await expect(pantalla.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
+            await expect(pantalla.getByRole("button", { name: "Manual de esta pantalla" })).toBeVisible();
+            await expect(pantalla.getByRole("list", { name: lista })).toBeVisible();
+            if (esTelefono(page)) await expect(pantalla.locator('[data-slot="grupo-pantalla-ajustes"]')).toHaveText("Asistente de IA");
+            await sinDesbordes();
+            await captura(page, ruta.split("/").at(-1) ?? "pantalla");
+        }
+        // Los formularios hechos solo de secciones: una sola tarjeta, sin cajas adentro.
+        for (const [ruta, nombre] of [
+            ["/administracion/asistente/conexion", "Conexión con la IA"],
+            ["/administracion/asistente/reconexion", "Reconexión temporal"],
+            ["/administracion/asistente/categorias/nueva", "Nueva categoría"],
+            ["/administracion/asistente/perfiles/nuevo", "Nuevo perfil"],
+        ] as const) {
+            await page.goto(ruta);
+            const secciones = page.getByRole("form", { name: nombre, exact: true }).locator('[data-slot="secciones-formulario"]');
+            await expect(secciones).toHaveCount(1);
+            await expect(secciones.locator(".surface-card")).toHaveCount(0);
+            await sinDesbordes();
+            await captura(page, ruta.split("/").slice(-2).join("-"));
+        }
     });
 });
