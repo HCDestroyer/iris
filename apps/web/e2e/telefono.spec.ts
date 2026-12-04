@@ -109,6 +109,9 @@ test.describe("Teléfono: encender", () => {
 
 test.describe("Teléfono: llamadas", () => {
     test("entrante del cliente: contestar, silenciar, tonos, nota y colgar", async ({ page }) => {
+        // Flujo largo: tres capturas a 390 px con DPR 2, el guardado de la nota (1,5 s) y las esperas
+        // de SIP y de la anotación; con 6 workers pasaba de los 30 s sin colgarse.
+        test.slow();
         const { api, sip } = await abrir(page, "/tickets");
         await listo(page, sip);
         await expect.poll(() => api.flujoAbierto(), { timeout: 15_000 }).toBe(true);
