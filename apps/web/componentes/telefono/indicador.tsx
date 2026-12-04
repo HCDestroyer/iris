@@ -274,7 +274,7 @@ export function DialogoEncender({ t }: { t: ContextoTelefono }) {
                                 </span>
                                 <span className="flex justify-end gap-2">
                                     <span className="rounded-md border border-border px-2.5 py-1">Bloquear</span>
-                                    <span className="rounded-md bg-primary px-2.5 py-1 font-semibold text-[var(--hx-on-primary)] ring-3 ring-primary/30">Permitir</span>
+                                    <span className="rounded-md bg-primary px-2.5 py-1 font-semibold text-[var(--iris-sobre-primario)] ring-3 ring-primary/30">Permitir</span>
                                 </span>
                             </div>
                         </div>

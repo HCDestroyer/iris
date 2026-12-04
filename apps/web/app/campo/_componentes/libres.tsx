@@ -119,7 +119,7 @@ export function OrdenesLibresPantalla() {
             {yaTomada ? (
                 <div
                     role="status"
-                    className="flex gap-3 rounded-[1.375rem] border border-[var(--campo-aviso-borde)] bg-[var(--campo-aviso-fondo)] p-4 text-[var(--hx-warning,inherit)]"
+                    className="flex gap-3 rounded-[1.375rem] border border-[var(--campo-aviso-borde)] bg-[var(--campo-aviso-fondo)] p-4 text-[var(--iris-atencion,inherit)]"
                     data-slot="ya-tomada"
                 >
                     <Info aria-hidden className="mt-0.5 size-5 shrink-0" />

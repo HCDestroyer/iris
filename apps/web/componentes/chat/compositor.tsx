@@ -152,7 +152,7 @@ export function CompositorChat({ motor, conversacionId, tipo, nombre, miembros, 
     return (
         <div
             className={cn(
-                "@container/compositor relative m-3 grid gap-1.5 rounded-xl border border-border bg-card p-2 transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--hx-primary)] motion-reduce:transition-none",
+                "@container/compositor relative m-3 grid gap-1.5 rounded-xl border border-border bg-card p-2 transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_1px_var(--iris-primario)] motion-reduce:transition-none",
                 className,
             )}
             data-slot="compositor-chat"
