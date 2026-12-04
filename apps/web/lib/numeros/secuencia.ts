@@ -60,8 +60,20 @@ const TEXTO_META: Record<Schema<"ConexionMeta">["estado"], string> = {
     gestionada: "La gestiona el servicio central",
 };
 
-/** Los 7 pasos de WhatsApp, en orden. */
-export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacion[] {
+/** Sin enlace: el paso queda como texto (p. ej. sin el permiso que pide la pantalla a la que llevaría). */
+function comoTexto(s: SeccionVerificacion): SeccionVerificacion {
+    const resto = { ...s };
+    delete resto.href;
+    delete resto.alAbrir;
+    return resto;
+}
+
+/**
+ * Los 7 pasos de WhatsApp, en orden. Horario, cola y número configurado se editan con
+ * `canales.configurar`: sin él (`configura` en `false`) esos pasos quedan como texto.
+ */
+export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp, { configura = true }: { configura?: boolean } = {}): SeccionVerificacion[] {
+    const conEnlace = (s: SeccionVerificacion) => (configura ? s : comoTexto(s));
     const propios = d.numeros?.estado === "listo" ? d.numeros.datos.filter((n) => !n.prestadoPor && n.activo) : [];
     const conectado = propios.find((n) => n.conexion === "conectado");
     return [
@@ -103,7 +115,7 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                     : { estado: "falta", detalle: "Sin plantillas aprobadas no se puede escribir primero al cliente.", href: RUTAS_WHATSAPP.plantillas },
             "ver las plantillas",
         ),
-        comoRecomendado(paso(
+        conEnlace(comoRecomendado(paso(
             { id: "horario", titulo: "Horario de atención" },
             d.horarios,
             (hs) => {
@@ -113,8 +125,8 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                     : { estado: "recomendado", detalle: "Sin horario el número atiende siempre. Recomendado: uno con las horas de atención.", href: RUTAS_WHATSAPP.horarios };
             },
             "ver la bandeja",
-        )),
-        paso(
+        ))),
+        conEnlace(paso(
             { id: "cola", titulo: "Cola de la bandeja" },
             d.colas,
             (cs) => {
@@ -124,8 +136,8 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                     : { estado: "falta", detalle: "Crea una cola para repartir las conversaciones.", href: RUTAS_WHATSAPP.colas };
             },
             "ver la bandeja",
-        ),
-        paso(
+        )),
+        conEnlace(paso(
             { id: "configurar", titulo: "Número configurado" },
             d.numeros,
             () => {
@@ -136,6 +148,6 @@ export function seccionesWhatsapp(d: DatosSecuenciaWhatsapp): SeccionVerificacio
                 return { estado: "falta", detalle: "Después de agregar el número." };
             },
             "configurar los números",
-        ),
+        )),
     ];
 }

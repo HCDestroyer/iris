@@ -111,6 +111,20 @@ test.describe("números de WhatsApp", () => {
         await esperarSinDesbordes(page);
     });
 
+    test("sin `canales.configurar`: horario, cola y número configurado quedan como texto, sin enlace", async ({ page }) => {
+        await abrir(page, "/administracion/numeros", { sinPermisos: ["canales.configurar"] });
+        const secuencia = page.locator('[data-slot="secuencia-avance"]').first();
+        await expect(secuencia.getByRole("heading", { name: /^Lista para atender por WhatsApp · \d de 6$/ })).toBeVisible();
+        for (const id of ["horario", "cola", "configurar"]) {
+            const fila = page.locator(`#verificacion-${id}`);
+            await expect(fila).toBeVisible();
+            await expect(fila.getByRole("link")).toHaveCount(0);
+            await expect(fila.getByRole("button")).toHaveCount(0);
+        }
+        await expect(page.getByText("No tienes permiso")).toHaveCount(0);
+        await esperarSinDesbordes(page);
+    });
+
     test("lista vacía: ver la guía o agregar el primer número", async ({ page }) => {
         await abrir(page, "/administracion/numeros", { numeros: { vacio: true } });
         await expect(page.getByText("Todavía no hay números de WhatsApp")).toBeVisible();

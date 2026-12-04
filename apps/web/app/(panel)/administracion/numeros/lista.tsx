@@ -170,7 +170,7 @@ export function ListaNumeros() {
         plantillasAprobadas: conPermiso(verPlantillas, plantillas),
         horarios: parte(lectura, (d) => d.horarios),
         colas: parte(lectura, (d) => d.colas),
-    });
+    }, { configura: configurar });
     const leyendo = [lectura, legales, meta, plantillas].some((l) => l.estado === "cargando");
     const secuencia = (
         <SecuenciaAvance

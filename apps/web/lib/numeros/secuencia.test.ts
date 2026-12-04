@@ -89,4 +89,17 @@ describe("pestañas de la ficha del número", () => {
         expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: false, prestadoPor: undefined }, todos).map((p) => p.id)).toEqual(["conexion"]);
         expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: true, prestadoPor: undefined }, { credenciales: false, configurar: false, llamadas: false })).toEqual([]);
     });
+    it("sin canales.configurar, horario, cola y número configurado quedan como texto (sin enlace)", () => {
+        const s = seccionesWhatsapp({ ...todoListo(), horarios: listo([]), colas: listo([]) }, { configura: false });
+        for (const id of ["horario", "cola", "configurar"]) {
+            const x = s.find((y) => y.id === id);
+            expect(x?.href).toBeUndefined();
+            expect(x?.alAbrir).toBeUndefined();
+        }
+        // Los demás siguen llevando a su pantalla.
+        expect(s.find((y) => y.id === "plantillas")?.href).toBe(RUTAS_WHATSAPP.plantillas);
+        // Con el permiso, sí llevan.
+        const con = seccionesWhatsapp({ ...todoListo(), horarios: listo([]), colas: listo([]) });
+        expect(con.find((y) => y.id === "cola")?.href).toBe(RUTAS_WHATSAPP.colas);
+    });
 });

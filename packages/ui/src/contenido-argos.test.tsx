@@ -117,9 +117,19 @@ describe("formularios como el tablero Formularios de Argos", () => {
                 x
             </FormularioPagina>,
         );
-        expect(oculto).toContain("Credenciales de Soporte");
-        expect(oculto).toMatch(/class="[^"]*sr-only[^"]*"><div class="grid min-w-0 flex-1/);
-        expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).not.toContain("sr-only\"><div class=\"grid min-w-0 flex-1");
+        expect(oculto).toMatch(/<h1 id="[^"]+" class="sr-only">Credenciales de Soporte<\/h1>/);
+        expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).not.toContain("sr-only");
+        // Con `tituloOculto` no queda nada oculto más que el h1: ni el «?», ni la marca, ni la descripción ni la acción.
+        const todo = renderToStaticMarkup(
+            <FormularioPagina titulo="Configurar" descripcion="Uso y cola" alEnviar={nada} tituloOculto sucio tarjetaUnica accionTitulo={<span>Acción del título</span>}>
+                <SeccionFormulario titulo="Uso">x</SeccionFormulario>
+            </FormularioPagina>,
+        );
+        expect(todo).not.toContain("Cambios sin guardar");
+        expect(todo).not.toContain("Uso y cola");
+        expect(todo).not.toContain("Acción del título");
+        expect(todo).not.toContain("aria-describedby");
+        expect(todo).not.toMatch(/data-slot="boton-manual"/);
     });
 
     it("con cambios: la marca «Cambios sin guardar» junto al título", () => {
