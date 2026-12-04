@@ -40,6 +40,10 @@ export type OpcionesCentralita = {
     extensionesFallan?: number;
     /** Encender la centralita recién guardada falla con 500 (la creación sí pasó). */
     activarFalla?: boolean;
+    /** Ana sin `centralita.configurar` (solo asigna extensiones). */
+    sinConfigurar?: boolean;
+    /** Lo que responde «Probar» sobre la centralita ya guardada (por defecto, lo mismo que `prueba`). */
+    pruebaGuardada?: Prueba["estado"];
 };
 
 export const PERSONAS_CENTRALITA = [
@@ -75,8 +79,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
     const recibido = { pruebas: [] as unknown[], creadas: [] as unknown[], actualizadas: [] as unknown[], activaciones: 0, asignaciones: [] as unknown[], quitadas: 0,
         anotaciones: [] as unknown[], vinculos: [] as unknown[], asociaciones: [] as unknown[] };
 
-    function prueba(): Prueba {
-        const estado = o.prueba ?? "ok";
+    function prueba(estado: Prueba["estado"] = o.prueba ?? "ok"): Prueba {
         if (estado === "ok") return { estado, huella: HUELLA_AMI, version: "Asterisk Call Manager/7.0.3", accionesDeMas: [] };
         if (estado === "permisos_de_mas") return { estado, huella: HUELLA_AMI, version: "Asterisk Call Manager/7.0.3", accionesDeMas: ["Originate", "Command"] };
         return { estado, huella: null, version: null, accionesDeMas: [] };
@@ -181,7 +184,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         }
         if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
         if (tipo === "probar") {
-            const p = prueba();
+            const p = prueba(o.pruebaGuardada ?? o.prueba ?? "ok");
             if (p.estado === "ok") centralita = { ...centralita, probadaEn: new Date().toISOString(), version: centralita.version + 1 };
             return (await json(route, { ...p, centralita }), true);
         }

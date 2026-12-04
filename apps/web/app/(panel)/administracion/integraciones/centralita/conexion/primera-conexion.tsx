@@ -139,12 +139,15 @@ export function PrimeraConexion() {
         // enciende; si eso falla, se va a la centralita con el error a la vista (ahí se prueba otra vez).
         let encendida = guardada.activa;
         let fallo: unknown = null;
+        let sinProbar = false;
         if (!encendida) {
             try {
                 const p = await probarCentralita(guardada.id);
                 if (p.estado === "ok" && p.centralita) {
                     await activarCentralita(guardada.id, p.centralita.version);
                     encendida = true;
+                } else {
+                    sinProbar = true;
                 }
             } catch (e) {
                 fallo = e;
@@ -152,6 +155,9 @@ export function PrimeraConexion() {
         }
         if (fallo) {
             avisar({ tono: "error", titulo: "Centralita guardada, pero no se pudo encender", descripcion: `${mensajeDeError(fallo).titulo}. Pruébala otra vez desde aquí.` });
+        } else if (sinProbar) {
+            // La prueba sobre la guardada no salió bien: queda apagada y no es un éxito.
+            avisar({ tono: "warning", titulo: "Guardada, falta probarla", descripcion: "La prueba no salió bien, así que sigue apagada. Pruébala otra vez desde aquí." });
         } else {
             avisar({ titulo: encendida ? "Centralita guardada y encendida" : "Centralita guardada" });
         }
