@@ -22,6 +22,38 @@ function montar(): ClaveIdempotencia {
 
 const error = (estado: number, codigo = "x") => new ErrorApi({ estado, codigo, titulo: "x" });
 
+describe("useClaveIdempotencia(contexto): al volver a abrir el modal o pasar a otra entidad, clave nueva", () => {
+    it("tras un 409 idempotencia_no_repetible la clave se conserva, y al cerrar y reabrir (o cambiar de entidad) se renueva", () => {
+        let clave: ClaveIdempotencia | null = null;
+        function Prueba({ contexto }: { contexto: string }) {
+            clave = useClaveIdempotencia(contexto);
+            return null;
+        }
+        const raiz = createRoot(document.createElement("div"));
+        const pintar = (contexto: string) => act(() => raiz.render(createElement(Prueba, { contexto })));
+        const actual = () => (clave as ClaveIdempotencia | null)?.actual() ?? "";
+        pintar("true:7");
+        const primera = actual();
+        (clave as ClaveIdempotencia | null)?.trasError(error(409, "idempotencia_no_repetible"));
+        // Mientras sigue abierto, la misma: un nuevo envío recibe el mismo 409 y no repite la acción.
+        pintar("true:7");
+        expect(actual()).toBe(primera);
+        // Se cierra: clave nueva para el próximo intento.
+        pintar("false:7");
+        const alCerrar = actual();
+        expect(alCerrar).not.toBe(primera);
+        // Otra entidad: otra clave.
+        pintar("true:8");
+        expect(actual()).not.toBe(alCerrar);
+    });
+
+    it("sin contexto, la clave no cambia entre renders", () => {
+        const clave = montar();
+        const antes = clave.actual();
+        expect(clave.actual()).toBe(antes);
+    });
+});
+
 describe("useClaveIdempotencia().trasError: la regla del kit (nueva solo tras un 4xx definitivo)", () => {
     it.each([
         ["400", error(400)],

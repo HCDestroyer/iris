@@ -1527,7 +1527,10 @@ y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo ago
 5xx (la API libera la clave) o 409 `idempotencia_en_proceso` reintenta con la misma, para no duplicar
 la acción si el primer intento llegó. Con 409 `idempotencia_no_repetible` (la acción ya se hizo y su
 respuesta llevaba un secreto) también la conserva y la pantalla dice «Esta acción ya se hizo. Recarga
-para ver el resultado.» (`mensajeDeError`, `describirErrorConfirmacion`): una clave nueva la repetiría. Es la regla única de Iris: vive en `@iris/ui/idempotencia` y el
+para ver el resultado.» (`mensajeDeError`, `describirErrorConfirmacion`): una clave nueva la repetiría. Un
+componente que sigue montado entre intentos (un modal que solo se oculta, una ficha que cambia de
+entidad) pasa `useClaveIdempotencia(contexto)` con lo que identifica el intento (`${abierto}:${id}`):
+al cambiar, la clave se renueva y volver a abrir no queda trabado en ese 409. Es la regla única de Iris: vive en `@iris/ui/idempotencia` y el
 panel la usa también fuera de los modales (`claveTrasError` de `lib/api/cliente.ts` y `trasError` de
 `useClaveIdempotencia`).
 

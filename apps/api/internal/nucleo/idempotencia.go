@@ -66,7 +66,8 @@ type ReglaIdempotencia struct {
 	// de Argos (contrato 0.9.0 §11.6: hasta 3 adjuntos de 10 MB en multipart).
 	MaxCuerpo int64
 	// Transitorio: respuestas que no son el resultado de la operación (un tope por minuto, un
-	// conector apagado): liberan la clave como un 5xx, y repetir la misma petición la ejecuta.
+	// conector apagado): liberan la clave como un 5xx, y repetir la misma petición la ejecuta. Solo
+	// si ningún caso de la petición confirmó con efectos: después de un efecto, se guardan.
 	// codigo es lo que sigue a urn:iris:problema: en el type del problem+json ("" si no lo es).
 	Transitorio func(status int, codigo string) bool
 }
@@ -325,9 +326,12 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			// hubiera bajado. Si un caso de la petición ya confirmó con efectos (auditó o emitió eventos,
 			// auditoria.Caso), el 408 o 429 no se cree: la respuesta se guarda como cualquier 4xx y el
 			// reintento con la misma clave la repite en vez de volver a ejecutar lo ya hecho.
-			tope := (grabadora.status == http.StatusRequestTimeout || grabadora.status == http.StatusTooManyRequests) && !marcas.conEfectos
-			transitorio := tope || (regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
-				regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes())))
+			// Lo mismo vale para los rechazos transitorios de la regla de una ruta (ReglaIdempotenciaPortal,
+			// la de registrar en Argos): después de un efecto, ya no liberan la clave.
+			tope := grabadora.status == http.StatusRequestTimeout || grabadora.status == http.StatusTooManyRequests
+			deRegla := regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
+				regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes()))
+			transitorio := (tope || deRegla) && !marcas.conEfectos
 			if grabadora.status >= 500 || transitorio || (marcas.autorizacionFallida && !marcas.confirmado && grabadora.status >= 400) {
 				filas, err := q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
 				if err != nil {

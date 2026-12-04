@@ -22,7 +22,10 @@ import (
 func TestIdempotenciaReservaRetomadaNoLaLiberaQuienLaPerdio(t *testing.T) {
 	pool := pruebas.Pool(t)
 	actor := contexto.Actor{Tipo: contexto.ActorUsuario, ID: 987655}
-	const reclamo = 100 * time.Millisecond
+	// Reclamo largo y la reserva de A envejecida a mano (como TestIdempotenciaRetomaClaveAbandonada):
+	// la prueba no depende de cuánto tarde el CI. B retoma porque la fila de A parece abandonada; C
+	// llega con la reserva de B recién renovada, muy dentro del Reclamo.
+	const reclamo = time.Minute
 
 	var mu sync.Mutex
 	ejecuciones := map[string]int{}
@@ -77,8 +80,11 @@ func TestIdempotenciaReservaRetomadaNoLaLiberaQuienLaPerdio(t *testing.T) {
 
 	lanzar("A")
 	<-entroA
-	// A sigue en curso más allá de Reclamo: B (la misma petición) retoma la clave y ejecuta.
-	time.Sleep(3 * reclamo)
+	// A sigue en curso «más allá de Reclamo»: B (la misma petición) retoma la clave y ejecuta.
+	if _, err := pool.Exec(context.Background(), `UPDATE nucleo.idempotencia SET updated_at = now() - interval '5 minutes'
+		WHERE actor = $1 AND clave = $2`, "usuario:987655", clave); err != nil {
+		t.Fatal(err)
+	}
 	lanzar("B")
 	<-entroB
 	// A termina con un 503: libera la clave, pero ya no es suya.

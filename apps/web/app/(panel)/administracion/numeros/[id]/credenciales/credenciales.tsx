@@ -62,8 +62,10 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     const [verifyToken, setVerifyToken] = useState<string | null>(null);
     const [confirmarDesactivar, setConfirmarDesactivar] = useState(false);
     const [errorEstado, setErrorEstado] = useState<unknown>(null);
-    const clave = useClaveIdempotencia();
-    const claveEstado = useClaveIdempotencia();
+    // Otro número con el componente montado, o la confirmación de desactivar que se vuelve a abrir:
+    // clave nueva.
+    const clave = useClaveIdempotencia(inicial.id);
+    const claveEstado = useClaveIdempotencia(`${confirmarDesactivar}:${inicial.id}`);
     const generar = useGenerarVerifyToken(canal, (nuevo, token) => {
         setCanal(nuevo);
         setVerifyToken(token || null);

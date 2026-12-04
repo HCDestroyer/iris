@@ -67,7 +67,8 @@ function Conectar({ inicial, reciente }: { inicial: Canal; reciente: RecienCread
     const [verifyToken, setVerifyToken] = useState<string | null>(reciente?.verifyToken ?? null);
     const [cambiarSecreto, setCambiarSecreto] = useState(false);
     const [errorGuardar, setErrorGuardar] = useState<unknown>(null);
-    const clave = useClaveIdempotencia();
+    // Otro número con el componente montado (navegación entre ids): clave nueva.
+    const clave = useClaveIdempotencia(inicial.id);
     const generar = useGenerarVerifyToken(canal, (nuevo, token) => {
         setCanal(nuevo);
         setVerifyToken(token || null);

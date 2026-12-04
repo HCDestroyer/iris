@@ -32,6 +32,15 @@ func TestIdempotencia429TrasEfectosNoLiberaLaClave(t *testing.T) {
 		},
 	})
 	auditado := casoPrueba(nil)
+	// Un caso que no audita ni emite pero deja trabajo para después del COMMIT: también es un efecto.
+	conGancho := auditoria.Nuevo(auditoria.Caso[entradaPrueba, string]{
+		Accion:       "usuarios.ver",
+		AuditarExito: func(string) bool { return false },
+		Logica: func(_ context.Context, t *auditoria.Tx, _ entradaPrueba) (string, error) {
+			t.AlConfirmar(func(context.Context) {})
+			return "ok", nil
+		},
+	})
 	// Un externo sin efectos propios con un caso anidado que audita: cuenta el del anidado.
 	anidado := auditoria.Nuevo(auditoria.Caso[entradaPrueba, string]{
 		Accion:       "usuarios.ver",
@@ -41,27 +50,53 @@ func TestIdempotencia429TrasEfectosNoLiberaLaClave(t *testing.T) {
 		},
 	})
 
+	// La regla de una ruta (como ReglaIdempotenciaPortal o la de registrar en Argos) marca como
+	// transitorios un 429 y un 409 conector_apagado: tampoco liberan la clave después de un efecto.
+	regla := func(*http.Request) *nucleo.ReglaIdempotencia {
+		return &nucleo.ReglaIdempotencia{Transitorio: func(status int, codigo string) bool {
+			return status == http.StatusTooManyRequests || (status == http.StatusConflict && codigo == "conector_apagado")
+		}}
+	}
 	for _, caso := range []struct {
 		nombre string
 		correr func(context.Context) error
 		status int
 		libera bool
+		codigo string
+		regla  func(*http.Request) *nucleo.ReglaIdempotencia
 	}{
-		{"429 sin efectos", func(ctx context.Context) error { _, err := sinEfectos.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusTooManyRequests, true},
-		{"408 sin efectos", func(ctx context.Context) error { _, err := sinEfectos.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusRequestTimeout, true},
+		{"429 sin efectos", func(ctx context.Context) error { _, err := sinEfectos.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusTooManyRequests, true, "", nil},
+		{"408 sin efectos", func(ctx context.Context) error { _, err := sinEfectos.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusRequestTimeout, true, "", nil},
 		{"429 tras auditar", func(ctx context.Context) error {
 			_, err := auditado.Ejecutar(ctx, entradaPrueba{Nombre: "x"})
 			return err
-		}, http.StatusTooManyRequests, false},
-		{"429 tras emitir", func(ctx context.Context) error { _, err := conEvento.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusTooManyRequests, false},
+		}, http.StatusTooManyRequests, false, "", nil},
+		{"429 tras emitir", func(ctx context.Context) error { _, err := conEvento.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusTooManyRequests, false, "", nil},
 		{"408 tras un caso anidado que auditó", func(ctx context.Context) error {
 			_, err := anidado.Ejecutar(ctx, entradaPrueba{Nombre: "y"})
 			return err
-		}, http.StatusRequestTimeout, false},
+		}, http.StatusRequestTimeout, false, "", nil},
+		{"429 tras un caso con gancho AlConfirmar", func(ctx context.Context) error {
+			_, err := conGancho.Ejecutar(ctx, entradaPrueba{})
+			return err
+		}, http.StatusTooManyRequests, false, "", nil},
+		{"regla: 429 sin efectos", func(ctx context.Context) error { _, err := sinEfectos.Ejecutar(ctx, entradaPrueba{}); return err }, http.StatusTooManyRequests, true, "", regla},
+		{"regla: 429 tras auditar", func(ctx context.Context) error {
+			_, err := auditado.Ejecutar(ctx, entradaPrueba{Nombre: "r1"})
+			return err
+		}, http.StatusTooManyRequests, false, "", regla},
+		{"regla: 409 conector_apagado sin efectos", func(ctx context.Context) error {
+			_, err := sinEfectos.Ejecutar(ctx, entradaPrueba{})
+			return err
+		}, http.StatusConflict, true, "conector_apagado", regla},
+		{"regla: 409 conector_apagado tras auditar", func(ctx context.Context) error {
+			_, err := auditado.Ejecutar(ctx, entradaPrueba{Nombre: "r2"})
+			return err
+		}, http.StatusConflict, false, "conector_apagado", regla},
 	} {
 		t.Run(caso.nombre, func(t *testing.T) {
 			ejecuciones := 0
-			h := nucleo.MiddlewareIdempotencia(nucleo.OpcionesIdempotencia{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := nucleo.MiddlewareIdempotencia(nucleo.OpcionesIdempotencia{Regla: caso.regla})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				ejecuciones++
 				if err := caso.correr(r.Context()); err != nil {
 					t.Errorf("el caso falló: %v", err)
@@ -69,7 +104,11 @@ func TestIdempotencia429TrasEfectosNoLiberaLaClave(t *testing.T) {
 					return
 				}
 				if ejecuciones == 1 {
-					nucleo.EscribirProblema(w, nucleo.NuevoProblema(caso.status, "tope", "Tope", "Espera"))
+					codigo := caso.codigo
+					if codigo == "" {
+						codigo = "tope"
+					}
+					nucleo.EscribirProblema(w, nucleo.NuevoProblema(caso.status, codigo, "Tope", "Espera"))
 					return
 				}
 				w.WriteHeader(http.StatusCreated)

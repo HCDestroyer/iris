@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { claveTrasError, nuevaClaveIdempotencia } from "./api/cliente";
 
 export type ClaveIdempotencia = {
@@ -15,9 +15,24 @@ export type ClaveIdempotencia = {
     trasError: (error: unknown) => void;
 };
 
-/** `Idempotency-Key` de un formulario o acción, para usar desde manejadores (nunca durante el render). */
-export function useClaveIdempotencia(): ClaveIdempotencia {
+/**
+ * `Idempotency-Key` de un formulario o acción, para usar desde manejadores (nunca durante el render).
+ *
+ * `contexto`: lo que identifica el intento lógico cuando el componente sigue montado entre uno y
+ * otro (si el modal está abierto, la entidad que se edita, `${abierto}:${id}`). Al cambiar, la clave
+ * se renueva: tras un 409 `idempotencia_no_repetible` (o un 5xx) la clave se conserva para no
+ * repetir la acción, y sin esto volver a abrir el modal o pasar a otra entidad seguiría con ella
+ * (con el mismo cuerpo, trabado hasta recargar; con otro, un 422 `idempotencia_reutilizada`). Un
+ * componente que se desmonta al cerrar ya estrena clave al volver a montarse.
+ */
+export function useClaveIdempotencia(contexto?: string | number | boolean | null): ClaveIdempotencia {
     const clave = useRef<string | null>(null);
+    const anterior = useRef(contexto);
+    useEffect(() => {
+        if (anterior.current === contexto) return;
+        anterior.current = contexto;
+        clave.current = nuevaClaveIdempotencia();
+    }, [contexto]);
     return useMemo(
         () => ({
             actual: () => (clave.current ??= nuevaClaveIdempotencia()),
