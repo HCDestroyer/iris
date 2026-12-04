@@ -300,7 +300,7 @@ test.describe("formularios en pantalla propia", () => {
         await page.getByRole("link", { name: "Nuevo buzón" }).click();
         await expect(page).toHaveURL(/\/administracion\/buzones\/nuevo$/);
         const f = page.getByRole("form", { name: "Nuevo buzón" });
-        await expect(migas(page)).toContainText("Buzones de correo");
+        await expect(migas(page)).toContainText("Buzones que abren tickets");
         await expect(f.getByRole("tab", { name: "1. Recibir" })).toHaveAttribute("aria-selected", "true");
 
         await f.getByLabel("Nombre").fill("Ventas");
@@ -309,7 +309,7 @@ test.describe("formularios en pantalla propia", () => {
         await f.getByLabel("Usuario IMAP").fill("ventas@isp.gt");
         await f.getByLabel("Contraseña IMAP").fill("clave-imap");
         await f.getByLabel("authserv-id del servidor de correo").fill("mx.isp.gt");
-        await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones de correo");
+        await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones que abren tickets");
 
         // Falta el SMTP (paso 2): al guardar desde el paso 1 se pasa al 2 con el error a la vista.
         await f.getByRole("button", { name: "Crear buzón" }).click();
