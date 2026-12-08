@@ -1794,6 +1794,28 @@ y `/usuarios`).
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
   leídos de la API) todavía no tiene fuentes conectadas.
 
+## Inicio al estilo Argos (pantallas de operación, PR 1, dic. 2026)
+
+El Inicio es la primera pantalla de operación que pasa al rediseño. Disposición: saludo y fecha; cuatro
+indicadores (tarjetas isla de 16 px, cada una con su ícono en un azulejo del color de su serie, su dato de apoyo
+con ícono + texto + color y su tendencia de 7 días); a la izquierda «Necesita tu atención» y debajo «Tickets por
+día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
+
+- **Colores de las gráficas:** solo la paleta `--iris-grafica-1…5` (índigo, cian, fucsia, naranja, amarillo; clases
+  `text-grafica-N` / `bg-grafica-N`), nunca `primary` suelto ni grises. Tickets activos usa la serie 1, SLA en riesgo
+  la 4, Órdenes de hoy la 2 y SLA cumplido la 3; en «Tickets por día», nuevos la 1 y resueltos la 2. La identidad
+  nunca va solo por color: la leyenda y el `aria-label` llevan el texto.
+- **Los estados** (barra de SLA por categoría y de «Servidor») usan los tonos de estado: índigo en lo normal, ámbar
+  y rojo cuando hay que actuar (SLA: 90 % o más normal, 70 a 89 ámbar, menos de 70 rojo; servidor: los umbrales de
+  `GET /sistema/salud`).
+- **«Servidor»** (`componentes/inicio/servidor.tsx`, `lib/inicio/servidor.ts`): siempre a la vista con CPU (carga por
+  núcleo), memoria y disco de `GET /sistema/salud`, el estado de cada grupo y, aparte, lo que no está bien fuera de
+  esos tres. Solo con `sistema.ver_salud` y operando en todas las empresas. Sin dato no hay número ni barra, y si la
+  lectura falla dice «Reintentar».
+- `Bloque` pasa a la tarjeta isla de 16 px.
+- Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
+  `auditoria.acciones`.
+
 ## Plan por fases
 
 Cada fase:
