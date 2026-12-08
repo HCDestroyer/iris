@@ -82,8 +82,12 @@ test.describe("aviso del tope del asistente en la campana", () => {
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         await expect.poll(() => api.avisosPanel.find((a) => a.id === 12)?.leido).toBe(true);
         await expect(page.getByTestId("punto-avisos")).toHaveAttribute("data-actuar", "no");
-        await expect(page.getByTestId("uso-pausado")).toContainText("Pausado hasta el 1 de noviembre o hasta que subas el tope.");
-        await page.getByTestId("uso-pausado").scrollIntoViewIfNeeded();
+        // Lo dice una sola vez: el paso «Límites y tope del mes» de «Asistente listo».
+        const limites = page.locator("#verificacion-limites");
+        await expect(limites).toHaveAttribute("data-estado", "falta");
+        await expect(limites).toContainText("Pausado hasta el 1 de noviembre o hasta que subas el tope.");
+        await expect(page.getByTestId("uso-pausado")).toHaveCount(0);
+        await limites.scrollIntoViewIfNeeded();
         await captura(page, info, "ajustes-asistente-pausado");
     });
 
@@ -134,11 +138,12 @@ test.describe("aviso del tope del asistente en la campana", () => {
         await page.clock.install({ time: new Date(AHORA_CONV) });
         const api = await simularApi(page, { avisosPanel: [AVISO_80] });
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
-        await page.goto("/administracion");
+        // Una pantalla fija de Ajustes («Ajustes» en escritorio lleva a la última visitada).
+        await page.goto("/usuarios");
         await expect(page.getByTestId("punto-avisos")).toBeVisible();
         api.responderProblema("/api/v1/yo/avisos", { type: "urn:iris:problema:no_autenticado", title: "No autenticado", status: 401 }, 1);
         await page.clock.fastForward("01:01");
-        await expect(page).toHaveURL(/\/entrar\?siguiente=%2Fadministracion&motivo=expirada$/);
+        await expect(page).toHaveURL(/\/entrar\?siguiente=%2Fusuarios&motivo=expirada$/);
         const lecturas = api.peticiones.filter((p) => p.ruta === "/api/v1/yo/avisos").length;
         await page.clock.fastForward("05:00");
         expect(api.peticiones.filter((p) => p.ruta === "/api/v1/yo/avisos").length).toBe(lecturas);

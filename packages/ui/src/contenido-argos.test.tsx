@@ -111,6 +111,25 @@ describe("formularios como el tablero Formularios de Argos", () => {
         // Suelta, la sección sigue siendo su propia tarjeta; sin `ancho`, el ancho de siempre.
         expect(renderToStaticMarkup(<SeccionFormulario titulo="Suelta">x</SeccionFormulario>)).toMatch(/class="[^"]*surface-card/);
         expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).toContain("max-w-3xl");
+        // `tituloOculto`: el título sigue (nombra al formulario) pero solo para lectores; sin él, nada cambia.
+        const oculto = renderToStaticMarkup(
+            <FormularioPagina titulo="Credenciales de Soporte" alEnviar={nada} tituloOculto>
+                x
+            </FormularioPagina>,
+        );
+        expect(oculto).toMatch(/<h1 id="[^"]+" class="sr-only">Credenciales de Soporte<\/h1>/);
+        expect(renderToStaticMarkup(<FormularioPagina titulo="X" alEnviar={nada}>x</FormularioPagina>)).not.toContain("sr-only");
+        // Con `tituloOculto` no queda nada oculto más que el h1: ni el «?», ni la marca, ni la descripción ni la acción.
+        const todo = renderToStaticMarkup(
+            <FormularioPagina titulo="Configurar" descripcion="Uso y cola" alEnviar={nada} tituloOculto sucio tarjetaUnica accionTitulo={<span>Acción del título</span>}>
+                <SeccionFormulario titulo="Uso">x</SeccionFormulario>
+            </FormularioPagina>,
+        );
+        expect(todo).not.toContain("Cambios sin guardar");
+        expect(todo).not.toContain("Uso y cola");
+        expect(todo).not.toContain("Acción del título");
+        expect(todo).not.toContain("aria-describedby");
+        expect(todo).not.toMatch(/data-slot="boton-manual"/);
     });
 
     it("sin que la persona toque nada, no hay marca «Cambios sin guardar» (lo que la pantalla ajusta sola no cuenta)", () => {

@@ -1,12 +1,12 @@
 "use client";
 
 import type { Schema } from "@iris/contratos";
-import { avisar, Aviso, Boton, CampoBusqueda, Cargando, Dialogo, DialogoContenido, DialogoConfirmar, Esqueleto, EstadoVacio, GrupoSegmentado, InsigniaEstado, Tarjeta } from "@iris/ui";
+import { avisar, Aviso, Boton, CampoBusqueda, Cargando, Dialogo, DialogoContenido, DialogoConfirmar, Esqueleto, EstadoVacio, GrupoSegmentado, InsigniaEstado } from "@iris/ui";
 import { BookOpen, Eye, Pencil, Plus, Power, PowerOff, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { CargarManualesInicio } from "@/componentes/manuales/cargar-inicio";
 import { useFaltaCompletar } from "@/componentes/manuales/falta-completar";
@@ -50,25 +50,24 @@ export function BibliotecaManuales() {
     }, [q, params, router, ruta]);
 
     return (
-        <>
-            <EncabezadoPagina
-                titulo="Biblioteca de manuales"
-                descripcion="Guías para el equipo y artículos que se mandan al cliente desde la bandeja. La bandeja sugiere los que comparten etiqueta, equipo o asunto con la conversación."
-                acciones={
-                    edita ? (
-                        <div className="flex flex-wrap gap-2">
-                            <CargarManualesInicio alCargar={() => setRecarga((n) => n + 1)} />
-                            <Boton asChild>
-                                <Link href="/administracion/manuales/nuevo">
-                                    <Plus />
-                                    Nuevo manual
-                                </Link>
-                            </Boton>
-                        </div>
-                    ) : null
-                }
-            />
-            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <PantallaAjustesPanel
+            id="manuales"
+            descripcion="Guías para el equipo y artículos que se mandan al cliente desde la bandeja. La bandeja sugiere los que comparten etiqueta, equipo o asunto con la conversación."
+            acciones={
+                edita ? (
+                    <>
+                        <CargarManualesInicio alCargar={() => setRecarga((n) => n + 1)} />
+                        <Boton asChild>
+                            <Link href="/administracion/manuales/nuevo">
+                                <Plus />
+                                Nuevo manual
+                            </Link>
+                        </Boton>
+                    </>
+                ) : null
+            }
+        >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <CampoBusqueda
                     etiqueta="Buscar en los manuales"
                     etiquetaVisible={false}
@@ -97,7 +96,7 @@ export function BibliotecaManuales() {
             <Resultados key={`${q}|${visibilidad}|${recarga}`} q={q} visibilidad={visibilidad} edita={edita} alVer={setVer} />
             {/* Fuera de los resultados: cambiar la búsqueda no cierra el manual abierto. */}
             <VerManual manual={ver} cerrar={() => setVer(null)} />
-        </>
+        </PantallaAjustesPanel>
     );
 }
 
@@ -144,13 +143,11 @@ function Resultados({ q, visibilidad, edita, alVer: setVer }: { q: string; visib
             ) : lista.estado === "error" ? (
                 <ErrorLectura error={lista.error} reintentar={lista.reintentar} que="los manuales" />
             ) : lista.datos.length === 0 ? (
-                <Tarjeta>
-                    <EstadoVacio
-                        icono={BookOpen}
-                        titulo={q ? `Nada coincide con «${q}»` : "La biblioteca está vacía"}
-                        descripcion={q ? "Prueba con otra palabra o con el modelo del equipo." : "Escribe el primer manual: diagnóstico sin servicio, reiniciar la ONU, cuándo agendar visita…"}
-                    />
-                </Tarjeta>
+                <EstadoVacio
+                    icono={BookOpen}
+                    titulo={q ? `Nada coincide con «${q}»` : "La biblioteca está vacía"}
+                    descripcion={q ? "Prueba con otra palabra o con el modelo del equipo." : "Escribe el primer manual: diagnóstico sin servicio, reiniciar la ONU, cuándo agendar visita…"}
+                />
             ) : (
                 <>
                     {lista.datos.length >= LIMITE_LISTA ? (
@@ -158,9 +155,9 @@ function Resultados({ q, visibilidad, edita, alVer: setVer }: { q: string; visib
                             Usa la búsqueda para encontrar los demás.
                         </Aviso>
                     ) : null}
-                    <ul className="grid gap-2" aria-label="Manuales">
+                    <ul className="-mx-4 grid divide-y divide-border sm:-mx-5" aria-label="Manuales">
                         {lista.datos.map((m) => (
-                            <li key={m.id} data-manual={m.id} className="flex min-w-0 flex-wrap items-start gap-3 rounded-xl border border-border bg-card p-3 sm:flex-nowrap">
+                            <li key={m.id} data-manual={m.id} className="flex min-w-0 flex-wrap items-start gap-3 px-4 py-3 sm:flex-nowrap sm:px-5">
                                 <BookOpen aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                                 <div className="grid min-w-0 flex-1 gap-1">
                                     <span className="flex min-w-0 flex-wrap items-center gap-2">

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.46.0](https://github.com/HCDestroyer/iris/compare/v0.45.0...v0.46.0) (2026-12-08)
+
+
+### Funcionalidades
+
+* **integracion:** Argos listo · N de 5 y Asistente listo · N de 4 (fase 3, puntos 12 y 13) ([#340](https://github.com/HCDestroyer/iris/issues/340)) ([1964715](https://github.com/HCDestroyer/iris/commit/19647159ca1ac2ee9b7f290cac1012c005aa3bc9))
+* **mensajeria:** Centralita lista · N de 5 y primera conexión por pasos (fase 3, punto 10) ([#337](https://github.com/HCDestroyer/iris/issues/337)) ([f01c9af](https://github.com/HCDestroyer/iris/commit/f01c9af17d8c5b97e92114f3bd6d18a4a08bef29))
+* **mensajeria:** Lista para atender por WhatsApp · N de 7, ficha del número y Agregar número por pasos (fase 3, punto 11) ([#342](https://github.com/HCDestroyer/iris/issues/342)) ([1da9409](https://github.com/HCDestroyer/iris/commit/1da940925ad447a1161138b8c39066d9b40ec844))
+* **nucleo:** clave idempotente incierta tras un 5xx con efectos ([#351](https://github.com/HCDestroyer/iris/issues/351)) ([db3642a](https://github.com/HCDestroyer/iris/commit/db3642a53399711efefd2b4bb8c6c58f8ef54b87))
+* **numeros:** confirmaciones por nivel en números y Meta (fase 5, punto 18) ([#329](https://github.com/HCDestroyer/iris/issues/329)) ([ed2138d](https://github.com/HCDestroyer/iris/commit/ed2138daa50913cc29750fd0afdb5fdeae7832a1))
+* **soporte:** buzón nuevo, Enlazar del Servidor de IA y Comercial con Pasos (fase 3, punto 14) ([#341](https://github.com/HCDestroyer/iris/issues/341)) ([643838b](https://github.com/HCDestroyer/iris/commit/643838b40ef02aa2d1c9a710f72fdd835dd3a5dc))
+* **web:** Accesos, Actividad, Datos legales, Correo y Buzones en el marco de Ajustes (fase 2, punto 9, grupo 3) ([#349](https://github.com/HCDestroyer/iris/issues/349)) ([9000f7d](https://github.com/HCDestroyer/iris/commit/9000f7d0490f3957ba1db0db2a52c8816a7f571e))
+* **web:** Ajustes con un solo catálogo y un marco + primer grupo (fase 2, puntos 7 a 9) ([#338](https://github.com/HCDestroyer/iris/issues/338)) ([4667979](https://github.com/HCDestroyer/iris/commit/46679796a6ad9b7be7596d16431c1286d05c1b7d))
+* **web:** el Asistente y sus subpantallas en el marco de Ajustes (fase 2, punto 9, grupo 4) ([#352](https://github.com/HCDestroyer/iris/issues/352)) ([195cd14](https://github.com/HCDestroyer/iris/commit/195cd14b73d3c5d60b08b73eead79915789428ad))
+* **web:** Horarios, Respuestas, Manuales, Colas y la bandeja en el marco de Ajustes (fase 2, punto 9, grupo 2) ([#346](https://github.com/HCDestroyer/iris/issues/346)) ([c09d3a4](https://github.com/HCDestroyer/iris/commit/c09d3a40a2b9d2eaaa95acf2c0e5c0dad09db9a3))
+
+
+### Correcciones
+
+* **centralita:** confirmar la huella nueva del certificado en Conexión y Teléfono ([#354](https://github.com/HCDestroyer/iris/issues/354)) ([d3018c0](https://github.com/HCDestroyer/iris/commit/d3018c0fc606673aaaa4f3e01cfa2255e0832528))
+* **nucleo:** token de reserva en la idempotencia, 408/429 solo sin efectos y 409 no_repetible ([#347](https://github.com/HCDestroyer/iris/issues/347)) ([44f455b](https://github.com/HCDestroyer/iris/commit/44f455b3185f26928a1e06f609ccc7f8f471f993))
+* **web:** regla única de la clave de idempotencia y desbordes medidos tras la animación ([#344](https://github.com/HCDestroyer/iris/issues/344)) ([611603b](https://github.com/HCDestroyer/iris/commit/611603b55e9ca63983c26507622c6b5d889ffad5))
+
 ## [0.45.0](https://github.com/HCDestroyer/iris/compare/v0.44.0...v0.45.0) (2026-12-04)
 
 

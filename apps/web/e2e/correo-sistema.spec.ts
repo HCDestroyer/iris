@@ -5,7 +5,7 @@ import { CORREO_GLOBAL, type OpcionesCorreo } from "./api-correo";
 import { esperarOpcion } from "./controles";
 import type { Locator } from "@playwright/test";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
-import { guardarIsla, islaDinamica } from "./ayudas";
+import { guardarIsla, islaDinamica, listaAjustes } from "./ayudas";
 
 /*
  * Correo del sistema (`.claude/integration/contratos/correo-sistema.md`): Administración › Correo.
@@ -34,7 +34,7 @@ async function elegirSeguridad(control: Locator, valor: string) {
     await esperarOpcion(control, valor);
 }
 
-const formulario = (page: Page) => page.getByRole("form", { name: "Correo", exact: true });
+const formulario = (page: Page) => page.getByRole("form", { name: "Correo de avisos del sistema", exact: true });
 const origen = (page: Page) => page.getByTestId("origen-correo");
 const captura = (page: Page, nombre: string, completa = true) => page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: completa });
 
@@ -489,13 +489,13 @@ test.describe("Administración › Correo: ámbito y permisos", () => {
         expect(api.correo.guardados).toHaveLength(0);
     });
 
-    test("sin ninguno de los permisos no se ve la pantalla ni la tarjeta en Administración", async ({ page }) => {
+    test("sin ninguno de los permisos no se ve la pantalla ni su entrada en Ajustes", async ({ page }) => {
         const api = await abrir(page, {}, LECTOR);
         await expect(page.getByRole("form")).toHaveCount(0);
         expect(api.peticiones.some((p) => p.ruta.startsWith("/api/v1/correo-sistema/"))).toBe(false);
-        // Quien sí puede, lo encuentra en el índice.
+        // Quien sí puede, lo encuentra en la lista de Ajustes.
         await abrir(page, {}, ADMIN, UNA, "/administracion");
-        await page.getByRole("list", { name: "Secciones de administración" }).getByRole("link", { name: /^Correo/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /^Correo de avisos del sistema/ }).click();
         await expect(page).toHaveURL(/\/administracion\/correo$/);
         await expect(formulario(page)).toBeVisible();
     });

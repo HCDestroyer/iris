@@ -431,6 +431,13 @@ export type PropsFormularioPagina = {
      * (fase 2), cuyos hijos sean todos `SeccionFormulario`.
      */
     tarjetaUnica?: boolean;
+    /**
+     * La pantalla va dentro de una ficha que ya dice qué es (franja con nombre, número y estado): el
+     * título queda solo para los lectores de pantalla (un `h1` oculto que sigue nombrando al
+     * formulario) y no se renderiza nada más del encabezado: ni el «?» (va en la franja), ni la marca
+     * de cambios, ni la descripción ni `accionTitulo`. Por omisión `false`: nada cambia.
+     */
+    tituloOculto?: boolean;
     "data-testid"?: string;
     children: ReactNode;
     className?: string;
@@ -520,6 +527,7 @@ export function FormularioPagina({
     despues,
     ancho,
     tarjetaUnica = false,
+    tituloOculto = false,
     children,
     className,
     "data-testid": testId,
@@ -652,24 +660,31 @@ export function FormularioPagina({
             >
                 <header className="grid gap-2">
                     {migas ? <Migas migas={migas} /> : null}
-                    <div className="flex min-w-0 items-center gap-3">
-                        <div className="grid min-w-0 flex-1 gap-1">
-                            <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                                <h1 id={idTitulo} className="min-w-0 max-w-full text-xl break-words font-semibold tracking-[-0.015em] sm:text-2xl">
-                                    {titulo}
-                                </h1>
-                                <BotonManualPantalla />
-                                {/* Fuera del panel (sin isla), la marca «Cambios sin guardar» junto al título mientras los hay. */}
-                                {tarjetaUnica && hayCambios && !conIsla ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
+                    {tituloOculto ? (
+                        // Solo el h1, para lectores (nombra al formulario): ni el «?», ni la marca, ni la descripción ni la acción.
+                        <h1 id={idTitulo} className="sr-only">
+                            {titulo}
+                        </h1>
+                    ) : (
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="grid min-w-0 flex-1 gap-1">
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                                    <h1 id={idTitulo} className="min-w-0 max-w-full text-xl break-words font-semibold tracking-[-0.015em] sm:text-2xl">
+                                        {titulo}
+                                    </h1>
+                                    <BotonManualPantalla />
+                                    {/* Fuera del panel (sin isla), la marca «Cambios sin guardar» junto al título mientras los hay. */}
+                                    {tarjetaUnica && hayCambios && !conIsla ? <InsigniaEstado tono="warning" texto="Cambios sin guardar" icono={CircleDot} className="sm:ml-1.5" /> : null}
+                                </div>
+                                {descripcion ? (
+                                    <p id={idDescripcion} className="text-sm text-muted-foreground">
+                                        {descripcion}
+                                    </p>
+                                ) : null}
                             </div>
-                            {descripcion ? (
-                                <p id={idDescripcion} className="text-sm text-muted-foreground">
-                                    {descripcion}
-                                </p>
-                            ) : null}
+                            {accionTitulo ? <div className="shrink-0">{accionTitulo}</div> : null}
                         </div>
-                        {accionTitulo ? <div className="shrink-0">{accionTitulo}</div> : null}
-                    </div>
+                    )}
                 </header>
                 {/* El formulario se nombra con el título: `getByRole("form", { name: "Nueva orden" })`. */}
                 <form
@@ -685,7 +700,7 @@ export function FormularioPagina({
                     onKeyDownCapture={marcarToque}
                     onPointerDownCapture={marcarToque}
                     aria-labelledby={idTitulo}
-                    aria-describedby={descripcion ? idDescripcion : undefined}
+                    aria-describedby={descripcion && !tituloOculto ? idDescripcion : undefined}
                     className="grid min-w-0 gap-4 [&>*]:min-w-0"
                 >
                     {/* Siempre montado (vacío sin error): la isla lee de aquí el mensaje del error. */}

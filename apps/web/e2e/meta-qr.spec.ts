@@ -6,6 +6,7 @@ import { esTelefono, guardarIsla } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV, mensaje } from "./datos-conversaciones";
 import { buscarDesbordes } from "./desbordes";
+import { fallarUnaVez } from "./fallar";
 
 /*
  * Conexión con Meta, WhatsApp por QR y préstamo de números (contratos/conversaciones.md §15).
@@ -90,6 +91,26 @@ test.describe("conexión con Meta", () => {
         expect(guardado).toMatchObject({ version: 3, modo: "propia", appId: "1298475561023344", configId: "874120336615092", graphVersion: "v23.0" });
         expect(guardado).not.toHaveProperty("appSecret");
         await expect.poll(() => api.meta.cuerpos.some((c) => c.ruta.endsWith("/conexion-meta/probar"))).toBe(true);
+
+        // Generar otro token de verificación deja el webhook de todo Iris sin verificar: nivel 3 (escribir GENERAR).
+        await form.getByRole("button", { name: "Generar otro: token de verificación" }).click();
+        const generar = page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" });
+        await expect(generar).toContainText("queda sin verificar para todo este Iris");
+        const boton = generar.getByRole("button", { name: "Generar otro" });
+        await expect(boton).toBeDisabled();
+        await generar.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
+        await captura(page, "conexion-generar-token");
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la clave: si el primer
+        // intento sí llegó, la API devuelve el mismo token y no se pierde.
+        const claves = await fallarUnaVez(page, "**/api/v1/mensajeria/conexion-meta/actualizar");
+        await boton.click();
+        await expect(generar).toContainText("Sin conexión con Iris");
+        await boton.click();
+        await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
+        await expect(generar).toBeHidden();
+        expect(api.meta.cuerpos.filter((c) => c.ruta.endsWith("/conexion-meta/actualizar")).at(-1)?.cuerpo).toMatchObject({ generarVerifyToken: true });
     });
 
     test("app compartida: Iris Cloud todavía no está disponible", async ({ page }) => {
@@ -124,6 +145,8 @@ test.describe("conexión con Meta", () => {
         await abrir(page, "/administracion/numeros", {}, CREDENCIALES_WA.correo);
         await expect(page.getByRole("heading", { name: "Números de WhatsApp" })).toBeVisible();
         await expect(page.getByRole("link", { name: "Conexión con Meta" })).toHaveCount(0);
+        // En «Lista para atender por WhatsApp», la conexión con Meta queda «Sin comprobar».
+        await expect(page.locator("#verificacion-meta")).toHaveAttribute("data-estado", "sin_comprobar");
         await page.goto("/administracion/conexion-meta");
         await expect(page.getByText("No tienes permiso para ver esta sección")).toBeVisible();
         // Sin conexión configurada, quien no es admin no ve el enlace para configurarla.
@@ -238,13 +261,20 @@ test.describe("compartir números entre empresas", () => {
         const fila = (id: number) => page.locator(`[data-numero="${id}"]`);
         await expect(fila(2).locator("[data-tipo]")).toHaveText("API");
         await expect(fila(2).locator('[data-insignia="compartido"]')).toContainText("Compartido con 1 empresa");
-        await expect(fila(4).locator('[data-insignia="compartir"]')).toContainText("Compartir");
+        await page.getByRole("button", { name: "Acciones de Cobros" }).click();
+        await expect(page.getByRole("menuitem", { name: "Compartir" })).toBeVisible();
+        await page.keyboard.press("Escape");
         await expect(fila(10).locator("[data-tipo]")).toHaveText("QR · WhatsApp Business");
-        await expect(fila(10).getByRole("link", { name: /Credenciales/ })).toHaveCount(0);
+        await fila(10).getByRole("button", { name: /^Acciones de / }).click();
+        await expect(page.getByRole("menuitem", { name: "Credenciales" })).toHaveCount(0);
+        await page.keyboard.press("Escape");
         await expect(fila(11).locator("[data-aviso-telefono]")).toHaveText("Teléfono sin actividad 11 días");
         await expect(fila(12).locator("[data-conexion]")).toHaveText("Desconectado por Meta");
         await expect(fila(12)).toContainText("El teléfono pasó 14 días sin abrir la app.");
-        await expect(fila(12).getByRole("link", { name: "Reconectar Norte cobros" })).toHaveAttribute("href", "/administracion/numeros/nuevo/qr");
+        await page.getByRole("button", { name: "Acciones de Norte cobros" }).click();
+        await page.getByRole("menuitem", { name: "Reconectar" }).click();
+        await expect(page).toHaveURL(/\/administracion\/numeros\/nuevo\/qr$/);
+        await page.goBack();
         await expect(page.getByText(/3 compartidos con otras empresas/)).toBeVisible();
         await captura(page, "lista");
     });
@@ -256,9 +286,11 @@ test.describe("compartir números entre empresas", () => {
         await expect(page.locator('[data-numero="9"] [data-insignia="compartido"], [data-numero="9"] [data-insignia="compartir"]')).toHaveCount(0);
         await expect(page.locator('[data-aviso-prestado="9"]')).toContainText("Avisos de Red Sur es de Red Sur");
         await expect(page.locator('[data-aviso-prestado="9"]')).toContainText("lo puede usar para avisos y soporte");
-        await expect(page.locator('[data-numero="9"]').getByRole("link", { name: /Configurar|Credenciales/ })).toHaveCount(0);
+        await page.getByRole("button", { name: "Acciones de Avisos de Red Sur" }).click();
+        await expect(page.getByRole("menuitem", { name: /Configurar|Credenciales/ })).toHaveCount(0);
+        await page.keyboard.press("Escape");
         await captura(page, "lista-prestado");
-        await page.getByRole("link", { name: "Ver detalle de Avisos de Red Sur" }).click();
+        await page.locator('[data-numero="9"]').getByRole("link", { name: /^Avisos de Red Sur/ }).click();
         await expect(page.getByRole("heading", { level: 1, name: "Avisos de Red Sur" })).toBeVisible();
         const avisos = page.getByRole("switch", { name: "Número de avisos de la empresa" });
         await avisos.click();
@@ -312,9 +344,17 @@ test.describe("compartir números entre empresas", () => {
         const dialogo = page.getByRole("alertdialog", { name: "¿Dejar de compartir con Cable Norte?" });
         await expect(dialogo).toContainText("Tiene 4 conversaciones abiertas por este número");
         await expect(dialogo).toContainText("Los 12 avisos programados de Cable Norte");
-        await dialogo.getByRole("button", { name: "Dejar de compartir" }).click();
-        await expect(dialogo.getByText("Escribe el motivo (al menos 5 letras)")).toBeVisible();
+        // Nivel 2: resumen en pares arriba y el motivo obligatorio (al menos 5 letras) antes de poder confirmar.
+        const resumen = dialogo.getByRole("definition");
+        await expect(dialogo.getByRole("term")).toHaveText(["Número", "Empresa", "Conversaciones abiertas", "Avisos programados"]);
+        await expect(resumen.nth(1)).toHaveText("Cable Norte");
+        await expect(dialogo.getByRole("button", { name: "Volver" })).toBeFocused();
+        const confirmar = dialogo.getByRole("button", { name: "Dejar de compartir" });
+        await expect(confirmar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("ya");
+        await expect(confirmar).toBeDisabled();
         await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Cable Norte ya tiene su propio número");
+        await expect(confirmar).toBeEnabled();
         await captura(page, "compartir-revocar");
         await dialogo.getByRole("button", { name: "Dejar de compartir" }).click();
         await expect(page.getByText("«Avisos» ya no se comparte con Cable Norte")).toBeVisible();
@@ -339,7 +379,9 @@ test.describe("compartir números entre empresas", () => {
     test("sin `canales.configurar` no hay «Compartir» ni se entra", async ({ page }) => {
         await abrir(page, "/administracion/numeros", { meta: { prestamos: true } }, CREDENCIALES_WA.correo);
         await expect(page.locator('[data-numero="2"] [data-insignia="compartido"]')).toContainText("Compartido con 1 empresa");
-        await expect(page.getByRole("link", { name: /Compartir/ })).toHaveCount(0);
+        await page.getByRole("button", { name: /^Acciones de / }).first().click();
+        await expect(page.getByRole("menuitem", { name: "Compartir" })).toHaveCount(0);
+        await page.keyboard.press("Escape");
         await page.goto("/administracion/numeros/2/compartir");
         await expect(page.getByText("No tienes permiso para ver esta sección")).toBeVisible();
     });

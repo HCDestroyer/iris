@@ -13,8 +13,9 @@ import { useNoLeidosConversaciones } from "@/lib/conversaciones/contador";
 import { ProveedorDisponibilidad, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
 import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from "@/lib/cuenta/sesion";
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
+import { esRutaAjustes } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
-import { entradaActiva, menuAgrupado, type GrupoVisible } from "@/lib/menu";
+import { alcanceDe, entradaActiva, menuAgrupado, type GrupoVisible } from "@/lib/menu";
 import { ProveedorSesion, useSesion, useYo } from "@/lib/sesion";
 import { contadorDe, ProveedorResumenTickets, useResumenTickets, type ContextoResumen } from "@/lib/tickets/resumen";
 import { BarraInferior } from "./barra-inferior";
@@ -309,7 +310,7 @@ function AvisosDelPanel() {
 }
 
 /**
- * Grupos del menú para la isla: la operación arriba (sin título), Negocio, «Administración» al pie.
+ * Grupos del menú para la isla: la operación arriba (sin título), Negocio y «Ajustes» fijo al pie.
  * Tickets lleva su contador en ámbar si hay SLA en riesgo o vencidos; los demás, en índigo.
  */
 function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: Readonly<Record<string, number | undefined>>, resumen: ContextoResumen): GrupoIsla[] {
@@ -319,7 +320,7 @@ function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: 
         id: g.id,
         etiqueta: g.etiqueta,
         ...(g.tituloOculto ? { tituloOculto: true } : {}),
-        ...(g.id === "administracion" ? { alPie: true } : {}),
+        ...(g.id === "ajustes" ? { alPie: true } : {}),
         entradas: g.entradas.map((e) => ({
             href: e.href,
             etiqueta: e.etiqueta,
@@ -339,13 +340,18 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const conEmpresa = yo.modoEmpresa !== "sin_conector" && empresas.length > 0;
     const avisoAdopcion = yo.hayDatosSinEmpresa && puede(["empresas.adoptar"]) && !ruta.startsWith("/administracion/datos-sin-empresa");
     const router = useRouter();
-    const grupos = menuAgrupado(permisos);
+    const alcance = alcanceDe(yo);
+    const grupos = menuAgrupado(permisos, alcance);
     const escritorio = useEscritorio();
     const [contraidaGuardada, setContraida] = useState(leerContraida);
     const anchoCompleto = esAnchoCompleto(ruta);
-    // En la bandeja el menú va como riel; «Expandir menú» lo abre solo mientras sigas ahí.
+    // En la bandeja y en Ajustes (que suma su propia lista a la izquierda) el menú va como riel;
+    // «Expandir menú» lo abre solo mientras sigas ahí (en Ajustes, en cualquiera de sus pantallas).
+    const ajustes = esRutaAjustes(ruta);
+    const riel = anchoCompleto || ajustes;
+    const claveRiel = ajustes ? "ajustes" : ruta;
     const [expandidaEn, setExpandidaEn] = useState<string | null>(null);
-    const contraida = anchoCompleto ? expandidaEn !== ruta : contraidaGuardada;
+    const contraida = riel ? expandidaEn !== claveRiel : contraidaGuardada;
     const [masAbierto, setMasAbierto] = useState(false);
     const [cerrando, setCerrando] = useState(false);
     const [errorCerrar, setErrorCerrar] = useState<unknown>(null);
@@ -355,8 +361,8 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const voz = useVoz();
 
     function alternarContraida() {
-        if (anchoCompleto) {
-            setExpandidaEn((e) => (e === ruta ? null : ruta));
+        if (riel) {
+            setExpandidaEn((e) => (e === claveRiel ? null : claveRiel));
             return;
         }
         setContraida((c) => {

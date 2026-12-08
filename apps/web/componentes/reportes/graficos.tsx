@@ -9,11 +9,14 @@ import type { ReactNode } from "react";
  * Cada gráfico va acompañado de su tabla de desglose, que es la vista accesible completa.
  */
 
-/** Indicador grande (KPI) con su etiqueta y una línea de contexto. */
+/**
+ * Indicador grande (KPI) con su etiqueta y una línea de contexto: un panel gris **sin borde**
+ * dentro de la tarjeta del reporte (un solo nivel de tarjeta, como `PanelIndicador`).
+ */
 export function Indicador({ etiqueta, valor, detalle }: { etiqueta: string; valor: string; detalle?: ReactNode }) {
     const sinDatos = valor === "Sin datos";
     return (
-        <div className="grid content-start gap-1 rounded-lg border bg-background/40 p-3" data-indicador={etiqueta}>
+        <div className="grid content-start gap-1 rounded-[14px] bg-indicador p-3" data-indicador={etiqueta}>
             <p className="text-xs font-medium text-muted-foreground">{etiqueta}</p>
             <p className={cn("text-2xl font-semibold tracking-[-0.02em] tabular-nums", sinDatos && "text-base font-medium text-muted-foreground")}>{valor}</p>
             {detalle ? <p className="text-xs text-muted-foreground">{detalle}</p> : null}

@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { haceCuanto } from "@/lib/fechas";
 import {
     corteEnCurso,
@@ -124,6 +125,8 @@ function TarjetaSincronizacion({
     const [enviando, setEnviando] = useState(false);
     // Sincronizar lee muchos datos de Argos (sale del sistema): nivel 1, con su resumen.
     const [confirmar, setConfirmar] = useState(false);
+    // La confirmación sigue montada al cerrarse: al volver a abrirla (o con otro conector), clave nueva.
+    useRenovarClaveAlCambiar(`${confirmar}:${conectorId}`, () => setClave(nuevaClaveIdempotencia()));
     const etapas = sinc?.etapas ?? [];
     const corte = sinc ? corteEnCurso(sinc) : undefined;
 

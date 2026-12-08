@@ -57,6 +57,18 @@ export class ServidorChatFalso implements TransporteChat {
         this.yo = yo;
     }
 
+    /** Claves que quedaron inciertas: responden 409 `idempotencia_resultado_incierto` siempre. */
+    readonly clavesInciertas = new Set<string>();
+    private proximoIncierto = false;
+
+    /**
+     * El próximo envío se hace, pero responde 500 después del efecto: la clave queda
+     * incierta y desde entonces responde 409 `idempotencia_resultado_incierto`, como el servidor.
+     */
+    dejarInciertoElProximo(): void {
+        this.proximoIncierto = true;
+    }
+
     /** La próxima (o las próximas `veces`) llamada a `metodo` falla con `error`. */
     fallar(metodo: MetodoChat, error: ErrorTransporte, veces = 1): void {
         this.fallas.push({ metodo, error, veces });
@@ -236,12 +248,19 @@ export class ServidorChatFalso implements TransporteChat {
         return Promise.resolve({ data: structuredClone(tramo), nextCursor: primero && primero.seq > 1 ? String(primero.seq) : null });
     }
 
-    enviarMensaje(conversacionId: number, cuerpo: CuerpoEnviarMensaje) {
-        this.registrar("enviarMensaje", [conversacionId, structuredClone(cuerpo)]);
+    enviarMensaje(conversacionId: number, cuerpo: CuerpoEnviarMensaje, clave: string = cuerpo.id) {
+        this.registrar("enviarMensaje", [conversacionId, structuredClone(cuerpo), clave]);
+        if (this.clavesInciertas.has(clave)) {
+            // Como el servidor: una clave incierta responde el mismo 409 hasta que caduca.
+            return Promise.reject(errorHttp(409, "idempotencia_resultado_incierto"));
+        }
         const lista = this.mensajes.get(conversacionId);
         if (!lista) {
             return Promise.reject(errorHttp(404, "no_encontrado"));
         }
+        // El mensaje llega, pero la respuesta se pierde con un 5xx: la clave queda incierta.
+        const incierta = this.proximoIncierto;
+        this.proximoIncierto = false;
         const previo = lista.find((m) => m.id === cuerpo.id);
         if (previo) {
             if (!previo.eliminado && (previo.texto ?? undefined) !== cuerpo.texto) {
@@ -269,6 +288,11 @@ export class ServidorChatFalso implements TransporteChat {
             ...(cuerpo.adjunto_id ? { adjunto: { id: cuerpo.adjunto_id, estado: "subiendo" as const, url_descarga: `/api/v1/adjuntos/${cuerpo.adjunto_id}` } } : {}),
         };
         lista.push(m);
+        if (incierta) {
+            // Sin aviso en tiempo real: el teléfono no supo que llegó.
+            this.clavesInciertas.add(clave);
+            return Promise.reject(errorHttp(500, "error_interno"));
+        }
         this.emitir({ tipo: "mensaje_nuevo", menciones: 0, conversacion_id: conversacionId, no_leidos: this.conversaciones.get(conversacionId)?.no_leidos ?? 0, mensaje: structuredClone(m) });
         return Promise.resolve({ mensaje: structuredClone(m), reenvio: false });
     }

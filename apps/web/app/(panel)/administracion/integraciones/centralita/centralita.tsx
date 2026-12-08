@@ -7,45 +7,59 @@ import {
     Campo,
     CampoSelector,
     Casilla,
-    cn,
     ConfirmacionModal,
     Dialogo,
     DialogoContenido,
     DialogoPie,
     Esqueleto,
     EstadoVacio,
-    iconoPorTono,
+    FilaLista,
     InsigniaEstado,
+    ListaFilas,
+    MenuAcciones,
+    SecuenciaAvance,
     Tarjeta,
     TarjetaContenido,
     TarjetaEncabezado,
     TarjetaTitulo,
-    type Tono,
 } from "@iris/ui";
-import { CircleDashed, Pencil, PhoneCall, Plug, Plus, Power, PowerOff, RefreshCw, ShieldCheck, Trash2, Users } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, Headset, Info, Monitor, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
-import { EnlaceExtension, TarjetaGrupos, TarjetaTelefono } from "@/componentes/telefono/administracion";
+import { rutaExtension, TarjetaGrupos, TarjetaTelefono } from "@/componentes/telefono/administracion";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activarCentralita, asignarExtension, confirmarHuella, desactivarCentralita, leerCentralita, leerExtensiones, probarCentralita, quitarExtension } from "@/lib/centralita/api";
 import { estadoConexion, huellaLegible, textoPrueba, ultimaSenal } from "@/lib/centralita/presentacion";
+import { RUTA_CONEXION_CENTRALITA, seccionesCentralita } from "@/lib/centralita/secuencia";
+import { propsCompletar } from "@/lib/secuencias";
 import { PERMISO_ASIGNAR_EXTENSION, PERMISO_CONFIGURAR_CENTRALITA, type Centralita, type ExtensionCentralita, type PruebaCentralita } from "@/lib/centralita/tipos";
 import { buscarPersonas, type PersonaChat } from "@/lib/chat/api";
 import { formatearFecha } from "@/lib/fechas";
 import { estadoExtension } from "@/lib/telefono/administracion";
 import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
-import { useLectura } from "@/lib/lectura";
+import { useLectura, type Lectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
 
-const RUTA_CONEXION = "/administracion/integraciones/centralita/conexion";
+const RUTA_CONEXION = RUTA_CONEXION_CENTRALITA;
+
+/** Lleva a una tarjeta de esta pantalla (el scroll va dentro del contenedor) y le pasa el foco. */
+function irA(id: string) {
+    const destino = document.getElementById(id);
+    if (!destino) return;
+    destino.scrollIntoView({ behavior: "smooth", block: "start" });
+    destino.focus({ preventScroll: true });
+}
 
 /**
  * `/administracion/integraciones/centralita` (E4a, contratos/voz.md §3.12): la centralita Issabel de
- * la empresa. Estado de la conexión (un punto si todo va bien; crece solo si hay que actuar),
- * «Probar conexión», encender o apagar, y la extensión de cada persona (solo a ellas les sale la
- * ventana). Editar la conexión va en su propia pantalla (más de 3 campos).
+ * la empresa. Arriba, «Centralita lista · N de 5» (fase 3 del rediseño: conectar → probar → encender
+ * → teléfono en Iris → extensiones), calculado con lo que devuelve la API. Debajo, el estado de la
+ * conexión (un punto si todo va bien; crece solo si hay que actuar), «Probar conexión», encender o
+ * apagar, el teléfono y la lista de extensiones con su `⋯`. Editar la conexión va en su propia
+ * pantalla (más de 3 campos); la primera vez es un asistente por pasos.
  */
 export function PaginaCentralita() {
     const { puede } = useSesion();
@@ -58,33 +72,40 @@ export function PaginaCentralita() {
         return (
             <>
                 <EncabezadoPagina titulo="Centralita" descripcion="Cuando suene la extensión de alguien de tu equipo, Iris le muestra quién llama." />
-                <Tarjeta>
-                    <EstadoVacio
-                        icono={PhoneCall}
-                        titulo="Conecta tu Issabel"
-                        descripcion="Iris solo escucha: no marca, no graba y no cambia nada en tu centralita. Necesitas un usuario AMI de solo lectura (docs/runbooks/centralita-issabel.md)."
-                        accion={
-                            configura ? (
-                                <Boton asChild>
-                                    <Link href={RUTA_CONEXION}>
-                                        <Plug />
-                                        Conectar centralita
-                                    </Link>
-                                </Boton>
-                            ) : (
-                                <p className="text-sm text-muted-foreground">Pide a un administrador que la conecte.</p>
-                            )
-                        }
+                <div className="grid gap-4">
+                    <SecuenciaAvance
+                        titulo="Centralita lista"
+                        secciones={seccionesCentralita(null, null, { configura })}
+                        {...(configura ? { textoCompletar: "Conectar centralita" } : { ocultarCompletar: true })}
                     />
-                </Tarjeta>
+                    {configura ? null : (
+                        <p className="text-sm text-muted-foreground" data-slot="nota-sin-permiso">
+                            Pide a un administrador que conecte la centralita.
+                        </p>
+                    )}
+                    <Aviso tono="info" titulo="Iris solo escucha la centralita">
+                        No marca por ella, no graba y no cambia nada en tu Issabel. Necesitas un usuario AMI de solo lectura: el primer paso trae la guía para quien la administra.
+                    </Aviso>
+                </div>
             </>
         );
     }
+    return <ConCentralita centralita={c} configura={configura} asigna={puede([PERMISO_ASIGNAR_EXTENSION])} alCambiar={() => void lectura.refrescar({ silencioso: true })} />;
+}
+
+function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centralita: Centralita; configura: boolean; asigna: boolean; alCambiar: () => void }) {
+    const extensiones = useLectura((signal) => (asigna ? leerExtensiones(c.id, signal).then((d) => d ?? []) : Promise.resolve<ExtensionCentralita[]>([])));
+    const router = useRouter();
+    const secciones = seccionesCentralita(c, asigna ? extensiones : null, {
+        configura,
+        irAConexion: () => irA("conexion-centralita"),
+        ...(asigna ? { irAExtensiones: () => irA("extensiones-centralita") } : {}),
+    });
     return (
         <>
             <EncabezadoPagina
                 titulo={c.nombre}
-                descripcion="Issabel · solo lectura"
+                descripcion="Issabel · ventana de quién llama y teléfono en el panel"
                 acciones={
                     configura ? (
                         <Boton variante="secundario" asChild>
@@ -97,9 +118,19 @@ export function PaginaCentralita() {
                 }
             />
             <div className="grid gap-4">
-                <Conexion centralita={c} configura={configura} alCambiar={() => void lectura.refrescar({ silencioso: true })} />
-                <TarjetaTelefono centralita={c} configura={configura} alCambiar={() => void lectura.refrescar({ silencioso: true })} />
-                {puede([PERMISO_ASIGNAR_EXTENSION]) ? <Extensiones centralita={c} /> : null}
+                <SecuenciaAvance
+                    titulo="Centralita lista"
+                    secciones={secciones}
+                    cargando={asigna && extensiones.estado === "cargando"}
+                    {...propsCompletar(secciones, router.push)}
+                    alReintentar={() => {
+                        alCambiar();
+                        if (asigna) extensiones.reintentar();
+                    }}
+                />
+                <Conexion centralita={c} configura={configura} alCambiar={alCambiar} />
+                <TarjetaTelefono centralita={c} configura={configura} alCambiar={alCambiar} />
+                {asigna ? <Extensiones centralita={c} lectura={extensiones} /> : null}
                 {configura ? <TarjetaGrupos centralita={c} /> : null}
             </div>
         </>
@@ -124,7 +155,7 @@ function Conexion({ centralita: c, configura, alCambiar }: { centralita: Central
     const [error, setError] = useState<unknown>(null);
     const senal = ultimaSenal(c, ahora);
     return (
-        <Tarjeta data-slot="conexion-centralita">
+        <Tarjeta id="conexion-centralita" tabIndex={-1} data-slot="conexion-centralita" className="scroll-mt-4 outline-none">
             <TarjetaEncabezado className="flex flex-row flex-wrap items-center gap-2">
                 <TarjetaTitulo className="flex items-center gap-2">
                     <Plug aria-hidden className="size-4 text-muted-foreground" />
@@ -322,8 +353,16 @@ function ConfirmarHuella({ centralita: c, alCerrar, alConfirmar }: { centralita:
     );
 }
 
-function Extensiones({ centralita: c }: { centralita: Centralita }) {
-    const lectura = useLectura((signal) => leerExtensiones(c.id, signal));
+/** Ícono y tono de la fila según el estado de la extensión (ícono + texto + color). */
+const ICONO_EXTENSION = { success: CircleCheck, warning: CircleAlert, error: CircleX, info: Info, neutral: Monitor } as const;
+const TONO_FILA = { success: "exito", warning: "atencion", error: "peligro", info: "info", neutral: "neutro" } as const;
+
+/**
+ * Las extensiones como lista (`ListaFilas`): cada fila abre su configuración (dónde contesta y la
+ * credencial) y su `⋯` lleva «Configurar» y, al final y en rojo, «Quitar extensión».
+ */
+function Extensiones({ centralita: c, lectura }: { centralita: Centralita; lectura: Lectura<ExtensionCentralita[]> }) {
+    const router = useRouter();
     const [asignar, setAsignar] = useState(false);
     const [quitar, setQuitar] = useState<ExtensionCentralita | null>(null);
     const claveQuitar = useClaveIdempotencia();
@@ -334,49 +373,64 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
         ultimaQuitar.current = x.id;
         setQuitar(x);
     };
-    const lista = lectura.estado === "listo" ? (lectura.datos ?? []) : [];
-    return (
-        <Tarjeta data-slot="extensiones-centralita">
-            <TarjetaEncabezado className="flex flex-row flex-wrap items-center gap-2">
-                <TarjetaTitulo className="flex items-center gap-2">
+    const lista = lectura.estado === "listo" ? lectura.datos : [];
+    const cabecera = (
+        <div className="flex w-full min-w-0 flex-wrap items-start gap-2">
+            <div className="grid min-w-0 flex-1 gap-0.5">
+                <h2 className="flex items-center gap-2 text-base font-semibold">
                     <Users aria-hidden className="size-4 text-muted-foreground" />
                     Extensiones
-                </TarjetaTitulo>
-                <Boton className="ml-auto" tamano="sm" variante="secundario" onClick={() => setAsignar(true)}>
-                    <Plus />
-                    Asignar extensión
-                </Boton>
-            </TarjetaEncabezado>
-            <TarjetaContenido className="grid gap-3">
-                <p className="text-sm text-muted-foreground">Solo a estas personas les sale la ventana. Las demás extensiones de la centralita Iris ni las mira. «En Iris»: contestan y llaman desde el panel.</p>
-                {lectura.estado === "cargando" ? (
-                    <Esqueleto className="h-24" />
-                ) : lectura.estado === "error" ? (
-                    <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las extensiones" />
-                ) : lista.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Nadie tiene extensión todavía.</p>
-                ) : (
-                    <ul className="grid divide-y divide-border" aria-label="Extensiones">
-                        {lista.map((x) => {
-                            const e = estadoExtension(x);
-                            return (
-                                <li key={x.id} className="flex min-w-0 items-center gap-3 py-2.5" data-slot="extension" data-tipo={x.tipo}>
-                                    <span className="inline-flex h-8 min-w-11 items-center justify-center rounded-lg bg-elevated px-2 text-sm font-bold tabular-nums">{x.extension}</span>
-                                    <span className="grid min-w-0 flex-1">
-                                        <span className="truncate font-medium">{x.usuarioNombre}</span>
-                                        <span className="truncate text-xs text-muted-foreground">{e.donde}</span>
-                                        <EstadoExtension tono={e.tono} texto={e.texto} />
-                                    </span>
-                                    <Boton variante="fantasma" tamano="icono-sm" aria-label={`Quitar la extensión ${x.extension} de ${x.usuarioNombre}`} onClick={() => pedirQuitar(x)}>
-                                        <Trash2 />
-                                    </Boton>
-                                    <EnlaceExtension id={x.id} nombre={x.usuarioNombre} />
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </TarjetaContenido>
+                </h2>
+                <p className="text-sm text-muted-foreground">Solo a estas personas les sale la ventana. «En Iris»: contestan y llaman desde el panel.</p>
+            </div>
+            <Boton tamano="sm" variante="secundario" onClick={() => setAsignar(true)}>
+                <Plus />
+                Asignar extensión
+            </Boton>
+        </div>
+    );
+    return (
+        <div id="extensiones-centralita" tabIndex={-1} data-slot="extensiones-centralita" className="scroll-mt-4 outline-none">
+            <ListaFilas
+                etiqueta="Extensiones"
+                cabecera={cabecera}
+                vacio={
+                    lectura.estado === "cargando" ? (
+                        <Esqueleto className="h-24 w-full" />
+                    ) : lectura.estado === "error" ? (
+                        <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las extensiones" />
+                    ) : (
+                        <EstadoVacio icono={Users} titulo="Nadie tiene extensión todavía" descripcion="Asigna la extensión de cada persona para que le salga la ventana de quién llama." />
+                    )
+                }
+            >
+                {lista.map((x) => {
+                    const e = estadoExtension(x);
+                    return (
+                        <FilaLista
+                            key={x.id}
+                            data-slot="extension"
+                            data-tipo={x.tipo}
+                            titulo={x.usuarioNombre}
+                            detalle={`Extensión ${x.extension} · ${e.donde}`}
+                            icono={x.tipo === "escritorio" ? Monitor : Headset}
+                            tonoIcono={TONO_FILA[e.tono]}
+                            href={rutaExtension(x.id)}
+                            extremo={<InsigniaEstado tono={e.tono} texto={e.texto} icono={ICONO_EXTENSION[e.tono]} className="max-w-full whitespace-normal sm:max-w-80" />}
+                            extremoTelefono="debajo"
+                            menu={
+                                <MenuAcciones
+                                    etiqueta={`Acciones de la extensión ${x.extension} de ${x.usuarioNombre}`}
+                                    acciones={[
+                                        { id: "configurar", texto: "Configurar", icono: Settings2, alElegir: () => router.push(rutaExtension(x.id)) },
+                                        { id: "quitar", texto: "Quitar extensión", icono: Trash2, peligro: true, alElegir: () => pedirQuitar(x) },
+                                    ]}
+                                />
+                            }
+                        />
+                    );
+                })}
+            </ListaFilas>
             {asignar ? (
                 <AsignarExtension
                     centralita={c}
@@ -412,20 +466,7 @@ function Extensiones({ centralita: c }: { centralita: Centralita }) {
                     void lectura.refrescar({ silencioso: true });
                 }}
             />
-        </Tarjeta>
-    );
-}
-
-const CLASE_TONO: Record<Tono, string> = { success: "text-success", error: "text-error", warning: "text-warning", info: "text-info", neutral: "text-muted-foreground" };
-
-/** Estado de la extensión: ícono + texto + color (nunca solo el color). */
-function EstadoExtension({ tono, texto }: { tono: Tono; texto: string }) {
-    const Icono = iconoPorTono[tono];
-    return (
-        <span className={cn("flex min-w-0 items-start gap-1 text-xs", CLASE_TONO[tono])} data-slot="estado-extension" data-tono={tono}>
-            <Icono aria-hidden className="mt-px size-3.5 shrink-0" />
-            <span className="min-w-0">{texto}</span>
-        </span>
+        </div>
     );
 }
 

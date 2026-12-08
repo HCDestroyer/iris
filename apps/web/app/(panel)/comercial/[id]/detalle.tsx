@@ -1,7 +1,7 @@
 "use client";
 
-import { Aviso, Boton, BotonManualPantalla, cn, Esqueleto, EstadoVacio, FranjaFicha, PestanasSegmentadas, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { Check, CircleX, ExternalLink, Handshake, SearchX } from "lucide-react";
+import { Aviso, Boton, BotonManualPantalla, Esqueleto, EstadoVacio, FranjaFicha, Pasos, PestanasSegmentadas, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
+import { CircleX, ExternalLink, Handshake, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactNode } from "react";
@@ -97,7 +97,7 @@ function Detalle({ id }: { id: number }) {
         <>
             <header className="mb-4 grid gap-3">
                 <FranjaFicha icono={Handshake} titulo={d.nombre} detalle={d.numero} manual={<BotonManualPantalla />} insignias={<InsigniaProspecto estado={d.estado} />} />
-                <Pasos estado={d.estado} />
+                <AvanceEmbudo estado={d.estado} />
                 {d.estado === "perdido" ? (
                     <Aviso tono="error" icono={CircleX} titulo="Prospecto perdido">
                         {d.motivoPerdida ?? "Sin motivo."} {d.perdidoEn ? <span className="text-muted-foreground">({formatearFecha(d.perdidoEn)})</span> : null}
@@ -146,31 +146,13 @@ function Detalle({ id }: { id: number }) {
     );
 }
 
-/** Pasos del embudo: los anteriores hechos, el actual marcado (perdido no es un paso). */
-function Pasos({ estado }: { estado: ProspectoDetalle["estado"] }) {
-    const actual = PASOS_EMBUDO.indexOf(estado);
-    return (
-        <ol className="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs" aria-label="Avance en el embudo">
-            {PASOS_EMBUDO.map((p, i) => {
-                const hecho = actual >= 0 && i < actual;
-                const enCurso = i === actual;
-                return (
-                    <li key={p} className="flex items-center gap-1" aria-current={enCurso ? "step" : undefined}>
-                        <span
-                            className={cn(
-                                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5",
-                                enCurso ? "border-primary bg-primary/10 font-medium text-foreground" : hecho ? "text-foreground" : "text-muted-foreground",
-                            )}
-                        >
-                            {hecho ? <Check aria-hidden className="size-3 text-success" /> : null}
-                            {ESTADOS_PROSPECTO[p].texto}
-                        </span>
-                        {i < PASOS_EMBUDO.length - 1 ? <span aria-hidden className="text-muted-foreground">›</span> : null}
-                    </li>
-                );
-            })}
-        </ol>
-    );
+/**
+ * Avance en el embudo con `Pasos` del kit en modo «solo ver» (fase 3 del rediseño): los anteriores
+ * hechos, el actual marcado y ningún paso es un botón. Perdido no es un paso: ahí lo dice el aviso.
+ */
+function AvanceEmbudo({ estado }: { estado: ProspectoDetalle["estado"] }) {
+    if (!PASOS_EMBUDO.includes(estado)) return null;
+    return <Pasos etiqueta="Avance en el embudo" soloVer actual={estado} pasos={PASOS_EMBUDO.map((p) => ({ id: p, titulo: ESTADOS_PROSPECTO[p].texto }))} />;
 }
 
 function Fila({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {

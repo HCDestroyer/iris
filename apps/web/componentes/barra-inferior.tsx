@@ -5,7 +5,7 @@ import { Ellipsis, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { accesosIsla, entradaActiva, MENU } from "@/lib/menu";
+import { accesosIsla, alcanceDe, entradaActiva, MENU } from "@/lib/menu";
 import { useSesion } from "@/lib/sesion";
 import { BotonAvisos, CREABLES } from "./barra-superior";
 
@@ -28,10 +28,10 @@ type Props = {
  */
 export function BarraInferior({ contadores, urgentes, masAbierto, alCambiarMas, children }: Props) {
     const ruta = usePathname();
-    const { permisos } = useSesion();
+    const { permisos, yo } = useSesion();
     const activa = entradaActiva(ruta);
     const inicio = MENU.find((e) => e.href === "/");
-    const destinos = [...(inicio ? [inicio] : []), ...accesosIsla(permisos)];
+    const destinos = [...(inicio ? [inicio] : []), ...accesosIsla(permisos, alcanceDe(yo))];
     // «Más» se marca cuando la pantalla abierta está ahí (no en la barra).
     const enMas = activa !== undefined && !destinos.some((e) => e.href === activa.href);
     return (

@@ -10,8 +10,8 @@ test.describe("inicio de sesión", () => {
         await entrar(page, ADMIN.correo, CONTRASENA);
         await expect(page).toHaveURL(/\/$/);
         await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
-        await expect(await enlaceMenu(page, "Usuarios")).toBeVisible();
-        await expect(await enlaceMenu(page, /Administración/)).toBeVisible();
+        // Usuarios está dentro de Ajustes (una sola entrada en el menú).
+        await expect(await enlaceMenu(page, "Ajustes")).toBeVisible();
     });
 
     test("valida el formulario antes de llamar a la API", async ({ page }) => {

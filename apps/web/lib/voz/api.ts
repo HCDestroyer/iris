@@ -175,9 +175,12 @@ export function sincronizarLlamadasCanal(id: number) {
     return resolver(api().POST(`${CANAL}/sincronizar`, { params: { path: { id }, header: idem() } }));
 }
 
-/** Reintenta ya la escritura de los ajustes del número en WhatsApp (también desde `error`). */
-export function aplicarLlamadasCanal(id: number) {
-    return resolver(api().POST(`${CANAL}/aplicar`, { params: { path: { id }, header: idem() } }));
+/**
+ * Reintenta ya la escritura de los ajustes del número en WhatsApp (también desde `error`). La clave
+ * la da quien llama (`useClaveIdempotencia`): tras un 5xx o sin respuesta se reintenta con la misma.
+ */
+export function aplicarLlamadasCanal(id: number, clave: string) {
+    return resolver(api().POST(`${CANAL}/aplicar`, { params: { path: { id }, header: idem(clave) } }));
 }
 
 export function leerAjustesVoz(signal?: AbortSignal) {

@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, LECTOR, simularApi, SUPERVISOR_ZONA, type OpcionesApi } from "./api-falsa";
 import { AHORA_SIA, CODIGO_ENLACE, HUELLA, HUELLA_OTRA, MODELOS_SIA, type OpcionesServidorIa } from "./api-servidor-ia";
-import { confirmacion, esTelefono, guardarIsla, irA } from "./ayudas";
+import { confirmacion, esTelefono, guardarIsla, irA, listaAjustes } from "./ayudas";
 import { elegirOpcion, textosOpciones } from "./controles";
 import { esperarSinDesbordes } from "./desbordes";
 import type { AjustesAsistente } from "../lib/asistente/tipos";
@@ -1011,11 +1011,13 @@ test.describe("Servidor de IA › quién lo ve", () => {
         expect(api.peticiones.filter((p) => p.ruta.includes("/voz/motores") || p.ruta.includes("/servidor-ia/"))).toHaveLength(0);
     });
 
-    test("con solo `servidor_ia.ver_uso` hay un camino visible: Administración → Servidor de IA → su tablero de uso", async ({ page }) => {
+    test("con solo `servidor_ia.ver_uso` hay un camino visible: Ajustes → Servidor de IA → su tablero de uso", async ({ page }) => {
         await abrir(page, "/", { soloUso: true }, LECTOR);
-        await irA(page, "Administración");
+        await irA(page, "Ajustes");
         await expect(page.getByText("No tienes permiso para ver esta sección")).toHaveCount(0);
-        await page.getByRole("link", { name: /Servidor de IA/ }).click();
+        // Es la única pantalla de Ajustes que puede abrir: la lista solo la ofrece a ella.
+        await expect(listaAjustes(page).getByRole("link")).toHaveText(["Servidor de IA"]);
+        await listaAjustes(page).getByRole("link", { name: /Servidor de IA/ }).click();
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
         await expect(estado(page)).toContainText("En línea");
         await expect(slot(page, "uso-empresa")).toBeVisible();
@@ -1049,12 +1051,12 @@ test.describe("Servidor de IA › quién lo ve", () => {
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
     });
 
-    test("en Integraciones, el admin de una empresa no ve la tarjeta; en Administración sí tiene la entrada", async ({ page }) => {
+    test("en Integraciones, el admin de una empresa no ve la tarjeta; en Ajustes sí tiene la entrada", async ({ page }) => {
         await abrir(page, "/administracion/integraciones", {}, SUPERVISOR_ZONA);
         await expect(page.getByRole("heading", { name: "Integraciones" }).first()).toBeVisible();
         await expect(slot(page, "tarjeta-servidor-ia")).toHaveCount(0);
         await page.goto("/administracion");
-        await page.getByRole("link", { name: /Servidor de IA/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /Servidor de IA/ }).click();
         await expect(estado(page)).toBeVisible();
     });
 });

@@ -68,7 +68,7 @@ function Formulario({
     alCrear: (orden: Schema<"Orden">) => void;
 }) {
     // La misma clave al reintentar sin respuesta (otra solo si la API contestó).
-    const clave = useClaveIdempotencia();
+    const clave = useClaveIdempotencia(ticket.id);
     const [errorGeneral, setErrorGeneral] = useState<unknown>(null);
     const cuadrillas = useLectura<Schema<"Cuadrilla">[]>(async (signal) =>
         ((await resolver(api().GET("/api/v1/cuadrillas", { signal }))).data ?? []).filter((c) => c.activa || c.id === ticket.cuadrillaId),

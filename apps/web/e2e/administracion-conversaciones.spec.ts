@@ -34,8 +34,11 @@ test.describe("administración de la bandeja", () => {
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `numeros-${info.project.name}.png`), fullPage: true });
 
-        await page.getByRole("link", { name: "Configurar Soporte" }).click();
+        await page.getByRole("button", { name: "Acciones de Soporte" }).click();
+        await page.getByRole("menuitem", { name: "Configurar" }).click();
         const form = page.getByRole("form", { name: "Configurar Soporte" });
+        // La ficha del número: su franja y sus pestañas.
+        await expect(page.locator('[data-slot="ficha-numero"]').getByRole("tab", { name: /Uso y horario/ })).toHaveAttribute("aria-selected", "true");
         await expect(form).toBeVisible();
         await expect(form.getByRole("switch", { name: "Que atienda un asistente" })).toBeDisabled();
         await expect(form.getByText("Disponible en la fase 2.")).toBeVisible();

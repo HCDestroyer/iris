@@ -130,7 +130,7 @@ Si algún día la cambias en Meta («Restablecer»), cámbiala también en Iris,
     {
         id: "iris",
         titulo: "9. Agregar el número en Iris",
-        cuerpo: `En Iris, abre **Administración** → **Números de WhatsApp** → **Agregar número**, elige **Ingresar datos de la API** y llena:
+        cuerpo: `En Iris, abre **Ajustes** → **Números de WhatsApp** → **Agregar número**, elige **Ingresar datos de la API** y llena:
 
 - **Nombre**: como lo verá tu equipo en la bandeja (por ejemplo, «Soporte técnico»).
 - **Número**: con \`+\`, código de país y sin espacios, por ejemplo \`+50222000040\`.
@@ -216,7 +216,7 @@ La forma más sencilla: **una app de Meta por número**.`,
         titulo: "Conectar un número que ya usas en WhatsApp Business (QR)",
         cuerpo: `Si tu número ya está en la app **WhatsApp Business** del teléfono, Meta tiene una forma oficial de usarlo también en Iris sin borrarlo de la app: la **coexistencia**. Se conecta escaneando un código QR con la app, dentro del registro de Meta.
 
-1. Un administrador configura una vez la **Conexión con Meta** (Administración → Conexión con Meta): una app propia del ISP aprobada por Meta como Tech Provider, o el servicio central de Horus, **Iris Cloud** (todavía no disponible).
+1. Un administrador configura una vez la **Conexión con Meta** (Ajustes › Conexión con Meta): una app propia del ISP aprobada por Meta como Tech Provider, o el servicio central de Horus, **Iris Cloud** (todavía no disponible).
 2. En **Agregar número**, elige **Conectar con QR**, lee lo que cambia en la app del teléfono y pulsa **Conectar con Meta**.
 3. En la ventana de Meta, entra con tu Facebook, elige tu portafolio, escribe el número y elige «Conectar tu app WhatsApp Business». Confirma en el teléfono con el QR o el código.
 4. De vuelta en Iris, puedes **traer el historial** (contactos y mensajes de hasta 180 días). Meta lo permite una vez y solo en las 24 horas después de conectar.

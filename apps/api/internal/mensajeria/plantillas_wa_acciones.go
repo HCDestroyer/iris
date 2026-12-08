@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -94,6 +96,9 @@ func (r resultadoPW) MarshalJSON() ([]byte, error) {
 	if errors.As(r.err, &em) {
 		e["meta"] = map[string]any{"status": em.Status, "codigo": em.Codigo, "subcodigo": em.Subcodigo, "sin_respuesta": em.SinRespuesta}
 	}
+	if r.resp.Adoptada {
+		e["adoptada"] = true
+	}
 	return json.Marshal(e)
 }
 
@@ -154,7 +159,7 @@ func nuevaAccionMetaPW[In any](m *Modulo, accion string, permiso nucleo.Permiso,
 							Error: &codigo, ErrorEn: &ahora})
 					})
 				}
-				if p.Codigo() == "nombre_en_uso" {
+				if c := p.Codigo(); c == "nombre_en_uso" || c == "existe_en_meta_con_otro_contenido" {
 					if s, err := nombreLibre(ctx, q, derefEmpresa(antes.EmpresaID), antes.WabaID, antes.Nombre, ahora); err == nil && s != antes.Nombre {
 						p.Sugerencia = &s
 					}
@@ -275,20 +280,186 @@ func (m *Modulo) llamarMetaPW(ctx context.Context, l llamadaPW) (RespuestaCrearM
 			}
 			handle = h
 		}
+		// Desde aquí Meta puede aplicar el cambio aunque su respuesta no llegue: un 5xx de la petición
+		// deja la clave de idempotencia 'incierta' en lugar de liberarla (salvo que la petición ni
+		// siquiera saliera: nucleo.LlamadaExterna).
 		if l.tipo == "enviar" {
-			return g.Crear(ctx, l.cuenta, cuerpoCrearMeta(l.nombre, l.idioma, l.categoria, l.formato, l.definicion, handle))
+			var r RespuestaCrearMeta
+			err := nucleo.LlamadaExterna(ctx, func() (err error) {
+				r, err = g.Crear(ctx, l.cuenta, cuerpoCrearMeta(l.nombre, l.idioma, l.categoria, l.formato, l.definicion, handle))
+				return err
+			})
+			if esNombreEnUsoMeta(err) {
+				// Un envío anterior pudo crearla aunque su respuesta se perdiera: si en Meta está la
+				// misma (nombre, idioma, categoría y contenido), se adopta en lugar de fallar o de
+				// crearla otra vez; si está con otro contenido, se dice así.
+				switch p, cmp := m.plantillaYaCreada(ctx, g, l); cmp {
+				case pwIgual:
+					return RespuestaCrearMeta{ID: p.ID, Status: p.Status, Category: p.Category, Adoptada: true}, nil
+				case pwOtroContenido:
+					return RespuestaCrearMeta{}, nucleo.NuevoProblema(http.StatusConflict, "existe_en_meta_con_otro_contenido",
+						"Meta ya tiene esta plantilla con otro contenido",
+						"En Meta hay una plantilla con este nombre e idioma, pero su texto, encabezado, pie o botones no son los de esta. "+
+							"Tu plantilla quedó guardada; no se perdió nada. Revísala en Meta o envíala con otro nombre.",
+						nucleo.ErrorCampo{Field: "nombre", Message: "En Meta hay una con este nombre y otro contenido", Rule: "existe_en_meta_con_otro_contenido"})
+				}
+			}
+			return r, err
 		}
 		cuerpo := map[string]any{"components": componentesAMeta(l.categoria, l.formato, l.definicion, handle)}
 		if l.cambiaCat {
 			cuerpo["category"] = l.categoria
 		}
-		return RespuestaCrearMeta{}, g.Editar(ctx, l.cuenta, l.metaID, cuerpo)
+		return RespuestaCrearMeta{}, nucleo.LlamadaExterna(ctx, func() error { return g.Editar(ctx, l.cuenta, l.metaID, cuerpo) })
 	case "borrar":
-		return RespuestaCrearMeta{}, g.Borrar(ctx, l.cuenta, l.nombre, l.metaID)
+		return RespuestaCrearMeta{}, nucleo.LlamadaExterna(ctx, func() error { return g.Borrar(ctx, l.cuenta, l.nombre, l.metaID) })
 	case "reanudar":
-		return RespuestaCrearMeta{}, g.Reanudar(ctx, l.cuenta, l.metaID)
+		return RespuestaCrearMeta{}, nucleo.LlamadaExterna(ctx, func() error { return g.Reanudar(ctx, l.cuenta, l.metaID) })
 	}
 	return RespuestaCrearMeta{}, fmt.Errorf("plantillas: acción desconocida %q", l.tipo)
+}
+
+// esNombreEnUsoMeta: Meta rechazó crear porque ya tiene ese nombre en ese idioma (100/2388024).
+func esNombreEnUsoMeta(err error) bool {
+	var e *ErrMetaPlantilla
+	return errors.As(err, &e) && e.Codigo == 100 && e.Subcodigo == 2388024
+}
+
+type comparacionPW int
+
+const (
+	pwNoEsta        comparacionPW = iota // en Meta no hay una que parezca esta (otro cuerpo, otra categoría, o no se pudo leer)
+	pwIgual                              // está, con el mismo contenido: se adopta
+	pwOtroContenido                      // está con el mismo cuerpo pero otro encabezado, pie, botones o formato
+)
+
+// plantillaYaCreada busca en Meta la plantilla que Iris iba a crear (mismo nombre, idioma y
+// categoría, no borrada) y la compara con la de Iris: parameter_format y los componentes sin
+// ejemplos ni handles (encabezado, cuerpo, pie y botones con su tipo, texto, URL y teléfono) y el
+// número de variables. Solo si todo coincide se adopta. Si coincide el cuerpo pero no lo demás
+// (p. ej. un envío anterior con otros botones), pwOtroContenido; si el cuerpo es otro, es una
+// plantilla ajena y sigue siendo nombre_en_uso.
+func (m *Modulo) plantillaYaCreada(ctx context.Context, g GraphPlantillas, l llamadaPW) (PlantillaMetaLeida, comparacionPW) {
+	leidas, err := g.Listar(ctx, l.cuenta)
+	if err != nil {
+		return PlantillaMetaLeida{}, pwNoEsta
+	}
+	esperada, err := formaDeIris(l)
+	if err != nil {
+		return PlantillaMetaLeida{}, pwNoEsta
+	}
+	resultado := pwNoEsta
+	for _, p := range leidas {
+		if p.ID == "" || p.Name != l.nombre || p.Language != l.idioma || toUpper(p.Status) == EstadoPWBorrada ||
+			!strings.EqualFold(p.Category, l.categoria) {
+			continue
+		}
+		var comps []componenteMeta
+		if json.Unmarshal(p.Components, &comps) != nil {
+			continue
+		}
+		forma := formaPW(comps, l.categoria)
+		if cuerpoPW(forma) != cuerpoPW(esperada) {
+			continue
+		}
+		if (l.categoria == CategoriaAutenticacion || p.ParameterFormat == "" || strings.EqualFold(p.ParameterFormat, l.formato)) &&
+			reflect.DeepEqual(forma, esperada) {
+			return p, pwIgual
+		}
+		resultado = pwOtroContenido
+	}
+	return PlantillaMetaLeida{}, resultado
+}
+
+// cuerpoPW: el texto del cuerpo de una forma ("" en autenticación, donde lo escribe Meta).
+func cuerpoPW(f formaPlantillaPW) string {
+	for _, c := range f.Componentes {
+		if c.Tipo == "BODY" {
+			return c.Texto
+		}
+	}
+	return ""
+}
+
+// formaDeIris: la forma comparable de lo que Iris manda a Meta.
+func formaDeIris(l llamadaPW) (formaPlantillaPW, error) {
+	b, err := json.Marshal(componentesAMeta(l.categoria, l.formato, l.definicion, ""))
+	if err != nil {
+		return formaPlantillaPW{}, err
+	}
+	var comps []componenteMeta
+	if err := json.Unmarshal(b, &comps); err != nil {
+		return formaPlantillaPW{}, err
+	}
+	return formaPW(comps, l.categoria), nil
+}
+
+type formaPlantillaPW struct {
+	Componentes []formaComponentePW
+	Variables   int
+}
+
+type formaComponentePW struct {
+	Tipo, Formato, Texto string
+	AvisoSeguridad       bool
+	CaducaMinutos        int
+	Botones              []formaBotonPW
+}
+
+type formaBotonPW struct {
+	Tipo, Texto, URL, Telefono, OTP string
+}
+
+// formaPW normaliza los componentes (de Iris o leídos de Meta) para compararlos: sin ejemplos ni
+// handles, tipos en mayúsculas. En autenticación Meta escribe el texto del cuerpo y del pie (Iris no
+// los manda) y sus variables ({{1}}, el código) no son de Iris: ni el texto ni las variables se
+// comparan ahí. El botón de código Meta lo devuelve como URL (…/otp/code/?otp_type=COPY_CODE…) o
+// como OTP: se normaliza a OTP con su otp_type. En COPY_CODE el texto lo pone Meta: no se compara.
+func formaPW(comps []componenteMeta, categoria string) formaPlantillaPW {
+	auth := categoria == CategoriaAutenticacion
+	f := formaPlantillaPW{Componentes: []formaComponentePW{}}
+	for _, c := range comps {
+		x := formaComponentePW{Tipo: toUpper(c.Type), Formato: toUpper(c.Format), Texto: c.Text}
+		if auth && (x.Tipo == "BODY" || x.Tipo == "FOOTER") {
+			x.Texto = ""
+		} else if x.Tipo == "BODY" || x.Tipo == "HEADER" {
+			f.Variables += len(variablesDeTexto(c.Text))
+		}
+		if c.AddSecurityRecommendation != nil {
+			x.AvisoSeguridad = *c.AddSecurityRecommendation
+		}
+		if c.CodeExpirationMinutes != nil {
+			x.CaducaMinutos = *c.CodeExpirationMinutes
+		}
+		for _, b := range c.Buttons {
+			bt := formaBotonPW{Tipo: toUpper(b.Type), Texto: b.Text, URL: b.URL, Telefono: b.PhoneNumber, OTP: toUpper(b.OTPType)}
+			if auth && bt.Tipo == "URL" {
+				if otp := otpDeURLMeta(b.URL); otp != "" {
+					bt.Tipo, bt.OTP, bt.URL = "OTP", otp, ""
+				}
+			}
+			if bt.Tipo == "OTP" {
+				bt.URL = ""
+			}
+			if bt.Tipo == "COPY_CODE" || bt.OTP == "COPY_CODE" {
+				bt.Texto = ""
+			}
+			f.Variables += len(variablesDeTexto(bt.URL))
+			x.Botones = append(x.Botones, bt)
+		}
+		f.Componentes = append(f.Componentes, x)
+	}
+	return f
+}
+
+// otpDeURLMeta: el otp_type de la URL con que Meta devuelve el botón de código de una plantilla de
+// autenticación ("" si la URL no es de un código).
+func otpDeURLMeta(u string) string {
+	p, err := url.Parse(u)
+	if err != nil {
+		return ""
+	}
+	return toUpper(p.Query().Get("otp_type"))
 }
 
 // archivoEjemplo lee el archivo de ejemplo del encabezado (imagen, video o documento).
@@ -385,7 +556,12 @@ func nuevoEnviarPWA(m *Modulo) *AccionMetaPWA[EntradaVersionPWA] {
 			if err != nil {
 				return f, err
 			}
-			if err := historialPW(ctx, q, f.ID, "enviada", ptr(EstadoPWBorrador), &f.Estado, map[string]any{"meta_id": f.MetaID}, "usuario", actorPW(ctx), ahora); err != nil {
+			detalle := map[string]any{"meta_id": f.MetaID}
+			if r.resp.Adoptada {
+				// Ya estaba en Meta, idéntica, de un envío anterior cuya respuesta se perdió.
+				detalle["adoptada"] = true
+			}
+			if err := historialPW(ctx, q, f.ID, "enviada", ptr(EstadoPWBorrador), &f.Estado, detalle, "usuario", actorPW(ctx), ahora); err != nil {
 				return f, err
 			}
 			if err := t.Emitir("plantilla_whatsapp.enviada", conPW(basePW(f), map[string]any{"meta_id": f.MetaID, "tipo": "creacion", "estado": f.Estado})); err != nil {

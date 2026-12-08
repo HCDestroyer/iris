@@ -23,6 +23,7 @@ import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { useIrAPrestamo, YendoAPrestamo } from "@/componentes/numeros/ir-a-prestamo";
 import { activarCanal, actualizarCanal, cuerpoActualizar, desactivarCanal, leerCanal, probarCanal } from "@/lib/numeros/api";
+import { useEnFichaNumero, useSincronizarFicha } from "@/lib/numeros/ficha-contexto";
 import { cuando, textoUltimoMensaje, webhookUrlDe } from "@/lib/numeros/conexion";
 import { esquemaCredenciales, normalizarNumero, type EntradaCredenciales, type ValoresCredenciales } from "@/lib/numeros/esquemas";
 import type { Canal, PruebaCanal } from "@/lib/numeros/tipos";
@@ -54,6 +55,9 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     const router = useRouter();
     const { puede } = useSesion();
     const [canal, setCanal] = useState(inicial);
+    // La franja de la ficha dice el mismo estado que esta pantalla (activar, desactivar, probar).
+    useSincronizarFicha(canal);
+    const enFicha = useEnFichaNumero();
     const [error, setError] = useState<unknown>(null);
     const [cambiar, setCambiar] = useState({ token: inicial.conexion === "token_invalido" || inicial.conexion === "sin_permiso", appSecret: false });
     const [prueba, setPrueba] = useState<PruebaCanal | null>(null);
@@ -62,8 +66,10 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     const [verifyToken, setVerifyToken] = useState<string | null>(null);
     const [confirmarDesactivar, setConfirmarDesactivar] = useState(false);
     const [errorEstado, setErrorEstado] = useState<unknown>(null);
-    const clave = useClaveIdempotencia();
-    const claveEstado = useClaveIdempotencia();
+    // Otro número con el componente montado, o la confirmación de desactivar que se vuelve a abrir:
+    // clave nueva.
+    const clave = useClaveIdempotencia(inicial.id);
+    const claveEstado = useClaveIdempotencia(`${confirmarDesactivar}:${inicial.id}`);
     const generar = useGenerarVerifyToken(canal, (nuevo, token) => {
         setCanal(nuevo);
         setVerifyToken(token || null);
@@ -149,13 +155,19 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     return (
         <FormularioPagina
             titulo={`Credenciales de ${canal.nombre}`}
-            descripcion={
-                <span className="inline-flex flex-wrap items-center gap-x-1.5">
-                    <span className="font-mono">{formatearNumero(canal.numero)}</span>
-                    <span aria-hidden>·</span>
-                    <EstadoConexion conexion={canal.conexion} />
-                </span>
-            }
+            // En la ficha, la franja ya dice el nombre, el número y el estado: no se repiten.
+            tituloOculto={enFicha}
+            {...(enFicha
+                ? {}
+                : {
+                      descripcion: (
+                          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+                              <span className="font-mono">{formatearNumero(canal.numero)}</span>
+                              <span aria-hidden>·</span>
+                              <EstadoConexion conexion={canal.conexion} />
+                          </span>
+                      ),
+                  })}
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA={LISTA}
@@ -257,7 +269,6 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
             <SeccionFormulario titulo="Webhook">
                 <WebhookMeta url={url} verifyToken={verifyToken} verifyTokenGuardadoEn={canal.verifyTokenGuardadoEn} alGenerarOtro={generar.pedir}
                     generando={generar.generando}
-                    error={generar.error}
                     alPegado={() => {
                         setVerifyToken(null);
                         avisar({ titulo: "Token de verificación oculto: ya no se muestra en esta pantalla" });

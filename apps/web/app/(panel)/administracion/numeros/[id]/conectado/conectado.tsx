@@ -22,6 +22,7 @@ import { useIrAPrestamo, YendoAPrestamo } from "@/componentes/numeros/ir-a-prest
 import { leerCanalMeta, sincronizarCanal } from "@/lib/meta/api";
 import { MINUTOS_REPETIR_PEDIDO, plazoRestante, presentarSincronizacion, sePuedePedir, textoDesconexion } from "@/lib/meta/presentacion";
 import type { CanalMeta, Sincronizacion } from "@/lib/meta/tipos";
+import { useSincronizarFicha } from "@/lib/numeros/ficha-contexto";
 import { actualizarCanal, cuerpoActualizar } from "@/lib/numeros/api";
 import { cuando } from "@/lib/numeros/conexion";
 import { USOS } from "@/lib/numeros/esquemas";
@@ -68,6 +69,8 @@ function Pantalla({ inicial, colas }: { inicial: CanalMeta; colas: Schema<"ColaC
     const { puede } = useSesion();
     const configurar = puede(["canales.configurar"]);
     const [canal, setCanal] = useState(inicial);
+    // La franja de la ficha dice el mismo estado que esta pantalla.
+    useSincronizarFicha(canal);
     const [error, setError] = useState<unknown>(null);
     const form = useForm<Entrada, unknown, Valores>({
         resolver: zodResolver(esquema),

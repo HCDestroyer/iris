@@ -94,7 +94,11 @@ export function BuscadorGlobal() {
 
     const resultados: Partial<Record<Fuente, EstadoFuente>> = Object.fromEntries(fuentes.map((f) => [f, respuestas[clave(f)] ?? { estado: "cargando" }]));
 
-    const pantallas = useMemo(() => pantallasVisibles(permisos), [permisos]);
+    // Alcance del usuario: lo de toda la instalación (Salud, Almacenamiento, Servidor de IA) solo con
+    // todas las empresas. «Cómo agenda visitas» no sale aquí: depende de lo que mande el servidor.
+    const todasLasEmpresas = yo.todasLasEmpresas === true;
+    const sinConector = yo.modoEmpresa === "sin_conector";
+    const pantallas = useMemo(() => pantallasVisibles(permisos, { todasLasEmpresas, sinConector }), [permisos, todasLasEmpresas, sinConector]);
     const secciones: SeccionPaleta[] = [
         { id: "pantallas", titulo: "Pantallas", elementos: filtrarPantallas(pantallas, texto).slice(0, texto.trim() ? 6 : 12) },
         ...FUENTES.map((f) => {
