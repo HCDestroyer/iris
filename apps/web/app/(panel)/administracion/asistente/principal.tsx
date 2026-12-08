@@ -164,9 +164,9 @@ function Formulario({ datos, alGuardar }: { datos: Datos; alGuardar: (d: Datos) 
                 ...(bloqueado ? { faltan: ["conectar la IA"], motivo: "Conecta la IA para poder guardar." } : {}),
                 ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los ajustes: recarga la página." } : {}),
             }}
+            estado={<SecuenciaAsistente ajustes={guardado.ajustes} categorias={guardado.categorias} />}
             error={
                 <>
-                    <SecuenciaAsistente ajustes={guardado.ajustes} categorias={guardado.categorias} />
                     {error ? (
                         <Aviso tono="error" titulo={conflicto ? "Alguien más cambió los ajustes" : "No se pudo guardar"}>
                             {conflicto

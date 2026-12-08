@@ -1697,6 +1697,10 @@ está (ni reserva espacio). **No** es la navegación ni lleva accesos.
   ofrece) y quitar el aviso emergente «… guardado» de las pantallas que ya muestran «Guardado» en la
   isla.
 
+**`error` y `estado` en `FormularioPagina`:** la isla lee el mensaje de error del contenido de la propiedad
+`error`, así que ahí va solo el error del envío. Lo informativo (el resumen «Asistente listo · N de 4», un aviso
+que no es un error, «Datos completos») va en `estado`, entre el título y el formulario: la isla no lo lee.
+
 ### Barra de navegación del teléfono (`BarraNavegacion`)
 
 Aparte de la isla dinámica. Solo debajo de 1024 px (en escritorio manda el menú lateral): una

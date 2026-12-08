@@ -415,8 +415,16 @@ export type PropsFormularioPagina = {
     navegar?: (ruta: string) => void;
     /** Cambios sin guardar conocidos por la página (se suman a los de `useCambiosSinGuardar`). */
     sucio?: boolean;
-    /** Error general del envío (p. ej. `ErrorFormulario`), arriba de las secciones. */
+    /**
+     * Error general del envío (p. ej. `ErrorFormulario`), arriba de las secciones. Solo errores: la
+     * isla dinámica lee de aquí su mensaje, así que lo informativo va en `estado`.
+     */
     error?: ReactNode;
+    /**
+     * Lo informativo de la pantalla (un resumen de estado, un aviso que no es un error), entre el
+     * título y el formulario. No lo lee la isla dinámica.
+     */
+    estado?: ReactNode;
     /** Lo que va después del formulario y fuera de él (p. ej. un diálogo con su propio envío). */
     despues?: ReactNode;
     /**
@@ -524,6 +532,7 @@ export function FormularioPagina({
     navegar,
     sucio = false,
     error,
+    estado,
     despues,
     ancho,
     tarjetaUnica = false,
@@ -686,6 +695,7 @@ export function FormularioPagina({
                         </div>
                     )}
                 </header>
+                {estado}
                 {/* El formulario se nombra con el título: `getByRole("form", { name: "Nueva orden" })`. */}
                 <form
                     id={idFormulario}

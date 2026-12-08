@@ -292,7 +292,7 @@ test.describe("Asistente de IA: lo avanzado en su ruta", () => {
         await expect(page).toHaveURL(/\/asistente\/limites$/);
         const f = page.getByRole("form", { name: "Límites del asistente" });
         if (!esTelefono(page)) await expect(page.getByRole("list", { name: "Migas" })).toContainText("Límites");
-        await expect(f.getByText("Se aplicarán cuando el asistente atienda solo")).toBeVisible();
+        await expect(page.getByText("Se aplicarán cuando el asistente atienda solo")).toBeVisible();
         await esperarOpcion(f.getByLabel("Prioridad máxima"), "alta");
         const dias = f.getByRole("textbox", { name: /Días adelante/ });
         await expect(dias).toHaveValue("2");
