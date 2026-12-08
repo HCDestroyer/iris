@@ -106,7 +106,9 @@ test.describe("Administración › Correo", () => {
         // Con el ojo abierto (type=text) tampoco se guarda.
         await f.getByRole("button", { name: /^Mostrar/ }).click();
         await islaDinamica(page).getByRole("button", { name: "Descartar" }).click();
-        await expect(page).toHaveURL(/\/administracion$/);
+        // En escritorio «Ajustes» reabre la última pantalla: se vuelve a Correo con el formulario limpio.
+        await expect(page).toHaveURL(/\/administracion\/correo$/);
+        await expect(f.getByRole("textbox", { name: "Usuario" })).toHaveValue("");
         await islaDinamica(page).getByRole("button", { name: "Deshacer" }).click();
         await expect(page).toHaveURL(/\/administracion\/correo$/);
         await expect(f.getByRole("textbox", { name: "Usuario" })).toHaveValue("avisos@isp.example");

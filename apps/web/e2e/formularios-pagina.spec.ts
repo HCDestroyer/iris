@@ -15,6 +15,7 @@ import { boton, elegirOpcion, esperarOpcion } from "./controles";
 
 const migas = (page: Page) => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });
 const avisos = (page: Page) => page.getByRole("region", { name: /notificaci/ });
+const descartar = (page: Page) => page.getByRole("alertdialog", { name: "¿Descartar los cambios?" });
 
 /** La próxima petición `POST` a `ruta` responde 422 con un error en `campo`. */
 async function un422(page: Page, ruta: string, campo: string, mensaje: string) {
@@ -41,6 +42,22 @@ async function protegeLaSalida(page: Page, campo: Locator, valor: string, miga: 
     await sigue();
     await salidaBloqueada(page, () => migas(page).getByRole("link", { name: miga }).click());
     await sigue();
+}
+
+/**
+ * Los asistentes por pasos (buzón) no llevan isla: con cambios, «Atrás» y la miga `miga` preguntan
+ * «¿Descartar los cambios?» y «Seguir editando» conserva lo escrito en `campo`.
+ */
+async function protegeLaSalidaDelAsistente(page: Page, campo: Locator, valor: string, miga: string) {
+    await page.goBack();
+    await expect(descartar(page)).toBeVisible();
+    await descartar(page).getByRole("button", { name: "Seguir editando" }).click();
+    await expect(descartar(page)).toHaveCount(0);
+    await expect(campo).toHaveValue(valor);
+    await migas(page).getByRole("link", { name: miga }).click();
+    await expect(descartar(page)).toBeVisible();
+    await descartar(page).getByRole("button", { name: "Seguir editando" }).click();
+    await expect(campo).toHaveValue(valor);
 }
 
 test.describe("formularios en pantalla propia", () => {
@@ -315,7 +332,7 @@ test.describe("formularios en pantalla propia", () => {
         await f.getByLabel("Usuario IMAP").fill("ventas@isp.gt");
         await f.getByLabel("Contraseña IMAP").fill("clave-imap");
         await f.getByLabel("authserv-id del servidor de correo").fill("mx.isp.gt");
-        await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones que abren tickets");
+        await protegeLaSalidaDelAsistente(page, f.getByLabel("Nombre"), "Ventas", "Buzones que abren tickets");
 
         // Paso 1 completo: «Siguiente» pasa a «Enviar». Ahí falta el SMTP: «Siguiente» lo marca y no avanza.
         await f.getByRole("button", { name: "Siguiente" }).click();

@@ -98,6 +98,8 @@ function Formulario({ datos, alCambiar, recargar }: { datos: DatosLegales; alCam
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA="/administracion"
+            // Se edita en su lugar: «Descartar» devuelve lo guardado aquí mismo (en escritorio «Ajustes» reabre esta pantalla).
+            alDescartar={() => form.reset(valoresLegal(datos))}
             sucio={form.formState.isDirty}
             barra={{
                 enviando: form.formState.isSubmitting,

@@ -2,7 +2,7 @@ import path from "node:path";
 import type { Schema } from "@iris/contratos";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
-import { guardarIsla, irA, irAAjuste, islaDinamica, listaAjustes } from "./ayudas";
+import { guardarIsla, irAAjuste, listaAjustes } from "./ayudas";
 import { elegirOpcion } from "./controles";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");

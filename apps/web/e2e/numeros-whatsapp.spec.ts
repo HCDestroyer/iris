@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, CREDENCIALES_WA, simularApi, type ApiFalsa, type OpcionesApi } from "./api-falsa";
 import type { ResultadoMeta } from "./api-numeros";
-import { esTelefono, guardarIsla, islaDinamica, salidaBloqueada } from "./ayudas";
+import { esTelefono, guardarIsla, islaDinamica } from "./ayudas";
 import { buscarDesbordes } from "./desbordes";
 import { fallarUnaVez } from "./fallar";
 import { SECCIONES_GUIA } from "../lib/numeros/guia";
