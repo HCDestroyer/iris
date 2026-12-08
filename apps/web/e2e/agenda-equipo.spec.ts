@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
-import { confirmacion, enlaceMenu, irA, pestana, sinEntradas } from "./ayudas";
+import { confirmacion, enlaceMenu, irA, listaAjustes, pestana, sinEntradas } from "./ayudas";
 import { JORGE, LUCIA } from "./datos-agenda";
 import { elegirOpcion, escribirHora, esperarValorCampo, textosOpciones } from "./controles";
 
@@ -358,7 +358,7 @@ test.describe("cuadrillas y zonas", () => {
         const api = await simularApi(page, { despacho: true });
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion");
-        await page.getByRole("link", { name: /Zonas/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /Zonas/ }).click();
         await expect(page.getByRole("heading", { name: "Zonas", exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Nueva zona" }).click();
         const z = dialogo(page);

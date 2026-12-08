@@ -1,0 +1,155 @@
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { simularAccesos } from "./api-accesos";
+import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
+import { simularTokens } from "./api-tokens";
+import { esTelefono, irA, listaAjustes, menu } from "./ayudas";
+import { esperarSinDesbordes } from "./desbordes";
+
+/*
+ * Fase 2 del rediseño: Ajustes con un solo catálogo y un marco, como en Argos. «Ajustes» (antes
+ * «Usuarios» y «Administración») es una sola entrada fija al pie del menú; adentro, la lista agrupada
+ * con un solo buscador. En escritorio abre la última pantalla visitada (sin índice de tarjetas); en
+ * el teléfono la lista es el índice a pantalla completa. En los 4 proyectos (1280 y 390 px, claro y
+ * oscuro), sin desbordes.
+ */
+
+const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
+const captura = (page: Page, nombre: string) => page.screenshot({ path: path.join(carpeta, `ajustes-${nombre}-${test.info().project.name}.png`) });
+
+async function abrir(page: Page, ruta = "/", opciones: OpcionesApi = {}) {
+    const api = await simularApi(page, opciones);
+    await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
+    await page.goto(ruta);
+    return api;
+}
+
+const migas = (page: Page) => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });
+
+test.describe("Ajustes: un solo catálogo y un marco", () => {
+    test("una sola entrada en el menú; escritorio abre una pantalla y recuerda la última; teléfono, el índice", async ({ page }) => {
+        await abrir(page);
+        await irA(page, "Ajustes");
+        if (esTelefono(page)) {
+            // El índice: título con su «?» y la lista agrupada a pantalla completa, con buscador.
+            await expect(page).toHaveURL(/\/administracion$/);
+            await expect(page.getByRole("heading", { level: 1, name: "Ajustes" })).toBeVisible();
+            await expect(page.getByRole("button", { name: "Manual de esta pantalla" })).toBeVisible();
+            await expect(listaAjustes(page)).toBeVisible();
+            await expect(page.getByRole("searchbox", { name: "Buscar en Ajustes" })).toHaveCount(1);
+            await esperarSinDesbordes(page);
+            await captura(page, "indice");
+            await listaAjustes(page).getByRole("link", { name: "Roles y permisos" }).click();
+            await expect(page).toHaveURL(/\/administracion\/roles$/);
+            // La pantalla a pantalla completa, sin la lista, con «‹ Ajustes» para volver.
+            await expect(listaAjustes(page)).toHaveCount(0);
+            await expect(migas(page).getByRole("link", { name: "Ajustes" })).toBeVisible();
+            await migas(page).getByRole("link", { name: "Ajustes" }).click();
+            await expect(page).toHaveURL(/\/administracion$/);
+            await expect(listaAjustes(page).getByRole("link", { name: "Roles y permisos" })).toBeVisible();
+            return;
+        }
+        // Escritorio: sin índice de tarjetas; la primera vez, la primera pantalla permitida.
+        await expect(page).toHaveURL(/\/usuarios$/);
+        await expect(menu(page).getByRole("link", { name: "Ajustes" })).toHaveAttribute("aria-current", "page");
+        await expect(page.getByRole("list", { name: "Secciones de administración" })).toHaveCount(0);
+        const lista = listaAjustes(page);
+        // Los grupos de sus permisos, en el orden del catálogo (un grupo sin pantallas permitidas no aparece).
+        await expect(lista.getByRole("heading", { level: 2 }).first()).toHaveText("Equipo y accesos");
+        for (const grupo of ["Equipo y accesos", "Atención y bandeja", "WhatsApp", "Correo", "Conexiones y sistema"]) {
+            await expect(lista.getByRole("heading", { level: 2, name: grupo, exact: true })).toBeVisible();
+        }
+        await lista.getByRole("link", { name: "Roles y permisos" }).click();
+        await expect(page).toHaveURL(/\/administracion\/roles$/);
+        await expect(lista.getByRole("link", { name: "Roles y permisos" })).toHaveAttribute("aria-current", "page");
+        // Migas «Ajustes › Grupo › Pantalla»: el grupo no es enlace.
+        await expect(migas(page)).toContainText("Equipo y accesos");
+        await expect(migas(page).locator("a[href]")).toHaveText(["Ajustes"]);
+        await esperarSinDesbordes(page);
+        await captura(page, "roles");
+        // Al volver a «Ajustes», la última pantalla visitada.
+        await page.goto("/");
+        await irA(page, "Ajustes");
+        await expect(page).toHaveURL(/\/administracion\/roles$/);
+        // La lista tiene su propio scroll: la página no se desplaza.
+        const desplaza = await page.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight);
+        expect(desplaza).toBe(false);
+    });
+
+    test("un solo buscador: sin tildes ni mayúsculas, Enter abre el primero y sin resultados lo dice", async ({ page }) => {
+        await abrir(page, "/administracion");
+        // En escritorio «Ajustes» abre una pantalla (la primera permitida): se busca ya en ella.
+        if (!esTelefono(page)) await expect(page).toHaveURL(/\/usuarios$/);
+        const campo = page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true });
+        await expect(campo).toHaveCount(1);
+        await campo.fill("IMÁP");
+        const lista = listaAjustes(page);
+        // Lista plana, con el grupo de cada pantalla.
+        await expect(lista.getByRole("link")).toHaveCount(1);
+        await expect(lista.getByRole("link")).toContainText("Buzones que abren tickets");
+        await expect(lista.getByRole("link")).toContainText("Correo");
+        await campo.fill("TÓKENS de api");
+        await expect(lista.getByRole("link")).toHaveText([/Tokens de API/]);
+        await captura(page, "buscar");
+        await campo.press("Enter");
+        await expect(page).toHaveURL(/\/administracion\/tokens$/);
+
+        // En el teléfono el buscador está en el índice; en escritorio, en la lista de al lado.
+        if (esTelefono(page)) await page.goto("/administracion");
+        // Esc en la lista sin búsqueda no se lo queda: sigue su camino (p. ej. cerrar lo de encima).
+        const enlace = listaAjustes(page).getByRole("link", { name: "Tokens de API" });
+        await enlace.focus();
+        await page.evaluate(() => {
+            const w = window as Window & { escPrevenido?: boolean };
+            delete w.escPrevenido;
+            window.addEventListener("keydown", (e) => setTimeout(() => (w.escPrevenido = e.defaultPrevented)), { once: true });
+        });
+        await page.keyboard.press("Escape");
+        await expect.poll(() => page.evaluate(() => (window as Window & { escPrevenido?: boolean }).escPrevenido)).toBe(false);
+        await page.getByRole("searchbox", { name: "Buscar en Ajustes" }).filter({ visible: true }).fill("zzz");
+        await expect(page.getByText("Nada coincide con «zzz»")).toBeVisible();
+        await page.getByRole("button", { name: "Borrar búsqueda" }).click();
+        await expect(listaAjustes(page).getByRole("heading", { level: 2, name: "Equipo y accesos" })).toBeVisible();
+        await esperarSinDesbordes(page);
+    });
+
+    test("Ctrl K encuentra las pantallas de Ajustes del mismo catálogo, con su grupo", async ({ page }) => {
+        await abrir(page);
+        await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
+        await page.keyboard.press("Control+k");
+        const dialogo = page.getByRole("dialog", { name: "Buscar en Iris" });
+        await dialogo.getByRole("searchbox", { name: "Buscar en Iris" }).fill("imap");
+        await expect(dialogo.getByRole("option", { name: /Buzones que abren tickets/ })).toBeVisible();
+        await expect(dialogo.getByRole("option", { name: /Buzones que abren tickets/ })).toContainText("Ajustes › Correo");
+    });
+
+    test("primer grupo en el marco: Roles, Tokens, Zonas y Cuadrillas en una sola tarjeta; pastillas solo por empresa", async ({ page }) => {
+        await abrir(page, "/administracion/zonas", { despacho: true, empresas: EMPRESAS });
+        await simularAccesos(page);
+        await simularTokens(page);
+        const pantalla = page.locator('[data-slot="pantalla-ajustes"]');
+        await expect(pantalla.getByRole("heading", { level: 1, name: "Zonas" })).toBeVisible();
+        await expect(pantalla.getByRole("button", { name: "Manual de esta pantalla" })).toBeVisible();
+        // Por empresa: una pastilla por empresa (la activa elegida).
+        await expect(pantalla.getByRole("radiogroup", { name: "Empresa" }).getByRole("radio")).toHaveText(["Cable Norte", "Fibra Sur"]);
+        // Un solo nivel de tarjeta: la lista es la tarjeta, sin tarjetas adentro.
+        await expect(pantalla.locator('[data-slot="lista-filas"]')).toHaveCount(1);
+        await expect(pantalla.locator('[data-slot="lista-filas"] .surface-card')).toHaveCount(0);
+        if (esTelefono(page)) await expect(pantalla.locator('[data-slot="grupo-pantalla-ajustes"]')).toHaveText("Equipo y accesos");
+        await esperarSinDesbordes(page);
+        await captura(page, "zonas");
+        for (const [ruta, titulo, porEmpresa] of [
+            ["/administracion/cuadrillas", "Cuadrillas", true],
+            ["/administracion/roles", "Roles y permisos", false],
+            ["/administracion/tokens", "Tokens de API", false],
+        ] as const) {
+            await page.goto(ruta);
+            await expect(pantalla.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
+            await expect(pantalla.getByRole("radiogroup", { name: "Empresa" })).toHaveCount(porEmpresa ? 1 : 0);
+            await expect(pantalla.locator('[data-slot="lista-filas"]')).toHaveCount(1, { timeout: 10_000 });
+            await expect(pantalla.locator('[data-slot="lista-filas"] .surface-card')).toHaveCount(0);
+            await esperarSinDesbordes(page);
+            await captura(page, ruta.split("/").at(-1) ?? "pantalla");
+        }
+    });
+});

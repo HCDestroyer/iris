@@ -5,6 +5,7 @@ import { CORREO_GLOBAL, type OpcionesCorreo } from "./api-correo";
 import { esperarOpcion } from "./controles";
 import type { Locator } from "@playwright/test";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { listaAjustes } from "./ayudas";
 
 /*
  * Correo del sistema (`.claude/integration/contratos/correo-sistema.md`): Administración › Correo.
@@ -467,13 +468,13 @@ test.describe("Administración › Correo: ámbito y permisos", () => {
         expect(api.correo.guardados).toHaveLength(0);
     });
 
-    test("sin ninguno de los permisos no se ve la pantalla ni la tarjeta en Administración", async ({ page }) => {
+    test("sin ninguno de los permisos no se ve la pantalla ni su entrada en Ajustes", async ({ page }) => {
         const api = await abrir(page, {}, LECTOR);
         await expect(page.getByRole("form")).toHaveCount(0);
         expect(api.peticiones.some((p) => p.ruta.startsWith("/api/v1/correo-sistema/"))).toBe(false);
-        // Quien sí puede, lo encuentra en el índice.
+        // Quien sí puede, lo encuentra en la lista de Ajustes.
         await abrir(page, {}, ADMIN, UNA, "/administracion");
-        await page.getByRole("list", { name: "Secciones de administración" }).getByRole("link", { name: /^Correo/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /^Correo de avisos del sistema/ }).click();
         await expect(page).toHaveURL(/\/administracion\/correo$/);
         await expect(formulario(page)).toBeVisible();
     });

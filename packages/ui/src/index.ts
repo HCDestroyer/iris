@@ -1,7 +1,7 @@
 // @iris/ui: componentes de Iris sobre HeroUI v3 (React Aria) con la identidad Horus. Fuente TS
 // (sin build): la app la transpila (`transpilePackages`). Estilos: `@iris/ui/estilos.css`.
 // Las pantallas importan de aquí, nunca de `@heroui/react` directamente (docs/ui/guia.md).
-export { cn } from "./utilidades";
+export { cn, coincideBusqueda, normalizarBusqueda } from "./utilidades";
 export { Aviso, type PropsAviso } from "./componentes/aviso";
 export { AvatarUsuario, inicialesDe, type PropsAvatarUsuario } from "./componentes/avatar-usuario";
 export { AreaTexto, CampoArea, type PropsCampoArea } from "./componentes/area-texto";
@@ -212,6 +212,17 @@ export { PestanasSegmentadas, type PestanaSegmentada, type PropsPestanasSegmenta
 export { VistaRapida, type PropsVistaRapida } from "./componentes/vista-rapida";
 // Fase 1 del kit (dic. 2026, reglas de Argos): pasos, secuencias, confirmaciones por nivel y ajustes.
 export { BloqueAjustes, type PropsBloqueAjustes } from "./componentes/bloque-ajustes";
+export {
+    filtrarListaAjustes,
+    ListaAjustes,
+    MarcoAjustes,
+    PantallaAjustes,
+    type EntradaListaAjustes,
+    type GrupoListaAjustes,
+    type PropsListaAjustes,
+    type PropsMarcoAjustes,
+    type PropsPantallaAjustes,
+} from "./componentes/marco-ajustes";
 export { PanelIndicador, type PropsPanelIndicador, type TonoIndicadorPanel } from "./componentes/panel-indicador";
 export {
     AccionMotivoModal,

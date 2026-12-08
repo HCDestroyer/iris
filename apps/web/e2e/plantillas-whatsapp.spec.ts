@@ -163,7 +163,7 @@ test.describe("Administración › Plantillas de WhatsApp", () => {
         await expect(page.getByRole("link", { name: "Nueva plantilla" })).toHaveCount(0);
         await page.goto(`${RUTA}/502`);
         await expect(page.getByRole("heading", { name: "Recordatorio de pago", level: 1 })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Borrar" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Borrar", exact: true })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Guardar usos" })).toHaveCount(0);
     });
 });
