@@ -175,7 +175,7 @@ func claveDeActor(a contexto.Actor) string {
 //     con la cabecera Idempotent-Replayed: true;
 //   - misma clave con otra petición → 422 idempotencia_reutilizada;
 //   - misma clave mientras la primera sigue en curso → 409 idempotencia_en_proceso;
-//   - si la primera respondió 5xx, o un caso de uso la rechazó en la autorización antes de
+//   - si la primera respondió 5xx, 408 o 429, o un caso de uso la rechazó en la autorización antes de
 //     ejecutar nada (401, 403, empresa por elegir; nucleo.AutorizacionFallida) sin que otro caso
 //     de la petición se confirmara, la clave se libera y se puede reintentar;
 //   - un 408 o un 429 se responde solo ANTES de cualquier efecto (un tope, «todavía no»): libera la

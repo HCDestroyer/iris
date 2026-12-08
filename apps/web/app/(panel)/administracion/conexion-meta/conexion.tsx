@@ -1,8 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoSecreto, DialogoConfirmar, FormularioPagina, GrupoOpciones, SeccionFormulario } from "@iris/ui";
-import { BookOpen, Cloud, Link2, Lock, RefreshCw, Server, Webhook } from "lucide-react";
+import { avisar, Aviso, Boton, Campo, CampoSecreto, ConfirmacionModal, FormularioPagina, GrupoOpciones, SeccionFormulario } from "@iris/ui";
+import { BookOpen, Cloud, KeyRound, Link2, Lock, RefreshCw, Server, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { CargaRegistro } from "@/componentes/carga-registro";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { TarjetaEstado } from "@/componentes/meta/tarjeta-estado";
 import { CampoCopiar } from "@/componentes/numeros/campo-copiar";
+import { ESCRIBIR_GENERAR } from "@/componentes/numeros/generar-verify-token";
 import { SecretoCambiable, SecretoGuardado } from "@/componentes/numeros/secreto-guardado";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -57,6 +58,7 @@ function AvisoInstalacion() {
 function Formulario({ inicial }: { inicial: ConexionMeta }) {
     const router = useRouter();
     const clave = useClaveIdempotencia();
+    const claveGenerar = useClaveIdempotencia();
     const [conexion, setConexion] = useState(inicial);
     const [verifyToken, setVerifyToken] = useState<string | null>(null);
     const [error, setError] = useState<unknown>(null);
@@ -116,21 +118,25 @@ function Formulario({ inicial }: { inicial: ConexionMeta }) {
         }
     }
 
+    /** Si falla, el error queda dentro del modal y el token de antes sigue valiendo. */
     async function generarOtro() {
+        let r: Awaited<ReturnType<typeof actualizarConexionMeta>>;
         try {
-            const r = await actualizarConexionMeta(
+            r = await actualizarConexionMeta(
                 { version: conexion.version, modo: "propia", appId: conexion.appId ?? "", configId: conexion.configId ?? "", graphVersion: conexion.graphVersionPropia, generarVerifyToken: true },
-                nuevaClaveIdempotencia(),
+                claveGenerar.actual(),
             );
-            setConexion(r.conexion);
-            setVerifyToken(r.verifyToken);
-            form.reset({ ...form.getValues(), requiereSecreto: !r.conexion.appSecretGuardadoEn });
-            avisar({ titulo: "Token de verificación nuevo: pégalo en Meta" });
+            claveGenerar.renovar();
         } catch (e) {
-            setError(e);
-        } finally {
-            setGenerar("cerrado");
+            // Sin respuesta, 408, 429 o 5xx se reintenta con la misma clave: si el primer intento sí
+            // llegó, la API devuelve el mismo token y no se pierde.
+            claveGenerar.trasError(e);
+            throw e;
         }
+        setConexion(r.conexion);
+        setVerifyToken(r.verifyToken);
+        form.reset({ ...form.getValues(), requiereSecreto: !r.conexion.appSecretGuardadoEn });
+        avisar({ titulo: "Token de verificación nuevo: pégalo en Meta" });
     }
 
     const conflicto = error instanceof ErrorApi && error.estado === 409;
@@ -333,14 +339,20 @@ function Formulario({ inicial }: { inicial: ConexionMeta }) {
                     </SeccionFormulario>
                 </>
             )}
-            <DialogoConfirmar
+            <ConfirmacionModal
                 open={generar === "abierto"}
                 onOpenChange={(a) => setGenerar(a ? "abierto" : "cerrado")}
+                icono={KeyRound}
                 titulo="¿Generar otro token de verificación?"
-                descripcion="El de ahora deja de valer y el webhook de la app queda sin verificar hasta que pegues el nuevo en Meta y pulses «Verificar y guardar»."
-                textoConfirmar="Generar otro"
+                resumen={[
+                    { etiqueta: "Conexión", valor: "App de Meta propia" },
+                    { etiqueta: "App ID", valor: conexion.appId ?? "—" },
+                ]}
+                efecto="El de ahora deja de valer y el webhook de la app queda sin verificar para todo este Iris hasta que pegues el nuevo en Meta y pulses «Verificar y guardar»."
+                escribir={ESCRIBIR_GENERAR}
+                confirmar="Generar otro"
                 textoOcupado="Generando…"
-                alConfirmar={generarOtro}
+                ejecutar={generarOtro}
             />
         </FormularioPagina>
     );
