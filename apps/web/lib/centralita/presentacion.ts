@@ -70,7 +70,7 @@ export function textoPrueba(p: PruebaCentralita): { tono: Tono; titulo: string; 
             return {
                 tono: "error",
                 titulo: "El certificado no es el guardado",
-                detalle: "La centralita presentó otro certificado. Compara la huella nueva con la de Issabel antes de confiar en ella.",
+                detalle: "La centralita presentó otro certificado. Abajo está la huella nueva: compárala con la de Issabel y, si es la misma, confírmala para reemplazar la guardada.",
                 listo: false,
             };
         case "sin_comprobar":

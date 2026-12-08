@@ -99,7 +99,7 @@ export function textoPruebaTelefono(p: Pick<PruebaTelefono, "estado">): { tono: 
         case "ok":
             return { tono: "success", titulo: "La Issabel respondió por WSS", detalle: "Iris se conectó al puerto y la centralita contestó en SIP. Compara la huella del certificado con la de tu Issabel." };
         case "huella_distinta":
-            return { tono: "error", titulo: "El certificado cambió", detalle: "La huella no es la que guardaste. Si renovaste el certificado del 8089, compara la nueva; si no, avisa a quien administra la centralita." };
+            return { tono: "error", titulo: "El certificado cambió", detalle: "La huella no es la que guardaste. Si renovaste el certificado del 8089, abajo está la nueva: compárala con la de tu Issabel, confírmala y guarda para reemplazar la anterior. Si no lo renovaste, no la confirmes y avisa a quien administra la centralita." };
         case "no_es_sip":
             return { tono: "error", titulo: "Abrió, pero no habla SIP", detalle: "Revisa el transporte transport-wss de PJSIP (pjsip reload) y la ruta (de fábrica /ws)." };
         case "no_conecta":

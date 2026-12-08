@@ -21,7 +21,7 @@ export {
     TIPOS_EVIDENCIA,
     TIPOS_SUELTOS,
 } from "./aplicar";
-export { CODIGO_SESION_AJENA, codigoProblema, errorSesionAjena, ErrorSync, ErrorTransporte, PREFIJO_PROBLEMA, type CodigoErrorLocal } from "./errores";
+export { CODIGO_RESULTADO_INCIERTO, CODIGO_SESION_AJENA, codigoProblema, errorSesionAjena, ErrorSync, ErrorTransporte, PREFIJO_PROBLEMA, type CodigoErrorLocal } from "./errores";
 export {
     CABECERA_APP,
     CABECERA_CANAL,

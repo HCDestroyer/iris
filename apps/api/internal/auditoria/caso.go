@@ -147,6 +147,7 @@ func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 		if c.AuditarExito != nil && !c.AuditarExito(salida) && len(t.cambios) == 0 {
 			return nil
 		}
+		t.auditado = true
 		return registrar(ctx, t, tx, c.Accion, t.entradaAuditada(entrada), nil)
 	})
 	if err != nil {
@@ -161,9 +162,10 @@ func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 
 	if externa != nil {
 		externa.ganchos = append(externa.ganchos, t.ganchos...)
+		externa.efectosHijos = externa.efectosHijos || t.conEfectos()
 		return salida, nil
 	}
-	nucleo.CasoConfirmado(ctx)
+	nucleo.CasoConfirmado(ctx, t.conEfectos())
 	for _, g := range t.ganchos {
 		correrGancho(ctx, g)
 	}

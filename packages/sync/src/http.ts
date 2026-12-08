@@ -4,12 +4,15 @@
 // (`X-Iris-Empresa`); aquí se agrega el canal `X-Iris-Canal: campo` a toda petición.
 import type { ClienteIris, Schema } from "@iris/contratos";
 import type { MiBodega, OrdenesLibres, Problema, Traslado } from "./contrato";
-import { ErrorTransporte } from "./errores";
+import { CODIGO_RESULTADO_INCIERTO, ErrorTransporte } from "./errores";
 import type { TransportePosiciones } from "./posiciones";
 import type { RespuestaApi, Subidor, Transporte } from "./transporte";
+import { crearGeneradorUuid7 } from "./uuid7";
 
 export const CABECERA_CANAL = "X-Iris-Canal";
 const CANAL = { [CABECERA_CANAL]: "campo" } as const;
+/** Claves de un solo uso para consultar un alta cuya clave quedó incierta. */
+const claveDeConsulta = crearGeneradorUuid7();
 const VERSION_TUS = "1.0.0";
 
 /**
@@ -210,14 +213,28 @@ function offsetDe(respuesta: Response): number {
 export function crearSubidorApi(cliente: ClienteIris, app?: IdentidadApp): Subidor {
     return {
         async crear(entrada) {
-            const { datos } = await resolver(
-                cliente.POST("/api/v1/adjuntos", {
-                    body: entrada,
-                    params: { header: { "Idempotency-Key": entrada.id } },
-                    headers: conApp(app),
-                }),
-            );
-            return datos;
+            const alta = async (clave: string) =>
+                (
+                    await resolver(
+                        cliente.POST("/api/v1/adjuntos", {
+                            body: entrada,
+                            params: { header: { "Idempotency-Key": clave } },
+                            headers: conApp(app),
+                        }),
+                    )
+                ).datos;
+            try {
+                return await alta(entrada.id);
+            } catch (e) {
+                if (!(e instanceof ErrorTransporte && e.codigo === CODIGO_RESULTADO_INCIERTO)) {
+                    throw e;
+                }
+                // 409 idempotencia_resultado_incierto: el alta con esta clave falló después de empezar
+                // y repetirla con la misma daría el mismo 409 durante 24 h. El alta es idempotente por
+                // `id` (repetida con los mismos datos devuelve el adjunto y lo recibido): se consulta su
+                // estado con una clave de un solo uso, sin riesgo de crear otro.
+                return alta(`${entrada.id}:${claveDeConsulta()}`);
+            }
         },
         async consultarOffset(id) {
             const { respuesta } = await resolver(

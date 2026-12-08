@@ -206,6 +206,14 @@ test.describe("cada reporte", () => {
         await expect(porPrioridad.getByRole("row").filter({ hasText: "Baja" })).toContainText("Sin datos");
         await expect(porPrioridad.getByRole("row").filter({ hasText: "Baja" })).not.toContainText("0 %");
         await expect(page.getByRole("region", { name: "Por categoría" }).getByRole("row").filter({ hasText: "Sin categoría" })).toContainText("Sin datos");
+
+        // Un solo nivel de tarjeta: los indicadores son paneles grises sin borde y la tabla no tiene
+        // caja propia; llega de borde a borde de la tarjeta del reporte (su cabecera gris también).
+        expect(await indicador(page, "Respuesta en tiempo").evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("0px");
+        const tarjeta = await page.locator('[data-reporte="sla"]').boundingBox();
+        const contenedor = await porPrioridad.locator('[data-slot="tabla-contenedor"]').boundingBox();
+        expect(tarjeta && contenedor && Math.abs(contenedor.x - tarjeta.x) <= 2 && Math.abs(contenedor.x + contenedor.width - (tarjeta.x + tarjeta.width)) <= 2, JSON.stringify({ tarjeta, contenedor })).toBe(true);
+        expect(await porPrioridad.locator('[data-slot="tabla"]').evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("0px");
     });
 
     test("Resolución: mediana y promedio legibles", async ({ page, context, baseURL }) => {
