@@ -1,13 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, AreaTexto, Boton, Cargando, cn, FormularioPagina, Interruptor, liberarProteccion, ListaEleccion, SeccionFormulario, Selector } from "@iris/ui";
+import { avisar, Aviso, AreaTexto, Boton, Cargando, cn, FormularioPagina, Interruptor, liberarProteccion, ListaEleccion, SeccionFormulario, SecuenciaAvance, Selector } from "@iris/ui";
 import {
     ChevronRight,
     Hand,
     Info,
     Moon,
-    PlugZap,
     Sparkles,
     UserRound,
     Zap,
@@ -49,8 +48,9 @@ import {
     type ValoresPrincipal,
 } from "@/lib/asistente/fase3";
 import type { AjustesAsistente } from "@/lib/asistente/tipos";
+import { seccionesAsistente } from "@/lib/asistente/secuencia";
 import { conVisitas, resumenVisitas, type Visitas } from "@/lib/asistente/visitas";
-import { explicarErrorDeApi, nombreMes, textoPausado, type ExplicacionError } from "@/lib/asistente/presentacion";
+import { explicarErrorDeApi, nombreMes, type ExplicacionError } from "@/lib/asistente/presentacion";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 
@@ -164,25 +164,7 @@ function Formulario({ datos, alGuardar }: { datos: Datos; alGuardar: (d: Datos) 
             }}
             error={
                 <>
-                    {bloqueado ? (
-                        <Aviso
-                            tono="warning"
-                            icono={PlugZap}
-                            titulo="Falta conectar la IA"
-                            data-testid="sin-conexion"
-                            accion={
-                                <Boton asChild tamano="sm">
-                                    <Link href={`${BASE}/conexion`}>
-                                        <PlugZap />
-                                        Conectar la IA
-                                    </Link>
-                                </Boton>
-                            }
-                        >
-                            El asistente necesita un proveedor de IA para sugerir y responder. Conéctalo y vuelve aquí.
-                        </Aviso>
-                    ) : null}
-                    <AvisoPausa />
+                    <SecuenciaAsistente ajustes={guardado.ajustes} categorias={guardado.categorias} />
                     {error ? (
                         <Aviso tono="error" titulo={conflicto ? "Alguien más cambió los ajustes" : "No se pudo guardar"}>
                             {conflicto
@@ -307,6 +289,32 @@ function Formulario({ datos, alGuardar }: { datos: Datos; alGuardar: (d: Datos) 
                 <EnlaceSeguir href={`${BASE}/categorias`}>Categorías</EnlaceSeguir>
             </nav>
         </FormularioPagina>
+    );
+}
+
+/** Lleva a la primera pregunta (el scroll va dentro del contenedor) y le pasa el foco. */
+function irAPreguntas() {
+    const primera = document.querySelector<HTMLInputElement>('input[name="modoAutonomo"]:not(:disabled)');
+    primera?.scrollIntoView({ behavior: "smooth", block: "center" });
+    primera?.focus({ preventScroll: true });
+}
+
+/**
+ * «Asistente listo · N de 4» (fase 3 del rediseño): IA conectada → las tres preguntas → tipos de
+ * mensaje → límites y tope del mes, con lo guardado (no con lo que se está escribiendo) y el uso del
+ * mes. Sin conectar la IA, «Completar lo que falta» dice «Conectar la IA».
+ */
+function SecuenciaAsistente({ ajustes, categorias }: { ajustes: AjustesAsistente; categorias: readonly Categoria[] }) {
+    const uso = useLectura((signal) => leerUso(undefined, signal));
+    const secciones = seccionesAsistente(ajustes, categorias, uso, { irAPreguntas });
+    const conectada = secciones[0]?.estado === "listo";
+    return (
+        <SecuenciaAvance
+            titulo="Asistente listo"
+            secciones={secciones}
+            alReintentar={uso.reintentar}
+            {...(conectada ? {} : { textoCompletar: "Conectar la IA" })}
+        />
     );
 }
 
@@ -462,25 +470,6 @@ function ResultadoPrueba({ prueba }: { prueba: PruebaMensaje }) {
 }
 
 /** Con el uso en pausa por el tope, se dice aquí (el aviso de la campana trae a esta pantalla). */
-function AvisoPausa() {
-    const uso = useLectura((signal) => leerUso(undefined, signal));
-    if (uso.estado !== "listo" || !uso.datos.pausado) return null;
-    return (
-        <Aviso
-            tono="error"
-            titulo="En pausa por el tope"
-            data-testid="uso-pausado"
-            accion={
-                <Boton asChild variante="secundario" tamano="sm">
-                    <Link href={`${BASE}/conexion#uso`}>Ver el uso y el tope</Link>
-                </Boton>
-            }
-        >
-            Se llegó al tope del mes y no sugiere ni resume. {textoPausado(uso.datos.mes)}
-        </Aviso>
-    );
-}
-
 /** «Efecto en el SLA (este mes)» (`GET /asistente/efecto`). Si no se pudo leer: «Reintentar», sin cifras. */
 function Efecto() {
     const lectura = useLectura((signal) => leerEfecto(undefined, signal));

@@ -322,6 +322,37 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
                 return true;
             }
 
+            // Estado de Argos (contrato 0.8.0 §2.5 d), lo mínimo para «Argos listo»: el conector activo (o el
+            // más reciente), la primera sincronización completa y las empresas del alcance. Las pruebas de
+            // la pantalla de estado lo reemplazan con su propio `page.route`.
+            if (ruta === "/api/v1/integraciones/argosisp/estado" && metodo === "GET") {
+                if (!puede("integraciones.ver")) return (await prohibido(), true);
+                const argos = conectores.filter((c) => c.sistema === "argosisp");
+                const c = argos.find((x) => x.estado === "activo") ?? argos.at(-1);
+                const ahora = "2026-10-01T15:10:00Z";
+                const estado: Schema<"EstadoConexionArgos"> = {
+                    ...(c ? { conector: structuredClone(c) } : {}),
+                    contratoIris: "0.15.1",
+                    contratoArgos: c ? "0.15.1" : null,
+                    versionArgos: c?.versionRemota ?? null,
+                    capacidades: { portal_argos: false, solicitudes_servicio: false, adjuntos_ticket: false, tipo_servicio: false, corte_manual: false },
+                    funcionesApagadas: [],
+                    instantaneas: [],
+                    fallos: { webhooksConError: 0, ultimoWebhookErrorEn: null, webhooksRechazados: 0, pendientes: [] },
+                    empresas: c ? [{ id: 10, nombre: "Cable Norte", nit: "123" }] : null,
+                    alcanceGlobal: c ? false : null,
+                    ...(c?.estado === "activo"
+                        ? {
+                              sincronizacion: {
+                                  id: "019a9c3e-0000-7000-8000-0000000000aa", conectorId: c.id, estado: "completa", origen: "activacion", excluirRetirados: true, contratoArgos: "0.15.1",
+                                  iniciadaEn: ahora, actualizadaEn: ahora, terminadaEn: ahora, informeEstado: "informado", informadoEn: ahora, informeDetalle: null, etapas: [],
+                              },
+                          }
+                        : {}),
+                };
+                await json(route, estado);
+                return true;
+            }
             if (ruta === "/api/v1/integraciones/conectores" && metodo === "GET") {
                 if (!puede("integraciones.ver")) return (await prohibido(), true);
                 await json(route, { data: conectores, nextCursor: null } satisfies Schema<"PaginaConector">);
