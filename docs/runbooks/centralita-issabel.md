@@ -193,6 +193,32 @@ bind = 0.0.0.0
 Y en `/etc/asterisk/rtp.conf`: `icesupport = yes` y el rango de audio (`rtpstart = 10000`, `rtpend = 20000`).
 No hace falta STUN: el navegador siempre llega por el TURN de Iris.
 
+### 9.2.1 «Wrong password» con la contraseña correcta: `chan_sip` atiende el WebSocket
+
+**Síntoma.** «Probar registro» dice que la centralita no aceptó la contraseña, y en la consola de Asterisk
+(`asterisk -rvvv`) aparece `chan_sip.c: Registration from '<sip:9901@…>' failed … - Wrong password`, aunque la
+contraseña sea idéntica a la de la extensión PJSIP. `asterisk -rx "sip show peer 9901"` dice «Peer 9901 not found».
+
+**Causa.** Solo un módulo puede atender el protocolo WebSocket `sip`. Si `chan_sip` lo toma,
+`res_pjsip_transport_websocket.so` queda en **Not Running**, y `chan_sip` rechaza con «Wrong password» a toda
+extensión PJSIP (no distingue «no existe» de «contraseña mala»). Se comprueba con:
+
+```sh
+asterisk -rx "module show like websocket"   # res_pjsip_transport_websocket.so debe estar Running
+```
+
+**Arreglo** (probado en Asterisk 18 de Issabel; no toca las extensiones normales de `chan_sip`):
+
+```sh
+echo "websocket_enabled=no" >> /etc/asterisk/sip_general_custom.conf
+asterisk -rx "module reload chan_sip.so"
+asterisk -rx "module load res_pjsip_transport_websocket.so"
+asterisk -rx "module show like websocket"   # ahora: Running
+```
+
+Si `module load` falla, el mensaje dice por qué (por ejemplo un `noload` en `/etc/asterisk/modules.conf`). Después,
+**Probar registro** en Iris. Cada intento fallido cuenta para fail2ban: antes, 9.4.1.
+
 ### 9.3 Una extensión PJSIP por persona que usa el teléfono de Iris
 
 En **PBX › Extensiones**, una extensión **PJSIP** propia para el teléfono de Iris de cada persona (no la del

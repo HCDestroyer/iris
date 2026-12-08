@@ -33,7 +33,7 @@ Solo a números de Guatemala (8 dígitos que empiezan por 2 a 7) y a extensiones
 **«La centralita no aceptó la contraseña» y en la Issabel dice «Wrong password».**
 La contraseña que Iris tiene no es idéntica a la de la extensión en la Issabel. Iris quita los espacios del
 inicio y del final al guardarla; revisa lo demás: mayúsculas que el teléfono cambió solas, letras parecidas (l/I, O/0) o
-un usuario SIP distinto del de la Issabel. Para descartar, pon en la Issabel una contraseña simple de 12 letras y números,
+un usuario SIP distinto del de la Issabel. Si la extensión es PJSIP y la consola de la Issabel dice «chan_sip … Wrong password», no es la contraseña: `chan_sip` está atendiendo el WebSocket en lugar de PJSIP (runbook de la centralita, 9.2.1). Para descartar otras causas, pon en la Issabel una contraseña simple de 12 letras y números,
 aplica los cambios y escríbela aquí con «Cambiar la contraseña».
 
 **Cambié el usuario SIP de una extensión.**
