@@ -1523,9 +1523,20 @@ Medida por omisión `md` (40 px); en la barra de acción del teléfono, 48 px.
 `AccionMotivoModal` genera una `Idempotency-Key` nueva cada vez que se abre (`claveIdempotencia`:
 `crypto.randomUUID` o `crypto.getRandomValues`, nunca `Math.random`) y no la pone en el DOM. Tras un
 error (`claveTrasErrorPorOmision`) estrena clave **solo** con una respuesta definitiva (4xx salvo 408
-y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo agotado), con 408, 429 o
-5xx (la API libera la clave) reintenta con la misma, para no duplicar la acción si el primer intento
-llegó.
+y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo agotado), con 408, 429,
+5xx o 409 `idempotencia_en_proceso` reintenta con la misma, para no duplicar la acción si el primer
+intento llegó. Un 5xx sin efectos libera la clave en la API; uno que llegó después de un efecto (el caso
+confirmó, o se llamó a otro sistema: `nucleo.EfectoExterno`) la deja **incierta**, y repetirla da 409
+`idempotencia_resultado_incierto`: se conserva y la pantalla dice «Puede que ya se haya hecho. Recarga
+para comprobarlo antes de repetirla.» (`TEXTO_INCIERTO`). Con 409 `idempotencia_no_repetible` (la acción ya se hizo y su
+respuesta llevaba un secreto) también la conserva y la pantalla dice «Esta acción ya se hizo. Recarga
+para ver el resultado.» (`mensajeDeError`, `describirErrorConfirmacion`): una clave nueva la repetiría. Un
+componente que sigue montado entre intentos (un modal que solo se oculta, una ficha que cambia de
+entidad) pasa `useClaveIdempotencia(contexto)` con lo que identifica el intento (`${abierto}:${id}`):
+al cambiar, la clave se renueva y volver a abrir no queda trabado en ese 409. Si la clave se lleva a
+mano con `useState` + `claveTrasError`, `useRenovarClaveAlCambiar(contexto, renovar)` hace lo mismo. Es la regla única de Iris: vive en `@iris/ui/idempotencia` y el
+panel la usa también fuera de los modales (`claveTrasError` de `lib/api/cliente.ts` y `trasError` de
+`useClaveIdempotencia`).
 
 **Errores dentro de los modales:** por omisión, solo «No se pudo completar. Intenta otra vez.»; nunca
 el `message` del error. El panel fija una vez `ProveedorConfirmaciones` (en `app/layout.tsx`) con

@@ -198,7 +198,9 @@ describe("ConfirmacionModal y AccionMotivoModal", () => {
         const crear = () => `nueva-${++n}`;
         expect(claveTrasErrorPorOmision({ estado: 409 }, "k", crear)).toBe("nueva-1");
         expect(claveTrasErrorPorOmision({ status: 422 }, "k", crear)).toBe("nueva-2");
-        for (const sinCambio of [{ estado: 0 }, { estado: 408 }, { estado: 429 }, { estado: 500 }, { status: 503 }, new TypeError("Failed to fetch"), null, "x"]) {
+        expect(claveTrasErrorPorOmision({ estado: 400 }, "k", crear)).toBe("nueva-3");
+        // 409 `idempotencia_en_proceso`: el primer intento sigue corriendo; una clave nueva lo duplicaría.
+        for (const sinCambio of [{ estado: 0 }, { estado: 408 }, { estado: 429 }, { estado: 500 }, { status: 503 }, { estado: 409, codigo: "idempotencia_en_proceso" }, { estado: 409, codigo: "idempotencia_no_repetible" }, { estado: 409, codigo: "idempotencia_resultado_incierto" }, new TypeError("Failed to fetch"), null, "x"]) {
             expect(claveTrasErrorPorOmision(sinCambio, "k", crear)).toBe("k");
         }
         // La regla de la app manda sobre la del kit.

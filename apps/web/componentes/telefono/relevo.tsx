@@ -173,7 +173,8 @@ const ESCRIBIR_ROTAR = "CAMBIAR";
  * y las llamadas más largas se cortan. Se escribe CAMBIAR; si falla, el error queda dentro del modal.
  */
 export function ConfirmarRotarRelevo({ relevo: r, abierto, alCerrar, alRotar }: { relevo: RelevoTelefono; abierto: boolean; alCerrar: () => void; alRotar: (r: RelevoTelefono) => void }) {
-    const clave = useClaveIdempotencia();
+    // El modal sigue montado al cerrarse: al abrirlo de nuevo, clave nueva.
+    const clave = useClaveIdempotencia(abierto);
     return (
         <ConfirmacionModal
             open={abierto}

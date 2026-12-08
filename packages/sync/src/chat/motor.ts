@@ -13,7 +13,7 @@
 //   Todo se aplica por id (un evento puede llegar dos veces) y el cursor se guarda. 410
 //   `cursor_vencido` borra la caché (no la cola), recarga y sigue sin cursor.
 // - Nunca registra el texto de un mensaje.
-import { ErrorTransporte, CODIGO_SESION_AJENA } from "../errores";
+import { ErrorTransporte, CODIGO_RESULTADO_INCIERTO, CODIGO_SESION_AJENA } from "../errores";
 import { msDeRetryAfter } from "../posiciones";
 import { calcularEspera, ESPERA_POR_DEFECTO, relojSistema, type OpcionesEspera, type Reloj } from "../reloj";
 import type { Subidor } from "../transporte";
@@ -688,7 +688,10 @@ export class MotorChat {
             // Fallaría igual: la orden sigue cerrada. Solo «Descartar» (o reintentar si se reabre).
             throw new ErrorChatLocal("conversacion_cerrada", textoSoloLectura(conversacion) ?? "Este chat ya no admite mensajes");
         }
-        if (s.tipo === "enviar" && !s.enviado && (CODIGOS_ID_NUEVO.has(s.error?.codigo ?? "") || (s.error?.status === 409 && s.foto))) {
+        // El 409 idempotencia_resultado_incierto no dice que el id esté usado: no se sabe si se hizo.
+        // Se reintenta con el mismo id (el alta de la foto lo resuelve consultando con otra clave).
+        const incierto = s.error?.codigo === CODIGO_RESULTADO_INCIERTO;
+        if (s.tipo === "enviar" && !s.enviado && !incierto && (CODIGOS_ID_NUEVO.has(s.error?.codigo ?? "") || (s.error?.status === 409 && s.foto))) {
             // El id (o la foto) ya está en otro mensaje: sale como uno nuevo, en el mismo lugar.
             const nuevo = this.generarId();
             const lote: LoteChat = {};
@@ -875,7 +878,7 @@ export class MotorChat {
             if (s.foto) {
                 cuerpo.adjunto_id = s.foto.id;
             }
-            const { mensaje } = await this.transporte.enviarMensaje(s.conversacionId, cuerpo);
+            const { mensaje } = await this.enviarConClave(s.conversacionId, cuerpo);
             if (!s.foto || s.foto.fase === "subida" || mensaje.eliminado) {
                 await this.guardar({ salida: { borrar: [s.id] }, ...(s.foto ? { bytes: { borrar: [s.foto.id] } } : {}), ...this.loteMensaje(this.conFotoCompleta(mensaje, s)) });
                 this.emitir();
@@ -891,6 +894,23 @@ export class MotorChat {
             const m = this.buscarMensaje(s.mensajeId);
             await this.guardar({ salida: { borrar: [s.id] }, bytes: { borrar: [s.foto.id] }, ...(m ? this.loteMensaje(this.conFotoCompleta(m, s)) : {}) });
             this.emitir();
+        }
+    }
+
+    /**
+     * Envía con la clave = el id del mensaje. Si esa clave quedó incierta (409
+     * `idempotencia_resultado_incierto`: el envío falló después de empezar y repetirla daría el
+     * mismo 409 durante 24 h), reenvía con una clave de un solo uso: el alta es idempotente por id
+     * (si llegó, devuelve el mismo mensaje; con otro contenido, 409 `mensaje_id_reutilizado`).
+     */
+    private async enviarConClave(conversacionId: number, cuerpo: CuerpoEnviarMensaje) {
+        try {
+            return await this.transporte.enviarMensaje(conversacionId, cuerpo);
+        } catch (e) {
+            if (!(e instanceof ErrorTransporte && e.codigo === CODIGO_RESULTADO_INCIERTO)) {
+                throw e;
+            }
+            return this.transporte.enviarMensaje(conversacionId, cuerpo, `${cuerpo.id}:${this.generarId()}`);
         }
     }
 

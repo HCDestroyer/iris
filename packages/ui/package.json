@@ -12,6 +12,10 @@
             "types": "./src/index.ts",
             "default": "./src/index.ts"
         },
+        "./idempotencia": {
+            "types": "./src/idempotencia.ts",
+            "default": "./src/idempotencia.ts"
+        },
         "./firma": {
             "types": "./src/componentes/firma.ts",
             "default": "./src/componentes/firma.ts"

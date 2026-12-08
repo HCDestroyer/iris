@@ -51,8 +51,11 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
     const v = { host: valores.host ?? "", puerto: valores.puerto ?? 5039, usuario: valores.usuario ?? "", secreto: valores.secreto ?? "", cambiarSecreto: valores.cambiarSecreto ?? false };
     const destinoCambiado = cambiaDestino(v, c);
     const vigente = prueba !== null && prueba.clave === clavePrueba(v) ? prueba.resultado : null;
-    const listo = vigente?.estado === "ok" && huellaOk;
-    const faltan = listo ? [] : vigente?.estado === "ok" ? ["confirmar la huella"] : ["probar la conexión"];
+    // Si el certificado cambió, la prueba corta antes de entrar pero trae la huella nueva: se puede confirmar y reemplazar la guardada.
+    const huellaNueva = vigente?.estado === "huella_distinta" && !!vigente.huella;
+    const confirmable = (vigente?.estado === "ok" || huellaNueva) && !!vigente?.huella;
+    const listo = confirmable && huellaOk;
+    const faltan = listo ? [] : confirmable ? ["confirmar la huella"] : ["probar la conexión"];
 
     async function probar() {
         const ok = await form.trigger(["host", "usuario", "secreto"]);
@@ -83,7 +86,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
 
     /** Guarda y, si estaba apagada, la prueba otra vez y la enciende. */
     async function guardar(d: ValoresConexion) {
-        if (!vigente || vigente.estado !== "ok" || !vigente.huella) return;
+        if (!vigente || !confirmable || !vigente.huella) return;
         setError(null);
         try {
             const cuerpo = {
@@ -124,7 +127,7 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
             titulo="Conexión con Issabel"
             descripcion="Iris solo escucha la centralita. Prueba antes de guardar."
             alEnviar={form.handleSubmit(async (d) => {
-                if (!vigente || vigente.estado !== "ok" || !vigente.huella) return;
+                if (!vigente || !confirmable || !vigente.huella) return;
                 // Encenderla empieza a escuchar la Issabel: nivel 1, con su resumen.
                 if (!c?.activa) setPorEncender(d);
                 else await guardar(d);
@@ -199,12 +202,17 @@ function Formulario({ centralita: c }: { centralita: Centralita | null }) {
                     </Boton>
                 </div>
                 {vigente ? <ResultadoPrueba prueba={vigente} /> : null}
-                {vigente?.estado === "ok" && vigente.huella ? (
+                {confirmable && vigente?.huella ? (
                     <div className="grid gap-2 rounded-lg border border-border p-3" data-slot="huella">
-                        <p className="text-sm font-semibold">Huella del certificado</p>
+                        <p className="text-sm font-semibold">{huellaNueva ? "Huella nueva del certificado" : "Huella del certificado"}</p>
+                        {huellaNueva && c?.huellaTls ? (
+                            <p className="text-xs text-muted-foreground">
+                                Guardada ahora: <span className="font-mono break-all">{huellaLegible(c.huellaTls)}</span>
+                            </p>
+                        ) : null}
                         <p className="font-mono text-xs break-all">{huellaLegible(vigente.huella)}</p>
                         <Casilla
-                            etiqueta="Es la misma que muestra mi Issabel. Si un día cambia, Iris se detiene y me avisa."
+                            etiqueta={huellaNueva ? "Es la nueva huella de mi Issabel: reemplazar la guardada" : "Es la misma que muestra mi Issabel. Si un día cambia, Iris se detiene y me avisa."}
                             checked={huellaOk}
                             onChange={(e) => setHuellaOk(e.target.checked)}
                         />
