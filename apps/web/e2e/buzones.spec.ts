@@ -31,7 +31,7 @@ test.describe("buzones de correo", () => {
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/");
         await irAAjuste(page, /Buzones que abren tickets/);
-        await expect(page.getByRole("heading", { name: "Buzones de correo" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Buzones que abren tickets" })).toBeVisible();
 
         const soporte = tarjeta(page, "soporte@isp.gt");
         await expect(soporte).toContainText("Activo");

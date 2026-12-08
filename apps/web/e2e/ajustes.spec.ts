@@ -190,4 +190,50 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
         await esperarSinDesbordes(page);
         await captura(page, "bandeja");
     });
+
+    test("tercer grupo en el marco: Accesos y Actividad en una sola tarjeta, Datos legales y Correo con tarjeta única, Buzones en el marco", async ({ page }) => {
+        const [unaEmpresa] = EMPRESAS;
+        await abrir(page, "/administracion/accesos", { empresas: unaEmpresa ? [unaEmpresa] : [], legal: {}, correo: {} });
+        await simularAccesos(page);
+        const pantalla = page.locator('[data-slot="pantalla-ajustes"]');
+        const sinDesbordes = async () => {
+            await esperarSinDesbordes(page);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        };
+        // Accesos y Actividad: los filtros y la lista en la misma tarjeta, filas sin caja propia; de toda la instalación (sin pastillas).
+        for (const [ruta, titulo, lista, fila] of [
+            ["/administracion/accesos", "Accesos", "Accesos", "[data-acceso]"],
+            ["/administracion/actividad-app", "Actividad de la app", "Técnicos", "[data-tecnico]"],
+        ] as const) {
+            await page.goto(ruta);
+            await expect(pantalla.getByRole("heading", { level: 1, name: titulo, exact: true })).toBeVisible();
+            await expect(pantalla.getByRole("button", { name: "Manual de esta pantalla" })).toBeVisible();
+            await expect(pantalla.getByTestId("pastilla-empresa")).toHaveCount(0);
+            const tarjeta = pantalla.locator('[data-slot="tarjeta-ajustes"]');
+            await expect(tarjeta).toHaveCount(1);
+            await expect(tarjeta.getByRole("list", { name: lista }).locator(fila).first()).toBeVisible();
+            await expect(tarjeta.locator(".surface-card")).toHaveCount(0);
+            if (esTelefono(page)) await expect(pantalla.locator('[data-slot="grupo-pantalla-ajustes"]')).toHaveText("Equipo y accesos");
+            await sinDesbordes();
+            await captura(page, ruta.split("/").at(-1) ?? "pantalla");
+        }
+        // Datos legales y Correo: un formulario en una sola tarjeta; los bloques de adentro sin caja propia.
+        for (const [ruta, nombre] of [
+            ["/administracion/datos-legales", "Datos legales"],
+            ["/administracion/correo", "Correo de avisos del sistema"],
+        ] as const) {
+            await page.goto(ruta);
+            const secciones = page.getByRole("form", { name: nombre, exact: true }).locator('[data-slot="secciones-formulario"]');
+            await expect(secciones).toHaveCount(1);
+            await expect(secciones.locator(".surface-card")).toHaveCount(0);
+            await sinDesbordes();
+            await captura(page, ruta.split("/").at(-1) ?? "pantalla");
+        }
+        // Buzones: en el marco, con el título del catálogo y la pastilla de su empresa.
+        await page.goto("/administracion/buzones");
+        await expect(pantalla.getByRole("heading", { level: 1, name: "Buzones que abren tickets" })).toBeVisible();
+        await expect(pantalla.getByTestId("pastilla-empresa")).toHaveText("Cable Norte");
+        await sinDesbordes();
+        await captura(page, "buzones");
+    });
 });

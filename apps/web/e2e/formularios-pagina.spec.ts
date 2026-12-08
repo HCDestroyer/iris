@@ -300,7 +300,7 @@ test.describe("formularios en pantalla propia", () => {
         await page.getByRole("link", { name: "Nuevo buzón" }).click();
         await expect(page).toHaveURL(/\/administracion\/buzones\/nuevo$/);
         const f = page.getByRole("form", { name: "Nuevo buzón" });
-        await expect(migas(page)).toContainText("Buzones de correo");
+        await expect(migas(page)).toContainText("Buzones que abren tickets");
         const paso = f.locator('[data-slot="paso-asistente"]');
         await expect(paso).toHaveAttribute("data-paso", "recibir");
         await expect(page.getByRole("navigation", { name: "Pasos para agregar el buzón" }).locator('[aria-current="step"]')).toContainText("Recibir");
@@ -311,7 +311,7 @@ test.describe("formularios en pantalla propia", () => {
         await f.getByLabel("Usuario IMAP").fill("ventas@isp.gt");
         await f.getByLabel("Contraseña IMAP").fill("clave-imap");
         await f.getByLabel("authserv-id del servidor de correo").fill("mx.isp.gt");
-        await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones de correo");
+        await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones que abren tickets");
 
         // Paso 1 completo: «Siguiente» pasa a «Enviar». Ahí falta el SMTP: «Siguiente» lo marca y no avanza.
         await f.getByRole("button", { name: "Siguiente" }).click();
