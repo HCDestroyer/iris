@@ -31,12 +31,11 @@ import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { rutaExtension, TarjetaGrupos, TarjetaTelefono } from "@/componentes/telefono/administracion";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { activarCentralita, asignarExtension, confirmarHuella, desactivarCentralita, leerCentralita, leerExtensiones, probarCentralita, quitarExtension } from "@/lib/centralita/api";
+import { activarCentralita, asignarExtension, confirmarHuella, desactivarCentralita, leerCentralita, leerExtensiones, personasParaExtension, probarCentralita, quitarExtension } from "@/lib/centralita/api";
 import { estadoConexion, huellaLegible, textoPrueba, ultimaSenal } from "@/lib/centralita/presentacion";
 import { RUTA_CONEXION_CENTRALITA, seccionesCentralita } from "@/lib/centralita/secuencia";
 import { propsCompletar } from "@/lib/secuencias";
 import { PERMISO_ASIGNAR_EXTENSION, PERMISO_CONFIGURAR_CENTRALITA, type Centralita, type ExtensionCentralita, type PruebaCentralita } from "@/lib/centralita/tipos";
-import { buscarPersonas, type PersonaChat } from "@/lib/chat/api";
 import { formatearFecha } from "@/lib/fechas";
 import { estadoExtension } from "@/lib/telefono/administracion";
 import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
@@ -472,14 +471,14 @@ function Extensiones({ centralita: c, lectura }: { centralita: Centralita; lectu
 
 /** Persona y extensión: 2 campos, en un diálogo. */
 function AsignarExtension({ centralita: c, alCerrar, alAsignar }: { centralita: Centralita; alCerrar: () => void; alAsignar: () => void }) {
-    const personas = useLectura((signal) => buscarPersonas("", signal));
+    const personas = useLectura((signal) => personasParaExtension(signal));
     const [usuario, setUsuario] = useState("");
     const [extension, setExtension] = useState("");
     const [error, setError] = useState<unknown>(null);
     const [enviando, setEnviando] = useState(false);
     const clave = useClaveIdempotencia();
     const extValida = /^[0-9]{2,8}$/.test(extension);
-    const lista: PersonaChat[] = personas.estado === "listo" ? personas.datos : [];
+    const lista = personas.estado === "listo" ? personas.datos : [];
     return (
         <Dialogo open onOpenChange={(a) => !a && alCerrar()}>
             <DialogoContenido titulo="Asignar extensión">

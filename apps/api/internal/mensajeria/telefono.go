@@ -688,6 +688,10 @@ type EntradaTelefonoExtension struct {
 	SipSecreto   *string `json:"sipSecreto,omitempty" minLength:"8" maxLength:"128" doc:"Contraseña SIP del endpoint (solo escritura: se guarda cifrada y nunca se devuelve)"`
 }
 
+// limpiarSecretoSIP quita los espacios y tabuladores del inicio y del final: al pegar la contraseña
+// desde Issabel casi siempre se cuela alguno y la centralita contesta «Wrong password».
+func limpiarSecretoSIP(s string) string { return strings.Trim(s, " \t") }
+
 func validarSecretoSIP(s string) error {
 	if len(s) < 8 || len(s) > 128 || !ami.ValorSeguro(s) || strings.ContainsAny(s, "\"\\") {
 		return campoCentralita("sipSecreto", "La contraseña SIP debe tener entre 8 y 128 caracteres, sin saltos de línea, comillas ni \\")
@@ -898,10 +902,11 @@ func nuevoTelefonoExtension(m *Modulo) *auditoria.Caso[EntradaTelefonoExtension,
 				cambiaUsuario := x.SipUsuario == nil || *x.SipUsuario != usuario
 				switch {
 				case in.SipSecreto != nil:
-					if err := validarSecretoSIP(*in.SipSecreto); err != nil {
+					secreto := limpiarSecretoSIP(*in.SipSecreto)
+					if err := validarSecretoSIP(secreto); err != nil {
 						return Extension{}, err
 					}
-					cif, err := m.cifrarSIP(x.ID, *in.SipSecreto)
+					cif, err := m.cifrarSIP(x.ID, secreto)
 					if err != nil {
 						return Extension{}, err
 					}

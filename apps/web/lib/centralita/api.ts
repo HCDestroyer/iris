@@ -51,6 +51,15 @@ export async function leerExtensiones(id: number, signal?: AbortSignal) {
     return (await resolver(api().GET(`${BASE}/centralitas/{id}/extensiones`, { params: { path: { id } }, signal }))).data;
 }
 
+/**
+ * Personas a las que se les puede asignar una extensión: todas las activas de la empresa, incluido el
+ * propio administrador y quien no usa el chat (`GET /usuarios`; la lista del chat te excluye y pide `chat.ver`).
+ */
+export async function personasParaExtension(signal?: AbortSignal): Promise<{ id: number; nombre: string }[]> {
+    const r = await resolver(api().GET("/api/v1/usuarios", { params: { query: { activo: "true", limit: 200 } }, ...(signal ? { signal } : {}) }));
+    return (r.data ?? []).map((u) => ({ id: u.id, nombre: u.nombre }));
+}
+
 export function asignarExtension(id: number, usuarioId: number, extension: string, clave: string) {
     return resolver(api().POST(`${BASE}/centralitas/{id}/extensiones/asignar`, { params: { path: { id }, header: idem(clave) }, body: { usuarioId, extension } }));
 }

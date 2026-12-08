@@ -193,6 +193,32 @@ bind = 0.0.0.0
 Y en `/etc/asterisk/rtp.conf`: `icesupport = yes` y el rango de audio (`rtpstart = 10000`, `rtpend = 20000`).
 No hace falta STUN: el navegador siempre llega por el TURN de Iris.
 
+### 9.2.1 «Wrong password» con la contraseña correcta: `chan_sip` atiende el WebSocket
+
+**Síntoma.** «Probar registro» dice que la centralita no aceptó la contraseña, y en la consola de Asterisk
+(`asterisk -rvvv`) aparece `chan_sip.c: Registration from '<sip:9901@…>' failed … - Wrong password`, aunque la
+contraseña sea idéntica a la de la extensión PJSIP. `asterisk -rx "sip show peer 9901"` dice «Peer 9901 not found».
+
+**Causa.** Solo un módulo puede atender el protocolo WebSocket `sip`. Si `chan_sip` lo toma,
+`res_pjsip_transport_websocket.so` queda en **Not Running**, y `chan_sip` rechaza con «Wrong password» a toda
+extensión PJSIP (no distingue «no existe» de «contraseña mala»). Se comprueba con:
+
+```sh
+asterisk -rx "module show like websocket"   # res_pjsip_transport_websocket.so debe estar Running
+```
+
+**Arreglo** (probado en Asterisk 18 de Issabel; no toca las extensiones normales de `chan_sip`):
+
+```sh
+echo "websocket_enabled=no" >> /etc/asterisk/sip_general_custom.conf
+asterisk -rx "module reload chan_sip.so"
+asterisk -rx "module load res_pjsip_transport_websocket.so"
+asterisk -rx "module show like websocket"   # ahora: Running
+```
+
+Si `module load` falla, el mensaje dice por qué (por ejemplo un `noload` en `/etc/asterisk/modules.conf`). Después,
+**Probar registro** en Iris. Cada intento fallido cuenta para fail2ban: antes, 9.4.1.
+
 ### 9.3 Una extensión PJSIP por persona que usa el teléfono de Iris
 
 En **PBX › Extensiones**, una extensión **PJSIP** propia para el teléfono de Iris de cada persona (no la del
@@ -292,6 +318,54 @@ IP de Iris: el relevo TURN de Iris solo debe poder mandar audio. Nada de eso se 
 ```sh
 nc -zv <ip-publica-de-issabel> 8089     # desde fuera de la VPN: esperado, falla
 ```
+
+### 9.4.1 Que fail2ban no banee a Iris
+
+Si una contraseña SIP o AMI falla varias veces seguidas, fail2ban de la Issabel bloquea la IP de origen,
+y como todas las personas entran por la IP de Iris, **se cae el teléfono de todos** (y el AMI). Evítalo
+poniendo la IP de Iris (y la red de gestión) como ignoradas, **en cada jail**:
+
+**Ojo:** en Issabel, `/etc/fail2ban/jail.d/issabel.conf` define un `ignoreip` propio en cada jail
+(de fábrica, solo `127.0.0.1`). Ese valor **reemplaza** al `[DEFAULT]` de `jail.local`, así que poner la IP solo
+en `jail.local` no basta.
+
+1. Mira dónde está definido y qué jails hay:
+
+    ```sh
+    grep -rn "ignoreip" /etc/fail2ban/
+    fail2ban-client status          # «Jail list»: los de Asterisk son asterisk y asterisk-ami
+    ```
+
+2. En `/etc/fail2ban/jail.local`, sección `[DEFAULT]`, agrega la IP de Iris y la red de gestión
+   (separadas por espacio):
+
+    ```ini
+    [DEFAULT]
+    ignoreip = 127.0.0.1/8 <ip-de-iris>/32 <red-de-gestion>/24
+    ```
+
+3. Agrégalas también a cada `ignoreip` de `jail.d/issabel.conf`. Ejemplo con Iris en `172.31.250.14` y la red de
+   gestión `10.20.6.0/24` (cambia los valores por los tuyos; el `\/` escapa la barra del prefijo; no duplican lo que
+   ya esté en la línea):
+
+    ```sh
+    cp /etc/fail2ban/jail.d/issabel.conf /root/issabel.conf.bak
+    sed -i '/^ignoreip = /{/172\.31\.250\.14/!s/$/ 172.31.250.14/}' /etc/fail2ban/jail.d/issabel.conf
+    sed -i '/^ignoreip = /{/10\.20\.6\.0\/24/!s/$/ 10.20.6.0\/24/}' /etc/fail2ban/jail.d/issabel.conf
+    fail2ban-client reload
+    ```
+
+4. Comprueba en los jails de Asterisk que quedaron y que Iris no está bloqueada:
+
+    ```sh
+    for j in asterisk asterisk-ami; do
+      fail2ban-client get $j ignoreip
+      fail2ban-client status $j | grep -i banned
+    done
+    ```
+
+5. Si ya te bloquearon: `fail2ban-client set <jail> unbanip <ip-de-iris>` en cada jail donde aparezca.
+6. Después, en Iris, **Probar registro** de las extensiones afectadas.
 
 ### 9.5 En el servidor de Iris
 

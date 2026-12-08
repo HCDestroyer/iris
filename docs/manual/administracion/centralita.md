@@ -30,8 +30,23 @@ Arriba, **Centralita lista · N de 5** dice qué falta, en orden, con lo que Iri
 **¿A qué números se puede llamar?**
 Solo a números de Guatemala (8 dígitos que empiezan por 2 a 7) y a extensiones del equipo. Nunca internacionales ni números especiales.
 
+**«La centralita no aceptó la contraseña» y en la Issabel dice «Wrong password».**
+La contraseña que Iris tiene no es idéntica a la de la extensión en la Issabel. Iris quita los espacios del
+inicio y del final al guardarla; revisa lo demás: mayúsculas que el teléfono cambió solas, letras parecidas (l/I, O/0) o
+un usuario SIP distinto del de la Issabel. Si la extensión es PJSIP y la consola de la Issabel dice «chan_sip … Wrong password», no es la contraseña: `chan_sip` está atendiendo el WebSocket en lugar de PJSIP (runbook de la centralita, 9.2.1). Para descartar otras causas, pon en la Issabel una contraseña simple de 12 letras y números,
+aplica los cambios y escríbela aquí con «Cambiar la contraseña».
+
 **Cambié el usuario SIP de una extensión.**
 Escribe otra vez su contraseña.
+
+**La centralita dejó de responder a todos de golpe.**
+Casi siempre es fail2ban de la Issabel: bloqueó la IP de Iris por contraseñas SIP o AMI incorrectas. Pide a
+quien administra la Issabel que ponga la IP de Iris en `ignoreip` de fail2ban y la desbloquee (pasos en el
+runbook de la centralita, 9.4.1; ojo: en Issabel, `jail.d/issabel.conf` tiene su propio `ignoreip` en cada jail y reemplaza al de `jail.local`). Luego usa «Probar registro» en las extensiones afectadas.
+
+**¿A quién le puedo asignar una extensión?**
+A cualquier persona activa de la empresa, incluido tú mismo (administrador) y las personas de soporte o
+agentes. Para contestar llamadas desde el panel, su extensión debe ser de tipo **Navegador** y pasar «Probar registro».
 
 ## Permisos necesarios
 
