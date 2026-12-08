@@ -30,6 +30,12 @@ Arriba, **Centralita lista · N de 5** dice qué falta, en orden, con lo que Iri
 **¿A qué números se puede llamar?**
 Solo a números de Guatemala (8 dígitos que empiezan por 2 a 7) y a extensiones del equipo. Nunca internacionales ni números especiales.
 
+**«La centralita no aceptó la contraseña» y en la Issabel dice «Wrong password».**
+La contraseña que Iris tiene no es idéntica a la de la extensión en la Issabel. Iris quita los espacios del
+inicio y del final al guardarla; revisa lo demás: mayúsculas que el teléfono cambió solas, letras parecidas (l/I, O/0) o
+un usuario SIP distinto del de la Issabel. Para descartar, pon en la Issabel una contraseña simple de 12 letras y números,
+aplica los cambios y escríbela aquí con «Cambiar la contraseña».
+
 **Cambié el usuario SIP de una extensión.**
 Escribe otra vez su contraseña.
 
