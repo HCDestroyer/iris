@@ -29,6 +29,7 @@ import { z } from "zod";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { activoQueReemplaza, conectorArgos, cuerpoCambioConector, enlaceValido, estadoConector, panelDe, panelesDeArgos, PRESENTACION_CONECTOR, SISTEMAS, sistemasSinConectar, textoAccesoAnterior, textoMotivoOrigen, type Conector, type Previsualizacion, type Sistema } from "@/lib/integraciones/presentacion";
 import { contarTecnicosPaginando, seccionesArgos, type ConteoTecnicos, type EstadoArgos } from "@/lib/integraciones/secuencia-argos";
@@ -557,6 +558,8 @@ function DialogoConectar({ alConectar }: { alConectar: (c: Conector) => void }) 
     const [abierto, setAbierto] = useState(false);
     const [revision, setRevision] = useState<{ datos: DatosEnlace; previa: Previsualizacion } | null>(null);
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
+    // El diálogo sigue montado al cerrarse: al volver a abrirlo, clave nueva.
+    useRenovarClaveAlCambiar(abierto, () => setClave(nuevaClaveIdempotencia()));
     const [error, setError] = useState<unknown>(null);
     const [conectando, setConectando] = useState(false);
     const form = useForm<DatosEnlace>({ resolver: zodResolver(esquemaEnlace), defaultValues: { sistema: "argosisp", enlace: "" } });

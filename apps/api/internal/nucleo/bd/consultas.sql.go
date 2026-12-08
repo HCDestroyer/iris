@@ -27,10 +27,10 @@ func (q *Queries) BorrarIdempotenciaExpirada(ctx context.Context, arg BorrarIdem
 	return result.RowsAffected(), nil
 }
 
-const completarIdempotencia = `-- name: CompletarIdempotencia :exec
+const completarIdempotencia = `-- name: CompletarIdempotencia :execrows
 UPDATE nucleo.idempotencia
 SET estado = $1, status = $2, content_type = $3, respuesta = $4, updated_at = now()
-WHERE actor = $5 AND clave = $6
+WHERE actor = $5 AND clave = $6 AND estado = 'en_proceso' AND reserva = $7
 `
 
 type CompletarIdempotenciaParams struct {
@@ -40,37 +40,49 @@ type CompletarIdempotenciaParams struct {
 	Respuesta   []byte
 	Actor       string
 	Clave       string
+	Reserva     []byte
 }
 
-// estado: 'completa' (con la respuesta) o 'no_repetible' (sin cuerpo: llevaba un secreto).
-func (q *Queries) CompletarIdempotencia(ctx context.Context, arg CompletarIdempotenciaParams) error {
-	_, err := q.db.Exec(ctx, completarIdempotencia,
+// estado: 'completa' (con la respuesta), 'no_repetible' (sin cuerpo: llevaba un secreto) o
+// 'incierta' (sin cuerpo: un 5xx o un pánico después de un efecto).
+// Solo con la reserva propia: si otra petición la retomó, esta ya no la completa (0 filas).
+func (q *Queries) CompletarIdempotencia(ctx context.Context, arg CompletarIdempotenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completarIdempotencia,
 		arg.Estado,
 		arg.Status,
 		arg.ContentType,
 		arg.Respuesta,
 		arg.Actor,
 		arg.Clave,
+		arg.Reserva,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const liberarIdempotencia = `-- name: LiberarIdempotencia :exec
-DELETE FROM nucleo.idempotencia WHERE actor = $1 AND clave = $2 AND estado = 'en_proceso'
+const liberarIdempotencia = `-- name: LiberarIdempotencia :execrows
+DELETE FROM nucleo.idempotencia WHERE actor = $1 AND clave = $2 AND estado = 'en_proceso' AND reserva = $3
 `
 
 type LiberarIdempotenciaParams struct {
-	Actor string
-	Clave string
+	Actor   string
+	Clave   string
+	Reserva []byte
 }
 
-func (q *Queries) LiberarIdempotencia(ctx context.Context, arg LiberarIdempotenciaParams) error {
-	_, err := q.db.Exec(ctx, liberarIdempotencia, arg.Actor, arg.Clave)
-	return err
+// Solo la reserva propia: una petición que perdió la clave (otra la retomó) no borra la ajena.
+func (q *Queries) LiberarIdempotencia(ctx context.Context, arg LiberarIdempotenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, liberarIdempotencia, arg.Actor, arg.Clave, arg.Reserva)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const obtenerIdempotencia = `-- name: ObtenerIdempotencia :one
-SELECT actor, clave, metodo, ruta, hash_peticion, estado, status, content_type, respuesta, expira_en, created_at, updated_at, hash_formato, hash_clave_id FROM nucleo.idempotencia WHERE actor = $1 AND clave = $2
+SELECT actor, clave, metodo, ruta, hash_peticion, estado, status, content_type, respuesta, expira_en, created_at, updated_at, hash_formato, hash_clave_id, reserva FROM nucleo.idempotencia WHERE actor = $1 AND clave = $2
 `
 
 type ObtenerIdempotenciaParams struct {
@@ -96,6 +108,7 @@ func (q *Queries) ObtenerIdempotencia(ctx context.Context, arg ObtenerIdempotenc
 		&i.UpdatedAt,
 		&i.HashFormato,
 		&i.HashClaveID,
+		&i.Reserva,
 	)
 	return i, err
 }
@@ -114,14 +127,15 @@ func (q *Queries) PurgarIdempotencia(ctx context.Context) (int64, error) {
 
 const reclamarIdempotencia = `-- name: ReclamarIdempotencia :execrows
 UPDATE nucleo.idempotencia
-SET updated_at = now(), expira_en = $1,
-    hash_peticion = $2, hash_formato = 1, hash_clave_id = $3
-WHERE actor = $4 AND clave = $5 AND estado = 'en_proceso'
-  AND hash_peticion = $6 AND updated_at < $7::timestamptz
+SET updated_at = now(), expira_en = $1, reserva = $2,
+    hash_peticion = $3, hash_formato = 1, hash_clave_id = $4
+WHERE actor = $5 AND clave = $6 AND estado = 'en_proceso'
+  AND hash_peticion = $7 AND updated_at < $8::timestamptz
 `
 
 type ReclamarIdempotenciaParams struct {
 	ExpiraEn     time.Time
+	Reserva      []byte
 	HashPeticion []byte
 	HashClaveID  []byte
 	Actor        string
@@ -136,6 +150,7 @@ type ReclamarIdempotenciaParams struct {
 func (q *Queries) ReclamarIdempotencia(ctx context.Context, arg ReclamarIdempotenciaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reclamarIdempotencia,
 		arg.ExpiraEn,
+		arg.Reserva,
 		arg.HashPeticion,
 		arg.HashClaveID,
 		arg.Actor,
@@ -150,8 +165,8 @@ func (q *Queries) ReclamarIdempotencia(ctx context.Context, arg ReclamarIdempote
 }
 
 const reservarIdempotencia = `-- name: ReservarIdempotencia :execrows
-INSERT INTO nucleo.idempotencia (actor, clave, metodo, ruta, hash_peticion, hash_formato, hash_clave_id, expira_en)
-VALUES ($1, $2, $3, $4, $5, 1, $6, $7)
+INSERT INTO nucleo.idempotencia (actor, clave, metodo, ruta, hash_peticion, hash_formato, hash_clave_id, expira_en, reserva)
+VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8)
 ON CONFLICT (actor, clave) DO NOTHING
 `
 
@@ -163,6 +178,7 @@ type ReservarIdempotenciaParams struct {
 	HashPeticion []byte
 	HashClaveID  []byte
 	ExpiraEn     time.Time
+	Reserva      []byte
 }
 
 func (q *Queries) ReservarIdempotencia(ctx context.Context, arg ReservarIdempotenciaParams) (int64, error) {
@@ -174,6 +190,7 @@ func (q *Queries) ReservarIdempotencia(ctx context.Context, arg ReservarIdempote
 		arg.HashPeticion,
 		arg.HashClaveID,
 		arg.ExpiraEn,
+		arg.Reserva,
 	)
 	if err != nil {
 		return 0, err

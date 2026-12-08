@@ -135,7 +135,12 @@ export interface TransporteChat {
     abrirCuadrilla(cuadrillaId: number): Promise<ConversacionChatDetalle>;
     abrirOrden(ordenId: number): Promise<ConversacionChatDetalle>;
     listarMensajes(conversacionId: number, consulta: ConsultaMensajes): Promise<PaginaMensajeChat>;
-    enviarMensaje(conversacionId: number, cuerpo: CuerpoEnviarMensaje): Promise<MensajeEnviado>;
+    /**
+     * `POST /conversaciones/{id}/mensajes` con `Idempotency-Key` = `clave` (por omisión, el id del
+     * mensaje). El alta es idempotente por id: con otra clave, el mismo mensaje devuelve el ya
+     * enviado y uno con otro contenido da 409 `mensaje_id_reutilizado`.
+     */
+    enviarMensaje(conversacionId: number, cuerpo: CuerpoEnviarMensaje, clave?: string): Promise<MensajeEnviado>;
     eliminarMensaje(mensajeId: string): Promise<MensajeChat>;
     leer(conversacionId: number, hastaMensajeId: string): Promise<{ no_leidos: number; leido_hasta_mensaje_id: string | null }>;
     cambios(cursor: string | null): Promise<RespuestaApi<CambiosChat>>;
