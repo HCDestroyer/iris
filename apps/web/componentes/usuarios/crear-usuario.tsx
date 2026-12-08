@@ -252,6 +252,8 @@ function CampoContrasena({ form, portapapeles }: { form: UseFormReturn<DatosCrea
             <Campo
                 etiqueta="Contraseña temporal"
                 type={visible ? "text" : "password"}
+                // Secreto también con el ojo abierto: «Deshacer» de la isla nunca lo guarda.
+                data-secreto=""
                 autoComplete="new-password"
                 spellCheck={false}
                 autoCapitalize="off"

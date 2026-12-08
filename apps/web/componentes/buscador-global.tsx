@@ -1,6 +1,6 @@
 "use client";
 
-import { Boton, BotonBuscar, Cargando, PaletaBusqueda, type SeccionPaleta } from "@iris/ui";
+import { Boton, BotonBuscar, Cargando, PaletaBusqueda, type SeccionPaleta, useAntesDeSalir } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +49,7 @@ export function BuscadorGlobal() {
     const { permisos, yo } = useSesion();
     const empresa = yo.empresaActiva?.id ?? 0;
     const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
     const [abierta, setAbierta] = useState(false);
     const [texto, setTexto] = useState("");
     const q = useDiferido(texto.trim(), 300);
@@ -154,7 +155,8 @@ export function BuscadorGlobal() {
                 sinResultados={texto.trim().length < 2 ? "Escribe al menos 2 letras para buscar tickets, órdenes y prospectos (3 para clientes)." : "Sin resultados"}
                 alElegir={(e) => {
                     cambiarAbierta(false);
-                    router.push(e.href);
+                    // Con cambios sin guardar no sale: la isla se sacude.
+                    antesDeSalir(() => router.push(e.href));
                 }}
             />
         </>

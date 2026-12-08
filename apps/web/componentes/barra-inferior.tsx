@@ -1,84 +1,109 @@
 "use client";
 
-import { Boton, cn, Hoja, HojaContenido, IslaInferior, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento } from "@iris/ui";
+import { BarraNavegacion, Boton, BotonBarra, DestinoBarra, Hoja, HojaContenido, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelBarraAccion, useAntesDeSalir } from "@iris/ui";
 import { Ellipsis, Plus } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { entradaActiva, type EntradaMenu } from "@/lib/menu";
+import { accesosIsla, alcanceDe, entradaActiva, MENU } from "@/lib/menu";
 import { useSesion } from "@/lib/sesion";
-import { CREABLES } from "./barra-superior";
+import { BotonAvisos, CREABLES } from "./barra-superior";
 
 type Props = {
-    /** Inicio, Tickets, Órdenes y Agenda, según los permisos. */
-    entradas: readonly EntradaMenu[];
-    /** Número junto a una entrada (por `href`), solo con datos leídos: en la isla es un punto. */
+    /** Número junto a una entrada (por `href`), solo con datos leídos: en la barra es un punto. */
     contadores?: Readonly<Record<string, number | undefined>>;
+    /** Hay tickets con el SLA vencido o en riesgo: el punto de Tickets va en ámbar. */
+    urgentes: boolean;
     masAbierto: boolean;
     alCambiarMas: (abierto: boolean) => void;
-    /** Contenido de «Más»: el resto del menú, la empresa, la cuenta y el tema. */
+    /** «Más»: el menú completo, la empresa, la cuenta y el tema (en una hoja). */
     children: ReactNode;
 };
 
 /**
- * Isla del menú en el teléfono (debajo de `lg`, rediseño): píldora flotante abajo con lo principal
- * a un toque y «Más» para el resto (en una hoja), y a su derecha el botón redondo «Crear» con lo
- * que la persona puede crear. Respeta el área segura de abajo.
+ * Barra de navegación del teléfono (debajo de 1024 px): una cápsula de vidrio flotante con
+ * `Inicio · 2 accesos del rol · Avisos (con punto) · Más`. No es la isla dinámica (lo pendiente),
+ * que va justo encima. Los avisos van aquí y no en el encabezado: un dato, una vez por pantalla.
+ * «Más» abre el menú completo en una hoja (no hay menú lateral).
  */
-export function BarraInferior({ entradas, contadores, masAbierto, alCambiarMas, children }: Props) {
+export function BarraInferior({ contadores, urgentes, masAbierto, alCambiarMas, children }: Props) {
     const ruta = usePathname();
-    const router = useRouter();
-    const { puede } = useSesion();
+    const { permisos, yo } = useSesion();
     const activa = entradaActiva(ruta);
-    const enMas = !entradas.some((e) => e.href === activa?.href);
-    const creables = CREABLES.filter((c) => puede([c.permiso]));
+    const inicio = MENU.find((e) => e.href === "/");
+    const destinos = [...(inicio ? [inicio] : []), ...accesosIsla(permisos, alcanceDe(yo))];
+    // «Más» se marca cuando la pantalla abierta está ahí (no en la barra).
+    const enMas = activa !== undefined && !destinos.some((e) => e.href === activa.href);
     return (
-        <IslaInferior
-            entradas={entradas.map((e) => ({
-                href: e.href,
-                etiqueta: e.etiqueta,
-                ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : {}),
-                icono: e.icono,
-                contador: contadores?.[e.href],
-                actual: activa?.href === e.href,
-            }))}
-            mas={
+        <>
+            {ruta === "/" ? <AccionInicio /> : null}
+            <BarraNavegacion etiqueta="Accesos rápidos">
+                {destinos.map((e) => (
+                    <DestinoBarra
+                        key={e.href}
+                        href={e.href}
+                        etiqueta={e.etiqueta}
+                        etiquetaCorta={e.etiquetaCorta}
+                        icono={e.icono}
+                        contador={contadores?.[e.href]}
+                        tonoContador={e.href === "/tickets" && urgentes ? "atencion" : "marca"}
+                        actual={activa?.href === e.href}
+                    />
+                ))}
+                <BotonAvisos forma="barra" />
                 <Hoja open={masAbierto} onOpenChange={alCambiarMas}>
-                    <Boton
-                        variante="fantasma"
-                        className={cn(
-                            "flex h-auto min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-[0.65625rem] font-semibold [&_svg]:size-5",
-                            enMas && activa !== undefined ? "bg-primario-suave text-primario-texto" : "text-[var(--iris-texto-apagado)]",
-                        )}
-                        aria-haspopup="dialog"
-                        aria-expanded={masAbierto}
-                        onClick={() => alCambiarMas(true)}
-                    >
-                        <Ellipsis aria-hidden />
-                        Más
-                    </Boton>
+                    <BotonBarra icono={Ellipsis} etiqueta="Más" actual={enMas} aria-haspopup="dialog" aria-expanded={masAbierto} onClick={() => alCambiarMas(true)} />
                     <HojaContenido titulo="Más" lado="derecha" etiquetaCerrar="Cerrar «Más»">
                         {children}
                     </HojaContenido>
                 </Hoja>
-            }
-            accion={
-                creables.length > 0 ? (
-                    <MenuDesplegable>
-                        <MenuDesplegableDisparador>
-                            <Boton aria-label="Crear" title="Crear" className="size-14 min-w-14 p-0 shadow-[var(--iris-sombra-flotante)] md:size-14 [&_svg]:size-6">
-                                <Plus />
-                            </Boton>
-                        </MenuDesplegableDisparador>
-                        <MenuDesplegableContenido align="end">
-                            {creables.map((c) => (
-                                <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => router.push(c.href)}>
-                                    {c.etiqueta}
-                                </MenuDesplegableElemento>
-                            ))}
-                        </MenuDesplegableContenido>
-                    </MenuDesplegable>
-                ) : undefined
-            }
-        />
+            </BarraNavegacion>
+        </>
+    );
+}
+
+/**
+ * La acción principal de Inicio en el teléfono: «Crear» en la barra de acción, encima de la de
+ * navegación (lo que hacía el botón redondo «+»). Las listas tienen su «Nuevo…» en la pantalla; en
+ * escritorio está en el encabezado.
+ */
+function AccionInicio() {
+    const router = useRouter();
+    const antesDeSalir = useAntesDeSalir();
+    const { puede } = useSesion();
+    const opciones = CREABLES.filter((c) => puede([c.permiso]));
+    const unica = opciones.length === 1 ? opciones[0] : undefined;
+    if (opciones.length === 0) return null;
+    if (unica) {
+        const Icono = unica.icono;
+        return (
+            <PanelBarraAccion etiqueta="Acción principal">
+                <Boton asChild className="flex-1">
+                    <Link href={unica.href}>
+                        <Icono aria-hidden />
+                        {unica.etiqueta}
+                    </Link>
+                </Boton>
+            </PanelBarraAccion>
+        );
+    }
+    return (
+        <PanelBarraAccion etiqueta="Acción principal">
+            <MenuDesplegable>
+                <MenuDesplegableDisparador>
+                    <Boton className="flex-1" aria-haspopup="menu">
+                        <Plus aria-hidden />
+                        Crear
+                    </Boton>
+                </MenuDesplegableDisparador>
+                <MenuDesplegableContenido align="center">
+                    {opciones.map((c) => (
+                        <MenuDesplegableElemento key={c.href} icono={c.icono} onSelect={() => antesDeSalir(() => router.push(c.href))}>
+                            {c.etiqueta}
+                        </MenuDesplegableElemento>
+                    ))}
+                </MenuDesplegableContenido>
+            </MenuDesplegable>
+        </PanelBarraAccion>
     );
 }

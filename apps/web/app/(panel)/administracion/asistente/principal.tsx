@@ -156,15 +156,17 @@ function Formulario({ datos, alGuardar }: { datos: Datos; alGuardar: (d: Datos) 
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA="/administracion"
+            // Se edita en su lugar: «Descartar» devuelve lo guardado aquí mismo (en escritorio «Ajustes» reabre esta pantalla).
+            alDescartar={() => form.reset(valoresPrincipal(ajustes, datos.categorias))}
             sucio={form.formState.isDirty}
             barra={{
                 enviando: form.formState.isSubmitting,
                 ...(bloqueado ? { faltan: ["conectar la IA"], motivo: "Conecta la IA para poder guardar." } : {}),
                 ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los ajustes: recarga la página." } : {}),
             }}
+            estado={<SecuenciaAsistente ajustes={guardado.ajustes} categorias={guardado.categorias} />}
             error={
                 <>
-                    <SecuenciaAsistente ajustes={guardado.ajustes} categorias={guardado.categorias} />
                     {error ? (
                         <Aviso tono="error" titulo={conflicto ? "Alguien más cambió los ajustes" : "No se pudo guardar"}>
                             {conflicto

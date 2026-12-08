@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, CREDENCIALES_WA, conSesion, simularApi, type ApiFalsa, type OpcionesApi } from "./api-falsa";
 import type { ResultadoQr } from "./api-meta";
-import { esTelefono } from "./ayudas";
+import { esTelefono, guardarIsla } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV, mensaje } from "./datos-conversaciones";
 import { buscarDesbordes } from "./desbordes";
@@ -82,10 +82,10 @@ test.describe("conexión con Meta", () => {
         await captura(page, "conexion-propia");
 
         await form.getByRole("textbox", { name: /Versión de la Graph API/ }).fill("21");
-        await form.getByRole("button", { name: "Guardar y probar" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText("Como v23.0, o vacío para usar la de Iris")).toBeVisible();
         await form.getByRole("textbox", { name: /Versión de la Graph API/ }).fill("v23.0");
-        await form.getByRole("button", { name: "Guardar y probar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Conexión con Meta guardada")).toBeVisible();
         const guardado = api.meta.cuerpos.find((c) => c.ruta.endsWith("/conexion-meta/actualizar"))?.cuerpo;
         expect(guardado).toMatchObject({ version: 3, modo: "propia", appId: "1298475561023344", configId: "874120336615092", graphVersion: "v23.0" });
@@ -118,10 +118,10 @@ test.describe("conexión con Meta", () => {
         const form = page.getByRole("form", { name: "Conexión con Meta" });
         await form.getByRole("radio", { name: /App compartida/ }).click();
         await expect(form.getByRole("textbox", { name: "Servicio central" })).toHaveAttribute("placeholder", "https://cloud.iris.kns.gt");
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(form.getByText("Pega la clave de enlace")).toBeVisible();
         await form.getByRole("textbox", { name: "Clave de enlace" }).fill("clave-de-enlace-de-prueba");
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Conexión con Meta guardada")).toBeVisible();
         expect(api.meta.cuerpos.find((c) => c.ruta.endsWith("/actualizar"))?.cuerpo).toMatchObject({ version: 0, modo: "compartida", servicioUrl: null, claveEnlace: "clave-de-enlace-de-prueba" });
         const estado = page.getByRole("region", { name: "Estado del enlace" });
@@ -210,7 +210,7 @@ test.describe("agregar número con QR", () => {
 
         const form = page.getByRole("form", { name: "Número conectado" });
         await form.getByRole("textbox", { name: "Nombre" }).fill("Ventas tienda");
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Número «Ventas tienda» guardado")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/numeros$/);
     });
@@ -334,7 +334,7 @@ test.describe("compartir números entre empresas", () => {
         await form.getByRole("button", { name: "Agregar empresa" }).click();
         const fibra = form.locator('[data-empresa="3"]');
         await expect(fibra).toContainText("Sin guardar");
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(fibra.getByRole("alert")).toHaveText("Elige al menos un uso");
         await fibra.getByRole("checkbox", { name: "Avisos", exact: true }).check();
         await elegirOpcion(fibra.getByLabel("Cola en Fibra Occidente"), { label: "Soporte Occidente" });
@@ -370,7 +370,7 @@ test.describe("compartir números entre empresas", () => {
         await expect(avisoRevocado).toBeHidden({ timeout: 15_000 });
         expect(api.meta.cuerpos.find((c) => c.ruta.endsWith("/prestamos/2/revocar"))?.cuerpo).toEqual({ version: 1, motivo: "Cable Norte ya tiene su propio número" });
 
-        await form.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Se guardó con quién se comparte «Avisos»")).toBeVisible();
         expect(api.meta.cuerpos.find((c) => c.ruta.endsWith("/canales/2/prestamos"))?.cuerpo).toEqual({ empresaId: 3, usos: ["avisos"], colaId: 31 });
         await expect(page).toHaveURL(/\/administracion\/numeros$/);

@@ -5,7 +5,7 @@ import { CORREO_GLOBAL, type OpcionesCorreo } from "./api-correo";
 import { esperarOpcion } from "./controles";
 import type { Locator } from "@playwright/test";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
-import { listaAjustes } from "./ayudas";
+import { guardarIsla, islaDinamica, listaAjustes } from "./ayudas";
 
 /*
  * Correo del sistema (`.claude/integration/contratos/correo-sistema.md`): Administración › Correo.
@@ -62,7 +62,7 @@ test.describe("Administración › Correo", () => {
         await expect(f.locator('[data-atajo="otro"]')).toHaveAttribute("aria-pressed", "true");
 
         // Validación espejo: falta el remitente.
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Escribe un solo correo, como avisos@tuempresa.com")).toBeVisible();
         expect(api.correo.guardados).toHaveLength(0);
 
@@ -72,7 +72,7 @@ test.describe("Administración › Correo", () => {
         await f.getByRole("textbox", { name: "Correo", exact: true }).fill("no-responder@isp.example");
         await esperarSinDesbordes(page);
         await captura(page, "correo-nuevo");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Correo guardado")).toBeVisible();
 
         const guardado = api.correo.guardados[0];
@@ -96,6 +96,26 @@ test.describe("Administración › Correo", () => {
         await expect(page.locator('[data-slot="encendido-correo"] [data-activo="true"]')).toHaveText("Encendido");
     });
 
+    test("«Descartar» y «Deshacer» devuelven lo escrito, pero nunca la contraseña", async ({ page }) => {
+        await abrir(page);
+        const f = formulario(page);
+        await f.getByRole("textbox", { name: "Servidor" }).fill("smtp.isp.example");
+        await f.getByRole("textbox", { name: "Usuario" }).fill("avisos@isp.example");
+        const clave = f.getByLabel("Contraseña", { exact: true });
+        await clave.fill("clave-de-aplicacion");
+        // Con el ojo abierto (type=text) tampoco se guarda.
+        await f.getByRole("button", { name: /^Mostrar/ }).click();
+        await islaDinamica(page).getByRole("button", { name: "Descartar" }).click();
+        // En escritorio «Ajustes» reabre la última pantalla: se vuelve a Correo con el formulario limpio.
+        await expect(page).toHaveURL(/\/administracion\/correo$/);
+        await expect(f.getByRole("textbox", { name: "Usuario" })).toHaveValue("");
+        await islaDinamica(page).getByRole("button", { name: "Deshacer" }).click();
+        await expect(page).toHaveURL(/\/administracion\/correo$/);
+        await expect(f.getByRole("textbox", { name: "Usuario" })).toHaveValue("avisos@isp.example");
+        await expect(f.getByRole("textbox", { name: "Servidor" })).toHaveValue("smtp.isp.example");
+        await expect(f.getByLabel("Contraseña", { exact: true })).toHaveValue("");
+    });
+
     test("con uno guardado: la contraseña nunca viene, no viaja si no se toca y se puede quitar", async ({ page }) => {
         const api = await abrir(page, { guardados: { global: CORREO_GLOBAL } });
         const f = formulario(page);
@@ -112,7 +132,7 @@ test.describe("Administración › Correo", () => {
         await captura(page, "correo-guardado");
 
         await f.getByRole("textbox", { name: "Nombre" }).fill("Iris · Avisos");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Correo guardado")).toBeVisible();
         expect(api.correo.guardados[0]?.cuerpo).toMatchObject({ version: 3, activo: true, remitenteNombre: "Iris · Avisos" });
         expect(api.correo.guardados[0]?.cuerpo).not.toHaveProperty("contrasena");
@@ -121,7 +141,7 @@ test.describe("Administración › Correo", () => {
         // Quitar la contraseña dejando el usuario no vale: con usuario hace falta una. No se manda nada.
         const g = formulario(page);
         await g.getByRole("checkbox", { name: /Quitar la contraseña guardada/ }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(g.getByText("Con usuario hace falta la contraseña: escríbela.")).toBeVisible();
         expect(api.correo.guardados).toHaveLength(1);
         // Sin usuario la contraseña guardada se borra al guardar: se avisa junto al campo, antes.
@@ -129,7 +149,7 @@ test.describe("Administración › Correo", () => {
         await expect(g.locator('[data-slot="aviso-borra-contrasena"]')).toHaveText("Sin usuario, la contraseña guardada se borra al guardar.");
         await expect(g.getByRole("checkbox", { name: /Quitar la contraseña guardada/ })).toHaveCount(0);
         await esperarSinDesbordes(page);
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect.poll(() => api.correo.guardados.length).toBe(2);
         expect(api.correo.guardados[1]?.cuerpo).toMatchObject({ version: 4, usuario: "" });
         expect(api.correo.filas.get("global")?.contrasena).toBe("");
@@ -143,7 +163,7 @@ test.describe("Administración › Correo", () => {
         const TEXTO = "Cambiaste el servidor, el puerto o el usuario: escribe la contraseña otra vez.";
         await f.getByRole("textbox", { name: "Servidor" }).fill("smtp.otro.example");
         // Ni guardar ni probar mandan nada: el panel lo pide antes.
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText(TEXTO)).toBeVisible();
         await f.getByRole("button", { name: "Enviar correo de prueba" }).click();
         await expect(page.getByRole("dialog", { name: "Enviar correo de prueba" })).toHaveCount(0);
@@ -153,14 +173,14 @@ test.describe("Administración › Correo", () => {
         // Si aun así el servidor lo rechaza (422 `contrasena_requerida`), el mismo texto llano junto al campo.
         await f.getByRole("textbox", { name: "Servidor" }).fill("smtp.proveedor.example");
         await f.getByRole("textbox", { name: "Nombre" }).fill("Iris · Avisos");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect.poll(() => api.correo.guardados.length).toBe(1);
         await expect(f.getByText(TEXTO)).toBeVisible();
         await expect(f.getByText("Vuelve a escribir la contraseña", { exact: true })).toHaveCount(0);
         await expect(page.getByTestId("error-correo")).toHaveCount(0);
         // Escrita, guarda.
         await f.getByLabel("Contraseña", { exact: true }).fill("otra-clave");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Correo guardado")).toBeVisible();
         expect(api.correo.guardados[1]?.cuerpo).toMatchObject({ contrasena: "otra-clave", remitenteNombre: "Iris · Avisos" });
     });
@@ -169,11 +189,11 @@ test.describe("Administración › Correo", () => {
         const api = await abrir(page, { guardados: { global: CORREO_GLOBAL }, rechaza: { codigo: "cifrado_no_configurado", message: "Falta IRIS_CLAVE_CIFRADO: no se puede guardar la contraseña" } });
         const f = formulario(page);
         await elegirSeguridad(f.getByLabel("Seguridad"), "ninguna");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Sin cifrado no se mandan usuario ni contraseña: elige STARTTLS o TLS, o deja el usuario vacío.")).toBeVisible();
         expect(api.correo.guardados).toHaveLength(0);
         await elegirSeguridad(f.getByLabel("Seguridad"), "tls");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         const aviso = page.getByTestId("error-correo");
         await expect(aviso).toContainText("Al servidor de Iris le falta su clave de cifrado");
         // Nunca el nombre de la variable del servidor.
@@ -278,10 +298,12 @@ test.describe("Administración › Correo", () => {
         const api = await abrir(page, { guardados: { global: CORREO_GLOBAL }, conflicto: true });
         const f = formulario(page);
         await f.getByRole("textbox", { name: "Nombre" }).fill("Otro nombre");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         const aviso = page.getByTestId("error-correo");
         await expect(aviso).toContainText("Alguien más cambió el correo");
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        // La isla lo dice y no deja guardar encima de lo de otra persona.
+        await expect(islaDinamica(page).locator('[data-slot="error-isla"]')).toContainText("Alguien más cambió el correo");
+        await expect(guardarIsla(page)).toBeDisabled();
         // Mientras tanto, otra persona lo dejó distinto.
         const fila = api.correo.filas.get("global");
         if (!fila) throw new Error("falta el ajuste global");
@@ -296,7 +318,7 @@ test.describe("Administración › Correo", () => {
         const f = formulario(page);
         await f.getByRole("textbox", { name: "Servidor" }).fill("10.0.0.5");
         await f.getByLabel("Contraseña", { exact: true }).fill("clave");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ese servidor no se puede usar desde Iris (es de una red interna o no permitida).")).toBeVisible();
         await expect(page.getByTestId("error-correo")).toHaveCount(0);
         expect(api.correo.guardados).toHaveLength(1);
@@ -333,7 +355,7 @@ test.describe("Administración › Correo: ámbito y permisos", () => {
         // Si aun así el servidor lo rechaza, el texto llano junto a «Seguridad».
         const f = formulario(page);
         await f.getByRole("textbox", { name: "Nombre" }).fill("Cable Norte");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("«Sin cifrado» solo se puede usar en el correo general: elige STARTTLS o TLS.")).toBeVisible();
         await expect(page.getByTestId("error-correo")).toHaveCount(0);
         expect(api.correo.guardados).toHaveLength(1);
@@ -344,7 +366,7 @@ test.describe("Administración › Correo: ámbito y permisos", () => {
         await abrir(page, { guardados: { global: CORREO_GLOBAL }, demasiadosRechazos: true, prueba: "demasiados_rechazos" });
         const f = formulario(page);
         await f.getByRole("textbox", { name: "Nombre" }).fill("Otro nombre");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByTestId("error-correo")).toContainText("Demasiados intentos con servidores no permitidos. Inténtalo en 10 min.");
         await esperarSinDesbordes(page);
         await f.getByRole("button", { name: "Enviar correo de prueba" }).click();
@@ -437,7 +459,7 @@ test.describe("Administración › Correo: ámbito y permisos", () => {
         await expect(ambito.getByRole("radio", { name: "General" })).toBeDisabled();
         await expect(ambito).toContainText("Guarda o cancela los cambios para pasar al otro.");
         await f.getByRole("textbox", { name: "Correo", exact: true }).fill("avisos@cablenorte.example");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Correo guardado")).toBeVisible();
         expect(api.correo.guardados[0]).toMatchObject({ ambito: "10", cuerpo: { version: 0, activo: true, host: "smtp.office365.com" } });
         await expect(origen(page)).toHaveAttribute("data-origen", "empresa");
@@ -460,7 +482,8 @@ test.describe("Administración › Correo: ámbito y permisos", () => {
         const f = formulario(page);
         await expect(f.getByRole("textbox", { name: "Servidor" })).toHaveValue("smtp.proveedor.example");
         await expect(f.getByRole("textbox", { name: "Servidor" })).toBeDisabled();
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        // Sin poder cambiar nada, nunca hay isla (ni «Guardar»).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await expect(f.getByRole("button", { name: "Enviar correo de prueba" })).toHaveCount(0);
         await expect(page.locator('[data-slot="encendido-correo"]').getByRole("button")).toHaveCount(0);
         await expect(page.locator('[data-slot="encendido-correo"] [data-activo]')).toHaveText("Encendido");

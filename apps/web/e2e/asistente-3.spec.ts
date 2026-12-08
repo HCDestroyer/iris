@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesAsistente } from "./api-asistente";
 import { RESPUESTA_PRUEBA, type OpcionesFase3 } from "./api-asistente3";
-import { esTelefono, retenerRespuesta } from "./ayudas";
+import { esTelefono, guardarIsla, islaDinamica, retenerRespuesta, salidaBloqueada } from "./ayudas";
 import { elegirOpcion, esperarOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -92,7 +92,7 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
         await captura(page, "principal-proximamente");
 
         await f.getByRole("switch", { name: /Promesas de pago/ }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Asistente guardado y encendido")).toBeVisible();
         const cuerpo = api.conversaciones.asistente.guardados[0] as Record<string, unknown>;
         // Lo de la conexión viaja igual que estaba; cambia solo lo de esta pantalla.
@@ -136,7 +136,7 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
         await f.getByRole("switch", { name: /Reconexión temporal/ }).click();
         await elegirOpcion(f.getByRole("button", { name: /Qué hace con «Cambio de plan»/ }), "responde_solo");
         await elegirOpcion(f.getByRole("button", { name: /Qué hace con «Sin internet»/ }), "sugiere");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Asistente guardado y encendido")).toBeVisible();
 
         expect(api.conversaciones.asistente.guardados[0]).toMatchObject({ modoAutonomo: "sin_nadie", esperaMin: 5, perfiles: [{ codigo: "defecto", acciones: { reconexion_temporal: true, responder_dudas: true } }, { codigo: "noche" }] });
@@ -154,7 +154,7 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
         await expect(f.getByText("Todavía no hay tipos de mensaje.")).toBeVisible();
         await expect(f.getByRole("list", { name: "Tipos de mensaje" }).getByRole("listitem")).toHaveCount(0);
         await f.getByRole("switch", { name: /Promesas de pago/ }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Asistente guardado y encendido")).toBeVisible();
         await expect(principal(page).getByRole("list", { name: "Tipos de mensaje" }).getByRole("listitem")).toHaveCount(6);
     });
@@ -249,7 +249,8 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
         await expect(f.getByRole("switch", { name: /Responder dudas/ })).toBeDisabled();
         await expect(f.getByRole("button", { name: /Qué hace con «Sin internet»/ })).toBeDisabled();
         await expect(f.getByRole("textbox", { name: "Mensaje de prueba" })).toBeDisabled();
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        // Sin poder cambiar nada, nunca hay isla (ni «Guardar»).
+        await expect(islaDinamica(page)).toHaveCount(0);
         await esperarSinDesbordes(page);
         await captura(page, "principal-sin-conexion");
         await aviso.getByRole("link", { name: "Conectar la IA" }).click();
@@ -271,18 +272,16 @@ test.describe("Administración › Asistente de IA: las tres preguntas", () => {
         await expect(efecto).toContainText("resueltas por el asistente sin pasar a una persona (41 de 100)");
     });
 
-    test("efecto sin el «antes» y 409 al guardar; salir con cambios pregunta", async ({ page }) => {
+    test("efecto sin el «antes» y 409 al guardar; salir con cambios no sale", async ({ page }) => {
         await abrir(page, BASE, { efecto: "sin_antes" }, { conflicto: true });
         const f = principal(page);
         await expect(f.locator('[data-slot="efecto-asistente"]')).toContainText("primera respuesta promedio");
         await expect(f.locator('[data-slot="efecto-asistente"]')).not.toContainText("antes");
         await f.getByRole("switch", { name: /Crear tickets/ }).click();
-        await page.getByRole("link", { name: "Ajustar límites" }).click();
-        await expect(page.getByRole("alertdialog")).toContainText("¿Descartar los cambios?");
-        await page.getByRole("button", { name: "Seguir editando" }).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await salidaBloqueada(page, () => page.getByRole("link", { name: "Ajustar límites" }).click());
+        await guardarIsla(page).click();
         await expect(page.getByText("Alguien más cambió los ajustes").first()).toBeVisible();
-        await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
+        await expect(guardarIsla(page)).toBeDisabled();
     });
 });
 
@@ -293,12 +292,14 @@ test.describe("Asistente de IA: lo avanzado en su ruta", () => {
         await expect(page).toHaveURL(/\/asistente\/limites$/);
         const f = page.getByRole("form", { name: "Límites del asistente" });
         if (!esTelefono(page)) await expect(page.getByRole("list", { name: "Migas" })).toContainText("Límites");
-        await expect(f.getByText("Se aplicarán cuando el asistente atienda solo")).toBeVisible();
+        await expect(page.getByText("Se aplicarán cuando el asistente atienda solo")).toBeVisible();
         await esperarOpcion(f.getByLabel("Prioridad máxima"), "alta");
         const dias = f.getByRole("textbox", { name: /Días adelante/ });
         await expect(dias).toHaveValue("2");
         await dias.fill("");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        // El número se toma al salir del campo (como al pulsar «Guardar»).
+        await dias.press("Tab");
+        await guardarIsla(page).click();
         await expect(f.getByText("Entre 1 y 14 días")).toBeVisible();
         expect(api.conversaciones.asistente.guardados).toHaveLength(0);
         await dias.fill("3");
@@ -312,7 +313,7 @@ test.describe("Asistente de IA: lo avanzado en su ruta", () => {
         await expect(f.getByRole("list", { name: "Perfiles por horario" })).toContainText("Noche");
         await esperarSinDesbordes(page);
         await captura(page, "limites");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Límites del asistente guardados")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         const cuerpo = api.conversaciones.asistente.guardados[0] as Record<string, unknown>;
@@ -364,7 +365,10 @@ test.describe("Asistente de IA: lo avanzado en su ruta", () => {
         await expect(page).toHaveURL(/\/asistente\/categorias\/nueva$/);
         const f = page.getByRole("form", { name: "Nueva categoría" });
         if (!esTelefono(page)) await expect(page.getByRole("list", { name: "Migas" })).toContainText("Nueva categoría");
-        await page.getByRole("button", { name: "Crear categoría" }).click();
+        // Sin tocar nada no hay isla; guardar sin nombre valida junto al campo.
+        await expect(islaDinamica(page)).toHaveCount(0);
+        await f.getByLabel("Descripción").fill("Quiere que le lleguen las facturas por correo.");
+        await guardarIsla(page).click();
         await expect(f.getByText("Escribe el nombre de la categoría")).toBeVisible();
         await f.getByLabel("Nombre").fill("Otro");
         await f.getByLabel("Descripción").fill("Quiere que le lleguen las facturas por correo.");
@@ -377,10 +381,10 @@ test.describe("Asistente de IA: lo avanzado en su ruta", () => {
         await f.getByRole("checkbox", { name: "Reiniciar la ONU ZTE F670L" }).click();
         await esperarSinDesbordes(page);
         await captura(page, "categoria-nueva");
-        await page.getByRole("button", { name: "Crear categoría" }).click();
+        await guardarIsla(page).click();
         await expect(f.getByText("Ya hay una categoría con ese nombre")).toBeVisible();
         await f.getByLabel("Nombre").fill("Facturas");
-        await page.getByRole("button", { name: "Crear categoría" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Categoría «Facturas» creada")).toBeVisible();
         await expect(page).toHaveURL(/\/asistente\/categorias$/);
         expect(rutas(api, "/asistente/categorias").at(-1)?.cuerpo).toEqual({
@@ -407,7 +411,7 @@ test.describe("Asistente de IA: lo avanzado en su ruta", () => {
         await expect(f.getByRole("checkbox", { name: "Sin servicio en fibra: diagnóstico" })).toBeChecked();
         await f.locator('[data-opcion="sugiere"]').click();
         await expect(f.getByLabel("Cuándo responde solo")).toHaveCount(0);
-        await page.getByRole("button", { name: "Guardar cambios" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Alguien más cambió esta categoría").first()).toBeVisible();
         expect(rutas(api, "/categorias/2/actualizar")[0]?.cuerpo).toMatchObject({ modo: "sugiere", condicion: null, version: 1 });
         await expect(page).toHaveURL(/\/categorias\/2\/editar$/);

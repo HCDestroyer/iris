@@ -32,8 +32,8 @@ rediseño de ArgosISP con su kit: **HeroUI v3 (`@heroui/react` 3.2.x) envuelto e
    variable), los `role` de barra, medidor, radio y diálogo hechos a mano, e importar (o `import()`)
    `@heroui/*`, `react-aria`, `react-aria-components`, `@react-aria/*` o `@react-stately/*` fuera de
    `packages/ui`. Un `eslint-disable` sin uso es error.
-5. **Avisos emergentes y barra de guardar:** en escritorio, con `BarraGuardar` en pantalla, los
-   avisos suben por encima de ella (`globals.css`): nunca tapan «Guardar» ni «Cancelar».
+5. **Avisos emergentes, isla dinámica y barra de guardar:** en escritorio, con la isla dinámica o
+   `BarraGuardar` en pantalla, los avisos suben por encima (`globals.css`): nunca tapan «Guardar».
 
 ### Tokens `--iris-*` (`packages/ui/src/estilos/iris-tokens.css`)
 
@@ -119,9 +119,12 @@ series: 3:1). Todos los pares de texto pasan.
   borde derecho a la altura del logo, en el mismo lugar en los dos modos; la elección se recuerda en
   el navegador. Mantiene los nombres de siempre para lectores y pruebas: «Barra lateral»,
   «Principal», «Contraer menú» / «Expandir menú».
-- **Encabezado sin barra** (`EncabezadoPanel`): botones sueltos de 44 px, cada uno una isla
-  (`BotonFlotante`), a 16 px del borde de arriba. Izquierda: Buscar (`BotonBuscar`, Ctrl K), los
-  accesos rápidos «Ticket» y «Orden» y «Más» (todo lo que se puede crear). Derecha: el teléfono de
+- **Encabezado sin barra** (`EncabezadoPanel`, dic. 2026): sin fondo a todo el ancho, con los botones
+  agrupados en dos cápsulas de vidrio (`CapsulaEncabezado`, tokens `--iris-isla-*`) de 52 px a 16 px
+  del borde de arriba (48 px a 8 px en el teléfono); adentro, los botones (`BotonFlotante`) van sin
+  borde ni sombra, de 40 px (38 px). Izquierda, «lo que haces»: Buscar (`BotonBuscar`, Ctrl K), una
+  línea, los accesos rápidos «Ticket» y «Orden» y «Más» (todo lo que se puede crear). Derecha, «lo que
+  vigilas»: el teléfono de
   Iris, llamadas y chat del equipo cuando aplican, «Sistema» (salud del servidor, con
   `sistema.ver_salud`: `IndicadorEstado` neutro con el ícono `Activity`, punto ámbar si está
   degradado y rojo si está caído, sin punto si todo está bien o si no se pudo leer; nunca un estado
@@ -133,9 +136,10 @@ series: 3:1). Todos los pares de texto pasan.
 - **Área de trabajo** (`#contenido`): empieza bajo el encabezado y se desplaza por dentro; la
   página nunca se desplaza. Migas, título con su «?» y la acción principal; debajo, el contenido en
   tarjetas.
-- **Teléfono:** isla de menú abajo (`IslaInferior`: Inicio · Tickets · Órdenes · Agenda · Más) y el
-  botón redondo «Crear». «Más» es una hoja con el resto del menú, la empresa, la cuenta y el tema. En
-  fichas y formularios la isla cede su lugar a la acción fija (`AccionFija`).
+- **Isla dinámica** (`IslaDinamica`, dic. 2026): solo cuando hay algo pendiente (cambios sin guardar,
+  una selección, un proceso largo), abajo y al centro; reemplaza la barra fija de guardar. **Teléfono:**
+  barra de navegación abajo (`BarraNavegacion`: Inicio · 2 accesos del rol · Avisos · Más) y la isla
+  justo encima. Ver «Isla dinámica, barra de navegación y encabezado en cápsulas».
 
 ### Reglas
 
@@ -176,8 +180,9 @@ series: 3:1). Todos los pares de texto pasan.
 Además se mantienen las reglas de siempre:
 
 1. **Formularios de más de 3 campos van en pantalla propia** (`FormularioPagina`, con secciones,
-   «Guardar» siempre visible al pie con `BarraGuardar` y su enlace). Un formulario nunca se abre
-   encima de otro; si sales con cambios sin guardar, Iris pregunta antes de descartar.
+   su enlace; en el panel «Guardar» va en la isla dinámica en cuanto hay cambios, fuera de él en
+   `BarraGuardar`). Un formulario nunca se abre encima de otro; si sales con cambios sin guardar, no
+   sales: la isla se sacude y lo dice (fuera del panel, Iris pregunta antes de descartar).
 2. **Los diálogos son solo para confirmar y para acciones cortas (1 a 3 campos).** Se confirma
    por niveles (ver «Kit fase 1»): `ConfirmacionModal` (nivel 1 y 3) y `AccionMotivoModal`
    (nivel 2 y 3). `DialogoConfirmar` queda para descartar cambios y los usos de siempre.
@@ -253,8 +258,10 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `Medidor` | `Meter`, `Meter.Track`, `Meter.Fill` | «Cuánto de cuánto» (memoria, SLA cumplido) con tono `normal`, `aviso` o `error` y `claseRiel` para el alto. Con `parte: null` dibuja el riel de `Meter` con `role="meter"` y sin `aria-valuenow` (el `Meter` de React Aria siempre anuncia un valor; aquí no se inventa un cero) |
 | `TecladoTelefono`, `ControlLlamada` | `Button` (por `Boton`) | Teclas de 56 px y controles redondos de la llamada; `aria-pressed` en los que se prenden y apagan |
 | `BarraGuardar`, `FormularioPagina`, `SeccionFormulario` | — | Composición propia de Iris con `Boton`. `BarraGuardar` acepta `nota` (una línea a la izquierda: «Al guardar, Iris prueba la conexión con Meta.»). `FormularioPagina` acepta `accionTitulo` (a la derecha del título: el interruptor que enciende lo que la pantalla configura) |
-| `MenuIsla`, `IslaInferior` | `Disclosure` (grupos), `Popover` (grupos en la compacta), `Tooltip`, `Button`; enlaces de React Aria (`Link`) | Menú del panel como isla (ver «Marco del panel»). Las entradas llevan `aria-current`; en la compacta el contador es un punto y el número va en el nombre accesible. `IslaInferior`: «Accesos rápidos» del teléfono con «Más» y el botón redondo de la acción principal |
-| `EncabezadoPanel`, `BotonFlotante`, `BotonBuscar`, `IndicadorEstado` | `Button`, `Kbd`, `Tooltip` | Encabezado sin barra: islas de 44 px. `IndicadorEstado`: un punto; crece con texto (atención o peligro) cuando hay que actuar; tono `ninguno`: sin punto (botón neutro); el estado siempre en el nombre accesible y en el globo |
+| `MenuIsla` | `Disclosure` (grupos), `Popover` (grupos en la compacta), `Tooltip`, `Button`; enlaces de React Aria (`Link`) | Menú del panel como isla (ver «Marco del panel»). Las entradas llevan `aria-current`; en la compacta el contador es un punto y el número va en el nombre accesible |
+| `IslaDinamica` (`ProveedorIslaDinamica`, `useCambiosPendientes`, `useSeleccionIsla`, `useProcesoIsla`), `BotonIsla` | `Button`, `Spinner`, `ProgressBar`, `Tooltip` | Lo pendiente, solo cuando lo hay (ver «Isla dinámica, barra de navegación y encabezado en cápsulas»). HeroUI no trae una isla de estado: es composición de sus piezas |
+| `BarraNavegacion`, `DestinoBarra`, `BotonBarra` | `Button`, `Tooltip`; enlaces de React Aria (`Link`) | Barra de navegación del teléfono (cápsula de vidrio; no se compacta). HeroUI no trae una barra de navegación inferior |
+| `EncabezadoPanel`, `CapsulaEncabezado`, `BotonFlotante`, `BotonBuscar`, `IndicadorEstado` | `Button`, `Kbd`, `Tooltip` | Encabezado sin barra: dos cápsulas de vidrio («Lo que haces», «Lo que vigilas»); adentro, los botones sin borde ni sombra (`useEnCapsula`). Fuera de una cápsula, `BotonFlotante` sigue siendo una isla suelta de 44 px. `IndicadorEstado`: un punto; crece con texto (atención o peligro) cuando hay que actuar; tono `ninguno`: sin punto (botón neutro); el estado siempre en el nombre accesible y en el globo |
 | `MenuCuenta` | `Popover` (por `PanelEmergente`), `Menu` (por `MenuEnLinea`), `Avatar` | La cuenta: isla con avatar, nombre y «rol · empresa»; dentro, los controles (disponibilidad, empresa, tema), las opciones, «Manual y atajos» y «Cerrar sesión» al final en rojo |
 | `MenuAcciones` | `Dropdown`, `Dropdown.Section`, `Separator`, `Kbd` | Menú `⋯`: frecuentes primero (por sección), peligrosas al final, separadas y en rojo; `permitida: false` la quita; sin acciones visibles no se dibuja. `gruposMenuAcciones` arma el orden |
 | `VistaRapida` | — (por `PanelLateral` sin telón) | Flota sobre la lista sin quitarle ancho: «Vista rápida», código, título, estados, contenido que se desplaza y acciones al pie |
@@ -267,7 +274,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `ConfirmacionModal`, `AccionMotivoModal`, `ResumenPares` | `AlertDialog` (`Backdrop`, `Container`, `Dialog`, `Heading`), `TextField` / `TextArea` (por `Campo`, `CampoArea`), `Surface` terciaria | Confirmación por niveles (ver «Kit fase 1»): título-pregunta, resumen en pares (panel gris sin borde), consecuencia, «Volver» a la izquierda y el verbo con el número; `escribir` (nivel 3) habilita el botón al coincidir; el error (409, 422, 501…) queda dentro. `AccionMotivoModal`: motivo obligatorio y `ejecutar(motivo, claveIdempotencia)` con una clave nueva al abrirse (`claveIdempotencia`) |
 | `ListaAjustes`, `MarcoAjustes`, `PantallaAjustes` | `SearchField` (por `CampoBusqueda`), `Link` de React Aria | Ajustes con un solo catálogo (ver «Ajustes: un catálogo y un marco»): la lista agrupada con **un solo buscador** (sin tildes ni mayúsculas, ↓ ↑, Enter abre el primero, Esc borra, «Nada coincide con «…»» y «Borrar búsqueda»); el marco con la lista en su isla a la izquierda (fija, scroll propio) y la pantalla a la derecha; en el teléfono, la lista es el índice. `PantallaAjustes`: título con «?», el grupo bajo el título en el teléfono, la frase, las pastillas de empresa (solo por empresa), la acción y una sola tarjeta |
 | `BloqueAjustes` | — (sección con `<h3>`; un solo nivel de tarjeta) | Argos `ConfiguracionBloque`: separado por una línea, título en versalitas de 12 px con ícono y la acción a la derecha en la misma fila; `tono="aviso"`: panel ámbar sin borde |
-| `PanelBarraAccion` | — (composición con `Boton`) | Isla fija abajo en el teléfono (a 12 px, botones de 48 px) que publica su alto en `--iris-barra-accion`; se oculta desde 1024 px (`escritorio="en-linea"`: queda en su lugar) |
+| `PanelBarraAccion` | — (composición con `Boton`) | Isla fija abajo en el teléfono (a 12 px, botones de 48 px; 8 px encima de la barra de navegación si está) que publica su alto en `--iris-barra-accion`; se oculta desde 1024 px (`escritorio="en-linea"`: queda en su lugar). La acción principal de una pantalla en el teléfono (en Inicio, «Crear») |
 | `AccionFija` | — (composición con `Boton`) | Barra fija abajo con el área segura: en el teléfono (`telefono`, en su lugar desde `lg`) o siempre (`siempre`, columna de la app de campo) |
 | `BotonManual`, `BotonManualPantalla`, `ProveedorManual` | `Button` de React Aria (con `ProveedorAyuda`) o `Link` (sin él) con las clases de `Button`, `Tooltip` | El «?»: con `ProveedorAyuda` arriba abre la ayuda en contexto (`aria-haspopup="dialog"`, `data-href` con la página del manual); sin él, enlace a `/manual/<clave>` (o `base="/campo/manual"`). Nombre «Manual de esta pantalla», globo y cursor de ayuda; su API (`clave`, `base`) no cambió. `esClaveManual` valida `modulo/pantalla`. `BotonManualPantalla` usa la clave del `ProveedorManual` (el marco la saca de la ruta) |
 | `PanelAyuda`, `ProveedorAyuda` | `PanelLateral` sin telón (escritorio); `Drawer.Backdrop` + `Drawer.Content placement="bottom"` + `Drawer.Dialog` + `Drawer.Handle` + `Drawer.Heading` (teléfono) | La ayuda del «?»: «Ayuda» y el título, «Cerrar la ayuda», cuerpo que se desplaza y pie fijo. Desde `sm` panel lateral sin telón; en el teléfono hoja inferior de 92 dvh con asa (modal). `ProveedorAyuda` lleva la ayuda abierta (una a la vez), la cierra al cambiar `ruta` y devuelve el foco al «?»; el contenido lo pinta la app (`renderizar`) |
@@ -1568,8 +1575,8 @@ Vale para `ConfirmacionModal`, `AccionMotivoModal` y `DialogoConfirmar`; cada un
 | `FormularioPagina`, `SeccionFormulario`, campos | Formularios («Editar servicio») y Configuracion: con `tarjetaUnica`, secciones en una tarjeta separadas por línea y «Cambios sin guardar» (sin ella, como siempre: cada sección su tarjeta); título y frase de ayuda, pie «Cancelar / Guardar cambios», ayuda bajo el campo, error en rojo con ícono y asterisco en los obligatorios |
 | `Aviso` (otra vez) | RedRoutersMovil (`.av2`) dibuja el aviso con fondo `-50` y borde `-200`, sin barra. Se dejó la barra de la regla escrita, *a confirmar con el PM* |
 
-La isla de abajo y el encabezado en dos pastillas (IslasA2) son de la fase 4: aquí solo están sus
-tokens.
+La barra de navegación del teléfono, la isla dinámica y el encabezado en dos pastillas (IslasA2) se
+hicieron después: ver «Isla dinámica, barra de navegación y encabezado en cápsulas».
 
 **Qué contenedor usar** (regla de Argos):
 
@@ -1620,8 +1627,114 @@ en 1280 y 390 px.
 RedRoutersMovil (estado bajo el título con `extremoTelefono="debajo"`), los indicadores sueltos a
 `PanelIndicador` y el `ancho` de cada pantalla.
 
-**Pendiente (fase 4):** los accesos rápidos de la isla del teléfono los elige cada usuario, con
-valores por rol guardados en el servidor; `PanelBarraAccion` irá encima de `IslaInferior`.
+**Pendiente:** que cada usuario elija los accesos de la isla, con los del rol como valor inicial
+guardado en el servidor (hoy salen del rol, ver «Isla dinámica, barra de navegación y encabezado en cápsulas»).
+
+## Isla dinámica, barra de navegación y encabezado en cápsulas (dic. 2026)
+
+Decisiones del PM (3 dic 2026) con lo que Argos aprobó (tableros IslaDinamica: Editar cliente,
+Teléfono, Estados, Selección y Proceso). Tres piezas distintas, sin mezclarlas.
+
+### Isla dinámica (`IslaDinamica`): lo pendiente
+
+Una isla **contextual**, como la del iPhone: **solo existe cuando hay algo pendiente**; sin nada, no
+está (ni reserva espacio). **No** es la navegación ni lleva accesos.
+
+| Estado | Qué muestra |
+| --- | --- |
+| Cambios sin guardar | Punto ámbar, «Cambios sin guardar» (o «N cambios…» si el formulario los cuenta), «Descartar» (contorno) y «Guardar» (índigo; o su texto, «Crear orden»). Si falta algo obligatorio, lo dice en lugar del texto y «Guardar» queda deshabilitado |
+| Guardando | El indicador de HeroUI y «Guardando…» |
+| Guardado | Check verde. Con «Deshacer» 4 s donde se puede deshacer; si no, «Guardado» 2 s. Después se va |
+| Error | Ícono rojo, el mensaje que da la pantalla (el `detail` de la API o su título), «Reintentar» y una ✕ para cerrarlo. Los cambios se conservan |
+| Selección | «N seleccionados» (o «N tickets seleccionados»), un resumen opcional, las acciones masivas de la lista (`BotonIsla`; las destructivas abren su confirmación) y la ✕ para quitar la selección |
+| Proceso largo | «Generando 120 de 412» con barra, o el indicador si no hay avance. Vive en el layout: sigue al cambiar de pantalla. Al terminar, check, «Listo…», «Ver» y una ✕ |
+| Salir con cambios | No sale: la isla se sacude y dice «Tienes cambios sin guardar» (reemplaza la pregunta «¿Descartar los cambios?») |
+
+- **Prioridad:** manda lo que pide acción (cambios, luego selección); después «Guardado» y al final el
+  proceso. Con algo que pide acción, el proceso queda como un punto pequeño con su avance.
+- **Un formulario cuenta como «con cambios» solo cuando la persona escribe o toca algo**
+  (`esToque`: escribir, elegir, marcar; no moverse con el teclado ni salir). Lo que la pantalla
+  ajusta sola al cargar (un `reset` con lo leído, valores por defecto) no cuenta: abrir y salir sin
+  tocar nada nunca muestra la isla ni pregunta nada. A Argos esto le rompió el CI; lo prueba
+  `e2e/isla-dinamica.spec.ts`.
+- **Dónde va:** escritorio, abajo a 24 px y centrada sobre el área de trabajo (entre el menú lateral y
+  el borde derecho); teléfono, justo encima de la barra de navegación (o de la barra de acción).
+- **Capas:** por encima del contenido y de los paneles laterales (`z-45`; `PanelLateral` y la vista
+  rápida son `z-40`), debajo de los modales. Si el formulario está en un panel lateral, su isla se ve
+  encima del panel. Los avisos emergentes de abajo a la derecha suben por encima de ella.
+- **Espacio:** mientras se ve publica lo que ocupa en `--iris-isla-dinamica-reserva` y el área de
+  trabajo deja ese espacio abajo; sin isla, 0 (el mapa y la bandeja no pierden alto).
+- **Estilo:** cápsula oscura igual en los dos temas, con los tokens `--iris-isla-dinamica-*`
+  (`#0F172A` con texto `#F8FAFC`: 17,1:1; «Guardar» blanco sobre `#4F46E5`: 6,29:1; botón
+  secundario 12,6:1; lo prueba `contraste-kit.test.tsx`). Botones de 44 px en el teléfono y 36 px en
+  escritorio, con foco visible. Solo el texto se anuncia (`role="status"` y `aria-live="polite"` en
+  una región aparte, no en la barra de botones). El foco no se pierde al cambiar de estado (si
+  estaba en la isla, queda en ella); con un error va a «Reintentar». Entra con un resorte corto
+  (0,28 s); sin animación con `prefers-reduced-motion`.
+- **«Descartar» tiene vuelta atrás:** «Descartado · Deshacer» 5 s, con lo escrito en memoria (nunca
+  contraseñas ni archivos). «Deshacer» vuelve al formulario si se salió y pone los valores otra vez
+  (`leerValores` / `aplicarValores`).
+- **Salidas por código** (buscador global, «Crear», «Sistema», cambiar de empresa, cerrar sesión):
+  pasan por `useAntesDeSalir()`; con cambios no salen y la isla se sacude. `useHaySinGuardar()` dice
+  si los hay. Los enlaces, «Atrás» y recargar ya los cubre `useProteccionSalida`.
+- **Acciones en lote destructivas:** `BotonIsla tono="peligro"` exige `confirmacion` y siempre abre
+  la confirmación de nivel 2 con motivo (`AccionMotivoModal`); no acepta un clic directo.
+- **API** (`@iris/ui`): `ProveedorIslaDinamica` (en el layout del panel, dentro del marco),
+  `useCambiosPendientes(valor | null)`, `useSeleccionIsla(valor | null)`, `useProcesoIsla()`
+  (`poner(id, { texto, hecho?, total?, listo?, ver? })`, `quitar(id)`), `useIslaDinamica()`
+  (`mostrarGuardado({ deshacer?, duracion?, icono? })`, `sacudir()`), `useHaySinGuardar()`,
+  `useAntesDeSalir()` y `BotonIsla`.
+- **`FormularioPagina` ya la usa:** en el panel no dibuja `BarraGuardar` ni la marca «Cambios sin
+  guardar» junto al título; «Guardar» de la isla envía el `<form>` (`form=id`), «Descartar» llama
+  `alDescartar` (ajustes en su lugar) o sale a `volverA` sin preguntar. `barra.nota` queda como una
+  línea al final del formulario. Fuera del panel (sin proveedor) sigue la barra fija al pie y la
+  pregunta al salir.
+- **Conectado:** todos los formularios en pantalla propia (`FormularioPagina`), la selección de la
+  lista de Tickets («Asignar…», la casilla «Seleccionar todos» queda en la cabecera) y «Recalcular»
+  de Almacenamiento (proceso sin avance: «Recalculando el almacenamiento…» → «Almacenamiento
+  recalculado · Ver»).
+- **Pendiente:** «Deshacer» después de guardar en los formularios que puedan deshacerlo (hoy ninguno lo
+  ofrece) y quitar el aviso emergente «… guardado» de las pantallas que ya muestran «Guardado» en la
+  isla.
+
+**`error` y `estado` en `FormularioPagina`:** la isla lee el mensaje de error del contenido de la propiedad
+`error`, así que ahí va solo el error del envío. Lo informativo (el resumen «Asistente listo · N de 4», un aviso
+que no es un error, «Datos completos») va en `estado`, entre el título y el formulario: la isla no lo lee.
+
+### Barra de navegación del teléfono (`BarraNavegacion`)
+
+Aparte de la isla dinámica. Solo debajo de 1024 px (en escritorio manda el menú lateral): una
+cápsula de vidrio flotante a 12 px de los bordes y sobre el área segura (`--iris-isla-*`), con
+`Inicio · acceso 1 · acceso 2 · Avisos (con punto) · Más`. **No se compacta.** Los avisos van aquí y
+no en el encabezado (un dato, una vez). «Más» abre el menú completo en una hoja (la pantalla completa
+con buscador queda para después). Publica su alto en `--iris-barra-navegacion`.
+
+Los dos accesos salen del rol, por los permisos (`perfilIsla` y `accesosIsla` en `lib/menu.ts`; un rol
+propio con los mismos permisos se ve igual):
+
+| Perfil (permisos) | Accesos |
+| --- | --- |
+| Supervisor o admin (`tickets.responder` y `ordenes.asignar`) | Tickets · Órdenes |
+| Soporte (`tickets.responder`) o agente (`conversaciones.responder`) | Tickets · Bandeja |
+| Despacho o técnico (`ordenes.asignar` u `ordenes.registrar`) | Órdenes · Agenda |
+| Ventas (`prospectos.crear`) | Comercial · Agenda |
+| El resto (lectura, caja) | los dos primeros que pueda ver |
+
+Si uno no se puede ver (el técnico no ve la Agenda del panel), se completa con el primero visible de
+Tickets, Órdenes, Bandeja, Agenda, Comercial y Mapa; nunca va uno sin permiso ni uno repetido.
+
+**Acción principal en el teléfono:** la de cada pantalla, en la pantalla («Nuevo ticket» arriba de la
+lista) o en `PanelBarraAccion`, que va 8 px encima de la barra de navegación. En Inicio, «Crear» en
+`PanelBarraAccion` (lo que hacía el botón redondo «+»).
+
+### Encabezado en dos cápsulas (`CapsulaEncabezado`)
+
+Sin barra de fondo, con los botones en dos cápsulas de vidrio (Argos IslasA2): a la izquierda «lo que
+haces» (Buscar Ctrl K, «Ticket», «Orden» y «Más» con lo que se puede crear; en el teléfono, solo
+Buscar) y a la derecha «lo que vigilas» (teléfono y llamadas cuando aplican, Salud del sistema, chat
+del equipo, avisos en escritorio y la cuenta). Cápsulas de 52 px en escritorio y 50 px en el
+teléfono; adentro los botones van sin borde ni sombra, de 40 px en escritorio y **44 px en el
+teléfono**.
 
 ## Ajustes: un catálogo y un marco (fase 2 del rediseño, dic. 2026)
 

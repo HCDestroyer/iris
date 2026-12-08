@@ -128,7 +128,7 @@ test.describe("Administración › Almacenamiento", () => {
         await captura(page, "almacenamiento");
 
         await page.getByTestId("recalcular").click();
-        await expect(page.getByText("Almacenamiento recalculado", { exact: true })).toBeVisible();
+        await expect(page.locator('[data-slot="isla-dinamica-capsula"]').getByText("Almacenamiento recalculado", { exact: true })).toBeVisible();
         await expect(page.getByTestId("historial").locator("li")).toHaveCount(4);
         await expect(page.getByTestId("historial")).toContainText("Recalculado por Ana López");
         expect(api.sistema.recalculos[0]?.idempotencia).toBeTruthy();

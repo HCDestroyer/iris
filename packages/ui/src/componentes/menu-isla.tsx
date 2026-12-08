@@ -56,7 +56,8 @@ const FONDO_CONTADOR: Record<TonoContadorIsla, string> = {
     peligro: "bg-peligro-fondo text-danger",
 };
 
-const PUNTO_CONTADOR: Record<TonoContadorIsla, string> = {
+/** Color del punto de pendientes (también en `IslaDinamica`). */
+export const PUNTO_CONTADOR: Record<TonoContadorIsla, string> = {
     marca: "bg-primary",
     atencion: "bg-[var(--iris-atencion-punto)]",
     peligro: "bg-[var(--iris-peligro-punto)]",
@@ -75,7 +76,8 @@ function Contador({ n, tono = "marca" }: { n: number; tono?: TonoContadorIsla | 
     );
 }
 
-const FOCO = "outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-primary";
+/** Foco visible de las entradas (enlaces de React Aria). */
+export const FOCO = "outline-none data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-primary";
 
 /** Entrada de la isla expandida: ícono, nombre y contador; la actual en índigo tenue. */
 function EntradaExpandida({ entrada: e }: { entrada: EntradaIsla }) {
@@ -229,7 +231,7 @@ function GrupoRiel({ grupo }: { grupo: GrupoIsla }) {
  * sólida, con sombra. **Compacta** (80 px: ícono y nombre corto; Negocio abre su grupo al lado;
  * «Ajustes» va fijo al pie) o **expandida** (248 px: grupos que se abren y lo `extra`, p. ej. «Mis vistas»).
  * El botón `‹ ›` de 28 px va sobre el borde derecho a la altura del logo, en el mismo lugar en los
- * dos modos. Solo en escritorio (desde 1024 px); en el teléfono va `IslaInferior`.
+ * dos modos. Solo en escritorio (desde 1024 px); en el teléfono va `IslaDinamica`.
  */
 export function MenuIsla({ grupos, compacta, alAlternar, marca, extra, id, className }: PropsMenuIsla) {
     const generado = useId();
@@ -284,63 +286,5 @@ export function MenuIsla({ grupos, compacta, alAlternar, marca, extra, id, class
                 </nav>
             </div>
         </aside>
-    );
-}
-
-export type PropsIslaInferior = {
-    /** Las 4 entradas principales (Inicio, Tickets, Órdenes, Agenda). */
-    entradas: readonly EntradaIsla[];
-    /** El botón «Más» (abre la hoja con el resto). */
-    mas: ReactNode;
-    /** Botón redondo a la derecha con la acción principal de la pantalla (p. ej. «Crear»). */
-    accion?: ReactNode;
-    className?: string;
-};
-
-/**
- * Isla del menú en el teléfono (debajo de 1024 px): píldora flotante abajo a 16 px de los bordes,
- * con las entradas principales y «Más», y a su derecha el botón redondo de la acción principal.
- * Respeta el área segura de abajo.
- */
-export function IslaInferior({ entradas, mas, accion, className }: PropsIslaInferior) {
-    return (
-        <>
-            <nav
-                aria-label="Accesos rápidos"
-                data-slot="barra-inferior"
-                className={cn(
-                    "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 flex h-[3.875rem] items-center rounded-full border border-border bg-[var(--iris-tarjeta)] px-1.5 shadow-[var(--iris-sombra-flotante)] lg:hidden",
-                    accion ? "right-[4.75rem]" : "right-4",
-                    className,
-                )}
-            >
-                <ul className="flex w-full items-stretch justify-around">
-                    {entradas.map((e) => {
-                        const Icono = e.icono;
-                        return (
-                            <li key={e.href} className="flex min-w-0 flex-1">
-                                <Link
-                                    href={e.href}
-                                    aria-current={e.actual ? "page" : undefined}
-                                    className={cn(
-                                        "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[0.65625rem] font-semibold",
-                                        e.actual ? "bg-primario-suave text-primario-texto" : "text-[var(--iris-texto-apagado)]",
-                                        FOCO,
-                                    )}
-                                >
-                                    <Icono aria-hidden className="size-5" />
-                                    <span className="max-w-full truncate">{e.etiquetaCorta ?? e.etiqueta}</span>
-                                    {e.contador !== undefined && e.contador > 0 ? (
-                                        <span aria-hidden className={cn("absolute top-1 right-[calc(50%-1.125rem)] size-2 rounded-full ring-2 ring-[var(--iris-tarjeta)]", PUNTO_CONTADOR[e.tonoContador ?? "marca"])} />
-                                    ) : null}
-                                </Link>
-                            </li>
-                        );
-                    })}
-                    <li className="flex min-w-0 flex-1">{mas}</li>
-                </ul>
-            </nav>
-            {accion ? <div className="fixed right-4 bottom-[calc(1.1875rem+env(safe-area-inset-bottom))] z-30 lg:hidden">{accion}</div> : null}
-        </>
     );
 }

@@ -45,7 +45,7 @@ export type EntradaMenu = {
     permisos: readonly Permiso[] | null;
     /** Aún sin pantalla: muestra «Próximamente». */
     proximamente?: boolean;
-    /** Texto corto para la barra inferior del teléfono («Órdenes»). */
+    /** Texto corto para la isla del teléfono y el menú compacto («Órdenes», «Bandeja»). */
     etiquetaCorta?: string;
     /**
      * Pantalla que se abre desde otra (Despacho, desde el Mapa) y se encuentra con el buscador
@@ -84,7 +84,7 @@ export const permisosPendientes = {
 export const MENU: readonly EntradaMenu[] = [
     { href: "/", grupo: "operacion", etiqueta: "Inicio", icono: LayoutDashboard, permisos: null },
     { href: "/tickets", grupo: "operacion", etiqueta: "Tickets", icono: LifeBuoy, permisos: ["tickets.ver"] },
-    { href: "/conversaciones", grupo: "operacion", etiqueta: "Conversaciones", icono: MessagesSquare, permisos: ["conversaciones.ver"] },
+    { href: "/conversaciones", grupo: "operacion", etiqueta: "Conversaciones", etiquetaCorta: "Bandeja", icono: MessagesSquare, permisos: ["conversaciones.ver"] },
     // Chat interno del equipo (burbuja redonda: no se confunde con la bandeja de clientes).
     { href: "/equipo", grupo: "operacion", etiqueta: "Equipo", icono: MessageCircle, permisos: ["chat.ver"] },
     {
@@ -159,14 +159,55 @@ export function menuAgrupado(permisos: readonly Permiso[] | null | undefined, al
     return GRUPOS.map((g) => ({ ...g, entradas: visibles.filter((e) => e.grupo === g.id) })).filter((g) => g.entradas.length > 0);
 }
 
-/** Accesos de la barra inferior del teléfono (más «Más», que abre el resto). */
-export const BARRA_INFERIOR: readonly string[] = ["/", "/tickets", "/ordenes", "/agenda"];
+/**
+ * Perfil de trabajo de la persona, sacado de sus permisos (no del nombre del rol: un rol propio con
+ * los mismos permisos se ve igual). Decide los dos accesos de la isla del teléfono.
+ *
+ * - `supervision` (supervisor, admin): atiende tickets y asigna órdenes.
+ * - `soporte` (soporte): atiende tickets. `atencion` (agente): responde conversaciones sin tickets.
+ * - `campo` (despacho, técnico): asigna o trabaja órdenes.
+ * - `ventas` (ventas): seguimiento comercial.
+ * - `consulta` (lectura, caja y el resto): nada de lo anterior.
+ */
+export type PerfilIsla = "supervision" | "soporte" | "atencion" | "campo" | "ventas" | "consulta";
 
-/** Barra inferior y resto del menú (lo que va en «Más»), según los permisos. */
-export function repartoTelefono(permisos: readonly Permiso[] | null | undefined, alcance: AlcanceMenu): { barra: EntradaMenu[]; resto: GrupoVisible[] } {
-    const barra = menuVisible(permisos, alcance).filter((e) => BARRA_INFERIOR.includes(e.href));
-    const resto = menuAgrupado(permisos, alcance)
-        .map((g) => ({ ...g, entradas: g.entradas.filter((e) => !BARRA_INFERIOR.includes(e.href)) }))
-        .filter((g) => g.entradas.length > 0);
-    return { barra, resto };
+export function perfilIsla(permisos: readonly Permiso[] | null | undefined): PerfilIsla {
+    const p = permisos ?? [];
+    const tickets = p.includes("tickets.responder");
+    const asignaOrdenes = p.includes("ordenes.asignar");
+    if (tickets && asignaOrdenes) return "supervision";
+    if (tickets) return "soporte";
+    if (asignaOrdenes || p.includes("ordenes.registrar")) return "campo";
+    if (p.includes("prospectos.crear")) return "ventas";
+    if (p.includes("conversaciones.responder")) return "atencion";
+    return "consulta";
+}
+
+/** Los dos accesos de cada perfil (decisión del PM, dic. 2026). */
+export const ACCESOS_POR_PERFIL: Readonly<Record<PerfilIsla, readonly string[]>> = {
+    supervision: ["/tickets", "/ordenes"],
+    soporte: ["/tickets", "/conversaciones"],
+    atencion: ["/tickets", "/conversaciones"],
+    campo: ["/ordenes", "/agenda"],
+    ventas: ["/comercial", "/agenda"],
+    consulta: [],
+};
+
+/** Si uno de los dos no se puede ver, se completa con el primero visible de esta lista. */
+const RELLENO_ISLA: readonly string[] = ["/tickets", "/ordenes", "/conversaciones", "/agenda", "/comercial", "/mapa"];
+
+/**
+ * Los dos accesos de la isla del teléfono (`Inicio · acceso 1 · acceso 2 · Avisos · Más`), según el
+ * perfil y lo que se puede ver. Nunca repite uno ni pone uno sin permiso; con menos de dos visibles,
+ * van los que haya.
+ */
+export function accesosIsla(permisos: readonly Permiso[] | null | undefined, alcance: AlcanceMenu): EntradaMenu[] {
+    const visibles = menuVisible(permisos, alcance).filter((e) => !e.fueraDelMenu);
+    const elegidos: EntradaMenu[] = [];
+    for (const href of [...ACCESOS_POR_PERFIL[perfilIsla(permisos)], ...RELLENO_ISLA]) {
+        if (elegidos.length === 2) break;
+        const entrada = visibles.find((e) => e.href === href);
+        if (entrada && !elegidos.includes(entrada)) elegidos.push(entrada);
+    }
+    return elegidos;
 }

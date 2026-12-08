@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, hojaMas } from "./ayudas";
+import { abrirMenu, esTelefono, guardarIsla, hojaMas } from "./ayudas";
 import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
 
@@ -959,7 +959,7 @@ test.describe("voz salientes › ajustes", () => {
         await expect(avanzado).toContainText("Hasta 20 llamadas salientes al día · 120 minutos al mes");
         await sinDesbordes(page);
         await captura(page, "ajustes-avanzado");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Ajustes de llamadas guardados")).toBeVisible();
         expect(api.voz.recibido.ajustes).toEqual([{ version: 3, duracionMaxPersonaMin: 60, segundosAsignado: 10, maxSalientesPorDia: 20, topeMinutosSalientesMes: 120, maxColgadasMarcandoDia: 0 }]);
     });
@@ -1000,18 +1000,18 @@ test.describe("voz salientes › ajustes", () => {
         // Espejo del servidor: el nombre como en Meta y el código del idioma.
         await plantilla.fill("Permiso de Llamada");
         await idioma.fill("español");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f).toContainText("Solo minúsculas, números y guion bajo, como en Meta");
         expect(api.voz.recibido.configurados).toHaveLength(0);
         await idioma.fill("es");
         await plantilla.fill("no_existe");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(f.locator('[data-slot="plantilla-permiso"]')).toContainText("WhatsApp no tiene aprobada una plantilla con ese nombre en ese idioma");
         await plantilla.scrollIntoViewIfNeeded();
         await sinDesbordes(page);
         await captura(page, "ajustes-plantilla");
         await plantilla.fill("permiso_de_llamada");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Llamadas de Soporte guardadas")).toBeVisible();
         expect(api.voz.recibido.configurados.at(-1)?.cuerpo).toMatchObject({ plantillaPermiso: "permiso_de_llamada", plantillaPermisoIdioma: "es" });
         expect(api.voz.canal(3)).toMatchObject({ plantillaPermiso: "permiso_de_llamada", plantillaPermisoIdioma: "es" });

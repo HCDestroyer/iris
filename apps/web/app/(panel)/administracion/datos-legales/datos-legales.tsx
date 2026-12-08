@@ -98,28 +98,32 @@ function Formulario({ datos, alCambiar, recargar }: { datos: DatosLegales; alCam
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA="/administracion"
+            // Se edita en su lugar: «Descartar» devuelve lo guardado aquí mismo (en escritorio «Ajustes» reabre esta pantalla).
+            alDescartar={() => form.reset(valoresLegal(datos))}
             sucio={form.formState.isDirty}
             barra={{
                 enviando: form.formState.isSubmitting,
                 ...(configura ? {} : { faltan: ["el permiso"], motivo: "Puedes verlos, pero no tienes permiso para cambiarlos." }),
                 ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los datos: recarga para ver el cambio." } : {}),
             }}
+            estado={
+                datos.completo ? (
+                    <Aviso tono="success" icono={CircleCheck} titulo="Datos completos: las páginas públicas están listas para Meta" data-testid="estado-legal" data-completo="true">
+                        Copia los enlaces de abajo y pégalos en el panel de Meta.
+                    </Aviso>
+                ) : (
+                    <Aviso tono="warning" icono={FileWarning} titulo="Faltan datos legales: las páginas públicas no están listas para Meta" data-testid="estado-legal" data-completo="false">
+                        <p>Las páginas ya se pueden abrir, pero sin estos datos no dicen quién es el responsable ni cómo contactarlo:</p>
+                        <ul className="mt-1.5 list-disc pl-5" aria-label="Datos que faltan">
+                            {faltan.map((f) => (
+                                <li key={f}>{f}</li>
+                            ))}
+                        </ul>
+                    </Aviso>
+                )
+            }
             error={
                 <>
-                    {datos.completo ? (
-                        <Aviso tono="success" icono={CircleCheck} titulo="Datos completos: las páginas públicas están listas para Meta" data-testid="estado-legal" data-completo="true">
-                            Copia los enlaces de abajo y pégalos en el panel de Meta.
-                        </Aviso>
-                    ) : (
-                        <Aviso tono="warning" icono={FileWarning} titulo="Faltan datos legales: las páginas públicas no están listas para Meta" data-testid="estado-legal" data-completo="false">
-                            <p>Las páginas ya se pueden abrir, pero sin estos datos no dicen quién es el responsable ni cómo contactarlo:</p>
-                            <ul className="mt-1.5 list-disc pl-5" aria-label="Datos que faltan">
-                                {faltan.map((f) => (
-                                    <li key={f}>{f}</li>
-                                ))}
-                            </ul>
-                        </Aviso>
-                    )}
                     {error ? (
                         <Aviso
                             tono="error"

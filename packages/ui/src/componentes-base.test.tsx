@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Autocompletar } from "./componentes/autocompletar";
 import { avisar, cerrarAviso, colaAvisos, contenidoHeroui, duracionAviso, useAvisoEmergente } from "./componentes/aviso-emergente";
 import { Boton } from "./componentes/boton";
-import { BarraGuardar, FormularioPagina, rutaInterna, rutaQueSale, SeccionFormulario, type ClicEnlace } from "./componentes/formulario-pagina";
+import { BarraGuardar, esToque, FormularioPagina, rutaInterna, rutaQueSale, SeccionFormulario, type ClicEnlace } from "./componentes/formulario-pagina";
 import { Globo } from "./componentes/globo";
 import { Migas } from "./componentes/migas";
 import { PanelEmergente } from "./componentes/panel-emergente";
@@ -254,7 +254,21 @@ describe("Formulario en pantalla propia", () => {
             );
         expect(html(false)).toMatch(/<button[^>]*disabled=""[^>]*>Descartar<\/button>/);
         expect(html(false)).not.toContain(">Cancelar<");
-        expect(html(true)).toMatch(/<button(?![^>]*disabled="")[^>]*>Descartar<\/button>/);
+        // Lo que la pantalla marca sola al cargar no cuenta: sin que la persona toque nada, sigue sin cambios.
+        expect(html(true)).toMatch(/<button[^>]*disabled=""[^>]*>Descartar<\/button>/);
+    });
+
+    it("solo cuenta como cambio lo que la persona toca: escribir, elegir o marcar (no moverse ni salir)", () => {
+        const campo = { closest: () => ({}) } as unknown as EventTarget;
+        const fondo = { closest: () => null } as unknown as EventTarget;
+        expect(esToque({ type: "input", target: campo })).toBe(true);
+        expect(esToque({ type: "change", target: campo })).toBe(true);
+        expect(esToque({ type: "keydown", target: campo, key: "a" })).toBe(true);
+        expect(esToque({ type: "keydown", target: campo, key: " " })).toBe(true);
+        for (const key of ["Tab", "Shift", "Escape", "ArrowDown"]) expect(esToque({ type: "keydown", target: campo, key })).toBe(false);
+        expect(esToque({ type: "pointerdown", target: campo })).toBe(true);
+        expect(esToque({ type: "pointerdown", target: fondo })).toBe(false);
+        expect(esToque({ type: "focus", target: campo })).toBe(false);
     });
 
     it("FormularioPagina: el formulario se nombra con el título; sin migas propias no las dibuja", () => {

@@ -74,6 +74,8 @@ function Formulario({ ajustes }: { ajustes: AjustesVoz }) {
             })}
             navegar={router.push}
             volverA="/administracion"
+            // Se edita en su lugar: «Descartar» devuelve lo guardado aquí mismo (en escritorio «Ajustes» reabre esta pantalla).
+            alDescartar={() => form.reset(valoresDeAjustes(ajustes))}
             sucio={form.formState.isDirty}
             barra={{ enviando: form.formState.isSubmitting, ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los ajustes: vuelve a abrirlos." } : {}) }}
             error={

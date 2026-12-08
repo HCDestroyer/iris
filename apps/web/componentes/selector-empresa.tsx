@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, Boton, Selector, Tarjeta, TarjetaDescripcion, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
+import { Aviso, Boton, Selector, Tarjeta, TarjetaDescripcion, TarjetaEncabezado, TarjetaTitulo, useAntesDeSalir } from "@iris/ui";
 import { Building2, ChevronRight, DatabaseZap } from "lucide-react";
 import Link from "next/link";
 import { useSesion } from "@/lib/sesion";
@@ -13,9 +13,11 @@ import { useVoz } from "./voz/proveedor";
 export function useCambiarEmpresa(): (id: number) => Promise<void> {
     const { elegirEmpresa } = useSesion();
     const voz = useVoz();
+    // Con cambios sin guardar no cambia de empresa (se remonta la pantalla y se perderían): la isla se sacude.
+    const antesDeSalir = useAntesDeSalir();
     return async (id) => {
         if (voz && !(await voz.antesDeSalir())) return;
-        elegirEmpresa(id);
+        antesDeSalir(() => elegirEmpresa(id));
     };
 }
 

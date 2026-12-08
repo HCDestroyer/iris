@@ -149,6 +149,8 @@ function Formulario({ inicial }: { inicial: ConexionMeta }) {
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA="/administracion"
+            // Se edita en su lugar: «Descartar» devuelve lo guardado aquí mismo (en escritorio «Ajustes» reabre esta pantalla).
+            alDescartar={() => form.reset(valores(inicial))}
             sucio={form.formState.isDirty}
             barra={{
                 textoGuardar: modo === "propia" ? "Guardar y probar" : "Guardar",

@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, DESPACHO, EMPRESAS, conSesion, simularApi } from "./api-falsa";
 import { abrirSugerencias, buscarSugerencias, elegirConEnter, elegirSugerencia } from "./controles";
-import { abrirCuenta } from "./ayudas";
+import { abrirCuenta, botonIsla, guardarIsla, islaDinamica, salidaBloqueada } from "./ayudas";
 
 /*
  * Pedido del PM (4) y (9): selector de cliente único (búsqueda mientras se escribe, servicios con
@@ -70,7 +70,7 @@ test("buscar, ver servicios y empresa, elegir el servicio con el teclado y crear
     await expect(dialogo.getByTestId("servicio-elegido")).toContainText("SV-503-B");
     await expect(dialogo.getByTestId("servicio-elegido")).toContainText("Suspendido");
     await page.screenshot({ path: nombre("03-elegido") });
-    await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+    await guardarIsla(page).click();
     await expect(page).toHaveURL(/\/tickets\/1000$/);
     const alta = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets");
     expect(alta?.cuerpo).toEqual({ asunto: "Lentitud en la bodega", prioridad: "media", clienteId: 503, servicioId: 5031 });
@@ -174,7 +174,7 @@ test("Enter con lo escrito sin elegir no envía el formulario; «Crear» espera 
     const dialogo = await abrirNuevoTicket(page);
     const asunto = dialogo.getByLabel("Asunto");
     await asunto.fill("Sin señal");
-    const crear = dialogo.getByRole("button", { name: "Crear ticket" });
+    const crear = botonIsla(page, "Crear ticket");
     await expect(crear).toBeEnabled();
     const altas = () => api.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets").length;
 
@@ -187,7 +187,7 @@ test("Enter con lo escrito sin elegir no envía el formulario; «Crear» espera 
     await expect(buscar).toHaveValue("Castillo");
     await buscar.press("Enter");
     await expect(crear).toBeDisabled();
-    await expect(dialogo.getByText("Elige un cliente de la lista o borra la búsqueda.")).toBeVisible();
+    await expect(islaDinamica(page).getByText("Elige un cliente de la lista o borra la búsqueda.")).toBeVisible();
     // Enter desde otro campo tampoco: el botón de enviar está deshabilitado.
     await asunto.press("Enter");
     await page.waitForTimeout(500);
@@ -209,13 +209,13 @@ test("«Cambiar cliente» abierto no manda el anterior en silencio; «Dejar el c
     await buscarSugerencias(buscar, "Castillo");
     await elegirConEnter(buscar, /María Castillo/);
     await expect(dialogo.getByTestId("servicio-elegido")).toContainText("SV-501");
-    const crear = dialogo.getByRole("button", { name: "Crear ticket" });
+    const crear = botonIsla(page, "Crear ticket");
     await expect(crear).toBeEnabled();
 
     await dialogo.getByRole("button", { name: "Cambiar cliente" }).click();
     await expect(dialogo.getByTestId("cliente-anterior")).toContainText("María Castillo");
     await expect(crear).toBeDisabled();
-    await expect(dialogo.getByText("Elige el otro cliente o pulsa «Dejar el cliente elegido».")).toBeVisible();
+    await expect(islaDinamica(page).getByText("Elige el otro cliente o pulsa «Dejar el cliente elegido».")).toBeVisible();
     const otra = dialogo.getByRole("combobox", { name: "Cliente en Argos" });
     await buscarSugerencias(otra, "Ana");
     await otra.press("Escape");
@@ -241,7 +241,7 @@ test("Nueva orden: con una búsqueda sin elegir, «Crear orden» espera aunque h
     await page.getByRole("link", { name: "Nueva orden" }).click();
     const form = page.getByRole("form", { name: "Nueva orden" });
     await form.getByLabel("Dirección", { exact: true }).fill("6a calle 1-23, zona 1");
-    const crear = form.getByRole("button", { name: "Crear orden" });
+    const crear = botonIsla(page, "Crear orden");
     await expect(crear).toBeEnabled();
     const buscar = form.getByRole("combobox", { name: "Cliente en Argos" });
     await buscarSugerencias(buscar, "CL-0501");
@@ -249,30 +249,27 @@ test("Nueva orden: con una búsqueda sin elegir, «Crear orden» espera aunque h
     await buscar.press("Escape");
     await buscar.press("Enter");
     await expect(crear).toBeDisabled();
-    await expect(form.getByText("Elige un cliente de la lista o borra la búsqueda.")).toBeVisible();
+    await expect(islaDinamica(page).getByText("Elige un cliente de la lista o borra la búsqueda.")).toBeVisible();
     await page.waitForTimeout(500);
     expect(api.peticiones.some((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes")).toBe(false);
 });
 
-test("salir del formulario con cambios pide confirmación", async ({ page, context, baseURL }) => {
+test("salir del formulario con cambios no sale: la isla se sacude; «Descartar» sí sale", async ({ page, context, baseURL }) => {
     await simularApi(page, { empresas: EMPRESAS });
     await conSesion(context, baseURL ?? "", ADMIN.correo);
     const formulario = await abrirNuevoTicket(page);
-    // Sin cambios, «Cancelar» vuelve directo a la bandeja.
-    await formulario.getByRole("button", { name: "Cancelar" }).click();
+    const migaTickets = () => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true }).getByRole("link", { name: "Tickets" });
+    // Sin cambios, salir vuelve directo a la bandeja (y no hay isla).
+    await expect(islaDinamica(page)).toHaveCount(0);
+    await migaTickets().click();
     await expect(page).toHaveURL(/\/tickets$/);
 
     await page.getByRole("link", { name: "Nuevo ticket" }).click();
     await formulario.getByLabel("Asunto").fill("Algo a medias");
-    await formulario.getByRole("button", { name: "Cancelar" }).click();
-    const confirmar = page.getByRole("alertdialog", { name: "¿Descartar los cambios?" });
-    await expect(confirmar).toBeVisible();
-    await confirmar.getByRole("button", { name: "Seguir editando" }).click();
-    await expect(confirmar).toHaveCount(0);
+    await salidaBloqueada(page, () => migaTickets().click());
     await expect(formulario.getByLabel("Asunto")).toHaveValue("Algo a medias");
 
-    await formulario.getByRole("button", { name: "Cancelar" }).click();
-    await confirmar.getByRole("button", { name: "Descartar cambios" }).click();
+    await botonIsla(page, "Descartar").click();
     await expect(page).toHaveURL(/\/tickets$/);
     await page.getByRole("link", { name: "Nuevo ticket" }).click();
     await expect(formulario.getByLabel("Asunto")).toHaveValue("");
@@ -285,12 +282,12 @@ test("nueva orden con cliente de un solo servicio: lo toma sin preguntar", async
     await page.getByRole("list", { name: "Empresas" }).getByRole("button", { name: "Cable Norte" }).click();
     await page.getByRole("link", { name: "Nueva orden" }).click();
     const dialogo = page.getByRole("form", { name: "Nueva orden" });
-    await expect(dialogo.getByRole("button", { name: "Crear orden" })).toBeDisabled();
+    await expect(islaDinamica(page)).toHaveCount(0);
     await buscarSugerencias(dialogo.getByRole("combobox", { name: "Cliente en Argos" }), "CL-0501");
     await elegirSugerencia(dialogo.getByRole("combobox", { name: "Cliente en Argos" }), /María Castillo/);
     await expect(dialogo.getByTestId("servicio-elegido")).toContainText("SV-501");
-    await expect(dialogo.getByRole("button", { name: "Crear orden" })).toBeEnabled();
-    await dialogo.getByRole("button", { name: "Crear orden" }).click();
+    await expect(botonIsla(page, "Crear orden")).toBeEnabled();
+    await guardarIsla(page).click();
     await expect(page).toHaveURL(/\/ordenes\/1000$/);
     const post = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes");
     expect(post?.cuerpo).toEqual({ tipo: "instalacion", clienteId: 501, servicioId: 5010 });
@@ -307,13 +304,13 @@ test("los errores de la verificación del cliente en el servidor se explican en 
 
     // 422 empresa_no_coincide: aviso claro y mensaje junto al selector.
     api.responderProblema("/api/v1/tickets", { type: "urn:iris:problema:empresa_no_coincide", title: "Regla de negocio", status: 422, detail: "El cliente o el servicio no existe en Argos o no es de tu empresa" }, 1);
-    await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+    await guardarIsla(page).click();
     await expect(dialogo.getByRole("alert").filter({ hasText: "El cliente o el servicio no es de esta empresa" })).toBeVisible();
     await expect(dialogo.getByText("Este cliente o servicio no es de la empresa activa: elige otro.")).toBeVisible();
 
     // 429 cuota_argos: cuándo reintentar, con «Reintentar» que vuelve a enviar.
     api.responderProblema("/api/v1/tickets", { type: "urn:iris:problema:cuota_argos", title: "Demasiados intentos", status: 429, detail: "Demasiadas consultas a Argos" }, 1);
-    await dialogo.getByRole("button", { name: "Crear ticket" }).click();
+    await guardarIsla(page).click();
     const cuota = dialogo.getByRole("alert").filter({ hasText: "Demasiadas consultas a Argos" });
     await expect(cuota).toContainText("Vuelve a intentarlo");
     await cuota.getByRole("button", { name: "Reintentar" }).click();

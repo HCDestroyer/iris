@@ -4,10 +4,10 @@ import { AccionMotivoModal, avisar, Aviso, Boton, CampoSelector, Casilla, Formul
 import { ArrowRight, Building2, CircleCheck, Clock, Megaphone, MessageCircle, Plus, Search, Send, Share2, SlidersHorizontal, Split, Unlink, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { CargaRegistro } from "@/componentes/carga-registro";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
-import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
+import { claveTrasError, nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { formatearNumero, nombreUso } from "@/lib/conversaciones/presentacion";
 import { useLectura } from "@/lib/lectura";
@@ -65,6 +65,8 @@ function Pantalla({ canal, prestamos, opciones, recargar }: { canal: CanalMeta; 
     const [error, setError] = useState<unknown>(null);
     const [enviando, setEnviando] = useState(false);
     const [revocar, setRevocar] = useState<Prestamo | null>(null);
+    // Una clave por empresa: «Reintentar» sin respuesta repite la misma (otra solo si la API contestó).
+    const claves = useRef(new Map<number, string>());
     const duena = yo.empresaActiva?.nombre ?? "tu empresa";
     const disponibles = opciones.empresas.filter((e) => !borradores.some((b) => b.empresaId === e.id));
     const cambios = borradores.filter((b) => b.version === null || firma(b) !== b.original);
@@ -86,11 +88,15 @@ function Pantalla({ canal, prestamos, opciones, recargar }: { canal: CanalMeta; 
         try {
             // Uno por empresa, en orden: si uno falla, lo anterior ya quedó y se dice cuál.
             for (const b of cambios) {
+                const clave = claves.current.get(b.empresaId) ?? nuevaClaveIdempotencia();
+                claves.current.set(b.empresaId, clave);
                 try {
-                    const p = await guardarPrestamo(canal.id, { empresaId: b.empresaId, usos: b.usos, colaId: b.colaId ? Number(b.colaId) : null, ...(b.version ? { version: b.version } : {}) }, nuevaClaveIdempotencia());
+                    const p = await guardarPrestamo(canal.id, { empresaId: b.empresaId, usos: b.usos, colaId: b.colaId ? Number(b.colaId) : null, ...(b.version ? { version: b.version } : {}) }, clave);
+                    claves.current.delete(b.empresaId);
                     setBorradores((bs) => bs.map((x) => (x.empresaId === b.empresaId ? aBorrador(p) : x)));
                     setActivos((as) => [...as.filter((x) => x.empresaId !== p.empresaId), p]);
                 } catch (e) {
+                    claves.current.set(b.empresaId, claveTrasError(e, clave));
                     setErrores((r) => ({ ...r, [b.empresaId]: e instanceof ErrorApi && e.errores.length ? e.errores.map((x) => x.message).join(". ") : mensajeDeError(e).titulo }));
                     throw e;
                 }

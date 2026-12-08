@@ -95,13 +95,15 @@ function Formulario({ ajustes, colas }: { ajustes: AjustesAsistente; colas: Cola
                 enviando: form.formState.isSubmitting,
                 ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los ajustes: vuelve a abrirlos." } : {}),
             }}
+            estado={
+                completar(ajustes).autonomoDisponible ? null : (
+                    <Aviso tono="info" titulo="Se aplicarán cuando el asistente atienda solo">
+                        Por ahora el asistente solo sugiere. Puedes dejar los límites listos.
+                    </Aviso>
+                )
+            }
             error={
                 <>
-                    {completar(ajustes).autonomoDisponible ? null : (
-                        <Aviso tono="info" titulo="Se aplicarán cuando el asistente atienda solo">
-                            Por ahora el asistente solo sugiere. Puedes dejar los límites listos.
-                        </Aviso>
-                    )}
                     {error ? (
                         <Aviso tono="error" titulo={conflicto ? "Alguien más cambió los ajustes" : "No se pudo guardar"}>
                             {conflicto ? "Recarga la página para ver el cambio." : mensajeDeError(error).titulo}

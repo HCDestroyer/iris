@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, LECTOR, simularApi, SUPERVISOR_ZONA, type OpcionesApi } from "./api-falsa";
 import { AHORA_SIA, CODIGO_ENLACE, HUELLA, HUELLA_OTRA, MODELOS_SIA, type OpcionesServidorIa } from "./api-servidor-ia";
-import { confirmacion, esTelefono, irA, listaAjustes } from "./ayudas";
+import { confirmacion, esTelefono, guardarIsla, irA, listaAjustes } from "./ayudas";
 import { elegirOpcion, textosOpciones } from "./controles";
 import { esperarSinDesbordes } from "./desbordes";
 import type { AjustesAsistente } from "../lib/asistente/tipos";
@@ -622,7 +622,7 @@ test.describe("Servidor de IA › avisos y umbrales", () => {
         await expect(slot(page, "avanzado")).toContainText("Con valores cambiados");
         await esperarSinDesbordes(page);
         await captura(page, "avisos-avanzado");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
 
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
         await expect(page.getByText("Avisos del servidor de IA guardados")).toBeVisible();
@@ -649,12 +649,15 @@ test.describe("Servidor de IA › avisos y umbrales", () => {
         const f = form(page);
         await abrirAvanzado(page);
         await f.getByLabel("Saturación: avisa si se rechazan más de (peticiones)").fill("999");
-        await f.getByRole("button", { name: "Guardar" }).click();
+        // El número se toma al salir del campo (como al pulsar «Guardar»).
+        await page.keyboard.press("Tab");
+        await guardarIsla(page).click();
         await expect(f.getByText("Alguien más cambió los avisos", { exact: true })).toBeVisible();
         await page.reload();
         await abrirAvanzado(page);
         await form(page).getByLabel("Saturación: avisa si se rechazan más de (peticiones)").fill("999");
-        await form(page).getByRole("button", { name: "Guardar" }).click();
+        await page.keyboard.press("Tab");
+        await guardarIsla(page).click();
         await expect(form(page)).toContainText("Demasiado alto para este servidor");
         await form(page).getByRole("button", { name: "Valores de fábrica" }).click();
         await expect(form(page).getByLabel("Saturación: avisa si se rechazan más de (peticiones)")).toHaveValue("10");
@@ -1084,7 +1087,7 @@ test.describe("Servidor de IA › en el asistente de cada empresa", () => {
         expect(api.conversaciones.asistente.pruebas[0]).toEqual({ proveedor: "servidor_ia", url: "", modelo: "qwen2.5:14b" });
         await esperarSinDesbordes(page);
         await captura(page, "asistente-servidor-ia");
-        await f(page).getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Conexión con la IA guardada")).toBeVisible();
         expect(guardados(api)[0]).toMatchObject({ proveedor: "servidor_ia", url: "", modelo: "qwen2.5:14b", clave: "" });
     });
@@ -1095,10 +1098,10 @@ test.describe("Servidor de IA › en el asistente de cada empresa", () => {
         await expect(slot(page, "clave-se-borra")).toHaveCount(0);
         await elegirOpcion(f(page).getByLabel("Modelo que usa el asistente"), "llama3.1:8b");
         api.responderProblema("/api/v1/mensajeria/asistente/ajustes/actualizar", { type: "urn:iris:problema:servidor_ia_no_disponible", title: "Servidor de IA no disponible", status: 422 }, 1);
-        await f(page).getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(slot(page, "error-guardar")).toContainText("El Servidor de IA no está disponible");
         await expect(slot(page, "error-guardar")).toContainText("la empresa no está entre las permitidas");
-        await f(page).getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Conexión con la IA guardada")).toBeVisible();
         expect(guardados(api)[0]).toMatchObject({ proveedor: "servidor_ia", modelo: "llama3.1:8b" });
         expect(guardados(api)[0]).not.toHaveProperty("clave");
@@ -1109,7 +1112,7 @@ test.describe("Servidor de IA › en el asistente de cada empresa", () => {
         const api = await abrir(page, CONEXION, {}, ADMIN, con({ activo: false, proveedor: "anthropic", url: "", modelo: "", claveGuardadaEn: null }, { disponible: true, modelos: MODELOS_SIA }));
         await f(page).locator('[data-opcion="servidor_ia"]').click();
         await elegirOpcion(f(page).getByLabel("Modelo que usa el asistente"), "qwen2.5:14b");
-        await f(page).getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         expect(guardados(api)[0]).toMatchObject({ proveedor: "servidor_ia", url: "", modelo: "qwen2.5:14b" });
         expect(guardados(api)[0]).not.toHaveProperty("clave");
 
@@ -1129,7 +1132,7 @@ test.describe("Servidor de IA › en el asistente de cada empresa", () => {
         await principal.locator('[data-slot="pruebalo"]').getByRole("button", { name: "Probar" }).click();
         await expect(principal.getByRole("status", { name: "Resultado de la prueba" })).toBeVisible();
 
-        await principal.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect.poll(() => guardados(api).length).toBe(2);
         expect(guardados(api)[1]).toMatchObject({ activo: true, proveedor: "servidor_ia", url: "", modelo: "qwen2.5:14b" });
         await captura(page, "asistente-principal-servidor-ia");

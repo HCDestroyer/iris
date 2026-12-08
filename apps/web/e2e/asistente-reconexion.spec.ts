@@ -5,7 +5,7 @@ import type { OpcionesAsistente } from "./api-asistente";
 import type { OpcionesFase3 } from "./api-asistente3";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
-import { esTelefono } from "./ayudas";
+import { esTelefono, guardarIsla } from "./ayudas";
 
 /*
  * Reconexión temporal sin personal de caja (contrato con Argos 0.8.0 §7.3, B4): el interruptor de
@@ -44,7 +44,7 @@ test.describe("Asistente › reconexión sin personal de caja", () => {
         await expect(estado(page)).toContainText("2 personas de caja; ninguna está disponible ahora.");
         await esperarSinDesbordes(page);
         await captura(page, "reconexion-encendido");
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Reconexión sin personal de caja: encendida")).toBeVisible();
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         expect(api.conversaciones.asistente.guardadosReconexion).toEqual([{ version: 0, sinPersonal: true }]);
@@ -75,7 +75,7 @@ test.describe("Asistente › reconexión sin personal de caja", () => {
     test("409: alguien más lo cambió", async ({ page }) => {
         await abrir(page, { conflictoReconexion: true });
         await interruptor(page).click();
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await guardarIsla(page).click();
         await expect(page.getByText("Alguien más cambió este ajuste").first()).toBeVisible();
     });
 

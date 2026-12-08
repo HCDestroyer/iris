@@ -153,6 +153,8 @@ function Formulario({ ambito, ajuste, alCambiar, recargar }: { ambito: Ambito; a
             alEnviar={form.handleSubmit(guardar)}
             navegar={router.push}
             volverA="/administracion"
+            // Se edita en su lugar: «Descartar» devuelve lo guardado aquí mismo (en escritorio «Ajustes» reabre esta pantalla).
+            alDescartar={() => form.reset(valoresCorreo(ajuste))}
             sucio={sucio}
             barra={{
                 enviando: form.formState.isSubmitting,

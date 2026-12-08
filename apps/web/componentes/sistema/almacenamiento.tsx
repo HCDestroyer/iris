@@ -1,8 +1,9 @@
 "use client";
 
-import { avisar, Aviso, Boton, Esqueleto, FilaLista, InsigniaEstado, ListaFilas, Medidor } from "@iris/ui";
+import { avisar, Aviso, Boton, Esqueleto, FilaLista, InsigniaEstado, ListaFilas, Medidor, useProcesoIsla } from "@iris/ui";
 import { Activity, CalendarClock, Database, FileStack, HardDrive, MemoryStick, MousePointerClick, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Bloque } from "@/componentes/bloque";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
@@ -23,7 +24,10 @@ import {
     type ResultadoAlmacenamiento,
 } from "@/lib/sistema/almacenamiento";
 import { bytes, desdeHace, porcentaje, tonoDisco } from "@/lib/sistema/formato";
-import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_SALUD, RUTA_SALUD, useVeSistema } from "@/lib/sistema/salud";
+import { PERMISO_RECALCULAR_ALMACENAMIENTO, PERMISO_VER_SALUD, RUTA_ALMACENAMIENTO, RUTA_SALUD, useVeSistema } from "@/lib/sistema/salud";
+
+/** El proceso de «Recalcular» en la isla dinámica. */
+const PROCESO = "almacenamiento";
 
 /**
  * Administración › Almacenamiento: lo que midió el último cálculo (el job diario o «Recalcular»):
@@ -38,19 +42,29 @@ export function AlmacenamientoPantalla() {
     const clave = useRef(nuevaClaveIdempotencia());
     const puedeRecalcular = useVeSistema(PERMISO_RECALCULAR_ALMACENAMIENTO);
     const datos = lectura.estado === "listo" ? lectura.datos : null;
+    const proceso = useProcesoIsla();
+    const router = useRouter();
 
+    /*
+     * Recalcular tarda hasta 15 s: es un proceso largo de la isla dinámica (indeterminado, sin avance
+     * del servidor). Sigue a la vista si se cambia de pantalla y al terminar dice «Listo · Ver».
+     */
     async function recalcular() {
         setCalculando(true);
+        proceso.poner(PROCESO, { texto: "Recalculando el almacenamiento…" });
         try {
             const r = await recalcularAlmacenamiento(clave.current);
             clave.current = nuevaClaveIdempotencia();
             lectura.reemplazar(r);
-            avisar({
-                tono: r.calculo?.estado === "parcial" ? "warning" : "success",
-                titulo: r.calculo?.estado === "parcial" ? "Almacenamiento recalculado en parte" : "Almacenamiento recalculado",
-                ...(r.calculo?.estado === "parcial" ? { descripcion: `No alcanzó el tiempo para ${textoFaltaron(r.calculo.faltaron ?? [])}.` } : {}),
+            const parcial = r.calculo?.estado === "parcial";
+            proceso.poner(PROCESO, {
+                texto: parcial ? "Almacenamiento recalculado en parte" : "Almacenamiento recalculado",
+                listo: true,
+                ver: { texto: "Ver", alPresionar: () => router.push(RUTA_ALMACENAMIENTO) },
             });
+            if (parcial) avisar({ tono: "warning", titulo: "Almacenamiento recalculado en parte", descripcion: `No alcanzó el tiempo para ${textoFaltaron(r.calculo?.faltaron ?? [])}.` });
         } catch (e) {
+            proceso.quitar(PROCESO);
             clave.current = claveTrasError(e, clave.current);
             const enCurso = e instanceof ErrorApi && e.codigo === "calculo_en_curso";
             const pronto = e instanceof ErrorApi && e.codigo === "recalculo_reciente";

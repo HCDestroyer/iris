@@ -119,6 +119,38 @@
   --iris-barra-accion: 0px;
 
   /*
+   * Lo que ocupan abajo, mientras se ven (0 sin ellas): la barra de navegación del teléfono
+   * (`BarraNavegacion`) y la isla dinámica (`IslaDinamica`, solo cuando hay algo pendiente). El
+   * contenido deja ese espacio para no quedar tapado; la isla y la barra de acción van encima de la
+   * barra de navegación.
+   */
+  --iris-barra-navegacion: 0px;
+  --iris-isla-dinamica-reserva: 0px;
+
+  /*
+   * Isla dinámica (Argos, IslaDinamica): una cápsula oscura igual en los dos temas, con su sombra.
+   * Texto #F8FAFC sobre #0F172A: 17,1:1; tenue #94A3B8: 6,96:1; «Guardar» blanco sobre índigo
+   * #4F46E5: 6,29:1; botón secundario #E2E8F0 sobre #1E293B: 12,6:1; rojo #FCA5A5 sobre #1E293B:
+   * 7,4:1. Los íconos de estado (ámbar, verde, rojo) y la barra de avance (cian) pasan 3:1.
+   */
+  --iris-isla-dinamica-fondo: #0f172a;
+  --iris-isla-dinamica-texto: #f8fafc;
+  --iris-isla-dinamica-tenue: #94a3b8;
+  --iris-isla-dinamica-sombra: 0 12px 32px rgb(15 23 42 / 0.28);
+  --iris-isla-dinamica-secundario: #1e293b;
+  --iris-isla-dinamica-secundario-texto: #e2e8f0;
+  --iris-isla-dinamica-borde: #334155;
+  --iris-isla-dinamica-primario: #4f46e5;
+  --iris-isla-dinamica-primario-hover: #4338ca;
+  --iris-isla-dinamica-primario-texto: #ffffff;
+  --iris-isla-dinamica-atencion: #fbbf24;
+  --iris-isla-dinamica-exito: #4ade80;
+  --iris-isla-dinamica-peligro: #f87171;
+  --iris-isla-dinamica-peligro-texto: #fca5a5;
+  --iris-isla-dinamica-avance: #22d3ee;
+  --iris-isla-dinamica-foco: #a5b4fc;
+
+  /*
    * Ancho del contenido (`ContenidoPagina ancho=…`): formularios y asistentes angostos y centrados,
    * texto y ajustes a lo ancho de lectura; listas, tablas, mapas y tableros a todo el ancho.
    */

@@ -99,20 +99,26 @@ test.describe("marco del panel", () => {
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
-        // Encabezado sin barra: botones sueltos de 44 px a 16 px del borde de arriba (8 px en el teléfono).
-        const buscar = page.getByRole("button", { name: "Buscador global" });
-        const caja = await buscar.boundingBox();
+        // Encabezado sin barra: dos cápsulas de vidrio de 52 px a 16 px del borde de arriba (50 px a 8 px
+        // en el teléfono), con los botones de 40 px (44 px en el teléfono, para el dedo) adentro.
+        const capsula = page.getByRole("group", { name: "Lo que haces" });
+        const caja = await capsula.boundingBox();
         expect(caja?.y).toBe(esTelefono(page) ? 8 : 16);
-        expect(caja?.height).toBe(44);
+        expect(caja?.height).toBe(esTelefono(page) ? 50 : 52);
+        expect((await capsula.getByRole("button", { name: "Buscador global" }).boundingBox())?.height).toBe(esTelefono(page) ? 44 : 40);
+        await expect(page.getByRole("group", { name: "Lo que vigilas" })).toBeVisible();
         expect(await page.locator('[data-slot="encabezado-panel"]').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 
         if (esTelefono(page)) {
-            // Isla de menú abajo y el botón redondo «Crear».
-            const isla = page.getByRole("navigation", { name: "Accesos rápidos" });
-            await expect(isla).toBeVisible();
-            const islaCaja = await isla.boundingBox();
-            expect(Math.round((islaCaja?.x ?? 0))).toBe(16);
-            await expect(page.getByRole("button", { name: "Crear" })).toBeVisible();
+            // Barra de navegación abajo a 12 px de los bordes; la acción principal «Crear» va aparte, encima.
+            const barra = page.getByRole("navigation", { name: "Accesos rápidos" });
+            await expect(barra).toBeVisible();
+            const barraCaja = await barra.boundingBox();
+            expect(Math.round(barraCaja?.x ?? 0)).toBe(12);
+            await expect(barra.getByRole("button", { name: "Crear" })).toHaveCount(0);
+            await expect(page.getByRole("group", { name: "Acción principal" }).getByRole("button", { name: "Crear" })).toBeVisible();
+            // Sin nada pendiente no hay isla dinámica.
+            await expect(page.locator('[data-slot="isla-dinamica-capsula"]')).toHaveCount(0);
         } else {
             await expect(page.getByRole("complementary", { name: "Barra lateral" })).toBeVisible();
             await expect(page.getByRole("link", { name: "Ticket", exact: true })).toHaveAttribute("href", "/tickets/nuevo");

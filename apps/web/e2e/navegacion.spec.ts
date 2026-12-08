@@ -13,7 +13,7 @@ test.beforeEach(async ({ context, baseURL }) => {
     await conSesion(context, baseURL ?? "", ADMIN.correo);
 });
 
-test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y lo recuerda; en el teléfono hay isla inferior", async ({ page }) => {
+test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y lo recuerda; en el teléfono hay barra de navegación", async ({ page }) => {
     await simularApi(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
@@ -37,7 +37,8 @@ test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y l
     await expect(nav.getByRole("list", { name: "Ajustes" }).getByRole("link")).toHaveText(["Ajustes"]);
     await expect(nav.locator('[data-slot="pie-isla"]').getByRole("link")).toHaveText(["Ajustes"]);
     await expect(nav.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
-    await expect(barraInferior(page)).toBeHidden();
+    // En escritorio no hay barra de navegación abajo: el menú lateral ya lleva todo.
+    await expect(barraInferior(page)).toHaveCount(0);
 
     // La isla flota a 16 px de los bordes; expandida mide 248 px.
     const barra = page.getByRole("complementary", { name: "Barra lateral" });
@@ -223,13 +224,19 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
     if (!esTelefono(page)) {
-        // En escritorio no hay barra inferior: todo está en la barra lateral y la barra superior.
-        await expect(barraInferior(page)).toBeHidden();
+        // En escritorio no hay barra abajo; los avisos y la cuenta van en el encabezado.
+        await expect(barraInferior(page)).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^Avisos/ })).toHaveCount(1);
         await expect(page.getByRole("button", { name: /^Tu cuenta/ })).toBeVisible();
         return;
     }
     const barra = barraInferior(page);
-    await expect(barra.getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes", "Agenda"]);
+    // Admin: Inicio y sus dos accesos (Tickets · Órdenes).
+    await expect(barra.getByRole("link")).toHaveText(["Inicio", "Tickets", "Órdenes"]);
+    // Avisos va en la barra (no en el encabezado) y «Más» al final; «Crear» es la acción de Inicio, aparte.
+    await expect(barra.getByRole("button")).toHaveText([/^Avisos/, "Más"]);
+    await expect(page.getByRole("button", { name: /^Avisos/ })).toHaveCount(1);
+    await expect(page.getByRole("group", { name: "Acción principal" }).getByRole("button", { name: "Crear" })).toBeVisible();
     await expect(barra.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
     await barra.getByRole("link", { name: "Tickets" }).click();
     await expect(page).toHaveURL(/\/tickets$/);
@@ -248,7 +255,16 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
     await expect(mas).toHaveCount(0);
     await expect(page).toHaveURL(/\/cuenta$/);
 
-    // La barra respeta el área segura de abajo.
-    const relleno = await barra.evaluate((n) => getComputedStyle(n).paddingBottom);
-    expect(relleno).toMatch(/px$/);
+    // La barra flota a 12 px del borde de abajo, o sobre el área segura si es mayor (medido con el
+    // estilo calculado, no con el texto de la clase).
+    const abajo = () => barra.evaluate((n) => getComputedStyle(n).bottom);
+    expect(await abajo()).toBe("12px");
+    // Con un área segura de 34 px (Chromium la puede simular), sube encima de ella.
+    // (Comando de CDP reciente: si este Chromium no lo trae, queda solo la medida de arriba.)
+    const cdp = (await page.context().newCDPSession(page)) as unknown as { send: (metodo: string, parametros: object) => Promise<unknown> };
+    const simulada = await cdp
+        .send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 34 } })
+        .then(() => true)
+        .catch(() => false);
+    if (simulada) await expect.poll(abajo).toBe("34px");
 });

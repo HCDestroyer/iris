@@ -16,6 +16,7 @@ import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { formatearNumero, nombreUso } from "@/lib/conversaciones/presentacion";
 import { erroresACampos } from "@/lib/formularios";
+import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { useIrAPrestamo, YendoAPrestamo } from "@/componentes/numeros/ir-a-prestamo";
 import { leerCanalMeta, sincronizarCanal } from "@/lib/meta/api";
@@ -77,25 +78,32 @@ function Pantalla({ inicial, colas }: { inicial: CanalMeta; colas: Schema<"ColaC
     });
     const usos = useWatch({ control: form.control, name: "usos" }) ?? [];
     const errores = form.formState.errors;
+    // Una clave por paso; «Reintentar» sin respuesta repite la misma (otra solo si la API contestó).
+    const claveNombre = useClaveIdempotencia();
+    const claveUso = useClaveIdempotencia();
 
     async function guardar(d: Valores) {
         setError(null);
+        let paso = claveNombre;
         try {
             let actual = canal;
             if (d.nombre !== actual.nombre) {
                 // Un número QR solo cambia el nombre aquí (token, número y Phone number ID son de Meta).
-                const r = await actualizarCanal(actual.id, cuerpoActualizar(actual, { nombre: d.nombre }), nuevaClaveIdempotencia());
+                const r = await actualizarCanal(actual.id, cuerpoActualizar(actual, { nombre: d.nombre }), claveNombre.actual());
+                claveNombre.renovar();
                 actual = { ...actual, nombre: r.canal.nombre, version: r.canal.version };
             }
             const colaId = d.colaId ? Number(d.colaId) : null;
             const cambioUso = colaId !== actual.colaId || d.usos.join() !== (actual.usos ?? []).join();
             if (configurar && cambioUso) {
+                paso = claveUso;
                 const r = await resolver(
                     api().POST("/api/v1/mensajeria/canales/{id}/configurar", {
-                        params: { path: { id: actual.id }, header: { "Idempotency-Key": nuevaClaveIdempotencia() } },
+                        params: { path: { id: actual.id }, header: { "Idempotency-Key": claveUso.actual() } },
                         body: { version: actual.version, usos: d.usos, avisosEmpresa: actual.avisosEmpresa && d.usos.includes("avisos"), colaId },
                     }),
                 );
+                claveUso.renovar();
                 actual = { ...actual, usos: r.usos, colaId: r.colaId, version: r.version };
             }
             setCanal(actual);
@@ -103,6 +111,7 @@ function Pantalla({ inicial, colas }: { inicial: CanalMeta; colas: Schema<"ColaC
             await liberarProteccion();
             router.replace(LISTA);
         } catch (e) {
+            paso.trasError(e);
             if (!erroresACampos(e, ["nombre", "colaId", "usos"], form.setError)) setError(e);
         }
     }

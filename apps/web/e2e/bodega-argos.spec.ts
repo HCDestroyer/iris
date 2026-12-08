@@ -2,6 +2,7 @@ import path from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
 import { abrirSugerencias, elegirOpcion, elegirSugerencia, esperarOpcion } from "./controles";
+import { botonIsla, guardarIsla, islaDinamica } from "./ayudas";
 
 /*
  * Bodega de Argos por nombre (contrato 0.6.4): en el formulario del técnico se elige de la lista de
@@ -56,7 +57,7 @@ test.describe("bodega de Argos por nombre", () => {
         await elegir(bodega, "Bodega Norte · Lucía Ramírez");
         await expect(bodega).toHaveValue("Bodega Norte · Lucía Ramírez");
         await sinDesborde(page);
-        await d.getByRole("button", { name: "Crear técnico" }).click();
+        await guardarIsla(page).click();
         await expect(d).toHaveCount(0);
         // La bodega no va con la ficha: la fija el servidor al vincular.
         const alta = ultima(api, "/api/v1/tecnicos", "POST")?.cuerpo;
@@ -86,10 +87,11 @@ test.describe("bodega de Argos por nombre", () => {
         await fija.getByRole("button", { name: "Cambiar" }).click();
         const bodega = d.getByRole("combobox", { name: "Bodega en Argos" });
         await elegir(bodega, "Bodega Norte · Lucía Ramírez");
-        await expect(d.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
+        await expect(botonIsla(page, "Guardar cambios")).toBeEnabled();
         await d.getByRole("button", { name: "Mantener Jorge Méndez" }).click();
         await expect(fija).toContainText("Bodega 31 · Jorge Méndez");
-        await expect(d.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+        // Sin cambios, la isla se va (no hay nada que guardar).
+        await expect(islaDinamica(page)).toHaveCount(0);
     });
 
     test("si el vínculo falla, la ficha queda sin bodega y el aviso ofrece «Reintentar vínculo»", async ({ page, context, baseURL }) => {
@@ -102,7 +104,7 @@ test.describe("bodega de Argos por nombre", () => {
         await elegir(d.getByRole("combobox", { name: "Bodega en Argos" }), "Bodega Norte · Lucía Ramírez");
         // La ficha nueva es la 900 del simulado: su vínculo responde 503 una vez.
         api.responderProblema("/api/v1/tecnicos/900/vincular-argos", { type: "urn:iris:problema:argos_no_disponible", title: "Argos no responde", status: 503 }, 1);
-        await d.getByRole("button", { name: "Crear técnico" }).click();
+        await guardarIsla(page).click();
         const aviso = page.getByRole("alertdialog").filter({ hasText: "La ficha se guardó sin bodega" });
         await expect(aviso).toBeVisible();
         await expect(page.getByTestId("vinculo-argos")).toContainText("Sin vincular");

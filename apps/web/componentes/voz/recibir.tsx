@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, Boton, cn, Esqueleto, Interruptor, PanelEmergente } from "@iris/ui";
+import { Aviso, Boton, BotonFlotante, cn, Esqueleto, Interruptor, PanelEmergente } from "@iris/ui";
 import { Mic, Phone, RotateCw, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { mensajeDeError } from "@/lib/api/errores";
@@ -214,11 +214,11 @@ export function BotonRecibir() {
             alCambiar={setAbierto}
             className="w-80 max-w-[calc(100vw-2rem)]"
             disparador={
-                <Boton variante="secundario" tamano="icono-sm" className="relative hidden size-11 min-w-11 rounded-full border border-border bg-[var(--iris-tarjeta)] p-0 text-muted-foreground shadow-[var(--iris-sombra-flotante)] md:size-11 [&_svg]:size-[1.125rem] sm:inline-flex" aria-label={nombre} title="Llamadas" data-recibir={resumen ?? "cargando"}>
+                <BotonFlotante redondo className="hidden sm:inline-flex" aria-label={nombre} title="Llamadas" data-recibir={resumen ?? "cargando"}>
                     <Phone />
                     {resumen === "encendido" ? <span aria-hidden className="absolute top-2 right-2 size-[0.4375rem] rounded-full bg-success" /> : null}
-                    {resumen === "atencion" ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-warning ring-2 ring-card" /> : null}
-                </Boton>
+                    {resumen === "atencion" ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2.5 rounded-full bg-warning ring-2 ring-[var(--iris-punto-anillo-color)]" /> : null}
+                </BotonFlotante>
             }
         >
             <ControlRecibir />
