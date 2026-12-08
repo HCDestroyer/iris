@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.47.0](https://github.com/HCDestroyer/iris/compare/v0.46.0...v0.47.0) (2026-12-08)
+
+
+### Funcionalidades
+
+* **inicio:** Inicio al estilo Argos con Servidor (CPU, memoria y disco) y gráficas con la paleta del rediseño ([#357](https://github.com/HCDestroyer/iris/issues/357)) ([7f46e2f](https://github.com/HCDestroyer/iris/commit/7f46e2f63a6992fac5af702951ce8cd098aff09b))
+* **ui:** isla dinámica de contexto y barra de navegación del teléfono ([#331](https://github.com/HCDestroyer/iris/issues/331)) ([e6e8c00](https://github.com/HCDestroyer/iris/commit/e6e8c00ae49ff88cc4746706276c539d238f1d4e))
+
+
+### Correcciones
+
+* **centralita:** asignar extensión a cualquier usuario activo, incluido el admin ([#358](https://github.com/HCDestroyer/iris/issues/358)) ([44b1480](https://github.com/HCDestroyer/iris/commit/44b148051ad571b677280048f546ca6739cd9346))
+* **mensajeria:** el WebSocket del teléfono usa la empresa atada al ticket ([#359](https://github.com/HCDestroyer/iris/issues/359)) ([68cf41f](https://github.com/HCDestroyer/iris/commit/68cf41fa186628eb9f5d943f1b75afb18dcf9f2b))
+
 ## [0.46.0](https://github.com/HCDestroyer/iris/compare/v0.45.0...v0.46.0) (2026-12-08)
 
 
