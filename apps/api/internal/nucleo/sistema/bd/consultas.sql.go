@@ -158,6 +158,75 @@ func (q *Queries) InsertarCalculoAlmacenamiento(ctx context.Context, arg Inserta
 	return i, err
 }
 
+const listarActividad = `-- name: ListarActividad :many
+SELECT a.id, a.actor_tipo, a.actor_nombre, a.canal, a.accion, a.entidad, a.entidad_id, a.resultado, a.created_at
+FROM auditoria.acciones a
+WHERE (($1::bigint = 0 AND a.empresa_id IS NULL) OR a.empresa_id = $1::bigint)
+  AND ($2::bigint = 0 OR a.id < $2::bigint)
+  AND ($3::boolean = false OR a.resultado = 'error')
+  AND ($4::boolean OR a.actor_tipo <> 'sistema')
+ORDER BY a.id DESC
+LIMIT $5::int
+`
+
+type ListarActividadParams struct {
+	Empresa     int64
+	AntesDe     int64
+	SoloErrores bool
+	ConSistema  bool
+	Limite      int32
+}
+
+type ListarActividadRow struct {
+	ID          int64
+	ActorTipo   string
+	ActorNombre string
+	Canal       string
+	Accion      string
+	Entidad     *string
+	EntidadID   *string
+	Resultado   string
+	CreatedAt   time.Time
+}
+
+// Actividad reciente de la empresa activa (empresa 0 = una instalación sin empresas): solo lo que la
+// lista muestra. Nunca se leen `entrada`, `error` ni `request_id`.
+func (q *Queries) ListarActividad(ctx context.Context, arg ListarActividadParams) ([]ListarActividadRow, error) {
+	rows, err := q.db.Query(ctx, listarActividad,
+		arg.Empresa,
+		arg.AntesDe,
+		arg.SoloErrores,
+		arg.ConSistema,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarActividadRow
+	for rows.Next() {
+		var i ListarActividadRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorTipo,
+			&i.ActorNombre,
+			&i.Canal,
+			&i.Accion,
+			&i.Entidad,
+			&i.EntidadID,
+			&i.Resultado,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const masGrandePorCategoria = `-- name: MasGrandePorCategoria :many
 SELECT DISTINCT ON (entidad, tipo) entidad, tipo, tamano, mime, completado_en
 FROM nucleo.adjuntos WHERE estado = 'completo'
