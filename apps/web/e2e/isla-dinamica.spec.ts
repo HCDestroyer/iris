@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADMIN, DESPACHO, EMPRESAS, SOPORTE, VENDEDORA, conSesion, simularApi } from "./api-falsa";
-import { abrirCuenta, cerrarMenu, esTelefono, selectorEmpresa } from "./ayudas";
+import { abrirCuenta, cerrarMenu, esTelefono, irAAjuste, selectorEmpresa } from "./ayudas";
 import { buscarSugerencias, elegirOpcion, elegirSugerencia, esperarOpcion } from "./controles";
 
 /*
@@ -97,7 +97,6 @@ test.describe("cambios sin guardar", () => {
         // encima de la barra de navegación. Se mide ya asentada (la entrada es un resorte corto).
         await isla(page).evaluate((n) => Promise.all(n.getAnimations().map((a) => a.finished)));
         const caja = await isla(page).boundingBox();
-        const ancho = page.viewportSize()?.width ?? 1280;
         const alto = page.viewportSize()?.height ?? 800;
         if (esTelefono(page)) {
             const barra = await nav(page).boundingBox();
@@ -105,7 +104,9 @@ test.describe("cambios sin guardar", () => {
         } else {
             // (Se mide ya asentada: la entrada es un resorte corto.)
             await expect.poll(async () => { const c = await isla(page).boundingBox(); return Math.round(alto - (c?.y ?? 0) - (c?.height ?? 0)); }).toBe(24);
-            expect(Math.abs((caja?.x ?? 0) + (caja?.width ?? 0) / 2 - (296 + ancho - 16) / 2)).toBeLessThanOrEqual(2);
+            // «Ajustes» abre con el menú compacto: el área de contenido empieza donde acaba la isla del menú.
+            const contenido = await page.locator("#contenido").boundingBox();
+            expect(Math.abs((caja?.x ?? 0) + (caja?.width ?? 0) / 2 - ((contenido?.x ?? 0) + (contenido?.width ?? 0) / 2))).toBeLessThanOrEqual(2);
         }
         // Mientras se ve, reserva lo que ocupa abajo (para que nada quede tapado al final de la pantalla).
         const reserva = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--iris-isla-dinamica-reserva")));
@@ -407,7 +408,7 @@ test.describe("proceso largo", () => {
         await expect(isla(page)).toContainText("Recalculando el almacenamiento…");
         await capturar(page, "proceso");
         // Otra pantalla: el proceso sigue a la vista.
-        await page.getByRole("link", { name: "Salud" }).click();
+        await irAAjuste(page, "Salud");
         await expect(page).toHaveURL(/\/administracion\/salud$/);
         await expect(isla(page)).toContainText("Recalculando el almacenamiento…");
         soltar();
@@ -434,8 +435,7 @@ test.describe("proceso largo", () => {
         await expect(isla(page)).toContainText("Recalculando el almacenamiento…");
         await expect(isla(page).locator('[data-slot="punto-proceso"]')).toHaveCount(0);
         // A otra pantalla sin recargar (el proceso vive en el marco) y se toca un formulario.
-        await page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true }).getByRole("link", { name: "Administración" }).click();
-        await page.getByRole("link", { name: /Apariencia/ }).click();
+        await irAAjuste(page, /Apariencia/);
         await expect(page).toHaveURL(/\/administracion\/apariencia$/);
         await formulario(page).getByRole("textbox", { name: "Nombre de la marca" }).fill("RedSur");
         // Mandan los cambios (piden actuar); el proceso sigue como un punto, con su texto para el lector.
@@ -513,12 +513,16 @@ test.describe("escritorio", () => {
             const c = await page.locator("#contenido").boundingBox();
             return { isla: (i?.x ?? 0) + (i?.width ?? 0) / 2, contenido: (c?.x ?? 0) + (c?.width ?? 0) / 2, izquierda: c?.x ?? 0 };
         };
+        // «Ajustes» abre con el menú compacto: se expande para medir los dos estados.
+        const barra = page.getByRole("complementary", { name: "Barra lateral" });
+        if ((await barra.getAttribute("data-contraida")) === "true") await page.getByRole("button", { name: "Expandir menú" }).click();
+        await expect(barra).not.toHaveAttribute("data-contraida", "true");
+        await expect.poll(async () => (await centros()).izquierda).toBe(296);
         const expandido = await centros();
-        expect(expandido.izquierda).toBe(296);
         expect(Math.abs(expandido.isla - expandido.contenido)).toBeLessThanOrEqual(2);
         // Con el menú compacto el contenido se ensancha y la isla lo sigue.
         await page.getByRole("button", { name: "Contraer menú" }).click();
-        await expect(page.getByRole("complementary", { name: "Barra lateral" })).toHaveAttribute("data-contraida", "true");
+        await expect(barra).toHaveAttribute("data-contraida", "true");
         await expect.poll(async () => (await centros()).izquierda).toBe(112);
         await expect.poll(async () => { const c = await centros(); return Math.abs(c.isla - c.contenido) <= 2; }).toBe(true);
     });
