@@ -27,8 +27,16 @@ jobs:
     outputs:
       api: ${{ steps.d.outputs.api }}
       web: ${{ steps.d.outputs.web }}
+      # Qué pruebas pesadas hacen falta. En main, a mano y de noche corre todo; en una PR, solo lo que
+      # sus archivos pueden romper (ver «Qué cambió» abajo).
+      go_corre: ${{ steps.c.outputs.go_corre }}
+      web_corre: ${{ steps.c.outputs.web_corre }}
+      e2e_corre: ${{ steps.c.outputs.e2e_corre }}
+      completo: ${{ steps.c.outputs.completo }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - id: d
         run: |
           api=false; web=false
@@ -38,12 +46,94 @@ jobs:
           echo "web=$web" >>"$GITHUB_OUTPUT"
           echo "apps/api: $api · apps/web: $web" >>"$GITHUB_STEP_SUMMARY"
 
-  go:
-    name: Go (golangci-lint, pruebas con Postgres y sqlc diff)
+      # Qué cambió: en una PR se miran sus archivos contra la base. Cambios en el propio CI, en las
+      # herramientas o en las dependencias corren todo. Go solo corre si cambió Go; Playwright solo si
+      # cambió el panel o sus paquetes (la API se simula con page.route, así que un cambio de Go no
+      # lo afecta; el tipado contra el OpenAPI lo cubre el job «Web»).
+      - id: c
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          go=true; web=true; e2e=true; completo=true
+          if [ "$EVENTO" = "pull_request" ]; then
+            completo=false
+            cambios=$(git diff --name-only "origin/$BASE...HEAD")
+            echo "$cambios" | sed 's/^/  /'
+            if echo "$cambios" | grep -qE '^(\.github/|Makefile$|\.nvmrc$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$)'; then
+              completo=true
+            else
+              go=false; web=false; e2e=false
+              echo "$cambios" | grep -qE '^(apps/api/|infra/)' && go=true
+              echo "$cambios" | grep -qE '^(apps/api/|apps/web/|packages/)' && web=true
+              echo "$cambios" | grep -qE '^(apps/web/|packages/)' && e2e=true
+            fi
+          fi
+          if [ "$completo" = true ]; then go=true; web=true; e2e=true; fi
+          echo "go_corre=$go" >>"$GITHUB_OUTPUT"
+          echo "web_corre=$web" >>"$GITHUB_OUTPUT"
+          echo "e2e_corre=$e2e" >>"$GITHUB_OUTPUT"
+          echo "completo=$completo" >>"$GITHUB_OUTPUT"
+          echo "Pruebas de Go: $go · Web: $web · Playwright: $e2e · suite completa: $completo" >>"$GITHUB_STEP_SUMMARY"
+
+  # Lint, vet y sqlc diff: no necesitan Postgres y corren en paralelo con las pruebas.
+  go-estatico:
+    name: Go (lint, vet y sqlc diff)
     needs: detectar
-    if: needs.detectar.outputs.api == 'true'
+    if: needs.detectar.outputs.api == 'true' && needs.detectar.outputs.go_corre == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TZ: UTC
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      # Se compila desde el proxy de módulos de Go (goinstall) y no se baja de las Releases de GitHub:
+      # esa descarga respondía 504 de forma intermitente y tumbaba el job antes de las pruebas.
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          install-mode: goinstall
+          working-directory: apps/api
+
+      - name: go vet
+        run: go vet ./...
+
+      - uses: sqlc-dev/setup-sqlc@v4
+        with:
+          sqlc-version: ${{ env.SQLC_VERSION }}
+
+      # El código de sqlc está commiteado y al día con las consultas y el esquema
+      - name: sqlc diff
+        run: |
+          if [ -f sqlc.yaml ] || [ -f sqlc.yml ] || [ -f sqlc.json ]; then
+            sqlc diff
+          else
+            echo "Sin configuración de sqlc en apps/api; se omite sqlc diff."
+          fi
+
+  # Pruebas con Postgres real, en 3 partes (cada una con su propio Postgres): `mensajeria` es la que
+  # más tarda y va sola en la parte 1; el resto de paquetes se reparte entre la 2 y la 3. Siguen con
+  # -race: no se pierde cobertura, solo se reparte el tiempo (antes, todo en una máquina: ~22 min).
+  go:
+    name: Go pruebas (${{ matrix.parte }}/3)
+    needs: detectar
+    if: needs.detectar.outputs.api == 'true' && needs.detectar.outputs.go_corre == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
 
     services:
       postgres:
@@ -77,35 +167,18 @@ jobs:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
 
-      # Se compila desde el proxy de módulos de Go (goinstall) y no se baja de las Releases de GitHub:
-      # esa descarga respondía 504 de forma intermitente y tumbaba el job antes de las pruebas.
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: ${{ env.GOLANGCI_LINT_VERSION }}
-          install-mode: goinstall
-          working-directory: apps/api
-
-      - name: go vet
-        run: go vet ./...
-
       - name: Pruebas (Postgres real)
-        # mensajeria pasa de 10 min con -race en los runners de GitHub (el límite de
-        # go test por defecto). 25 min deja margen; la división del paquete va aparte.
-        run: go test -count=1 -race -timeout 25m ./...
-
-      - uses: sqlc-dev/setup-sqlc@v4
-        with:
-          sqlc-version: ${{ env.SQLC_VERSION }}
-
-      # El código de sqlc está commiteado y al día con las consultas y el esquema
-      - name: sqlc diff
         run: |
-          if [ -f sqlc.yaml ] || [ -f sqlc.yml ] || [ -f sqlc.json ]; then
-            sqlc diff
+          todos=$(go list ./...)
+          if [ "${{ matrix.parte }}" = "1" ]; then
+            paquetes=$(echo "$todos" | grep -E '/internal/mensajeria$' || true)
           else
-            echo "Sin configuración de sqlc en apps/api; se omite sqlc diff."
+            paquetes=$(echo "$todos" | grep -vE '/internal/mensajeria$' | awk -v p=${{ matrix.parte }} 'NR%2==(p-2)')
           fi
+          echo "Paquetes de esta parte: $(echo "$paquetes" | wc -l)"
+          # mensajeria pasa de 10 min con -race en los runners de GitHub (el límite de go test por
+          # defecto). 25 min deja margen; la división del paquete va aparte.
+          go test -count=1 -race -timeout 25m $paquetes
 
   # Permisos del panel: menu.ts, RequierePermiso y puede() aceptan solo `Permiso` (el enum del
   # OpenAPI, generado del catálogo de internal/nucleo/permisos.go). El job `contratos` asegura que el
@@ -113,7 +186,7 @@ jobs:
   web:
     name: Web (lint, typecheck, pruebas y build)
     needs: detectar
-    if: needs.detectar.outputs.web == 'true'
+    if: needs.detectar.outputs.web == 'true' && needs.detectar.outputs.web_corre == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -150,7 +223,7 @@ jobs:
   web-e2e:
     name: Web Playwright (${{ matrix.parte }}/4)
     needs: detectar
-    if: needs.detectar.outputs.web == 'true'
+    if: needs.detectar.outputs.web == 'true' && needs.detectar.outputs.e2e_corre == 'true'
     runs-on: ubuntu-24.04
     # Cada parte ya tarda ~36 min (1000 pruebas) y con 40 se cortaba al terminar.
     timeout-minutes: 60
@@ -184,7 +257,14 @@ jobs:
 
       # Reutiliza el build anterior (next start); la API se simula con page.route.
       - name: Playwright (escritorio y teléfono, claro y oscuro)
-        run: pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4
+        # En una PR solo se corren escritorio y teléfono en modo claro (la mitad de las pruebas); el modo
+        # oscuro, que casi nunca cambia la lógica, corre completo en main (push) y a mano.
+        run: |
+          if [ "${{ needs.detectar.outputs.completo }}" = "true" ]; then
+            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4
+          else
+            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4 --project=escritorio-claro --project=telefono-claro
+          fi
         env:
           CI: '1'
           IRIS_E2E_SIN_BUILD: '1'
