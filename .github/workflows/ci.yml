@@ -121,11 +121,13 @@ jobs:
             echo "Sin configuración de sqlc en apps/api; se omite sqlc diff."
           fi
 
-  # Pruebas con Postgres real, en 3 partes (cada una con su propio Postgres): `mensajeria` es la que
-  # más tarda y va sola en la parte 1; el resto de paquetes se reparte entre la 2 y la 3. Siguen con
-  # -race: no se pierde cobertura, solo se reparte el tiempo (antes, todo en una máquina: ~22 min).
+  # Pruebas con Postgres real, en 4 partes (cada una con su propio Postgres). `mensajeria` es un solo
+  # paquete de Go (205 archivos, ~500 pruebas: la división por «asistente», «conv», «voz»… es solo de
+  # nombres de archivo) y no se puede repartir por paquete: sus pruebas se reparten por nombre entre
+  # las partes 1 y 2. El resto de paquetes va entre la 3 y la 4. Siguen con -race: no se pierde
+  # cobertura, solo se reparte el tiempo (antes, todo en una máquina: ~22 min).
   go:
-    name: Go pruebas (${{ matrix.parte }}/3)
+    name: Go pruebas (${{ matrix.parte }}/4)
     needs: detectar
     if: needs.detectar.outputs.api == 'true' && needs.detectar.outputs.go_corre == 'true'
     runs-on: ubuntu-24.04
@@ -133,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3]
+        parte: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -169,16 +171,18 @@ jobs:
 
       - name: Pruebas (Postgres real)
         run: |
-          todos=$(go list ./...)
-          if [ "${{ matrix.parte }}" = "1" ]; then
-            paquetes=$(echo "$todos" | grep -E '/internal/mensajeria$' || true)
-          else
-            paquetes=$(echo "$todos" | grep -vE '/internal/mensajeria$' | awk -v p=${{ matrix.parte }} 'NR%2==(p-2)')
-          fi
-          echo "Paquetes de esta parte: $(echo "$paquetes" | wc -l)"
+          parte=${{ matrix.parte }}
           # mensajeria pasa de 10 min con -race en los runners de GitHub (el límite de go test por
-          # defecto). 25 min deja margen; la división del paquete va aparte.
-          go test -count=1 -race -timeout 25m $paquetes
+          # defecto). 25 min deja margen.
+          if [ "$parte" -le 2 ]; then
+            nombres=$(grep -hoE '^func (Test|Example)[A-Za-z0-9_]*' internal/mensajeria/*_test.go | awk '{print $2}' | sort | awk -v p="$parte" 'NR%2==(p%2)' | paste -sd'|')
+            echo "Pruebas de mensajeria en esta parte: $(echo "$nombres" | tr '|' '\n' | wc -l)"
+            go test -count=1 -race -timeout 25m -run "^($nombres)\$" ./internal/mensajeria
+          else
+            paquetes=$(go list ./... | grep -vE '/internal/mensajeria$' | awk -v p="$parte" 'NR%2==(p+1)%2')
+            echo "Paquetes de esta parte: $(echo "$paquetes" | wc -l)"
+            go test -count=1 -race -timeout 25m $paquetes
+          fi
 
   # Permisos del panel: menu.ts, RequierePermiso y puede() aceptan solo `Permiso` (el enum del
   # OpenAPI, generado del catálogo de internal/nucleo/permisos.go). El job `contratos` asegura que el
