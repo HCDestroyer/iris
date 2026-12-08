@@ -158,7 +158,16 @@ test.describe("Estado de la conexión con Argos", () => {
         await expect(page.getByTestId("certificado")).not.toContainText("Cambió");
         await page.screenshot({ path: path.join(carpeta, `argos-estado-02-con-errores-${info.project.name}.png`), fullPage: true });
         await sinc.getByRole("button", { name: "Reanudar" }).click();
+        // Nivel 1: lee muchos datos de Argos, así que confirma con qué lee y cómo quedó la última.
+        const confirmar = page.getByRole("alertdialog", { name: "¿Reanudar la sincronización con Argos?" });
+        await expect(confirmar.getByRole("term")).toHaveText(["Qué lee", "Clientes", "La última"]);
+        await expect(confirmar).toContainText("No cambia nada en Argos.");
+        expect(idempotencia).toBeNull();
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `argos-estado-03-confirmar-${info.project.name}.png`) });
+        await confirmar.getByRole("button", { name: "Reanudar" }).click();
         await expect(page.getByText("Sincronización reanudada")).toBeVisible();
+        await expect(confirmar).toBeHidden();
         await expect(sinc.getByText("En curso").first()).toBeVisible();
         expect(idempotencia).toBeTruthy();
         await sinDesbordar(page);

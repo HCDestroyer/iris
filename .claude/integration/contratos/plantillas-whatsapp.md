@@ -115,6 +115,7 @@ Toda acción que cambia algo acepta `Idempotency-Key` y lleva `version` (409 `co
 | Código | Status | Cuándo |
 | --- | --- | --- |
 | `nombre_en_uso` | 409 | Mismo nombre e idioma en la cuenta (en Iris o Meta 100/2388024). Trae `sugerencia`. |
+| `existe_en_meta_con_otro_contenido` | 409 | Al enviar, Meta ya tiene una con ese nombre, idioma, categoría y cuerpo, pero otro encabezado, pie, botones, `parameter_format` o número de variables. Trae `sugerencia`. Si todo coincide (un envío anterior cuya respuesta se perdió), Iris la **adopta**: queda enviada con ese `metaId` y el historial `enviada` lleva `detalle.adoptada: true`. |
 | `nombre_bloqueado` | 409 | Una aprobada con ese nombre se borró hace menos de 30 días. `sugerencia` y `disponibleEn`. |
 | `reglas_meta` | 422 | Falla una regla de §4; cada problema va en `errors[]` (`field` = dónde, `rule` = la regla). |
 | `marketing_no_permitido` | 422 | §1.5. |

@@ -82,8 +82,12 @@ test.describe("aviso del tope del asistente en la campana", () => {
         await expect(page).toHaveURL(/\/administracion\/asistente$/);
         await expect.poll(() => api.avisosPanel.find((a) => a.id === 12)?.leido).toBe(true);
         await expect(page.getByTestId("punto-avisos")).toHaveAttribute("data-actuar", "no");
-        await expect(page.getByTestId("uso-pausado")).toContainText("Pausado hasta el 1 de noviembre o hasta que subas el tope.");
-        await page.getByTestId("uso-pausado").scrollIntoViewIfNeeded();
+        // Lo dice una sola vez: el paso «Límites y tope del mes» de «Asistente listo».
+        const limites = page.locator("#verificacion-limites");
+        await expect(limites).toHaveAttribute("data-estado", "falta");
+        await expect(limites).toContainText("Pausado hasta el 1 de noviembre o hasta que subas el tope.");
+        await expect(page.getByTestId("uso-pausado")).toHaveCount(0);
+        await limites.scrollIntoViewIfNeeded();
         await captura(page, info, "ajustes-asistente-pausado");
     });
 

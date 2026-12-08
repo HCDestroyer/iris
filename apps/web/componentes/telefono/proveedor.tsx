@@ -133,6 +133,7 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
     const [dialogo, abrir] = useState<DialogoTelefono>(null);
     const [panelAbierto, setPanelAbierto] = useState(true);
     const clave = useClaveIdempotencia();
+    const ultimoDestino = useRef<string | null>(null);
     const [motor] = useState(
         () =>
             new MotorTelefono({
@@ -351,6 +352,13 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
             avisar({ tono: "error", titulo: "Enciende el teléfono para llamar", descripcion: "Toca el teléfono, arriba, y elige «Encender»." });
             if (conexion.fase === "apagado") abrir("encender");
             return;
+        }
+        // El proveedor no se desmonta entre llamadas: otro destino es otro intento (clave nueva). La
+        // misma llamada repetida conserva la clave, para no marcar dos veces si la primera llegó.
+        const destino = JSON.stringify(o.entrada);
+        if (ultimoDestino.current !== destino) {
+            ultimoDestino.current = destino;
+            clave.renovar();
         }
         let marcacion;
         try {

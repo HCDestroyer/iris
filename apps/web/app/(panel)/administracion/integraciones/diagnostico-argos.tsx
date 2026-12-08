@@ -4,6 +4,7 @@ import { avisar, Boton, cn, InsigniaEstado } from "@iris/ui";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import type { Permiso } from "@/lib/menu";
 import { ANCLA_DIAGNOSTICO_ARGOS, presentacionVersion, type Conector } from "@/lib/integraciones/presentacion";
@@ -36,6 +37,8 @@ function textoErrorRevision(e: unknown): string {
 export function DiagnosticoArgos({ conector: c, alRevisar }: { conector: Conector; alRevisar: () => void }) {
     const { puede } = useSesion();
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
+    // Otro conector con el componente montado: clave nueva.
+    useRenovarClaveAlCambiar(c.id, () => setClave(nuevaClaveIdempotencia()));
     const [revisando, setRevisando] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const ref = useRef<HTMLElement>(null);

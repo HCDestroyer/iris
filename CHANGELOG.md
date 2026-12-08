@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.45.0](https://github.com/HCDestroyer/iris/compare/v0.44.0...v0.45.0) (2026-12-04)
+
+
+### Funcionalidades
+
+* **accesos:** confirmaciones por nivel en tokens y catálogos ([#333](https://github.com/HCDestroyer/iris/issues/333)) ([9ea762a](https://github.com/HCDestroyer/iris/commit/9ea762ab487ae21a3dae2d069a2a2110ba6d1c3c))
+* **centralita:** confirmaciones por nivel en la centralita (fase 5, punto 18) ([#330](https://github.com/HCDestroyer/iris/issues/330)) ([973f681](https://github.com/HCDestroyer/iris/commit/973f681f63676ca048c0093d9226503f44c3aaae))
+* **integraciones:** confirmaciones por nivel en integraciones (fase 5, punto 18) ([#332](https://github.com/HCDestroyer/iris/issues/332)) ([6766a16](https://github.com/HCDestroyer/iris/commit/6766a161eda36ef8e5d528313cb2ebb80cd899b1))
+* **servidor-ia:** confirmaciones de nivel 3 en el Servidor de IA (fase 5, punto 18) ([#334](https://github.com/HCDestroyer/iris/issues/334)) ([63543d1](https://github.com/HCDestroyer/iris/commit/63543d1ed2ca09a8fb82a0b777be767c9772e302))
+
+
+### Correcciones
+
+* robustez de pruebas (Playwright, relevo, fotos y APK) ([#339](https://github.com/HCDestroyer/iris/issues/339)) ([0612d99](https://github.com/HCDestroyer/iris/commit/0612d990c9fdee495f8d8da2b7f576f6dd1954c4))
+
 ## [0.44.0](https://github.com/HCDestroyer/iris/compare/v0.43.0...v0.44.0) (2026-12-03)
 
 

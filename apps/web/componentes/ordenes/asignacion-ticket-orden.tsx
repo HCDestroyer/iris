@@ -6,6 +6,7 @@ import { ArrowLeftRight, RotateCw } from "lucide-react";
 import { useRef, useState } from "react";
 import type { Usuario } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import type { Permiso } from "@/lib/menu";
 import { igualacionesPosibles, type Desde } from "@/lib/ordenes/ticket-orden";
@@ -46,6 +47,10 @@ export function IgualarAsignacion({
 }) {
     const { puede } = useSesion();
     const clave = useRef(nuevaClaveIdempotencia());
+    // Otra orden o ticket con el componente montado: clave nueva.
+    useRenovarClaveAlCambiar(`${ticket.numero}:${orden.id}`, () => {
+        clave.current = nuevaClaveIdempotencia();
+    });
     const [enviando, setEnviando] = useState<Desde | null>(null);
     const [error, setError] = useState<unknown>(null);
     const tecnicos = usuarios ? tecnicosDe(usuarios) : null;

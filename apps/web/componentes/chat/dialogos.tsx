@@ -9,6 +9,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { mensajeDeError } from "@/lib/api/errores";
 import { claveTrasError, nuevaClaveIdempotencia } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { useDiferido } from "@/lib/diferido";
 import { agregarMiembro, buscarCuadrillas, buscarPersonas, type CuadrillaChat, type MiembroChat, type PersonaChat } from "@/lib/chat/api";
 import { useChatEquipo } from "./proveedor";
@@ -262,6 +263,8 @@ export function DialogoAgregarPersona({
     const [personas, reintentar] = useBusqueda<PersonaChat>(consulta, buscarPersonas, abierto);
     const [error, setError] = useState<unknown>(null);
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
+    // El diálogo sigue montado al cerrarse: al volver a abrirlo, clave nueva.
+    useRenovarClaveAlCambiar(abierto, () => setClave(nuevaClaveIdempotencia()));
     const ya = new Set(miembros.map((m) => m.usuario_id));
     // La elegida sigue entre las opciones aunque su nombre dispare otra búsqueda (mientras carga, la
     // lista queda vacía y el combo soltaba la elección: «Agregar» no tenía a quién).

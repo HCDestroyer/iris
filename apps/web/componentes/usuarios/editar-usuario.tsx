@@ -109,7 +109,8 @@ function FormularioEditar({ usuario, propio, alGuardar }: { usuario: Usuario; pr
     const [antes, setAntes] = useState(usuario);
     const [error, setError] = useState<unknown>(null);
     const [recargando, setRecargando] = useState(false);
-    const clave = useClaveIdempotencia();
+    // Otro usuario con el formulario montado: clave nueva.
+    const clave = useClaveIdempotencia(usuario.id);
     const form = useForm<DatosEditarUsuario>({ resolver: zodResolver(esquemaEditarUsuario), defaultValues: { nombre: usuario.nombre, correo: usuario.correo }, mode: "onTouched" });
     const { errors, isSubmitting, isDirty } = form.formState;
     const router = useRouter();
