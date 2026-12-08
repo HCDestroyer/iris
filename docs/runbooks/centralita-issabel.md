@@ -293,6 +293,25 @@ IP de Iris: el relevo TURN de Iris solo debe poder mandar audio. Nada de eso se 
 nc -zv <ip-publica-de-issabel> 8089     # desde fuera de la VPN: esperado, falla
 ```
 
+### 9.4.1 Que fail2ban no banee a Iris
+
+Si una contraseña SIP o AMI falla varias veces seguidas, fail2ban de la Issabel bloquea la IP de origen,
+y como todas las personas entran por la IP de Iris, **se cae el teléfono de todos** (y el AMI). Evítalo
+poniendo la IP de Iris (o la red de la VPN) en la lista de ignoradas:
+
+1. En la Issabel, edita `/etc/fail2ban/jail.local` (si no existe, créalo) y en `[DEFAULT]` agrega:
+
+    ```ini
+    [DEFAULT]
+    ignoreip = 127.0.0.1/8 <ip-de-iris-o-red-vpn>
+    ```
+
+2. Recarga: `fail2ban-client reload`.
+3. Si ya te banearon: `fail2ban-client status` (lista los jails), luego
+   `fail2ban-client set <jail> unbanip <ip-de-iris>` en cada jail que la tenga (típicamente `asterisk-iptables`
+   o `ssh-iptables`). Comprueba con `fail2ban-client status <jail>` que ya no aparece.
+4. Después, en Iris, **Probar registro** de las extensiones afectadas.
+
 ### 9.5 En el servidor de Iris
 
 El teléfono ya **no se configura en el `.env`**: todo va en el panel (9.6) y se aplica sin reiniciar. El

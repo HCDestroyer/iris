@@ -33,6 +33,15 @@ Solo a números de Guatemala (8 dígitos que empiezan por 2 a 7) y a extensiones
 **Cambié el usuario SIP de una extensión.**
 Escribe otra vez su contraseña.
 
+**La centralita dejó de responder a todos de golpe.**
+Casi siempre es fail2ban de la Issabel: bloqueó la IP de Iris por contraseñas SIP o AMI incorrectas. Pide a
+quien administra la Issabel que ponga la IP de Iris en `ignoreip` de fail2ban y la desbloquee (pasos en el
+runbook de la centralita, 9.4.1). Luego usa «Probar registro» en las extensiones afectadas.
+
+**¿A quién le puedo asignar una extensión?**
+A cualquier persona activa de la empresa, incluido tú mismo (administrador) y las personas de soporte o
+agentes. Para contestar llamadas desde el panel, su extensión debe ser de tipo **Navegador** y pasar «Probar registro».
+
 ## Permisos necesarios
 
 - Configurar: `centralita.configurar`. Asignar extensiones: `centralita.asignar_extension` (**Supervisor**).
