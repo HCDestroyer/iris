@@ -1609,6 +1609,8 @@ negro bajo la clara: 4,93:1). Con `prefers-reduced-transparency: reduce`, las is
 desenfoque. La cifra de la pastilla elegida de `ContadoresFiltro` va sin velo, sobre el índigo
 sólido (6,29:1 y 6,41:1). Lo prueba `packages/ui/src/contraste-kit.test.tsx`.
 
+**`FormularioPagina tituloOculto`:** opcional (por omisión nada cambia). Para una pantalla dentro de una ficha cuya franja ya dice qué es (p. ej. las pestañas del número de WhatsApp): el título queda solo para lectores de pantalla y nombra al formulario; su «?» va en la franja.
+
 **`FormularioPagina tarjetaUnica`:** opcional. Sin ella la pantalla se ve igual que antes. Se pone
 en la fase 2, pantalla por pantalla, solo cuando todos sus hijos son `SeccionFormulario` y se revisó
 en 1280 y 390 px.
