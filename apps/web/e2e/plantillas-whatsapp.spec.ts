@@ -86,10 +86,18 @@ test.describe("Administración › Plantillas de WhatsApp", () => {
         await expect(page.getByText("Usos guardados")).toBeVisible();
         expect(api.plantillasWA.recibido.usos.at(-1)).toMatchObject({ usos: ["avisos", "conversaciones"], codigos: ["corte_por_falta_de_pago"] });
 
-        await page.getByRole("button", { name: "Borrar" }).click();
-        const dialogo = page.getByRole("dialog");
+        await page.getByRole("button", { name: "Borrar", exact: true }).click();
+        // Nivel 3: borrar algo con nombre en Meta pide escribir BORRAR; hasta entonces el botón rojo no se habilita.
+        const dialogo = page.getByRole("alertdialog", { name: /^¿Borrar «/ });
         await expect(dialogo).toContainText("no deja usar el nombre «aviso_corte» otra vez durante 30 días");
-        await dialogo.getByRole("button", { name: "Borrar" }).click();
+        await expect(dialogo).toContainText("Se borra también en Meta y no se puede deshacer.");
+        const borrar = dialogo.getByRole("button", { name: "Borrar plantilla" });
+        await expect(borrar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("borrar");
+        await expect(borrar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("BORRAR");
+        expect(api.plantillasWA.recibido.borradas).toEqual([]);
+        await borrar.click();
         await expect(page).toHaveURL(new RegExp(`${RUTA}$`));
         expect(api.plantillasWA.recibido.borradas).toEqual([501]);
     });
