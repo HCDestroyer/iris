@@ -115,14 +115,16 @@ func nuevoRegistrar(m *Modulo) *auditoria.Caso[EntradaRegistrar, Registrado] {
 				Almacenamiento: m.cfg.Almacen.Nombre(), Clave: fmt.Sprintf("e%d/%s/%s", empresa, in.Entidad, in.ID),
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
-				// Ya existía: idempotente si es el mismo adjunto (mismos datos, misma empresa).
+				// Ya existía: idempotente si es el mismo adjunto (mismos datos, misma empresa y quien lo
+				// subió). Con otra persona es 409: el reenvío con otra Idempotency-Key (clave incierta)
+				// nunca devuelve ni retoma el adjunto de otro.
 				previo, err := q.AdjuntoPorID(ctx, in.ID)
 				if err != nil {
 					return Registrado{}, err
 				}
 				if previo.Entidad != in.Entidad || previo.EntidadID != in.EntidadID || previo.Tipo != in.Tipo ||
 					previo.Mime != mime || previo.Tamano != in.Tamano || previo.Sha256 != sha ||
-					empresaDe(previo.EmpresaID) != empresa || !mismoTexto(previo.ClaveChecklist, in.ClaveChecklist) {
+					empresaDe(previo.EmpresaID) != empresa || !mismoTexto(previo.ClaveChecklist, in.ClaveChecklist) || !mismoUsuario(previo.SubidoPor, subidoPor) {
 					return Registrado{}, nucleo.Conflicto("adjunto_existente", "Ya existe un adjunto con ese id y otros datos; genera otro id")
 				}
 				t.FijarEntidad("adjunto", previo.ID)
@@ -410,4 +412,12 @@ func nuevoListar(*Modulo) *auditoria.Caso[EntradaListar, nucleo.Pagina[Adjunto]]
 			return nucleo.Paginar(visibles, limite, aAdjunto, func(f adjuntosbd.NucleoAdjunto) []any { return []any{f.ID} }), nil
 		},
 	})
+}
+
+// mismoUsuario: los dos son la misma persona, o ninguno es una persona (un sistema o un token).
+func mismoUsuario(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }

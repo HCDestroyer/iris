@@ -241,23 +241,45 @@ test.describe("conectores", () => {
         await expect(page).toHaveURL(/\/administracion\/integraciones$/);
         const nuevo = page.locator('[data-conector="2"]');
         await nuevo.getByRole("button", { name: "Activar" }).click();
-        const dialogo = page.getByRole("dialog", { name: "Activar el conector de Argos" });
+        // Nivel 3 (rota la conexión): resumen, motivo y escribir REEMPLAZAR antes de habilitar el botón.
+        const dialogo = page.getByRole("alertdialog", { name: "¿Activar el conector de Argos y reemplazar al activo?" });
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("Reemplazará al conector activo de Argos");
         await expect(dialogo.getByTestId("aviso-reemplazo")).toContainText("https://panel.argos.fibra.test");
-        await dialogo.getByRole("button", { name: "Activar y reemplazar" }).click();
+        await expect(dialogo.getByRole("term")).toHaveText(["Nuevo", "Reemplaza a"]);
+        // Con Argos se ofrece cortar ya el acceso anterior (si no, sigue hasta 24 h).
+        await expect(dialogo.getByRole("checkbox", { name: /Cortar ya el acceso anterior/ })).toHaveCount(1);
+        const activar = dialogo.getByRole("button", { name: "Activar y reemplazar" });
+        await expect(activar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Argos se mudó de servidor");
+        await dialogo.getByRole("textbox", { name: /para confirmar/ }).fill("REEMPLAZAR");
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `sso-05-reemplazar-${test.info().project.name}.png`) });
+        await activar.click();
         await expect(dialogo).toHaveCount(0);
         await expect(nuevo).toContainText("Sin probar");
         await expect(page.locator('[data-conector="1"]')).toContainText("Apagada");
         expect(api.sso.conectores.find((c) => c.id === 2)?.estado).toBe("activo");
         const pedido = api.peticiones.find((p) => p.ruta === "/api/v1/integraciones/conectores/2/activar");
-        expect(pedido?.cuerpo).toEqual({ version: 1 });
+        expect(pedido?.cuerpo).toEqual({ version: 1, motivo: "Argos se mudó de servidor" });
         expect(pedido?.idempotencia).toBeTruthy();
+    });
+
+    test("con Horus no hay casilla: el acceso anterior se corta siempre en el mismo paso", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page);
+        for (const c of api.sso.conectores) c.sistema = "horus";
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/administracion/integraciones");
+        await page.locator('[data-conector="2"]').getByRole("button", { name: "Activar" }).click();
+        const dialogo = page.getByRole("alertdialog", { name: "¿Activar el conector de Horus Flow y reemplazar al activo?" });
+        await expect(dialogo).toContainText("Su token se revoca en el mismo paso: deja de valer ya.");
+        await expect(dialogo.getByRole("checkbox", { name: /Cortar ya el acceso anterior/ })).toHaveCount(0);
     });
 
     test("conectar: revisa el origen antes de canjear; uno no permitido no deja seguir", async ({ page, context, baseURL }, info) => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion/integraciones");
+        await page.getByRole("button", { name: "Avanzado" }).click();
         await page.getByRole("button", { name: "Conectar con un enlace" }).click();
         const dialogo = page.getByRole("dialog", { name: "Conectar con otro sistema" });
         await dialogo.getByLabel("Enlace de conexión").fill("https://argos.malo.test/conectar#abc123");
@@ -286,6 +308,7 @@ test.describe("conectores", () => {
         await conSesion(context, baseURL ?? "", SUPERVISOR_ZONA.correo);
         await page.goto("/administracion/integraciones");
         await expect(page.locator("[data-conector]")).toHaveCount(2);
+        await expect(page.getByRole("button", { name: "Avanzado" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Conectar con un enlace" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Conectar con Argos" })).toHaveCount(0);
     });

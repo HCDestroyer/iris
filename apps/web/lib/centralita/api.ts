@@ -2,7 +2,11 @@ import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import type { ResultadoLlamada } from "@/lib/voz/tipos";
 import type { EntradaActualizarCentralita, EntradaCrearCentralita, EntradaProbarCentralita } from "./tipos";
 
-/* Llamadas a la API de la centralita (contratos/voz.md §3.12), con el cliente tipado. */
+/*
+ * Llamadas a la API de la centralita (contratos/voz.md §3.12), con el cliente tipado. Las acciones
+ * que se confirman en un modal reciben su clave (`useClaveIdempotencia` con `conClave`): el
+ * reintento sin respuesta repite la misma.
+ */
 
 const BASE = "/api/v1/mensajeria";
 const idem = (clave = nuevaClaveIdempotencia()) => ({ "Idempotency-Key": clave });
@@ -31,12 +35,12 @@ export function probarCentralita(id: number) {
     return resolver(api().POST(`${BASE}/centralitas/{id}/probar`, { params: { path: { id }, header: idem() }, body: {} }));
 }
 
-export function activarCentralita(id: number, version: number) {
-    return resolver(api().POST(`${BASE}/centralitas/{id}/activar`, { params: { path: { id }, header: idem() }, body: { version } }));
+export function activarCentralita(id: number, version: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralitas/{id}/activar`, { params: { path: { id }, header: idem(clave) }, body: { version } }));
 }
 
-export function desactivarCentralita(id: number, version: number) {
-    return resolver(api().POST(`${BASE}/centralitas/{id}/desactivar`, { params: { path: { id }, header: idem() }, body: { version } }));
+export function desactivarCentralita(id: number, version: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralitas/{id}/desactivar`, { params: { path: { id }, header: idem(clave) }, body: { version } }));
 }
 
 export function confirmarHuella(id: number, version: number, huella: string) {
@@ -51,8 +55,9 @@ export function asignarExtension(id: number, usuarioId: number, extension: strin
     return resolver(api().POST(`${BASE}/centralitas/{id}/extensiones/asignar`, { params: { path: { id }, header: idem(clave) }, body: { usuarioId, extension } }));
 }
 
-export function quitarExtension(id: number, extensionId: number) {
-    return resolver(api().POST(`${BASE}/centralitas/{id}/extensiones/{extensionId}/quitar`, { params: { path: { id, extensionId }, header: idem() } }));
+/** Sin `version`: la API no la recibe (quitar no lleva cuerpo); la protege la `Idempotency-Key`. */
+export function quitarExtension(id: number, extensionId: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralitas/{id}/extensiones/{extensionId}/quitar`, { params: { path: { id, extensionId }, header: idem(clave) } }));
 }
 
 export type FiltroLlamadas = { clienteId?: number; ticketId?: number; ordenId?: number; mias?: boolean; hoy?: boolean; cursor?: string; limit?: number };

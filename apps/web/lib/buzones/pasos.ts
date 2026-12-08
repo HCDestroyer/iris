@@ -5,7 +5,7 @@ import type { ValoresBuzon } from "./esquemas";
 export type Paso = "recibir" | "enviar";
 
 /** Campos del paso «Enviar»; todo lo demás es de «Recibir». */
-const CAMPOS_ENVIAR: readonly (keyof ValoresBuzon)[] = ["conSmtp", "smtpHost", "smtpPuerto", "smtpTls", "smtpUsuario", "smtpContrasena"];
+export const CAMPOS_ENVIAR: readonly (keyof ValoresBuzon)[] = ["conSmtp", "smtpHost", "smtpPuerto", "smtpTls", "smtpUsuario", "smtpContrasena"];
 
 /** Paso que hay que mostrar al intentar guardar con errores: el primero que tenga alguno (o `null`). */
 export function pasoConError(errores: FieldErrors<ValoresBuzon>): Paso | null {
