@@ -280,7 +280,7 @@ function Indicadores({
 
 function TarjetaIndicador({ indicador: k }: { indicador: Indicador }) {
     const Icono = k.icono;
-    const clase = "grid min-w-0 content-start gap-2.5 rounded-2xl border border-border bg-card px-4 py-3.5";
+    const clase = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2.5 rounded-2xl border border-border bg-card px-4 py-3.5";
     const cabecera = (
         <span className="flex min-w-0 items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
             <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", SUAVE_SERIE[k.serie], TEXTO_SERIE[k.serie])}>
