@@ -4,6 +4,7 @@ import { ADMIN, conSesion, CREDENCIALES_WA, simularApi, type ApiFalsa, type Opci
 import type { ResultadoMeta } from "./api-numeros";
 import { esTelefono } from "./ayudas";
 import { buscarDesbordes } from "./desbordes";
+import { fallarUnaVez } from "./fallar";
 import { SECCIONES_GUIA } from "../lib/numeros/guia";
 
 /*
@@ -72,7 +73,24 @@ test.describe("números de WhatsApp", () => {
         await captura(page, "lista");
 
         await fila(6).getByRole("button", { name: "Activar Ventas (anterior)" }).click();
+        // Nivel 1: el número vuelve a enviar por WhatsApp, así que se confirma con su resumen; «Volver» no hace nada.
+        const confirmar = page.getByRole("alertdialog", { name: "¿Activar Ventas (anterior)?" });
+        await expect(confirmar.getByRole("term")).toContainText(["Número", "Conexión", "Uso"]);
+        await expect(confirmar.getByRole("button", { name: "Volver" })).toBeFocused();
+        await captura(page, "lista-activar");
+        await confirmar.getByRole("button", { name: "Volver" }).click();
+        await expect(confirmar).toBeHidden();
+        expect(api.peticiones.some((p) => p.ruta.endsWith("/canales/6/activar"))).toBe(false);
+        await fila(6).getByRole("button", { name: "Activar Ventas (anterior)" }).click();
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la misma clave.
+        const clavesActivar = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/6/activar");
+        await confirmar.getByRole("button", { name: "Activar número" }).click();
+        await expect(confirmar).toContainText("Sin conexión con Iris");
+        await expect(fila(6).getByRole("button", { name: "Activar Ventas (anterior)" })).toBeVisible();
+        await confirmar.getByRole("button", { name: "Activar número" }).click();
         await expect(page.getByText("Se activó «Ventas (anterior)»")).toBeVisible();
+        expect(clavesActivar).toHaveLength(2);
+        expect(clavesActivar[1]).toBe(clavesActivar[0]);
         await expect(fila(6).locator("[data-conexion]")).toHaveText("Conectado");
         const activar = api.peticiones.find((p) => p.ruta.endsWith("/canales/6/activar"));
         expect(activar?.idempotencia).toBeTruthy();
@@ -284,8 +302,20 @@ test.describe("números de WhatsApp", () => {
         await expect(page.locator("[data-prueba]").getByRole("heading", { name: "Conectado" })).toBeVisible();
 
         await form.getByRole("button", { name: "Generar otro: token de verificación" }).click();
-        await page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" }).getByRole("button", { name: "Generar otro" }).click();
+        // Nivel 3: deja el webhook sin verificar, así que pide escribir GENERAR antes de habilitar el botón.
+        const generarDialogo = page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" });
+        await expect(generarDialogo.getByRole("button", { name: "Generar otro" })).toBeDisabled();
+        await generarDialogo.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
+        await captura(page, "credenciales-generar-token");
+        // Sin respuesta, el error queda dentro del modal; el reintento repite la clave (si el primero
+        // llegó, la API devuelve el mismo token y no se pierde).
+        const clavesGenerar = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/2/actualizar");
+        await generarDialogo.getByRole("button", { name: "Generar otro" }).click();
+        await expect(generarDialogo).toContainText("Sin conexión con Iris");
+        await generarDialogo.getByRole("button", { name: "Generar otro" }).click();
         await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
+        expect(clavesGenerar).toHaveLength(2);
+        expect(clavesGenerar[1]).toBe(clavesGenerar[0]);
         const nuevo = api.numeros.secretos.get(2)?.verifyToken ?? "";
         expect(nuevo).toMatch(/^vt_/);
         await expect(form.getByText(nuevo)).toHaveCount(0);

@@ -259,7 +259,6 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
             <SeccionFormulario titulo="Webhook">
                 <WebhookMeta url={url} verifyToken={verifyToken} verifyTokenGuardadoEn={canal.verifyTokenGuardadoEn} alGenerarOtro={generar.pedir}
                     generando={generar.generando}
-                    error={generar.error}
                     alPegado={() => {
                         setVerifyToken(null);
                         avisar({ titulo: "Token de verificación oculto: ya no se muestra en esta pantalla" });
