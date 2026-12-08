@@ -48,6 +48,25 @@ export function useClaveIdempotencia(contexto?: string | number | boolean | null
 }
 
 /**
+ * Para las claves que se llevan a mano (`useRef`/`useState` con `claveTrasError`): llama a `renovar`
+ * cuando cambia `contexto` (`${abierto}:${id}`). Tras un 409 `idempotencia_no_repetible` o
+ * `idempotencia_resultado_incierto` la clave se conserva; sin esto, volver a abrir el modal o pasar a
+ * otra entidad con el componente montado seguiría con ella y quedaría trabado hasta recargar.
+ */
+export function useRenovarClaveAlCambiar(contexto: string | number | boolean | null | undefined, renovar: () => void): void {
+    const anterior = useRef(contexto);
+    const accion = useRef(renovar);
+    useEffect(() => {
+        accion.current = renovar;
+    });
+    useEffect(() => {
+        if (anterior.current === contexto) return;
+        anterior.current = contexto;
+        accion.current();
+    }, [contexto]);
+}
+
+/**
  * Corre una acción con la clave de `clave`: si sale bien, la renueva (el próximo envío es otro
  * intento); si falla, aplica `trasError` (la misma clave sin respuesta, para no repetir lo que sí
  * llegó) y vuelve a lanzar el error, que se queda en el modal que la llamó.

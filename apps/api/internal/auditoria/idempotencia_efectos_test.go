@@ -138,3 +138,32 @@ func TestIdempotencia429TrasEfectosNoLiberaLaClave(t *testing.T) {
 		})
 	}
 }
+
+// Un 5xx después de que un caso confirmó con efectos tampoco libera la clave: queda incierta.
+func TestIdempotencia5xxTrasEfectosQuedaIncierta(t *testing.T) {
+	pool := pruebas.Pool(t)
+	auditado := casoPrueba(nil)
+	ejecuciones := 0
+	h := nucleo.MiddlewareIdempotencia(nucleo.OpcionesIdempotencia{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ejecuciones++
+		if _, err := auditado.Ejecutar(r.Context(), entradaPrueba{Nombre: "z"}); err != nil {
+			t.Errorf("el caso falló: %v", err)
+		}
+		nucleo.EscribirProblema(w, nucleo.NuevoProblema(http.StatusInternalServerError, "error_interno", "Error", "Falló después"))
+	}))
+	clave := "incierta-efectos-" + pruebas.Unico()
+	pedir := func() *httptest.ResponseRecorder {
+		ctx := pruebas.ContextoUsuario(pool, 13, nucleo.PermUsuariosCrear)
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/prueba-incierta", strings.NewReader(`{}`)).WithContext(ctx)
+		r.Header.Set(nucleo.CabeceraIdempotencia, clave)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := pedir(); w.Code != http.StatusInternalServerError {
+		t.Fatalf("primero: %d", w.Code)
+	}
+	if w := pedir(); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "idempotencia_resultado_incierto") || ejecuciones != 1 {
+		t.Fatalf("con efectos, un 5xx deja la clave incierta: %d %s (ejecuciones %d)", w.Code, w.Body, ejecuciones)
+	}
+}

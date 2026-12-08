@@ -360,4 +360,8 @@ describe("clave de idempotencia tras un error (`claveTrasError`, la regla del ki
     it("409 `idempotencia_no_repetible` (la acción ya se hizo): conserva la clave, así un nuevo envío no la repite", () => {
         expect(claveTrasError(error(409, "idempotencia_no_repetible"), "K1")).toBe("K1");
     });
+
+    it("409 `idempotencia_resultado_incierto` (pudo hacerse): conserva la clave", () => {
+        expect(claveTrasError(error(409, "idempotencia_resultado_incierto"), "K1")).toBe("K1");
+    });
 });

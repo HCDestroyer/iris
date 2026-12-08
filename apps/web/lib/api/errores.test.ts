@@ -46,3 +46,13 @@ describe("409 idempotencia_no_repetible: la acción ya se hizo", () => {
         expect(describirErrorConfirmacion(error)).toEqual({ titulo: "Esta acción ya se hizo", detalle: "Recarga para ver el resultado." });
     });
 });
+
+describe("409 idempotencia_resultado_incierto: pudo hacerse", () => {
+    it("pide recargar para comprobar antes de repetir, en los avisos y en los modales", async () => {
+        const { ErrorApi, mensajeDeError, describirErrorConfirmacion } = await import("./errores");
+        const error = new ErrorApi({ estado: 409, codigo: "idempotencia_resultado_incierto", titulo: "Conflicto", detalle: "…" });
+        const esperado = { titulo: "Puede que ya se haya hecho", detalle: "Recarga para comprobarlo antes de repetirla." };
+        expect(mensajeDeError(error)).toEqual(esperado);
+        expect(describirErrorConfirmacion(error)).toEqual(esperado);
+    });
+});

@@ -2,8 +2,9 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
+import { claveTrasError } from "./api/cliente";
 import { ErrorApi } from "./api/errores";
-import { conClave, useClaveIdempotencia, type ClaveIdempotencia } from "./idempotencia";
+import { conClave, useClaveIdempotencia, useRenovarClaveAlCambiar, type ClaveIdempotencia } from "./idempotencia";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,6 +46,32 @@ describe("useClaveIdempotencia(contexto): al volver a abrir el modal o pasar a o
         // Otra entidad: otra clave.
         pintar("true:8");
         expect(actual()).not.toBe(alCerrar);
+    });
+
+    it("una clave llevada a mano (claveTrasError) tampoco queda trabada: useRenovarClaveAlCambiar la renueva al cambiar el contexto", () => {
+        let clave = "k1";
+        let n = 1;
+        function Prueba({ contexto }: { contexto: string }) {
+            useRenovarClaveAlCambiar(contexto, () => {
+                clave = `k${++n}`;
+            });
+            return null;
+        }
+        const raiz = createRoot(document.createElement("div"));
+        const pintar = (contexto: string) => act(() => raiz.render(createElement(Prueba, { contexto })));
+        pintar("true:3");
+        // Con incierto o no_repetible, la clave se conserva mientras siga el mismo intento.
+        for (const codigo of ["idempotencia_resultado_incierto", "idempotencia_no_repetible"]) {
+            clave = claveTrasError(error(409, codigo), clave);
+            expect(clave).toBe("k1");
+        }
+        pintar("true:3");
+        expect(clave).toBe("k1");
+        // Al cerrar el modal o pasar a otra entidad: clave nueva.
+        pintar("false:3");
+        expect(clave).toBe("k2");
+        pintar("true:4");
+        expect(clave).toBe("k3");
     });
 
     it("sin contexto, la clave no cambia entre renders", () => {
