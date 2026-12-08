@@ -4,6 +4,7 @@ import { simularAccesos } from "./api-accesos";
 import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
 import { simularTokens } from "./api-tokens";
 import { esTelefono, irA, listaAjustes, menu } from "./ayudas";
+import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
 
 /*
@@ -151,5 +152,42 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
             await esperarSinDesbordes(page);
             await captura(page, ruta.split("/").at(-1) ?? "pantalla");
         }
+    });
+
+    test("segundo grupo en el marco: Horarios, Respuestas, Manuales y Colas en una sola tarjeta; la bandeja con tarjeta única", async ({ page }) => {
+        await page.clock.setFixedTime(new Date(AHORA_CONV));
+        // Una sola empresa (activa): su pastilla. Con varias y ninguna elegida, la pantalla pide elegir.
+        const [unaEmpresa] = EMPRESAS;
+        await abrir(page, "/administracion/horarios", { empresas: unaEmpresa ? [unaEmpresa] : [] });
+        const pantalla = page.locator('[data-slot="pantalla-ajustes"]');
+        for (const [ruta, titulo, lista] of [
+            ["/administracion/horarios", "Horarios", "Horarios"],
+            ["/administracion/respuestas-rapidas", "Respuestas rápidas", "Respuestas rápidas"],
+            ["/administracion/manuales", "Biblioteca de manuales", "Manuales"],
+            ["/administracion/colas", "Colas", "Colas"],
+        ] as const) {
+            if (page.url() !== new URL(ruta, page.url()).href) await page.goto(ruta);
+            await expect(pantalla.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
+            await expect(pantalla.getByRole("button", { name: "Manual de esta pantalla" })).toBeVisible();
+            // Por empresa: la pastilla de su empresa.
+            await expect(pantalla.getByTestId("pastilla-empresa")).toHaveText("Cable Norte");
+            // Una sola tarjeta y las filas sin caja propia adentro.
+            const tarjeta = pantalla.locator('[data-slot="tarjeta-ajustes"]');
+            await expect(tarjeta).toHaveCount(1);
+            await expect(tarjeta.getByRole("list", { name: lista })).toBeVisible();
+            await expect(tarjeta.locator(".surface-card, .rounded-xl.border")).toHaveCount(0);
+            if (esTelefono(page)) await expect(pantalla.locator('[data-slot="grupo-pantalla-ajustes"]')).toHaveText("Atención y bandeja");
+            await esperarSinDesbordes(page);
+            // Las acciones de la cabecera nunca ensanchan la página (Manuales lleva dos en el teléfono).
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+            await captura(page, ruta.split("/").at(-1) ?? "pantalla");
+        }
+        // «Ajustes de la bandeja» no se repite como botón en Colas: está en la lista de Ajustes.
+        await expect(pantalla.getByRole("link", { name: "Ajustes de la bandeja" })).toHaveCount(0);
+        await page.goto("/administracion/bandeja");
+        const formulario = page.getByRole("form", { name: "Ajustes de la bandeja" });
+        await expect(formulario.locator('[data-slot="secciones-formulario"]')).toHaveCount(1);
+        await esperarSinDesbordes(page);
+        await captura(page, "bandeja");
     });
 });

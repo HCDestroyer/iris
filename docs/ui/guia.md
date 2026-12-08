@@ -1659,8 +1659,12 @@ y `/usuarios`).
   como `FormularioPagina tarjetaUnica`. Se pasan de 4 en 4 (§F.9 de la auditoría).
   - **Hecho:** Roles y permisos, Tokens de API, Zonas y Cuadrillas (listas en `ListaFilas`, sin
     tarjetas adentro; Zonas y Cuadrillas con pastillas de empresa).
-  - **Siguen:** Horarios, Respuestas rápidas, Manuales y Colas (con la bandeja) → Accesos, Actividad,
-    Datos legales, Correo y Buzones → Asistente y sus 6 subpantallas → Servidor de IA.
+  - **Hecho (grupo 2):** Horarios, Respuestas rápidas, Biblioteca de manuales y Colas (las filas van en
+    la tarjeta única, separadas por una línea y sin caja propia; con pastillas de empresa) y «Ajustes de
+    la bandeja» como `FormularioPagina tarjetaUnica`. Colas ya no repite el botón «Ajustes de la
+    bandeja»: está en la lista, en el mismo grupo.
+  - **Siguen:** Accesos, Actividad, Datos legales, Correo y Buzones → Asistente y sus 6 subpantallas →
+    Servidor de IA.
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
