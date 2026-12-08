@@ -117,6 +117,20 @@ const SECCIONES: SeccionVerificacion[] = [
 ];
 
 describe("SecuenciaAvance y ListaVerificacion", () => {
+    it("lo opcional no cuenta aunque esté listo, y «Completar» se puede ocultar", () => {
+        const secciones: SeccionVerificacion[] = [
+            { id: "a", titulo: "Conectar", estado: "listo" },
+            { id: "b", titulo: "Horario", estado: "listo", opcional: true },
+            { id: "c", titulo: "Cola", estado: "falta" },
+        ];
+        expect(calcularAvance(secciones)).toMatchObject({ tipo: "contado", hechas: 1, total: 2, primeraPendiente: { id: "c" } });
+        const con = renderToStaticMarkup(<SecuenciaAvance titulo="Lista" secciones={secciones} alCompletar={() => undefined} />);
+        expect(con).toContain("Completar lo que falta");
+        const sin = renderToStaticMarkup(<SecuenciaAvance titulo="Lista" secciones={secciones} ocultarCompletar />);
+        expect(sin).not.toContain("Completar lo que falta");
+        expect(sin).toContain("1 de 2");
+    });
+
     it("cuenta N de M sin lo recomendado y encuentra la primera pendiente", () => {
         const avance = calcularAvance(SECCIONES);
         expect(avance).toMatchObject({ tipo: "contado", hechas: 2, total: 4 });

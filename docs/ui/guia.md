@@ -263,7 +263,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `PestanasSegmentadas`, `Pestanas` | `Tabs` (el `Tabs.Indicator` es la píldora que se desliza) | **Un solo estilo** (Argos): barra gris y la activa en blanco; `Pestanas` es el mismo componente con su nombre de siempre, nunca para avanzar por pasos (`Pasos`). Riel de relleno con radio de 14 px, ícono + texto + contador (tono índigo, ámbar o rojo); `ancho` reparte las opciones; con `href`, cada pestaña tiene URL |
 | `CampoMoneda` | `NumberField` con `formatOptions` de moneda (GTQ) | Montos en quetzales (`Q150.00`) con − / + que dicen su paso («Sumar Q 25.00»); el formulario recibe el número como texto (`"150"`). Sirve con `register` (puente `control-nativo`) |
 | `Pasos`, `ResumenPaso` | — (composición: `Boton`, `BarraProgreso`; HeroUI no trae «stepper») | Asistente: progreso compacto arriba (escritorio: ✓ · número actual · por venir, en una fila; 390 px: «Paso 3 de 5 · Datos» con barra por pasos). Se vuelve a un paso hecho; nunca se salta a uno por venir; `soloVer` para el embudo. `ResumenPaso`: lo elegido en una línea junto a «Anterior / Siguiente»; en el teléfono es la `PanelBarraAccion` |
-| `SecuenciaAvance`, `ListaVerificacion` | `ProgressBar` (por `BarraProgreso`), `Chip` (por `InsigniaEstado`), `Skeleton`, `Alert` | «Lista para … · N de M», barra, cada sección con ícono + texto + color (Listo, Falta, Recomendado —no cuenta—, Sin comprobar, No se pudo leer) y «Completar lo que falta», que lleva a la primera pendiente. Sin datos: el error con «Reintentar»; con una sección sin leer: la lista sin total. `calcularAvance` hace la cuenta |
+| `SecuenciaAvance`, `ListaVerificacion` | `ProgressBar` (por `BarraProgreso`), `Chip` (por `InsigniaEstado`), `Skeleton`, `Alert` | «Lista para … · N de M», barra, cada sección con ícono + texto + color (Listo, Falta, Recomendado —no cuenta—, Sin comprobar, No se pudo leer) y «Completar lo que falta», que lleva a la primera pendiente. Sin datos: el error con «Reintentar»; con una sección sin leer: la lista sin total. `calcularAvance` hace la cuenta. Una sección `opcional` (lo recomendado) nunca cuenta, ni lista; `ocultarCompletar` quita el botón cuando lo que falta no se puede hacer desde ahí |
 | `ConfirmacionModal`, `AccionMotivoModal`, `ResumenPares` | `AlertDialog` (`Backdrop`, `Container`, `Dialog`, `Heading`), `TextField` / `TextArea` (por `Campo`, `CampoArea`), `Surface` terciaria | Confirmación por niveles (ver «Kit fase 1»): título-pregunta, resumen en pares (panel gris sin borde), consecuencia, «Volver» a la izquierda y el verbo con el número; `escribir` (nivel 3) habilita el botón al coincidir; el error (409, 422, 501…) queda dentro. `AccionMotivoModal`: motivo obligatorio y `ejecutar(motivo, claveIdempotencia)` con una clave nueva al abrirse (`claveIdempotencia`) |
 | `BloqueAjustes` | — (sección con `<h3>`; un solo nivel de tarjeta) | Argos `ConfiguracionBloque`: separado por una línea, título en versalitas de 12 px con ícono y la acción a la derecha en la misma fila; `tono="aviso"`: panel ámbar sin borde |
 | `PanelBarraAccion` | — (composición con `Boton`) | Isla fija abajo en el teléfono (a 12 px, botones de 48 px) que publica su alto en `--iris-barra-accion`; se oculta desde 1024 px (`escritorio="en-linea"`: queda en su lugar) |
@@ -1576,7 +1576,16 @@ tokens.
 - **`PanelLateral`** para editar o registrar algo sin perder la lista de fondo (con telón si es un
   formulario); **`VistaRapida`** para mirar una fila sin quitarle ancho a la lista.
 - **Página propia** (`FormularioPagina`) para más de 3 campos.
-- **`Pasos`** cuando el orden importa (asistentes: conectar, probar, confirmar).
+- **`Pasos`** cuando el orden importa (asistentes: conectar, probar, confirmar). En el panel, la
+  pantalla entera es `AsistentePasos` (`apps/web/componentes/asistente-pasos.tsx`): título con su
+  «?», `Pasos` arriba, el paso en una sola tarjeta (sus partes con `BloqueAjustes`) y `ResumenPaso`
+  con «Anterior / Siguiente» al pie; en el teléfono la barra flota encima de la isla de abajo y salir
+  con cambios pregunta antes. La usan la primera conexión de la centralita, el buzón nuevo, «Agregar
+  número» y «Enlazar» del Servidor de IA.
+- **`SecuenciaAvance`** arriba de lo que se configura en orden («Centralita lista · 3 de 5»,
+  «Argos listo», «Asistente listo», «Lista para atender por WhatsApp»): cada paso se calcula en
+  `lib/<modulo>/secuencia*.ts` con lo que devolvió la API (con su prueba en Vitest); lo que no se
+  pudo leer queda «No se pudo leer» y entonces no hay total.
 
 **Ancho y alineación** (`ContenidoPagina ancho=…`, `FormularioPagina ancho=…` y los tokens
 `--iris-ancho-formulario` / `--iris-ancho-lectura`):

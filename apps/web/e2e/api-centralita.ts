@@ -36,6 +36,14 @@ export type OpcionesCentralita = {
     navegador?: number[];
     /** Llamadas guardadas al empezar (ficha del cliente, ticket). */
     llamadas?: Llamada[];
+    /** Las primeras N lecturas de las extensiones fallan con 500 («Centralita lista» sin total y «Reintentar»). */
+    extensionesFallan?: number;
+    /** Encender la centralita recién guardada falla con 500 (la creación sí pasó). */
+    activarFalla?: boolean;
+    /** Ana sin `centralita.configurar` (solo asigna extensiones). */
+    sinConfigurar?: boolean;
+    /** Lo que responde «Probar» sobre la centralita ya guardada (por defecto, lo mismo que `prueba`). */
+    pruebaGuardada?: Prueba["estado"];
 };
 
 export const PERSONAS_CENTRALITA = [
@@ -60,6 +68,7 @@ function centralitaInicial(o: OpcionesCentralita): Centralita | null {
 export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "id" | "ocurridoEn" | "noLeidos">) => void) {
     let centralita = centralitaInicial(o);
     let siguienteExt = 100;
+    let fallosExtensiones = o.extensionesFallan ?? 0;
     const extensiones: Extension[] = Object.entries(o.extensiones ?? {}).map(([u, ext]) => ({
         id: siguienteExt++, extension: ext, usuarioId: Number(u), usuarioNombre: PERSONAS_CENTRALITA.find((p) => p.id === Number(u))?.nombre ?? "Persona",
         ...(o.navegador?.includes(Number(u))
@@ -70,8 +79,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
     const recibido = { pruebas: [] as unknown[], creadas: [] as unknown[], actualizadas: [] as unknown[], activaciones: 0, asignaciones: [] as unknown[], quitadas: 0,
         anotaciones: [] as unknown[], vinculos: [] as unknown[], asociaciones: [] as unknown[] };
 
-    function prueba(): Prueba {
-        const estado = o.prueba ?? "ok";
+    function prueba(estado: Prueba["estado"] = o.prueba ?? "ok"): Prueba {
         if (estado === "ok") return { estado, huella: HUELLA_AMI, version: "Asterisk Call Manager/7.0.3", accionesDeMas: [] };
         if (estado === "permisos_de_mas") return { estado, huella: HUELLA_AMI, version: "Asterisk Call Manager/7.0.3", accionesDeMas: ["Originate", "Command"] };
         return { estado, huella: null, version: null, accionesDeMas: [] };
@@ -151,7 +159,13 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         const accion = /^\/api\/v1\/mensajeria\/centralitas\/(\d+)\/(actualizar|probar|activar|desactivar|confirmar-huella|extensiones|extensiones\/asignar|extensiones\/(\d+)\/quitar)$/.exec(ruta);
         if (!accion || !centralita) return (await problema(route, P("no_encontrado", 404, "La centralita no existe")), true);
         const tipo = accion[3] ? "quitar" : accion[2];
-        if (metodo === "GET" && tipo === "extensiones") return (await json(route, { data: extensiones }), true);
+        if (metodo === "GET" && tipo === "extensiones") {
+            if (fallosExtensiones > 0) {
+                fallosExtensiones--;
+                return (await problema(route, P("interno", 500, "Error interno")), true);
+            }
+            return (await json(route, { data: extensiones }), true);
+        }
         if (tipo === "extensiones/asignar") {
             recibido.asignaciones.push(c);
             const usuarioId = Number(c?.usuarioId);
@@ -170,11 +184,12 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         }
         if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
         if (tipo === "probar") {
-            const p = prueba();
+            const p = prueba(o.pruebaGuardada ?? o.prueba ?? "ok");
             if (p.estado === "ok") centralita = { ...centralita, probadaEn: new Date().toISOString(), version: centralita.version + 1 };
             return (await json(route, { ...p, centralita }), true);
         }
         if (tipo === "activar") {
+            if (o.activarFalla) return (await problema(route, P("interno", 500, "Error interno")), true);
             if (!centralita.probadaEn) return (await problema(route, P("sin_probar", 422, "Prueba la conexión antes de encenderla")), true);
             recibido.activaciones++;
             centralita = { ...centralita, activa: true, estado: "conectada", conectadaEn: new Date().toISOString(), version: centralita.version + 1 };

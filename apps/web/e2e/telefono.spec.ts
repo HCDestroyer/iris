@@ -349,7 +349,7 @@ test.describe("Teléfono: administración", () => {
 
     test("extensión «En Iris»: la contraseña una vez y «Probar registro» al guardar", async ({ page }) => {
         const { api } = await abrir(page, RUTA, { encendido: false });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await expect(page.getByRole("heading", { name: "Extensión de Rosa Pop" })).toBeVisible();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await expect(page.getByLabel("Usuario SIP")).toHaveValue("205");
@@ -365,7 +365,7 @@ test.describe("Teléfono: administración", () => {
 
     test("la centralita no acepta la contraseña: lo dice y solo deja cambiarla (fail2ban)", async ({ page }) => {
         const { api } = await abrir(page, RUTA, { encendido: false, telefono: { registro: "credenciales" } });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await page.getByLabel("Contraseña SIP", { exact: true }).fill("clave-mala-205");
         await page.getByRole("button", { name: "Guardar" }).click();
@@ -394,7 +394,7 @@ test.describe("Teléfono: administración", () => {
     test("guardar con la centralita en espera (429): queda guardada y dice cuánto esperar", async ({ page }) => {
         // Re-verificación de #252, B3: el 429 de «Probar registro» no es «No se pudo guardar».
         const { api } = await abrir(page, RUTA, { encendido: false, telefono: { rechazosEsperan: 540 } });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await page.getByLabel("Contraseña SIP", { exact: true }).fill("clave-de-la-205");
         await page.getByRole("button", { name: "Guardar" }).click();
@@ -432,7 +432,7 @@ test.describe("Teléfono: administración", () => {
 
     test("«Reintentar» se queda cuando la Issabel no conecta (no gasta la contraseña)", async ({ page }) => {
         const { api } = await abrir(page, RUTA, { encendido: false, telefono: { registro: "no_conecta" } });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await page.getByLabel("Contraseña SIP", { exact: true }).fill("clave-de-la-205");
         await page.getByRole("button", { name: "Guardar" }).click();
