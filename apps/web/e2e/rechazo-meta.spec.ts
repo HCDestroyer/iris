@@ -113,6 +113,10 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         await expect(fila.locator("[data-conexion]")).toHaveAttribute("data-conexion", "token_invalido");
         await expect(fila).toContainText("Token vencido");
         await expect(fila.locator('[data-slot="consecuencia-conexion"]')).toHaveText("WhatsApp está rechazando los mensajes de este número.");
+        // La marca en rojo de que pide credenciales: el estado y el ícono de la fila.
+        await expect(fila.locator("[data-conexion]")).toHaveClass(/text-error/);
+        await expect(fila).toHaveAttribute("data-pide-credenciales", "true");
+        await expect(fila.locator(":scope > span[aria-hidden]").first()).toHaveClass(/text-danger/);
         await fila.scrollIntoViewIfNeeded();
         await sinDesbordes(page);
         await captura(page, "numero-marcado-por-envio");
@@ -161,7 +165,8 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion/numeros");
         const fila = page.locator('[data-numero="6"]');
-        await expect(fila.getByRole("button", { name: /^Activar / })).toBeVisible();
+        // Desactivado: «Activar» va en su `⋯`.
+        await expect(fila.locator("[data-conexion]")).toHaveAttribute("data-conexion", "desactivado");
         // La relectura de fondo se queda esperando con la lista de ANTES de activar.
         let soltar: (() => void) | null = null;
         let retenidas = 0;
@@ -182,15 +187,16 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         await expect.poll(() => retenidas).toBe(1);
         await expect.poll(() => cuerpoViejo.length).toBeGreaterThan(0);
         // Mientras tanto se activa el número: la lista se lee de nuevo y ya sale activo.
-        await fila.getByRole("button", { name: /^Activar / }).click();
+        await fila.getByRole("button", { name: /^Acciones de / }).click();
+        await page.getByRole("menuitem", { name: "Activar" }).click();
         // Activar sale a Meta: se confirma (nivel 1) antes de mandar nada.
         await page.getByRole("alertdialog", { name: /^¿Activar / }).getByRole("button", { name: "Activar número" }).click();
-        await expect(fila.getByRole("button", { name: /^Activar / })).toHaveCount(0);
+        await expect(fila.locator("[data-conexion]")).not.toHaveAttribute("data-conexion", "desactivado");
         // Llega la relectura vieja (con el 6 inactivo): se descarta.
         (soltar as (() => void) | null)?.();
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await page.waitForTimeout(300);
-        await expect(fila.getByRole("button", { name: /^Activar / })).toHaveCount(0);
+        await expect(fila.locator("[data-conexion]")).not.toHaveAttribute("data-conexion", "desactivado");
         await expect(page.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
     });
 
