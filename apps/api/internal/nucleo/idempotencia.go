@@ -3,6 +3,7 @@ package nucleo
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -65,7 +66,8 @@ type ReglaIdempotencia struct {
 	// de Argos (contrato 0.9.0 §11.6: hasta 3 adjuntos de 10 MB en multipart).
 	MaxCuerpo int64
 	// Transitorio: respuestas que no son el resultado de la operación (un tope por minuto, un
-	// conector apagado): liberan la clave como un 5xx, y repetir la misma petición la ejecuta.
+	// conector apagado): liberan la clave como un 5xx, y repetir la misma petición la ejecuta. Solo
+	// si ningún caso de la petición confirmó con efectos: después de un efecto, se guardan.
 	// codigo es lo que sigue a urn:iris:problema: en el type del problem+json ("" si no lo es).
 	Transitorio func(status int, codigo string) bool
 }
@@ -124,6 +126,7 @@ type claveMarcasEjecucion int
 type marcasEjecucion struct {
 	autorizacionFallida bool // un caso respondió 401/403/… antes de ejecutar su lógica
 	confirmado          bool // algún caso confirmó su transacción
+	conEfectos          bool // algún caso confirmó su transacción y auditó o emitió eventos
 }
 
 // AutorizacionFallida marca que un caso de uso se rechazó en la autorización, antes de ejecutar
@@ -137,11 +140,20 @@ func AutorizacionFallida(ctx context.Context) {
 }
 
 // CasoConfirmado marca que un caso de uso de la petición confirmó su transacción (ya no se
-// libera la clave aunque otro caso falle en la autorización).
-func CasoConfirmado(ctx context.Context) {
+// libera la clave aunque otro caso falle en la autorización). conEfectos: además auditó o emitió
+// eventos; entonces un 408 o un 429 posterior ya no libera la clave (la acción tuvo efectos).
+func CasoConfirmado(ctx context.Context, conEfectos bool) {
 	if m, ok := ctx.Value(claveMarcasEjecucion(0)).(*marcasEjecucion); ok {
 		m.confirmado = true
+		m.conEfectos = m.conEfectos || conEfectos
 	}
+}
+
+// nuevaReserva: token al azar de la reserva de una clave (columna reserva).
+func nuevaReserva() []byte {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // crypto/rand.Read no falla (Go 1.24)
+	return b
 }
 
 // claveDeActor separa las claves por credencial: cada token tiene las suyas (dos tokens del
@@ -166,10 +178,16 @@ func claveDeActor(a contexto.Actor) string {
 //   - si la primera respondió 5xx, 408 o 429, o un caso de uso la rechazó en la autorización antes de
 //     ejecutar nada (401, 403, empresa por elegir; nucleo.AutorizacionFallida) sin que otro caso
 //     de la petición se confirmara, la clave se libera y se puede reintentar;
+//   - un 408 o un 429 se responde solo ANTES de cualquier efecto (un tope, «todavía no»): libera la
+//     clave mientras ningún caso de la petición haya confirmado con efectos (auditó o emitió
+//     eventos). Después de un efecto, un 408 o 429 se guarda como cualquier 4xx: el reintento con la
+//     misma clave repite la respuesta y no la acción;
 //   - si la primera sigue en_proceso después de Reclamo (el proceso cayó entre el COMMIT y
-//     guardar la respuesta), la misma petición la retoma y se ejecuta de nuevo. Riesgo
-//     residual: la acción puede correr dos veces; los casos de uso lo toleran con version,
-//     unicidad o reglas de estado (un 409/422 en el reintento);
+//     guardar la respuesta, o tarda más que Reclamo), la misma petición la retoma con un token de
+//     reserva nuevo y se ejecuta de nuevo. La que perdió la reserva ya no la libera ni la completa
+//     (liberar y completar comparan el token). Riesgo residual: la acción puede correr dos veces;
+//     los casos de uso lo toleran con version, unicidad o reglas de estado (un 409/422 en el
+//     reintento);
 //   - si la respuesta llevaba un secreto (NoRepetible), no se guarda su cuerpo y repetir la
 //     clave responde 409 idempotencia_no_repetible;
 //   - si la fila se guardó con una clave HMAC que el servidor ya no conoce (se rotó
@@ -257,9 +275,12 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			if _, err := q.BorrarIdempotenciaExpirada(bdCtx, nucleobd.BorrarIdempotenciaExpiradaParams{Actor: claveActor, Clave: clave}); err != nil {
 				op.Log.ErrorContext(ctx, "idempotencia: limpiar clave expirada", "err", err)
 			}
+			// La reserva lleva un token propio: liberar y completar solo tocan la fila si sigue siendo
+			// esta petición la que la tiene (otra puede retomarla pasado Reclamo).
+			reserva := nuevaReserva()
 			filas, err := q.ReservarIdempotencia(bdCtx, nucleobd.ReservarIdempotenciaParams{
 				Actor: claveActor, Clave: clave, Metodo: r.Method, Ruta: ruta,
-				HashPeticion: hash, HashClaveID: actual.id, ExpiraEn: time.Now().Add(vigencia),
+				HashPeticion: hash, HashClaveID: actual.id, ExpiraEn: time.Now().Add(vigencia), Reserva: reserva,
 			})
 			if err != nil {
 				op.Log.ErrorContext(ctx, "idempotencia: reservar clave", "err", err)
@@ -275,7 +296,7 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 					return
 				}
 				igual, verificable := compararPeticion(op.Claves, previa.HashFormato, previa.HashClaveID, previa.HashPeticion, r.Method, huella, cuerpo)
-				if !op.responderPrevia(ctx, w, q, previa, igual, verificable, hash, actual.id, regla, vigencia) {
+				if !op.responderPrevia(ctx, w, q, previa, igual, verificable, hash, actual.id, reserva, regla, vigencia) {
 					return
 				}
 				// Clave abandonada en en_proceso: esta petición la retomó y se ejecuta.
@@ -289,23 +310,34 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			defer func() {
 				// Ante un pánico la clave se libera; el pánico sigue su camino.
 				if rec := recover(); rec != nil {
-					_ = q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave})
+					_, _ = q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
 					panic(rec)
 				}
 			}()
 			next.ServeHTTP(grabadora, r)
 
-			// 5xx, 408 o 429, un rechazo de autorización sin nada ejecutado o un rechazo transitorio de
-			// la regla de la ruta: la clave se libera. Un 408 o un 429 (un tope, como
-			// demasiados_tickets) dicen «todavía no»: no son el resultado de la operación, y el panel y
-			// el kit reintentan con la misma clave (claveTrasErrorPorOmision de @iris/ui/idempotencia).
-			// Si se guardaran, ese reintento repetiría el 429 aunque el tope ya hubiera bajado.
-			transitorio := grabadora.status == http.StatusRequestTimeout || grabadora.status == http.StatusTooManyRequests ||
-				(regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
-					regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes())))
+			// 5xx, un 408 o 429 sin efectos, un rechazo de autorización sin nada ejecutado o un rechazo
+			// transitorio de la regla de la ruta: la clave se libera.
+			//
+			// Regla del 408 y el 429: solo se responden ANTES de cualquier efecto. Dicen «todavía no»
+			// (un tope, como demasiados_tickets o meta_limite): no son el resultado de la operación, y el
+			// panel y el kit reintentan con la misma clave (claveTrasErrorPorOmision de
+			// @iris/ui/idempotencia). Si se guardaran, ese reintento repetiría el 429 aunque el tope ya
+			// hubiera bajado. Si un caso de la petición ya confirmó con efectos (auditó o emitió eventos,
+			// auditoria.Caso), el 408 o 429 no se cree: la respuesta se guarda como cualquier 4xx y el
+			// reintento con la misma clave la repite en vez de volver a ejecutar lo ya hecho.
+			// Lo mismo vale para los rechazos transitorios de la regla de una ruta (ReglaIdempotenciaPortal,
+			// la de registrar en Argos): después de un efecto, ya no liberan la clave.
+			tope := grabadora.status == http.StatusRequestTimeout || grabadora.status == http.StatusTooManyRequests
+			deRegla := regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
+				regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes()))
+			transitorio := (tope || deRegla) && !marcas.conEfectos
 			if grabadora.status >= 500 || transitorio || (marcas.autorizacionFallida && !marcas.confirmado && grabadora.status >= 400) {
-				if err := q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave}); err != nil {
+				filas, err := q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave, Reserva: reserva})
+				if err != nil {
 					op.Log.ErrorContext(ctx, "idempotencia: liberar clave", "err", err)
+				} else if filas == 0 {
+					op.Log.WarnContext(ctx, "idempotencia: la clave la retomó otra petición; no se libera", "actor", claveActor)
 				}
 				return
 			}
@@ -317,8 +349,11 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			if noRepetible {
 				completa.Estado, completa.ContentType, completa.Respuesta = "no_repetible", nil, nil
 			}
-			if err := q.CompletarIdempotencia(bdCtx, completa); err != nil {
+			completa.Reserva = reserva
+			if filas, err := q.CompletarIdempotencia(bdCtx, completa); err != nil {
 				op.Log.ErrorContext(ctx, "idempotencia: guardar respuesta", "err", err)
+			} else if filas == 0 {
+				op.Log.WarnContext(ctx, "idempotencia: la clave la retomó otra petición; no se guarda esta respuesta", "actor", claveActor)
 			}
 		})
 	}
@@ -327,7 +362,7 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 // responderPrevia responde a una clave ya reservada. Devuelve true solo si la clave estaba
 // abandonada en en_proceso y esta petición (la misma) la retomó: entonces hay que ejecutarla.
 func (op OpcionesIdempotencia) responderPrevia(ctx context.Context, w http.ResponseWriter, q *nucleobd.Queries,
-	previa nucleobd.NucleoIdempotencium, igual, verificable bool, hash, idClave []byte, regla *ReglaIdempotencia, vigencia time.Duration,
+	previa nucleobd.NucleoIdempotencium, igual, verificable bool, hash, idClave, reserva []byte, regla *ReglaIdempotencia, vigencia time.Duration,
 ) bool {
 	switch {
 	case !verificable:
@@ -353,7 +388,7 @@ func (op OpcionesIdempotencia) responderPrevia(ctx context.Context, w http.Respo
 		ahora := time.Now()
 		filas, err := q.ReclamarIdempotencia(context.WithoutCancel(ctx), nucleobd.ReclamarIdempotenciaParams{
 			Actor: previa.Actor, Clave: previa.Clave, HashPeticion: hash, HashClaveID: idClave, HashPrevio: previa.HashPeticion,
-			Antes: ahora.Add(-op.Reclamo), ExpiraEn: ahora.Add(vigencia),
+			Antes: ahora.Add(-op.Reclamo), ExpiraEn: ahora.Add(vigencia), Reserva: reserva,
 		})
 		if err != nil {
 			op.Log.ErrorContext(ctx, "idempotencia: retomar clave", "err", err)

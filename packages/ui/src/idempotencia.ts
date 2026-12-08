@@ -42,10 +42,25 @@ function codigoProblema(error: unknown): string | undefined {
  * - con 5xx: la API libera la clave (`nucleo/idempotencia.go`), y si el 5xx vino de un proxy con la
  *   acción ya hecha, la misma clave devuelve su respuesta en lugar de repetirla;
  * - con 409 `idempotencia_en_proceso`: el primer intento sigue corriendo; una clave nueva lo
- *   duplicaría.
+ *   duplicaría;
+ * - con 409 `idempotencia_no_repetible`: la acción ya se hizo con esta clave (su respuesta llevaba un
+ *   secreto y no se guardó). Una clave nueva la ejecutaría otra vez (un segundo token, p. ej.); con
+ *   la misma, un nuevo envío vuelve a recibir este 409 y la pantalla dice que recargue.
  */
 export function claveTrasErrorPorOmision(error: unknown, clave: string, crear: () => string = claveIdempotencia): string {
     const estado = estadoHttp(error);
-    const definitivo = estado >= 400 && estado < 500 && estado !== 408 && estado !== 429 && codigoProblema(error) !== "idempotencia_en_proceso";
+    const codigo = codigoProblema(error);
+    const definitivo = estado >= 400 && estado < 500 && estado !== 408 && estado !== 429 && !CODIGOS_CONSERVAN_CLAVE.has(codigo ?? "");
     return definitivo ? crear() : clave;
+}
+
+/** 4xx que no son el resultado de un intento nuevo: con ellos la clave se conserva. */
+const CODIGOS_CONSERVAN_CLAVE = new Set(["idempotencia_en_proceso", "idempotencia_no_repetible"]);
+
+/** Texto para el 409 `idempotencia_no_repetible`: la acción ya se hizo, no se repite sola. */
+export const TEXTO_YA_HECHA = { titulo: "Esta acción ya se hizo", detalle: "Recarga para ver el resultado." } as const;
+
+/** ¿El error es el 409 `idempotencia_no_repetible` (la acción ya se hizo con esta clave)? */
+export function esAccionYaHecha(error: unknown): boolean {
+    return estadoHttp(error) === 409 && codigoProblema(error) === "idempotencia_no_repetible";
 }

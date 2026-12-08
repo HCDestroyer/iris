@@ -27,8 +27,9 @@ export const ESCRIBIR_GENERAR = "GENERAR";
  * actualizado (nueva `version`) y el token, que la pantalla muestra y no guarda en ningún otro lado.
  */
 export function useGenerarVerifyToken(canal: Canal, alGenerado: (canal: Canal, token: string) => void): GenerarVerifyToken {
-    const clave = useClaveIdempotencia();
     const [abierto, setAbierto] = useState(false);
+    // Clave nueva al volver a abrir la confirmación o con otro número (el hook sigue montado).
+    const clave = useClaveIdempotencia(`${abierto}:${canal.id}`);
     const [generando, setGenerando] = useState(false);
 
     async function generar() {
