@@ -63,6 +63,7 @@ export function FormularioCategoria({ categoria, apoyo }: { categoria?: Categori
 
     return (
         <FormularioPagina
+            tarjetaUnica
             titulo={categoria ? `Editar categoría «${categoria.nombre}»` : "Nueva categoría"}
             descripcion="El asistente clasifica cada mensaje nuevo en una categoría."
             alEnviar={form.handleSubmit(guardar)}

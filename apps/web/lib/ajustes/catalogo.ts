@@ -409,7 +409,7 @@ export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
     {
         id: "asistente-categorias",
         href: "/administracion/asistente/categorias",
-        titulo: "Categorías",
+        titulo: "Categorías de mensajes",
         descripcion: "De qué tratan las conversaciones y a qué cola va cada una.",
         grupo: "asistente",
         icono: Tags,

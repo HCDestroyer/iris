@@ -1668,7 +1668,12 @@ y `/usuarios`).
     «Correo de avisos del sistema» como `FormularioPagina tarjetaUnica` (los enlaces para Meta y
     «Pruébalo» son bloques de la tarjeta, no otra caja) y Buzones solo en el marco (sus tarjetas las
     rehace el frente del buzón por pasos). Los títulos de Correo y Buzones son los del catálogo.
-  - **Siguen:** Asistente y sus 6 subpantallas → Servidor de IA.
+  - **Hecho (grupo 4):** el Asistente y sus subpantallas, solo en el marco (su contenido lo rehace el
+    frente del asistente por pasos): Perfiles por horario y Categorías de mensajes con la cabecera del
+    catálogo; Conexión con la IA, Reconexión temporal, la categoría y el perfil (nuevo o editar) con
+    `FormularioPagina tarjetaUnica`. La pantalla principal, Límites y «Cómo agenda visitas» siguen como
+    están: llevan bloques propios (prueba, avanzado) que no son `SeccionFormulario`.
+  - **Sigue:** Servidor de IA.
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos

@@ -85,6 +85,7 @@ export function FormularioPerfil({ ajustes, perfil }: { ajustes: AjustesAsistent
 
     return (
         <FormularioPagina
+            tarjetaUnica
             titulo={perfil ? `Editar el perfil «${perfil.nombre}»` : "Nuevo perfil"}
             descripcion={general ? "El de siempre: vale en todas las franjas donde no elijas otro." : "Lo que el asistente puede hacer solo en las franjas de horario donde elijas este perfil."}
             alEnviar={form.handleSubmit(guardar)}
