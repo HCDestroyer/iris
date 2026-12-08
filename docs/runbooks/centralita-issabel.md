@@ -323,20 +323,49 @@ nc -zv <ip-publica-de-issabel> 8089     # desde fuera de la VPN: esperado, falla
 
 Si una contraseña SIP o AMI falla varias veces seguidas, fail2ban de la Issabel bloquea la IP de origen,
 y como todas las personas entran por la IP de Iris, **se cae el teléfono de todos** (y el AMI). Evítalo
-poniendo la IP de Iris (o la red de la VPN) en la lista de ignoradas:
+poniendo la IP de Iris (y la red de gestión) como ignoradas, **en cada jail**:
 
-1. En la Issabel, edita `/etc/fail2ban/jail.local` (si no existe, créalo) y en `[DEFAULT]` agrega:
+**Ojo:** en Issabel, `/etc/fail2ban/jail.d/issabel.conf` define un `ignoreip` propio en cada jail
+(de fábrica, solo `127.0.0.1`). Ese valor **reemplaza** al `[DEFAULT]` de `jail.local`, así que poner la IP solo
+en `jail.local` no basta.
+
+1. Mira dónde está definido y qué jails hay:
+
+    ```sh
+    grep -rn "ignoreip" /etc/fail2ban/
+    fail2ban-client status          # «Jail list»: los de Asterisk son asterisk y asterisk-ami
+    ```
+
+2. En `/etc/fail2ban/jail.local`, sección `[DEFAULT]`, agrega la IP de Iris y la red de gestión
+   (separadas por espacio):
 
     ```ini
     [DEFAULT]
-    ignoreip = 127.0.0.1/8 <ip-de-iris-o-red-vpn>
+    ignoreip = 127.0.0.1/8 <ip-de-iris>/32 <red-de-gestion>/24
     ```
 
-2. Recarga: `fail2ban-client reload`.
-3. Si ya te banearon: `fail2ban-client status` (lista los jails), luego
-   `fail2ban-client set <jail> unbanip <ip-de-iris>` en cada jail que la tenga (típicamente `asterisk-iptables`
-   o `ssh-iptables`). Comprueba con `fail2ban-client status <jail>` que ya no aparece.
-4. Después, en Iris, **Probar registro** de las extensiones afectadas.
+3. Agrégalas también a cada `ignoreip` de `jail.d/issabel.conf`. Ejemplo con Iris en `172.31.250.14` y la red de
+   gestión `10.20.6.0/24` (cambia los valores por los tuyos; el `\/` escapa la barra del prefijo; no duplican lo que
+   ya esté en la línea):
+
+    ```sh
+    cp /etc/fail2ban/jail.d/issabel.conf /root/issabel.conf.bak
+    sed -i '/^ignoreip = /{/172\.31\.250\.14/!s/$/ 172.31.250.14/}' /etc/fail2ban/jail.d/issabel.conf
+    sed -i '/^ignoreip = /{/10\.20\.6\.0\/24/!s/$/ 10.20.6.0\/24/}' /etc/fail2ban/jail.d/issabel.conf
+    fail2ban-client reload
+    ```
+
+4. Comprueba en los jails de Asterisk que quedaron y que Iris no está bloqueada:
+
+    ```sh
+    for j in asterisk asterisk-ami; do
+      fail2ban-client get $j ignoreip
+      fail2ban-client status $j | grep -i banned
+    done
+    ```
+
+5. Si ya te bloquearon: `fail2ban-client set <jail> unbanip <ip-de-iris>` en cada jail donde aparezca.
+6. Después, en Iris, **Probar registro** de las extensiones afectadas.
 
 ### 9.5 En el servidor de Iris
 

@@ -42,7 +42,7 @@ Escribe otra vez su contraseña.
 **La centralita dejó de responder a todos de golpe.**
 Casi siempre es fail2ban de la Issabel: bloqueó la IP de Iris por contraseñas SIP o AMI incorrectas. Pide a
 quien administra la Issabel que ponga la IP de Iris en `ignoreip` de fail2ban y la desbloquee (pasos en el
-runbook de la centralita, 9.4.1). Luego usa «Probar registro» en las extensiones afectadas.
+runbook de la centralita, 9.4.1; ojo: en Issabel, `jail.d/issabel.conf` tiene su propio `ignoreip` en cada jail y reemplaza al de `jail.local`). Luego usa «Probar registro» en las extensiones afectadas.
 
 **¿A quién le puedo asignar una extensión?**
 A cualquier persona activa de la empresa, incluido tú mismo (administrador) y las personas de soporte o
