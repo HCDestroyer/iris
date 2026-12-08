@@ -6,6 +6,7 @@ import { esTelefono } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV, mensaje } from "./datos-conversaciones";
 import { buscarDesbordes } from "./desbordes";
+import { fallarUnaVez } from "./fallar";
 
 /*
  * Conexión con Meta, WhatsApp por QR y préstamo de números (contratos/conversaciones.md §15).
@@ -90,6 +91,26 @@ test.describe("conexión con Meta", () => {
         expect(guardado).toMatchObject({ version: 3, modo: "propia", appId: "1298475561023344", configId: "874120336615092", graphVersion: "v23.0" });
         expect(guardado).not.toHaveProperty("appSecret");
         await expect.poll(() => api.meta.cuerpos.some((c) => c.ruta.endsWith("/conexion-meta/probar"))).toBe(true);
+
+        // Generar otro token de verificación deja el webhook de todo Iris sin verificar: nivel 3 (escribir GENERAR).
+        await form.getByRole("button", { name: "Generar otro: token de verificación" }).click();
+        const generar = page.getByRole("alertdialog", { name: "¿Generar otro token de verificación?" });
+        await expect(generar).toContainText("queda sin verificar para todo este Iris");
+        const boton = generar.getByRole("button", { name: "Generar otro" });
+        await expect(boton).toBeDisabled();
+        await generar.getByRole("textbox", { name: /para confirmar/ }).fill("GENERAR");
+        await captura(page, "conexion-generar-token");
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la clave: si el primer
+        // intento sí llegó, la API devuelve el mismo token y no se pierde.
+        const claves = await fallarUnaVez(page, "**/api/v1/mensajeria/conexion-meta/actualizar");
+        await boton.click();
+        await expect(generar).toContainText("Sin conexión con Iris");
+        await boton.click();
+        await expect(page.getByText("Token de verificación nuevo: pégalo en Meta")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
+        await expect(generar).toBeHidden();
+        expect(api.meta.cuerpos.filter((c) => c.ruta.endsWith("/conexion-meta/actualizar")).at(-1)?.cuerpo).toMatchObject({ generarVerifyToken: true });
     });
 
     test("app compartida: Iris Cloud todavía no está disponible", async ({ page }) => {
@@ -323,9 +344,17 @@ test.describe("compartir números entre empresas", () => {
         const dialogo = page.getByRole("alertdialog", { name: "¿Dejar de compartir con Cable Norte?" });
         await expect(dialogo).toContainText("Tiene 4 conversaciones abiertas por este número");
         await expect(dialogo).toContainText("Los 12 avisos programados de Cable Norte");
-        await dialogo.getByRole("button", { name: "Dejar de compartir" }).click();
-        await expect(dialogo.getByText("Escribe el motivo (al menos 5 letras)")).toBeVisible();
+        // Nivel 2: resumen en pares arriba y el motivo obligatorio (al menos 5 letras) antes de poder confirmar.
+        const resumen = dialogo.getByRole("definition");
+        await expect(dialogo.getByRole("term")).toHaveText(["Número", "Empresa", "Conversaciones abiertas", "Avisos programados"]);
+        await expect(resumen.nth(1)).toHaveText("Cable Norte");
+        await expect(dialogo.getByRole("button", { name: "Volver" })).toBeFocused();
+        const confirmar = dialogo.getByRole("button", { name: "Dejar de compartir" });
+        await expect(confirmar).toBeDisabled();
+        await dialogo.getByRole("textbox", { name: "Motivo" }).fill("ya");
+        await expect(confirmar).toBeDisabled();
         await dialogo.getByRole("textbox", { name: "Motivo" }).fill("Cable Norte ya tiene su propio número");
+        await expect(confirmar).toBeEnabled();
         await captura(page, "compartir-revocar");
         await dialogo.getByRole("button", { name: "Dejar de compartir" }).click();
         await expect(page.getByText("«Avisos» ya no se comparte con Cable Norte")).toBeVisible();

@@ -29,7 +29,10 @@ export type GrupoIsla = {
     etiqueta: string;
     /** La operación diaria: sin título visible (solo para lectores). */
     tituloOculto?: boolean;
-    /** Va al pie de la isla (Administración). */
+    /**
+     * Va fijo al pie de la isla, separado por una línea («Ajustes»). Con `tituloOculto` sus entradas
+     * van sueltas, sin acordeón ni grupo que se abra al lado.
+     */
     alPie?: boolean;
     entradas: readonly EntradaIsla[];
 };
@@ -223,8 +226,8 @@ function GrupoRiel({ grupo }: { grupo: GrupoIsla }) {
 
 /**
  * Menú del panel como isla flotante (rediseño, nov. 2026): a 16 px de los bordes, radio de 20 px,
- * sólida, con sombra. **Compacta** (80 px: ícono y nombre corto; Negocio y Administración abren su
- * grupo al lado) o **expandida** (248 px: grupos que se abren y lo `extra`, p. ej. «Mis vistas»).
+ * sólida, con sombra. **Compacta** (80 px: ícono y nombre corto; Negocio abre su grupo al lado;
+ * «Ajustes» va fijo al pie) o **expandida** (248 px: grupos que se abren y lo `extra`, p. ej. «Mis vistas»).
  * El botón `‹ ›` de 28 px va sobre el borde derecho a la altura del logo, en el mismo lugar en los
  * dos modos. Solo en escritorio (desde 1024 px); en el teléfono va `IslaInferior`.
  */
@@ -272,7 +275,7 @@ export function MenuIsla({ grupos, compacta, alAlternar, marca, extra, id, class
                     ))}
                     {!compacta && extra ? <div className="grid gap-0.5">{extra}</div> : null}
                     {pie.length > 0 ? (
-                        <div className={cn("mt-auto grid pt-3", compacta && "justify-items-center")}>
+                        <div data-slot="pie-isla" className={cn("mt-auto grid border-t border-border pt-3", compacta && "justify-items-center")}>
                             {pie.map((g) => (
                                 <Grupo key={g.id} grupo={g} />
                             ))}

@@ -1,4 +1,5 @@
 import type { Schema } from "@iris/contratos";
+import { esAccionYaHecha, esResultadoIncierto, TEXTO_INCIERTO, TEXTO_YA_HECHA } from "@iris/ui/idempotencia";
 
 type Problema = Schema<"Problema">;
 type ErrorCampo = Schema<"ErrorCampo">;
@@ -119,6 +120,10 @@ export function errorSinConexion(causa?: unknown): ErrorApi {
 
 /** Mensaje para mostrar al usuario: qué pasó, sin códigos crudos. */
 export function mensajeDeError(error: unknown): { titulo: string; detalle: string | undefined } {
+    // La acción ya se hizo con esta clave (su respuesta llevaba un secreto): no se repite sola.
+    if (esAccionYaHecha(error)) return { titulo: TEXTO_YA_HECHA.titulo, detalle: TEXTO_YA_HECHA.detalle };
+    // Pudo hacerse y falló después (5xx tras un efecto): no se repite sola.
+    if (esResultadoIncierto(error)) return { titulo: TEXTO_INCIERTO.titulo, detalle: TEXTO_INCIERTO.detalle };
     if (error instanceof ErrorApi) {
         // Los errors[] del problem+json también se ven (los que no quedaron junto a su campo).
         const deCampos = error.errores.map((e) => e.message).filter((m) => m && m !== error.detalle);
@@ -140,6 +145,8 @@ export type ErrorParaModal = { titulo: string; detalle?: string; errores?: { fie
 export function describirErrorConfirmacion(error: unknown): ErrorParaModal {
     if (!(error instanceof ErrorApi)) return { titulo: "No se pudo completar. Intenta otra vez." };
     if (error.estado === 0) return { titulo: "Sin conexión con Iris. Revisa tu conexión e intenta otra vez." };
+    if (esAccionYaHecha(error)) return { titulo: TEXTO_YA_HECHA.titulo, detalle: TEXTO_YA_HECHA.detalle };
+    if (esResultadoIncierto(error)) return { titulo: TEXTO_INCIERTO.titulo, detalle: TEXTO_INCIERTO.detalle };
     const errores = error.errores.filter((e) => e.message && e.message !== error.detalle).map((e) => ({ field: e.field, message: e.message }));
     return {
         titulo: error.detalle || errores.length > 0 ? "No se pudo completar" : "No se pudo completar. Intenta otra vez.",

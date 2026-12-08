@@ -114,7 +114,7 @@ series: 3:1). Todos los pares de texto pasan.
 ### Marco del panel
 
 - **Menú isla** (`MenuIsla`): flota a 16 px de los bordes, radio 20 px, sólido. Compacto (80 px:
-  ícono + nombre corto; Negocio y Administración abren su grupo al lado) o expandido (248 px,
+  ícono + nombre corto; Negocio abre su grupo al lado; «Ajustes» va fijo al pie, sin acordeón) o expandido (248 px,
   grupos que se abren —Disclosure de HeroUI— y «Mis vistas»). El botón `‹ ›` de 28 px va sobre el
   borde derecho a la altura del logo, en el mismo lugar en los dos modos; la elección se recuerda en
   el navegador. Mantiene los nombres de siempre para lectores y pruebas: «Barra lateral»,
@@ -265,6 +265,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `Pasos`, `ResumenPaso` | — (composición: `Boton`, `BarraProgreso`; HeroUI no trae «stepper») | Asistente: progreso compacto arriba (escritorio: ✓ · número actual · por venir, en una fila; 390 px: «Paso 3 de 5 · Datos» con barra por pasos). Se vuelve a un paso hecho; nunca se salta a uno por venir; `soloVer` para el embudo. `ResumenPaso`: lo elegido en una línea junto a «Anterior / Siguiente»; en el teléfono es la `PanelBarraAccion` |
 | `SecuenciaAvance`, `ListaVerificacion` | `ProgressBar` (por `BarraProgreso`), `Chip` (por `InsigniaEstado`), `Skeleton`, `Alert` | «Lista para … · N de M», barra, cada sección con ícono + texto + color (Listo, Falta, Recomendado —no cuenta—, Sin comprobar, No se pudo leer) y «Completar lo que falta», que lleva a la primera pendiente. Sin datos: el error con «Reintentar»; con una sección sin leer: la lista sin total. `calcularAvance` hace la cuenta. Una sección `opcional` (lo recomendado) nunca cuenta, ni lista; `ocultarCompletar` quita el botón cuando lo que falta no se puede hacer desde ahí |
 | `ConfirmacionModal`, `AccionMotivoModal`, `ResumenPares` | `AlertDialog` (`Backdrop`, `Container`, `Dialog`, `Heading`), `TextField` / `TextArea` (por `Campo`, `CampoArea`), `Surface` terciaria | Confirmación por niveles (ver «Kit fase 1»): título-pregunta, resumen en pares (panel gris sin borde), consecuencia, «Volver» a la izquierda y el verbo con el número; `escribir` (nivel 3) habilita el botón al coincidir; el error (409, 422, 501…) queda dentro. `AccionMotivoModal`: motivo obligatorio y `ejecutar(motivo, claveIdempotencia)` con una clave nueva al abrirse (`claveIdempotencia`) |
+| `ListaAjustes`, `MarcoAjustes`, `PantallaAjustes` | `SearchField` (por `CampoBusqueda`), `Link` de React Aria | Ajustes con un solo catálogo (ver «Ajustes: un catálogo y un marco»): la lista agrupada con **un solo buscador** (sin tildes ni mayúsculas, ↓ ↑, Enter abre el primero, Esc borra, «Nada coincide con «…»» y «Borrar búsqueda»); el marco con la lista en su isla a la izquierda (fija, scroll propio) y la pantalla a la derecha; en el teléfono, la lista es el índice. `PantallaAjustes`: título con «?», el grupo bajo el título en el teléfono, la frase, las pastillas de empresa (solo por empresa), la acción y una sola tarjeta |
 | `BloqueAjustes` | — (sección con `<h3>`; un solo nivel de tarjeta) | Argos `ConfiguracionBloque`: separado por una línea, título en versalitas de 12 px con ícono y la acción a la derecha en la misma fila; `tono="aviso"`: panel ámbar sin borde |
 | `PanelBarraAccion` | — (composición con `Boton`) | Isla fija abajo en el teléfono (a 12 px, botones de 48 px) que publica su alto en `--iris-barra-accion`; se oculta desde 1024 px (`escritorio="en-linea"`: queda en su lugar) |
 | `AccionFija` | — (composición con `Boton`) | Barra fija abajo con el área segura: en el teléfono (`telefono`, en su lugar desde `lg`) o siempre (`siempre`, columna de la app de campo) |
@@ -353,7 +354,7 @@ Reemplaza lo que dicen las fases 1 y 3 donde no coincida.
   (`componentes/bloque.tsx`).
 - **Barra lateral** (`lib/menu.ts`): la operación arriba sin título visible (Inicio, Tickets,
   Órdenes y tareas, Agenda, Mapa, Técnicos), después **Negocio** (Comercial, Encuestas, Reportes),
-  **Administración** (Usuarios, Administración) y **Mis vistas** (las vistas guardadas de la
+  «Ajustes» fijo al pie (antes Usuarios y Administración) y **Mis vistas** (las vistas guardadas de la
   bandeja, `/tickets?vista=`). Tickets lleva su contador (`GET /tickets/resumen`, cada minuto). La
   empresa va arriba y la cuenta (iniciales, nombre y rol), el tema y «Contraer» al pie. Despacho no
   tiene entrada: se abre desde el Mapa («Rutas y despacho») y con el buscador.
@@ -1523,9 +1524,20 @@ Medida por omisión `md` (40 px); en la barra de acción del teléfono, 48 px.
 `AccionMotivoModal` genera una `Idempotency-Key` nueva cada vez que se abre (`claveIdempotencia`:
 `crypto.randomUUID` o `crypto.getRandomValues`, nunca `Math.random`) y no la pone en el DOM. Tras un
 error (`claveTrasErrorPorOmision`) estrena clave **solo** con una respuesta definitiva (4xx salvo 408
-y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo agotado), con 408, 429 o
-5xx (la API libera la clave) reintenta con la misma, para no duplicar la acción si el primer intento
-llegó.
+y 429: la API guardó ese error con la anterior); sin respuesta (red, tiempo agotado), con 408, 429,
+5xx o 409 `idempotencia_en_proceso` reintenta con la misma, para no duplicar la acción si el primer
+intento llegó. Un 5xx sin efectos libera la clave en la API; uno que llegó después de un efecto (el caso
+confirmó, o se llamó a otro sistema: `nucleo.EfectoExterno`) la deja **incierta**, y repetirla da 409
+`idempotencia_resultado_incierto`: se conserva y la pantalla dice «Puede que ya se haya hecho. Recarga
+para comprobarlo antes de repetirla.» (`TEXTO_INCIERTO`). Con 409 `idempotencia_no_repetible` (la acción ya se hizo y su
+respuesta llevaba un secreto) también la conserva y la pantalla dice «Esta acción ya se hizo. Recarga
+para ver el resultado.» (`mensajeDeError`, `describirErrorConfirmacion`): una clave nueva la repetiría. Un
+componente que sigue montado entre intentos (un modal que solo se oculta, una ficha que cambia de
+entidad) pasa `useClaveIdempotencia(contexto)` con lo que identifica el intento (`${abierto}:${id}`):
+al cambiar, la clave se renueva y volver a abrir no queda trabado en ese 409. Si la clave se lleva a
+mano con `useState` + `claveTrasError`, `useRenovarClaveAlCambiar(contexto, renovar)` hace lo mismo. Es la regla única de Iris: vive en `@iris/ui/idempotencia` y el
+panel la usa también fuera de los modales (`claveTrasError` de `lib/api/cliente.ts` y `trasError` de
+`useClaveIdempotencia`).
 
 **Errores dentro de los modales:** por omisión, solo «No se pudo completar. Intenta otra vez.»; nunca
 el `message` del error. El panel fija una vez `ProveedorConfirmaciones` (en `app/layout.tsx`) con
@@ -1610,6 +1622,64 @@ RedRoutersMovil (estado bajo el título con `extremoTelefono="debajo"`), los ind
 
 **Pendiente (fase 4):** los accesos rápidos de la isla del teléfono los elige cada usuario, con
 valores por rol guardados en el servidor; `PanelBarraAccion` irá encima de `IslaInferior`.
+
+## Ajustes: un catálogo y un marco (fase 2 del rediseño, dic. 2026)
+
+Como en Argos: todo lo que se ajusta una vez se llama **«Ajustes»** (menú, título y migas). «Usuarios»
+y «Administración» dejan de ser dos entradas: queda una sola, «Ajustes», fija al pie de la isla, sin
+acordeón; Usuarios está adentro, en «Equipo y accesos». **Las rutas no cambian** (`/administracion/…`
+y `/usuarios`).
+
+- **Catálogo único** (`apps/web/lib/ajustes/catalogo.ts`): cada pantalla una sola vez, con `id`,
+  ruta, título, frase, grupo, palabras clave, permisos y si es **por empresa**. Lo leen la lista de
+  Ajustes, su buscador, Ctrl K (`lib/busqueda/global.ts`, con «Ajustes › Grupo»), las migas
+  («Ajustes › Grupo › Pantalla»; el grupo no es enlace y no se repite si la pantalla se llama igual),
+  el manual (`nombreSeccion`) y la entrada «Ajustes» del menú, que se muestra con cualquier permiso
+  del catálogo (antes, 26 permisos escritos a mano). La prueba `catalogo.test.ts` compara los
+  permisos con el enum del OpenAPI y con lo que pide cada `page.tsx`, y que ninguna pantalla de
+  `/administracion` quede fuera.
+- **Grupos** (en este orden): Equipo y accesos · Atención y bandeja · WhatsApp · Teléfono y llamadas ·
+  Correo · Asistente de IA · Órdenes y campo · Conexiones y sistema.
+- **Permisos:** una pantalla se lista solo si se puede abrir; un grupo sin pantallas no aparece; el
+  buscador no encuentra lo no permitido. «Se puede abrir» es como su `page.tsx`: Salud,
+  Almacenamiento y Servidor de IA (`servidor_ia.ver`) piden además operar en todas las empresas
+  (`requiereGlobal`, como `useVeSistema` y `PuertaServidorIa`); «Cómo agenda visitas» solo sale si el
+  servidor manda el bloque `visitas` (la lista lo lee con el permiso del asistente; Ctrl K no lo ofrece).
+- **Escritorio:** «Ajustes» abre la **última pantalla visitada** (guardada por usuario en el
+  navegador; la primera vez, la primera permitida). No hay índice de tarjetas. La lista va a la
+  izquierda en su isla (fija, con su propio scroll) y la pantalla a la derecha. En Ajustes el menú principal
+  va como riel (como en la bandeja), para que la pantalla no pierda ancho; «Expandir menú» lo abre
+  mientras sigas en Ajustes.
+- **Teléfono:** «Más › Ajustes» abre la lista a pantalla completa con su buscador (el índice). Cada
+  pantalla se abre a pantalla completa con «‹ Ajustes» en las migas y el grupo bajo el título.
+- **Pastillas de empresa** solo en las pantallas por empresa (`porEmpresa`): con una empresa, su
+  nombre; con varias, una pastilla por empresa que cambia la activa. Conexión con Meta, Servidor de
+  IA, Datos legales, Tokens, Usuarios, Roles y Argos y Horus son de toda la instalación: sin pastillas.
+- **Pasar una pantalla al marco:** su `EncabezadoPagina` pasa a `PantallaAjustesPanel id="…"`
+  (`componentes/ajustes/marco.tsx`: título, frase y grupo del catálogo) y el contenido va en **una
+  sola tarjeta**: una lista como `ListaFilas` (`sinTarjeta`, la lista es la tarjeta) y un formulario
+  como `FormularioPagina tarjetaUnica`. Se pasan de 4 en 4 (§F.9 de la auditoría).
+  - **Hecho:** Roles y permisos, Tokens de API, Zonas y Cuadrillas (listas en `ListaFilas`, sin
+    tarjetas adentro; Zonas y Cuadrillas con pastillas de empresa).
+  - **Hecho (grupo 2):** Horarios, Respuestas rápidas, Biblioteca de manuales y Colas (las filas van en
+    la tarjeta única, separadas por una línea y sin caja propia; con pastillas de empresa) y «Ajustes de
+    la bandeja» como `FormularioPagina tarjetaUnica`. Colas ya no repite el botón «Ajustes de la
+    bandeja»: está en la lista, en el mismo grupo.
+  - **Hecho (grupo 3):** Accesos y Actividad de la app (filtros y lista en la misma tarjeta, filas
+    separadas por una línea; la lista de accesos también en la ficha del usuario), Datos legales y
+    «Correo de avisos del sistema» como `FormularioPagina tarjetaUnica` (los enlaces para Meta y
+    «Pruébalo» son bloques de la tarjeta, no otra caja) y Buzones solo en el marco (sus tarjetas las
+    rehace el frente del buzón por pasos). Los títulos de Correo y Buzones son los del catálogo.
+  - **Hecho (grupo 4):** el Asistente y sus subpantallas, solo en el marco (su contenido lo rehace el
+    frente del asistente por pasos): Perfiles por horario y Categorías de mensajes con la cabecera del
+    catálogo; Conexión con la IA, Reconexión temporal, la categoría y el perfil (nuevo o editar) con
+    `FormularioPagina tarjetaUnica`. La pantalla principal, Límites y «Cómo agenda visitas» siguen como
+    están: llevan bloques propios (prueba, avanzado) que no son `SeccionFormulario`.
+  - **Sigue:** Servidor de IA.
+- El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
+  donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
+- **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
+  leídos de la API) todavía no tiene fuentes conectadas.
 
 ## Plan por fases
 

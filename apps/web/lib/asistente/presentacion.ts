@@ -71,9 +71,9 @@ export function explicarError(codigo: string, detalle: string | null | undefined
         case "servidor_ia_ocupado":
             return { titulo: "El Servidor de IA está lleno ahora", texto: "Todos sus turnos están ocupados. Vuelve a intentarlo en unos segundos.", reintentar: true };
         case "sin_configurar":
-            return { titulo: "El asistente no está configurado", texto: "Un administrador debe revisarlo en Administración › Asistente de IA.", reintentar: false };
+            return { titulo: "El asistente no está configurado", texto: "Un administrador debe revisarlo en Ajustes › Asistente de IA.", reintentar: false };
         case "asistente_inactivo":
-            return { titulo: "El asistente está apagado", texto: "Un administrador lo puede activar en Administración › Asistente de IA.", reintentar: false };
+            return { titulo: "El asistente está apagado", texto: "Un administrador lo puede activar en Ajustes › Asistente de IA.", reintentar: false };
         case "sin_mensaje":
             return {
                 titulo: sujeto === "sugerencia" ? "Todavía no hay qué responder" : "Todavía no hay qué resumir",
@@ -89,7 +89,7 @@ export function explicarError(codigo: string, detalle: string | null | undefined
         case "proveedor_redirige":
             return {
                 titulo: NO_SE_PUDO[sujeto],
-                texto: "El proveedor de IA redirige a otra dirección y Iris no la sigue. Un administrador debe revisar la dirección en Administración › Asistente de IA.",
+                texto: "El proveedor de IA redirige a otra dirección y Iris no la sigue. Un administrador debe revisar la dirección en Ajustes › Asistente de IA.",
                 reintentar: false,
             };
         case "clave_invalida":

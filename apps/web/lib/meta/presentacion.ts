@@ -140,7 +140,7 @@ const ERRORES_QR: Record<string, ErrorQr> = {
     },
     conexion_meta_sin_configurar: {
         titulo: "Falta configurar la conexión con Meta",
-        texto: "Pide a un administrador que la configure en Administración → Conexión con Meta.",
+        texto: "Pide a un administrador que la configure en Ajustes › Conexión con Meta.",
         ofrecerApi: true,
         ofrecerConexion: true,
     },

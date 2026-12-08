@@ -788,7 +788,7 @@ function DialogoPasar(props: PropsDialogo) {
                         </p>
                     ) : lista.length === 0 ? (
                         <Aviso tono="warning" titulo={`No hay más personas en ${cola}`}>
-                            Agrega miembros a la cola en Administración.
+                            Agrega miembros a la cola en Ajustes › Colas.
                         </Aviso>
                     ) : (
                         <ListaEleccion

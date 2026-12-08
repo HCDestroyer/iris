@@ -66,8 +66,10 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
     const [verifyToken, setVerifyToken] = useState<string | null>(null);
     const [confirmarDesactivar, setConfirmarDesactivar] = useState(false);
     const [errorEstado, setErrorEstado] = useState<unknown>(null);
-    const clave = useClaveIdempotencia();
-    const claveEstado = useClaveIdempotencia();
+    // Otro número con el componente montado, o la confirmación de desactivar que se vuelve a abrir:
+    // clave nueva.
+    const clave = useClaveIdempotencia(inicial.id);
+    const claveEstado = useClaveIdempotencia(`${confirmarDesactivar}:${inicial.id}`);
     const generar = useGenerarVerifyToken(canal, (nuevo, token) => {
         setCanal(nuevo);
         setVerifyToken(token || null);
@@ -267,7 +269,6 @@ function Formulario({ inicial, recargar }: { inicial: Canal; recargar: () => voi
             <SeccionFormulario titulo="Webhook">
                 <WebhookMeta url={url} verifyToken={verifyToken} verifyTokenGuardadoEn={canal.verifyTokenGuardadoEn} alGenerarOtro={generar.pedir}
                     generando={generar.generando}
-                    error={generar.error}
                     alPegado={() => {
                         setVerifyToken(null);
                         avisar({ titulo: "Token de verificación oculto: ya no se muestra en esta pantalla" });

@@ -92,6 +92,7 @@ function Formulario({ datos, alCambiar, recargar }: { datos: DatosLegales; alCam
 
     return (
         <FormularioPagina
+            tarjetaUnica
             titulo="Datos legales"
             descripcion="Quién opera este servicio. Con estos datos Iris arma las páginas públicas de privacidad, términos y eliminación de datos que Meta pide para publicar la app de WhatsApp."
             alEnviar={form.handleSubmit(guardar)}
@@ -246,7 +247,8 @@ function EnlacesMeta({ completo }: { completo: boolean }) {
     const algunaFalla = enlaces.some((e) => estados[e.ruta] === "error");
 
     return (
-        <section aria-labelledby="titulo-enlaces-meta" data-slot="enlaces-meta" className="surface-card grid min-w-0 gap-4 p-4 sm:p-5 [&>*]:min-w-0">
+        // Un bloque más de la tarjeta única del formulario (separado por una línea), no otra tarjeta.
+        <section aria-labelledby="titulo-enlaces-meta" data-slot="enlaces-meta" className="grid min-w-0 gap-4 px-4 py-5 sm:px-6 [&>*]:min-w-0">
             <div className="grid gap-1">
                 <h2 id="titulo-enlaces-meta" className="text-base font-semibold tracking-[-0.015em]">
                     Enlaces para Meta

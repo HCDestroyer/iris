@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,6 +47,33 @@ type metaPlantillas struct {
 	rechazoEnvio *[2]int
 	// alListar: corre una vez mientras Iris lee las plantillas (p. ej. llega un webhook a media lectura).
 	alListar func()
+	// crearPierdeRespuesta: la próxima creación queda hecha en Meta, pero la conexión se corta antes
+	// de responder (Iris no sabe si se creó).
+	crearPierdeRespuesta bool
+	// crearSinConexion: la próxima creación no sale de Iris (conexión rechazada, antes de enviar).
+	crearSinConexion bool
+}
+
+// RoundTrip: el transporte de Iris hacia la Meta falsa; con crearSinConexion, la creación falla
+// como una conexión rechazada (la petición nunca llega a Meta).
+func (f *metaPlantillas) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	rechazar := f.crearSinConexion && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/message_templates")
+	if rechazar {
+		f.crearSinConexion = false
+	}
+	f.mu.Unlock()
+	if rechazar {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// rechazarConexionAlCrear: la próxima creación no llega a Meta (conexión rechazada).
+func (f *metaPlantillas) rechazarConexionAlCrear() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.crearSinConexion = true
 }
 
 func nuevaMetaPlantillas(t *testing.T) *metaPlantillas {
@@ -139,6 +168,13 @@ func (f *metaPlantillas) servir(w http.ResponseWriter, r *http.Request) {
 				"components": c["components"], "parameter_format": strings.ToUpper(fmt.Sprint(c["parameter_format"]))}
 			f.cuentas[waba] = append(f.cuentas[waba], p)
 			f.creadas = append(f.creadas, c)
+			if f.crearPierdeRespuesta {
+				f.crearPierdeRespuesta = false
+				hj, _ := w.(http.Hijacker)
+				conn, _, _ := hj.Hijack()
+				_ = conn.Close()
+				return
+			}
 			responder(map[string]any{"id": id, "status": "PENDING", "category": p["category"]})
 		case http.MethodDelete:
 			q := r.URL.Query()
@@ -173,6 +209,26 @@ func (f *metaPlantillas) modo(sinPermiso, caida bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sinPermiso, f.caida = sinPermiso, caida
+}
+
+// conNombre: los id de Meta de las plantillas de la cuenta con ese nombre.
+func (f *metaPlantillas) conNombre(waba, nombre string) []any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := []any{}
+	for _, p := range f.cuentas[waba] {
+		if p["name"] == nombre {
+			ids = append(ids, p["id"])
+		}
+	}
+	return ids
+}
+
+// perderRespuestaAlCrear: la próxima creación se hace en Meta pero su respuesta no llega.
+func (f *metaPlantillas) perderRespuestaAlCrear() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.crearPierdeRespuesta = true
 }
 
 // duranteLaLectura: fn corre una vez mientras Iris lee las plantillas de Meta, con la lista ya armada (lo
@@ -275,6 +331,7 @@ func nuevaCuentaWA(t *testing.T, plantillas map[string]any) *cuentaWA {
 	b := nuevaBandeja(t, func(c *mensajeria.Config) {
 		c.MetaURL = f.srv.URL
 		c.BaseURL = "https://iris.ejemplo.gt/"
+		c.HTTPMeta = &http.Client{Transport: f}
 	})
 	waba, pnid := nuevaWaba(), nuevaWaba()
 	f.agregarNumero(waba, pnid)

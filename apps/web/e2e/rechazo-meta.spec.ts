@@ -189,6 +189,8 @@ test.describe("rechazo de Meta › el número queda marcado y vuelve solo", () =
         // Mientras tanto se activa el número: la lista se lee de nuevo y ya sale activo.
         await fila.getByRole("button", { name: /^Acciones de / }).click();
         await page.getByRole("menuitem", { name: "Activar" }).click();
+        // Activar sale a Meta: se confirma (nivel 1) antes de mandar nada.
+        await page.getByRole("alertdialog", { name: /^¿Activar / }).getByRole("button", { name: "Activar número" }).click();
         await expect(fila.locator("[data-conexion]")).not.toHaveAttribute("data-conexion", "desactivado");
         // Llega la relectura vieja (con el 6 inactivo): se descarta.
         (soltar as (() => void) | null)?.();

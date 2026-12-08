@@ -3,7 +3,9 @@
 import { AlertDialog, Surface } from "@heroui/react";
 import { TriangleAlert, type LucideIcon } from "lucide-react";
 import { createContext, use, useId, useMemo, useState, type ReactNode } from "react";
-import { claveIdempotencia } from "../idempotencia";
+import { claveIdempotencia, claveTrasErrorPorOmision } from "../idempotencia";
+
+export { claveTrasErrorPorOmision };
 import { cn } from "../utilidades";
 import { CampoArea } from "./area-texto";
 import { Boton } from "./boton";
@@ -72,26 +74,6 @@ export const TEXTO_ERROR_GENERICO = "No se pudo completar. Intenta otra vez.";
  */
 export function errorPorOmision(): ErrorConfirmacion {
     return { titulo: TEXTO_ERROR_GENERICO };
-}
-
-/** Estado HTTP del error, si lo trae (`estado` del `ErrorApi` del panel, o `status`); 0 sin respuesta. */
-function estadoHttp(error: unknown): number {
-    if (typeof error !== "object" || error === null) return 0;
-    const e = error as { estado?: unknown; status?: unknown };
-    const valor = typeof e.estado === "number" ? e.estado : typeof e.status === "number" ? e.status : 0;
-    return Number.isFinite(valor) ? valor : 0;
-}
-
-/**
- * Clave para reintentar tras un error. Solo una respuesta de error **definitiva** (4xx, salvo 408 y
- * 429) estrena clave: la API guardó ese error con la anterior. Sin respuesta (red, tiempo agotado),
- * con 408, 429 o 5xx (la API libera la clave) se reusa la misma, para no duplicar la acción si el
- * primer intento sí llegó.
- */
-export function claveTrasErrorPorOmision(error: unknown, clave: string, crear: () => string = claveIdempotencia): string {
-    const estado = estadoHttp(error);
-    const definitivo = estado >= 400 && estado < 500 && estado !== 408 && estado !== 429;
-    return definitivo ? crear() : clave;
 }
 
 /** Lo que la app fija una vez para todos los modales (`ProveedorConfirmaciones`). */

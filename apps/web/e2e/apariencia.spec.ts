@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, EMPRESAS, simularApi } from "./api-falsa";
 import { FONDO_SVG, LOGO_SVG, TEMAS, type OpcionesApariencia } from "./api-apariencia";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
+import { listaAjustes } from "./ayudas";
 
 /*
  * Administración › Apariencia y su efecto en el panel y en el inicio de sesión
@@ -165,11 +166,11 @@ test.describe("Administración › Apariencia", () => {
         await expect(page.getByRole("button", { name: "Guardar" })).toBeDisabled();
     });
 
-    test("está en el índice de Administración", async ({ page }) => {
+    test("está en la lista de Ajustes", async ({ page }) => {
         await simularApi(page, { apariencia: {}, empresas: UNA });
         await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion");
-        await page.getByRole("link", { name: /Apariencia/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /Apariencia/ }).click();
         await expect(page).toHaveURL(RUTA);
     });
 });

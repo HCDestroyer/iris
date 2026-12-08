@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { nombreCategoria, useCategorias, type Categoria } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
@@ -89,22 +89,6 @@ export function ListaBuzones() {
         await primera.refrescar();
     }
 
-    const encabezado = (
-        <EncabezadoPagina
-            titulo="Buzones de correo"
-            descripcion="Los correos que llegan a estos buzones abren tickets o se suman a su conversación, y las respuestas salen por SMTP."
-            acciones={
-                puede(["buzones.crear"]) ? (
-                    <Boton asChild>
-                        <Link href="/administracion/buzones/nuevo">
-                            <Plus />
-                            Nuevo buzón
-                        </Link>
-                    </Boton>
-                ) : null
-            }
-        />
-    );
 
     let contenido;
     if (primera.estado === "cargando") {
@@ -145,9 +129,23 @@ export function ListaBuzones() {
             );
     }
 
+    // Solo el marco de Ajustes: las tarjetas de cada buzón las rehace el frente del buzón por pasos.
     return (
-        <>
-            {encabezado}
+        <PantallaAjustesPanel
+            id="buzones"
+            descripcion="Los correos que llegan a estos buzones abren tickets o se suman a su conversación, y las respuestas salen por SMTP."
+            acciones={
+                puede(["buzones.crear"]) ? (
+                    <Boton asChild>
+                        <Link href="/administracion/buzones/nuevo">
+                            <Plus />
+                            Nuevo buzón
+                        </Link>
+                    </Boton>
+                ) : null
+            }
+            sinTarjeta
+        >
             {contenido}
             {errorMas ? (
                 <Aviso
@@ -171,7 +169,7 @@ export function ListaBuzones() {
                     </Boton>
                 </div>
             ) : null}
-        </>
+        </PantallaAjustesPanel>
     );
 }
 

@@ -386,7 +386,7 @@ function FormularioNota({ terminada, alTicket }: { terminada: Extract<EstadoVoz,
                 >
                     {llamada.motivoFin === "tope_alcanzado" ? (
                         <Aviso tono="warning" titulo="La llamada se cortó por el tope de minutos" data-slot="corte-tope">
-                            La empresa llegó a su tope de minutos de llamadas salientes de este mes. Un administrador puede subirlo en Administración → Llamadas; mientras tanto, escríbele al cliente.
+                            La empresa llegó a su tope de minutos de llamadas salientes de este mes. Un administrador puede subirlo en Ajustes › Llamadas de WhatsApp; mientras tanto, escríbele al cliente.
                         </Aviso>
                     ) : corte ? (
                         <Aviso tono="warning" titulo="La llamada se cortó">

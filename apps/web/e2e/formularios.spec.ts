@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, CSRF, DESPACHO, LECTOR, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
-import { irA } from "./ayudas";
+import { irAAjuste } from "./ayudas";
 import { boton, elegirOpcion, escribirHora, textosOpciones } from "./controles";
 
 /*
@@ -26,8 +26,7 @@ test.describe("plantillas de formulario", () => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/");
-        await irA(page, /Administración/);
-        await page.getByRole("link", { name: /Plantillas de formulario/ }).click();
+        await irAAjuste(page, /Plantillas de formulario/);
         await expect(page).toHaveURL(/\/administracion\/plantillas$/);
         await expect(plantilla(page, "instalacion_basica")).toBeVisible();
         await expect(plantilla(page, "instalacion_basica")).toContainText("Por defecto del tipo");
@@ -67,7 +66,7 @@ test.describe("plantillas de formulario", () => {
         await captura(page, info, "06-lista-paginada");
     });
 
-    test("sin plantillas.ver no aparece en Administración", async ({ page, context, baseURL }) => {
+    test("sin plantillas.ver no aparece en Ajustes", async ({ page, context, baseURL }) => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", LECTOR.correo);
         await page.goto("/administracion/plantillas");

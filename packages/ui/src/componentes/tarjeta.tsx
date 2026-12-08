@@ -47,8 +47,22 @@ export function TarjetaDescripcion({ className, ...props }: ComponentProps<"p">)
     return <Card.Description data-slot="tarjeta-descripcion" className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
 
+/**
+ * Relleno lateral de `TarjetaContenido`, expuesto en `--tarjeta-relleno` (1,25 rem). Quien quiera
+ * otro relleno cambia la variable (`[--tarjeta-relleno:1rem]`), no el `p-*`, para que lo que se
+ * sangra al borde siga cuadrando.
+ */
+export const RELLENO_TARJETA = "[--tarjeta-relleno:1.25rem]";
+
+/**
+ * Variante «sangrar al borde»: un bloque dentro de `TarjetaContenido` que llega de borde a borde de
+ * la tarjeta (p. ej. una tabla con su cabecera gris), sea cual sea el relleno. Sus hijos que deban
+ * conservar el margen usan `mx-[var(--tarjeta-relleno)]`.
+ */
+export const SANGRAR_AL_BORDE = "-mx-[var(--tarjeta-relleno)]";
+
 export function TarjetaContenido({ className, ...props }: ComponentProps<"div">) {
-    return <Card.Content data-slot="tarjeta-contenido" className={cn("block flex-initial flex-row gap-0 p-5 pt-0", className)} {...props} />;
+    return <Card.Content data-slot="tarjeta-contenido" className={cn("block flex-initial flex-row gap-0 px-[var(--tarjeta-relleno)] pt-0 pb-5", RELLENO_TARJETA, className)} {...props} />;
 }
 
 export function TarjetaPie({ className, ...props }: ComponentProps<"div">) {

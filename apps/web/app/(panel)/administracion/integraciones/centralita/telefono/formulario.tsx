@@ -39,7 +39,7 @@ export function TelefonoCentralita() {
     if (!lectura.datos) {
         return (
             <Aviso tono="warning" titulo="Primero conecta la centralita">
-                El teléfono de Iris usa la misma Issabel que la conexión de solo lectura. Conéctala en Administración › Integraciones › Centralita.
+                El teléfono de Iris usa la misma Issabel que la conexión de solo lectura. Conéctala en Ajustes › Centralita Issabel.
             </Aviso>
         );
     }
@@ -68,9 +68,12 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
     const vigente = prueba !== null && prueba.clave === clavePrueba(v) ? prueba.resultado : null;
     // Sin cambiar el WSS se guarda con la huella confirmada antes; si cambió, hay que probar y confirmar.
     const mismoWss = !!t?.huellaWss && Number(v.wssPuerto) === t.wssPuerto && v.wssRuta.trim() === t.wssRuta;
-    const huella = vigente?.estado === "ok" && huellaOk ? vigente.huella : mismoWss ? (t?.huellaWss ?? null) : null;
+    // Si el certificado cambió, la prueba trae la huella nueva: se confirma y reemplaza la guardada.
+    const huellaNueva = vigente?.estado === "huella_distinta" && !!vigente.huella;
+    const confirmable = vigente?.estado === "ok" || huellaNueva;
+    const huella = confirmable && huellaOk ? vigente.huella : mismoWss && !huellaNueva ? (t?.huellaWss ?? null) : null;
     const confirmo = valores.confirmoRestricciones ?? false;
-    const faltan = [...(huella ? [] : vigente?.estado === "ok" ? ["confirmar la huella"] : ["probar el WSS"]), ...(confirmo ? [] : ["confirmar la guía de la Issabel"])];
+    const faltan = [...(huella ? [] : confirmable ? ["confirmar la huella"] : ["probar el WSS"]), ...(confirmo ? [] : ["confirmar la guía de la Issabel"])];
 
     async function probar() {
         if (!(await form.trigger(["wssPuerto", "wssRuta"]))) return;
@@ -203,11 +206,16 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                     </Boton>
                 </div>
                 {vigente ? <ResultadoPruebaTelefono prueba={vigente} /> : null}
-                {vigente?.estado === "ok" && vigente.huella ? (
+                {confirmable && vigente?.huella ? (
                     <div className="grid gap-2 rounded-lg border border-border p-3" data-slot="huella-wss">
-                        <p className="text-sm font-semibold">Huella del certificado del WSS</p>
+                        <p className="text-sm font-semibold">{huellaNueva ? "Huella nueva del certificado del WSS" : "Huella del certificado del WSS"}</p>
+                        {huellaNueva && t?.huellaWss ? (
+                            <p className="text-xs text-muted-foreground">
+                                Guardada ahora: <span className="font-mono break-all">{huellaLegible(t.huellaWss)}</span>
+                            </p>
+                        ) : null}
                         <p className="font-mono text-xs break-all">{huellaLegible(vigente.huella)}</p>
-                        <Casilla etiqueta="Es la misma que muestra mi Issabel (openssl x509 -fingerprint -sha256)." checked={huellaOk} onChange={(e) => setHuellaOk(e.target.checked)} />
+                        <Casilla etiqueta={huellaNueva ? "Es la nueva huella de mi Issabel (openssl x509 -fingerprint -sha256): reemplazar la guardada" : "Es la misma que muestra mi Issabel (openssl x509 -fingerprint -sha256)."} checked={huellaOk} onChange={(e) => setHuellaOk(e.target.checked)} />
                     </div>
                 ) : mismoWss ? (
                     <p className="text-sm text-muted-foreground" data-slot="huella-guardada">

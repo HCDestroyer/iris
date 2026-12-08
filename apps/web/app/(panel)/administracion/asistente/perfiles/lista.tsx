@@ -4,7 +4,7 @@ import { avisar, Aviso, Boton, DialogoConfirmar, Esqueleto, InsigniaEstado } fro
 import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -85,24 +85,25 @@ export function ListaPerfiles() {
             </>
         );
     }
+    // Solo el marco de Ajustes: las filas las rehace el frente del asistente.
     return (
-        <>
-            <EncabezadoPagina
-                titulo="Perfiles por horario"
-                descripcion="Para que el asistente haga una cosa de día y otra de noche o en fin de semana."
-                acciones={
-                    lleno ? null : (
-                        <Boton asChild>
-                            <Link href={`${BASE}/nuevo`}>
-                                <Plus />
-                                Agregar perfil
-                            </Link>
-                        </Boton>
-                    )
-                }
-            />
+        <PantallaAjustesPanel
+            id="asistente-perfiles"
+            descripcion="Para que el asistente haga una cosa de día y otra de noche o en fin de semana."
+            acciones={
+                lleno ? null : (
+                    <Boton asChild>
+                        <Link href={`${BASE}/nuevo`}>
+                            <Plus />
+                            Agregar perfil
+                        </Link>
+                    </Boton>
+                )
+            }
+            sinTarjeta
+        >
             {contenido}
-        </>
+        </PantallaAjustesPanel>
     );
 }
 

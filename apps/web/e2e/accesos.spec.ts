@@ -3,7 +3,7 @@ import type { Schema } from "@iris/contratos";
 import { expect, test, type Page } from "@playwright/test";
 import { simularAccesos } from "./api-accesos";
 import { ADMIN, CONSULTA, CONTRASENA, conSesion, simularApi, SOPORTE } from "./api-falsa";
-import { irA, pestana } from "./ayudas";
+import { irA, listaAjustes, pestana } from "./ayudas";
 import { abrirOpciones, cerrarOpciones, elegirOpcion, escribirFecha, esperarOpcion } from "./controles";
 
 // Pedido 10 del PM: Administración → Accesos, Actividad de la app y Roles; y en el usuario, sus
@@ -24,11 +24,11 @@ async function sinDesborde(page: Page) {
 }
 
 test.describe("accesos, actividad de la app y roles", () => {
-    test("Administración ofrece las tres pantallas según el permiso", async ({ page, context, baseURL }, info) => {
+    test("Ajustes ofrece las tres pantallas según el permiso", async ({ page, context, baseURL }, info) => {
         await preparar(page, context, baseURL);
         await page.goto("/");
-        await irA(page, /Administración/);
-        const secciones = page.getByRole("list", { name: "Secciones de administración" });
+        await irA(page, "Ajustes");
+        const secciones = listaAjustes(page);
         await expect(secciones.getByRole("link", { name: /Accesos/ })).toBeVisible();
         await expect(secciones.getByRole("link", { name: /Actividad de la app/ })).toBeVisible();
         await expect(secciones.getByRole("link", { name: /Roles y permisos/ })).toBeVisible();
@@ -47,7 +47,8 @@ test.describe("accesos, actividad de la app y roles", () => {
     test("historial: filtros, rango inválido, intento sin usuario y «Cargar más»", async ({ page, context, baseURL }, info) => {
         const api = await preparar(page, context, baseURL);
         await page.goto("/administracion/accesos");
-        await expect(page.getByRole("heading", { name: "Accesos" })).toBeVisible();
+        // Exacto: la lista de Ajustes tiene el grupo «Equipo y accesos».
+        await expect(page.getByRole("heading", { name: "Accesos", exact: true })).toBeVisible();
         const lista = page.getByRole("list", { name: "Accesos" });
         await expect(lista.locator("[data-acceso]")).toHaveCount(50);
         // El intento con un correo inexistente aparece sin usuario (el correo no se guarda).
