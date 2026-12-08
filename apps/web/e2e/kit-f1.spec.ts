@@ -72,6 +72,26 @@ test("nivel 1: resumen, consecuencia y el verbo con el número; se cierra al ter
     await expect(page.getByText("Sincronización pedida")).toBeVisible();
 });
 
+test("al cerrar una confirmación, el foco vuelve al botón que la abrió («Volver» y Escape)", async ({ page }) => {
+    await page.goto("/demo-ui/kit");
+    const sincronizar = page.getByRole("button", { name: "Sincronizar con Argos" });
+    await sincronizar.click();
+    const modal = page.getByRole("alertdialog", { name: "¿Sincronizar con Argos?" });
+    await modal.getByRole("button", { name: "Volver" }).click();
+    await expect(modal).toHaveCount(0);
+    await expect(sincronizar).toBeFocused();
+
+    // Nivel 2, cerrado con Escape: también vuelve al disparador.
+    const revocar = page.getByRole("button", { name: "Revocar token" });
+    await revocar.focus();
+    await page.keyboard.press("Enter");
+    const motivo = page.getByRole("alertdialog", { name: /Revocar el token/ });
+    await expect(motivo.getByRole("button", { name: "Volver" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(motivo).toHaveCount(0);
+    await expect(revocar).toBeFocused();
+});
+
 test("nivel 3: el botón rojo se habilita al escribir la palabra", async ({ page }) => {
     await page.goto("/demo-ui/kit");
     await page.getByRole("button", { name: "Eliminar conector" }).click();

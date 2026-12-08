@@ -70,10 +70,10 @@ export function crearTransporteChatApi(cliente: ClienteIris, app?: IdentidadApp)
             const { datos } = await resolver(cliente.GET(`${BASE}/conversaciones/{id}/mensajes`, { params: { path: { id: conversacionId }, query }, headers: h() }));
             return datos;
         },
-        async enviarMensaje(conversacionId, cuerpo) {
+        async enviarMensaje(conversacionId, cuerpo, clave) {
             const { datos, respuesta } = await resolver(
                 cliente.POST(`${BASE}/conversaciones/{id}/mensajes`, {
-                    params: { path: { id: conversacionId }, header: { "Idempotency-Key": cuerpo.id } },
+                    params: { path: { id: conversacionId }, header: { "Idempotency-Key": clave ?? cuerpo.id } },
                     body: cuerpo,
                     headers: h(),
                 }),

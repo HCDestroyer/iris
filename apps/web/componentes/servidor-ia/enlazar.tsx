@@ -1,13 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, Casilla, cn, Esqueleto, Tarjeta } from "@iris/ui";
-import { Check, KeyRound, Link2, RotateCw, ShieldAlert } from "lucide-react";
+import { avisar, Aviso, Boton, Campo, Casilla, Esqueleto, type PasoAsistente } from "@iris/ui";
+import { ArrowLeft, KeyRound, Link2, RotateCw, ShieldAlert } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
+import { AsistentePasos } from "@/componentes/asistente-pasos";
 import { BotonCopiar } from "@/componentes/cuenta/boton-copiar";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -25,45 +26,35 @@ import { Comando, RUTA } from "./comun";
 const hora = new Intl.DateTimeFormat("es-GT", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ZONA });
 const diaHora = new Intl.DateTimeFormat("es-GT", { weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ZONA });
 
-const textoDe = (e: unknown, alConectar: boolean): string => (e instanceof ErrorApi ? (textoErrorEnlace(e.codigo, e.estado, alConectar) ?? (e.detalle || e.titulo)) : mensajeDeError(e).titulo);
+const textoDe = (e: unknown, alConectar: boolean): string =>
+    e instanceof ErrorApi ? (textoErrorEnlace(e.codigo, e.estado, alConectar) ?? (e.detalle || e.titulo)) : mensajeDeError(e).titulo;
 
-/** Un paso numerado: hecho (✓), el actual (número en la marca) o por venir (apagado). */
-function Paso({ numero, titulo, estado, children }: { numero: number; titulo: string; estado: "hecho" | "actual" | "despues"; children?: ReactNode }) {
-    return (
-        <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3" data-paso={numero} data-estado={estado}>
-            <span
-                aria-hidden
-                className={cn(
-                    "flex size-9 items-center justify-center rounded-full border text-sm font-semibold",
-                    estado === "actual" ? "border-primary bg-primary text-primary-foreground" : estado === "hecho" ? "border-success/50 bg-success/10 text-success" : "border-border text-muted-foreground",
-                )}
-            >
-                {estado === "hecho" ? <Check className="size-4" /> : numero}
-            </span>
-            <Tarjeta className={cn("grid min-w-0 gap-3 p-4 sm:p-5", estado === "despues" && "opacity-60")}>
-                <h2 className="text-base font-semibold">
-                    <span className="sr-only">
-                        Paso {numero}
-                        {estado === "hecho" ? " (hecho)" : ""}:{" "}
-                    </span>
-                    {titulo}
-                </h2>
-                {children}
-            </Tarjeta>
-        </li>
-    );
-}
+/** Los pasos del enlace (`Pasos` del kit): «Instalar» ya se hizo en el servidor antes de llegar aquí. */
+type PasoEnlace = "instalar" | "direccion" | "codigo" | "huella";
+const PASOS_ENLACE: readonly PasoAsistente<PasoEnlace>[] = [
+    { id: "instalar", titulo: "Instalar" },
+    { id: "direccion", titulo: "Dirección" },
+    { id: "codigo", titulo: "Código" },
+    { id: "huella", titulo: "Huella y activar" },
+];
 
 /**
  * `/administracion/servidor-ia/enlazar`: enlazar el servidor (contratos/voz.md §4.8). Dirección →
  * código de un solo uso que se escribe **en el servidor** (allá no se ve al escribirlo) → Iris se
- * conecta → se compara la huella → «Activar». Hasta activar, Iris no le manda nada más.
+ * conecta → se compara la huella → «Activar». Hasta activar, Iris no le manda nada más. Es un
+ * asistente por pasos (fase 3 del rediseño: `AsistentePasos`): el progreso arriba, solo el paso de
+ * ahora y su acción al pie.
  */
 export function EnlazarServidorIa() {
     const lectura = useLectura((signal) => leerMotor(signal));
+    // Uno desactivado se enlaza de nuevo desde el principio (su huella de antes no vale): solo se
+    // recuerdan su dirección y su nombre.
+    if (lectura.estado === "listo" && (!lectura.datos || lectura.datos.estado === "sin_enlazar" || lectura.datos.estado === "desactivado")) {
+        return <Pasos pendiente={lectura.datos?.estado === "sin_enlazar" ? lectura.datos : null} previo={lectura.datos} />;
+    }
     return (
         <>
-            <EncabezadoPagina titulo="Enlazar el servidor de IA" descripcion="Se hace una vez. Necesitas a alguien frente al servidor (o conectado a él) para escribir un código y leer una huella." />
+            <EncabezadoPagina titulo="Enlazar el servidor de IA" descripcion={DESCRIPCION} />
             {lectura.estado === "cargando" ? (
                 <div className="grid gap-3" aria-busy="true">
                     <Esqueleto className="h-32" />
@@ -71,7 +62,7 @@ export function EnlazarServidorIa() {
                 </div>
             ) : lectura.estado === "error" ? (
                 <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="el servidor de IA" />
-            ) : lectura.datos && lectura.datos.estado !== "sin_enlazar" && lectura.datos.estado !== "desactivado" ? (
+            ) : lectura.datos ? (
                 <Aviso
                     tono="info"
                     titulo="Ya hay un servidor de IA enlazado"
@@ -83,14 +74,12 @@ export function EnlazarServidorIa() {
                 >
                     {lectura.datos.nombre} ({lectura.datos.url}). Para enlazar otro, primero desactiva este en Mantenimiento.
                 </Aviso>
-            ) : (
-                // Uno desactivado se enlaza de nuevo desde el principio (su huella de antes no vale): solo se
-                // recuerdan su dirección y su nombre.
-                <Pasos pendiente={lectura.datos?.estado === "sin_enlazar" ? lectura.datos : null} previo={lectura.datos} />
-            )}
+            ) : null}
         </>
     );
 }
+
+const DESCRIPCION = "Se hace una vez. Necesitas a alguien frente al servidor (o conectado a él) para escribir un código y leer una huella.";
 
 function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor | null }) {
     const router = useRouter();
@@ -179,38 +168,92 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
     // «Conectar» ya dice si son compatibles: si no, se avisa aquí y no se deja activar.
     const incompatible = motor ? avisoIncompatibleAlEnlazar(motor.paquete) : null;
     const enCurso = codigoError === "rotacion_en_curso";
-    const aviso = error && !vencidoAlla ? (
-        <Aviso
-            tono={enCurso ? "warning" : "error"}
-            titulo={enCurso ? "Espera unos segundos" : codigoError === "huella_cambiada" ? "La huella ya no es la que comparaste" : paso === "huella" ? "No se pudo activar" : paso === "codigo" ? "No se pudo conectar" : "No se pudo empezar el enlace"}
-            data-slot="error-enlace"
-            data-codigo={codigoError}
-        >
-            {textoDe(error, paso === "codigo")}
-        </Aviso>
-    ) : null;
+    const aviso =
+        error && !vencidoAlla ? (
+            <Aviso
+                tono={enCurso ? "warning" : "error"}
+                titulo={
+                    enCurso
+                        ? "Espera unos segundos"
+                        : codigoError === "huella_cambiada"
+                          ? "La huella ya no es la que comparaste"
+                          : paso === "huella"
+                            ? "No se pudo activar"
+                            : paso === "codigo"
+                              ? "No se pudo conectar"
+                              : "No se pudo empezar el enlace"
+                }
+                data-slot="error-enlace"
+                data-codigo={codigoError}
+            >
+                {textoDe(error, paso === "codigo")}
+            </Aviso>
+        ) : null;
+
+    const botones = (salir: (ruta: string) => void) =>
+        paso === "direccion" ? (
+            <>
+                <Boton variante="contorno" onClick={() => salir(RUTA)}>
+                    <ArrowLeft aria-hidden />
+                    Cancelar
+                </Boton>
+                <Boton type="submit" disabled={form.formState.isSubmitting}>
+                    <KeyRound />
+                    {form.formState.isSubmitting ? "Generando…" : "Generar el código"}
+                </Boton>
+            </>
+        ) : paso === "codigo" ? (
+            <>
+                <Boton variante="contorno" disabled={ocupado !== null} onClick={empezarDeNuevo}>
+                    <ArrowLeft aria-hidden />
+                    Cambiar la dirección
+                </Boton>
+                <Boton disabled={ocupado !== null || codigoVencido} onClick={() => void conectar()}>
+                    <Link2 />
+                    {ocupado === "conectar" ? "Conectando…" : "Ya lo escribieron: conectar"}
+                </Boton>
+            </>
+        ) : (
+            <>
+                <Boton variante="contorno" disabled={ocupado !== null} onClick={empezarDeNuevo}>
+                    <RotateCw aria-hidden />
+                    Empezar de nuevo
+                </Boton>
+                <Boton disabled={!coincide || ocupado !== null || enlaceCaducado || incompatible !== null} onClick={() => void activar()}>
+                    <Link2 />
+                    {ocupado === "activar" ? "Activando…" : "Activar"}
+                </Boton>
+            </>
+        );
 
     return (
-        <ol className="grid max-w-2xl gap-4" data-slot="pasos-enlace" data-paso-actual={paso}>
-            <Paso numero={1} titulo="Instala Iris Voz en tu servidor" estado="hecho">
-                <p className="text-sm text-muted-foreground">Pide a quien cuida el servidor que ejecute el instalador de Iris Voz. Al terminar muestra dos cosas que vas a necesitar aquí: la dirección del servidor y su huella.</p>
-                <p className="text-sm text-muted-foreground">Si ya estaba instalado, este comando abre de nuevo la ventana para enlazar (dura 15 minutos):</p>
-                <Comando texto={COMANDO.enlazar} />
-            </Paso>
-
-            <Paso numero={2} titulo={paso === "direccion" ? "Escribe la dirección del servidor" : "Escribe el código en el servidor"} estado={paso === "huella" ? "hecho" : "actual"}>
+        <div data-slot="pasos-enlace" data-paso-actual={paso}>
+            <AsistentePasos
+                titulo="Enlazar el servidor de IA"
+                descripcion={DESCRIPCION}
+                etiquetaPasos="Pasos para enlazar el servidor de IA"
+                pasos={PASOS_ENLACE}
+                actual={paso}
+                // Sin resumen en la barra: la dirección ya está en el paso (un mismo dato, una sola vez).
+                sucio={paso === "direccion" && form.formState.isDirty}
+                navegar={router.push}
+                {...(paso === "direccion"
+                    ? {
+                          alEnviar: (ev: FormEvent<HTMLFormElement>) => {
+                              ev.preventDefault();
+                              void form.handleSubmit(generar)(ev);
+                          },
+                      }
+                    : {})}
+                error={aviso}
+                botones={botones}
+            >
                 {paso === "direccion" ? (
-                    <form
-                        noValidate
-                        className="grid gap-3"
-                        onSubmit={(ev) => {
-                            ev.stopPropagation();
-                            void form.handleSubmit(generar)(ev);
-                        }}
-                    >
+                    <>
                         {reenlace ? (
                             <Aviso tono="info" titulo="Este servidor está desactivado" data-slot="reenlace">
-                                Si es el mismo servidor, lo más corto es «Activar de nuevo» en el tablero. Para enlazarlo con un código nuevo, en el servidor basta ejecutar «{COMANDO.enlazar}». Si quieres invalidar ya el enlace anterior, antes puedes ejecutar «{COMANDO.desenlazar}» (opcional).
+                                Si es el mismo servidor, lo más corto es «Activar de nuevo» en el tablero. Para enlazarlo con un código nuevo, en el servidor basta ejecutar «
+                                {COMANDO.enlazar}». Si quieres invalidar ya el enlace anterior, antes puedes ejecutar «{COMANDO.desenlazar}» (opcional).
                             </Aviso>
                         ) : null}
                         {pendiente && !pendiente.huellaTls ? (
@@ -218,20 +261,40 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
                                 El código de un solo uso solo se muestra una vez y ya no se puede volver a ver. Genera otro para seguir.
                             </Aviso>
                         ) : null}
-                        <Campo etiqueta="Dirección" placeholder="https://10.0.0.5:8443" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} ayuda="La que mostró el instalador, con su puerto." error={form.formState.errors.url?.message} {...form.register("url")} />
-                        <Campo etiqueta="Nombre" ayuda="Para reconocerlo en Iris." maxLength={80} autoComplete="off" error={form.formState.errors.nombre?.message} {...form.register("nombre")} />
-                        {aviso}
-                        <div>
-                            <Boton type="submit" disabled={form.formState.isSubmitting}>
-                                <KeyRound />
-                                {form.formState.isSubmitting ? "Generando…" : "Generar el código"}
-                            </Boton>
+                        <Campo
+                            etiqueta="Dirección"
+                            placeholder="https://10.0.0.5:8443"
+                            inputMode="url"
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            ayuda="La que mostró el instalador, con su puerto."
+                            error={form.formState.errors.url?.message}
+                            {...form.register("url")}
+                        />
+                        <Campo
+                            etiqueta="Nombre"
+                            ayuda="Para reconocerlo en Iris."
+                            maxLength={80}
+                            autoComplete="off"
+                            error={form.formState.errors.nombre?.message}
+                            {...form.register("nombre")}
+                        />
+                        <div className="grid gap-2 border-t border-border pt-3" data-slot="instalar">
+                            <p className="text-sm font-medium">Si todavía no está instalado</p>
+                            <p className="text-sm text-muted-foreground">
+                                Pide a quien cuida el servidor que ejecute el instalador de Iris Voz. Al terminar muestra dos cosas que vas a necesitar aquí: la dirección del
+                                servidor y su huella.
+                            </p>
+                            <p className="text-sm text-muted-foreground">Si ya estaba instalado, este comando abre de nuevo la ventana para enlazar (dura 15 minutos):</p>
+                            <Comando texto={COMANDO.enlazar} />
                         </div>
-                    </form>
+                    </>
                 ) : paso === "codigo" && enlace ? (
                     <>
                         <p className="text-sm text-muted-foreground">
-                            Este código sirve una sola vez y solo se muestra ahora. En el servidor, <span className="font-medium text-foreground">iris-voz pair</span> lo pide: escríbelo o pégalo allá (no se ve mientras se escribe, es normal).
+                            Este código sirve una sola vez y solo se muestra ahora. En el servidor, <span className="font-medium text-foreground">iris-voz pair</span> lo pide:
+                            escríbelo o pégalo allá (no se ve mientras se escribe, es normal).
                         </p>
                         <div className="flex min-w-0 items-center gap-2 rounded-lg bg-elevated py-2 pr-2 pl-3" data-slot="codigo-enlace">
                             <code className="min-w-0 flex-1 font-mono text-sm font-semibold [overflow-wrap:anywhere]">{enlace.codigo}</code>
@@ -256,36 +319,24 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
                                 Vence a las {Number.isNaN(vence) ? "—" : hora.format(vence)} (15 minutos). Si se equivocan al escribirlo no pasa nada: se puede volver a intentar.
                             </p>
                         )}
-                        {aviso}
-                        <div className="flex flex-wrap gap-2">
-                            <Boton disabled={ocupado !== null || codigoVencido} onClick={() => void conectar()}>
-                                <Link2 />
-                                {ocupado === "conectar" ? "Conectando…" : "Ya lo escribieron: conectar"}
-                            </Boton>
-                            <Boton variante="fantasma" disabled={ocupado !== null} onClick={empezarDeNuevo}>
-                                Cambiar la dirección
-                            </Boton>
-                        </div>
                     </>
-                ) : (
-                    <p className="flex flex-wrap items-center gap-x-2 text-sm" data-slot="servidor-encontrado">
-                        Servidor encontrado en <span className="font-semibold [overflow-wrap:anywhere]">{motor?.url}</span>.
-                        <Boton variante="enlace" onClick={empezarDeNuevo}>
-                            Cambiar
-                        </Boton>
-                    </p>
-                )}
-            </Paso>
-
-            <Paso numero={3} titulo="Compara la huella" estado={paso === "huella" ? (coincide ? "hecho" : "actual") : "despues"}>
-                {paso === "huella" && motor?.huellaTls ? (
+                ) : motor?.huellaTls ? (
                     <>
-                        <p className="text-sm text-muted-foreground">Tiene que ser la misma que imprimió el instalador en el servidor (también la muestra «{COMANDO.estado}»). Aquí va escrita igual que allá:</p>
+                        <p className="flex flex-wrap items-center gap-x-2 text-sm" data-slot="servidor-encontrado">
+                            Servidor encontrado en <span className="font-semibold [overflow-wrap:anywhere]">{motor.url}</span>.
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                            Tiene que ser la misma que imprimió el instalador en el servidor (también la muestra «{COMANDO.estado}»). Aquí va escrita igual que allá:
+                        </p>
                         <p aria-label="Huella del servidor" data-slot="huella" className="rounded-lg bg-elevated p-3 font-mono text-sm font-semibold [overflow-wrap:anywhere]">
                             {huellaComoElServidor(motor.huellaTls)}
                         </p>
                         <p className="text-[0.8125rem] text-muted-foreground">La misma, en grupos de cuatro para leerla más fácil (los espacios y las mayúsculas no cuentan):</p>
-                        <p aria-hidden data-slot="huella-grupos" className="grid grid-cols-4 gap-x-3 gap-y-1 rounded-lg bg-elevated p-3 font-mono text-[0.8125rem] tracking-wide text-muted-foreground sm:grid-cols-8">
+                        <p
+                            aria-hidden
+                            data-slot="huella-grupos"
+                            className="grid grid-cols-4 gap-x-3 gap-y-1 rounded-lg bg-elevated p-3 font-mono text-[0.8125rem] tracking-wide text-muted-foreground sm:grid-cols-8"
+                        >
                             {huellaLegible(motor.huellaTls).map((grupo, i) => (
                                 <span key={i}>{grupo}</span>
                             ))}
@@ -298,23 +349,22 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
                                 </span>
                             </Aviso>
                         ) : null}
-                        <Casilla etiqueta="Coincide con la del instalador" checked={coincide} disabled={ocupado !== null} onChange={(ev) => setHuellaMarcada(ev.target.checked ? motor.huellaTls : null)} />
+                        <Casilla
+                            etiqueta="Coincide con la del instalador"
+                            checked={coincide}
+                            disabled={ocupado !== null}
+                            onChange={(ev) => setHuellaMarcada(ev.target.checked ? motor.huellaTls : null)}
+                        />
                         <p className="flex items-start gap-2 rounded-lg bg-elevated p-2.5 text-[0.8125rem] text-muted-foreground">
                             <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
                             <span>
-                                Si no coincide, <strong className="font-semibold text-foreground">no actives</strong>: podrías estar conectándote a otra máquina. Revisa la dirección y vuelve a empezar.
+                                Si no coincide, <strong className="font-semibold text-foreground">no actives</strong>: podrías estar conectándote a otra máquina. Revisa la
+                                dirección y vuelve a empezar.
                             </span>
                         </p>
-                    </>
-                ) : (
-                    <p className="text-sm text-muted-foreground">Cuando Iris se conecte, aquí aparece la huella que vio para que la compares con la del instalador.</p>
-                )}
-            </Paso>
-
-            <Paso numero={4} titulo="Activar" estado={paso === "huella" && coincide ? "actual" : "despues"}>
-                <p className="text-sm text-muted-foreground">Al activar, el código deja de servir y solo esta instalación de Iris puede hablar con el servidor. Hasta entonces Iris no le manda nada.</p>
-                {paso === "huella" ? (
-                    <>
+                        <p className="text-sm text-muted-foreground">
+                            Al activar, el código deja de servir y solo esta instalación de Iris puede hablar con el servidor. Hasta entonces Iris no le manda nada.
+                        </p>
                         {enlaceCaducado ? (
                             <Aviso
                                 tono="warning"
@@ -334,16 +384,9 @@ function Pasos({ pendiente, previo }: { pendiente: Motor | null; previo: Motor |
                                 Si no lo activas, este enlace caduca el {diaHora.format(caduca)} y hay que repetirlo.
                             </p>
                         ) : null}
-                        {aviso}
-                        <div>
-                            <Boton disabled={!coincide || ocupado !== null || enlaceCaducado || incompatible !== null} onClick={() => void activar()}>
-                                <Link2 />
-                                {ocupado === "activar" ? "Activando…" : "Activar"}
-                            </Boton>
-                        </div>
                     </>
                 ) : null}
-            </Paso>
-        </ol>
+            </AsistentePasos>
+        </div>
     );
 }

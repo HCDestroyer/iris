@@ -29,6 +29,19 @@ type Tx struct {
 	ganchos    []func(context.Context)
 	alFallar   []func(context.Context, pgx.Tx) error
 	eventos    int
+	// auditado: la acción quedó en auditoria.acciones al confirmar. efectosHijos: un caso anidado
+	// (savepoint) auditó o emitió; cuenta cuando se confirme el más externo.
+	auditado     bool
+	efectosHijos bool
+}
+
+// conEfectos: el caso auditó, emitió eventos, dejó ganchos AlConfirmar (trabajo que corre tras el
+// COMMIT) o tuvo un caso anidado que hizo algo de eso. Es la marca «confirmado con efectos» de la
+// idempotencia: un 408 o 429 posterior ya no libera la clave. Un caso que solo escribe sin auditar
+// (AuditarExito=false, sin cambios registrados, eventos ni ganchos) no cuenta como efecto: el paso
+// «leer» de las plantillas de WhatsApp es así, y por eso su meta_limite sigue liberando la clave.
+func (t *Tx) conEfectos() bool {
+	return t.auditado || t.eventos > 0 || len(t.ganchos) > 0 || t.efectosHijos
 }
 
 type cambio struct {

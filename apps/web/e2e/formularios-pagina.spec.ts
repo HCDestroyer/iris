@@ -293,7 +293,7 @@ test.describe("formularios en pantalla propia", () => {
         await expect(page.getByTestId("total-mensual")).toContainText("400.00");
     });
 
-    test("Buzón en dos pasos: el error del otro paso lo abre, 422 en su campo y vuelta a la lista", async ({ page, context, baseURL }) => {
+    test("Buzón por pasos: cada paso valida lo suyo, un 422 de un campo del paso 1 vuelve a ese paso y vuelta a la lista", async ({ page, context, baseURL }) => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/administracion/buzones");
@@ -301,7 +301,9 @@ test.describe("formularios en pantalla propia", () => {
         await expect(page).toHaveURL(/\/administracion\/buzones\/nuevo$/);
         const f = page.getByRole("form", { name: "Nuevo buzón" });
         await expect(migas(page)).toContainText("Buzones de correo");
-        await expect(f.getByRole("tab", { name: "1. Recibir" })).toHaveAttribute("aria-selected", "true");
+        const paso = f.locator('[data-slot="paso-asistente"]');
+        await expect(paso).toHaveAttribute("data-paso", "recibir");
+        await expect(page.getByRole("navigation", { name: "Pasos para agregar el buzón" }).locator('[aria-current="step"]')).toContainText("Recibir");
 
         await f.getByLabel("Nombre").fill("Ventas");
         await f.getByLabel("Dirección").fill("ventas@isp.gt");
@@ -311,21 +313,30 @@ test.describe("formularios en pantalla propia", () => {
         await f.getByLabel("authserv-id del servidor de correo").fill("mx.isp.gt");
         await protegeLaSalida(page, f.getByLabel("Nombre"), "Ventas", "Buzones de correo");
 
-        // Falta el SMTP (paso 2): al guardar desde el paso 1 se pasa al 2 con el error a la vista.
-        await f.getByRole("button", { name: "Crear buzón" }).click();
-        await expect(f.getByRole("tab", { name: "2. Enviar" })).toHaveAttribute("aria-selected", "true");
+        // Paso 1 completo: «Siguiente» pasa a «Enviar». Ahí falta el SMTP: «Siguiente» lo marca y no avanza.
+        await f.getByRole("button", { name: "Siguiente" }).click();
+        await expect(paso).toHaveAttribute("data-paso", "enviar");
+        await f.getByRole("button", { name: "Siguiente" }).click();
         await expect(f.getByLabel("Servidor SMTP")).toHaveAttribute("aria-invalid", "true");
+        await expect(paso).toHaveAttribute("data-paso", "enviar");
         await f.getByLabel("Servidor SMTP").fill("smtp.isp.gt");
         await f.getByLabel("Usuario SMTP").fill("ventas@isp.gt");
         await f.getByLabel("Contraseña SMTP").fill("clave-smtp");
 
-        // Un 422 de un campo del paso 1 vuelve a ese paso.
+        await f.getByRole("button", { name: "Siguiente" }).click();
+        await expect(paso).toHaveAttribute("data-paso", "probar");
+
+        // Un 422 de un campo del paso 1 vuelve a ese paso, con el error junto al campo.
         await un422(page, "/api/v1/buzones", "body.imap.host", "No se pudo resolver el servidor");
-        await f.getByRole("button", { name: "Crear buzón" }).click();
-        await expect(f.getByRole("tab", { name: "1. Recibir" })).toHaveAttribute("aria-selected", "true");
+        await f.getByRole("button", { name: "Crear y probar" }).click();
+        await expect(paso).toHaveAttribute("data-paso", "recibir");
         await expect(f.getByText("No se pudo resolver el servidor")).toBeVisible();
 
-        await f.getByRole("button", { name: "Crear buzón" }).click();
+        await f.getByRole("button", { name: "Siguiente" }).click();
+        await f.getByRole("button", { name: "Siguiente" }).click();
+        await f.getByRole("button", { name: "Crear y probar" }).click();
+        await expect(f.getByTestId("resultado-prueba")).toBeVisible();
+        await f.getByRole("button", { name: "Terminar sin activar" }).click();
         await expect(page).toHaveURL(/\/administracion\/buzones$/);
         await expect(avisos(page).getByRole("alertdialog").filter({ hasText: "Buzón «Ventas» creado" })).toBeVisible();
         await expect(page.locator("li").filter({ hasText: "ventas@isp.gt" }).first()).toContainText("Inactivo");

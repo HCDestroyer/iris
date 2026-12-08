@@ -6,6 +6,8 @@ Configurar el asistente que sugiere respuestas en la bandeja y, si lo permites, 
 
 ## Cómo se usa
 
+Arriba, **Asistente listo · N de 4** dice qué falta, en orden y con lo que Iris leyó: **IA conectada**, **Las tres preguntas** (guardadas al menos una vez), **Tipos de mensaje** y **Límites y tope del mes**. **Completar lo que falta** lleva al primer paso pendiente (sin la IA dice **Conectar la IA**). Si el uso del mes no se pudo leer, no se muestra cuánto falta: pulsa **Reintentar**.
+
 1. En **Administración**, abre **Asistente de IA**.
 2. **Conexión con la IA:** elige el **Proveedor de IA**, pega su clave (se guarda cifrada) y elige el **Modelo que usa el asistente**. Pulsa **Probar conexión**.
 3. **Cuándo sugiere:** **Al llegar un mensaje del cliente** (la sugerencia ya está lista al abrir la conversación) o **Solo al pulsar «Sugerir»** (gasta menos).
