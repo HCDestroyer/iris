@@ -163,7 +163,7 @@ func claveDeActor(a contexto.Actor) string {
 //     con la cabecera Idempotent-Replayed: true;
 //   - misma clave con otra petición → 422 idempotencia_reutilizada;
 //   - misma clave mientras la primera sigue en curso → 409 idempotencia_en_proceso;
-//   - si la primera respondió 5xx, o un caso de uso la rechazó en la autorización antes de
+//   - si la primera respondió 5xx, 408 o 429, o un caso de uso la rechazó en la autorización antes de
 //     ejecutar nada (401, 403, empresa por elegir; nucleo.AutorizacionFallida) sin que otro caso
 //     de la petición se confirmara, la clave se libera y se puede reintentar;
 //   - si la primera sigue en_proceso después de Reclamo (el proceso cayó entre el COMMIT y
@@ -295,10 +295,14 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 			}()
 			next.ServeHTTP(grabadora, r)
 
-			// 5xx, un rechazo de autorización sin nada ejecutado o un rechazo transitorio de la regla de
-			// la ruta: la clave se libera.
-			transitorio := regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
-				regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes()))
+			// 5xx, 408 o 429, un rechazo de autorización sin nada ejecutado o un rechazo transitorio de
+			// la regla de la ruta: la clave se libera. Un 408 o un 429 (un tope, como
+			// demasiados_tickets) dicen «todavía no»: no son el resultado de la operación, y el panel y
+			// el kit reintentan con la misma clave (claveTrasErrorPorOmision de @iris/ui/idempotencia).
+			// Si se guardaran, ese reintento repetiría el 429 aunque el tope ya hubiera bajado.
+			transitorio := grabadora.status == http.StatusRequestTimeout || grabadora.status == http.StatusTooManyRequests ||
+				(regla != nil && regla.Transitorio != nil && grabadora.status >= 400 &&
+					regla.Transitorio(grabadora.status, codigoProblema(grabadora.cuerpo.Bytes())))
 			if grabadora.status >= 500 || transitorio || (marcas.autorizacionFallida && !marcas.confirmado && grabadora.status >= 400) {
 				if err := q.LiberarIdempotencia(bdCtx, nucleobd.LiberarIdempotenciaParams{Actor: claveActor, Clave: clave}); err != nil {
 					op.Log.ErrorContext(ctx, "idempotencia: liberar clave", "err", err)
