@@ -1,6 +1,6 @@
 import type { Schema } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
-import { claveTrasError, claveTrasErrorDeArgos, crearClienteIris, leerCookie, resolver } from "./cliente";
+import { claveTrasError, crearClienteIris, leerCookie, resolver } from "./cliente";
 import { ErrorApi } from "./errores";
 
 type Llamada = { metodo: string; url: string; cabeceras: Headers; credenciales: RequestCredentials };
@@ -331,26 +331,37 @@ describe("cliente: re-autenticación (sesión desde Argos)", () => {
     });
 });
 
-describe("clave de idempotencia tras un error de una acción que pasa por Argos", () => {
-    const error = (estado: number, codigo: string) => new ErrorApi({ estado, codigo, titulo: "x" });
+describe("clave de idempotencia tras un error (`claveTrasError`, la regla del kit)", () => {
+    const error = (estado: number, codigo = "x") => new ErrorApi({ estado, codigo, titulo: "x" });
 
-    it("503 `argos_no_disponible`: conserva la clave para el reintento", () => {
-        expect(claveTrasErrorDeArgos(error(503, "argos_no_disponible"), "K1")).toBe("K1");
+    it.each([400, 409, 422])("%i (4xx definitivo): clave nueva", (estado) => {
+        const nueva = claveTrasError(error(estado), "K1");
+        expect(nueva).not.toBe("K1");
+        expect(nueva.length).toBeGreaterThan(8);
     });
 
-    it("sin respuesta (red): también la conserva", () => {
-        expect(claveTrasErrorDeArgos(error(0, "sin_conexion"), "K1")).toBe("K1");
+    it.each([408, 429, 500, 503])("%i: conserva la clave para que el reintento sea idempotente", (estado) => {
+        expect(claveTrasError(error(estado), "K1")).toBe("K1");
     });
 
-    it("409, 422, otro 503 o un error cualquiera: clave nueva", () => {
-        for (const e of [error(409, "cliente_cambiado"), error(409, "argos_no_disponible"), error(422, "validacion"), error(503, "flujos_agotados"), error(500, "error_interno"), new Error("otro")]) {
-            const nueva = claveTrasErrorDeArgos(e, "K1");
-            expect(nueva).not.toBe("K1");
-            expect(nueva.length).toBeGreaterThan(8);
-        }
+    it("sin red (estado 0, o un TypeError de fetch): conserva la clave", () => {
+        expect(claveTrasError(error(0, "sin_conexion"), "K1")).toBe("K1");
+        expect(claveTrasError(new TypeError("Failed to fetch"), "K1")).toBe("K1");
     });
 
-    it("`claveTrasError` (lo demás del panel) no cambia: un 503 sigue dando clave nueva", () => {
-        expect(claveTrasError(error(503, "argos_no_disponible"), "K1")).not.toBe("K1");
+    it("503 `argos_no_disponible` (la operación pudo llegar a Argos): conserva la clave", () => {
+        expect(claveTrasError(error(503, "argos_no_disponible"), "K1")).toBe("K1");
+    });
+
+    it("409 `idempotencia_en_proceso` (el primer intento sigue corriendo): conserva la clave", () => {
+        expect(claveTrasError(error(409, "idempotencia_en_proceso"), "K1")).toBe("K1");
+    });
+
+    it("409 `idempotencia_no_repetible` (la acción ya se hizo): conserva la clave, así un nuevo envío no la repite", () => {
+        expect(claveTrasError(error(409, "idempotencia_no_repetible"), "K1")).toBe("K1");
+    });
+
+    it("409 `idempotencia_resultado_incierto` (pudo hacerse): conserva la clave", () => {
+        expect(claveTrasError(error(409, "idempotencia_resultado_incierto"), "K1")).toBe("K1");
     });
 });

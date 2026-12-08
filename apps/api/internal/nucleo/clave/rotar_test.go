@@ -496,6 +496,7 @@ func TestRotarClaveExigeConsolaYClaveAnterior(t *testing.T) {
 func TestTodasLasColumnasCifradasSeRotan(t *testing.T) {
 	noCifradas := []string{
 		"nucleo.idempotencia.respuesta", // cuerpo de la respuesta guardada (nunca un secreto: NoRepetible)
+		"nucleo.idempotencia.reserva",   // token al azar de la reserva de la clave (no es un cifrado)
 		"nucleo.adjuntos_partes.datos",  // partes de una subida tus
 		// Huella sha256 del enlace de un solo uso del Wi-Fi (0.9.0 §12.4): no es un cifrado.
 		"mensajeria.enlaces_wifi.huella",

@@ -11,6 +11,7 @@ import { BloqueAjustes } from "./componentes/bloque-ajustes";
 import { Boton, variantesBoton } from "./componentes/boton";
 import { claveTrasErrorPorOmision, coincideEscribir, CuerpoAccionMotivo, CuerpoConfirmacion, errorPorOmision, ResumenPares, siguienteClave, TEXTO_ERROR_GENERICO } from "./componentes/confirmacion";
 import { InsigniaEstado } from "./componentes/insignia-estado";
+import { SANGRAR_AL_BORDE, TarjetaContenido } from "./componentes/tarjeta";
 import { altoPublicado, PanelBarraAccion } from "./componentes/panel-barra-accion";
 import { estadosPasos, Pasos, ResumenPaso, textoResumen } from "./componentes/pasos";
 import { Pestanas } from "./componentes/pestanas";
@@ -211,7 +212,9 @@ describe("ConfirmacionModal y AccionMotivoModal", () => {
         const crear = () => `nueva-${++n}`;
         expect(claveTrasErrorPorOmision({ estado: 409 }, "k", crear)).toBe("nueva-1");
         expect(claveTrasErrorPorOmision({ status: 422 }, "k", crear)).toBe("nueva-2");
-        for (const sinCambio of [{ estado: 0 }, { estado: 408 }, { estado: 429 }, { estado: 500 }, { status: 503 }, new TypeError("Failed to fetch"), null, "x"]) {
+        expect(claveTrasErrorPorOmision({ estado: 400 }, "k", crear)).toBe("nueva-3");
+        // 409 `idempotencia_en_proceso`: el primer intento sigue corriendo; una clave nueva lo duplicaría.
+        for (const sinCambio of [{ estado: 0 }, { estado: 408 }, { estado: 429 }, { estado: 500 }, { status: 503 }, { estado: 409, codigo: "idempotencia_en_proceso" }, { estado: 409, codigo: "idempotencia_no_repetible" }, { estado: 409, codigo: "idempotencia_resultado_incierto" }, new TypeError("Failed to fetch"), null, "x"]) {
             expect(claveTrasErrorPorOmision(sinCambio, "k", crear)).toBe("k");
         }
         // La regla de la app manda sobre la del kit.
@@ -357,5 +360,20 @@ describe("estilo: avisos, estados y pestañas", () => {
         expect(html).toContain("rounded-[14px]");
         expect(html).toContain("bg-relleno");
         expect(html).toContain("bg-[var(--iris-tarjeta)]");
+    });
+});
+
+describe("TarjetaContenido: relleno expuesto y «sangrar al borde»", () => {
+    it("el relleno lateral sale de --tarjeta-relleno y el bloque sangrado usa la misma variable", () => {
+        const html = renderToStaticMarkup(<TarjetaContenido>x</TarjetaContenido>);
+        expect(html).toContain("[--tarjeta-relleno:1.25rem]");
+        expect(html).toContain("px-[var(--tarjeta-relleno)]");
+        expect(SANGRAR_AL_BORDE).toBe("-mx-[var(--tarjeta-relleno)]");
+    });
+
+    it("otro relleno se pide cambiando la variable: gana la de quien llama", () => {
+        const html = renderToStaticMarkup(<TarjetaContenido className="[--tarjeta-relleno:1rem]">x</TarjetaContenido>);
+        expect(html).toContain("[--tarjeta-relleno:1rem]");
+        expect(html).not.toContain("[--tarjeta-relleno:1.25rem]");
     });
 });

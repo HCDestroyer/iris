@@ -10,6 +10,7 @@ import { FormularioRol, useCatalogoPermisos } from "@/componentes/roles/formular
 import { cuerpoEditarRol } from "@/lib/accesos/esquemas";
 import { agruparPermisos, type Rol } from "@/lib/accesos/presentacion";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { useLectura } from "@/lib/lectura";
@@ -25,6 +26,10 @@ export function DetalleRol() {
     const lectura = useLectura<Rol | null>(async (signal) => (valido ? resolver(api().GET("/api/v1/roles/{id}", { params: { path: { id } }, signal })) : null));
     useNombreEnMigas(lectura.estado === "listo" ? lectura.datos?.nombre : null);
     const clave = useRef(nuevaClaveIdempotencia());
+    // Otro rol con la página montada: clave nueva.
+    useRenovarClaveAlCambiar(id, () => {
+        clave.current = nuevaClaveIdempotencia();
+    });
     const [guardado, setGuardado] = useState(false);
 
     if (lectura.estado === "cargando") {
@@ -162,6 +167,10 @@ function PermisosDeRol({ rol }: { rol: Rol }) {
 function CambiarActivo({ rol, alCambiar, recargar }: { rol: Rol; alCambiar: (r: Rol) => void; recargar: () => void }) {
     const [abierto, setAbierto] = useState(false);
     const clave = useRef(nuevaClaveIdempotencia());
+    // La confirmación sigue montada al cerrarse: al volver a abrirla, clave nueva.
+    useRenovarClaveAlCambiar(`${abierto}:${rol.id}`, () => {
+        clave.current = nuevaClaveIdempotencia();
+    });
     const conflicto = useRef(false);
     const desactivar = rol.activo;
     const usuarios = rol.usuarios === 1 ? "1 usuario" : `${rol.usuarios} usuarios`;

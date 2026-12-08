@@ -319,6 +319,10 @@ func TestAltaIdempotente(t *testing.T) {
 	if n := e.contar("SELECT count(*) FROM integracion.outbox WHERE evento = 'adjunto.registrado' AND payload->>'adjunto_id' = $1", a["id"]); n != 1 {
 		t.Fatalf("adjunto.registrado: %d", n)
 	}
+	// Mismo id y mismos datos, pero de otra persona de la misma empresa: 409, nunca el adjunto ajeno
+	// (el reenvío con otra Idempotency-Key tras una clave incierta pasa por aquí).
+	otro := e.usuario("tecnico", 1)
+	otro.json(http.MethodPost, "/api/v1/adjuntos", a).problema(t, 409, "adjunto_existente")
 	// Mismo id con otros datos: 409.
 	a["sha256"] = huella([]byte("otra cosa"))
 	tec.json(http.MethodPost, "/api/v1/adjuntos", a).problema(t, 409, "adjunto_existente")

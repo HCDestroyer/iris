@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { Usuario } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { mensajeDeError } from "@/lib/api/errores";
 import { erroresACampos } from "@/lib/formularios";
 import { useLectura } from "@/lib/lectura";
@@ -67,6 +68,10 @@ function Formulario({
     alCrear: (orden: Schema<"Orden">) => void;
 }) {
     const clave = useRef(nuevaClaveIdempotencia());
+    // Otro ticket con el formulario montado: clave nueva.
+    useRenovarClaveAlCambiar(ticket.id, () => {
+        clave.current = nuevaClaveIdempotencia();
+    });
     const [errorGeneral, setErrorGeneral] = useState<unknown>(null);
     const cuadrillas = useLectura<Schema<"Cuadrilla">[]>(async (signal) =>
         ((await resolver(api().GET("/api/v1/cuadrillas", { signal }))).data ?? []).filter((c) => c.activa || c.id === ticket.cuadrillaId),

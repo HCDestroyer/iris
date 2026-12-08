@@ -1,12 +1,10 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, CampoArea, CampoSelector, Casilla, DialogoConfirmar, FormularioPagina, liberarProteccion, SeccionFormulario, Selector } from "@iris/ui";
+import { AccionMotivoModal, avisar, Aviso, Boton, CampoSelector, Casilla, FormularioPagina, liberarProteccion, SeccionFormulario, Selector } from "@iris/ui";
 import { ArrowRight, Building2, CircleCheck, Clock, Megaphone, MessageCircle, Plus, Search, Send, Share2, SlidersHorizontal, Split, Unlink, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { useForm } from "react-hook-form";
 import { CargaRegistro } from "@/componentes/carga-registro";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
@@ -15,7 +13,6 @@ import { formatearNumero, nombreUso } from "@/lib/conversaciones/presentacion";
 import { useLectura } from "@/lib/lectura";
 import { useIrAPrestamo, YendoAPrestamo } from "@/componentes/numeros/ir-a-prestamo";
 import { guardarPrestamo, leerCanalMeta, leerOpcionesPrestamo, leerPrestamos, revocarPrestamo } from "@/lib/meta/api";
-import { esquemaRevocar } from "@/lib/meta/esquemas";
 import { etiquetaTipoConexion, iniciales } from "@/lib/meta/presentacion";
 import type { CanalMeta, OpcionesPrestamo, Prestamo } from "@/lib/meta/tipos";
 import { cuando, fechaCorta } from "@/lib/numeros/conexion";
@@ -281,35 +278,37 @@ function Pantalla({ canal, prestamos, opciones, recargar }: { canal: CanalMeta; 
     );
 }
 
-/** Confirmación con el motivo (5–300, §15.3), los números que se cierran y los avisos que se cancelan. */
+/**
+ * Nivel 2 (`AccionMotivoModal`): el resumen arriba, lo que pasa (conversaciones que se cierran y
+ * avisos que se cancelan) y el motivo obligatorio (5–300, §15.3), que queda en la auditoría. Lleva
+ * una `Idempotency-Key` nueva cada vez que se abre; si falla, el error queda dentro del modal.
+ */
 function DialogoRevocar({ canal, prestamo, duena, cerrar, alHecho }: { canal: CanalMeta; prestamo: Prestamo; duena: string; cerrar: () => void; alHecho: (p: Prestamo) => void }) {
-    const form = useForm({ resolver: zodResolver(esquemaRevocar), defaultValues: { motivo: "" } });
-    const [error, setError] = useState<unknown>(null);
-    const [clave] = useState(() => nuevaClaveIdempotencia());
-    async function confirmar() {
-        setError(null);
-        const ok = await form.trigger();
-        if (!ok) return;
-        try {
-            const p = await revocarPrestamo(canal.id, prestamo.empresaId, { version: prestamo.version, motivo: form.getValues("motivo").trim() }, clave);
-            alHecho(p);
-            avisar({ titulo: `«${canal.nombre}» ya no se comparte con ${prestamo.empresaNombre}` });
-            cerrar();
-        } catch (e) {
-            setError(e);
-        }
-    }
     const n = prestamo.conversacionesAbiertas;
     return (
-        <DialogoConfirmar
+        <AccionMotivoModal
             open
             onOpenChange={(a) => !a && cerrar()}
+            icono={Unlink}
             titulo={`¿Dejar de compartir con ${prestamo.empresaNombre}?`}
-            descripcion={`${prestamo.empresaNombre} deja de usar ${formatearNumero(canal.numero)} desde ya.`}
-            textoConfirmar="Dejar de compartir"
+            resumen={[
+                { etiqueta: "Número", valor: `${canal.nombre} · ${formatearNumero(canal.numero)}` },
+                { etiqueta: "Empresa", valor: prestamo.empresaNombre },
+                { etiqueta: "Conversaciones abiertas", valor: String(n) },
+                { etiqueta: "Avisos programados", valor: String(prestamo.avisosProgramados) },
+            ]}
+            efecto={`${prestamo.empresaNombre} deja de usar ${formatearNumero(canal.numero)} desde ya.`}
+            confirmar="Dejar de compartir"
             textoOcupado="Dejando de compartir…"
-            peligro
-            alConfirmar={confirmar}
+            placeholder="Por qué deja de compartirse"
+            ayuda="Al menos 5 letras. Queda en la auditoría."
+            minimo={5}
+            maximo={300}
+            ejecutar={async (motivo, clave) => {
+                const p = await revocarPrestamo(canal.id, prestamo.empresaId, { version: prestamo.version, motivo }, clave);
+                alHecho(p);
+                avisar({ titulo: `«${canal.nombre}» ya no se comparte con ${prestamo.empresaNombre}` });
+            }}
         >
             {n > 0 ? (
                 <Aviso tono="warning" titulo={`Tiene ${n} ${n === 1 ? "conversación abierta" : "conversaciones abiertas"} por este número`}>
@@ -325,13 +324,7 @@ function DialogoRevocar({ canal, prestamo, duena, cerrar, alHecho }: { canal: Ca
                 <li>Lo que ya se envió no cambia.</li>
                 <li>Puedes volver a compartirlo después.</li>
             </ul>
-            <CampoArea etiqueta="Motivo" rows={2} maxLength={300} placeholder="Por qué deja de compartirse" error={form.formState.errors.motivo?.message} {...form.register("motivo")} />
-            {error ? (
-                <Aviso tono="error" titulo="No se pudo dejar de compartir">
-                    {mensajeDeError(error).titulo}
-                </Aviso>
-            ) : null}
-        </DialogoConfirmar>
+        </AccionMotivoModal>
     );
 }
 
