@@ -17,9 +17,9 @@ type EntradaActividad struct {
 	ConSistema  bool `query:"conSistema" doc:"Incluye lo que hace el sistema solo (tareas programadas); por defecto, solo personas, tokens e integraciones"`
 }
 
-// Actividad es una fila de la actividad reciente: qué se hizo, quién y cuándo. No lleva los datos de entrada
+// ActividadReciente es una fila de la actividad reciente: qué se hizo, quién y cuándo. No lleva los datos de entrada
 // ni el detalle del error: eso es de la auditoría.
-type Actividad struct {
+type ActividadReciente struct {
 	ID          int64     `json:"id"`
 	ActorTipo   string    `json:"actorTipo" enum:"usuario,token,integracion,sistema,anonimo"`
 	ActorNombre string    `json:"actorNombre" doc:"Quién lo hizo (vacío si no hay nombre, p. ej. alguien anónimo)"`
@@ -32,24 +32,24 @@ type Actividad struct {
 }
 
 // nuevoVerActividad: lectura repetida (el Inicio la pide al abrir): no deja fila de auditoría.
-func (m *Modulo) nuevoVerActividad() *auditoria.Caso[EntradaActividad, nucleo.Pagina[Actividad]] {
-	return auditoria.Nuevo(auditoria.Caso[EntradaActividad, nucleo.Pagina[Actividad]]{
+func (m *Modulo) nuevoVerActividad() *auditoria.Caso[EntradaActividad, nucleo.Pagina[ActividadReciente]] {
+	return auditoria.Nuevo(auditoria.Caso[EntradaActividad, nucleo.Pagina[ActividadReciente]]{
 		Accion: "actividad.ver", Permiso: nucleo.PermActividadVer,
-		AuditarExito: func(nucleo.Pagina[Actividad]) bool { return false },
-		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaActividad) (nucleo.Pagina[Actividad], error) {
+		AuditarExito: func(nucleo.Pagina[ActividadReciente]) bool { return false },
+		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaActividad) (nucleo.Pagina[ActividadReciente], error) {
 			var antes int64
 			if _, err := nucleo.DecodificarCursor(in.Cursor, &antes); err != nil {
-				return nucleo.Pagina[Actividad]{}, err
+				return nucleo.Pagina[ActividadReciente]{}, err
 			}
 			filas, err := sistemabd.New(t).ListarActividad(ctx, sistemabd.ListarActividadParams{
 				Empresa: contexto.EmpresaDe(ctx), AntesDe: antes, SoloErrores: in.SoloErrores, ConSistema: in.ConSistema,
 				Limite: int32(in.Limite() + 1), //nolint:gosec // ≤ 201
 			})
 			if err != nil {
-				return nucleo.Pagina[Actividad]{}, err
+				return nucleo.Pagina[ActividadReciente]{}, err
 			}
-			return nucleo.Paginar(filas, in.Limite(), func(f sistemabd.ListarActividadRow) Actividad {
-				return Actividad{ID: f.ID, ActorTipo: f.ActorTipo, ActorNombre: f.ActorNombre, Canal: f.Canal, Accion: f.Accion,
+			return nucleo.Paginar(filas, in.Limite(), func(f sistemabd.ListarActividadRow) ActividadReciente {
+				return ActividadReciente{ID: f.ID, ActorTipo: f.ActorTipo, ActorNombre: f.ActorNombre, Canal: f.Canal, Accion: f.Accion,
 					Entidad: f.Entidad, EntidadID: f.EntidadID, Resultado: f.Resultado, CreadoEn: f.CreatedAt}
 			}, func(f sistemabd.ListarActividadRow) []any { return []any{f.ID} }), nil
 		},

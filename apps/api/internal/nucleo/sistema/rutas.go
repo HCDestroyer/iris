@@ -58,12 +58,12 @@ func (m *Modulo) Registrar(api huma.API) {
 			"Las lecturas no se auditan, así que solo salen cambios y errores.",
 		Tags: []string{etiqueta}, DefaultStatus: http.StatusOK, Security: seguridad,
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
-	}, func(ctx context.Context, in *EntradaActividad) (*cuerpo[nucleo.Pagina[Actividad]], error) {
+	}, func(ctx context.Context, in *EntradaActividad) (*cuerpo[nucleo.Pagina[ActividadReciente]], error) {
 		r, err := m.VerActividad.Ejecutar(ctx, *in)
 		if err != nil {
 			return nil, err
 		}
-		return &cuerpo[nucleo.Pagina[Actividad]]{CacheControl: sinCache, Body: r}, nil
+		return &cuerpo[nucleo.Pagina[ActividadReciente]]{CacheControl: sinCache, Body: r}, nil
 	})
 
 	huma.Register(api, huma.Operation{

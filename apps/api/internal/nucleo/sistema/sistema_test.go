@@ -694,3 +694,104 @@ func TestLatidoDelWorker(t *testing.T) {
 		t.Fatalf("sin señales: %v", w)
 	}
 }
+
+// Actividad reciente (GET /actividad): de la empresa activa, sin lo del sistema por defecto, paginada
+// y sin datos de entrada ni detalle de error.
+func TestActividadReciente(t *testing.T) {
+	x := nuevoEntorno(t, sistema.Config{})
+	const empresa = 9101
+	x.exec(`INSERT INTO nucleo.empresas (id, nombre, origen) VALUES ($1, 'Empresa actividad', 'argos') ON CONFLICT DO NOTHING`, empresa)
+	nueva := func(rol string) persona {
+		correo := pruebas.Correo("actividad")
+		u, err := ident.CrearUsuario.Ejecutar(x.ctx, identidad.EntradaCrearUsuario{Nombre: "Persona " + pruebas.Unico(), Correo: correo,
+			Contrasena: "contrasena-larga-1", Roles: []identidad.AsignacionRol{{Rol: rol}}, Empresas: []int64{empresa}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := ident.IniciarSesion.Ejecutar(nucleo.ConBD(context.Background(), x.bd), identidad.EntradaIniciarSesion{Correo: correo, Contrasena: "contrasena-larga-1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return persona{id: u.ID, cookie: s.Token, csrf: s.CSRFToken, empresa: empresa}
+	}
+	// Una marca propia por prueba: la auditoría es de solo agregar y otras pruebas la comparten.
+	marca := "prueba_actividad." + strings.ReplaceAll(pruebas.Unico(), "-", "_")
+	sembrar := func(empresaID any, tipo, nombre, accion, resultado string) {
+		x.exec(`INSERT INTO auditoria.acciones (actor_tipo, actor_nombre, canal, accion, entidad, entidad_id, empresa_id, entrada, resultado, error, request_id)
+			VALUES ($1, $2, 'api', $3, 'orden', '7', $4, '{"secreto":"no-debe-salir"}'::jsonb, $5, CASE WHEN $5 = 'error' THEN '{"detalle":"no-debe-salir"}'::jsonb END, $6)`,
+			tipo, nombre, accion, empresaID, resultado, pruebas.Unico())
+	}
+	sembrar(empresa, "usuario", "Ana", marca+".uno", "ok")
+	sembrar(empresa, "token", "Token de Argos", marca+".dos", "ok")
+	sembrar(empresa, "usuario", "Luis", marca+".tres", "error")
+	sembrar(empresa, "sistema", "", marca+".sistema", "ok")
+	sembrar(empresa, "usuario", "Ana", marca+".cuatro", "ok")
+	sembrar(1, "usuario", "Otra empresa", marca+".otra", "ok")
+	sembrar(nil, "usuario", "Sin empresa", marca+".global", "ok")
+
+	// Sin el permiso: 403. Con él (admin y supervisor de fábrica): 200.
+	x.esperar(x.api(nueva("lectura"), http.MethodGet, "/api/v1/actividad"), http.StatusForbidden)
+	x.esperar(x.api(nueva("supervisor"), http.MethodGet, "/api/v1/actividad"), http.StatusOK)
+	admin := nueva("admin")
+
+	acciones := func(r respuesta) []string {
+		var salida []string
+		for _, f := range r.cuerpo["data"].([]any) {
+			salida = append(salida, f.(map[string]any)["accion"].(string))
+		}
+		return salida
+	}
+	propias := func(todas []string) []string {
+		var salida []string
+		for _, a := range todas {
+			if strings.HasPrefix(a, marca) {
+				salida = append(salida, strings.TrimPrefix(a, marca+"."))
+			}
+		}
+		return salida
+	}
+
+	// Por defecto: solo la empresa activa, del más reciente al más antiguo y sin lo del sistema.
+	r := x.esperar(x.api(admin, http.MethodGet, "/api/v1/actividad?limit=100"), http.StatusOK)
+	if got := strings.Join(propias(acciones(r)), ","); got != "cuatro,tres,dos,uno" {
+		t.Fatalf("por defecto: %s", got)
+	}
+	// Nunca los datos de entrada ni el detalle del error.
+	if strings.Contains(r.crudo, "no-debe-salir") || strings.Contains(r.crudo, `"entrada":`) || strings.Contains(r.crudo, `"error":`) {
+		t.Fatalf("filtró entrada o error: %s", r.crudo)
+	}
+	// Filtros.
+	r = x.esperar(x.api(admin, http.MethodGet, "/api/v1/actividad?limit=100&soloErrores=true"), http.StatusOK)
+	if got := strings.Join(propias(acciones(r)), ","); got != "tres" {
+		t.Fatalf("solo errores: %s", got)
+	}
+	r = x.esperar(x.api(admin, http.MethodGet, "/api/v1/actividad?limit=100&conSistema=true"), http.StatusOK)
+	if got := strings.Join(propias(acciones(r)), ","); got != "cuatro,sistema,tres,dos,uno" {
+		t.Fatalf("con sistema: %s", got)
+	}
+	// Paginación por cursor: dos páginas de dos, sin repetir ni saltar filas.
+	p1 := x.esperar(x.api(admin, http.MethodGet, "/api/v1/actividad?limit=2"), http.StatusOK)
+	cursor, _ := p1.cuerpo["nextCursor"].(string)
+	if cursor == "" || len(p1.cuerpo["data"].([]any)) != 2 {
+		t.Fatalf("página 1: %s", p1.crudo)
+	}
+	p2 := x.esperar(x.api(admin, http.MethodGet, "/api/v1/actividad?limit=2&cursor="+cursor), http.StatusOK)
+	vistos := map[any]bool{}
+	for _, p := range []respuesta{p1, p2} {
+		for _, f := range p.cuerpo["data"].([]any) {
+			id := f.(map[string]any)["id"]
+			if vistos[id] {
+				t.Fatalf("fila repetida %v", id)
+			}
+			vistos[id] = true
+		}
+	}
+	// Un cursor roto es 422, no un error interno.
+	if r := x.api(admin, http.MethodGet, "/api/v1/actividad?cursor=basura"); r.status != http.StatusUnprocessableEntity && r.status != http.StatusBadRequest {
+		t.Fatalf("cursor roto: %d %s", r.status, r.crudo)
+	}
+	// No se audita la lectura.
+	if n := x.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'actividad.ver' AND resultado = 'ok'`); n != 0 {
+		t.Fatalf("auditó la lectura: %d", n)
+	}
+}
