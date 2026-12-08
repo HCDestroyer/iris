@@ -121,7 +121,6 @@ test.describe("Teléfono: llamadas", () => {
         // Una sola ventana: la de E4a no sale aparte.
         await expect(slot(page, "aviso-centralita")).toHaveCount(0);
         await esperarSinDesbordes(page, '[data-slot="entrante-telefono"]');
-        await captura(page, "04-entrante-cliente");
         await ventana.getByRole("button", { name: "Contestar" }).click();
         await expect.poll(() => sip.de("200").some((r) => /CSeq: 1 INVITE/.test(r) && /Content-Type: application\/sdp/.test(r)), { timeout: 15_000 }).toBe(true);
         const barra = slot(page, "barra-telefono");
@@ -130,7 +129,6 @@ test.describe("Teléfono: llamadas", () => {
         const panel = slot(page, "panel-llamada");
         await expect(panel.getByRole("timer")).toBeVisible();
         await esperarSinDesbordes(page, '[data-slot="panel-llamada"]');
-        await captura(page, "07-en-llamada");
         await panel.getByRole("button", { name: "Silenciar" }).click();
         await expect(panel.getByRole("button", { name: "Silenciada" })).toHaveAttribute("aria-pressed", "true");
         // Tonos de a uno, por INFO.
@@ -139,18 +137,46 @@ test.describe("Teléfono: llamadas", () => {
         await tonos.getByRole("button", { name: "1", exact: true }).click();
         await tonos.getByRole("button", { name: "4", exact: true }).click();
         await expect(slot(page, "tonos-marcados")).toHaveText("14");
-        await captura(page, "10-en-llamada-teclado");
         await expect.poll(() => sip.de("INFO").map((m) => /Signal=(\S)/.exec(m)?.[1])).toEqual(["1", "4"]);
         await tonos.getByRole("button", { name: "Cerrar teclado" }).click();
-        // La nota se guarda sola.
+        // La nota se guarda sola (1,5 s después de dejar de escribir): se espera esa petición, no un tiempo.
+        const guardada = page.waitForResponse((r) => r.request().method() === "POST" && /\/centralitas\/llamadas\/[^/]+\/anotar$/.test(new URL(r.url()).pathname), { timeout: 10_000 });
         await panel.getByLabel("Nota de la llamada").fill("Sigue sin internet. Pide visita mañana.");
-        await expect.poll(() => api.centralita.recibido.anotaciones.length, { timeout: 10_000 }).toBeGreaterThan(0);
+        const respuesta = await guardada;
+        expect(respuesta.ok()).toBe(true);
+        expect(respuesta.request().postDataJSON()).toMatchObject({ nota: "Sigue sin internet. Pide visita mañana." });
         expect(api.centralita.recibido.anotaciones.at(-1)).toMatchObject({ nota: "Sigue sin internet. Pide visita mañana." });
         await panel.getByRole("button", { name: "Colgar" }).click();
         await expect.poll(() => sip.de("BYE").length).toBe(1);
         await expect(barra).toHaveCount(0);
         await expect(panel).toHaveCount(0);
         expect(callId).toContain("@10.20.0.5");
+    });
+
+    // Las capturas van aparte de la prueba funcional: ahí cada una alarga el flujo (y con 6 workers, el
+    // tiempo de la prueba). Aquí solo la entrante, la llamada en curso y el teclado, con sus comprobaciones.
+    test("capturas de la llamada: entrante, en curso y teclado", async ({ page }) => {
+        const { api, sip } = await abrir(page, "/tickets");
+        await listo(page, sip);
+        await expect.poll(() => api.flujoAbierto(), { timeout: 15_000 }).toBe(true);
+        api.centralita.sonar(llamadaCentralita());
+        sip.llamar("+50255123480", ID_LLAMADA);
+        const ventana = slot(page, "entrante-telefono");
+        await expect(ventana).toContainText("María Fernanda Pérez López");
+        await esperarSinDesbordes(page, '[data-slot="entrante-telefono"]');
+        await captura(page, "04-entrante-cliente");
+        await ventana.getByRole("button", { name: "Contestar" }).click();
+        const panel = slot(page, "panel-llamada");
+        await expect(slot(page, "barra-telefono")).toHaveAttribute("data-fase", "en_curso", { timeout: 15_000 });
+        await expect(panel.getByRole("timer")).toBeVisible();
+        await esperarSinDesbordes(page, '[data-slot="panel-llamada"]');
+        await captura(page, "07-en-llamada");
+        await panel.getByRole("button", { name: "Teclado" }).click();
+        const tonos = page.getByRole("dialog", { name: "Teclado" });
+        await tonos.getByRole("button", { name: "1", exact: true }).click();
+        await tonos.getByRole("button", { name: "4", exact: true }).click();
+        await expect(slot(page, "tonos-marcados")).toHaveText("14");
+        await captura(page, "10-en-llamada-teclado");
     });
 
     test("entrante sin cliente: «Rechazar» la devuelve a la centralita (486)", async ({ page }) => {
@@ -323,7 +349,7 @@ test.describe("Teléfono: administración", () => {
 
     test("extensión «En Iris»: la contraseña una vez y «Probar registro» al guardar", async ({ page }) => {
         const { api } = await abrir(page, RUTA, { encendido: false });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await expect(page.getByRole("heading", { name: "Extensión de Rosa Pop" })).toBeVisible();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await expect(page.getByLabel("Usuario SIP")).toHaveValue("205");
@@ -339,7 +365,7 @@ test.describe("Teléfono: administración", () => {
 
     test("la centralita no acepta la contraseña: lo dice y solo deja cambiarla (fail2ban)", async ({ page }) => {
         const { api } = await abrir(page, RUTA, { encendido: false, telefono: { registro: "credenciales" } });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await page.getByLabel("Contraseña SIP", { exact: true }).fill("clave-mala-205");
         await page.getByRole("button", { name: "Guardar" }).click();
@@ -368,7 +394,7 @@ test.describe("Teléfono: administración", () => {
     test("guardar con la centralita en espera (429): queda guardada y dice cuánto esperar", async ({ page }) => {
         // Re-verificación de #252, B3: el 429 de «Probar registro» no es «No se pudo guardar».
         const { api } = await abrir(page, RUTA, { encendido: false, telefono: { rechazosEsperan: 540 } });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await page.getByLabel("Contraseña SIP", { exact: true }).fill("clave-de-la-205");
         await page.getByRole("button", { name: "Guardar" }).click();
@@ -406,14 +432,18 @@ test.describe("Teléfono: administración", () => {
 
     test("«Reintentar» se queda cuando la Issabel no conecta (no gasta la contraseña)", async ({ page }) => {
         const { api } = await abrir(page, RUTA, { encendido: false, telefono: { registro: "no_conecta" } });
-        await slot(page, "extensiones-centralita").getByRole("link", { name: "Configurar la extensión de Rosa Pop" }).click();
+        await slot(page, "extensiones-centralita").getByRole("link", { name: /^Rosa Pop/ }).click();
         await page.getByRole("radio", { name: /En Iris/ }).check({ force: true });
         await page.getByLabel("Contraseña SIP", { exact: true }).fill("clave-de-la-205");
         await page.getByRole("button", { name: "Guardar" }).click();
         const r = slot(page, "resultado-registro");
         await expect(r).toHaveAttribute("data-estado", "no_conecta");
         await expect(r.getByRole("button", { name: "Cambiar la contraseña" })).toHaveCount(0);
-        await r.getByRole("button", { name: "Reintentar" }).click();
+        // El aviso de «Guardar» sale abajo a la derecha, a veces encima de «Reintentar» en escritorio, y
+        // el puntero que pulsó «Guardar» lo deja abierto (su tiempo se pausa mientras está encima): un
+        // clic esperaba hasta agotar la prueba. Se comprueba el aviso y se reintenta con el teclado.
+        await expect(page.locator('[data-region="avisos-emergentes"] [data-slot="toast"]').filter({ hasText: "Extensión guardada" })).toBeVisible();
+        await r.getByRole("button", { name: "Reintentar" }).press("Enter");
         await expect.poll(() => api.telefono.recibido.registros).toBe(2);
     });
 
@@ -429,7 +459,15 @@ test.describe("Teléfono: administración", () => {
         await page.getByText("Confirmo que la Issabel está configurada como dice la guía").click();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `18-admin-preparar-issabel-${test.info().project.name}.png`), fullPage: true });
-        await page.getByRole("button", { name: "Guardar" }).click();
+        await page.getByRole("button", { name: "Guardar y encender" }).click();
+        // Nivel 1: encenderlo deja llamar a la calle por la Issabel, así que confirma con su resumen.
+        const encender = page.getByRole("alertdialog", { name: "¿Guardar y encender el teléfono de Iris?" });
+        await expect(encender.getByRole("term")).toHaveText(["Iris llega a", "Prefijo de salida", "Límites"]);
+        await expect(encender.getByRole("definition").nth(1)).toHaveText("9");
+        expect(api.telefono.recibido.configuraciones).toHaveLength(0);
+        await esperarSinDesbordes(page);
+        await page.screenshot({ path: path.join(carpeta, `18b-admin-guardar-y-encender-${test.info().project.name}.png`) });
+        await encender.getByRole("button", { name: "Guardar y encender" }).click();
         await expect(page.getByText("Teléfono guardado y encendido")).toBeVisible();
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ wssPuerto: 8089, wssRuta: "/ws", prefijoSalida: "9", confirmoRestricciones: true, llamadasPorUsuarioDia: 60 });
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ audioIp: "10.20.0.5", audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 });
@@ -490,7 +528,13 @@ test.describe("Teléfono: administración", () => {
         await relevo.getByRole("button", { name: "Cambiar la clave" }).click();
         const confirmar = page.getByRole("alertdialog", { name: "¿Cambiar la clave del relevo?" });
         await expect(confirmar).toContainText("20 minutos");
-        await confirmar.getByRole("button", { name: "Cambiar la clave" }).click();
+        // Nivel 3: afecta a toda la instalación, así que se escribe CAMBIAR antes de habilitar el botón rojo.
+        await expect(confirmar.getByRole("term")).toContainText(["Alcance", "Clave actual", "La anterior vale"]);
+        const cambiar = confirmar.getByRole("button", { name: "Cambiar la clave" });
+        await expect(cambiar).toBeDisabled();
+        await confirmar.getByRole("textbox", { name: /para confirmar/ }).fill("CAMBIAR");
+        expect(api.telefono.recibido.rotaciones).toBe(0);
+        await cambiar.click();
         await expect(page.getByText("Clave del relevo cambiada")).toBeVisible();
         await expect(slot(page, "secreto-relevo")).toContainText("cambiada el");
         expect(api.telefono.recibido.rotaciones).toBe(1);

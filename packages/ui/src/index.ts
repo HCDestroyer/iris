@@ -168,6 +168,8 @@ export {
 } from "./componentes/selector-fecha";
 export { Tabla, TablaCelda, TablaCuerpo, TablaEncabezado, TablaFila, TablaTitulo } from "./componentes/tabla";
 export {
+    RELLENO_TARJETA,
+    SANGRAR_AL_BORDE,
     Tarjeta,
     TarjetaContenido,
     TarjetaDescripcion,

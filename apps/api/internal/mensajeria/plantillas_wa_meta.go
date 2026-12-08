@@ -44,7 +44,12 @@ type ErrMetaPlantilla struct {
 	SinRespuesta bool
 	// Mensaje para personas de Meta (solo error_user_msg, recortado; nunca message, que es técnico).
 	Mensaje string
+	// causa: el error de red (sin respuesta); nucleo.PeticionNoEnviada lo lee para saber si la
+	// petición ni siquiera salió (DNS, conexión rechazada).
+	causa error
 }
+
+func (e *ErrMetaPlantilla) Unwrap() error { return e.causa }
 
 func (e *ErrMetaPlantilla) Error() string {
 	if e.SinRespuesta {
@@ -90,6 +95,9 @@ type RespuestaCrearMeta struct {
 	ID       string `json:"id"`
 	Status   string `json:"status"`
 	Category string `json:"category"`
+	// Adoptada: no la creó esta llamada; ya estaba en Meta, idéntica, de un envío anterior cuya
+	// respuesta se perdió (plantillaYaCreada).
+	Adoptada bool `json:"-"`
 }
 
 // GraphPlantillas es la parte de la Graph API que usan las plantillas.
@@ -141,6 +149,10 @@ func (g graphPlantillasHTTP) pedir(ctx context.Context, metodo, ruta string, con
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	// Nunca Idempotency-Key ni X-Idempotency-Key en estas peticiones: con esa cabecera, el transporte
+	// de Go trata el POST como idempotente y lo reintenta solo en otra conexión si la primera se
+	// cae. Meta podría aplicarlo dos veces, y el error de ese reintento (p. ej. un dial rechazado)
+	// haría que nucleo.PeticionNoEnviada diera por «no enviada» una petición que sí llegó.
 	if rd != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -151,7 +163,7 @@ func (g graphPlantillasHTTP) pedir(ctx context.Context, metodo, ruta string, con
 func (g graphPlantillasHTTP) hacer(req *http.Request) ([]byte, error) {
 	resp, err := g.m.cfg.HTTPMeta.Do(req)
 	if err != nil {
-		return nil, &ErrMetaPlantilla{SinRespuesta: true}
+		return nil, &ErrMetaPlantilla{SinRespuesta: true, causa: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	leido, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))

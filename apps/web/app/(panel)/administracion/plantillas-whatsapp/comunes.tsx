@@ -142,6 +142,17 @@ export function ErrorPlantilla({ error, reintentar, alUsarNombre, titulo }: { er
                     ) : null}
                 </Aviso>
             );
+        case "existe_en_meta_con_otro_contenido":
+            return (
+                <Aviso tono="error" titulo="Meta ya tiene esta plantilla con otro contenido" data-error="existe_en_meta_con_otro_contenido">
+                    <p>En Meta hay una con este nombre e idioma, pero su encabezado, pie o botones no son los de esta. Tu plantilla quedó guardada; no se perdió nada. Revísala en Meta o envíala con otro nombre.</p>
+                    {problema.sugerencia && alUsarNombre ? (
+                        <Boton variante="contorno" tamano="sm" className="mt-2" onClick={() => alUsarNombre(problema.sugerencia ?? "")}>
+                            Usar «{problema.sugerencia}»
+                        </Boton>
+                    ) : null}
+                </Aviso>
+            );
         case "nombre_bloqueado":
             return (
                 <Aviso tono="error" titulo={problema.disponibleEn ? `Ese nombre se libera el ${fecha(problema.disponibleEn)}` : "Ese nombre está bloqueado"} data-error="nombre_bloqueado">

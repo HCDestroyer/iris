@@ -236,6 +236,26 @@ describe("reintentos (§3)", () => {
         expect(ids[1]).toMatch(RE_UUID7);
     });
 
+    it("clave incierta (500 después de llegar, luego 409 con la misma clave): reenvía con otra clave y no duplica", async () => {
+        const { motor, servidor, reloj } = await montar();
+        await arrancar(motor);
+        servidor.dejarInciertoElProximo();
+        const s = await motor.escribir(12, { texto: "hola" });
+        await vaciarPromesas(10);
+        expect(motor.obtenerEstado().fallidos).toBe(0);
+        await reloj.avanzar(10 * 60_000);
+        await vaciarPromesas(10);
+        const llamadas = servidor.llamadasA("enviarMensaje").map(([, c, clave]) => ({ id: (c as { id: string }).id, clave: clave as string }));
+        // 1) 500 tras el efecto; 2) la misma clave → 409 incierto; 3) otra clave → el mismo mensaje (reenvío).
+        expect(llamadas.map((l) => l.id)).toEqual([s.id, s.id, s.id]);
+        expect(llamadas[0]?.clave).toBe(s.id);
+        expect(llamadas[1]?.clave).toBe(s.id);
+        expect(llamadas[2]?.clave.startsWith(`${s.id}:`)).toBe(true);
+        expect(motor.obtenerEstado()).toMatchObject({ pendientes: 0, fallidos: 0 });
+        // En el servidor quedó un solo mensaje con ese id: el reenvío con otra clave no duplicó.
+        expect(servidor.mensajes.get(12)?.filter((m) => m.id === s.id)).toHaveLength(1);
+    });
+
     it("401: se detiene todo con la cola intacta", async () => {
         const { motor, servidor, reloj } = await montar();
         await arrancar(motor);
