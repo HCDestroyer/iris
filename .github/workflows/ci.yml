@@ -222,10 +222,10 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # Playwright repartido en 4 máquinas (--shard): la suite pasó de 2000 pruebas (4 proyectos) y en
+  # Playwright repartido en 8 máquinas (--shard; con 4 cada parte tardaba 11-17 min): la suite pasó de 2000 pruebas (4 proyectos) y en
   # una sola máquina superaba los 60 min. Cada parte hace su propio build de apps/web.
   web-e2e:
-    name: Web Playwright (${{ matrix.parte }}/4)
+    name: Web Playwright (${{ matrix.parte }}/8)
     needs: detectar
     if: needs.detectar.outputs.web == 'true' && needs.detectar.outputs.e2e_corre == 'true'
     runs-on: ubuntu-24.04
@@ -234,7 +234,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       TZ: UTC
       NEXT_TELEMETRY_DISABLED: '1'
@@ -307,9 +307,9 @@ jobs:
         # oscuro, que casi nunca cambia la lógica, corre completo en main (push) y a mano.
         run: |
           if [ "${{ needs.detectar.outputs.completo }}" = "true" ]; then
-            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4
+            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/8
           else
-            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4 --project=escritorio-claro --project=telefono-claro
+            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/8 --project=escritorio-claro --project=telefono-claro
           fi
         env:
           CI: '1'
