@@ -6,9 +6,11 @@ Conectar la centralita Issabel de la empresa. Cuando suena la extensión de algu
 
 ## Cómo se usa
 
+Arriba, **Centralita lista · N de 5** dice qué falta, en orden, con lo que Iris leyó de verdad: **Conectar la centralita**, **Probar la conexión**, **Encendida y conectada**, **Teléfono en Iris** y **Extensiones de tu equipo**. **Completar lo que falta** lleva al primer paso pendiente; cada paso de la lista también lleva a donde se hace.
+
 1. En **Administración**, abre **Centralita**.
-2. Conecta la centralita con sus datos de conexión.
-3. En **Extensiones**, asigna a cada persona su extensión: dónde le suenan las llamadas de la centralita.
+2. La primera vez, **Conectar centralita** abre los pasos: **Conectar** (dirección, usuario AMI y contraseña), **Probar**, **Confirmar huella** (compárala con la de tu Issabel) y **Encender**. Puedes volver a un paso hecho; nunca saltar a uno que falta.
+3. En **Extensiones**, asigna a cada persona su extensión: dónde le suenan las llamadas de la centralita. Cada fila abre su configuración; su menú **⋯** trae **Configurar** y, al final y en rojo, **Quitar extensión**.
 4. Para contestar y llamar desde el panel, abre **Teléfono en Iris**:
     - escribe el **WSS de la Issabel** y la **Huella del certificado del WSS**;
     - configura **Salir a la calle**: dominio SIP, prefijo de salida y límites de llamadas;
@@ -17,6 +19,8 @@ Conectar la centralita Issabel de la empresa. Cuando suena la extensión de algu
 
 ## Qué significa cada estado
 
+- **Listo / Falta / Recomendado:** cada paso de **Centralita lista**. **Teléfono en Iris** es solo **Recomendado** (no cuenta) si todas las extensiones contestan en el teléfono de escritorio.
+- **No se pudo leer:** Iris no pudo leer las extensiones; no muestra cuánto falta hasta que **Reintentar** funcione.
 - **Primero conecta la centralita:** falta la conexión básica.
 - **Teléfono guardado y encendido:** ya se puede contestar y llamar desde Iris.
 - Sin la confirmación de la guía, el teléfono se apaga al guardar.

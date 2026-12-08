@@ -7,14 +7,11 @@ Conectar los correos de soporte de la empresa. Los correos que llegan a estos bu
 ## Cómo se usa
 
 1. En **Administración**, abre **Buzones de correo**.
-2. Pulsa **Nuevo buzón**.
-3. Escribe la **Dirección** (remitente de las respuestas).
-4. Llena los datos de entrada: **Servidor IMAP**, **Usuario IMAP** y **Contraseña IMAP**. Solo se aceptan conexiones cifradas.
-5. Si quieres, indica una **Carpeta de procesados**: cada correo ya guardado se mueve ahí.
-6. Llena los datos de salida (SMTP) para que salgan las respuestas.
-7. En **Verificación del remitente**, escribe el authserv-id de tu servidor de correo.
-8. Elige la **Categoría por defecto** y la **Prioridad por defecto** de los tickets que abre un correo nuevo.
-9. Pulsa **Crear buzón**. Nace inactivo: pulsa **Probar conexión** y, si todo sale bien, actívalo.
+2. Pulsa **Nuevo buzón**. Se llena en tres pasos (arriba ves en cuál vas): **Recibir**, **Enviar** y **Probar**. **Siguiente** revisa el paso antes de avanzar y puedes volver a uno hecho.
+3. **Recibir:** escribe la **Dirección** (remitente de las respuestas) y los datos de entrada: **Servidor IMAP**, **Usuario IMAP** y **Contraseña IMAP**. Solo se aceptan conexiones cifradas. Si quieres, indica una **Carpeta de procesados**: cada correo ya guardado se mueve ahí. En **Verificación del remitente**, escribe el authserv-id de tu servidor de correo y elige la **Categoría por defecto** y la **Prioridad por defecto** de los tickets que abre un correo nuevo.
+4. **Enviar:** llena los datos de salida (SMTP) para que salgan las respuestas.
+5. **Probar:** revisa el resumen y pulsa **Crear y probar**. El buzón nace inactivo e Iris prueba la conexión; si todo sale bien, pulsa **Activar**.
+6. Para cambiarlo después, **Editar** abre una sola pantalla con la entrada y la salida.
 
 ## Qué significa cada estado
 

@@ -25,6 +25,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { useLectura } from "@/lib/lectura";
 import { textoFechaHora } from "@/lib/reportes/presentacion";
@@ -186,6 +187,8 @@ function DialogoVincular({ usuarioId, alVincular }: { usuarioId: number; alVincu
     const { puede } = useSesion();
     const [abierto, setAbierto] = useState(false);
     const [clave, setClave] = useState(nuevaClaveIdempotencia);
+    // El diálogo sigue montado al cerrarse: al volver a abrirlo (o con otro usuario), clave nueva.
+    useRenovarClaveAlCambiar(`${abierto}:${usuarioId}`, () => setClave(nuevaClaveIdempotencia()));
     const [error, setError] = useState<unknown>(null);
     const verConectores = puede(["integraciones.ver"]);
     const conectores = useLectura<Conector[] | null>(async (signal) =>
@@ -232,7 +235,7 @@ function DialogoVincular({ usuarioId, alVincular }: { usuarioId: number; alVincu
                             <ErrorLectura error={conectores.error} reintentar={conectores.reintentar} que="los conectores" />
                         ) : conectores.estado === "listo" && argos.length === 0 ? (
                             <Aviso tono="warning" titulo="No hay un conector de Argos activo">
-                                Conecta y activa Argos en Administración › Integraciones.
+                                Conecta y activa Argos en Ajustes › Argos y Horus.
                             </Aviso>
                         ) : (
                             <CampoSelector etiqueta="Conector de Argos" error={errors.conectorId?.message} disabled={conectores.estado !== "listo"} {...form.register("conectorId")}>

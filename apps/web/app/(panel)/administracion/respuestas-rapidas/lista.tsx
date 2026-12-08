@@ -1,10 +1,10 @@
 "use client";
 
-import { avisar, Aviso, Boton, CampoBusqueda, DialogoConfirmar, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta } from "@iris/ui";
+import { avisar, Aviso, Boton, CampoBusqueda, DialogoConfirmar, Esqueleto, EstadoVacio, InsigniaEstado } from "@iris/ui";
 import { Pencil, Plus, Power, PowerOff, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
@@ -41,19 +41,18 @@ export function ListaRespuestasRapidas() {
 
     const filtro = q.trim().toLowerCase();
     return (
-        <>
-            <EncabezadoPagina
-                titulo="Respuestas rápidas"
-                descripcion="Textos que los agentes mandan con un toque en la bandeja o escribiendo su atajo. {{nombre}} se cambia por el nombre del cliente."
-                acciones={
-                    <Boton asChild>
-                        <Link href="/administracion/respuestas-rapidas/nueva">
-                            <Plus />
-                            Nueva respuesta
-                        </Link>
-                    </Boton>
-                }
-            />
+        <PantallaAjustesPanel
+            id="respuestas-rapidas"
+            descripcion="Textos que los agentes mandan con un toque en la bandeja o escribiendo su atajo. {{nombre}} se cambia por el nombre del cliente."
+            acciones={
+                <Boton asChild>
+                    <Link href="/administracion/respuestas-rapidas/nueva">
+                        <Plus />
+                        Nueva respuesta
+                    </Link>
+                </Boton>
+            }
+        >
             {lista.estado === "cargando" ? (
                 <div className="grid gap-2" aria-busy="true">
                     <Esqueleto className="h-16" />
@@ -62,9 +61,7 @@ export function ListaRespuestasRapidas() {
             ) : lista.estado === "error" ? (
                 <ErrorLectura error={lista.error} reintentar={lista.reintentar} que="las respuestas rápidas" />
             ) : lista.datos.respuestas.length === 0 ? (
-                <Tarjeta>
-                    <EstadoVacio icono={Zap} titulo="Aún no hay respuestas rápidas" descripcion="Crea las que más se repiten: visita agendada, pedir reinicio del módem, falla en la zona…" />
-                </Tarjeta>
+                <EstadoVacio icono={Zap} titulo="Aún no hay respuestas rápidas" descripcion="Crea las que más se repiten: visita agendada, pedir reinicio del módem, falla en la zona…" />
             ) : (
                 <div className="grid gap-3">
                     <CampoBusqueda etiqueta="Buscar respuestas" etiquetaVisible={false} placeholder="Buscar por atajo, título o texto" valor={q} alCambiar={setQ} className="max-w-sm" />
@@ -73,11 +70,11 @@ export function ListaRespuestasRapidas() {
                             {mensajeDeError(error).titulo}
                         </Aviso>
                     ) : null}
-                    <ul className="grid gap-2" aria-label="Respuestas rápidas">
+                    <ul className="-mx-4 grid divide-y divide-border sm:-mx-5" aria-label="Respuestas rápidas">
                         {lista.datos.respuestas
                             .filter((r) => !filtro || `${r.atajo} ${r.titulo} ${r.texto}`.toLowerCase().includes(filtro))
                             .map((r) => (
-                                <li key={r.id} data-respuesta={r.atajo} className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 sm:flex-nowrap">
+                                <li key={r.id} data-respuesta={r.atajo} className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap sm:px-5">
                                     <div className="grid min-w-0 flex-1 gap-0.5">
                                         <span className="flex min-w-0 items-center gap-2">
                                             <span className="truncate font-semibold">{r.titulo}</span>
@@ -115,6 +112,6 @@ export function ListaRespuestasRapidas() {
                 peligro
                 alConfirmar={() => (cambiar ? alternar(cambiar) : undefined)}
             />
-        </>
+        </PantallaAjustesPanel>
     );
 }

@@ -60,6 +60,7 @@ function Formulario({ ajustes }: { ajustes: AjustesReconexion }) {
 
     return (
         <FormularioPagina
+            tarjetaUnica
             titulo="Reconexión temporal"
             descripcion="Cuando un cliente cortado manda su boleta, el asistente puede pedirle a Argos que lo reconecte mientras caja la revisa. Argos decide con sus reglas."
             alEnviar={form.handleSubmit(guardar)}

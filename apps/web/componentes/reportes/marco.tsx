@@ -1,8 +1,8 @@
 "use client";
 
-import { Aviso, Boton, Esqueleto, Tarjeta, TarjetaContenido, TarjetaDescripcion, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
+import { Aviso, Boton, cn, Esqueleto, SANGRAR_AL_BORDE, Tarjeta, TarjetaContenido, TarjetaDescripcion, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
 import { FileDown, Hourglass, RotateCw } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import type { EstadoLectura } from "@/lib/lectura";
@@ -134,11 +134,23 @@ export function BotonCsv({ reporte, query }: { reporte: Reporte; query: QueryRep
     );
 }
 
-/** Tabla con su título visible (la vista accesible de cada gráfico). */
+/**
+ * Tabla con su título visible (la vista accesible de cada gráfico). Un solo nivel de tarjeta
+ * (regla de Argos): la sección se separa con una línea, su título va en versalitas de 12 px y la
+ * tabla, sin caja propia, llega de borde a borde de la tarjeta (`SANGRAR_AL_BORDE`, que lee el
+ * relleno de `TarjetaContenido`); lo demás (vacíos, «Cargar más») conserva ese relleno.
+ */
 export function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
+    const id = useId();
     return (
-        <section className="grid gap-2" aria-label={titulo}>
-            <h3 className="text-sm font-medium">{titulo}</h3>
+        <section
+            aria-labelledby={id}
+            data-slot="seccion-reporte"
+            className={cn(SANGRAR_AL_BORDE, "grid gap-2 border-t border-separador pt-4 [&>*:not(:has(table))]:mx-[var(--tarjeta-relleno)]")}
+        >
+            <h3 id={id} className="text-xs font-semibold tracking-[0.05em] text-[var(--iris-texto-apagado)] uppercase">
+                {titulo}
+            </h3>
             {children}
         </section>
     );

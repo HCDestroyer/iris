@@ -1,14 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoArea, Desplegable, Dialogo, DialogoConfirmar, DialogoContenido, DialogoPie, Esqueleto, InsigniaEstado, SeccionFormulario } from "@iris/ui";
+import { avisar, Aviso, Boton, Campo, CampoArea, ConfirmacionModal, Desplegable, Dialogo, DialogoContenido, DialogoPie, Esqueleto, InsigniaEstado, SeccionFormulario } from "@iris/ui";
 import { KeyRound, Pencil, RadioTower, RefreshCw } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { formatearFecha } from "@/lib/fechas";
 import { erroresACampos } from "@/lib/formularios";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
+import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import type { Lectura } from "@/lib/lectura";
 import { esquemaRelevo, estadoRelevo, puertosFirewall, urlsDelFormulario, valoresRelevo, type ValoresRelevo } from "@/lib/telefono/administracion";
 import { guardarRelevo, rotarRelevo } from "@/lib/telefono/api";
@@ -165,25 +165,36 @@ export function DialogoRelevo({ relevo: r, alCerrar, alGuardar }: { relevo: Rele
     );
 }
 
-/** «Cambiar la clave»: la anterior vale 20 min; las llamadas más largas se cortan y se vuelve a llamar. */
+/** Palabra que se escribe para cambiar la clave del relevo (nivel 3: afecta a toda la instalación). */
+const ESCRIBIR_ROTAR = "CAMBIAR";
+
+/**
+ * «Cambiar la clave» es nivel 3 (rotar una conexión de toda la instalación): la anterior vale 20 min
+ * y las llamadas más largas se cortan. Se escribe CAMBIAR; si falla, el error queda dentro del modal.
+ */
 export function ConfirmarRotarRelevo({ relevo: r, abierto, alCerrar, alRotar }: { relevo: RelevoTelefono; abierto: boolean; alCerrar: () => void; alRotar: (r: RelevoTelefono) => void }) {
+    // El modal sigue montado al cerrarse: al abrirlo de nuevo, clave nueva.
+    const clave = useClaveIdempotencia(abierto);
     return (
-        <DialogoConfirmar
+        <ConfirmacionModal
             open={abierto}
             onOpenChange={(a) => !a && alCerrar()}
+            peligro
+            icono={KeyRound}
             titulo="¿Cambiar la clave del relevo?"
-            descripcion="Iris genera otra clave. La anterior vale 20 minutos más: hazlo fuera de horario de llamadas, porque las que sigan después se cortan y hay que volver a llamar. Hazlo si crees que alguien pudo verla."
-            textoConfirmar="Cambiar la clave"
+            resumen={[
+                { etiqueta: "Alcance", valor: "Toda la instalación (todas las empresas)" },
+                { etiqueta: "Clave actual", valor: r.secretoRotadoEn ? `Desde el ${formatearFecha(r.secretoRotadoEn)?.slice(0, 10)}` : "La de la instalación" },
+                { etiqueta: "La anterior vale", valor: "20 minutos más" },
+            ]}
+            efecto="Hazlo fuera de horario de llamadas: las que sigan después de 20 minutos se cortan y hay que volver a llamar. Hazlo si crees que alguien pudo verla."
+            escribir={ESCRIBIR_ROTAR}
+            confirmar="Cambiar la clave"
             textoOcupado="Cambiando…"
-            alConfirmar={async () => {
-                try {
-                    const nuevo = await rotarRelevo(r.version);
-                    avisar({ titulo: "Clave del relevo cambiada" });
-                    alRotar(nuevo);
-                } catch (e) {
-                    avisar({ tono: "error", titulo: "No se pudo cambiar la clave", descripcion: mensajeDeError(e).titulo });
-                    alCerrar();
-                }
+            ejecutar={async () => {
+                const nuevo = await conClave(clave, (k) => rotarRelevo(r.version, k));
+                avisar({ titulo: "Clave del relevo cambiada" });
+                alRotar(nuevo);
             }}
         />
     );

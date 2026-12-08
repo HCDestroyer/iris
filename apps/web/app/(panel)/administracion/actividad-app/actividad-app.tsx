@@ -1,12 +1,12 @@
 "use client";
 
 import type { Schema } from "@iris/contratos";
-import { Boton, Esqueleto, EstadoVacio, GrupoSegmentado, Tarjeta } from "@iris/ui";
+import { Boton, Esqueleto, EstadoVacio, GrupoSegmentado } from "@iris/ui";
 import { MapPin, RotateCw, Smartphone, Users } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { InsigniaActividad } from "@/componentes/accesos/insignias";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ESTADOS_ACTIVIDAD, nombrePlataforma, ORDEN_ESTADOS, textoActividad, type ActividadTecnico, type EstadoActividad } from "@/lib/accesos/presentacion";
 import { api, resolver } from "@/lib/api/cliente";
@@ -27,9 +27,9 @@ export function ActividadApp() {
         setActualizando(false);
     }
 
-    const encabezado = (
-        <EncabezadoPagina
-            titulo="Actividad de la app"
+    const pantalla = (contenido: ReactNode) => (
+        <PantallaAjustesPanel
+            id="actividad-app"
             descripcion="Última conexión y sincronización de la app de campo de cada técnico, su versión, lo que tiene sin enviar y su última ubicación."
             acciones={
                 <Boton variante="secundario" onClick={() => void actualizar()} disabled={actualizando || lectura.estado === "cargando"}>
@@ -37,30 +37,24 @@ export function ActividadApp() {
                     {actualizando ? "Actualizando…" : "Actualizar"}
                 </Boton>
             }
-        />
+        >
+            {contenido}
+        </PantallaAjustesPanel>
     );
 
     if (lectura.estado === "cargando") {
-        return (
-            <>
-                {encabezado}
-                <div className="grid gap-3" aria-busy="true">
-                    <span className="sr-only" role="status">
-                        Cargando la actividad…
-                    </span>
-                    <Esqueleto className="h-28" />
-                    <Esqueleto className="h-28" />
-                </div>
-            </>
+        return pantalla(
+            <div className="grid gap-3" aria-busy="true">
+                <span className="sr-only" role="status">
+                    Cargando la actividad…
+                </span>
+                <Esqueleto className="h-28" />
+                <Esqueleto className="h-28" />
+            </div>,
         );
     }
     if (lectura.estado === "error") {
-        return (
-            <>
-                {encabezado}
-                <ErrorLectura error={lectura.error} que="la actividad de la app" reintentar={lectura.reintentar} />
-            </>
-        );
+        return pantalla(<ErrorLectura error={lectura.error} que="la actividad de la app" reintentar={lectura.reintentar} />);
     }
     const { data, sinConexionMin, atrasoMin, generadoEn } = lectura.datos;
     const tecnicos = data ?? [];
@@ -68,10 +62,9 @@ export function ActividadApp() {
     const ahora = Date.parse(generadoEn);
     const cuenta = (e: EstadoActividad) => tecnicos.filter((t) => t.estado === e).length;
     const visibles = filtro === "todos" ? tecnicos : tecnicos.filter((t) => t.estado === filtro);
-    return (
+    return pantalla(
         <>
-            {encabezado}
-            <div className="mb-4 grid gap-3">
+            <div className="grid gap-3">
                 <GrupoSegmentado<Filtro>
                     etiqueta="Filtrar por estado"
                     valor={filtro}
@@ -87,15 +80,13 @@ export function ActividadApp() {
                 </p>
             </div>
             {visibles.length === 0 ? (
-                <Tarjeta>
-                    <EstadoVacio
-                        icono={Users}
-                        titulo={tecnicos.length === 0 ? "Sin técnicos" : "Ningún técnico en este estado"}
-                        descripcion={tecnicos.length === 0 ? "Los técnicos con ficha de agenda activa en tu alcance aparecerán aquí." : "Prueba con otro filtro."}
-                    />
-                </Tarjeta>
+                <EstadoVacio
+                    icono={Users}
+                    titulo={tecnicos.length === 0 ? "Sin técnicos" : "Ningún técnico en este estado"}
+                    descripcion={tecnicos.length === 0 ? "Los técnicos con ficha de agenda activa en tu alcance aparecerán aquí." : "Prueba con otro filtro."}
+                />
             ) : (
-                <ul className="grid gap-3 lg:grid-cols-2" aria-label="Técnicos">
+                <ul className="-mx-4 grid divide-y divide-border border-t border-border sm:-mx-5" aria-label="Técnicos">
                     {visibles.map((t) => (
                         <li key={t.usuarioId} data-tecnico={t.usuarioId}>
                             <TarjetaTecnico t={t} ahora={ahora} />
@@ -103,7 +94,7 @@ export function ActividadApp() {
                     ))}
                 </ul>
             )}
-        </>
+        </>,
     );
 }
 
@@ -123,7 +114,7 @@ function cuando(iso: string | null | undefined, ahora: number): string {
 function TarjetaTecnico({ t, ahora }: { t: ActividadTecnico; ahora: number }) {
     const pos = t.ultimaPosicion;
     return (
-        <Tarjeta className="grid gap-3 p-4">
+        <div className="grid gap-3 px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="grid min-w-0 gap-0.5">
                     <Link href={`/usuarios/${t.usuarioId}`} className="truncate font-medium underline-offset-2 hover:underline">
@@ -161,6 +152,6 @@ function TarjetaTecnico({ t, ahora }: { t: ActividadTecnico; ahora: number }) {
                     )}
                 </Dato>
             </dl>
-        </Tarjeta>
+        </div>
     );
 }

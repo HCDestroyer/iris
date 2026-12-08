@@ -1,6 +1,7 @@
 import { crearCliente, type Schema } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
 import { ErrorTransporte } from "./errores";
+import { crearTransporteChatApi } from "./chat/http";
 import { cabecerasApp, crearSubidorApi, crearTransporteApi, crearTransportePosicionesApi, valorCabeceraApp } from "./http";
 
 interface Pedido {
@@ -163,6 +164,37 @@ describe("crearSubidorApi", () => {
         expect(new Uint8Array(patch?.cuerpo ?? new ArrayBuffer(0))).toEqual(Uint8Array.from([5, 6, 7, 8]));
     });
 
+    it("409 idempotencia_resultado_incierto: consulta el alta con otra clave (idempotente por id) y no queda trabada", async () => {
+        const recibido: Schema<"Adjunto"> = { ...adjunto, recibido: 4 };
+        const { fetch, pedidos } = fetchFalso((p) =>
+            p.cabeceras.get("Idempotency-Key") === adjunto.id
+                ? json(problema("idempotencia_resultado_incierto", 409), { status: 409, headers: { "Content-Type": "application/problem+json" } })
+                : json(recibido, { status: 200 }),
+        );
+        const creado = await crearSubidorApi(clienteCon(fetch)).crear({
+            id: adjunto.id,
+            entidad: "orden",
+            entidadId: "12",
+            tipo: "foto",
+            mime: "image/jpeg",
+            tamano: 8,
+            sha256: "a".repeat(64),
+        });
+        expect(creado).toEqual(recibido);
+        expect(pedidos).toHaveLength(2);
+        const segunda = pedidos[1]?.cabeceras.get("Idempotency-Key") ?? "";
+        expect(segunda.startsWith(`${adjunto.id}:`)).toBe(true);
+        expect(segunda.length).toBeLessThanOrEqual(255);
+        // El mismo cuerpo: el servidor lo reconoce por id y devuelve lo recibido, sin crear otro.
+        expect(new TextDecoder().decode(pedidos[1]?.cuerpo)).toBe(new TextDecoder().decode(pedidos[0]?.cuerpo));
+    });
+
+    it("el 409 incierto nunca es definitivo: se reintenta con espera", () => {
+        const e = new ErrorTransporte("http", "incierto", 409, problema("idempotencia_resultado_incierto", 409));
+        expect(e.esReintentable).toBe(true);
+        expect(new ErrorTransporte("http", "otro", 409, problema("adjunto_existente", 409)).esReintentable).toBe(false);
+    });
+
     it("409 offset_distinto trae el Upload-Offset del servidor en el error", async () => {
         const { fetch } = fetchFalso(() =>
             json(problema("offset_distinto", 409), { status: 409, headers: { "Upload-Offset": "6", "Content-Type": "application/problem+json" } }),
@@ -261,5 +293,18 @@ describe("X-Iris-App", () => {
         const { fetch, pedidos } = fetchFalso(() => json(respuestaLote));
         await crearTransporteApi(clienteCon(fetch)).enviarLote({ dispositivoId: "d1", operaciones: [] });
         expect(pedidos[0]?.cabeceras.get("X-Iris-App")).toBeNull();
+    });
+});
+
+describe("crearTransporteChatApi", () => {
+    it("enviarMensaje usa el id como Idempotency-Key, u otra clave si se la dan", async () => {
+        const id = "0190f000-0000-7000-8000-0000000000bb";
+        const { fetch, pedidos } = fetchFalso(() =>
+            json({ id, conversacion_id: 12, seq: 1, autor_id: 5, autor_nombre: "Ana", texto: "hola", creado_en: null, enviado_en: "2026-10-28T15:00:00Z", eliminado: false, eliminado_en: null, menciones: [] }, { status: 201 }),
+        );
+        const t = crearTransporteChatApi(clienteCon(fetch));
+        await t.enviarMensaje(12, { id, texto: "hola" });
+        await t.enviarMensaje(12, { id, texto: "hola" }, `${id}:otra`);
+        expect(pedidos.map((p) => p.cabeceras.get("Idempotency-Key"))).toEqual([id, `${id}:otra`]);
     });
 });

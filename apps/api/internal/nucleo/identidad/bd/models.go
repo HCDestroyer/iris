@@ -3144,6 +3144,7 @@ type NucleoIdempotencium struct {
 	UpdatedAt    time.Time
 	HashFormato  int16
 	HashClaveID  []byte
+	Reserva      []byte
 }
 
 type NucleoIntentosLogin struct {

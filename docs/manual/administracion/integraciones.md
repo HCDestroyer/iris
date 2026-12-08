@@ -6,10 +6,12 @@ Conectar Iris con ArgosISP (clientes, servicios, facturación e inventario) y co
 
 ## Cómo se usa
 
+Arriba, **Argos listo · N de 5** dice qué falta, en orden y con lo que Iris leyó: **Conectar con Argos**, **Conector activo**, **Primera sincronización**, **Empresas de Argos** y **Técnicos vinculados**. **Completar lo que falta** lleva al primer paso pendiente (por ejemplo, a la ficha del primer técnico sin vincular). Si algo no se pudo leer, no se muestra cuánto falta: pulsa **Reintentar**.
+
 1. En **Administración**, abre **Integraciones**.
 2. Para Argos, escribe la **Dirección del panel de Argos** y pulsa **Conectar con Argos**. Iris te lleva a Argos para que apruebes la conexión y vuelve aquí.
 3. El conector queda apagado hasta que pulses **Activar**. Al activarlo empieza la primera sincronización.
-4. Para Horus Flow (o Argos como opción avanzada), usa **Conectar con otro sistema**: pega el enlace de conexión que generó ese sistema (vale 15 minutos y sirve una vez) y pulsa **Revisar enlace**.
+4. Para Horus Flow (o Argos como opción avanzada), abre **Avanzado** al pie y pulsa **Conectar con un enlace**: pega el enlace de conexión que generó ese sistema (vale 15 minutos y sirve una vez) y pulsa **Revisar enlace**.
 5. Para apagar un conector, pulsa **Desactivar**. Los conectores apagados se pueden eliminar.
 6. Para ver el detalle de Argos, abre [Conexión con Argos](/manual/administracion/argos).
 

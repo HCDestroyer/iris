@@ -64,6 +64,7 @@ function Formulario({ ajustes }: { ajustes: AjustesBandeja }) {
             navegar={router.push}
             volverA="/administracion/colas"
             sucio={form.formState.isDirty}
+            tarjetaUnica
             barra={{ enviando: form.formState.isSubmitting, ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los ajustes: vuelve a abrirlos." } : {}) }}
             error={
                 error ? (

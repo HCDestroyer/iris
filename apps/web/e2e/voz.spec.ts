@@ -2,11 +2,12 @@ import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, EMPRESAS, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, hojaMas, selectorEmpresa } from "./ayudas";
+import { abrirMenu, esTelefono, hojaMas, listaAjustes, selectorEmpresa } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
+import { fallarUnaVez } from "./fallar";
 
 /*
  * Voz E1 (contratos/voz.md §3): personas contestan llamadas de WhatsApp en el panel. «Recibir
@@ -1494,7 +1495,21 @@ test.describe("voz › ajustes", () => {
         // Al intentarlo ya, WhatsApp lo rechaza: error con «Reintentar», sin perder lo guardado.
         api.voz.forzar.aplicar = "error";
         await estado.getByRole("button", { name: "Aplicar ahora" }).click();
+        // Nivel 1: sale a Meta, así que confirma con el resumen de lo que se manda.
+        const confirmar = page.getByRole("alertdialog", { name: "¿Aplicar las llamadas de Soporte en WhatsApp?" });
+        await expect(confirmar.getByRole("term")).toHaveText(["Número", "Recibe llamadas", "Botón de llamar", "Horario en WhatsApp"]);
+        await expect(confirmar).toContainText("los clientes ven el cambio en el chat desde ya");
+        await sinDesbordes(page);
+        await captura(page, "ajustes-numero-aplicar");
+        // Sin respuesta, el error queda dentro del modal y el reintento repite la clave.
+        const claves = await fallarUnaVez(page, "**/api/v1/mensajeria/canales/3/llamadas/aplicar");
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
+        await expect(confirmar).toContainText("Sin conexión con Iris");
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("WhatsApp todavía no los aplica")).toBeVisible();
+        expect(claves).toHaveLength(2);
+        expect(claves[1]).toBe(claves[0]);
+        await expect(confirmar).toBeHidden();
         const error = page.getByRole("form", { name: "Llamadas de Soporte" }).locator('[data-slot="en-whatsapp"]');
         await expect(error).toHaveAttribute("data-estado", "error");
         await expect(error).toContainText("No se pudo aplicar en WhatsApp");
@@ -1502,6 +1517,7 @@ test.describe("voz › ajustes", () => {
         await sinDesbordes(page);
         delete api.voz.forzar.aplicar;
         await error.getByRole("button", { name: "Reintentar" }).click();
+        await confirmar.getByRole("button", { name: "Aplicar en WhatsApp" }).click();
         await expect(page.getByText("Ajustes aplicados en WhatsApp")).toBeVisible();
         await expect(page.locator('[data-slot="en-whatsapp"]')).toHaveCount(0);
     });
@@ -1522,7 +1538,7 @@ test.describe("voz › ajustes", () => {
 
     test("de la empresa: a quién le suena primero y duración; la grabación no se ofrece ni se manda", async ({ page }) => {
         const api = await abrir(page, "/administracion");
-        await page.getByRole("link", { name: /^Llamadas/ }).click();
+        await listaAjustes(page).getByRole("link", { name: /^Llamadas de WhatsApp/ }).click();
         await expect(page).toHaveURL(/\/administracion\/llamadas$/);
         const f = page.getByRole("form", { name: "Ajustes de llamadas" });
         await expect(f.getByLabel("Segundos que suena solo a quien tiene la conversación")).toHaveValue("10");
