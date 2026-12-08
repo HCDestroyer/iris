@@ -47,8 +47,10 @@ test.describe("Botón «Sistema» del encabezado", () => {
         await abrir(page, "/", { estado: "ok" });
         await expect(boton(page)).toHaveAccessibleName("Sistema: todo bien");
         await expect(boton(page).locator('[data-slot="punto-estado"]')).toHaveCount(0);
-        // Con todo bien, Inicio no muestra la tarjeta.
-        await expect(page.getByTestId("tarjeta-salud")).toHaveCount(0);
+        // Inicio muestra siempre «Servidor»: con todo bien, sin filas de problemas.
+        const tarjeta = page.getByTestId("tarjeta-servidor");
+        await expect(tarjeta).toHaveAttribute("data-estado", "ok");
+        await expect(tarjeta.getByRole("list", { name: "Lo que no está bien en el servidor" })).toHaveCount(0);
     });
 
     test("la lectura falla: sin punto y el globo lo dice", async ({ page }) => {
@@ -103,13 +105,33 @@ test.describe("Administración › Salud", () => {
         await captura(page, "salud");
     });
 
-    test("Inicio: «Salud del servidor» solo con lo que no está bien", async ({ page }) => {
+    test("Inicio: «Servidor» siempre a la vista, con CPU, memoria y disco, y aparte lo que no está bien", async ({ page }) => {
         await abrir(page, "/", { estado: "degradado" });
-        const tarjeta = page.getByTestId("tarjeta-salud");
+        const tarjeta = page.getByTestId("tarjeta-servidor");
         await expect(tarjeta).toBeVisible();
-        await expect(tarjeta.locator("[data-componente]")).toHaveCount(3);
-        await expect(tarjeta.locator('[data-componente="api"]')).toHaveCount(0);
-        await expect(tarjeta.locator('[data-componente="disco"]')).toBeVisible();
+        await expect(tarjeta).toHaveAttribute("data-estado", "degradado");
+        // Los tres recursos, cada uno con su porcentaje y su barra; el disco, en ámbar con su texto.
+        await expect(tarjeta.locator("[data-recurso]")).toHaveCount(3);
+        await expect(tarjeta.locator('[data-recurso="cpu"]')).toContainText("15 %");
+        await expect(tarjeta.locator('[data-recurso="memoria"]')).toContainText("31,4 %");
+        const disco = tarjeta.locator('[data-recurso="disco"]');
+        await expect(disco).toContainText("88,1 %");
+        await expect(disco).toContainText("Con problemas");
+        await expect(disco.getByRole("meter")).toHaveAttribute("data-tono", "aviso");
+        await expect(tarjeta.locator('[data-recurso="cpu"]').getByRole("meter")).toHaveAttribute("data-tono", "normal");
+        // Lo que no está bien fuera de los recursos (respaldos) va aparte; el disco no se repite.
+        const problemas = tarjeta.getByRole("list", { name: "Lo que no está bien en el servidor" });
+        await expect(problemas.locator('[data-componente="respaldos"]')).toBeVisible();
+        await expect(problemas.locator('[data-componente="disco"]')).toHaveCount(0);
+        await esperarSinDesbordes(page);
+        await captura(page, "inicio-servidor");
+    });
+
+    test("Inicio: si la salud no se puede leer, «Servidor» lo dice con «Reintentar» y sin números", async ({ page }) => {
+        await abrir(page, "/", { fallaSalud: true });
+        const tarjeta = page.getByTestId("tarjeta-servidor");
+        await expect(tarjeta.getByRole("button", { name: "Reintentar" })).toBeVisible();
+        await expect(tarjeta.locator("[data-recurso]")).toHaveCount(0);
     });
 });
 
