@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -114,7 +115,16 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 				return conexionTelefono{}, err
 			}
 			actor := contexto.ActorDe(ctx)
-			if tk.UsuarioID != actor.ID || tk.SesionID != contexto.SesionDe(ctx).ID || derefEmpresa(tk.EmpresaID) != empresaDeCtx(ctx) {
+			// Un WebSocket del navegador no puede mandar X-Iris-Empresa: con varias empresas (admin con
+			// «todas») la petición llega sin empresa activa. El ticket ya la lleva atada (la fijó
+			// /telefono/abrir con la cabecera): se usa esa si la persona opera en ella.
+			empTk := derefEmpresa(tk.EmpresaID)
+			if e := contexto.EmpresasDe(ctx); e.Estado != contexto.EmpresaActiva && empTk != 0 &&
+				(e.Todas || slices.Contains(e.Disponibles, empTk)) {
+				e.Estado, e.Activa = contexto.EmpresaActiva, empTk
+				ctx = contexto.ConEmpresas(ctx, e)
+			}
+			if tk.UsuarioID != actor.ID || tk.SesionID != contexto.SesionDe(ctx).ID || empTk != empresaDeCtx(ctx) {
 				return conexionTelefono{}, ticketNoValido()
 			}
 			x, motivo, err := m.telefonoDisponible(ctx, q)
