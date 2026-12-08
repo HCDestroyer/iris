@@ -2,7 +2,7 @@ import { cn } from "@iris/ui";
 import type { ComponentProps, ReactNode } from "react";
 
 /**
- * Bloque del panel (nuevo diseño): superficie de tarjeta con borde fino de 1 px y radio de 12 px,
+ * Bloque del panel (nuevo diseño): superficie de tarjeta con borde fino de 1 px y radio de 16 px,
  * con su cabecera (título de 15 px, contador opcional y una acción a la derecha). Lo usan el
  * Inicio, la agenda del mes y el mapa.
  */
@@ -22,7 +22,7 @@ export function Bloque({
     cuerpo?: string;
 }) {
     return (
-        <section className={cn("min-w-0 rounded-xl border border-border bg-card", className)} {...props}>
+        <section className={cn("min-w-0 rounded-2xl border border-border bg-card", className)} {...props}>
             {titulo ? (
                 <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
                     <h2 className="text-[0.9375rem] font-semibold">

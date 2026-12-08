@@ -2,12 +2,12 @@
 
 import type { Schema } from "@iris/contratos";
 import { AvatarUsuario, BarraProgreso, Boton, BotonManualPantalla, cn, Esqueleto, InsigniaEstado, Medidor, Tarjeta } from "@iris/ui";
-import { ChevronRight, ClipboardList, Inbox, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ChevronRight, ClipboardList, Gauge, Inbox, TimerReset, Ticket as IconoTicket, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Bloque, claseEnlaceBloque } from "@/componentes/bloque";
 import { ErrorLectura } from "@/componentes/error-lectura";
-import { TarjetaSaludServidor } from "@/componentes/sistema/tarjeta-inicio";
+import { ServidorInicio } from "@/componentes/inicio/servidor";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
 import type { Calendario, Tecnico } from "@/lib/despacho/calendario";
@@ -89,7 +89,6 @@ export function Inicio() {
                 </div>
             </div>
 
-            <TarjetaSaludServidor />
             {hayBloques ? (
                 <>
                     <Indicadores
@@ -101,18 +100,26 @@ export function Inicio() {
                         reportes={veReportes}
                     />
                     <div className="grid gap-4 [&>*]:min-w-0 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,1fr)]">
-                        <Atencion resumen={resumen} sinTecnico={veOrdenes ? sinTecnico : null} ahora={ahora} />
-                        {veAgenda ? (
-                            <EquipoHoy agenda={agenda} tecnicos={tecnicos} posiciones={vePosiciones ? posiciones : sinLectura()} hoy={hoy} ahora={ahora} />
-                        ) : null}
-                    </div>
-                    <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2">
-                        {resumen ? <TicketsPorDia resumen={resumen} /> : null}
-                        {veReportes ? <SlaPorCategoria sla={sla} /> : null}
+                        <div className="grid content-start gap-4 [&>*]:min-w-0">
+                            <Atencion resumen={resumen} sinTecnico={veOrdenes ? sinTecnico : null} ahora={ahora} />
+                            <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2">
+                                {resumen ? <TicketsPorDia resumen={resumen} /> : null}
+                                {veReportes ? <SlaPorCategoria sla={sla} /> : null}
+                            </div>
+                        </div>
+                        <div className="grid content-start gap-4 [&>*]:min-w-0">
+                            <ServidorInicio />
+                            {veAgenda ? (
+                                <EquipoHoy agenda={agenda} tecnicos={tecnicos} posiciones={vePosiciones ? posiciones : sinLectura()} hoy={hoy} ahora={ahora} />
+                            ) : null}
+                        </div>
                     </div>
                 </>
             ) : (
-                <Accesos />
+                <>
+                    <ServidorInicio />
+                    <Accesos />
+                </>
             )}
         </div>
     );
@@ -120,10 +127,19 @@ export function Inicio() {
 
 /* ---------------------------------------------------------------- Indicadores */
 
-function Tendencia({ valores, etiqueta }: { valores: readonly number[]; etiqueta: string }) {
+/** Las series de las gráficas: la paleta `--iris-grafica-1…5` del rediseño (índigo, cian, fucsia, naranja, amarillo). */
+type Serie = 1 | 2 | 3 | 4;
+const TEXTO_SERIE: Record<Serie, string> = { 1: "text-grafica-1", 2: "text-grafica-2", 3: "text-grafica-3", 4: "text-grafica-4" };
+const SUAVE_SERIE: Record<Serie, string> = { 1: "bg-grafica-1/10", 2: "bg-grafica-2/10", 3: "bg-grafica-3/10", 4: "bg-grafica-4/10" };
+
+function Tendencia({ valores, etiqueta, serie }: { valores: readonly number[]; etiqueta: string; serie: Serie }) {
+    const puntos = puntosTendencia(valores);
+    const ultimo = puntos.split(" ").at(-1)?.split(",") ?? [];
     return (
-        <svg width="96" height="32" viewBox="0 0 96 32" role="img" aria-label={etiqueta} className="hidden shrink-0 overflow-visible text-primary sm:block">
-            <polyline points={puntosTendencia(valores)} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <svg width="96" height="32" viewBox="0 0 96 32" role="img" aria-label={etiqueta} className={cn("hidden shrink-0 overflow-visible sm:block", TEXTO_SERIE[serie])}>
+            <polygon points={`0,32 ${puntos} 96,32`} fill="currentColor" opacity="0.12" />
+            <polyline points={puntos} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {ultimo.length === 2 ? <circle cx={ultimo[0]} cy={ultimo[1]} r="2.5" fill="currentColor" /> : null}
         </svg>
     );
 }
@@ -139,6 +155,8 @@ type Indicador = {
     detalle?: string;
     tendencia?: number[];
     textoTendencia?: string;
+    serie: Serie;
+    icono: LucideIcon;
 };
 
 function Indicadores({
@@ -165,6 +183,8 @@ function Indicadores({
         lista.push({
             id: "abiertos",
             nombre: "Tickets activos",
+            serie: 1,
+            icono: IconoTicket,
             href: "/tickets",
             ...base,
             ...(r
@@ -180,6 +200,8 @@ function Indicadores({
         lista.push({
             id: "sla",
             nombre: "SLA en riesgo",
+            serie: 4,
+            icono: TimerReset,
             href: "/tickets",
             ...base,
             ...(r
@@ -204,6 +226,8 @@ function Indicadores({
         lista.push({
             id: "ordenes",
             nombre: "Órdenes de hoy",
+            serie: 2,
+            icono: CalendarCheck,
             href: "/agenda?vista=dia",
             lectura: agenda.estado,
             reintentar: agenda.reintentar,
@@ -230,6 +254,8 @@ function Indicadores({
         lista.push({
             id: "cumplido",
             nombre: "SLA cumplido · 7 días",
+            serie: 3,
+            icono: Gauge,
             href: reportes ? "/reportes" : "/tickets?vista=todos",
             lectura: resumen.estado,
             reintentar: resumen.reintentar,
@@ -253,10 +279,20 @@ function Indicadores({
 }
 
 function TarjetaIndicador({ indicador: k }: { indicador: Indicador }) {
+    const Icono = k.icono;
+    const clase = "grid content-start gap-2.5 rounded-2xl border border-border bg-card px-4 py-3.5";
+    const cabecera = (
+        <span className="flex min-w-0 items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
+            <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", SUAVE_SERIE[k.serie], TEXTO_SERIE[k.serie])}>
+                <Icono className="size-4" />
+            </span>
+            <span className="truncate">{k.nombre}</span>
+        </span>
+    );
     if (k.lectura === "error") {
         return (
-            <div className="grid content-start gap-2 rounded-xl border border-border bg-card px-4 py-3.5" data-indicador={k.id}>
-                <span className="text-[0.8125rem] font-medium text-muted-foreground">{k.nombre}</span>
+            <div className={clase} data-indicador={k.id}>
+                {cabecera}
                 <p className="text-sm text-error">No se pudo leer.</p>
                 {k.reintentar ? (
                     <Boton variante="secundario" tamano="sm" className="justify-self-start" onClick={k.reintentar}>
@@ -271,36 +307,29 @@ function TarjetaIndicador({ indicador: k }: { indicador: Indicador }) {
             href={k.href}
             data-indicador={k.id}
             aria-label={k.valor !== undefined ? `${k.nombre}: ${k.valor}. ${k.detalle ?? ""}` : k.nombre}
-            className="grid content-start gap-2 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary/50"
+            className={cn(clase, "transition-colors hover:border-primary/50")}
         >
-            <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[0.8125rem] font-medium text-muted-foreground">
-                {k.nombre}
-                {k.nota ? (
-                    <span
-                        className={cn(
-                            "inline-flex h-5 shrink-0 items-center rounded-md px-1.5 text-[0.6875rem] font-semibold whitespace-nowrap",
-                            k.nota.tono === "bien"
-                                ? "bg-success/10 text-success"
-                                : k.nota.tono === "atencion"
-                                  ? "bg-warning/10 text-warning"
-                                  : "bg-elevated text-muted-foreground",
-                        )}
-                    >
-                        {k.nota.texto}
-                    </span>
-                ) : null}
+            <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                {cabecera}
+                {k.nota ? <NotaIndicador nota={k.nota} /> : null}
             </span>
             {k.lectura === "cargando" || k.valor === undefined ? (
                 <Esqueleto className="h-8 w-20" />
             ) : (
                 <span className="flex items-end justify-between gap-2">
                     <span className="text-[1.75rem] leading-none font-semibold tracking-[-0.02em] tabular-nums">{k.valor}</span>
-                    {k.tendencia && k.tendencia.length > 1 ? <Tendencia valores={k.tendencia} etiqueta={k.textoTendencia ?? ""} /> : null}
+                    {k.tendencia && k.tendencia.length > 1 ? <Tendencia valores={k.tendencia} etiqueta={k.textoTendencia ?? ""} serie={k.serie} /> : null}
                 </span>
             )}
             {k.detalle ? <span className="text-xs text-muted-foreground">{k.detalle}</span> : null}
         </Link>
     );
+}
+
+/** El dato de apoyo de un indicador: ícono + texto + color (nunca solo el color). */
+function NotaIndicador({ nota }: { nota: NonNullable<Indicador["nota"]> }) {
+    const tono = nota.tono === "bien" ? "success" : nota.tono === "atencion" ? "warning" : "neutral";
+    return <InsigniaEstado tono={tono} texto={nota.texto} className="min-h-5 px-2 text-[0.6875rem]" />;
 }
 
 /* ---------------------------------------------------------------- Necesita tu atención */
@@ -550,11 +579,11 @@ function TicketsPorDia({ resumen }: { resumen: NonNullable<ReturnType<typeof use
                 <h2 className="text-[0.9375rem] font-semibold">Tickets por día</h2>
                 <span className="flex gap-3 text-xs font-medium text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
-                        <span aria-hidden className="size-2 rounded-[2px] bg-primary" />
+                        <span aria-hidden className="size-2 rounded-[2px] bg-grafica-1" />
                         Nuevos
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                        <span aria-hidden className="size-2 rounded-[2px] bg-muted-foreground/60" />
+                        <span aria-hidden className="size-2 rounded-[2px] bg-grafica-2" />
                         Resueltos
                     </span>
                 </span>
@@ -585,12 +614,12 @@ function BarrasPorDia({ dias }: { dias: readonly DiaTickets[] }) {
                     <div key={d.dia} className="flex h-full flex-col items-center justify-end gap-1.5">
                         <div className="flex h-28 items-end gap-[3px]">
                             <span
-                                className="block w-2.5 rounded-t-[3px] bg-primary sm:w-3.5"
+                                className="block w-2.5 rounded-t-[3px] bg-grafica-1 sm:w-3.5"
                                 style={{ height: `${(d.creados / max) * 100}%` }}
                                 title={`${d.creados} nuevos`}
                             />
                             <span
-                                className="block w-2.5 rounded-t-[3px] bg-muted-foreground/60 sm:w-3.5"
+                                className="block w-2.5 rounded-t-[3px] bg-grafica-2 sm:w-3.5"
                                 style={{ height: `${(d.resueltos / max) * 100}%` }}
                                 title={`${d.resueltos} resueltos`}
                             />
@@ -627,7 +656,7 @@ function SlaPorCategoria({ sla }: { sla: Lectura<Schema<"ReporteSLA"> | null> })
                                     className="grid grid-cols-[minmax(0,8.75rem)_minmax(0,1fr)_2.75rem] items-center gap-2.5 text-[0.8125rem] font-medium"
                                 >
                                     <span className="truncate">{c.categoria ?? "Sin categoría"}</span>
-                                    <Medidor parte={pct / 100} etiqueta={`SLA cumplido en ${c.categoria ?? "Sin categoría"}`} texto={`${pct} %`} claseRiel="h-2" />
+                                    <Medidor parte={pct / 100} etiqueta={`SLA cumplido en ${c.categoria ?? "Sin categoría"}`} texto={`${pct} %`} tono={pct >= 90 ? "normal" : pct >= 70 ? "aviso" : "error"} claseRiel="h-2" />
                                     <span className="text-right font-semibold tabular-nums">{pct} %</span>
                                 </li>
                             );

@@ -69,9 +69,9 @@ function salud(estado: Salud["estado"]): Salud {
         degradado ? c("respaldos", "Respaldos", "degradado", "Último respaldo hace 31 h (1,2 GB)", 2, 31 * 3600) : c("respaldos", "Respaldos", "ok", "Último respaldo hace 3 h (1,2 GB)", 2, 3 * 3600),
     ];
     const host = [
-        c("cpu", "Procesador", "ok", "Carga de 5 min: 1,2 con 8 núcleos (0,2 por núcleo)", null, null),
-        c("memoria", "Memoria", "ok", "Usa 9,8 GB de 31 GB (31,4 %)", null, null),
-        degradado ? c("disco", "Disco de datos", "degradado", "Usa 412 GB de 468 GB (88,1 %); quedan 56 GB", null, null, { porcentaje: 88.1 }) : c("disco", "Disco de datos", "ok", "Usa 210 GB de 468 GB (44,9 %); quedan 258 GB", null, null),
+        c("cpu", "Procesador", "ok", "Carga de 5 min: 1,2 con 8 núcleos (0,2 por núcleo)", null, null, { carga5: 1.2, nucleos: 8, por_nucleo: 0.15 }),
+        c("memoria", "Memoria", "ok", "Usa 9,8 GB de 31 GB (31,4 %)", null, null, { porcentaje: 31.4 }),
+        degradado ? c("disco", "Disco de datos", "degradado", "Usa 412 GB de 468 GB (88,1 %); quedan 56 GB", null, null, { porcentaje: 88.1 }) : c("disco", "Disco de datos", "ok", "Usa 210 GB de 468 GB (44,9 %); quedan 258 GB", null, null, { porcentaje: 44.9 }),
     ];
     const grupo = (clave: Schema<"GrupoSalud">["clave"], nombre: string, componentes: Componente[]): Schema<"GrupoSalud"> => ({
         clave,
