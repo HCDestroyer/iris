@@ -71,7 +71,7 @@ export function PendientesArgos({ ordenId, alCambiar }: { ordenId: number; alCam
                                 Todo quedó aplicado en Argos.
                             </p>
                         ) : null}
-                        <ul className="grid gap-3" aria-label="Pendientes en Argos">
+                        <ul className="divide-y divide-separador" aria-label="Pendientes en Argos">
                             {items.map((p) => (
                                 <FilaPendiente key={p.id} pendiente={p} paginado={paginado} {...(alCambiar ? { alCambiar } : {})} />
                             ))}
@@ -129,7 +129,7 @@ function FilaPendiente({ pendiente: p, paginado, alCambiar }: { pendiente: Pendi
     }
 
     return (
-        <li className="grid gap-2 rounded-lg border p-3" data-pendiente={p.operacion} data-estado={p.estado}>
+        <li className="grid gap-2 py-3 first:pt-0 last:pb-0" data-pendiente={p.operacion} data-estado={p.estado}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{textoOperacion(p.operacion)}</span>
                 <InsigniaPendiente estado={p.estado} />

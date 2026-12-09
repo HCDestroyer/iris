@@ -43,8 +43,6 @@ const filaConCaja = {
 const pantallasConFilasEnCaja = [
     "app/campo/_componentes/acciones-orden.tsx",
     "app/(panel)/tecnicos/\\[id\\]/ficha-tecnico.tsx",
-    "app/(panel)/ordenes/\\[id\\]/evidencias.tsx",
-    "app/(panel)/ordenes/\\[id\\]/pendientes-argos.tsx",
     "app/(panel)/administracion/asistente/visitas/formulario.tsx",
     "app/(panel)/administracion/plantillas/\\[id\\]/detalle-plantilla.tsx",
     "app/(panel)/administracion/horarios/formulario.tsx",
