@@ -525,7 +525,7 @@ Lo que se aprendió al poner el teléfono web en producción.
    **espera 1 minuto** entre intentos; recargar sin parar no lo arregla.
 5. **Personas con varias empresas (técnicos).** El ticket lleva atada la empresa con la que se abrió el
    teléfono y el WebSocket la usa (un WebSocket del navegador no puede mandar `X-Iris-Empresa`). Antes de la
-   corrección (0.47.1 / 0.48.0) abrir el teléfono con varias empresas podía dar `ticket_no_valido`; si lo ves
+   corrección (0.48.0) abrir el teléfono con varias empresas podía dar `ticket_no_valido`; si lo ves
    en una versión anterior, actualiza.
 6. **Una centralita por empresa.** Cada empresa configura la suya y sus extensiones. **Varias empresas pueden
    compartir el mismo Issabel** (mismo host y misma IP de audio, cada una con sus extensiones propias): ver 9.5.
