@@ -1824,6 +1824,13 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 - Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
   `auditoria.acciones`.
 
+## Reportes al estilo Argos (pantallas de operación, PR 4, dic. 2026)
+
+- **Indicadores** con su ícono en un azulejo del color de su serie (, por su posición
+  en la fila), la etiqueta, el valor y su dato de apoyo; sin borde (un solo nivel de tarjeta). La
+  tarjeta de filtros lleva su título «Filtros» con ícono.
+- Las tablas de desglose siguen como  (cifras que se comparan entre filas; ver «Listas y fichas»).
+
 ## Plan por fases
 
 Cada fase:
