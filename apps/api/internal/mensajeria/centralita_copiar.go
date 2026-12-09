@@ -39,8 +39,12 @@ type EntradaCopiarCentralita struct {
 	Nombre          string `json:"nombre,omitempty" maxLength:"80" doc:"Nombre de la nueva centralita. Sin él, el de la empresa de origen"`
 }
 
-// operaEn dice si el actor opera en la empresa (la activa cuenta).
+// operaEn dice si el actor opera en la empresa (la activa cuenta). Conservador: sin usuario, no.
 func operaEn(ctx context.Context, empresa int64) bool {
+	// Solo personas, tokens e integraciones (que pasan por el mismo ACL); cualquier otro actor, no.
+	if !contexto.ActorDe(ctx).EsUsuario() {
+		return false
+	}
 	e := contexto.EmpresasDe(ctx)
 	return e.Todas || slices.Contains(e.Disponibles, empresa) || (e.Estado == contexto.EmpresaActiva && e.Activa == empresa)
 }
@@ -50,6 +54,10 @@ func (m *Modulo) nuevoCopiables() *auditoria.Caso[struct{}, ListaCentralitasCopi
 		Accion: "centralita.copiables", Permiso: nucleo.PermCentralitaConfigurar, AuditarExito: sinAuditar[ListaCentralitasCopiables],
 		Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (ListaCentralitasCopiables, error) {
 			out := ListaCentralitasCopiables{Data: []CentralitaCopiable{}}
+			// Lo mismo que operaEn: un actor que no es usuario no ve ninguna (empresasDelActor lo trataría como «todas»).
+			if !contexto.ActorDe(ctx).EsUsuario() {
+				return out, nil
+			}
 			todas, empresas, err := empresasDelActor(ctx, t)
 			if err != nil {
 				return out, err

@@ -118,7 +118,7 @@ func TestCentralitaCopiarConexionDeOtraEmpresa(t *testing.T) {
 	// Auditada, con su evento, y la contraseña no sale en ninguna parte.
 	var n int
 	if err := x.bd.QueryRow(x.ctx, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'centralita.copiar' AND resultado = 'ok' AND empresa_id = 2
-		AND entrada->'auditoria'->>'copiada_de_empresa_id' = '1'`).Scan(&n); err != nil || n != 1 {
+		AND entidad_id = $1 AND entrada->'auditoria'->>'copiada_de_empresa_id' = '1'`, fmt.Sprint(nueva)).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("auditoría de la copia: %d %v", n, err)
 	}
 	var origen string
