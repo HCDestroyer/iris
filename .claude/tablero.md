@@ -83,6 +83,7 @@
 | 🔵 | Error de cliente con su texto; recarga solo por versión nueva | #370 | otra sesión |
 | 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
 | 🔵 | Diseño del asistente que vende (falta visto bueno del PM) | #375 | otra sesión |
+| ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 
 ## Pendientes del PM
 
