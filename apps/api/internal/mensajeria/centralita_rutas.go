@@ -24,6 +24,12 @@ type extensionQuitarHTTP struct {
 	ExtensionID int64 `path:"extensionId" minimum:"1"`
 }
 
+type centralitaCopiaHTTP struct {
+	nucleo.ConIdempotencia
+	EmpresaID int64 `path:"empresaId" minimum:"1"`
+	Body      EntradaCopiarCentralita
+}
+
 type centralitaIDHTTP struct {
 	ID int64 `path:"id" minimum:"1"`
 }
@@ -63,6 +69,20 @@ func (m *Modulo) registrarCentralita(api huma.API) {
 			"comparó con la de Issabel. 409 `centralita_existente`; 422 `url_no_permitida`, `puerto_no_permitido`, `cifrado_no_configurado`. Evento `centralita.creada`."),
 		func(ctx context.Context, in *cuerpoHTTP[EntradaCrearCentralita]) (*cuerpo[Centralita], error) {
 			return responder(k.Crear.Ejecutar(ctx, in.Body))
+		})
+	huma.Register(api, d(op("centralitasCopiables", http.MethodGet, "/centralitas/copiables", "Centralitas de otras empresas de las que copiar la conexión", conf, http.StatusOK),
+		"Solo las de empresas en las que operas, distintas de la activa. Trae host, puerto, usuario y nombre; nunca la contraseña."),
+		func(ctx context.Context, _ *struct{}) (*cuerpo[ListaCentralitasCopiables], error) {
+			return responder(k.Copiables.Ejecutar(ctx, struct{}{}))
+		})
+	huma.Register(api, d(op("copiarCentralita", http.MethodPost, "/centralitas/copiar-desde/{empresaId}", "Crear la centralita de la empresa activa copiando la de otra", conf,
+		http.StatusCreated, http.StatusConflict, http.StatusForbidden, http.StatusNotFound),
+		"Varias empresas pueden compartir la misma Issabel. Copia host, puerto, usuario, huella confirmada y contraseña (que se vuelve a cifrar en el servidor y nunca sale). "+
+			"Exige operar en las dos empresas. Queda apagada: se prueba y se enciende como cualquier alta. No toca la de origen ni copia el teléfono ni las extensiones. "+
+			"409 `centralita_existente`; 403 si no operas en la de origen; 404 si no tiene centralita; 422 `copia_misma_empresa`, `origen_incompleto`. Evento `centralita.creada` con `origen: copia`."),
+		func(ctx context.Context, in *centralitaCopiaHTTP) (*cuerpo[Centralita], error) {
+			in.Body.EmpresaOrigenID = in.EmpresaID
+			return responder(k.Copiar.Ejecutar(ctx, in.Body))
 		})
 	huma.Register(api, d(op("probarDatosCentralita", http.MethodPost, "/centralitas/probar", "Probar datos de conexión sin guardarlos", conf, http.StatusOK),
 		"Conecta por TLS, entra, hace Ping y ListCommands: `ok`, `permisos_de_mas` (el usuario puede escribir; no se podrá encender) o `no_conecta` "+

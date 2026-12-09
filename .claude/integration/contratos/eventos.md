@@ -511,7 +511,7 @@ claves ni el número del cliente. Todos llevan `empresa_id`, salvo los del servi
 | `servidor_ia.ajustes_cambiados` | `motor_id`, `campos[]` | Umbrales o retención del tablero. |
 | `voz.motor_token_rotado` | `motor_id`, `origen` (`automatica`, `manual`, `enlace`) | Rotación del token de servicio. |
 | `voz.motor_estado_cambiado` | `motor_id`, `de`, `a` (`listo`, `degradado`, `no_disponible`, `incompatible`, `desactivado`), `en_curso`, `version`, `compatible`, `llamadas_cortadas` | Cambio de estado del servidor de voz (salud o compatibilidad). |
-| `centralita.creada` / `centralita.actualizada` | `centralita_id`, `empresa_id`; `tipo`, `modo` (creada); `campos[]`, `activa` (actualizada; el secreto como `secreto_guardado`) | E4: `centralita.configurar`. |
+| `centralita.creada` / `centralita.actualizada` | `centralita_id`, `empresa_id`; `tipo`, `modo`, `origen` (`copia`, solo si se copió la conexión de otra empresa) y `origen_empresa_id` (creada); `campos[]`, `activa` (actualizada; el secreto como `secreto_guardado`) | E4: `centralita.configurar`. |
 | `centralita.estado_cambiado` | `centralita_id`, `empresa_id`, `de`, `a` (`conectada`, `desconectada`, `error`, `desactivada`) | E4: la conexión AMI cambió. |
 | `extension.asignada` / `extension.quitada` | `centralita_id`, `extension_id`, `empresa_id`, `usuario_id` | E4: `centralita.asignar_extension`. |
 | `llamada.vinculada` | `llamada_id`, `empresa_id`, `ticket_id`, `cliente_id` (o null), `usuario_id`, `origen` (`centralita`) | E4a: la persona agregó la llamada de la centralita a un ticket (a elección; nunca automático). |
