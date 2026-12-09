@@ -105,6 +105,32 @@ Consume `orden.cerrada`. Emite `integracion.pendiente_hecho`, `_fallido`, `_agot
 `_reintentado`, `_omitido`, `_corregido`, `_conflicto`, `_bloqueado`, `_desbloqueado`, `_resuelto_manual` y
 `_clave_reutilizada` (contratos/eventos.md, «Pendientes hacia Argos»).
 
+## Contrato 0.16.0: claves de los equipos del cliente (§14; `claves_equipo.go`)
+
+- `OpClaveEquipo` (`clave_equipo`): `POST /servicios/:id/equipos-cliente/clave` con
+  `iris:clave-equipo:<orden_id>:<operacion_id>` y `X-Iris-Actor` del técnico. Cuerpo `{ rol, serie | mac, usuario?,
+  reemplaza? }`; la clave va en el depósito de tránsito (`Campos["clave"]`) y se mezcla al enviar (claves ordenadas: los
+  mismos bytes en cada intento).
+- Nace `bloqueado` con `esperando_cierre` (`EncolarClaveEquipo`). El suscriptor de `orden.cerrada` la libera
+  (`liberarClavesEquipo`) con `depende_de` = lo que aplica los equipos de la orden y aún puede aplicarse (activar-instalacion,
+  comodatos, cambios, devoluciones, intentos y aprovisionar en `pendiente`, `en_curso`, `bloqueado` o `hecho`). Si Argos ya no
+  informa 0.16.0 al cerrar, queda `fallido_negocio` `sin_contrato_claves` y se borra el depósito.
+- `200` → hecho y el depósito se borra. `409 equipo_cliente_distinto` → `fallido_negocio` con `respuesta = { actual: { rol,
+  serie, mac } }` (de `extensions.actual`, solo identificadores; `conector.ErrorRemoto.EquipoActual`) y el depósito se
+  conserva para «Reemplazar equipo» (`ReemplazarClaveEquipo`: suma `reemplaza` y vuelve a la cola con la misma clave; Argos
+  no guarda la clave de un 4xx). Los 422 de §14.6 → `fallido_negocio` con un texto claro (`TextoClaveEquipo`), sin
+  reintento, y el depósito se borra. `409 idempotencia_en_curso` y 5xx se reintentan como todo §3.
+- **Vida de la clave en Iris (complemento de §14.5 del lado de Iris; §14.5 es espejo del contrato):** la clave y el
+  usuario van solo en el depósito de tránsito cifrado (el payload lleva `con_usuario: true`, que se quita al enviar: los
+  bytes hacia Argos son `{ clave, rol, serie | mac, usuario?, reemplaza? }`). Se borran al `200` y a un 422. Tras
+  `409 equipo_cliente_distinto` o con el pendiente `agotado` se **guardan cifrados hasta 7 días** desde que se anotaron, para
+  «Reemplazar equipo» o «Reintentar»; después los purga el job diario (`PurgarTransito`) y el pendiente queda
+  `clave_vencida` (se anota en Argos). La API de pendientes oculta `clave` y `usuario` (`***`) si alguna vez llegaran al
+  payload. `ultimo_error` y `integracion.pendiente_fallido` llevan solo «HTTP <status> <código>» y el texto de Iris, nunca el
+  `detail` de Argos.
+- Orden fallida o cancelada: `DetenerPasos` también detiene las claves (resuelto_manual con el motivo) y borra el depósito.
+- `ClavesDeOrdenes` arma el estado por orden para campo (sin la clave ni el usuario).
+
 ## Contrato 0.14.0: vínculo del técnico y clave reutilizada (§6.6, §3.10)
 
 - **`depende_de` el vinculado (`vinculo.go`).** Con Iris informando 0.14.0 (`argos.Config.ContratoIris`) y

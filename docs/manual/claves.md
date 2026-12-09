@@ -46,6 +46,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/campo (Chat)` | `campo/chat` | `docs/manual/campo/chat.md` |
 | `/campo?orden=N&paso=checklist` | `campo/checklist` | `docs/manual/campo/checklist.md` |
 | `/campo?orden=N (firma y cierre)` | `campo/cierre` | `docs/manual/campo/cierre.md` |
+| `/campo?orden=N&paso=claves` | `campo/claves-equipos` | `docs/manual/campo/claves-equipos.md` |
 | `/campo?orden=N&paso=fotos` | `campo/fotos` | `docs/manual/campo/fotos.md` |
 | `/campo (Hoy)` | `campo/hoy` | `docs/manual/campo/hoy.md` |
 | `/campo?orden=N&paso=llegada` | `campo/llegada` | `docs/manual/campo/llegada.md` |

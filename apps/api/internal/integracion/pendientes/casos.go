@@ -104,6 +104,8 @@ func aPendiente(f pendientesbd.IntegracionPendiente) Pendiente {
 		ocultos = camposOcultosCambioTitular
 	case slices.Contains(OperacionesTitular, f.Operacion):
 		ocultos = camposOcultosTitular
+	case f.Operacion == OpClaveEquipo:
+		ocultos = camposOcultosClave
 	}
 	ocultarCampos(p.Payload, ocultos)
 	ocultarCampos(p.PayloadConflicto, ocultos)

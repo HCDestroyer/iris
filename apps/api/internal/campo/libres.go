@@ -34,8 +34,10 @@ type AjustesCampo struct {
 	// Activación desde la orden (contrato 0.9.0 §12.2) y bienvenida (§12.5).
 	ActivacionModo        string `json:"activacionModo" enum:"al_cerrar,exigir_lista,pendiente_agente" doc:"Cómo se activa el servicio de una instalación: al cerrar (de fábrica), exigir la activación lista para cerrar (salvo un supervisor con motivo) o cerrar con la activación pendiente para un agente. Solo aplica si Argos puede aprovisionar en la empresa; la plantilla puede cambiarlo"`
 	CierreExigeBienvenida bool   `json:"cierreExigeBienvenida" doc:"Con «exigir la activación lista», el cierre exige además la bienvenida enviada (o no enviada porque el cliente no acepta avisos). Apagado de fábrica"`
-	PorDefecto            bool   `json:"porDefecto" doc:"La empresa no los ha fijado: son los de Iris (todo apagado)"`
-	Version               int32  `json:"version" doc:"Versión de los de la empresa (0 si son los por defecto)"`
+	// Claves de los equipos del cliente (contrato 0.16.0 §14).
+	CierreExigeClaves bool  `json:"cierreExigeClaves" doc:"El técnico no puede saltar el paso «Claves de los equipos» al cerrar una instalación o una visita desde la app: anota al menos una. Solo aplica con Argos en el contrato 0.16.0. Apagado de fábrica"`
+	PorDefecto        bool  `json:"porDefecto" doc:"La empresa no los ha fijado: son los de Iris (todo apagado)"`
+	Version           int32 `json:"version" doc:"Versión de los de la empresa (0 si son los por defecto)"`
 }
 
 // EntradaFijarAjustes fija los ajustes de la empresa activa.
@@ -45,11 +47,12 @@ type EntradaFijarAjustes struct {
 	// Sin ellos, quedan como estaban (o los de fábrica).
 	ActivacionModo        *string `json:"activacionModo,omitempty" enum:"al_cerrar,exigir_lista,pendiente_agente"`
 	CierreExigeBienvenida *bool   `json:"cierreExigeBienvenida,omitempty"`
+	CierreExigeClaves     *bool   `json:"cierreExigeClaves,omitempty"`
 }
 
 func aAjustes(f campobd.CampoAjuste, empresa *int64) AjustesCampo {
 	return AjustesCampo{EmpresaID: empresa, TecnicosTomanLibres: f.TecnicosTomanLibres, Version: f.Version,
-		ActivacionModo: f.ActivacionModo, CierreExigeBienvenida: f.CierreExigeBienvenida}
+		ActivacionModo: f.ActivacionModo, CierreExigeBienvenida: f.CierreExigeBienvenida, CierreExigeClaves: f.CierreExigeClaves}
 }
 
 func porDefecto(empresa *int64) AjustesCampo {
@@ -132,8 +135,9 @@ func (m *Modulo) nuevoFijarAjustes() *auditoria.Caso[EntradaFijarAjustes, Ajuste
 					return AjustesCampo{}, nucleo.ConflictoVersion("ajustes_campo", deref(empresa))
 				}
 				modo, bienvenida := valoresActivacion(in, ModoAlCerrar, false)
+				claves := in.CierreExigeClaves != nil && *in.CierreExigeClaves
 				f, err = q.CrearAjustes(ctx, campobd.CrearAjustesParams{EmpresaID: empresa, TecnicosTomanLibres: in.TecnicosTomanLibres,
-					ActivacionModo: modo, CierreExigeBienvenida: bienvenida})
+					ActivacionModo: modo, CierreExigeBienvenida: bienvenida, CierreExigeClaves: claves})
 				if err != nil {
 					return AjustesCampo{}, err
 				}
@@ -146,6 +150,9 @@ func (m *Modulo) nuevoFijarAjustes() *auditoria.Caso[EntradaFijarAjustes, Ajuste
 				}
 				if bienvenida {
 					campos = append(campos, "cierre_exige_bienvenida")
+				}
+				if claves {
+					campos = append(campos, "cierre_exige_claves")
 				}
 			case err != nil:
 				return AjustesCampo{}, err
@@ -163,11 +170,18 @@ func (m *Modulo) nuevoFijarAjustes() *auditoria.Caso[EntradaFijarAjustes, Ajuste
 				if antes.CierreExigeBienvenida != bienvenida {
 					campos = append(campos, "cierre_exige_bienvenida")
 				}
+				claves := antes.CierreExigeClaves
+				if in.CierreExigeClaves != nil {
+					claves = *in.CierreExigeClaves
+				}
+				if antes.CierreExigeClaves != claves {
+					campos = append(campos, "cierre_exige_claves")
+				}
 				if len(campos) == 0 {
 					return AjustesCampo{}, nucleo.ReglaNegocio("sin_cambios", "Los ajustes ya están así")
 				}
 				f, err = q.GuardarAjustes(ctx, campobd.GuardarAjustesParams{ID: antes.ID, Version: antes.Version, TecnicosTomanLibres: in.TecnicosTomanLibres,
-					ActivacionModo: modo, CierreExigeBienvenida: bienvenida})
+					ActivacionModo: modo, CierreExigeBienvenida: bienvenida, CierreExigeClaves: claves})
 				if err != nil {
 					return AjustesCampo{}, nucleo.VerificarVersion(err, "ajustes_campo", antes.ID)
 				}
@@ -176,6 +190,7 @@ func (m *Modulo) nuevoFijarAjustes() *auditoria.Caso[EntradaFijarAjustes, Ajuste
 			return aAjustes(f, empresa), t.Emitir("campo.ajustes_cambiados", map[string]any{
 				"empresa_id": empresa, "campos": campos, "tecnicos_toman_libres": f.TecnicosTomanLibres,
 				"activacion_modo": f.ActivacionModo, "cierre_exige_bienvenida": f.CierreExigeBienvenida,
+				"cierre_exige_claves": f.CierreExigeClaves,
 			})
 		},
 	})
