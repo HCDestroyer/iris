@@ -74,7 +74,7 @@ func (q *Queries) AdjuntosDeOrdenes(ctx context.Context, ordenes []int64) ([]Cam
 
 const ajustesDeEmpresa = `-- name: AjustesDeEmpresa :one
 
-SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0)
+SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0)
 `
 
 // Ajustes de la app de campo por empresa ---------------------------------------------
@@ -90,12 +90,13 @@ func (q *Queries) AjustesDeEmpresa(ctx context.Context, empresaID *int64) (Campo
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
 
 const ajustesDeEmpresaParaActualizar = `-- name: AjustesDeEmpresaParaActualizar :one
-SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0) FOR UPDATE
+SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0) FOR UPDATE
 `
 
 func (q *Queries) AjustesDeEmpresaParaActualizar(ctx context.Context, empresaID *int64) (CampoAjuste, error) {
@@ -110,6 +111,7 @@ func (q *Queries) AjustesDeEmpresaParaActualizar(ctx context.Context, empresaID 
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
@@ -967,7 +969,7 @@ func (q *Queries) CorteManualPorClave(ctx context.Context, arg CorteManualPorCla
 const crearAjustes = `-- name: CrearAjustes :one
 INSERT INTO campo.ajustes (empresa_id, tecnicos_toman_libres, activacion_modo, cierre_exige_bienvenida)
 VALUES ($1, $2, $3, $4)
-RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida
+RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves
 `
 
 type CrearAjustesParams struct {
@@ -994,6 +996,7 @@ func (q *Queries) CrearAjustes(ctx context.Context, arg CrearAjustesParams) (Cam
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
@@ -2355,7 +2358,7 @@ const guardarAjustes = `-- name: GuardarAjustes :one
 UPDATE campo.ajustes SET tecnicos_toman_libres = $1, activacion_modo = $2,
     cierre_exige_bienvenida = $3, version = version + 1, updated_at = now()
 WHERE id = $4 AND version = $5
-RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida
+RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves
 `
 
 type GuardarAjustesParams struct {
@@ -2384,6 +2387,7 @@ func (q *Queries) GuardarAjustes(ctx context.Context, arg GuardarAjustesParams) 
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }

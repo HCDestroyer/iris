@@ -37,7 +37,7 @@ import (
 // Modulo.contratoIris(), que solo cambia con Config.ContratoIris (pruebas); Iris informa la menor
 // entre esa y la de Argos (contratoAInformar), y lo que hace hacia Argos depende del contrato acordado
 // con el conector (conector.ContratoAcordado: la menor entre la de Argos y la que Argos aceptó).
-const ContratoIris = "0.15.0"
+const ContratoIris = "0.16.0"
 
 // VersionInventarioTecnico es la primera versión de Argos que entiende `tecnico` (§3.3). Argos
 // 1.5.x lo ignora y, sin bodega_id, responde 422 «bodega_id required».
@@ -120,6 +120,27 @@ const ContratoClavesPorOperacion = "0.14.0"
 // Falla cerrado.
 func (m *Modulo) ClavesPorOperacion(ctx context.Context, q conector.DBTX) (bool, error) {
 	return m.contratoAlMenos(ctx, q, ContratoClavesPorOperacion)
+}
+
+// ContratoClavesEquipo es el primer contrato con las claves de los equipos del cliente (0.16.0 §14):
+// POST /servicios/:id/equipos-cliente/clave.
+const ContratoClavesEquipo = "0.16.0"
+
+// SoportaClavesEquipo indica si el contrato incluye las claves de los equipos (0.16.0).
+func SoportaClavesEquipo(contrato *string) bool {
+	return conector.VersionAlMenos(contrato, ContratoClavesEquipo)
+}
+
+// ClavesEquipo indica si el conector Argos registrado más reciente (activo o, si no hay, el último)
+// acordó contrato ≥ 0.16.0: el técnico anota las claves de los equipos del cliente en Iris. Falla
+// cerrado: false sin conector o sin contrato informado («Anota las claves en Argos»).
+func (m *Modulo) ClavesEquipo(ctx context.Context, q conector.DBTX) (bool, error) {
+	return m.contratoAlMenos(ctx, q, ContratoClavesEquipo)
+}
+
+// ClavesEquipoDisponibles: ClavesEquipo sin el módulo (campo, por función de paquete).
+func ClavesEquipoDisponibles(ctx context.Context, q conector.DBTX) (bool, error) {
+	return contratoArgosAlMenos(ctx, q, ContratoClavesEquipo)
 }
 
 // contratoAlMenos: el conector Argos registrado más reciente (activo o, si no hay, el último)

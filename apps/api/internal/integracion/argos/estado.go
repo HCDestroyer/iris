@@ -249,6 +249,10 @@ func FuncionesApagadas(version, contrato *string) []FuncionApagada {
 	if !SoportaAprobarComprobantes(contrato) {
 		f = append(f, FuncionApagada{Codigo: "aprobar_comprobantes", Desde: "contrato 0.7.0", Texto: "No se aprueban ni rechazan boletas desde la conversación"})
 	}
+	if !SoportaClavesEquipo(contrato) {
+		f = append(f, FuncionApagada{Codigo: "claves_equipos", Desde: "contrato " + ContratoClavesEquipo,
+			Texto: "El técnico no anota en Iris las claves de los equipos del cliente: se anotan en Argos"})
+	}
 	if !SoportaTitularEmpresa(contrato) {
 		f = append(f, FuncionApagada{Codigo: "titular_empresa", Desde: "contrato " + ContratoTitularEmpresa,
 			Texto: "En la instalación no se cambia el titular a una empresa (con su NIT y representante)"})

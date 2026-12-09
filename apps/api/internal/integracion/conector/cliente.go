@@ -134,6 +134,10 @@ type ErrorRemoto struct {
 	// de `extensions`, solo los que son un número o un código simple (máx. 20). Ej.:
 	// aprovisionamiento_id e iniciado_por del 409 aprovisionamiento_en_curso (0.14.3 §12.2).
 	Extensiones map[string]string
+	// EquipoActual: `actual { rol, serie, mac }` del 409 equipo_cliente_distinto (contrato 0.16.0
+	// §14.3), de primer nivel o dentro de `extensions`. Solo identificadores (serie y MAC con letras,
+	// dígitos y `:._-`, hasta 64): nunca texto libre ni la clave. nil si no vino o no se entiende.
+	EquipoActual *EquipoActual
 
 	reintentarEn time.Duration
 	causa        error
@@ -518,6 +522,7 @@ func (c *Cliente) errorDeRespuesta(resp *http.Response, crudo []byte) *ErrorRemo
 		e.Tipo, e.Titulo, e.Detalle = p.Type, p.Title, p.Detail
 		e.Codigo = codigoDeProblema(p.Code, p.Type)
 		e.Extensiones = extensionesDe(crudo)
+		e.EquipoActual = equipoActualDe(crudo)
 		for i, f := range p.Errors {
 			if i >= 20 {
 				break
@@ -594,6 +599,53 @@ func extensionesDe(crudo []byte) map[string]string {
 		}
 	}
 	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// EquipoActual es el aparato que Argos tiene hoy en un rol del servicio (0.16.0 §14.3).
+type EquipoActual struct {
+	Rol   string `json:"rol"`
+	Serie string `json:"serie,omitempty"`
+	MAC   string `json:"mac,omitempty"`
+}
+
+// identificadorEquipo: una serie o una MAC (sin espacios ni texto libre).
+var identificadorEquipo = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,64}$`)
+
+// equipoActualDe lee `actual` (en `extensions` o de primer nivel). Un valor que no es un
+// identificador se descarta; sin rol o sin serie ni MAC, nil.
+func equipoActualDe(crudo []byte) *EquipoActual {
+	var todo struct {
+		Actual     json.RawMessage `json:"actual"`
+		Extensions struct {
+			Actual json.RawMessage `json:"actual"`
+		} `json:"extensions"`
+	}
+	if json.Unmarshal(crudo, &todo) != nil {
+		return nil
+	}
+	fuente := todo.Extensions.Actual
+	if len(fuente) == 0 {
+		fuente = todo.Actual
+	}
+	var a struct {
+		Rol   *string `json:"rol"`
+		Serie *string `json:"serie"`
+		MAC   *string `json:"mac"`
+	}
+	if len(fuente) == 0 || json.Unmarshal(fuente, &a) != nil || a.Rol == nil || !codigoSimple.MatchString(*a.Rol) {
+		return nil
+	}
+	out := &EquipoActual{Rol: *a.Rol}
+	if a.Serie != nil && identificadorEquipo.MatchString(*a.Serie) {
+		out.Serie = *a.Serie
+	}
+	if a.MAC != nil && identificadorEquipo.MatchString(*a.MAC) {
+		out.MAC = *a.MAC
+	}
+	if out.Serie == "" && out.MAC == "" {
 		return nil
 	}
 	return out
