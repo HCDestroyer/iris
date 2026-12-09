@@ -59,10 +59,10 @@ func tiposConClaves(tipo string) bool { return tipo == tipoInstalacion || tipo =
 type EntradaAnotarClaveEquipo struct {
 	ID      int64   `json:"-"`
 	Rol     string  `json:"rol,omitempty" enum:"antena_cliente,router_cliente,onu" doc:"Obligatorio (422 rol_requerido): antena_cliente (CPE) y router_cliente en inalámbrico; router_cliente y onu en fibra"`
-	Serie   *string `json:"serie,omitempty" minLength:"1" maxLength:"64" doc:"Exactamente una de serie o mac (precargada del equipo instalado cuando se puede). Argos la guarda en mayúsculas"`
-	MAC     *string `json:"mac,omitempty" maxLength:"17" doc:"AA:BB:CC:DD:EE:FF; se acepta con -, : o sin separador (422 mac_invalida)"`
-	Usuario *string `json:"usuario,omitempty" maxLength:"64" auditoria:"sensible" doc:"Opcional; de 1 a 64 caracteres, sin caracteres de control"`
-	Clave   string  `json:"clave" maxLength:"128" auditoria:"sensible" doc:"De 1 a 128 caracteres (422 clave_invalida), sin caracteres de control. Nunca se devuelve ni queda en Iris: viaja cifrada hasta Argos y se borra al 200"`
+	Serie   *string `json:"serie,omitempty" doc:"Exactamente una de serie o mac (precargada del equipo instalado cuando se puede). Argos la guarda en mayúsculas"`
+	MAC     *string `json:"mac,omitempty" doc:"AA:BB:CC:DD:EE:FF; se acepta con -, : o sin separador (422 mac_invalida)"`
+	Usuario *string `json:"usuario,omitempty" auditoria:"sensible" doc:"Opcional; de 1 a 64 caracteres, sin caracteres de control (422 usuario_invalido)"`
+	Clave   string  `json:"clave" auditoria:"sensible" doc:"De 1 a 128 caracteres (422 clave_invalida), sin caracteres de control. Nunca se devuelve ni queda en Iris: viaja cifrada hasta Argos y se borra al 200"`
 	Sync    *OpSync `json:"-"`
 }
 

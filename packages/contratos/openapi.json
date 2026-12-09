@@ -11704,12 +11704,10 @@
         "properties": {
           "clave": {
             "description": "De 1 a 128 caracteres (422 clave_invalida), sin caracteres de control. Nunca se devuelve ni queda en Iris: viaja cifrada hasta Argos y se borra al 200",
-            "maxLength": 128,
             "type": "string"
           },
           "mac": {
             "description": "AA:BB:CC:DD:EE:FF; se acepta con -, : o sin separador (422 mac_invalida)",
-            "maxLength": 17,
             "type": "string"
           },
           "rol": {
@@ -11723,13 +11721,10 @@
           },
           "serie": {
             "description": "Exactamente una de serie o mac (precargada del equipo instalado cuando se puede). Argos la guarda en mayúsculas",
-            "maxLength": 64,
-            "minLength": 1,
             "type": "string"
           },
           "usuario": {
-            "description": "Opcional; de 1 a 64 caracteres, sin caracteres de control",
-            "maxLength": 64,
+            "description": "Opcional; de 1 a 64 caracteres, sin caracteres de control (422 usuario_invalido)",
             "type": "string"
           }
         },

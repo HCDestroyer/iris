@@ -104,8 +104,12 @@ func EncolarClaveEquipo(ctx context.Context, t *auditoria.Tx, cif *nucleo.Cifrad
 	} else {
 		cuerpo["mac"] = c.MAC
 	}
+	transito := Transito{Campos: map[string]any{"clave": c.Clave}}
 	if c.Usuario != nil {
-		cuerpo["usuario"] = *c.Usuario
+		// El usuario también va solo en el depósito cifrado; el payload guarda que lo hay, sin el valor
+		// (marcaConUsuario, que se quita al enviar: los bytes hacia Argos son los mismos).
+		cuerpo[marcaConUsuario] = true
+		transito.Campos["usuario"] = *c.Usuario
 	}
 	bytesCuerpo, err := json.Marshal(cuerpo)
 	if err != nil {
@@ -124,8 +128,22 @@ func EncolarClaveEquipo(ctx context.Context, t *auditoria.Tx, cif *nucleo.Cifrad
 		EmpresaID: c.EmpresaID, Operacion: OpClaveEquipo, IdempotencyKey: clave, Entidad: "orden",
 		EntidadID: strconv.FormatInt(c.OrdenID, 10), Ruta: "/servicios/" + strconv.FormatInt(c.ServicioID, 10) + "/equipos-cliente/clave",
 		Cuerpo: bytesCuerpo, Desde: c.Desde, Actor: ActorUsuario(c.Actor), Esperando: EsperandoCierre,
-	}, &Transito{Campos: map[string]any{"clave": c.Clave}}, nil)
+	}, &transito, nil)
 }
+
+// marcaConUsuario: en el payload de clave_equipo, que la clave lleva usuario (va en el depósito). No
+// sale hacia Argos (cuerpoClaveEquipo la quita).
+const marcaConUsuario = "con_usuario"
+
+// cuerpoClaveEquipo: el cuerpo que sale hacia Argos, sin la marca de Iris.
+func cuerpoClaveEquipo(cuerpo map[string]any) map[string]any {
+	delete(cuerpo, marcaConUsuario)
+	return cuerpo
+}
+
+// camposOcultosClave: la clave y el usuario de un equipo nunca se muestran en la API de pendientes
+// (no van en el payload; si llegaran, ***).
+var camposOcultosClave = map[string]bool{"png_base64": true, "clave": true, "usuario": true}
 
 func descartarEsperando(ctx context.Context, t *auditoria.Tx, orden int64, rol string, usuario int64, ahora time.Time) error {
 	filas, err := pendientesbd.New(t).DescartarClavesEsperando(ctx, pendientesbd.DescartarClavesEsperandoParams{
@@ -261,14 +279,14 @@ func estadoClave(f pendientesbd.IntegracionPendiente) EstadoClave {
 		e.OperacionID = f.IdempotencyKey[i+1:]
 	}
 	var cuerpo struct {
-		Rol       string              `json:"rol"`
-		Serie     string              `json:"serie"`
-		MAC       string              `json:"mac"`
-		Usuario   *string             `json:"usuario"`
-		Reemplaza *EquipoIdentificado `json:"reemplaza"`
+		Rol        string              `json:"rol"`
+		Serie      string              `json:"serie"`
+		MAC        string              `json:"mac"`
+		ConUsuario bool                `json:"con_usuario"`
+		Reemplaza  *EquipoIdentificado `json:"reemplaza"`
 	}
 	_ = json.Unmarshal(f.Payload, &cuerpo)
-	e.Rol, e.Serie, e.MAC, e.ConUsuario, e.Reemplaza = cuerpo.Rol, cuerpo.Serie, cuerpo.MAC, cuerpo.Usuario != nil, cuerpo.Reemplaza
+	e.Rol, e.Serie, e.MAC, e.ConUsuario, e.Reemplaza = cuerpo.Rol, cuerpo.Serie, cuerpo.MAC, cuerpo.ConUsuario, cuerpo.Reemplaza
 	switch {
 	case f.Estado == EstadoBloqueado && deref(f.UltimoError) == EsperandoCierre:
 		e.Estado = "por_enviar"

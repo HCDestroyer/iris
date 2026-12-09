@@ -86,13 +86,10 @@ func sinClave(t *testing.T) {
 			"SELECT count(*) FROM auditoria.cambios WHERE coalesce(antes::text, '') LIKE $1 OR coalesce(despues::text, '') LIKE $1",
 			"SELECT count(*) FROM integracion.outbox WHERE payload::text LIKE $1",
 			"SELECT count(*) FROM integracion.entrantes WHERE payload::text LIKE $1",
-			"SELECT count(*) FROM integracion.pendientes WHERE payload::text LIKE $1 OR coalesce(respuesta::text, '') LIKE $1 OR coalesce(ultimo_error, '') LIKE $1",
+			"SELECT count(*) FROM integracion.pendientes p WHERE row_to_json(p)::text LIKE $1",
 			"SELECT count(*) FROM campo.operaciones_sync WHERE coalesce(resultado::text, '') LIKE $1",
 			"SELECT count(*) FROM integracion.datos_transito WHERE position(convert_to('" + secreto + "', 'UTF8') in coalesce(cifrado, ''::bytea)) > 0 AND $1 <> ''",
 		} {
-			if secreto == usuarioPrueba && strings.Contains(consulta, "integracion.pendientes") {
-				continue // el usuario sí va en el cuerpo del pendiente (Argos lo devuelve; no es la clave)
-			}
 			if n := contar(t, consulta, "%"+secreto+"%"); n != 0 {
 				t.Fatalf("%q quedó fuera del depósito: %d filas en %q", secreto, n, consulta[:60])
 			}
@@ -167,7 +164,7 @@ func TestClavesEquiposHastaArgosDetrasDeLosEquipos(t *testing.T) {
 	}
 	l := llamadas[iClave]
 	if l.Ruta != rutaClave || l.Actor != "usuario:"+strconv.FormatInt(tec, 10) || l.JSON["rol"] != "router_cliente" || l.JSON["serie"] != "HWTC1234" ||
-		l.JSON["clave"] != clavePrueba || l.JSON["usuario"] != usuarioPrueba || l.JSON["mac"] != nil || l.JSON["equipo_id"] != nil || l.JSON["version"] != nil {
+		l.JSON["clave"] != clavePrueba || l.JSON["usuario"] != usuarioPrueba || l.JSON["con_usuario"] != nil || l.JSON["mac"] != nil || l.JSON["equipo_id"] != nil || l.JSON["version"] != nil {
 		t.Fatalf("llamada de la clave: %+v", l)
 	}
 	if !strings.HasPrefix(l.Clave, "iris:clave-equipo:"+strconv.FormatInt(o.ID, 10)+":") {
@@ -280,6 +277,15 @@ func TestClaveEquipoRechazosNoSeReintentanYTemporalesSi(t *testing.T) {
 		if n := contar(t, "SELECT count(*) FROM integracion.datos_transito WHERE orden_id = $1 AND cifrado IS NOT NULL", o.ID); n != 0 {
 			t.Fatalf("un 422 borra la clave: %d", n)
 		}
+		// Solo «HTTP <status> <código>» y el texto de Iris: nunca el detail de Argos.
+		if n := contar(t, `SELECT count(*) FROM integracion.pendientes WHERE entidad_id = $1 AND operacion = 'clave_equipo'
+			AND (ultimo_error LIKE '%no cumple la regla%' OR ultimo_error NOT LIKE 'HTTP 422 %')`, strconv.FormatInt(o.ID, 10)); n != 0 {
+			t.Fatalf("ultimo_error con el detail de Argos: %d", n)
+		}
+		if n := contar(t, `SELECT count(*) FROM integracion.outbox WHERE evento = 'integracion.pendiente_fallido' AND payload->>'detalle' LIKE '%no cumple la regla%'
+			AND payload->>'operacion' = 'clave_equipo'`); n != 0 {
+			t.Fatalf("pendiente_fallido con el detail de Argos: %d", n)
+		}
 		if n := contar(t, "SELECT count(*) FROM integracion.pendientes WHERE entidad_id = $1 AND operacion = 'clave_equipo' AND intentos <> 1", strconv.FormatInt(o.ID, 10)); n != 0 {
 			t.Fatalf("un solo intento por clave rechazada: %d", n)
 		}
@@ -347,7 +353,9 @@ func TestClavesExigidasOmitidasYSinContrato(t *testing.T) {
 		{map[string]any{"serie": "X1", "clave": clavePrueba}, "rol_requerido"},
 		{map[string]any{"rol": "onu", "serie": "X1", "clave": "con\ncontrol"}, "clave_invalida"},
 		{map[string]any{"rol": "onu", "serie": "X1", "clave": ""}, "clave_invalida"},
-		{map[string]any{"rol": "onu", "serie": "X1", "clave": strings.Repeat("ñ", 129)}, "validacion"},
+		{map[string]any{"rol": "onu", "serie": "X1", "clave": strings.Repeat("ñ", 129)}, "clave_invalida"},
+		{map[string]any{"rol": "onu", "serie": "X1", "clave": clavePrueba, "usuario": strings.Repeat("u", 65)}, "usuario_invalido"},
+		{map[string]any{"rol": "onu", "mac": "AA:BB:CC:DD:EE:FF:00:11:22", "clave": clavePrueba}, "mac_invalida"},
 		{map[string]any{"rol": "onu", "serie": "X1", "clave": clavePrueba, "usuario": "a\tb"}, "usuario_invalido"},
 	} {
 		r := e.lote(ct, op(campo.OpAnotarClaveEquipo, o.ID, caso.datos))

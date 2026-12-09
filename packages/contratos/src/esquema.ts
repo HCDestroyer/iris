@@ -14535,7 +14535,7 @@ export interface components {
             rol?: "antena_cliente" | "router_cliente" | "onu";
             /** @description Exactamente una de serie o mac (precargada del equipo instalado cuando se puede). Argos la guarda en mayúsculas */
             serie?: string;
-            /** @description Opcional; de 1 a 64 caracteres, sin caracteres de control */
+            /** @description Opcional; de 1 a 64 caracteres, sin caracteres de control (422 usuario_invalido) */
             usuario?: string;
         };
         EntradaAnularAusencia: {

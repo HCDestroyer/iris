@@ -39,6 +39,9 @@ No. Ni el teléfono ni el panel la muestran. Si la necesitas, pídela en Argos.
 **La empresa no me deja saltar el paso.**
 La empresa exige anotar la clave de al menos un equipo (Administración → App de campo). Anótala para poder cerrar.
 
+**¿Cuánto tiempo guarda Iris la clave?**
+Solo hasta que llega a Argos. Si Argos tiene otro aparato en ese rol o no respondió, Iris la guarda cifrada hasta 7 días para que el supervisor pueda **Reemplazar equipo** o **Reintentar**; después la borra y hay que anotarla en Argos.
+
 **Cerré sesión antes de enviarla.**
 Por seguridad, la clave se borra del teléfono al cerrar sesión: anótala en Argos.
 

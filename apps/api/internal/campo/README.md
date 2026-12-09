@@ -536,6 +536,8 @@ Al cerrar una instalación o una visita, el técnico anota en la app el usuario 
   `equipo_cliente_distinto`, `reintentable` (agotado: `POST /integraciones/pendientes/{id}/reintentar`) y `reemplazable`.
   `POST /ordenes/{id}/claves-equipo/{clave}/reemplazar { version, motivo }` (`ordenes.reemplazar_clave_equipo`, nivel 2):
   suma `reemplaza` con la serie (o la MAC) que tiene Argos y la devuelve a la cola con la misma Idempotency-Key.
+- **Retención:** la clave y el usuario viven cifrados en el depósito de tránsito; tras `409 equipo_cliente_distinto` o
+  agotado, hasta 7 días (para reemplazar o reintentar) y luego se purgan (ver el README de `integracion/pendientes`).
 - **Nunca** la clave ni el usuario en la orden, los eventos, las respuestas, los logs ni los errores.
 - Pruebas: `claves_equipo_test.go` (de punta a punta con el Argos falso: orden con `depende_de`, borrado al 200, `***`, 409 con
   `reemplaza`, los 422 sin reintento, 409 `idempotencia_en_curso` y 5xx con los mismos bytes, exigidas, omitidas, orden fallida

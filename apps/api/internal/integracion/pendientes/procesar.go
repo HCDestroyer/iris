@@ -211,6 +211,9 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 				r.Error = "no se pudo armar el cuerpo: " + err.Error()
 				return r
 			}
+			if f.Operacion == OpClaveEquipo {
+				mezcla = cuerpoClaveEquipo(mezcla)
+			}
 			cuerpo = mezcla
 		}
 	}
@@ -266,7 +269,7 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 	}
 	r.Negocio = EsNegocioEn(f.Operacion, er)
 	r.Error = describir(er)
-	if f.Operacion == OpClaveEquipo && r.Negocio {
+	if f.Operacion == OpClaveEquipo {
 		claveEquipoRechazada(er, &r)
 	}
 	if f.Operacion == OpAprovisionar && er.Status == http.StatusConflict && r.Codigo == CodigoAprovisionamientoEnCurso {
@@ -777,16 +780,27 @@ func TrabajoPeriodico(intervalo time.Duration) *river.PeriodicJob {
 		&river.PeriodicJobOpts{RunOnStart: true})
 }
 
-// claveEquipoRechazada: el rechazo de una clave de equipo (0.16.0 §14.6) en palabras del supervisor;
-// con 409 equipo_cliente_distinto guarda `actual` (rol, serie, MAC; nunca la clave) para «Reemplazar
-// equipo». El detail de Argos no se guarda: dice el campo y el código, nunca el valor, pero el texto
-// de Iris basta.
+// claveEquipoRechazada: el error de una clave de equipo (0.16.0 §14.6) va a ultimo_error y a
+// integracion.pendiente_fallido solo como «HTTP <status> <código>» más el texto de Iris, nunca con el
+// detail de Argos (defensa: aunque Argos no repite el valor, el texto libre no se guarda). Con 409
+// equipo_cliente_distinto guarda `actual` (rol, serie, MAC; nunca la clave) para «Reemplazar equipo».
 func claveEquipoRechazada(er *conector.ErrorRemoto, r *resultadoIntento) {
-	texto := TextoClaveEquipo(r.Codigo)
-	if texto == "" {
+	switch {
+	case er.Bloqueado():
+		return // describir ya da un texto fijo
+	case er.Status == 0:
+		r.Error = "Argos no respondió"
 		return
 	}
-	r.Error = fmt.Sprintf("HTTP %d %s: %s", er.Status, r.Codigo, texto)
+	texto := TextoClaveEquipo(r.Codigo)
+	if texto == "" {
+		if r.Negocio {
+			texto = "Argos rechazó la clave. Anótala en Argos."
+		} else {
+			texto = "Argos no pudo recibirla; se reintenta."
+		}
+	}
+	r.Error = strings.TrimSpace(fmt.Sprintf("HTTP %d %s", er.Status, r.Codigo)) + ": " + texto
 	if r.Codigo == CodigoEquipoClienteDistinto && er.EquipoActual != nil {
 		if b, err := json.Marshal(map[string]any{"actual": er.EquipoActual}); err == nil {
 			r.respuesta = b

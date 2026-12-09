@@ -120,6 +120,14 @@ Consume `orden.cerrada`. Emite `integracion.pendiente_hecho`, `_fallido`, `_agot
   conserva para «Reemplazar equipo» (`ReemplazarClaveEquipo`: suma `reemplaza` y vuelve a la cola con la misma clave; Argos
   no guarda la clave de un 4xx). Los 422 de §14.6 → `fallido_negocio` con un texto claro (`TextoClaveEquipo`), sin
   reintento, y el depósito se borra. `409 idempotencia_en_curso` y 5xx se reintentan como todo §3.
+- **Vida de la clave en Iris (complemento de §14.5 del lado de Iris; §14.5 es espejo del contrato):** la clave y el
+  usuario van solo en el depósito de tránsito cifrado (el payload lleva `con_usuario: true`, que se quita al enviar: los
+  bytes hacia Argos son `{ clave, rol, serie | mac, usuario?, reemplaza? }`). Se borran al `200` y a un 422. Tras
+  `409 equipo_cliente_distinto` o con el pendiente `agotado` se **guardan cifrados hasta 7 días** desde que se anotaron, para
+  «Reemplazar equipo» o «Reintentar»; después los purga el job diario (`PurgarTransito`) y el pendiente queda
+  `clave_vencida` (se anota en Argos). La API de pendientes oculta `clave` y `usuario` (`***`) si alguna vez llegaran al
+  payload. `ultimo_error` y `integracion.pendiente_fallido` llevan solo «HTTP <status> <código>» y el texto de Iris, nunca el
+  `detail` de Argos.
 - Orden fallida o cancelada: `DetenerPasos` también detiene las claves (resuelto_manual con el motivo) y borra el depósito.
 - `ClavesDeOrdenes` arma el estado por orden para campo (sin la clave ni el usuario).
 
