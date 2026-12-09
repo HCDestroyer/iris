@@ -154,6 +154,12 @@ series: 3:1). Todos los pares de texto pasan.
    contenido, con contador y su URL (`?pestana=`).
 7. Listas (`ListaFilas`, `FilaLista`) en lugar de cuadros, con `CampoBusqueda`, vistas con contador
    y «Filtros (n)»; vista rápida flotante (`VistaRapida`) y menú `⋯` por fila (`MenuAcciones`).
+   **Forma del contenido:** dentro de una tarjeta no hay otra caja con borde. Las filas de una lista
+   corta (roles, empresas, sesiones) se separan con una línea (`divide-y divide-separador`, sin
+   `rounded` ni `border` por fila; la primera y la última sin relleno de más) y las largas son
+   `ListaFilas`. Un grupo de campos se separa con `border-t`, no con otra caja. ESLint marca un `<li>`
+   con `rounded-* border` (`no-restricted-syntax`); las pantallas que aún lo tienen están en
+   `pantallasConFilasEnCaja` de `apps/web/eslint.config.mjs` y salen de esa lista cuando se corrigen.
 8. Contenedores: modal (1 a 3 campos, nunca uno encima de otro), panel lateral (`PanelLateral`:
    registrar o ver sin perder la lista; con `telon` si es un formulario), vista rápida (sin telón, no
    quita ancho) y página propia (`FormularioPagina`, más de 3 campos o con pasos).
