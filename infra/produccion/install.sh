@@ -33,6 +33,12 @@
 #   --horus-origin URL     Horus origin(s) allowed to connect, comma separated (IRIS_HORUS_ORIGENES)
 #   --web-port N           panel port on 127.0.0.1, the reverse proxy target (IRIS_WEB_PUERTO; 3000)
 #   --api-port N           API port on 127.0.0.1, for local checks (IRIS_API_PUERTO; 8080)
+#   --enlace IP            IP where the panel AND the API are published, for a reverse proxy on another
+#                          machine: the server's internal IP, or 0.0.0.0 (IRIS_WEB_ENLACE and
+#                          IRIS_API_ENLACE; 127.0.0.1). Anything else than 127.0.0.1 exposes the
+#                          ports on that network: limit them to the proxy's IP in the firewall
+#   --enlace-web IP        same, only for the panel (IRIS_WEB_ENLACE)
+#   --enlace-api IP        same, only for the API (IRIS_API_ENLACE)
 #   --version X.Y.Z        version to install (default: latest release with an install package)
 #   --dir PATH             install folder (default /opt/iris)
 #   --from-lab ENV_FILE    migrate a `make dev-app` lab install: reuse its .env, database and
@@ -96,6 +102,7 @@ case "${1:-}" in
     *) die "unknown command: $1 (see --help)" ;;
 esac
 
+WEB_BIND="" API_BIND=""
 URL="" ARGOS="" HORUS="" WEB_PORT="" API_PORT="" VERSION="" FROM_LAB="" ADMIN_EMAIL="" ADMIN_NAME=""
 SET_ARGOS=false SET_HORUS=false YES=false NO_ADMIN=false WITH_OSRM=false SKIP_BACKUP=false
 KEEP_DB_PASSWORD=false
@@ -105,6 +112,14 @@ if [ "$CMD" = compose ] || [ "$CMD" = logs ]; then
     COMPOSE_ARGS=("$@")
     set --
 fi
+# An IPv4 address (each part 0-255, no leading zeros) where the panel / API port is published.
+valid_bind() {
+    local ip="$1" o IFS=.
+    [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+    for o in $ip; do
+        [ "$o" -le 255 ] && { [ "${#o}" -eq 1 ] || [ "${o:0:1}" != 0 ]; } || return 1
+    done
+}
 need_value() { if [ $# -lt 2 ] || [ -z "$2" ]; then die "$1 needs a value"; fi; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -113,6 +128,9 @@ while [ $# -gt 0 ]; do
         --horus-origin) need_value "$@"; HORUS="$2"; SET_HORUS=true; shift 2 ;;
         --web-port) need_value "$@"; WEB_PORT="$2"; shift 2 ;;
         --api-port) need_value "$@"; API_PORT="$2"; shift 2 ;;
+        --enlace) need_value "$@"; valid_bind "$2" || die "invalid IP for --enlace: $2 (an IPv4 address such as 192.168.1.10, or 0.0.0.0)"; WEB_BIND="$2"; API_BIND="$2"; shift 2 ;;
+        --enlace-web) need_value "$@"; valid_bind "$2" || die "invalid IP for --enlace-web: $2 (an IPv4 address such as 192.168.1.10, or 0.0.0.0)"; WEB_BIND="$2"; shift 2 ;;
+        --enlace-api) need_value "$@"; valid_bind "$2" || die "invalid IP for --enlace-api: $2 (an IPv4 address such as 192.168.1.10, or 0.0.0.0)"; API_BIND="$2"; shift 2 ;;
         --version) need_value "$@"; VERSION="${2#v}"; shift 2 ;;
         --dir) need_value "$@"; DIR="$2"; shift 2 ;;
         --from-lab) need_value "$@"; FROM_LAB="$2"; shift 2 ;;
@@ -269,6 +287,12 @@ valid_origins() {
     local o
     [ -n "$1" ] || return 0
     for o in ${1//,/ }; do valid_url "$o" || return 1; done
+}
+# Address to reach a published port from this server: its bind IP (0.0.0.0 or unset = 127.0.0.1).
+local_host() {
+    local b
+    b="$(env_get "$1")"
+    case "$b" in '' | 0.0.0.0) echo 127.0.0.1 ;; *) echo "$b" ;; esac
 }
 valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
 
@@ -469,14 +493,14 @@ do_backup() {
 # --- start and health ----------------------------------------------------------------------------
 wait_healthy() {
     local api web end
-    api="$(env_get IRIS_API_PUERTO)"; api="${api:-8080}"
-    web="$(env_get IRIS_WEB_PUERTO)"; web="${web:-3000}"
+    api="$(env_get IRIS_API_PUERTO)"; api="$(local_host IRIS_API_ENLACE):${api:-8080}"
+    web="$(env_get IRIS_WEB_PUERTO)"; web="$(local_host IRIS_WEB_ENLACE):${web:-3000}"
     end=$((SECONDS + WAIT_S))
     log "waiting for /api/v1/salud (up to ${WAIT_S}s)"
     while [ "$SECONDS" -lt "$end" ]; do
-        if curl -fsS --max-time 5 "http://127.0.0.1:$api/api/v1/salud" > /dev/null 2>&1 < /dev/null &&
-            curl -fsS --max-time 5 "http://127.0.0.1:$web/api/v1/salud" > /dev/null 2>&1 < /dev/null; then
-            log "Iris is healthy: $(curl -fsS --max-time 5 "http://127.0.0.1:$api/api/v1/salud" < /dev/null)"
+        if curl -fsS --max-time 5 "http://$api/api/v1/salud" > /dev/null 2>&1 < /dev/null &&
+            curl -fsS --max-time 5 "http://$web/api/v1/salud" > /dev/null 2>&1 < /dev/null; then
+            log "Iris is healthy: $(curl -fsS --max-time 5 "http://$api/api/v1/salud" < /dev/null)"
             return 0
         fi
         sleep 3
@@ -921,6 +945,19 @@ cmd_install() {
     if [ -n "$WEB_PORT" ]; then valid_port "$WEB_PORT" || die "invalid web port: $WEB_PORT"; env_set IRIS_WEB_PUERTO "$WEB_PORT"; fi
     if [ -n "$API_PORT" ]; then valid_port "$API_PORT" || die "invalid API port: $API_PORT"; env_set IRIS_API_PUERTO "$API_PORT"; fi
     [ "$(env_get IRIS_WEB_PUERTO)" != "$(env_get IRIS_API_PUERTO)" ] || die "the web and API ports must differ"
+    if [ -n "$WEB_BIND" ]; then env_set IRIS_WEB_ENLACE "$WEB_BIND"; fi
+    if [ -n "$API_BIND" ]; then env_set IRIS_API_ENLACE "$API_BIND"; fi
+    local b
+    for b in "$(env_get IRIS_WEB_ENLACE)" "$(env_get IRIS_API_ENLACE)"; do
+        [ -z "$b" ] || valid_bind "$b" || die "invalid IP in $ENV_FILE (IRIS_WEB_ENLACE / IRIS_API_ENLACE): $b"
+    done
+    if [ -n "$WEB_BIND$API_BIND" ]; then
+        for b in "$WEB_BIND" "$API_BIND"; do
+            [ -z "$b" ] || [ "$b" = 127.0.0.1 ] && continue
+            warn "the panel/API port will be published on $b, not only on this server: anyone who can reach that network can reach it. Limit these ports in the firewall to the reverse proxy's IP (docs/runbooks/install.md, \"Reverse proxy on another machine\")"
+            break
+        done
+    fi
 
     if $WITH_OSRM; then
         env_set IRIS_OSRM true
@@ -1066,13 +1103,17 @@ Reverse proxy (HTTPS in front of the panel; only the panel port is needed):
           proxy_set_header X-Forwarded-Proto https;
       }
 
-  Nginx Proxy Manager: the panel port listens on 127.0.0.1 only, which NPM cannot reach from its
+  Nginx Proxy Manager on ANOTHER machine: publish the ports on this server's internal IP
+  (irisctl install --enlace <IP>, or IRIS_WEB_ENLACE / IRIS_API_ENLACE in the .env, then
+  irisctl compose up -d api web) and limit them to the proxy's IP in the firewall. The phone's WebSocket
+  goes straight to the API port. docs/runbooks/install.md, "Reverse proxy on another machine".
+  Otherwise the ports listen on 127.0.0.1 only, which NPM cannot reach from its
   container or from another machine. Point the NPM Proxy Host $host (with an SSL certificate and
   "Force SSL") to the Apache/nginx of this server, and let that one proxy to 127.0.0.1:$web as
   above. Details: docs/runbooks/install.md, "Reverse proxy".
 
 Check:
-  curl -fsS http://127.0.0.1:$(env_get IRIS_API_PUERTO)/api/v1/salud      # {"estado":"ok",...}
+  curl -fsS http://$(local_host IRIS_API_ENLACE):$(env_get IRIS_API_PUERTO)/api/v1/salud      # {"estado":"ok",...}
   curl -fsSI $url/entrar                         # HTTP 200 through the proxy
 
 EOF
@@ -1131,14 +1172,14 @@ cmd_status() {
     local cur latest api
     cur="$(env_get IRIS_VERSION)"
     latest="$(latest_version 2> /dev/null || true)"
-    api="$(env_get IRIS_API_PUERTO)"
+    api="$(env_get IRIS_API_PUERTO)"; api="$(local_host IRIS_API_ENLACE):${api:-8080}"
     echo "Installed: $cur   Latest release: ${latest:-unknown}$([ -n "$latest" ] && [ "$latest" != "$cur" ] && version_ge "$latest" "$cur" && echo '  (irisctl upgrade)')"
     echo "Folder:    $DIR   Public address: $(env_get IRIS_BASE_URL)"
     echo
     compose ps -a --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}' < /dev/null || true
     echo
     local salud
-    if salud="$(curl -fsS --max-time 5 "http://127.0.0.1:${api:-8080}/api/v1/salud" < /dev/null)"; then
+    if salud="$(curl -fsS --max-time 5 "http://$api/api/v1/salud" < /dev/null)"; then
         echo "$salud"
         case "$salud" in
             *'"notificacionesPush":"configurado"'*) echo "Push notifications: on (project $(env_get IRIS_FCM_PROYECTO))" ;;
@@ -1146,7 +1187,7 @@ cmd_status() {
             *) echo "Push notifications: not configured (irisctl install --fcm-credentials FILE)" ;;
         esac
     else
-        echo "API health: NOT answering on 127.0.0.1:${api:-8080}"
+        echo "API health: NOT answering on $api"
     fi
     local last
     last="$(find "$(env_get IRIS_RESPALDO_DIR)" -maxdepth 1 \( -name '*.dump.age' -o -name '*.dump' \) -printf '%T@ %p\n' 2> /dev/null | sort -rn | head -n1 | cut -d' ' -f2- || true)"

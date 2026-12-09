@@ -442,6 +442,28 @@ func TestTelefonoPuenteDePuntaAPunta(t *testing.T) {
 	}
 }
 
+// Con varias empresas, el WebSocket del navegador llega sin X-Iris-Empresa: la empresa es la del ticket y
+// el latido sigue viendo la extensión (antes cortaba con 4003 a los pocos segundos).
+func TestTelefonoVariasEmpresasSinCabeceraEnElWebSocket(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	b.sql(`INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (9202, 'Otra empresa', 'argos') ON CONFLICT DO NOTHING`)
+	b.sql(`INSERT INTO nucleo.usuarios_empresas (usuario_id, empresa_id) VALUES ($1, 9202) ON CONFLICT DO NOTHING`, b.agente.id)
+	conCabecera := b.agente
+	conCabecera.empresa = 1
+	ticket := b.abrir(conCabecera, "panel") // /abrir sí lleva la cabecera de la empresa 1 (el panel la manda)
+	sinCabecera := b.agente
+	sinCabecera.empresa = 0
+	w, _, err := b.dial(sinCabecera, ticket, baseIris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Varios latidos (150 ms): sigue conectada y registra.
+	time.Sleep(700 * time.Millisecond)
+	w.mandar(fmt.Sprintf("\nREGISTER sip:%[1]s SIP/2.0\nVia: SIP/2.0/WSS abc.invalid;branch=z9hG4bKreg9\nMax-Forwards: 69\nTo: <sip:201@%[1]s>\n"+
+		"From: <sip:201@%[1]s>;tag=r9\nCall-ID: reg-9\nCSeq: 1 REGISTER\nContact: <sip:201@abc.invalid;transport=ws>\nExpires: 600\nContent-Length: 0\n\n", dominioSIP))
+	w.respuesta(200)
+}
+
 func TestTelefonoReemplazoYUsuarioDesactivado(t *testing.T) {
 	b := nuevoBancoTelefono(t)
 	w1, _, err := b.dial(b.agente, b.abrir(b.agente, "panel"), baseIris)
