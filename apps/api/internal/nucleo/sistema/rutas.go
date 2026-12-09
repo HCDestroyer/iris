@@ -50,6 +50,23 @@ func (m *Modulo) Registrar(api huma.API) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "listarActividad", Method: http.MethodGet, Path: "/api/v1/actividad", Summary: "Actividad reciente",
+		Description: "Permiso `actividad.ver` (admin y supervisor de fábrica). A diferencia de la salud, es de la empresa activa: lo que se hizo en ella, " +
+			"del más reciente al más antiguo, con quién (`actorTipo`, `actorNombre`), el canal, la acción (el nombre de su permiso, p. ej. `ordenes.cerrar`), " +
+			"la entidad si la hay y el resultado (`ok` o `error`). Nunca devuelve los datos de entrada ni el detalle del error. Por defecto no incluye lo que hace " +
+			"el sistema solo (`conSistema=true` lo incluye); `soloErrores=true` deja las acciones fallidas. Paginada por cursor (`?cursor=&limit=`). " +
+			"Las lecturas no se auditan, así que solo salen cambios y errores.",
+		Tags: []string{etiqueta}, DefaultStatus: http.StatusOK, Security: seguridad,
+		Errors: []int{http.StatusUnauthorized, http.StatusForbidden},
+	}, func(ctx context.Context, in *EntradaActividad) (*cuerpo[nucleo.Pagina[ActividadReciente]], error) {
+		r, err := m.VerActividad.Ejecutar(ctx, *in)
+		if err != nil {
+			return nil, err
+		}
+		return &cuerpo[nucleo.Pagina[ActividadReciente]]{CacheControl: sinCache, Body: r}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "verAlmacenamientoSistema", Method: http.MethodGet, Path: "/api/v1/sistema/almacenamiento", Summary: "Uso de almacenamiento",
 		Description: "Permiso `sistema.ver_almacenamiento` y operar en todas las empresas (si no, 403); no depende de la empresa activa. Devuelve el último cálculo (no mide en el momento): " +
 			"volúmenes con su barra (datos y, si está montada aparte, la base; 80 % ámbar y 95 % rojo), adjuntos por entidad y tipo (tamaño, " +

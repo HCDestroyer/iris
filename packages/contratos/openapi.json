@@ -625,6 +625,72 @@
         ],
         "type": "object"
       },
+      "ActividadReciente": {
+        "additionalProperties": false,
+        "properties": {
+          "accion": {
+            "description": "Nombre de la acción, el mismo que su permiso (p. ej. ordenes.cerrar)",
+            "type": "string"
+          },
+          "actorNombre": {
+            "description": "Quién lo hizo (vacío si no hay nombre, p. ej. alguien anónimo)",
+            "type": "string"
+          },
+          "actorTipo": {
+            "enum": [
+              "usuario",
+              "token",
+              "integracion",
+              "sistema",
+              "anonimo"
+            ],
+            "type": "string"
+          },
+          "canal": {
+            "type": "string"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "entidad": {
+            "description": "Sobre qué (ticket, orden…); null si la acción no toca una entidad",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entidadId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "resultado": {
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "actorTipo",
+          "actorNombre",
+          "canal",
+          "accion",
+          "entidad",
+          "entidadId",
+          "resultado",
+          "creadoEn"
+        ],
+        "type": "object"
+      },
       "ActividadTecnico": {
         "additionalProperties": false,
         "properties": {
@@ -27611,6 +27677,32 @@
         ],
         "type": "object"
       },
+      "PaginaActividadReciente": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ActividadReciente"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "nextCursor": {
+            "description": "Cursor de la página siguiente; null si no hay más",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
       "PaginaAdjunto": {
         "additionalProperties": false,
         "properties": {
@@ -30043,6 +30135,7 @@
         "description": "Permiso del ACL: nombre de la acción (`modulo.verbo`). Catálogo en internal/nucleo/permisos.go.",
         "enum": [
           "accesos.ver",
+          "actividad.ver",
           "adjuntos.subir",
           "adjuntos.ver",
           "adjuntos.verificar_integracion",
@@ -41873,6 +41966,130 @@
           "identidad"
         ],
         "x-permiso": "accesos.ver"
+      }
+    },
+    "/api/v1/actividad": {
+      "get": {
+        "description": "Permiso `actividad.ver` (admin y supervisor de fábrica). A diferencia de la salud, es de la empresa activa: lo que se hizo en ella, del más reciente al más antiguo, con quién (`actorTipo`, `actorNombre`), el canal, la acción (el nombre de su permiso, p. ej. `ordenes.cerrar`), la entidad si la hay y el resultado (`ok` o `error`). Nunca devuelve los datos de entrada ni el detalle del error. Por defecto no incluye lo que hace el sistema solo (`conSistema=true` lo incluye); `soloErrores=true` deja las acciones fallidas. Paginada por cursor (`?cursor=\u0026limit=`). Las lecturas no se auditan, así que solo salen cambios y errores.",
+        "operationId": "listarActividad",
+        "parameters": [
+          {
+            "description": "Cursor opaco que devolvió la página anterior (nextCursor)",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Cursor opaco que devolvió la página anterior (nextCursor)",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Tamaño de página",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Tamaño de página",
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Solo las acciones que terminaron en error",
+            "explode": false,
+            "in": "query",
+            "name": "soloErrores",
+            "schema": {
+              "description": "Solo las acciones que terminaron en error",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Incluye lo que hace el sistema solo (tareas programadas); por defecto, solo personas, tokens e integraciones",
+            "explode": false,
+            "in": "query",
+            "name": "conSistema",
+            "schema": {
+              "description": "Incluye lo que hace el sistema solo (tareas programadas); por defecto, solo personas, tokens e integraciones",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaActividadReciente"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Actividad reciente",
+        "tags": [
+          "sistema"
+        ]
       }
     },
     "/api/v1/actividad-campo": {

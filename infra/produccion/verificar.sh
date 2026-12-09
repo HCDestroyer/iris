@@ -87,6 +87,55 @@ for v in IRIS_FCM_PROYECTO IRIS_FCM_CREDENCIALES; do
 done
 mismo_almacen "compose de dev" -f "$aqui/../docker-compose.yml" --env-file "$aqui/../../.env.example" --profile app
 
+# IP donde se publican el panel y la API (IRIS_WEB_ENLACE / IRIS_API_ENLACE): por defecto 127.0.0.1, y un
+# valor propio llega al compose; solo esos dos servicios publican puertos (Postgres, MinIO y Redis no).
+publicados() { # <argumentos de docker compose…>: «servicio host_ip:puerto» por cada puerto publicado
+    docker compose "$@" config --format json | jq -r '
+        .services | to_entries[] | .key as $s | (.value.ports // [])[] | "\($s) \(.host_ip):\(.published)"' | sort
+}
+base=(-f "$aqui/docker-compose.yml")
+esperado="api 127.0.0.1:8080
+web 127.0.0.1:3000"
+[ "$(publicados --env-file "$tmp/.env" "${base[@]}")" = "$esperado" ] ||
+    { echo "compose de producción: por defecto solo api y web en 127.0.0.1" >&2; publicados --env-file "$tmp/.env" "${base[@]}" >&2; exit 1; }
+if ! grep -qE '^IRIS_WEB_ENLACE=127\.0\.0\.1$' "$aqui/.env.example" || ! grep -qE '^IRIS_API_ENLACE=127\.0\.0\.1$' "$aqui/.env.example"; then
+    echo "infra/produccion/.env.example debe traer IRIS_WEB_ENLACE e IRIS_API_ENLACE con 127.0.0.1" >&2
+    exit 1
+fi
+sed -e 's|^IRIS_WEB_ENLACE=.*|IRIS_WEB_ENLACE=192.168.1.10|' -e 's|^IRIS_API_ENLACE=.*|IRIS_API_ENLACE=0.0.0.0|' "$tmp/.env" > "$tmp/.env.enlace"
+[ "$(publicados --env-file "$tmp/.env.enlace" "${base[@]}")" = "api 0.0.0.0:8080
+web 192.168.1.10:3000" ] || { echo "compose de producción: IRIS_*_ENLACE no llega a los puertos publicados" >&2; exit 1; }
+echo "compose de producción: puertos publicados en 127.0.0.1 por defecto y en la IP de IRIS_*_ENLACE"
+
+# install.sh: --enlace / --enlace-web / --enlace-api solo aceptan una IPv4 o 0.0.0.0 (se valida al leer
+# los argumentos: no hace falta root ni Docker), y `irisctl upgrade` conserva el valor del .env:
+# env_add_missing solo agrega las variables que faltan, nunca pisa las que ya están.
+for opcion in --enlace --enlace-web --enlace-api; do
+    for mala in 999.1.1.1 1.2.3 01.2.3.4 localhost 10.0.0.1/24 ::1 '1.2.3.4 '; do
+        if salida="$(bash "$aqui/install.sh" "$opcion" "$mala" --help 2>&1)"; then
+            echo "install.sh $opcion '$mala' debió rechazarse" >&2; exit 1
+        fi
+        case "$salida" in *"invalid IP for $opcion"*) ;; *) echo "install.sh $opcion '$mala': mensaje inesperado: $salida" >&2; exit 1 ;; esac
+    done
+    for buena in 127.0.0.1 0.0.0.0 192.168.1.10 10.0.0.255; do
+        bash "$aqui/install.sh" "$opcion" "$buena" --help > /dev/null ||
+            { echo "install.sh $opcion $buena debió aceptarse" >&2; exit 1; }
+    done
+done
+bash "$aqui/install.sh" --enlace-web --help > /dev/null 2>&1 && { echo "install.sh --enlace-web sin valor debió fallar" >&2; exit 1; }
+{ sed -n '/^env_get() {/,/^}/p;/^env_has() /p;/^env_add_missing() {/,/^}/p' "$aqui/install.sh"; } > "$tmp/funciones.sh"
+(
+    set -euo pipefail
+    ENV_FILE="$tmp/.env.upgrade"
+    # shellcheck source=/dev/null
+    . "$tmp/funciones.sh"
+    printf 'IRIS_VERSION=0.0.0\nIRIS_WEB_ENLACE=192.168.1.10\n' > "$ENV_FILE"
+    env_add_missing "$aqui/.env.example"
+    [ "$(env_get IRIS_WEB_ENLACE)" = 192.168.1.10 ] || { echo "upgrade pisó IRIS_WEB_ENLACE" >&2; exit 1; }
+    [ "$(env_get IRIS_API_ENLACE)" = 127.0.0.1 ] || { echo "upgrade no agregó IRIS_API_ENLACE con su valor por defecto" >&2; exit 1; }
+) || exit 1
+echo "install.sh: --enlace validado y upgrade conserva IRIS_*_ENLACE"
+
 "$aqui/package.sh" 0.0.0 "$tmp/dist" > /dev/null
 (cd "$tmp/dist" && sha256sum -c --quiet iris-0.0.0.tar.gz.sha256 install.sh.sha256)
 for f in docker-compose.yml docker-compose.admin-ports.yml env.example install.sh README.md VERSION MIGRATION backup/respaldar.sh backup/restaurar.sh; do

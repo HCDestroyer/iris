@@ -86,3 +86,13 @@ El PM aprobó las 7 maquetas (`scratchpad/maquetas-pendientes/`): bloques de la 
 - **Deuda de pruebas:** carreras en `asistente-conversacion.spec.ts:228` y `:275`, `asistente-3.spec.ts:176` (estado pasajero) y la medición de desbordes de `voz.spec.ts:709` / `voz-salientes.spec.ts:444` a media animación; `TestRelevoLimitesConcurrentes` choca de puerto. `apps/web/lib/campo/imagen.ts:68` usa `toBlob` (mismo riesgo que la firma, arreglado en #324 con `toDataURL`).
 - **APK:** la compilación falla a veces al resolver el plugin `foojay-resolver-convention` de Gradle (0.42.0 y 0.44.0); pasa al repetir. Hace falta hacerla robusta (caché o reintento de la resolución). «Firmar APK» del workflow «Versión» falla hasta que el PM cargue los secretos ANDROID_*.
 - **Pendientes del PM:** secretos ANDROID_*, plantilla neutra en Meta, puertos del firewall para el teléfono, configuración de Issabel y del asistente (proveedor, categorías en «responde solo», horario y topes).
+
+## Estado (8 dic 2026)
+
+- **Teléfono web:** causa del 403 en `GET /telefono/sip`: con varias empresas el WebSocket no lleva `X-Iris-Empresa`; arreglado en #359 (mergeada, sin publicar: va en la próxima versión; v0.47.0 sigue sin mergear por orden del PM). #358 (asignar extensión a admin y agentes) espera CI y visto bueno.
+- **Lista de pendientes nuevos (pedidos por el PM):**
+  - **Centralita por empresa:** mostrar la empresa en el título y en «Asignar extensión», avisar si la empresa no tiene centralita y ofrecer «Copiar la conexión de otra empresa» (varias empresas comparten una Issabel, cada una con su centralita).
+  - **Asistente que vende:** acciones nuevas para crear el prospecto desde la conversación, pedir la dirección, evaluar la factibilidad y pasar a ventas con todo cargado (hoy no hay vínculo entre el asistente y el flujo comercial). Cada acción se enciende por perfil y cola, con auditoría y paso a persona.
+  - Documentar el caso completo del teléfono (proxy en otra máquina, `IRIS_BASE_URL`, límite de 6 aperturas por minuto) en el runbook y en la ayuda del panel.
+  - PR del instalador: `IRIS_API_ENLACE` / `IRIS_WEB_ENLACE` para publicar los puertos en la IP interna.
+  - Actividad reciente del Inicio (rama `agente/inicio-actividad`).

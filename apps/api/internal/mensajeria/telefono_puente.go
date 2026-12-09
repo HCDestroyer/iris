@@ -46,6 +46,9 @@ type conexionTelefono struct {
 	opciones    sippuente.OpcionesWSS
 	// relayIP: la IP del relevo de audio (el puente solo deja pasar SDP con candidatos de esa IP).
 	relayIP string
+	// empresas: la empresa activa de la conexión cuando el WebSocket llegó sin X-Iris-Empresa y se tomó la
+	// del ticket (nil si la petición ya traía la suya). El latido y las llamadas tienen que usar la misma.
+	empresas *contexto.Empresas
 }
 
 type entradaConectar struct {
@@ -119,9 +122,11 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			// «todas») la petición llega sin empresa activa. El ticket ya la lleva atada (la fijó
 			// /telefono/abrir con la cabecera): se usa esa si la persona opera en ella.
 			empTk := derefEmpresa(tk.EmpresaID)
+			var deTicket *contexto.Empresas
 			if e := contexto.EmpresasDe(ctx); e.Estado != contexto.EmpresaActiva && empTk != 0 &&
 				(e.Todas || slices.Contains(e.Disponibles, empTk)) {
 				e.Estado, e.Activa = contexto.EmpresaActiva, empTk
+				deTicket = &e
 				ctx = contexto.ConEmpresas(ctx, e)
 			}
 			if tk.UsuarioID != actor.ID || tk.SesionID != contexto.SesionDe(ctx).ID || empTk != empresaDeCtx(ctx) {
@@ -172,7 +177,7 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			t.Anotar(map[string]any{"dispositivo": tk.Dispositivo, "extension": x.Extension, "conexion_id": id})
 			return conexionTelefono{id: id, usuario: actor.ID, extensionID: x.ID, extension: x.Extension, centralita: x.CentralitaID, dispositivo: tk.Dispositivo,
 				guardadoEn: *x.SipGuardadoEn, cred: sippuente.Credencial{Usuario: *x.SipUsuario, Secreto: secreto, Dominio: x.Dominio},
-				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella), relayIP: *rel.RelayIp}, nil
+				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella), relayIP: *rel.RelayIp, empresas: deTicket}, nil
 		},
 	})
 	k.revalidar = auditoria.Nuevo(auditoria.Caso[entradaRevalidar, struct{}]{
@@ -474,16 +479,23 @@ func (m *Modulo) prepararTelefono(ctx context.Context, ticket, origen string) (*
 	if err != nil {
 		return nil, err
 	}
+	// Sin X-Iris-Empresa en el WebSocket, la empresa es la del ticket: el resto de la conexión (latido,
+	// invitar, transferir) tiene que verla igual, o la extensión «desaparece» a los pocos segundos.
+	if cx.empresas != nil {
+		ctx = contexto.ConEmpresas(ctx, *cx.empresas)
+	}
 	cen, _, err := sippuente.Conectar(ctx, cx.opciones)
 	if err != nil {
 		_, _ = m.Centralita.Telefono.cerrarConexio.Ejecutar(context.WithoutCancel(ctx), entradaCerrarConexion{ConexionID: cx.id, Motivo: "centralita_no_responde"})
 		return nil, nucleo.NuevoProblema(http.StatusServiceUnavailable, "centralita_no_responde", "La centralita no responde",
 			"Iris no pudo conectarse al teléfono de la centralita. Inténtalo de nuevo en un momento").ConCabecera("Retry-After", "10")
 	}
-	return &telefonoPreparado{cx: cx, cen: cen}, nil
+	return &telefonoPreparado{ctx: ctx, cx: cx, cen: cen}, nil
 }
 
 type telefonoPreparado struct {
+	// ctx: el de la petición, con la empresa del ticket si el WebSocket no trajo la cabecera.
+	ctx context.Context
 	cx  conexionTelefono
 	cen *websocket.Conn
 }

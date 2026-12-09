@@ -36,7 +36,16 @@ colgada, «Sin respuesta del disco»).
   mucho uno cada 2 min (429 `recalculo_reciente` con `Retry-After`). El cálculo nunca espera más
   allá de su plazo (una parte colgada queda en `faltaron` y el candado se suelta). El historial
   guarda los últimos 90 cálculos (el job diario purga los más viejos). Los adjuntos nunca se borran.
+- **Actividad reciente** (`actividad.go`, `GET /api/v1/actividad`, permiso `actividad.ver`: `admin` y
+  `supervisor`): qué se hizo en la empresa activa, del más reciente al más antiguo, leído de
+  `auditoria.acciones` (actor, canal, acción, entidad y resultado `ok` o `error`; nunca la entrada
+  ni el detalle del error). A diferencia de la salud, es de la empresa activa, no de la instalación.
+  Por defecto sin lo que hace el sistema solo (`conSistema=true` lo incluye; `soloErrores=true` deja
+  las acciones fallidas); paginada por cursor (`?cursor=&limit=`). Las lecturas no se auditan, así
+  que solo salen cambios y errores. No emite eventos y la lectura misma no deja fila de auditoría
+  (el Inicio la pide al abrir). La usa la tarjeta «Actividad reciente» del Inicio.
 - **Emite:** `sistema.almacenamiento_calculado` (botón y job; el botón queda en la auditoría).
+  `GET /actividad` no emite nada.
 - **Consume:** nada.
 
 Pruebas: `IRIS_DB=iris_test_salud go test ./internal/nucleo/sistema/`.

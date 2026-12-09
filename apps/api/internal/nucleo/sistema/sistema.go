@@ -142,6 +142,7 @@ type Modulo struct {
 	VerAlmacenamiento *auditoria.Caso[struct{}, Almacenamiento]
 	Recalcular        *auditoria.Caso[struct{}, Almacenamiento]
 	calcularCron      *auditoria.Caso[struct{}, CalculoResumen]
+	VerActividad      *auditoria.Caso[EntradaActividad, nucleo.Pagina[ActividadReciente]]
 
 	// vuelo: lecturas del disco y de /proc que no han vuelto (una a la vez por clave).
 	vuelo enVuelo
@@ -193,6 +194,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.VerAlmacenamiento = m.nuevoVerAlmacenamiento()
 	m.Recalcular = m.nuevoRecalcular()
 	m.calcularCron = m.nuevoCalcularCron()
+	m.VerActividad = m.nuevoVerActividad()
 	return m
 }
 

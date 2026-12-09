@@ -83,9 +83,9 @@ export function RolesUsuario({ usuario, alCambiar }: { usuario: Usuario; alCambi
                 {asignaciones.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Sin roles: no puede hacer nada en Iris.</p>
                 ) : (
-                    <ul className="grid gap-2" aria-label="Roles asignados">
+                    <ul className="divide-y divide-separador" aria-label="Roles asignados">
                         {asignaciones.map((a) => (
-                            <li key={claveAsignacion(a)} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2" data-asignacion={claveAsignacion(a)}>
+                            <li key={claveAsignacion(a)} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0" data-asignacion={claveAsignacion(a)}>
                                 <span className="inline-flex min-w-0 items-center gap-2 text-sm">
                                     <ShieldCheck aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                                     <span className="font-medium">{nombreRol(a.rol)}</span>
