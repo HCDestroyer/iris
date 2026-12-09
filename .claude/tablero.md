@@ -1,0 +1,94 @@
+# Tablero de Iris (fuente única de verdad)
+
+**Regla:** toda sesión o agente que trabaje en Iris lee este archivo antes de empezar. Lo actualiza al tomar una tarea, al abrir una PR, al integrarla y al terminar. Vive en la rama `tablero` y se sube directo, sin PR: `git fetch origin tablero && git checkout tablero && git pull`, editar, commit y `git push origin tablero`. Si el push choca, se hace `pull` y se vuelve a subir; nunca se fuerza.
+
+- Una tarea la toma **una sola sesión**: va su nombre en «Quién». Si ya tiene dueño, no se toca.
+- Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
+- El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
+
+Última actualización: 9 dic 2026, 19:40 UTC · sesión `iris-lider` (session_01C2YHUnSMzJbaskfmvdMtp8)
+
+## Resumen
+
+| Frente | Avance | Integradas | En curso / PR | En lista |
+| --- | --- | --- | --- | --- |
+| Rediseño estilo Argos (fases 1–5) | 70 % | 7 | 5 | 0 |
+| Pantallas de operación al estilo Argos | 20 % | 1 | 5 | 0 |
+| Centralita y teléfono | 70 % | 7 | 3 | 0 |
+| Contrato 0.16.0: claves de los equipos | 50 % | 1 (espejo) | 1 | 0 |
+| Robustez e idempotencia | 100 % | 6 | 0 | 0 |
+| Asistente que vende | 10 % | 0 | 1 (diseño) | 0 |
+| Pendientes del PM | — | — | — | 6 |
+
+## Versiones
+
+| Versión | Estado |
+| --- | --- |
+| 0.45.0 | ✅ publicada (4 dic) |
+| 0.46.0 | ✅ publicada (8 dic) |
+| 0.47.0 | ✅ publicada (8 dic) |
+| 0.48.0 | ✅ publicada (9 dic) |
+| 0.49.0 | 🔵 PR #378 preparada; sale con lo que se integre |
+
+## Rediseño estilo Argos
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| ✅ | Fase 1: piezas del kit | #319 | — |
+| ✅ | Fase 2: Ajustes con catálogo, 4 grupos | #338 #346 #349 #352 | — |
+| ✅ | Fase 3: secuencias «N de M» y pasos | #337 #340 #341 #342 | — |
+| ✅ | Fase 4: isla dinámica y barra del teléfono | #331 | — |
+| ✅ | Fase 5: confirmaciones por nivel, color y reportes | #329 #330 #332 #333 #334 #335 #336 | — |
+| ✅ | Inicio al estilo Argos y actividad reciente | #357 #363 | — |
+| ✅ | Filas sin caja dentro de las tarjetas | #360 | — |
+| ⬜ | Fase 2: Servidor de IA en el marco de Ajustes | — | — |
+| ⬜ | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | — | — |
+
+## Pantallas de operación al estilo Argos
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| ✅ | Órdenes | #369 | — |
+| 🔵 | Tickets | #371 | otra sesión |
+| 🔵 | Mapa | #372 | otra sesión |
+| 🔵 | Comercial | #373 | otra sesión |
+| 🔵 | Reportes | #374 | otra sesión |
+| 🔵 | Agenda | #377 | otra sesión |
+
+## Centralita y teléfono
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| ✅ | Confirmar la huella nueva del certificado | #354 | — |
+| ✅ | Asignar extensión a cualquier usuario activo | #358 | — |
+| ✅ | Teléfono web con varias empresas | #359 #361 | — |
+| ✅ | Panel y API en una IP interna | #362 | — |
+| 🔵 | Empresa activa visible y copiar la conexión | #365 | otra sesión |
+| 🔵 | Historial de llamadas | #366 | otra sesión |
+| 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
+| 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
+| ⬜ | El aviso emergente no debe tapar las acciones de la página | — | — |
+
+## Contrato 0.16.0 con Argos: claves de los equipos del cliente
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| ✅ | Espejo del contrato | #345 | — |
+| 🟡 | Implementación en Iris (app de campo, cola cifrada, pendiente y panel) | — | iris-lider |
+
+## Otros
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| 🔵 | Error de cliente con su texto; recarga solo por versión nueva | #370 | otra sesión |
+| 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
+| 🔵 | Diseño del asistente que vende (falta visto bueno del PM) | #375 | otra sesión |
+
+## Pendientes del PM
+
+- ⬜ Secretos de Android para firmar la app.
+- ⬜ Plantilla neutra de WhatsApp aprobada en Meta.
+- ⬜ Puertos del firewall y configuración de la Issabel.
+- ⬜ Configuración del asistente.
+- ⬜ Una llamada real de WhatsApp (para quitar «En pruebas»).
+- ⬜ Visto bueno al diseño del asistente que vende (#375).
