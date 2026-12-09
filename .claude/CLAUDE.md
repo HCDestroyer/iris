@@ -146,6 +146,7 @@ Una tarea está terminada solo si:
 
 ### 12. Trabajo en paralelo
 
+- **Tablero, fuente única de verdad:** `.claude/tablero.md` en la rama `tablero` lista todo el trabajo de Iris con su estado, su PR y quién lo tiene. Toda sesión o agente lo lee antes de empezar y lo actualiza al tomar una tarea, abrir la PR, integrarla y terminar (se sube directo a `tablero`, sin PR y sin forzar). Una tarea con dueño no la toma otra sesión.
 - **Rama correcta:** empieza siempre con `git fetch origin && git checkout -B agente/<agente> origin/main` o desde la rama que te indique el líder.
 - **Base y puerto propios:** pruebas con `IRIS_DB=iris_test_<agente>`, `PORT=35<n>` y, para Playwright, `PORT_E2E=35<n>` (el servidor de pruebas se reusa fuera de CI: con el puerto de otro agente probarías su build). Nunca uses la base ni el puerto de otro.
 - **Archivos generados nunca a mano:** `packages/contratos/*`, `pnpm-lock.yaml`, `go.sum` y el código de `sqlc` se regeneran.
