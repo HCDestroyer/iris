@@ -226,10 +226,22 @@ test.describe("Agenda", () => {
         const hoy = hoyGt();
         await expect(page.getByRole("radiogroup", { name: "Vista" }).getByRole("radio")).toHaveText(["Día por técnico", "Semana", "Mes"]);
         await expect(page.getByRole("radio", { name: "Mes" })).toBeChecked();
-        // Hoy va marcado y elegido: su resumen está al lado (en el teléfono, arriba de la lista).
-        const resumen = visible(page, '[data-testid="resumen-dia"]');
-        await expect(resumen.getByRole("button", { name: "Abrir el día" })).toBeVisible();
-        await expect(resumen.getByRole("button", { name: "Programar" })).toBeVisible();
+        // Tocar un día abre su vista rápida (en el teléfono, el día de la lista; también con su menú ⋯).
+        const vista = page.getByRole("dialog", { name: /^Vista rápida: / });
+        await expect(vista).toHaveCount(0);
+        const dia = visible(page, `[data-dia="${hoy}"]`);
+        await (esTelefono(page) ? dia.locator("button").first() : dia).click();
+        await expect(vista.getByRole("button", { name: "Abrir el día" })).toBeVisible();
+        await expect(vista.getByRole("button", { name: "Programar" })).toBeVisible();
+        await vista.getByRole("button", { name: "Cerrar vista rápida" }).click();
+        await expect(vista).toHaveCount(0);
+        if (esTelefono(page)) {
+            // Filas sin caja y con su menú ⋯.
+            expect(await dia.evaluate((n) => getComputedStyle(n).borderTopWidth)).toBe("0px");
+            await dia.getByRole("button", { name: /^Acciones de / }).click();
+            await expect(page.getByRole("menuitem", { name: "Abrir el día" })).toBeVisible();
+            await page.keyboard.press("Escape");
+        }
         if (!esTelefono(page)) {
             await expect(page.getByTestId("cuadricula-mes").locator('[aria-current="date"]')).toHaveText(String(Number(hoy.slice(8))));
             const semanas = await page.getByTestId("cuadricula-mes").locator('[role="row"]').count();
@@ -238,7 +250,8 @@ test.describe("Agenda", () => {
         await sinDesborde(page);
         await captura(page, info, "06-agenda-mes");
 
-        await resumen.getByRole("button", { name: "Programar" }).click();
+        await (esTelefono(page) ? dia.locator("button").first() : dia).click();
+        await vista.getByRole("button", { name: "Programar" }).click();
         await expect(page).toHaveURL(/vista=dia/);
         await expect(page.getByRole("radio", { name: "Día por técnico" })).toBeChecked();
         await expect(page.getByTestId("sin-programar")).toBeVisible();

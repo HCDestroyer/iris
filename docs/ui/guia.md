@@ -1802,6 +1802,22 @@ y `/usuarios`).
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
   leídos de la API) todavía no tiene fuentes conectadas.
 
+## Agenda al estilo Argos (pantallas de operación, dic. 2026)
+
+La Agenda sigue al Inicio: título con «?» y el periodo debajo, la vista (Día por técnico · Semana · Mes) a la
+derecha, la barra de navegación y filtros en una tarjeta isla de 16 px (`Bloque`) y el calendario en otra.
+
+- **Mes:** la cuadrícula de escritorio es una tarjeta; al tocar un día se abre su **vista rápida** (`VistaRapida`:
+  órdenes, conflictos, ausencias y sin técnico como `InsigniaEstado`, las citas por hora con su estado en ícono +
+  texto + color, y «Programar» / «Abrir el día» al pie). Ya no hay un panel fijo al lado: la cuadrícula usa todo
+  el ancho. La vista se cierra al cambiar de vista, de mes o de filtros.
+- **Teléfono:** el mes es una `ListaFilas` (una fila por día, sin caja, con el estado a la vista bajo el título y
+  su menú `⋯`: Resumen del día, Abrir el día, Programar según permisos); la lista se desplaza por dentro.
+- **Sin cajas por fila:** en Día/Semana del teléfono (técnico por técnico) y en «Sin programar» las filas se
+  separan con `divide-y divide-separador`, sin borde, radio ni fondo por fila.
+- El número de órdenes del día pasa a `InsigniaEstado` (ícono + texto + color).
+- `VistaRapida` en `lg` baja a `top-[11.5rem]` (como en `sm`): el `lg:top-4` del panel tapaba el menú de la cuenta.
+
 ## Inicio al estilo Argos (pantallas de operación, PR 1, dic. 2026)
 
 El Inicio es la primera pantalla de operación que pasa al rediseño. Disposición: saludo y fecha; cuatro
