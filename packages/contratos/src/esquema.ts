@@ -38175,6 +38175,20 @@ export interface operations {
                 mias?: boolean;
                 /** @description Solo las de hoy (hora de Guatemala) */
                 hoy?: boolean;
+                /** @description Todas las de la centralita de la empresa (exige llamadas.ver y centralita.configurar o centralita.asignar_extension) */
+                todas?: boolean;
+                /** @description Solo las entrantes o las salientes */
+                direccion?: "entrante" | "saliente";
+                /** @description Cómo van o cómo terminaron: contestada (terminada), perdida o todavía en curso (sonando, marcando o en llamada) */
+                estado?: "terminada" | "perdida" | "en_curso";
+                /** @description La extensión que marcó, contestó o a la que le sonó */
+                extension?: string;
+                /** @description Parte del número (3 dígitos o más) o, con clientes.ver, del nombre del cliente */
+                buscar?: string;
+                /** @description Desde este día (hora de Guatemala), inclusive */
+                desde?: string;
+                /** @description Hasta este día (hora de Guatemala), inclusive */
+                hasta?: string;
                 cursor?: string;
                 limit?: number;
             };
