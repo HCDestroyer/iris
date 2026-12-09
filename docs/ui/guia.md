@@ -1052,8 +1052,7 @@ solo para quien tiene `llamadas.contestar`: el aviso y la barra aparecen en cual
 
 ### Llamar al cliente (salientes, voz E1b)
 
-Contrato: `voz.md`, bloques «E1b hecha en el servidor» y «Revisión de seguridad de E1b». Todo lleva
-la marca «En pruebas». El proveedor se monta también para quien solo llama (`llamadas.llamar` sin
+Contrato: `voz.md`, bloques «E1b hecha en el servidor» y «Revisión de seguridad de E1b». El proveedor se monta también para quien solo llama (`llamadas.llamar` sin
 `llamadas.contestar`): esa persona no tiene «Recibir llamadas».
 
 - **Acceso:** el teléfono de la cabecera de la conversación (`BotonLlamada`, panel emergente
