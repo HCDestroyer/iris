@@ -1824,6 +1824,24 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 - Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
   `auditoria.acciones`.
 
+## Comercial al estilo Argos (pantallas de operación, PR 3, dic. 2026)
+
+- **Barra de vistas y filtros** en una tarjeta (`Tarjeta`, `role="search"`): Embudo, Lista y Mapa
+  (`GrupoSegmentado`) y debajo el buscador y los filtros; en el teléfono, solo el filtro de estado.
+- **Embudo:** una tarjeta por estado (`ListaFilas`): arriba la insignia del estado (ícono + texto +
+  color) y su conteo («20+» si hay más); las filas no llevan caja, se separan con una línea. Cinco
+  filas por columna y «Cargar más» (primero el resto de la página, luego la siguiente). Cada fila
+  abre la ficha y lleva su menú `⋯`.
+- **Menú `⋯` del prospecto** (embudo y lista), filtrado por permisos y por dato: «Vista rápida» y
+  «Abrir ficha» siempre; «Llamar» solo con teléfono; «Cotizar» / «Nueva revisión de la cotización»
+  solo en factibilidad o cotizado y con `cotizaciones.crear`. Las acciones de estado (ganar, perder…)
+  viven en la ficha, que conoce las acciones que la API permite.
+- **Vista rápida** compartida por el embudo y la lista: una sola abierta a la vez, con dirección,
+  teléfono, vendedor, zona, origen y fecha.
+- **Ficha, cotización y alta:** sin cajas dentro de la tarjeta. Las líneas de la cotización en el
+  teléfono, sus revisiones, las líneas del formulario de cotizar y los pendientes del alta en Argos
+  se separan con `divide-y`; salen de `pantallasConFilasEnCaja`.
+
 ## Plan por fases
 
 Cada fase:

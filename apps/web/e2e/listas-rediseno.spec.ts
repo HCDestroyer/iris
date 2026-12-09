@@ -93,6 +93,34 @@ test.describe("vista rápida desde el menú ⋯", () => {
     });
 });
 
+test.describe("embudo comercial: filas sin caja con menú ⋯ por permisos", () => {
+    test("escritorio: la vista rápida y «Cotizar» salen del menú; sin cotizaciones.crear no se ofrece", async ({ page, context, baseURL }) => {
+        test.skip(esTelefono(page), "El embudo es de pantalla ancha.");
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/comercial");
+        const columna = page.locator('[data-columna="cotizado"]');
+        await expect(columna.locator('[data-prospecto="PR-000004"]')).toBeVisible();
+        // Ninguna fila lleva su propia caja con borde: se separan con una línea.
+        const caja = await columna.locator('[data-prospecto="PR-000004"]').evaluate((el) => getComputedStyle(el).borderTopWidth);
+        expect(caja).toBe("0px");
+        await ofreceAccionFila(page, "PR-000004", "Cotizar", false);
+        await ofreceAccionFila(page, "PR-000004", "Nueva revisión de la cotización", true);
+        await accionFila(page, "PR-000004", "Vista rápida");
+        const vista = vistaRapida(page, "Diego López");
+        await expect(vista).toBeVisible();
+        await expect(vista).toContainText("Vendedor");
+        await cerrarConEscape(page, "Diego López");
+
+        await context.clearCookies();
+        await conSesion(context, baseURL ?? "", CONSULTA.correo);
+        await page.goto("/comercial");
+        await expect(columna.locator('[data-prospecto="PR-000004"]')).toBeVisible();
+        await ofreceAccionFila(page, "PR-000004", "Nueva revisión de la cotización", false);
+        await ofreceAccionFila(page, "PR-000004", "Vista rápida", true);
+    });
+});
+
 test.describe("«Asignar…» desde la fila", () => {
     test("asigna un ticket con su acción, su versión y su Idempotency-Key", async ({ page, context, baseURL }) => {
         const api = await simularApi(page);
