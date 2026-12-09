@@ -44,6 +44,27 @@ Casi siempre es fail2ban de la Issabel: bloqueó la IP de Iris por contraseñas 
 quien administra la Issabel que ponga la IP de Iris en `ignoreip` de fail2ban y la desbloquee (pasos en el
 runbook de la centralita, 9.4.1; ojo: en Issabel, `jail.d/issabel.conf` tiene su propio `ignoreip` en cada jail y reemplaza al de `jail.local`). Luego usa «Probar registro» en las extensiones afectadas.
 
+**El teléfono no abre: «Origen no permitido» (403).**
+La dirección con la que abres el panel no es la que Iris tiene configurada (`IRIS_BASE_URL`: mismo `https` y mismo dominio). Quien administra el servidor debe corregirla.
+
+**El teléfono no abre: «Ticket no válido» (403).**
+El permiso para abrir es de un solo uso y vence pronto. Abre el teléfono otra vez. Si trabajas con varias empresas y sigue pasando, avisa: se corrigió en las versiones 0.47.1 y 0.48.0.
+
+**Dice que hay demasiados intentos.**
+Se puede abrir el teléfono 6 veces por minuto. Espera 1 minuto antes de volver a probar.
+
+**El teléfono nunca conecta y el proxy está en otra máquina.**
+El proxy inverso (por ejemplo Nginx Proxy Manager) debe llevar la ruta `/api/v1/mensajeria/telefono/sip` como WebSocket directo a la API de Iris (una «Custom location»). Pasos en el runbook de la centralita, 9.8.
+
+**¿Varias empresas pueden usar la misma Issabel?**
+Sí. Cada empresa tiene su centralita en Iris y sus propias extensiones, aunque apunten al mismo Issabel.
+
+**Una llamada no suena en mi navegador y Iris no dice por qué.**
+La Issabel no avisa a Iris cuando una extensión está en «no molestar» u ocupada, así que Iris no puede indicarlo. Revisa esa extensión en la Issabel, que la tuya sea de tipo Navegador con «Probar registro» correcto y que el teléfono esté abierto en una sola pestaña.
+
+**¿Y las llamadas de WhatsApp?**
+Solo funcionan en números conectados por API, no en los de código QR.
+
 **¿A quién le puedo asignar una extensión?**
 A cualquier persona activa de la empresa, incluido tú mismo (administrador) y las personas de soporte o
 agentes. Para contestar llamadas desde el panel, su extensión debe ser de tipo **Navegador** y pasar «Probar registro».
