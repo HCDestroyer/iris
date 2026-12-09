@@ -122,13 +122,18 @@ const (
 	// la orden o el ticket (también asignables al rol del asistente, B14); ordenes.reenviar_bienvenida:
 	// reenviar la bienvenida del servicio; ordenes.registrar_cobro: registrar el cobro de la
 	// instalación (factura única en Argos) y ordenes.cobro_editar_monto: cambiar su precio, con motivo.
-	PermOrdenesActivarServicio     Permiso = "ordenes.activar_servicio"
-	PermOrdenesCerrarSinActivacion Permiso = "ordenes.cerrar_sin_activacion"
-	PermServiciosVerEquipo         Permiso = "servicios.ver_equipo"
-	PermServiciosCambiarWifi       Permiso = "servicios.cambiar_wifi"
-	PermOrdenesReenviarBienvenida  Permiso = "ordenes.reenviar_bienvenida"
-	PermOrdenesRegistrarCobro      Permiso = "ordenes.registrar_cobro"
-	PermOrdenesCobroEditarMonto    Permiso = "ordenes.cobro_editar_monto"
+	PermOrdenesActivarServicio Permiso = "ordenes.activar_servicio"
+	// Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14): el técnico las anota al cerrar
+	// (ordenes.anotar_clave_equipo, también saltar el paso con motivo) y un supervisor reenvía con
+	// `reemplaza` la que Argos rechazó por tener otro aparato en el rol (ordenes.reemplazar_clave_equipo).
+	PermOrdenesAnotarClaveEquipo     Permiso = "ordenes.anotar_clave_equipo"
+	PermOrdenesReemplazarClaveEquipo Permiso = "ordenes.reemplazar_clave_equipo"
+	PermOrdenesCerrarSinActivacion   Permiso = "ordenes.cerrar_sin_activacion"
+	PermServiciosVerEquipo           Permiso = "servicios.ver_equipo"
+	PermServiciosCambiarWifi         Permiso = "servicios.cambiar_wifi"
+	PermOrdenesReenviarBienvenida    Permiso = "ordenes.reenviar_bienvenida"
+	PermOrdenesRegistrarCobro        Permiso = "ordenes.registrar_cobro"
+	PermOrdenesCobroEditarMonto      Permiso = "ordenes.cobro_editar_monto"
 	// integraciones.confirmar_cuenta_bancaria: un admin confirma una cuenta recién cambiada en Argos
 	// para que entre en la bienvenida antes de las 24 h (§12.5). Solo admin (todos los permisos).
 	PermIntegracionesConfirmarCuentaBancaria Permiso = "integraciones.confirmar_cuenta_bancaria"
@@ -748,6 +753,8 @@ var Catalogo = []DefPermiso{
 	{PermMensajeriaEnviar, "Pedir avisos por la mensajería de Iris y consultar su estado (lo usa Argos con su token de integración)"},
 	{PermMensajeriaRegistrarConsentimiento, "Registrar el permiso de contacto (acepta o baja) de un cliente de Argos por un canal"},
 	{PermMensajeriaVer, "Ver las plantillas de mensajería vigentes y en qué canales están aprobadas"},
+	{PermOrdenesAnotarClaveEquipo, "Anotar al cerrar el usuario y la clave de los equipos del cliente (antena, router, ONU) para Argos, o saltar el paso con motivo (el técnico solo en sus órdenes en sitio). La clave nunca se muestra"},
+	{PermOrdenesReemplazarClaveEquipo, "Reenviar a Argos la clave de un equipo que Argos rechazó porque tiene otro aparato en ese rol, reemplazándolo"},
 	{PermOrdenesActivarServicio, "Pedir a Argos que aprovisione y active el servicio de una instalación (FTTH o wireless; el técnico solo en sus órdenes en curso; con la orden cerrada, solo un agente)"},
 	{PermOrdenesAplicarDatosArgos, "Aplicar a una orden abierta los datos nuevos de Argos (dirección, coordenadas, referencia y contacto) tras el aviso «Dato de Argos cambió»"},
 	{PermOrdenesAsignar, "Asignar órdenes de trabajo a un técnico o cuadrilla"},
@@ -889,6 +896,8 @@ var permisosOrdenes = []Permiso{
 	PermTicketsCrearOrden, PermOrdenesIgualarAsignacion, PermOrdenesAplicarDatosArgos, PermOrdenesDescartarDatosArgos,
 	// 0.9.0 §12 (B12, B15, B16): activar, equipo, Wi-Fi, bienvenida y cobro de la instalación.
 	PermOrdenesActivarServicio, PermServiciosVerEquipo, PermServiciosCambiarWifi, PermOrdenesReenviarBienvenida, PermOrdenesRegistrarCobro,
+	// 0.16.0 §14: claves de los equipos del cliente.
+	PermOrdenesAnotarClaveEquipo,
 }
 
 // permisosPlantillas son los de administrar plantillas de formulario (supervisor).
@@ -942,7 +951,7 @@ var RolesBase = []DefRol{
 			PermOrdenesDeclararPerdida},
 			slices.Concat(permisosAtencion, permisosTickets, permisosOrdenes, permisosAgenda, permisosRutas, permisosPlantillas, permisosComercial,
 				[]Permiso{PermFactibilidadConfigurar, PermProspectosConfigurarSolicitudes, PermFactibilidadRegistrarManual, PermReportesVer, PermEncuestasVer, PermEncuestasCompartir,
-					PermOrdenesValidarIdentidad, PermOrdenesCerrarSinActivacion, PermOrdenesCobroEditarMonto,
+					PermOrdenesValidarIdentidad, PermOrdenesCerrarSinActivacion, PermOrdenesCobroEditarMonto, PermOrdenesReemplazarClaveEquipo,
 					// Paso «Confirmar titular y plan» desde el panel (0.10.0 §3.4, «Quién»): completar datos y cambiar el plan.
 					PermOrdenesCompletarDatos, PermOrdenesCambiarPlan})...)},
 	{Codigo: "despacho", Nombre: "Despacho", Descripcion: "Programa órdenes y rutas",
@@ -969,7 +978,9 @@ var RolesBase = []DefRol{
 			// Paso «Confirmar titular y plan» (0.10.0 §3.4): solo en sus órdenes en sitio.
 			PermOrdenesCambiarTitular, PermOrdenesCompletarDatos, PermOrdenesCambiarPlan,
 			// Activación, equipo y Wi-Fi (0.9.0 §12): solo en sus órdenes en curso.
-			PermOrdenesActivarServicio, PermServiciosVerEquipo, PermServiciosCambiarWifi}},
+			PermOrdenesActivarServicio, PermServiciosVerEquipo, PermServiciosCambiarWifi,
+			// Claves de los equipos del cliente (0.16.0 §14): solo en sus órdenes en sitio.
+			PermOrdenesAnotarClaveEquipo}},
 	{Codigo: "soporte", Nombre: "Soporte", Descripcion: "Atiende tickets",
 		Permisos: append([]Permiso{PermUsuariosVer,
 			PermClientesVer, PermClientesEstadoCuenta, PermServiciosVerRed, PermServiciosVerUbicacion, PermAdjuntosSubir, PermAdjuntosVer, PermEncuestasVer, PermEncuestasCompartir,

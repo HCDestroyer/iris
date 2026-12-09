@@ -764,13 +764,13 @@ SELECT * FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce(sqlc.narg(e
 SELECT * FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce(sqlc.narg(empresa_id)::bigint, 0) FOR UPDATE;
 
 -- name: CrearAjustes :one
-INSERT INTO campo.ajustes (empresa_id, tecnicos_toman_libres, activacion_modo, cierre_exige_bienvenida)
-VALUES (sqlc.narg(empresa_id), @tecnicos_toman_libres, @activacion_modo, @cierre_exige_bienvenida)
+INSERT INTO campo.ajustes (empresa_id, tecnicos_toman_libres, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves)
+VALUES (sqlc.narg(empresa_id), @tecnicos_toman_libres, @activacion_modo, @cierre_exige_bienvenida, @cierre_exige_claves)
 RETURNING *;
 
 -- name: GuardarAjustes :one
 UPDATE campo.ajustes SET tecnicos_toman_libres = @tecnicos_toman_libres, activacion_modo = @activacion_modo,
-    cierre_exige_bienvenida = @cierre_exige_bienvenida, version = version + 1, updated_at = now()
+    cierre_exige_bienvenida = @cierre_exige_bienvenida, cierre_exige_claves = @cierre_exige_claves, version = version + 1, updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING *;
 
@@ -970,3 +970,25 @@ WHERE c.orden_id = @orden_id AND i.codigo = 'resultado' AND f.origen = 'tipo' AN
   AND p.tipo_codigo IN ('corte_catv', 'reconexion_catv')
 ORDER BY c.ocurrido_en DESC
 LIMIT 1;
+
+-- Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14) ------------------------
+
+-- name: CierreExigeClaves :one
+-- La empresa exige anotar las claves al cerrar desde la app (sin fila, no).
+SELECT coalesce((SELECT cierre_exige_claves FROM campo.ajustes
+                 WHERE coalesce(empresa_id, 0) = coalesce(sqlc.narg(empresa_id)::bigint, 0)), false)::boolean;
+
+-- name: OmisionClavesDeOrdenes :many
+SELECT * FROM campo.orden_claves_omision WHERE orden_id = ANY(@ordenes::bigint[]);
+
+-- name: GuardarOmisionClaves :one
+-- El técnico saltó el paso «Claves de los equipos» con motivo (el último manda).
+INSERT INTO campo.orden_claves_omision (orden_id, motivo, detalle, usuario_id, operacion_id, ocurrido_en)
+VALUES (@orden_id, @motivo, sqlc.narg(detalle), @usuario_id, sqlc.narg(operacion_id), @ocurrido_en)
+ON CONFLICT (orden_id) DO UPDATE SET motivo = EXCLUDED.motivo, detalle = EXCLUDED.detalle, usuario_id = EXCLUDED.usuario_id,
+    operacion_id = EXCLUDED.operacion_id, ocurrido_en = EXCLUDED.ocurrido_en, updated_at = now()
+RETURNING *;
+
+-- name: QuitarOmisionClaves :exec
+-- Anotó una clave: ya no saltó el paso.
+DELETE FROM campo.orden_claves_omision WHERE orden_id = @orden_id;

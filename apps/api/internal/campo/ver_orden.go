@@ -117,6 +117,9 @@ func (m *Modulo) nuevoVerOrden(permiso nucleo.Permiso) *auditoria.Caso[EntradaVe
 			if err != nil {
 				return OrdenDetalle{}, err
 			}
+			if err := completarClaves(ctx, t, q, d); err != nil {
+				return OrdenDetalle{}, err
+			}
 			// La copia trae datos personales del cliente (documento, correo, teléfonos): solo con
 			// clientes.ver, como la ficha.
 			if contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesVer)) {
