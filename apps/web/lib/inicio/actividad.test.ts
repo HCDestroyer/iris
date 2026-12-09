@@ -30,7 +30,7 @@ describe("actividad reciente", () => {
     it("una falla lo dice y no pasa por éxito", () => {
         const f = filaDeActividad({ ...base, resultado: "error" });
         expect(f.falla).toBe(true);
-        expect(f.texto).toBe("Ana intentó y falló: creó un ticket");
+        expect(f.texto).toBe("Ana creó un ticket"); // el «Falló» lo pone la etiqueta de la fila
     });
 
     it("sin nombre, nombra al tipo de actor", () => {

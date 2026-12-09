@@ -123,7 +123,7 @@ test.describe("Inicio", () => {
             const fallida = tarjeta.locator('[data-actividad="2"]');
             await expect(fallida.getByRole("link")).toHaveAttribute("href", "/ordenes/77");
             await expect(fallida).toContainText("Falló");
-            await expect(fallida).toContainText("Luis Pérez intentó y falló: cerró una orden");
+            await expect(fallida).toContainText("Luis Pérez cerró una orden");
             // Sin ficha propia (un rol) la fila no es un enlace; y la que salió bien no lleva la marca.
             await expect(tarjeta.locator('[data-actividad="1"]').getByRole("link")).toHaveCount(0);
             await expect(tarjeta.locator('[data-actividad="3"]')).not.toContainText("Falló");

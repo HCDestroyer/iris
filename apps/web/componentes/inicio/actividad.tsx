@@ -69,7 +69,7 @@ function Fila({ fila, ahora }: { fila: FilaActividad; ahora: number }) {
     const contenido = (
         <>
             <Icono aria-hidden className={fila.falla ? "size-4 shrink-0 text-danger" : "size-4 shrink-0 text-muted-foreground"} />
-            <span className="min-w-0 flex-1 truncate text-sm">{fila.texto}</span>
+            <span className="line-clamp-2 min-w-0 flex-1 text-sm">{fila.texto}</span>
             {fila.falla ? <InsigniaEstado tono="error" icono={CircleAlert} texto="Falló" /> : null}
             <time dateTime={fila.creadoEn} className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {haceCuanto(fila.creadoEn, ahora)}

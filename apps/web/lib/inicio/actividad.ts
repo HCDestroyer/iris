@@ -103,7 +103,8 @@ export function filaDeActividad(a: Actividad): FilaActividad {
     const falla = a.resultado === "error";
     return {
         id: a.id,
-        texto: `${nombreActor(a)} ${falla ? "intentó y falló: " : ""}${describirAccion(a.accion)}`,
+        // Si falló lo dice la etiqueta «Falló» de la fila: el texto no lo repite.
+        texto: `${nombreActor(a)} ${describirAccion(a.accion)}`,
         href: enlaceDe(a),
         falla,
         creadoEn: a.creadoEn,
