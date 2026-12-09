@@ -82,7 +82,7 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 				_, _ = k.cerrarConexio.Ejecutar(context.WithoutCancel(ctx), entradaCerrarConexion{ConexionID: tp.cx.id, Motivo: "sin_upgrade"})
 				return
 			}
-			m.atenderTelefono(ctx, w, r, tp, slog.Default())
+			m.atenderTelefono(tp.ctx, w, r, tp, slog.Default())
 		}}, nil
 	})
 	huma.Register(api, d(op("llamarTelefono", http.MethodPost, "/telefono/llamar", "Llamar con tu extensión", nucleo.PermCentralitaLlamar,
