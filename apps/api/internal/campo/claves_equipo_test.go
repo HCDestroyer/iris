@@ -230,8 +230,11 @@ func TestClaveEquipoDistintoYReemplazo(t *testing.T) {
 	e.procesar()
 	clave := pendientes.ClaveClaveEquipo(o.ID, uuid.MustParse(router.ID))
 	l := e.falso.porClave(clave)
+	if l == nil {
+		t.Fatal("la clave no se reenvió a Argos")
+	}
 	reemplaza, _ := l.JSON["reemplaza"].(map[string]any)
-	if l == nil || reemplaza["serie"] != "VIEJO-123" || l.JSON["clave"] != clavePrueba || l.JSON["serie"] != "HWTC1234" {
+	if reemplaza["serie"] != "VIEJO-123" || l.JSON["clave"] != clavePrueba || l.JSON["serie"] != "HWTC1234" {
 		t.Fatalf("reenvío con reemplaza y la misma clave de idempotencia: %+v", l)
 	}
 	if c := e.claves(o.ID); c.Equipos[0].Estado != "registrada" {

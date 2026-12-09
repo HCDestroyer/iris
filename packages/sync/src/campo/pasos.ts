@@ -28,6 +28,19 @@ export function aplicaClaves(orden: Pick<OrdenVista, "clavesEquipo">): boolean {
     return orden.clavesEquipo?.disponible === true;
 }
 
+/**
+ * La orden sin el paso de las claves: para un cliente que aún no lo tiene (la app nativa de la fase 2),
+ * así no le pide claves que no puede anotar. El servidor igual exige las claves si la empresa lo pide.
+ */
+export function sinPasoClaves<T extends Partial<Pick<OrdenVista, "clavesEquipo">>>(orden: T): T {
+    if (!orden.clavesEquipo) {
+        return orden;
+    }
+    const copia = { ...orden };
+    delete copia.clavesEquipo;
+    return copia;
+}
+
 /** Los pasos de esta orden, en orden. */
 export function pasosDe(orden: Pick<OrdenVista, "clavesEquipo">): readonly PasoOrden[] {
     return aplicaClaves(orden) ? PASOS_ORDEN : PASOS_BASE;
