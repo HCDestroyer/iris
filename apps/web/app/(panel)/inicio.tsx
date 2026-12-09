@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Bloque, claseEnlaceBloque } from "@/componentes/bloque";
 import { ErrorLectura } from "@/componentes/error-lectura";
+import { ActividadInicio } from "@/componentes/inicio/actividad";
 import { ServidorInicio } from "@/componentes/inicio/servidor";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
@@ -109,6 +110,7 @@ export function Inicio() {
                         </div>
                         <div className="grid content-start gap-4 [&>*]:min-w-0">
                             <ServidorInicio />
+                            <ActividadInicio />
                             {veAgenda ? (
                                 <EquipoHoy agenda={agenda} tecnicos={tecnicos} posiciones={vePosiciones ? posiciones : sinLectura()} hoy={hoy} ahora={ahora} />
                             ) : null}
@@ -118,6 +120,7 @@ export function Inicio() {
             ) : (
                 <>
                     <ServidorInicio />
+                    <ActividadInicio />
                     <Accesos />
                 </>
             )}

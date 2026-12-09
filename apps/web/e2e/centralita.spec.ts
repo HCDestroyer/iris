@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
-import { HUELLA_NUEVA, llamadaCentralita, type OpcionesCentralita } from "./api-centralita";
+import { HUELLA_NUEVA, llamadaCentralita, PERSONAS_CENTRALITA, type OpcionesCentralita } from "./api-centralita";
 import { elegirOpcion } from "./controles";
 import { buscarDesbordes } from "./desbordes";
 
@@ -172,8 +172,12 @@ test.describe("Centralita: administración", () => {
         await expect(slot(page, "extension").filter({ hasText: "Rosa Pop" })).toContainText("Solo ve quién llama");
         await esperarSinDesbordes(page);
         await captura(page, "3-conectada");
+        // El selector lista a los usuarios de la empresa (`GET /usuarios`), no a las personas del chat.
+        await page.route("**/api/v1/usuarios?*", (r) => r.fulfill({ json: { data: PERSONAS_CENTRALITA.map((p) => ({ id: p.id, nombre: p.nombre })), nextCursor: null } }));
         await page.getByRole("button", { name: "Asignar extensión" }).click();
         const dialogo = page.getByRole("dialog", { name: "Asignar extensión" });
+        // La lista es la de usuarios de la empresa: incluye al propio administrador (Ana López), no solo a quien usa el chat.
+        await elegirOpcion(dialogo.getByLabel("Persona"), "Ana López");
         await elegirOpcion(dialogo.getByLabel("Persona"), "Luis Chávez");
         await dialogo.getByLabel("Extensión").fill("206");
         await dialogo.getByRole("button", { name: "Asignar" }).click();

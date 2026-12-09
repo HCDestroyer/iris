@@ -57,3 +57,15 @@ SELECT terminado_en FROM nucleo.almacenamiento_calculos WHERE origen = 'boton' O
 -- El historial guarda los últimos @guardar cálculos; lo demás se borra en el job diario.
 DELETE FROM nucleo.almacenamiento_calculos
 WHERE id NOT IN (SELECT id FROM nucleo.almacenamiento_calculos ORDER BY terminado_en DESC, id DESC LIMIT @guardar);
+
+-- name: ListarActividad :many
+-- Actividad reciente de la empresa activa (empresa 0 = una instalación sin empresas): solo lo que la
+-- lista muestra. Nunca se leen `entrada`, `error` ni `request_id`.
+SELECT a.id, a.actor_tipo, a.actor_nombre, a.canal, a.accion, a.entidad, a.entidad_id, a.resultado, a.created_at
+FROM auditoria.acciones a
+WHERE ((@empresa::bigint = 0 AND a.empresa_id IS NULL) OR a.empresa_id = @empresa::bigint)
+  AND (@antes_de::bigint = 0 OR a.id < @antes_de::bigint)
+  AND (@solo_errores::boolean = false OR a.resultado = 'error')
+  AND (@con_sistema::boolean OR a.actor_tipo <> 'sistema')
+ORDER BY a.id DESC
+LIMIT @limite::int;

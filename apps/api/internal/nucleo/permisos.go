@@ -448,6 +448,14 @@ const (
 	PermSistemaRecalcularAlmacenamiento Permiso = "sistema.recalcular_almacenamiento"
 )
 
+// Actividad reciente del Inicio (internal/nucleo/sistema). A diferencia de la salud, es de la empresa
+// activa: lista lo que se hizo (quién, qué y cuándo) sin los datos de entrada de cada acción.
+const (
+	// PermActividadVer: ver la actividad reciente de la empresa (bloque «Actividad reciente» del Inicio y
+	// su lista completa). Por defecto, admin y supervisor.
+	PermActividadVer Permiso = "actividad.ver"
+)
+
 // Chat interno del equipo (servicio cmd/mensajeria; contratos/chat.md).
 const (
 	// PermChatVer: ver las conversaciones de las que eres miembro (y las de tu alcance con
@@ -609,6 +617,7 @@ type DefPermiso struct {
 // Catalogo es la lista ordenada de todos los permisos.
 var Catalogo = []DefPermiso{
 	{PermAccesosVer, "Ver el historial de accesos (quién entró, cuándo, por qué canal y con qué resultado) y las sesiones activas de los usuarios"},
+	{PermActividadVer, "Ver la actividad reciente de la empresa: quién hizo qué y cuándo (sin los datos de cada acción)"},
 	{PermAdjuntosSubir, "Registrar y subir adjuntos (fotos, firmas, documentos) de las órdenes y tickets que puedes trabajar"},
 	{PermAdjuntosVer, "Ver y descargar los adjuntos de las órdenes y tickets que puedes ver (lectura auditada)"},
 	{PermAdjuntosVerificarIntegracion, "Verificar que un cambio o un intento de recuperación lo mandó Iris, con su foto (token de Argos)"},
@@ -929,7 +938,7 @@ var RolesBase = []DefRol{
 			PermCentralitaAsignarExtension, PermCentralitaLlamar, PermCentralitaTransferir,
 			PermConversacionesSupervisar, PermConversacionesAsignar, PermConversacionesTransferir, PermConversacionesAsociar,
 			PermConversacionesRegistrarBoleta, PermConversacionesRegistrarPromesa, PermConversacionesRegistrarGestionCobro, PermConversacionesConfigurar, PermCanalesConfigurar, PermManualesEditar, PermManualesRevocarEnlace,
-			PermConversacionesIniciar, PermPlantillasWhatsAppVer, PermPlantillasWhatsAppSincronizar, PermCuadrillasAsignarJefe,
+			PermActividadVer, PermConversacionesIniciar, PermPlantillasWhatsAppVer, PermPlantillasWhatsAppSincronizar, PermCuadrillasAsignarJefe,
 			PermOrdenesDeclararPerdida},
 			slices.Concat(permisosAtencion, permisosTickets, permisosOrdenes, permisosAgenda, permisosRutas, permisosPlantillas, permisosComercial,
 				[]Permiso{PermFactibilidadConfigurar, PermProspectosConfigurarSolicitudes, PermFactibilidadRegistrarManual, PermReportesVer, PermEncuestasVer, PermEncuestasCompartir,
