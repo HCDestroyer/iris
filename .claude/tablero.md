@@ -15,7 +15,7 @@
 | Rediseño estilo Argos (fases 1–5) | 70 % | 7 | 5 | 0 |
 | Pantallas de operación al estilo Argos | 20 % | 1 | 5 | 0 |
 | Centralita y teléfono | 70 % | 7 | 3 | 0 |
-| Contrato 0.16.0: claves de los equipos | 50 % | 1 (espejo) | 1 | 0 |
+| Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
 | Robustez e idempotencia | 100 % | 6 | 0 | 0 |
 | Asistente que vende | 10 % | 0 | 1 (diseño) | 0 |
 | Pendientes del PM | — | — | — | 6 |
@@ -74,7 +74,8 @@
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
 | ✅ | Espejo del contrato | #345 | — |
-| 🔵 | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
+| ✅ | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
+| ⬜ | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | — | — |
 
 ## Otros
 
