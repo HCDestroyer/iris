@@ -35,9 +35,9 @@ type AjustesCampo struct {
 	ActivacionModo        string `json:"activacionModo" enum:"al_cerrar,exigir_lista,pendiente_agente" doc:"Cómo se activa el servicio de una instalación: al cerrar (de fábrica), exigir la activación lista para cerrar (salvo un supervisor con motivo) o cerrar con la activación pendiente para un agente. Solo aplica si Argos puede aprovisionar en la empresa; la plantilla puede cambiarlo"`
 	CierreExigeBienvenida bool   `json:"cierreExigeBienvenida" doc:"Con «exigir la activación lista», el cierre exige además la bienvenida enviada (o no enviada porque el cliente no acepta avisos). Apagado de fábrica"`
 	// Claves de los equipos del cliente (contrato 0.16.0 §14).
-	CierreExigeClaves bool `json:"cierreExigeClaves" doc:"El técnico no puede saltar el paso «Claves de los equipos» al cerrar una instalación o una visita desde la app: anota al menos una. Solo aplica con Argos en el contrato 0.16.0. Apagado de fábrica"`
-	PorDefecto            bool   `json:"porDefecto" doc:"La empresa no los ha fijado: son los de Iris (todo apagado)"`
-	Version               int32  `json:"version" doc:"Versión de los de la empresa (0 si son los por defecto)"`
+	CierreExigeClaves bool  `json:"cierreExigeClaves" doc:"El técnico no puede saltar el paso «Claves de los equipos» al cerrar una instalación o una visita desde la app: anota al menos una. Solo aplica con Argos en el contrato 0.16.0. Apagado de fábrica"`
+	PorDefecto        bool  `json:"porDefecto" doc:"La empresa no los ha fijado: son los de Iris (todo apagado)"`
+	Version           int32 `json:"version" doc:"Versión de los de la empresa (0 si son los por defecto)"`
 }
 
 // EntradaFijarAjustes fija los ajustes de la empresa activa.
