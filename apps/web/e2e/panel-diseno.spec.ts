@@ -252,20 +252,29 @@ test.describe("Mapa", () => {
         await page.goto("/mapa");
         await expect(page.getByRole("heading", { name: "Mapa", level: 1 })).toBeVisible();
         await expect(page.getByTestId("mapa")).toHaveAttribute("data-listo", "si", { timeout: 20_000 });
-        const lista = page.getByRole("region", { name: "Lista del mapa" });
-        await expect(lista.getByRole("radio", { name: /^Técnicos · 3$/ })).toBeChecked();
+        const lista = page.getByRole("region", { name: "Técnicos" });
+        await expect(lista.getByRole("tab", { name: /^Técnicos\s*3$/ })).toHaveAttribute("aria-selected", "true");
+        // Filas sin caja (rediseño): ninguna fila de la lista lleva su propio borde ni radio.
+        const fila = lista.locator(`[data-tecnico-mapa="${JORGE}"]`);
+        expect(await fila.evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopWidth, c.borderRadius]; })).toEqual(["0px", "0px"]);
+        await expect(fila.getByRole("button", { name: `Acciones de Jorge Méndez` })).toBeVisible();
+        await expect(fila.getByText(/En sitio|En camino|En pausa|Sin señal|Terminó|Sin iniciar|Sin órdenes hoy|Ausente/)).toBeVisible();
         await expect(page.getByRole("list", { name: "Leyenda" }).getByRole("listitem")).toHaveText(["En sitio", "En camino", "Sin señal", "Orden sin asignar"]);
         await expect(page.locator(`[data-marcador-tecnico="${LUCIA}"]`)).toBeAttached();
 
+        await sinDesborde(page);
+        await captura(page, info, "07a-mapa-lista");
+
         // Tocar un técnico (en la lista o en el mapa) abre su tarjeta: orden actual, siguiente y «Asignar orden».
-        await lista.locator(`[data-tecnico-mapa="${JORGE}"]`).click();
+        await fila.getByRole("button", { name: "Ver a Jorge Méndez" }).click();
+        const vista = page.getByRole("dialog", { name: "Vista rápida: Jorge Méndez" });
+        await expect(vista).toBeVisible();
         const tarjeta = page.getByTestId("tarjeta-tecnico");
-        await expect(tarjeta).toContainText("Jorge Méndez");
-        await expect(tarjeta).toContainText("Siguiente:");
+        await expect(tarjeta).toContainText("Siguiente");
         await sinDesborde(page);
         await captura(page, info, "07-mapa");
 
-        await tarjeta.getByRole("button", { name: "Asignar orden" }).click();
+        await vista.getByRole("button", { name: "Asignar orden" }).click();
         const dialogo = page.getByRole("dialog", { name: "Asignar a Jorge Méndez" });
         await expect(dialogo.getByRole("button", { name: "Asignar" })).toBeDisabled();
         const ordenes = await abrirOpciones(dialogo.getByLabel("Orden"));
@@ -278,7 +287,20 @@ test.describe("Mapa", () => {
         expect((envio?.cuerpo as { tecnicoId?: number }).tecnicoId).toBe(JORGE);
 
         // La pestaña Red dice que todavía no hay datos de red (no se inventan).
-        await lista.getByRole("radio", { name: "Red" }).click();
-        await expect(lista).toContainText("Sin datos de red en el mapa");
+        await vista.getByRole("button", { name: "Cerrar vista rápida" }).click();
+        await expect(vista).toHaveCount(0);
+
+        // Órdenes sin asignar: filas con su menú ⋯ («Ver en el mapa», «Abrir la orden»).
+        await page.getByRole("tab", { name: /^Órdenes/ }).click();
+        const sinAsignar = page.getByRole("region", { name: "Órdenes sin asignar" });
+        await expect(sinAsignar.locator("[data-orden-mapa]").first()).toBeVisible();
+        await sinAsignar.getByRole("button", { name: /^Acciones de OT-/ }).first().click();
+        await expect(page.getByRole("menuitem", { name: "Abrir la orden" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await sinDesborde(page);
+
+        // La pestaña Red dice que todavía no hay datos de red (no se inventan).
+        await page.getByRole("tab", { name: "Red" }).click();
+        await expect(page.getByRole("region", { name: "Red" })).toContainText("Sin datos de red en el mapa");
     });
 });

@@ -1824,6 +1824,25 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 - Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
   `auditoria.acciones`.
 
+## Mapa al estilo Argos (pantallas de operación, dic. 2026)
+
+El Mapa sigue al Inicio en el rediseño. Disposición: título con «?» y subtítulo, «Rutas y despacho» a la derecha;
+debajo, la lista (tarjeta de 16 px con pestañas segmentadas Técnicos · Órdenes · Red y su contador) y el mapa.
+
+- **Filas sin caja:** técnicos y órdenes son `ListaFilas` + `FilaLista` (separadas por línea, sin borde ni radio
+  por fila); la lista se desplaza por dentro de su tarjeta (`max-h`), nunca la página. El mapa sale de la lista de
+  deuda `pantallasConFilasEnCaja` de ESLint.
+- **Estado = ícono + texto + color** (`InsigniaEstado` con `ESTADOS_TECNICO`); la distancia a la última posición
+  va en el detalle («hace 9 min») y el estado no se repite en el texto. Una orden sin coordenadas lo dice
+  («Sin ubicación») y no se puede enfocar.
+- **Menú `⋯` por fila:** técnico (Vista rápida, Ver en el mapa, Asignar orden, Ver ruta y despacho; filtrado por
+  permisos) y orden (Ver en el mapa, Abrir la orden).
+- **Vista rápida del técnico** (`VistaRapida`, la orden actual, la siguiente, el avance y la posición, con
+  «Asignar orden» al pie) reemplaza la tarjeta que tapaba el mapa. «Asignar orden» sigue siendo un modal de un campo.
+- **Leyenda** en una sola cápsula (sin cajas por elemento).
+- `VistaRapida` en escritorio ancho (`lg`) baja a `top-[11.5rem]` como en `sm`: antes el `lg:top-4` del panel
+  tapaba el menú de la cuenta.
+
 ## Plan por fases
 
 Cada fase:
