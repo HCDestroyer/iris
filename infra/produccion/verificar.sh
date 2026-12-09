@@ -98,8 +98,10 @@ esperado="api 127.0.0.1:8080
 web 127.0.0.1:3000"
 [ "$(publicados --env-file "$tmp/.env" "${base[@]}")" = "$esperado" ] ||
     { echo "compose de producción: por defecto solo api y web en 127.0.0.1" >&2; publicados --env-file "$tmp/.env" "${base[@]}" >&2; exit 1; }
-grep -qE '^IRIS_WEB_ENLACE=127\.0\.0\.1$' "$aqui/.env.example" && grep -qE '^IRIS_API_ENLACE=127\.0\.0\.1$' "$aqui/.env.example" ||
-    { echo "infra/produccion/.env.example debe traer IRIS_WEB_ENLACE e IRIS_API_ENLACE con 127.0.0.1" >&2; exit 1; }
+if ! grep -qE '^IRIS_WEB_ENLACE=127\.0\.0\.1$' "$aqui/.env.example" || ! grep -qE '^IRIS_API_ENLACE=127\.0\.0\.1$' "$aqui/.env.example"; then
+    echo "infra/produccion/.env.example debe traer IRIS_WEB_ENLACE e IRIS_API_ENLACE con 127.0.0.1" >&2
+    exit 1
+fi
 sed -e 's|^IRIS_WEB_ENLACE=.*|IRIS_WEB_ENLACE=192.168.1.10|' -e 's|^IRIS_API_ENLACE=.*|IRIS_API_ENLACE=0.0.0.0|' "$tmp/.env" > "$tmp/.env.enlace"
 [ "$(publicados --env-file "$tmp/.env.enlace" "${base[@]}")" = "api 0.0.0.0:8080
 web 192.168.1.10:3000" ] || { echo "compose de producción: IRIS_*_ENLACE no llega a los puertos publicados" >&2; exit 1; }
