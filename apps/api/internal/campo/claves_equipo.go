@@ -129,6 +129,14 @@ type ClavesEquipoOrden struct {
 
 // EntradaReemplazarClave: «Reemplazar equipo» de una clave rechazada con 409 equipo_cliente_distinto.
 type EntradaReemplazarClave struct {
+	ID          int64
+	PendienteID int64
+	Body        CuerpoReemplazarClave
+}
+
+// conReemplazo: POST /ordenes/{id}/claves-equipo/{clave}/reemplazar, con su Idempotency-Key.
+type conReemplazo struct {
+	nucleo.ConIdempotencia
 	ID          int64 `path:"id" minimum:"1"`
 	PendienteID int64 `path:"clave" minimum:"1" doc:"pendienteId de la clave"`
 	Body        CuerpoReemplazarClave
@@ -532,7 +540,7 @@ func (m *Modulo) registrarClaves(api huma.API) {
 		"en el rol (su serie o su MAC): Argos sustituye el equipo y le pone la clave. Misma Idempotency-Key hacia Argos (un 4xx no la " +
 		"guarda). 422 `reemplazo_no_disponible` (la clave no está en ese error) o `clave_vencida` (se borró a los 7 días: anótala en " +
 		"Argos); 409 si la clave cambió (`version`). Emite `integracion.pendiente_corregido`."
-	huma.Register(api, reemplazar, func(ctx context.Context, in *EntradaReemplazarClave) (*cuerpo[ClaveEquipoOrden], error) {
-		return responder(m.ReemplazarClave.Ejecutar(ctx, *in))
+	huma.Register(api, reemplazar, func(ctx context.Context, in *conReemplazo) (*cuerpo[ClaveEquipoOrden], error) {
+		return responder(m.ReemplazarClave.Ejecutar(ctx, EntradaReemplazarClave{ID: in.ID, PendienteID: in.PendienteID, Body: in.Body}))
 	})
 }

@@ -54996,7 +54996,10 @@ export interface operations {
     reemplazarClaveEquipoOrden: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: number;
                 /** @description pendienteId de la clave */
