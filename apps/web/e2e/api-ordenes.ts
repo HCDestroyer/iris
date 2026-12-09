@@ -507,6 +507,42 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
             return true;
         }
 
+        const claves = /^\/api\/v1\/ordenes\/(\d+)\/claves-equipo$/.exec(ruta);
+        if (claves && metodo === "GET") {
+            const o = visibles.find((x) => x.id === Number(claves[1]));
+            if (!o) return noEncontrado(route).then(() => true);
+            await json(route, esc.claves.get(o.id) ?? ({ disponible: false, exigidas: false, equipos: [] } satisfies Schema<"ClavesEquipoOrden">));
+            return true;
+        }
+        const reemplazo = /^\/api\/v1\/ordenes\/(\d+)\/claves-equipo\/(\d+)\/reemplazar$/.exec(ruta);
+        if (reemplazo && metodo === "POST") {
+            if (!puede("ordenes.reemplazar_clave_equipo")) return prohibido(route).then(() => true);
+            const ordenId = Number(reemplazo[1]);
+            const k = esc.claves.get(ordenId)?.equipos?.find((x) => x.pendienteId === Number(reemplazo[2]));
+            if (!visibles.some((x) => x.id === ordenId) || !k) return noEncontrado(route).then(() => true);
+            esc.reemplazos.push({ ordenId, pendienteId: k.pendienteId, cuerpo, idempotencia: c.idempotencia });
+            const b = (cuerpo ?? {}) as Partial<Schema<"CuerpoReemplazarClave">>;
+            if (!c.idempotencia || (b.motivo ?? "").trim().length < 3) {
+                await problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, errors: [{ field: "body.motivo", message: "Obligatorio" }] });
+                return true;
+            }
+            if (b.version !== k.version) {
+                await problema(route, { type: "urn:iris:problema:version", title: "Conflicto de versión", status: 409, detail: "La clave cambió mientras la veías; vuelve a cargar la orden" });
+                return true;
+            }
+            if (!k.reemplazable || !k.actual) {
+                await problema(route, { type: "urn:iris:problema:reemplazo_no_disponible", title: "Regla de negocio", status: 422, detail: "Solo se reemplaza el equipo de una clave que Argos rechazó porque tiene otro aparato en ese rol" });
+                return true;
+            }
+            const reemplaza = k.actual.serie ? { serie: k.actual.serie } : { mac: k.actual.mac };
+            Object.assign(k, { estado: "pendiente", reemplazable: false, version: k.version + 1, reemplaza });
+            delete k.codigo;
+            delete k.detalle;
+            delete k.actual;
+            await json(route, k);
+            return true;
+        }
+
         if (ruta === "/api/v1/integraciones/pendientes" && metodo === "GET") {
             if (!puede("integraciones.ver_pendientes")) return prohibido(route).then(() => true);
             const lista = esc.pendientes
