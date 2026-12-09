@@ -315,7 +315,8 @@ Campo **no llama a Argos**: al cerrar emite `orden.cerrada` y el núcleo (I1) en
 - **Emite** (detalle en `contratos/eventos.md`): `orden.creada` (con `origen`), `orden.asignada`
   (con `origen`: `asignar`, `tomar`, `programar`, `reprogramar`, `crear`), `campo.ajustes_cambiados`,
   `orden.estado_cambiada`, `orden.pausada`, `orden.reanudada`, `orden.formulario_agregado`,
-  `orden.formulario_quitado`, `orden.cerrada` (con `cargo`), y `plantilla.creada`,
+  `orden.formulario_quitado`, `orden.cerrada` (con `cargo` y, por equipo, `clave_registrada`),
+  `orden.clave_equipo_anotada`, `orden.claves_omitidas`, y `plantilla.creada`,
   `plantilla.actualizada`, `plantilla.activada`, `plantilla.desactivada`. `orden.programada` lo
   emite agenda en la misma transacción. Empresa del sobre = la de la orden (o de la plantilla).
 - **Consume:** `argos.servicio_retirado` (orden de retiro automática).
@@ -509,3 +510,33 @@ no ofrece cambiar el plan por router (`planes.motivo: tipo_sin_router`, sin llam
   informa `resuelta` (`contratos/sync.md`).
 - Pruebas: `corte_manual_test.go` (solicitado, asignado y cerrado por `POST /sync/lote`; reconexión con prioridad alta;
   no realizada; cancelaciones fuera de orden; descarte).
+
+## Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14; `claves_equipo.go`)
+
+Al cerrar una instalación o una visita, el técnico anota en la app el usuario y la clave que dejó en cada equipo del cliente
+(antena y router en inalámbrico; router y ONU en fibra). Iris solo **escribe** la clave en Argos y nunca la lee.
+
+- **Disponible** solo si Argos informa un contrato ≥ 0.16.0 (`argos.ClavesEquipoDisponibles`, sobre `contrato_remoto`; Iris
+  sigue informando 0.15.0 hasta tener toda la 0.15.1). Si no, el paso no aparece y la orden dice «Anota las claves en Argos»
+  (`clavesEquipo.disponible = false`; `FuncionApagada` `claves_equipos` en el estado de la conexión).
+- **Lote:** `equipo.anotar_clave { rol, serie | mac, usuario?, clave }` y `orden.omitir_claves { motivo, detalle? }`
+  (`ordenes.anotar_clave_equipo`; técnico en sitio en su orden). Validación con los códigos de Argos (`rol_requerido`,
+  `identificador_requerido`, `identificador_doble`, `mac_invalida`, `usuario_invalido`, `clave_invalida`), sin repetir nunca
+  el valor. La clave va con `auditoria:"sensible"` (`***` en `auditoria.*`) y al depósito de tránsito cifrado
+  (`pendientes.EncolarClaveEquipo`); el pendiente `clave_equipo` nace bloqueado (`esperando_cierre`). Otra clave del mismo
+  rol antes de cerrar reemplaza a la anterior (resuelto_manual `reemplazado`, su depósito se borra).
+- **Ajuste** `campo.ajustes.cierre_exige_claves` (`cierreExigeClaves`): desde la app, sin ninguna clave, `orden.cerrar`
+  responde 422 `faltan_claves_equipo` y saltar el paso, `claves_exigidas`. Desde el panel no se exige (el supervisor no anota
+  claves). El motivo del salto va en `campo.orden_claves_omision`.
+- **Cierre:** `orden.cerrada.equipos[].clave_registrada` (el técnico anotó la clave de ese aparato, por serie o MAC). La cola
+  (`integracion/pendientes`) libera las claves detrás de lo que aplica los equipos de la orden.
+- **Fallar o cancelar** la orden detiene sus claves (resuelto_manual con el motivo) y borra el depósito.
+- **Panel:** `GET /ordenes/{id}/claves-equipo` (`ordenes.ver` o `ordenes.ver_propias`): disponible, exigidas, omisión y cada
+  clave con su estado (`por_enviar`, `pendiente`, `registrada`, `error`, `descartada`), código y texto claro, `actual` tras 409
+  `equipo_cliente_distinto`, `reintentable` (agotado: `POST /integraciones/pendientes/{id}/reintentar`) y `reemplazable`.
+  `POST /ordenes/{id}/claves-equipo/{clave}/reemplazar { version, motivo }` (`ordenes.reemplazar_clave_equipo`, nivel 2):
+  suma `reemplaza` con la serie (o la MAC) que tiene Argos y la devuelve a la cola con la misma Idempotency-Key.
+- **Nunca** la clave ni el usuario en la orden, los eventos, las respuestas, los logs ni los errores.
+- Pruebas: `claves_equipo_test.go` (de punta a punta con el Argos falso: orden con `depende_de`, borrado al 200, `***`, 409 con
+  `reemplaza`, los 422 sin reintento, 409 `idempotencia_en_curso` y 5xx con los mismos bytes, exigidas, omitidas, orden fallida
+  y Argos sin 0.16.0).
