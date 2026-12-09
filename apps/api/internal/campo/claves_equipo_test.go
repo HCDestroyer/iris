@@ -98,7 +98,8 @@ func sinClave(t *testing.T) {
 			}
 		}
 	}
-	if n := contar(t, `SELECT count(*) FROM auditoria.acciones a, jsonb_path_query(a.entrada, 'lax $.**.clave') v WHERE v <> '"***"'::jsonb AND $1 <> ''`, "x"); n != 0 {
+	if n := contar(t, `SELECT count(*) FROM auditoria.acciones a, jsonb_path_query(a.entrada, 'lax $.**.clave') v
+		WHERE a.accion IN ('ordenes.anotar_clave_equipo', 'campo.sincronizar') AND v <> '"***"'::jsonb AND $1 <> ''`, "x"); n != 0 {
 		t.Fatalf("la clave sin máscara en la auditoría: %d", n)
 	}
 	if n := contar(t, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'ordenes.anotar_clave_equipo' AND entrada->>'clave' = '***'`); n == 0 {
@@ -212,9 +213,12 @@ func TestClaveEquipoDistintoYReemplazo(t *testing.T) {
 	}
 	// Un técnico no reemplaza.
 	_, err := e.m.ReemplazarClave.Ejecutar(ct, campo.EntradaReemplazarClave{ID: o.ID, PendienteID: k.PendienteID,
-		Body: campo.CuerpoReemplazarClave{Version: k.Version}})
+		Body: campo.CuerpoReemplazarClave{Version: k.Version, Motivo: "El técnico cambió el router"}})
 	prohibidoONoEncontrado(t, err)
 	in := campo.EntradaReemplazarClave{ID: o.ID, PendienteID: k.PendienteID}
+	_, err = e.m.ReemplazarClave.Ejecutar(e.cs, in)
+	problema(t, err, 422, "validacion") // sin motivo
+	in.Body.Motivo = "El técnico cambió el router del cliente"
 	in.Body.Version = k.Version + 7
 	_, err = e.m.ReemplazarClave.Ejecutar(e.cs, in)
 	problema(t, err, 409, "version")

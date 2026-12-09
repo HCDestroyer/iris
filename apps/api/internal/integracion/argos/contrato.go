@@ -37,7 +37,7 @@ import (
 // Modulo.contratoIris(), que solo cambia con Config.ContratoIris (pruebas); Iris informa la menor
 // entre esa y la de Argos (contratoAInformar), y lo que hace hacia Argos depende del contrato acordado
 // con el conector (conector.ContratoAcordado: la menor entre la de Argos y la que Argos aceptó).
-const ContratoIris = "0.16.0"
+const ContratoIris = "0.15.0"
 
 // VersionInventarioTecnico es la primera versión de Argos que entiende `tecnico` (§3.3). Argos
 // 1.5.x lo ignora y, sin bodega_id, responde 422 «bodega_id required».
@@ -131,16 +131,25 @@ func SoportaClavesEquipo(contrato *string) bool {
 	return conector.VersionAlMenos(contrato, ContratoClavesEquipo)
 }
 
-// ClavesEquipo indica si el conector Argos registrado más reciente (activo o, si no hay, el último)
-// acordó contrato ≥ 0.16.0: el técnico anota las claves de los equipos del cliente en Iris. Falla
+// ClavesEquipo indica si Argos (el conector registrado más reciente: activo o, si no hay, el último)
+// informa un contrato ≥ 0.16.0: el técnico anota las claves de los equipos del cliente en Iris.
+// Mira el contrato que **informa Argos** (§14: «Iris lo usa solo cuando Argos informa un contrato ≥
+// 0.16.0»), no el acordado: la 0.16.0 es aditiva y el endpoint existe en Argos aunque Iris aún informe
+// 0.15.0 (Iris no sube su versión hasta tener toda la 0.15.1: B36 y el código del Wi-Fi). Falla
 // cerrado: false sin conector o sin contrato informado («Anota las claves en Argos»).
 func (m *Modulo) ClavesEquipo(ctx context.Context, q conector.DBTX) (bool, error) {
-	return m.contratoAlMenos(ctx, q, ContratoClavesEquipo)
+	return ClavesEquipoDisponibles(ctx, q)
 }
 
 // ClavesEquipoDisponibles: ClavesEquipo sin el módulo (campo, por función de paquete).
 func ClavesEquipoDisponibles(ctx context.Context, q conector.DBTX) (bool, error) {
-	return contratoArgosAlMenos(ctx, q, ContratoClavesEquipo)
+	var contrato *string
+	err := q.QueryRow(ctx, `SELECT contrato_remoto FROM integracion.conectores WHERE sistema = $1
+		ORDER BY (estado = 'activo') DESC, id DESC LIMIT 1`, Sistema).Scan(&contrato)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return SoportaClavesEquipo(contrato), err
 }
 
 // contratoAlMenos: el conector Argos registrado más reciente (activo o, si no hay, el último)

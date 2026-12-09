@@ -3,17 +3,53 @@
 // final con `cierre_incompleto` / `faltan_adjuntos`). Compartido con la app nativa.
 import { valorDe, type OrdenVista, type TipoOrden } from "../index";
 
-/** Pasos de la orden, en orden; `cierre` es el paso final y único (firma del cliente + cierre). */
-export const PASOS_ORDEN = ["llegada", "checklist", "materiales", "fotos", "cierre"] as const;
+/**
+ * Pasos de la orden, en orden; `cierre` es el paso final y único (firma del cliente + cierre).
+ * `claves` («Claves de los equipos», contrato con Argos 0.16.0 §14) solo aparece en una instalación o
+ * una visita con Argos en 0.16.0 (`pasosDe`).
+ */
+export const PASOS_ORDEN = ["llegada", "checklist", "materiales", "fotos", "claves", "cierre"] as const;
 export type PasoOrden = (typeof PASOS_ORDEN)[number];
+
+/** Los pasos de una orden sin el de las claves. */
+export const PASOS_BASE: readonly PasoOrden[] = PASOS_ORDEN.filter((p) => p !== "claves");
 
 export const TITULOS_PASO: Record<PasoOrden, string> = {
     llegada: "Llegada",
     checklist: "Checklist",
     materiales: "Materiales y equipos",
     fotos: "Fotos",
+    claves: "Claves de los equipos",
     cierre: "Firma del cliente y cierre",
 };
+
+/** ¿La orden lleva el paso «Claves de los equipos»? (instalación o visita con Argos en 0.16.0). */
+export function aplicaClaves(orden: Pick<OrdenVista, "clavesEquipo">): boolean {
+    return orden.clavesEquipo?.disponible === true;
+}
+
+/** Los pasos de esta orden, en orden. */
+export function pasosDe(orden: Pick<OrdenVista, "clavesEquipo">): readonly PasoOrden[] {
+    return aplicaClaves(orden) ? PASOS_ORDEN : PASOS_BASE;
+}
+
+/**
+ * Lo que falta en «Claves de los equipos»: al menos una clave anotada o, si la empresa no lo exige,
+ * saltar el paso con motivo.
+ */
+export function faltanClaves(orden: Pick<OrdenVista, "clavesEquipo">): string[] {
+    const c = orden.clavesEquipo;
+    if (!c?.disponible) {
+        return [];
+    }
+    if ((c.equipos ?? []).some((k) => k.estado !== "descartada")) {
+        return [];
+    }
+    if (c.exigidas) {
+        return ["Anota la clave de al menos un equipo del cliente."];
+    }
+    return c.omision ? [] : ["Anota las claves de los equipos o salta el paso con su motivo."];
+}
 
 export interface EstadoPaso {
     paso: PasoOrden;
@@ -29,7 +65,8 @@ export interface EstadoPaso {
 const INSTALAN: ReadonlySet<TipoOrden> = new Set<TipoOrden>(["instalacion", "cambio_equipo"]);
 const RETIRAN: ReadonlySet<TipoOrden> = new Set<TipoOrden>(["retiro", "cambio_equipo"]);
 
-type OrdenPasos = Pick<OrdenVista, "estado" | "tipo" | "enSitioEn" | "pausadaDesde" | "checklist" | "formularios" | "equipos" | "materiales" | "adjuntos" | "firma" | "requiereFirma">;
+type OrdenPasos = Pick<OrdenVista, "estado" | "tipo" | "enSitioEn" | "pausadaDesde" | "checklist" | "formularios" | "equipos" | "materiales" | "adjuntos" | "firma" | "requiereFirma"> &
+    Partial<Pick<OrdenVista, "clavesEquipo">>;
 
 /** ¿Ya llegó al sitio? (en sitio, pausada en sitio o terminada después de llegar). */
 export function llego(orden: Pick<OrdenVista, "estado" | "enSitioEn" | "pausadaDesde">): boolean {
@@ -68,13 +105,18 @@ export function estadoPasos(orden: OrdenPasos): EstadoPaso[] {
     const equipos = faltanEquipos(orden);
     const obligatorios = (orden.checklist ?? []).some((i) => i.obligatorio);
     const conEquipos = INSTALAN.has(orden.tipo) || RETIRAN.has(orden.tipo);
-    const antes = [...(llegada ? [] : ["Marca tu llegada al sitio."]), ...checklist, ...equipos];
+    // Las claves solo se piden con la orden abierta (cerrada, ya no se anotan desde el teléfono).
+    const claves = orden.estado === "cerrada" ? [] : faltanClaves(orden);
+    const antes = [...(llegada ? [] : ["Marca tu llegada al sitio."]), ...checklist, ...equipos, ...claves];
     return [
         { paso: "llegada", titulo: TITULOS_PASO.llegada, completo: llegada, opcional: false, faltan: llegada ? [] : ["Marca tu llegada al sitio."] },
         { paso: "checklist", titulo: TITULOS_PASO.checklist, completo: checklist.length === 0, opcional: !obligatorios, faltan: checklist },
         { paso: "materiales", titulo: TITULOS_PASO.materiales, completo: equipos.length === 0, opcional: !conEquipos, faltan: equipos },
         // Las fotos obligatorias son ítems del checklist; aquí van las fotos sueltas (opcionales).
         { paso: "fotos", titulo: TITULOS_PASO.fotos, completo: true, opcional: true, faltan: [] },
+        ...(aplicaClaves(orden)
+            ? [{ paso: "claves" as const, titulo: TITULOS_PASO.claves, completo: claves.length === 0, opcional: !orden.clavesEquipo?.exigidas, faltan: claves }]
+            : []),
         { paso: "cierre", titulo: TITULOS_PASO.cierre, completo: orden.estado === "cerrada", opcional: false, faltan: antes },
     ];
 }
@@ -87,7 +129,7 @@ export function faltantesAntesDeFirmar(orden: OrdenPasos): string[] {
     return estadoPasos(orden).find((p) => p.paso === "cierre")?.faltan ?? [];
 }
 
-/** Pasos de trabajo listos (de los 4 previos a la firma), para la barra de progreso. */
+/** Pasos de trabajo listos (los previos a la firma: 4, o 5 con las claves), para la barra de progreso. */
 export function progresoPasos(orden: OrdenPasos): { listos: number; total: number } {
     const previos = estadoPasos(orden).filter((p) => p.paso !== "cierre");
     return { listos: previos.filter((p) => p.completo).length, total: previos.length };

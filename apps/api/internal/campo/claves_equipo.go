@@ -136,7 +136,8 @@ type EntradaReemplazarClave struct {
 
 // CuerpoReemplazarClave: la versión de la clave que se leyó.
 type CuerpoReemplazarClave struct {
-	Version int32 `json:"version" minimum:"1" doc:"La versión que se leyó (409 si cambió)"`
+	Version int32  `json:"version" minimum:"1" doc:"La versión que se leyó (409 si cambió)"`
+	Motivo  string `json:"motivo" minLength:"3" maxLength:"500" doc:"Por qué se reemplaza (queda en la auditoría)"`
 }
 
 // --- Validación (§14.2): los códigos de Argos, sin repetir nunca el valor ----------------------
@@ -493,6 +494,9 @@ func (m *Modulo) nuevoReemplazarClave() *auditoria.Caso[EntradaReemplazarClave, 
 			if err != nil {
 				return ClaveEquipoOrden{}, err
 			}
+			if len([]rune(strings.TrimSpace(in.Body.Motivo))) < 3 {
+				return ClaveEquipoOrden{}, campoObligatorio("motivo")
+			}
 			reg, err := pendientes.PorID(ctx, t, in.PendienteID)
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && (reg.Operacion != pendientes.OpClaveEquipo || reg.EntidadID != strconv.FormatInt(f.ID, 10))) {
 				return ClaveEquipoOrden{}, nucleo.NoEncontrado("La clave del equipo no es de esta orden")
@@ -505,7 +509,7 @@ func (m *Modulo) nuevoReemplazarClave() *auditoria.Caso[EntradaReemplazarClave, 
 				return ClaveEquipoOrden{}, err
 			}
 			t.FijarEntidad("orden", f.ID)
-			t.Anotar(map[string]any{"pendiente_id": in.PendienteID})
+			t.Anotar(map[string]any{"pendiente_id": in.PendienteID, "motivo": strings.TrimSpace(in.Body.Motivo)})
 			return aClaveEquipo(k), nil
 		},
 	})
@@ -524,7 +528,7 @@ func (m *Modulo) registrarClaves(api huma.API) {
 
 	reemplazar := operacion("reemplazarClaveEquipoOrden", http.MethodPost, "/api/v1/ordenes/{id}/claves-equipo/{clave}/reemplazar",
 		"Reemplazar el equipo de una clave", nucleo.PermOrdenesReemplazarClaveEquipo, http.StatusOK, http.StatusNotFound, http.StatusConflict)
-	reemplazar.Description += " Tras 409 `equipo_cliente_distinto` de Argos, reenvía la clave con `reemplaza` = el aparato que Argos tiene " +
+	reemplazar.Description += " Confirmación de nivel 2: `motivo` obligatorio (queda en la auditoría). Tras 409 `equipo_cliente_distinto` de Argos, reenvía la clave con `reemplaza` = el aparato que Argos tiene " +
 		"en el rol (su serie o su MAC): Argos sustituye el equipo y le pone la clave. Misma Idempotency-Key hacia Argos (un 4xx no la " +
 		"guarda). 422 `reemplazo_no_disponible` (la clave no está en ese error) o `clave_vencida` (se borró a los 7 días: anótala en " +
 		"Argos); 409 si la clave cambió (`version`). Emite `integracion.pendiente_corregido`."

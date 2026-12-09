@@ -2,7 +2,7 @@
 // En la PWA cada vista va en la URL (`vistaDeUrl` / `urlDeVista`: se puede volver con «Atrás» y
 // abrir un enlace directo); la app nativa usa las mismas vistas con su propia pila de «Atrás».
 // Compartido con la app nativa.
-import { PASOS_ORDEN, type PasoOrden } from "./pasos";
+import { PASOS_BASE, PASOS_ORDEN, type PasoOrden } from "./pasos";
 
 /**
  * Botones de la isla de menú (diseño «combinada», opción elegida por el PM en nov 2026):
@@ -203,8 +203,11 @@ export function mismaVista(a: Vista, b: Vista): boolean {
     return urlDeVista(a) === urlDeVista(b);
 }
 
-/** Paso anterior y siguiente de la orden («Anterior» / «Siguiente»); `null` en los extremos. */
-export function vecinosPaso(paso: PasoOrden): { anterior: PasoOrden | null; siguiente: PasoOrden | null } {
-    const i = PASOS_ORDEN.indexOf(paso);
-    return { anterior: PASOS_ORDEN[i - 1] ?? null, siguiente: PASOS_ORDEN[i + 1] ?? null };
+/**
+ * Paso anterior y siguiente de la orden («Anterior» / «Siguiente»); `null` en los extremos. `pasos`:
+ * los de la orden (`pasosDe`); sin ellos, los de siempre (sin «Claves de los equipos»).
+ */
+export function vecinosPaso(paso: PasoOrden, pasos: readonly PasoOrden[] = PASOS_BASE): { anterior: PasoOrden | null; siguiente: PasoOrden | null } {
+    const i = pasos.indexOf(paso);
+    return { anterior: pasos[i - 1] ?? null, siguiente: pasos[i + 1] ?? null };
 }

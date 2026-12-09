@@ -9299,6 +9299,12 @@
       "CuerpoReemplazarClave": {
         "additionalProperties": false,
         "properties": {
+          "motivo": {
+            "description": "Por qué se reemplaza (queda en la auditoría)",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
           "version": {
             "description": "La versión que se leyó (409 si cambió)",
             "format": "int32",
@@ -9307,7 +9313,8 @@
           }
         },
         "required": [
-          "version"
+          "version",
+          "motivo"
         ],
         "type": "object"
       },
@@ -30480,9 +30487,8 @@
           "mensajeria.enviar",
           "mensajeria.registrar_consentimiento",
           "mensajeria.ver",
-          "ordenes.anotar_clave_equipo",
-          "ordenes.reemplazar_clave_equipo",
           "ordenes.activar_servicio",
+          "ordenes.anotar_clave_equipo",
           "ordenes.aplicar_datos_argos",
           "ordenes.asignar",
           "ordenes.asignar_formulario",
@@ -30505,6 +30511,7 @@
           "ordenes.programar",
           "ordenes.reabrir",
           "ordenes.reanudar",
+          "ordenes.reemplazar_clave_equipo",
           "ordenes.reenviar_bienvenida",
           "ordenes.registrar",
           "ordenes.registrar_cobro",
@@ -86695,7 +86702,7 @@
     },
     "/api/v1/ordenes/{id}/claves-equipo/{clave}/reemplazar": {
       "post": {
-        "description": "Permiso: `ordenes.reemplazar_clave_equipo`. Tras 409 `equipo_cliente_distinto` de Argos, reenvía la clave con `reemplaza` = el aparato que Argos tiene en el rol (su serie o su MAC): Argos sustituye el equipo y le pone la clave. Misma Idempotency-Key hacia Argos (un 4xx no la guarda). 422 `reemplazo_no_disponible` (la clave no está en ese error) o `clave_vencida` (se borró a los 7 días: anótala en Argos); 409 si la clave cambió (`version`). Emite `integracion.pendiente_corregido`.",
+        "description": "Permiso: `ordenes.reemplazar_clave_equipo`. Confirmación de nivel 2: `motivo` obligatorio (queda en la auditoría). Tras 409 `equipo_cliente_distinto` de Argos, reenvía la clave con `reemplaza` = el aparato que Argos tiene en el rol (su serie o su MAC): Argos sustituye el equipo y le pone la clave. Misma Idempotency-Key hacia Argos (un 4xx no la guarda). 422 `reemplazo_no_disponible` (la clave no está en ese error) o `clave_vencida` (se borró a los 7 días: anótala en Argos); 409 si la clave cambió (`version`). Emite `integracion.pendiente_corregido`.",
         "operationId": "reemplazarClaveEquipoOrden",
         "parameters": [
           {
