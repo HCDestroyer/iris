@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 9 dic 2026, 20:00 UTC · `agente-claves` toma la implementación de la 0.16.0
+Última actualización: 9 dic 2026, 21:30 UTC · `agente-claves` abre #380 (contrato 0.16.0)
 
 ## Resumen
 
@@ -74,7 +74,7 @@
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
 | ✅ | Espejo del contrato | #345 | — |
-| 🟡 | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | — | agente-claves |
+| 🔵 | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
 
 ## Otros
 
