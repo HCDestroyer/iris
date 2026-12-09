@@ -374,7 +374,9 @@ Reemplaza lo que dicen las fases 1 y 3 donde no coincida.
   hoy, SLA cumplido), «Necesita tu atención» (tickets con SLA en riesgo o vencido, con «Asignar» o
   «Abrir», y órdenes sin técnico con «Programar»), «Equipo hoy» (avance y estado de cada técnico:
   `lib/inicio/equipo.ts`), «Tickets por día» y «SLA por categoría» (`reportes.ver`). Cada bloque
-  aparece solo con su permiso y, si su lectura falla, dice «Reintentar» sin números.
+  aparece solo con su permiso y, si su lectura falla, dice «Reintentar» sin números. «Actividad
+  reciente» (`actividad.ver`, `ActividadInicio`): las últimas 8 acciones de la empresa activa, con
+  quién, qué y hace cuánto; enlaza al ticket o la orden y marca «Falló» (ícono + texto + rojo).
 - **Tickets:** lista a todo el ancho; pestañas de vistas con contador (Activos, Asignados a mí, Sin
   asignar, En espera, Todos y las propias), filtros como chips (listas `Selector`) y, con
   `tickets.asignar`, selección múltiple con «Asignar…» (una acción por ticket, con su `version`; si
