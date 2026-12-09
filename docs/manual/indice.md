@@ -117,4 +117,5 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Almacenamiento](/manual/administracion/almacenamiento)
 - [Conexión con Argos](/manual/administracion/argos)
 - [Centralita](/manual/administracion/centralita)
+- [Historial de llamadas de la centralita](/manual/administracion/centralita-llamadas)
 - [Datos sin empresa](/manual/administracion/datos-sin-empresa)

@@ -23,7 +23,7 @@ import {
     TarjetaEncabezado,
     TarjetaTitulo,
 } from "@iris/ui";
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, Headset, Info, Monitor, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, Headset, History, Info, Monitor, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -41,8 +41,10 @@ import { estadoExtension } from "@/lib/telefono/administracion";
 import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura, type Lectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
+import { PERMISO_VER_LLAMADAS } from "@/lib/voz/tipos";
 
 const RUTA_CONEXION = RUTA_CONEXION_CENTRALITA;
+const RUTA_HISTORIAL_LLAMADAS = "/administracion/integraciones/centralita/llamadas";
 
 /** Lleva a una tarjeta de esta pantalla (el scroll va dentro del contenedor) y le pasa el foco. */
 function irA(id: string) {
@@ -93,6 +95,7 @@ export function PaginaCentralita() {
 }
 
 function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centralita: Centralita; configura: boolean; asigna: boolean; alCambiar: () => void }) {
+    const { puede } = useSesion();
     const extensiones = useLectura((signal) => (asigna ? leerExtensiones(c.id, signal).then((d) => d ?? []) : Promise.resolve<ExtensionCentralita[]>([])));
     const router = useRouter();
     const secciones = seccionesCentralita(c, asigna ? extensiones : null, {
@@ -106,14 +109,24 @@ function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centra
                 titulo={c.nombre}
                 descripcion="Issabel · ventana de quién llama y teléfono en el panel"
                 acciones={
-                    configura ? (
-                        <Boton variante="secundario" asChild>
-                            <Link href={RUTA_CONEXION}>
-                                <Pencil />
-                                Editar
-                            </Link>
-                        </Boton>
-                    ) : null
+                    <>
+                        {puede([PERMISO_VER_LLAMADAS]) ? (
+                            <Boton variante="contorno" asChild>
+                                <Link href={RUTA_HISTORIAL_LLAMADAS}>
+                                    <History />
+                                    Historial de llamadas
+                                </Link>
+                            </Boton>
+                        ) : null}
+                        {configura ? (
+                            <Boton variante="contorno" asChild>
+                                <Link href={RUTA_CONEXION}>
+                                    <Pencil />
+                                    Editar
+                                </Link>
+                            </Boton>
+                        ) : null}
+                    </>
                 }
             />
             <div className="grid gap-4">

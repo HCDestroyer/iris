@@ -69,7 +69,23 @@ export function quitarExtension(id: number, extensionId: number, clave: string) 
     return resolver(api().POST(`${BASE}/centralitas/{id}/extensiones/{extensionId}/quitar`, { params: { path: { id, extensionId }, header: idem(clave) } }));
 }
 
-export type FiltroLlamadas = { clienteId?: number; ticketId?: number; ordenId?: number; mias?: boolean; hoy?: boolean; cursor?: string; limit?: number };
+export type FiltroLlamadas = {
+    clienteId?: number;
+    ticketId?: number;
+    ordenId?: number;
+    mias?: boolean;
+    hoy?: boolean;
+    /** Historial de la empresa (exige `centralita.configurar` o `centralita.asignar_extension`) y sus filtros. */
+    todas?: boolean;
+    direccion?: "entrante" | "saliente";
+    estado?: "terminada" | "perdida" | "en_curso";
+    extension?: string;
+    buscar?: string;
+    desde?: string;
+    hasta?: string;
+    cursor?: string;
+    limit?: number;
+};
 
 export function listarLlamadasCentralita(filtro: FiltroLlamadas, signal?: AbortSignal) {
     return resolver(api().GET(`${BASE}/centralitas/llamadas`, { params: { query: filtro }, signal }));
