@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-telefono-wss` toma «La Issabel no alcanza al teléfono de Iris»
+Última actualización: 10 dic 2026 · `agente-telefono-wss` abre #386 (la Issabel no alcanza al teléfono de Iris)
 
 ## Resumen
 
@@ -68,7 +68,7 @@
 | 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
 | 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
-| 🟡 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | — | agente-telefono-wss |
+| 🔵 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
