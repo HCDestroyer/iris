@@ -27,8 +27,11 @@ func (q *Queries) FijarVentasAsistente(ctx context.Context, arg FijarVentasAsist
 }
 
 const prospectoParaVenta = `-- name: ProspectoParaVenta :one
-SELECT id, numero, estado, version, lat, lon FROM comercial.prospectos
-WHERE id = $1 AND coalesce(empresa_id, 0) = $2::bigint
+SELECT p.id, p.numero, p.estado, p.version, p.lat, p.lon,
+    coalesce(p.idempotencia LIKE 'asistente_ia:%', false)::boolean AS del_asistente,
+    EXISTS (SELECT 1 FROM comercial.factibilidades f WHERE f.prospecto_id = p.id AND f.motor = 'manual')::boolean AS con_manual
+FROM comercial.prospectos p
+WHERE p.id = $1 AND coalesce(p.empresa_id, 0) = $2::bigint
 `
 
 type ProspectoParaVentaParams struct {
@@ -37,15 +40,20 @@ type ProspectoParaVentaParams struct {
 }
 
 type ProspectoParaVentaRow struct {
-	ID      int64
-	Numero  string
-	Estado  string
-	Version int32
-	Lat     *float64
-	Lon     *float64
+	ID           int64
+	Numero       string
+	Estado       string
+	Version      int32
+	Lat          *float64
+	Lon          *float64
+	DelAsistente bool
+	ConManual    bool
 }
 
 // Lo que el asistente necesita del prospecto de su conversación (nunca su teléfono ni su documento).
+// del_asistente: lo registró el asistente (su clave de idempotencia lleva la credencial asistente_ia);
+// con_manual: tiene una factibilidad de una visita técnica (motor manual), que manda sobre cualquier
+// evaluación automática.
 func (q *Queries) ProspectoParaVenta(ctx context.Context, arg ProspectoParaVentaParams) (ProspectoParaVentaRow, error) {
 	row := q.db.QueryRow(ctx, prospectoParaVenta, arg.ID, arg.Empresa)
 	var i ProspectoParaVentaRow
@@ -56,6 +64,8 @@ func (q *Queries) ProspectoParaVenta(ctx context.Context, arg ProspectoParaVenta
 		&i.Version,
 		&i.Lat,
 		&i.Lon,
+		&i.DelAsistente,
+		&i.ConManual,
 	)
 	return i, err
 }

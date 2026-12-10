@@ -2989,14 +2989,17 @@ Diseño aprobado por el PM: `.claude/integration/asistente-ventas.md` (parte 1).
   `conversaciones.crear_prospecto` (origen `otro`, `origenDetalle` «WhatsApp · asistente de IA», teléfono
   de la conversación, notas «Dicho por el cliente, sin verificar»); `evaluar_cobertura()` → guarda la
   última ubicación de WhatsApp del periodo en el prospecto (`prospectos.editar`) y corre
-  `factibilidad.evaluar`; al modelo solo le llega el resultado y una frase fija; `ver_planes()` →
-  `comercial.Planes` (filtrados por el router de la última factibilidad viable); `pasar_a_ventas(resumen)`
+  `factibilidad.evaluar`, **solo** si el prospecto lo registró el asistente, no tiene una factibilidad
+  manual y está en `nuevo`, `contactado` o `factibilidad` (si no, pasa a ventas sin tocar nada); al modelo solo le llega el resultado y una frase fija; `ver_planes()` →
+  `comercial.Planes` (filtrados por el router de la última factibilidad viable; `cotizaciones.crear`, el
+  permiso de ese caso de lectura, solo en el contexto de esa llamada); `pasar_a_ventas(resumen)`
   → pasa a una persona con `motivoPaso: "venta"` y una nota con el número del prospecto, la cobertura y
   lo que falta. Registrar y evaluar no se ofrecen a un cliente asociado, con un número en varios clientes
   ni con un `prospectoRestringido` (entonces ninguna de las cuatro).
 - **Reglas del servidor:** un prospecto por conversación (ya ligado = se reconoce); el prospecto abierto
   del número se liga (mensaje de sistema `prospecto_vinculado`) y si el número no es su principal pasa a
-  ventas; «hay cobertura», «llegamos a tu zona» y parecidos solo con una factibilidad viable del
+  ventas; «hay cobertura», «llegamos a tu zona», «cubrimos», «damos servicio en tu zona», «dentro del
+  área de cobertura» y parecidos (también los negativos) solo con una factibilidad viable del
   prospecto; precios solo los de `ver_planes`. Nunca cotiza, gana, asigna ni firma.
 - **Ajustes:** `ventas` en `GET/POST /asistente/ajustes` (`VentasAsistente`): `prospectosPorDiaEmpresa`
   (1–500, 30) y `coberturasPorDia` (1–10, 3). El tope de la empresa se comprueba con candado dentro de

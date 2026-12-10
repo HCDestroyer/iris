@@ -501,7 +501,10 @@ var familiasResultado = []struct {
 	{ResRegistrar, reResultado(`registrad[oa]s?|registr[ée]|registramos`)},
 	{ResRecibir, reResultado(`recibid[oa]s?|recibimos`)},
 	{ResActivo, reResultado(`activ[oa]s?`)},
-	{ResCobertura, reResultado(`(?:hay|tenemos|contamos\s+con|existe|sin)\s+cobertura|cobertura\s+(?:en|para)\s+(?:tu|su|esa|esta)|llegamos\s+(?:a|hasta)\s+(?:tu|su|esa|esta)`)},
+	{ResCobertura, reResultado(`(?:hay|tenemos|tiene|tienen|contamos\s+con|cuenta\s+con|existe|sin|con)\s+cobertura|cobertura\s+(?:en|para)\s+(?:tu|su|esa|esta|la|el)|` +
+		`(?:dentro|fuera)\s+del?\s+(?:la\s+|el\s+|nuestra\s+|nuestro\s+)?(?:[áa]rea|zona|rango|radio)\s+de\s+(?:cobertura|servicio)|` +
+		`cubr(?:imos|e|en)|cubiert[oa]s?|llegamos\s+(?:a|hasta)\s+(?:tu|su|esa|esta|la|el)|` +
+		`(?:damos|tenemos|hay|llega|llevamos|ofrecemos|brindamos|prestamos)\s+(?:el\s+)?(?:servicio|internet|se[ñn]al|fibra)\s+(?:en|a|hasta|para|por)\s+(?:tu|su|esa|esta|la|el|ah[ií])`)},
 	{ResReconectar, reResultado(`reconectad[oa]s?|reconect[ée]|reconectamos|reconectaremos|reconectar[ée]|reconectar[aá]n?|habilitad[oa]s?|habilit[ée]|habilitamos|habilitaremos|habilitar[ée]|` +
 		`activad[oa]s?|activ[ée]|activamos|activaremos|activar[ée]|reactivad[oa]s?|reactiv[ée]|reactivamos|reactivaremos|restablecid[oa]s?|restablec[ií]|restablecimos|restaurad[oa]s?|restaur[ée]|restauramos|restauraremos|` +
 		`ya\s+(?:tienes?|cuentas?\s+con)\s+(?:de\s+nuevo\s+)?(?:internet|servicio|conexi[oó]n)|reconexi[oó]n\s+(?:ya\s+)?(?:est[aá]\s+)?(?:lista|hecha|activa)`)},

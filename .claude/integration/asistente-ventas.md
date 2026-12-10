@@ -176,4 +176,9 @@ Lo que el diseño dejaba abierto, con la opción más conservadora:
 - Los topes de `ventas` se editan en **Límites** (dos campos: no ameritan pantalla propia ni un modal
   dentro de la pantalla principal, que ya es un formulario).
 - Dependencias con comercial (I2): ninguna nueva; se usan sus casos de uso tal como están.
+- Revisión de seguridad de #381: `evaluar_cobertura` solo escribe coordenadas y evalúa si el prospecto
+  lo registró el asistente, no tiene factibilidad manual y no está cotizado (si no, pasa a ventas sin
+  tocar nada); `cotizaciones.crear` sale de `PermisosAsistenteVentas` y queda solo en el contexto de
+  `ver_planes` (`PermisosAsistentePlanes`); el bloqueo de cobertura cubre más frases («cubrimos», «zona
+  cubierta», «damos servicio en tu zona», «dentro del área de cobertura», «tiene cobertura»).
 

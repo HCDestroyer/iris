@@ -371,3 +371,89 @@ func TestVentasPermisosDelActor(t *testing.T) {
 		t.Fatalf("el asistente sin la acción vender no crea prospectos: %v", err)
 	}
 }
+
+// Revisión de seguridad de #381: el asistente solo escribe coordenadas y evalúa la factibilidad de un
+// prospecto que registró él, sin factibilidad manual y antes de cotizar. Si no, pasa a ventas sin
+// tocar nada (las coordenadas y la factibilidad manual del técnico quedan como estaban).
+func TestVentasNoPisaProspectosAjenos(t *testing.T) {
+	v := nuevasVentas(t, nil, nil)
+	intocado := func(conv, que string, lat *float64, factibilidades int) {
+		t.Helper()
+		p := v.prospecto(conv)
+		if (lat == nil) != (p.lat == nil) || (lat != nil && *p.lat != *lat) {
+			t.Fatalf("%s: el asistente cambió las coordenadas: %v", que, p.lat)
+		}
+		if n := v.contar(`SELECT count(*) FROM comercial.factibilidades WHERE prospecto_id = $1`, p.id); n != factibilidades {
+			t.Fatalf("%s: factibilidades %d, esperaba %d", que, n, factibilidades)
+		}
+		if !strings.Contains(v.notas(conv), "la cobertura la confirma una persona") {
+			t.Fatalf("%s: nota %s", que, v.notas(conv))
+		}
+	}
+
+	// 1. Con una factibilidad manual (visita técnica) no viable: un pin nuevo no la tapa.
+	n1 := numeroCliente()
+	c1 := cid(v.turno(n1, "wamid.vs1", "Quiero contratar", "Planes y precios", llama("registrar_interesado", registrar), dice("Gracias, Marta.")))
+	p1 := v.prospecto(c1)
+	if _, err := v.bd.Exec(v.ctx, `UPDATE comercial.prospectos SET lat = 13.5, lon = -90.1, estado = 'factibilidad' WHERE id = $1`, p1.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.bd.Exec(v.ctx, `INSERT INTO comercial.factibilidades (empresa_id, prospecto_id, resultado, motor, lat, lon, notas)
+		VALUES (1, $1, 'no_viable', 'manual', 13.5, -90.1, 'El técnico visitó: no hay paso de fibra.')`, p1.id); err != nil {
+		t.Fatal(err)
+	}
+	v.ubicacion(n1, "wamid.vs2", 14.62, -90.51)
+	*v.reloj = v.reloj.Add(21 * time.Second)
+	c := v.turno(n1, "wamid.vs3", "Ya te mandé otra ubicación", "Planes y precios", llama("evaluar_cobertura", `{}`), dice("Un asesor revisa tu zona."))
+	v.exigirPaso(c, "venta")
+	lat := 13.5
+	intocado(c1, "manual", &lat, 1)
+
+	// 2. Cotizado: las coordenadas ya las usa la cotización.
+	n2 := numeroCliente()
+	c2 := cid(v.turno(n2, "wamid.vs4", "Quiero contratar", "Planes y precios", llama("registrar_interesado", `{"nombre": "Ana Ruiz", "direccion": "Zona 4"}`), dice("Gracias, Ana.")))
+	if _, err := v.bd.Exec(v.ctx, `UPDATE comercial.prospectos SET estado = 'cotizado' WHERE id = $1`, v.prospecto(c2).id); err != nil {
+		t.Fatal(err)
+	}
+	v.ubicacion(n2, "wamid.vs5", 14.62, -90.51)
+	*v.reloj = v.reloj.Add(21 * time.Second)
+	c = v.turno(n2, "wamid.vs6", "Listo", "Planes y precios", llama("evaluar_cobertura", `{}`), dice("Un asesor revisa tu zona."))
+	v.exigirPaso(c, "venta")
+	intocado(c2, "cotizado", nil, 0)
+
+	// 3. Un prospecto que no registró el asistente (del panel, ligado por su número).
+	n3 := numeroCliente()
+	var ajeno int64
+	if err := v.bd.QueryRow(v.ctx, `INSERT INTO comercial.prospectos (empresa_id, origen, nombre, direccion, telefono) VALUES (1, 'panel', 'Rosa Paz', 'Zona 9', $1) RETURNING id`,
+		"+502 "+n3[3:7]+"-"+n3[7:]).Scan(&ajeno); err != nil {
+		t.Fatal(err)
+	}
+	c3 := v.llega(n3, "wamid.vs7", "Hola, ¿llegan a mi casa?", "Planes y precios")
+	if p := v.prospecto(c3); p.id != ajeno {
+		t.Fatalf("la conversación no quedó con el prospecto del número: %+v", p)
+	}
+	v.ubicacion(n3, "wamid.vs8", 14.62, -90.51)
+	*v.reloj = v.reloj.Add(21 * time.Second)
+	c = v.turno(n3, "wamid.vs9", "Ahí va", "Planes y precios", llama("evaluar_cobertura", `{}`), dice("Un asesor revisa tu zona."))
+	v.exigirPaso(c, "venta")
+	intocado(c3, "ajeno", nil, 0)
+}
+
+// Las frases que dan la cobertura por hecha se bloquean sin una factibilidad viable (y pasan con ella).
+func TestVentasFrasesDeCobertura(t *testing.T) {
+	for _, s := range []string{"¡Sí hay cobertura en tu zona!", "Sí cubrimos tu colonia.", "Tu zona está cubierta.", "Damos servicio en tu zona.",
+		"Estás dentro del área de cobertura.", "Tu dirección tiene cobertura.", "Llegamos a tu colonia sin problema.", "Lo siento, no tenemos cobertura ahí.",
+		"Estás fuera del área de cobertura.", "Tenemos internet en esa zona."} {
+		if mensajeria.TextoAutonomoValido(s, nil, nil, nil) {
+			t.Errorf("sin factibilidad viable pasó: %q", s)
+		}
+		if !mensajeria.TextoAutonomoValido(s, nil, nil, []string{mensajeria.ResCobertura}) {
+			t.Errorf("con factibilidad viable no pasó: %q", s)
+		}
+	}
+	for _, s := range []string{"Depende de la cobertura.", "Un asesor revisa tu zona y te confirma.", "¿Me compartes tu ubicación?"} {
+		if !mensajeria.TextoAutonomoValido(s, nil, nil, nil) {
+			t.Errorf("una frase neutral no pasó: %q", s)
+		}
+	}
+}

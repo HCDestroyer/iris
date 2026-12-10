@@ -95,6 +95,17 @@ func ctxVentas(ctx context.Context, empresa int64) context.Context {
 	return contexto.ComoAsistenteIA(ctx, empresa, contexto.NuevosPermisos(mapa))
 }
 
+// ctxPlanes: el contexto acotado a leer los planes de lista (comercial.Planes exige cotizaciones.crear,
+// el permiso de su caso de lectura). Solo lo arma ver_planes: el asistente no tiene herramienta para
+// cotizar y ningún otro contexto lleva ese permiso.
+func ctxPlanes(ctx context.Context, empresa int64) context.Context {
+	mapa := map[string][]contexto.Alcance{}
+	for _, p := range append(nucleo.PermisosAsistenteIA(), nucleo.PermisosAsistentePlanes()...) {
+		mapa[string(p)] = []contexto.Alcance{{}}
+	}
+	return contexto.ComoAsistenteIA(ctx, empresa, contexto.NuevosPermisos(mapa))
+}
+
 // topesVenta: lo que se comprueba dentro de la transacción que crea el prospecto.
 type topesVenta struct {
 	porDiaEmpresa int32
@@ -186,9 +197,12 @@ func (m *Modulo) prospectoDeConv(ctx context.Context, t *turnoIA) (*mensajeriabd
 	return &p, err
 }
 
-// prospectoAbierto: el embudo todavía admite editarlo y evaluar su factibilidad.
-func prospectoAbierto(estado string) bool {
-	return slices.Contains([]string{comercial.EstadoNuevo, comercial.EstadoContactado, comercial.EstadoFactibilidad, comercial.EstadoCotizado}, estado)
+// coberturaPropia: el asistente solo escribe coordenadas y evalúa la factibilidad de un prospecto que
+// registró él, sin una factibilidad manual (la visita técnica manda) y antes de cotizar (la cotización
+// y la orden usan esas coordenadas). En cualquier otro caso no toca nada: lo ve ventas.
+func coberturaPropia(p *mensajeriabd.ProspectoParaVentaRow) bool {
+	return p.DelAsistente && !p.ConManual &&
+		slices.Contains([]string{comercial.EstadoNuevo, comercial.EstadoContactado, comercial.EstadoFactibilidad}, p.Estado)
 }
 
 // herrRegistrarInteresado registra al interesado como prospecto de la empresa y lo liga a la conversación.
@@ -292,8 +306,8 @@ func (m *Modulo) herrEvaluarCobertura(ctx context.Context, t *turnoIA, l Llamada
 		return rechazo("primero registra al interesado con registrar_interesado (nombre y dirección)."), h
 	}
 	h.Entidad, h.EntidadID = "prospecto", strconv.FormatInt(p.ID, 10)
-	if !prospectoAbierto(p.Estado) {
-		return pasoVenta("Quiere contratar; su prospecto " + p.Numero + " ya no está abierto (" + p.Estado + ")."), h
+	if !coberturaPropia(p) {
+		return pasoVenta("Quiere contratar; su prospecto " + p.Numero + " ya está en manos de ventas (" + p.Estado + "): la cobertura la confirma una persona."), h
 	}
 	q := mensajeriabd.New(nucleo.BDDe(ctx))
 	if n, err := q.AccionesAsistenteRecientes(ctx, mensajeriabd.AccionesAsistenteRecientesParams{ConversacionID: t.conv, Accion: HerrEvaluarCobertura,
@@ -357,7 +371,7 @@ func (m *Modulo) herrVerPlanes(ctx context.Context, t *turnoIA, l LlamadaIA, h a
 			in.RouterID = *f.RouterID
 		}
 	}
-	ps, err := m.cfg.Comercial.Planes(ctxVentas(ctx, t.empresa), in)
+	ps, err := m.cfg.Comercial.Planes(ctxPlanes(ctx, t.empresa), in)
 	if err != nil {
 		return deError(err), h
 	}

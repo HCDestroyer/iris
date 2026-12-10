@@ -19,8 +19,14 @@ WHERE coalesce(empresa_id, 0) = @empresa::bigint AND idempotencia LIKE 'asistent
 
 -- name: ProspectoParaVenta :one
 -- Lo que el asistente necesita del prospecto de su conversación (nunca su teléfono ni su documento).
-SELECT id, numero, estado, version, lat, lon FROM comercial.prospectos
-WHERE id = @id AND coalesce(empresa_id, 0) = @empresa::bigint;
+-- del_asistente: lo registró el asistente (su clave de idempotencia lleva la credencial asistente_ia);
+-- con_manual: tiene una factibilidad de una visita técnica (motor manual), que manda sobre cualquier
+-- evaluación automática.
+SELECT p.id, p.numero, p.estado, p.version, p.lat, p.lon,
+    coalesce(p.idempotencia LIKE 'asistente_ia:%', false)::boolean AS del_asistente,
+    EXISTS (SELECT 1 FROM comercial.factibilidades f WHERE f.prospecto_id = p.id AND f.motor = 'manual')::boolean AS con_manual
+FROM comercial.prospectos p
+WHERE p.id = @id AND coalesce(p.empresa_id, 0) = @empresa::bigint;
 
 -- name: UltimaFactibilidadProspecto :one
 -- La última evaluación de la factibilidad del prospecto (la manual manda si es la más reciente).

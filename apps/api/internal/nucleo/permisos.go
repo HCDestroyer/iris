@@ -1145,9 +1145,14 @@ func PermisosAsistenteVisitas() []Permiso {
 // turno: solo los llevan las herramientas de venta, y solo con la acción vender encendida en el
 // perfil vigente. Nunca ganar, asignar, perder, aceptar cotizaciones ni contratos: eso es de personas.
 func PermisosAsistenteVentas() []Permiso {
-	// cotizaciones.crear: es el permiso del caso de lectura de los planes (comercial.Planes); el
-	// asistente no tiene herramienta para cotizar.
-	return []Permiso{PermProspectosCrear, PermProspectosVer, PermProspectosEditar, PermFactibilidadEvaluar, PermCotizacionesCrear}
+	return []Permiso{PermProspectosCrear, PermProspectosVer, PermProspectosEditar, PermFactibilidadEvaluar}
+}
+
+// PermisosAsistentePlanes: lo que suma ver_planes, y solo en esa llamada: cotizaciones.crear es el
+// permiso del caso de lectura de los planes (comercial.Planes). El asistente no tiene herramienta
+// para cotizar.
+func PermisosAsistentePlanes() []Permiso {
+	return []Permiso{PermCotizacionesCrear}
 }
 
 func PermisosAsistenteIA() []Permiso {
