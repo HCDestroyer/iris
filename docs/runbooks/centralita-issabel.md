@@ -253,7 +253,6 @@ extensión, *endpoint*, y otro para su registro, *AOR*):
 ```ini
 [201](+type=endpoint)
 webrtc = yes                 ; DTLS-SRTP, ICE, AVPF y rtcp_mux
-dtls_auto_generate_cert = yes
 allow = !all,opus,ulaw
 direct_media = no
 rewrite_contact = yes        ; guarda el Contact con la IP y el puerto reales de la conexión de Iris
@@ -273,9 +272,17 @@ conoce, Asterisk **descarta la extensión entera** y `pjsip show endpoint 201` d
 El error sale en el log:
 
 ```sh
-grep -n "Could not find option suitable\|Could not create an object of type 'endpoint'" /var/log/asterisk/full | tail
-#   «Could not find option suitable for category '201' named 'max_contacts' … pjsip_custom_post.conf»
+grep -n -B3 "Could not create an object of type 'endpoint'" /var/log/asterisk/full | tail -20
+#   «Could not find option suitable for category '201' named 'max_contacts' …»: falta el filtro (+type=…)
+#   «You cannot request automatically generated certificates (dtls_auto_generate_cert) and also specify a
+#    certificate file (dtls_cert_file)»: ver el párrafo siguiente
+#   «Error parsing <opción>=<valor> at line N of <archivo>»: un valor mal escrito en esa línea
 ```
+
+**El certificado DTLS.** Issabel suele poner `dtls_cert_file` y `dtls_private_key` en las extensiones WebRTC.
+Compruébalo con `grep -rn "dtls_cert_file" /etc/asterisk/pjsip*.conf`. **Si la extensión tiene certificado, no
+agregues `dtls_auto_generate_cert`**: las dos juntas hacen que Asterisk descarte la extensión. Agrega
+`dtls_auto_generate_cert = yes` en el bloque del *endpoint* solo si no tiene `dtls_cert_file`.
 
 Después de guardar el archivo:
 
