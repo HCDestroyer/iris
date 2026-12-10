@@ -234,8 +234,18 @@ allow = !all,opus,ulaw
 max_contacts = 1
 remove_existing = yes
 direct_media = no
+rewrite_contact = yes        ; guarda el Contact con la IP y el puerto reales de la conexión de Iris
+force_rport = yes            ; responde a la IP y el puerto de donde llegó el mensaje, no a los del Via
+rtp_symmetric = yes          ; manda el audio a donde llega el audio (el relevo de Iris)
 context = from-iris          ; el contexto restringido de 9.3.1 (en la extensión: «Context» = from-iris)
 ```
+
+`rewrite_contact`, `force_rport` y `rtp_symmetric` son lo habitual con WebRTC: el teléfono de Iris se anuncia
+con un `Contact` de mentira (`sip:9901@<azar>.invalid;transport=ws`, como todo navegador) y la Issabel solo
+puede alcanzarlo por la conexión WSS que abrió Iris. Asterisk ya reescribe el `Contact` de todo lo que llega
+por WebSocket a la IP y el puerto de esa conexión, con `transport=ws` (en Asterisk 13.17 o más nuevo también
+cuando la conexión es `wss`: así se llama ese transporte en PJSIP); las tres líneas dejan lo mismo escrito en la
+extensión y cubren el audio.
 
 `webrtc = yes` enciende `use_avpf`, `media_encryption = dtls`, `dtls_verify = fingerprint`,
 `dtls_setup = actpass`, `ice_support`, `media_use_received_transport` y `rtcp_mux`. Luego:
@@ -499,3 +509,24 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
 | Relevo: «Otro programa usa el puerto 3478» | Un coturn viejo u otro servicio: detenlo o cambia `IRIS_TURN_PUERTO` (9.5) |
 | «Apagado en el servidor» | `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` (9.5) |
 | «La centralita no responde» al abrir el teléfono | Igual que «No conecta»; Iris reintenta al volver a abrir |
+| Otra extensión que llama a la de Iris oye «no disponible» (DND o fuera de línea), o una llamada a la calle se queda en «Sonando», y la consola dice `Unsupported transport (PJSIP_EUNSUPTRANSPORT) sending OPTIONS request to endpoint 9901` | La Issabel tiene guardado un registro de la extensión que apunta a una conexión WebSocket que ya no existe. Revisa con `pjsip show aor 9901` y `pjsip show contacts` (9.7.1): un solo registro, `transport=ws` y la IP de Iris. Corrige `max_contacts = 1` y `remove_existing = yes` (9.3) y que ningún otro teléfono use esa extensión |
+
+#### 9.7.1 «Unsupported transport (PJSIP_EUNSUPTRANSPORT)»: la Issabel no alcanza al teléfono de Iris
+
+Asterisk solo puede mandarle algo al teléfono de Iris (el `OPTIONS` con que revisa si está vivo, una llamada
+entrante, un aviso dentro de una llamada) **por la misma conexión WSS que abrió Iris**: guarda el registro con
+la IP y el puerto de esa conexión (`sip:9901@<IP de Iris>:<puerto>;transport=ws`). Si esa conexión ya no existe,
+PJSIP no tiene cómo abrir otra hacia Iris (un WebSocket no se puede marcar de vuelta) y dice
+`PJSIP_EUNSUPTRANSPORT`. `transport=ws` es correcto aunque la conexión sea `wss`: no hay que cambiarlo.
+
+```sh
+asterisk -rx "pjsip show aor 9901"        # max_contacts: 1 y remove_existing: true
+asterisk -rx "pjsip show contacts" | grep 9901
+#   Bien: un solo registro sip:9901@<IP de Iris>:<puerto>;transport=ws…, en Avail
+#   Mal: dos registros, otra IP (un softphone con la misma extensión) o Unavail con el teléfono abierto
+asterisk -rx "pjsip set logger host <IP de Iris>"   # para ver el REGISTER y el OPTIONS; luego «pjsip set logger off»
+```
+
+Con el teléfono de Iris cerrado en todas las pestañas, el registro desaparece solo en unos segundos (Asterisk
+lo borra al cerrarse la conexión). Si queda uno con el teléfono cerrado, es de otro equipo: quita esa
+extensión del otro teléfono. Después abre otra vez el teléfono en Iris y vuelve a revisar `pjsip show contacts`.

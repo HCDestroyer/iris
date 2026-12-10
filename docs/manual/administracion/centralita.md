@@ -36,6 +36,13 @@ inicio y del final al guardarla; revisa lo demás: mayúsculas que el teléfono 
 un usuario SIP distinto del de la Issabel. Si la extensión es PJSIP y la consola de la Issabel dice «chan_sip … Wrong password», no es la contraseña: `chan_sip` está atendiendo el WebSocket en lugar de PJSIP (runbook de la centralita, 9.2.1). Para descartar otras causas, pon en la Issabel una contraseña simple de 12 letras y números,
 aplica los cambios y escríbela aquí con «Cambiar la contraseña».
 
+**«Probar registro» sale bien, pero quien llama a esa extensión oye «no disponible».**
+«Probar registro» solo revisa la contraseña. Si en la consola de la Issabel aparece «Unsupported transport
+(PJSIP_EUNSUPTRANSPORT) sending OPTIONS», la Issabel guardó un registro de la extensión que ya no lleva a Iris
+(otro teléfono con la misma extensión o un registro viejo). Pide a quien administra la Issabel que revise la
+extensión con los pasos del runbook de la centralita, 9.7.1, y que tenga `max_contacts = 1` y
+`remove_existing = yes` (9.3).
+
 **Cambié el usuario SIP de una extensión.**
 Escribe otra vez su contraseña.
 
