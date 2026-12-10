@@ -993,7 +993,12 @@ ventana llega por el feed de la bandeja como evento dirigido a quien le sonó.
   `llamada.terminada`, `llamada.perdida`, `llamada.saliente_iniciada`, `llamada.anotada`,
   `llamada.vinculada`, `llamada.cliente_asociado` (todos los `llamada.*` con `origen: centralita`).
 - **Consume:** nada (el AMI no es un evento del outbox).
-- **Pruebas:** `ami/ami_test.go`, `centralita_ami_interno_test.go` y `centralita_test.go`, contra el AMI
+- **Historial de la empresa:** `GET /centralitas/llamadas?todas=true` (solo las de la centralita, de la más nueva a la más
+  vieja, cursor `nextCursor`) con `direccion`, `estado` (`terminada`, `perdida`, `en_curso`), `extension`, `buscar` (3 dígitos
+  o más del número; con `clientes.ver` también el nombre del cliente), `desde` y `hasta` (días de Guatemala, inclusive). Exige
+  `llamadas.ver` y `centralita.configurar` o `centralita.asignar_extension`; la nota sigue las reglas de siempre. Lo usa la
+  pantalla `/administracion/integraciones/centralita/llamadas`. No emite eventos.
+- **Pruebas:** `ami/ami_test.go`, `centralita_ami_interno_test.go`, `centralita_test.go` y `centralita_historial_test.go`, contra el AMI
   falso de `ami/amifalso` (TLS, Login, Ping, ListCommands, eventos, corte, cambio de certificado).
 - Guía para preparar Issabel: `docs/runbooks/centralita-issabel.md`.
 
