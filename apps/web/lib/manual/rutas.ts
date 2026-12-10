@@ -7,6 +7,7 @@ export const RUTAS_PANEL: readonly string[] = [
     "/administracion/actividad-app",
     "/administracion/almacenamiento",
     "/administracion/apariencia",
+    "/administracion/app-campo",
     "/administracion/asistente",
     "/administracion/asistente/categorias",
     "/administracion/asistente/categorias/[id]/editar",
