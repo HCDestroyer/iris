@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-ventas` toma «motivo cuando no suena»
+Última actualización: 10 dic 2026 · `agente-ventas` abre #387 (motivo cuando no suena)
 
 ## Resumen
 
@@ -86,7 +86,7 @@
 | 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
 | 🔵 | Diseño del asistente que vende (aprobado por el PM) | #375 | otra sesión |
 | 🔵 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
-| 🟡 | «Motivo cuando no suena» (señal de la centralita por receptor) | — | agente-ventas |
+| 🔵 | «Motivo cuando no suena» (señal de la centralita por receptor) | #387 | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 
 ## Pendientes del PM
