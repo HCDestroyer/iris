@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-telefono-wss` abre #386 (la Issabel no alcanza al teléfono de Iris)
+Última actualización: 10 dic 2026 · `agente-ventas` toma «motivo cuando no suena»
 
 ## Resumen
 
@@ -17,7 +17,7 @@
 | Centralita y teléfono | 64 % | 7 | 4 | 0 |
 | Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
 | Robustez e idempotencia | 100 % | 6 | 0 | 0 |
-| Asistente que vende | 10 % | 0 | 2 | 0 |
+| Asistente que vende | 10 % | 0 | 3 | 0 |
 | Pendientes del PM | — | — | — | 6 |
 
 ## Versiones
@@ -86,6 +86,7 @@
 | 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
 | 🔵 | Diseño del asistente que vende (aprobado por el PM) | #375 | otra sesión |
 | 🔵 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
+| 🟡 | «Motivo cuando no suena» (señal de la centralita por receptor) | — | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 
 ## Pendientes del PM
