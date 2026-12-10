@@ -408,7 +408,7 @@ func TestCentralitaSenalCuandoNoSuena(t *testing.T) {
 	if l := ev["llamada"].(map[string]any); l["estado"] != "perdida" {
 		t.Fatalf("perdida: %v", ev)
 	}
-	r := x.api(x.agente, http.MethodGet, "/centralitas/llamadas", nil)
+	r := x.api(x.agente, http.MethodGet, "/centralitas/llamadas?mias=true", nil)
 	x.exigir(r, http.StatusOK)
 	var receptores []any
 	for _, d := range r.cuerpo["data"].([]any) {

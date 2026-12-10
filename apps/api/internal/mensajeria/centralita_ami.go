@@ -158,8 +158,9 @@ func traducirEvento(p ami.Paquete, registrada func(ext string) bool) hechoAMI {
 		}
 		// El canal de una extensión que sonó: su causa Q.850 (17 ocupado, 19 no contestó, 21 rechazada…).
 		if ext, ok := extensionDeCanal(p.Valor("Channel")); ok && registrada(ext) {
-			c := enteroAcotado(p.Valor("Cause"), 999)
-			if strings.TrimSpace(p.Valor("Cause")) == "" || c > 127 {
+			crudo := strings.TrimSpace(p.Valor("Cause"))
+			c := enteroAcotado(crudo, 999)
+			if !reCausaQ850.MatchString(crudo) || c > 127 {
 				return hechoAMI{}
 			}
 			return hechoAMI{tipo: hechoSenal, linkedid: linked, extension: ext, causa: c, causaTexto: causaTextoSaneado(p.Valor("Cause-txt"))}
@@ -185,6 +186,8 @@ func senalDe(crudo string) string {
 	}
 	return "otro"
 }
+
+var reCausaQ850 = regexp.MustCompile(`^[0-9]{1,3}$`)
 
 var textoCausaValido = regexp.MustCompile(`^[A-Za-z0-9 ._/()-]{1,60}$`)
 
