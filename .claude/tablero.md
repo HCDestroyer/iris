@@ -75,7 +75,7 @@
 | --- | --- | --- | --- |
 | ✅ | Espejo del contrato | #345 | — |
 | ✅ | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
-| 🟡 | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | `agente-ajustes-campo` | — |
+| 🔵 | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | `agente-ajustes-campo` | #382 |
 
 ## Otros
 
