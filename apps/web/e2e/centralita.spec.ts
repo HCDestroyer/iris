@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, simularApi, type OpcionesApi } from "./api-falsa";
-import { HUELLA_NUEVA, llamadaCentralita, PERSONAS_CENTRALITA, type OpcionesCentralita } from "./api-centralita";
+import { COPIABLE_FIBRA_SUR, HUELLA_NUEVA, llamadaCentralita, PERSONAS_CENTRALITA, type OpcionesCentralita } from "./api-centralita";
 import { elegirOpcion } from "./controles";
 import { buscarDesbordes } from "./desbordes";
 
@@ -36,10 +36,12 @@ test.describe("Centralita: administración", () => {
         // Sin centralita: «Centralita lista · 0 de 5» y «Conectar centralita» lleva al primer paso.
         const secuencia = slot(page, "secuencia-avance");
         await expect(secuencia.getByRole("heading", { name: "Centralita lista · 0 de 5" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Centralita · Cable Norte");
         await expect(page.getByText("docs/runbooks")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Copiar la conexión de otra empresa" })).toHaveCount(0);
         await esperarSinDesbordes(page);
         await captura(page, "1-sin-centralita");
-        await secuencia.getByRole("link", { name: "Conectar centralita" }).click();
+        await page.getByRole("link", { name: "Crear la centralita de Cable Norte" }).click();
         await expect(page.getByRole("heading", { name: "Conectar la centralita" })).toBeVisible();
         const pasos = page.getByRole("navigation", { name: "Pasos para conectar la centralita" });
         await expect(pasos).toBeVisible();
@@ -143,9 +145,59 @@ test.describe("Centralita: administración", () => {
         await expect(page.locator('[data-slot="secuencia-avance"]').first()).toContainText("Centralita lista");
         await expect(page.locator('[data-slot="completar"]')).toHaveCount(0);
         await expect(slot(page, "nota-sin-permiso")).toHaveText("Pide a un administrador que conecte la centralita.");
+        await expect(slot(page, "sin-centralita")).toContainText("Cable Norte no tiene centralita");
+        await expect(slot(page, "sin-centralita").getByRole("link")).toHaveCount(0);
         // Los pasos quedan como texto: ninguno lleva a la conexión.
         await expect(page.locator(`a[href="${RUTA}/conexion"]`)).toHaveCount(0);
         await esperarSinDesbordes(page);
+    });
+
+    test("sin centralita en la empresa activa: lo dice con su nombre y copia la conexión de otra empresa sin mover la contraseña", async ({ page }) => {
+        const api = await abrir(page, RUTA, { copiables: [COPIABLE_FIBRA_SUR] });
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Centralita · Cable Norte");
+        const vacio = slot(page, "sin-centralita");
+        await expect(vacio.getByRole("heading", { name: "Cable Norte no tiene centralita" })).toBeVisible();
+        await expect(vacio).toContainText("Cada empresa tiene la suya, aunque varias usen la misma Issabel");
+        await expect(vacio.getByRole("link", { name: "Crear la centralita de Cable Norte" })).toHaveAttribute("href", `${RUTA}/conexion`);
+        await esperarSinDesbordes(page);
+        await captura(page, "1c-sin-centralita-empresa");
+        await vacio.getByRole("button", { name: "Copiar la conexión de otra empresa" }).click();
+        const dialogo = page.getByRole("dialog", { name: "Copiar la conexión a Cable Norte" });
+        // Una sola empresa de origen: ya viene elegida y se ve a dónde apunta, sin la contraseña.
+        const origen = slot(page, "origen-copia");
+        await expect(origen).toContainText("10.20.0.5 · puerto 5039");
+        await expect(origen).toContainText("iris_lectura");
+        await expect(origen).toContainText("Se copia en el servidor");
+        await expect(dialogo).toContainText("Queda apagada");
+        await expect(dialogo).toContainText("La de Fibra Sur no cambia");
+        await esperarSinDesbordes(page, '[role="dialog"]');
+        await captura(page, "1d-copiar-conexion");
+        await dialogo.getByRole("button", { name: "Copiar y crear" }).click();
+        await expect(page.getByText("Centralita creada con la conexión de Fibra Sur")).toBeVisible();
+        // Ahora la empresa tiene la suya, apagada: hay que probarla y encenderla.
+        await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "desactivada");
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Centralita · Cable Norte");
+        await expect(slot(page, "conexion-centralita")).toContainText("10.20.0.5");
+        await expect(page.getByRole("button", { name: "Encender" })).toBeDisabled();
+        // Al servidor solo viaja la empresa de origen y la clave de idempotencia: ni contraseña ni huella.
+        expect(api.centralita.recibido.copias).toHaveLength(1);
+        expect(api.centralita.recibido.copias[0]).toMatchObject({ empresaId: 20 });
+        expect(api.centralita.recibido.copias[0]?.clave).not.toBe("");
+        const peticion = api.peticiones.find((q) => q.ruta.includes("copiar-desde"));
+        expect(peticion?.cuerpo ?? {}).toEqual({});
+        expect(api.centralita.recibido.creadas).toHaveLength(0);
+        expect(api.centralita.recibido.pruebas).toHaveLength(0);
+        await esperarSinDesbordes(page);
+        await captura(page, "1e-copiada");
+    });
+
+    test("copiar la conexión: si otra pestaña ya creó la centralita, lo dice y no crea otra", async ({ page }) => {
+        await abrir(page, RUTA, { copiables: [COPIABLE_FIBRA_SUR], copiaConflicto: true });
+        await page.getByRole("button", { name: "Copiar la conexión de otra empresa" }).click();
+        const dialogo = page.getByRole("dialog", { name: "Copiar la conexión a Cable Norte" });
+        await dialogo.getByRole("button", { name: "Copiar y crear" }).click();
+        await expect(dialogo.getByText("Ya tiene centralita")).toBeVisible();
+        await expect(dialogo).toContainText("La empresa ya tiene una centralita");
     });
 
     test("un usuario con permisos de escritura no se puede guardar", async ({ page }) => {
@@ -165,6 +217,7 @@ test.describe("Centralita: administración", () => {
     test("conectada: estado, extensiones, asignar y quitar", async ({ page }) => {
         const api = await abrir(page, RUTA, { conectada: true, extensiones: { 14: "205" } });
         await expect(slot(page, "estado-centralita")).toHaveAttribute("data-estado", "conectada");
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Centralita · Cable Norte");
         await expect(slot(page, "extensiones-centralita")).toContainText("Rosa Pop");
         // Todas de escritorio: el teléfono en Iris solo se recomienda (no cuenta) y está lista.
         await expect(slot(page, "secuencia-avance").getByRole("heading", { name: "Centralita lista · 4 de 4" })).toBeVisible();
@@ -173,9 +226,17 @@ test.describe("Centralita: administración", () => {
         await esperarSinDesbordes(page);
         await captura(page, "3-conectada");
         // El selector lista a los usuarios de la empresa (`GET /usuarios`), no a las personas del chat.
-        await page.route("**/api/v1/usuarios?*", (r) => r.fulfill({ json: { data: PERSONAS_CENTRALITA.map((p) => ({ id: p.id, nombre: p.nombre })), nextCursor: null } }));
+        // El servidor trae a las personas de todas tus empresas: «Pedro Otro» es solo de Fibra Sur y no se ofrece.
+        const usuarios = [...PERSONAS_CENTRALITA.map((p) => ({ id: p.id, nombre: p.nombre, empresas: [10] })), { id: 16, nombre: "Pedro Otro", empresas: [20] }];
+        await page.route("**/api/v1/usuarios?*", (r) => r.fulfill({ json: { data: usuarios, nextCursor: null } }));
         await page.getByRole("button", { name: "Asignar extensión" }).click();
-        const dialogo = page.getByRole("dialog", { name: "Asignar extensión" });
+        const dialogo = page.getByRole("dialog", { name: "Asignar extensión en Cable Norte" });
+        await expect(dialogo.getByText("Solo aparecen las personas de Cable Norte.")).toBeVisible();
+        await dialogo.getByLabel("Persona").click();
+        await expect(page.getByRole("option", { name: "Pedro Otro" })).toHaveCount(0);
+        await expect(page.getByRole("option", { name: "Luis Chávez" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await captura(page, "3a-asignar-en-empresa");
         // La lista es la de usuarios de la empresa: incluye al propio administrador (Ana López), no solo a quien usa el chat.
         await elegirOpcion(dialogo.getByLabel("Persona"), "Ana López");
         await elegirOpcion(dialogo.getByLabel("Persona"), "Luis Chávez");

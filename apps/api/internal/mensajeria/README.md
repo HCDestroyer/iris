@@ -997,6 +997,9 @@ reconexión, latido, topes), traducción de eventos en `centralita_ami.go` (PJSI
 `mensajeria.llamadas` con `origen = centralita` (todo lo de WhatsApp filtra `origen = 'whatsapp'`) y la
 ventana llega por el feed de la bandeja como evento dirigido a quien le sonó.
 
+- **Varias empresas, la misma Issabel:** cada empresa tiene su centralita; `centralita_copiar.go` crea la de la empresa
+  activa copiando la conexión de otra empresa en que la persona también opera (la contraseña se re-cifra en el
+  servidor y no sale; `centralita.creada` con `origen: copia`).
 - **Emite:** `centralita.creada`, `centralita.actualizada`, `centralita.estado_cambiado`,
   `extension.asignada`, `extension.quitada`, `llamada.entrante`, `llamada.contestada`,
   `llamada.terminada`, `llamada.perdida`, `llamada.saliente_iniciada`, `llamada.anotada`,
