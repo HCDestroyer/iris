@@ -1,6 +1,6 @@
 "use client";
 
-import { accionesDe, accionesRapidas, estadoIslaPasos, pestanaDe, urlDeVista, type PasoOrden, type PrimarioIsla, type Vista } from "@iris/sync/campo";
+import { accionesDe, accionesRapidas, estadoIslaPasos, pasosDe, pestanaDe, urlDeVista, type PasoOrden, type PrimarioIsla, type Vista } from "@iris/sync/campo";
 import { Boton, cn } from "@iris/ui";
 import { ArrowLeft, ArrowRight, CalendarClock, CalendarDays, Check, ChevronRight, CircleCheck, CircleUserRound, Hand, House, Inbox, PackageCheck, PenLine, Plus, Save, type LucideIcon } from "lucide-react";
 import type { AccionPie, AccionPieRegistrada } from "@iris/sync/campo";
@@ -135,7 +135,7 @@ export function IslaPasos({ id, paso, encogida }: { id: number; paso: PasoOrden;
         return null;
     }
     const enPausa = accionesDe(orden).enPausa;
-    const isla = estadoIslaPasos({ paso, pendientes: sinGuardar, enPausa, recienGuardado: guardado !== null });
+    const isla = estadoIslaPasos({ paso, pendientes: sinGuardar, enPausa, recienGuardado: guardado !== null, pasos: pasosDe(orden) });
     const vistaDe = (destino: PasoOrden | null): Vista => (destino ? { tipo: "orden", id, paso: destino } : { tipo: "orden", id });
     // Con la orden en pausa no se guarda nada: solo se navega.
     const ir = async (destino: PasoOrden | null) => {

@@ -338,9 +338,9 @@ export function Notas({ orden }: { orden: OrdenDetalle }) {
                 <TarjetaTitulo>Notas del técnico</TarjetaTitulo>
             </TarjetaEncabezado>
             <TarjetaContenido>
-                <ol className="grid gap-3" aria-label="Notas">
+                <ol className="divide-y divide-separador" aria-label="Notas">
                     {notas.map((n) => (
-                        <li key={n.id} className="grid gap-1 rounded-lg border p-3">
+                        <li key={n.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
                             <span className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                                 <span className="font-medium text-foreground">{n.autorNombre || "Sistema"}</span>
                                 <time className="tabular-nums" dateTime={n.ocurridoEn}>

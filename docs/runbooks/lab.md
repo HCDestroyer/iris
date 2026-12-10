@@ -94,6 +94,15 @@ docker compose -f infra/docker-compose.yml --env-file .env --profile app exec ap
     iris admin crear --correo admin@<dominio> --nombre "Admin lab"   # imprime la contraseña una vez
 ```
 
+Si un administrador pierde el acceso, se le pone una contraseña temporal desde la consola (la
+contraseña va solo por stdin, nunca como argumento; cierra sus sesiones, queda auditada como acción
+de sistema por el canal consola y el usuario debe cambiarla al entrar):
+
+```sh
+printf '%s\n' "$TEMPORAL" | docker compose -f infra/docker-compose.yml --env-file .env --profile app \
+    exec -T api iris user reset-password --email admin@<dominio> --password-stdin
+```
+
 Orden de arranque: postgres, redis, minio (+ `minio-init`: bucket `iris-adjuntos`) y mailpit sanos
 → `migrar` (`iris migrar`: goose, River y permisos) termina bien → `api` y `worker` → `web`. Si
 `migrar` falla, nada de Iris arranca y el error queda en `make logs`.

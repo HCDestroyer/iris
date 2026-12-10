@@ -6,6 +6,8 @@
 //	iris clave rotar [--simular] [--ignorar-ilegibles]   re-cifra con IRIS_CLAVE_CIFRADO lo
 //	                        cifrado con IRIS_CLAVE_CIFRADO_ANTERIOR (una transacción, auditada)
 //	iris admin crear --correo admin@isp.gt --nombre "Admin" [--contrasena-stdin]
+//	iris user reset-password --email <correo> --password-stdin [--motivo …] [--revocar-tokens]
+//	                        contraseña temporal por stdin; cierra sesiones, auditado (canal consola)
 //	iris portal acceso --cliente <id> --empresa <id> [--nombre "Ana"]   URL de entrada al portal
 //	iris integracion crear --sistema argosisp|horus --empresa 1,2 [--correo …] [--nombre …]
 //	                        usuario de integración con su rol base y un token iris_pat_ nuevo
@@ -109,6 +111,11 @@ func correr(args []string) error {
 			return errors.New(usoIntegracion)
 		}
 		return crearIntegracion(ctx, cfg, args[1:])
+	case "user":
+		if len(args) == 0 || args[0] != "reset-password" {
+			return errors.New(usoUsuario)
+		}
+		return restablecerContrasena(ctx, cfg, args[1:], os.Stdin, os.Stdout)
 	case "clave":
 		if len(args) == 0 || args[0] != "rotar" {
 			return errors.New(usoClave)
@@ -120,7 +127,7 @@ func correr(args []string) error {
 		}
 		return semillaCampo(ctx, cfg, args[1:])
 	}
-	return fmt.Errorf("orden desconocida %q (servir, migrar, salud, admin crear, portal acceso, integracion crear, campo semilla, clave rotar)", orden)
+	return fmt.Errorf("orden desconocida %q (servir, migrar, salud, admin crear, portal acceso, integracion crear, user reset-password, campo semilla, clave rotar)", orden)
 }
 
 func conectar(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {

@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MOTIVOS_FALLA as CODIGOS_FALLA, type OrdenVista } from "@iris/sync";
-import { encolarFirmaYCierre, estadoPasos, faltantesAntesDeFirmar, resumenTrabajo, volverDelCierre } from "@iris/sync/campo";
+import { encolarFirmaYCierre, estadoPasos, faltantesAntesDeFirmar, pasosDe, resumenTrabajo, volverDelCierre } from "@iris/sync/campo";
 import {
     Aviso,
     Boton,
@@ -30,6 +30,7 @@ import { esquemaFallar, esquemaFirma, type DatosFallar, type DatosFirma } from "
 import { accionesDe } from "@/lib/campo/reglas";
 import { MOTIVOS_FALLA } from "@/lib/campo/textos";
 import { useAccionPie } from "./accion-pie";
+import { AvisoClavesEnArgos } from "./claves";
 import { useCampo } from "./contexto";
 import { HojaCampo } from "./hoja";
 import { useUbicacion } from "./ubicacion";
@@ -214,13 +215,14 @@ function FirmaYCierre({ orden }: { orden: OrdenVista }) {
     // El botón va en la isla fija de abajo, siempre a la vista: envía este formulario (con su validación).
     const formulario = useRef<HTMLFormElement>(null);
     useAccionPie(
-        { texto: ocupado ? "Guardando…" : tomaFirma ? "Firmar y cerrar orden" : "Cerrar orden", icono: "cerrar", ocupado: ocupado || form.formState.isSubmitting, volver: volverDelCierre(orden.id), prueba: "firmar-y-cerrar" },
+        { texto: ocupado ? "Guardando…" : tomaFirma ? "Firmar y cerrar orden" : "Cerrar orden", icono: "cerrar", ocupado: ocupado || form.formState.isSubmitting, volver: volverDelCierre(orden.id, pasosDe(orden)), prueba: "firmar-y-cerrar" },
         () => formulario.current?.requestSubmit(),
     );
 
     return (
         <form ref={formulario} onSubmit={enviar} noValidate aria-label="Firma del cliente y cierre" className="grid gap-4">
             <ResumenTrabajo orden={orden} />
+            {orden.clavesEquipo && !orden.clavesEquipo.disponible ? <AvisoClavesEnArgos /> : null}
             <Tarjeta>
                 <TarjetaEncabezado>
                     <TarjetaTitulo>Firma del cliente</TarjetaTitulo>

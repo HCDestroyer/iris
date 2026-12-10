@@ -3,6 +3,7 @@
 // sobre el área segura, en lugar de la isla de menú o la de pasos (sobre la isla no flota nada):
 // antes quedaba al final del contenido y había que bajar para verla (reporte del PM, nov 2026).
 // La pantalla la registra mientras está montada y el marco la dibuja. Sin DOM ni React.
+import type { PasoOrden } from "./pasos";
 import { vecinosPaso, type Vista } from "./vista";
 
 export interface AccionPie {
@@ -58,8 +59,8 @@ export class RegistroAccionPie {
     }
 }
 
-/** «Anterior» del paso final: el paso de antes (las fotos), como en la isla de pasos. */
-export function volverDelCierre(id: number): AccionPie["volver"] {
-    const { anterior } = vecinosPaso("cierre");
+/** «Anterior» del paso final: el paso de antes (las fotos, o las claves), como en la isla de pasos. */
+export function volverDelCierre(id: number, pasos?: readonly PasoOrden[]): AccionPie["volver"] {
+    const { anterior } = vecinosPaso("cierre", pasos);
     return anterior ? { texto: "Anterior", destino: { tipo: "orden", id, paso: anterior } } : { texto: "Resumen", destino: { tipo: "orden", id } };
 }

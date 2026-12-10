@@ -425,13 +425,13 @@ WHERE id = @id AND estado = 'fallido_negocio'
 RETURNING *;
 
 -- name: DetenerPasosTitular :many
--- La orden se canceló o falló: sus pasos del titular que no salieron (ni están saliendo) quedan
--- resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
+-- La orden se canceló o falló: sus pasos del titular y las claves de sus equipos (0.16.0 §14) que no
+-- salieron (ni están saliendo) quedan resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
 UPDATE integracion.pendientes
 SET estado = 'resuelto_manual', resuelto_motivo = @motivo::text, resuelto_como = @motivo::text, resuelto_por = sqlc.narg(resuelto_por),
     resuelto_en = @ahora::timestamptz, tomado_en = NULL, version = version + 1, updated_at = now()
 WHERE entidad = 'orden' AND entidad_id = @orden_id::text
-    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan')
+    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo')
     AND estado IN ('pendiente', 'bloqueado', 'fallido_negocio', 'agotado')
 RETURNING *;
 
@@ -695,4 +695,57 @@ RETURNING *;
 UPDATE integracion.pendientes SET resuelto_cliente_id = @cliente_id::bigint, version = version + 1, updated_at = now()
 WHERE id = @id AND version = @version AND estado = 'resuelto_manual' AND resuelto_como = 'manual'
   AND operacion = 'cambiar_titular' AND resuelto_cliente_id IS NULL
+RETURNING *;
+
+-- Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14) -------------------------
+
+-- name: ClavesEquipoDeOrdenes :many
+-- Las claves anotadas de esas órdenes (sin las que se anotaron de nuevo antes de cerrar), en orden.
+SELECT * FROM integracion.pendientes
+WHERE entidad = 'orden' AND operacion = 'clave_equipo' AND entidad_id = ANY(@ordenes::text[])
+    AND coalesce(resuelto_como, '') <> 'reemplazado'
+ORDER BY id;
+
+-- name: ClavesEsperandoDeOrden :many
+-- Las claves que esperan el cierre de la orden (con candado: el cierre las libera una vez).
+SELECT * FROM integracion.pendientes
+WHERE entidad = 'orden' AND entidad_id = @orden_id::text AND operacion = 'clave_equipo'
+    AND estado = 'bloqueado' AND ultimo_error = 'esperando_cierre'
+ORDER BY id
+FOR UPDATE;
+
+-- name: EquiposVivosDeOrden :many
+-- Lo que aplica los equipos de la orden en Argos y todavía puede aplicarse o ya se aplicó: la clave
+-- espera a todo eso (§14.1).
+SELECT id FROM integracion.pendientes
+WHERE entidad = 'orden' AND entidad_id = @orden_id::text
+    AND operacion IN ('activar_instalacion', 'asignar_comodato', 'cambio', 'devolucion', 'no_recuperado', 'aprovisionar')
+    AND estado IN ('pendiente', 'en_curso', 'bloqueado', 'hecho')
+ORDER BY id;
+
+-- name: LiberarClaveEquipo :one
+-- Cerrada la orden, la clave sale detrás de los equipos (depende_de) y vuelve a la cola.
+UPDATE integracion.pendientes
+SET depende_de = @depende_de, estado = 'pendiente', ultimo_error = NULL, proximo_intento = @ahora,
+    version = version + 1, updated_at = now()
+WHERE id = @id AND estado = 'bloqueado' AND ultimo_error = 'esperando_cierre'
+RETURNING *;
+
+-- name: DescartarClavesEsperando :many
+-- El técnico anotó otra vez la clave de ese rol antes de cerrar: la anterior no sale.
+UPDATE integracion.pendientes
+SET estado = 'resuelto_manual', resuelto_motivo = 'anotada de nuevo', resuelto_como = 'reemplazado',
+    resuelto_por = sqlc.narg(resuelto_por), resuelto_en = @ahora::timestamptz, version = version + 1, updated_at = now()
+WHERE entidad = 'orden' AND entidad_id = @orden_id::text AND operacion = 'clave_equipo'
+    AND estado = 'bloqueado' AND ultimo_error = 'esperando_cierre' AND payload->>'rol' = @rol::text
+RETURNING *;
+
+-- name: CorregirClaveEquipo :one
+-- «Reemplazar equipo» tras 409 equipo_cliente_distinto: el cuerpo suma `reemplaza` y vuelve a la
+-- cola con la misma Idempotency-Key (Argos no guarda la clave de un 4xx, §3.1).
+UPDATE integracion.pendientes
+SET payload = @payload, estado = 'pendiente', intentos = 0, ultimo_error = NULL, ultimo_status = NULL,
+    codigo_error = NULL, respuesta = NULL, proximo_intento = @ahora, tomado_en = NULL, version = version + 1, updated_at = now()
+WHERE id = @id AND version = @version AND estado = 'fallido_negocio' AND operacion = 'clave_equipo'
+    AND codigo_error = 'equipo_cliente_distinto'
 RETURNING *;

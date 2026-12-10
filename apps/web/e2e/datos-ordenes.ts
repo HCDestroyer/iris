@@ -62,7 +62,54 @@ export type EscenarioOrdenes = {
     fallaDatosArgos?: Schema<"Problema"> | null;
     /** Cuerpos recibidos por aplicar y descartar datos de Argos. */
     accionesDatosArgos?: { accion: "aplicar" | "descartar"; cuerpo: unknown }[];
+    /** Claves de los equipos por orden (`GET /ordenes/{id}/claves-equipo`; sin entrada, Argos < 0.16.0). */
+    claves: Map<number, Schema<"ClavesEquipoOrden">>;
+    /** «Reemplazar equipo» recibidos (cuerpo e Idempotency-Key). */
+    reemplazos: { ordenId: number; pendienteId: number; cuerpo: unknown; idempotencia: string | undefined }[];
 };
+
+/**
+ * Claves de la instalación OT-000001 (contrato 0.16.0 §14): el router registrado en Argos, la antena
+ * pendiente y la ONU con 409 equipo_cliente_distinto (Argos tiene otra). Nunca la clave ni el usuario.
+ */
+export function clavesDePrueba(ahora: number): Schema<"ClavesEquipoOrden"> {
+    const t = new Date(ahora).toISOString();
+    return {
+        disponible: true,
+        exigidas: false,
+        equipos: [
+            { id: "0190f000-0000-7000-8000-00000000c001", pendienteId: 701, rol: "router_cliente", serie: "HWTC1234", conUsuario: true, estado: "registrada", reintentable: false, reemplazable: false, version: 3, actualizadoEn: t },
+            {
+                id: "0190f000-0000-7000-8000-00000000c002",
+                pendienteId: 702,
+                rol: "antena_cliente",
+                mac: "AA:BB:CC:DD:EE:FF",
+                conUsuario: false,
+                estado: "error",
+                detalle: "Argos no respondió tras varios intentos. Reintenta cuando Argos esté disponible.",
+                reintentable: true,
+                reemplazable: false,
+                version: 6,
+                actualizadoEn: t,
+            },
+            {
+                id: "0190f000-0000-7000-8000-00000000c003",
+                pendienteId: 703,
+                rol: "onu",
+                serie: "ZTEG-NUEVA-77",
+                conUsuario: false,
+                estado: "error",
+                codigo: "equipo_cliente_distinto",
+                detalle: "Argos tiene otro aparato en ese rol. Si el técnico lo cambió, usa «Reemplazar equipo».",
+                actual: { rol: "onu", serie: "ZTEG-VIEJA-11" },
+                reintentable: false,
+                reemplazable: true,
+                version: 2,
+                actualizadoEn: t,
+            },
+        ],
+    };
+}
 
 function base(id: number, ahora: number, empresa: number | null, p: Partial<OrdenDetalle>): OrdenDetalle {
     const tipo = p.tipo ?? "visita";
@@ -333,7 +380,7 @@ export function escenarioOrdenes(ahora: number, empresas: readonly number[], { a
         );
         datosArgos.set(2, { en: t(6.2), campos: ["servicio.direccion", "servicio.contacto_telefono"] });
     }
-    return { ordenes, eventos, adjuntos, pendientes, datosArgos };
+    return { ordenes, eventos, adjuntos, pendientes, datosArgos, claves: new Map([[1, clavesDePrueba(ahora)]]), reemplazos: [] };
 }
 
 /** `Orden` (respuesta de las acciones) a partir del detalle. */
