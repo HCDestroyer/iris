@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-marco` toma avisos, menú (fase 4) y Servidor de IA (fase 2)
+Última actualización: 10 dic 2026 · `agente-ventas` abre #381 (asistente que vende)
 
 ## Resumen
 
@@ -84,7 +84,7 @@
 | 🔵 | Error de cliente con su texto; recarga solo por versión nueva | #370 | otra sesión |
 | 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
 | 🔵 | Diseño del asistente que vende (aprobado por el PM) | #375 | otra sesión |
-| 🟡 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | — | agente-ventas |
+| 🔵 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 
 ## Pendientes del PM
