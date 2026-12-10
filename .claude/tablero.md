@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 9 dic 2026, 21:30 UTC · `agente-claves` abre #380 (contrato 0.16.0)
+Última actualización: 10 dic 2026 · `agente-ventas` toma la implementación del asistente que vende
 
 ## Resumen
 
@@ -17,7 +17,7 @@
 | Centralita y teléfono | 70 % | 7 | 3 | 0 |
 | Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
 | Robustez e idempotencia | 100 % | 6 | 0 | 0 |
-| Asistente que vende | 10 % | 0 | 1 (diseño) | 0 |
+| Asistente que vende | 10 % | 0 | 2 | 0 |
 | Pendientes del PM | — | — | — | 6 |
 
 ## Versiones
@@ -83,7 +83,8 @@
 | --- | --- | --- | --- |
 | 🔵 | Error de cliente con su texto; recarga solo por versión nueva | #370 | otra sesión |
 | 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
-| 🔵 | Diseño del asistente que vende (falta visto bueno del PM) | #375 | otra sesión |
+| 🔵 | Diseño del asistente que vende (aprobado por el PM) | #375 | otra sesión |
+| 🟡 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | — | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 
 ## Pendientes del PM
