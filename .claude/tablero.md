@@ -42,7 +42,7 @@
 | ✅ | Inicio al estilo Argos y actividad reciente | #357 #363 | — |
 | ✅ | Filas sin caja dentro de las tarjetas | #360 | — |
 | 🟡 | Fase 2: Servidor de IA en el marco de Ajustes | — | agente-marco |
-| 🟡 | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | — | agente-marco |
+| 🔵 | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | #384 | agente-marco |
 
 ## Pantallas de operación al estilo Argos
 
