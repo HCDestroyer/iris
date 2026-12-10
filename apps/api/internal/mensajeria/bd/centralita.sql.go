@@ -347,6 +347,61 @@ func (q *Queries) CentralitasActivas(ctx context.Context) ([]CentralitasActivasR
 	return items, nil
 }
 
+const centralitasCopiables = `-- name: CentralitasCopiables :many
+
+SELECT c.empresa_id, e.nombre AS empresa_nombre, c.nombre, c.host, c.puerto, c.usuario
+FROM mensajeria.centralitas c
+JOIN nucleo.empresas e ON e.id = c.empresa_id
+WHERE c.empresa_id <> $1::bigint
+  AND c.secreto_cifrado IS NOT NULL AND c.huella_tls IS NOT NULL
+  AND ($2::bool OR c.empresa_id = ANY ($3::bigint[]))
+ORDER BY lower(e.nombre), e.id
+`
+
+type CentralitasCopiablesParams struct {
+	Destino  int64
+	Todas    bool
+	Empresas []int64
+}
+
+type CentralitasCopiablesRow struct {
+	EmpresaID     *int64
+	EmpresaNombre string
+	Nombre        string
+	Host          string
+	Puerto        int32
+	Usuario       string
+}
+
+// Copia de la conexión de otra empresa (la clave se copia en el servidor, nunca sale).
+// Las centralitas de otras empresas de las que la persona puede copiar la conexión (nunca el secreto).
+func (q *Queries) CentralitasCopiables(ctx context.Context, arg CentralitasCopiablesParams) ([]CentralitasCopiablesRow, error) {
+	rows, err := q.db.Query(ctx, centralitasCopiables, arg.Destino, arg.Todas, arg.Empresas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CentralitasCopiablesRow
+	for rows.Next() {
+		var i CentralitasCopiablesRow
+		if err := rows.Scan(
+			&i.EmpresaID,
+			&i.EmpresaNombre,
+			&i.Nombre,
+			&i.Host,
+			&i.Puerto,
+			&i.Usuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const esReceptorCentralita = `-- name: EsReceptorCentralita :one
 SELECT EXISTS (SELECT 1 FROM mensajeria.centralita_receptores WHERE llamada_id = $1 AND usuario_id = $2)::boolean AS es
 `

@@ -199,3 +199,15 @@ SELECT x.id, x.extension, x.tipo, c.id AS centralita_id, c.estado FROM mensajeri
 JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 WHERE x.usuario_id = @usuario::bigint AND x.activa AND c.activa AND coalesce(c.empresa_id, 0) = @empresa::bigint
 LIMIT 1;
+
+-- Copia de la conexión de otra empresa (la clave se copia en el servidor, nunca sale).
+
+-- name: CentralitasCopiables :many
+-- Las centralitas de otras empresas de las que la persona puede copiar la conexión (nunca el secreto).
+SELECT c.empresa_id, e.nombre AS empresa_nombre, c.nombre, c.host, c.puerto, c.usuario
+FROM mensajeria.centralitas c
+JOIN nucleo.empresas e ON e.id = c.empresa_id
+WHERE c.empresa_id <> @destino::bigint
+  AND c.secreto_cifrado IS NOT NULL AND c.huella_tls IS NOT NULL
+  AND (@todas::bool OR c.empresa_id = ANY (@empresas::bigint[]))
+ORDER BY lower(e.nombre), e.id;

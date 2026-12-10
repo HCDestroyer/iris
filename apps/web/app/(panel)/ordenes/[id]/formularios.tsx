@@ -57,10 +57,10 @@ export function Formularios({ orden, usuarios, yo, recargar }: Props) {
                     </Boton>
                 ) : null}
             </TarjetaEncabezado>
-            <TarjetaContenido className="grid gap-4">
+            <TarjetaContenido className="grid divide-y divide-separador">
                 {grupos.length === 0 ? <p className="text-sm text-muted-foreground">Esta orden no tiene formularios.</p> : null}
                 {grupos.map((g) => (
-                    <section key={g.formulario?.id ?? "sueltos"} className="grid gap-2 rounded-lg border p-3" aria-label={g.formulario?.nombre ?? "Checklist"} data-formulario={g.formulario?.codigo ?? ""}>
+                    <section key={g.formulario?.id ?? "sueltos"} className="grid gap-2 py-4 first:pt-0 last:pb-0" aria-label={g.formulario?.nombre ?? "Checklist"} data-formulario={g.formulario?.codigo ?? ""}>
                         {g.formulario ? (
                             <header className="flex flex-wrap items-start justify-between gap-2">
                                 <div className="grid min-w-0 gap-1">

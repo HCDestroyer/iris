@@ -44,7 +44,14 @@ export type OpcionesCentralita = {
     sinConfigurar?: boolean;
     /** Lo que responde «Probar» sobre la centralita ya guardada (por defecto, lo mismo que `prueba`). */
     pruebaGuardada?: Prueba["estado"];
+    /** Centralitas de otras empresas tuyas de las que se puede copiar la conexión (`GET /centralitas/copiables`). */
+    copiables?: Schema<"CentralitaCopiable">[];
+    /** Copiar la conexión responde 409 `centralita_existente` (otra pestaña la creó antes). */
+    copiaConflicto?: boolean;
 };
+
+/** La conexión de la empresa «Fibra Sur» (id 20), de la que se copia desde «Cable Norte». */
+export const COPIABLE_FIBRA_SUR: Schema<"CentralitaCopiable"> = { empresaId: 20, empresaNombre: "Fibra Sur", nombre: "Oficina Sur", host: "10.20.0.5", puerto: 5039, usuario: "iris_lectura" };
 
 export const PERSONAS_CENTRALITA = [
     { id: 1, nombre: "Ana López", conversacion_id: null },
@@ -77,7 +84,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
     }));
     const llamadas: Llamada[] = structuredClone(o.llamadas ?? []);
     const recibido = { pruebas: [] as unknown[], creadas: [] as unknown[], actualizadas: [] as unknown[], activaciones: 0, asignaciones: [] as unknown[], quitadas: 0,
-        anotaciones: [] as unknown[], vinculos: [] as unknown[], asociaciones: [] as unknown[] };
+        anotaciones: [] as unknown[], vinculos: [] as unknown[], asociaciones: [] as unknown[], copias: [] as { empresaId: number; clave: string }[] };
 
     function prueba(estado: Prueba["estado"] = o.prueba ?? "ok"): Prueba {
         if (estado === "ok") return { estado, huella: HUELLA_AMI, version: "Asterisk Call Manager/7.0.3", accionesDeMas: [] };
@@ -142,6 +149,24 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
             return (await json(route, v), true);
         }
         if (!configura && !asigna) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
+        if (metodo === "GET" && ruta === `${BASE}/centralitas/copiables`) {
+            if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
+            return (await json(route, { data: o.copiables ?? [] }), true);
+        }
+        const copia = /^\/api\/v1\/mensajeria\/centralitas\/copiar-desde\/(\d+)$/.exec(ruta);
+        if (metodo === "POST" && copia) {
+            if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
+            const origen = (o.copiables ?? []).find((x) => x.empresaId === Number(copia[1]));
+            if (!origen) return (await problema(route, P("no_encontrado", 404, "Esa empresa no tiene centralita")), true);
+            if (centralita || o.copiaConflicto) return (await problema(route, P("centralita_existente", 409, "La empresa ya tiene una centralita", "La empresa ya tiene una centralita: edítala")), true);
+            recibido.copias.push({ empresaId: origen.empresaId, clave: route.request().headers()["idempotency-key"] ?? "" });
+            centralita = {
+                id: 8, nombre: origen.nombre, tipo: "issabel", host: origen.host, puerto: origen.puerto, usuario: origen.usuario,
+                secretoGuardadoEn: new Date().toISOString(), huellaTls: HUELLA_AMI, huellaVista: null, modo: "lectura", estado: "desactivada", errorCodigo: null,
+                probadaEn: null, conectadaEn: null, desconectadaDesde: null, ultimoEventoEn: null, activa: false, telefono: { activo: false, wssPuerto: 8089, wssRuta: "/ws", huellaWss: null, sipDominio: null, prefijoSalida: "", llamadasPorUsuarioDia: 60, llamadasSimultaneas: 10, probadoEn: null, restriccionesConfirmadasEn: null, audioIp: null, audioMotivo: null, audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 }, version: 1,
+            };
+            return (await json(route, centralita, 201), true);
+        }
         if (metodo === "POST" && ruta === `${BASE}/centralitas/probar`) {
             if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
             recibido.pruebas.push(c);
