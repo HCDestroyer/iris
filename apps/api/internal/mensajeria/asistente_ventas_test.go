@@ -149,7 +149,7 @@ func TestVentasDePuntaAPunta(t *testing.T) {
 	// Comparte su ubicación: la cobertura sale de ahí (nunca de la dirección escrita).
 	v.ubicacion(num, "wamid.ve2", 14.62, -90.51)
 	*v.reloj = v.reloj.Add(21 * time.Second)
-	c = v.turno(num, "wamid.ve3", "Listo, ahí te la mandé. ¿Qué planes tienen?", "Planes y precios",
+	v.turno(num, "wamid.ve3", "Listo, ahí te la mandé. ¿Qué planes tienen?", "Planes y precios",
 		llama("evaluar_cobertura", `{}`), llama("ver_planes", `{}`),
 		dice("Por la ubicación que nos compartiste, en principio llegamos a tu zona; un asesor te confirma la instalación. Tenemos Hogar 20 Mbps a Q250.00 al mes y Fibra 100 a Q395.50 al mes."))
 	p = v.prospecto(conv)
