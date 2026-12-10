@@ -41,7 +41,7 @@ export type PropsFranjaFicha = {
  */
 export function FranjaFicha({ titulo, detalle, icono: Icono, avatar, insignias, contadores = [], manual, accion, mas, className }: PropsFranjaFicha) {
     return (
-        <section data-slot="franja-ficha" className={cn("surface-card flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 rounded-[var(--iris-isla-radio)] px-4 py-3.5 sm:px-5", className)}>
+        <section data-slot="franja-ficha" className={cn("surface-card flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 rounded-[var(--iris-isla-radio)] px-4 py-3.5 sm:px-5", className)} data-avisos-evitar="">
             <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
                 {avatar ??
                     (Icono ? (
