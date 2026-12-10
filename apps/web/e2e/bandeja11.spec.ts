@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
-import { abrirMenu, esTelefono, guardarIsla, hojaMas } from "./ayudas";
+import { esTelefono, guardarIsla } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { AHORA_CONV } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -26,8 +26,8 @@ async function abrir(page: Page, ruta: string, correo = ADMIN.correo, opciones: 
 /** El control de disponibilidad: en escritorio, en el panel de la cuenta; en el teléfono, arriba de «Más». */
 async function abrirDisponibilidad(page: Page) {
     if (esTelefono(page)) {
-        await abrirMenu(page);
-        return hojaMas(page).getByRole("region", { name: "Tu disponibilidad" });
+        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+        return page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("region", { name: "Tu disponibilidad" });
     }
     await page.getByRole("button", { name: /^Tu cuenta/ }).click();
     return page.getByRole("dialog", { name: "Tu cuenta y disponibilidad" });
@@ -58,8 +58,8 @@ test.describe("bandeja 1.1", () => {
         const grupo = panel.getByRole("radiogroup", { name: "Tu disponibilidad en Conversaciones" });
         await expect(grupo.getByRole("radio", { name: "Disponible", exact: true })).toBeChecked();
         await expect(panel).toContainText("Pasas a No disponible tras 15 min sin actividad, al cerrar sesión o fuera de tu horario (hoy hasta las 22:00).");
-        // La hoja «Más» entra deslizándose: se espera a que llegue a su lugar.
-        if (esTelefono(page)) await expect.poll(async () => Math.round((await hojaMas(page).boundingBox())?.x ?? 0) + Math.round((await hojaMas(page).boundingBox())?.width ?? 0)).toBeLessThanOrEqual(390);
+        // El cajón del perfil sube desde abajo: se espera a que llegue a su lugar.
+        if (esTelefono(page)) await expect.poll(async () => { const c = await page.getByRole("dialog", { name: /^Tu cuenta/ }).boundingBox(); return c ? Math.round(c.y + c.height) : 9999; }).toBeLessThanOrEqual(844);
         await esperarSinDesbordes(page);
         await grupo.getByRole("radio", { name: "No disponible" }).click();
         await expect(page.getByText("Estás No disponible: no te llegan conversaciones nuevas.")).toBeVisible();
@@ -83,8 +83,8 @@ test.describe("bandeja 1.1", () => {
         expect(api.conversaciones.bandeja11.latidos.length).toBe(antes);
 
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
         } else {
             await page.getByRole("button", { name: /^Tu cuenta/ }).click();
             await page.getByRole("dialog", { name: "Tu cuenta y disponibilidad" }).getByRole("menuitem", { name: "Cerrar sesión" }).click();

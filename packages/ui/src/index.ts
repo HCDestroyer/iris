@@ -201,7 +201,8 @@ export {
 export { FranjaFicha, type ContadorFicha, type PropsFranjaFicha } from "./componentes/franja-ficha";
 export { FilaLista, ListaFilas, type PropsFilaLista, type PropsListaFilas, type TonoIconoFila } from "./componentes/lista-filas";
 export { gruposMenuAcciones, MenuAcciones, type AccionMenu, type PropsMenuAcciones } from "./componentes/menu-acciones";
-export { MenuCuenta, type OpcionCuenta, type PropsMenuCuenta } from "./componentes/menu-cuenta";
+export { AvatarCuenta, CajonPerfil, MenuCuenta, type OpcionCuenta, type PropsCajonPerfil, type PropsMenuCuenta } from "./componentes/menu-cuenta";
+export { FilaCuentaMenu, MenuCompleto, type PropsFilaCuentaMenu, type PropsMenuCompleto } from "./componentes/menu-completo";
 export {
     MenuIsla,
     textoContadorIsla,

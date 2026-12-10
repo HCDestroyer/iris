@@ -66,7 +66,7 @@ test.describe("estructura del panel", () => {
         await expect(page.locator("[data-ticket]").filter({ visible: true })).toHaveCount(1);
     });
 
-    test("en el teléfono la barra lateral entera va en la hoja «Más», con sus contadores", async ({ page }) => {
+    test("en el teléfono «Más» va a pantalla completa con el resto del menú y sus contadores", async ({ page }) => {
         test.skip(!esTelefono(page), "Solo en el teléfono");
         await simularApi(page, { despacho: true });
         await page.goto("/");
@@ -75,7 +75,8 @@ test.describe("estructura del panel", () => {
         await abrirMenu(page);
         const nav = hojaMas(page).getByRole("navigation", { name: "Principal" });
         await expect(nav.getByRole("link", { name: /^Mapa/ })).toBeVisible();
-        await expect(nav.getByRole("link", { name: /^Tickets/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
+        await expect(nav.getByRole("link", { name: /^Tickets/ })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: /^Conversaciones/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
         await expect(menu(page).getByRole("list", { name: "Negocio" })).toBeVisible();
     });
 });
