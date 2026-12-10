@@ -247,20 +247,42 @@ Si después del reinicio el módulo sigue en «Not Running», revisa `/var/log/a
 En **PBX › Extensiones**, una extensión **PJSIP** propia para el teléfono de Iris de cada persona (no la del
 teléfono de escritorio: así no se mezclan). **El número de la extensión es su usuario SIP** (en Iris,
 «usuario SIP» se deja vacío o igual a la extensión). Su contraseña (*secret*) es la que vas a escribir
-**una vez** en Iris. En «Avanzado» (o en `pjsip_custom_post.conf` con `[201](+)`):
+**una vez** en Iris. Lo demás va en `/etc/asterisk/pjsip_custom_post.conf`, en **dos bloques** (uno para la
+extensión, *endpoint*, y otro para su registro, *AOR*):
 
 ```ini
-[201](+)
+[201](+type=endpoint)
 webrtc = yes                 ; DTLS-SRTP, ICE, AVPF y rtcp_mux
 dtls_auto_generate_cert = yes
 allow = !all,opus,ulaw
-max_contacts = 1
-remove_existing = yes
 direct_media = no
 rewrite_contact = yes        ; guarda el Contact con la IP y el puerto reales de la conexión de Iris
 force_rport = yes            ; responde a la IP y el puerto de donde llegó el mensaje, no a los del Via
 rtp_symmetric = yes          ; manda el audio a donde llega el audio (el relevo de Iris)
 context = from-iris          ; el contexto restringido de 9.3.1 (en la extensión: «Context» = from-iris)
+
+[201](+type=aor)
+max_contacts = 1
+remove_existing = yes
+```
+
+**Importante: escribe el filtro `(+type=endpoint)` y `(+type=aor)`, no `(+)` a secas.** En Issabel, la extensión,
+su AOR y su autenticación son tres secciones con el mismo nombre (`[201]`). Un `(+)` sin filtro se pega a la
+primera, que es el *endpoint*. `max_contacts` y `remove_existing` son opciones del AOR: el *endpoint* no las
+conoce, Asterisk **descarta la extensión entera** y `pjsip show endpoint 201` dice «Unable to find object».
+El error sale en el log:
+
+```sh
+grep -n "Could not find option suitable\|Could not create an object of type 'endpoint'" /var/log/asterisk/full | tail
+#   «Could not find option suitable for category '201' named 'max_contacts' … pjsip_custom_post.conf»
+```
+
+Después de guardar el archivo:
+
+```sh
+grep -n "pjsip_custom_post" /etc/asterisk/pjsip.conf   # debe estar incluido
+asterisk -rx "pjsip reload"
+asterisk -rx "pjsip show aor 201" | grep -E "max_contacts|remove_existing"   # 1 y true
 ```
 
 `rewrite_contact`, `force_rport` y `rtp_symmetric` son lo habitual con WebRTC: el teléfono de Iris se anuncia
@@ -269,9 +291,6 @@ puede alcanzarlo por la conexión WSS que abrió Iris. Asterisk ya reescribe el 
 por WebSocket a la IP y el puerto de esa conexión, con `transport=ws` (en Asterisk 13.17 o más nuevo también
 cuando la conexión es `wss`: así se llama ese transporte en PJSIP); las tres líneas dejan lo mismo escrito en la
 extensión y cubren el audio. **No arreglan** el `PJSIP_EUNSUPTRANSPORT` de 9.7.1.
-`remove_existing = yes` sí es necesario: compruébalo con `pjsip show aor 201` (debe decir `remove_existing : true`;
-algunas pantallas de Issabel lo dejan en `false` aunque se escriba en «Avanzado»: entonces va en
-`pjsip_custom_post.conf` con `[201](+)`, como arriba, y `pjsip reload`).
 
 `webrtc = yes` enciende `use_avpf`, `media_encryption = dtls`, `dtls_verify = fingerprint`,
 `dtls_setup = actpass`, `ice_support`, `media_use_received_transport` y `rtcp_mux`. Luego:
@@ -283,7 +302,7 @@ asterisk -rx "pjsip show endpoint 201" | grep -E "webrtc|media_use_received_tran
 ```
 
 Si `media_use_received_transport` sale `false` o `media_encryption` no es `dtls`, **`webrtc = yes` no se aplicó** a esa
-extensión. Revisa que el bloque `[201](+)` lleve el mismo nombre que la extensión y que esté en
+extensión. Revisa que el bloque `[201](+type=endpoint)` lleve el mismo nombre que la extensión y que esté en
 `pjsip_custom_post.conf`. Sin `webrtc = yes`, Asterisk rechaza el audio del navegador (488) antes del dialplan, y la
 llamada no sale. Un `transport = transport-wss` fijo en la extensión no estorba: Asterisk busca igual la conexión
 WebSocket viva.
