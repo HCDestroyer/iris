@@ -229,13 +229,18 @@ asterisk -rx "module show like websocket"   # res_pjsip_transport_websocket.so d
 
 ```sh
 echo "websocket_enabled=no" >> /etc/asterisk/sip_general_custom.conf
-asterisk -rx "module reload chan_sip.so"
-asterisk -rx "module load res_pjsip_transport_websocket.so"
-asterisk -rx "module show like websocket"   # ahora: Running
+asterisk -rx "core restart when convenient"   # reinicio completo de Asterisk (corta las llamadas en curso)
+asterisk -rx "module show like websocket"     # después del reinicio: Running
 ```
 
-Si `module load` falla, el mensaje dice por qué (por ejemplo un `noload` en `/etc/asterisk/modules.conf`). Después,
-**Probar registro** en Iris. Cada intento fallido cuenta para fail2ban: antes, 9.4.1.
+**Reinicia Asterisk completo; no uses `module load res_pjsip_transport_websocket.so` con Asterisk encendido.**
+Si el módulo se negó a cargar al arrancar (porque `chan_sip` tenía el WebSocket) y luego se carga a mano, queda
+registrado **dos veces** el transporte `ws` de PJSIP. El registro y las respuestas funcionan, pero todo lo que
+Asterisk inicia hacia el teléfono de Iris (OPTIONS, llamadas entrantes, BYE) busca el `ws` viejo y falla con
+`PJSIP_EUNSUPTRANSPORT` (9.7.1). `pjsip reload` y `module reload` no lo arreglan. Hace falta reiniciar.
+
+Si después del reinicio el módulo sigue en «Not Running», revisa `/var/log/asterisk/full` (por ejemplo un
+`noload` en `/etc/asterisk/modules.conf`). Después, **Probar registro** en Iris. Cada intento fallido cuenta para fail2ban: antes, 9.4.1.
 
 ### 9.3 Una extensión PJSIP por persona que usa el teléfono de Iris
 
@@ -263,7 +268,7 @@ con un `Contact` de mentira (`sip:9901@<azar>.invalid;transport=ws`, como todo n
 puede alcanzarlo por la conexión WSS que abrió Iris. Asterisk ya reescribe el `Contact` de todo lo que llega
 por WebSocket a la IP y el puerto de esa conexión, con `transport=ws` (en Asterisk 13.17 o más nuevo también
 cuando la conexión es `wss`: así se llama ese transporte en PJSIP); las tres líneas dejan lo mismo escrito en la
-extensión y cubren el audio. **No bastan solas** si la Issabel tiene guardado un registro viejo (9.7.1).
+extensión y cubren el audio. **No arreglan** el `PJSIP_EUNSUPTRANSPORT` de 9.7.1.
 `remove_existing = yes` sí es necesario: compruébalo con `pjsip show aor 201` (debe decir `remove_existing : true`;
 algunas pantallas de Issabel lo dejan en `false` aunque se escriba en «Avanzado»: entonces va en
 `pjsip_custom_post.conf` con `[201](+)`, como arriba, y `pjsip reload`).
@@ -530,24 +535,39 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
 | Relevo: «Otro programa usa el puerto 3478» | Un coturn viejo u otro servicio: detenlo o cambia `IRIS_TURN_PUERTO` (9.5) |
 | «Apagado en el servidor» | `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` (9.5) |
 | «La centralita no responde» al abrir el teléfono | Igual que «No conecta»; Iris reintenta al volver a abrir |
-| Otra extensión que llama a la de Iris oye «no disponible» (DND o fuera de línea), o una llamada a la calle se queda en «Sonando», y la consola dice `Unsupported transport (PJSIP_EUNSUPTRANSPORT) sending OPTIONS request to endpoint 9901` | La Issabel tiene guardado un registro de la extensión que apunta a una conexión WebSocket que ya no existe. Revisa con `pjsip show aor 9901` y `pjsip show contacts` (9.7.1): un solo registro, `transport=ws` y la IP de Iris. Corrige `max_contacts = 1` y `remove_existing = yes` (9.3) y que ningún otro teléfono use esa extensión |
+| Otra extensión que llama a la de Iris oye «no disponible» (DND o fuera de línea), el registro sale `Unavail` aunque el teléfono diga «Listo», y la consola dice `Unsupported transport (PJSIP_EUNSUPTRANSPORT) sending OPTIONS request to endpoint 9901` | El módulo WebSocket de PJSIP se cargó a mano con Asterisk encendido (9.2.1) y quedó registrado dos veces. Reinicia Asterisk completo (9.7.1) |
 
-#### 9.7.1 «Unsupported transport (PJSIP_EUNSUPTRANSPORT)»: la Issabel no alcanza al teléfono de Iris
+#### 9.7.1 «Unsupported transport (PJSIP_EUNSUPTRANSPORT)»: reinicia Asterisk
 
-Asterisk solo puede mandarle algo al teléfono de Iris (el `OPTIONS` con que revisa si está vivo, una llamada
-entrante, un aviso dentro de una llamada) **por la misma conexión WSS que abrió Iris**: guarda el registro con
-la IP y el puerto de esa conexión (`sip:9901@<IP de Iris>:<puerto>;transport=ws`). Si esa conexión ya no existe,
-PJSIP no tiene cómo abrir otra hacia Iris (un WebSocket no se puede marcar de vuelta) y dice
-`PJSIP_EUNSUPTRANSPORT`. `transport=ws` es correcto aunque la conexión sea `wss`: no hay que cambiarlo.
+**Síntoma.** El teléfono de Iris está en «Listo» y «Probar registro» sale bien, pero:
+
+- `pjsip show contacts` muestra `sip:9901@<IP de Iris>:<puerto>;transport=ws` en **Unavail**;
+- `netstat -tnp | grep 8089` muestra esa misma conexión `ESTABLISHED`;
+- la consola repite `Error 171060 'Unsupported transport (PJSIP_EUNSUPTRANSPORT)' sending OPTIONS request to endpoint 9901`;
+- quien llama a la extensión oye «no disponible», y Asterisk no le manda al teléfono ni el BYE ni nada que empiece él.
+
+**Causa.** `res_pjsip_transport_websocket` registra el tipo de transporte `ws` cada vez que se carga, y pjproject
+no lo borra nunca. Pasa si el módulo se negó a cargar al arrancar (porque `chan_sip` tenía el WebSocket, 9.2.1) y
+luego se cargó con `module load`. Las conexiones nuevas usan el `ws` de la segunda carga, pero al mandar algo a
+un `Contact` con `transport=ws` PJSIP busca el primero, que no tiene conexiones, y falla. La conexión sí existe.
+Iris no puede evitarlo: Asterisk siempre reescribe el `Contact` de un WebSocket a `transport=ws`, aunque Iris
+mande `wss`.
+
+**Cómo confirmarlo** (los mensajes desde el último arranque de Asterisk):
 
 ```sh
-asterisk -rx "pjsip show aor 9901"        # max_contacts: 1 y remove_existing: true
-asterisk -rx "pjsip show contacts" | grep 9901
-#   Bien: un solo registro sip:9901@<IP de Iris>:<puerto>;transport=ws…, en Avail
-#   Mal: dos registros, otra IP (un softphone con la misma extensión) o Unavail con el teléfono abierto
-asterisk -rx "pjsip set logger host <IP de Iris>"   # para ver el REGISTER y el OPTIONS; luego «pjsip set logger off»
+grep -n "res_pjsip_transport_websocket" /var/log/asterisk/full | tail
+#   «res_pjsip_transport_websocket declined to load» al arrancar, y después «Loaded res_pjsip_transport_websocket.so»
 ```
 
-Con el teléfono de Iris cerrado en todas las pestañas, el registro desaparece solo en unos segundos (Asterisk
-lo borra al cerrarse la conexión). Si queda uno con el teléfono cerrado, es de otro equipo: quita esa
-extensión del otro teléfono. Después abre otra vez el teléfono en Iris y vuelve a revisar `pjsip show contacts`.
+**Arreglo.** Con `websocket_enabled=no` ya guardado en `sip_general_custom.conf` (9.2.1), reinicia Asterisk
+completo. Corta las llamadas en curso: hazlo fuera de horario.
+
+```sh
+asterisk -rx "core restart when convenient"   # o: systemctl restart asterisk
+asterisk -rx "module show like websocket"     # Running desde el arranque
+asterisk -rx "pjsip show contacts"            # con el teléfono de Iris abierto: 9901 … Avail
+```
+
+Probado con Asterisk 20.6 (el código del módulo es igual en 18.19). Tras cargar el módulo a mano, el error sale en
+cada OPTIONS. Después de un reinicio completo, el registro queda en Avail y los OPTIONS llegan al teléfono.

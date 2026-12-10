@@ -49,10 +49,8 @@ aplica los cambios y escríbela aquí con «Cambiar la contraseña».
 
 **«Probar registro» sale bien, pero quien llama a esa extensión oye «no disponible».**
 «Probar registro» solo revisa la contraseña. Si en la consola de la Issabel aparece «Unsupported transport
-(PJSIP_EUNSUPTRANSPORT) sending OPTIONS», la Issabel guardó un registro de la extensión que ya no lleva a Iris
-(otro teléfono con la misma extensión o un registro viejo). Pide a quien administra la Issabel que revise la
-extensión con los pasos del runbook de la centralita, 9.7.1, y que tenga `max_contacts = 1` y
-`remove_existing = yes` (9.3).
+(PJSIP_EUNSUPTRANSPORT) sending OPTIONS», la Issabel cargó su módulo de WebSocket dos veces. Pide a quien administra
+la Issabel que reinicie Asterisk completo, fuera de horario (runbook de la centralita, 9.7.1).
 
 **En mi segunda empresa no aparece el botón de llamadas.**
 Esa empresa no tiene centralita ni extensión para ti. Mira «Cada empresa tiene su centralita», arriba: crea o copia la conexión y asígnate una extensión en esa empresa.
