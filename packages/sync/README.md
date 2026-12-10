@@ -144,6 +144,23 @@ await motor.registrar("orden.llegar", orden.id, { lat, lon, precision });
 Nada del cable se declara a mano: si cambia el OpenAPI, `tsc` marca lo que hay que adaptar. El
 modelo local (`modelo.ts`: operación, orden, adjunto y meta guardados) sí es propio del teléfono.
 
+## Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14)
+
+- `equipo.anotar_clave { rol, serie | mac, usuario?, clave }` y `orden.omitir_claves { motivo, detalle? }` (tipos del
+  OpenAPI: `EntradaAnotarClaveEquipo`, `EntradaOmitirClaves`). Bloqueadas con la orden en pausa, como la API.
+- **Cifrado en el teléfono:** `equipo.anotar_clave` está en `TIPOS_CIFRADOS` de `AlmacenDexie`: sus `datos` (clave, usuario,
+  serie o MAC) se guardan cifrados con AES-GCM y la llave WebCrypto no exportable de la base (el id de la operación como
+  datos asociados), igual que los datos del titular y la clave Wi-Fi. Salen de la cola al quedar `aplicada` o `duplicada`,
+  y `olvidarSensibles` los borra al cerrar la sesión (la clave sin enviar se pierde: se anota en Argos). Vive a lo más
+  7 días (`VIGENCIA_SENSIBLES_MS`). `AlmacenSqlite` (Expo, fase 2) aún no cifra: antes de usarlo en producción debe cifrar
+  los mismos tipos.
+- **Vista optimista sin la clave:** `aplicarOperacion` agrega a `orden.clavesEquipo.equipos` solo `rol`, serie o MAC
+  (normalizada con `normalizarMac`), `conUsuario` y `estado: por_enviar`; reemplaza la del mismo rol que esperaba el cierre.
+  `orden.omitir_claves` fija `omision`.
+- **Paso «Claves de los equipos»** (`campo/pasos.ts`): `pasosDe(orden)` lo agrega antes de la firma solo con
+  `clavesEquipo.disponible` (Argos en 0.16.0); `faltanClaves` pide anotar al menos una o saltar con motivo (con `exigidas`,
+  al menos una). `vecinosPaso`, `estadoIslaPasos` y `volverDelCierre` reciben los pasos de la orden.
+
 ## Recepción de traslados (`traslado.recibir`)
 
 `motor.recibirTraslado({ trasladoId, firma, lineas? })` guarda la firma PNG (adjunto de la entidad
