@@ -67,7 +67,7 @@
 | 🔵 | Historial de llamadas | #366 | otra sesión |
 | 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
-| 🟡 | El aviso emergente no debe tapar las acciones de la página | — | agente-marco |
+| 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
