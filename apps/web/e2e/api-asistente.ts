@@ -64,6 +64,8 @@ export type OpcionesAsistente = {
     fase3?: OpcionesFase3;
     /** §17.10: tope del servidor para `visitas.visitasPorDiaEmpresa` (más bajo que el del esquema): responde 422 junto al campo. */
     topeVisitasEmpresa?: number;
+    /** El asistente que vende: el servidor rechaza (422) `ventas.prospectosPorDiaEmpresa` mayor que esto. */
+    topeProspectosEmpresa?: number;
     /** B4 (contrato con Argos 0.8.0 §7.3): la reconexión sin personal de caja. */
     reconexion?: Partial<Schema<"AjustesReconexion">>;
     /** El primer guardado de la reconexión responde 409. */
@@ -306,6 +308,11 @@ export function apiAsistente(e: Contexto, opcionesDadas: OpcionesAsistente | und
                 if (opciones.topeVisitasEmpresa !== undefined && (visitas?.visitasPorDiaEmpresa ?? 0) > opciones.topeVisitasEmpresa) {
                     const mensaje = `Entre 1 y ${opciones.topeVisitasEmpresa}`;
                     return (await problema(route, P("validacion", 422, "Datos inválidos", { errors: [{ field: "visitas.visitasPorDiaEmpresa", message: mensaje }] })), true);
+                }
+                const ventas = cuerpo.ventas as { prospectosPorDiaEmpresa?: number } | undefined;
+                if (opciones.topeProspectosEmpresa !== undefined && (ventas?.prospectosPorDiaEmpresa ?? 0) > opciones.topeProspectosEmpresa) {
+                    const mensaje = `Entre 1 y ${opciones.topeProspectosEmpresa}`;
+                    return (await problema(route, P("validacion", 422, "Datos inválidos", { errors: [{ field: "body.ventas.prospectosPorDiaEmpresa", message: mensaje }] })), true);
                 }
                 const { clave, ...resto } = cuerpo as Record<string, unknown> & { clave?: string };
                 const otroDestino = cuerpo.proveedor !== ajustes.proveedor || normalizada(String(cuerpo.proveedor), String(cuerpo.url ?? "")) !== normalizada(ajustes.proveedor, ajustes.url);

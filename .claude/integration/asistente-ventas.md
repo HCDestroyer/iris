@@ -1,6 +1,8 @@
 # Diseño: el asistente de IA vende, y «motivo cuando no suena»
 
-Estado: diseño para implementar (agente `agente/asistente-ventas`). Pedido del PM. Se apoya en
+Estado: parte 1 (el asistente vende, backend y panel) implementada por `agente-ventas` (rama
+`agente/ventas-impl`, contrato en `contratos/conversaciones.md` §17.13). Parte 2 («motivo cuando no
+suena») sigue pendiente. Pedido del PM. Se apoya en
 `contratos/conversaciones.md` §17 (asistente autónomo 3b, visitas §17.10) y en el módulo `comercial`.
 No contradice `CLAUDE.md`: todo es caso de uso con ACL, auditoría y outbox; sin PATCH de estados; sin
 dependencias nuevas.
@@ -155,3 +157,23 @@ falta escuchar `PeerStatus`/`ContactStatus`; queda fuera, es una mejora aparte).
    OpenAPI y contratos, README, catálogo y `eventos.md`).
 3. Asistente vende: interruptor y ajustes en el panel (con prueba).
 4. «Motivo cuando no suena»: backend + panel + ayuda.
+
+## Decisiones de la implementación (parte 1)
+
+Lo que el diseño dejaba abierto, con la opción más conservadora:
+
+- Dudas 1–4: v1 sin cotización, un cliente actual pasa a ventas sin crear nada, sin geocodificar la
+  dirección escrita y origen `otro` + detalle (sin migración del origen).
+- Sin ubicación de WhatsApp, `evaluar_cobertura` corre igual la factibilidad (queda `indeterminado
+  (sin_coordenadas)`, como pide el diseño) y al modelo le dice que el cliente puede compartirla; nunca se
+  usan coordenadas que no vengan de un mensaje de ubicación del periodo.
+- La validación de cobertura del servidor bloquea tanto «hay cobertura» como «no hay / sin cobertura»
+  sin una factibilidad viable del prospecto: el mensaje no se envía y sigue una persona.
+- El tope por día de la empresa cuenta los prospectos con clave del asistente creados en las últimas
+  24 h (hora de la base), con candado consultivo por empresa.
+- Un tope alcanzado, un número restringido o un cliente asociado no son una falla: el turno pasa a
+  ventas (`venta`) con el motivo en la nota.
+- Los topes de `ventas` se editan en **Límites** (dos campos: no ameritan pantalla propia ni un modal
+  dentro de la pantalla principal, que ya es un formulario).
+- Dependencias con comercial (I2): ninguna nueva; se usan sus casos de uso tal como están.
+

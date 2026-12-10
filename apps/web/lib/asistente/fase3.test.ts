@@ -195,7 +195,9 @@ describe("categorías (§17.2)", () => {
         };
         expect(completar(viejo)).toMatchObject({ autonomoDisponible: false, modoAutonomo: "nunca", esperaMin: 3, maxTurnos: 8 });
         expect(valoresPrincipal(viejo, [])).toMatchObject({ modoAutonomo: "nunca", esperaMin: 3, acciones: { promesa_pago: false, responder_dudas: true } });
-        expect(valoresLimites(viejo)).toEqual({ prioridadMaxima: "alta", diasAdelanteMax: "7", maxTurnos: "8", presupuestoAutonomoPct: "70", verificacionFuerteMin: "60", porCola: {} });
+        expect(valoresLimites(viejo)).toEqual({ prioridadMaxima: "alta", diasAdelanteMax: "7", maxTurnos: "8", presupuestoAutonomoPct: "70", verificacionFuerteMin: "60", prospectosPorDiaEmpresa: "30", coberturasPorDia: "3", porCola: {} });
+        // Sin el bloque `ventas` del servidor no viaja (ni inventado).
+        expect(entradaLimites(viejo, valoresLimites(viejo))).not.toHaveProperty("ventas");
     });
 
     it("nueva: sugiere, activa y con el primer color", () => {

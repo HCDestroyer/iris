@@ -22,7 +22,7 @@ const json = (route: Route, cuerpo: unknown, status = 200) => route.fulfill({ st
 const problema = (route: Route, p: Problema) => route.fulfill({ status: p.status, contentType: "application/problem+json", body: JSON.stringify(p) });
 const P = (codigo: string, status: number, title: string, extra: Partial<Problema> = {}): Problema => ({ type: `urn:iris:problema:${codigo}`, title, status, ...extra });
 
-type ExtrasAjustes = Pick<AjustesAsistente, "autonomoDisponible" | "modoAutonomo" | "esperaMin" | "maxTurnos" | "perfiles" | "porCola" | "presupuestoAutonomoPct" | "verificacionFuerteMin" | "visitas">;
+type ExtrasAjustes = Pick<AjustesAsistente, "autonomoDisponible" | "modoAutonomo" | "esperaMin" | "maxTurnos" | "perfiles" | "porCola" | "presupuestoAutonomoPct" | "verificacionFuerteMin" | "visitas" | "ventas">;
 
 export type OpcionesFase3 = {
     /** El servidor ya actúa solo (entrega 3b). Por defecto `false`: guarda todo pero `modoAutonomo` solo admite `nunca`. */
@@ -42,6 +42,8 @@ export type OpcionesFase3 = {
     conflictoCategorizar?: boolean;
     /** §17.10: un servidor anterior, que no manda el bloque `visitas` en los ajustes. */
     sinVisitas?: boolean;
+    /** El asistente que vende: un servidor anterior, que no manda el bloque `ventas` en los ajustes. */
+    sinVentas?: boolean;
     /** §17.10: la bandeja trae la conversación 45 con una visita agendada por el asistente (orden 1). */
     visitaAgendada?: boolean;
     /** 3b: `contacto.verificacionVenceEn` de la conversación 42 (por defecto no se manda: queda la relectura de 30 s). */
@@ -75,6 +77,7 @@ export const VISITAS_DE_FABRICA: NonNullable<AjustesAsistente["visitas"]> = {
 
 export const extrasDe = (o: OpcionesFase3 | undefined): ExtrasAjustes => ({
     ...(o?.sinVisitas ? {} : { visitas: structuredClone(VISITAS_DE_FABRICA) }),
+    ...(o?.sinVentas ? {} : { ventas: { prospectosPorDiaEmpresa: 30, coberturasPorDia: 3 } }),
     modoAutonomo: "nunca",
     esperaMin: 3,
     maxTurnos: 8,

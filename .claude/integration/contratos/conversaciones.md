@@ -2976,3 +2976,30 @@ Acciones del turno nuevas: `poner_limite` y `cerrar_por_respeto` (`asistente.acc
   escrito tal cual vale («Te saluda TurboNet»); otro nombre da 422 con «Si es el nombre de la empresa,
   usa {empresa}»; y «técnico» después de una palabra de área («Soporte Técnico») no es un rol; un rol posesivo («tu asesora») cuenta en toda la oración, aunque venga después de
   una coma.
+
+### 17.13 El asistente vende
+
+Diseño aprobado por el PM: `.claude/integration/asistente-ventas.md` (parte 1). Resumen del contrato:
+
+- **Acción `vender`** del perfil (`AccionesAsistente.vender`, apagada de fábrica y ausente en los
+  perfiles guardados antes = `false`). Va con las acciones de dinero: solo con la categoría del último
+  mensaje en `responde_solo`; se apaga por cola (`accionesApagadas: ["vender"]`).
+- **Herramientas** (actor `asistente_ia`, canal `ia`, permisos `nucleo.PermisosAsistenteVentas()` solo
+  en el contexto de esas herramientas): `registrar_interesado(nombre, direccion, plan_interes_id?)` →
+  `conversaciones.crear_prospecto` (origen `otro`, `origenDetalle` «WhatsApp · asistente de IA», teléfono
+  de la conversación, notas «Dicho por el cliente, sin verificar»); `evaluar_cobertura()` → guarda la
+  última ubicación de WhatsApp del periodo en el prospecto (`prospectos.editar`) y corre
+  `factibilidad.evaluar`; al modelo solo le llega el resultado y una frase fija; `ver_planes()` →
+  `comercial.Planes` (filtrados por el router de la última factibilidad viable); `pasar_a_ventas(resumen)`
+  → pasa a una persona con `motivoPaso: "venta"` y una nota con el número del prospecto, la cobertura y
+  lo que falta. Registrar y evaluar no se ofrecen a un cliente asociado, con un número en varios clientes
+  ni con un `prospectoRestringido` (entonces ninguna de las cuatro).
+- **Reglas del servidor:** un prospecto por conversación (ya ligado = se reconoce); el prospecto abierto
+  del número se liga (mensaje de sistema `prospecto_vinculado`) y si el número no es su principal pasa a
+  ventas; «hay cobertura», «llegamos a tu zona» y parecidos solo con una factibilidad viable del
+  prospecto; precios solo los de `ver_planes`. Nunca cotiza, gana, asigna ni firma.
+- **Ajustes:** `ventas` en `GET/POST /asistente/ajustes` (`VentasAsistente`): `prospectosPorDiaEmpresa`
+  (1–500, 30) y `coberturasPorDia` (1–10, 3). El tope de la empresa se comprueba con candado dentro de
+  la transacción que crea el prospecto.
+- **Lo que cambia en la API:** `actividadAsistente.tipo` suma `prospecto_registrado`;
+  `asistente.motivoPaso` suma `venta`; `AccionDescrita.tipo` de «Pruébalo» suma `vender`.
