@@ -151,7 +151,7 @@ export function NuevoTicket() {
                     />
                 ) : null}
                 {cliente ? null : (
-                    <fieldset className="grid gap-3 rounded-md border p-3">
+                    <fieldset className="grid gap-3 border-t border-separador pt-4">
                         <legend className="px-1 text-sm font-medium">{apagado || !buscarCliente ? "Datos de contacto" : "Contacto (si no es cliente de Argos)"}</legend>
                         <Campo etiqueta="Nombre" maxLength={120} autoComplete="off" error={errores.contacto?.nombre?.message} {...form.register("contacto.nombre")} />
                         <div className="grid gap-3 sm:grid-cols-2">
