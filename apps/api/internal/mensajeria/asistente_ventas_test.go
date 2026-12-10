@@ -136,10 +136,12 @@ func TestVentasDePuntaAPunta(t *testing.T) {
 	if n := v.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'prospectos.crear' AND actor_tipo = 'asistente_ia' AND canal = 'ia' AND resultado = 'ok' AND entidad_id = $1`, fmt.Sprint(p.id)); n != 1 {
 		t.Fatal("crear el prospecto no quedó auditado como asistente_ia")
 	}
-	for _, ev := range []string{"prospecto.creado", "conversacion.vinculo_creado"} {
-		if n := v.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = $1 AND (payload->>'prospecto_id' = $2 OR payload->>'entidad_id' = $2)`, ev, fmt.Sprint(p.id)); n != 1 {
-			t.Fatalf("falta el evento %s", ev)
-		}
+	if n := v.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'prospecto.creado' AND payload->>'prospecto_id' = $1`, fmt.Sprint(p.id)); n != 1 {
+		t.Fatalf("prospecto.creado: %d", n)
+	}
+	if n := v.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'conversacion.vinculo_creado' AND payload->>'conversacion_id' = $1
+		AND payload->>'tipo' = 'prospecto' AND payload->>'entidad_id' = $2`, conv, fmt.Sprint(p.id)); n != 1 {
+		t.Fatalf("conversacion.vinculo_creado: %d", n)
 	}
 	if n := v.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'asistente.accion_ejecutada' AND payload->>'conversacion_id' = $1
 		AND payload->>'accion' = 'registrar_interesado' AND payload->>'entidad' = 'prospecto'`, conv); n != 1 {
