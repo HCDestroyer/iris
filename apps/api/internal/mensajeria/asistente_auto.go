@@ -127,6 +127,7 @@ const reglasAutonomo = `- Eres un asistente virtual, no una persona. Si el clien
 - Los manuales marcados "del equipo" son internos: orientan tu respuesta, pero no los menciones ni los cites.
 - El saldo, una promesa de pago y una reconexión exigen la identidad del cliente verificada. Si no lo está y tienes verificar_identidad, pídele su DPI o NIT completo. Tú nunca ves el dato: cuando el cliente lo escriba verás «(el cliente envió un documento: ***)»; entonces llama a verificar_identidad (sin argumentos: el sistema toma el dato). Nunca lo repitas ni lo pidas dos veces en el mismo mensaje.
 {{NOMBRE}}
+- Ventas: si tienes registrar_interesado, úsala cuando un interesado quiera contratar, con su nombre y la dirección donde quiere el servicio (nunca le pidas DPI, NIT ni documentos). Pídele que comparta su ubicación por WhatsApp (clip → Ubicación) y usa evaluar_cobertura. Solo con el resultado viable puedes decir que «en principio» llegamos; con cualquier otro, o sin ubicación, no digas que hay ni que no hay cobertura. Precios solo los de ver_planes (de lista, sin instalación ni descuentos). No hagas cotizaciones ni des plazos de instalación: al terminar usa pasar_a_ventas.
 - Visitas técnicas: si tienes ofrecer_visita, úsala para proponer ventanas y, cuando el cliente elija una, agendar_visita con esa opción. Nunca inventes un día ni una hora, nunca digas quién irá ni repitas la dirección: la visita es en la dirección registrada de su servicio.
 - La reconexión temporal solo existe fuera de horario; en horario hábil la boleta la revisa una persona.
 - Nunca digas que un pago o una boleta ya fue aprobado o aplicado, ni que el servicio ya fue reconectado, salvo que una herramienta lo haya confirmado en este turno.
@@ -245,6 +246,12 @@ type turnoIA struct {
 	perfil         PerfilAsistente
 	nombreCliente  string
 	limitesPuestos int
+	// Vender (.claude/integration/asistente-ventas.md): los topes de la empresa; prospectoRestringido:
+	// el número no es el principal del prospecto de la conversación (no se usan las herramientas de
+	// venta); planesVistos: los planes que devolvió ver_planes en este turno (id → nombre).
+	ventas               VentasAsistente
+	prospectoRestringido bool
+	planesVistos         map[int64]string
 }
 
 // resultadoTurno es cómo terminó el bucle (lo auditado: ids, motivo y tokens; nunca el texto).
@@ -363,7 +370,8 @@ func (m *Modulo) permisosDelTurno(ctx context.Context, q *mensajeriabd.Queries, 
 
 // accionesDeDinero: solo se ofrecen si la categoría del ÚLTIMO mensaje está en «responde solo».
 // agendar_visita va con ellas: crea una orden y ocupa la agenda.
-var accionesDeDinero = []string{"dar_saldo", "recibir_boleta", "promesa_pago", "reconexion_temporal", "agendar_visita"}
+// vender también: crea un prospecto y evalúa la factibilidad.
+var accionesDeDinero = []string{"dar_saldo", "recibir_boleta", "promesa_pago", "reconexion_temporal", "agendar_visita", AccionVender}
 
 // accionesDe: acciones encendidas del perfil menos las apagadas de la cola.
 func accionesDe(perfil PerfilAsistente, porCola []AccionesCola, cola *int64) map[string]bool {
@@ -473,6 +481,9 @@ const (
 	ResRecibir = "recibir"
 	// ResActivo: «tu servicio está activo» (lo dijo estado_del_servicio o una reconexión aceptada).
 	ResActivo = "activo"
+	// ResCobertura: «hay cobertura», «llegamos a tu zona» (solo con una factibilidad viable del
+	// prospecto de la conversación; .claude/integration/asistente-ventas.md).
+	ResCobertura = "cobertura"
 )
 
 func reResultado(alternativas string) *regexp.Regexp {
@@ -490,6 +501,7 @@ var familiasResultado = []struct {
 	{ResRegistrar, reResultado(`registrad[oa]s?|registr[ée]|registramos`)},
 	{ResRecibir, reResultado(`recibid[oa]s?|recibimos`)},
 	{ResActivo, reResultado(`activ[oa]s?`)},
+	{ResCobertura, reResultado(`(?:hay|tenemos|contamos\s+con|existe|sin)\s+cobertura|cobertura\s+(?:en|para)\s+(?:tu|su|esa|esta)|llegamos\s+(?:a|hasta)\s+(?:tu|su|esa|esta)`)},
 	{ResReconectar, reResultado(`reconectad[oa]s?|reconect[ée]|reconectamos|reconectaremos|reconectar[ée]|reconectar[aá]n?|habilitad[oa]s?|habilit[ée]|habilitamos|habilitaremos|habilitar[ée]|` +
 		`activad[oa]s?|activ[ée]|activamos|activaremos|activar[ée]|reactivad[oa]s?|reactiv[ée]|reactivamos|reactivaremos|restablecid[oa]s?|restablec[ií]|restablecimos|restaurad[oa]s?|restaur[ée]|restauramos|restauraremos|` +
 		`ya\s+(?:tienes?|cuentas?\s+con)\s+(?:de\s+nuevo\s+)?(?:internet|servicio|conexi[oó]n)|reconexi[oó]n\s+(?:ya\s+)?(?:est[aá]\s+)?(?:lista|hecha|activa)`)},
@@ -912,7 +924,21 @@ func (m *Modulo) prepararTurno(ctx context.Context, t *auditoria.Tx, in entradaT
 	nivel := verificacionDe(c, ahora, vigencia)
 	tu := &turnoIA{cfg: cfg, acciones: acciones, limites: perfil.Limites, maxTurnos: aj.MaxTurnos, servicioID: c.ServicioID,
 		verificado: nivel != "", fuerte: nivel == VerificacionFuerte, saldoFuerte: perfil.saldoFuerte, visitaFuerte: perfil.visitaFuerte, visitas: visitasDe(aj.Visitas), desde: inicioEntrantes(c), telefono: c.Numero, vigencia: vigencia,
-		presentado: c.AsistentePresentoEn != nil, hechas: map[string]bool{}, perfil: perfil, nombreCliente: ctxIA.nombreCliente}
+		presentado: c.AsistentePresentoEn != nil, hechas: map[string]bool{}, perfil: perfil, nombreCliente: ctxIA.nombreCliente, ventas: ventasDe(aj.Ventas)}
+	if acciones[AccionVender] && c.ProspectoID != nil {
+		// Un número que no es el principal del prospecto (§3.6) no usa las herramientas de venta; con
+		// una factibilidad viable del prospecto, el asistente puede repetir que «en principio» llegamos.
+		if tu.prospectoRestringido, err = q.ProspectoRestringidoConv(ctx, c.ID); err != nil {
+			return nada, err
+		}
+		f, err := q.UltimaFactibilidadProspecto(ctx, *c.ProspectoID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nada, err
+		}
+		if err == nil && f.Resultado == "viable" {
+			tu.permitir(ResCobertura)
+		}
+	}
 	if c.ClienteID != nil {
 		tu.clienteID = *c.ClienteID
 	}
@@ -1650,6 +1676,14 @@ func (m *Modulo) pasarAPersona(ctx context.Context, t *auditoria.Tx, c *mensajer
 		return err
 	}
 	nota := notaDePaso(in.Paso, in.resumen, c.AsistenteTurnos, hechas, aviso)
+	if in.Paso == PasoVenta {
+		// Lo que el servidor sabe de la venta (número del prospecto, factibilidad y lo que falta).
+		v, err := m.notaVenta(ctx, q, *c)
+		if err != nil {
+			return err
+		}
+		nota = recortar(nota+" "+v, 4000)
+	}
 	// Una falta grave marca la conversación con cualquier motivo de paso (también si en la misma
 	// respuesta el modelo pasó por enojo o porque el cliente lo pidió).
 	grave := in.Falta == FaltaGrave
@@ -1718,13 +1752,15 @@ var textoMotivoPaso = map[string]string{
 	PasoHerramientaFallo: "una acción falló o no se pudo completar",
 	PasoMaxTurnos:        "llegó al máximo de turnos sin resolver",
 	PasoTope:             "se llegó al tope de uso del asistente",
+	PasoVenta:            "el cliente quiere contratar un servicio (ventas)",
 }
 
 var textoAccionHecha = map[string]string{
 	"responder": "respondió al cliente", "responder_dudas": "consultó los manuales", "avisar_fallas": "revisó el estado del servicio",
 	"dar_saldo": "informó el saldo", "crear_ticket": "creó un ticket", "verificar_identidad": "verificó la identidad del cliente", "recibir_boleta": "registró una boleta para caja",
 	"promesa_pago": "pidió una promesa de pago", "reconexion_temporal": "pidió una reconexión temporal", "agendar_visita": "agendó una visita",
-	HerrOfrecerVisita: "ofreció ventanas para una visita",
+	HerrOfrecerVisita:       "ofreció ventanas para una visita",
+	HerrRegistrarInteresado: "registró al interesado", HerrEvaluarCobertura: "revisó la cobertura", HerrVerPlanes: "le dio los planes de lista",
 	AccionPonerLimite: "pidió respeto al cliente",
 }
 

@@ -1139,6 +1139,17 @@ func PermisosAsistenteVisitas() []Permiso {
 	return []Permiso{PermOrdenesCrear, PermOrdenesProgramar, PermOrdenesVer, PermTicketsVer}
 }
 
+// PermisosAsistenteVentas: lo que el rol asistente_ia suma para vender (registrar al interesado como
+// prospecto, guardar su ubicación, evaluar la factibilidad y leer los planes de lista;
+// .claude/integration/asistente-ventas.md). Como los de visitas, no van en el contexto de cada
+// turno: solo los llevan las herramientas de venta, y solo con la acción vender encendida en el
+// perfil vigente. Nunca ganar, asignar, perder, aceptar cotizaciones ni contratos: eso es de personas.
+func PermisosAsistenteVentas() []Permiso {
+	// cotizaciones.crear: es el permiso del caso de lectura de los planes (comercial.Planes); el
+	// asistente no tiene herramienta para cotizar.
+	return []Permiso{PermProspectosCrear, PermProspectosVer, PermProspectosEditar, PermFactibilidadEvaluar, PermCotizacionesCrear}
+}
+
 func PermisosAsistenteIA() []Permiso {
 	return []Permiso{PermConversacionesResponder, PermTicketsCrear, PermConversacionesRegistrarBoleta,
 		PermConversacionesRegistrarPromesa, PermConversacionesPedirReconexion, PermConversacionesElegirCliente,
