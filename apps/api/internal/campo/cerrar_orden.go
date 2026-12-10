@@ -183,6 +183,9 @@ func (m *Modulo) nuevoCerrarOrden() *auditoria.Caso[EntradaCerrarOrden, Orden] {
 			if err != nil {
 				return antes, "", err
 			}
+			if err := completarClaves(ctx, t, q, det); err != nil {
+				return antes, "", err
+			}
 			d := det[0]
 			if errores := requisitosDeCierre(d, tipo); len(errores) > 0 {
 				return antes, "", cierreIncompleto(errores)
@@ -203,6 +206,10 @@ func (m *Modulo) nuevoCerrarOrden() *auditoria.Caso[EntradaCerrarOrden, Orden] {
 			// supervisor con motivo); en cualquier modo, lo que el cierre le dice a la cola.
 			act, err := m.activacionAlCerrar(ctx, t, q, antes, tipo.Codigo, resultado, in.SinActivacionMotivo, in.Sync != nil)
 			if err != nil {
+				return antes, "", err
+			}
+			// Claves de los equipos (0.16.0 §14): con la empresa que lo exige, al menos una desde la app.
+			if err := exigirClaves(d, in.Sync != nil); err != nil {
 				return antes, "", err
 			}
 			faltan, err := m.cfg.Adjuntos.Faltantes(ctx, antes.ID, requisitosAdjuntos(d))
@@ -233,6 +240,7 @@ func (m *Modulo) nuevoCerrarOrden() *auditoria.Caso[EntradaCerrarOrden, Orden] {
 			}
 			payload := payloadCerrada(f, tipo.Codigo, d)
 			act.alPayload(payload)
+			marcarClavesEnCerrada(payload, d)
 			var plantilla *campobd.CampoPlantillasChecklist
 			if f.PlantillaID != nil {
 				p, err := q.PlantillaPorID(ctx, *f.PlantillaID)

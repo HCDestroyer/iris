@@ -144,3 +144,59 @@ export const esquemaRecibirTraslado = z
         });
     });
 export type DatosRecibirTraslado = z.infer<typeof esquemaRecibirTraslado>;
+
+/** Caracteres de control (salto de línea, tabulador…): Argos los rechaza en la clave y el usuario. */
+const RE_CONTROL = /\p{Cc}/u;
+const largo = (s: string) => [...s].length;
+
+/**
+ * «Claves de los equipos» (contrato con Argos 0.16.0 §14), espejo de EntradaAnotarClaveEquipo: rol,
+ * la serie **o** la MAC (exactamente una), usuario opcional (1 a 64) y la clave (1 a 128). La clave no
+ * se recorta: va tal cual la dejó el técnico en el equipo.
+ */
+export const esquemaClaveEquipo = z
+    .object({
+        rol: z.enum(["", "antena_cliente", "router_cliente", "onu"]),
+        identificador: z.enum(["serie", "mac"]),
+        serie: texto(64),
+        mac: texto(17).refine((m) => m === "" || RE_MAC.test(m), "MAC no válida (12 dígitos hexadecimales)"),
+        usuario: z
+            .string()
+            .refine((u) => largo(u) <= 64, "Máximo 64 caracteres")
+            .refine((u) => !RE_CONTROL.test(u), "Sin saltos de línea ni tabuladores"),
+        clave: z
+            .string()
+            .refine((c) => largo(c) >= 1, "Escribe la clave que dejaste en el equipo")
+            .refine((c) => largo(c) <= 128, "Máximo 128 caracteres")
+            .refine((c) => !RE_CONTROL.test(c), "Sin saltos de línea ni tabuladores"),
+    })
+    .superRefine((d, ctx) => {
+        if (d.rol === "") {
+            ctx.addIssue({ code: "custom", path: ["rol"], message: "Elige qué equipo es" });
+        }
+        if (d.identificador === "serie" && d.serie === "") {
+            ctx.addIssue({ code: "custom", path: ["serie"], message: "Escribe o escanea la serie" });
+        }
+        if (d.identificador === "mac" && d.mac === "") {
+            ctx.addIssue({ code: "custom", path: ["mac"], message: "Escribe o escanea la MAC" });
+        }
+    });
+export type DatosClaveEquipo = z.infer<typeof esquemaClaveEquipo>;
+
+export const MOTIVOS_SIN_CLAVES = ["cliente_no_la_dio", "sin_acceso_al_equipo", "equipo_sin_clave", "otro"] as const;
+
+/** Saltar «Claves de los equipos» con su motivo (espejo de EntradaOmitirClaves). */
+export const esquemaOmitirClaves = z
+    .object({
+        motivo: z.enum(["", ...MOTIVOS_SIN_CLAVES]),
+        detalle: texto(200),
+    })
+    .superRefine((d, ctx) => {
+        if (d.motivo === "") {
+            ctx.addIssue({ code: "custom", path: ["motivo"], message: "Elige el motivo" });
+        }
+        if (d.motivo === "otro" && d.detalle === "") {
+            ctx.addIssue({ code: "custom", path: ["detalle"], message: "Cuenta el motivo" });
+        }
+    });
+export type DatosOmitirClaves = z.infer<typeof esquemaOmitirClaves>;

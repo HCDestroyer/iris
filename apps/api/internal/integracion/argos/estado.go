@@ -233,6 +233,16 @@ func CapacidadesDeIris(contrato string) CapacidadesIris {
 		CorteManual: SoportaCorteManual(&contrato)}
 }
 
+// ClavesApagadas: «claves_equipos» si Argos no informa el contrato 0.16.0 (§14). Va aparte de
+// FuncionesApagadas porque mira el contrato que informa Argos, no el acordado (ClavesEquipo).
+func ClavesApagadas(contratoArgos *string) []FuncionApagada {
+	if SoportaClavesEquipo(contratoArgos) {
+		return nil
+	}
+	return []FuncionApagada{{Codigo: "claves_equipos", Desde: "contrato " + ContratoClavesEquipo,
+		Texto: "El técnico no anota en Iris las claves de los equipos del cliente: se anotan en Argos"}}
+}
+
 // FuncionesApagadas: lo que Iris deja de hacer con este Argos (§4.1, §3.3, §4.2).
 func FuncionesApagadas(version, contrato *string) []FuncionApagada {
 	f := []FuncionApagada{}
@@ -299,7 +309,7 @@ func nuevoEstadoConexion(m *Modulo) *auditoria.Caso[struct{}, EstadoConexionArgo
 				r.Fallos.Pendientes = append(r.Fallos.Pendientes, PendientesPorEstado{Estado: p.Estado, Cuantos: p.Cuantos})
 			}
 			if f.ID == 0 {
-				r.FuncionesApagadas = FuncionesApagadas(nil, nil)
+				r.FuncionesApagadas = append(FuncionesApagadas(nil, nil), ClavesApagadas(nil)...)
 				return r, nil
 			}
 			if f, err = conectorbd.New(t).ConectorPorID(ctx, f.ID); err != nil {
@@ -307,7 +317,8 @@ func nuevoEstadoConexion(m *Modulo) *auditoria.Caso[struct{}, EstadoConexionArgo
 			}
 			c := m.nucleo.AConector(f)
 			r.Conector, r.ContratoArgos, r.VersionArgos, r.AlcanceGlobal = &c, f.ContratoRemoto, f.VersionRemota, f.AlcanceGlobal
-			r.FuncionesApagadas = FuncionesApagadas(f.VersionRemota, conector.ContratoAcordado(f.ContratoRemoto, f.ContratoInformado))
+			r.FuncionesApagadas = append(FuncionesApagadas(f.VersionRemota, conector.ContratoAcordado(f.ContratoRemoto, f.ContratoInformado)),
+				ClavesApagadas(f.ContratoRemoto)...)
 			if a, err := q.ActivacionDeConector(ctx, f.ID); err == nil {
 				r.Activacion = &ActivacionConector{En: a.CreatedAt, UsuarioID: a.ActorID, ActorNombre: a.ActorNombre}
 			} else if !errors.Is(err, pgx.ErrNoRows) {
