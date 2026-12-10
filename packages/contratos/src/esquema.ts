@@ -21116,9 +21116,21 @@ export interface components {
             reportar: boolean;
         };
         PersonaCentralita: {
+            /**
+             * Format: int32
+             * @description La causa Q.850 del canal de esa extensión (Hangup del AMI): 17 ocupado, 19 no contestó, 21 rechazada…; null si no la informó
+             */
+            causa?: number | null;
             extension: string;
             /** @description Nombre de pila */
             nombre: string;
+            /**
+             * @description El DialStatus que informó la centralita para esa extensión (DialEnd del AMI); null si no lo informó
+             * @enum {string|null}
+             */
+            senal?: "busy" | "noanswer" | "cancel" | "chanunavail" | "congestion" | "dontcall" | "torture" | "otro" | null;
+            /** @description En llano, del servidor: «ocupado (causa 17)». null sin señal ni causa */
+            senalTexto?: string | null;
             /** Format: int64 */
             usuarioId: number;
         };
