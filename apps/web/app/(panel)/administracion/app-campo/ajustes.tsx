@@ -15,33 +15,50 @@ import {
     esquemaAjustesCampo,
     guardarAjustesCampo,
     leerAjustesCampo,
+    mismaEmpresa,
     type ModoActivacion,
     MODOS_ACTIVACION,
     textoAvisoAjustesCampo,
     TEXTO_MODO,
     valoresDe,
 } from "@/lib/campo/ajustes";
+import { empresaGuardada } from "@/lib/empresa";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
+import { useSesion } from "@/lib/sesion";
 
 const ICONO_MODO = { al_cerrar: Zap, exigir_lista: CircleCheck, pendiente_agente: Hourglass } as const;
 
 /** `/administracion/app-campo`: lo que la app de campo pide o permite al técnico en la empresa activa. */
 export function AjustesAppCampo() {
+    const activa = useEmpresaActiva();
+    // Otra empresa activa: se vuelve a montar y a leer (nunca el formulario de la anterior).
+    return <Lectura key={activa ?? "sin-empresa"} activa={activa} />;
+}
+
+/** La empresa en que se trabaja: la activa; con una sola empresa, esa; sin conector, null. */
+function useEmpresaActiva(): number | null {
+    const { yo, empresas } = useSesion();
+    if (yo.modoEmpresa === "sin_conector") return null;
+    return yo.empresaActiva?.id ?? (empresas.length === 1 ? (empresas[0]?.id ?? null) : null);
+}
+
+function Lectura({ activa }: { activa: number | null }) {
     const lectura = useLectura((signal) => leerAjustesCampo(signal));
     return (
         <CargaRegistro lectura={lectura} que="los ajustes de campo" noEncontrado="Sin ajustes">
-            {(a) => <Formulario inicial={a} />}
+            {(a) => <Formulario inicial={a} activa={activa} />}
         </CargaRegistro>
     );
 }
 
-function Formulario({ inicial }: { inicial: AjustesCampo }) {
+function Formulario({ inicial, activa }: { inicial: AjustesCampo; activa: number | null }) {
     const router = useRouter();
     const clave = useClaveIdempotencia();
     // La versión que se manda: la del último guardado (sin volver a leer).
     const [ajustes, setAjustes] = useState(inicial);
     const [error, setError] = useState<unknown>(null);
+    const [otraEmpresa, setOtraEmpresa] = useState(false);
     const form = useForm({ resolver: zodResolver(esquemaAjustesCampo), defaultValues: valoresDe(inicial) });
     const modo = useWatch({ control: form.control, name: "activacionModo" });
     const conflicto = error instanceof ErrorApi && error.estado === 409;
@@ -58,8 +75,13 @@ function Formulario({ inicial }: { inicial: AjustesCampo }) {
                     avisar({ titulo: "Los ajustes ya estaban así" });
                     return;
                 }
+                // Lo leído es de una empresa; si la activa ya es otra, no se escribe en ella.
+                if (!mismaEmpresa(ajustes.empresaId, activa, empresaGuardada())) {
+                    setOtraEmpresa(true);
+                    return;
+                }
                 try {
-                    const r = await guardarAjustesCampo(entradaDe(ajustes.version, d), clave.actual());
+                    const r = await guardarAjustesCampo(entradaDe(ajustes.version, d), clave.actual(), ajustes.empresaId);
                     clave.renovar();
                     setAjustes(r);
                     form.reset(valoresDe(r));
@@ -87,9 +109,14 @@ function Formulario({ inicial }: { inicial: AjustesCampo }) {
             barra={{
                 enviando: form.formState.isSubmitting,
                 ...(conflicto ? { faltan: ["la versión nueva"], motivo: "Alguien más cambió los ajustes: vuelve a abrirlos." } : {}),
+                ...(otraEmpresa ? { faltan: ["recargar la página"], motivo: "Cambiaste de empresa: recarga para ver sus ajustes." } : {}),
             }}
             error={
-                error && !sinCambios ? (
+                otraEmpresa ? (
+                    <Aviso tono="error" titulo="Cambiaste de empresa">
+                        Estos ajustes son de otra empresa. Recarga la página para ver los de la empresa activa; no se guardó nada.
+                    </Aviso>
+                ) : error && !sinCambios ? (
                     <Aviso tono="error" titulo={conflicto ? "Alguien más cambió los ajustes" : "No se pudo guardar"}>
                         {conflicto ? "Recarga la página para ver el cambio." : mensajeDeError(error).titulo}
                     </Aviso>

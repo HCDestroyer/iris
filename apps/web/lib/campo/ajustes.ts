@@ -1,6 +1,7 @@
 import type { Schema } from "@iris/contratos";
 import { z } from "zod";
 import { api, resolver } from "../api/cliente";
+import { CABECERA_EMPRESA } from "../empresa";
 import type { Permiso } from "../menu";
 
 /*
@@ -53,6 +54,23 @@ export function textoAvisoAjustesCampo(a: Pick<AjustesCampo, "tecnicosTomanLibre
     return `Ajustes de campo guardados. ${partes.join("; ")}.`;
 }
 
+/**
+ * ¿Se puede guardar en la empresa de lo leído? Los ajustes son de UNA empresa (`empresaId`, null sin
+ * conector): si la empresa activa de la sesión o la que el navegador mandaría en `X-Iris-Empresa`
+ * ya es otra (se cambió en otra pestaña o sin recargar), no se guarda: se escribiría la versión
+ * leída de una empresa sobre la otra (p. ej. las dos en 0, de fábrica).
+ */
+export function mismaEmpresa(leida: number | null, activa: number | null, guardada: number | undefined): boolean {
+    return leida === activa && (guardada === undefined || leida === null || guardada === leida);
+}
+
 export const leerAjustesCampo = (signal?: AbortSignal) => resolver(api().GET("/api/v1/campo/ajustes", { signal }));
-export const guardarAjustesCampo = (cuerpo: EntradaAjustesCampo, clave: string) =>
-    resolver(api().POST("/api/v1/campo/ajustes", { params: { header: { "Idempotency-Key": clave } }, body: cuerpo }));
+/** Guarda en la empresa de lo leído: `X-Iris-Empresa` va fija con ella, no con la guardada en el navegador. */
+export const guardarAjustesCampo = (cuerpo: EntradaAjustesCampo, clave: string, empresaId: number | null) =>
+    resolver(
+        api().POST("/api/v1/campo/ajustes", {
+            params: { header: { "Idempotency-Key": clave } },
+            body: cuerpo,
+            ...(empresaId !== null ? { headers: { [CABECERA_EMPRESA]: String(empresaId) } } : {}),
+        }),
+    );

@@ -60,6 +60,8 @@ test.describe("Ajustes › App de campo", () => {
         expect(api.guardados).toHaveLength(1);
         expect(api.guardados[0]?.cuerpo).toEqual({ version: 0, tecnicosTomanLibres: false, activacionModo: "al_cerrar", cierreExigeBienvenida: false, cierreExigeClaves: true });
         expect(api.guardados[0]?.idempotencia).toBeTruthy();
+        // Se guarda en la empresa de lo leído (la cabecera va fija con ella).
+        expect(api.guardados[0]?.empresa).toBe(String(CABLE_NORTE?.id));
         await expect(page).toHaveURL(/\/administracion\/app-campo$/);
     });
 
@@ -82,6 +84,35 @@ test.describe("Ajustes › App de campo", () => {
         await guardarIsla(page).click();
         await expect(page.getByText(/las claves se pueden saltar/).first()).toBeVisible();
         expect(api.guardados[1]?.cuerpo).toMatchObject({ version: 4, cierreExigeClaves: false });
+    });
+
+    test("al cambiar de empresa se vuelve a leer y se guarda en la nueva, con su versión", async ({ page }) => {
+        // Cable Norte elegida (solo si no hay otra elección: la pastilla la cambia).
+        await page.addInitScript(() => {
+            if (!localStorage.getItem("iris-empresa")) localStorage.setItem("iris-empresa", "10");
+        });
+        const api = await abrir(page, { otras: { 20: { cierreExigeClaves: true, activacionModo: "pendiente_agente", version: 5 } } }, { empresas: EMPRESAS });
+        const empresa = page.getByRole("radiogroup", { name: "Empresa" });
+        await expect(empresa.getByRole("radio", { name: "Cable Norte" })).toBeChecked();
+        await expect(interruptor(page, CLAVES)).not.toBeChecked();
+        await expect(page.getByText("Son los de fábrica")).toBeVisible();
+        await esperarSinDesbordes(page);
+        await captura(page, "app-campo-dos-empresas");
+
+        await empresa.getByRole("radio", { name: "Fibra Sur" }).click({ force: true });
+        await expect(empresa.getByRole("radio", { name: "Fibra Sur" })).toBeChecked();
+        // Los de Fibra Sur, leídos de nuevo con su cabecera; nada de Cable Norte queda en pantalla.
+        await expect(interruptor(page, CLAVES)).toBeChecked();
+        await expect(formulario(page).getByRole("radio", { name: /Dejarla a un agente/ })).toBeChecked();
+        await expect(page.getByText("Son los de fábrica")).toHaveCount(0);
+        expect(api.lecturas.filter((l) => l.metodo === "GET").map((l) => l.empresa)).toEqual(expect.arrayContaining(["10", "20"]));
+
+        await interruptor(page, LIBRES).click({ force: true });
+        await guardarIsla(page).click();
+        await expect(page.getByText(/los técnicos toman órdenes libres\./).first()).toBeVisible();
+        expect(api.guardados).toHaveLength(1);
+        expect(api.guardados[0]?.empresa).toBe("20");
+        expect(api.guardados[0]?.cuerpo).toEqual({ version: 5, tecnicosTomanLibres: true, activacionModo: "pendiente_agente", cierreExigeBienvenida: false, cierreExigeClaves: true });
     });
 
     test("409: alguien más los cambió", async ({ page }) => {

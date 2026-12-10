@@ -14,38 +14,52 @@ type Entrada = Schema<"EntradaFijarAjustes">;
 type Problema = Schema<"Problema">;
 
 export type OpcionesAjustesCampo = {
-    /** Ajustes ya guardados (sin ellos, los de fábrica). */
+    /** Ajustes ya guardados de la empresa 10 (sin ellos, los de fábrica). */
     guardados?: Partial<Omit<Ajustes, "porDefecto" | "empresaId">>;
+    /** Ajustes ya guardados de otras empresas, por id. */
+    otras?: Record<number, Partial<Omit<Ajustes, "porDefecto" | "empresaId">>>;
     /** El primer `GET` falla con 500. */
     fallaLeer?: boolean;
     /** El primer `POST` responde 409. */
     conflicto?: boolean;
 };
 
-export type ApiAjustesCampo = { guardados: { cuerpo: Entrada; idempotencia: string | undefined; empresa: string | undefined }[] };
+export type ApiAjustesCampo = {
+    guardados: { cuerpo: Entrada; idempotencia: string | undefined; empresa: string | undefined }[];
+    /** Cada petición con su método y su `X-Iris-Empresa`. */
+    lecturas: { metodo: string; empresa: string | undefined }[];
+};
 
 const json = (route: Route, cuerpo: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(cuerpo) });
 const problema = (route: Route, p: Problema) => route.fulfill({ status: p.status, headers: { "Content-Type": "application/problem+json" }, body: JSON.stringify(p) });
 const P = (codigo: string, status: number, title: string): Problema => ({ type: `urn:iris:problema:${codigo}`, title, status });
 
 export async function simularAjustesCampo(page: Page, opciones: OpcionesAjustesCampo = {}): Promise<ApiAjustesCampo> {
-    const estado: ApiAjustesCampo = { guardados: [] };
-    let fila: Ajustes = {
-        empresaId: 10,
+    const estado: ApiAjustesCampo = { guardados: [], lecturas: [] };
+    // Una fila por empresa, como campo.ajustes: la de `X-Iris-Empresa` (sin ella, la única: 10).
+    const filas = new Map<number, Ajustes>();
+    const deFabrica = (empresa: number, guardados?: OpcionesAjustesCampo["guardados"]): Ajustes => ({
+        empresaId: empresa,
         tecnicosTomanLibres: false,
         activacionModo: "al_cerrar",
         cierreExigeBienvenida: false,
         cierreExigeClaves: false,
-        porDefecto: !opciones.guardados,
+        porDefecto: !guardados,
         version: 0,
-        ...(opciones.guardados ? { version: 1, ...opciones.guardados } : {}),
-    };
+        ...(guardados ? { version: 1, ...guardados } : {}),
+    });
+    filas.set(10, deFabrica(10, opciones.guardados));
+    for (const [id, g] of Object.entries(opciones.otras ?? {})) filas.set(Number(id), deFabrica(Number(id), g));
+    const filaDe = (empresa: number) => filas.get(empresa) ?? deFabrica(empresa);
     let fallaLeer = opciones.fallaLeer ?? false;
     let conflicto = opciones.conflicto ?? false;
 
     await page.route("**/api/v1/campo/ajustes", async (route) => {
         const req = route.request();
         const cabeceras = await req.allHeaders();
+        const empresa = Number(cabeceras["x-iris-empresa"] ?? 10);
+        const fila = filaDe(empresa);
+        estado.lecturas.push({ metodo: req.method(), empresa: cabeceras["x-iris-empresa"] });
         if (req.method() === "GET") {
             if (fallaLeer) {
                 fallaLeer = false;
@@ -69,8 +83,9 @@ export async function simularAjustesCampo(page: Page, opciones: OpcionesAjustesC
         };
         const igual = (["tecnicosTomanLibres", "activacionModo", "cierreExigeBienvenida", "cierreExigeClaves"] as const).every((k) => nueva[k] === fila[k]);
         if (igual && !fila.porDefecto) return problema(route, P("sin_cambios", 422, "Los ajustes ya están así"));
-        fila = { ...nueva, porDefecto: false, version: fila.version + 1 };
-        return json(route, fila);
+        const guardada = { ...nueva, porDefecto: false, version: fila.version + 1 };
+        filas.set(empresa, guardada);
+        return json(route, guardada);
     });
     return estado;
 }

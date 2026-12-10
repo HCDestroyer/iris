@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ajusteDeRuta, buscarAjustes, contextoDe } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
-import { type AjustesCampo, entradaDe, esquemaAjustesCampo, MODOS_ACTIVACION, PERMISO_AJUSTES_CAMPO, textoAvisoAjustesCampo, valoresDe } from "./ajustes";
+import { type AjustesCampo, entradaDe, esquemaAjustesCampo, mismaEmpresa, MODOS_ACTIVACION, PERMISO_AJUSTES_CAMPO, textoAvisoAjustesCampo, valoresDe } from "./ajustes";
 
 const openapi = JSON.parse(readFileSync(fileURLToPath(new URL("../../../../packages/contratos/openapi.json", import.meta.url)), "utf8"));
 
@@ -30,6 +30,18 @@ describe("ajustes de la app de campo", () => {
         expect(esquemaAjustesCampo.parse(d)).toEqual(d);
         expect(entradaDe(FABRICA.version, d)).toEqual({ version: 0, tecnicosTomanLibres: false, activacionModo: "al_cerrar", cierreExigeBienvenida: false, cierreExigeClaves: true });
         expect(esquemaAjustesCampo.safeParse({ ...d, activacionModo: "otro" }).success).toBe(false);
+    });
+
+    it("solo se guarda en la empresa de lo leído", () => {
+        expect(mismaEmpresa(10, 10, undefined)).toBe(true);
+        expect(mismaEmpresa(10, 10, 10)).toBe(true);
+        // Sin conector: null y sin cabecera.
+        expect(mismaEmpresa(null, null, undefined)).toBe(true);
+        // La activa cambió sin recargar, o el navegador ya mandaría otra empresa.
+        expect(mismaEmpresa(10, 20, undefined)).toBe(false);
+        expect(mismaEmpresa(10, 10, 20)).toBe(false);
+        expect(mismaEmpresa(10, null, undefined)).toBe(false);
+        expect(mismaEmpresa(null, 10, undefined)).toBe(false);
     });
 
     it("el aviso dice el modo, las claves y las libres; la bienvenida solo con «exigir lista»", () => {
