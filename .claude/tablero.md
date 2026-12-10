@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-ventas` abre #381 (asistente que vende)
+Última actualización: 10 dic 2026 · `agente-telefono-wss` toma «La Issabel no alcanza al teléfono de Iris»
 
 ## Resumen
 
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | Rediseño estilo Argos (fases 1–5) | 70 % | 7 | 5 | 0 |
 | Pantallas de operación al estilo Argos | 20 % | 1 | 5 | 0 |
-| Centralita y teléfono | 70 % | 7 | 3 | 0 |
+| Centralita y teléfono | 64 % | 7 | 4 | 0 |
 | Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
 | Robustez e idempotencia | 100 % | 6 | 0 | 0 |
 | Asistente que vende | 10 % | 0 | 2 | 0 |
@@ -68,6 +68,7 @@
 | 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
 | 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
+| 🟡 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | — | agente-telefono-wss |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
