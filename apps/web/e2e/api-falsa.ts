@@ -187,6 +187,7 @@ export const PERMISOS_ADMIN: Permiso[] = [
     "integraciones.resolver_pendiente",
     "ordenes.aplicar_datos_argos",
     "ordenes.descartar_datos_argos",
+    "ordenes.reemplazar_clave_equipo",
     "integraciones.ver",
     // Vínculo del técnico con Argos (contrato 0.5.0, #81).
     "agenda.vincular_argos",
@@ -344,6 +345,11 @@ export type OpcionesApi = {
      * nadie los tiene y el botón «Sistema» del encabezado no aparece.
      */
     sistema?: OpcionesSistema;
+    /**
+     * «Actividad reciente» del Inicio (`GET /api/v1/actividad`): ADMIN tiene `actividad.ver`. Sin esta
+     * opción nadie lo tiene (la tarjeta no existe y no se pide). `falla` responde 500; `filas` es la lista.
+     */
+    actividad?: { filas?: Schema<"ActividadReciente">[]; falla?: boolean };
     /** Números de WhatsApp: alta, credenciales y conexión (e2e/api-numeros.ts). */
     numeros?: OpcionesNumeros;
     /** Conexión con Meta, QR y préstamos (e2e/api-meta.ts, contrato §15). */
@@ -766,6 +772,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.apariencia && actual.correo === ADMIN.correo ? PERMISOS_APARIENCIA : []),
             ...(opciones.apariencia && actual.correo === CONSULTA.correo ? (["apariencia.ver", "empresas.todas"] satisfies Permiso[]) : []),
             ...(opciones.sistema && actual.correo === ADMIN.correo ? PERMISOS_SISTEMA : []),
+            ...(opciones.actividad && actual.correo === ADMIN.correo ? (["actividad.ver"] satisfies Permiso[]) : []),
             // Zoe tiene el permiso de ver la salud, pero no opera en todas las empresas: la API le dice 403.
             ...(opciones.sistema && actual.correo === SUPERVISOR_ZONA.correo ? PERMISOS_SISTEMA.slice(0, 1) : []),
             ...(opciones.legal && (actual.correo === CONSULTA.correo || actual.correo === SUPERVISOR_ZONA.correo) ? PERMISOS_LEGAL.slice(0, 1) : []),
@@ -898,6 +905,12 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         if (metodo === "GET" && ruta === "/api/v1/integraciones/enlaces") {
             if (!puede("clientes.ver") && !puede("integraciones.abrir_argos")) return prohibido();
             return route.fulfill({ json: opciones.enlaces ?? ({} satisfies Schema<"EnlacesExternos">) });
+        }
+
+        if (metodo === "GET" && ruta === "/api/v1/actividad") {
+            if (!puede("actividad.ver")) return prohibido();
+            if (opciones.actividad?.falla) return problema(route, { type: "urn:iris:problema:error_interno", title: "Error del servidor", status: 500 });
+            return route.fulfill({ json: { data: opciones.actividad?.filas ?? [], nextCursor: null } satisfies Schema<"PaginaActividadReciente"> });
         }
 
         if (ruta.startsWith("/api/v1/sistema/") && (await sistema.manejar({ route, metodo, ruta, idempotencia: cabeceras["idempotency-key"], puede: (p) => permisos.includes(p as Permiso) && (permisos.includes("empresas.todas") || modo === "sin_conector") }))) {

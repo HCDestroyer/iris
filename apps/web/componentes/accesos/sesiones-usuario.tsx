@@ -38,9 +38,9 @@ export function SesionesUsuario({ usuarioId, propio }: { usuarioId: number; prop
         const cerrables = sesiones.filter((s) => !s.actual);
         contenido = (
             <>
-                <ul className="grid gap-2" aria-label="Sesiones abiertas">
+                <ul className="divide-y divide-separador" aria-label="Sesiones abiertas">
                     {sesiones.map((s) => (
-                        <li key={s.id} data-sesion={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2">
+                        <li key={s.id} data-sesion={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                             <div className="grid min-w-0 gap-0.5">
                                 <span className="flex flex-wrap items-center gap-2">
                                     <Canal canal={s.canal} />

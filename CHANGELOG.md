@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.48.0](https://github.com/HCDestroyer/iris/compare/v0.47.0...v0.48.0) (2026-12-09)
+
+
+### Funcionalidades
+
+* **infra:** publicar el panel y la API en una IP interna (proxy en otra máquina) ([#362](https://github.com/HCDestroyer/iris/issues/362)) ([7f060d8](https://github.com/HCDestroyer/iris/commit/7f060d85fae2bee83677d441cb7c5e68a502ff59))
+* **inicio:** tarjeta Actividad reciente ([#363](https://github.com/HCDestroyer/iris/issues/363)) ([2ec0ed8](https://github.com/HCDestroyer/iris/commit/2ec0ed858d92c1261c35f016f2d2149c00175e8a))
+* **ui:** filas sin caja dentro de las tarjetas y regla de ESLint (forma del contenido) ([#360](https://github.com/HCDestroyer/iris/issues/360)) ([603a8f5](https://github.com/HCDestroyer/iris/commit/603a8f5791b83c1c173aeaf68b543a89558c1f3a))
+
+
+### Correcciones
+
+* **mensajeria:** el latido del teléfono usa la empresa del ticket ([#361](https://github.com/HCDestroyer/iris/issues/361)) ([74e6c04](https://github.com/HCDestroyer/iris/commit/74e6c04ef018ea602c566ca39a8fa6ee4ff8996e))
+
 ## [0.47.0](https://github.com/HCDestroyer/iris/compare/v0.46.0...v0.47.0) (2026-12-08)
 
 

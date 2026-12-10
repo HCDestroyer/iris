@@ -209,7 +209,7 @@ function BotonVolver({ etiqueta, alPresionar }: { etiqueta: string; alPresionar:
 }
 
 /** Texto corto de cada paso en los chips (el nombre accesible lleva el título completo). */
-const CORTO_PASO: Record<PasoOrden, string> = { llegada: "Llegada", checklist: "Checklist", materiales: "Materiales", fotos: "Fotos", cierre: "Firma" };
+const CORTO_PASO: Record<PasoOrden, string> = { llegada: "Llegada", checklist: "Checklist", materiales: "Materiales", fotos: "Fotos", claves: "Claves", cierre: "Firma" };
 
 /**
  * Avance de la orden: los pasos listos (barra por pasos) y cada paso como botón (se puede volver a

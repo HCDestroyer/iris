@@ -265,6 +265,11 @@ type Modulo struct {
 	avisoFactura      *auditoria.Caso[avisoFacturaEntrada, bool]
 	VerCobros         *auditoria.Caso[EntradaVerOrden, []Cobro]
 	SeguirCobro       *auditoria.Caso[entradaCobroArgos, *Cobro]
+	// Claves de los equipos del cliente (claves_equipo.go; contrato 0.16.0 §14).
+	AnotarClaveEquipo *auditoria.Caso[EntradaAnotarClaveEquipo, Orden]
+	OmitirClaves      *auditoria.Caso[EntradaOmitirClaves, Orden]
+	VerClaves         *auditoria.Caso[EntradaVerOrden, ClavesEquipoOrden]
+	ReemplazarClave   *auditoria.Caso[EntradaReemplazarClave, ClaveEquipoOrden]
 	// Bienvenida en la orden (bienvenida.go; 0.9.0 §12.5, B16).
 	VerBienvenida        *auditoria.Caso[EntradaVerOrden, Bienvenida]
 	ReenviarBienvenida   *auditoria.Caso[EntradaReenviarBienvenida, Bienvenida]
@@ -307,6 +312,10 @@ func Nuevo(cfg Config) *Modulo {
 	m.IniciarCamino = m.nuevoIniciarCamino()
 	m.Llegar = m.nuevoLlegar()
 	m.CerrarOrden = m.nuevoCerrarOrden()
+	m.AnotarClaveEquipo = m.nuevoAnotarClaveEquipo()
+	m.OmitirClaves = m.nuevoOmitirClaves()
+	m.VerClaves = m.nuevoVerClaves()
+	m.ReemplazarClave = m.nuevoReemplazarClave()
 	m.FallarOrden = m.nuevoFallarOrden()
 	m.CancelarOrden = m.nuevoCancelarOrden()
 	m.ReabrirOrden = m.nuevoReabrirOrden()

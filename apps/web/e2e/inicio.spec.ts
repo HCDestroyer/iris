@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { Schema } from "@iris/contratos";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, EMPRESAS, LECTOR, simularApi } from "./api-falsa";
 import { esperarSinDesbordes } from "./desbordes";
@@ -11,10 +12,29 @@ import { esperarSinDesbordes } from "./desbordes";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas-inicio");
 const captura = (page: Page, nombre: string) => page.screenshot({ path: path.join(carpeta, `${nombre}-${test.info().project.name}.png`), fullPage: true });
+type OpcionesActividad = { filas?: Schema<"ActividadReciente">[]; falla?: boolean };
+const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const fila = (id: number, min: number, f: Partial<Schema<"ActividadReciente">>): Schema<"ActividadReciente"> => ({
+    id,
+    accion: "tickets.crear",
+    actorNombre: "Ana López",
+    actorTipo: "usuario",
+    canal: "panel",
+    creadoEn: hace(min),
+    entidad: null,
+    entidadId: null,
+    resultado: "ok",
+    ...f,
+});
+const FILAS = [
+    fila(3, 2, { accion: "tickets.crear", entidad: "ticket", entidadId: "41" }),
+    fila(2, 15, { accion: "ordenes.cerrar", entidad: "orden", entidadId: "77", actorNombre: "Luis Pérez", resultado: "error" }),
+    fila(1, 90, { accion: "roles.crear", entidad: "rol", entidadId: "5" }),
+];
 const UNA = [EMPRESAS[0] ?? { id: 10, nombre: "Cable Norte" }];
 
-async function abrir(page: Page, usuario = ADMIN) {
-    await simularApi(page, { empresas: UNA, sistema: {} });
+async function abrir(page: Page, usuario = ADMIN, actividad?: OpcionesActividad) {
+    await simularApi(page, { empresas: UNA, sistema: {}, ...(actividad ? { actividad } : {}) });
     await conSesion(page.context(), test.info().project.use.baseURL ?? "", usuario.correo);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /^Hola, / })).toBeVisible();
@@ -90,5 +110,53 @@ test.describe("Inicio", () => {
         await abrir(page, LECTOR);
         await expect(page.getByTestId("tarjeta-servidor")).toHaveCount(0);
         expect(pidio).toBe(false);
+    });
+
+    test.describe("Actividad reciente", () => {
+        test("con actividad.ver se ve la tarjeta con sus filas, el enlace al ticket o la orden y la marca «Falló»", async ({ page }) => {
+            await abrir(page, ADMIN, { filas: FILAS });
+            const tarjeta = page.getByTestId("tarjeta-actividad");
+            await expect(tarjeta).toBeVisible();
+            await expect(tarjeta.getByRole("heading", { name: "Actividad reciente" })).toBeVisible();
+            await expect(tarjeta.locator("[data-actividad]")).toHaveCount(3);
+            await expect(tarjeta.getByRole("link", { name: /Ana López creó un ticket/ })).toHaveAttribute("href", "/tickets/41");
+            const fallida = tarjeta.locator('[data-actividad="2"]');
+            await expect(fallida.getByRole("link")).toHaveAttribute("href", "/ordenes/77");
+            await expect(fallida).toContainText("Falló");
+            await expect(fallida).toContainText("Luis Pérez cerró una orden");
+            // Sin ficha propia (un rol) la fila no es un enlace; y la que salió bien no lleva la marca.
+            await expect(tarjeta.locator('[data-actividad="1"]').getByRole("link")).toHaveCount(0);
+            await expect(tarjeta.locator('[data-actividad="3"]')).not.toContainText("Falló");
+            await esperarSinDesbordes(page);
+            await captura(page, "inicio-actividad");
+        });
+
+        test("sin actividad.ver no existe la tarjeta ni se pide la lista", async ({ page }) => {
+            let pidio = false;
+            await page.route("**/api/v1/actividad*", async (ruta) => {
+                pidio = true;
+                await ruta.fallback();
+            });
+            await abrir(page, ADMIN);
+            await expect(page.getByTestId("tarjeta-actividad")).toHaveCount(0);
+            expect(pidio).toBe(false);
+        });
+
+        test("si la API falla muestra «Reintentar» y nunca una lista vacía", async ({ page }) => {
+            await abrir(page, ADMIN, { falla: true });
+            const tarjeta = page.getByTestId("tarjeta-actividad");
+            await expect(tarjeta.getByRole("button", { name: "Reintentar" })).toBeVisible();
+            await expect(tarjeta.getByText("Todavía no hay actividad")).toHaveCount(0);
+            await expect(tarjeta.locator("[data-actividad]")).toHaveCount(0);
+            await esperarSinDesbordes(page);
+        });
+
+        test("sin actividad dice que todavía no hay", async ({ page }) => {
+            await abrir(page, ADMIN, { filas: [] });
+            const tarjeta = page.getByTestId("tarjeta-actividad");
+            await expect(tarjeta.getByText("Todavía no hay actividad: aquí verás lo que haga tu equipo.")).toBeVisible();
+            await expect(tarjeta.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+            await esperarSinDesbordes(page);
+        });
     });
 });

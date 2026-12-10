@@ -64,6 +64,7 @@ Pensada para leer en el teléfono. Estas páginas se guardan en el teléfono par
 - [Checklist](/manual/campo/checklist)
 - [Materiales y equipos](/manual/campo/materiales)
 - [Fotos](/manual/campo/fotos)
+- [Claves de los equipos](/manual/campo/claves-equipos)
 - [Firma del cliente y cierre](/manual/campo/cierre)
 - [Pausar o marcar no realizada](/manual/campo/pausa)
 - [Por recibir](/manual/campo/por-recibir)

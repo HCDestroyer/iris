@@ -169,6 +169,10 @@ export interface DatosPorTipo {
      * `GET /ordenes/{id}/titular` (`contratoPorFirmar`). La firma cubre la subida de precio.
      */
     "orden.firmar_contrato": Schema<"EntradaFirmarContrato">;
+    // Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14; `contratos/sync.md` §2). La
+    // clave va solo en la cola local, cifrada, hasta que la operación queda aplicada o duplicada.
+    "equipo.anotar_clave": Schema<"EntradaAnotarClaveEquipo">;
+    "orden.omitir_claves": Schema<"EntradaOmitirClaves">;
 }
 
 /** Una operación tal como viaja en `POST /sync/lote` (`OperacionLote` con `datos` tipados). */
