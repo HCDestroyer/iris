@@ -1797,6 +1797,10 @@ y `/usuarios`).
     `FormularioPagina tarjetaUnica`. La pantalla principal, Límites y «Cómo agenda visitas» siguen como
     están: llevan bloques propios (prueba, avanzado) que no son `SeccionFormulario`.
   - **Sigue:** Servidor de IA.
+  - **Nueva (dic. 2026):** «App de campo» (Órdenes y campo) nace en el marco como `FormularioPagina
+    tarjetaUnica`; por ser por empresa, lleva las pastillas de empresa en `accionTitulo`. Interruptores con
+    `alFinal`; el modo de activación con `GrupoOpciones apiladas`; «Exigir también la bienvenida» solo se
+    muestra con «Exigir la activación lista».
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
