@@ -10615,7 +10615,7 @@ export interface components {
             /** @description En español; no se ejecutó nada */
             descripcion: string;
             /** @enum {string} */
-            tipo: "responder_dudas" | "avisar_fallas" | "dar_saldo" | "crear_ticket" | "agendar_visita" | "recibir_boleta" | "promesa_pago" | "reconexion_temporal";
+            tipo: "responder_dudas" | "avisar_fallas" | "dar_saldo" | "crear_ticket" | "agendar_visita" | "recibir_boleta" | "promesa_pago" | "reconexion_temporal" | "vender";
         };
         AccionSugerencia: {
             etiqueta: string;
@@ -10643,11 +10643,13 @@ export interface components {
             reconexion_temporal: boolean;
             /** @description Con los manuales «Para el cliente» */
             responder_dudas: boolean;
+            /** @description Atender a un interesado: lo registra como prospecto, revisa la cobertura con la ubicación que comparte por WhatsApp, le da los planes de lista y lo pasa a ventas. Nunca cotiza, gana ni firma. Apagada de fábrica */
+            vender?: boolean;
             /** @description Leer si el equipo del cliente está en línea y su señal (sin serie, MAC ni datos de red). Apagada de fábrica */
             ver_equipo?: boolean;
         };
         AccionesCola: {
-            /** @description De las ocho acciones (nunca pasar_a_persona) */
+            /** @description De las acciones que se pueden apagar (nunca pasar_a_persona) */
             accionesApagadas: string[] | null;
             /** Format: int64 */
             colaId: number;
@@ -10728,7 +10730,7 @@ export interface components {
             /** @description Texto corto en español ya armado (nunca texto del cliente ni montos) */
             texto: string;
             /** @enum {string} */
-            tipo: "clasifico" | "sugirio" | "transfirio" | "respondio_manual" | "respondio_falla" | "respondio" | "ticket_creado" | "visita_agendada" | "boleta_enviada" | "saldo_informado" | "promesa_pedida" | "reconexion_pedida" | "identidad_verificada" | "espera_persona";
+            tipo: "clasifico" | "sugirio" | "transfirio" | "respondio_manual" | "respondio_falla" | "respondio" | "ticket_creado" | "visita_agendada" | "prospecto_registrado" | "boleta_enviada" | "saldo_informado" | "promesa_pedida" | "reconexion_pedida" | "identidad_verificada" | "espera_persona";
         };
         ActividadCampo: {
             /**
@@ -10989,6 +10991,8 @@ export interface components {
             topeTokensMes: number;
             /** @description URL base del servidor (vacía en anthropic = https://api.anthropic.com) */
             url: string;
+            /** @description Topes de la acción vender: prospectos por día en la empresa y revisiones de cobertura por conversación. Siempre viene (con los valores de fábrica si la empresa no los cambió) */
+            ventas?: components["schemas"]["VentasAsistente"];
             /**
              * Format: int32
              * @description Minutos que vale la verificación fuerte de identidad dentro de un periodo de la conversación (5 a 1440; 60 por defecto). Después vuelve a numero y el asistente pide verificar otra vez
@@ -11315,10 +11319,10 @@ export interface components {
             /** @enum {string} */
             estado: "atendiendo" | "espera_persona" | "detenido";
             /**
-             * @description Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía). null en cualquier otro caso
+             * @description Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía; venta: un interesado que quiere contratar). null en cualquier otro caso
              * @enum {string|null}
              */
-            motivoPaso?: "cliente_lo_pidio" | "enojo" | "falta_respeto" | "sin_respuesta" | "herramienta_fallo" | "max_turnos" | "tope" | "asistente_apagado" | null;
+            motivoPaso?: "cliente_lo_pidio" | "enojo" | "falta_respeto" | "sin_respuesta" | "herramienta_fallo" | "max_turnos" | "tope" | "asistente_apagado" | "venta" | null;
             /** Format: int32 */
             turnos: number;
         };
@@ -14461,6 +14465,8 @@ export interface components {
             /** Format: int64 */
             topeTokensMes: number;
             url: string;
+            /** @description Reemplaza los topes de vender completos. Ausente = se dejan como están */
+            ventas?: components["schemas"]["VentasAsistente"];
             /**
              * Format: int32
              * @description Ausente = se deja como está
@@ -17889,7 +17895,7 @@ export interface components {
             plantilla?: string;
             /** @description TK-…, OT-…, PR-… */
             referencia?: string;
-            /** @description conversacion_creada, asignada, tomada, transferida, resuelta, reabierta, etiquetada, cliente_asociado, contacto_iris_creado, ticket_creado, orden_creada, prospecto_creado, boleta_registrada, boleta_fallida, promesa_creada, respondio_aviso, fuera_de_horario, guardia_avisada, manual_enviado; 1.1: aviso_sin_atender, bot_atendio, bot_sin_respuesta (el bot no pudo escribirle al cliente), menu_elegido, pasada, iniciada; 3b: reconexion_pedida (detalle: aceptada | rechazada; motivo; hasta), reconexion_actualizada (detalle: activa | cumplida | incumplida | cancelada; motivo; fin: comprobante_rechazado | vencida_sin_revisar | otro al cancelarse), identidad_verificada (detalle: coincide | no_coincide | no_disponible | demasiados_intentos | supervisor); §17.11: asistente_pausado (detalle: el motivo de la pausa), asistente_reanudado (detalle: pausado | persona_presente | espera_persona) */
+            /** @description conversacion_creada, asignada, tomada, transferida, resuelta, reabierta, etiquetada, cliente_asociado, contacto_iris_creado, ticket_creado, orden_creada, prospecto_creado, prospecto_vinculado (el asistente ligó el prospecto abierto del número), boleta_registrada, boleta_fallida, promesa_creada, respondio_aviso, fuera_de_horario, guardia_avisada, manual_enviado; 1.1: aviso_sin_atender, bot_atendio, bot_sin_respuesta (el bot no pudo escribirle al cliente), menu_elegido, pasada, iniciada; 3b: reconexion_pedida (detalle: aceptada | rechazada; motivo; hasta), reconexion_actualizada (detalle: activa | cumplida | incumplida | cancelada; motivo; fin: comprobante_rechazado | vencida_sin_revisar | otro al cancelarse), identidad_verificada (detalle: coincide | no_coincide | no_disponible | demasiados_intentos | supervisor); §17.11: asistente_pausado (detalle: el motivo de la pausa), asistente_reanudado (detalle: pausado | persona_presente | espera_persona) */
             tipo: string;
         };
         EventoTicket: {
@@ -24634,6 +24640,18 @@ export interface components {
              * @description 24 h después del último mensaje del cliente
              */
             cierraEn: string | null;
+        };
+        VentasAsistente: {
+            /**
+             * Format: int32
+             * @description Veces que revisa la cobertura por conversación y día (3 por defecto)
+             */
+            coberturasPorDia: number;
+            /**
+             * Format: int32
+             * @description Prospectos que el asistente registra en toda la empresa por día (30 por defecto)
+             */
+            prospectosPorDiaEmpresa: number;
         };
         VerificacionFuerteAcciones: {
             /** @description false (por defecto): para agendar una visita basta que el número coincida con el cliente; true: exige la verificación fuerte */

@@ -168,8 +168,13 @@ func TestVentasDePuntaAPunta(t *testing.T) {
 	// El modelo nunca ve la distancia, el router ni la caja.
 	cuerpos := v.ia.cuerposAutonomos()
 	ultimo := cuerpos[len(cuerpos)-1]
-	if !strings.Contains(ultimo, "Resultado: viable") || strings.Contains(ultimo, "Torre Norte") || strings.Contains(ultimo, "120") {
+	if !strings.Contains(ultimo, "Resultado: viable") {
 		t.Fatal("lo que vio el modelo de la cobertura no es la frase fija")
+	}
+	for _, no := range []string{"Torre Norte", "120 m", "distancia", "router_id"} {
+		if strings.Contains(ultimo, no) {
+			t.Fatalf("el modelo vio %q", no)
+		}
 	}
 	ms := v.delAsistente(conv)
 	if !strings.Contains(textoDe(ms[len(ms)-1]), "en principio llegamos") {
