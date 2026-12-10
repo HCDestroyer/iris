@@ -278,8 +278,15 @@ algunas pantallas de Issabel lo dejan en `false` aunque se escriba en «Avanzado
 
 ```sh
 asterisk -rx "pjsip reload"
-asterisk -rx "pjsip show endpoint 201"     # webrtc: yes, con el transporte wss disponible
+asterisk -rx "pjsip show endpoint 201" | grep -E "webrtc|media_use_received_transport|media_encryption |use_avpf|ice_support"
+#   webrtc: yes, media_use_received_transport: true, media_encryption: dtls, use_avpf: true, ice_support: true
 ```
+
+Si `media_use_received_transport` sale `false` o `media_encryption` no es `dtls`, **`webrtc = yes` no se aplicó** a esa
+extensión. Revisa que el bloque `[201](+)` lleve el mismo nombre que la extensión y que esté en
+`pjsip_custom_post.conf`. Sin `webrtc = yes`, Asterisk rechaza el audio del navegador (488) antes del dialplan, y la
+llamada no sale. Un `transport = transport-wss` fijo en la extensión no estorba: Asterisk busca igual la conexión
+WebSocket viva.
 
 Para **salir a la calle**, la ruta de salida de la Issabel debe aceptar los 8 números de Guatemala con el
 prefijo que uses (por ejemplo `9` + 8 números): ese prefijo se escribe en Iris como «Prefijo de salida».
