@@ -66,6 +66,14 @@ describe("llamadas de la centralita", () => {
         expect(lineaLlamada(llamada({ usuario: { id: 2, nombre: "Ana" }, duracionSeg: 240, ticketId: 4812, resultado: "resuelto", centralita: { id: 1, extension: "204", receptores: [], coincidencias: 1, candidatos: [], asociar: true } })))
             .toMatchObject({ tipo: "entrante", titulo: "Contestó Ana · 4 min" });
         expect(lineaLlamada(llamada({ estado: "perdida" })).detalle).toContain("sonó en 204");
+        expect(lineaLlamada(llamada({ estado: "perdida" }))).toMatchObject({ titulo: "Sin respuesta", conSenal: false });
+        // «Motivo cuando no suena»: lo que informó la centralita, por extensión, tal como lo dice el servidor.
+        const conSenal = lineaLlamada(llamada({ estado: "perdida", centralita: { id: 1, coincidencias: 1, candidatos: [], asociar: true, receptores: [
+            { usuarioId: 2, nombre: "Ana", extension: "201", senal: "busy", causa: 17, senalTexto: "ocupado (causa 17)" },
+            { usuarioId: 3, nombre: "Luis", extension: "202", senal: null, causa: null, senalTexto: null },
+        ] } }));
+        expect(conSenal.detalle).toContain("sonó en 201: ocupado (causa 17) y 202");
+        expect(conSenal.conSenal).toBe(true);
         expect(lineaLlamada(llamada({ direccion: "saliente", usuario: { id: 2, nombre: "Ana" } })).titulo).toBe("Ana llamó");
     });
     it("nunca inventa un nombre", () => {

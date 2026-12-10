@@ -34,6 +34,11 @@ type PersonaCentralita struct {
 	UsuarioID int64  `json:"usuarioId"`
 	Nombre    string `json:"nombre" doc:"Nombre de pila"`
 	Extension string `json:"extension"`
+	// «Motivo cuando no suena»: lo que la centralita informó de la pata de esa extensión. Nunca un
+	// motivo supuesto («ocupado» puede ser otra llamada, No molestar o un rechazo del teléfono).
+	Senal      *string `json:"senal" nullable:"true" required:"false" enum:"busy,noanswer,cancel,chanunavail,congestion,dontcall,torture,otro" doc:"El DialStatus que informó la centralita para esa extensión (DialEnd del AMI); null si no lo informó"`
+	Causa      *int32  `json:"causa" nullable:"true" required:"false" minimum:"0" maximum:"127" doc:"La causa Q.850 del canal de esa extensión (Hangup del AMI): 17 ocupado, 19 no contestó, 21 rechazada…; null si no la informó"`
+	SenalTexto *string `json:"senalTexto" nullable:"true" required:"false" doc:"En llano, del servidor: «ocupado (causa 17)». null sin señal ni causa"`
 }
 
 // CandidatoCentralita es un cliente posible cuando el número es de varios (solo con clientes.ver).
@@ -119,7 +124,7 @@ func (m *Modulo) vistaLlamadas(ctx context.Context, q *mensajeriabd.Queries, fil
 	}
 	receptores := map[uuid.UUID][]PersonaCentralita{}
 	for _, r := range rs {
-		receptores[r.LlamadaID] = append(receptores[r.LlamadaID], PersonaCentralita{UsuarioID: r.UsuarioID, Nombre: nombreDePila(r.Nombre), Extension: r.Extension})
+		receptores[r.LlamadaID] = append(receptores[r.LlamadaID], personaReceptor(r.UsuarioID, r.Nombre, r.Extension, r.Senal, r.Causa))
 	}
 	nombres := map[int64]string{}
 	if len(usuarios) > 0 {
@@ -298,6 +303,24 @@ func nuevoProcesarHechoAMI(m *Modulo) *auditoria.Caso[entradaHechoAMI, bool] {
 				return true, m.avisarReceptores(ctx, q, l)
 			case hechoCuelga:
 				return m.cerrarLlamadaCentralita(ctx, t, q, l, ahora, nil)
+			case hechoSenal:
+				// Solo de una entrante (las filas de receptores son de ellas); no cambia la llamada.
+				if l.Direccion != "entrante" {
+					return false, nil
+				}
+				p := mensajeriabd.SenalReceptorCentralitaParams{LlamadaID: l.ID, Extension: h.extension}
+				if h.senal != "" {
+					p.Senal = &h.senal
+				}
+				if h.causa >= 0 {
+					c := int16(h.causa) //nolint:gosec // acotada a 0–127 al traducir
+					p.Causa = &c
+				}
+				if h.causaTexto != "" {
+					p.CausaTexto = &h.causaTexto
+				}
+				_, err := q.SenalReceptorCentralita(ctx, p)
+				return false, err
 			case hechoRegistro:
 				if l.Estado == LlamadaSonando || l.Estado == LlamadaMarcando || l.Estado == LlamadaEnCurso {
 					if h.contestada && l.Estado != LlamadaEnCurso {
@@ -481,6 +504,20 @@ func (m *Modulo) cerrarLlamadaCentralita(ctx context.Context, t *auditoria.Tx, q
 		payload["atendida_por"], payload["usuario_id"], payload["duracion_seg"], payload["motivo_fin"], payload["tramos"] = "persona", l.UsuarioID, l.DuracionSeg, nil, 1
 	} else {
 		payload["cola_id"], payload["sono_seg"], payload["devolucion_id"] = nil, int(max(ahora.Sub(l.SonoEn).Seconds(), 0)), nil
+		// Lo que informó la centralita de cada extensión que sonó (sin números ni nombres).
+		if l.Direccion == "entrante" {
+			rs, err := q.ReceptoresCentralita(ctx, l.ID)
+			if err != nil {
+				return false, err
+			}
+			senales := []map[string]any{}
+			for _, r := range rs {
+				if r.Senal != nil || r.Causa != nil {
+					senales = append(senales, map[string]any{"extension": r.Extension, "senal": r.Senal, "causa": r.Causa})
+				}
+			}
+			payload["senales"] = senales
+		}
 	}
 	if err := t.Emitir(evento, payload); err != nil {
 		return false, err
@@ -970,4 +1007,48 @@ func (k *AsociarClienteCentralita) Ejecutar(ctx context.Context, in EntradaAsoci
 		}
 	}
 	return k.final.Ejecutar(ctx, in)
+}
+
+// Lo que se dice de cada señal y causa, en llano. Una causa que no está en la lista se dice por su
+// número; nunca se interpreta (ocupado no es «No molestar»).
+var (
+	textoSenal = map[string]string{"busy": "ocupado", "noanswer": "no contestó", "cancel": "dejó de sonar (colgó quien llamaba o contestó otro)",
+		"chanunavail": "teléfono no disponible", "congestion": "congestión", "dontcall": "rechazada por la centralita", "torture": "rechazada por la centralita",
+		"otro": "otra señal"}
+	textoCausa = map[int32]string{1: "número no asignado", 16: "colgó", 17: "ocupado", 18: "el teléfono no respondió", 19: "no contestó",
+		20: "ausente", 21: "rechazada", 27: "teléfono fuera de servicio", 31: "terminó sin detalle", 34: "sin línea disponible", 38: "red fuera de servicio"}
+)
+
+// textoSenalReceptor: «ocupado (causa 17)», «no contestó», «rechazada (causa 21)»; nil sin nada.
+func textoSenalReceptor(senal *string, causa *int32) *string {
+	var base string
+	switch {
+	case senal != nil:
+		base = textoSenal[*senal]
+	case causa != nil:
+		base = textoCausa[*causa]
+	default:
+		return nil
+	}
+	if causa != nil {
+		if base == "" {
+			base = "causa " + strconv.Itoa(int(*causa))
+		} else {
+			base += " (causa " + strconv.Itoa(int(*causa)) + ")"
+		}
+	}
+	if base == "" {
+		return nil
+	}
+	return &base
+}
+
+func personaReceptor(usuario int64, nombre, extension string, senal *string, causa *int16) PersonaCentralita {
+	p := PersonaCentralita{UsuarioID: usuario, Nombre: nombreDePila(nombre), Extension: extension, Senal: senal}
+	if causa != nil {
+		c := int32(*causa)
+		p.Causa = &c
+	}
+	p.SenalTexto = textoSenalReceptor(p.Senal, p.Causa)
+	return p
 }

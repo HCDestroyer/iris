@@ -153,6 +153,12 @@ Iris no se copia: cada empresa lo prueba y lo enciende (la IP de audio compartid
   el que marca al teléfono (`PJSIP/201-…`) con el mismo Linkedid: la ventana sale a quienes de verdad
   les suena el teléfono, una sola vez por persona.
 - Llamadas internas (de un teléfono a otro, o con un número de 2 a 7 dígitos): se ignoran.
+- Una entrante que nadie contestó («motivo cuando no suena»): de cada extensión que sonó, Iris guarda el
+  `DialStatus` del `DialEnd` (BUSY, NOANSWER, CANCEL, CHANUNAVAIL, CONGESTION…; otro valor queda como
+  «otro») y la causa Q.850 del `Hangup` de su canal (17 ocupado, 19 no contestó, 21 rechazada…). No lo
+  interpreta: BUSY no distingue otra llamada, No molestar ni un rechazo. Si la Issabel no manda esos
+  eventos al usuario `iris_lectura` (`read = call` los incluye), la llamada queda «Sin respuesta» sin
+  detalle. Iris no lee el estado de registro de las extensiones.
 - Salientes desde el teléfono de escritorio: se guardan **solo si el número es de un cliente**, sin
   ventana. Las personales no quedan en Iris.
 

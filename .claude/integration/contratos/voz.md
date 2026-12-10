@@ -612,7 +612,13 @@ persona`, `usuario_id` y `extension` (quién contestó o marcó), `contestada_en
 saliente viva por persona también.
 
 **`mensajeria.centralita_receptores`**: a quién le sonó (`llamada_id`, `usuario_id`, `extension`,
-`sono_en`); en un grupo de timbrado o cola, varias filas.
+`sono_en`); en un grupo de timbrado o cola, varias filas. «Motivo cuando no suena»
+(`.claude/integration/asistente-ventas.md`, parte 2): `senal` (el `DialStatus` del `DialEnd` de esa
+extensión, en minúsculas: `busy`, `noanswer`, `cancel`, `chanunavail`, `congestion`, `dontcall`,
+`torture` u `otro`), `causa` (Q.850 del `Hangup` de su canal, 0–127) y `causa_texto` (≤ 60, saneado;
+no viaja a la API). En la API, `centralita.receptores[]` suma `senal`, `causa` y `senalTexto` (en
+llano, del servidor: «ocupado (causa 17)»); `llamada.perdida` suma `senales[]` (`extension`, `senal`,
+`causa`), sin números ni nombres. Nunca un motivo supuesto: BUSY no es «No molestar».
 
 ### 2.11 Relación con lo que ya existe
 

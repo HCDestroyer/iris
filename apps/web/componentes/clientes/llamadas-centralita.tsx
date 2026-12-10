@@ -1,11 +1,11 @@
 "use client";
 
-import { Boton, Esqueleto, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
+import { Boton, Esqueleto, Globo, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
+import { CircleHelp, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
 import { useState } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { listarLlamadasCentralita, type FiltroLlamadas } from "@/lib/centralita/api";
-import { lineaLlamada } from "@/lib/centralita/presentacion";
+import { AYUDA_SENAL, lineaLlamada } from "@/lib/centralita/presentacion";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
 import type { Llamada } from "@/lib/voz/tipos";
@@ -52,7 +52,16 @@ function ListaLeida({ filtro, titulo, vacio, todas, verMas }: { filtro: FiltroLl
                                     <Icono aria-hidden className={`mt-0.5 size-4 shrink-0 ${COLOR[x.tipo]}`} />
                                     <div className="grid min-w-0 flex-1 gap-0.5">
                                         <span className="text-sm font-medium">{x.titulo}</span>
-                                        <span className="text-xs text-muted-foreground">{x.detalle}</span>
+                                        <span className="flex min-w-0 items-start gap-1 text-xs text-muted-foreground" data-slot="detalle">
+                                            <span className="min-w-0 [overflow-wrap:anywhere]">{x.detalle}</span>
+                                            {x.conSenal ? (
+                                                <Globo texto={AYUDA_SENAL}>
+                                                    <Boton variante="fantasma" tamano="icono-sm" className="shrink-0" aria-label={`Qué significa: ${AYUDA_SENAL}`}>
+                                                        <CircleHelp aria-hidden className="size-3.5" />
+                                                    </Boton>
+                                                </Globo>
+                                            ) : null}
+                                        </span>
                                         {l.nota ? <span className="text-xs whitespace-pre-line">«{l.nota}»</span> : null}
                                     </div>
                                 </li>

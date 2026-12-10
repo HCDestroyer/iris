@@ -83,6 +83,7 @@ const (
 	hechoContesta   = "contesta" // contestaron (DialEnd ANSWER)
 	hechoCuelga     = "cuelga"   // colgó el canal de origen (Hangup con Uniqueid = Linkedid)
 	hechoRegistro   = "registro" // CDR de la llamada
+	hechoSenal      = "senal"    // lo que informó la pata de una extensión que sonó y no contestó (DialEnd o Hangup)
 	hechoSinInteres = ""
 )
 
@@ -96,6 +97,11 @@ type hechoAMI struct {
 	// CDR: disposición y segundos facturables.
 	contestada bool
 	segundos   int
+	// Señal: el DialStatus de la pata (lista cerrada, o «otro»), y la causa Q.850 del Hangup de ese
+	// canal con su texto saneado (-1 = no vino).
+	senal      string
+	causa      int
+	causaTexto string
 }
 
 // traducirEvento lee un evento del AMI. extensiones: las registradas y activas (las demás se
@@ -133,6 +139,10 @@ func traducirEvento(p ami.Paquete, registrada func(ext string) bool) hechoAMI {
 		}
 	case "dialend":
 		if !strings.EqualFold(p.Valor("DialStatus"), "ANSWER") {
+			// «Motivo cuando no suena»: la pata de una extensión registrada que no contestó.
+			if ext, ok := extensionDeCanal(p.Valor("DestChannel")); ok && registrada(ext) {
+				return hechoAMI{tipo: hechoSenal, linkedid: linked, extension: ext, senal: senalDe(p.Valor("DialStatus")), causa: -1}
+			}
 			return hechoAMI{}
 		}
 		if ext, ok := extensionDeCanal(p.Valor("DestChannel")); ok && registrada(ext) {
@@ -146,12 +156,45 @@ func traducirEvento(p ami.Paquete, registrada func(ext string) bool) hechoAMI {
 		if u := strings.TrimSpace(p.Valor("Uniqueid")); u != "" && u == linked {
 			return hechoAMI{tipo: hechoCuelga, linkedid: linked}
 		}
+		// El canal de una extensión que sonó: su causa Q.850 (17 ocupado, 19 no contestó, 21 rechazada…).
+		if ext, ok := extensionDeCanal(p.Valor("Channel")); ok && registrada(ext) {
+			c := enteroAcotado(p.Valor("Cause"), 999)
+			if strings.TrimSpace(p.Valor("Cause")) == "" || c > 127 {
+				return hechoAMI{}
+			}
+			return hechoAMI{tipo: hechoSenal, linkedid: linked, extension: ext, causa: c, causaTexto: causaTextoSaneado(p.Valor("Cause-txt"))}
+		}
 	case "cdr":
 		h := hechoAMI{tipo: hechoRegistro, linkedid: linked, contestada: strings.EqualFold(p.Valor("Disposition"), "ANSWERED")}
 		h.segundos = enteroAcotado(p.Valor("BillableSeconds"), 24*3600)
 		return h
 	}
 	return hechoAMI{}
+}
+
+// Señales de una pata que no contestó (DialStatus de Asterisk, en minúsculas). Lo que no está en la
+// lista se guarda como «otro»: nada del paquete crudo.
+var senalesCentralita = []string{"busy", "noanswer", "cancel", "chanunavail", "congestion", "dontcall", "torture"}
+
+func senalDe(crudo string) string {
+	s := strings.ToLower(strings.TrimSpace(crudo))
+	for _, x := range senalesCentralita {
+		if s == x {
+			return x
+		}
+	}
+	return "otro"
+}
+
+var textoCausaValido = regexp.MustCompile(`^[A-Za-z0-9 ._/()-]{1,60}$`)
+
+// causaTextoSaneado: el Cause-txt de Asterisk solo si es texto corto y simple; si no, nada.
+func causaTextoSaneado(crudo string) string {
+	s := strings.TrimSpace(crudo)
+	if !textoCausaValido.MatchString(s) {
+		return ""
+	}
+	return s
 }
 
 // linkedidDeCDR: el CDR trae LinkedID solo con el mapping de cdr_manager.conf; si no, UniqueID

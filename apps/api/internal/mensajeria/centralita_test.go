@@ -2,6 +2,7 @@ package mensajeria_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -376,6 +377,58 @@ func TestCentralitaGrupoDeTimbradoYCola(t *testing.T) {
 	u := ev["usuario"].(map[string]any)
 	if u["id"] != float64(x.otro.id) || strings.Contains(u["nombre"].(string), " ") || ev["puede"].(map[string]any)["anotar"] != true {
 		t.Fatalf("contestó otro: %v", ev)
+	}
+}
+
+// «Motivo cuando no suena»: en un grupo de timbrado que nadie contestó, cada extensión trae lo que
+// informó la centralita (DialEnd y Hangup de su canal), en la lista y en llamada.perdida.
+func TestCentralitaSenalCuandoNoSuena(t *testing.T) {
+	x := nuevoBancoCentralita(t)
+	x.conectar()
+	x.asignar(x.agente, "201")
+	x.asignar(x.otro, "202")
+	x.arrancar()
+	cur := x.cursor(x.agente)
+	const linked = "1700.300"
+	x.ami.Emitir("Event", "DialBegin", "Channel", "Local/201@from-queue-0000002b;2", "CallerIDNum", "55123480", "DestChannel", "PJSIP/201-0000004a", "Linkedid", linked)
+	x.ami.Emitir("Event", "DialBegin", "Channel", "Local/202@from-queue-0000002c;2", "CallerIDNum", "55123480", "DestChannel", "SIP/202-0000004b", "Linkedid", linked)
+	id := ultimo(x.eventos(x.agente, &cur, "llamada_entrante"), "llamada_entrante")["llamada"].(map[string]any)["id"].(string)
+	x.ami.Emitir("Event", "DialEnd", "Channel", "Local/201@from-queue-0000002b;2", "DestChannel", "PJSIP/201-0000004a", "DialStatus", "BUSY", "Linkedid", linked)
+	x.ami.Emitir("Event", "Hangup", "Channel", "PJSIP/201-0000004a", "Uniqueid", "1700.301", "Linkedid", linked, "Cause", "17", "Cause-txt", "User busy")
+	x.ami.Emitir("Event", "DialEnd", "Channel", "Local/202@from-queue-0000002c;2", "DestChannel", "SIP/202-0000004b", "DialStatus", "NOANSWER", "Linkedid", linked)
+	x.hasta(func() bool {
+		var n int
+		_ = x.bd.QueryRow(x.ctx, `SELECT count(*) FROM mensajeria.centralita_receptores WHERE llamada_id = $1 AND senal IS NOT NULL`, id).Scan(&n)
+		var c *int16
+		_ = x.bd.QueryRow(x.ctx, `SELECT causa FROM mensajeria.centralita_receptores WHERE llamada_id = $1 AND extension = '201'`, id).Scan(&c)
+		return n == 2 && c != nil
+	}, "las señales no llegaron a los receptores")
+	x.ami.Emitir("Event", "Hangup", "Channel", "PJSIP/claro-1", "Uniqueid", linked, "Linkedid", linked)
+	ev := ultimo(x.eventos(x.agente, &cur, "llamada_terminada"), "llamada_terminada")
+	if l := ev["llamada"].(map[string]any); l["estado"] != "perdida" {
+		t.Fatalf("perdida: %v", ev)
+	}
+	r := x.api(x.agente, http.MethodGet, "/centralitas/llamadas", nil)
+	x.exigir(r, http.StatusOK)
+	var receptores []any
+	for _, d := range r.cuerpo["data"].([]any) {
+		if d.(map[string]any)["id"] == id {
+			receptores = d.(map[string]any)["centralita"].(map[string]any)["receptores"].([]any)
+		}
+	}
+	textos := map[string]string{}
+	for _, x := range receptores {
+		p := x.(map[string]any)
+		textos[p["extension"].(string)] = fmt.Sprint(p["senal"], "|", p["causa"], "|", p["senalTexto"])
+	}
+	if textos["201"] != "busy|17|ocupado (causa 17)" || textos["202"] != "noanswer|<nil>|no contestó" {
+		t.Fatalf("receptores: %v", textos)
+	}
+	p := x.outbox("llamada.perdida", id)
+	s, _ := json.Marshal(p["senales"])
+	if !strings.Contains(string(s), `"extension":"201"`) || !strings.Contains(string(s), `"senal":"busy"`) || !strings.Contains(string(s), `"causa":17`) ||
+		strings.Contains(string(s), "55123480") || strings.Contains(string(s), "User busy") {
+		t.Fatalf("llamada.perdida.senales: %s", s)
 	}
 }
 

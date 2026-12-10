@@ -127,13 +127,21 @@ VALUES (@llamada_id, @usuario_id, sqlc.narg('empresa_id'), @extension, @sono_en)
 ON CONFLICT (llamada_id, usuario_id) DO NOTHING
 RETURNING usuario_id;
 
+-- name: SenalReceptorCentralita :execrows
+-- Lo que la centralita informó de la pata de esa extensión («motivo cuando no suena»). Un dato que no
+-- llega (NULL) no borra el que ya estaba: el DialEnd trae la señal y el Hangup la causa.
+UPDATE mensajeria.centralita_receptores
+SET senal = coalesce(sqlc.narg('senal')::text, senal), causa = coalesce(sqlc.narg('causa')::smallint, causa),
+    causa_texto = coalesce(sqlc.narg('causa_texto')::text, causa_texto)
+WHERE llamada_id = @llamada_id AND extension = @extension;
+
 -- name: ReceptoresCentralita :many
-SELECT r.usuario_id, r.extension, u.nombre FROM mensajeria.centralita_receptores r
+SELECT r.usuario_id, r.extension, u.nombre, r.senal, r.causa FROM mensajeria.centralita_receptores r
 JOIN nucleo.usuarios u ON u.id = r.usuario_id
 WHERE r.llamada_id = @llamada_id ORDER BY r.extension;
 
 -- name: ReceptoresDeLlamadas :many
-SELECT r.llamada_id, r.usuario_id, r.extension, u.nombre FROM mensajeria.centralita_receptores r
+SELECT r.llamada_id, r.usuario_id, r.extension, u.nombre, r.senal, r.causa FROM mensajeria.centralita_receptores r
 JOIN nucleo.usuarios u ON u.id = r.usuario_id
 WHERE r.llamada_id = ANY (@ids::uuid[]) ORDER BY r.llamada_id, r.extension;
 
