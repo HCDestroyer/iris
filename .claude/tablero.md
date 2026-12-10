@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-ventas` toma la implementación del asistente que vende
+Última actualización: 10 dic 2026 · `agente-marco` toma avisos, menú (fase 4) y Servidor de IA (fase 2)
 
 ## Resumen
 
@@ -41,8 +41,8 @@
 | ✅ | Fase 5: confirmaciones por nivel, color y reportes | #329 #330 #332 #333 #334 #335 #336 | — |
 | ✅ | Inicio al estilo Argos y actividad reciente | #357 #363 | — |
 | ✅ | Filas sin caja dentro de las tarjetas | #360 | — |
-| ⬜ | Fase 2: Servidor de IA en el marco de Ajustes | — | — |
-| ⬜ | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | — | — |
+| 🟡 | Fase 2: Servidor de IA en el marco de Ajustes | — | agente-marco |
+| 🟡 | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | — | agente-marco |
 
 ## Pantallas de operación al estilo Argos
 
@@ -67,7 +67,7 @@
 | 🔵 | Historial de llamadas | #366 | otra sesión |
 | 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
-| ⬜ | El aviso emergente no debe tapar las acciones de la página | — | — |
+| 🟡 | El aviso emergente no debe tapar las acciones de la página | — | agente-marco |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
