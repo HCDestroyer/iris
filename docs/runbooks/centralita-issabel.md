@@ -127,6 +127,24 @@ nc -zv <ip-publica-de-issabel> 5039   # esperado: falla
 4. **Extensiones**: asigna a cada persona su extensión (como aparece en Issabel). Solo a ellas les
    sale la ventana; Iris descarta los eventos de las demás extensiones sin guardarlos.
 
+### Varias empresas con la misma Issabel
+
+La centralita y sus extensiones son de **una empresa** (la activa en el selector del panel). Si varias empresas
+comparten la Issabel, cada una tiene su propia centralita en Iris, con el mismo host, puerto y usuario AMI:
+
+1. Una vez, en la primera empresa, conecta la centralita como arriba (pasos 1 a 4).
+2. En cada empresa nueva, con el selector en esa empresa, abre **Centralita** (dice «*empresa* no tiene
+   centralita») y elige **Copiar la conexión de otra empresa** (hay que operar en las dos y tener
+   `centralita.configurar`). El servidor crea la centralita con host, puerto, usuario y huella ya
+   confirmada, y vuelve a cifrar la contraseña del AMI atada a la fila nueva: **la contraseña no viaja al
+   navegador**, no sale en respuestas, auditoría ni eventos, y la centralita de origen no cambia. Queda apagada.
+3. **Probar conexión** y **Encender**, y asigna las extensiones de esa empresa (cada empresa las suyas; la
+   misma persona puede tener una extensión en cada una, o ninguna).
+
+Cada centralita abre su propia conexión al AMI: es normal ver una sesión de `iris_lectura` por empresa. Si
+rotas la contraseña en la Issabel, cámbiala en cada empresa (no hay enlace entre las copias). El teléfono de
+Iris no se copia: cada empresa lo prueba y lo enciende (la IP de audio compartida, como en 9.5).
+
 ## Qué hace Iris con cada tipo de canal
 
 - Teléfono de una extensión (`PJSIP/201-0000001a` o `SIP/201-0000001a`): es lo único de donde Iris
@@ -245,7 +263,10 @@ con un `Contact` de mentira (`sip:9901@<azar>.invalid;transport=ws`, como todo n
 puede alcanzarlo por la conexión WSS que abrió Iris. Asterisk ya reescribe el `Contact` de todo lo que llega
 por WebSocket a la IP y el puerto de esa conexión, con `transport=ws` (en Asterisk 13.17 o más nuevo también
 cuando la conexión es `wss`: así se llama ese transporte en PJSIP); las tres líneas dejan lo mismo escrito en la
-extensión y cubren el audio.
+extensión y cubren el audio. **No bastan solas** si la Issabel tiene guardado un registro viejo (9.7.1).
+`remove_existing = yes` sí es necesario: compruébalo con `pjsip show aor 201` (debe decir `remove_existing : true`;
+algunas pantallas de Issabel lo dejan en `false` aunque se escriba en «Avanzado»: entonces va en
+`pjsip_custom_post.conf` con `[201](+)`, como arriba, y `pjsip reload`).
 
 `webrtc = yes` enciende `use_avpf`, `media_encryption = dtls`, `dtls_verify = fingerprint`,
 `dtls_setup = actpass`, `ice_support`, `media_use_received_transport` y `rtcp_mux`. Luego:

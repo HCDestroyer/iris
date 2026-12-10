@@ -27,6 +27,16 @@ export function crearCentralita(cuerpo: EntradaCrearCentralita, clave: string) {
     return resolver(api().POST(`${BASE}/centralitas`, { params: { header: idem(clave) }, body: cuerpo }));
 }
 
+/** Centralitas de otras empresas tuyas de las que se puede copiar la conexión (nunca la contraseña). */
+export async function leerCopiables(signal?: AbortSignal) {
+    return (await resolver(api().GET(`${BASE}/centralitas/copiables`, { signal }))).data ?? [];
+}
+
+/** Crea la centralita de la empresa activa con la conexión de otra: la contraseña se copia en el servidor. */
+export function copiarCentralita(empresaOrigenId: number, clave: string) {
+    return resolver(api().POST(`${BASE}/centralitas/copiar-desde/{empresaId}`, { params: { path: { empresaId: empresaOrigenId }, header: idem(clave) }, body: {} }));
+}
+
 export function actualizarCentralita(id: number, cuerpo: EntradaActualizarCentralita, clave: string) {
     return resolver(api().POST(`${BASE}/centralitas/{id}/actualizar`, { params: { path: { id }, header: idem(clave) }, body: cuerpo }));
 }
@@ -55,9 +65,9 @@ export async function leerExtensiones(id: number, signal?: AbortSignal) {
  * Personas a las que se les puede asignar una extensión: todas las activas de la empresa, incluido el
  * propio administrador y quien no usa el chat (`GET /usuarios`; la lista del chat te excluye y pide `chat.ver`).
  */
-export async function personasParaExtension(signal?: AbortSignal): Promise<{ id: number; nombre: string }[]> {
+export async function personasParaExtension(signal?: AbortSignal): Promise<{ id: number; nombre: string; empresas: readonly number[] }[]> {
     const r = await resolver(api().GET("/api/v1/usuarios", { params: { query: { activo: "true", limit: 200 } }, ...(signal ? { signal } : {}) }));
-    return (r.data ?? []).map((u) => ({ id: u.id, nombre: u.nombre }));
+    return (r.data ?? []).map((u) => ({ id: u.id, nombre: u.nombre, empresas: u.empresas ?? [] }));
 }
 
 export function asignarExtension(id: number, usuarioId: number, extension: string, clave: string) {
