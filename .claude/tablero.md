@@ -41,7 +41,7 @@
 | ✅ | Fase 5: confirmaciones por nivel, color y reportes | #329 #330 #332 #333 #334 #335 #336 | — |
 | ✅ | Inicio al estilo Argos y actividad reciente | #357 #363 | — |
 | ✅ | Filas sin caja dentro de las tarjetas | #360 | — |
-| 🟡 | Fase 2: Servidor de IA en el marco de Ajustes | — | agente-marco |
+| 🔵 | Fase 2: Servidor de IA en el marco de Ajustes | #385 | agente-marco |
 | 🔵 | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | #384 | agente-marco |
 
 ## Pantallas de operación al estilo Argos
