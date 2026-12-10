@@ -66,12 +66,8 @@ test.describe("Asistente › vende", () => {
         const coberturas = f.getByRole("textbox", { name: /revisa la cobertura en una conversación/ });
         await expect(interesados).toHaveValue("12");
         await expect(coberturas).toHaveValue("2");
-        // El espejo del servidor: fuera de rango no se manda.
-        await coberturas.fill("11");
-        await guardarIsla(page).click();
-        await expect(f.getByText("Entre 1 y 10", { exact: true })).toBeVisible();
-        expect(api.conversaciones.asistente.guardados).toHaveLength(0);
-        // El tope del servidor (más bajo que el del esquema) sale junto al campo.
+        // (El rango del esquema, espejo del servidor, lo cubre lib/asistente/ventas.test.ts: el campo
+        // numérico no deja escribir fuera de él.) El tope del servidor (más bajo que el del esquema) sale junto al campo.
         await coberturas.fill("4");
         await interesados.fill("300");
         await guardarIsla(page).click();
