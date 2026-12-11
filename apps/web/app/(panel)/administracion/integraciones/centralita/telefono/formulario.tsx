@@ -1,8 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoNumero, Casilla, ConfirmacionModal, Esqueleto, FormularioPagina, liberarProteccion, SeccionFormulario, Desplegable } from "@iris/ui";
+import { avisar, Aviso, Boton, Campo, CampoNumero, Casilla, ConfirmacionModal, Esqueleto, FormularioPagina, liberarProteccion, rutaManual, SeccionFormulario, Desplegable } from "@iris/ui";
 import { Power, RefreshCw } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -303,9 +304,9 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                 <Casilla etiqueta="Confirmo que la Issabel está configurada como dice la guía" checked={confirmo} onChange={(e) => form.setValue("confirmoRestricciones", e.target.checked, { shouldDirty: true })} />
                 {!confirmo && t?.activo ? <p className="text-sm text-warning">Sin esta confirmación el teléfono se apaga al guardar.</p> : null}
             </SeccionFormulario>
-            <SeccionFormulario titulo="Qué configurar en Issabel (una vez)">
+            <SeccionFormulario titulo="Qué configurar en Issabel (una vez)" descripcion="En este orden; cada paso se comprueba antes de seguir (runbook de la centralita, §9.0).">
                 <ol className="grid gap-3 text-sm" data-slot="preparar-issabel">
-                    <li className="grid gap-1.5">
+                    <li className="grid gap-1.5" data-slot="paso-wss">
                         <span>
                             <b>1.</b> Encender WSS en el 8089 (solo lo usa Iris; puede ser el mismo certificado del AMI):
                         </span>
@@ -313,19 +314,58 @@ function Formulario({ centralita: c }: { centralita: Centralita }) {
                             {"; /etc/asterisk/http_custom.conf\ntlsenable=yes\ntlsbindaddr=0.0.0.0:8089\ntlscertfile=/etc/asterisk/keys/ami.crt\ntlsprivatekey=/etc/asterisk/keys/ami.key"}
                         </pre>
                     </li>
-                    <li className="grid gap-1.5">
+                    <li className="grid gap-1.5" data-slot="paso-reinicio">
                         <span>
-                            <b>2.</b> En cada extensión que conteste en Iris: <b>PBX › Extensiones › Avanzado</b>, «WebRTC: Sí» (o en pjsip):
+                            <b>2.</b> Transporte WSS de PJSIP, WebSocket apagado en <span className="font-mono">chan_sip</span> y <b>reinicio completo de Asterisk</b> (fuera de horario: corta las llamadas). Recargar no
+                            basta, y nunca <span className="font-mono">module load</span> con Asterisk encendido:
                         </span>
-                        <pre data-desborde-permitido className="overflow-x-auto rounded-lg bg-elevated p-3 font-mono text-xs">{"webrtc=yes\ntransport=transport-wss\nallow=!all,opus,ulaw\ncontext=from-iris"}</pre>
+                        <pre data-desborde-permitido className="overflow-x-auto rounded-lg bg-elevated p-3 font-mono text-xs">
+                            {
+                                '; /etc/asterisk/pjsip_custom.conf\n[transport-wss]\ntype=transport\nprotocol=wss\nbind=0.0.0.0\n\necho "websocket_enabled=no" >> /etc/asterisk/sip_general_custom.conf\nasterisk -rx "core restart when convenient"\nasterisk -rx "module show like websocket"   # res_pjsip_transport_websocket: Running'
+                            }
+                        </pre>
+                    </li>
+                    <li className="grid gap-1.5" data-slot="paso-extension">
+                        <span>
+                            <b>3.</b> Cada persona que conteste en Iris: una extensión <b>PJSIP</b> propia en <b>PBX › Extensiones</b>, con <b>Context = from-iris</b>. Después, en{" "}
+                            <span className="font-mono break-all">/etc/asterisk/pjsip_custom_post.conf</span>, sus <b>dos bloques</b> (con su número en lugar de 201):
+                        </span>
+                        <pre data-desborde-permitido className="overflow-x-auto rounded-lg bg-elevated p-3 font-mono text-xs">
+                            {
+                                "[201](+type=endpoint)\nwebrtc=yes\nallow=!all,opus,ulaw\ndirect_media=no\nrewrite_contact=yes\nforce_rport=yes\nrtp_symmetric=yes\ncontext=from-iris\n\n[201](+type=aor)\nmax_contacts=1\nremove_existing=yes"
+                            }
+                        </pre>
+                        <span>
+                            Siempre con <span className="font-mono">(+type=endpoint)</span> y <span className="font-mono">(+type=aor)</span>, nunca <span className="font-mono">(+)</span> a secas: una opción en el bloque
+                            equivocado hace que Asterisk descarte la extensión entera.
+                        </span>
+                        <span data-slot="paso-dtls">
+                            Certificado DTLS: si <span className="font-mono">grep -rn dtls_cert_file /etc/asterisk/pjsip*.conf</span> muestra uno para la extensión, <b>no agregues</b>{" "}
+                            <span className="font-mono">dtls_auto_generate_cert</span> (las dos juntas también la descartan). Solo si no tiene, agrega{" "}
+                            <span className="font-mono">dtls_auto_generate_cert=yes</span> al bloque <span className="font-mono">(+type=endpoint)</span>.
+                        </span>
                     </li>
                     <li>
-                        <b>3.</b> Firewall: abrir <b>TCP 8089</b> y el audio <b>UDP 10000–20000</b> <b>solo a la IP de Iris</b>. Nada a internet: los celulares entran por Iris.
+                        <b>4.</b> Firewall: abrir <b>TCP 8089</b> y el audio <b>UDP 10000–20000</b> <b>solo a la IP de Iris</b>. Nada a internet: los celulares entran por Iris.
                     </li>
-                    <li>
-                        <b>4.</b> Recargar: <span className="font-mono">asterisk -rx &quot;module reload res_http_websocket.so&quot;</span> y <span className="font-mono">asterisk -rx &quot;pjsip reload&quot;</span>.
+                    <li className="grid gap-1.5" data-slot="paso-comprobar">
+                        <span>
+                            <b>5.</b> Recargar y comprobar cada extensión:
+                        </span>
+                        <pre data-desborde-permitido className="overflow-x-auto rounded-lg bg-elevated p-3 font-mono text-xs">
+                            {
+                                'asterisk -rx "pjsip reload"\ngrep -n -B3 "Could not create an object of type \'endpoint\'" /var/log/asterisk/full | tail\nasterisk -rx "pjsip show endpoint 201" | grep -E "webrtc|media_use_received_transport|media_encryption|context"\n#   webrtc: yes · media_use_received_transport: true · media_encryption: dtls · context: from-iris'
+                            }
+                        </pre>
                     </li>
                 </ol>
+                <p className="text-sm">
+                    Paso a paso, la red del relevo de audio y qué hacer si algo falla:{" "}
+                    <Link href={rutaManual("administracion/centralita")} prefetch={false} className="font-medium text-primary underline underline-offset-2" data-slot="enlace-manual-issabel">
+                        manual de la centralita
+                    </Link>
+                    .
+                </p>
             </SeccionFormulario>
             <ConfirmacionModal
                 open={porEncender !== null}
