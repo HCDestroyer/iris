@@ -118,6 +118,30 @@ test.describe("Ajustes: un solo catálogo y un marco", () => {
         await esperarSinDesbordes(page);
     });
 
+    test("la lista sale completa: «Cómo agenda visitas» no entra después y nada se corre bajo el puntero", async ({ page }) => {
+        // Antes la lista salía sin «Visitas» y la fila entraba al llegar los ajustes del asistente:
+        // todo lo de abajo bajaba una fila y el clic en «Argos y Horus» abría «Usuarios».
+        const api = await simularApi(page);
+        await page.route("**/api/v1/mensajeria/asistente/ajustes", async (ruta) => {
+            await new Promise((listo) => setTimeout(listo, 800));
+            await ruta.fallback();
+        });
+        await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
+        // En escritorio, una pantalla del marco (sin la redirección del índice); en el teléfono, el índice.
+        await page.goto(esTelefono(page) ? "/administracion" : "/administracion/tokens");
+        const lista = listaAjustes(page);
+        const argos = lista.getByRole("link", { name: /Argos y Horus/ });
+        await expect(argos).toBeVisible();
+        // Ya está desde el primer cuadro con enlaces (count no espera).
+        expect(await lista.getByRole("link", { name: /Cómo agenda visitas/ }).count()).toBe(1);
+        const antes = await argos.boundingBox();
+        await page.waitForTimeout(300);
+        expect(await argos.boundingBox()).toEqual(antes);
+        await argos.click();
+        await expect(page).toHaveURL(/\/administracion\/integraciones$/);
+        expect(api.peticiones.filter((p) => p.ruta === "/api/v1/mensajeria/asistente/ajustes" && p.metodo === "GET")).toHaveLength(1);
+    });
+
     test("Ctrl K encuentra las pantallas de Ajustes del mismo catálogo, con su grupo", async ({ page }) => {
         await abrir(page);
         await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
