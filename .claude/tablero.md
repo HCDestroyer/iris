@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 11 dic 2026 · `agente-doc-centralita` abre #392 («Qué configurar en Issabel» igual que la guía)
+Última actualización: 11 dic 2026 · `agente-telefono-wss` abre #393 (pruebas negativas de #388)
 
 ## Resumen
 
@@ -69,7 +69,8 @@
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
 | 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
 | ✅ | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
-| 🔵 | Colgar desde Iris corta la llamada (BYE del navegador en entrantes; CI verde) | #388 | agente-telefono-wss |
+| ✅ | Colgar desde Iris corta la llamada (BYE del navegador en entrantes) | #388 | agente-telefono-wss |
+| 🔵 | Pruebas negativas del From de una entrante (revisión de #388) | #393 | agente-telefono-wss |
 | 🔵 | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | #391 | agente-llamadas-unificadas |
 | 🔵 | Guía de la centralita con el caso real | #390 | agente-doc-centralita |
 | 🔵 | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
