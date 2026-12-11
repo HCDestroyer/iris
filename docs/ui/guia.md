@@ -1060,17 +1060,13 @@ solo para quien tiene `llamadas.contestar`: el aviso y la barra aparecen en cual
   Recomendado / Sin comprobar», «pendiente de aplicar en WhatsApp» con «Reintentar», a quién le
   suena, horario y llamadas perdidas; un número por QR solo muestra por qué no puede) y
   `/administracion/llamadas` (de la empresa). **La grabación no se ofrece.**
-- **«En pruebas»:** hasta validar las llamadas con Meta, los ajustes llevan arriba la franja «En
-  pruebas» y los interruptores, la etiqueta. Se quita con una sola constante:
-  `LLAMADAS_EN_PRUEBAS` en `componentes/voz/en-pruebas.tsx`.
 - **Pruebas:** `lib/voz/*.test.ts` (máquina, textos, ajustes) y `e2e/voz.spec.ts` con
   `e2e/api-voz.ts`, `e2e/doble-webrtc.ts` (micrófono y `RTCPeerConnection` de mentira) y
   `page.clock` para los plazos de 12 s y 5 s.
 
 ### Llamar al cliente (salientes, voz E1b)
 
-Contrato: `voz.md`, bloques «E1b hecha en el servidor» y «Revisión de seguridad de E1b». Todo lleva
-la marca «En pruebas». El proveedor se monta también para quien solo llama (`llamadas.llamar` sin
+Contrato: `voz.md`, bloques «E1b hecha en el servidor» y «Revisión de seguridad de E1b». El proveedor se monta también para quien solo llama (`llamadas.llamar` sin
 `llamadas.contestar`): esa persona no tiene «Recibir llamadas».
 
 - **Acceso:** el teléfono de la cabecera de la conversación (`BotonLlamada`, panel emergente
@@ -1824,6 +1820,22 @@ y `/usuarios`).
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
   leídos de la API) todavía no tiene fuentes conectadas.
+
+## Agenda al estilo Argos (pantallas de operación, dic. 2026)
+
+La Agenda sigue al Inicio: título con «?» y el periodo debajo, la vista (Día por técnico · Semana · Mes) a la
+derecha, la barra de navegación y filtros en una tarjeta isla de 16 px (`Bloque`) y el calendario en otra.
+
+- **Mes:** la cuadrícula de escritorio es una tarjeta; al tocar un día se abre su **vista rápida** (`VistaRapida`:
+  órdenes, conflictos, ausencias y sin técnico como `InsigniaEstado`, las citas por hora con su estado en ícono +
+  texto + color, y «Programar» / «Abrir el día» al pie). Ya no hay un panel fijo al lado: la cuadrícula usa todo
+  el ancho. La vista se cierra al cambiar de vista, de mes o de filtros.
+- **Teléfono:** el mes es una `ListaFilas` (una fila por día, sin caja, con el estado a la vista bajo el título y
+  su menú `⋯`: Resumen del día, Abrir el día, Programar según permisos); la lista se desplaza por dentro.
+- **Sin cajas por fila:** en Día/Semana del teléfono (técnico por técnico) y en «Sin programar» las filas se
+  separan con `divide-y divide-separador`, sin borde, radio ni fondo por fila.
+- El número de órdenes del día pasa a `InsigniaEstado` (ícono + texto + color).
+- `VistaRapida` en `lg` baja a `top-[11.5rem]` (como en `sm`): el `lg:top-4` del panel tapaba el menú de la cuenta.
 
 ## Inicio al estilo Argos (pantallas de operación, PR 1, dic. 2026)
 
