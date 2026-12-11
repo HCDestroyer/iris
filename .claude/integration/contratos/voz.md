@@ -1148,6 +1148,11 @@ Lo que quedó al construirla (manda sobre lo anterior de esta sección donde dif
   registradas o de llamadas que Iris ya sigue. Las llamadas vivas de la centralita no cuentan para las
   reglas de WhatsApp de «una llamada viva por persona» (reservar y recibir timbre filtran
   `origen = 'whatsapp'`).
+- **Historial de la empresa (pantalla «Historial de llamadas»):** `GET /centralitas/llamadas?todas=true` devuelve solo las de la
+  centralita de la empresa activa, de la más nueva a la más vieja, con `{ data, nextCursor }` y los filtros `direccion`
+  (`entrante`, `saliente`), `estado` (`terminada`, `perdida`, `en_curso`), `extension`, `buscar` (3 dígitos o más del número o, con
+  `clientes.ver`, parte del nombre del cliente), `desde` y `hasta` (`aaaa-mm-dd`, hora de Guatemala, inclusive). Exige
+  `llamadas.ver` y, además, `centralita.configurar` o `centralita.asignar_extension` (403 si no). Las internas no se guardan.
 - **Historial y nota (quién ve qué):** `GET /centralitas/llamadas` exige `llamadas.ver`; con
   `clienteId` además `clientes.ver` (si no, 403); con `ticketId`, que quien pide vea el ticket
   (`tickets.ver`, su alcance y la empresa activa, como `GET /tickets/{id}`: si no, el mismo error).

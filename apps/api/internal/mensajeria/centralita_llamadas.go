@@ -613,11 +613,19 @@ func nuevoCerrarViejasCentralita(m *Modulo) *auditoria.Caso[int64, int] {
 
 // EntradaListarLlamadasCentralita es GET /centralitas/llamadas.
 type EntradaListarLlamadasCentralita struct {
-	ClienteID int64  `query:"clienteId" minimum:"0" doc:"Las del cliente (ficha del cliente)"`
-	TicketID  int64  `query:"ticketId" minimum:"0" doc:"Las vinculadas al ticket"`
-	OrdenID   int64  `query:"ordenId" minimum:"0" doc:"Las de la orden (teléfono de Iris y llamadas directas del celular)"`
-	Mias      bool   `query:"mias" doc:"Las que te sonaron o marcaste"`
-	Hoy       bool   `query:"hoy" doc:"Solo las de hoy (hora de Guatemala)"`
+	ClienteID int64 `query:"clienteId" minimum:"0" doc:"Las del cliente (ficha del cliente)"`
+	TicketID  int64 `query:"ticketId" minimum:"0" doc:"Las vinculadas al ticket"`
+	OrdenID   int64 `query:"ordenId" minimum:"0" doc:"Las de la orden (teléfono de Iris y llamadas directas del celular)"`
+	Mias      bool  `query:"mias" doc:"Las que te sonaron o marcaste"`
+	Hoy       bool  `query:"hoy" doc:"Solo las de hoy (hora de Guatemala)"`
+	// Historial de la centralita de la empresa (pantalla «Historial de llamadas»).
+	Todas     bool   `query:"todas" doc:"Todas las de la centralita de la empresa (exige llamadas.ver y centralita.configurar o centralita.asignar_extension)"`
+	Direccion string `query:"direccion" enum:"entrante,saliente" doc:"Solo las entrantes o las salientes"`
+	Estado    string `query:"estado" enum:"terminada,perdida,en_curso" doc:"Cómo van o cómo terminaron: contestada (terminada), perdida o todavía en curso (sonando, marcando o en llamada)"`
+	Extension string `query:"extension" pattern:"^[0-9]{2,8}$" doc:"La extensión que marcó, contestó o a la que le sonó"`
+	Buscar    string `query:"buscar" maxLength:"60" doc:"Parte del número (3 dígitos o más) o, con clientes.ver, del nombre del cliente"`
+	Desde     string `query:"desde" format:"date" doc:"Desde este día (hora de Guatemala), inclusive"`
+	Hasta     string `query:"hasta" format:"date" doc:"Hasta este día (hora de Guatemala), inclusive"`
 	Cursor    string `query:"cursor" maxLength:"80"`
 	Limit     int    `query:"limit" minimum:"1" maximum:"100" default:"20"`
 }
@@ -722,6 +730,68 @@ func (m *Modulo) unaLlamada(ctx context.Context, q *mensajeriabd.Queries, l mens
 	return v[0], nil
 }
 
+// filtroBusquedaLlamadas: «buscar» es parte de un número (3 dígitos o más) o, con clientes.ver, parte del
+// nombre del cliente. Los nombres solo se buscan con clientes.ver (no se adivina quién es un número).
+func filtroBusquedaLlamadas(p *mensajeriabd.ListarLlamadasClienteParams, buscar string) error {
+	buscar = strings.TrimSpace(buscar)
+	if buscar == "" {
+		return nil
+	}
+	var digitos strings.Builder
+	conLetras := false
+	for _, r := range buscar {
+		switch {
+		case r >= '0' && r <= '9':
+			digitos.WriteRune(r)
+		case r == '+' || r == '-' || r == ' ' || r == '(' || r == ')':
+		default:
+			conLetras = true
+		}
+	}
+	if !conLetras {
+		if digitos.Len() < 3 {
+			return campoCentralita("buscar", "Escribe al menos 3 dígitos del número")
+		}
+		d := digitos.String()
+		p.Digitos = &d
+		return nil
+	}
+	p.Texto = &buscar
+	return nil
+}
+
+// filtroFechasLlamadas: días de Guatemala, ambos inclusive.
+func filtroFechasLlamadas(p *mensajeriabd.ListarLlamadasClienteParams, desde, hasta string) error {
+	leer := func(campo, v string) (time.Time, error) {
+		d, err := time.ParseInLocation(time.DateOnly, v, zonaVoz)
+		if err != nil {
+			return time.Time{}, campoCentralita(campo, "Fecha inválida (aaaa-mm-dd)")
+		}
+		return d.UTC(), nil
+	}
+	if desde != "" {
+		d, err := leer("desde", desde)
+		if err != nil {
+			return err
+		}
+		if p.Desde == nil || d.After(*p.Desde) {
+			p.Desde = &d
+		}
+	}
+	if hasta != "" {
+		h, err := leer("hasta", hasta)
+		if err != nil {
+			return err
+		}
+		h = h.AddDate(0, 0, 1)
+		p.Hasta = &h
+	}
+	if p.Desde != nil && p.Hasta != nil && !p.Desde.Before(*p.Hasta) {
+		return campoCentralita("hasta", "«Hasta» no puede ser antes que «Desde»")
+	}
+	return nil
+}
+
 func nuevosCasosLlamadasCentralita(m *Modulo) (*auditoria.Caso[EntradaListarLlamadasCentralita, ListaLlamadasCentralita],
 	*auditoria.Caso[EntradaLlamadaCentralita, Llamada], *auditoria.Caso[EntradaAnotarCentralita, Llamada],
 	*AsociarClienteCentralita, *auditoria.Caso[EntradaVincularTicket, Llamada]) {
@@ -732,8 +802,12 @@ func nuevosCasosLlamadasCentralita(m *Modulo) (*auditoria.Caso[EntradaListarLlam
 			if !contexto.PermisosDe(ctx).Tiene(string(nucleo.PermLlamadasVer)) && (in.OrdenID == 0 || in.ClienteID != 0 || in.TicketID != 0 || in.Mias) {
 				return ListaLlamadasCentralita{}, nucleo.Prohibido("Te falta el permiso llamadas.ver")
 			}
-			if in.ClienteID == 0 && in.TicketID == 0 && in.OrdenID == 0 && !in.Mias {
-				return ListaLlamadasCentralita{}, campoCentralita("clienteId", "Pide las de un cliente, las de un ticket, las de una orden o las tuyas (mias=true)")
+			if in.ClienteID == 0 && in.TicketID == 0 && in.OrdenID == 0 && !in.Mias && !in.Todas {
+				return ListaLlamadasCentralita{}, campoCentralita("clienteId", "Pide las de un cliente, las de un ticket, las de una orden, las tuyas (mias=true) o todas (todas=true)")
+			}
+			// El historial de toda la empresa es de quien administra o supervisa la centralita.
+			if in.Todas && !contexto.PermisosDe(ctx).Tiene(string(nucleo.PermCentralitaConfigurar)) && !contexto.PermisosDe(ctx).Tiene(string(nucleo.PermCentralitaAsignarExtension)) {
+				return ListaLlamadasCentralita{}, nucleo.Prohibido("Te falta el permiso centralita.configurar o centralita.asignar_extension")
 			}
 			// Las de una orden, si quien pide la ve (ordenes.ver, o ordenes.ver_propias si es suya).
 			if in.OrdenID > 0 {
@@ -767,7 +841,8 @@ func nuevosCasosLlamadasCentralita(m *Modulo) (*auditoria.Caso[EntradaListarLlam
 			usuario := contexto.ActorDe(ctx).ID
 			ac, errConv := alcanceConvDe(ctx)
 			p := mensajeriabd.ListarLlamadasClienteParams{Empresa: empresaDeCtx(ctx), CursorEn: en, CursorID: pgUUID(id), Limite: int32(limite + 1), //nolint:gosec // ≤ 101
-				Conversaciones: errConv == nil, Usuario: usuario, Supervisa: ac.supervisa}
+				Conversaciones: errConv == nil, Usuario: usuario, Supervisa: ac.supervisa,
+				Estados: []string{}, ConNombres: contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesVer))}
 			if in.ClienteID > 0 {
 				p.ClienteID = &in.ClienteID
 			}
@@ -783,6 +858,27 @@ func nuevosCasosLlamadasCentralita(m *Modulo) (*auditoria.Caso[EntradaListarLlam
 			if in.Hoy {
 				d := inicioDia(m.ahora())
 				p.Desde = &d
+			}
+			if in.Todas {
+				p.SoloCentralita = true
+				if in.Direccion != "" {
+					p.Direccion = &in.Direccion
+				}
+				if in.Estado != "" {
+					p.Estados = []string{in.Estado}
+					if in.Estado == "en_curso" {
+						p.Estados = []string{LlamadaSonando, LlamadaMarcando, LlamadaConectando, LlamadaEnCurso}
+					}
+				}
+				if in.Extension != "" {
+					p.Extension = &in.Extension
+				}
+				if err := filtroBusquedaLlamadas(&p, in.Buscar); err != nil {
+					return ListaLlamadasCentralita{}, err
+				}
+				if err := filtroFechasLlamadas(&p, in.Desde, in.Hasta); err != nil {
+					return ListaLlamadasCentralita{}, err
+				}
 			}
 			fs, err := q.ListarLlamadasCliente(ctx, p)
 			if err != nil {

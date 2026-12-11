@@ -154,9 +154,21 @@ SELECT * FROM mensajeria.llamadas WHERE id = ANY (@ids::uuid[]) AND origen = 'ce
 -- name: ListarLlamadasCliente :many
 -- Historial de llamadas (WhatsApp, centralita y directas del celular) con cursor (sono_en, id)
 -- descendente: por cliente, por ticket, por orden o las de la centralita que le sonaron a un usuario o
--- que marcó.
+-- que marcó. `solo_centralita` (historial de la empresa) deja solo las de la centralita y admite
+-- filtrar por dirección, estado, extensión (la que marcó, contestó o a la que le sonó), número o
+-- nombre del cliente (con clientes.ver) y hasta qué instante.
 SELECT l.* FROM mensajeria.llamadas l
 WHERE coalesce(l.empresa_id, 0) = @empresa::bigint
+  AND (NOT @solo_centralita::boolean OR l.origen = 'centralita')
+  AND (sqlc.narg('direccion')::text IS NULL OR l.direccion = sqlc.narg('direccion')::text)
+  AND (cardinality(@estados::text[]) = 0 OR l.estado = ANY (@estados::text[]))
+  AND (sqlc.narg('extension')::text IS NULL OR l.extension = sqlc.narg('extension')::text
+       OR EXISTS (SELECT 1 FROM mensajeria.centralita_receptores r WHERE r.llamada_id = l.id AND r.extension = sqlc.narg('extension')::text))
+  AND ((sqlc.narg('digitos')::text IS NULL AND sqlc.narg('texto')::text IS NULL)
+       OR (sqlc.narg('digitos')::text IS NOT NULL AND strpos(regexp_replace(l.numero, '[^0-9]', '', 'g'), sqlc.narg('digitos')::text) > 0)
+       OR (@con_nombres::boolean AND sqlc.narg('texto')::text IS NOT NULL AND EXISTS (SELECT 1 FROM integracion.argos_clientes c
+            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower(sqlc.narg('texto')::text)) > 0)))
+  AND (sqlc.narg('hasta')::timestamptz IS NULL OR l.sono_en < sqlc.narg('hasta')::timestamptz)
   AND (sqlc.narg('cliente_id')::bigint IS NULL OR l.cliente_id = sqlc.narg('cliente_id')::bigint)
   AND (sqlc.narg('ticket_id')::bigint IS NULL OR l.ticket_id = sqlc.narg('ticket_id')::bigint)
   AND (sqlc.narg('orden_id')::bigint IS NULL OR l.orden_id = sqlc.narg('orden_id')::bigint)

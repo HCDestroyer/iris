@@ -50,6 +50,11 @@ inicio y del final al guardarla; revisa lo demás: mayúsculas que el teléfono 
 un usuario SIP distinto del de la Issabel. Si la extensión es PJSIP y la consola de la Issabel dice «chan_sip … Wrong password», no es la contraseña: `chan_sip` está atendiendo el WebSocket en lugar de PJSIP (runbook de la centralita, 9.2.1). Para descartar otras causas, pon en la Issabel una contraseña simple de 12 letras y números,
 aplica los cambios y escríbela aquí con «Cambiar la contraseña».
 
+**«Probar registro» sale bien, pero quien llama a esa extensión oye «no disponible».**
+«Probar registro» solo revisa la contraseña. Si en la consola de la Issabel aparece «Unsupported transport
+(PJSIP_EUNSUPTRANSPORT) sending OPTIONS», la Issabel cargó su módulo de WebSocket dos veces. Pide a quien administra
+la Issabel que reinicie Asterisk completo, fuera de horario (runbook de la centralita, 9.7.1).
+
 **En mi segunda empresa no aparece el botón de llamadas.**
 Esa empresa no tiene centralita ni extensión para ti. Mira «Cada empresa tiene su centralita», arriba: crea o copia la conexión y asígnate una extensión en esa empresa.
 
