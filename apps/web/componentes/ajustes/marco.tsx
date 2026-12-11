@@ -1,9 +1,9 @@
 "use client";
 
-import { GrupoSegmentado, InsigniaEstado, ListaAjustes, MarcoAjustes, PantallaAjustes, type GrupoListaAjustes, type PropsPantallaAjustes } from "@iris/ui";
+import { Cargando, cn, GrupoSegmentado, InsigniaEstado, ListaAjustes, MarcoAjustes, PantallaAjustes, type GrupoListaAjustes, type PropsPantallaAjustes } from "@iris/ui";
 import { Building2 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AvisoTextosConCuentas } from "@/componentes/administracion/textos-con-cuentas";
 import { useCambiarEmpresa } from "@/componentes/selector-empresa";
 import { ajusteDeRuta, ajustePorId, ajustesPermitidos, claveUltimaAjustes, contextoDe, gruposPermitidos, RUTA_AJUSTES, tituloGrupo } from "@/lib/ajustes/catalogo";
@@ -17,28 +17,69 @@ import { useSesion } from "@/lib/sesion";
 const CON_AVISO_CUENTAS = new Set(["respuestas-rapidas", "manuales", "horarios", "numeros"]);
 
 /**
+ * Respuestas ya conocidas de «¿hay visitas?», por usuario y empresa, con sus suscriptores. El marco
+ * se vuelve a montar al pasar de `/administracion` a `/usuarios` (otro layout): con lo ya sabido, la
+ * lista sale completa desde el primer cuadro y no vuelve a crecer. Una sola lectura a la vez por clave.
+ */
+const visitasConocidas = new Map<string, boolean>();
+const visitasEnCurso = new Set<string>();
+const suscriptoresVisitas = new Set<() => void>();
+
+function suscribirVisitas(aviso: () => void): () => void {
+    suscriptoresVisitas.add(aviso);
+    return () => suscriptoresVisitas.delete(aviso);
+}
+
+function guardarVisitas(clave: string, visitas: boolean) {
+    visitasConocidas.set(clave, visitas);
+    for (const aviso of suscriptoresVisitas) aviso();
+}
+
+/** Lo más que la lista espera la respuesta; después sale sin la pantalla de visitas. */
+const ESPERA_VISITAS_MS = 4000;
+
+/**
  * ¿El servidor manda el bloque `visitas` de los ajustes del asistente (§17.10)? Solo se pregunta con
  * el permiso del asistente y con una empresa activa (o sin empresas); se vuelve a preguntar al
- * cambiar de empresa. Mientras no se sabe, o si no se pudo leer, `false`: la pantalla no se lista.
+ * cambiar de empresa. Si no se pudo leer, `false`: la pantalla no se lista.
+ *
+ * `null` mientras no se sabe: la lista no se muestra todavía. Si apareciera primero sin «Visitas» y
+ * la fila entrara después, todo lo de abajo bajaría una fila bajo el puntero y el clic abriría otra
+ * pantalla (p. ej. «Argos y Horus» → «Usuarios»). Si la respuesta tarda más de `ESPERA_VISITAS_MS`,
+ * la lista sale sin esa pantalla y no cambia en este montaje (la respuesta queda para el siguiente).
  */
-function useVisitasDisponibles(): boolean {
+function useVisitasDisponibles(): boolean | null {
     const { yo, puede } = useSesion();
     const permitido = puede([PERMISO_CONFIGURAR_ASISTENTE]);
     const sinConector = yo.modoEmpresa === "sin_conector";
     const empresa = yo.empresaActiva?.id ?? null;
     const preguntar = permitido && (sinConector || empresa !== null);
-    const [disponibles, setDisponibles] = useState<{ clave: string; visitas: boolean } | null>(null);
-    const clave = `${empresa ?? "sin"}`;
+    const clave = `${yo.usuario?.id ?? "anonimo"}:${empresa ?? "sin"}`;
+    const conocida = useSyncExternalStore(
+        suscribirVisitas,
+        () => visitasConocidas.get(clave),
+        () => undefined,
+    );
+    const [vencida, setVencida] = useState<string | null>(null);
     useEffect(() => {
-        if (!preguntar) return undefined;
-        const control = new AbortController();
-        leerAjustesAsistente(control.signal).then(
-            (ajustes) => !control.signal.aborted && setDisponibles({ clave, visitas: conVisitas(ajustes) }),
-            () => !control.signal.aborted && setDisponibles({ clave, visitas: false }),
-        );
-        return () => control.abort();
+        if (!preguntar || visitasConocidas.has(clave)) return undefined;
+        const plazo = window.setTimeout(() => {
+            if (!visitasConocidas.has(clave)) setVencida(clave);
+        }, ESPERA_VISITAS_MS);
+        if (!visitasEnCurso.has(clave)) {
+            // Sin cancelar al desmontar: la respuesta vale para el montaje siguiente.
+            visitasEnCurso.add(clave);
+            leerAjustesAsistente()
+                .then(
+                    (ajustes) => guardarVisitas(clave, conVisitas(ajustes)),
+                    () => guardarVisitas(clave, false),
+                )
+                .finally(() => visitasEnCurso.delete(clave));
+        }
+        return () => window.clearTimeout(plazo);
     }, [preguntar, clave]);
-    return preguntar && disponibles?.clave === clave ? disponibles.visitas : false;
+    if (!preguntar || vencida === clave) return false;
+    return conocida ?? null;
 }
 
 /** La lista de Ajustes con las pantallas que el usuario puede abrir (el catálogo único). */
@@ -50,13 +91,15 @@ export function ListaAjustesPanel({ className }: { className?: string }) {
     const modoEmpresa = yo.modoEmpresa;
     const grupos = useMemo<GrupoListaAjustes[]>(
         () =>
-            gruposPermitidos(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }, visitas)).map((g) => ({
+            gruposPermitidos(contextoDe({ permisos, todasLasEmpresas, modoEmpresa }, visitas === true)).map((g) => ({
                 id: g.id,
                 titulo: g.titulo,
                 entradas: g.pantallas.map((p) => ({ id: p.id, href: p.href, titulo: p.titulo, descripcion: p.descripcion, icono: p.icono, palabras: p.palabras })),
             })),
         [permisos, todasLasEmpresas, modoEmpresa, visitas],
     );
+    // Mientras no se sabe si va «Visitas», nada que se pueda pulsar: la lista sale ya en su lugar.
+    if (visitas === null) return <Cargando texto="Cargando Ajustes…" className={cn("p-3", className)} />;
     return <ListaAjustes grupos={grupos} actual={ajusteDeRuta(ruta)?.id} {...(className ? { className } : {})} />;
 }
 
