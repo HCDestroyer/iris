@@ -3257,6 +3257,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mensajeria/centralitas/copiables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Centralitas de otras empresas de las que copiar la conexión
+         * @description Permiso: `centralita.configurar`. Solo las de empresas en las que operas, distintas de la activa. Trae host, puerto, usuario y nombre; nunca la contraseña. Solo personas con sesión del panel. La contraseña del AMI nunca se devuelve ni sale en la auditoría. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4a).
+         */
+        get: operations["centralitasCopiables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mensajeria/centralitas/copiar-desde/{empresaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear la centralita de la empresa activa copiando la de otra
+         * @description Permiso: `centralita.configurar`. Varias empresas pueden compartir la misma Issabel. Copia host, puerto, usuario, huella confirmada y contraseña (que se vuelve a cifrar en el servidor y nunca sale). Exige operar en las dos empresas. Queda apagada: se prueba y se enciende como cualquier alta. No toca la de origen ni copia el teléfono ni las extensiones. 409 `centralita_existente`; 403 si no operas en la de origen; 404 si no tiene centralita; 422 `copia_misma_empresa`, `origen_incompleto`. Evento `centralita.creada` con `origen: copia`. Solo personas con sesión del panel. La contraseña del AMI nunca se devuelve ni sale en la auditoría. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4a).
+         */
+        post: operations["copiarCentralita"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mensajeria/centralitas/llamadas": {
         parameters: {
             query?: never;
@@ -12234,6 +12274,16 @@ export interface components {
             version: number;
         };
         "CentralitaAccionHTTPStruct {}Body": Record<string, never>;
+        CentralitaCopiable: {
+            /** Format: int64 */
+            empresaId: number;
+            empresaNombre: string;
+            host: string;
+            nombre: string;
+            /** Format: int32 */
+            puerto: number;
+            usuario: string;
+        };
         CentralitaDeEmpresa: {
             /** @description Ausente si la empresa no tiene centralita */
             centralita?: components["schemas"]["Centralita"];
@@ -15127,6 +15177,10 @@ export interface components {
         EntradaContactoOrden: {
             nombre?: string;
             telefono?: string;
+        };
+        EntradaCopiarCentralita: {
+            /** @description Nombre de la nueva centralita. Sin él, el de la empresa de origen */
+            nombre?: string;
         };
         EntradaCrearBuzon: {
             /** @description authserv-id que pone en Authentication-Results el servidor que recibe para este buzón (RFC 8601; p. ej. mx.isp.gt). Solo con él se verifica el remitente (dmarc=pass o dkim=pass alineado): sin verificar, la respuesta a un ticket queda como nota interna. Omitido o vacío = no se confía en ninguna cabecera */
@@ -18772,6 +18826,9 @@ export interface components {
         ListaCategoriasMensajes: {
             data: components["schemas"]["CategoriaMensajes"][] | null;
             nextCursor: string | null;
+        };
+        ListaCentralitasCopiables: {
+            data: components["schemas"]["CentralitaCopiable"][] | null;
         };
         ListaColas: {
             data: components["schemas"]["ColaConversaciones"][];
@@ -38412,6 +38469,145 @@ export interface operations {
             };
         };
     };
+    centralitasCopiables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaCentralitasCopiables"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    copiarCentralita: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                empresaId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaCopiarCentralita"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Centralita"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
     listarLlamadasCentralita: {
         parameters: {
             query?: {
@@ -38425,6 +38621,20 @@ export interface operations {
                 mias?: boolean;
                 /** @description Solo las de hoy (hora de Guatemala) */
                 hoy?: boolean;
+                /** @description Todas las de la centralita de la empresa (exige llamadas.ver y centralita.configurar o centralita.asignar_extension) */
+                todas?: boolean;
+                /** @description Solo las entrantes o las salientes */
+                direccion?: "entrante" | "saliente";
+                /** @description Cómo van o cómo terminaron: contestada (terminada), perdida o todavía en curso (sonando, marcando o en llamada) */
+                estado?: "terminada" | "perdida" | "en_curso";
+                /** @description La extensión que marcó, contestó o a la que le sonó */
+                extension?: string;
+                /** @description Parte del número (3 dígitos o más) o, con clientes.ver, del nombre del cliente */
+                buscar?: string;
+                /** @description Desde este día (hora de Guatemala), inclusive */
+                desde?: string;
+                /** @description Hasta este día (hora de Guatemala), inclusive */
+                hasta?: string;
                 cursor?: string;
                 limit?: number;
             };
