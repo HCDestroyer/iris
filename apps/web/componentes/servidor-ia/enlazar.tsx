@@ -10,7 +10,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { AsistentePasos } from "@/componentes/asistente-pasos";
 import { BotonCopiar } from "@/componentes/cuenta/boton-copiar";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -53,8 +53,7 @@ export function EnlazarServidorIa() {
         return <Pasos pendiente={lectura.datos?.estado === "sin_enlazar" ? lectura.datos : null} previo={lectura.datos} />;
     }
     return (
-        <>
-            <EncabezadoPagina titulo="Enlazar el servidor de IA" descripcion={DESCRIPCION} />
+        <PantallaAjustesPanel id="servidor-ia" titulo="Enlazar el servidor de IA" descripcion={DESCRIPCION} sinTarjeta>
             {lectura.estado === "cargando" ? (
                 <div className="grid gap-3" aria-busy="true">
                     <Esqueleto className="h-32" />
@@ -75,7 +74,7 @@ export function EnlazarServidorIa() {
                     {lectura.datos.nombre} ({lectura.datos.url}). Para enlazar otro, primero desactiva este en Mantenimiento.
                 </Aviso>
             ) : null}
-        </>
+        </PantallaAjustesPanel>
     );
 }
 

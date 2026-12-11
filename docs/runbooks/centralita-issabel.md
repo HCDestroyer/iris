@@ -229,39 +229,90 @@ asterisk -rx "module show like websocket"   # res_pjsip_transport_websocket.so d
 
 ```sh
 echo "websocket_enabled=no" >> /etc/asterisk/sip_general_custom.conf
-asterisk -rx "module reload chan_sip.so"
-asterisk -rx "module load res_pjsip_transport_websocket.so"
-asterisk -rx "module show like websocket"   # ahora: Running
+asterisk -rx "core restart when convenient"   # reinicio completo de Asterisk (corta las llamadas en curso)
+asterisk -rx "module show like websocket"     # después del reinicio: Running
 ```
 
-Si `module load` falla, el mensaje dice por qué (por ejemplo un `noload` en `/etc/asterisk/modules.conf`). Después,
-**Probar registro** en Iris. Cada intento fallido cuenta para fail2ban: antes, 9.4.1.
+**Reinicia Asterisk completo; no uses `module load res_pjsip_transport_websocket.so` con Asterisk encendido.**
+Si el módulo se negó a cargar al arrancar (porque `chan_sip` tenía el WebSocket) y luego se carga a mano, queda
+registrado **dos veces** el transporte `ws` de PJSIP. El registro y las respuestas funcionan, pero todo lo que
+Asterisk inicia hacia el teléfono de Iris (OPTIONS, llamadas entrantes, BYE) busca el `ws` viejo y falla con
+`PJSIP_EUNSUPTRANSPORT` (9.7.1). `pjsip reload` y `module reload` no lo arreglan. Hace falta reiniciar.
+
+Si después del reinicio el módulo sigue en «Not Running», revisa `/var/log/asterisk/full` (por ejemplo un
+`noload` en `/etc/asterisk/modules.conf`). Después, **Probar registro** en Iris. Cada intento fallido cuenta para fail2ban: antes, 9.4.1.
 
 ### 9.3 Una extensión PJSIP por persona que usa el teléfono de Iris
 
 En **PBX › Extensiones**, una extensión **PJSIP** propia para el teléfono de Iris de cada persona (no la del
 teléfono de escritorio: así no se mezclan). **El número de la extensión es su usuario SIP** (en Iris,
 «usuario SIP» se deja vacío o igual a la extensión). Su contraseña (*secret*) es la que vas a escribir
-**una vez** en Iris. En «Avanzado» (o en `pjsip_custom_post.conf` con `[201](+)`):
+**una vez** en Iris. Lo demás va en `/etc/asterisk/pjsip_custom_post.conf`, en **dos bloques** (uno para la
+extensión, *endpoint*, y otro para su registro, *AOR*):
 
 ```ini
-[201](+)
+[201](+type=endpoint)
 webrtc = yes                 ; DTLS-SRTP, ICE, AVPF y rtcp_mux
-dtls_auto_generate_cert = yes
 allow = !all,opus,ulaw
+direct_media = no
+rewrite_contact = yes        ; guarda el Contact con la IP y el puerto reales de la conexión de Iris
+force_rport = yes            ; responde a la IP y el puerto de donde llegó el mensaje, no a los del Via
+rtp_symmetric = yes          ; manda el audio a donde llega el audio (el relevo de Iris)
+context = from-iris          ; el contexto restringido de 9.3.1 (en la extensión: «Context» = from-iris)
+
+[201](+type=aor)
 max_contacts = 1
 remove_existing = yes
-direct_media = no
-context = from-iris          ; el contexto restringido de 9.3.1 (en la extensión: «Context» = from-iris)
 ```
+
+**Importante: escribe el filtro `(+type=endpoint)` y `(+type=aor)`, no `(+)` a secas.** En Issabel, la extensión,
+su AOR y su autenticación son tres secciones con el mismo nombre (`[201]`). Un `(+)` sin filtro se pega a la
+primera, que es el *endpoint*. `max_contacts` y `remove_existing` son opciones del AOR: el *endpoint* no las
+conoce, Asterisk **descarta la extensión entera** y `pjsip show endpoint 201` dice «Unable to find object».
+El error sale en el log:
+
+```sh
+grep -n -B3 "Could not create an object of type 'endpoint'" /var/log/asterisk/full | tail -20
+#   «Could not find option suitable for category '201' named 'max_contacts' …»: falta el filtro (+type=…)
+#   «You cannot request automatically generated certificates (dtls_auto_generate_cert) and also specify a
+#    certificate file (dtls_cert_file)»: ver el párrafo siguiente
+#   «Error parsing <opción>=<valor> at line N of <archivo>»: un valor mal escrito en esa línea
+```
+
+**El certificado DTLS.** Issabel suele poner `dtls_cert_file` y `dtls_private_key` en las extensiones WebRTC.
+Compruébalo con `grep -rn "dtls_cert_file" /etc/asterisk/pjsip*.conf`. **Si la extensión tiene certificado, no
+agregues `dtls_auto_generate_cert`**: las dos juntas hacen que Asterisk descarte la extensión. Agrega
+`dtls_auto_generate_cert = yes` en el bloque del *endpoint* solo si no tiene `dtls_cert_file`.
+
+Después de guardar el archivo:
+
+```sh
+grep -n "pjsip_custom_post" /etc/asterisk/pjsip.conf   # debe estar incluido
+asterisk -rx "pjsip reload"
+asterisk -rx "pjsip show aor 201" | grep -E "max_contacts|remove_existing"   # 1 y true
+```
+
+`rewrite_contact`, `force_rport` y `rtp_symmetric` son lo habitual con WebRTC: el teléfono de Iris se anuncia
+con un `Contact` de mentira (`sip:9901@<azar>.invalid;transport=ws`, como todo navegador) y la Issabel solo
+puede alcanzarlo por la conexión WSS que abrió Iris. Asterisk ya reescribe el `Contact` de todo lo que llega
+por WebSocket a la IP y el puerto de esa conexión, con `transport=ws` (en Asterisk 13.17 o más nuevo también
+cuando la conexión es `wss`: así se llama ese transporte en PJSIP); las tres líneas dejan lo mismo escrito en la
+extensión y cubren el audio. **No arreglan** el `PJSIP_EUNSUPTRANSPORT` de 9.7.1.
 
 `webrtc = yes` enciende `use_avpf`, `media_encryption = dtls`, `dtls_verify = fingerprint`,
 `dtls_setup = actpass`, `ice_support`, `media_use_received_transport` y `rtcp_mux`. Luego:
 
 ```sh
 asterisk -rx "pjsip reload"
-asterisk -rx "pjsip show endpoint 201"     # webrtc: yes, con el transporte wss disponible
+asterisk -rx "pjsip show endpoint 201" | grep -E "webrtc|media_use_received_transport|media_encryption |use_avpf|ice_support"
+#   webrtc: yes, media_use_received_transport: true, media_encryption: dtls, use_avpf: true, ice_support: true
 ```
+
+Si `media_use_received_transport` sale `false` o `media_encryption` no es `dtls`, **`webrtc = yes` no se aplicó** a esa
+extensión. Revisa que el bloque `[201](+type=endpoint)` lleve el mismo nombre que la extensión y que esté en
+`pjsip_custom_post.conf`. Sin `webrtc = yes`, Asterisk rechaza el audio del navegador (488) antes del dialplan, y la
+llamada no sale. Un `transport = transport-wss` fijo en la extensión no estorba: Asterisk busca igual la conexión
+WebSocket viva.
 
 Para **salir a la calle**, la ruta de salida de la Issabel debe aceptar los 8 números de Guatemala con el
 prefijo que uses (por ejemplo `9` + 8 números): ese prefijo se escribe en Iris como «Prefijo de salida».
@@ -517,3 +568,39 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
 | Relevo: «Otro programa usa el puerto 3478» | Un coturn viejo u otro servicio: detenlo o cambia `IRIS_TURN_PUERTO` (9.5) |
 | «Apagado en el servidor» | `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` (9.5) |
 | «La centralita no responde» al abrir el teléfono | Igual que «No conecta»; Iris reintenta al volver a abrir |
+| Otra extensión que llama a la de Iris oye «no disponible» (DND o fuera de línea), el registro sale `Unavail` aunque el teléfono diga «Listo», y la consola dice `Unsupported transport (PJSIP_EUNSUPTRANSPORT) sending OPTIONS request to endpoint 9901` | El módulo WebSocket de PJSIP se cargó a mano con Asterisk encendido (9.2.1) y quedó registrado dos veces. Reinicia Asterisk completo (9.7.1) |
+
+#### 9.7.1 «Unsupported transport (PJSIP_EUNSUPTRANSPORT)»: reinicia Asterisk
+
+**Síntoma.** El teléfono de Iris está en «Listo» y «Probar registro» sale bien, pero:
+
+- `pjsip show contacts` muestra `sip:9901@<IP de Iris>:<puerto>;transport=ws` en **Unavail**;
+- `netstat -tnp | grep 8089` muestra esa misma conexión `ESTABLISHED`;
+- la consola repite `Error 171060 'Unsupported transport (PJSIP_EUNSUPTRANSPORT)' sending OPTIONS request to endpoint 9901`;
+- quien llama a la extensión oye «no disponible», y Asterisk no le manda al teléfono ni el BYE ni nada que empiece él.
+
+**Causa.** `res_pjsip_transport_websocket` registra el tipo de transporte `ws` cada vez que se carga, y pjproject
+no lo borra nunca. Pasa si el módulo se negó a cargar al arrancar (porque `chan_sip` tenía el WebSocket, 9.2.1) y
+luego se cargó con `module load`. Las conexiones nuevas usan el `ws` de la segunda carga, pero al mandar algo a
+un `Contact` con `transport=ws` PJSIP busca el primero, que no tiene conexiones, y falla. La conexión sí existe.
+Iris no puede evitarlo: Asterisk siempre reescribe el `Contact` de un WebSocket a `transport=ws`, aunque Iris
+mande `wss`.
+
+**Cómo confirmarlo** (los mensajes desde el último arranque de Asterisk):
+
+```sh
+grep -n "res_pjsip_transport_websocket" /var/log/asterisk/full | tail
+#   «res_pjsip_transport_websocket declined to load» al arrancar, y después «Loaded res_pjsip_transport_websocket.so»
+```
+
+**Arreglo.** Con `websocket_enabled=no` ya guardado en `sip_general_custom.conf` (9.2.1), reinicia Asterisk
+completo. Corta las llamadas en curso: hazlo fuera de horario.
+
+```sh
+asterisk -rx "core restart when convenient"   # o: systemctl restart asterisk
+asterisk -rx "module show like websocket"     # Running desde el arranque
+asterisk -rx "pjsip show contacts"            # con el teléfono de Iris abierto: 9901 … Avail
+```
+
+Probado con Asterisk 20.6 (el código del módulo es igual en 18.19). Tras cargar el módulo a mano, el error sale en
+cada OPTIONS. Después de un reinicio completo, el registro queda en Avail y los OPTIONS llegan al teléfono.
