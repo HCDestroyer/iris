@@ -610,3 +610,60 @@ asterisk -rx "pjsip show contacts"            # con el teléfono de Iris abierto
 
 Probado con Asterisk 20.6 (el código del módulo es igual en 18.19). Tras cargar el módulo a mano, el error sale en
 cada OPTIONS. Después de un reinicio completo, el registro queda en Avail y los OPTIONS llegan al teléfono.
+
+### 9.8 El caso completo en producción (proxy en otra máquina, varias empresas, qué esperar)
+
+Lo que se aprendió al poner el teléfono web en producción.
+
+**El camino de la conexión.** Navegador → proxy inverso (por ejemplo Nginx Proxy Manager, NPM) → API de Iris
+(WebSocket `/api/v1/mensajeria/telefono/sip`) → Issabel por WSS 8089. El panel no reenvía WebSockets.
+
+1. **Proxy inverso en OTRA máquina.** En el Proxy Host del dominio de Iris, además de «Websockets Support»,
+   agrega una **Custom location**: ruta `/api/v1/mensajeria/telefono/sip`, esquema `http`, y como destino la
+   **API de Iris vista desde la máquina del proxy** (la IP del servidor de Iris y `IRIS_API_PUERTO`, 8080 de
+   fábrica; no `127.0.0.1`, que sería la máquina del proxy). Ese puerto debe ser alcanzable desde el proxy y
+   solo desde él. Sin esa location el WebSocket cae en el panel y no abre. Detalle en [install](install.md),
+   «Reverse proxy».
+2. **`IRIS_BASE_URL` tiene que ser exactamente el origen del panel** (esquema + dominio, ej.
+   `https://iris.ejemplo.com`). El navegador manda `Origin` y la API lo compara con `IRIS_BASE_URL`; si no
+   coincide responde **403 `origen_no_permitido`**. Es lo primero que se revisa si el teléfono no abre y lo
+   demás está bien (dominio distinto, `http` en vez de `https`, otro subdominio). Si lo cambias, corre
+   `irisctl start`.
+3. **El ticket es de un solo uso.** El panel pide un ticket y lo usa en el WebSocket; si venció, ya se usó o no
+   es de esta sesión, responde **403 `ticket_no_valido`**. No hay nada que arreglar en el servidor: se vuelve a
+   abrir el teléfono, que pide otro ticket.
+4. **Límite: 6 aperturas por minuto y persona** (429 `demasiados_intentos`). Si al probar se llega al tope,
+   **espera 1 minuto** entre intentos; recargar sin parar no lo arregla.
+5. **Personas con varias empresas (técnicos).** El ticket lleva atada la empresa con la que se abrió el
+   teléfono y el WebSocket la usa (un WebSocket del navegador no puede mandar `X-Iris-Empresa`). Antes de la
+   corrección (0.48.0) abrir el teléfono con varias empresas podía dar `ticket_no_valido`; si lo ves
+   en una versión anterior, actualiza.
+6. **Una centralita por empresa.** Cada empresa configura la suya y sus extensiones. **Varias empresas pueden
+   compartir el mismo Issabel** (mismo host y misma IP de audio, cada una con sus extensiones propias): ver 9.5.
+7. **Llamadas de WhatsApp: solo en números por API, nunca en uno por QR** (encenderlas en un número QR
+   devuelve 422 `llamadas_no_disponibles_qr`). Es independiente del teléfono web con la Issabel.
+
+**En la Issabel:**
+
+8. **Hora:** Issabel trabaja en **EST**. Iris guarda UTC y muestra `America/Guatemala`; al comparar un CDR o un
+   log de Asterisk con Iris, la diferencia de hora no es un error.
+9. **Puerto 8088 de Asterisk (HTTP sin cifrar) en `127.0.0.1`** (`bindaddr = 127.0.0.1`, 9.1); solo el 8089
+   (TLS) se abre, y solo a la IP de Iris (9.4).
+10. **Rango RTP:** el rango de audio (ej. 49152-65535) **no se abre a todo el mundo**: solo a la IP de relevo
+    de Iris. Ojo: Iris acepta un rango desde 10000 y de a lo más 20001 puertos, y debe ser igual al de
+    `rtp.conf` (9.6); si tu Issabel usa uno más grande, redúcelo en `rtp.conf`.
+11. **fail2ban:** la IP de Iris en `ignoreip` de **cada jail** (9.4.1); si no, repetidos fallos de contraseña
+    apagan el teléfono de todas las personas.
+12. **Verifica el WebSocket:**
+
+    ```sh
+    asterisk -rx "module show like websocket"
+    ```
+
+    Con el teléfono abierto en Iris, la fila del módulo de WebSocket debe mostrar **Use Count 1** (uno por
+    persona conectada). Con 0 no hay nadie conectado por WebSocket.
+
+**Lo que Iris no puede decirte.** Issabel **no reporta «no molestar» ni «ocupado»** de una extensión hacia
+Iris. Si una llamada no suena en el navegador, Iris no puede decir por qué: revisa en la Issabel esa extensión
+(no molestar, teléfono de escritorio, llamadas en curso) y en Iris que sea de tipo Navegador, haya pasado
+«Probar registro» y el teléfono esté abierto en una sola pestaña (9.6).
