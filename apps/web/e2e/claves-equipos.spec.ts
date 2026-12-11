@@ -48,10 +48,13 @@ test.describe("app de campo", () => {
             }
         });
         await page.goto("/campo?orden=102&paso=checklist");
-        await page.getByRole("radiogroup", { name: "Señal restablecida" }).getByRole("radio", { name: "Sí" }).click();
-
+        const checklist = page.getByRole("radiogroup", { name: "Señal restablecida" });
+        await expect(checklist).toBeVisible();
+        // Sin señal desde antes de la primera acción: cada `registrar` despierta la cola y manda un lote
+        // en el acto; si se corta la señal después de tocar, ese lote puede llegar a la API (carrera).
         api.sinRed = true;
         await context.setOffline(true);
+        await checklist.getByRole("radio", { name: "Sí" }).click();
         await irAPaso(page, "Claves de los equipos");
         await expect(page.getByText("OT-000102 · Paso 5 de 6")).toBeVisible();
         const paso = page.getByTestId("claves-equipos");
@@ -72,22 +75,29 @@ test.describe("app de campo", () => {
         await expect(campoClave).toHaveValue("");
         await sinSecretoEnPantalla(page);
         await page.screenshot({ path: path.join(carpeta, `claves-equipos-campo-${info.project.name}.png`), fullPage: true });
-        expect(api.lotes).toHaveLength(0);
+        // Sin señal no salió ninguna operación del trabajo.
+        expect(api.lotes.flatMap((l) => l.operaciones ?? [])).toHaveLength(0);
 
         // Firma y cierre sin señal; luego vuelve la señal y se manda todo.
         await page.getByRole("navigation", { name: "Pasos", exact: true }).getByRole("button", { name: "Ir a firma y cierre" }).click();
         await expect(page.getByRole("heading", { level: 1, name: "Firma del cliente y cierre" })).toBeVisible();
         await page.getByRole("button", { name: "Cerrar orden" }).click();
+        // El cierre se encola después de esperar la ubicación (si hay permiso): la señal vuelve solo con
+        // `orden.cerrar` ya en la cola, como en la calle.
+        await expect(page.getByText("Orden cerrada", { exact: true }).first()).toBeVisible();
         api.sinRed = false;
         await context.setOffline(false);
         await expect.poll(() => api.clavesRecibidas.length, { timeout: 20_000 }).toBe(1);
+        await expect.poll(() => api.ordenes.get(102)?.estado, { timeout: 20_000 }).toBe("cerrada");
         expect(api.clavesRecibidas[0]?.clave).toBe(CLAVE);
         const ops = api.lotes.flatMap((l) => l.operaciones ?? []);
         const anotar = ops.find((o) => o.tipo === "equipo.anotar_clave");
         expect(anotar?.datos).toMatchObject({ rol: "router_cliente", serie: "HWTC1234", usuario: USUARIO, clave: CLAVE });
-        // La clave va antes del cierre en la cola.
-        expect(ops.findIndex((o) => o.tipo === "equipo.anotar_clave")).toBeLessThan(ops.findIndex((o) => o.tipo === "orden.cerrar"));
-        await expect.poll(() => api.ordenes.get(102)?.estado, { timeout: 20_000 }).toBe("cerrada");
+        // La clave va antes del cierre en la cola (los dos ya llegaron: ninguno da -1).
+        const iClave = ops.findIndex((o) => o.tipo === "equipo.anotar_clave");
+        const iCierre = ops.findIndex((o) => o.tipo === "orden.cerrar");
+        expect(iClave).toBeGreaterThanOrEqual(0);
+        expect(iCierre).toBeGreaterThan(iClave);
 
         // Nada de lo que respondió la API la trae, y la pantalla tampoco.
         const cuerpos = await Promise.all(respuestas);
