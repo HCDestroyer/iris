@@ -997,6 +997,9 @@ reconexión, latido, topes), traducción de eventos en `centralita_ami.go` (PJSI
 `mensajeria.llamadas` con `origen = centralita` (todo lo de WhatsApp filtra `origen = 'whatsapp'`) y la
 ventana llega por el feed de la bandeja como evento dirigido a quien le sonó.
 
+- **WhatsApp y centralita a la vez** (`contratos/voz.md` §3.13): `receptoresLibres` (`voz_entrante.go`) no le
+  hace sonar una de WhatsApp a quien habla o marca por la centralita mientras haya alguien libre; si no queda
+  nadie, sí (el panel la ofrece con «Pausar y contestar»). Una de WhatsApp a la vez por persona sigue igual.
 - **Motivo cuando no suena:** de cada extensión que sonó, el `DialEnd` no contestado (`hechoSenal`, lista
   cerrada de `DialStatus`) y la causa Q.850 del `Hangup` de su canal se guardan en
   `centralita_receptores` (`senal`, `causa`, `causa_texto`); la API los da por receptor con `senalTexto`

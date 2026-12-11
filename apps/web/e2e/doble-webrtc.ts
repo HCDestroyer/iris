@@ -27,7 +27,18 @@ export type ControlVoz = {
     respuesta: string;
     /** La oferta SDP que crea el «navegador» para una saliente. */
     ofertaPropia: string;
+    /** Micrófonos vivos y con la pista activa (de WhatsApp y del teléfono): nunca más de uno (voz.md §3.13). */
+    microfonosActivos: () => number;
+    /** ¿El audio del cliente de WhatsApp está callado (en espera)? `null` sin audio. */
+    audioCallado: () => boolean | null;
 };
+
+/**
+ * `conSip`: el teléfono de la centralita va de verdad (JsSIP con el SIP falso y el micrófono falso
+ * de Chromium) junto a la voz de WhatsApp con el doble: la conexión con `iceTransportPolicy: relay`
+ * (la del teléfono) es un `RTCPeerConnection` real; el micrófono, el falso de Chromium.
+ */
+export type OpcionesDoble = Partial<Pick<ControlVoz, "microfono" | "permiso" | "medio">> & { conSip?: boolean };
 
 declare global {
     interface Window {
@@ -35,9 +46,10 @@ declare global {
     }
 }
 
-function instalar(inicial: Partial<Pick<ControlVoz, "microfono" | "permiso" | "medio">>) {
-    type Pista = { kind: string; enabled: boolean; readyState: "live" | "ended"; stop: () => void };
+function instalar(inicial: OpcionesDoble) {
+    type Pista = { kind: string; enabled: boolean; readyState: string; stop: () => void };
     const flujos: { pistas: Pista[] }[] = [];
+    const audios: HTMLAudioElement[] = [];
     const abiertas: Doble[] = [];
     const control: ControlVoz = {
         microfono: inicial.microfono ?? "ok",
@@ -55,12 +67,28 @@ function instalar(inicial: Partial<Pick<ControlVoz, "microfono" | "permiso" | "m
         },
         respuesta: "",
         ofertaPropia: "",
+        microfonosActivos: () => flujos.flatMap((f) => f.pistas).filter((p) => p.readyState === "live" && p.enabled).length,
+        audioCallado: () => {
+            // Solo el audio de la voz de WhatsApp (el flujo que entrega el doble), no el del teléfono.
+            const a = audios.filter((x) => (x.srcObject as { __doble?: boolean } | null)?.__doble === true);
+            return a.length === 0 ? null : a.every((x) => x.muted);
+        },
     };
     window.__voz = control;
 
     const error = (nombre: string) => new DOMException(nombre, nombre);
+    const original = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
     const dispositivos = {
-        getUserMedia: () => {
+        getUserMedia: (c?: MediaStreamConstraints) => {
+            if (inicial.conSip && original && control.microfono === "ok") {
+                // El micrófono falso de Chromium: un MediaStream de verdad (JsSIP lo necesita).
+                control.pedidos += 1;
+                control.permiso = "granted";
+                return original(c ?? { audio: true }).then((flujo) => {
+                    flujos.push({ pistas: flujo.getAudioTracks() });
+                    return flujo;
+                });
+            }
             control.pedidos += 1;
             if (control.microfono === "denegado") {
                 control.permiso = "denied";
@@ -118,7 +146,7 @@ function instalar(inicial: Partial<Pick<ControlVoz, "microfono" | "permiso" | "m
         localDescription: { type: string; sdp: string } | null = null;
         oniceconnectionstatechange: (() => void) | null = null;
         onicegatheringstatechange: (() => void) | null = null;
-        ontrack: (() => void) | null = null;
+        ontrack: ((e: { streams: MediaStream[]; track: unknown }) => void) | null = null;
         registro = { cerrada: false, oferta: null as string | null, respuesta: null as string | null };
         constructor() {
             control.conexiones.push(this.registro);
@@ -157,17 +185,39 @@ function instalar(inicial: Partial<Pick<ControlVoz, "microfono" | "permiso" | "m
             if (this.registro.cerrada) return;
             this.iceConnectionState = estado;
             this.oniceconnectionstatechange?.();
+            // Con el teléfono de verdad al lado (hay MediaStream real): el audio del cliente llega.
+            if (estado === "connected" && inicial.conSip && typeof MediaStream !== "undefined") {
+                const flujo = Object.assign(new MediaStream(), { __doble: true });
+                this.ontrack?.({ streams: [flujo], track: null });
+            }
         }
         close() {
             this.registro.cerrada = true;
             this.iceConnectionState = "closed";
         }
     }
-    Object.defineProperty(window, "RTCPeerConnection", { configurable: true, writable: true, value: Doble });
+    const Real = window.RTCPeerConnection;
+    const valor = inicial.conSip
+        ? function RTCPeerConnectionMixto(cfg?: RTCConfiguration) {
+              return cfg?.iceTransportPolicy === "relay" ? new Real(cfg) : new Doble();
+          }
+        : Doble;
+    Object.defineProperty(window, "RTCPeerConnection", { configurable: true, writable: true, value: valor });
+    // Los audios de la voz (para saber si el del cliente quedó callado en espera).
+    const AudioReal = window.Audio;
+    Object.defineProperty(window, "Audio", {
+        configurable: true,
+        writable: true,
+        value: function AudioVigilado(src?: string) {
+            const a = new AudioReal(src);
+            audios.push(a);
+            return a;
+        },
+    });
 }
 
 /** Instala los dobles en todas las páginas del contexto (antes de cargarlas). */
-export async function instalarDobleVoz(destino: Page | BrowserContext, inicial: Partial<Pick<ControlVoz, "microfono" | "permiso" | "medio">> = {}) {
+export async function instalarDobleVoz(destino: Page | BrowserContext, inicial: OpcionesDoble = {}) {
     await destino.addInitScript(instalar, inicial);
 }
 
