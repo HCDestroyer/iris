@@ -458,6 +458,17 @@ test.describe("Teléfono: administración", () => {
         await page.getByText("Es la misma que muestra mi Issabel").click();
         await page.getByLabel("Prefijo de salida").fill("9");
         await expect(slot(page, "restricciones")).toContainText("TRANSFER_CONTEXT=from-iris");
+        // «Qué configurar en Issabel» dice lo mismo que la guía (runbook §9.0 y §9.3): los dos bloques con
+        // su filtro, el certificado DTLS y el reinicio completo, con el enlace al manual.
+        const preparar = slot(page, "preparar-issabel");
+        await expect(preparar.locator('[data-slot="paso-extension"]')).toContainText("[201](+type=endpoint)");
+        await expect(preparar.locator('[data-slot="paso-extension"]')).toContainText("[201](+type=aor)");
+        await expect(preparar.locator('[data-slot="paso-extension"]')).toContainText("remove_existing=yes");
+        await expect(preparar.locator('[data-slot="paso-extension"]')).toContainText("/etc/asterisk/pjsip_custom_post.conf");
+        await expect(preparar.locator('[data-slot="paso-dtls"]')).toContainText("no agregues dtls_auto_generate_cert");
+        await expect(preparar.locator('[data-slot="paso-reinicio"]')).toContainText('asterisk -rx "core restart when convenient"');
+        await expect(preparar.locator('[data-slot="paso-reinicio"]')).toContainText("websocket_enabled=no");
+        await expect(slot(page, "enlace-manual-issabel")).toHaveAttribute("href", "/manual/administracion/centralita");
         await page.getByText("Confirmo que la Issabel está configurada como dice la guía").click();
         await esperarSinDesbordes(page);
         await page.screenshot({ path: path.join(carpeta, `18-admin-preparar-issabel-${test.info().project.name}.png`), fullPage: true });
