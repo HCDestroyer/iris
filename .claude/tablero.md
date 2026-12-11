@@ -28,7 +28,8 @@
 | 0.46.0 | ✅ publicada (8 dic) |
 | 0.47.0 | ✅ publicada (8 dic) |
 | 0.48.0 | ✅ publicada (9 dic) |
-| 0.49.0 | 🔵 PR #378 preparada; sale con lo que se integre |
+| 0.49.0 | ✅ publicada (11 dic): colgar desde Iris (#388), claves de equipos (#380), Tickets, historial de llamadas, empresa activa en centralita, errores con texto, reset-password por consola, guía de la centralita (#386) |
+| 0.50.0 | ✅ publicada (11 dic): avisos sin tapar, menú nuevo, Servidor de IA en Ajustes, Mapa, Comercial, Reportes, Agenda, sin «En pruebas» en WhatsApp, Ajustes de la app de campo, asistente que vende (#381, #387), llamadas WhatsApp+centralita a la vez (#391), guía de la centralita con el caso real (#390, #392, #368), lista de Ajustes estable (#397) |
 
 ## Rediseño estilo Argos
 
