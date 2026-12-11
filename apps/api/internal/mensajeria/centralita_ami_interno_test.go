@@ -103,7 +103,9 @@ func TestTraducirEventos(t *testing.T) {
 	if h := traducirEvento(paquete("Event", "DialEnd", "DestChannel", "PJSIP/201-1", "DialStatus", "ANSWER", "Linkedid", "1700.1"), reg); h.tipo != hechoContesta {
 		t.Fatalf("contesta: %+v", h)
 	}
-	if h := traducirEvento(paquete("Event", "DialEnd", "DestChannel", "PJSIP/201-1", "DialStatus", "NOANSWER", "Linkedid", "1700.1"), reg); h.tipo != hechoSinInteres {
+	// «Motivo cuando no suena»: la pata de una extensión registrada que no contestó trae su señal.
+	if h := traducirEvento(paquete("Event", "DialEnd", "DestChannel", "PJSIP/201-1", "DialStatus", "NOANSWER", "Linkedid", "1700.1"), reg); h.tipo != hechoSenal ||
+		h.senal != "noanswer" || h.extension != "201" || h.causa != -1 {
 		t.Fatalf("no contestó: %+v", h)
 	}
 	if h := traducirEvento(paquete("Event", "Hangup", "Uniqueid", "1700.1", "Linkedid", "1700.1"), reg); h.tipo != hechoCuelga {
@@ -119,5 +121,57 @@ func TestTraducirEventos(t *testing.T) {
 	// Linkedid con caracteres raros: se descarta todo el evento.
 	if h := traducirEvento(paquete("Event", "Hangup", "Uniqueid", "x y", "Linkedid", "x y"), reg); h.tipo != hechoSinInteres {
 		t.Fatalf("linkedid raro: %+v", h)
+	}
+}
+
+// «Motivo cuando no suena»: solo una lista cerrada de señales y una causa Q.850 saneada; lo de
+// extensiones no registradas o de canales que no son de un teléfono no cuenta.
+func TestTraducirSenales(t *testing.T) {
+	reg := func(ext string) bool { return ext == "201" }
+	for crudo, senal := range map[string]string{"BUSY": "busy", "noanswer": "noanswer", "CANCEL": "cancel", "CHANUNAVAIL": "chanunavail",
+		"CONGESTION": "congestion", "DONTCALL": "dontcall", "TORTURE": "torture", "DND": "otro", "<script>": "otro"} {
+		h := traducirEvento(paquete("Event", "DialEnd", "Channel", "PJSIP/claro-1", "DestChannel", "PJSIP/201-9", "DialStatus", crudo, "Linkedid", "1700.7"), reg)
+		if h.tipo != hechoSenal || h.senal != senal {
+			t.Fatalf("%s: %+v", crudo, h)
+		}
+	}
+	h := traducirEvento(paquete("Event", "Hangup", "Channel", "SIP/201-9", "Uniqueid", "1700.8", "Linkedid", "1700.7", "Cause", "17", "Cause-txt", "User busy"), reg)
+	if h.tipo != hechoSenal || h.causa != 17 || h.causaTexto != "User busy" || h.senal != "" || h.extension != "201" {
+		t.Fatalf("hangup: %+v", h)
+	}
+	// Texto raro o largo: la causa sí, el texto no.
+	h = traducirEvento(paquete("Event", "Hangup", "Channel", "PJSIP/201-9", "Uniqueid", "1700.8", "Linkedid", "1700.7", "Cause", "21", "Cause-txt", "<b>rechazo</b>"), reg)
+	if h.causa != 21 || h.causaTexto != "" {
+		t.Fatalf("texto raro: %+v", h)
+	}
+	for _, p := range [][]string{
+		{"Event", "Hangup", "Channel", "PJSIP/201-9", "Uniqueid", "1700.8", "Linkedid", "1700.7", "Cause", "300"},
+		{"Event", "Hangup", "Channel", "PJSIP/201-9", "Uniqueid", "1700.8", "Linkedid", "1700.7", "Cause", "x"},
+		{"Event", "Hangup", "Channel", "PJSIP/201-9", "Uniqueid", "1700.8", "Linkedid", "1700.7"},
+		{"Event", "Hangup", "Channel", "PJSIP/299-9", "Uniqueid", "1700.8", "Linkedid", "1700.7", "Cause", "17"},
+		{"Event", "Hangup", "Channel", "Local/201@from-queue-1;2", "Uniqueid", "1700.8", "Linkedid", "1700.7", "Cause", "17"},
+		{"Event", "DialEnd", "DestChannel", "PJSIP/299-9", "DialStatus", "BUSY", "Linkedid", "1700.7"},
+	} {
+		if h := traducirEvento(paquete(p...), reg); h.tipo != hechoSinInteres {
+			t.Fatalf("%v: %+v", p, h)
+		}
+	}
+}
+
+func TestTextoSenalReceptor(t *testing.T) {
+	s := func(v string) *string { return &v }
+	c := func(v int32) *int32 { return &v }
+	for _, caso := range []struct {
+		senal *string
+		causa *int32
+		texto string
+	}{{s("busy"), c(17), "ocupado (causa 17)"}, {s("noanswer"), nil, "no contestó"}, {nil, c(21), "rechazada (causa 21)"}, {nil, c(99), "causa 99"},
+		{s("otro"), c(99), "otra señal (causa 99)"}} {
+		if got := textoSenalReceptor(caso.senal, caso.causa); got == nil || *got != caso.texto {
+			t.Fatalf("%v %v: %v", caso.senal, caso.causa, got)
+		}
+	}
+	if textoSenalReceptor(nil, nil) != nil {
+		t.Fatal("sin nada, sin texto")
 	}
 }

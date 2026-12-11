@@ -25,12 +25,15 @@ test("menú isla agrupado; en escritorio se compacta a ícono y nombre corto y l
         return;
     }
     const nav = menu(page);
-    for (const grupo of ["Operación", "Negocio", "Ajustes"]) {
+    // Grupos por tarea (fase 4): Inicio sin título, Atención y Campo (todos los días), Negocio y «Ajustes».
+    for (const grupo of ["Inicio", "Atención", "Campo", "Negocio", "Ajustes"]) {
         await expect(nav.getByRole("list", { name: grupo })).toBeVisible();
     }
-    // La operación va arriba sin título visible; Tickets lleva su contador (del resumen de la bandeja).
-    await expect(nav.getByText("Operación")).toHaveClass(/sr-only/);
-    await expect(nav.getByRole("list", { name: "Operación" }).getByRole("link")).toHaveText([/^Inicio$/, /^Tickets\d+$/, /^Conversaciones\d*$/, /^Órdenes y tareas$/, /^Agenda$/, /^Mapa$/, /^Técnicos$/]);
+    await expect(nav.getByRole("list", { name: "Inicio" }).getByRole("link")).toHaveText(["Inicio"]);
+    // Tickets lleva su contador (del resumen de la bandeja). «Equipo» no está: tiene su botón arriba.
+    await expect(nav.getByRole("list", { name: "Atención" }).getByRole("link")).toHaveText([/^Tickets\d+$/, /^Conversaciones\d*$/]);
+    await expect(nav.getByRole("list", { name: "Campo" }).getByRole("link")).toHaveText([/^Órdenes y tareas$/, /^Agenda$/, /^Mapa$/, /^Técnicos$/]);
+    await expect(nav.getByRole("link", { name: /^Equipo/ })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: /^Tickets/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
     await expect(nav.getByRole("list", { name: "Negocio" }).getByRole("link")).toHaveText(["Comercial", "Encuestas", "Reportes"]);
     // «Ajustes» (antes «Usuarios» y «Administración»): una sola entrada fija al pie, sin acordeón.
@@ -219,7 +222,7 @@ test("aviso emergente después de una acción", async ({ page }) => {
     await expect(avisos(page).getByRole("alertdialog").filter({ hasText: "Respuesta enviada en el ticket TK-000101" })).toBeVisible();
 });
 
-test("teléfono: barra inferior con lo principal y «Más» con el resto, la empresa y la cuenta", async ({ page }) => {
+test("teléfono: barra inferior con lo principal y «Más» a pantalla completa con el resto; la cuenta en su cajón", async ({ page }) => {
     await simularApi(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Hola, Ana" })).toBeVisible();
@@ -246,13 +249,25 @@ test("teléfono: barra inferior con lo principal y «Más» con el resto, la emp
 
     await abrirMenu(page);
     const mas = hojaMas(page);
-    // «Más» es la barra lateral entera (con lo de la barra inferior también): Mapa, Técnicos, Negocio…
+    // «Más» a pantalla completa: el resto del menú (sin lo que ya está en la barra: Inicio, Tickets y
+    // Órdenes para el admin), con la fila de la cuenta arriba; la cuenta no está adentro.
+    // Entra con su animación: se espera a que ocupe toda la pantalla.
+    await expect.poll(async () => JSON.stringify(await mas.boundingBox())).toBe(JSON.stringify({ x: 0, y: 0, width: 390, height: 844 }));
     await expect(mas.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mapa" })).toBeVisible();
-    await expect(mas.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: /^Tickets/ })).toBeVisible();
+    await expect(mas.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: /^Tickets/ })).toHaveCount(0);
     await expect(mas.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Despacho" })).toHaveCount(0);
-    await expect(mas.getByRole("menu", { name: "Tu cuenta" })).toContainText(ADMIN.correo);
-    await mas.getByRole("menuitem", { name: "Mi perfil" }).click();
+    await expect(mas.getByRole("menu", { name: "Tu cuenta" })).toHaveCount(0);
+    // El buscador encuentra también las pantallas de Ajustes.
+    await mas.getByRole("searchbox", { name: "Buscar en el menú" }).fill("roles");
+    await expect(mas.getByRole("link", { name: /Roles y permisos/ })).toBeVisible();
+    await mas.getByRole("searchbox", { name: "Buscar en el menú" }).fill("");
+    // La fila de la cuenta cierra «Más» y abre el cajón del perfil (nunca un panel sobre otro).
+    await mas.getByRole("button", { name: /^Tu perfil: Ana López/ }).click();
     await expect(mas).toHaveCount(0);
+    const cajon = page.getByRole("dialog", { name: /^Tu cuenta/ });
+    await expect(cajon).toContainText(ADMIN.correo);
+    await cajon.getByRole("menuitem", { name: "Mi perfil" }).click();
+    await expect(cajon).toHaveCount(0);
     await expect(page).toHaveURL(/\/cuenta$/);
 
     // La barra flota a 12 px del borde de abajo, o sobre el área segura si es mayor (medido con el

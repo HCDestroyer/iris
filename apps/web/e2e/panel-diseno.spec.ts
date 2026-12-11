@@ -66,7 +66,7 @@ test.describe("estructura del panel", () => {
         await expect(page.locator("[data-ticket]").filter({ visible: true })).toHaveCount(1);
     });
 
-    test("en el teléfono la barra lateral entera va en la hoja «Más», con sus contadores", async ({ page }) => {
+    test("en el teléfono «Más» va a pantalla completa con el resto del menú y sus contadores", async ({ page }) => {
         test.skip(!esTelefono(page), "Solo en el teléfono");
         await simularApi(page, { despacho: true });
         await page.goto("/");
@@ -75,7 +75,8 @@ test.describe("estructura del panel", () => {
         await abrirMenu(page);
         const nav = hojaMas(page).getByRole("navigation", { name: "Principal" });
         await expect(nav.getByRole("link", { name: /^Mapa/ })).toBeVisible();
-        await expect(nav.getByRole("link", { name: /^Tickets/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
+        await expect(nav.getByRole("link", { name: /^Tickets/ })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: /^Conversaciones/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
         await expect(menu(page).getByRole("list", { name: "Negocio" })).toBeVisible();
     });
 });
@@ -226,10 +227,22 @@ test.describe("Agenda", () => {
         const hoy = hoyGt();
         await expect(page.getByRole("radiogroup", { name: "Vista" }).getByRole("radio")).toHaveText(["Día por técnico", "Semana", "Mes"]);
         await expect(page.getByRole("radio", { name: "Mes" })).toBeChecked();
-        // Hoy va marcado y elegido: su resumen está al lado (en el teléfono, arriba de la lista).
-        const resumen = visible(page, '[data-testid="resumen-dia"]');
-        await expect(resumen.getByRole("button", { name: "Abrir el día" })).toBeVisible();
-        await expect(resumen.getByRole("button", { name: "Programar" })).toBeVisible();
+        // Tocar un día abre su vista rápida (en el teléfono, el día de la lista; también con su menú ⋯).
+        const vista = page.getByRole("dialog", { name: /^Vista rápida: / });
+        await expect(vista).toHaveCount(0);
+        const dia = visible(page, `[data-dia="${hoy}"]`);
+        await (esTelefono(page) ? dia.locator("button").first() : dia).click();
+        await expect(vista.getByRole("button", { name: "Abrir el día" })).toBeVisible();
+        await expect(vista.getByRole("button", { name: "Programar" })).toBeVisible();
+        await vista.getByRole("button", { name: "Cerrar vista rápida" }).click();
+        await expect(vista).toHaveCount(0);
+        if (esTelefono(page)) {
+            // Filas sin caja y con su menú ⋯.
+            expect(await dia.evaluate((n) => getComputedStyle(n).borderTopWidth)).toBe("0px");
+            await dia.getByRole("button", { name: /^Acciones de / }).click();
+            await expect(page.getByRole("menuitem", { name: "Abrir el día" })).toBeVisible();
+            await page.keyboard.press("Escape");
+        }
         if (!esTelefono(page)) {
             await expect(page.getByTestId("cuadricula-mes").locator('[aria-current="date"]')).toHaveText(String(Number(hoy.slice(8))));
             const semanas = await page.getByTestId("cuadricula-mes").locator('[role="row"]').count();
@@ -238,7 +251,8 @@ test.describe("Agenda", () => {
         await sinDesborde(page);
         await captura(page, info, "06-agenda-mes");
 
-        await resumen.getByRole("button", { name: "Programar" }).click();
+        await (esTelefono(page) ? dia.locator("button").first() : dia).click();
+        await vista.getByRole("button", { name: "Programar" }).click();
         await expect(page).toHaveURL(/vista=dia/);
         await expect(page.getByRole("radio", { name: "Día por técnico" })).toBeChecked();
         await expect(page.getByTestId("sin-programar")).toBeVisible();
@@ -252,20 +266,29 @@ test.describe("Mapa", () => {
         await page.goto("/mapa");
         await expect(page.getByRole("heading", { name: "Mapa", level: 1 })).toBeVisible();
         await expect(page.getByTestId("mapa")).toHaveAttribute("data-listo", "si", { timeout: 20_000 });
-        const lista = page.getByRole("region", { name: "Lista del mapa" });
-        await expect(lista.getByRole("radio", { name: /^Técnicos · 3$/ })).toBeChecked();
+        const lista = page.getByRole("region", { name: "Técnicos" });
+        await expect(lista.getByRole("tab", { name: /^Técnicos\s*3$/ })).toHaveAttribute("aria-selected", "true");
+        // Filas sin caja (rediseño): ninguna fila de la lista lleva su propio borde ni radio.
+        const fila = lista.locator(`[data-tecnico-mapa="${JORGE}"]`);
+        expect(await fila.evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopWidth, c.borderRadius]; })).toEqual(["0px", "0px"]);
+        await expect(fila.getByRole("button", { name: `Acciones de Jorge Méndez` })).toBeVisible();
+        await expect(fila.getByText(/En sitio|En camino|En pausa|Sin señal|Terminó|Sin iniciar|Sin órdenes hoy|Ausente/)).toBeVisible();
         await expect(page.getByRole("list", { name: "Leyenda" }).getByRole("listitem")).toHaveText(["En sitio", "En camino", "Sin señal", "Orden sin asignar"]);
         await expect(page.locator(`[data-marcador-tecnico="${LUCIA}"]`)).toBeAttached();
 
+        await sinDesborde(page);
+        await captura(page, info, "07a-mapa-lista");
+
         // Tocar un técnico (en la lista o en el mapa) abre su tarjeta: orden actual, siguiente y «Asignar orden».
-        await lista.locator(`[data-tecnico-mapa="${JORGE}"]`).click();
+        await fila.getByRole("button", { name: "Ver a Jorge Méndez" }).click();
+        const vista = page.getByRole("dialog", { name: "Vista rápida: Jorge Méndez" });
+        await expect(vista).toBeVisible();
         const tarjeta = page.getByTestId("tarjeta-tecnico");
-        await expect(tarjeta).toContainText("Jorge Méndez");
-        await expect(tarjeta).toContainText("Siguiente:");
+        await expect(tarjeta).toContainText("Siguiente");
         await sinDesborde(page);
         await captura(page, info, "07-mapa");
 
-        await tarjeta.getByRole("button", { name: "Asignar orden" }).click();
+        await vista.getByRole("button", { name: "Asignar orden" }).click();
         const dialogo = page.getByRole("dialog", { name: "Asignar a Jorge Méndez" });
         await expect(dialogo.getByRole("button", { name: "Asignar" })).toBeDisabled();
         const ordenes = await abrirOpciones(dialogo.getByLabel("Orden"));
@@ -278,7 +301,20 @@ test.describe("Mapa", () => {
         expect((envio?.cuerpo as { tecnicoId?: number }).tecnicoId).toBe(JORGE);
 
         // La pestaña Red dice que todavía no hay datos de red (no se inventan).
-        await lista.getByRole("radio", { name: "Red" }).click();
-        await expect(lista).toContainText("Sin datos de red en el mapa");
+        await vista.getByRole("button", { name: "Cerrar vista rápida" }).click();
+        await expect(vista).toHaveCount(0);
+
+        // Órdenes sin asignar: filas con su menú ⋯ («Ver en el mapa», «Abrir la orden»).
+        await page.getByRole("tab", { name: /^Órdenes/ }).click();
+        const sinAsignar = page.getByRole("region", { name: "Órdenes sin asignar" });
+        await expect(sinAsignar.locator("[data-orden-mapa]").first()).toBeVisible();
+        await sinAsignar.getByRole("button", { name: /^Acciones de OT-/ }).first().click();
+        await expect(page.getByRole("menuitem", { name: "Abrir la orden" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await sinDesborde(page);
+
+        // La pestaña Red dice que todavía no hay datos de red (no se inventan).
+        await page.getByRole("tab", { name: "Red" }).click();
+        await expect(page.getByRole("region", { name: "Red" })).toContainText("Sin datos de red en el mapa");
     });
 });

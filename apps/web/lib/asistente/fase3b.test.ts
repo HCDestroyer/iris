@@ -60,7 +60,7 @@ describe("acciones de dinero y verificación (§17.8.2)", () => {
     it("de fábrica lo de dinero y las visitas vienen apagadas", () => {
         for (const c of ACCIONES_DINERO) expect(PERFIL_POR_DEFECTO.acciones[c]).toBe(false);
         expect(PERFIL_POR_DEFECTO.acciones).toMatchObject({ responder_dudas: true, avisar_fallas: true, crear_ticket: true, agendar_visita: false, pasar_a_persona: true });
-        expect([...ACCIONES_COMUNES, ...ACCIONES_DINERO]).toHaveLength(8);
+        expect([...ACCIONES_COMUNES, ...ACCIONES_DINERO]).toHaveLength(9);
     });
 
     it("dar el saldo pide identidad salvo que la empresa lo baje; ausente = sí", () => {

@@ -350,6 +350,8 @@ export type OpcionesApi = {
      * opción nadie lo tiene (la tarjeta no existe y no se pide). `falla` responde 500; `filas` es la lista.
      */
     actividad?: { filas?: Schema<"ActividadReciente">[]; falla?: boolean };
+    /** Ajustes de la app de campo (e2e/api-ajustes-campo.ts): ADMIN recibe `campo.configurar`. */
+    ajustesCampo?: boolean;
     /** Números de WhatsApp: alta, credenciales y conexión (e2e/api-numeros.ts). */
     numeros?: OpcionesNumeros;
     /** Conexión con Meta, QR y préstamos (e2e/api-meta.ts, contrato §15). */
@@ -773,6 +775,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             ...(opciones.apariencia && actual.correo === CONSULTA.correo ? (["apariencia.ver", "empresas.todas"] satisfies Permiso[]) : []),
             ...(opciones.sistema && actual.correo === ADMIN.correo ? PERMISOS_SISTEMA : []),
             ...(opciones.actividad && actual.correo === ADMIN.correo ? (["actividad.ver"] satisfies Permiso[]) : []),
+            ...(opciones.ajustesCampo && actual.correo === ADMIN.correo ? (["campo.configurar"] satisfies Permiso[]) : []),
             // Zoe tiene el permiso de ver la salud, pero no opera en todas las empresas: la API le dice 403.
             ...(opciones.sistema && actual.correo === SUPERVISOR_ZONA.correo ? PERMISOS_SISTEMA.slice(0, 1) : []),
             ...(opciones.legal && (actual.correo === CONSULTA.correo || actual.correo === SUPERVISOR_ZONA.correo) ? PERMISOS_LEGAL.slice(0, 1) : []),

@@ -1,6 +1,6 @@
 "use client";
 
-import { Aviso, Boton, cn, EncabezadoPanel, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
+import { AvatarCuenta, Aviso, Boton, cn, EncabezadoPanel, FilaCuentaMenu, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,15 +13,15 @@ import { useNoLeidosConversaciones } from "@/lib/conversaciones/contador";
 import { ProveedorDisponibilidad, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
 import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from "@/lib/cuenta/sesion";
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
-import { esRutaAjustes } from "@/lib/ajustes/catalogo";
+import { buscarAjustes, contextoDe, esRutaAjustes, tituloGrupo } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
 import { alcanceDe, entradaActiva, menuAgrupado, type GrupoVisible } from "@/lib/menu";
 import { ProveedorSesion, useSesion, useYo } from "@/lib/sesion";
 import { contadorDe, ProveedorResumenTickets, useResumenTickets, type ContextoResumen } from "@/lib/tickets/resumen";
-import { BarraInferior } from "./barra-inferior";
-import { ControlDisponibilidad } from "./conversaciones/disponibilidad";
+import { BarraInferior, destinosBarra } from "./barra-inferior";
+import { useEstoyDisponible } from "./conversaciones/disponibilidad";
 import { BuscadorGlobal } from "./buscador-global";
-import { CuentaEncabezado, MenuCuentaLista, ProveedorCuenta } from "./cuenta/menu-usuario";
+import { CuentaEncabezado, ProveedorCuenta, textoRol } from "./cuenta/menu-usuario";
 import { BotonAvisos } from "./barra-superior";
 import { AccesosRapidos, EstadoSistema } from "./marco/encabezado";
 import { BotonChatEquipo, PanelChatEquipo } from "./chat/panel-chat";
@@ -29,9 +29,8 @@ import { ProveedorChatEquipo, useChatEquipo } from "./chat/proveedor";
 import { MigasPanel, ProveedorMigas } from "./migas-panel";
 import { AyudaContextual } from "./manual/ayuda";
 import { ErrorLectura, SinEmpresa } from "./error-lectura";
-import { MisVistas, Navegacion } from "./navegacion";
-import { AvisoDatosSinEmpresa, ElegirEmpresa, SelectorEmpresa } from "./selector-empresa";
-import { SelectorTema } from "./selector-tema";
+import { MisVistas } from "./navegacion";
+import { AvisoDatosSinEmpresa, ElegirEmpresa } from "./selector-empresa";
 import { DialogoReautenticar } from "@/componentes/cuenta/dialogo-reautenticar";
 import { AvisoLlamada, NotaLlamada } from "./voz/llamada";
 import { AvisoTelefono, BotonTelefono } from "./telefono/indicador";
@@ -41,7 +40,7 @@ import { ProveedorLlamadas } from "./llamadas/coordinador";
 import { ProveedorTelefono } from "./telefono/proveedor";
 import { ProveedorCentralita } from "./voz/centralita";
 import { ProveedorVoz, useVoz } from "./voz/proveedor";
-import { BotonRecibir, ControlRecibir } from "./voz/recibir";
+import { BotonRecibir } from "./voz/recibir";
 
 /**
  * Layout autenticado: lee `GET /yo` y, solo si salió bien, arma el menú con sus permisos.
@@ -325,11 +324,13 @@ function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: 
         id: g.id,
         etiqueta: g.etiqueta,
         ...(g.tituloOculto ? { tituloOculto: true } : {}),
+        ...(g.diario ? { diario: true } : {}),
         ...(g.id === "ajustes" ? { alPie: true } : {}),
         entradas: g.entradas.map((e) => ({
             href: e.href,
             etiqueta: e.etiqueta,
-            ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : e.href === "/administracion" ? { etiquetaCorta: "Admin." } : {}),
+            // «Ajustes» se llama igual en todas partes (menú, título y migas), también en la isla compacta.
+            ...(e.etiquetaCorta ? { etiquetaCorta: e.etiquetaCorta } : {}),
             icono: e.icono,
             contador: contadores[e.href],
             ...(e.href === "/tickets" && urgentes > 0 ? { tonoContador: "atencion" as const } : {}),
@@ -342,7 +343,6 @@ function aGruposIsla(grupos: readonly GrupoVisible[], ruta: string, contadores: 
 function EstructuraPanel({ children }: { children: ReactNode }) {
     const { yo, permisos, puede, empresas } = useSesion();
     const ruta = usePathname();
-    const conEmpresa = yo.modoEmpresa !== "sin_conector" && empresas.length > 0;
     const avisoAdopcion = yo.hayDatosSinEmpresa && puede(["empresas.adoptar"]) && !ruta.startsWith("/administracion/datos-sin-empresa");
     const router = useRouter();
     const alcance = alcanceDe(yo);
@@ -358,6 +358,9 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const [expandidaEn, setExpandidaEn] = useState<string | null>(null);
     const contraida = riel ? expandidaEn !== claveRiel : contraidaGuardada;
     const [masAbierto, setMasAbierto] = useState(false);
+    // Cajón del perfil (teléfono): lo abre el avatar del encabezado y la fila de la cuenta de «Más».
+    const [perfilAbierto, setPerfilAbierto] = useState(false);
+    const disponible = useEstoyDisponible();
     const [cerrando, setCerrando] = useState(false);
     const [errorCerrar, setErrorCerrar] = useState<unknown>(null);
     const idBarra = useId();
@@ -411,6 +414,19 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
     const urgentes = resumen?.estado === "listo" && resumen.datos.slaVencidos + resumen.datos.slaEnRiesgo > 0;
 
     const gruposIsla = aGruposIsla(grupos, ruta, contadores, resumen);
+    // «Más» del teléfono: el mismo menú sin lo que ya está en la barra de navegación.
+    const enBarra = new Set(destinosBarra(permisos, alcance).map((e) => e.href));
+    const gruposMas = gruposIsla.map((g) => ({ ...g, entradas: g.entradas.filter((e) => !enBarra.has(e.href)) })).filter((g) => g.entradas.length > 0);
+    const contextoAjustes = contextoDe(yo);
+    const buscarEnAjustes = (texto: string) =>
+        buscarAjustes(contextoAjustes, texto).map((p) => ({ href: p.href, etiqueta: p.titulo, icono: p.icono, grupo: `Ajustes · ${tituloGrupo(p.grupo)}` }));
+    const rol = textoRol(yo.usuario.roles?.[0]?.rol);
+    const nombreEmpresa = yo.modoEmpresa !== "sin_conector" ? (yo.empresaActiva?.nombre ?? (empresas.length === 1 ? empresas[0]?.nombre : undefined)) : undefined;
+    const abrirPerfil = () => {
+        // «Más» y el cajón se conectan, no se funden: primero se cierra «Más» (nunca un panel sobre otro).
+        setMasAbierto(false);
+        setPerfilAbierto(true);
+    };
     const claveManual = claveManualDeRuta(ruta);
 
     return (
@@ -467,7 +483,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                                         <EstadoSistema />
                                         {/* En el teléfono los avisos van en la barra de navegación de abajo. */}
                                         {escritorio ? <BotonAvisos /> : null}
-                                        <CuentaEncabezado cerrando={cerrando} cerrarSesion={cerrarSesion} />
+                                        <CuentaEncabezado cerrando={cerrando} cerrarSesion={cerrarSesion} cajon={!escritorio} abierto={perfilAbierto} alCambiar={setPerfilAbierto} />
                                     </>
                                 }
                             />
@@ -536,40 +552,33 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
 
                         {/*
                           * Teléfono: la barra de navegación abajo (Inicio, los dos accesos del rol, Avisos y
-                          * «Más», que es la barra lateral entera en una hoja). En escritorio manda el menú lateral.
+                          * «Más», el resto del menú a pantalla completa con buscador y la fila de la cuenta, que
+                          * abre el cajón del perfil). En escritorio manda el menú lateral.
                           */}
                         {escritorio ? null : (
-                            <BarraInferior contadores={contadores} urgentes={urgentes} masAbierto={masAbierto} alCambiarMas={setMasAbierto}>
-                                <div className="mt-2 flex flex-1 flex-col gap-6">
-                                    {disponibilidad ? (
-                                        <section aria-label="Tu disponibilidad" className="grid gap-2 rounded-xl border border-border bg-card p-3">
-                                            <span className="text-xs font-medium text-dimmed">Conversaciones</span>
-                                            <ControlDisponibilidad />
-                                        </section>
-                                    ) : null}
-                                    {voz ? (
-                                        <section aria-label="Llamadas" className="grid gap-2 rounded-xl border border-border bg-card p-3">
-                                            <span className="text-xs font-medium text-dimmed">Llamadas</span>
-                                            <ControlRecibir />
-                                        </section>
-                                    ) : null}
-                                    <Navegacion grupos={grupos} contadores={contadores} alNavegar={() => setMasAbierto(false)} />
-                                    <Suspense>
-                                        <MisVistas alNavegar={() => setMasAbierto(false)} />
-                                    </Suspense>
-                                    {conEmpresa ? (
-                                        <div className="grid gap-2">
-                                            <span className="text-xs font-medium text-dimmed">Empresa</span>
-                                            <SelectorEmpresa />
-                                        </div>
-                                    ) : null}
-                                    <MenuCuentaLista cerrando={cerrando} cerrarSesion={cerrarSesion} antes={() => setMasAbierto(false)} />
-                                    <div className="mt-auto grid gap-2">
-                                        <span className="text-xs text-muted-foreground">Tema</span>
-                                        <SelectorTema className="justify-self-start" />
-                                    </div>
-                                </div>
-                            </BarraInferior>
+                            <BarraInferior
+                                contadores={contadores}
+                                urgentes={urgentes}
+                                masAbierto={masAbierto}
+                                alCambiarMas={setMasAbierto}
+                                mas={{
+                                    grupos: gruposMas,
+                                    buscarMas: buscarEnAjustes,
+                                    cuenta: (
+                                        <FilaCuentaMenu
+                                            nombre={yo.usuario.nombre}
+                                            detalle={[rol, nombreEmpresa].filter(Boolean).join(" · ")}
+                                            avatar={<AvatarCuenta nombre={yo.usuario.nombre} disponible={disponibilidad ? disponible : undefined} tamano="md" />}
+                                            alPresionar={abrirPerfil}
+                                        />
+                                    ),
+                                    extra: (
+                                        <Suspense>
+                                            <MisVistas alNavegar={() => setMasAbierto(false)} />
+                                        </Suspense>
+                                    ),
+                                }}
+                            />
                         )}
                     </ProveedorIslaDinamica>
                 </div>

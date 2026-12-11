@@ -1,13 +1,13 @@
 "use client";
 
-import { Boton, Esqueleto, EstadoVacio, FilaLista, ListaFilas, MenuAcciones, VistaRapida } from "@iris/ui";
-import { ChevronDown, Eye, Handshake, MapPin, SearchX, SquareArrowOutUpRight, UserRound } from "lucide-react";
+import { Boton, Esqueleto, EstadoVacio, FilaLista, ListaFilas, MenuAcciones, VistaRapida, type AccionMenu } from "@iris/ui";
+import { Eye, FilePlus, Handshake, PhoneCall, SearchX, SquareArrowOutUpRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { InsigniaProspecto, nombreZona, type Zona } from "@/componentes/comercial/comun";
 import { ErrorLectura } from "@/componentes/error-lectura";
-import { PieLista, piePaginado } from "@/componentes/pie-lista";
+import { piePaginado } from "@/componentes/pie-lista";
 import { nombreUsuario, type Usuario } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
 import { queryDe, textoConteo, type Filtros } from "@/lib/comercial/filtros";
@@ -26,107 +26,155 @@ function usePagina(filtros: Filtros, limite: number, estado?: EstadoProspecto) {
     );
 }
 
-function Vendedor({ id, usuarios }: { id: number | null; usuarios: readonly Usuario[] | null }) {
+/** Nombre del vendedor de una fila («Sin vendedor» si no tiene). */
+function useVendedor(catalogos: Catalogos) {
     const { yo } = useSesion();
-    const nombre = nombreUsuario(usuarios, id, { id: yo.usuario.id, nombre: yo.usuario.nombre });
-    return (
-        <span className="inline-flex min-w-0 items-center gap-1 text-muted-foreground">
-            <UserRound aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{nombre ?? "Sin vendedor"}</span>
-        </span>
-    );
+    return (id: number | null) => nombreUsuario(catalogos.usuarios, id, { id: yo.usuario.id, nombre: yo.usuario.nombre }) ?? "Sin vendedor";
 }
 
-/** Tarjeta de un prospecto en una columna del embudo (la lista usa `ListaFilas`). */
-export function TarjetaProspecto({ p, catalogos, conEstado }: { p: Prospecto; catalogos: Catalogos; conEstado?: boolean }) {
-    const zona = nombreZona(catalogos.zonas, p.zonaId);
-    return (
-        <Link
-            href={`/comercial/${p.id}`}
-            className="grid gap-1.5 rounded-lg border bg-background p-3 text-sm transition-colors hover:border-primary/60 focus-visible:outline-2"
-            data-prospecto={p.numero}
-        >
-            <span className="flex items-start justify-between gap-2">
-                <span className="grid min-w-0">
-                    <span className="truncate font-medium">{p.nombre}</span>
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">{p.numero}</span>
-                </span>
-                {conEstado ? <InsigniaProspecto estado={p.estado} /> : null}
-            </span>
-            <span className="line-clamp-2 text-muted-foreground">{p.direccion}</span>
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <Vendedor id={p.vendedorId} usuarios={catalogos.usuarios} />
-                {zona ? (
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                        <MapPin aria-hidden className="size-3.5" />
-                        {zona}
-                    </span>
-                ) : null}
-            </span>
-        </Link>
-    );
+/**
+ * Menú `⋯` de un prospecto, filtrado por permisos: lo frecuente primero (vista rápida, abrir la
+ * ficha), luego llamar y cotizar, que solo aparecen cuando el dato, el estado y el permiso lo
+ * permiten.
+ */
+function MenuProspecto({ p, abrirVista }: { p: Prospecto; abrirVista: (p: Prospecto) => void }) {
+    const router = useRouter();
+    const { puede } = useSesion();
+    const cotizable = p.estado === "factibilidad" || p.estado === "cotizado";
+    const acciones: AccionMenu[] = [
+        { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => abrirVista(p) },
+        { id: "abrir", texto: "Abrir ficha", icono: SquareArrowOutUpRight, alElegir: () => router.push(`/comercial/${p.id}`) },
+        { id: "llamar", texto: "Llamar", icono: PhoneCall, permitida: Boolean(p.telefono), alElegir: () => window.location.assign(`tel:${p.telefono ?? ""}`) },
+        {
+            id: "cotizar",
+            texto: p.estado === "cotizado" ? "Nueva revisión de la cotización" : "Cotizar",
+            icono: FilePlus,
+            permitida: cotizable && puede(["cotizaciones.crear"]),
+            alElegir: () => router.push(`/comercial/${p.id}/cotizacion`),
+        },
+    ];
+    return <MenuAcciones etiqueta={`Acciones de ${p.numero}`} acciones={acciones} />;
+}
+
+/** La vista rápida que comparten el embudo y la lista: una sola abierta a la vez. */
+function useVistaProspecto(catalogos: Catalogos) {
+    const [enVista, setEnVista] = useState<Prospecto | null>(null);
+    const vendedor = useVendedor(catalogos);
+    const vista = enVista ? (
+        <VistaProspecto
+            p={enVista}
+            datos={[
+                ["Dirección", enVista.direccion],
+                ["Teléfono", enVista.telefono ?? "—"],
+                ["Vendedor", vendedor(enVista.vendedorId)],
+                ["Zona", nombreZona(catalogos.zonas, enVista.zonaId) ?? "—"],
+                ["Origen", ORIGENES[enVista.origen]],
+                ["Creado", formatearFecha(enVista.creadoEn) ?? "—"],
+            ]}
+            alCerrar={() => setEnVista(null)}
+        />
+    ) : null;
+    return { vistaId: enVista?.id ?? null, abrirVista: setEnVista, vista };
 }
 
 const LIMITE_COLUMNA = 20;
-/** Tarjetas visibles por columna antes de «Ver N más»: las filas del embudo quedan parejas. */
+/** Filas visibles por columna antes de «Cargar más»: las columnas del embudo quedan parejas. */
 const VISIBLES_COLUMNA = 5;
 
 /**
- * Embudo: una columna por estado, cada una con su cursor y su conteo («20+» si hay más). Las
- * columnas pasan a la fila siguiente cuando no caben (sin scroll horizontal) y cada una crece
- * con sus tarjetas (sin scroll propio): la página es lo único que se desplaza.
+ * Embudo: una tarjeta por estado (filas sin caja, separadas por una línea), cada una con su cursor
+ * y su conteo («20+» si hay más). Las columnas pasan a la fila siguiente cuando no caben (sin
+ * scroll horizontal) y cada una crece con sus filas: la página es lo único que se desplaza.
  */
 export function Embudo({ filtros, catalogos }: { filtros: Filtros; catalogos: Catalogos }) {
+    const { vistaId, abrirVista, vista } = useVistaProspecto(catalogos);
     return (
         <div role="region" aria-label="Embudo comercial">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-start gap-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">
                 {ORDEN_ESTADOS.map((e) => (
-                    <Columna key={e} estado={e} filtros={filtros} catalogos={catalogos} />
+                    <Columna key={e} estado={e} filtros={filtros} catalogos={catalogos} vistaId={vistaId} abrirVista={abrirVista} />
                 ))}
             </div>
+            {vista}
         </div>
     );
 }
 
-function Columna({ estado, filtros, catalogos }: { estado: EstadoProspecto; filtros: Filtros; catalogos: Catalogos }) {
+function Columna({
+    estado,
+    filtros,
+    catalogos,
+    vistaId,
+    abrirVista,
+}: {
+    estado: EstadoProspecto;
+    filtros: Filtros;
+    catalogos: Catalogos;
+    vistaId: number | null;
+    abrirVista: (p: Prospecto) => void;
+}) {
     const paginado = usePagina(filtros, LIMITE_COLUMNA, estado);
     const { primera, items } = paginado;
+    const vendedor = useVendedor(catalogos);
     const p = ESTADOS_PROSPECTO[estado];
     const [expandida, setExpandida] = useState(false);
     const ocultas = expandida ? 0 : Math.max(0, items.length - VISIBLES_COLUMNA);
     const visibles = ocultas > 0 ? items.slice(0, VISIBLES_COLUMNA) : items;
+    const pie =
+        primera.estado !== "listo"
+            ? null
+            : ocultas > 0
+              ? { resumen: `Mostrando ${visibles.length} de ${items.length}`, alCargarMas: () => setExpandida(true), cargandoMas: false }
+              : piePaginado(paginado, "prospectos");
     return (
-        <section className="grid content-start gap-2 rounded-lg bg-elevated/60 p-2" aria-label={`${p.texto}`} data-columna={estado}>
-            <header className="flex items-center justify-between gap-2 px-1 py-1">
-                <InsigniaProspecto estado={estado} />
-                <span className="text-sm font-medium text-muted-foreground tabular-nums" data-testid="conteo" aria-label={primera.estado === "listo" ? `${textoConteo(items.length, paginado.siguiente !== null)} prospectos` : undefined}>
-                    {primera.estado === "listo" ? textoConteo(items.length, paginado.siguiente !== null) : "—"}
-                </span>
-            </header>
-            {primera.estado === "cargando" ? (
-                <Esqueleto className="h-24" />
-            ) : primera.estado === "error" ? (
-                <ErrorLectura error={primera.error} que={`«${p.texto}»`} reintentar={primera.reintentar} />
-            ) : items.length === 0 ? (
-                <p className="px-1 py-3 text-center text-xs text-muted-foreground">Nada aquí</p>
-            ) : (
-                <ul className="grid gap-2" aria-label={`Prospectos en ${p.texto}`}>
-                    {visibles.map((x) => (
-                        <li key={x.id}>
-                            <TarjetaProspecto p={x} catalogos={catalogos} />
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {ocultas > 0 ? (
-                <Boton variante="fantasma" tamano="sm" className="justify-self-center" onClick={() => setExpandida(true)}>
-                    <ChevronDown />
-                    Ver {ocultas} más
-                </Boton>
-            ) : (
-                <PieLista paginado={paginado} que="prospectos" />
-            )}
-        </section>
+        <div data-columna={estado}>
+            <ListaFilas
+                etiqueta={`Prospectos en ${p.texto}`}
+                cabecera={
+                    <>
+                        <InsigniaProspecto estado={estado} />
+                        <span
+                            className="ml-auto text-sm font-medium text-muted-foreground tabular-nums"
+                            data-testid="conteo"
+                            aria-label={primera.estado === "listo" ? `${textoConteo(items.length, paginado.siguiente !== null)} prospectos` : undefined}
+                        >
+                            {primera.estado === "listo" ? textoConteo(items.length, paginado.siguiente !== null) : "—"}
+                        </span>
+                    </>
+                }
+                {...(pie ?? {})}
+                vacio={
+                    primera.estado === "cargando" ? (
+                        <div className="grid w-full gap-2" aria-busy="true">
+                            <Esqueleto className="h-10" />
+                            <Esqueleto className="h-10" />
+                        </div>
+                    ) : primera.estado === "error" ? (
+                        <ErrorLectura error={primera.error} que={`«${p.texto}»`} reintentar={primera.reintentar} />
+                    ) : (
+                        <p className="text-center text-xs text-muted-foreground">Nada aquí</p>
+                    )
+                }
+            >
+                {primera.estado === "listo"
+                    ? visibles.map((x) => (
+                          <FilaLista
+                              key={x.id}
+                              data-prospecto={x.numero}
+                              titulo={x.nombre}
+                              detalle={
+                                  <>
+                                      <span className="font-mono tabular-nums">{x.numero}</span> · {vendedor(x.vendedorId)}
+                                  </>
+                              }
+                              href={`/comercial/${x.id}`}
+                              activa={vistaId === x.id}
+                              menu={<MenuProspecto p={x} abrirVista={abrirVista} />}
+                          />
+                      ))
+                    : []}
+            </ListaFilas>
+        </div>
     );
 }
 
@@ -134,16 +182,14 @@ function Columna({ estado, filtros, catalogos }: { estado: EstadoProspecto; filt
 export function ListaProspectos({ filtros, catalogos }: { filtros: Filtros; catalogos: Catalogos }) {
     const paginado = usePagina(filtros, 25);
     const { primera, items } = paginado;
-    const router = useRouter();
-    const { yo } = useSesion();
-    const [vistaId, setVistaId] = useState<number | null>(null);
-    const vendedor = (id: number | null) => nombreUsuario(catalogos.usuarios, id, { id: yo.usuario.id, nombre: yo.usuario.nombre }) ?? "Sin vendedor";
+    const vendedor = useVendedor(catalogos);
+    const { vistaId, abrirVista, vista } = useVistaProspecto(catalogos);
     if (primera.estado === "cargando") {
         return (
             <ListaFilas
                 etiqueta="Prospectos"
                 vacio={
-                    <div className="grid gap-3" aria-busy="true">
+                    <div className="grid w-full gap-3" aria-busy="true">
                         <span className="sr-only" role="status">
                             Cargando prospectos…
                         </span>
@@ -160,7 +206,6 @@ export function ListaProspectos({ filtros, catalogos }: { filtros: Filtros; cata
     if (primera.estado === "error") {
         return <ErrorLectura error={primera.error} que="los prospectos" reintentar={primera.reintentar} />;
     }
-    const enVista = items.find((p) => p.id === vistaId) ?? null;
     return (
         <>
             <ListaFilas
@@ -192,32 +237,12 @@ export function ListaProspectos({ filtros, catalogos }: { filtros: Filtros; cata
                                 </>
                             }
                             extremoTelefono="debajo"
-                            menu={
-                                <MenuAcciones
-                                    etiqueta={`Acciones de ${p.numero}`}
-                                    acciones={[
-                                        { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => setVistaId(p.id) },
-                                        { id: "abrir", texto: "Abrir ficha", icono: SquareArrowOutUpRight, alElegir: () => router.push(`/comercial/${p.id}`) },
-                                    ]}
-                                />
-                            }
+                            menu={<MenuProspecto p={p} abrirVista={abrirVista} />}
                         />
                     );
                 })}
             </ListaFilas>
-            {enVista ? (
-                <VistaProspecto
-                    p={enVista}
-                    datos={[
-                        ["Dirección", enVista.direccion],
-                        ["Vendedor", vendedor(enVista.vendedorId)],
-                        ["Zona", nombreZona(catalogos.zonas, enVista.zonaId) ?? "—"],
-                        ["Origen", ORIGENES[enVista.origen]],
-                        ["Creado", formatearFecha(enVista.creadoEn) ?? "—"],
-                    ]}
-                    alCerrar={() => setVistaId(null)}
-                />
-            ) : null}
+            {vista}
         </>
     );
 }

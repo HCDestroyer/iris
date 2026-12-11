@@ -9,7 +9,6 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { CargaRegistro } from "@/componentes/carga-registro";
-import { EtiquetaEnPruebas, FranjaEnPruebas } from "@/componentes/voz/en-pruebas";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -77,7 +76,6 @@ function NumeroPorQr({ numero }: { numero: NumeroCorto }) {
                 </div>
                 <p className="text-sm text-muted-foreground">{formatearNumero(numero.numero)}</p>
             </div>
-            <FranjaEnPruebas />
             <Aviso tono="info" titulo="Este número no puede recibir llamadas">
                 Está conectado por QR (la app WhatsApp Business del teléfono). Meta solo permite llamadas en los números conectados por la API de WhatsApp. Los mensajes siguen funcionando igual.
             </Aviso>
@@ -251,7 +249,6 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
                 ) : null
             }
         >
-            <FranjaEnPruebas />
             <EnWhatsApp llamadas={llamadas} ahora={ahora} ocupado={meta.accion !== null || sucio} alReintentar={() => setAplicar(true)} />
             <ConfirmacionModal
                 open={aplicar}
@@ -340,7 +337,6 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
             </SeccionFormulario>
 
             <SeccionFormulario titulo="Recibir llamadas">
-                <EtiquetaEnPruebas />
                 <Interruptor
                     etiqueta="Este número recibe llamadas de WhatsApp"
                     ayuda={noEncender && !v.llamadasActivas ? noEncender : "Los clientes ven el botón de llamar en el chat de WhatsApp."}
@@ -411,7 +407,6 @@ function Formulario({ numero, llamadas, colas, horarios, alCambiar, alRecargar }
                 titulo="Permiso para llamar al cliente"
                 descripcion="WhatsApp solo deja llamar a quien aceptó recibir llamadas de la empresa. Si el cliente escribió en las últimas 24 horas, Iris se lo pide con un mensaje; si no, hace falta una plantilla de permiso de llamada aprobada en Meta."
             >
-                <EtiquetaEnPruebas />
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-slot="plantilla-permiso">
                     <Campo
                         etiqueta="Plantilla de permiso de llamada"

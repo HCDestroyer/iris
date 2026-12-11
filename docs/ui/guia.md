@@ -113,8 +113,14 @@ series: 3:1). Todos los pares de texto pasan.
 
 ### Marco del panel
 
+- **Grupos del menú** (fase 4, dic. 2026; `lib/menu.ts`), por tarea y con lo más usado arriba:
+  Inicio (sin título) · **Atención** (Tickets, Conversaciones) · **Campo** (Órdenes y tareas, Agenda,
+  Mapa, Técnicos) · **Negocio** (Comercial, Encuestas, Reportes) · «Ajustes» fijo al pie. Cada pantalla
+  una sola vez: «Equipo» (el chat interno) sale del menú porque tiene su botón en el encabezado, y el
+  buscador global lo sigue encontrando. Todo filtrado por permisos; un grupo vacío no aparece.
 - **Menú isla** (`MenuIsla`): flota a 16 px de los bordes, radio 20 px, sólido. Compacto (80 px:
-  ícono + nombre corto; Negocio abre su grupo al lado; «Ajustes» va fijo al pie, sin acordeón) o expandido (248 px,
+  ícono + nombre corto; Atención y Campo, de todos los días (`diario`), van a la vista separados por una
+  línea; Negocio abre su grupo al lado; «Ajustes» va fijo al pie, sin acordeón) o expandido (248 px,
   grupos que se abren —Disclosure de HeroUI— y «Mis vistas»). El botón `‹ ›` de 28 px va sobre el
   borde derecho a la altura del logo, en el mismo lugar en los dos modos; la elección se recuerda en
   el navegador. Mantiene los nombres de siempre para lectores y pruebas: «Barra lateral»,
@@ -236,7 +242,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `InsigniaEstado` | `Chip` suave + `Chip.Label` | Paleta viva: `chip--success` (verde), `--warning` (ámbar), `--danger` (rojo); `info` (celeste) y `neutral` (gris, ícono `CircleDashed`: sin comprobar o no leído) con el color de Iris |
 | `PaletaBusqueda` | `Modal.Backdrop` + `Modal.Container` + `Modal.Dialog` y `Kbd` en la ayuda de teclas | El buscador por dentro sigue siendo el `Autocomplete` de React Aria (ver abajo) |
 | `Pestanas` | `Tabs` | Fichas con pestañas; con `href`, cada pestaña tiene URL |
-| `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro) |
+| `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro). Nunca tapa las acciones de la página: se corre lo justo para no cruzarse con lo marcado `data-avisos-evitar` (barra de acción, barra de navegación, isla dinámica, barra de guardar, pie de tarjeta y franja de la ficha); un pie propio con botones lleva el mismo atributo |
 | `Migas` | `Breadcrumbs` | |
 | `Selector`, `CampoSelector` | `Select`, `Select.Trigger`, `Select.Value`, `Select.Indicator`, `Select.Popover`, `ListBox`, `ListBox.Item`, `Label` | Se escriben con `<option>` como antes. `register`, `reset` y `setValue` siguen sirviendo: el `ref` va a un input oculto con el `name` y cada escritura de `value` mueve la opción (`control-nativo.tsx`); `onChange(e)` recibe `e.target.value`. El botón lleva `data-valor`. Chevron de Lucide. En el teléfono la lista es un popover del ancho del campo que no se sale de la pantalla |
 | `SelectorFecha`, `SelectorRangoFechas` | `DatePicker`, `DateRangePicker` | |
@@ -1062,17 +1068,13 @@ solo para quien tiene `llamadas.contestar`: el aviso y la barra aparecen en cual
   Recomendado / Sin comprobar», «pendiente de aplicar en WhatsApp» con «Reintentar», a quién le
   suena, horario y llamadas perdidas; un número por QR solo muestra por qué no puede) y
   `/administracion/llamadas` (de la empresa). **La grabación no se ofrece.**
-- **«En pruebas»:** hasta validar las llamadas con Meta, los ajustes llevan arriba la franja «En
-  pruebas» y los interruptores, la etiqueta. Se quita con una sola constante:
-  `LLAMADAS_EN_PRUEBAS` en `componentes/voz/en-pruebas.tsx`.
 - **Pruebas:** `lib/voz/*.test.ts` (máquina, textos, ajustes) y `e2e/voz.spec.ts` con
   `e2e/api-voz.ts`, `e2e/doble-webrtc.ts` (micrófono y `RTCPeerConnection` de mentira) y
   `page.clock` para los plazos de 12 s y 5 s.
 
 ### Llamar al cliente (salientes, voz E1b)
 
-Contrato: `voz.md`, bloques «E1b hecha en el servidor» y «Revisión de seguridad de E1b». Todo lleva
-la marca «En pruebas». El proveedor se monta también para quien solo llama (`llamadas.llamar` sin
+Contrato: `voz.md`, bloques «E1b hecha en el servidor» y «Revisión de seguridad de E1b». El proveedor se monta también para quien solo llama (`llamadas.llamar` sin
 `llamadas.contestar`): esa persona no tiene «Recibir llamadas».
 
 - **Acceso:** el teléfono de la cabecera de la conversación (`BotonLlamada`, panel emergente
@@ -1722,8 +1724,19 @@ que no es un error, «Datos completos») va en `estado`, entre el título y el f
 Aparte de la isla dinámica. Solo debajo de 1024 px (en escritorio manda el menú lateral): una
 cápsula de vidrio flotante a 12 px de los bordes y sobre el área segura (`--iris-isla-*`), con
 `Inicio · acceso 1 · acceso 2 · Avisos (con punto) · Más`. **No se compacta.** Los avisos van aquí y
-no en el encabezado (un dato, una vez). «Más» abre el menú completo en una hoja (la pantalla completa
-con buscador queda para después). Publica su alto en `--iris-barra-navegacion`.
+no en el encabezado (un dato, una vez). Publica su alto en `--iris-barra-navegacion`.
+
+- **«Más» a pantalla completa** (`MenuCompleto`, fase 4): título, la «X» y un buscador arriba (busca en
+  el menú y en las pantallas de Ajustes, sin tildes ni mayúsculas; «Nada coincide con «…»»). Debajo,
+  la fila de la cuenta (`FilaCuentaMenu`: avatar con su punto, nombre, «rol · empresa») y el menú por
+  grupos **sin** lo que ya está en la barra (Inicio y los dos accesos), «Mis vistas» y, al final y
+  separado, «Ajustes». Filas de 48 px. Elegir una entrada, Escape o la «X» lo cierran.
+- **Cajón del perfil** (`CajonPerfil`, por `MenuCuenta cajon`): en el teléfono la cuenta no cuelga del
+  botón: sube desde abajo (el `Drawer` de HeroUI) con quién eres, la disponibilidad en la bandeja,
+  «Recibir llamadas», la empresa activa (con varias), el tema, Mi perfil, contraseña, dos pasos,
+  «Ayuda de esta pantalla», «Manual y atajos» y «Cerrar sesión» aparte y en rojo; filas de 48 px. Lo
+  abren el avatar del encabezado y la fila de la cuenta de «Más» («Más» se cierra primero: nunca un
+  panel sobre otro). En escritorio sigue el panel que cuelga del botón, con el mismo contenido.
 
 Los dos accesos salen del rol, por los permisos (`perfilIsla` y `accesosIsla` en `lib/menu.ts`; un rol
 propio con los mismos permisos se ve igual):
@@ -1804,11 +1817,37 @@ y `/usuarios`).
     catálogo; Conexión con la IA, Reconexión temporal, la categoría y el perfil (nuevo o editar) con
     `FormularioPagina tarjetaUnica`. La pantalla principal, Límites y «Cómo agenda visitas» siguen como
     están: llevan bloques propios (prueba, avanzado) que no son `SeccionFormulario`.
-  - **Sigue:** Servidor de IA.
+  - **Hecho (grupo 5):** el Servidor de IA y sus tres partes en el marco, con la cabecera del catálogo
+    («Servidor de IA», el grupo «Asistente de IA» bajo el título en el teléfono) y «Tablero · Avisos ·
+    Mantenimiento» bajo la cabecera (solo para quien administra). El tablero es de cifras: cada bloque
+    es su tarjeta, sin otra que las envuelva. Avisos es `FormularioPagina tarjetaUnica`; Mantenimiento,
+    una sola tarjeta con sus bloques separados por una línea (quién puede usarlo, modelos, credenciales
+    y desactivar); Enlazar sigue con sus pasos (`AsistentePasos`) y la cabecera del catálogo cuando ya
+    hay uno enlazado.
+  - **Nueva (dic. 2026):** «App de campo» (Órdenes y campo) nace en el marco como `FormularioPagina
+    tarjetaUnica`; por ser por empresa, lleva las pastillas de empresa en `accionTitulo`. Interruptores con
+    `alFinal`; el modo de activación con `GrupoOpciones apiladas`; «Exigir también la bienvenida» solo se
+    muestra con «Exigir la activación lista».
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
   leídos de la API) todavía no tiene fuentes conectadas.
+
+## Agenda al estilo Argos (pantallas de operación, dic. 2026)
+
+La Agenda sigue al Inicio: título con «?» y el periodo debajo, la vista (Día por técnico · Semana · Mes) a la
+derecha, la barra de navegación y filtros en una tarjeta isla de 16 px (`Bloque`) y el calendario en otra.
+
+- **Mes:** la cuadrícula de escritorio es una tarjeta; al tocar un día se abre su **vista rápida** (`VistaRapida`:
+  órdenes, conflictos, ausencias y sin técnico como `InsigniaEstado`, las citas por hora con su estado en ícono +
+  texto + color, y «Programar» / «Abrir el día» al pie). Ya no hay un panel fijo al lado: la cuadrícula usa todo
+  el ancho. La vista se cierra al cambiar de vista, de mes o de filtros.
+- **Teléfono:** el mes es una `ListaFilas` (una fila por día, sin caja, con el estado a la vista bajo el título y
+  su menú `⋯`: Resumen del día, Abrir el día, Programar según permisos); la lista se desplaza por dentro.
+- **Sin cajas por fila:** en Día/Semana del teléfono (técnico por técnico) y en «Sin programar» las filas se
+  separan con `divide-y divide-separador`, sin borde, radio ni fondo por fila.
+- El número de órdenes del día pasa a `InsigniaEstado` (ícono + texto + color).
+- `VistaRapida` en `lg` baja a `top-[11.5rem]` (como en `sm`): el `lg:top-4` del panel tapaba el menú de la cuenta.
 
 ## Inicio al estilo Argos (pantallas de operación, PR 1, dic. 2026)
 
@@ -1831,6 +1870,50 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 - `Bloque` pasa a la tarjeta isla de 16 px.
 - Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
   `auditoria.acciones`.
+
+## Mapa al estilo Argos (pantallas de operación, dic. 2026)
+
+El Mapa sigue al Inicio en el rediseño. Disposición: título con «?» y subtítulo, «Rutas y despacho» a la derecha;
+debajo, la lista (tarjeta de 16 px con pestañas segmentadas Técnicos · Órdenes · Red y su contador) y el mapa.
+
+- **Filas sin caja:** técnicos y órdenes son `ListaFilas` + `FilaLista` (separadas por línea, sin borde ni radio
+  por fila); la lista se desplaza por dentro de su tarjeta (`max-h`), nunca la página. El mapa sale de la lista de
+  deuda `pantallasConFilasEnCaja` de ESLint.
+- **Estado = ícono + texto + color** (`InsigniaEstado` con `ESTADOS_TECNICO`); la distancia a la última posición
+  va en el detalle («hace 9 min») y el estado no se repite en el texto. Una orden sin coordenadas lo dice
+  («Sin ubicación») y no se puede enfocar.
+- **Menú `⋯` por fila:** técnico (Vista rápida, Ver en el mapa, Asignar orden, Ver ruta y despacho; filtrado por
+  permisos) y orden (Ver en el mapa, Abrir la orden).
+- **Vista rápida del técnico** (`VistaRapida`, la orden actual, la siguiente, el avance y la posición, con
+  «Asignar orden» al pie) reemplaza la tarjeta que tapaba el mapa. «Asignar orden» sigue siendo un modal de un campo.
+- **Leyenda** en una sola cápsula (sin cajas por elemento).
+- `VistaRapida` en escritorio ancho (`lg`) baja a `top-[11.5rem]` como en `sm`: antes el `lg:top-4` del panel
+  tapaba el menú de la cuenta.
+
+## Comercial al estilo Argos (pantallas de operación, PR 3, dic. 2026)
+
+- **Barra de vistas y filtros** en una tarjeta (`Tarjeta`, `role="search"`): Embudo, Lista y Mapa
+  (`GrupoSegmentado`) y debajo el buscador y los filtros; en el teléfono, solo el filtro de estado.
+- **Embudo:** una tarjeta por estado (`ListaFilas`): arriba la insignia del estado (ícono + texto +
+  color) y su conteo («20+» si hay más); las filas no llevan caja, se separan con una línea. Cinco
+  filas por columna y «Cargar más» (primero el resto de la página, luego la siguiente). Cada fila
+  abre la ficha y lleva su menú `⋯`.
+- **Menú `⋯` del prospecto** (embudo y lista), filtrado por permisos y por dato: «Vista rápida» y
+  «Abrir ficha» siempre; «Llamar» solo con teléfono; «Cotizar» / «Nueva revisión de la cotización»
+  solo en factibilidad o cotizado y con `cotizaciones.crear`. Las acciones de estado (ganar, perder…)
+  viven en la ficha, que conoce las acciones que la API permite.
+- **Vista rápida** compartida por el embudo y la lista: una sola abierta a la vez, con dirección,
+  teléfono, vendedor, zona, origen y fecha.
+- **Ficha, cotización y alta:** sin cajas dentro de la tarjeta. Las líneas de la cotización en el
+  teléfono, sus revisiones, las líneas del formulario de cotizar y los pendientes del alta en Argos
+  se separan con `divide-y`; salen de `pantallasConFilasEnCaja`.
+
+## Reportes al estilo Argos (pantallas de operación, PR 4, dic. 2026)
+
+- **Indicadores** con su ícono en un azulejo del color de su serie (, por su posición
+  en la fila), la etiqueta, el valor y su dato de apoyo; sin borde (un solo nivel de tarjeta). La
+  tarjeta de filtros lleva su título «Filtros» con ícono.
+- Las tablas de desglose siguen como  (cifras que se comparan entre filas; ver «Listas y fichas»).
 
 ## Tickets al estilo Argos (pantallas de operación, PR 3, dic. 2026)
 
