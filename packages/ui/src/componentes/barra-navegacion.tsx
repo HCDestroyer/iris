@@ -57,6 +57,7 @@ export function BarraNavegacion({ etiqueta, children, className }: PropsBarraNav
             ref={ref}
             aria-label={etiqueta}
             data-slot="barra-navegacion"
+            data-avisos-evitar=""
             className={cn(
                 "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[40rem] min-w-0 items-stretch gap-0.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-1.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)] lg:hidden",
                 className,
