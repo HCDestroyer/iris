@@ -11,7 +11,6 @@ import { leerPermisoLlamada, solicitarPermisoLlamada } from "@/lib/voz/api";
 import { escucharEventos } from "@/lib/voz/canal";
 import { desdeCuando, POR_QUE_PERMISO, SIN_CONTESTAR_RIESGO, textoErrorSolicitud, textoMotivoPermiso, textoPermiso, type TonoLlamada } from "@/lib/voz/presentacion";
 import { PERMISO_LLAMAR, PERMISO_SOLICITAR_PERMISO, type PermisoLlamada } from "@/lib/voz/tipos";
-import { EtiquetaEnPruebas } from "./en-pruebas";
 import { useVoz } from "./proveedor";
 
 /*
@@ -143,7 +142,6 @@ function PanelPermiso({ conv, cerrar }: { conv: Destino; cerrar: () => void }) {
 
     return (
         <div className="grid gap-3" data-slot="permiso-llamada" data-estado={permiso.estado}>
-            <EtiquetaEnPruebas />
             <div className="flex min-w-0 items-start gap-2">
                 <Icono aria-hidden className={cn("mt-0.5 size-4 shrink-0", COLOR[t.tono])} />
                 <div className="grid min-w-0 gap-0.5">
