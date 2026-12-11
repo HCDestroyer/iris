@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 11 dic 2026 · `agente-telefono-wss` abre #388 (colgar desde Iris)
+Última actualización: 11 dic 2026 · `agente-llamadas-unificadas` toma «Llamadas de WhatsApp y centralita a la vez»
 
 ## Resumen
 
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | Rediseño estilo Argos (fases 1–5) | 70 % | 7 | 5 | 0 |
 | Pantallas de operación al estilo Argos | 20 % | 1 | 5 | 0 |
-| Centralita y teléfono | 64 % | 7 | 4 | 0 |
+| Centralita y teléfono | 58 % | 7 | 5 | 0 |
 | Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
 | Robustez e idempotencia | 100 % | 6 | 0 | 0 |
 | Asistente que vende | 10 % | 0 | 3 | 0 |
@@ -70,6 +70,7 @@
 | 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
 | 🔵 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
 | 🔵 | Colgar desde Iris corta la llamada (BYE del navegador en entrantes) | #388 | agente-telefono-wss |
+| 🟡 | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | — | agente-llamadas-unificadas |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
