@@ -37,6 +37,8 @@ export const TIPOS_CIFRADOS: readonly string[] = [
     "orden.activar_servicio",
     // La firma del contrato regenerado (el trazo es dato sensible, como la firma de la orden).
     "orden.firmar_contrato",
+    // La clave (y el usuario) de un equipo del cliente (0.16.0 §14.5).
+    "equipo.anotar_clave",
 ];
 
 interface DatosCifrados {

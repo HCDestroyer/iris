@@ -1085,7 +1085,10 @@ Lo que quedó al construirla (manda sobre lo anterior de esta sección donde dif
 
 - **Rutas** (base `/api/v1/mensajeria`): `GET /centralita` (la de la empresa activa; `centralita`
   ausente si no hay), `GET /centralita/mi-extension` (sin permiso: la tuya o null; el panel lo usa para
-  escuchar), `POST /centralitas`, `POST /centralitas/probar` (datos sin guardar), `POST
+  escuchar), `POST /centralitas`, `GET /centralitas/copiables` y `POST /centralitas/copiar-desde/{empresaId}` (crea la de la
+  empresa activa con host, puerto, usuario, huella y la contraseña re-cifrada en el servidor, de otra empresa en que también
+  opera quien llama; apagada; 409 `centralita_existente`; evento `centralita.creada` con `origen: copia`),
+  `POST /centralitas/probar` (datos sin guardar), `POST
   /centralitas/{id}/actualizar|probar|activar|desactivar|confirmar-huella`, `GET
   /centralitas/{id}/extensiones`, `POST …/extensiones/asignar`, `POST …/extensiones/{extensionId}/quitar`,
   `GET /centralitas/llamadas?clienteId=&ticketId=&mias=&hoy=` (el historial: las de la centralita y, con
@@ -1135,6 +1138,11 @@ Lo que quedó al construirla (manda sobre lo anterior de esta sección donde dif
   registradas o de llamadas que Iris ya sigue. Las llamadas vivas de la centralita no cuentan para las
   reglas de WhatsApp de «una llamada viva por persona» (reservar y recibir timbre filtran
   `origen = 'whatsapp'`).
+- **Historial de la empresa (pantalla «Historial de llamadas»):** `GET /centralitas/llamadas?todas=true` devuelve solo las de la
+  centralita de la empresa activa, de la más nueva a la más vieja, con `{ data, nextCursor }` y los filtros `direccion`
+  (`entrante`, `saliente`), `estado` (`terminada`, `perdida`, `en_curso`), `extension`, `buscar` (3 dígitos o más del número o, con
+  `clientes.ver`, parte del nombre del cliente), `desde` y `hasta` (`aaaa-mm-dd`, hora de Guatemala, inclusive). Exige
+  `llamadas.ver` y, además, `centralita.configurar` o `centralita.asignar_extension` (403 si no). Las internas no se guardan.
 - **Historial y nota (quién ve qué):** `GET /centralitas/llamadas` exige `llamadas.ver`; con
   `clienteId` además `clientes.ver` (si no, 403); con `ticketId`, que quien pide vea el ticket
   (`tickets.ver`, su alcance y la empresa activa, como `GET /tickets/{id}`: si no, el mismo error).
@@ -2999,7 +3007,7 @@ cortada emite además su `llamada.fallida` **con** su empresa. El detalle está 
 | `voz.tope_alcanzado` | mensajeria (voz) | tipo (asistente, salientes), porcentaje (80, 100), mes, minutos, tope | E2 |
 | `voz.mal_uso_detectado` | mensajeria (voz) | llamada_id, conversacion_id, tipo, regla, accion (aviso, paso_a_persona, corte, bloqueo) | E2 |
 | `voz.numero_bloqueado` / `voz.numero_desbloqueado` | mensajeria (voz) | bloqueo_id, hasta, motivo, usuario_id (o null) | E2 |
-| `centralita.creada` / `centralita.actualizada` / `centralita.estado_cambiado` | mensajeria (voz) | centralita_id; tipo, modo (creada); campos[], activa (actualizada); de, a (estado) | E4a |
+| `centralita.creada` / `centralita.actualizada` / `centralita.estado_cambiado` | mensajeria (voz) | centralita_id; tipo, modo, origen (copia) y origen_empresa_id (creada); campos[], activa (actualizada); de, a (estado) | E4a |
 | `extension.asignada` / `extension.quitada` | mensajeria (voz) | centralita_id, empresa_id, extension_id, usuario_id | E4a |
 | `llamada.vinculada` | mensajeria (voz) | llamada_id, empresa_id, ticket_id, cliente_id (o null), usuario_id, origen (centralita) | E4a |
 | `llamada.cliente_asociado` | mensajeria (voz) | llamada_id, empresa_id, cliente_id, servicio_id (o null), usuario_id, origen (centralita) | E4a |

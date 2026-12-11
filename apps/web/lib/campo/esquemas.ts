@@ -2,6 +2,11 @@
 // comparte la app nativa).
 export {
     esquemaCerrar,
+    esquemaClaveEquipo,
+    esquemaOmitirClaves,
+    MOTIVOS_SIN_CLAVES,
+    type DatosClaveEquipo,
+    type DatosOmitirClaves,
     esquemaEquipo,
     esquemaFallar,
     esquemaFirma,

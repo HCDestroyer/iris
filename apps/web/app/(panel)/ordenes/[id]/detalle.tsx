@@ -32,6 +32,7 @@ import { usePaginado, type Paginado } from "@/lib/paginado";
 import { usePestanaUrl } from "@/lib/pestanas";
 import { useSesion } from "@/lib/sesion";
 import { BarraAccionesOrden } from "./acciones";
+import { ClavesEquipoOrden } from "./claves-equipo";
 import { Firma, Fotos, Gps, MaterialesYEquipos, Notas } from "./evidencias";
 import { Formularios, Pausas } from "./formularios";
 import { PendientesArgos } from "./pendientes-argos";
@@ -264,6 +265,7 @@ function Detalle({ id }: { id: number }) {
                                 contenido: (
                                     <div className="grid gap-4">
                                         <AvisoDatosArgos orden={o} recargar={recargar} />
+                                        {o.tipo === "instalacion" || o.tipo === "visita" ? <ClavesEquipoOrden ordenId={o.id} /> : null}
                                         {verPendientes ? (
                                             <PendientesArgos ordenId={o.id} alCambiar={() => void pendientes.refrescar()} />
                                         ) : (

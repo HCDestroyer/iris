@@ -186,6 +186,11 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 			r.Negocio, r.Codigo, r.Error = true, CodigoClaveDescartada, "la clave Wi-Fi ya se descartó: pide el cambio otra vez"
 			return r
 		}
+		if errors.Is(err, errVencido) && f.Operacion == OpClaveEquipo {
+			// La clave del equipo se borró (7 días) sin llegar: se anota en Argos (§14.5).
+			r.Negocio, r.Codigo, r.Error = true, CodigoClaveVencida, TextoClaveEquipo(CodigoClaveVencida)
+			return r
+		}
 		if errors.Is(err, errVencido) {
 			// Se borró a los 7 días (o al resolverse): no se manda nada; hay que tomarlo otra vez.
 			r.Negocio, r.Codigo, r.Error = true, CodigoFotoVencida, "los datos del titular se borraron (7 días): hay que tomarlos otra vez"
@@ -205,6 +210,9 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 			if err != nil {
 				r.Error = "no se pudo armar el cuerpo: " + err.Error()
 				return r
+			}
+			if f.Operacion == OpClaveEquipo {
+				mezcla = cuerpoClaveEquipo(mezcla)
 			}
 			cuerpo = mezcla
 		}
@@ -261,6 +269,9 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 	}
 	r.Negocio = EsNegocioEn(f.Operacion, er)
 	r.Error = describir(er)
+	if f.Operacion == OpClaveEquipo {
+		claveEquipoRechazada(er, &r)
+	}
 	if f.Operacion == OpAprovisionar && er.Status == http.StatusConflict && r.Codigo == CodigoAprovisionamientoEnCurso {
 		m.aprovisionamientoEnCurso(ctx, f, er, &r)
 	}
@@ -767,4 +778,32 @@ func TrabajoPeriodico(intervalo time.Duration) *river.PeriodicJob {
 	return river.NewPeriodicJob(river.PeriodicInterval(intervalo),
 		func() (river.JobArgs, *river.InsertOpts) { return ArgsProcesar{}, nil },
 		&river.PeriodicJobOpts{RunOnStart: true})
+}
+
+// claveEquipoRechazada: el error de una clave de equipo (0.16.0 §14.6) va a ultimo_error y a
+// integracion.pendiente_fallido solo como «HTTP <status> <código>» más el texto de Iris, nunca con el
+// detail de Argos (defensa: aunque Argos no repite el valor, el texto libre no se guarda). Con 409
+// equipo_cliente_distinto guarda `actual` (rol, serie, MAC; nunca la clave) para «Reemplazar equipo».
+func claveEquipoRechazada(er *conector.ErrorRemoto, r *resultadoIntento) {
+	switch {
+	case er.Bloqueado():
+		return // describir ya da un texto fijo
+	case er.Status == 0:
+		r.Error = "Argos no respondió"
+		return
+	}
+	texto := TextoClaveEquipo(r.Codigo)
+	if texto == "" {
+		if r.Negocio {
+			texto = "Argos rechazó la clave. Anótala en Argos."
+		} else {
+			texto = "Argos no pudo recibirla; se reintenta."
+		}
+	}
+	r.Error = strings.TrimSpace(fmt.Sprintf("HTTP %d %s", er.Status, r.Codigo)) + ": " + texto
+	if r.Codigo == CodigoEquipoClienteDistinto && er.EquipoActual != nil {
+		if b, err := json.Marshal(map[string]any{"actual": er.EquipoActual}); err == nil {
+			r.respuesta = b
+		}
+	}
 }

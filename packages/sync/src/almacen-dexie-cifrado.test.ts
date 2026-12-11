@@ -62,10 +62,38 @@ async function filasCrudas(nombre: string): Promise<{ operaciones: unknown[]; ll
 }
 
 describe("AlmacenDexie: datos sensibles cifrados", () => {
-    it("las cuatro operaciones del titular y la firma del contrato regenerado son las cifradas", () => {
+    it("las cuatro operaciones del titular, la firma del contrato regenerado y la clave de un equipo son las cifradas", () => {
         expect([...TIPOS_CIFRADOS].sort()).toEqual(
-            ["orden.activar_servicio", "orden.cambiar_plan", "orden.cambiar_titular", "orden.completar_datos", "orden.registrar_identidad", "orden.firmar_contrato"].sort(),
+            [
+                "orden.activar_servicio",
+                "orden.cambiar_plan",
+                "orden.cambiar_titular",
+                "orden.completar_datos",
+                "orden.registrar_identidad",
+                "orden.firmar_contrato",
+                "equipo.anotar_clave",
+            ].sort(),
         );
+    });
+
+    it("la clave y el usuario de un equipo del cliente (0.16.0 §14) no quedan en claro en IndexedDB", async () => {
+        const nombre = `iris-campo-cifrado-${++n}`;
+        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange }, ahora: RELOJ_FIJO });
+        const clave: OperacionLocal = {
+            ...identidad("0190f000-0000-7000-8000-0000000000c1", 1),
+            tipo: "equipo.anotar_clave",
+            datos: { rol: "router_cliente", serie: "HWTC1234", usuario: "admin-del-cliente", clave: "Clave-Secreta-Router-77" },
+        } as OperacionLocal;
+        await almacen.escribir({ operaciones: { poner: [clave] } });
+        const todo = textos((await filasCrudas(nombre)).operaciones).join("\n");
+        expect(todo).not.toContain("Clave-Secreta-Router-77");
+        expect(todo).not.toContain("admin-del-cliente");
+        expect(todo).not.toContain("HWTC1234");
+        const leidas = (await almacen.cargar()).operaciones;
+        expect(leidas[0]?.datos).toEqual(clave.datos);
+        await almacen.olvidarSensibles();
+        expect((await almacen.cargar()).operaciones).toHaveLength(0);
+        almacen.cerrar();
     });
 
     it("la fila de Dexie no tiene el documento ni la foto en claro, y se leen igual", async () => {

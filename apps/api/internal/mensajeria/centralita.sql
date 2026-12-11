@@ -146,9 +146,21 @@ SELECT * FROM mensajeria.llamadas WHERE id = ANY (@ids::uuid[]) AND origen = 'ce
 -- name: ListarLlamadasCliente :many
 -- Historial de llamadas (WhatsApp, centralita y directas del celular) con cursor (sono_en, id)
 -- descendente: por cliente, por ticket, por orden o las de la centralita que le sonaron a un usuario o
--- que marcó.
+-- que marcó. `solo_centralita` (historial de la empresa) deja solo las de la centralita y admite
+-- filtrar por dirección, estado, extensión (la que marcó, contestó o a la que le sonó), número o
+-- nombre del cliente (con clientes.ver) y hasta qué instante.
 SELECT l.* FROM mensajeria.llamadas l
 WHERE coalesce(l.empresa_id, 0) = @empresa::bigint
+  AND (NOT @solo_centralita::boolean OR l.origen = 'centralita')
+  AND (sqlc.narg('direccion')::text IS NULL OR l.direccion = sqlc.narg('direccion')::text)
+  AND (cardinality(@estados::text[]) = 0 OR l.estado = ANY (@estados::text[]))
+  AND (sqlc.narg('extension')::text IS NULL OR l.extension = sqlc.narg('extension')::text
+       OR EXISTS (SELECT 1 FROM mensajeria.centralita_receptores r WHERE r.llamada_id = l.id AND r.extension = sqlc.narg('extension')::text))
+  AND ((sqlc.narg('digitos')::text IS NULL AND sqlc.narg('texto')::text IS NULL)
+       OR (sqlc.narg('digitos')::text IS NOT NULL AND strpos(regexp_replace(l.numero, '[^0-9]', '', 'g'), sqlc.narg('digitos')::text) > 0)
+       OR (@con_nombres::boolean AND sqlc.narg('texto')::text IS NOT NULL AND EXISTS (SELECT 1 FROM integracion.argos_clientes c
+            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower(sqlc.narg('texto')::text)) > 0)))
+  AND (sqlc.narg('hasta')::timestamptz IS NULL OR l.sono_en < sqlc.narg('hasta')::timestamptz)
   AND (sqlc.narg('cliente_id')::bigint IS NULL OR l.cliente_id = sqlc.narg('cliente_id')::bigint)
   AND (sqlc.narg('ticket_id')::bigint IS NULL OR l.ticket_id = sqlc.narg('ticket_id')::bigint)
   AND (sqlc.narg('orden_id')::bigint IS NULL OR l.orden_id = sqlc.narg('orden_id')::bigint)
@@ -199,3 +211,15 @@ SELECT x.id, x.extension, x.tipo, c.id AS centralita_id, c.estado FROM mensajeri
 JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 WHERE x.usuario_id = @usuario::bigint AND x.activa AND c.activa AND coalesce(c.empresa_id, 0) = @empresa::bigint
 LIMIT 1;
+
+-- Copia de la conexión de otra empresa (la clave se copia en el servidor, nunca sale).
+
+-- name: CentralitasCopiables :many
+-- Las centralitas de otras empresas de las que la persona puede copiar la conexión (nunca el secreto).
+SELECT c.empresa_id, e.nombre AS empresa_nombre, c.nombre, c.host, c.puerto, c.usuario
+FROM mensajeria.centralitas c
+JOIN nucleo.empresas e ON e.id = c.empresa_id
+WHERE c.empresa_id <> @destino::bigint
+  AND c.secreto_cifrado IS NOT NULL AND c.huella_tls IS NOT NULL
+  AND (@todas::bool OR c.empresa_id = ANY (@empresas::bigint[]))
+ORDER BY lower(e.nombre), e.id;

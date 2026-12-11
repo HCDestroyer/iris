@@ -158,3 +158,36 @@ export function quienCentralita(l: Pick<Llamada, "titulo" | "numero" | "contacto
     if (l.numero === "") return { nombre: "Número oculto", conocido: false, varios: false };
     return { nombre: varios ? l.numero : "Número desconocido", conocido: false, varios };
 }
+
+/* Empresa a la que pertenece la centralita (la activa del selector): varias empresas pueden compartir la misma Issabel. */
+
+/** «Centralita · {empresa}»: el título de la pantalla dice en qué empresa se trabaja. */
+export function tituloCentralita(empresa: string | null | undefined): string {
+    return empresa ? `Centralita · ${empresa}` : "Centralita";
+}
+
+/** «Asignar extensión en {empresa}». */
+export function tituloAsignarExtension(empresa: string | null | undefined): string {
+    return empresa ? `Asignar extensión en ${empresa}` : "Asignar extensión";
+}
+
+/** Personas a las que se les puede asignar: las de la empresa activa y quien no tiene empresas propias (rol global). */
+export function personasDeEmpresa<T extends { empresas: readonly number[] }>(usuarios: readonly T[], empresa: number | null | undefined): T[] {
+    if (empresa == null) return [...usuarios];
+    return usuarios.filter((u) => u.empresas.length === 0 || u.empresas.includes(empresa));
+}
+
+/** Una centralita de otra empresa, como se ofrece para copiar su conexión (sin la contraseña). */
+export type OrigenCopia = { empresaId: number; empresaNombre: string; nombre: string; host: string; puerto: number; usuario: string };
+
+/** La línea de una opción de «Copiar la conexión»: empresa y a qué Issabel apunta. */
+export function etiquetaOrigenCopia(o: Pick<OrigenCopia, "empresaNombre" | "host" | "puerto">): string {
+    return `${o.empresaNombre} · ${o.host}:${o.puerto}`;
+}
+
+/** El texto del estado vacío (el título ya dice qué empresa es): cada empresa tiene su centralita. */
+export function textoSinCentralita(hayOrigenes: boolean): string {
+    return hayOrigenes
+        ? "Cada empresa tiene la suya, aunque varias usen la misma Issabel: créala o copia la conexión de otra empresa tuya."
+        : "Cada empresa tiene la suya, aunque varias usen la misma Issabel. Sin ella, a su equipo no le sale la ventana de quién llama ni puede llamar desde Iris.";
+}

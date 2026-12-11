@@ -23,7 +23,7 @@ import {
     TarjetaEncabezado,
     TarjetaTitulo,
 } from "@iris/ui";
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, Headset, Info, Monitor, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, Copy, Headset, History, Info, Monitor, Pencil, Plug, Plus, Power, PowerOff, RefreshCw, Settings2, ShieldCheck, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -31,8 +31,8 @@ import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { rutaExtension, TarjetaGrupos, TarjetaTelefono } from "@/componentes/telefono/administracion";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { activarCentralita, asignarExtension, confirmarHuella, desactivarCentralita, leerCentralita, leerExtensiones, personasParaExtension, probarCentralita, quitarExtension } from "@/lib/centralita/api";
-import { estadoConexion, huellaLegible, textoPrueba, ultimaSenal } from "@/lib/centralita/presentacion";
+import { activarCentralita, asignarExtension, confirmarHuella, desactivarCentralita, leerCentralita, leerCopiables, leerExtensiones, personasParaExtension, probarCentralita, quitarExtension } from "@/lib/centralita/api";
+import { estadoConexion, huellaLegible, personasDeEmpresa, textoPrueba, textoSinCentralita, tituloAsignarExtension, tituloCentralita, ultimaSenal } from "@/lib/centralita/presentacion";
 import { RUTA_CONEXION_CENTRALITA, seccionesCentralita } from "@/lib/centralita/secuencia";
 import { propsCompletar } from "@/lib/secuencias";
 import { PERMISO_ASIGNAR_EXTENSION, PERMISO_CONFIGURAR_CENTRALITA, type Centralita, type ExtensionCentralita, type PruebaCentralita } from "@/lib/centralita/tipos";
@@ -41,8 +41,11 @@ import { estadoExtension } from "@/lib/telefono/administracion";
 import { conClave, useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura, type Lectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
+import { PERMISO_VER_LLAMADAS } from "@/lib/voz/tipos";
+import { CopiarConexion } from "./copiar-conexion";
 
 const RUTA_CONEXION = RUTA_CONEXION_CENTRALITA;
+const RUTA_HISTORIAL_LLAMADAS = "/administracion/integraciones/centralita/llamadas";
 
 /** Lleva a una tarjeta de esta pantalla (el scroll va dentro del contenedor) y le pasa el foco. */
 function irA(id: string) {
@@ -61,8 +64,10 @@ function irA(id: string) {
  * pantalla (más de 3 campos); la primera vez es un asistente por pasos.
  */
 export function PaginaCentralita() {
-    const { puede } = useSesion();
+    const { puede, yo } = useSesion();
     const configura = puede([PERMISO_CONFIGURAR_CENTRALITA]);
+    // La centralita es de la empresa activa del selector: la pantalla dice cuál es.
+    const empresa = yo.empresaActiva?.nombre ?? null;
     const lectura = useLectura((signal) => leerCentralita(signal));
     if (lectura.estado === "cargando") return <Esqueleto className="h-48" />;
     if (lectura.estado === "error") return <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="la centralita" />;
@@ -70,12 +75,13 @@ export function PaginaCentralita() {
     if (!c) {
         return (
             <>
-                <EncabezadoPagina titulo="Centralita" descripcion="Cuando suene la extensión de alguien de tu equipo, Iris le muestra quién llama." />
+                <EncabezadoPagina titulo={tituloCentralita(empresa)} descripcion="Cuando suene la extensión de alguien de tu equipo, Iris le muestra quién llama." />
                 <div className="grid gap-4">
+                    <SinCentralita empresa={empresa} configura={configura} alCambiar={() => void lectura.refrescar({ silencioso: true })} />
                     <SecuenciaAvance
                         titulo="Centralita lista"
                         secciones={seccionesCentralita(null, null, { configura })}
-                        {...(configura ? { textoCompletar: "Conectar centralita" } : { ocultarCompletar: true })}
+                        ocultarCompletar
                     />
                     {configura ? null : (
                         <p className="text-sm text-muted-foreground" data-slot="nota-sin-permiso">
@@ -89,10 +95,60 @@ export function PaginaCentralita() {
             </>
         );
     }
-    return <ConCentralita centralita={c} configura={configura} asigna={puede([PERMISO_ASIGNAR_EXTENSION])} alCambiar={() => void lectura.refrescar({ silencioso: true })} />;
+    return <ConCentralita centralita={c} empresa={empresa} configura={configura} asigna={puede([PERMISO_ASIGNAR_EXTENSION])} alCambiar={() => void lectura.refrescar({ silencioso: true })} />;
 }
 
-function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centralita: Centralita; configura: boolean; asigna: boolean; alCambiar: () => void }) {
+/**
+ * La empresa activa no tiene centralita (cada empresa tiene la suya aunque compartan la Issabel): lo dice
+ * con su nombre y ofrece crearla o, si la persona opera en otra empresa que sí tiene, copiar su conexión
+ * (la contraseña se copia en el servidor, nunca pasa por el navegador).
+ */
+function SinCentralita({ empresa, configura, alCambiar }: { empresa: string | null; configura: boolean; alCambiar: () => void }) {
+    const copiables = useLectura((signal) => (configura ? leerCopiables(signal) : Promise.resolve([])));
+    const [copiar, setCopiar] = useState(false);
+    const origenes = copiables.estado === "listo" ? copiables.datos : [];
+    return (
+        <Tarjeta data-slot="sin-centralita">
+            <EstadoVacio
+                icono={Headset}
+                titulo={empresa ? `${empresa} no tiene centralita` : "Esta empresa no tiene centralita"}
+                descripcion={textoSinCentralita(configura && origenes.length > 0)}
+                accion={
+                    configura ? (
+                        <div className="flex flex-wrap justify-center gap-2">
+                            <Boton asChild>
+                                <Link href={RUTA_CONEXION}>
+                                    <Plus />
+                                    {empresa ? `Crear la centralita de ${empresa}` : "Crear la centralita"}
+                                </Link>
+                            </Boton>
+                            {origenes.length > 0 ? (
+                                <Boton variante="secundario" onClick={() => setCopiar(true)}>
+                                    <Copy />
+                                    Copiar la conexión de otra empresa
+                                </Boton>
+                            ) : null}
+                        </div>
+                    ) : null
+                }
+            />
+            {copiar ? (
+                <CopiarConexion
+                    empresa={empresa}
+                    origenes={origenes}
+                    alCerrar={() => setCopiar(false)}
+                    alCopiar={() => {
+                        setCopiar(false);
+                        alCambiar();
+                    }}
+                />
+            ) : null}
+        </Tarjeta>
+    );
+}
+
+function ConCentralita({ centralita: c, empresa, configura, asigna, alCambiar }: { centralita: Centralita; empresa: string | null; configura: boolean; asigna: boolean; alCambiar: () => void }) {
+    const { puede } = useSesion();
     const extensiones = useLectura((signal) => (asigna ? leerExtensiones(c.id, signal).then((d) => d ?? []) : Promise.resolve<ExtensionCentralita[]>([])));
     const router = useRouter();
     const secciones = seccionesCentralita(c, asigna ? extensiones : null, {
@@ -103,17 +159,27 @@ function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centra
     return (
         <>
             <EncabezadoPagina
-                titulo={c.nombre}
-                descripcion="Issabel · ventana de quién llama y teléfono en el panel"
+                titulo={tituloCentralita(empresa)}
+                descripcion={`${c.nombre} · Issabel · ventana de quién llama y teléfono en el panel`}
                 acciones={
-                    configura ? (
-                        <Boton variante="secundario" asChild>
-                            <Link href={RUTA_CONEXION}>
-                                <Pencil />
-                                Editar
-                            </Link>
-                        </Boton>
-                    ) : null
+                    <>
+                        {puede([PERMISO_VER_LLAMADAS]) ? (
+                            <Boton variante="contorno" asChild>
+                                <Link href={RUTA_HISTORIAL_LLAMADAS}>
+                                    <History />
+                                    Historial de llamadas
+                                </Link>
+                            </Boton>
+                        ) : null}
+                        {configura ? (
+                            <Boton variante="contorno" asChild>
+                                <Link href={RUTA_CONEXION}>
+                                    <Pencil />
+                                    Editar
+                                </Link>
+                            </Boton>
+                        ) : null}
+                    </>
                 }
             />
             <div className="grid gap-4">
@@ -129,7 +195,7 @@ function ConCentralita({ centralita: c, configura, asigna, alCambiar }: { centra
                 />
                 <Conexion centralita={c} configura={configura} alCambiar={alCambiar} />
                 <TarjetaTelefono centralita={c} configura={configura} alCambiar={alCambiar} />
-                {asigna ? <Extensiones centralita={c} lectura={extensiones} /> : null}
+                {asigna ? <Extensiones centralita={c} empresa={empresa} lectura={extensiones} /> : null}
                 {configura ? <TarjetaGrupos centralita={c} /> : null}
             </div>
         </>
@@ -360,7 +426,7 @@ const TONO_FILA = { success: "exito", warning: "atencion", error: "peligro", inf
  * Las extensiones como lista (`ListaFilas`): cada fila abre su configuración (dónde contesta y la
  * credencial) y su `⋯` lleva «Configurar» y, al final y en rojo, «Quitar extensión».
  */
-function Extensiones({ centralita: c, lectura }: { centralita: Centralita; lectura: Lectura<ExtensionCentralita[]> }) {
+function Extensiones({ centralita: c, empresa, lectura }: { centralita: Centralita; empresa: string | null; lectura: Lectura<ExtensionCentralita[]> }) {
     const router = useRouter();
     const [asignar, setAsignar] = useState(false);
     const [quitar, setQuitar] = useState<ExtensionCentralita | null>(null);
@@ -433,6 +499,7 @@ function Extensiones({ centralita: c, lectura }: { centralita: Centralita; lectu
             {asignar ? (
                 <AsignarExtension
                     centralita={c}
+                    empresa={empresa}
                     alCerrar={() => setAsignar(false)}
                     alAsignar={() => {
                         setAsignar(false);
@@ -470,7 +537,8 @@ function Extensiones({ centralita: c, lectura }: { centralita: Centralita; lectu
 }
 
 /** Persona y extensión: 2 campos, en un diálogo. */
-function AsignarExtension({ centralita: c, alCerrar, alAsignar }: { centralita: Centralita; alCerrar: () => void; alAsignar: () => void }) {
+function AsignarExtension({ centralita: c, empresa, alCerrar, alAsignar }: { centralita: Centralita; empresa: string | null; alCerrar: () => void; alAsignar: () => void }) {
+    const { yo } = useSesion();
     const personas = useLectura((signal) => personasParaExtension(signal));
     const [usuario, setUsuario] = useState("");
     const [extension, setExtension] = useState("");
@@ -478,12 +546,19 @@ function AsignarExtension({ centralita: c, alCerrar, alAsignar }: { centralita: 
     const [enviando, setEnviando] = useState(false);
     const clave = useClaveIdempotencia();
     const extValida = /^[0-9]{2,8}$/.test(extension);
-    const lista = personas.estado === "listo" ? personas.datos : [];
+    // La lista del servidor trae a las personas de todas tus empresas; la extensión es de la empresa activa.
+    const lista = personas.estado === "listo" ? personasDeEmpresa(personas.datos, yo.empresaActiva?.id) : [];
     return (
         <Dialogo open onOpenChange={(a) => !a && alCerrar()}>
-            <DialogoContenido titulo="Asignar extensión">
+            <DialogoContenido titulo={tituloAsignarExtension(empresa)}>
                 <div className="grid gap-3">
-                    <CampoSelector etiqueta="Persona" value={usuario} onChange={(e) => setUsuario(e.target.value)} disabled={personas.estado !== "listo"}>
+                    <CampoSelector
+                        etiqueta="Persona"
+                        value={usuario}
+                        onChange={(e) => setUsuario(e.target.value)}
+                        disabled={personas.estado !== "listo"}
+                        {...(empresa ? { ayuda: `Solo aparecen las personas de ${empresa}.` } : {})}
+                    >
                         <option value="">{personas.estado === "cargando" ? "Cargando…" : "Elegir…"}</option>
                         {lista.map((p) => (
                             <option key={p.id} value={String(p.id)}>
