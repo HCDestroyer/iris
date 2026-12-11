@@ -123,6 +123,11 @@ type Interna = {
     sesion: SesionSip;
     parar: (() => void) | null;
     microfono: MediaStream | null;
+    /**
+     * Se pidió «en espera» mientras aún marcaba (JsSIP solo pone en espera una llamada establecida):
+     * el micrófono queda cerrado y, al contestar, se pone en espera (contratos/voz.md §3.13).
+     */
+    esperaPendiente?: boolean;
 };
 
 /** Cuánto antes del vencimiento del TURN se piden credenciales nuevas. */
@@ -408,9 +413,11 @@ export class MotorTelefono {
         });
         s.on("accepted", () => {
             if (l.datos.fase !== "en_curso") this.cambiar(l, { fase: "en_curso", desde: this.ahora() });
+            this.esperaAlContestar(l);
         });
         s.on("confirmed", () => {
             if (l.datos.fase !== "en_curso") this.cambiar(l, { fase: "en_curso", desde: this.ahora() });
+            this.esperaAlContestar(l);
         });
         s.on("hold", (e) => {
             if (e.originator === "local") this.cambiar(l, { enEspera: true });
@@ -429,6 +436,17 @@ export class MotorTelefono {
         };
         s.on("ended", fin);
         s.on("failed", fin);
+    }
+
+    /** Contestó la que se pidió en espera mientras marcaba: ahora sí, en espera. */
+    private esperaAlContestar(l: Interna) {
+        if (!l.esperaPendiente) return;
+        if (l.sesion.hold()) l.esperaPendiente = false;
+    }
+
+    /** El micrófono de la llamada, abierto o cerrado (sin pasar por JsSIP: no es «silenciar»). */
+    private microfonoAbierto(l: Interna, si: boolean) {
+        for (const t of l.microfono?.getAudioTracks() ?? []) t.enabled = si;
     }
 
     private limpiar(l: Interna) {
@@ -510,6 +528,13 @@ export class MotorTelefono {
     espera(id: string, si: boolean) {
         const l = this.llamadas.get(id);
         if (!l) return;
+        if (l.datos.fase === "llamando") {
+            // Aún marca: se cierra el micrófono y se pone en espera al contestar.
+            l.esperaPendiente = si;
+            this.microfonoAbierto(l, !si);
+            this.cambiar(l, { enEspera: si });
+            return;
+        }
         if (si) l.sesion.hold();
         else {
             for (const otra of this.llamadas.values()) {

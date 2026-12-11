@@ -14,6 +14,9 @@ import { escucharEventos } from "@/lib/voz/canal";
 import { ErrorMicrofono, permisoMicrofono, pedirMicrofono, soltarMicrofono } from "@/lib/voz/medios";
 import { sonarTimbre } from "@/lib/voz/timbre";
 import type { Llamada } from "@/lib/voz/tipos";
+import { quienCentralita } from "@/lib/centralita/presentacion";
+import { claveLinea, type FaseLinea, type Linea } from "@/lib/llamadas/coordinar";
+import { useCoordinador, usePublicarLineas } from "../llamadas/coordinador";
 
 /*
  * El teléfono de Iris en el panel (E4c, contratos/voz.md §3.12; maqueta aprobada el 21 nov 2026).
@@ -146,6 +149,7 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
             }),
     );
     const estado = useSyncExternalStore(motor.suscribir, motor.leer, motor.leer);
+    const coordinador = useCoordinador();
 
     // Una sola pestaña.
     const pestanas = useRef<Pestanas | null>(null);
@@ -344,7 +348,15 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
 
     async function contestar(id: string) {
         setPanelAbierto(true);
+        // «Pausar y contestar»: una de WhatsApp queda en espera (las del teléfono las pone el motor).
+        coordinador.pausarOtras(claveLinea("centralita", id));
         await motor.contestar(id);
+    }
+
+    function espera(id: string, si: boolean) {
+        // «Volver» con esta: la que se hablaba (de cualquier sistema) queda en espera.
+        if (!si) coordinador.pausarOtras(claveLinea("centralita", id));
+        motor.espera(id, si);
     }
 
     async function llamar(o: OpcionLlamar) {
@@ -373,9 +385,21 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
         const l = marcacion.llamada;
         if (l) actualizarLlamadaIris(l);
         setPanelAbierto(true);
+        coordinador.pausarOtras(claveLinea("centralita", "saliente"));
         const id = await motor.llamar(marcacion.destino, { numero: o.numero, nombre: o.nombre, llamadaId: l?.id ?? null, interna: !l });
         if (!id) avisar({ tono: "error", titulo: "No se pudo llamar", descripcion: "Revisa el micrófono y la conexión, e intenta otra vez." });
     }
+
+    // Sus llamadas en el coordinador de la pestaña (§3.13): un solo «ocupado» con WhatsApp.
+    const lineas: Linea[] = estado.llamadas.flatMap((l) => {
+        const fase: FaseLinea | null = l.fase === "terminada" ? null : l.fase;
+        if (!fase) return [];
+        const iris = llamadaIris(l);
+        const q = iris ? quienCentralita(iris) : null;
+        const nombre = q?.conocido ? q.nombre : l.nombre && l.nombre !== l.numero ? l.nombre : l.numero || "Número oculto";
+        return [{ clave: claveLinea("centralita", l.id), origen: "centralita", id: l.id, fase, enEspera: l.enEspera, pausable: true, nombre, desde: l.desde }];
+    });
+    usePublicarLineas("telefono", lineas, { espera: (id, si) => motor.espera(id, si) });
 
     const valor: ContextoTelefono = {
         estado,
@@ -389,7 +413,7 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
         rechazar: (id) => motor.rechazar(id),
         colgar: (id) => motor.colgar(id),
         silenciar: (id, si) => motor.silenciar(id, si),
-        espera: (id, si) => motor.espera(id, si),
+        espera,
         tono: (id, d) => motor.tono(id, d),
         transferir: (id, n) => motor.transferir(id, n),
         llamar,

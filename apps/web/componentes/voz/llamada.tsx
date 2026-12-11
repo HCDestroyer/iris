@@ -2,7 +2,7 @@
 
 import { hayProteccion, salirDeConversacion } from "@/lib/conversaciones/salida";
 import { avisar, Aviso, Boton, CampoArea, CampoSelector, Cargando, cn, Dialogo, DialogoConfirmar, DialogoContenido, DialogoPie, InsigniaEstado } from "@iris/ui";
-import { Banknote, CalendarPlus, LifeBuoy, Mic, MicOff, Phone, PhoneCall, PhoneIncoming, PhoneOff, PhoneOutgoing, RotateCw, UserRound, X } from "lucide-react";
+import { Banknote, CalendarPlus, LifeBuoy, Mic, MicOff, Pause, Phone, Play, PhoneCall, PhoneIncoming, PhoneOff, PhoneOutgoing, RotateCw, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -17,6 +17,8 @@ import { quienLlama, reloj, RESULTADOS, textoAviso } from "@/lib/voz/presentacio
 import type { Llamada, ResultadoLlamada } from "@/lib/voz/tipos";
 import { DialogoTicket } from "../conversaciones/ficha";
 import { useVoz } from "./proveedor";
+import { claveLinea, modoEntrante } from "@/lib/llamadas/coordinar";
+import { EnPilaAvisos, useLineas } from "../llamadas/coordinador";
 
 /**
  * ¿El cliente que llama tiene saldo vencido? Solo viaja en el detalle de la llamada
@@ -87,6 +89,7 @@ export function AvisoLlamada() {
     const saldoVencido = useSaldoVencido(llamada);
     const { puede } = useSesion();
     const [paraTodos, setParaTodos] = useState(false);
+    const lineas = useLineas();
     const cerrar = voz?.cerrar;
     const esAviso = estado?.fase === "aviso";
     // El mensaje llano se va solo: no pide hacer nada.
@@ -102,6 +105,7 @@ export function AvisoLlamada() {
     if (estado.fase === "aviso") {
         const t = textoAviso(estado.motivo, estado.quien, estado.saliente === true);
         return (
+            <EnPilaAvisos>
             <section role="status" aria-label="Llamada" data-slot="aviso-llamada" data-fase="aviso" data-motivo={estado.motivo} data-saliente={estado.saliente || undefined} className={cn(marco, "border-border bg-card")}>
                 <div className="flex min-w-0 items-start gap-2.5">
                     <PhoneOff aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -114,18 +118,23 @@ export function AvisoLlamada() {
                     </Boton>
                 </div>
             </section>
+            </EnPilaAvisos>
         );
     }
     if (!llamada) return null;
     const quien = quienLlama(llamada);
     const sonando = estado.fase === "sonando";
+    // ¿Ya hablas en otra llamada (de la centralita)? (§3.13)
+    const modo = modoEntrante(lineas, claveLinea("whatsapp", llamada.id));
     return (
+        <EnPilaAvisos>
         <section
             role="alertdialog"
             aria-label={`Llamada entrante de ${quien.nombre}`}
             data-slot="aviso-llamada"
             data-fase={estado.fase}
             data-timbre={voz.timbre ? "sonando" : undefined}
+            data-otra-llamada={modo !== "libre" ? modo : undefined}
             className={cn(marco, "border-primary/50 bg-card ring-2 ring-primary/25")}
         >
             <CabeceraLlamada
@@ -141,6 +150,15 @@ export function AvisoLlamada() {
                 <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-slot="aviso-permiso">
                     <Mic aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                     Al contestar, el navegador te va a pedir permiso para usar el micrófono: acéptalo para poder hablar.
+                </p>
+            ) : null}
+            {sonando && modo === "pausar" ? (
+                <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">
+                    Estás en otra llamada. Si contestas, esa queda <b>en espera</b> hasta que vuelvas.
+                </p>
+            ) : sonando && modo === "fuera" ? (
+                <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">
+                    Estás en otra llamada en tu teléfono de escritorio: ponla en espera allí antes de contestar.
                 </p>
             ) : null}
             {sonando ? (
@@ -161,8 +179,8 @@ export function AvisoLlamada() {
                             if (id !== undefined && !yaAhi && !document.querySelector('[data-slot="formulario-pagina"]') && !hayProteccion()) router.push(hrefConversacion(id));
                         }}
                     >
-                        <Phone />
-                        Contestar
+                        {modo === "pausar" ? <Pause /> : <Phone />}
+                        {modo === "pausar" ? "Pausar y contestar" : "Contestar"}
                     </Boton>
                 </div>
             ) : (
@@ -188,11 +206,15 @@ export function AvisoLlamada() {
                 }}
             />
         </section>
+        </EnPilaAvisos>
     );
 }
 
-/** El marco del aviso de llamada: flotante bajo la barra superior (ancho completo en el teléfono). */
-export const MARCO_AVISO = "fixed inset-x-2 top-[calc(env(safe-area-inset-top)+4rem)] z-50 mx-auto grid w-auto max-w-sm gap-3 rounded-xl border p-3.5 shadow-lg sm:inset-x-auto sm:right-4 sm:w-[22rem]";
+/**
+ * El marco de un aviso de llamada dentro de la pila (`EnPilaAvisos`, contratos/voz.md §3.13): la
+ * pila flota bajo la barra superior y los apila uno debajo del otro.
+ */
+export const MARCO_AVISO = "pointer-events-auto grid w-full shrink-0 gap-3 rounded-xl border p-3.5 shadow-lg";
 
 /**
  * Cabecera del aviso de una llamada entrante: el mismo para WhatsApp y para la centralita (E4a; E4c
@@ -227,9 +249,10 @@ function useTranscurrido(desde: number | null): number {
 
 /**
  * Barra de la llamada en curso: bajo la barra superior, en todas las pantallas del panel. Tiempo,
- * «Silenciar», «Colgar» y el acceso a la conversación (con la ficha del cliente).
+ * «Silenciar», «Colgar» y el acceso a la conversación (con la ficha del cliente). La pinta
+ * `BarraLlamadas` (una sola barra para WhatsApp y la centralita, §3.13); en `extra`, las que esperan.
  */
-export function BarraLlamada() {
+export function BarraLlamada({ extra }: { extra?: ReactNode } = {}) {
     const voz = useVoz();
     const ruta = usePathname();
     const params = useSearchParams();
@@ -252,7 +275,9 @@ export function BarraLlamada() {
                 <p role="status" className="min-w-0 flex-1 truncate text-sm font-semibold">
                     {estado.paso === "preparando" ? "Preparando la llamada a " : "Llamando a "}
                     {estado.titulo}…
+                    {voz.enEspera ? <span className="ml-2 text-xs font-normal text-warning">En espera</span> : null}
                 </p>
+                {extra}
                 {!enSuConversacion ? (
                     <Boton asChild variante="fantasma" tamano="sm" className="px-2 sm:px-3">
                         <Link href={hrefConversacion(estado.conversacionId)} aria-label="Ver cliente">
@@ -277,9 +302,10 @@ export function BarraLlamada() {
             aria-label="Llamada en curso"
             data-slot="barra-llamada"
             data-silenciada={silenciada || undefined}
+            data-en-espera={voz.enEspera || undefined}
             className="sticky top-0 z-[15] mb-3 flex h-[3.25rem] rounded-xl border min-w-0 items-center gap-2 border-b border-primary/40 bg-[color-mix(in_oklab,var(--iris-primario)_12%,var(--iris-tarjeta))] px-3 sm:gap-3 sm:px-4 lg:px-6"
         >
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-success motion-safe:animate-pulse" />
+            <span aria-hidden className={cn("size-2 shrink-0 rounded-full motion-safe:animate-pulse", voz.enEspera ? "bg-warning" : "bg-success")} />
             <PhoneCall aria-hidden className="size-4 shrink-0 text-primary" />
             <p className="min-w-0 flex-1 truncate text-sm">
                 <span className="font-semibold">
@@ -288,9 +314,11 @@ export function BarraLlamada() {
                 </span>
                 <span className="sr-only">, </span>
                 <span role="timer" aria-label="Tiempo de la llamada" className="ml-2 font-mono text-[0.8125rem] text-muted-foreground tabular-nums">
+                    {voz.enEspera ? "En espera · " : ""}
                     {reloj(segundos)}
                 </span>
             </p>
+            {extra}
             {llamada.conversacionId !== undefined && !enSuConversacion ? (
                 <Boton asChild variante="fantasma" tamano="sm" className="px-2 sm:px-3">
                     <Link href={hrefConversacion(llamada.conversacionId)} aria-label="Ver cliente">
@@ -299,10 +327,17 @@ export function BarraLlamada() {
                     </Link>
                 </Boton>
             ) : null}
-            <Boton variante={silenciada ? "primario" : "secundario"} tamano="sm" aria-pressed={silenciada} aria-label={silenciada ? "Activar micrófono" : "Silenciar"} onClick={() => voz.silenciar(!silenciada)}>
-                {silenciada ? <MicOff /> : <Mic />}
-                <span className="hidden sm:inline">{silenciada ? "Silenciada" : "Silenciar"}</span>
-            </Boton>
+            {voz.enEspera ? (
+                <Boton tamano="sm" className="px-2 sm:px-3" onClick={voz.volver}>
+                    <Play />
+                    Volver
+                </Boton>
+            ) : (
+                <Boton variante={silenciada ? "primario" : "secundario"} tamano="sm" aria-pressed={silenciada} aria-label={silenciada ? "Activar micrófono" : "Silenciar"} onClick={() => voz.silenciar(!silenciada)}>
+                    {silenciada ? <MicOff /> : <Mic />}
+                    <span className="hidden sm:inline">{silenciada ? "Silenciada" : "Silenciar"}</span>
+                </Boton>
+            )}
             <Boton variante="contornoPeligro" tamano="sm" onClick={voz.colgar} disabled={!llamada.puede.colgar}>
                 <PhoneOff />
                 Colgar

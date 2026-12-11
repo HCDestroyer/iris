@@ -19,6 +19,11 @@ import { reloj } from "@/lib/voz/presentacion";
 import { useTelefono } from "../telefono/proveedor";
 import type { Llamada, ResultadoLlamada } from "@/lib/voz/tipos";
 import { CabeceraLlamada, MARCO_AVISO, Senales } from "./llamada";
+import { claveLinea } from "@/lib/llamadas/coordinar";
+import { EnPilaAvisos, usePublicarLineas } from "../llamadas/coordinador";
+
+/** La llamada del teléfono de escritorio no se pone en espera desde Iris. */
+const SIN_ESPERA = { espera: () => undefined };
 
 /*
  * Centralita Issabel, E4a (contratos/voz.md §3.12): cuando suena la extensión de esta persona, el
@@ -143,6 +148,16 @@ function AvisoCentralita({ yoId }: { yoId: number }) {
     }, [vista, otro, cerrar]);
     const segundos = useSegundos(llamada?.estado === "en_curso" ? llamada.contestadaEn : null);
     const telefono = useTelefono();
+    // Hablas por tu teléfono de escritorio: ocupa (§3.13), pero el audio no está en esta pestaña y
+    // Iris no lo puede poner en espera. Las del teléfono de Iris las publica su proveedor.
+    const deEscritorio = !!llamada && !vista?.cerrada && llamada.estado === "en_curso" && llamada.usuario?.id === yoId && !telefono?.cubre(llamada);
+    usePublicarLineas(
+        "centralita-escritorio",
+        deEscritorio && llamada
+            ? [{ clave: claveLinea("centralita", llamada.id), origen: "centralita", id: llamada.id, fase: "en_curso", enEspera: false, pausable: false, nombre: quienCentralita(llamada).nombre, desde: Date.parse(llamada.contestadaEn ?? "") || null }]
+            : [],
+        SIN_ESPERA,
+    );
     if (!vista || !llamada) return null;
     // Suena en el teléfono de Iris (E4c): su ventana (con «Contestar») y su panel (con la nota) la muestran.
     if (telefono?.cubre(llamada)) return null;
@@ -157,6 +172,7 @@ function AvisoCentralita({ yoId }: { yoId: number }) {
           ? `Suena tu extensión ${ext ?? ""} · ${llamada.numero || "sin número"}`
           : `En llamada · ${reloj(segundos)}${ext ? ` · ext. ${ext}` : ""}`;
     return (
+        <EnPilaAvisos>
         <section
             role={sonando ? "alertdialog" : "status"}
             aria-label={`Llamada de la centralita: ${quien.nombre}`}
@@ -177,6 +193,7 @@ function AvisoCentralita({ yoId }: { yoId: number }) {
             />
             {otro ? <p className="text-xs text-muted-foreground">Esta ventana se cierra sola.</p> : <Acciones llamada={llamada} alCambiar={(l) => setVista({ llamada: l, cerrada: false, notaPendiente: false })} />}
         </section>
+        </EnPilaAvisos>
     );
 }
 
