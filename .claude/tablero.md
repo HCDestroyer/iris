@@ -68,8 +68,8 @@
 | 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
 | 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
-| 🔵 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
-| 🔵 | Colgar desde Iris corta la llamada (BYE del navegador en entrantes) | #388 | agente-telefono-wss |
+| ✅ | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
+| 🔵 | Colgar desde Iris corta la llamada (BYE del navegador en entrantes; CI verde) | #388 | agente-telefono-wss |
 | 🔵 | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | #391 | agente-llamadas-unificadas |
 | 🔵 | Guía de la centralita con el caso real | #390 | agente-doc-centralita |
 
