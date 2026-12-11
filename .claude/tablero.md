@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 11 dic 2026 · `agente-llamadas-unificadas` toma «Llamadas de WhatsApp y centralita a la vez»
+Última actualización: 11 dic 2026 · `agente-doc-centralita` toma la guía de la centralita con el caso real
 
 ## Resumen
 
@@ -71,6 +71,7 @@
 | 🔵 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
 | 🔵 | Colgar desde Iris corta la llamada (BYE del navegador en entrantes) | #388 | agente-telefono-wss |
 | 🟡 | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | — | agente-llamadas-unificadas |
+| 🟡 | Guía de la centralita con el caso real | — | agente-doc-centralita |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
