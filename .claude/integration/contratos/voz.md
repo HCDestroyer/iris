@@ -618,7 +618,11 @@ extensión, en minúsculas: `busy`, `noanswer`, `cancel`, `chanunavail`, `conges
 `torture` u `otro`), `causa` (Q.850 del `Hangup` de su canal, 0–127) y `causa_texto` (≤ 60, saneado;
 no viaja a la API). En la API, `centralita.receptores[]` suma `senal`, `causa` y `senalTexto` (en
 llano, del servidor: «ocupado (causa 17)»); `llamada.perdida` suma `senales[]` (`extension`, `senal`,
-`causa`), sin números ni nombres. Nunca un motivo supuesto: BUSY no es «No molestar».
+`causa`), sin números ni nombres. Nunca un motivo supuesto: BUSY no es «No molestar». La señal se
+guarda solo mientras la llamada suena o ya está perdida (nunca de una contestada, y la API solo la da
+en una perdida). La `causa` de `senales[]` es de **mejor esfuerzo**: si el `Hangup` de la extensión
+llega después del `Hangup` maestro, el evento sale sin esa causa y la fila se completa después (la
+lista de llamadas sí la muestra).
 
 ### 2.11 Relación con lo que ya existe
 

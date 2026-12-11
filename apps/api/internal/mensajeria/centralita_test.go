@@ -432,6 +432,45 @@ func TestCentralitaSenalCuandoNoSuena(t *testing.T) {
 	}
 }
 
+// Una llamada contestada no lleva «motivo cuando no suena»: ni la causa de colgar del que contestó ni la
+// señal de los demás del grupo se guardan después de contestar, y la API no da señal de una contestada.
+func TestCentralitaSenalNoEnContestadas(t *testing.T) {
+	x := nuevoBancoCentralita(t)
+	x.conectar()
+	x.asignar(x.agente, "201")
+	x.asignar(x.otro, "202")
+	x.arrancar()
+	cur := x.cursor(x.agente)
+	const linked = "1700.400"
+	x.ami.Emitir("Event", "DialBegin", "Channel", "Local/201@from-queue-0000002b;2", "CallerIDNum", "55123480", "DestChannel", "PJSIP/201-0000005a", "Linkedid", linked)
+	x.ami.Emitir("Event", "DialBegin", "Channel", "Local/202@from-queue-0000002c;2", "CallerIDNum", "55123480", "DestChannel", "SIP/202-0000005b", "Linkedid", linked)
+	id := ultimo(x.eventos(x.agente, &cur, "llamada_entrante"), "llamada_entrante")["llamada"].(map[string]any)["id"].(string)
+	// 202 rechaza mientras suena (se guarda), 201 contesta.
+	x.ami.Emitir("Event", "DialEnd", "Channel", "Local/202@from-queue-0000002c;2", "DestChannel", "SIP/202-0000005b", "DialStatus", "BUSY", "Linkedid", linked)
+	x.ami.Emitir("Event", "DialEnd", "Channel", "Local/201@from-queue-0000002b;2", "DestChannel", "PJSIP/201-0000005a", "DialStatus", "ANSWER", "Linkedid", linked)
+	ultimo(x.eventos(x.agente, &cur, "llamada_actualizada"), "llamada_actualizada")
+	// Ya contestada: la causa de colgar de 201 no se guarda.
+	x.ami.Emitir("Event", "Hangup", "Channel", "PJSIP/201-0000005a", "Uniqueid", "1700.401", "Linkedid", linked, "Cause", "16", "Cause-txt", "Normal Clearing")
+	x.ami.Emitir("Event", "Hangup", "Channel", "PJSIP/claro-1", "Uniqueid", linked, "Linkedid", linked)
+	ultimo(x.eventos(x.agente, &cur, "llamada_terminada"), "llamada_terminada")
+	var n int
+	if err := x.bd.QueryRow(x.ctx, `SELECT count(*) FROM mensajeria.centralita_receptores WHERE llamada_id = $1 AND extension = '201' AND (senal IS NOT NULL OR causa IS NOT NULL)`, id).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("se guardó la señal del que contestó: %d %v", n, err)
+	}
+	r := x.api(x.agente, http.MethodGet, "/centralitas/llamadas?mias=true", nil)
+	x.exigir(r, http.StatusOK)
+	for _, d := range r.cuerpo["data"].([]any) {
+		if d.(map[string]any)["id"] != id {
+			continue
+		}
+		for _, p := range d.(map[string]any)["centralita"].(map[string]any)["receptores"].([]any) {
+			if q := p.(map[string]any); q["senal"] != nil || q["causa"] != nil || q["senalTexto"] != nil {
+				t.Fatalf("una contestada no lleva señal: %v", q)
+			}
+		}
+	}
+}
+
 func TestCentralitaIgnoraInternasNoRegistradasYAvalancha(t *testing.T) {
 	x := nuevoBancoCentralita(t)
 	x.conectar()

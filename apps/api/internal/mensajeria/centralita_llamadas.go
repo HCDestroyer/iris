@@ -152,7 +152,14 @@ func (m *Modulo) vistaLlamadas(ctx context.Context, q *mensajeriabd.Queries, fil
 		if !celular && (f.Origen != "centralita" || f.CentralitaID == nil) {
 			continue
 		}
-		c := &CentralitaDeLlamada{Extension: f.Extension, Receptores: receptores[f.ID], Coincidencias: f.Coincidencias,
+		rs := receptores[f.ID]
+		if f.Estado != LlamadaPerdida {
+			// «Motivo cuando no suena» solo en una perdida: una contestada (o que suena) no lleva señal.
+			for i := range rs {
+				rs[i].Senal, rs[i].Causa, rs[i].SenalTexto = nil, nil, nil
+			}
+		}
+		c := &CentralitaDeLlamada{Extension: f.Extension, Receptores: rs, Coincidencias: f.Coincidencias,
 			Candidatos: []CandidatoCentralita{}, Asociacion: f.Asociacion}
 		if f.CentralitaID != nil {
 			c.ID = *f.CentralitaID
@@ -304,8 +311,10 @@ func nuevoProcesarHechoAMI(m *Modulo) *auditoria.Caso[entradaHechoAMI, bool] {
 			case hechoCuelga:
 				return m.cerrarLlamadaCentralita(ctx, t, q, l, ahora, nil)
 			case hechoSenal:
-				// Solo de una entrante (las filas de receptores son de ellas); no cambia la llamada.
-				if l.Direccion != "entrante" {
+				// Solo de una entrante (las filas de receptores son de ellas) que nadie contestó: mientras
+				// suena o ya perdida (un Hangup que llega después del maestro completa la fila). De una
+				// contestada no se guarda nada (la causa del que contestó es la de colgar). No cambia la llamada.
+				if l.Direccion != "entrante" || (l.Estado != LlamadaSonando && l.Estado != LlamadaPerdida) {
 					return false, nil
 				}
 				p := mensajeriabd.SenalReceptorCentralitaParams{LlamadaID: l.ID, Extension: h.extension}
