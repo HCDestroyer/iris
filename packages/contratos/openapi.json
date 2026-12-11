@@ -30808,12 +30808,46 @@
       "PersonaCentralita": {
         "additionalProperties": false,
         "properties": {
+          "causa": {
+            "description": "La causa Q.850 del canal de esa extensión (Hangup del AMI): 17 ocupado, 19 no contestó, 21 rechazada…; null si no la informó",
+            "format": "int32",
+            "maximum": 127,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "extension": {
             "type": "string"
           },
           "nombre": {
             "description": "Nombre de pila",
             "type": "string"
+          },
+          "senal": {
+            "description": "El DialStatus que informó la centralita para esa extensión (DialEnd del AMI); null si no lo informó",
+            "enum": [
+              "busy",
+              "noanswer",
+              "cancel",
+              "chanunavail",
+              "congestion",
+              "dontcall",
+              "torture",
+              "otro"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "senalTexto": {
+            "description": "En llano, del servidor: «ocupado (causa 17)». null sin señal ni causa",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "usuarioId": {
             "format": "int64",

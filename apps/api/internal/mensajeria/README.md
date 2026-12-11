@@ -997,6 +997,10 @@ reconexión, latido, topes), traducción de eventos en `centralita_ami.go` (PJSI
 `mensajeria.llamadas` con `origen = centralita` (todo lo de WhatsApp filtra `origen = 'whatsapp'`) y la
 ventana llega por el feed de la bandeja como evento dirigido a quien le sonó.
 
+- **Motivo cuando no suena:** de cada extensión que sonó, el `DialEnd` no contestado (`hechoSenal`, lista
+  cerrada de `DialStatus`) y la causa Q.850 del `Hangup` de su canal se guardan en
+  `centralita_receptores` (`senal`, `causa`, `causa_texto`); la API los da por receptor con `senalTexto`
+  y `llamada.perdida` suma `senales[]`. Nunca un motivo supuesto.
 - **Varias empresas, la misma Issabel:** cada empresa tiene su centralita; `centralita_copiar.go` crea la de la empresa
   activa copiando la conexión de otra empresa en que la persona también opera (la contraseña se re-cifra en el
   servidor y no sale; `centralita.creada` con `origen: copia`).

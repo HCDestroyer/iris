@@ -122,8 +122,14 @@ export function cambiaDestino(v: Pick<ValoresConexion, "host" | "puerto" | "usua
     return c !== null && (v.host.trim().toLowerCase() !== c.host || v.puerto !== c.puerto || v.usuario.trim() !== c.usuario);
 }
 
-/** Una línea de una llamada de la centralita para la ficha y el historial. */
-export function lineaLlamada(l: Llamada): { tipo: "entrante" | "saliente" | "perdida"; titulo: string; detalle: string } {
+/**
+ * «Motivo cuando no suena»: lo que se le explica a quien ve la señal de una llamada perdida. Iris no
+ * interpreta: «ocupado» no es «No molestar».
+ */
+export const AYUDA_SENAL = "Iris solo ve lo que informa la centralita. «Ocupado» puede ser otra llamada, No molestar o un rechazo del teléfono; Iris no puede distinguirlos.";
+
+/** Una línea de una llamada de la centralita para la ficha y el historial. `conSenal`: alguna extensión trae lo que informó la centralita. */
+export function lineaLlamada(l: Llamada): { tipo: "entrante" | "saliente" | "perdida"; titulo: string; detalle: string; conSenal: boolean } {
     const persona = l.usuario?.nombre;
     const ext = l.centralita?.extension ?? l.centralita?.tuExtension;
     const cuando = formatearFecha(l.sonoEn) ?? "";
@@ -132,13 +138,16 @@ export function lineaLlamada(l: Llamada): { tipo: "entrante" | "saliente" | "per
     if (l.ticketId) partes.push(`ticket #${l.ticketId}`);
     if (l.resultado) partes.push(TEXTO_RESULTADO[l.resultado] ?? l.resultado);
     if (l.estado === "perdida") {
-        const a = (l.centralita?.receptores ?? []).map((r) => r.extension);
-        return { tipo: "perdida", titulo: "No contestada", detalle: [cuando, a.length ? `sonó en ${a.join(" y ")}` : ""].filter(Boolean).join(" · ") };
+        const receptores = l.centralita?.receptores ?? [];
+        // Con lo que informó la centralita de cada extensión («201: ocupado (causa 17)»); sin señal, solo la extensión.
+        const a = receptores.map((r) => (r.senalTexto ? `${r.extension}: ${r.senalTexto}` : r.extension));
+        const conSenal = receptores.some((r) => !!r.senalTexto);
+        return { tipo: "perdida", titulo: "Sin respuesta", detalle: [cuando, a.length ? `sonó en ${a.join(" y ")}` : ""].filter(Boolean).join(" · "), conSenal };
     }
     const dur = l.duracionSeg != null ? ` · ${duracionCorta(l.duracionSeg)}` : "";
-    if (l.direccion === "saliente") return { tipo: "saliente", titulo: `${persona ?? "Alguien"} llamó${dur}`, detalle: partes.join(" · ") };
-    if (l.estado === "sonando") return { tipo: "entrante", titulo: "Sonando", detalle: partes.join(" · ") };
-    return { tipo: "entrante", titulo: `${persona ? `Contestó ${persona}` : "Contestada"}${dur}`, detalle: partes.join(" · ") };
+    if (l.direccion === "saliente") return { tipo: "saliente", titulo: `${persona ?? "Alguien"} llamó${dur}`, detalle: partes.join(" · "), conSenal: false };
+    if (l.estado === "sonando") return { tipo: "entrante", titulo: "Sonando", detalle: partes.join(" · "), conSenal: false };
+    return { tipo: "entrante", titulo: `${persona ? `Contestó ${persona}` : "Contestada"}${dur}`, detalle: partes.join(" · "), conSenal: false };
 }
 
 const TEXTO_RESULTADO: Record<string, string> = { resuelto: "Resuelto", devolver: "Devolver la llamada", equivocado: "Equivocado", otro: "Otro", ticket_creado: "Ticket creado" };
