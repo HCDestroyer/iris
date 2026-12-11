@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.50.0](https://github.com/HCDestroyer/iris/compare/v0.49.0...v0.50.0) (2026-12-11)
+
+
+### Funcionalidades
+
+* **agenda:** Agenda al estilo Argos con vista rápida del día, filas sin caja y menú ⋯ (pantallas de operación, PR 4) ([#377](https://github.com/HCDestroyer/iris/issues/377)) ([e72a76d](https://github.com/HCDestroyer/iris/commit/e72a76d227e39a7bfc22ea137ee74c675c4ed7f7))
+* **campo:** Ajustes › App de campo con «Exigir las claves de los equipos» ([#382](https://github.com/HCDestroyer/iris/issues/382)) ([fcb5751](https://github.com/HCDestroyer/iris/commit/fcb57512d68c1a84ef15fe1bbe49d39efa8ac00d))
+* **centralita:** motivo cuando no suena (asistente que vende, parte 2) ([#387](https://github.com/HCDestroyer/iris/issues/387)) ([2a85d60](https://github.com/HCDestroyer/iris/commit/2a85d601e3ff3c40202bcf44582fe2f2f09a1e96))
+* **comercial:** Comercial al estilo Argos, embudo y cotización con filas sin caja y menú ⋯ por permisos (rediseño de operación, PR 3) ([#373](https://github.com/HCDestroyer/iris/issues/373)) ([91f2dec](https://github.com/HCDestroyer/iris/commit/91f2deca91d78246fb598484d0025c8ec9cdf9ff))
+* **mapa:** Mapa al estilo Argos con filas sin caja, vista rápida y menú ⋯ (pantallas de operación, PR 3) ([#372](https://github.com/HCDestroyer/iris/issues/372)) ([b73196d](https://github.com/HCDestroyer/iris/commit/b73196ded54d7945fa1e6012b7a2b7896940e395))
+* **mensajeria:** el asistente de IA vende (asistente que vende, parte 1) ([#381](https://github.com/HCDestroyer/iris/issues/381)) ([3eae8f3](https://github.com/HCDestroyer/iris/commit/3eae8f30fe25599ade87285795da1729375cf9c5))
+* **reportes:** Reportes al estilo Argos, indicadores con ícono y serie de la paleta (rediseño de operación, PR 4) ([#374](https://github.com/HCDestroyer/iris/issues/374)) ([8d7b44f](https://github.com/HCDestroyer/iris/commit/8d7b44f364c7fc0c3f68ce0e1f286a842aa499b1))
+* **telefono:** «Qué configurar en Issabel» igual que la guía de la centralita ([#392](https://github.com/HCDestroyer/iris/issues/392)) ([267bef6](https://github.com/HCDestroyer/iris/commit/267bef6127d057e457958744d4e47ae4ff450fdd))
+* **voz:** llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) ([#391](https://github.com/HCDestroyer/iris/issues/391)) ([85b25dc](https://github.com/HCDestroyer/iris/commit/85b25dcd9dc53aea4134196724148ff3e87b0669))
+* **voz:** quitar la marca En pruebas de las llamadas de WhatsApp ([#364](https://github.com/HCDestroyer/iris/issues/364)) ([8c2be0d](https://github.com/HCDestroyer/iris/commit/8c2be0d78e7bef2ebf1797130ec0da73504c672b))
+* **web:** menú en grupos, «Más» a pantalla completa y cajón del perfil (fase 4) ([#384](https://github.com/HCDestroyer/iris/issues/384)) ([6830e86](https://github.com/HCDestroyer/iris/commit/6830e86dc26f78fbeda1372f12aef4d570ced59b))
+
+
+### Correcciones
+
+* **ui:** el aviso emergente no tapa las acciones de la página ([#383](https://github.com/HCDestroyer/iris/issues/383)) ([6d32add](https://github.com/HCDestroyer/iris/commit/6d32add51d5b7c90a84dcd12cea0c2e64fb6d120))
+* **web:** la lista de Ajustes sale completa y no se corre bajo el puntero ([#397](https://github.com/HCDestroyer/iris/issues/397)) ([c41fce9](https://github.com/HCDestroyer/iris/commit/c41fce9c8ef01777988e42accc4fb7dc71906ebf))
+
 ## [0.49.0](https://github.com/HCDestroyer/iris/compare/v0.48.0...v0.49.0) (2026-12-11)
 
 
