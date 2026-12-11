@@ -1611,7 +1611,9 @@ conexión; límites; adopción por el AMI; llamada directa.
   (`confirmoRestricciones`, columna `restricciones_confirmadas_en`); sin eso no se enciende (422
   `restricciones_sin_confirmar`) y quitar la confirmación lo apaga.
 - **Diálogos** (I5): toda petición del navegador (también ACK, CANCEL y las de dentro de un diálogo) tiene
-  `From` de su extensión; dentro de un diálogo, solo de una llamada que la conexión conoce y con sus
+  `From` de su extensión (dentro de una entrante vale también la URI exacta del `To` del INVITE de la
+  Issabel: Asterisk pone ahí la URI del registro, `sip:<usuario>@<IP de Iris>;ob`, y con ella cuelga
+  el navegador); dentro de un diálogo, solo de una llamada que la conexión conoce y con sus
   etiquetas (la del navegador siempre; la de la Issabel cuando se conoce): si no, 481. Los diálogos
   guardados (tope 64 por conexión) son **solo llamadas** (INVITE); un REGISTER o un OPTIONS fuera de un
   diálogo guarda su estado (el desfase de CSeq) en un mapa aparte de 16 que olvida el más viejo y borra
