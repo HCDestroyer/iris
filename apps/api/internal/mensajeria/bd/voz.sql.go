@@ -2804,22 +2804,35 @@ WHERE coalesce(d.empresa_id, 0) = $1::bigint AND d.estado = 'disponible'
   AND ($3::bigint IS NULL
        OR EXISTS (SELECT 1 FROM mensajeria.cola_miembros m WHERE m.cola_id = $3::bigint AND m.usuario_id = d.usuario_id)
        OR EXISTS (SELECT 1 FROM mensajeria.cola_supervisores s WHERE s.cola_id = $3::bigint AND s.usuario_id = d.usuario_id))
-  -- Quien ya tiene una llamada viva de WhatsApp no recibe otra (las de la centralita no cuentan).
+  -- Quien ya tiene una llamada viva de WhatsApp no recibe otra: una de WhatsApp a la vez por persona
+  -- (§3.13; tampoco podría reclamarla).
   AND NOT EXISTS (SELECT 1 FROM mensajeria.llamadas l WHERE l.origen = 'whatsapp' AND l.estado IN ('conectando', 'en_curso', 'marcando')
        AND (l.usuario_id = d.usuario_id OR l.reclamada_por = d.usuario_id))
+  -- Quien habla (o marca) por la centralita, también desde el teléfono de Iris o su teléfono de
+  -- escritorio, solo recibe si no queda nadie libre: en el panel le suena con «Pausar y contestar».
+  AND ($4::boolean OR NOT EXISTS (SELECT 1 FROM mensajeria.llamadas l WHERE l.origen = 'centralita'
+       AND l.estado IN ('marcando', 'en_curso') AND l.usuario_id = d.usuario_id))
 ORDER BY d.usuario_id
 `
 
 type ReceptoresParaLlamadaParams struct {
-	Empresa   int64
-	VivoDesde time.Time
-	ColaID    *int64
+	Empresa         int64
+	VivoDesde       time.Time
+	ColaID          *int64
+	IncluirOcupados bool
 }
 
 // Quién puede recibir el timbre: disponible, con «Recibir llamadas» encendido y un flujo SSE vivo,
-// y que atienda la cola (sin cola, cualquiera de la empresa).
+// y que atienda la cola (sin cola, cualquiera de la empresa). Con incluir_ocupados = false quedan
+// fuera quienes ya hablan por la centralita (voz.md §3.13); ofrecerLlamada los suma solo si no
+// queda nadie libre.
 func (q *Queries) ReceptoresParaLlamada(ctx context.Context, arg ReceptoresParaLlamadaParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, receptoresParaLlamada, arg.Empresa, arg.VivoDesde, arg.ColaID)
+	rows, err := q.db.Query(ctx, receptoresParaLlamada,
+		arg.Empresa,
+		arg.VivoDesde,
+		arg.ColaID,
+		arg.IncluirOcupados,
+	)
 	if err != nil {
 		return nil, err
 	}

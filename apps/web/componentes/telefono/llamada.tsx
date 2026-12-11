@@ -3,7 +3,7 @@
 import { avisar, AreaTexto, Aviso, Boton, CampoBusqueda, cn, ControlesLlamada, ControlLlamada, Dialogo, DialogoContenido, DialogoPie, Esqueleto, GrupoOpciones, TecladoTelefono } from "@iris/ui";
 import { ChevronDown, ChevronUp, Grid3x3, Info, Mic, MicOff, Pause, Phone, PhoneCall, PhoneForwarded, PhoneIncoming, PhoneOff, PhoneOutgoing, Play, Ticket, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { anotarLlamadaCentralita, vincularTicketCentralita } from "@/lib/centralita/api";
@@ -17,6 +17,8 @@ import { CabeceraLlamada, MARCO_AVISO, Senales } from "../voz/llamada";
 import { DialogoEncender } from "./indicador";
 import { DialogoMarcar } from "./marcar";
 import { useTelefono, type ContextoTelefono } from "./proveedor";
+import { claveLinea, lineaActiva, modoEntrante, ocupaEnOtraPestana } from "@/lib/llamadas/coordinar";
+import { EnPilaAvisos, useLineas } from "../llamadas/coordinador";
 
 /*
  * La llamada del teléfono de Iris (maqueta E4c, pantallas 04–14): la ventana de la entrante (la
@@ -47,15 +49,21 @@ function useSegundos(desde: number | null): number {
 /** Todo lo flotante del teléfono: ventanas de las entrantes, el panel de la llamada y los diálogos. */
 export function CapaTelefono() {
     const t = useTelefono();
+    const lineas = useLineas();
     if (!t) return null;
     const llamadas = t.estado.llamadas;
     const sonando = llamadas.filter((l) => l.fase === "sonando");
-    const activa = llamadas.find((l) => l.fase === "en_curso" && !l.enEspera) ?? llamadas.find((l) => l.fase !== "sonando") ?? null;
+    // El panel es de la llamada de la barra (§3.13): si se habla por WhatsApp, no se abre encima.
+    const deLaBarra = lineaActiva(lineas);
+    const activa =
+        deLaBarra?.origen === "whatsapp"
+            ? null
+            : (llamadas.find((l) => deLaBarra?.origen === "centralita" && l.id === deLaBarra.id) ?? llamadas.find((l) => l.fase === "en_curso" && !l.enEspera) ?? llamadas.find((l) => l.fase !== "sonando") ?? null);
     const d = t.dialogo;
     return (
         <>
-            {sonando.map((l, i) => (
-                <VentanaEntrante key={l.id} t={t} llamada={l} otra={llamadas.some((x) => x.fase === "en_curso")} segunda={i > 0} />
+            {sonando.map((l) => (
+                <VentanaEntrante key={l.id} t={t} llamada={l} modo={modoEntrante(lineas, claveLinea("centralita", l.id))} otraPestana={ocupaEnOtraPestana(lineas, claveLinea("centralita", l.id))} />
             ))}
             {activa && t.panelAbierto ? <PanelLlamada t={t} llamada={activa} /> : null}
             {d === "encender" ? <DialogoEncender t={t} /> : null}
@@ -66,30 +74,34 @@ export function CapaTelefono() {
     );
 }
 
-function VentanaEntrante({ t, llamada, otra, segunda }: { t: ContextoTelefono; llamada: LlamadaTelefono; otra: boolean; segunda: boolean }) {
+function VentanaEntrante({ t, llamada, modo, otraPestana }: { t: ContextoTelefono; llamada: LlamadaTelefono; modo: "libre" | "pausar" | "fuera"; otraPestana: boolean }) {
+    const otra = modo === "pausar";
     const iris = t.llamadaIris(llamada);
     const q = quien(llamada, iris);
     const ext = t.estado.extension;
     const [contestando, setContestando] = useState(false);
     return (
+        <EnPilaAvisos>
         <section
             role="alertdialog"
             aria-label={`Llamada entrante: ${q.nombre}`}
             data-slot="entrante-telefono"
             data-conocido={q.conocido || undefined}
-            className={cn(MARCO_AVISO, "border-primary/50 bg-[var(--overlay)] ring-2 ring-primary/25", segunda && "top-[calc(env(safe-area-inset-top)+13rem)]")}
+            data-otra-llamada={modo !== "libre" ? modo : undefined}
+            className={cn(MARCO_AVISO, "border-primary/50 bg-[var(--overlay)] ring-2 ring-primary/25")}
         >
             <CabeceraLlamada
                 conocido={q.conocido}
                 nombre={q.nombre}
-                linea={otra ? "Otra llamada · Centralita" : `Centralita · suena en Iris${ext ? ` (ext. ${ext})` : ""}`}
+                linea={modo !== "libre" ? "Otra llamada · Centralita" : `Centralita · suena en Iris${ext ? ` (ext. ${ext})` : ""}`}
                 detalle={q.conocido && llamada.numero ? numeroLegible(llamada.numero) : undefined}
                 sonando
             />
             {iris && iris.contacto.tipo === "cliente" ? <Senales llamada={iris} saldoVencido={false} /> : null}
             {!q.conocido ? <p className="text-[0.8125rem] text-muted-foreground">Este número no está en Argos ni en tus contactos. Al contestar puedes buscar al cliente o crear un ticket.</p> : null}
-            {otra ? <p className="text-[0.8125rem] text-muted-foreground">Estás en otra llamada. Si contestas, esa queda <b>en espera</b> hasta que vuelvas.</p> : null}
-            <div className="grid grid-cols-2 gap-2">
+            {otra ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">{otraPestana ? "Estás en una llamada en otra pestaña." : "Estás en otra llamada."} Si contestas, esa queda <b>en espera</b> hasta que vuelvas.</p> : null}
+            {modo === "fuera" ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">Estás en otra llamada en tu teléfono de escritorio: ponla en espera allí antes de contestar.</p> : null}
+            <div className={cn("grid gap-2", otra ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-2")}>
                 <Boton variante="contornoPeligro" className="h-11 w-full" onClick={() => t.rechazar(llamada.id)}>
                     <PhoneOff />
                     Rechazar
@@ -112,24 +124,33 @@ function VentanaEntrante({ t, llamada, otra, segunda }: { t: ContextoTelefono; l
                 Si rechazas, la centralita la pasa a la siguiente persona o al buzón, como hoy.
             </p>
         </section>
+        </EnPilaAvisos>
     );
 }
 
-/** Bajo la barra superior, en todas las pantallas: quién, el tiempo, «Silenciar» y «Colgar». */
-export function BarraTelefono() {
+/**
+ * Bajo la barra superior, en todas las pantallas: quién, el tiempo, «Silenciar» y «Colgar». La pinta
+ * `BarraLlamadas` (una sola barra para WhatsApp y la centralita, §3.13) con la llamada `id` y, en
+ * `extra`, las que esperan.
+ */
+export function BarraTelefono({ id, extra }: { id?: string; extra?: ReactNode }) {
     const t = useTelefono();
-    const activa = t?.estado.llamadas.find((l) => l.fase === "en_curso" && !l.enEspera) ?? t?.estado.llamadas.find((l) => l.fase === "en_curso" || l.fase === "llamando") ?? null;
+    const activa =
+        t?.estado.llamadas.find((l) => l.id === id && l.fase !== "sonando" && l.fase !== "terminada") ??
+        t?.estado.llamadas.find((l) => l.fase === "en_curso" && !l.enEspera) ??
+        t?.estado.llamadas.find((l) => l.fase === "en_curso" || l.fase === "llamando") ??
+        null;
     const segundos = useSegundos(activa?.desde ?? null);
     if (!t || !activa) return null;
     const iris = t.llamadaIris(activa);
     const q = quien(activa, iris);
     const llamando = activa.fase === "llamando";
-    const esperando = t.estado.llamadas.filter((l) => l.enEspera && l.id !== activa.id).length;
     return (
         <section
             aria-label={llamando ? "Llamando" : "Llamada en curso"}
             data-slot="barra-telefono"
             data-fase={activa.fase}
+            data-en-espera={activa.enEspera || undefined}
             className="sticky top-0 z-[15] mb-3 flex h-[3.25rem] rounded-xl border min-w-0 items-center gap-2 border-b border-primary/40 bg-[color-mix(in_oklab,var(--iris-primario)_12%,var(--iris-tarjeta))] px-3 sm:gap-3 sm:px-4 lg:px-6"
         >
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full motion-safe:animate-pulse", llamando ? "bg-warning" : activa.enEspera ? "bg-warning" : "bg-success")} />
@@ -149,14 +170,19 @@ export function BarraTelefono() {
                         </span>
                     </>
                 ) : null}
-                {esperando > 0 ? <span className="ml-2 text-xs text-warning">+{esperando} en espera</span> : null}
             </p>
+            {extra}
             <Boton variante="fantasma" tamano="sm" className="px-2 sm:px-3" aria-expanded={t.panelAbierto} onClick={() => t.setPanelAbierto(!t.panelAbierto)}>
                 {t.panelAbierto ? <ChevronUp /> : <ChevronDown />}
                 <span className="hidden sm:inline">{t.panelAbierto ? "Ocultar" : "Ver llamada"}</span>
                 <span className="sr-only sm:hidden">{t.panelAbierto ? "Ocultar la llamada" : "Ver la llamada"}</span>
             </Boton>
-            {!llamando ? (
+            {activa.enEspera ? (
+                <Boton tamano="sm" className="px-2 sm:px-3" onClick={() => t.espera(activa.id, false)}>
+                    <Play />
+                    Volver
+                </Boton>
+            ) : !llamando ? (
                 <Boton variante="secundario" tamano="sm" className="px-2 sm:px-3" aria-pressed={activa.silenciada} onClick={() => t.silenciar(activa.id, !activa.silenciada)}>
                     {activa.silenciada ? <MicOff /> : <Mic />}
                     <span className="hidden sm:inline">{activa.silenciada ? "Silenciada" : "Silenciar"}</span>
@@ -210,7 +236,7 @@ function PanelLlamada({ t, llamada }: { t: ContextoTelefono; llamada: LlamadaTel
             </p>
             {iris && iris.contacto.tipo === "cliente" ? <Senales llamada={iris} saldoVencido={false} /> : null}
             <ControlesLlamada>
-                <ControlLlamada icono={llamada.silenciada ? MicOff : Mic} etiqueta={llamada.silenciada ? "Silenciada" : "Silenciar"} activo={llamada.silenciada} deshabilitado={llamando} onClick={() => t.silenciar(llamada.id, !llamada.silenciada)} />
+                <ControlLlamada icono={llamada.silenciada ? MicOff : Mic} etiqueta={llamada.silenciada ? "Silenciada" : "Silenciar"} activo={llamada.silenciada} deshabilitado={llamando || llamada.enEspera} onClick={() => t.silenciar(llamada.id, !llamada.silenciada)} />
                 <ControlLlamada icono={llamada.enEspera ? Play : Pause} etiqueta={llamada.enEspera ? "Volver" : "En espera"} activo={llamada.enEspera} deshabilitado={llamando} onClick={() => t.espera(llamada.id, !llamada.enEspera)} />
                 <ControlLlamada icono={Grid3x3} etiqueta="Teclado" deshabilitado={llamando} onClick={() => t.abrir({ tipo: "tonos", id: llamada.id })} />
                 {transfiere ? <ControlLlamada icono={PhoneForwarded} etiqueta="Transferir" deshabilitado={llamando} onClick={() => t.abrir({ tipo: "transferir", id: llamada.id })} /> : null}
