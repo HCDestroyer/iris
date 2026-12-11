@@ -83,6 +83,11 @@ func AccionConTransito(ctx context.Context, t *auditoria.Tx, cif *nucleo.Cifrado
 // descartarClave: un pendiente con la clave Wi-Fi que Argos rechazó (4xx de negocio) no vuelve a
 // salir con ella: el depósito se borra ya (no espera a los 7 días).
 func descartarClave(ctx context.Context, t *auditoria.Tx, f pendientesbd.IntegracionPendiente, ahora time.Time) error {
+	if f.Operacion == OpClaveEquipo && f.Estado == EstadoFallidoNegocio && deref(f.CodigoError) != CodigoEquipoClienteDistinto {
+		// La clave de un equipo rechazada (422…): no vuelve a salir. Con 409 equipo_cliente_distinto se
+		// conserva para «Reemplazar equipo» (vence a los 7 días como todo depósito, §14.5).
+		return borrarTransito(ctx, t, f, "rechazado", ahora)
+	}
 	if !conClaveWifi(f.Operacion) || f.Estado != EstadoFallidoNegocio {
 		return nil
 	}

@@ -84,6 +84,8 @@ export interface ApiCampo {
     limitarPosiciones: (veces: number, retryAfter?: number) => void;
     /** Día pedido en cada GET /campo/paquete. */
     fechasPaquete: string[];
+    /** Claves de los equipos que llegaron en el lote (la API las cifra y las manda a Argos). */
+    clavesRecibidas: { ordenId: number; operacionId: string; clave: string }[];
     /** Si no es null, GET /campo/paquete responde con este problema. */
     fallarPaquete: Problema | null;
     /** El técnico tiene una contraseña temporal (`usuario.cambioContrasenaRequerido` en GET /yo). */
@@ -170,6 +172,7 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
         pausarSubidas: false,
         lotes: [],
         llamadasDirectas: [],
+        clavesRecibidas: [],
         lotesDe: [],
         resultados: [],
         peticiones: [],
@@ -351,6 +354,37 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
             }
         }
         switch (op.tipo) {
+            case "equipo.anotar_clave": {
+                // Como la API: la clave queda solo en su depósito cifrado (aquí, en `clavesRecibidas`); la
+                // orden guarda rol, serie o MAC y si llevó usuario. Nunca vuelve en una respuesta.
+                const c = o.clavesEquipo;
+                if (!c?.disponible) {
+                    rechazadas.add(ordenId);
+                    return conOrden({ id: op.id, estado: "rechazada", error: problema("claves_no_disponibles", 422, "Regla de negocio") });
+                }
+                api.clavesRecibidas.push({ ordenId, operacionId: op.id, clave: String(d.clave ?? "") });
+                const rol = d.rol as NonNullable<NonNullable<OrdenCampo["clavesEquipo"]>["equipos"]>[number]["rol"];
+                const equipos = (c.equipos ?? []).filter((k) => !(k.estado === "por_enviar" && k.rol === rol));
+                equipos.push({
+                    id: op.id,
+                    pendienteId: 900 + equipos.length,
+                    rol,
+                    ...(d.serie ? { serie: String(d.serie).toUpperCase() } : { mac: String(d.mac) }),
+                    conUsuario: Boolean(d.usuario),
+                    estado: "por_enviar",
+                    reintentable: false,
+                    reemplazable: false,
+                    version: 1,
+                    actualizadoEn: cuando,
+                });
+                o.clavesEquipo = { disponible: c.disponible, exigidas: c.exigidas, equipos };
+                break;
+            }
+            case "orden.omitir_claves":
+                if (o.clavesEquipo) {
+                    o.clavesEquipo = { ...o.clavesEquipo, omision: { motivo: d.motivo as "otro", usuarioId: TECNICO.id, ocurridoEn: cuando } };
+                }
+                break;
             case "checklist.marcar":
                 o.checklist = (o.checklist ?? []).map((it) =>
                     it.itemId === d.itemId ? { ...it, valor: d.valor as never, ocurridoEn: cuando, marcadoPor: TECNICO.id } : it,

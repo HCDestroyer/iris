@@ -27,6 +27,7 @@ export const CLAVES_PASO: Readonly<Record<PasoOrden, string>> = {
     checklist: "campo/checklist",
     materiales: "campo/materiales",
     fotos: "campo/fotos",
+    claves: "campo/claves-equipos",
     cierre: "campo/cierre",
 };
 

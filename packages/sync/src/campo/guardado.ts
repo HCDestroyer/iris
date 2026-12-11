@@ -194,8 +194,8 @@ export interface EstadoIslaPasos {
  * «Terminar», que vuelve al resumen) y no hay «Guardar». Con cambios, «Guardar y seguir» con el
  * contador. Con la orden en pausa todo es de solo lectura: nunca guarda, solo navega.
  */
-export function estadoIslaPasos(e: { paso: PasoOrden; pendientes: number; enPausa: boolean; recienGuardado: boolean }): EstadoIslaPasos {
-    const { anterior, siguiente } = vecinosPaso(e.paso);
+export function estadoIslaPasos(e: { paso: PasoOrden; pendientes: number; enPausa: boolean; recienGuardado: boolean; pasos?: readonly PasoOrden[] }): EstadoIslaPasos {
+    const { anterior, siguiente } = vecinosPaso(e.paso, e.pasos);
     const guardar = !e.enPausa && e.pendientes > 0;
     let primario: PrimarioIsla;
     if (guardar) {

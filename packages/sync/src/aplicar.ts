@@ -69,6 +69,9 @@ export const TIPOS_BLOQUEADOS_EN_PAUSA: ReadonlySet<TipoOperacion> = new Set<Tip
     "firma.capturar",
     "orden.agregar_formulario",
     "orden.quitar_formulario",
+    // Claves de los equipos (0.16.0 §14): la API también las rechaza con la orden pausada.
+    "equipo.anotar_clave",
+    "orden.omitir_claves",
 ]);
 
 /** Segundos que la orden lleva pausada en total: las pausas terminadas más la que sigue en curso. */
@@ -200,6 +203,44 @@ function cambiarEstado(orden: OrdenCampo, op: OperacionLocal, destino: EstadoOrd
         default:
             return base;
     }
+}
+
+/** MAC normalizada como la guarda Argos (AA:BB:CC:DD:EE:FF); `null` si no tiene 12 dígitos hexadecimales. */
+export function normalizarMac(mac: string): string | null {
+    const limpia = mac.trim().toUpperCase().replace(/[:.\-\s]/g, "");
+    return /^[0-9A-F]{12}$/.test(limpia) ? (limpia.match(/.{2}/g) ?? []).join(":") : null;
+}
+
+/**
+ * La clave anotada en la vista: rol, serie o MAC y si llevó usuario. **Nunca** la clave ni el usuario
+ * (viven solo en la operación cifrada de la cola). Reemplaza la que esperaba el cierre del mismo rol,
+ * como hace la API.
+ */
+function anotarClave(orden: OrdenCampo, op: Extract<OperacionLocal, { tipo: "equipo.anotar_clave" }>): OrdenCampo {
+    const c = orden.clavesEquipo;
+    if (!c) {
+        return orden;
+    }
+    const rol = op.datos.rol ?? "router_cliente";
+    const serie = op.datos.serie?.trim() ? op.datos.serie.trim().toUpperCase() : undefined;
+    const mac = op.datos.mac ? (normalizarMac(op.datos.mac) ?? op.datos.mac) : undefined;
+    const equipos = (c.equipos ?? []).filter((k) => !(k.estado === "por_enviar" && k.rol === rol) && k.id !== op.id);
+    const nueva = {
+        id: op.id,
+        pendienteId: 0,
+        rol,
+        ...(serie ? { serie } : {}),
+        ...(mac && !serie ? { mac } : {}),
+        conUsuario: Boolean(op.datos.usuario),
+        estado: "por_enviar" as const,
+        reintentable: false,
+        reemplazable: false,
+        version: 0,
+        actualizadoEn: op.ocurridoEn,
+    };
+    const resto = { ...c };
+    delete resto.omision;
+    return { ...orden, clavesEquipo: { ...resto, equipos: [...equipos, nueva] } };
 }
 
 export function aplicarOperacion(orden: OrdenCampo, op: OperacionLocal): OrdenCampo {
@@ -338,6 +379,16 @@ export function aplicarOperacion(orden: OrdenCampo, op: OperacionLocal): OrdenCa
                 ...(intento ? { motivo: intento.motivo } : {}),
             };
             return { ...orden, equipos: [...equipos, equipo] };
+        }
+        case "equipo.anotar_clave":
+            return anotarClave(orden, op);
+        case "orden.omitir_claves": {
+            const c = orden.clavesEquipo;
+            if (!c) {
+                return orden;
+            }
+            const omision = { motivo: op.datos.motivo, usuarioId: 0, ocurridoEn: op.ocurridoEn, ...(op.datos.detalle ? { detalle: op.datos.detalle } : {}) };
+            return { ...orden, clavesEquipo: { ...c, omision } };
         }
         case "firma.capturar":
             return {

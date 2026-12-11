@@ -17,6 +17,17 @@ Arriba, **Centralita lista · N de 5** dice qué falta, en orden, con lo que Iri
     - revisa **Antes de encender** y **Qué configurar en Issabel (una vez)**;
     - marca **Confirmo que la Issabel está configurada como dice la guía** y guarda. Iris lo prueba y lo enciende.
 
+### Cada empresa tiene su centralita
+
+La centralita y sus extensiones son de **una empresa**: la que tienes activa en el selector de arriba. La pantalla lo dice en el título (**Centralita · tu empresa**) y en **Asignar extensión en tu empresa**. Varias empresas pueden usar la misma Issabel: cada una tiene su centralita, que apunta a la misma dirección.
+
+Si trabajas en dos empresas, en la segunda no verás el botón de llamadas ni podrás asignarte la extensión hasta que esa empresa tenga su centralita y tu extensión. Para dejarla lista:
+
+1. Cambia a la empresa que no la tiene, en el selector de empresa.
+2. En **Administración**, abre **Centralita**. Dice «*tu empresa* no tiene centralita».
+3. Elige **Crear la centralita de *tu empresa*** (pasos de siempre) o, si operas en otra empresa que ya la tiene, **Copiar la conexión de otra empresa**: eliges de cuál y Iris crea la centralita con la misma dirección, usuario y huella. La contraseña del AMI se copia dentro del servidor; no pasa por tu navegador ni se muestra, y la centralita de la otra empresa no cambia.
+4. La copia queda **apagada**: pulsa **Probar conexión** y **Encender**, y asigna las extensiones de esa empresa (no se copian).
+
 ## Qué significa cada estado
 
 - **Listo / Falta / Recomendado:** cada paso de **Centralita lista**. **Teléfono en Iris** es solo **Recomendado** (no cuenta) si todas las extensiones contestan en el teléfono de escritorio.
@@ -35,6 +46,14 @@ La contraseña que Iris tiene no es idéntica a la de la extensión en la Issabe
 inicio y del final al guardarla; revisa lo demás: mayúsculas que el teléfono cambió solas, letras parecidas (l/I, O/0) o
 un usuario SIP distinto del de la Issabel. Si la extensión es PJSIP y la consola de la Issabel dice «chan_sip … Wrong password», no es la contraseña: `chan_sip` está atendiendo el WebSocket en lugar de PJSIP (runbook de la centralita, 9.2.1). Para descartar otras causas, pon en la Issabel una contraseña simple de 12 letras y números,
 aplica los cambios y escríbela aquí con «Cambiar la contraseña».
+
+**«Probar registro» sale bien, pero quien llama a esa extensión oye «no disponible».**
+«Probar registro» solo revisa la contraseña. Si en la consola de la Issabel aparece «Unsupported transport
+(PJSIP_EUNSUPTRANSPORT) sending OPTIONS», la Issabel cargó su módulo de WebSocket dos veces. Pide a quien administra
+la Issabel que reinicie Asterisk completo, fuera de horario (runbook de la centralita, 9.7.1).
+
+**En mi segunda empresa no aparece el botón de llamadas.**
+Esa empresa no tiene centralita ni extensión para ti. Mira «Cada empresa tiene su centralita», arriba: crea o copia la conexión y asígnate una extensión en esa empresa.
 
 **Cambié el usuario SIP de una extensión.**
 Escribe otra vez su contraseña.
@@ -66,8 +85,8 @@ La Issabel no avisa a Iris cuando una extensión está en «no molestar» u ocup
 Solo funcionan en números conectados por API, no en los de código QR.
 
 **¿A quién le puedo asignar una extensión?**
-A cualquier persona activa de la empresa, incluido tú mismo (administrador) y las personas de soporte o
-agentes. Para contestar llamadas desde el panel, su extensión debe ser de tipo **Navegador** y pasar «Probar registro».
+A cualquier persona activa **de la empresa que tienes activa** (**Solo aparecen las personas de esa empresa**), incluido tú mismo (administrador) y las personas de soporte o
+agentes. Para alguien de otra empresa, cambia primero de empresa. Para contestar llamadas desde el panel, su extensión debe ser de tipo **Navegador** y pasar «Probar registro».
 
 ## Permisos necesarios
 
