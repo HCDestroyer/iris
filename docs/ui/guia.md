@@ -1900,6 +1900,13 @@ debajo, la lista (tarjeta de 16 px con pestañas segmentadas Técnicos · Órden
   teléfono, sus revisiones, las líneas del formulario de cotizar y los pendientes del alta en Argos
   se separan con `divide-y`; salen de `pantallasConFilasEnCaja`.
 
+## Reportes al estilo Argos (pantallas de operación, PR 4, dic. 2026)
+
+- **Indicadores** con su ícono en un azulejo del color de su serie (, por su posición
+  en la fila), la etiqueta, el valor y su dato de apoyo; sin borde (un solo nivel de tarjeta). La
+  tarjeta de filtros lleva su título «Filtros» con ícono.
+- Las tablas de desglose siguen como  (cifras que se comparan entre filas; ver «Listas y fichas»).
+
 ## Tickets al estilo Argos (pantallas de operación, PR 3, dic. 2026)
 
 - **Bandeja:** `EncabezadoPagina` (título, «?» y «Nuevo ticket»); las vistas (Activos, Asignados a mí, Sin asignar, En
