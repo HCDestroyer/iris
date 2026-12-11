@@ -411,13 +411,13 @@ func (m *Modulo) ofrecerLlamada(ctx context.Context, t *auditoria.Tx, l *mensaje
 	voz mensajeriabd.MensajeriaVozAjuste, ahora time.Time) (int, error) {
 	q := mensajeriabd.New(t)
 	empresa := derefEmpresa(l.EmpresaID)
-	receptores, err := q.ReceptoresParaLlamada(ctx, mensajeriabd.ReceptoresParaLlamadaParams{Empresa: empresa, VivoDesde: ahora.Add(-FlujoVivo), ColaID: l.ColaID})
+	receptores, err := receptoresLibres(ctx, q, empresa, ahora, l.ColaID)
 	if err != nil {
 		return 0, err
 	}
 	// Mientras duren segundosAsignado, solo a quien tiene la conversación (si puede recibirla).
 	if c.AsignadoA != nil && voz.SegundosAsignado > 0 && ahora.Before(l.SonoEn.Add(time.Duration(voz.SegundosAsignado)*time.Second)) {
-		todos, err := q.ReceptoresParaLlamada(ctx, mensajeriabd.ReceptoresParaLlamadaParams{Empresa: empresa, VivoDesde: ahora.Add(-FlujoVivo)})
+		todos, err := receptoresLibres(ctx, q, empresa, ahora, nil)
 		if err != nil {
 			return 0, err
 		}
@@ -458,6 +458,19 @@ func (m *Modulo) ofrecerLlamada(ctx context.Context, t *auditoria.Tx, l *mensaje
 		}
 	}
 	return nuevos, nil
+}
+
+// receptoresLibres: a quién le puede sonar, primero quienes no están en otra llamada. Quien habla por
+// la centralita (o por el teléfono de Iris) entra solo si no queda nadie libre: en su panel suena con
+// «Pausar y contestar» (contratos/voz.md §3.13).
+func receptoresLibres(ctx context.Context, q *mensajeriabd.Queries, empresa int64, ahora time.Time, cola *int64) ([]int64, error) {
+	p := mensajeriabd.ReceptoresParaLlamadaParams{Empresa: empresa, VivoDesde: ahora.Add(-FlujoVivo), ColaID: cola}
+	libres, err := q.ReceptoresParaLlamada(ctx, p)
+	if err != nil || len(libres) > 0 {
+		return libres, err
+	}
+	p.IncluirOcupados = true
+	return q.ReceptoresParaLlamada(ctx, p)
 }
 
 // volverASonar avisa otra vez a los candidatos vivos (la reserva se soltó o venció).

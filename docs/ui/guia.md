@@ -1048,6 +1048,14 @@ solo para quien tiene `llamadas.contestar`: el aviso y la barra aparecen en cual
 - **Llamada en curso:** barra bajo la barra superior (`data-slot="barra-llamada"`), en todas las
   pantallas: punto, nombre, tiempo, «Silenciar» y «Colgar» (rojo). Las pantallas de alto completo
   le ceden su alto (`--alto-llamada`).
+- **WhatsApp y centralita a la vez** (`contratos/voz.md` §3.13): un solo «ocupado». Si ya hablas en
+  cualquier llamada, la entrante nueva (de cualquiera de los dos) dice «Estás en otra llamada…» y
+  ofrece «Pausar y contestar» (ícono de pausa; el botón toma el ancho que sobra): la otra queda en
+  espera, nunca dos audios abiertos. WhatsApp en espera = micrófono cerrado y el cliente callado aquí.
+  Los avisos de llamada van en una sola pila (`EnPilaAvisos`, `data-slot="pila-avisos-llamada"`): el
+  segundo **debajo** del primero. Hay **una sola barra** (`BarraLlamadas`) para la llamada que se
+  habla, con «N en espera» (menú «Volver con … · WhatsApp/Centralita») y «Volver» si todas esperan.
+  Pruebas: `lib/llamadas/coordinar.test.ts` y `e2e/llamadas-unificadas.spec.ts`.
 - **Al terminar:** diálogo corto con la nota (opcional, queda como nota interna), «¿Cómo quedó?» y
   los accesos «Crear ticket» y «Agendar visita». «Ahora no» cierra. Si se cortó, lo dice.
 - **En el hilo:** la llamada es una tarjeta centrada con icono + texto + color: contestada (verde),

@@ -51,6 +51,12 @@ export type Medio = {
     /** Avisa si el medio se cae después de conectar. */
     alCaer: (aviso: () => void) => void;
     silenciar: (silenciada: boolean) => void;
+    /**
+     * En espera (contratos/voz.md §3.13): WhatsApp no tiene espera de verdad, así que el equivalente
+     * es cerrar el micrófono **y** callar el audio del cliente en esta pestaña. El cliente oye
+     * silencio (nunca la otra conversación) y la llamada sigue viva.
+     */
+    enEspera: (si: boolean) => void;
     cerrar: () => void;
 };
 
@@ -79,6 +85,12 @@ function montar(servidores: readonly string[], microfono: MediaStream): { pc: RT
     let caida: (() => void) | null = null;
     let conecto = false;
     let corte = 0;
+    let silenciada = false;
+    let espera = false;
+    // El micrófono suena solo si no está silenciado ni en espera.
+    const pistas = () => {
+        for (const pista of microfono.getAudioTracks()) pista.enabled = !silenciada && !espera;
+    };
 
     const cerrar = () => {
         if (cerrada) return;
@@ -141,8 +153,14 @@ function montar(servidores: readonly string[], microfono: MediaStream): { pc: RT
             alCaer: (aviso) => {
                 caida = aviso;
             },
-            silenciar: (silenciada) => {
-                for (const pista of microfono.getAudioTracks()) pista.enabled = !silenciada;
+            silenciar: (si) => {
+                silenciada = si;
+                pistas();
+            },
+            enEspera: (si) => {
+                espera = si;
+                pistas();
+                if (audio) audio.muted = si;
             },
             cerrar,
         },

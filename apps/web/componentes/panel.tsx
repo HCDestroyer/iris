@@ -32,9 +32,11 @@ import { ErrorLectura, SinEmpresa } from "./error-lectura";
 import { MisVistas } from "./navegacion";
 import { AvisoDatosSinEmpresa, ElegirEmpresa } from "./selector-empresa";
 import { DialogoReautenticar } from "@/componentes/cuenta/dialogo-reautenticar";
-import { AvisoLlamada, BarraLlamada, NotaLlamada } from "./voz/llamada";
+import { AvisoLlamada, NotaLlamada } from "./voz/llamada";
 import { AvisoTelefono, BotonTelefono } from "./telefono/indicador";
-import { BarraTelefono, CapaTelefono } from "./telefono/llamada";
+import { CapaTelefono } from "./telefono/llamada";
+import { BarraLlamadas } from "./llamadas/barra";
+import { ProveedorLlamadas } from "./llamadas/coordinador";
 import { ProveedorTelefono } from "./telefono/proveedor";
 import { ProveedorCentralita } from "./voz/centralita";
 import { ProveedorVoz, useVoz } from "./voz/proveedor";
@@ -190,13 +192,16 @@ function Estructura({ children }: { children: ReactNode }) {
             <ProveedorMigas>
                 <ProveedorCuenta>
                     <DisponibilidadSiAplica>
-                        <VozSiAplica>
-                            <CentralitaSiAplica>
-                                <ProveedorChatEquipo>
-                                    <EstructuraPanel>{children}</EstructuraPanel>
-                                </ProveedorChatEquipo>
-                            </CentralitaSiAplica>
-                        </VozSiAplica>
+                        {/* WhatsApp y la centralita se ven entre sí: un solo «ocupado» y una sola barra (voz.md §3.13). */}
+                        <ProveedorLlamadas>
+                            <VozSiAplica>
+                                <CentralitaSiAplica>
+                                    <ProveedorChatEquipo>
+                                        <EstructuraPanel>{children}</EstructuraPanel>
+                                    </ProveedorChatEquipo>
+                                </CentralitaSiAplica>
+                            </VozSiAplica>
+                        </ProveedorLlamadas>
                     </DisponibilidadSiAplica>
                 </ProveedorCuenta>
             </ProveedorMigas>
@@ -513,12 +518,8 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                                     : "px-4 pb-[calc(max(var(--iris-barra-accion,0px),var(--iris-barra-navegacion,0px),var(--iris-isla-dinamica-reserva,0px))+1rem)] lg:pr-1 lg:pb-[max(1rem,calc(var(--iris-isla-dinamica-reserva,0px)-0.5rem))] lg:pl-1",
                             )}
                         >
-                            {voz ? (
-                                <Suspense>
-                                    <BarraLlamada />
-                                </Suspense>
-                            ) : null}
-                            <BarraTelefono />
+                            {/* Una sola barra: la llamada que se habla (WhatsApp o centralita) y las que esperan. */}
+                            <BarraLlamadas />
                             <div className={cn(anchoCompleto ? "min-w-0" : "mx-auto max-w-[96rem] pt-1")}>
                                 {/* En la bandeja y en «Equipo» las migas van solo en escritorio, en una fila de 28 px. */}
                                 {anchoCompleto ? (
