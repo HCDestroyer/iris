@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 11 dic 2026 · `agente-ajustes-clic` toma «la lista de Ajustes no se corre bajo el puntero»
+Última actualización: 11 dic 2026 · `agente-ajustes-clic` abre #397 (lista de Ajustes estable)
 
 ## Resumen
 
@@ -98,7 +98,7 @@
 
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
-| 🟡 | La lista de Ajustes no se corre bajo el puntero («Cómo agenda visitas» entraba tarde y el clic en «Argos y Horus» abría «Usuarios»; e2e sso.spec.ts:236) | — | agente-ajustes-clic |
+| 🔵 | La lista de Ajustes no se corre bajo el puntero («Cómo agenda visitas» entraba tarde y el clic en «Argos y Horus» abría «Usuarios»; e2e sso.spec.ts:236) | #397 | agente-ajustes-clic |
 
 ## Pendientes del PM
 
