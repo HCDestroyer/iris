@@ -85,6 +85,7 @@ export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", cl
             aria-label={etiqueta}
             data-slot="panel-barra-accion"
             data-escritorio={escritorio}
+            data-avisos-evitar=""
             className={cn(
                 // Teléfono: isla fija abajo, sólida, con borde y sombra; botones de 48 px.
                 "fixed inset-x-3 bottom-[max(max(0.75rem,env(safe-area-inset-bottom)),calc(var(--iris-barra-navegacion,0px)+0.5rem))] z-30 flex min-w-0 items-center gap-2.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-2.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]",

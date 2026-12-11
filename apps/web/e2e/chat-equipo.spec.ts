@@ -1,7 +1,7 @@
 import { expect as expectBase, test, type Page } from "@playwright/test";
 import { ADMIN, CONTRASENA, conSesion, EMPRESAS, simularApi, type ApiFalsa } from "./api-falsa";
 import { CONV, MARIO, ORDEN_CERRADA, ORDEN_SIN_CHAT, ORDEN_VIVA, PEDRO, type ApiChatPanel } from "./api-chat-panel";
-import { abrirMenu, cerrarMenu, entrar, esTelefono, hojaMas, selectorEmpresa } from "./ayudas";
+import { cerrarMenu, entrar, esTelefono, selectorEmpresa } from "./ayudas";
 import { elegirOpcion, elegirSugerencia } from "./controles";
 import { esperarSinDesbordes } from "./desbordes";
 
@@ -31,8 +31,8 @@ const compositor = (page: Page) => page.getByRole("combobox", { name: /Mensaje p
 
 async function cerrarSesion(page: Page) {
     if (esTelefono(page)) {
-        await abrirMenu(page);
-        await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+        await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
     } else {
         await page.getByRole("button", { name: /^Tu cuenta/ }).click();
         await page.getByRole("dialog", { name: "Tu cuenta y disponibilidad" }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
