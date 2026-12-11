@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, CONSULTA, EMPRESAS, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, botonIsla, esTelefono, guardarIsla, hojaMas, listaAjustes, selectorEmpresa } from "./ayudas";
+import { botonIsla, esTelefono, guardarIsla, listaAjustes, selectorEmpresa } from "./ayudas";
 import { elegirOpcion } from "./controles";
 import { mensaje } from "./datos-conversaciones";
 import { esperarSinDesbordes } from "./desbordes";
@@ -82,8 +82,8 @@ async function sinDesbordes(page: Page) {
 /** «Recibir llamadas»: en escritorio, el teléfono de la barra superior; en el teléfono, arriba de «Más». */
 async function abrirRecibir(page: Page) {
     if (esTelefono(page)) {
-        await abrirMenu(page);
-        return hojaMas(page).getByRole("region", { name: "Llamadas" });
+        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+        return page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("region", { name: "Llamadas" });
     }
     await page.getByRole("button", { name: /^Recibir llamadas/ }).click();
     return page.getByRole("dialog", { name: "Llamadas" });
@@ -103,7 +103,6 @@ test.describe("voz › recibir llamadas", () => {
         const panel = await abrirRecibir(page);
         const interruptor = panel.getByRole("switch", { name: "Recibir llamadas en este navegador" });
         await expect(interruptor).not.toBeChecked();
-        await expect(panel.locator('[data-etiqueta="en-pruebas"]')).toHaveText("En pruebas");
         await expect(panel).toContainText("Apagado: las llamadas no suenan en este navegador.");
         await interruptor.click();
         // Antes de que el navegador pregunte, Iris dice por qué.
@@ -219,8 +218,9 @@ test.describe("voz › recibir llamadas", () => {
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expect(page.getByRole("button", { name: /^Recibir llamadas/ })).toHaveCount(0);
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await expect(hojaMas(page).getByRole("region", { name: "Llamadas" })).toHaveCount(0);
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await expect(page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menu", { name: "Tu cuenta" })).toBeVisible();
+            await expect(page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("region", { name: "Llamadas" })).toHaveCount(0);
         }
         api.voz.entrante(41);
         await page.waitForTimeout(600);
@@ -1023,8 +1023,8 @@ test.describe("voz › nunca una llamada viva sin audio (revisión de seguridad)
         const api = await abrir(page, "/cuenta");
         const cerrarSesion = async () => {
             if (esTelefono(page)) {
-                await abrirMenu(page);
-                await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+                await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+                await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
             } else {
                 await page.getByRole("button", { name: /^Tu cuenta/ }).click();
                 await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -1061,8 +1061,8 @@ test.describe("voz › nunca una llamada viva sin audio (revisión de seguridad)
         await page.getByRole("link", { name: "Iris, inicio" }).click();
         await expect(page).toHaveURL(/\/$/);
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
         } else {
             await page.getByRole("button", { name: /^Tu cuenta/ }).click();
             await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -1087,8 +1087,8 @@ test.describe("voz › nunca una llamada viva sin audio (revisión de seguridad)
         await page.getByRole("link", { name: "Iris, inicio" }).click();
         await expect(page).toHaveURL(/\/$/);
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
         } else {
             await page.getByRole("button", { name: /^Tu cuenta/ }).click();
             await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -1124,8 +1124,8 @@ test.describe("voz › nunca una llamada viva sin audio (revisión de seguridad)
         await page.getByRole("link", { name: "Iris, inicio" }).click();
         await expect(page).toHaveURL(/\/$/);
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
         } else {
             await page.getByRole("button", { name: /^Tu cuenta/ }).click();
             await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -1400,10 +1400,6 @@ test.describe("voz › ajustes", () => {
         await expect(requisitos.locator('[data-requisito="webhook_calls"]')).toContainText("No impide encender");
         await expect(requisitos.locator('[data-requisito="plantilla_permiso"]')).toContainText("Recomendado:");
         const encender = f.getByRole("switch", { name: "Este número recibe llamadas de WhatsApp" });
-        // Hasta validarlo con Meta: franja «En pruebas» arriba y la etiqueta junto al interruptor.
-        await expect(f.locator('[data-slot="llamadas-en-pruebas"]')).toContainText("Las llamadas de WhatsApp están en pruebas: aún no se han validado con llamadas reales. Enciéndelas solo en un número de prueba.");
-        // …y junto a la plantilla de permiso de llamada (E1b).
-        await expect(f.locator('[data-etiqueta="en-pruebas"]')).toHaveText(["En pruebas", "En pruebas"]);
         await expect(encender).toBeDisabled();
         await expect(f).toContainText("Falta cumplir los requisitos de Meta de arriba.");
         // La grabación no se ofrece.
@@ -1543,7 +1539,6 @@ test.describe("voz › ajustes", () => {
         await expect(page).toHaveURL(/\/administracion\/llamadas$/);
         const f = page.getByRole("form", { name: "Ajustes de llamadas" });
         await expect(f.getByLabel("Segundos que suena solo a quien tiene la conversación")).toHaveValue("10");
-        await expect(f.locator('[data-slot="llamadas-en-pruebas"]')).toContainText("Las llamadas de WhatsApp están en pruebas");
         await expect(f.locator('[data-slot="grabacion-no-disponible"]')).toContainText("la grabación todavía no está disponible.");
         await expect(f.getByRole("switch")).toHaveCount(0);
         // El campo no deja pasar del máximo de fábrica (120 min).

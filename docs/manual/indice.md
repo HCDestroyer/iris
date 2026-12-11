@@ -98,6 +98,7 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Cuadrillas](/manual/administracion/cuadrillas)
 - [Zonas](/manual/administracion/zonas)
 - [Plantillas de formulario](/manual/administracion/plantillas)
+- [App de campo](/manual/administracion/app-campo)
 - [Buzones de correo](/manual/administracion/buzones)
 - [Correo del sistema](/manual/administracion/correo)
 - [Números de WhatsApp](/manual/administracion/numeros)
@@ -118,4 +119,5 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Almacenamiento](/manual/administracion/almacenamiento)
 - [Conexión con Argos](/manual/administracion/argos)
 - [Centralita](/manual/administracion/centralita)
+- [Historial de llamadas de la centralita](/manual/administracion/centralita-llamadas)
 - [Datos sin empresa](/manual/administracion/datos-sin-empresa)

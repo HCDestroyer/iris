@@ -20,14 +20,17 @@ import {
 export type Permiso = Schema<"Permiso">;
 
 /**
- * Grupos de la barra lateral (nuevo diseño del panel, nov. 2026), en este orden: la operación
- * diaria arriba (sin título visible), después Negocio y, fija al pie, «Ajustes». «Mis vistas» (las vistas
- * guardadas de la bandeja) no es un grupo del menú: la arma la barra lateral.
+ * Grupos del menú (fase 4 del rediseño, dic. 2026), por tarea y con lo más usado arriba: Inicio
+ * (sin título), Atención y Campo (todos los días), Negocio (cada semana) y, fija al pie, «Ajustes».
+ * Cada pantalla aparece una sola vez. «Mis vistas» (las vistas guardadas de la bandeja) no es un
+ * grupo del menú: la arma la barra lateral.
  */
-export type GrupoMenu = "operacion" | "negocio" | "ajustes";
+export type GrupoMenu = "inicio" | "atencion" | "campo" | "negocio" | "ajustes";
 
-export const GRUPOS: readonly { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean }[] = [
-    { id: "operacion", etiqueta: "Operación", tituloOculto: true },
+export const GRUPOS: readonly { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean; diario?: boolean }[] = [
+    { id: "inicio", etiqueta: "Inicio", tituloOculto: true },
+    { id: "atencion", etiqueta: "Atención", diario: true },
+    { id: "campo", etiqueta: "Campo", diario: true },
     { id: "negocio", etiqueta: "Negocio" },
     // Al pie de la isla, sin título ni acordeón: solo la entrada «Ajustes».
     { id: "ajustes", etiqueta: "Ajustes", tituloOculto: true },
@@ -82,25 +85,27 @@ export const permisosPendientes = {
 } as const;
 
 export const MENU: readonly EntradaMenu[] = [
-    { href: "/", grupo: "operacion", etiqueta: "Inicio", icono: LayoutDashboard, permisos: null },
-    { href: "/tickets", grupo: "operacion", etiqueta: "Tickets", icono: LifeBuoy, permisos: ["tickets.ver"] },
-    { href: "/conversaciones", grupo: "operacion", etiqueta: "Conversaciones", etiquetaCorta: "Bandeja", icono: MessagesSquare, permisos: ["conversaciones.ver"] },
-    // Chat interno del equipo (burbuja redonda: no se confunde con la bandeja de clientes).
-    { href: "/equipo", grupo: "operacion", etiqueta: "Equipo", icono: MessageCircle, permisos: ["chat.ver"] },
+    { href: "/", grupo: "inicio", etiqueta: "Inicio", icono: LayoutDashboard, permisos: null },
+    { href: "/tickets", grupo: "atencion", etiqueta: "Tickets", icono: LifeBuoy, permisos: ["tickets.ver"] },
+    { href: "/conversaciones", grupo: "atencion", etiqueta: "Conversaciones", etiquetaCorta: "Bandeja", icono: MessagesSquare, permisos: ["conversaciones.ver"] },
+    // Chat interno del equipo (burbuja redonda: no se confunde con la bandeja de clientes). Sin entrada
+    // en el menú: tiene su botón en el encabezado («lo que vigilas», con su contador), y un dato va una
+    // sola vez. Se encuentra con el buscador global.
+    { href: "/equipo", grupo: "atencion", etiqueta: "Equipo", icono: MessageCircle, permisos: ["chat.ver"], fueraDelMenu: true },
     {
         href: "/ordenes",
-        grupo: "operacion",
+        grupo: "campo",
         etiqueta: "Órdenes y tareas",
         etiquetaCorta: "Órdenes",
         icono: ClipboardList,
         permisos: ["ordenes.ver", "ordenes.ver_propias"],
     },
-    { href: "/agenda", grupo: "operacion", etiqueta: "Agenda", icono: CalendarDays, permisos: ["agenda.ver"] },
+    { href: "/agenda", grupo: "campo", etiqueta: "Agenda", icono: CalendarDays, permisos: ["agenda.ver"] },
     // Mapa: técnicos en vivo (campo.ver_posiciones) y órdenes del día (agenda.ver).
-    { href: "/mapa", grupo: "operacion", etiqueta: "Mapa", icono: IconoMapa, permisos: ["agenda.ver", "campo.ver_posiciones"] },
+    { href: "/mapa", grupo: "campo", etiqueta: "Mapa", icono: IconoMapa, permisos: ["agenda.ver", "campo.ver_posiciones"] },
     {
         href: "/tecnicos",
-        grupo: "operacion",
+        grupo: "campo",
         etiqueta: "Técnicos",
         icono: HardHat,
         // Quien administra fichas (alta, edición, estado, turnos o ausencias); ver la agenda no basta.
@@ -114,7 +119,7 @@ export const MENU: readonly EntradaMenu[] = [
             "agenda.anular_ausencia",
         ],
     },
-    { href: "/despacho", grupo: "operacion", etiqueta: "Despacho", icono: Route, permisos: ["agenda.ver"], fueraDelMenu: true },
+    { href: "/despacho", grupo: "campo", etiqueta: "Despacho", icono: Route, permisos: ["agenda.ver"], fueraDelMenu: true },
     { href: "/comercial", grupo: "negocio", etiqueta: "Comercial", icono: Handshake, permisos: ["prospectos.ver"] },
     { href: "/encuestas", grupo: "negocio", etiqueta: "Encuestas", icono: MessageSquareHeart, permisos: ["encuestas.ver"] },
     { href: "/reportes", grupo: "negocio", etiqueta: "Reportes", icono: ChartColumn, permisos: ["reportes.ver"] },
@@ -151,7 +156,7 @@ export function entradaActiva(ruta: string): EntradaMenu | undefined {
         .find((e) => (e.href === "/" ? ruta === "/" : [e.href, ...(e.tambienEn ?? [])].some((h) => ruta === h || ruta.startsWith(`${h}/`))));
 }
 
-export type GrupoVisible = { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean; entradas: EntradaMenu[] };
+export type GrupoVisible = { id: GrupoMenu; etiqueta: string; tituloOculto?: boolean; diario?: boolean; entradas: EntradaMenu[] };
 
 /** Entradas visibles agrupadas para la barra lateral (los grupos sin entradas no aparecen). */
 export function menuAgrupado(permisos: readonly Permiso[] | null | undefined, alcance: AlcanceMenu): GrupoVisible[] {

@@ -1138,6 +1138,11 @@ Lo que quedó al construirla (manda sobre lo anterior de esta sección donde dif
   registradas o de llamadas que Iris ya sigue. Las llamadas vivas de la centralita no cuentan para las
   reglas de WhatsApp de «una llamada viva por persona» (reservar y recibir timbre filtran
   `origen = 'whatsapp'`).
+- **Historial de la empresa (pantalla «Historial de llamadas»):** `GET /centralitas/llamadas?todas=true` devuelve solo las de la
+  centralita de la empresa activa, de la más nueva a la más vieja, con `{ data, nextCursor }` y los filtros `direccion`
+  (`entrante`, `saliente`), `estado` (`terminada`, `perdida`, `en_curso`), `extension`, `buscar` (3 dígitos o más del número o, con
+  `clientes.ver`, parte del nombre del cliente), `desde` y `hasta` (`aaaa-mm-dd`, hora de Guatemala, inclusive). Exige
+  `llamadas.ver` y, además, `centralita.configurar` o `centralita.asignar_extension` (403 si no). Las internas no se guardan.
 - **Historial y nota (quién ve qué):** `GET /centralitas/llamadas` exige `llamadas.ver`; con
   `clienteId` además `clientes.ver` (si no, 403); con `ticketId`, que quien pide vea el ticket
   (`tickets.ver`, su alcance y la empresa activa, como `GET /tickets/{id}`: si no, el mismo error).
@@ -1606,7 +1611,9 @@ conexión; límites; adopción por el AMI; llamada directa.
   (`confirmoRestricciones`, columna `restricciones_confirmadas_en`); sin eso no se enciende (422
   `restricciones_sin_confirmar`) y quitar la confirmación lo apaga.
 - **Diálogos** (I5): toda petición del navegador (también ACK, CANCEL y las de dentro de un diálogo) tiene
-  `From` de su extensión; dentro de un diálogo, solo de una llamada que la conexión conoce y con sus
+  `From` de su extensión (dentro de una entrante vale también la URI exacta del `To` del INVITE de la
+  Issabel: Asterisk pone ahí la URI del registro, `sip:<usuario>@<IP de Iris>;ob`, y con ella cuelga
+  el navegador); dentro de un diálogo, solo de una llamada que la conexión conoce y con sus
   etiquetas (la del navegador siempre; la de la Issabel cuando se conoce): si no, 481. Los diálogos
   guardados (tope 64 por conexión) son **solo llamadas** (INVITE); un REGISTER o un OPTIONS fuera de un
   diálogo guarda su estado (el desfase de CSeq) en un mapa aparte de 16 que olvida el más viejo y borra

@@ -1,6 +1,6 @@
 import { cn } from "@iris/ui";
-import { TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChartNoAxesColumn, CircleCheck, CircleSlash, ClipboardCheck, Eye, Gauge, ListChecks, MessageSquareDashed, MessageSquareReply, Pause, RotateCcw, Ticket, Timer, TimerReset, Trophy, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
+import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 
 /*
  * Gráficos sencillos en HTML y CSS con la paleta categórica de Horus (`bg-grafico-1`,
@@ -9,15 +9,52 @@ import type { ReactNode } from "react";
  * Cada gráfico va acompañado de su tabla de desglose, que es la vista accesible completa.
  */
 
+const ICONO_POR_DEFECTO = ChartNoAxesColumn;
+/** Ícono de cada indicador (por su etiqueta); los demás llevan el de las gráficas. */
+const ICONOS: Record<string, LucideIcon> = {
+    Alertas: TriangleAlert,
+    "Con retorno": Undo2,
+    "Duración media en sitio": Timer,
+    "En observación": Eye,
+    Evaluables: ListChecks,
+    Mediana: Timer,
+    Promedio: Gauge,
+    Reincidencia: RotateCcw,
+    Reincidentes: RotateCcw,
+    "Resolución en tiempo": CircleCheck,
+    Respondidas: MessageSquareReply,
+    "Respuesta en tiempo": TimerReset,
+    "Resueltas en la primera visita": CircleCheck,
+    "Sin SLA de resolución": CircleSlash,
+    "Sin responder": MessageSquareDashed,
+    "Sin servicio": CircleSlash,
+    "Tickets resueltos": Ticket,
+    "Tiempo pausado": Pause,
+    Éxito: Trophy,
+    "Órdenes finalizadas": ClipboardCheck,
+};
+
+/** Series de los indicadores: la paleta `--iris-grafica-1…4` del rediseño, por posición en la fila. */
+const TEXTO_SERIE = ["text-grafica-1", "text-grafica-2", "text-grafica-3", "text-grafica-4"] as const;
+const SUAVE_SERIE = ["bg-grafica-1/10", "bg-grafica-2/10", "bg-grafica-3/10", "bg-grafica-4/10"] as const;
+
 /**
- * Indicador grande (KPI) con su etiqueta y una línea de contexto: un panel gris **sin borde**
- * dentro de la tarjeta del reporte (un solo nivel de tarjeta, como `PanelIndicador`).
+ * Indicador grande (KPI) con su ícono en un azulejo del color de su serie, su etiqueta y una línea
+ * de contexto: un panel gris **sin borde** dentro de la tarjeta del reporte (un solo nivel de
+ * tarjeta, como `PanelIndicador`). La serie (1 a 4) la pone `FilaIndicadores` según su posición.
  */
-export function Indicador({ etiqueta, valor, detalle }: { etiqueta: string; valor: string; detalle?: ReactNode }) {
+export function Indicador({ etiqueta, valor, detalle, serie = 1 }: { etiqueta: string; valor: string; detalle?: ReactNode; serie?: number }) {
     const sinDatos = valor === "Sin datos";
+    const i = Math.min(Math.max(serie, 1), 4) - 1;
+    const Icono = ICONOS[etiqueta] ?? ICONO_POR_DEFECTO;
     return (
-        <div className="grid content-start gap-1 rounded-[14px] bg-indicador p-3" data-indicador={etiqueta}>
-            <p className="text-xs font-medium text-muted-foreground">{etiqueta}</p>
+        <div className="grid content-start gap-2 rounded-[14px] bg-indicador p-3" data-indicador={etiqueta}>
+            <div className="flex items-center gap-2">
+                <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-lg", SUAVE_SERIE[i], TEXTO_SERIE[i])}>
+                    <Icono className="size-4" />
+                </span>
+                <p className="min-w-0 text-xs font-medium text-muted-foreground">{etiqueta}</p>
+            </div>
             <p className={cn("text-2xl font-semibold tracking-[-0.02em] tabular-nums", sinDatos && "text-base font-medium text-muted-foreground")}>{valor}</p>
             {detalle ? <p className="text-xs text-muted-foreground">{detalle}</p> : null}
         </div>
@@ -25,7 +62,11 @@ export function Indicador({ etiqueta, valor, detalle }: { etiqueta: string; valo
 }
 
 export function FilaIndicadores({ children }: { children: ReactNode }) {
-    return <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>;
+    return (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Children.toArray(children).map((hijo, i) => (isValidElement<{ serie?: number }>(hijo) && hijo.props.serie === undefined ? cloneElement(hijo, { serie: i + 1 }) : hijo))}
+        </div>
+    );
 }
 
 export type Serie = { nombre: string; clase: "bg-grafico-1" | "bg-grafico-2" };

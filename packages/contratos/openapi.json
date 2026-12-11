@@ -62408,6 +62408,89 @@
             }
           },
           {
+            "description": "Todas las de la centralita de la empresa (exige llamadas.ver y centralita.configurar o centralita.asignar_extension)",
+            "explode": false,
+            "in": "query",
+            "name": "todas",
+            "schema": {
+              "description": "Todas las de la centralita de la empresa (exige llamadas.ver y centralita.configurar o centralita.asignar_extension)",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Solo las entrantes o las salientes",
+            "explode": false,
+            "in": "query",
+            "name": "direccion",
+            "schema": {
+              "description": "Solo las entrantes o las salientes",
+              "enum": [
+                "entrante",
+                "saliente"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Cómo van o cómo terminaron: contestada (terminada), perdida o todavía en curso (sonando, marcando o en llamada)",
+            "explode": false,
+            "in": "query",
+            "name": "estado",
+            "schema": {
+              "description": "Cómo van o cómo terminaron: contestada (terminada), perdida o todavía en curso (sonando, marcando o en llamada)",
+              "enum": [
+                "terminada",
+                "perdida",
+                "en_curso"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "La extensión que marcó, contestó o a la que le sonó",
+            "explode": false,
+            "in": "query",
+            "name": "extension",
+            "schema": {
+              "description": "La extensión que marcó, contestó o a la que le sonó",
+              "pattern": "^[0-9]{2,8}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Parte del número (3 dígitos o más) o, con clientes.ver, del nombre del cliente",
+            "explode": false,
+            "in": "query",
+            "name": "buscar",
+            "schema": {
+              "description": "Parte del número (3 dígitos o más) o, con clientes.ver, del nombre del cliente",
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Desde este día (hora de Guatemala), inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "desde",
+            "schema": {
+              "description": "Desde este día (hora de Guatemala), inclusive",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Hasta este día (hora de Guatemala), inclusive",
+            "explode": false,
+            "in": "query",
+            "name": "hasta",
+            "schema": {
+              "description": "Hasta este día (hora de Guatemala), inclusive",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "cursor",
