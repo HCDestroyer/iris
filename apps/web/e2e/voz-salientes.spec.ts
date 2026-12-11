@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, guardarIsla, hojaMas } from "./ayudas";
+import { esTelefono, guardarIsla } from "./ayudas";
 import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
 
@@ -97,8 +97,8 @@ async function cerrarSesion(page: Page) {
     await page.getByRole("link", { name: "Iris, inicio" }).click();
     await expect(page).toHaveURL(/\/$/);
     if (esTelefono(page)) {
-        await abrirMenu(page);
-        await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+        await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
     } else {
         await page.getByRole("button", { name: /^Tu cuenta/ }).click();
         await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -802,8 +802,8 @@ test.describe("voz salientes › nunca una llamada viva sin audio ni sin colgar"
         expect(api.voz.llamadas.get(l.id)?.estado).toBe("marcando");
 
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
         } else {
             await page.getByRole("button", { name: /^Tu cuenta/ }).click();
             await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();

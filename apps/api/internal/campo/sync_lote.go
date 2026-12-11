@@ -32,7 +32,7 @@ import (
 // OperacionLote es una operación del teléfono.
 type OperacionLote struct {
 	ID          string         `json:"id" format:"uuid" doc:"uuid v7 generado en el teléfono; idempotencia"`
-	Tipo        string         `json:"tipo" enum:"orden.iniciar_camino,orden.llegar,checklist.marcar,nota.agregar,nota.editar,nota.eliminar,material.usar,equipo.instalar,equipo.retirar,firma.capturar,adjunto.registrar,orden.cerrar,orden.fallar,orden.pausar,orden.reanudar,orden.agregar_formulario,orden.quitar_formulario,traslado.recibir,tarea.crear,tarea.completar,tarea.anular,equipo.cambiar,equipo.no_recuperado,llamada.directa,orden.registrar_identidad,orden.cambiar_titular,orden.completar_datos,orden.cambiar_plan,orden.firmar_contrato,orden.activar_servicio"`
+	Tipo        string         `json:"tipo" enum:"orden.iniciar_camino,orden.llegar,checklist.marcar,nota.agregar,nota.editar,nota.eliminar,material.usar,equipo.instalar,equipo.retirar,firma.capturar,adjunto.registrar,orden.cerrar,orden.fallar,orden.pausar,orden.reanudar,orden.agregar_formulario,orden.quitar_formulario,traslado.recibir,tarea.crear,tarea.completar,tarea.anular,equipo.cambiar,equipo.no_recuperado,llamada.directa,orden.registrar_identidad,orden.cambiar_titular,orden.completar_datos,orden.cambiar_plan,orden.firmar_contrato,orden.activar_servicio,equipo.anotar_clave,orden.omitir_claves"`
 	OrdenID     int64          `json:"ordenId,omitempty" minimum:"1" doc:"Obligatorio salvo en traslado.recibir y tarea.* (no son de una orden)"`
 	VersionBase *int32         `json:"versionBase,omitempty" doc:"Versión de la orden que veía el teléfono (se guarda; los conflictos se resuelven por las reglas de §3, no por versión)"`
 	OcurridoEn  *time.Time     `json:"ocurridoEn,omitempty" doc:"Hora del teléfono, con el mismo reloj que enviadoEn; el servidor la corrige con el desfase"`
@@ -395,7 +395,7 @@ func esquemaDatos(t reflect.Type) (huma.Registry, *huma.Schema) {
 			EntradaEquipo{}, EntradaCapturarFirma{}, EntradaRegistrarAdjunto{}, EntradaCerrarOrden{}, EntradaFallarOrden{},
 			EntradaPausar{}, EntradaReanudar{}, EntradaAgregarFormularioCampo{}, EntradaQuitarFormularioCampo{},
 			inventario.EntradaRecibirTraslado{}, agenda.DatosTarea{}, DatosTareaLote{}, DatosAnularTareaLote{}, DatosLlamadaDirectaLote{},
-			EntradaActivarServicio{}} {
+			EntradaActivarServicio{}, EntradaAnotarClaveEquipo{}, EntradaOmitirClaves{}} {
 			tt := reflect.TypeOf(v)
 			esquemasDatos[tt] = registroDatos.Schema(tt, true, "")
 		}
@@ -580,6 +580,21 @@ func (m *Modulo) despachar(ctx context.Context, s *OpSync, op OperacionLote) (Or
 		}
 		e.ID, e.Sync = op.OrdenID, s
 		return m.Activacion.Activar.Ejecutar(ctx, e)
+	case OpAnotarClaveEquipo:
+		// Claves de los equipos del cliente (0.16.0 §14): la clave va al depósito cifrado.
+		e, err := datosDe[EntradaAnotarClaveEquipo](op)
+		if err != nil {
+			return Orden{}, err
+		}
+		e.ID, e.Sync = op.OrdenID, s
+		return m.AnotarClaveEquipo.Ejecutar(ctx, e)
+	case OpOmitirClaves:
+		e, err := datosDe[EntradaOmitirClaves](op)
+		if err != nil {
+			return Orden{}, err
+		}
+		e.ID, e.Sync = op.OrdenID, s
+		return m.OmitirClaves.Ejecutar(ctx, e)
 	case OpQuitarForm:
 		e, err := datosDe[EntradaQuitarFormularioCampo](op)
 		if err != nil {

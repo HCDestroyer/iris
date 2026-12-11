@@ -1,7 +1,8 @@
 "use client";
 
 import { Toast, ToastQueue, type ToastContentValue } from "@heroui/react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useAvisosSinTapar } from "./avisos-sin-tapar";
 import { estadoHeroui, iconoPorTono, textoPorTono, type Tono } from "./tonos";
 
 /*
@@ -28,6 +29,9 @@ export type ContenidoAvisoEmergente = {
 
 /** Cola de avisos de la app (fuera de React: se puede avisar desde cualquier lado). */
 export const colaAvisos = new ToastQueue<ToastContentValue>({ maxVisibleToasts: 3 });
+
+const suscribirAvisos = (fn: () => void) => colaAvisos.subscribe(fn);
+const hayAvisos = () => colaAvisos.visibleToasts.length > 0;
 
 /** Duración por defecto: más tiempo si hay una acción que alcanzar a presionar. */
 export function duracionAviso({ duracion, accion }: Pick<ContenidoAvisoEmergente, "duracion" | "accion">): number {
@@ -91,5 +95,8 @@ export type PropsProveedorAvisosEmergentes = {
  * y su `data-ubicacion` (las reglas de la app la buscan por ahí, nunca por las clases de HeroUI).
  */
 export function ProveedorAvisosEmergentes({ ubicacion = "bottom end", className }: PropsProveedorAvisosEmergentes) {
-    return <Toast.Provider data-region="avisos-emergentes" data-ubicacion={ubicacion} queue={colaAvisos} placement={ubicacion} {...(className ? { className } : {})} />;
+    const ref = useRef<HTMLDivElement>(null);
+    // Nunca tapa las acciones de la página (`data-avisos-evitar`): ver `avisos-sin-tapar.ts`.
+    useAvisosSinTapar(ref, ubicacion.startsWith("top") ? "arriba" : "abajo", suscribirAvisos, hayAvisos);
+    return <Toast.Provider ref={ref} data-region="avisos-emergentes" data-ubicacion={ubicacion} queue={colaAvisos} placement={ubicacion} {...(className ? { className } : {})} />;
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { BarraNavegacion, Boton, BotonBarra, DestinoBarra, Hoja, HojaContenido, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelBarraAccion, useAntesDeSalir } from "@iris/ui";
+import { BarraNavegacion, Boton, BotonBarra, DestinoBarra, MenuCompleto, MenuDesplegable, MenuDesplegableContenido, MenuDesplegableDisparador, MenuDesplegableElemento, PanelBarraAccion, useAntesDeSalir } from "@iris/ui";
 import { Ellipsis, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { accesosIsla, alcanceDe, entradaActiva, MENU } from "@/lib/menu";
+import type { ComponentProps } from "react";
+import { accesosIsla, alcanceDe, entradaActiva, MENU, type EntradaMenu } from "@/lib/menu";
 import { useSesion } from "@/lib/sesion";
 import { BotonAvisos, CREABLES } from "./barra-superior";
 
@@ -16,22 +16,27 @@ type Props = {
     urgentes: boolean;
     masAbierto: boolean;
     alCambiarMas: (abierto: boolean) => void;
-    /** «Más»: el menú completo, la empresa, la cuenta y el tema (en una hoja). */
-    children: ReactNode;
+    /** «Más» a pantalla completa: los grupos (sin lo de la barra), la fila de la cuenta, «Mis vistas» y el buscador. */
+    mas: Omit<ComponentProps<typeof MenuCompleto>, "abierto" | "alCambiar">;
 };
+
+/** Inicio y los dos accesos del rol: lo que va en la barra (y por eso no se repite en «Más»). */
+export function destinosBarra(permisos: Parameters<typeof accesosIsla>[0], alcance: Parameters<typeof accesosIsla>[1]): EntradaMenu[] {
+    const inicio = MENU.find((e) => e.href === "/");
+    return [...(inicio ? [inicio] : []), ...accesosIsla(permisos, alcance)];
+}
 
 /**
  * Barra de navegación del teléfono (debajo de 1024 px): una cápsula de vidrio flotante con
  * `Inicio · 2 accesos del rol · Avisos (con punto) · Más`. No es la isla dinámica (lo pendiente),
  * que va justo encima. Los avisos van aquí y no en el encabezado: un dato, una vez por pantalla.
- * «Más» abre el menú completo en una hoja (no hay menú lateral).
+ * «Más» abre el menú completo a pantalla completa, con buscador (no hay menú lateral).
  */
-export function BarraInferior({ contadores, urgentes, masAbierto, alCambiarMas, children }: Props) {
+export function BarraInferior({ contadores, urgentes, masAbierto, alCambiarMas, mas }: Props) {
     const ruta = usePathname();
     const { permisos, yo } = useSesion();
     const activa = entradaActiva(ruta);
-    const inicio = MENU.find((e) => e.href === "/");
-    const destinos = [...(inicio ? [inicio] : []), ...accesosIsla(permisos, alcanceDe(yo))];
+    const destinos = destinosBarra(permisos, alcanceDe(yo));
     // «Más» se marca cuando la pantalla abierta está ahí (no en la barra).
     const enMas = activa !== undefined && !destinos.some((e) => e.href === activa.href);
     return (
@@ -51,13 +56,9 @@ export function BarraInferior({ contadores, urgentes, masAbierto, alCambiarMas, 
                     />
                 ))}
                 <BotonAvisos forma="barra" />
-                <Hoja open={masAbierto} onOpenChange={alCambiarMas}>
-                    <BotonBarra icono={Ellipsis} etiqueta="Más" actual={enMas} aria-haspopup="dialog" aria-expanded={masAbierto} onClick={() => alCambiarMas(true)} />
-                    <HojaContenido titulo="Más" lado="derecha" etiquetaCerrar="Cerrar «Más»">
-                        {children}
-                    </HojaContenido>
-                </Hoja>
+                <BotonBarra icono={Ellipsis} etiqueta="Más" actual={enMas} aria-haspopup="dialog" aria-expanded={masAbierto} onClick={() => alCambiarMas(true)} />
             </BarraNavegacion>
+            <MenuCompleto abierto={masAbierto} alCambiar={alCambiarMas} {...mas} />
         </>
     );
 }

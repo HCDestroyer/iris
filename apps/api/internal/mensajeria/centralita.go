@@ -241,6 +241,8 @@ type CentralitaDeEmpresa struct {
 type casosCentralita struct {
 	Ver             *auditoria.Caso[struct{}, CentralitaDeEmpresa]
 	Crear           *auditoria.Caso[EntradaCrearCentralita, Centralita]
+	Copiables       *auditoria.Caso[struct{}, ListaCentralitasCopiables]
+	Copiar          *auditoria.Caso[EntradaCopiarCentralita, Centralita]
 	Actualizar      *auditoria.Caso[EntradaActualizarCentralita, Centralita]
 	Activar         *auditoria.Caso[EntradaCambioCentralita, Centralita]
 	Desactivar      *auditoria.Caso[EntradaCambioCentralita, Centralita]
@@ -265,6 +267,8 @@ type casosCentralita struct {
 
 func nuevosCasosCentralita(m *Modulo) casosCentralita {
 	k := casosCentralita{
+		Copiables: m.nuevoCopiables(),
+		Copiar:    m.nuevoCopiar(),
 		Ver: auditoria.Nuevo(auditoria.Caso[struct{}, CentralitaDeEmpresa]{
 			Accion: "centralita.ver", Permiso: nucleo.PermCentralitaAsignarExtension, AuditarExito: sinAuditar[CentralitaDeEmpresa],
 			Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (CentralitaDeEmpresa, error) {

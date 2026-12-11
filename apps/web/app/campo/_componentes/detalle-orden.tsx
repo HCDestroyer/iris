@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista } from "@iris/sync";
-import { estadoPasos, faltantesAntesDeFirmar, llego, PASOS_ORDEN, progresoPasos, puedeReanudar, TITULOS_PASO, urlDeVista, type PasoOrden } from "@iris/sync/campo";
+import { estadoPasos, faltantesAntesDeFirmar, llego, pasosDe, progresoPasos, puedeReanudar, TITULOS_PASO, urlDeVista, type PasoOrden } from "@iris/sync/campo";
 import { Aviso, BarraProgreso, Boton, Cargando, cn, EstadoVacio, InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
 import {
     ArrowLeft,
@@ -28,6 +28,7 @@ import { haceTiempo } from "@/lib/datos/presentacion";
 import { telefonos } from "@/lib/datos/telefono";
 import { formatearFecha } from "@/lib/fechas";
 import { Checklist } from "./checklist";
+import { ClavesEquipos } from "./claves";
 import { PasoCierre } from "./cierre";
 import { AbrirChatOrden } from "./chat";
 import { useCampo, useOrden } from "./contexto";
@@ -100,7 +101,8 @@ function ResumenOrden({ orden }: { orden: OrdenVista }) {
 function PasoDeOrden({ orden, paso }: { orden: OrdenVista; paso: PasoOrden }) {
     const { navegar, sesion } = useCampo();
     const acciones = accionesDe(orden);
-    const indice = PASOS_ORDEN.indexOf(paso);
+    const pasos = pasosDe(orden);
+    const indice = pasos.indexOf(paso);
     const estado = estadoPasos(orden).find((p) => p.paso === paso);
     const sinLlegar = !acciones.trabajo && !llego(orden);
     const irALlegada = sinLlegar ? (
@@ -122,7 +124,7 @@ function PasoDeOrden({ orden, paso }: { orden: OrdenVista; paso: PasoOrden }) {
                 <div className="grid min-w-0 gap-0.5">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>
-                            <span className="font-mono">{orden.numero}</span> · {paso === "cierre" ? "Paso final" : `Paso ${indice + 1} de ${PASOS_ORDEN.length}`}
+                            <span className="font-mono">{orden.numero}</span> · {paso === "cierre" ? "Paso final" : `Paso ${indice + 1} de ${pasos.length}`}
                         </span>
                         <InsigniaOrden estado={orden.estado} />
                     </p>
@@ -177,6 +179,12 @@ function PasoDeOrden({ orden, paso }: { orden: OrdenVista; paso: PasoOrden }) {
                 </>
             ) : null}
             {paso === "fotos" ? acciones.notas ? <FotosOrden orden={orden} editable={!acciones.enPausa} /> : <p className="text-sm text-muted-foreground">Esta orden ya no admite fotos.</p> : null}
+            {paso === "claves" ? (
+                <>
+                    {irALlegada}
+                    <ClavesEquipos orden={orden} editable={acciones.trabajo} />
+                </>
+            ) : null}
             {paso === "cierre" ? <PasoCierre orden={orden} /> : null}
 
         </article>
@@ -204,6 +212,7 @@ const CORTO_PASO: Record<PasoOrden, string> = {
     checklist: "Checklist",
     materiales: "Materiales",
     fotos: "Fotos",
+    claves: "Claves",
     cierre: "Firma",
 };
 
