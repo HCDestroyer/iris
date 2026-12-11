@@ -3,6 +3,8 @@
 Para quien administra la centralita. Centralita de referencia: **Issabel 5** (issabel-pbx 5.0.0-4,
 IssabelPBX 2.12.0-5) sobre Rocky Linux 8.10 con **Asterisk 18.19.0**. Contrato: `.claude/integration/
 contratos/voz.md` §2.10 y §3.12.
+El teléfono de Iris (sección 9) se probó también de punta a punta con una **Issabel 4 (FreePBX) con Asterisk
+18.19.0** en producción; lo que hizo falta ahí está en 9.0, 9.3.1–9.3.3, 9.4.2, 9.5 y 9.7.
 
 En la parte de solo lectura (pasos 1–8) Iris **solo escucha**: no marca, no graba, no cambia nada en Issabel. Se conecta al AMI (Asterisk
 Manager Interface) **cifrado** en el puerto **5039**, con un usuario que solo puede leer los eventos
@@ -173,6 +175,44 @@ SIP en el servidor (nunca llega al navegador). El audio va siempre por el relevo
 solo habla con la IP de Iris, nunca con internet. Esta parte es aparte de la de solo lectura (1–8): el
 teléfono funciona con o sin el AMI encendido, pero con el AMI la ventana con el cliente sale también en
 las llamadas del teléfono y la duración de cada llamada sale del CDR.
+
+Los ejemplos de esta sección usan IPs de ejemplo: el servidor de Iris en `10.20.0.9`, la Issabel en
+`10.20.0.5`, la red interna `10.20.0.0/24`, el dominio público de Iris `iris.ejemplo.com` con la IP pública
+`203.0.113.10`, el prefijo de salida `9` y la extensión `201`. Cámbialos por los tuyos.
+
+### 9.0 Lista de verificación de punta a punta (en este orden)
+
+Es lo que hizo falta para dejar funcionando el teléfono de Iris con una Issabel real (Issabel 4 / FreePBX con
+Asterisk 18.19.0). Sigue los pasos en este orden y no pases al siguiente hasta que el comando de comprobación
+dé lo esperado. Los comandos van en la consola de la Issabel salvo donde dice otra cosa.
+
+| # | Paso | Cómo se comprueba | Esperado |
+| --- | --- | --- | --- |
+| 1 | WSS en el 8089 (9.1) | `asterisk -rx "http show status"` | `HTTPS Server Enabled and Bound to 0.0.0.0:8089` |
+| 2 | Transporte WSS de PJSIP (9.2) | `asterisk -rx "pjsip show transports"` | `transport-wss` con `wss` |
+| 3 | `websocket_enabled=no` en `chan_sip` y **reinicio completo** de Asterisk (9.2.1) | `asterisk -rx "module show like websocket"` | `res_pjsip_transport_websocket.so` en **Running**; en `grep -n "res_pjsip_transport_websocket" /var/log/asterisk/full \| tail` no hay un «declined to load» seguido de un «Loaded» |
+| 4 | Extensión **PJSIP** de la persona, con **Context = from-iris** (9.3) | `asterisk -rx "pjsip show endpoints" \| grep 201` | la extensión aparece |
+| 5 | Sus dos bloques en `/etc/asterisk/pjsip_custom_post.conf`: `[201](+type=endpoint)` con `webrtc`, `rewrite_contact`, `force_rport`, `rtp_symmetric` y `[201](+type=aor)` con `max_contacts = 1` y `remove_existing = yes` (9.3) | `grep -n -A8 "^\[201\]" /etc/asterisk/pjsip_custom_post.conf` | los dos bloques, cada uno con su `(+type=…)` |
+| 6 | Recargar | `asterisk -rx "pjsip reload"` y luego `grep -n -B3 "Could not create an object of type 'endpoint'" /var/log/asterisk/full \| tail -20` | ningún error nuevo de la `201` |
+| 7 | Que la extensión cargó como WebRTC | `asterisk -rx "pjsip show endpoint 201" \| grep -E "webrtc\|media_use_received_transport\|media_encryption\|context"` | `webrtc: yes`, `media_use_received_transport: true`, `media_encryption: dtls`, `context: from-iris` |
+| 8 | El contexto `from-iris` restringido (9.3.1) | `asterisk -rx "dialplan show from-iris"` | solo las líneas de la guía (`_9[2-7]XXXXXXX` y `_XX` … `_XXXXXX`) |
+| 9 | fail2ban no banea a Iris (9.4.1) | `fail2ban-client get asterisk ignoreip` | incluye la IP de Iris |
+| 10 | En el servidor de Iris: firewall del relevo y, si hace falta, reenvío del 3478 (9.5) | desde una PC de la red: `Test-NetConnection 10.20.0.9 -Port 3478` | `TcpTestSucceeded : True` |
+| 11 | En Iris: WSS, audio, relevo (con las URLs internas y públicas si aplica) y la confirmación de la guía (9.6) | la pantalla Teléfono | relevo **Funcionando**, teléfono encendido |
+| 12 | En Iris: la extensión tipo **En Iris** con su contraseña y **Probar registro** (9.6) | en la Issabel, con el teléfono de Iris abierto: `asterisk -rx "pjsip show contacts"` | `201/sip:201@10.20.0.9:<puerto>;transport=ws` en **Avail** |
+| 13 | Llamada de prueba: a otra extensión y a un número de Guatemala | si algo falla, la traza de 9.7.2 | INVITE → 200 → ACK, y BYE al colgar |
+
+**Por qué el `(+type=…)` del paso 5 no es opcional.** En Issabel, la extensión, su AOR y su autenticación son
+tres secciones con el mismo nombre (`[201]`). Un `[201](+)` a secas se pega a la primera, que es el *endpoint*;
+si el bloque lleva una opción de otro tipo (por ejemplo `max_contacts`, que es del AOR), Asterisk no la
+reconoce y **descarta la extensión entera**: desaparece de `pjsip show endpoints`, «Probar registro» falla y
+nadie le puede llamar. Lo mismo pasa si pones en `(+type=endpoint)` una opción del AOR, o al revés. El log lo
+dice justo antes de la línea «Could not create an object of type 'endpoint'»:
+
+```sh
+grep -n -B3 "Could not create an object of type 'endpoint'" /var/log/asterisk/full | tail -20
+#   «Could not find option suitable for category '201' named 'max_contacts'»: falta el filtro o la opción está en el bloque equivocado
+```
 
 ### 9.1 WSS en la Issabel (8089)
 
@@ -373,10 +413,88 @@ asterisk -rx "pjsip show endpoint 201" | grep context  # esperado: from-iris
 asterisk -rx "database show" | grep -i dial_options     # sin T ni t
 ```
 
+**En la instalación real, el contexto `from-iris` existía pero sin estas restricciones** (alguien lo había
+creado con un `_X.` que mandaba todo a `from-internal`): el teléfono funcionaba, pero cualquier número salía.
+Funcionar no prueba que esté restringido. Míralo entero:
+
+```sh
+asterisk -rx "dialplan show from-iris"
+#   esperado: solo _9[2-7]XXXXXXX y _XX, _XXX, _XXXX, _XXXXX, _XXXXXX (y from-iris-interno con _X.)
+#   mal: un _X., _9X., _0X., _00X. o _+X. en from-iris, o un include => from-internal
+asterisk -rx "dialplan show from-iris-interno"
+```
+
+Si ves algo más, déjalo como arriba en `extensions_custom.conf` y `asterisk -rx "dialplan reload"`. **Es
+obligatorio** aunque el teléfono ya funcione: al marcar «Confirmo que la Issabel está configurada como dice la
+guía» lo estás afirmando, e Iris no lo puede comprobar.
+
 Lo que queda **solo como configuración de la Issabel** (Iris no lo puede ver): el DTMF dentro del audio
 (RFC 4733), el contexto de la extensión, las opciones de Dial y las rutas de salida. Iris corta lo que pasa
 por SIP: REFER a números libres, desvíos (3xx), DTMF por INFO (`##` y `*2`), `Contact` ajenos y
 cabeceras de identidad.
+
+#### 9.3.2 Marcar extensiones y grupos desde el teléfono de Iris
+
+El teléfono de Iris marca solo dos cosas:
+
+- **Números de Guatemala** de 8 dígitos (que empiezan por 2 a 7). Iris les antepone el **«Prefijo de salida»**
+  (por ejemplo `9`): marcar `55551234` llega a la Issabel como `955551234`.
+- **Extensiones y grupos dados de alta en Iris** (de 2 a 6 cifras): las extensiones asignadas a una persona
+  (de tipo «En Iris» o «En su teléfono de escritorio») y los grupos de «Grupos».
+
+Una extensión que **solo existe en la Issabel** (por ejemplo la `9001` de recepción, que nadie tiene en Iris)
+da «Solo números de Guatemala (8 dígitos) o extensiones y grupos de tu empresa». Para poder marcarla:
+
+- si es el teléfono de una persona, **asígnasela en Iris** con tipo **En su teléfono de escritorio** (no pide
+  contraseña; Iris solo le muestra quién llama);
+- si es un grupo de timbrado, una cola o un aparato compartido, **dalo de alta en «Grupos»** con su número.
+
+**El prefijo `9` no choca con extensiones que empiezan por 9.** En Asterisk un patrón tiene que coincidir con
+el número completo, incluido el largo: la ruta de salida `_9XXXXXXXX` (o `_9[2-7]XXXXXXX` en `from-iris`) son
+**9 dígitos** y una extensión como `9001` son 4. Iris tampoco los confunde: lo de 2 a 6 cifras es interno y
+lo de 8 es un número de Guatemala, al que le pone el prefijo. Compruébalo:
+
+```sh
+asterisk -rx "dialplan show 9001@from-iris"       # esperado: _XXXX → from-iris-interno
+asterisk -rx "dialplan show 955551234@from-iris"  # esperado: _9[2-7]XXXXXXX → from-internal
+```
+
+Si `9001@from-iris` no encuentra nada, la extensión no está en `from-iris` (revisa 9.3.1); si cae en
+`_9[2-7]XXXXXXX`, ese número interno tiene 9 dígitos y choca con la ruta de salida: cámbialo.
+
+#### 9.3.3 Otra persona con el teléfono de Iris
+
+1. En la Issabel, **PBX › Extensiones**: una extensión **PJSIP** nueva (por ejemplo `202`) con su *secret* y
+   **Context = from-iris**. Aplica los cambios.
+2. En `/etc/asterisk/pjsip_custom_post.conf`, sus **dos bloques**, copiando los de la `201` y cambiando el
+   número en los dos:
+
+   ```ini
+   [202](+type=endpoint)
+   webrtc = yes
+   allow = !all,opus,ulaw
+   direct_media = no
+   rewrite_contact = yes
+   force_rport = yes
+   rtp_symmetric = yes
+   context = from-iris
+
+   [202](+type=aor)
+   max_contacts = 1
+   remove_existing = yes
+   ```
+
+3. Recarga y comprueba:
+
+   ```sh
+   asterisk -rx "pjsip reload"
+   grep -n -B3 "Could not create an object of type 'endpoint'" /var/log/asterisk/full | tail -5   # nada de la 202
+   asterisk -rx "pjsip show endpoint 202" | grep -E "webrtc|media_use_received_transport|media_encryption|context"
+   ```
+
+4. En Iris, **Centralita › Extensiones › Asignar extensión**: la persona, la extensión `202`, tipo **En Iris** y
+   la misma contraseña. **Probar registro** debe decir «ok».
+5. La persona abre su teléfono; en la Issabel, `asterisk -rx "pjsip show contacts"` muestra la `202` en **Avail**.
 
 ### 9.4 Firewall de la Issabel
 
@@ -436,6 +554,25 @@ en `jail.local` no basta.
 5. Si ya te bloquearon: `fail2ban-client set <jail> unbanip <ip-de-iris>` en cada jail donde aparezca.
 6. Después, en Iris, **Probar registro** de las extensiones afectadas.
 
+### 9.4.2 Después de reiniciar la Issabel
+
+Mientras Asterisk arranca, o si una extensión no cargó (9.0, paso 6), la Issabel rechaza el registro. Iris lo
+toma como contraseña rechazada: corta el teléfono de esa persona, marca la extensión «sin probar» y no deja
+reabrir hasta otro «Probar registro» que pase. Para volver:
+
+1. Comprueba que la extensión cargó: `asterisk -rx "pjsip show endpoint 201" | grep -E "webrtc|context"`. Si dice
+   «Unable to find object», mira el log (9.0, paso 6).
+2. Comprueba que fail2ban no bloqueó a Iris en los reintentos:
+
+   ```sh
+   fail2ban-client status asterisk | grep -i banned
+   fail2ban-client set asterisk unbanip 10.20.0.9   # solo si aparece la IP de Iris
+   ```
+
+3. En Iris, en la extensión: **Cambiar la contraseña**, escribe **la misma Secret** que tiene en la Issabel y
+   **Probar registro**. Con la contraseña rechazada, Iris no vuelve a probar la guardada (así no alimenta a
+   fail2ban); por eso hay que escribirla otra vez aunque no haya cambiado.
+
 ### 9.5 En el servidor de Iris
 
 El teléfono ya **no se configura en el `.env`**: todo va en el panel (9.6) y se aplica sin reiniciar. El
@@ -443,17 +580,97 @@ relevo de audio (TURN) es el servicio `turn` de Iris (red del host, sin privileg
 coturn y arranca solo con `irisctl start`; no escucha hasta que una empresa enciende el teléfono. En el
 servidor solo queda lo que una página web no puede hacer:
 
-1. **Abrir los puertos del relevo en el firewall del servidor de Iris** (desde internet, para los
-   navegadores y la app): **UDP y TCP 3478** y **UDP 49160–49660**. Desde la VPN, la Issabel tiene que
-   llegar a esos mismos puertos UDP de la IP de relevo. Con `ufw`:
+1. **Abrir los puertos del relevo en el firewall del servidor de Iris.** Son dos cosas distintas:
+
+   - **TCP y UDP 3478**: por aquí el navegador y la app hablan con el relevo. Es **el único puerto del
+     relevo que se publica a internet**, y solo si hay técnicos o agentes fuera de la red (abajo).
+   - **UDP 49160–49660**: por aquí el relevo y la Issabel se mandan el audio. **Solo lo usan la Issabel e
+     Iris**: se abre a la red interna y a la IP de la Issabel, **nunca a internet** (el navegador no lo usa:
+     su audio va dentro del 3478).
+
+   Con **firewalld** (Rocky, Alma, RHEL), con las IPs de ejemplo:
 
    ```sh
-   ufw allow 3478/udp && ufw allow 3478/tcp && ufw allow 49160:49660/udp
+   firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.20.0.0/24" port port="3478" protocol="udp" accept'
+   firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.20.0.0/24" port port="3478" protocol="tcp" accept'
+   firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.20.0.0/24" port port="49160-49660" protocol="udp" accept'
+   firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="10.20.0.5/32" port port="49160-49660" protocol="udp" accept'
+   # Solo si publicas el relevo a internet (técnicos fuera de la red sin VPN):
+   firewall-cmd --permanent --add-rich-rule='rule family="ipv4" port port="3478" protocol="udp" accept'
+   firewall-cmd --permanent --add-rich-rule='rule family="ipv4" port port="3478" protocol="tcp" accept'
+   firewall-cmd --reload
+   firewall-cmd --list-rich-rules
+   ```
+
+   (La regla de la IP de la Issabel hace falta cuando la Issabel no está dentro de `10.20.0.0/24`, por ejemplo
+   si llega por una VPN; si está dentro, sobra pero no estorba.)
+
+   El mismo resultado con **ufw** (Ubuntu, Debian):
+
+   ```sh
+   ufw allow from 10.20.0.0/24 to any port 3478 proto udp
+   ufw allow from 10.20.0.0/24 to any port 3478 proto tcp
+   ufw allow from 10.20.0.0/24 to any port 49160:49660 proto udp
+   ufw allow from 10.20.0.5 to any port 49160:49660 proto udp
+   # Solo si publicas el relevo a internet:
+   ufw allow 3478/udp && ufw allow 3478/tcp
+   ufw status numbered
    ```
 
    Si alguno choca con otro programa, cámbialos en `/opt/iris/.env` (`IRIS_TURN_PUERTO`,
    `IRIS_TURN_PUERTO_MIN`, `IRIS_TURN_PUERTO_MAX`; de 1024 a 65535) y corre `irisctl start`. La pantalla
    Teléfono muestra los puertos que usa el servidor.
+
+   **Que el navegador alcance el relevo.** El navegador recibe las «URLs del relevo»; de fábrica son
+   `turn:<dominio de Iris>:3478` por UDP y por TCP. Si el dominio público de Iris (`iris.ejemplo.com`) resuelve
+   a una IP pública (`203.0.113.10`) que **no reenvía el 3478** al servidor de Iris, el navegador no llega al
+   relevo y el audio falla aunque todo lo demás esté bien. Se ve así: una llamada saliente se queda en
+   «Sonando» y nunca llega a la Issabel (no aparece en `asterisk -rvvv`), y «Contestar» una entrante no conecta.
+   **Arreglo:** en **Teléfono en Iris › Relevo de audio › Cambiar la IP de relevo › Avanzado: URLs del relevo**,
+   escribe las internas y las públicas, una por línea (**máximo 4**). El navegador prueba todas y usa la que
+   alcanza:
+
+   ```text
+   turn:10.20.0.9:3478?transport=udp
+   turn:10.20.0.9:3478?transport=tcp
+   turn:iris.ejemplo.com:3478?transport=udp
+   turn:iris.ejemplo.com:3478?transport=tcp
+   ```
+
+   Pruébalo desde una PC con Windows de la red (y, si publicas, desde fuera):
+
+   ```powershell
+   Test-NetConnection 10.20.0.9 -Port 3478          # TcpTestSucceeded : True
+   Test-NetConnection iris.ejemplo.com -Port 3478   # True solo si el reenvío del 3478 está hecho
+   ```
+
+   `Test-NetConnection` solo prueba TCP; si el TCP pasa y el firewall deja el UDP igual que el TCP, el UDP
+   también llega.
+
+   **Reenvío en un MikroTik** (solo 3478 TCP y UDP hacia el servidor de Iris; nunca el rango 49160–49660).
+   Con la IP pública fija:
+
+   ```routeros
+   /ip firewall nat
+   add chain=dstnat dst-address=203.0.113.10 protocol=udp dst-port=3478 action=dst-nat to-addresses=10.20.0.9 to-ports=3478 comment="Iris relevo UDP"
+   add chain=dstnat dst-address=203.0.113.10 protocol=tcp dst-port=3478 action=dst-nat to-addresses=10.20.0.9 to-ports=3478 comment="Iris relevo TCP"
+   /ip firewall filter
+   add chain=forward action=accept connection-nat-state=dstnat protocol=udp dst-address=10.20.0.9 dst-port=3478 place-before=0 comment="Iris relevo UDP"
+   add chain=forward action=accept connection-nat-state=dstnat protocol=tcp dst-address=10.20.0.9 dst-port=3478 place-before=0 comment="Iris relevo TCP"
+   ```
+
+   Si tienes varias IPs públicas o una que cambia, usa una lista en lugar de `dst-address`:
+   `/ip firewall address-list add list=ip-publica-iris address=203.0.113.10` y en las dos reglas `dstnat`
+   `dst-address-list=ip-publica-iris`. `place-before=0` pone las reglas `forward` antes de los `drop` que ya
+   tenga el router. Comprueba con `/ip firewall nat print stats where comment~"Iris"`: los contadores suben al
+   llamar desde fuera.
+
+   **Técnicos o agentes fuera de la oficina.** Dos caminos:
+
+   - **VPN** (recomendado): agrega el rango de la VPN a las reglas del 3478 de arriba (no al rango 49160–49660)
+     y usa las URLs internas.
+   - **Relevo publicado**: el reenvío del 3478 y las URLs públicas. El relevo solo deja pasar audio hacia la
+     Issabel de cada empresa y pide la clave de las llamadas, que Iris entrega solo a quien tiene sesión.
 
 2. **Opcional, defensa extra: la regla de iptables del relevo.** El relevo ya solo deja pasar audio a la
    IP de audio de la Issabel de cada empresa y a su rango de audio (lo revisa en cada paquete, y nunca
@@ -536,7 +753,8 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
    pasar a la vez por el relevo (de fábrica 40).
 3. **Relevo de audio** (de todo el servidor; lo cambia quien opera en todas las empresas): **Escribir la
    IP de relevo**, la IP de este servidor con que la Issabel lo ve (VPN o misma red). Las URLs que recibe
-   el navegador salen solas del dominio de Iris y del puerto (en «Avanzado» se pueden cambiar). La clave de
+   el navegador salen solas del dominio de Iris y del puerto (en «Avanzado: URLs del relevo» se pueden
+   cambiar: si el dominio público no reenvía el 3478, pon las internas y las públicas, 9.5). La clave de
    las llamadas la genera Iris y nunca se muestra; **Cambiar la clave** genera otra (la anterior vale 20
    minutos más: rota fuera de horario de llamadas; las que duren más de 20 min tras la rotación se cortan y
    el agente vuelve a llamar). El estado dice si el relevo está **Funcionando**, **En
@@ -568,6 +786,14 @@ Todo en **Administración › Integraciones › Centralita › Teléfono**:
 | Relevo: «Otro programa usa el puerto 3478» | Un coturn viejo u otro servicio: detenlo o cambia `IRIS_TURN_PUERTO` (9.5) |
 | «Apagado en el servidor» | `IRIS_TELEFONO_APAGADO=true` en `/opt/iris/.env` (9.5) |
 | «La centralita no responde» al abrir el teléfono | Igual que «No conecta»; Iris reintenta al volver a abrir |
+| Probar registro: «Credenciales» justo después de reiniciar la Issabel, con la contraseña correcta | La Issabel rechaza registros mientras arranca o si la extensión no cargó: 9.4.2 (extensión cargada, `fail2ban-client status asterisk`, y **Cambiar la contraseña** con la misma Secret + **Probar registro**) |
+| La extensión no existe para la Issabel («Unable to find object» en `pjsip show endpoint 201`) después de editar `pjsip_custom_post.conf` | Un `[201](+)` sin filtro o una opción en el bloque equivocado: `grep -n -B3 "Could not create an object of type 'endpoint'" /var/log/asterisk/full`; usa `(+type=endpoint)` y `(+type=aor)` (9.0, 9.3) |
+| La saliente se queda en «Sonando» y no aparece en la consola de la Issabel; «Contestar» una entrante no conecta | El navegador no alcanza el relevo por el 3478: el dominio de Iris resuelve a una IP pública que no lo reenvía. URLs del relevo internas y públicas; firewall y reenvío del 3478 (9.5); `Test-NetConnection <host> -Port 3478` |
+| Audio solo de un lado o se corta, con el relevo «Funcionando» | Rango UDP 49160–49660 del servidor de Iris abierto a la IP de la Issabel (9.5); `rtp_symmetric = yes` (9.3) |
+| Al marcar una extensión: «Solo números de Guatemala (8 dígitos) o extensiones y grupos de tu empresa» | La extensión solo existe en la Issabel: asígnala a su persona (tipo «En su teléfono de escritorio») o dala de alta en «Grupos» (9.3.2) |
+| Un número interno que empieza por 9 sale a la calle (o al revés) | `dialplan show <ext>@from-iris` (9.3.2): un interno de 9 dígitos choca con la ruta `_9XXXXXXXX` |
+| `dialplan show from-iris` muestra un `_X.` o un `include => from-internal` | El contexto no está restringido: déjalo como en 9.3.1. Es obligatorio aunque el teléfono funcione |
+| Una llamada no conecta y no sabes dónde se corta | Traza SIP: 9.7.2 |
 | Otra extensión que llama a la de Iris oye «no disponible» (DND o fuera de línea), el registro sale `Unavail` aunque el teléfono diga «Listo», y la consola dice `Unsupported transport (PJSIP_EUNSUPTRANSPORT) sending OPTIONS request to endpoint 9901` | El módulo WebSocket de PJSIP se cargó a mano con Asterisk encendido (9.2.1) y quedó registrado dos veces. Reinicia Asterisk completo (9.7.1) |
 
 #### 9.7.1 «Unsupported transport (PJSIP_EUNSUPTRANSPORT)»: reinicia Asterisk
@@ -604,3 +830,36 @@ asterisk -rx "pjsip show contacts"            # con el teléfono de Iris abierto
 
 Probado con Asterisk 20.6 (el código del módulo es igual en 18.19). Tras cargar el módulo a mano, el error sale en
 cada OPTIONS. Después de un reinicio completo, el registro queda en Avail y los OPTIONS llegan al teléfono.
+
+#### 9.7.2 Diagnóstico con traza SIP
+
+Cuando una llamada no conecta y no queda claro dónde se corta, mira los mensajes SIP entre Iris y la Issabel.
+En la consola de la Issabel:
+
+```sh
+asterisk -rvvv
+pjsip set logger host 10.20.0.9    # solo lo que va y viene de la IP de Iris
+```
+
+Haz la llamada de prueba y busca, en orden:
+
+- **INVITE**: la llamada empieza. Si una saliente no muestra ningún INVITE, no llegó a la Issabel: casi siempre
+  es el relevo (el navegador no lo alcanza; 9.5) o el teléfono de Iris no está abierto.
+- **SIP/2.0 200 OK** a ese INVITE: contestaron. Un **488** antes del 200 es `webrtc = yes` que no se aplicó
+  (9.3); un **401/403** que se repite, la contraseña; un **404**, el número no está en `from-iris` (9.3.1).
+- **ACK** después del 200: la llamada quedó establecida. Un 200 que se repite sin ACK es que la respuesta no
+  llega de vuelta (`rewrite_contact`, `force_rport`; o el transporte, 9.7.1).
+- **BYE** al colgar, y su 200 OK.
+- **481 Call/Transaction Does Not Exist**: llegó un BYE o un re-INVITE de una llamada que ya no existe para la
+  otra parte (se colgó de un lado antes, o un reinicio de la Issabel en medio). Si pasa en cada llamada,
+  revisa 9.7.1.
+
+Al terminar, **apágalo** (genera mucho log):
+
+```sh
+pjsip set logger off
+```
+
+La traza no lleva la contraseña SIP: la autenticación es por digest y solo viaja un resumen (`response=`),
+que no sirve para obtener la contraseña de una extensión bien elegida. Sí lleva números, extensiones e IPs:
+compártela solo con quien da soporte.
