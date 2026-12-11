@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
 import { botonIsla, confirmacion, enlaceMenu, guardarIsla, irA, islaDinamica, listaAjustes, pestana, salidaBloqueada, sinEntradas } from "./ayudas";
 import { JORGE, LUCIA } from "./datos-agenda";
@@ -26,6 +26,11 @@ async function sinDesborde(page: Page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
 }
 
+/** El control del día: en la cuadrícula es el propio botón; en la lista del teléfono, el botón principal de la fila. */
+const principalDia = (celda: Locator, info: TestInfo) => (enTelefono(info) ? celda.locator("button").first() : celda);
+/** Vista rápida del día elegido (se abre al tocar el día). */
+const vistaDia = (page: Page) => page.getByRole("dialog", { name: /^Vista rápida: / });
+
 const migas = (page: Page) => page.getByRole("navigation", { name: "Ruta de navegación" }).filter({ visible: true });
 
 test.describe("agenda de mes", () => {
@@ -44,7 +49,7 @@ test.describe("agenda de mes", () => {
         // El día dice cuántas órdenes tiene, conflictos y ausencias; el detalle por estado va en su resumen y en el nombre.
         await expect(celda.locator("[data-conflictos]")).toContainText("1 conflicto");
         await expect(celda.locator("[data-ausencias]")).toContainText(/ausencia/i);
-        await expect(celda).toHaveAttribute("aria-label", /\d+ programadas?, 1 en camino.*1 con conflicto.*Ver el resumen del día$/);
+        await expect(principalDia(celda, info)).toHaveAttribute("aria-label", /\d+ programadas?, 1 en camino.*1 con conflicto.*Ver el resumen del día$/);
         await expect(page.getByTestId("resumen-mes")).toContainText(/\d+ órdenes con cita este mes\..*con conflicto/);
         // El mes visible se pide en trozos de hasta 31 días.
         const pedidos = api.peticiones.filter((p) => p.ruta === "/api/v1/agenda");
@@ -65,15 +70,18 @@ test.describe("agenda de mes", () => {
         await elegirOpcion(page.getByLabel("Técnico", { exact: true }), "");
 
         // Al elegir el día, su resumen aparece al lado: las citas por hora con su técnico y la ausencia.
-        await visible(page, `[data-dia="${hoy}"]`).click();
+        await expect(vistaDia(page)).toHaveCount(0);
+        await principalDia(visible(page, `[data-dia="${hoy}"]`), info).click();
+        await expect(vistaDia(page)).toBeVisible();
         const resumen = visible(page, '[data-testid="resumen-dia"]');
         await expect(resumen.locator('[data-cita-resumen="OT-000003"]')).toContainText("Lucía Ramírez · con conflicto");
         await expect(resumen).toContainText("Ausencia · Permiso");
-        await expect(visible(page, `[data-dia="${hoy}"]`)).toHaveAttribute("aria-pressed", "true");
+        if (enTelefono(info)) await expect(visible(page, `[data-dia="${hoy}"]`)).toHaveAttribute("data-activa", "true");
+        else await expect(visible(page, `[data-dia="${hoy}"]`)).toHaveAttribute("aria-pressed", "true");
         await captura(page, info, "50b-agenda-mes-resumen");
 
         // Detalle del día: conflictos explicados y la cita marcada.
-        await resumen.getByRole("button", { name: "Abrir el día" }).click();
+        await vistaDia(page).getByRole("button", { name: "Abrir el día" }).click();
         await expect(page).toHaveURL(/vista=dia/);
         await expect(page.getByRole("radio", { name: "Día" })).toBeChecked();
         await expect(visible(page, '[data-cita="OT-000003"]')).toBeVisible();
