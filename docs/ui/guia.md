@@ -1843,6 +1843,19 @@ debajo, la lista (tarjeta de 16 px con pestañas segmentadas Técnicos · Órden
 - `VistaRapida` en escritorio ancho (`lg`) baja a `top-[11.5rem]` como en `sm`: antes el `lg:top-4` del panel
   tapaba el menú de la cuenta.
 
+## Tickets al estilo Argos (pantallas de operación, PR 3, dic. 2026)
+
+- **Bandeja:** `EncabezadoPagina` (título, «?» y «Nuevo ticket»); las vistas (Activos, Asignados a mí, Sin asignar, En
+  espera, Todos y las propias) son `PestanasSegmentadas` con contador **dentro de la tarjeta de la lista**, encima del
+  buscador y los filtros. Si los filtros no coinciden con ninguna vista aparece la pestaña «Filtros a mano» en lugar de
+  marcar otra. «Guardar vista» y «Eliminar vista» van en esa misma fila.
+- **Menú `⋯` por fila:** Vista rápida, Abrir ficha, **Asignarme** (la acción más frecuente, al instante, con su
+  `Idempotency-Key`; solo con `tickets.asignar`, en un ticket no cerrado y que no sea ya tuyo) y Asignar…
+- **Ficha:** el resumen de la derecha es una tarjeta isla (`surface-card`) y los mensajes de la conversación son filas
+  separadas por una línea (sin caja por mensaje); la nota interna y el correo retenido se distinguen por fondo ámbar y franja.
+  El contacto del alta rápida se separa con `border-t`, no con otra caja.
+- Ningún archivo de tickets estaba en `pantallasConFilasEnCaja`, así que la lista de deuda no cambia.
+
 ## Plan por fases
 
 Cada fase:

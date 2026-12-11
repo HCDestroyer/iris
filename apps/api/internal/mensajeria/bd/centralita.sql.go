@@ -347,6 +347,61 @@ func (q *Queries) CentralitasActivas(ctx context.Context) ([]CentralitasActivasR
 	return items, nil
 }
 
+const centralitasCopiables = `-- name: CentralitasCopiables :many
+
+SELECT c.empresa_id, e.nombre AS empresa_nombre, c.nombre, c.host, c.puerto, c.usuario
+FROM mensajeria.centralitas c
+JOIN nucleo.empresas e ON e.id = c.empresa_id
+WHERE c.empresa_id <> $1::bigint
+  AND c.secreto_cifrado IS NOT NULL AND c.huella_tls IS NOT NULL
+  AND ($2::bool OR c.empresa_id = ANY ($3::bigint[]))
+ORDER BY lower(e.nombre), e.id
+`
+
+type CentralitasCopiablesParams struct {
+	Destino  int64
+	Todas    bool
+	Empresas []int64
+}
+
+type CentralitasCopiablesRow struct {
+	EmpresaID     *int64
+	EmpresaNombre string
+	Nombre        string
+	Host          string
+	Puerto        int32
+	Usuario       string
+}
+
+// Copia de la conexión de otra empresa (la clave se copia en el servidor, nunca sale).
+// Las centralitas de otras empresas de las que la persona puede copiar la conexión (nunca el secreto).
+func (q *Queries) CentralitasCopiables(ctx context.Context, arg CentralitasCopiablesParams) ([]CentralitasCopiablesRow, error) {
+	rows, err := q.db.Query(ctx, centralitasCopiables, arg.Destino, arg.Todas, arg.Empresas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CentralitasCopiablesRow
+	for rows.Next() {
+		var i CentralitasCopiablesRow
+		if err := rows.Scan(
+			&i.EmpresaID,
+			&i.EmpresaNombre,
+			&i.Nombre,
+			&i.Host,
+			&i.Puerto,
+			&i.Usuario,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const esReceptorCentralita = `-- name: EsReceptorCentralita :one
 SELECT EXISTS (SELECT 1 FROM mensajeria.centralita_receptores WHERE llamada_id = $1 AND usuario_id = $2)::boolean AS es
 `
@@ -1142,23 +1197,41 @@ func (q *Queries) InsertarReceptorCentralita(ctx context.Context, arg InsertarRe
 const listarLlamadasCliente = `-- name: ListarLlamadasCliente :many
 SELECT l.id, l.empresa_id, l.origen, l.canal_id, l.conversacion_id, l.mensaje_id, l.id_externo, l.direccion, l.numero, l.cliente_id, l.servicio_id, l.cola_id, l.estado, l.atendida_por, l.usuario_id, l.reclamada_por, l.reclamada_hasta, l.motivo_fin, l.sono_en, l.suena_hasta, l.contestada_en, l.terminada_en, l.duracion_seg, l.nota, l.resultado, l.grabada, l.sdp_oferta, l.accion_meta, l.accion_meta_estado, l.accion_meta_en, l.pre_aceptada_en, l.aviso_perdida, l.created_at, l.updated_at, l.accion_meta_por, l.reclamada_navegador, l.sdp_respuesta, l.devolucion_id, l.navegador, l.pestana, l.pestana_vista_en, l.externo_webhook, l.accion_meta_no_existe, l.rafaga_hasta, l.rafaga_intentos, l.rafaga_ultimo_call_id, l.rafaga_avisada_en, l.centralita_id, l.extension, l.ticket_id, l.asociacion, l.coincidencias, l.anotada_por, l.version, l.orden_id, l.puente, l.invite_en FROM mensajeria.llamadas l
 WHERE coalesce(l.empresa_id, 0) = $1::bigint
-  AND ($2::bigint IS NULL OR l.cliente_id = $2::bigint)
-  AND ($3::bigint IS NULL OR l.ticket_id = $3::bigint)
-  AND ($4::bigint IS NULL OR l.orden_id = $4::bigint)
-  AND ($5::bigint IS NULL OR (l.origen IN ('centralita', 'celular') AND (l.usuario_id = $5::bigint
-       OR EXISTS (SELECT 1 FROM mensajeria.centralita_receptores r WHERE r.llamada_id = l.id AND r.usuario_id = $5::bigint))))
+  AND (NOT $2::boolean OR l.origen = 'centralita')
+  AND ($3::text IS NULL OR l.direccion = $3::text)
+  AND (cardinality($4::text[]) = 0 OR l.estado = ANY ($4::text[]))
+  AND ($5::text IS NULL OR l.extension = $5::text
+       OR EXISTS (SELECT 1 FROM mensajeria.centralita_receptores r WHERE r.llamada_id = l.id AND r.extension = $5::text))
+  AND (($6::text IS NULL AND $7::text IS NULL)
+       OR ($6::text IS NOT NULL AND strpos(regexp_replace(l.numero, '[^0-9]', '', 'g'), $6::text) > 0)
+       OR ($8::boolean AND $7::text IS NOT NULL AND EXISTS (SELECT 1 FROM integracion.argos_clientes c
+            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower($7::text)) > 0)))
+  AND ($9::timestamptz IS NULL OR l.sono_en < $9::timestamptz)
+  AND ($10::bigint IS NULL OR l.cliente_id = $10::bigint)
+  AND ($11::bigint IS NULL OR l.ticket_id = $11::bigint)
+  AND ($12::bigint IS NULL OR l.orden_id = $12::bigint)
+  AND ($13::bigint IS NULL OR (l.origen IN ('centralita', 'celular') AND (l.usuario_id = $13::bigint
+       OR EXISTS (SELECT 1 FROM mensajeria.centralita_receptores r WHERE r.llamada_id = l.id AND r.usuario_id = $13::bigint))))
   -- Las de WhatsApp solo de las conversaciones que ve (con conversaciones.ver).
-  AND (l.origen IN ('centralita', 'celular') OR ($6::boolean AND EXISTS (
+  AND (l.origen IN ('centralita', 'celular') OR ($14::boolean AND EXISTS (
        SELECT 1 FROM mensajeria.conversaciones c WHERE c.id = l.conversacion_id AND coalesce(c.empresa_id, 0) = $1::bigint
-         AND mensajeria.conv_visible($7::bigint, $8::boolean, c.id, c.cola_id, c.asignado_a))))
-  AND ($9::timestamptz IS NULL OR l.sono_en >= $9::timestamptz)
-  AND ($10::timestamptz IS NULL OR (l.sono_en, l.id) < ($10::timestamptz, $11::uuid))
+         AND mensajeria.conv_visible($15::bigint, $16::boolean, c.id, c.cola_id, c.asignado_a))))
+  AND ($17::timestamptz IS NULL OR l.sono_en >= $17::timestamptz)
+  AND ($18::timestamptz IS NULL OR (l.sono_en, l.id) < ($18::timestamptz, $19::uuid))
 ORDER BY l.sono_en DESC, l.id DESC
-LIMIT $12
+LIMIT $20
 `
 
 type ListarLlamadasClienteParams struct {
 	Empresa        int64
+	SoloCentralita bool
+	Direccion      *string
+	Estados        []string
+	Extension      *string
+	Digitos        *string
+	Texto          *string
+	ConNombres     bool
+	Hasta          *time.Time
 	ClienteID      *int64
 	TicketID       *int64
 	OrdenID        *int64
@@ -1174,10 +1247,20 @@ type ListarLlamadasClienteParams struct {
 
 // Historial de llamadas (WhatsApp, centralita y directas del celular) con cursor (sono_en, id)
 // descendente: por cliente, por ticket, por orden o las de la centralita que le sonaron a un usuario o
-// que marcó.
+// que marcó. `solo_centralita` (historial de la empresa) deja solo las de la centralita y admite
+// filtrar por dirección, estado, extensión (la que marcó, contestó o a la que le sonó), número o
+// nombre del cliente (con clientes.ver) y hasta qué instante.
 func (q *Queries) ListarLlamadasCliente(ctx context.Context, arg ListarLlamadasClienteParams) ([]MensajeriaLlamada, error) {
 	rows, err := q.db.Query(ctx, listarLlamadasCliente,
 		arg.Empresa,
+		arg.SoloCentralita,
+		arg.Direccion,
+		arg.Estados,
+		arg.Extension,
+		arg.Digitos,
+		arg.Texto,
+		arg.ConNombres,
+		arg.Hasta,
 		arg.ClienteID,
 		arg.TicketID,
 		arg.OrdenID,

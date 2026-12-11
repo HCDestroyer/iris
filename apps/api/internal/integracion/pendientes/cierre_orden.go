@@ -1138,201 +1138,220 @@ func nuevoEncolarCierreOrden(m *Modulo) *auditoria.Caso[OrdenCerrada, ResultadoC
 		Accion: "integraciones.encolar_cierre_orden", Acceso: auditoria.Autenticado,
 		AuditarExito: func(r ResultadoCierre) bool { return len(r.Pendientes) > 0 || r.Omitido },
 		Logica: func(ctx context.Context, t *auditoria.Tx, o OrdenCerrada) (ResultadoCierre, error) {
-			orden := string(o.OrdenID)
-			res := ResultadoCierre{OrdenID: orden, Pendientes: []int64{}}
-			// Argos ≥ 1.6.0 entiende `tecnico` (contrato 0.5.0 §3.3); si no, bodega_id.
-			porTecnico := false
-			if m.cfg.Argos != nil && o.Tecnico != nil {
-				var err error
-				if porTecnico, err = m.cfg.Argos.InventarioPorTecnico(ctx, t); err != nil {
-					return res, err
-				}
-			}
-			cuadrillas, personales, err := bodegasDeCuadrilla(ctx, pendientesbd.New(t), o)
+			res, err := m.encolarCierre(ctx, t, o)
 			if err != nil {
 				return res, err
 			}
-			vinculos, err := vinculosDeActores(ctx, pendientesbd.New(t), o)
-			if err != nil {
+			// Las claves de los equipos (0.16.0 §14) salen detrás de lo que aplica los equipos.
+			claves, err := m.liberarClavesEquipo(ctx, t, string(o.OrdenID), m.ahora())
+			if err != nil || len(claves) == 0 {
 				return res, err
 			}
-			equipos, bodegaApp, porOperacion := false, false, false
-			if m.cfg.Argos != nil {
-				if equipos, err = m.cfg.Argos.EquiposDelCliente(ctx, t); err != nil {
-					return res, err
-				}
-				if bodegaApp, err = m.cfg.Argos.BodegaDeCuadrilla(ctx, t); err != nil {
-					return res, err
-				}
-				if porOperacion, err = m.cfg.Argos.ClavesPorOperacion(ctx, t); err != nil {
-					return res, err
-				}
-			}
-			notas, err := notasDeEquipos(ctx, pendientesbd.New(t), o)
-			if err != nil {
-				return res, err
-			}
-			planes, omisiones := planificar(o, opcionesPlan{porTecnico: porTecnico, cuadrillas: cuadrillas, personales: personales,
-				bodegaApp: bodegaApp, vinculos: vinculos, equipos: equipos, notas: notas, porOperacion: porOperacion})
-			if len(planes) == 0 && len(omisiones) == 0 {
-				return res, nil
-			}
-			t.FijarEntidad("orden", orden)
-			var empresa int64
+			t.FijarEntidad("orden", string(o.OrdenID))
 			if o.EmpresaID != nil {
-				empresa = *o.EmpresaID
+				t.FijarEmpresa(*o.EmpresaID)
 			}
-			t.FijarEmpresa(empresa)
-			registrado := false
-			if m.cfg.Argos != nil {
-				if registrado, err = m.cfg.Argos.HayConectorRegistrado(ctx, t); err != nil {
-					return res, err
-				}
-			}
-			if !registrado {
-				// Modo sin conector (nunca se conectó Argos): la orden queda cerrada y no se encola
-				// nada. Con un conector apagado sí se encola: el worker reintenta hasta que se active.
-				ops := make([]string, 0, len(planes))
-				for _, p := range planes {
-					ops = append(ops, p.clave)
-				}
-				slog.WarnContext(ctx, "pendientes: orden cerrada sin conector Argos; no se encolan sus acciones",
-					"orden", orden, "operaciones", ops)
-				res.Omitido = true
-				return res, t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: "sin_conector", Operaciones: ops})
-			}
-			// Cobro de la instalación (0.14.3 §3): con la orden bloqueada, el cargo sale sin la línea de
-			// instalación si hay un cobro de A36 vigente con ella o la empresa no tiene cobro_equipo.
-			if planes, omisiones, err = m.lineaInstalacion(ctx, t, o, planes, omisiones); err != nil {
-				return res, err
-			}
-			for _, om := range omisiones {
-				slog.WarnContext(ctx, "pendientes: parte de la orden no se manda a Argos", "orden", orden, "motivo", om.motivo, "operaciones", om.operaciones)
-				if err := t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: om.motivo, Operaciones: om.operaciones}); err != nil {
-					return res, err
-				}
-			}
-			q := pendientesbd.New(t)
-			// Paso «Confirmar titular y plan» (0.10.0 §3.4): la activación y el cobro esperan a todos
-			// sus pasos, y el cobro va a nombre del titular final (B21).
-			pasos, err := q.PasosTitularDeOrden(ctx, orden)
-			if err != nil {
-				return res, err
-			}
-			despuesDelTitular(planes, pasos)
-			ids := make([]int64, len(planes))
-			ahora := m.ahora()
-			var evento pgtype.UUID
-			if o.EventoID != uuid.Nil {
-				evento = pgtype.UUID{Bytes: o.EventoID, Valid: true}
-			}
-			nuevos := 0
-			var fallidos []int64
-			for i, p := range planes {
-				depende := make([]int64, 0, len(p.depende)+len(p.externos))
-				for _, d := range p.depende {
-					depende = append(depende, ids[d])
-				}
-				depende = append(depende, p.externos...)
-				cuerpo, err := json.Marshal(p.payload)
-				if err != nil {
-					return res, err
-				}
-				estado := EstadoPendiente
-				var ultimo *string
-				switch {
-				case p.incompleto != "":
-					estado, ultimo = EstadoFallidoNegocio, errorf("datos incompletos: %s", p.incompleto)
-				case p.esperaPersona != "":
-					estado, ultimo = EstadoFallidoNegocio, &p.esperaPersona
-				}
-				porResolver := p.incompleto == "" && tieneMarcadores(cuerpo)
-				var plantilla []byte
-				proximo := ahora
-				if porResolver {
-					if err := validarPlantilla(cuerpo, len(depende)); err != nil {
-						return res, err
-					}
-					plantilla, proximo = cuerpo, NuncaVence
-				}
-				var empresaID *int64
-				if empresa != 0 {
-					empresaID = &empresa
-				}
-				var tecnicoUsuario *int64
-				switch {
-				case (p.conTecnico || p.conActor) && p.actor != nil:
-					tecnicoUsuario = p.actor // quien lo registró (X-Iris-Actor)
-				case p.conTecnico && !p.conActor:
-					tecnicoUsuario = o.TecnicoID
-				}
-				f, err := q.InsertarPendiente(ctx, pendientesbd.InsertarPendienteParams{
-					EmpresaID: empresaID, Sistema: argos.Sistema, Operacion: p.operacion, IdempotencyKey: p.clave,
-					Entidad: "orden", EntidadID: orden, Metodo: "POST", Ruta: p.ruta, Payload: cuerpo, DependeDe: depende,
-					DatosIncompletos: p.incompleto != "", Estado: estado, UltimoError: ultimo, ProximoIntento: proximo, EventoID: evento,
-					TecnicoUsuarioID: tecnicoUsuario, Plantilla: plantilla, PorResolver: porResolver,
-				})
-				if errors.Is(err, pgx.ErrNoRows) {
-					// Cierre repetido (relay o reapertura): misma Idempotency-Key.
-					previo, err := q.PendientePorClave(ctx, p.clave)
-					if err != nil {
-						return res, err
-					}
-					ids[i] = previo.ID
-					res.Pendientes = append(res.Pendientes, previo.ID)
-					corregido, err := m.cierreRepetido(ctx, t, previo, p, cuerpo, depende, ahora, tecnicoUsuario, o.conceptoInstalacion)
-					if err != nil {
-						return res, err
-					}
-					if corregido {
-						nuevos++
-					}
-					continue
-				}
-				if err != nil {
-					return res, err
-				}
-				ids[i] = f.ID
-				res.Pendientes = append(res.Pendientes, f.ID)
-				nuevos++
-				if p.esperaConsumo && f.Estado == EstadoPendiente {
-					// Nunca sale: espera a que el consumo confirme el cobro del consumible_cobro.
-					if f, err = q.FijarEsperaConsumo(ctx, f.ID); err != nil {
-						return res, err
-					}
-				}
-				t.RegistrarCambios("pendiente", f.ID, nil, map[string]any{"operacion": f.Operacion, "estado": f.Estado, "idempotency_key": f.IdempotencyKey})
-				if f.Estado == EstadoFallidoNegocio {
-					if err := t.Emitir(EventoFallido, eventoFallo{eventoPendiente: eventoDe(f), Detalle: *ultimo}); err != nil {
-						return res, err
-					}
-					fallidos = append(fallidos, f.ID)
-					continue
-				}
-				if f.PorResolver {
-					if f, err = resolverSiListo(ctx, t, f, ahora); err != nil {
-						return res, err
-					}
-				}
-				if len(p.externos) > 0 && f.Estado == EstadoPendiente {
-					// Un paso del titular ya rechazado o agotado: la activación (o el cobro) nace bloqueada.
-					if err := bloquearSiDependenciaFallida(ctx, t, p.externos); err != nil {
-						return res, err
-					}
-				}
-			}
-			// Lo que dependa de una acción que nació fallida (datos incompletos) queda bloqueado.
-			for _, id := range fallidos {
-				if err := bloquearDependientes(ctx, t, id, EstadoFallidoNegocio); err != nil {
-					return res, err
-				}
-			}
-			if nuevos == 0 {
-				return res, nil
-			}
+			res.Pendientes = append(res.Pendientes, claves...)
 			return res, m.avisarCola(ctx, t.Tx)
 		},
 	})
+}
+
+// encolarCierre arma y encola las llamadas del cierre (§3), en la transacción del suscriptor.
+func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerrada) (ResultadoCierre, error) {
+	orden := string(o.OrdenID)
+	res := ResultadoCierre{OrdenID: orden, Pendientes: []int64{}}
+	// Argos ≥ 1.6.0 entiende `tecnico` (contrato 0.5.0 §3.3); si no, bodega_id.
+	porTecnico := false
+	if m.cfg.Argos != nil && o.Tecnico != nil {
+		var err error
+		if porTecnico, err = m.cfg.Argos.InventarioPorTecnico(ctx, t); err != nil {
+			return res, err
+		}
+	}
+	cuadrillas, personales, err := bodegasDeCuadrilla(ctx, pendientesbd.New(t), o)
+	if err != nil {
+		return res, err
+	}
+	vinculos, err := vinculosDeActores(ctx, pendientesbd.New(t), o)
+	if err != nil {
+		return res, err
+	}
+	equipos, bodegaApp, porOperacion := false, false, false
+	if m.cfg.Argos != nil {
+		if equipos, err = m.cfg.Argos.EquiposDelCliente(ctx, t); err != nil {
+			return res, err
+		}
+		if bodegaApp, err = m.cfg.Argos.BodegaDeCuadrilla(ctx, t); err != nil {
+			return res, err
+		}
+		if porOperacion, err = m.cfg.Argos.ClavesPorOperacion(ctx, t); err != nil {
+			return res, err
+		}
+	}
+	notas, err := notasDeEquipos(ctx, pendientesbd.New(t), o)
+	if err != nil {
+		return res, err
+	}
+	planes, omisiones := planificar(o, opcionesPlan{porTecnico: porTecnico, cuadrillas: cuadrillas, personales: personales,
+		bodegaApp: bodegaApp, vinculos: vinculos, equipos: equipos, notas: notas, porOperacion: porOperacion})
+	if len(planes) == 0 && len(omisiones) == 0 {
+		return res, nil
+	}
+	t.FijarEntidad("orden", orden)
+	var empresa int64
+	if o.EmpresaID != nil {
+		empresa = *o.EmpresaID
+	}
+	t.FijarEmpresa(empresa)
+	registrado := false
+	if m.cfg.Argos != nil {
+		if registrado, err = m.cfg.Argos.HayConectorRegistrado(ctx, t); err != nil {
+			return res, err
+		}
+	}
+	if !registrado {
+		// Modo sin conector (nunca se conectó Argos): la orden queda cerrada y no se encola
+		// nada. Con un conector apagado sí se encola: el worker reintenta hasta que se active.
+		ops := make([]string, 0, len(planes))
+		for _, p := range planes {
+			ops = append(ops, p.clave)
+		}
+		slog.WarnContext(ctx, "pendientes: orden cerrada sin conector Argos; no se encolan sus acciones",
+			"orden", orden, "operaciones", ops)
+		res.Omitido = true
+		return res, t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: "sin_conector", Operaciones: ops})
+	}
+	// Cobro de la instalación (0.14.3 §3): con la orden bloqueada, el cargo sale sin la línea de
+	// instalación si hay un cobro de A36 vigente con ella o la empresa no tiene cobro_equipo.
+	if planes, omisiones, err = m.lineaInstalacion(ctx, t, o, planes, omisiones); err != nil {
+		return res, err
+	}
+	for _, om := range omisiones {
+		slog.WarnContext(ctx, "pendientes: parte de la orden no se manda a Argos", "orden", orden, "motivo", om.motivo, "operaciones", om.operaciones)
+		if err := t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: om.motivo, Operaciones: om.operaciones}); err != nil {
+			return res, err
+		}
+	}
+	q := pendientesbd.New(t)
+	// Paso «Confirmar titular y plan» (0.10.0 §3.4): la activación y el cobro esperan a todos
+	// sus pasos, y el cobro va a nombre del titular final (B21).
+	pasos, err := q.PasosTitularDeOrden(ctx, orden)
+	if err != nil {
+		return res, err
+	}
+	despuesDelTitular(planes, pasos)
+	ids := make([]int64, len(planes))
+	ahora := m.ahora()
+	var evento pgtype.UUID
+	if o.EventoID != uuid.Nil {
+		evento = pgtype.UUID{Bytes: o.EventoID, Valid: true}
+	}
+	nuevos := 0
+	var fallidos []int64
+	for i, p := range planes {
+		depende := make([]int64, 0, len(p.depende)+len(p.externos))
+		for _, d := range p.depende {
+			depende = append(depende, ids[d])
+		}
+		depende = append(depende, p.externos...)
+		cuerpo, err := json.Marshal(p.payload)
+		if err != nil {
+			return res, err
+		}
+		estado := EstadoPendiente
+		var ultimo *string
+		switch {
+		case p.incompleto != "":
+			estado, ultimo = EstadoFallidoNegocio, errorf("datos incompletos: %s", p.incompleto)
+		case p.esperaPersona != "":
+			estado, ultimo = EstadoFallidoNegocio, &p.esperaPersona
+		}
+		porResolver := p.incompleto == "" && tieneMarcadores(cuerpo)
+		var plantilla []byte
+		proximo := ahora
+		if porResolver {
+			if err := validarPlantilla(cuerpo, len(depende)); err != nil {
+				return res, err
+			}
+			plantilla, proximo = cuerpo, NuncaVence
+		}
+		var empresaID *int64
+		if empresa != 0 {
+			empresaID = &empresa
+		}
+		var tecnicoUsuario *int64
+		switch {
+		case (p.conTecnico || p.conActor) && p.actor != nil:
+			tecnicoUsuario = p.actor // quien lo registró (X-Iris-Actor)
+		case p.conTecnico && !p.conActor:
+			tecnicoUsuario = o.TecnicoID
+		}
+		f, err := q.InsertarPendiente(ctx, pendientesbd.InsertarPendienteParams{
+			EmpresaID: empresaID, Sistema: argos.Sistema, Operacion: p.operacion, IdempotencyKey: p.clave,
+			Entidad: "orden", EntidadID: orden, Metodo: "POST", Ruta: p.ruta, Payload: cuerpo, DependeDe: depende,
+			DatosIncompletos: p.incompleto != "", Estado: estado, UltimoError: ultimo, ProximoIntento: proximo, EventoID: evento,
+			TecnicoUsuarioID: tecnicoUsuario, Plantilla: plantilla, PorResolver: porResolver,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Cierre repetido (relay o reapertura): misma Idempotency-Key.
+			previo, err := q.PendientePorClave(ctx, p.clave)
+			if err != nil {
+				return res, err
+			}
+			ids[i] = previo.ID
+			res.Pendientes = append(res.Pendientes, previo.ID)
+			corregido, err := m.cierreRepetido(ctx, t, previo, p, cuerpo, depende, ahora, tecnicoUsuario, o.conceptoInstalacion)
+			if err != nil {
+				return res, err
+			}
+			if corregido {
+				nuevos++
+			}
+			continue
+		}
+		if err != nil {
+			return res, err
+		}
+		ids[i] = f.ID
+		res.Pendientes = append(res.Pendientes, f.ID)
+		nuevos++
+		if p.esperaConsumo && f.Estado == EstadoPendiente {
+			// Nunca sale: espera a que el consumo confirme el cobro del consumible_cobro.
+			if f, err = q.FijarEsperaConsumo(ctx, f.ID); err != nil {
+				return res, err
+			}
+		}
+		t.RegistrarCambios("pendiente", f.ID, nil, map[string]any{"operacion": f.Operacion, "estado": f.Estado, "idempotency_key": f.IdempotencyKey})
+		if f.Estado == EstadoFallidoNegocio {
+			if err := t.Emitir(EventoFallido, eventoFallo{eventoPendiente: eventoDe(f), Detalle: *ultimo}); err != nil {
+				return res, err
+			}
+			fallidos = append(fallidos, f.ID)
+			continue
+		}
+		if f.PorResolver {
+			if f, err = resolverSiListo(ctx, t, f, ahora); err != nil {
+				return res, err
+			}
+		}
+		if len(p.externos) > 0 && f.Estado == EstadoPendiente {
+			// Un paso del titular ya rechazado o agotado: la activación (o el cobro) nace bloqueada.
+			if err := bloquearSiDependenciaFallida(ctx, t, p.externos); err != nil {
+				return res, err
+			}
+		}
+	}
+	// Lo que dependa de una acción que nació fallida (datos incompletos) queda bloqueado.
+	for _, id := range fallidos {
+		if err := bloquearDependientes(ctx, t, id, EstadoFallidoNegocio); err != nil {
+			return res, err
+		}
+	}
+	if nuevos == 0 {
+		return res, nil
+	}
+	return res, m.avisarCola(ctx, t.Tx)
 }
 
 // Suscribir registra el suscriptor de orden.cerrada en el bus del worker (actor sistema).

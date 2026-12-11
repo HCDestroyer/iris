@@ -122,6 +122,36 @@ func (m *Modulo) ClavesPorOperacion(ctx context.Context, q conector.DBTX) (bool,
 	return m.contratoAlMenos(ctx, q, ContratoClavesPorOperacion)
 }
 
+// ContratoClavesEquipo es el primer contrato con las claves de los equipos del cliente (0.16.0 §14):
+// POST /servicios/:id/equipos-cliente/clave.
+const ContratoClavesEquipo = "0.16.0"
+
+// SoportaClavesEquipo indica si el contrato incluye las claves de los equipos (0.16.0).
+func SoportaClavesEquipo(contrato *string) bool {
+	return conector.VersionAlMenos(contrato, ContratoClavesEquipo)
+}
+
+// ClavesEquipo indica si Argos (el conector registrado más reciente: activo o, si no hay, el último)
+// informa un contrato ≥ 0.16.0: el técnico anota las claves de los equipos del cliente en Iris.
+// Mira el contrato que **informa Argos** (§14: «Iris lo usa solo cuando Argos informa un contrato ≥
+// 0.16.0»), no el acordado: la 0.16.0 es aditiva y el endpoint existe en Argos aunque Iris aún informe
+// 0.15.0 (Iris no sube su versión hasta tener toda la 0.15.1: B36 y el código del Wi-Fi). Falla
+// cerrado: false sin conector o sin contrato informado («Anota las claves en Argos»).
+func (m *Modulo) ClavesEquipo(ctx context.Context, q conector.DBTX) (bool, error) {
+	return ClavesEquipoDisponibles(ctx, q)
+}
+
+// ClavesEquipoDisponibles: ClavesEquipo sin el módulo (campo, por función de paquete).
+func ClavesEquipoDisponibles(ctx context.Context, q conector.DBTX) (bool, error) {
+	var contrato *string
+	err := q.QueryRow(ctx, `SELECT contrato_remoto FROM integracion.conectores WHERE sistema = $1
+		ORDER BY (estado = 'activo') DESC, id DESC LIMIT 1`, Sistema).Scan(&contrato)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return SoportaClavesEquipo(contrato), err
+}
+
 // contratoAlMenos: el conector Argos registrado más reciente (activo o, si no hay, el último)
 // informa un contrato ≥ minimo. Falla cerrado.
 func (m *Modulo) contratoAlMenos(ctx context.Context, q conector.DBTX, minimo string) (bool, error) {

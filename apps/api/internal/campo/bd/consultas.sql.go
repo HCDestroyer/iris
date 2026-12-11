@@ -74,7 +74,7 @@ func (q *Queries) AdjuntosDeOrdenes(ctx context.Context, ordenes []int64) ([]Cam
 
 const ajustesDeEmpresa = `-- name: AjustesDeEmpresa :one
 
-SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0)
+SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0)
 `
 
 // Ajustes de la app de campo por empresa ---------------------------------------------
@@ -90,12 +90,13 @@ func (q *Queries) AjustesDeEmpresa(ctx context.Context, empresaID *int64) (Campo
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
 
 const ajustesDeEmpresaParaActualizar = `-- name: AjustesDeEmpresaParaActualizar :one
-SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0) FOR UPDATE
+SELECT id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves FROM campo.ajustes WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0) FOR UPDATE
 `
 
 func (q *Queries) AjustesDeEmpresaParaActualizar(ctx context.Context, empresaID *int64) (CampoAjuste, error) {
@@ -110,6 +111,7 @@ func (q *Queries) AjustesDeEmpresaParaActualizar(ctx context.Context, empresaID 
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
@@ -654,6 +656,21 @@ func (q *Queries) ChecklistDeOrdenes(ctx context.Context, ordenes []int64) ([]Ca
 	return items, nil
 }
 
+const cierreExigeClaves = `-- name: CierreExigeClaves :one
+
+SELECT coalesce((SELECT cierre_exige_claves FROM campo.ajustes
+                 WHERE coalesce(empresa_id, 0) = coalesce($1::bigint, 0)), false)::boolean
+`
+
+// Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14) ------------------------
+// La empresa exige anotar las claves al cerrar desde la app (sin fila, no).
+func (q *Queries) CierreExigeClaves(ctx context.Context, empresaID *int64) (bool, error) {
+	row := q.db.QueryRow(ctx, cierreExigeClaves, empresaID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const citasDeOrdenes = `-- name: CitasDeOrdenes :many
 SELECT id, orden_id, empresa_id, tecnico_id, tipo_id, inicio, fin, ventana_inicio, ventana_fin, version, created_at, updated_at FROM agenda.citas WHERE orden_id = ANY($1::bigint[])
 `
@@ -965,9 +982,9 @@ func (q *Queries) CorteManualPorClave(ctx context.Context, arg CorteManualPorCla
 }
 
 const crearAjustes = `-- name: CrearAjustes :one
-INSERT INTO campo.ajustes (empresa_id, tecnicos_toman_libres, activacion_modo, cierre_exige_bienvenida)
-VALUES ($1, $2, $3, $4)
-RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida
+INSERT INTO campo.ajustes (empresa_id, tecnicos_toman_libres, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves
 `
 
 type CrearAjustesParams struct {
@@ -975,6 +992,7 @@ type CrearAjustesParams struct {
 	TecnicosTomanLibres   bool
 	ActivacionModo        string
 	CierreExigeBienvenida bool
+	CierreExigeClaves     bool
 }
 
 func (q *Queries) CrearAjustes(ctx context.Context, arg CrearAjustesParams) (CampoAjuste, error) {
@@ -983,6 +1001,7 @@ func (q *Queries) CrearAjustes(ctx context.Context, arg CrearAjustesParams) (Cam
 		arg.TecnicosTomanLibres,
 		arg.ActivacionModo,
 		arg.CierreExigeBienvenida,
+		arg.CierreExigeClaves,
 	)
 	var i CampoAjuste
 	err := row.Scan(
@@ -994,6 +1013,7 @@ func (q *Queries) CrearAjustes(ctx context.Context, arg CrearAjustesParams) (Cam
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
@@ -2353,15 +2373,16 @@ func (q *Queries) FotoUsadaEnEquipo(ctx context.Context, fotoAdjuntoID *uuid.UUI
 
 const guardarAjustes = `-- name: GuardarAjustes :one
 UPDATE campo.ajustes SET tecnicos_toman_libres = $1, activacion_modo = $2,
-    cierre_exige_bienvenida = $3, version = version + 1, updated_at = now()
-WHERE id = $4 AND version = $5
-RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida
+    cierre_exige_bienvenida = $3, cierre_exige_claves = $4, version = version + 1, updated_at = now()
+WHERE id = $5 AND version = $6
+RETURNING id, empresa_id, tecnicos_toman_libres, version, created_at, updated_at, activacion_modo, cierre_exige_bienvenida, cierre_exige_claves
 `
 
 type GuardarAjustesParams struct {
 	TecnicosTomanLibres   bool
 	ActivacionModo        string
 	CierreExigeBienvenida bool
+	CierreExigeClaves     bool
 	ID                    int64
 	Version               int32
 }
@@ -2371,6 +2392,7 @@ func (q *Queries) GuardarAjustes(ctx context.Context, arg GuardarAjustesParams) 
 		arg.TecnicosTomanLibres,
 		arg.ActivacionModo,
 		arg.CierreExigeBienvenida,
+		arg.CierreExigeClaves,
 		arg.ID,
 		arg.Version,
 	)
@@ -2384,6 +2406,7 @@ func (q *Queries) GuardarAjustes(ctx context.Context, arg GuardarAjustesParams) 
 		&i.UpdatedAt,
 		&i.ActivacionModo,
 		&i.CierreExigeBienvenida,
+		&i.CierreExigeClaves,
 	)
 	return i, err
 }
@@ -2576,6 +2599,47 @@ func (q *Queries) GuardarMarcaChecklist(ctx context.Context, arg GuardarMarcaChe
 		arg.OperacionID,
 	)
 	return err
+}
+
+const guardarOmisionClaves = `-- name: GuardarOmisionClaves :one
+INSERT INTO campo.orden_claves_omision (orden_id, motivo, detalle, usuario_id, operacion_id, ocurrido_en)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (orden_id) DO UPDATE SET motivo = EXCLUDED.motivo, detalle = EXCLUDED.detalle, usuario_id = EXCLUDED.usuario_id,
+    operacion_id = EXCLUDED.operacion_id, ocurrido_en = EXCLUDED.ocurrido_en, updated_at = now()
+RETURNING orden_id, motivo, detalle, usuario_id, operacion_id, ocurrido_en, created_at, updated_at
+`
+
+type GuardarOmisionClavesParams struct {
+	OrdenID     int64
+	Motivo      string
+	Detalle     *string
+	UsuarioID   int64
+	OperacionID *uuid.UUID
+	OcurridoEn  time.Time
+}
+
+// El técnico saltó el paso «Claves de los equipos» con motivo (el último manda).
+func (q *Queries) GuardarOmisionClaves(ctx context.Context, arg GuardarOmisionClavesParams) (CampoOrdenClavesOmision, error) {
+	row := q.db.QueryRow(ctx, guardarOmisionClaves,
+		arg.OrdenID,
+		arg.Motivo,
+		arg.Detalle,
+		arg.UsuarioID,
+		arg.OperacionID,
+		arg.OcurridoEn,
+	)
+	var i CampoOrdenClavesOmision
+	err := row.Scan(
+		&i.OrdenID,
+		&i.Motivo,
+		&i.Detalle,
+		&i.UsuarioID,
+		&i.OperacionID,
+		&i.OcurridoEn,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const guardarOrden = `-- name: GuardarOrden :one
@@ -3817,6 +3881,39 @@ func (q *Queries) NotasDeOrdenes(ctx context.Context, ordenes []int64) ([]CampoO
 	return items, nil
 }
 
+const omisionClavesDeOrdenes = `-- name: OmisionClavesDeOrdenes :many
+SELECT orden_id, motivo, detalle, usuario_id, operacion_id, ocurrido_en, created_at, updated_at FROM campo.orden_claves_omision WHERE orden_id = ANY($1::bigint[])
+`
+
+func (q *Queries) OmisionClavesDeOrdenes(ctx context.Context, ordenes []int64) ([]CampoOrdenClavesOmision, error) {
+	rows, err := q.db.Query(ctx, omisionClavesDeOrdenes, ordenes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CampoOrdenClavesOmision
+	for rows.Next() {
+		var i CampoOrdenClavesOmision
+		if err := rows.Scan(
+			&i.OrdenID,
+			&i.Motivo,
+			&i.Detalle,
+			&i.UsuarioID,
+			&i.OperacionID,
+			&i.OcurridoEn,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const operacionPorID = `-- name: OperacionPorID :one
 SELECT id, dispositivo_id, usuario_id, orden_id, tipo, estado, resultado, version_base, ocurrido_en_telefono, ocurrido_en, created_at, updated_at FROM campo.operaciones_sync WHERE id = $1
 `
@@ -4994,6 +5091,16 @@ func (q *Queries) QuitarFormulario(ctx context.Context, arg QuitarFormularioPara
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const quitarOmisionClaves = `-- name: QuitarOmisionClaves :exec
+DELETE FROM campo.orden_claves_omision WHERE orden_id = $1
+`
+
+// Anotó una clave: ya no saltó el paso.
+func (q *Queries) QuitarOmisionClaves(ctx context.Context, ordenID int64) error {
+	_, err := q.db.Exec(ctx, quitarOmisionClaves, ordenID)
+	return err
 }
 
 const reclamarOperacion = `-- name: ReclamarOperacion :execrows

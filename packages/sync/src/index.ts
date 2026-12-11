@@ -11,6 +11,7 @@ export {
     formularioConRespuestas,
     fusionarMarca,
     itemsDeFormulario,
+    normalizarMac,
     notasSinVersion,
     segundosPausada,
     valorDe,

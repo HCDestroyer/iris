@@ -812,6 +812,181 @@ func (q *Queries) CargosYaEnviadosDeOrden(ctx context.Context, arg CargosYaEnvia
 	return items, nil
 }
 
+const clavesEquipoDeOrdenes = `-- name: ClavesEquipoDeOrdenes :many
+
+SELECT id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada FROM integracion.pendientes
+WHERE entidad = 'orden' AND operacion = 'clave_equipo' AND entidad_id = ANY($1::text[])
+    AND coalesce(resuelto_como, '') <> 'reemplazado'
+ORDER BY id
+`
+
+// Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14) -------------------------
+// Las claves anotadas de esas órdenes (sin las que se anotaron de nuevo antes de cerrar), en orden.
+func (q *Queries) ClavesEquipoDeOrdenes(ctx context.Context, ordenes []string) ([]IntegracionPendiente, error) {
+	rows, err := q.db.Query(ctx, clavesEquipoDeOrdenes, ordenes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IntegracionPendiente
+	for rows.Next() {
+		var i IntegracionPendiente
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmpresaID,
+			&i.Sistema,
+			&i.Operacion,
+			&i.IdempotencyKey,
+			&i.Entidad,
+			&i.EntidadID,
+			&i.Metodo,
+			&i.Ruta,
+			&i.Payload,
+			&i.DependeDe,
+			&i.DatosIncompletos,
+			&i.Estado,
+			&i.Intentos,
+			&i.ProximoIntento,
+			&i.TomadoEn,
+			&i.UltimoError,
+			&i.UltimoStatus,
+			&i.HechoEn,
+			&i.EventoID,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Conflicto,
+			&i.ConflictoPayload,
+			&i.ConflictoEn,
+			&i.Respuesta,
+			&i.Plantilla,
+			&i.PorResolver,
+			&i.Verificar,
+			&i.TecnicoUsuarioID,
+			&i.CodigoError,
+			&i.ResueltoMotivo,
+			&i.ResueltoPor,
+			&i.ResueltoEn,
+			&i.Actor,
+			&i.TransitoID,
+			&i.ResueltoComo,
+			&i.ResueltoClienteID,
+			&i.EnviadoAConector,
+			&i.EsperandoVinculoDesde,
+			&i.Contacto,
+			&i.EnvioSinRespuesta,
+			&i.CargoTerminal,
+			&i.PorConfirmar,
+			&i.ConfirmadoMotivo,
+			&i.ConfirmadoPor,
+			&i.ConfirmadoEn,
+			&i.ReemplazoDe,
+			&i.ReemplazadoPor,
+			&i.PrimerEnvioEn,
+			&i.FacturaID,
+			&i.EsperaConsumo,
+			&i.FacturaPorAnularID,
+			&i.FacturaPorAnularMotivo,
+			&i.ExigePorAnular,
+			&i.FacturaAnulada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clavesEsperandoDeOrden = `-- name: ClavesEsperandoDeOrden :many
+SELECT id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada FROM integracion.pendientes
+WHERE entidad = 'orden' AND entidad_id = $1::text AND operacion = 'clave_equipo'
+    AND estado = 'bloqueado' AND ultimo_error = 'esperando_cierre'
+ORDER BY id
+FOR UPDATE
+`
+
+// Las claves que esperan el cierre de la orden (con candado: el cierre las libera una vez).
+func (q *Queries) ClavesEsperandoDeOrden(ctx context.Context, ordenID string) ([]IntegracionPendiente, error) {
+	rows, err := q.db.Query(ctx, clavesEsperandoDeOrden, ordenID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IntegracionPendiente
+	for rows.Next() {
+		var i IntegracionPendiente
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmpresaID,
+			&i.Sistema,
+			&i.Operacion,
+			&i.IdempotencyKey,
+			&i.Entidad,
+			&i.EntidadID,
+			&i.Metodo,
+			&i.Ruta,
+			&i.Payload,
+			&i.DependeDe,
+			&i.DatosIncompletos,
+			&i.Estado,
+			&i.Intentos,
+			&i.ProximoIntento,
+			&i.TomadoEn,
+			&i.UltimoError,
+			&i.UltimoStatus,
+			&i.HechoEn,
+			&i.EventoID,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Conflicto,
+			&i.ConflictoPayload,
+			&i.ConflictoEn,
+			&i.Respuesta,
+			&i.Plantilla,
+			&i.PorResolver,
+			&i.Verificar,
+			&i.TecnicoUsuarioID,
+			&i.CodigoError,
+			&i.ResueltoMotivo,
+			&i.ResueltoPor,
+			&i.ResueltoEn,
+			&i.Actor,
+			&i.TransitoID,
+			&i.ResueltoComo,
+			&i.ResueltoClienteID,
+			&i.EnviadoAConector,
+			&i.EsperandoVinculoDesde,
+			&i.Contacto,
+			&i.EnvioSinRespuesta,
+			&i.CargoTerminal,
+			&i.PorConfirmar,
+			&i.ConfirmadoMotivo,
+			&i.ConfirmadoPor,
+			&i.ConfirmadoEn,
+			&i.ReemplazoDe,
+			&i.ReemplazadoPor,
+			&i.PrimerEnvioEn,
+			&i.FacturaID,
+			&i.EsperaConsumo,
+			&i.FacturaPorAnularID,
+			&i.FacturaPorAnularMotivo,
+			&i.ExigePorAnular,
+			&i.FacturaAnulada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cobrosA36Vigentes = `-- name: CobrosA36Vigentes :many
 SELECT idempotency_key, concepto_id, es_instalacion FROM campo.cobros
 WHERE orden_id = $1::bigint AND estado IN ('pendiente', 'facturado', 'pagado', 'por_confirmar')
@@ -1186,6 +1361,94 @@ func (q *Queries) ContarVerificaciones(ctx context.Context, arg ContarVerificaci
 	)
 	var i ContarVerificacionesRow
 	err := row.Scan(&i.PorMinuto, &i.PorClave)
+	return i, err
+}
+
+const corregirClaveEquipo = `-- name: CorregirClaveEquipo :one
+UPDATE integracion.pendientes
+SET payload = $1, estado = 'pendiente', intentos = 0, ultimo_error = NULL, ultimo_status = NULL,
+    codigo_error = NULL, respuesta = NULL, proximo_intento = $2, tomado_en = NULL, version = version + 1, updated_at = now()
+WHERE id = $3 AND version = $4 AND estado = 'fallido_negocio' AND operacion = 'clave_equipo'
+    AND codigo_error = 'equipo_cliente_distinto'
+RETURNING id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada
+`
+
+type CorregirClaveEquipoParams struct {
+	Payload []byte
+	Ahora   time.Time
+	ID      int64
+	Version int32
+}
+
+// «Reemplazar equipo» tras 409 equipo_cliente_distinto: el cuerpo suma `reemplaza` y vuelve a la
+// cola con la misma Idempotency-Key (Argos no guarda la clave de un 4xx, §3.1).
+func (q *Queries) CorregirClaveEquipo(ctx context.Context, arg CorregirClaveEquipoParams) (IntegracionPendiente, error) {
+	row := q.db.QueryRow(ctx, corregirClaveEquipo,
+		arg.Payload,
+		arg.Ahora,
+		arg.ID,
+		arg.Version,
+	)
+	var i IntegracionPendiente
+	err := row.Scan(
+		&i.ID,
+		&i.EmpresaID,
+		&i.Sistema,
+		&i.Operacion,
+		&i.IdempotencyKey,
+		&i.Entidad,
+		&i.EntidadID,
+		&i.Metodo,
+		&i.Ruta,
+		&i.Payload,
+		&i.DependeDe,
+		&i.DatosIncompletos,
+		&i.Estado,
+		&i.Intentos,
+		&i.ProximoIntento,
+		&i.TomadoEn,
+		&i.UltimoError,
+		&i.UltimoStatus,
+		&i.HechoEn,
+		&i.EventoID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Conflicto,
+		&i.ConflictoPayload,
+		&i.ConflictoEn,
+		&i.Respuesta,
+		&i.Plantilla,
+		&i.PorResolver,
+		&i.Verificar,
+		&i.TecnicoUsuarioID,
+		&i.CodigoError,
+		&i.ResueltoMotivo,
+		&i.ResueltoPor,
+		&i.ResueltoEn,
+		&i.Actor,
+		&i.TransitoID,
+		&i.ResueltoComo,
+		&i.ResueltoClienteID,
+		&i.EnviadoAConector,
+		&i.EsperandoVinculoDesde,
+		&i.Contacto,
+		&i.EnvioSinRespuesta,
+		&i.CargoTerminal,
+		&i.PorConfirmar,
+		&i.ConfirmadoMotivo,
+		&i.ConfirmadoPor,
+		&i.ConfirmadoEn,
+		&i.ReemplazoDe,
+		&i.ReemplazadoPor,
+		&i.PrimerEnvioEn,
+		&i.FacturaID,
+		&i.EsperaConsumo,
+		&i.FacturaPorAnularID,
+		&i.FacturaPorAnularMotivo,
+		&i.ExigePorAnular,
+		&i.FacturaAnulada,
+	)
 	return i, err
 }
 
@@ -1734,6 +1997,106 @@ func (q *Queries) DescartarClavesAgotadas(ctx context.Context, arg DescartarClav
 	return result.RowsAffected(), nil
 }
 
+const descartarClavesEsperando = `-- name: DescartarClavesEsperando :many
+UPDATE integracion.pendientes
+SET estado = 'resuelto_manual', resuelto_motivo = 'anotada de nuevo', resuelto_como = 'reemplazado',
+    resuelto_por = $1, resuelto_en = $2::timestamptz, version = version + 1, updated_at = now()
+WHERE entidad = 'orden' AND entidad_id = $3::text AND operacion = 'clave_equipo'
+    AND estado = 'bloqueado' AND ultimo_error = 'esperando_cierre' AND payload->>'rol' = $4::text
+RETURNING id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada
+`
+
+type DescartarClavesEsperandoParams struct {
+	ResueltoPor *int64
+	Ahora       time.Time
+	OrdenID     string
+	Rol         string
+}
+
+// El técnico anotó otra vez la clave de ese rol antes de cerrar: la anterior no sale.
+func (q *Queries) DescartarClavesEsperando(ctx context.Context, arg DescartarClavesEsperandoParams) ([]IntegracionPendiente, error) {
+	rows, err := q.db.Query(ctx, descartarClavesEsperando,
+		arg.ResueltoPor,
+		arg.Ahora,
+		arg.OrdenID,
+		arg.Rol,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IntegracionPendiente
+	for rows.Next() {
+		var i IntegracionPendiente
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmpresaID,
+			&i.Sistema,
+			&i.Operacion,
+			&i.IdempotencyKey,
+			&i.Entidad,
+			&i.EntidadID,
+			&i.Metodo,
+			&i.Ruta,
+			&i.Payload,
+			&i.DependeDe,
+			&i.DatosIncompletos,
+			&i.Estado,
+			&i.Intentos,
+			&i.ProximoIntento,
+			&i.TomadoEn,
+			&i.UltimoError,
+			&i.UltimoStatus,
+			&i.HechoEn,
+			&i.EventoID,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Conflicto,
+			&i.ConflictoPayload,
+			&i.ConflictoEn,
+			&i.Respuesta,
+			&i.Plantilla,
+			&i.PorResolver,
+			&i.Verificar,
+			&i.TecnicoUsuarioID,
+			&i.CodigoError,
+			&i.ResueltoMotivo,
+			&i.ResueltoPor,
+			&i.ResueltoEn,
+			&i.Actor,
+			&i.TransitoID,
+			&i.ResueltoComo,
+			&i.ResueltoClienteID,
+			&i.EnviadoAConector,
+			&i.EsperandoVinculoDesde,
+			&i.Contacto,
+			&i.EnvioSinRespuesta,
+			&i.CargoTerminal,
+			&i.PorConfirmar,
+			&i.ConfirmadoMotivo,
+			&i.ConfirmadoPor,
+			&i.ConfirmadoEn,
+			&i.ReemplazoDe,
+			&i.ReemplazadoPor,
+			&i.PrimerEnvioEn,
+			&i.FacturaID,
+			&i.EsperaConsumo,
+			&i.FacturaPorAnularID,
+			&i.FacturaPorAnularMotivo,
+			&i.ExigePorAnular,
+			&i.FacturaAnulada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const detenerEnCurso = `-- name: DetenerEnCurso :one
 UPDATE integracion.pendientes
 SET estado = 'resuelto_manual', resuelto_motivo = $1::text, resuelto_como = $1::text,
@@ -1819,7 +2182,7 @@ UPDATE integracion.pendientes
 SET estado = 'resuelto_manual', resuelto_motivo = $1::text, resuelto_como = $1::text, resuelto_por = $2,
     resuelto_en = $3::timestamptz, tomado_en = NULL, version = version + 1, updated_at = now()
 WHERE entidad = 'orden' AND entidad_id = $4::text
-    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan')
+    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo')
     AND estado IN ('pendiente', 'bloqueado', 'fallido_negocio', 'agotado')
 RETURNING id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada
 `
@@ -1831,8 +2194,8 @@ type DetenerPasosTitularParams struct {
 	OrdenID     string
 }
 
-// La orden se canceló o falló: sus pasos del titular que no salieron (ni están saliendo) quedan
-// resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
+// La orden se canceló o falló: sus pasos del titular y las claves de sus equipos (0.16.0 §14) que no
+// salieron (ni están saliendo) quedan resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
 func (q *Queries) DetenerPasosTitular(ctx context.Context, arg DetenerPasosTitularParams) ([]IntegracionPendiente, error) {
 	rows, err := q.db.Query(ctx, detenerPasosTitular,
 		arg.Motivo,
@@ -1928,6 +2291,36 @@ type EnlazarReemplazoParams struct {
 func (q *Queries) EnlazarReemplazo(ctx context.Context, arg EnlazarReemplazoParams) error {
 	_, err := q.db.Exec(ctx, enlazarReemplazo, arg.De, arg.ID)
 	return err
+}
+
+const equiposVivosDeOrden = `-- name: EquiposVivosDeOrden :many
+SELECT id FROM integracion.pendientes
+WHERE entidad = 'orden' AND entidad_id = $1::text
+    AND operacion IN ('activar_instalacion', 'asignar_comodato', 'cambio', 'devolucion', 'no_recuperado', 'aprovisionar')
+    AND estado IN ('pendiente', 'en_curso', 'bloqueado', 'hecho')
+ORDER BY id
+`
+
+// Lo que aplica los equipos de la orden en Argos y todavía puede aplicarse o ya se aplicó: la clave
+// espera a todo eso (§14.1).
+func (q *Queries) EquiposVivosDeOrden(ctx context.Context, ordenID string) ([]int64, error) {
+	rows, err := q.db.Query(ctx, equiposVivosDeOrden, ordenID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const esperandoFoto = `-- name: EsperandoFoto :many
@@ -3217,6 +3610,86 @@ func (q *Queries) LeerTransito(ctx context.Context, id uuid.UUID) (IntegracionDa
 		&i.CreatedAt,
 		&i.LlaveCifrada,
 		&i.Entidad,
+	)
+	return i, err
+}
+
+const liberarClaveEquipo = `-- name: LiberarClaveEquipo :one
+UPDATE integracion.pendientes
+SET depende_de = $1, estado = 'pendiente', ultimo_error = NULL, proximo_intento = $2,
+    version = version + 1, updated_at = now()
+WHERE id = $3 AND estado = 'bloqueado' AND ultimo_error = 'esperando_cierre'
+RETURNING id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada
+`
+
+type LiberarClaveEquipoParams struct {
+	DependeDe []int64
+	Ahora     time.Time
+	ID        int64
+}
+
+// Cerrada la orden, la clave sale detrás de los equipos (depende_de) y vuelve a la cola.
+func (q *Queries) LiberarClaveEquipo(ctx context.Context, arg LiberarClaveEquipoParams) (IntegracionPendiente, error) {
+	row := q.db.QueryRow(ctx, liberarClaveEquipo, arg.DependeDe, arg.Ahora, arg.ID)
+	var i IntegracionPendiente
+	err := row.Scan(
+		&i.ID,
+		&i.EmpresaID,
+		&i.Sistema,
+		&i.Operacion,
+		&i.IdempotencyKey,
+		&i.Entidad,
+		&i.EntidadID,
+		&i.Metodo,
+		&i.Ruta,
+		&i.Payload,
+		&i.DependeDe,
+		&i.DatosIncompletos,
+		&i.Estado,
+		&i.Intentos,
+		&i.ProximoIntento,
+		&i.TomadoEn,
+		&i.UltimoError,
+		&i.UltimoStatus,
+		&i.HechoEn,
+		&i.EventoID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Conflicto,
+		&i.ConflictoPayload,
+		&i.ConflictoEn,
+		&i.Respuesta,
+		&i.Plantilla,
+		&i.PorResolver,
+		&i.Verificar,
+		&i.TecnicoUsuarioID,
+		&i.CodigoError,
+		&i.ResueltoMotivo,
+		&i.ResueltoPor,
+		&i.ResueltoEn,
+		&i.Actor,
+		&i.TransitoID,
+		&i.ResueltoComo,
+		&i.ResueltoClienteID,
+		&i.EnviadoAConector,
+		&i.EsperandoVinculoDesde,
+		&i.Contacto,
+		&i.EnvioSinRespuesta,
+		&i.CargoTerminal,
+		&i.PorConfirmar,
+		&i.ConfirmadoMotivo,
+		&i.ConfirmadoPor,
+		&i.ConfirmadoEn,
+		&i.ReemplazoDe,
+		&i.ReemplazadoPor,
+		&i.PrimerEnvioEn,
+		&i.FacturaID,
+		&i.EsperaConsumo,
+		&i.FacturaPorAnularID,
+		&i.FacturaPorAnularMotivo,
+		&i.ExigePorAnular,
+		&i.FacturaAnulada,
 	)
 	return i, err
 }

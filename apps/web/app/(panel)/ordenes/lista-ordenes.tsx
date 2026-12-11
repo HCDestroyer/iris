@@ -144,10 +144,10 @@ function Programada({ orden }: { orden: Orden }) {
     );
 }
 
-/** Tarjeta de una orden (teléfono y columnas). */
-function TarjetaOrden({ orden: o, marca, tecnico }: PropsTarjeta & { orden: Orden }) {
+/** Fila de una orden dentro de una columna de estado: sin caja, separada de las demás por una línea. */
+function FilaOrden({ orden: o, marca, tecnico }: PropsTarjeta & { orden: Orden }) {
     return (
-        <Link href={`/ordenes/${o.id}`} className="grid gap-2 p-4 transition-colors hover:bg-background-secondary/60" data-orden={o.numero}>
+        <Link href={`/ordenes/${o.id}`} className="grid gap-1.5 px-4 py-3 transition-colors hover:bg-background-secondary/60" data-orden={o.numero}>
             <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{o.numero}</span>
                 <InsigniaTipoOrden tipo={o.tipo} />
@@ -332,19 +332,19 @@ function Columnas({ ordenes, completo, ...props }: PropsTarjeta & { ordenes: rea
                                 {completo ? de.length : `${de.length}+`}
                             </span>
                         </h2>
-                        {de.length === 0 ? (
-                            <p className="rounded-[var(--iris-radio-tarjeta)] border border-dashed p-4 text-center text-sm text-muted-foreground">Sin órdenes</p>
-                        ) : (
-                            <ul className="grid gap-2">
-                                {de.map((o) => (
-                                    <li key={o.id}>
-                                        <Tarjeta className="overflow-hidden">
-                                            <TarjetaOrden orden={o} {...props} />
-                                        </Tarjeta>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
+                        <Tarjeta className="overflow-hidden">
+                            {de.length === 0 ? (
+                                <p className="p-4 text-center text-sm text-muted-foreground">Sin órdenes</p>
+                            ) : (
+                                <ul className="divide-y divide-separador">
+                                    {de.map((o) => (
+                                        <li key={o.id}>
+                                            <FilaOrden orden={o} {...props} />
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </Tarjeta>
                     </section>
                 );
             })}
