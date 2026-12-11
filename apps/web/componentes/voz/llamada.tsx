@@ -162,7 +162,8 @@ export function AvisoLlamada() {
                 </p>
             ) : null}
             {sonando ? (
-                <div className="grid grid-cols-2 gap-2">
+                // Con «Pausar y contestar» (más largo) el botón principal toma lo que sobra: nada se recorta.
+                <div className={cn("grid gap-2", modo === "pausar" ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-2")}>
                     <Boton variante="contornoPeligro" onClick={voz.rechazar} disabled={!llamada.puede.rechazar}>
                         <PhoneOff />
                         Rechazar

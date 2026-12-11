@@ -101,7 +101,7 @@ function VentanaEntrante({ t, llamada, modo }: { t: ContextoTelefono; llamada: L
             {!q.conocido ? <p className="text-[0.8125rem] text-muted-foreground">Este número no está en Argos ni en tus contactos. Al contestar puedes buscar al cliente o crear un ticket.</p> : null}
             {otra ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">Estás en otra llamada. Si contestas, esa queda <b>en espera</b> hasta que vuelvas.</p> : null}
             {modo === "fuera" ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">Estás en otra llamada en tu teléfono de escritorio: ponla en espera allí antes de contestar.</p> : null}
-            <div className="grid grid-cols-2 gap-2">
+            <div className={cn("grid gap-2", otra ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-2")}>
                 <Boton variante="contornoPeligro" className="h-11 w-full" onClick={() => t.rechazar(llamada.id)}>
                     <PhoneOff />
                     Rechazar
