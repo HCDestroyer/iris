@@ -395,6 +395,43 @@ describe("llamadas", () => {
         expect(a.motor.leer().llamadas).toEqual([]);
     });
 
+    it("en espera mientras marca: micrófono cerrado y en espera al contestar (WhatsApp y centralita a la vez, voz.md §3.13)", async () => {
+        const pista = { enabled: true, stop: vi.fn() };
+        const a = armar({ microfono: () => Promise.resolve({ getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream) });
+        await a.motor.encender("204");
+        await esperar();
+        a.sockets[0]?.onopen?.();
+        const id = (await a.motor.llamar("sip:205@pbx.oficina", { numero: "205", nombre: "Luis", llamadaId: null, interna: true })) ?? "";
+        const s = a.uas[0]?.llamadas[0]?.sesion;
+        a.motor.espera(id, true);
+        expect(pista.enabled).toBe(false);
+        expect(s?.espera).toBe(false);
+        expect(a.motor.leer().llamadas[0]).toMatchObject({ fase: "llamando", enEspera: true });
+        s?.emitir("accepted");
+        expect(s?.espera).toBe(true);
+        expect(a.motor.leer().llamadas[0]).toMatchObject({ fase: "en_curso", enEspera: true });
+        // Volver: sale de la espera.
+        a.motor.espera(id, false);
+        expect(s?.espera).toBe(false);
+        expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
+    });
+
+    it("volver de la espera antes de que conteste: no se pone en espera al contestar", async () => {
+        const pista = { enabled: true, stop: vi.fn() };
+        const a = armar({ microfono: () => Promise.resolve({ getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream) });
+        await a.motor.encender("204");
+        await esperar();
+        a.sockets[0]?.onopen?.();
+        const id = (await a.motor.llamar("sip:205@pbx.oficina", { numero: "205", nombre: "Luis", llamadaId: null, interna: true })) ?? "";
+        const s = a.uas[0]?.llamadas[0]?.sesion;
+        a.motor.espera(id, true);
+        a.motor.espera(id, false);
+        expect(pista.enabled).toBe(true);
+        s?.emitir("accepted");
+        expect(s?.espera).toBe(false);
+        expect(a.motor.leer().llamadas[0]).toMatchObject({ fase: "en_curso", enEspera: false });
+    });
+
     it("transferir: solo extensiones o grupos (REFER a sip:<numero>@<dominio>)", async () => {
         const { motor, uas } = await listo();
         const s = uas[0]?.sonar("+50255123480");
