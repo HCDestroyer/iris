@@ -1816,6 +1816,10 @@ y `/usuarios`).
     una sola tarjeta con sus bloques separados por una línea (quién puede usarlo, modelos, credenciales
     y desactivar); Enlazar sigue con sus pasos (`AsistentePasos`) y la cabecera del catálogo cuando ya
     hay uno enlazado.
+  - **Nueva (dic. 2026):** «App de campo» (Órdenes y campo) nace en el marco como `FormularioPagina
+    tarjetaUnica`; por ser por empresa, lleva las pastillas de empresa en `accionTitulo`. Interruptores con
+    `alFinal`; el modo de activación con `GrupoOpciones apiladas`; «Exigir también la bienvenida» solo se
+    muestra con «Exigir la activación lista».
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
