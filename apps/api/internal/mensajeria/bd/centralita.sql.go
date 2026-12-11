@@ -1767,7 +1767,7 @@ func (q *Queries) QuitarExtension(ctx context.Context, arg QuitarExtensionParams
 }
 
 const receptoresCentralita = `-- name: ReceptoresCentralita :many
-SELECT r.usuario_id, r.extension, u.nombre FROM mensajeria.centralita_receptores r
+SELECT r.usuario_id, r.extension, u.nombre, r.senal, r.causa FROM mensajeria.centralita_receptores r
 JOIN nucleo.usuarios u ON u.id = r.usuario_id
 WHERE r.llamada_id = $1 ORDER BY r.extension
 `
@@ -1776,6 +1776,8 @@ type ReceptoresCentralitaRow struct {
 	UsuarioID int64
 	Extension string
 	Nombre    string
+	Senal     *string
+	Causa     *int16
 }
 
 func (q *Queries) ReceptoresCentralita(ctx context.Context, llamadaID uuid.UUID) ([]ReceptoresCentralitaRow, error) {
@@ -1787,7 +1789,13 @@ func (q *Queries) ReceptoresCentralita(ctx context.Context, llamadaID uuid.UUID)
 	var items []ReceptoresCentralitaRow
 	for rows.Next() {
 		var i ReceptoresCentralitaRow
-		if err := rows.Scan(&i.UsuarioID, &i.Extension, &i.Nombre); err != nil {
+		if err := rows.Scan(
+			&i.UsuarioID,
+			&i.Extension,
+			&i.Nombre,
+			&i.Senal,
+			&i.Causa,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1799,7 +1807,7 @@ func (q *Queries) ReceptoresCentralita(ctx context.Context, llamadaID uuid.UUID)
 }
 
 const receptoresDeLlamadas = `-- name: ReceptoresDeLlamadas :many
-SELECT r.llamada_id, r.usuario_id, r.extension, u.nombre FROM mensajeria.centralita_receptores r
+SELECT r.llamada_id, r.usuario_id, r.extension, u.nombre, r.senal, r.causa FROM mensajeria.centralita_receptores r
 JOIN nucleo.usuarios u ON u.id = r.usuario_id
 WHERE r.llamada_id = ANY ($1::uuid[]) ORDER BY r.llamada_id, r.extension
 `
@@ -1809,6 +1817,8 @@ type ReceptoresDeLlamadasRow struct {
 	UsuarioID int64
 	Extension string
 	Nombre    string
+	Senal     *string
+	Causa     *int16
 }
 
 func (q *Queries) ReceptoresDeLlamadas(ctx context.Context, ids []uuid.UUID) ([]ReceptoresDeLlamadasRow, error) {
@@ -1825,6 +1835,8 @@ func (q *Queries) ReceptoresDeLlamadas(ctx context.Context, ids []uuid.UUID) ([]
 			&i.UsuarioID,
 			&i.Extension,
 			&i.Nombre,
+			&i.Senal,
+			&i.Causa,
 		); err != nil {
 			return nil, err
 		}
@@ -1834,6 +1846,37 @@ func (q *Queries) ReceptoresDeLlamadas(ctx context.Context, ids []uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const senalReceptorCentralita = `-- name: SenalReceptorCentralita :execrows
+UPDATE mensajeria.centralita_receptores
+SET senal = coalesce($1::text, senal), causa = coalesce($2::smallint, causa),
+    causa_texto = coalesce($3::text, causa_texto)
+WHERE llamada_id = $4 AND extension = $5
+`
+
+type SenalReceptorCentralitaParams struct {
+	Senal      *string
+	Causa      *int16
+	CausaTexto *string
+	LlamadaID  uuid.UUID
+	Extension  string
+}
+
+// Lo que la centralita informó de la pata de esa extensión («motivo cuando no suena»). Un dato que no
+// llega (NULL) no borra el que ya estaba: el DialEnd trae la señal y el Hangup la causa.
+func (q *Queries) SenalReceptorCentralita(ctx context.Context, arg SenalReceptorCentralitaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, senalReceptorCentralita,
+		arg.Senal,
+		arg.Causa,
+		arg.CausaTexto,
+		arg.LlamadaID,
+		arg.Extension,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const soltarMotorCentralita = `-- name: SoltarMotorCentralita :exec

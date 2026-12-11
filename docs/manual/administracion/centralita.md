@@ -54,6 +54,9 @@ Quien administra la Issabel sigue la **lista de verificación** del runbook de l
 
 ## Preguntas frecuentes
 
+**Una llamada dice «Sin respuesta · sonó en 201: ocupado (causa 17)». ¿Por qué no contestó?**
+Iris solo ve lo que informa la centralita de cada extensión a la que le sonó la llamada. **Ocupado** puede ser que estaba en otra llamada, que tenía **No molestar** o que rechazó desde el teléfono: Iris no puede distinguirlos. **No contestó** quiere decir que sonó sin que nadie la tomara; **dejó de sonar** que colgó quien llamaba o la contestó otro del grupo. Si la centralita no informó nada, solo verás «Sin respuesta».
+
 **¿A qué números se puede llamar?**
 Solo a números de Guatemala (8 dígitos que empiezan por 2 a 7) y a extensiones del equipo. Nunca internacionales ni números especiales.
 

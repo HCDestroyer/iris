@@ -1,7 +1,7 @@
 "use client";
 
 import { Aviso, Boton, CampoFecha, CampoSelector, Casilla, GrupoSegmentado, Tarjeta } from "@iris/ui";
-import { CalendarRange, FilterX } from "lucide-react";
+import { CalendarRange, FilterX, SlidersHorizontal } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useZonas } from "@/componentes/comercial/comun";
@@ -112,6 +112,10 @@ export function Reportes() {
             </CampoSelector>
 
             <Tarjeta className="mb-4 grid gap-4 p-4" role="search" aria-label="Filtros del reporte">
+                <p className="flex items-center gap-2 text-sm font-semibold">
+                    <SlidersHorizontal aria-hidden className="size-4 text-primario-texto" />
+                    Filtros
+                </p>
                 <Periodo desde={filtros.desde} hasta={filtros.hasta} alCambiar={(desde, hasta) => cambiar({ desde, hasta })} />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -250,7 +250,9 @@ Campo **no llama a Argos**: al cerrar emite `orden.cerrada` y el núcleo (I1) en
 
 - `GET/POST /campo/ajustes` (`campo.configurar`, admin, sin límite de zona): ajustes de la app por
   empresa, con el patrón de los umbrales de factibilidad (una fila por empresa, `version`).
-  `tecnicosTomanLibres` (apagado por defecto). Emite `campo.ajustes_cambiados`.
+  `tecnicosTomanLibres`, `activacionModo`, `cierreExigeBienvenida` y `cierreExigeClaves` (todo apagado
+  y `al_cerrar` por defecto; lo omitido queda como estaba). Emite `campo.ajustes_cambiados`. En el
+  panel: Ajustes › Órdenes y campo › App de campo (`/administracion/app-campo`).
 - **Regla de qué es libre para quién** (decisión del líder): una orden con `cuadrilla_id` solo es
   libre para los técnicos de ESA cuadrilla (despacho ya la encaminó); sin cuadrilla, vale la zona
   (las que atiende su cuadrilla, más el alcance del permiso si lo tiene limitado), y al tomarla

@@ -318,7 +318,11 @@ func TestUltimoMensajeAutomaticoYVariablesObligatorias(t *testing.T) {
 	b.texto(num, "wamid.u1", "Hola")
 	c := b.conv(num)
 	var ultimo map[string]any
-	for _, x := range b.lista(b.supervisor) {
+	// Se busca por su número: la base de pruebas es compartida y la primera página (200) puede no
+	// traerla si otras pruebas dejaron conversaciones más recientes.
+	l := b.api(b.supervisor, http.MethodGet, "/conversaciones?limit=200&q="+num, nil)
+	b.exigir(l, http.StatusOK)
+	for _, x := range l.cuerpo["data"].([]any) {
 		if g := x.(map[string]any); cid(g) == cid(c) {
 			ultimo, _ = g["ultimoMensaje"].(map[string]any)
 		}

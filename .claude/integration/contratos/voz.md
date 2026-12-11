@@ -612,7 +612,17 @@ persona`, `usuario_id` y `extension` (quién contestó o marcó), `contestada_en
 saliente viva por persona también.
 
 **`mensajeria.centralita_receptores`**: a quién le sonó (`llamada_id`, `usuario_id`, `extension`,
-`sono_en`); en un grupo de timbrado o cola, varias filas.
+`sono_en`); en un grupo de timbrado o cola, varias filas. «Motivo cuando no suena»
+(`.claude/integration/asistente-ventas.md`, parte 2): `senal` (el `DialStatus` del `DialEnd` de esa
+extensión, en minúsculas: `busy`, `noanswer`, `cancel`, `chanunavail`, `congestion`, `dontcall`,
+`torture` u `otro`), `causa` (Q.850 del `Hangup` de su canal, 0–127) y `causa_texto` (≤ 60, saneado;
+no viaja a la API). En la API, `centralita.receptores[]` suma `senal`, `causa` y `senalTexto` (en
+llano, del servidor: «ocupado (causa 17)»); `llamada.perdida` suma `senales[]` (`extension`, `senal`,
+`causa`), sin números ni nombres. Nunca un motivo supuesto: BUSY no es «No molestar». La señal se
+guarda solo mientras la llamada suena o ya está perdida (nunca de una contestada, y la API solo la da
+en una perdida). La `causa` de `senales[]` es de **mejor esfuerzo**: si el `Hangup` de la extensión
+llega después del `Hangup` maestro, el evento sale sin esa causa y la fila se completa después (la
+lista de llamadas sí la muestra).
 
 ### 2.11 Relación con lo que ya existe
 
@@ -1613,7 +1623,9 @@ conexión; límites; adopción por el AMI; llamada directa.
 - **Diálogos** (I5): toda petición del navegador (también ACK, CANCEL y las de dentro de un diálogo) tiene
   `From` de su extensión (dentro de una entrante vale también la URI exacta del `To` del INVITE de la
   Issabel: Asterisk pone ahí la URI del registro, `sip:<usuario>@<IP de Iris>;ob`, y con ella cuelga
-  el navegador); dentro de un diálogo, solo de una llamada que la conexión conoce y con sus
+  el navegador; con ese `From` JsSIP puede mandar también BYE, INFO, re-INVITE y REFER en esa entrante,
+  y el REFER sigue pasando por `Politica.Transferir` y el re-INVITE por la regla de la 200; no vale en
+  una saliente, fuera de un diálogo ni con la llamada terminada); dentro de un diálogo, solo de una llamada que la conexión conoce y con sus
   etiquetas (la del navegador siempre; la de la Issabel cuando se conoce): si no, 481. Los diálogos
   guardados (tope 64 por conexión) son **solo llamadas** (INVITE); un REGISTER o un OPTIONS fuera de un
   diálogo guarda su estado (el desfase de CSeq) en un mapa aparte de 16 que olvida el más viejo y borra

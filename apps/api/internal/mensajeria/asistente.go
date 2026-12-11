@@ -67,6 +67,9 @@ type AjustesAsistente struct {
 	VerificacionFuerteMin int32 `json:"verificacionFuerteMin" required:"false" doc:"Minutos que vale la verificación fuerte de identidad dentro de un periodo de la conversación (5 a 1440; 60 por defecto). Después vuelve a numero y el asistente pide verificar otra vez"`
 	// Visitas: cómo agenda visitas el asistente (§17.10); solo aplica con la acción agendar_visita encendida.
 	Visitas VisitasAsistente `json:"visitas" required:"false" doc:"Ajustes de agendar_visita: tipos, bloques, anticipación, días hacia adelante y límites. Siempre viene (con los valores de fábrica si la empresa no los cambió)"`
+	// Ventas: los topes del asistente que vende (.claude/integration/asistente-ventas.md); solo aplica con
+	// la acción vender encendida.
+	Ventas VentasAsistente `json:"ventas" required:"false" doc:"Topes de la acción vender: prospectos por día en la empresa y revisiones de cobertura por conversación. Siempre viene (con los valores de fábrica si la empresa no los cambió)"`
 	// ServidorIA: si la empresa puede elegir el proveedor servidor_ia y con qué modelos (voz.md §4.11).
 	ServidorIA ServidorIAAsistente `json:"servidorIa" required:"false" doc:"El servidor de IA de la instalación para esta empresa: si está disponible y sus modelos. Sin URL, huella ni versión"`
 }
@@ -93,6 +96,7 @@ type EntradaAjustesAsistente struct {
 	PresupuestoAutonomoPct *int32            `json:"presupuestoAutonomoPct,omitempty" minimum:"1" maximum:"100" doc:"Ausente = se deja como está"`
 	VerificacionFuerteMin  *int32            `json:"verificacionFuerteMin,omitempty" minimum:"5" maximum:"1440" doc:"Ausente = se deja como está"`
 	Visitas                *VisitasAsistente `json:"visitas,omitempty" doc:"Reemplaza los ajustes de visitas completos. Ausente = se dejan como están"`
+	Ventas                 *VentasAsistente  `json:"ventas,omitempty" doc:"Reemplaza los topes de vender completos. Ausente = se dejan como están"`
 }
 
 // EstadoAsistente es GET /asistente/estado (para decidir si el panel muestra «Sugerir»).
@@ -256,7 +260,7 @@ func ajustesPorDefecto() AjustesAsistente {
 		Fuentes: FuentesAsistente{Manuales: true, Argos: true, Horus: true, Historial: true}, TopeTokensMes: TopeTokensPorDefecto,
 		AutonomoDisponible: AutonomoDisponible, ModoAutonomo: AutonomoNunca, EsperaMin: 3, MaxTurnos: 8,
 		Perfiles: []PerfilAsistente{perfilPorDefecto()}, PorCola: []AccionesCola{}, PresupuestoAutonomoPct: 70, VerificacionFuerteMin: VerificacionFuerteMinDefecto,
-		Visitas: visitasPorDefecto()}
+		Visitas: visitasPorDefecto(), Ventas: ventasPorDefecto()}
 }
 
 func aAjustes(f mensajeriabd.MensajeriaAsistenteAjuste) AjustesAsistente {
@@ -265,7 +269,7 @@ func aAjustes(f mensajeriabd.MensajeriaAsistenteAjuste) AjustesAsistente {
 		TopeTokensMes: f.TopeTokensMes, PrecioEntradaMillon: textoNumerico(f.PrecioEntradaMillon), PrecioSalidaMillon: textoNumerico(f.PrecioSalidaMillon),
 		Version: f.Version, AutonomoDisponible: AutonomoDisponible, ModoAutonomo: f.ModoAutonomo, EsperaMin: f.EsperaMin, MaxTurnos: f.MaxTurnos,
 		Perfiles: perfilesDe(f.Perfiles), PorCola: porColaDe(f.PorCola), PresupuestoAutonomoPct: f.PresupuestoAutonomoPct,
-		VerificacionFuerteMin: f.VerificacionFuerteMin, Visitas: visitasDe(f.Visitas)}
+		VerificacionFuerteMin: f.VerificacionFuerteMin, Visitas: visitasDe(f.Visitas), Ventas: ventasDe(f.Ventas)}
 }
 
 // leerAjustesAsistente: la fila de la empresa o nil.
@@ -624,7 +628,7 @@ func nuevoFijarAjustesAsistente(m *Modulo) *auditoria.Caso[EntradaAjustesAsisten
 					// §17.12: la personalidad y el trato, cada uno su campo (por código de perfil). El texto
 					// libre queda en auditoria.cambios; el evento lleva solo los nombres de los campos.
 					"personalidad": estiloPorPerfil(x.Perfiles, true), "trato": estiloPorPerfil(x.Perfiles, false),
-					"presupuesto_autonomo_pct": x.PresupuestoAutonomoPct, "verificacion_fuerte_min": x.VerificacionFuerteMin, "visitas": x.Visitas}
+					"presupuesto_autonomo_pct": x.PresupuestoAutonomoPct, "verificacion_fuerte_min": x.VerificacionFuerteMin, "visitas": x.Visitas, "ventas": x.Ventas}
 			}
 			var previo map[string]any
 			if !nuevo {

@@ -1545,6 +1545,7 @@ type MensajeriaAsistenteAjuste struct {
 	PresupuestoAutonomoPct int32
 	VerificacionFuerteMin  int32
 	Visitas                []byte
+	Ventas                 []byte
 }
 
 type MensajeriaAsistenteClasificacione struct {
@@ -1870,11 +1871,14 @@ type MensajeriaCentralitaGrupo struct {
 }
 
 type MensajeriaCentralitaReceptore struct {
-	LlamadaID uuid.UUID
-	UsuarioID int64
-	EmpresaID *int64
-	Extension string
-	SonoEn    time.Time
+	LlamadaID  uuid.UUID
+	UsuarioID  int64
+	EmpresaID  *int64
+	Extension  string
+	SonoEn     time.Time
+	Senal      *string
+	Causa      *int16
+	CausaTexto *string
 }
 
 type MensajeriaChatConversacion struct {

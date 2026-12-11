@@ -76,7 +76,7 @@ type CategoriaProbada struct {
 
 // AccionDescrita es una acción que el asistente haría (solo descrita).
 type AccionDescrita struct {
-	Tipo        string `json:"tipo" enum:"responder_dudas,avisar_fallas,dar_saldo,crear_ticket,agendar_visita,recibir_boleta,promesa_pago,reconexion_temporal"`
+	Tipo        string `json:"tipo" enum:"responder_dudas,avisar_fallas,dar_saldo,crear_ticket,agendar_visita,recibir_boleta,promesa_pago,reconexion_temporal,vender"`
 	Descripcion string `json:"descripcion" doc:"En español; no se ejecutó nada"`
 }
 
@@ -139,6 +139,7 @@ var descripcionesAccion = map[string]string{
 	"reconexion_temporal": "Pediría la reconexión temporal a Argos (Argos decide)",
 	AccionVerEquipo:       "Leería en Argos si el equipo está en línea y su señal",
 	AccionCambiarWifi:     "Mandaría al cliente verificado un enlace de un solo uso para cambiar su Wi-Fi",
+	AccionVender:          "Registraría al interesado, revisaría la cobertura con la ubicación que comparta, le daría los planes de lista y lo pasaría a ventas (no cotiza)",
 }
 
 // pruebaPreparada es lo que hace falta para llamar al proveedor.

@@ -1,6 +1,7 @@
 package sippuente
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -57,16 +58,16 @@ func TestEntranteNoAceptaOtroFrom(t *testing.T) {
 	b.cen.entrada <- entranteDeAsterisk("ent-b", "z9hG4bKentb")
 	b.de(b.nav)
 	contestarEntrante(t, b, "ent-b", "z9hG4bKentb")
-	casos := []string{
-		"From: <sip:201@203.0.113.9;ob>;tag=navtag", // otro host
-		"From: <sip:202@10.0.0.7;ob>;tag=navtag",    // otro usuario
-		"From: <sip:201@10.0.0.7;ob>;tag=otra",      // otra etiqueta
+	casos := []struct{ from, quiere string }{
+		{"From: <sip:201@203.0.113.9;ob>;tag=navtag", "SIP/2.0 403"}, // otro host
+		{"From: <sip:202@10.0.0.7;ob>;tag=navtag", "SIP/2.0 403"},    // otro usuario
+		{"From: <sip:201@10.0.0.7;ob>;tag=otra", "SIP/2.0 481"},      // otra etiqueta
 	}
-	for i, from := range casos {
+	for i, c := range casos {
 		b.nav.entrada <- lineas("BYE sip:asterisk@issabel.local:5060;transport=ws SIP/2.0", "Via: SIP/2.0/WSS a.invalid;branch=z9hG4bKbyex"+string(rune('a'+i)), "Max-Forwards: 69",
-			"To: \"Celular\" <sip:55551234@172.31.2.3>;tag=asttag", from, "Call-ID: ent-b", "CSeq: 7 BYE", "Content-Length: 0", "", "")
-		if s := b.de(b.nav); !strings.HasPrefix(s, "SIP/2.0 403") && !strings.HasPrefix(s, "SIP/2.0 481") {
-			t.Fatalf("%s: quería 403 o 481 local y salió:\n%s", from, s)
+			"To: \"Celular\" <sip:55551234@172.31.2.3>;tag=asttag", c.from, "Call-ID: ent-b", "CSeq: 7 BYE", "Content-Length: 0", "", "")
+		if s := b.de(b.nav); !strings.HasPrefix(s, c.quiere) {
+			t.Fatalf("%s: quería %s local y salió:\n%s", c.from, c.quiere, s)
 		}
 		b.nadaDe(b.cen)
 	}
@@ -115,4 +116,84 @@ func peticionTo(t *testing.T, s string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// fromEntrante: el From que JsSIP usa dentro de la entrante de entranteDeAsterisk.
+const fromEntrante = "From: \"Ana\" <sip:201@10.0.0.7;ob>;tag=navtag"
+
+func peticionNav(metodo, rama, callID, to, from string, cseq int, extra ...string) []byte {
+	l := []string{metodo + " sip:asterisk@issabel.local:5060;transport=ws SIP/2.0", "Via: SIP/2.0/WSS a.invalid;branch=z9hG4bK" + rama, "Max-Forwards: 69",
+		to, from, "Call-ID: " + callID, "CSeq: " + strconv.Itoa(cseq) + " " + metodo}
+	l = append(l, extra...)
+	return lineas(append(l, "Content-Length: 0", "", "")...)
+}
+
+// Con la llamada ya colgada, el From de la entrante deja de valer: nada sale a la Issabel.
+func TestEntranteTerminadaNoAceptaElFrom(t *testing.T) {
+	b := arrancarPrueba(t)
+	b.cen.entrada <- entranteDeAsterisk("ent-c", "z9hG4bKentc")
+	b.de(b.nav)
+	contestarEntrante(t, b, "ent-c", "z9hG4bKentc")
+	b.cen.entrada <- lineas("BYE sip:201@10.0.0.7:44112;transport=ws SIP/2.0", "Via: SIP/2.0/WSS 172.31.2.3:8089;rport;branch=z9hG4bKastbye;alias",
+		"From: \"Celular\" <sip:55551234@172.31.2.3>;tag=asttag", "To: <sip:201@10.0.0.7;ob>;tag=navtag", "Call-ID: ent-c", "CSeq: 101 BYE", "Content-Length: 0", "", "")
+	b.de(b.nav)
+	b.nav.entrada <- peticionNav("BYE", "tarde", "ent-c", "To: <sip:55551234@172.31.2.3>;tag=asttag", fromEntrante, 9)
+	if s := b.de(b.nav); !strings.HasPrefix(s, "SIP/2.0 403") && !strings.HasPrefix(s, "SIP/2.0 481") {
+		t.Fatalf("BYE tras colgar: quería 403 o 481 local y salió:\n%s", s)
+	}
+	b.nadaDe(b.cen)
+}
+
+// Un INVITE nuevo (sin etiqueta en el To) con el From de la entrante: 403 y la política ni se consulta.
+func TestINVITENuevoConElFromDeLaEntrante(t *testing.T) {
+	b := arrancarPrueba(t)
+	b.cen.entrada <- entranteDeAsterisk("ent-d", "z9hG4bKentd")
+	b.de(b.nav)
+	contestarEntrante(t, b, "ent-d", "z9hG4bKentd")
+	b.nav.entrada <- lineas("INVITE sip:205@pbx SIP/2.0", "Via: SIP/2.0/WSS a.invalid;branch=z9hG4bKinvnuevo", "Max-Forwards: 69",
+		"To: <sip:205@pbx>", fromEntrante, "Call-ID: ent-d", "CSeq: 9 INVITE", "Contact: <sip:201@a.invalid;transport=ws>", "Content-Length: 0", "", "")
+	if s := b.de(b.nav); !strings.HasPrefix(s, "SIP/2.0 403") {
+		t.Fatalf("INVITE sin etiqueta: quería 403 y salió:\n%s", s)
+	}
+	b.nadaDe(b.cen)
+	b.pol.mu.Lock()
+	n := b.pol.invitar
+	b.pol.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("Politica.Invitar se llamó %d veces", n)
+	}
+}
+
+// REFER antes de la 200 del navegador (solo con la 180): 403 y nada a la Issabel.
+func TestREFERAntesDeContestarLaEntrante(t *testing.T) {
+	b := arrancarPrueba(t)
+	b.cen.entrada <- entranteDeAsterisk("ent-e", "z9hG4bKente")
+	b.de(b.nav)
+	b.nav.entrada <- lineas("SIP/2.0 180 Ringing", "Via: SIP/2.0/WSS 172.31.2.3:8089;rport;branch=z9hG4bKente;alias",
+		"From: \"Celular\" <sip:55551234@172.31.2.3>;tag=asttag", "To: <sip:201@10.0.0.7;ob>;tag=navtag", "Call-ID: ent-e", "CSeq: 100 INVITE",
+		"Contact: <sip:201@a.invalid;transport=ws>", "Content-Length: 0", "", "")
+	if s := b.de(b.cen); primera(s) != "SIP/2.0 180 Ringing" {
+		t.Fatal(s)
+	}
+	b.nav.entrada <- peticionNav("REFER", "referpre", "ent-e", "To: <sip:55551234@172.31.2.3>;tag=asttag", fromEntrante, 9, "Refer-To: <sip:205@pbx>")
+	if s := b.de(b.nav); !strings.HasPrefix(s, "SIP/2.0 403") {
+		t.Fatalf("REFER antes de la 200: quería 403 y salió:\n%s", s)
+	}
+	b.nadaDe(b.cen)
+}
+
+// En una saliente, el From relajado no vale: el navegador sigue atado al dominio de la centralita.
+func TestSalienteNoAceptaElFromDeEntrante(t *testing.T) {
+	b := arrancarPrueba(t)
+	b.nav.entrada <- lineas("INVITE sip:205@pbx SIP/2.0", "Via: SIP/2.0/WSS a.invalid;branch=z9hG4bKsald", "Max-Forwards: 69", "From: <sip:201@pbx>;tag=navtag",
+		"To: <sip:205@pbx>", "Call-ID: sal-d", "CSeq: 1 INVITE", "Contact: <sip:201@a.invalid;transport=ws>", "Content-Length: 0", "", "")
+	inv := b.de(b.cen)
+	b.cen.entrada <- contestarA(t, inv, 200, "Contact: <sip:asterisk@issabel.local:5060;transport=ws>")
+	ok := b.de(b.nav)
+	totag, _ := peticionTo(t, ok)
+	b.nav.entrada <- peticionNav("BYE", "salfrom", "sal-d", "To: <sip:205@pbx>;tag="+totag, "From: <sip:201@10.0.0.7;ob>;tag=navtag", 2)
+	if s := b.de(b.nav); !strings.HasPrefix(s, "SIP/2.0 403") {
+		t.Fatalf("saliente con el From de una entrante: quería 403 y salió:\n%s", s)
+	}
+	b.nadaDe(b.cen)
 }

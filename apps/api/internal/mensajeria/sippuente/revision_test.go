@@ -65,9 +65,13 @@ type politicaPrueba struct {
 	mu           sync.Mutex
 	llamada      uuid.UUID
 	credenciales int
+	invitar      int
 }
 
-func (*politicaPrueba) Invitar(_ context.Context, u string) (Destino, error) {
+func (p *politicaPrueba) Invitar(_ context.Context, u string) (Destino, error) {
+	p.mu.Lock()
+	p.invitar++
+	p.mu.Unlock()
 	if u == "205" || u == "0019005551234" {
 		return Destino{Usuario: "205"}, nil
 	}

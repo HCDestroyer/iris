@@ -180,7 +180,7 @@ type ConversacionCliente struct {
 
 // ActividadAsistente es la línea del asistente en la lista (§17.4).
 type ActividadAsistente struct {
-	Tipo  string    `json:"tipo" enum:"clasifico,sugirio,transfirio,respondio_manual,respondio_falla,respondio,ticket_creado,visita_agendada,boleta_enviada,saldo_informado,promesa_pedida,reconexion_pedida,identidad_verificada,espera_persona"`
+	Tipo  string    `json:"tipo" enum:"clasifico,sugirio,transfirio,respondio_manual,respondio_falla,respondio,ticket_creado,visita_agendada,prospecto_registrado,boleta_enviada,saldo_informado,promesa_pedida,reconexion_pedida,identidad_verificada,espera_persona"`
 	Texto string    `json:"texto" doc:"Texto corto en español ya armado (nunca texto del cliente ni montos)"`
 	En    time.Time `json:"en"`
 }
@@ -190,7 +190,7 @@ type AsistenteConv struct {
 	Estado string `json:"estado" enum:"atendiendo,espera_persona,detenido"`
 	Turnos int32  `json:"turnos"`
 	// MotivoPaso: por qué pasó la conversación a una persona (solo con estado espera_persona).
-	MotivoPaso *string `json:"motivoPaso" nullable:"true" required:"false" enum:"cliente_lo_pidio,enojo,falta_respeto,sin_respuesta,herramienta_fallo,max_turnos,tope,asistente_apagado" doc:"Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía). null en cualquier otro caso"`
+	MotivoPaso *string `json:"motivoPaso" nullable:"true" required:"false" enum:"cliente_lo_pidio,enojo,falta_respeto,sin_respuesta,herramienta_fallo,max_turnos,tope,asistente_apagado,venta" doc:"Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía; venta: un interesado que quiere contratar). null en cualquier otro caso"`
 }
 
 // EsperaConversacion es lo que el panel muestra de una conversación sin asignar (fase 1.1).
@@ -278,7 +278,7 @@ type PlantillaMensaje struct {
 
 // EventoSistema es un mensaje de sistema («Andrea creó TK-004812»): el panel arma el texto.
 type EventoSistema struct {
-	Tipo           string  `json:"tipo" doc:"conversacion_creada, asignada, tomada, transferida, resuelta, reabierta, etiquetada, cliente_asociado, contacto_iris_creado, ticket_creado, orden_creada, prospecto_creado, boleta_registrada, boleta_fallida, promesa_creada, respondio_aviso, fuera_de_horario, guardia_avisada, manual_enviado; 1.1: aviso_sin_atender, bot_atendio, bot_sin_respuesta (el bot no pudo escribirle al cliente), menu_elegido, pasada, iniciada; 3b: reconexion_pedida (detalle: aceptada | rechazada; motivo; hasta), reconexion_actualizada (detalle: activa | cumplida | incumplida | cancelada; motivo; fin: comprobante_rechazado | vencida_sin_revisar | otro al cancelarse), identidad_verificada (detalle: coincide | no_coincide | no_disponible | demasiados_intentos | supervisor); §17.11: asistente_pausado (detalle: el motivo de la pausa), asistente_reanudado (detalle: pausado | persona_presente | espera_persona)"`
+	Tipo           string  `json:"tipo" doc:"conversacion_creada, asignada, tomada, transferida, resuelta, reabierta, etiquetada, cliente_asociado, contacto_iris_creado, ticket_creado, orden_creada, prospecto_creado, prospecto_vinculado (el asistente ligó el prospecto abierto del número), boleta_registrada, boleta_fallida, promesa_creada, respondio_aviso, fuera_de_horario, guardia_avisada, manual_enviado; 1.1: aviso_sin_atender, bot_atendio, bot_sin_respuesta (el bot no pudo escribirle al cliente), menu_elegido, pasada, iniciada; 3b: reconexion_pedida (detalle: aceptada | rechazada; motivo; hasta), reconexion_actualizada (detalle: activa | cumplida | incumplida | cancelada; motivo; fin: comprobante_rechazado | vencida_sin_revisar | otro al cancelarse), identidad_verificada (detalle: coincide | no_coincide | no_disponible | demasiados_intentos | supervisor); §17.11: asistente_pausado (detalle: el motivo de la pausa), asistente_reanudado (detalle: pausado | persona_presente | espera_persona)"`
 	ActorNombre    *string `json:"actorNombre,omitempty"`
 	AsignadoNombre *string `json:"asignadoNombre,omitempty"`
 	ColaNombre     *string `json:"colaNombre,omitempty"`
@@ -359,6 +359,9 @@ var casosDelAsistente = map[string]bool{
 	// agendar_visita (§17.10): el caso lo acepta, pero su permiso (ordenes.crear) solo lo lleva el
 	// contexto que arman las herramientas de visita con la acción encendida en el perfil vigente.
 	"conversaciones.crear_orden": true,
+	// vender (.claude/integration/asistente-ventas.md): como crear_orden, su permiso (prospectos.crear)
+	// solo lo lleva el contexto de las herramientas de venta con la acción encendida.
+	"conversaciones.crear_prospecto": true,
 	// Gestión de cobro (contrato con Argos 0.13.0 §3.12): el caso lo acepta, pero el rol asistente_ia
 	// todavía no lleva su permiso (no hay herramienta que la registre).
 	"conversaciones.registrar_gestion_cobro": true,
@@ -434,7 +437,7 @@ func vigenciaFuerte(ctx context.Context, q *mensajeriabd.Queries, empresa int64)
 }
 
 // motivosDePaso: los motivos de relevo que el panel puede pintar (lista cerrada).
-var motivosDePaso = []string{PasoClientePidio, PasoEnojo, PasoFaltaRespeto, PasoSinRespuesta, PasoHerramientaFallo, PasoMaxTurnos, PasoTope, PasoAsistenteApagado}
+var motivosDePaso = []string{PasoClientePidio, PasoEnojo, PasoFaltaRespeto, PasoSinRespuesta, PasoHerramientaFallo, PasoMaxTurnos, PasoTope, PasoAsistenteApagado, PasoVenta}
 
 // PasoAsistenteApagado: apagaron el modo autónomo (o se llegó al tope) mientras el asistente atendía;
 // la conversación vuelve al camino normal sin un turno que lo registre.

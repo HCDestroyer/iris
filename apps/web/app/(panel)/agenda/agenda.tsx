@@ -3,8 +3,9 @@
 import { BotonManualPantalla, GrupoSegmentado } from "@iris/ui";
 import { CalendarDays, CalendarRange, LayoutGrid } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { VistaMes } from "@/componentes/agenda/vista-mes";
+import { Bloque } from "@/componentes/bloque";
 import { AgendaTecnicos } from "@/componentes/despacho/agenda-tecnicos";
 import { AvisoCatalogos } from "@/componentes/despacho/catalogos";
 import { FiltrosAgenda, NavegacionDias } from "@/componentes/despacho/controles";
@@ -101,21 +102,29 @@ export function PantallaAgenda() {
               ? etiquetaDiaLarga(dia)
               : `Semana del ${etiquetaDia(desde)} al ${etiquetaDia(sumarDias(desde, 6))}`;
     const claveFiltros = `${filtros.tecnicoId}|${filtros.cuadrillaId}|${filtros.zonaId}`;
+    // Vista rápida del día elegido en el mes: se cierra al cambiar de vista, de mes o de filtros.
+    const [resumenAbierto, setResumenAbierto] = useState(false);
+    const cambiar = (cambios: Parameters<typeof ir>[0]) => {
+        setResumenAbierto(false);
+        ir(cambios);
+    };
 
     return (
         <div className="grid gap-4 [&>*]:min-w-0">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <div className="flex min-w-0 items-center gap-1.5">
-                    <h1 className="text-[1.375rem] font-semibold tracking-[-0.015em]">Agenda</h1>
-                    <BotonManualPantalla />
+            <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+                <div className="grid gap-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                        <h1 className="text-[1.375rem] font-semibold tracking-[-0.015em]">Agenda</h1>
+                        <BotonManualPantalla />
+                    </div>
+                    <h2 className="text-sm font-normal text-muted-foreground first-letter:uppercase" aria-live="polite">
+                        {titulo}
+                    </h2>
                 </div>
-                <h2 className="mr-auto text-sm font-normal text-muted-foreground first-letter:uppercase" aria-live="polite">
-                    {titulo}
-                </h2>
                 <GrupoSegmentado
                     etiqueta="Vista"
                     valor={vista}
-                    alCambiar={(v) => ir({ vista: v })}
+                    alCambiar={(v) => cambiar({ vista: v })}
                     opciones={[
                         { valor: "dia", etiqueta: "Día por técnico", icono: CalendarDays },
                         { valor: "semana", etiqueta: "Semana", icono: CalendarRange },
@@ -123,17 +132,17 @@ export function PantallaAgenda() {
                     ]}
                 />
             </div>
-            <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card px-4 py-3 [&>*]:min-w-0">
-                <NavegacionDias dia={dia} paso={vista === "dia" ? 1 : vista === "semana" ? 7 : "mes"} alCambiar={(d) => ir({ dia: d })} />
+            <Bloque cuerpo="flex flex-wrap items-end gap-3 px-4 py-3 [&>*]:min-w-0">
+                <NavegacionDias dia={dia} paso={vista === "dia" ? 1 : vista === "semana" ? 7 : "mes"} alCambiar={(d) => cambiar({ dia: d })} />
                 <FiltrosAgenda
                     key={`${filtros.cuadrillaId}|${filtros.zonaId}`}
                     filtros={filtros}
-                    alCambiar={(f) => ir({ filtros: f })}
+                    alCambiar={(f) => cambiar({ filtros: f })}
                     zonas={catalogos.zonas}
                     cuadrillas={catalogos.cuadrillas}
                     tecnicos={tecnicos}
                 />
-            </div>
+            </Bloque>
             <AvisoCatalogos {...catalogos} />
             {vista === "mes" ? (
                 <VistaMes
@@ -141,16 +150,19 @@ export function PantallaAgenda() {
                     dia={dia}
                     filtros={filtros}
                     tecnicos={tecnicos}
+                    resumenAbierto={resumenAbierto}
+                    alCambiarResumen={setResumenAbierto}
                     alElegirDia={(d) => ir({ dia: d })}
                     alAbrirDia={(d, programar) => {
+                        setResumenAbierto(false);
                         ir({ vista: "dia", dia: d }, true);
                         if (programar) requestAnimationFrame(() => document.querySelector('[data-testid="sin-programar"]')?.scrollIntoView({ block: "start" }));
                     }}
                 />
             ) : (
-                <div className="grid gap-3 rounded-xl border border-border bg-card p-4 [&>*]:min-w-0">
+                <Bloque cuerpo="grid grid-cols-[minmax(0,1fr)] gap-3 p-4 [&>*]:min-w-0">
                     <Calendario key={`${vista}|${desde}|${claveFiltros}`} vista={vista} desde={desde} filtros={filtros} catalogos={catalogos} />
-                </div>
+                </Bloque>
             )}
         </div>
     );

@@ -13,6 +13,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/administracion/accesos` | `administracion/accesos` | `docs/manual/administracion/accesos.md` |
 | `/administracion/actividad-app` | `administracion/actividad-app` | `docs/manual/administracion/actividad-app.md` |
 | `/administracion/apariencia` | `administracion/apariencia` | `docs/manual/administracion/apariencia.md` |
+| `/administracion/app-campo` | `administracion/app-campo` | `docs/manual/administracion/app-campo.md` |
 | `/administracion/integraciones/argos (y /vuelta)` | `administracion/argos` | `docs/manual/administracion/argos.md` |
 | `/administracion/asistente (conexión, límites, perfiles, categorías, reconexión y visitas)` | `administracion/asistente` | `docs/manual/administracion/asistente.md` |
 | `/administracion/almacenamiento` | `administracion/almacenamiento` | `docs/manual/administracion/almacenamiento.md` |
