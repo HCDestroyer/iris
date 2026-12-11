@@ -90,7 +90,10 @@ Nuevos (fases 1 a 3). Ya en el panel (fase 1): `Migas`, `ProveedorRutas`, avisos
   `DialogoCerrar`. `HojaContenido` acepta `descripcion` (y `fondo`, que ya no cambia nada).
 - `ProveedorAvisosEmergentes` + `avisar` / `useAvisoEmergente` / `cerrarAviso`: HeroUI `Toast`, en una
   cola fuera de React. Duran 5 s, u 8 s si llevan «Deshacer». `className` permite moverlos (el
-  panel los pone arriba en el teléfono). HeroUI anuncia cada aviso como `alertdialog` no modal: en
+  panel los pone arriba en el teléfono). **Nunca tapan las acciones de la página:** las piezas con
+  `data-avisos-evitar` (`AccionFija`, `PanelBarraAccion`, `BarraNavegacion`, la cápsula de
+  `IslaDinamica`, `BarraGuardar`, `TarjetaPie` y `FranjaFicha`) se miden mientras hay avisos y la
+  región se corre lo justo (`avisos-sin-tapar.ts`; un pie propio lleva el mismo atributo). HeroUI anuncia cada aviso como `alertdialog` no modal: en
   las pruebas, las confirmaciones se buscan sin contarlos (`confirmacion(page)` en
   `apps/web/e2e/ayudas.ts`).
 - `Migas`: `Breadcrumbs` dentro de `<nav aria-label="Ruta de navegación">`. La última miga es la

@@ -20,6 +20,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/administracion/bandeja` | `administracion/bandeja` | `docs/manual/administracion/bandeja.md` |
 | `/administracion/buzones (nuevo y editar)` | `administracion/buzones` | `docs/manual/administracion/buzones.md` |
 | `/administracion/integraciones/centralita (conexión, teléfono y extensiones)` | `administracion/centralita` | `docs/manual/administracion/centralita.md` |
+| `/administracion/integraciones/centralita/llamadas` | `administracion/centralita-llamadas` | `docs/manual/administracion/centralita-llamadas.md` |
 | `/administracion/colas (nueva y editar)` | `administracion/colas` | `docs/manual/administracion/colas.md` |
 | `/administracion/conexion-meta` | `administracion/conexion-meta` | `docs/manual/administracion/conexion-meta.md` |
 | `/administracion/correo` | `administracion/correo` | `docs/manual/administracion/correo.md` |

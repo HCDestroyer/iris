@@ -40,6 +40,7 @@ export const RUTAS_PANEL: readonly string[] = [
     "/administracion/integraciones/centralita",
     "/administracion/integraciones/centralita/conexion",
     "/administracion/integraciones/centralita/extensiones/[extensionId]",
+    "/administracion/integraciones/centralita/llamadas",
     "/administracion/integraciones/centralita/telefono",
     "/administracion/llamadas",
     "/administracion/manuales",

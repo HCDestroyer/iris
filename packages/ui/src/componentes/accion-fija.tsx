@@ -26,6 +26,7 @@ export function AccionFija({ etiqueta, children, modo = "telefono", className, .
             aria-label={etiqueta}
             data-slot="accion-fija"
             data-modo={modo}
+            data-avisos-evitar=""
             className={cn(
                 "z-30 flex min-w-0 items-center gap-2.5 border-t border-border bg-[var(--iris-tarjeta)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]",
                 modo === "siempre" ? "sticky bottom-0" : "fixed inset-x-0 bottom-0 lg:static lg:rounded-[var(--iris-radio-tarjeta)] lg:border lg:pb-3",
