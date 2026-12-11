@@ -15,6 +15,7 @@ export {
     type ContenidoAvisoEmergente,
     type PropsProveedorAvisosEmergentes,
 } from "./componentes/aviso-emergente";
+export { ATRIBUTO_EVITAR_AVISOS, desplazamientoAvisos, type CajaAviso, type EntradaDesplazamiento } from "./componentes/avisos-sin-tapar";
 export { Boton, variantesBoton, type PropsBoton, type TamanoBoton, type VarianteBoton } from "./componentes/boton";
 export { Camara, type PropsCamara } from "./componentes/camara";
 export { Campo, type PropsCampo, type PropsEnvolturaCampo } from "./componentes/campo";
@@ -201,7 +202,8 @@ export {
 export { FranjaFicha, type ContadorFicha, type PropsFranjaFicha } from "./componentes/franja-ficha";
 export { FilaLista, ListaFilas, type PropsFilaLista, type PropsListaFilas, type TonoIconoFila } from "./componentes/lista-filas";
 export { gruposMenuAcciones, MenuAcciones, type AccionMenu, type PropsMenuAcciones } from "./componentes/menu-acciones";
-export { MenuCuenta, type OpcionCuenta, type PropsMenuCuenta } from "./componentes/menu-cuenta";
+export { AvatarCuenta, CajonPerfil, MenuCuenta, type OpcionCuenta, type PropsCajonPerfil, type PropsMenuCuenta } from "./componentes/menu-cuenta";
+export { FilaCuentaMenu, MenuCompleto, type PropsFilaCuentaMenu, type PropsMenuCompleto } from "./componentes/menu-completo";
 export {
     MenuIsla,
     textoContadorIsla,

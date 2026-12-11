@@ -304,6 +304,7 @@ export function BarraGuardar({
     return (
         <div
             data-slot="barra-guardar"
+            data-avisos-evitar=""
             className={cn(
                 "glass-material sticky bottom-0 z-20 mt-2 flex min-w-0 flex-col-reverse gap-2 rounded-t-[var(--hx-radius-card)] border-t px-4 pt-3",
                 "pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end",

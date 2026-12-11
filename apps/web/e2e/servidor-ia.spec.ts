@@ -1166,3 +1166,32 @@ test.describe("Servidor de IA › en el asistente de cada empresa", () => {
         await expect(f(page).locator('[data-opcion="servidor_ia"]')).toHaveCount(0);
     });
 });
+
+test.describe("Servidor de IA › en el marco de Ajustes", () => {
+    test("sus cuatro pantallas van en el marco: la lista de Ajustes, la cabecera del catálogo y una sola tarjeta", async ({ page }) => {
+        await abrir(page, RUTA);
+        for (const [ruta, titulo] of [
+            [RUTA, "Servidor de IA"],
+            [`${RUTA}/avisos`, "Avisos del servidor de IA"],
+            [`${RUTA}/mantenimiento`, "Mantenimiento del servidor de IA"],
+        ] as const) {
+            await page.goto(ruta);
+            await expect(page.getByRole("heading", { level: 1, name: titulo })).toBeVisible();
+            await expect(page.locator('[data-slot="marco-ajustes"]')).toBeVisible();
+            if (esTelefono(page)) {
+                // A pantalla completa: sin la lista, con el grupo bajo el título y «‹ Ajustes» en las migas.
+                await expect(listaAjustes(page)).toHaveCount(0);
+                if (ruta === RUTA) await expect(slot(page, "grupo-pantalla-ajustes")).toHaveText("Asistente de IA");
+            } else {
+                // La lista de Ajustes a la izquierda, con el Servidor de IA marcado.
+                await expect(listaAjustes(page).getByRole("link", { name: /Servidor de IA/ })).toHaveAttribute("aria-current", "page");
+            }
+            await expect(page.getByRole("navigation", { name: "Secciones del Servidor de IA" })).toBeVisible();
+            await esperarSinDesbordes(page);
+            await captura(page, `marco-${ruta.split("/").pop()}`);
+        }
+        // Mantenimiento: una sola tarjeta con sus bloques (sin tarjetas adentro).
+        await expect(slot(page, "tarjeta-ajustes").locator(".surface-card, [data-slot='tarjeta']")).toHaveCount(0);
+        await expect(slot(page, "tarjeta-ajustes").locator('[data-slot="quien-puede"]')).toBeVisible();
+    });
+});

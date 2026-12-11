@@ -59,7 +59,6 @@ const pantallasConFilasEnCaja = [
     "componentes/usuarios/crear-usuario.tsx",
     "componentes/manuales/cargar-inicio.tsx",
     "componentes/conversaciones/boletas.tsx",
-    "app/(panel)/mapa/mapa.tsx",
 ];
 
 const elementosCrudos = [
