@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { CargaRegistro } from "@/componentes/carga-registro";
-import { EtiquetaEnPruebas, FranjaEnPruebas } from "@/componentes/voz/en-pruebas";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
@@ -86,7 +85,6 @@ function Formulario({ ajustes }: { ajustes: AjustesVoz }) {
                 ) : null
             }
         >
-            <FranjaEnPruebas />
             <SeccionFormulario titulo="A quién le suena primero">
                 <CampoNumero
                     etiqueta="Segundos que suena solo a quien tiene la conversación"
@@ -124,7 +122,6 @@ function Formulario({ ajustes }: { ajustes: AjustesVoz }) {
                 </h2>
                 {avanzado ? (
                     <div id="campos-avanzados" className="grid gap-4">
-                        <EtiquetaEnPruebas />
                         <p className="text-sm text-muted-foreground" data-slot="nota-cobro">
                             Llamar a un cliente por WhatsApp se cobra por minuto (recibir llamadas no). Estos límites cuidan esa cuenta.
                         </p>

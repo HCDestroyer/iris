@@ -13,6 +13,7 @@ import { guardarAjustesAsistente, leerAjustesAsistente } from "@/lib/asistente/a
 import { CLAVES_ACCION, completar, conAvanzado, entradaLimites, esquemaLimites, minutosLegibles, NOMBRE_ACCION, NOMBRE_PRIORIDAD, PRIORIDADES, valoresLimites, type ClaveAccion, type ValoresLimites } from "@/lib/asistente/fase3";
 import { perfilesDe, resumenPerfil } from "@/lib/asistente/fase3b";
 import type { AjustesAsistente } from "@/lib/asistente/tipos";
+import { conVentas } from "@/lib/asistente/ventas";
 import { leerColas } from "@/lib/conversaciones/api-equipo";
 import type { Cola } from "@/lib/conversaciones/tipos";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
@@ -25,7 +26,7 @@ const SIEMPRE: readonly string[] = [
     "Al llegar una persona, ella toma el control",
 ];
 
-const CAMPOS = ["prioridadMaxima", "diasAdelanteMax", "maxTurnos", "presupuestoAutonomoPct", "verificacionFuerteMin"] as const;
+const CAMPOS = ["prioridadMaxima", "diasAdelanteMax", "maxTurnos", "presupuestoAutonomoPct", "verificacionFuerteMin", "prospectosPorDiaEmpresa", "coberturasPorDia"] as const;
 const AVANZADOS: readonly (typeof CAMPOS)[number][] = ["presupuestoAutonomoPct", "verificacionFuerteMin"];
 
 /**
@@ -124,6 +125,29 @@ function Formulario({ ajustes, colas }: { ajustes: AjustesAsistente; colas: Cola
             <SeccionFormulario titulo="Visitas" descripcion="Agenda en los espacios libres de la agenda de la zona.">
                 <CampoNumero etiqueta="Días adelante, como mucho" minimo={1} maximo={14} error={errores.diasAdelanteMax?.message} {...form.register("diasAdelanteMax")} />
             </SeccionFormulario>
+            {/* Un servidor sin el bloque `ventas` no lo manda: no se muestra ni se guarda. */}
+            {conVentas(ajustes) ? (
+                <SeccionFormulario titulo="Ventas" descripcion="Con «Vender» encendido registra interesados y revisa su cobertura. Al llegar a un tope, pasa la conversación a ventas.">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <CampoNumero
+                            etiqueta="Interesados que registra al día en toda la empresa"
+                            minimo={1}
+                            maximo={500}
+                            ayuda="Un freno por si llegan muchos mensajes de números desconocidos. De fábrica: 30."
+                            error={errores.prospectosPorDiaEmpresa?.message}
+                            {...form.register("prospectosPorDiaEmpresa")}
+                        />
+                        <CampoNumero
+                            etiqueta="Veces que revisa la cobertura en una conversación, por día"
+                            minimo={1}
+                            maximo={10}
+                            ayuda="De fábrica: 3."
+                            error={errores.coberturasPorDia?.message}
+                            {...form.register("coberturasPorDia")}
+                        />
+                    </div>
+                </SeccionFormulario>
+            ) : null}
             <SeccionFormulario titulo="Conversación">
                 <CampoNumero
                     etiqueta="Mensajes del asistente antes de pasar a una persona"

@@ -780,6 +780,18 @@ Emite `conversacion.categorizada`, `categoria.creada`, `categoria.actualizada` y
 - Eventos: `orden.creada` (origen `asistente`), `orden.programada`, `conversacion.vinculo_creado` y
   `asistente.accion_ejecutada` (`ofrecer_visita`, `agendar_visita`).
 
+### El asistente vende (§17.13, `asistente_ventas.go`)
+
+- **Qué hace:** con la acción `vender` (apagada de fábrica) el asistente registra al interesado como
+  prospecto (`conversaciones.crear_prospecto` → `comercial.CrearProspecto`), guarda la última ubicación
+  de WhatsApp y evalúa la factibilidad (`comercial.EditarProspecto` + `comercial.EvaluarFactibilidad`),
+  da los planes de lista (`comercial.Planes`) y pasa a ventas (`pasar_a_ventas`, motivo `venta`). Los
+  permisos de comercial solo los lleva `ctxVentas`. Topes en `asistente_ajustes.ventas`.
+- **Eventos que emite:** `prospecto.creado`, `prospecto.actualizado`, `factibilidad.evaluada` (desde
+  comercial), `conversacion.vinculo_creado`, `asistente.accion_ejecutada` (`registrar_interesado`,
+  `evaluar_cobertura`, `ver_planes`, `pasar_a_ventas`) y `asistente.paso_a_persona` (`venta`). No consume
+  eventos nuevos.
+
 ### Resumen guardado de la conversación (§16.4, `asistente_sugerencias.go`)
 
 - **Qué hace:** `POST /conversaciones/{id}/resumen` genera el resumen y lo guarda en
@@ -985,6 +997,10 @@ reconexión, latido, topes), traducción de eventos en `centralita_ami.go` (PJSI
 `mensajeria.llamadas` con `origen = centralita` (todo lo de WhatsApp filtra `origen = 'whatsapp'`) y la
 ventana llega por el feed de la bandeja como evento dirigido a quien le sonó.
 
+- **Motivo cuando no suena:** de cada extensión que sonó, el `DialEnd` no contestado (`hechoSenal`, lista
+  cerrada de `DialStatus`) y la causa Q.850 del `Hangup` de su canal se guardan en
+  `centralita_receptores` (`senal`, `causa`, `causa_texto`); la API los da por receptor con `senalTexto`
+  y `llamada.perdida` suma `senales[]`. Nunca un motivo supuesto.
 - **Varias empresas, la misma Issabel:** cada empresa tiene su centralita; `centralita_copiar.go` crea la de la empresa
   activa copiando la conexión de otra empresa en que la persona también opera (la contraseña se re-cifra en el
   servidor y no sale; `centralita.creada` con `origen: copia`).

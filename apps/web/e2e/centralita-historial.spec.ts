@@ -139,8 +139,10 @@ test.describe("Centralita: historial de llamadas", () => {
         await captura(page, "2-sin-resultados");
         await page.getByRole("button", { name: "Quitar filtros" }).click();
         await expect(filas(page)).toHaveCount(30);
-        // Fechas: el rango se manda a la API como días de Guatemala.
-        const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
+        // Fechas: el rango se manda a la API como días de Guatemala. El día es el de la llamada más
+        // reciente de los datos de prueba (no «hoy»): pasada la medianoche de Guatemala, la de hace 2 h
+        // ya es de ayer y el filtro de «hoy» quedaría vacío según la hora a la que corre la prueba.
+        const hoy = new Date(AHORA - 2 * HORA).toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
         const [a, m, d] = hoy.split("-");
         const grupo = campoSegmentos(page, "Fechas");
         await grupo.getByRole("spinbutton").first().click();
