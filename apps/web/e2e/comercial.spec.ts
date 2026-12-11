@@ -45,10 +45,10 @@ test.describe("embudo y lista", () => {
         await expect(nuevo.getByTestId("conteo")).toHaveText("20+");
         await expect(embudo.locator('[data-columna="cotizado"]').getByTestId("conteo")).toHaveText("1");
         await expect(embudo.locator('[data-columna="perdido"]').getByText("Gloria Ríos")).toBeVisible();
-        // Cinco tarjetas por columna; «Ver 15 más» muestra el resto de la página y luego «Cargar más».
-        await expect(nuevo.getByRole("listitem")).toHaveCount(5);
-        await nuevo.getByRole("button", { name: "Ver 15 más" }).click();
-        await expect(nuevo.getByRole("listitem")).toHaveCount(20);
+        // Cinco filas por columna; «Cargar más» muestra el resto de la página y luego pide la siguiente.
+        await expect(nuevo.locator("[data-prospecto]")).toHaveCount(5);
+        await nuevo.getByRole("button", { name: "Cargar más" }).click();
+        await expect(nuevo.locator("[data-prospecto]")).toHaveCount(20);
         await nuevo.getByRole("button", { name: "Cargar más" }).click();
         await expect(nuevo.getByTestId("conteo")).toHaveText("23");
         await sinDesbordar(page);

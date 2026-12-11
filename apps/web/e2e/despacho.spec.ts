@@ -76,8 +76,10 @@ test.describe("agenda", () => {
         // Abre en el mes; tocar hoy muestra su resumen y «Abrir el día» abre el detalle.
         const hoy = hoyGt();
         await expect(page.getByRole("radio", { name: "Mes" })).toBeChecked();
-        await page.locator(`[data-dia="${hoy}"]`).filter({ visible: true }).click();
-        await page.getByTestId("resumen-dia").filter({ visible: true }).getByRole("button", { name: "Abrir el día" }).click();
+        // En la cuadrícula el día es un botón; en el teléfono, una fila cuyo botón principal es el primero.
+        const diaHoy = page.locator(`[data-dia="${hoy}"]`).filter({ visible: true });
+        await ((page.viewportSize()?.width ?? 1280) < 640 ? diaHoy.locator("button").first() : diaHoy).click();
+        await page.getByRole("dialog", { name: /^Vista rápida: / }).getByRole("button", { name: "Abrir el día" }).click();
         await expect(page).toHaveURL(/vista=dia/);
         await expect(cita(page, "OT-000003")).toBeVisible();
         const consulta = ultima(api, "/api/v1/agenda")?.query;
@@ -339,6 +341,8 @@ test.describe("agenda", () => {
             await soltarEn(page, cita(page, "OT-000003"), JORGE, "15:30");
             await expect(dialogo(page)).toHaveCount(0);
             await expect(page.locator(`[data-pista="${JORGE}"]`).filter({ visible: true })).not.toHaveClass(/outline-primary/);
+            // El `dragend` del arrastre rechazado llega tarde (el navegador anima su regreso) y pondría a cero el siguiente: se espera a que termine.
+            await page.waitForTimeout(400);
             // Soltar en su nombre sí: asignar.
             await cita(page, "OT-000003").dragTo(page.locator(`[data-cabecera-tecnico="${JORGE}"]`).filter({ visible: true }));
             await expect(dialogo(page)).toBeVisible();

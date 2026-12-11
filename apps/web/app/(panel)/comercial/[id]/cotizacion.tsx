@@ -141,9 +141,9 @@ function DetalleCotizacion({ c }: { c: Cotizacion }) {
                 <span className="tabular-nums">{formatearFecha(c.vigenteHasta)}</span>
             </p>
             {/* Teléfono: cada línea como tarjeta (sin tabla que desborde). */}
-            <ul className="grid gap-2 sm:hidden" aria-label={`Líneas de ${c.numero}`}>
+            <ul className="grid divide-y divide-separador sm:hidden" aria-label={`Líneas de ${c.numero}`}>
                 {lineas.map((l) => (
-                    <li key={l.posicion} className="grid gap-1 rounded-md border p-3 text-sm">
+                    <li key={l.posicion} className="grid gap-1 py-3 text-sm first:pt-0 last:pb-0">
                         <span className="flex items-start justify-between gap-3">
                             <span className="min-w-0 font-medium break-words">{l.descripcion}</span>
                             <span className="shrink-0 font-semibold tabular-nums">{textoMonto(l.total, c.moneda)}</span>
@@ -154,7 +154,7 @@ function DetalleCotizacion({ c }: { c: Cotizacion }) {
                     </li>
                 ))}
             </ul>
-            <div className="hidden rounded-md border sm:block">
+            <div className="hidden sm:block">
                 <Tabla aria-label={`Líneas de ${c.numero}`}>
                     <TablaEncabezado>
                         <TablaFila className="hover:bg-transparent">
@@ -204,9 +204,9 @@ function Revisiones({ prospectoId }: { prospectoId: number }) {
     if (lectura.estado === "error") return <ErrorLectura error={lectura.error} que="las revisiones" reintentar={lectura.reintentar} />;
     const lista = lectura.datos.data ?? [];
     return (
-        <ul className="grid gap-2" aria-label="Revisiones de la cotización">
+        <ul className="grid divide-y divide-separador" aria-label="Revisiones de la cotización">
             {lista.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
                     <span>
                         <span className="font-mono tabular-nums">{c.numero}</span> · revisión {c.revision} · {formatearFecha(c.creadoEn)}
                     </span>
@@ -304,14 +304,14 @@ function FormCotizacion({ detalle, planes, recargar }: Props & { planes: Schema<
                 </Aviso>
             ) : null}
             <SeccionFormulario titulo="1. Líneas">
-            <ol className="grid gap-3" aria-label="Líneas">
+            <ol className="grid divide-y divide-separador" aria-label="Líneas">
                 {fields.map((campo, i) => {
                     const l = lineas[i];
                     const e = errors.lineas?.[i];
                     const esPlan = l?.tipo === "plan";
                     const planElegido = esPlan && activos ? activos.find((p) => String(p.id) === l.planId) : undefined;
                     return (
-                        <li key={campo.id} className="grid gap-3 rounded-lg border p-3" data-linea={l?.tipo}>
+                        <li key={campo.id} className="grid gap-3 py-4 first:pt-0 last:pb-0" data-linea={l?.tipo}>
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-sm font-medium">{TIPOS_LINEA[l?.tipo ?? "otro"]}</span>
                                 {!esPlan ? (
