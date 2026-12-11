@@ -10,7 +10,8 @@ Es la primera pantalla al entrar al panel. Resume cómo va el día: tickets acti
 2. Mira los **Indicadores**: **Tickets activos**, **SLA en riesgo**, **Órdenes de hoy** y **SLA cumplido · 7 días**.
 3. En **Necesita tu atención** están los tickets urgentes y las órdenes por programar. Usa **Abrir**, **Asignar** o **Programar** junto a cada uno.
 4. En **Equipo hoy** ves a cada técnico: si está en sitio, en camino, en pausa, sin señal, si terminó o si no ha iniciado.
-5. Abajo, **Tickets por día** y **SLA cumplido por categoría · 7 días** muestran la tendencia de la semana.
+5. En **Actividad reciente** ves qué hizo tu equipo y cuándo (por ejemplo «Ana creó un ticket»). Toca una fila de ticket u orden para abrirla; **Actualizar** vuelve a leer la lista.
+6. Abajo, **Tickets por día** y **SLA cumplido por categoría · 7 días** muestran la tendencia de la semana.
 
 ## Qué significa cada estado
 
@@ -32,10 +33,16 @@ Iris no muestra números calculados con datos que no pudo leer. Recarga la pági
 **Dice «Hay demasiadas citas para resumir el día».**
 Abre el día en la [Agenda](/manual/agenda/calendario) y filtra por cuadrilla o zona.
 
+**Una fila de Actividad reciente dice «Falló».**
+La acción se intentó y no se completó. Abre el ticket o la orden para revisar y repetirla si hace falta.
+
+**No veo Actividad reciente.**
+Es solo para administración y supervisión (permiso `actividad.ver`). Muestra cambios y errores, no lo que solo se consultó.
+
 **No veo la parte de órdenes o de tickets.**
 Cada bloque aparece solo si tienes permiso para ver esos datos.
 
 ## Permisos necesarios
 
 - La pantalla la ve cualquier usuario con sesión.
-- Cada bloque pide su permiso: tickets (`tickets.ver`), órdenes y equipo (`agenda.ver`, `ordenes.ver`).
+- Cada bloque pide su permiso: tickets (`tickets.ver`), órdenes y equipo (`agenda.ver`, `ordenes.ver`); actividad reciente (`actividad.ver`).

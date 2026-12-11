@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/actividad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Actividad reciente
+         * @description Permiso `actividad.ver` (admin y supervisor de fábrica). A diferencia de la salud, es de la empresa activa: lo que se hizo en ella, del más reciente al más antiguo, con quién (`actorTipo`, `actorNombre`), el canal, la acción (el nombre de su permiso, p. ej. `ordenes.cerrar`), la entidad si la hay y el resultado (`ok` o `error`). Nunca devuelve los datos de entrada ni el detalle del error. Por defecto no incluye lo que hace el sistema solo (`conSistema=true` lo incluye); `soloErrores=true` deja las acciones fallidas. Paginada por cursor (`?cursor=&limit=`). Las lecturas no se auditan, así que solo salen cambios y errores.
+         */
+        get: operations["listarActividad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/actividad-campo": {
         parameters: {
             query?: never;
@@ -3231,6 +3251,46 @@ export interface paths {
          * @description Permiso: `centralita.configurar`. Queda apagada: se enciende con `activar` después de una prueba que pasa. `huellaTls` es la huella que mostró `probar` y que el administrador comparó con la de Issabel. 409 `centralita_existente`; 422 `url_no_permitida`, `puerto_no_permitido`, `cifrado_no_configurado`. Evento `centralita.creada`. Solo personas con sesión del panel. La contraseña del AMI nunca se devuelve ni sale en la auditoría. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4a).
          */
         post: operations["crearCentralita"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mensajeria/centralitas/copiables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Centralitas de otras empresas de las que copiar la conexión
+         * @description Permiso: `centralita.configurar`. Solo las de empresas en las que operas, distintas de la activa. Trae host, puerto, usuario y nombre; nunca la contraseña. Solo personas con sesión del panel. La contraseña del AMI nunca se devuelve ni sale en la auditoría. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4a).
+         */
+        get: operations["centralitasCopiables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mensajeria/centralitas/copiar-desde/{empresaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear la centralita de la empresa activa copiando la de otra
+         * @description Permiso: `centralita.configurar`. Varias empresas pueden compartir la misma Issabel. Copia host, puerto, usuario, huella confirmada y contraseña (que se vuelve a cifrar en el servidor y nunca sale). Exige operar en las dos empresas. Queda apagada: se prueba y se enciende como cualquier alta. No toca la de origen ni copia el teléfono ni las extensiones. 409 `centralita_existente`; 403 si no operas en la de origen; 404 si no tiene centralita; 422 `copia_misma_empresa`, `origen_incompleto`. Evento `centralita.creada` con `origen: copia`. Solo personas con sesión del panel. La contraseña del AMI nunca se devuelve ni sale en la auditoría. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4a).
+         */
+        post: operations["copiarCentralita"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7353,6 +7413,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/{id}/claves-equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Claves de los equipos del cliente
+         * @description Permiso: `ordenes.ver` u `ordenes.ver_propias`. El paso «Claves de los equipos» de una instalación o una visita (contrato con Argos 0.16.0 §14): si está disponible (Argos en 0.16.0; si no, «Anota las claves en Argos»), si la empresa lo exige, el motivo con que se saltó y cada clave anotada con su estado (por enviar, pendiente, registrada en Argos, error o descartada). Nunca la clave ni el usuario: Iris solo los escribe en Argos.
+         */
+        get: operations["verClavesEquipoOrden"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{id}/claves-equipo/{clave}/reemplazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reemplazar el equipo de una clave
+         * @description Permiso: `ordenes.reemplazar_clave_equipo`. Confirmación de nivel 2: `motivo` obligatorio (queda en la auditoría). Tras 409 `equipo_cliente_distinto` de Argos, reenvía la clave con `reemplaza` = el aparato que Argos tiene en el rol (su serie o su MAC): Argos sustituye el equipo y le pone la clave. Misma Idempotency-Key hacia Argos (un 4xx no la guarda). 422 `reemplazo_no_disponible` (la clave no está en ese error) o `clave_vencida` (se borró a los 7 días: anótala en Argos); 409 si la clave cambió (`version`). Emite `integracion.pendiente_corregido`.
+         */
+        post: operations["reemplazarClaveEquipoOrden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{id}/cobros": {
         parameters: {
             query?: never;
@@ -10689,6 +10789,24 @@ export interface components {
             /** Format: int64 */
             ventanaRechazosDias: number;
         };
+        ActividadReciente: {
+            /** @description Nombre de la acción, el mismo que su permiso (p. ej. ordenes.cerrar) */
+            accion: string;
+            /** @description Quién lo hizo (vacío si no hay nombre, p. ej. alguien anónimo) */
+            actorNombre: string;
+            /** @enum {string} */
+            actorTipo: "usuario" | "token" | "integracion" | "sistema" | "anonimo";
+            canal: string;
+            /** Format: date-time */
+            creadoEn: string;
+            /** @description Sobre qué (ticket, orden…); null si la acción no toca una entidad */
+            entidad: string | null;
+            entidadId: string | null;
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            resultado: "ok" | "error";
+        };
         ActividadTecnico: {
             /** @description Ausente si la app no manda X-Iris-App (versión anterior) */
             app?: components["schemas"]["AppCampo"];
@@ -10946,6 +11064,8 @@ export interface components {
             activacionModo: "al_cerrar" | "exigir_lista" | "pendiente_agente";
             /** @description Con «exigir la activación lista», el cierre exige además la bienvenida enviada (o no enviada porque el cliente no acepta avisos). Apagado de fábrica */
             cierreExigeBienvenida: boolean;
+            /** @description El técnico no puede saltar el paso «Claves de los equipos» al cerrar una instalación o una visita desde la app: anota al menos una. Solo aplica con Argos en el contrato 0.16.0. Apagado de fábrica */
+            cierreExigeClaves: boolean;
             /** Format: int64 */
             empresaId: number | null;
             /** @description La empresa no los ha fijado: son los de Iris (todo apagado) */
@@ -12154,6 +12274,16 @@ export interface components {
             version: number;
         };
         "CentralitaAccionHTTPStruct {}Body": Record<string, never>;
+        CentralitaCopiable: {
+            /** Format: int64 */
+            empresaId: number;
+            empresaNombre: string;
+            host: string;
+            nombre: string;
+            /** Format: int32 */
+            puerto: number;
+            usuario: string;
+        };
         CentralitaDeEmpresa: {
             /** @description Ausente si la empresa no tiene centralita */
             centralita?: components["schemas"]["Centralita"];
@@ -12281,6 +12411,52 @@ export interface components {
              * @description Ventana de llegada acordada con el cliente
              */
             ventanaInicio: string | null;
+        };
+        ClaveEquipoOrden: {
+            /** @description 409 equipo_cliente_distinto: lo que Argos tiene hoy en el rol */
+            actual?: components["schemas"]["EquipoActualClave"];
+            /** Format: date-time */
+            actualizadoEn: string;
+            /** @description equipo_cliente_distinto, clave_invalida, usuario_invalido, mac_invalida, identificador_requerido, identificador_doble, rol_requerido, clave_vencida… */
+            codigo?: string;
+            /** @description Se anotó también el usuario (sin mostrarlo) */
+            conUsuario: boolean;
+            /** @description El error en palabras del supervisor (nunca la clave) */
+            detalle?: string;
+            /**
+             * @description por_enviar: sale al cerrar la orden; pendiente: en la cola hacia Argos (espera a los equipos o reintenta); registrada: Argos la guardó; error: Argos la rechazó o no respondió; descartada: la orden se canceló o falló
+             * @enum {string}
+             */
+            estado: "por_enviar" | "pendiente" | "registrada" | "error" | "descartada";
+            /** @description Id de la operación (uuid v7 del teléfono): iris:clave-equipo:<orden_id>:<id> */
+            id: string;
+            mac?: string;
+            /** Format: int64 */
+            pendienteId: number;
+            /** @description El aparato que reemplaza en Argos (tras «Reemplazar equipo») */
+            reemplaza?: components["schemas"]["IdentificadorEquipo"];
+            /** @description Argos tiene otro aparato en el rol y la clave sigue en Iris: «Reemplazar equipo» */
+            reemplazable: boolean;
+            /** @description Argos no respondió tras varios intentos: «Reintentar» (POST /integraciones/pendientes/{pendienteId}/reintentar) */
+            reintentable: boolean;
+            /** @enum {string} */
+            rol: "antena_cliente" | "router_cliente" | "onu";
+            serie?: string;
+            /**
+             * Format: int32
+             * @description Versión del pendiente (para reintentar o reemplazar)
+             */
+            version: number;
+        };
+        ClavesEquipoOrden: {
+            /** @description Argos acordó el contrato 0.16.0: el paso aparece al cerrar. false: «Anota las claves en Argos» */
+            disponible: boolean;
+            /** @description Las claves anotadas, en orden (sin las que se anotaron de nuevo antes de cerrar) */
+            equipos: components["schemas"]["ClaveEquipoOrden"][] | null;
+            /** @description La empresa no deja saltar el paso desde la app (cierreExigeClaves) */
+            exigidas: boolean;
+            /** @description El técnico saltó el paso con este motivo */
+            omision?: components["schemas"]["OmisionClaves"];
         };
         ClienteCampo: {
             codigo: string;
@@ -13589,6 +13765,15 @@ export interface components {
             /** @description Rechazarla para todos (solo quien supervisa): WhatsApp deja de sonar */
             paraTodos?: boolean;
         };
+        CuerpoReemplazarClave: {
+            /** @description Por qué se reemplaza (queda en la auditoría) */
+            motivo: string;
+            /**
+             * Format: int32
+             * @description La versión que se leyó (409 si cambió)
+             */
+            version: number;
+        };
         CuerpoResponderArgos: {
             cuerpo: string;
             /**
@@ -14388,6 +14573,21 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        EntradaAnotarClaveEquipo: {
+            /** @description De 1 a 128 caracteres (422 clave_invalida), sin caracteres de control. Nunca se devuelve ni queda en Iris: viaja cifrada hasta Argos y se borra al 200 */
+            clave: string;
+            /** @description AA:BB:CC:DD:EE:FF; se acepta con -, : o sin separador (422 mac_invalida) */
+            mac?: string;
+            /**
+             * @description Obligatorio (422 rol_requerido): antena_cliente (CPE) y router_cliente en inalámbrico; router_cliente y onu en fibra
+             * @enum {string}
+             */
+            rol?: "antena_cliente" | "router_cliente" | "onu";
+            /** @description Exactamente una de serie o mac (precargada del equipo instalado cuando se puede). Argos la guarda en mayúsculas */
+            serie?: string;
+            /** @description Opcional; de 1 a 64 caracteres, sin caracteres de control (422 usuario_invalido) */
+            usuario?: string;
+        };
         EntradaAnularAusencia: {
             motivo?: string;
             /**
@@ -14977,6 +15177,10 @@ export interface components {
         EntradaContactoOrden: {
             nombre?: string;
             telefono?: string;
+        };
+        EntradaCopiarCentralita: {
+            /** @description Nombre de la nueva centralita. Sin él, el de la empresa de origen */
+            nombre?: string;
         };
         EntradaCrearBuzon: {
             /** @description authserv-id que pone en Authentication-Results el servidor que recibe para este buzón (RFC 8601; p. ej. mx.isp.gt). Solo con él se verifica el remitente (dmarc=pass o dkim=pass alineado): sin verificar, la respuesta a un ticket queda como nota interna. Omitido o vacío = no se confía en ninguna cabecera */
@@ -15858,6 +16062,7 @@ export interface components {
             /** @enum {string} */
             activacionModo?: "al_cerrar" | "exigir_lista" | "pendiente_agente";
             cierreExigeBienvenida?: boolean;
+            cierreExigeClaves?: boolean;
             tecnicosTomanLibres: boolean;
             /**
              * Format: int32
@@ -16236,6 +16441,12 @@ export interface components {
              * @description Versión leída (opcional); si se envía y cambió, 409
              */
             version?: number;
+        };
+        EntradaOmitirClaves: {
+            /** @description Obligatorio con otro */
+            detalle?: string;
+            /** @enum {string} */
+            motivo: "cliente_no_la_dio" | "sin_acceso_al_equipo" | "equipo_sin_clave" | "otro";
         };
         EntradaOrdenConv: {
             /** Format: int64 */
@@ -17168,6 +17379,11 @@ export interface components {
             tipo: "ont" | "cpe_wireless" | "router_tr069";
             /** Format: int64 */
             unidadId: number | null;
+        };
+        EquipoActualClave: {
+            mac?: string;
+            rol: string;
+            serie?: string;
         };
         EquipoComodato: {
             mac: string | null;
@@ -18406,6 +18622,10 @@ export interface components {
             servicioId: number | null;
             stale: boolean;
         };
+        IdentificadorEquipo: {
+            mac?: string;
+            serie?: string;
+        };
         IncidenteHorus: {
             /** @description Hallazgo en Horus */
             hallazgoId: string | null;
@@ -18606,6 +18826,9 @@ export interface components {
         ListaCategoriasMensajes: {
             data: components["schemas"]["CategoriaMensajes"][] | null;
             nextCursor: string | null;
+        };
+        ListaCentralitasCopiables: {
+            data: components["schemas"]["CentralitaCopiable"][] | null;
         };
         ListaColas: {
             data: components["schemas"]["ColaConversaciones"][];
@@ -19467,6 +19690,15 @@ export interface components {
             /** Format: int32 */
             maxSimultaneas: number;
         };
+        OmisionClaves: {
+            detalle?: string;
+            /** @enum {string} */
+            motivo: "cliente_no_la_dio" | "sin_acceso_al_equipo" | "equipo_sin_clave" | "otro";
+            /** Format: date-time */
+            ocurridoEn: string;
+            /** Format: int64 */
+            usuarioId: number;
+        };
         OpcionMenuBot: {
             /**
              * Format: int64
@@ -19502,7 +19734,7 @@ export interface components {
              */
             ordenId?: number;
             /** @enum {string} */
-            tipo: "orden.iniciar_camino" | "orden.llegar" | "checklist.marcar" | "nota.agregar" | "nota.editar" | "nota.eliminar" | "material.usar" | "equipo.instalar" | "equipo.retirar" | "firma.capturar" | "adjunto.registrar" | "orden.cerrar" | "orden.fallar" | "orden.pausar" | "orden.reanudar" | "orden.agregar_formulario" | "orden.quitar_formulario" | "traslado.recibir" | "tarea.crear" | "tarea.completar" | "tarea.anular" | "equipo.cambiar" | "equipo.no_recuperado" | "llamada.directa" | "orden.registrar_identidad" | "orden.cambiar_titular" | "orden.completar_datos" | "orden.cambiar_plan" | "orden.firmar_contrato" | "orden.activar_servicio";
+            tipo: "orden.iniciar_camino" | "orden.llegar" | "checklist.marcar" | "nota.agregar" | "nota.editar" | "nota.eliminar" | "material.usar" | "equipo.instalar" | "equipo.retirar" | "firma.capturar" | "adjunto.registrar" | "orden.cerrar" | "orden.fallar" | "orden.pausar" | "orden.reanudar" | "orden.agregar_formulario" | "orden.quitar_formulario" | "traslado.recibir" | "tarea.crear" | "tarea.completar" | "tarea.anular" | "equipo.cambiar" | "equipo.no_recuperado" | "llamada.directa" | "orden.registrar_identidad" | "orden.cambiar_titular" | "orden.completar_datos" | "orden.cambiar_plan" | "orden.firmar_contrato" | "orden.activar_servicio" | "equipo.anotar_clave" | "orden.omitir_claves";
             /**
              * Format: int32
              * @description Versión de la orden que veía el teléfono (se guarda; los conflictos se resuelven por las reglas de §3, no por versión)
@@ -19659,6 +19891,8 @@ export interface components {
             checklist: components["schemas"]["ItemChecklist"][] | null;
             /** @description Cita de la agenda (con la ventana acordada con el cliente); ausente si no está programada */
             cita?: components["schemas"]["CitaOrden"];
+            /** @description Solo en una instalación o una visita: si el paso está disponible (Argos en 0.16.0), si la empresa lo exige y las claves anotadas, sin la clave ni el usuario */
+            clavesEquipo?: components["schemas"]["ClavesEquipoOrden"];
             /** @description Instantánea de Argos; ausente si Iris no la tiene */
             cliente?: components["schemas"]["ClienteCampo"];
             /**
@@ -19816,6 +20050,8 @@ export interface components {
             checklist: components["schemas"]["ItemChecklist"][] | null;
             /** @description Cita de la agenda (con la ventana acordada con el cliente); ausente si no está programada */
             cita?: components["schemas"]["CitaOrden"];
+            /** @description Solo en una instalación o una visita: si el paso está disponible (Argos en 0.16.0), si la empresa lo exige y las claves anotadas, sin la clave ni el usuario */
+            clavesEquipo?: components["schemas"]["ClavesEquipoOrden"];
             /**
              * Format: int64
              * @description Cliente en Argos
@@ -20113,6 +20349,11 @@ export interface components {
         };
         PaginaActividad: {
             data: components["schemas"]["Actividad"][] | null;
+            /** @description Cursor de la página siguiente; null si no hay más */
+            nextCursor: string | null;
+        };
+        PaginaActividadReciente: {
+            data: components["schemas"]["ActividadReciente"][] | null;
             /** @description Cursor de la página siguiente; null si no hay más */
             nextCursor: string | null;
         };
@@ -20818,7 +21059,7 @@ export interface components {
          * @description Permiso del ACL: nombre de la acción (`modulo.verbo`). Catálogo en internal/nucleo/permisos.go.
          * @enum {string}
          */
-        Permiso: "accesos.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
+        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
         PermisoInfo: {
             /** @description Se puede poner en un rol a medida. portal_argos.* no: solo los lleva integracion_argos y solo se ejercen con el token_portal */
             asignable: boolean;
@@ -24777,6 +25018,72 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    listarActividad: {
+        parameters: {
+            query?: {
+                /** @description Cursor opaco que devolvió la página anterior (nextCursor) */
+                cursor?: string;
+                /** @description Tamaño de página */
+                limit?: number;
+                /** @description Solo las acciones que terminaron en error */
+                soloErrores?: boolean;
+                /** @description Incluye lo que hace el sistema solo (tareas programadas); por defecto, solo personas, tokens e integraciones */
+                conSistema?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaActividadReciente"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38162,6 +38469,145 @@ export interface operations {
             };
         };
     };
+    centralitasCopiables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaCentralitasCopiables"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    copiarCentralita: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                empresaId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaCopiarCentralita"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Centralita"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
     listarLlamadasCentralita: {
         parameters: {
             query?: {
@@ -38175,6 +38621,20 @@ export interface operations {
                 mias?: boolean;
                 /** @description Solo las de hoy (hora de Guatemala) */
                 hoy?: boolean;
+                /** @description Todas las de la centralita de la empresa (exige llamadas.ver y centralita.configurar o centralita.asignar_extension) */
+                todas?: boolean;
+                /** @description Solo las entrantes o las salientes */
+                direccion?: "entrante" | "saliente";
+                /** @description Cómo van o cómo terminaron: contestada (terminada), perdida o todavía en curso (sonando, marcando o en llamada) */
+                estado?: "terminada" | "perdida" | "en_curso";
+                /** @description La extensión que marcó, contestó o a la que le sonó */
+                extension?: string;
+                /** @description Parte del número (3 dígitos o más) o, con clientes.ver, del nombre del cliente */
+                buscar?: string;
+                /** @description Desde este día (hora de Guatemala), inclusive */
+                desde?: string;
+                /** @description Hasta este día (hora de Guatemala), inclusive */
+                hasta?: string;
                 cursor?: string;
                 limit?: number;
             };
@@ -54618,6 +55078,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Orden"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    verClavesEquipoOrden: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClavesEquipoOrden"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    reemplazarClaveEquipoOrden: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+                /** @description pendienteId de la clave */
+                clave: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuerpoReemplazarClave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaveEquipoOrden"];
                 };
             };
             /** @description Unauthorized */

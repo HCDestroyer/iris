@@ -48,7 +48,7 @@ export function barraInferior(page: Page) {
     return page.getByRole("navigation", { name: "Accesos rápidos" });
 }
 
-/** Hoja «Más» del teléfono (resto del menú, empresa, cuenta y tema). */
+/** «Más» del teléfono a pantalla completa (el resto del menú, con buscador y la fila de la cuenta). */
 export function hojaMas(page: Page) {
     return page.getByRole("dialog", { name: "Más" });
 }
@@ -61,17 +61,20 @@ export async function abrirMenu(page: Page) {
     }
 }
 
-/** Panel de la cuenta en el encabezado (escritorio): identidad, empresa, disponibilidad y tema. */
+/**
+ * La cuenta: en escritorio el panel del encabezado; en el teléfono el cajón del perfil (desde abajo).
+ * Identidad, disponibilidad, «Recibir llamadas» (teléfono), empresa, tema y las opciones.
+ */
 export function panelCuenta(page: Page) {
     return page.getByRole("dialog", { name: /^Tu cuenta/ });
 }
 
-/** Cierra «Más» (teléfono) o el panel de la cuenta (escritorio) si está abierto. */
+/** Cierra «Más» (teléfono) o la cuenta (panel o cajón) si está abierto. */
 export async function cerrarMenu(page: Page) {
     if (esTelefono(page) && (await hojaMas(page).count()) > 0) {
         await page.keyboard.press("Escape");
         await expect(hojaMas(page)).toHaveCount(0);
-    } else if (!esTelefono(page) && (await panelCuenta(page).count()) > 0) {
+    } else if ((await panelCuenta(page).count()) > 0) {
         await page.keyboard.press("Escape");
         await expect(panelCuenta(page)).toHaveCount(0);
     }
@@ -130,21 +133,17 @@ export async function sinEntradas(page: Page, nombres: readonly Nombre[]) {
     await cerrarMenu(page);
 }
 
-/** Abre el menú de la cuenta: «Tu cuenta» en escritorio, «Más» en el teléfono (con la cuenta como menú). */
+/** Abre la cuenta: el panel de «Tu cuenta» en escritorio, el cajón del perfil en el teléfono (mismo botón). */
 export async function abrirCuenta(page: Page) {
-    if (esTelefono(page)) {
-        await abrirMenu(page);
-        await expect(hojaMas(page).getByRole("menu", { name: "Tu cuenta" })).toBeVisible();
-    } else {
-        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
-    }
+    await cerrarMenu(page);
+    await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+    await expect(panelCuenta(page).getByRole("menu", { name: "Tu cuenta" })).toBeVisible();
 }
 
-/** Selector de la empresa activa: en el teléfono está en «Más»; en escritorio, en el panel de la cuenta. */
+/** Selector de la empresa activa: en la cuenta (panel en escritorio, cajón del perfil en el teléfono). */
 export async function selectorEmpresa(page: Page) {
-    if (esTelefono(page)) {
-        await abrirMenu(page);
-    } else if ((await panelCuenta(page).count()) === 0) {
+    if (esTelefono(page) && (await hojaMas(page).count()) > 0) await cerrarMenu(page);
+    if ((await panelCuenta(page).count()) === 0) {
         await page.getByRole("button", { name: /^Tu cuenta/ }).click();
         await expect(panelCuenta(page)).toBeVisible();
     }

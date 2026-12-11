@@ -40,11 +40,20 @@ export type OpcionesCentralita = {
     extensionesFallan?: number;
     /** Encender la centralita recién guardada falla con 500 (la creación sí pasó). */
     activarFalla?: boolean;
+    /** Las primeras N lecturas del historial de llamadas fallan con 500 («Reintentar»). */
+    historialFalla?: number;
     /** Ana sin `centralita.configurar` (solo asigna extensiones). */
     sinConfigurar?: boolean;
     /** Lo que responde «Probar» sobre la centralita ya guardada (por defecto, lo mismo que `prueba`). */
     pruebaGuardada?: Prueba["estado"];
+    /** Centralitas de otras empresas tuyas de las que se puede copiar la conexión (`GET /centralitas/copiables`). */
+    copiables?: Schema<"CentralitaCopiable">[];
+    /** Copiar la conexión responde 409 `centralita_existente` (otra pestaña la creó antes). */
+    copiaConflicto?: boolean;
 };
+
+/** La conexión de la empresa «Fibra Sur» (id 20), de la que se copia desde «Cable Norte». */
+export const COPIABLE_FIBRA_SUR: Schema<"CentralitaCopiable"> = { empresaId: 20, empresaNombre: "Fibra Sur", nombre: "Oficina Sur", host: "10.20.0.5", puerto: 5039, usuario: "iris_lectura" };
 
 export const PERSONAS_CENTRALITA = [
     { id: 1, nombre: "Ana López", conversacion_id: null },
@@ -69,6 +78,8 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
     let centralita = centralitaInicial(o);
     let siguienteExt = 100;
     let fallosExtensiones = o.extensionesFallan ?? 0;
+    let fallosHistorial = o.historialFalla ?? 0;
+    const consultasHistorial: Record<string, string>[] = [];
     const extensiones: Extension[] = Object.entries(o.extensiones ?? {}).map(([u, ext]) => ({
         id: siguienteExt++, extension: ext, usuarioId: Number(u), usuarioNombre: PERSONAS_CENTRALITA.find((p) => p.id === Number(u))?.nombre ?? "Persona",
         ...(o.navegador?.includes(Number(u))
@@ -77,7 +88,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
     }));
     const llamadas: Llamada[] = structuredClone(o.llamadas ?? []);
     const recibido = { pruebas: [] as unknown[], creadas: [] as unknown[], actualizadas: [] as unknown[], activaciones: 0, asignaciones: [] as unknown[], quitadas: 0,
-        anotaciones: [] as unknown[], vinculos: [] as unknown[], asociaciones: [] as unknown[] };
+        anotaciones: [] as unknown[], vinculos: [] as unknown[], asociaciones: [] as unknown[], copias: [] as { empresaId: number; clave: string }[] };
 
     function prueba(estado: Prueba["estado"] = o.prueba ?? "ok"): Prueba {
         if (estado === "ok") return { estado, huella: HUELLA_AMI, version: "Asterisk Call Manager/7.0.3", accionesDeMas: [] };
@@ -96,6 +107,38 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         const i = llamadas.findIndex((x) => x.id === l.id);
         if (i >= 0) llamadas[i] = l;
         emitir({ tipo, conversacionId: 0, llamada: structuredClone(l) });
+    }
+
+    /** GET /centralitas/llamadas?todas=true: el historial de la empresa, con los mismos filtros y el cursor del servidor. */
+    async function historial(route: Route, query: URLSearchParams, permitido: boolean) {
+        if (!permitido) return problema(route, P("prohibido", 403, "Sin permiso", "Te falta el permiso centralita.configurar o centralita.asignar_extension"));
+        if (fallosHistorial > 0) {
+            fallosHistorial--;
+            return problema(route, P("interno", 500, "Error interno"));
+        }
+        consultasHistorial.push(Object.fromEntries(query.entries()));
+        const buscar = (query.get("buscar") ?? "").trim();
+        const digitos = buscar.replace(/\D/g, "");
+        const esNumero = buscar !== "" && !/[^\d+\-() \s]/u.test(buscar);
+        if (esNumero && digitos.length < 3) return problema(route, P("validacion", 422, "Entrada inválida", "Escribe al menos 3 dígitos del número"));
+        const dia = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
+        const todas = llamadas
+            .filter((l) => l.origen === "centralita")
+            .filter((l) => !query.get("direccion") || l.direccion === query.get("direccion"))
+            .filter((l) => {
+                const e = query.get("estado");
+                if (!e) return true;
+                return e === "en_curso" ? ["sonando", "marcando", "conectando", "en_curso"].includes(l.estado) : l.estado === e;
+            })
+            .filter((l) => !query.get("extension") || l.centralita?.extension === query.get("extension") || l.centralita?.receptores?.some((r) => r.extension === query.get("extension")))
+            .filter((l) => !buscar || (esNumero ? l.numero.replace(/\D/g, "").includes(digitos) : l.titulo.toLowerCase().includes(buscar.toLowerCase())))
+            .filter((l) => !query.get("desde") || dia(l.sonoEn) >= (query.get("desde") ?? ""))
+            .filter((l) => !query.get("hasta") || dia(l.sonoEn) <= (query.get("hasta") ?? ""))
+            .sort((a, b) => b.sonoEn.localeCompare(a.sonoEn));
+        const limite = Number(query.get("limit") ?? 20);
+        const desde = Number(query.get("cursor") ?? 0);
+        const data = todas.slice(desde, desde + limite);
+        return json(route, { data, nextCursor: desde + limite < todas.length ? String(desde + limite) : null });
     }
 
     async function manejar({ route, metodo, ruta, query, cuerpo, actor, puede }: {
@@ -117,6 +160,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         if (metodo === "GET" && ruta === `${BASE}/centralitas/llamadas`) {
             const cliente = Number(query.get("clienteId") ?? 0);
             const ticket = Number(query.get("ticketId") ?? 0);
+            if (query.get("todas") === "true") return (await historial(route, query, configura || asigna), true);
             const data = llamadas.filter((l) => (cliente ? l.contacto.clienteId === cliente : true) && (ticket ? l.ticketId === ticket : true));
             return (await json(route, { data, nextCursor: null }), true);
         }
@@ -142,6 +186,24 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
             return (await json(route, v), true);
         }
         if (!configura && !asigna) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
+        if (metodo === "GET" && ruta === `${BASE}/centralitas/copiables`) {
+            if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
+            return (await json(route, { data: o.copiables ?? [] }), true);
+        }
+        const copia = /^\/api\/v1\/mensajeria\/centralitas\/copiar-desde\/(\d+)$/.exec(ruta);
+        if (metodo === "POST" && copia) {
+            if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
+            const origen = (o.copiables ?? []).find((x) => x.empresaId === Number(copia[1]));
+            if (!origen) return (await problema(route, P("no_encontrado", 404, "Esa empresa no tiene centralita")), true);
+            if (centralita || o.copiaConflicto) return (await problema(route, P("centralita_existente", 409, "La empresa ya tiene una centralita", "La empresa ya tiene una centralita: edítala")), true);
+            recibido.copias.push({ empresaId: origen.empresaId, clave: route.request().headers()["idempotency-key"] ?? "" });
+            centralita = {
+                id: 8, nombre: origen.nombre, tipo: "issabel", host: origen.host, puerto: origen.puerto, usuario: origen.usuario,
+                secretoGuardadoEn: new Date().toISOString(), huellaTls: HUELLA_AMI, huellaVista: null, modo: "lectura", estado: "desactivada", errorCodigo: null,
+                probadaEn: null, conectadaEn: null, desconectadaDesde: null, ultimoEventoEn: null, activa: false, telefono: { activo: false, wssPuerto: 8089, wssRuta: "/ws", huellaWss: null, sipDominio: null, prefijoSalida: "", llamadasPorUsuarioDia: 60, llamadasSimultaneas: 10, probadoEn: null, restriccionesConfirmadasEn: null, audioIp: null, audioMotivo: null, audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 }, version: 1,
+            };
+            return (await json(route, centralita, 201), true);
+        }
         if (metodo === "POST" && ruta === `${BASE}/centralitas/probar`) {
             if (!configura) return (await problema(route, P("prohibido", 403, "Sin permiso")), true);
             recibido.pruebas.push(c);
@@ -218,7 +280,7 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         centralita = { ...centralita, telefono: { ...centralita.telefono, ...cambio }, version: centralita.version + 1 };
     }
 
-    return { manejar, sonar, actualizar, recibido, llamadas, extensiones, telefono, centralita: () => centralita };
+    return { manejar, sonar, actualizar, recibido, llamadas, extensiones, telefono, consultasHistorial, centralita: () => centralita };
 }
 
 export type ApiCentralita = ReturnType<typeof apiCentralita>;

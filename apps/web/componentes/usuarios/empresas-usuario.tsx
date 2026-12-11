@@ -56,9 +56,9 @@ export function EmpresasUsuario({ usuario, alCambiar }: { usuario: Usuario; alCa
                 {asignadas.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Sin empresas: solo un administrador global puede administrarlo, y no opera en ninguna empresa salvo que su rol tenga todas.</p>
                 ) : (
-                    <ul className="grid gap-2" aria-label="Empresas asignadas">
+                    <ul className="divide-y divide-separador" aria-label="Empresas asignadas">
                         {asignadas.map((id) => (
-                            <li key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2" data-empresa={id}>
+                            <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0" data-empresa={id}>
                                 <span className="inline-flex min-w-0 items-center gap-2 text-sm">
                                     <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                                     <span className="truncate font-medium">{nombreEmpresa(id, propias)}</span>

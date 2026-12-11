@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, hojaMas } from "./ayudas";
+import { esTelefono } from "./ayudas";
 import { buscarDesbordes, esperarSinDesbordes } from "./desbordes";
 import { instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
 
@@ -50,8 +50,8 @@ async function sinDesbordes(page: Page) {
 
 async function abrirRecibir(page: Page) {
     if (esTelefono(page)) {
-        await abrirMenu(page);
-        return hojaMas(page).getByRole("region", { name: "Llamadas" });
+        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+        return page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("region", { name: "Llamadas" });
     }
     await page.getByRole("button", { name: /^Recibir llamadas/ }).click();
     return page.getByRole("dialog", { name: "Llamadas" });

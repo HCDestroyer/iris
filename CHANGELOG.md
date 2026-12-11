@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.49.0](https://github.com/HCDestroyer/iris/compare/v0.48.0...v0.49.0) (2026-12-11)
+
+
+### Funcionalidades
+
+* **campo:** claves de los equipos del cliente (contrato 0.16.0) ([#380](https://github.com/HCDestroyer/iris/issues/380)) ([7007f52](https://github.com/HCDestroyer/iris/commit/7007f52eb73f62cf5247831ca74d54a6edf6728b))
+* **centralita:** empresa activa visible y copia de la conexión entre empresas ([#365](https://github.com/HCDestroyer/iris/issues/365)) ([40df12c](https://github.com/HCDestroyer/iris/commit/40df12cbe9e2d983dcfcb47b2fbb3827602f0cc0))
+* **centralita:** historial de llamadas ([#366](https://github.com/HCDestroyer/iris/issues/366)) ([7eee5fd](https://github.com/HCDestroyer/iris/commit/7eee5fd0b0c68056926726294ad293052471903e))
+* **nucleo:** iris user reset-password por la consola ([#376](https://github.com/HCDestroyer/iris/issues/376)) ([8700e30](https://github.com/HCDestroyer/iris/commit/8700e30618bb21161c09c359a8bf1b2ab55eb1b5))
+* **ordenes:** órdenes al estilo Argos, filas sin caja en columnas y ficha (T-ordenes) ([#369](https://github.com/HCDestroyer/iris/issues/369)) ([14e5283](https://github.com/HCDestroyer/iris/commit/14e52839163a653ab55e824237f58fd658f7af75))
+* **web:** rediseño de Tickets al estilo Argos (vistas en pestañas, Asignarme, filas sin caja) ([#371](https://github.com/HCDestroyer/iris/issues/371)) ([92efdc6](https://github.com/HCDestroyer/iris/commit/92efdc6cd973e48e61e944924d070584bee186b4))
+
+
+### Correcciones
+
+* **centralita:** colgar desde Iris manda el BYE a la Issabel en las entrantes ([#388](https://github.com/HCDestroyer/iris/issues/388)) ([ffae6c6](https://github.com/HCDestroyer/iris/commit/ffae6c625d3268099ed4754588b36badaead9040))
+* **centralita:** PJSIP_EUNSUPTRANSPORT por el módulo WebSocket cargado dos veces (runbook) ([#386](https://github.com/HCDestroyer/iris/issues/386)) ([1979642](https://github.com/HCDestroyer/iris/commit/19796421259b5847f700b5443200649b67a34c83))
+* **web:** regenerar el manual tras la guía de la centralita ([#386](https://github.com/HCDestroyer/iris/issues/386)) ([#389](https://github.com/HCDestroyer/iris/issues/389)) ([fdf3221](https://github.com/HCDestroyer/iris/commit/fdf32215e7f16d3d1fe42da90f218a13904e0c9c))
+* **web:** un error de cliente muestra su texto y se recarga solo si es de versión nueva ([#370](https://github.com/HCDestroyer/iris/issues/370)) ([8c58e03](https://github.com/HCDestroyer/iris/commit/8c58e0375baa2cdc6e8b9f9e842e2132fa267809))
+
+## [0.48.0](https://github.com/HCDestroyer/iris/compare/v0.47.0...v0.48.0) (2026-12-09)
+
+
+### Funcionalidades
+
+* **infra:** publicar el panel y la API en una IP interna (proxy en otra máquina) ([#362](https://github.com/HCDestroyer/iris/issues/362)) ([7f060d8](https://github.com/HCDestroyer/iris/commit/7f060d85fae2bee83677d441cb7c5e68a502ff59))
+* **inicio:** tarjeta Actividad reciente ([#363](https://github.com/HCDestroyer/iris/issues/363)) ([2ec0ed8](https://github.com/HCDestroyer/iris/commit/2ec0ed858d92c1261c35f016f2d2149c00175e8a))
+* **ui:** filas sin caja dentro de las tarjetas y regla de ESLint (forma del contenido) ([#360](https://github.com/HCDestroyer/iris/issues/360)) ([603a8f5](https://github.com/HCDestroyer/iris/commit/603a8f5791b83c1c173aeaf68b543a89558c1f3a))
+
+
+### Correcciones
+
+* **mensajeria:** el latido del teléfono usa la empresa del ticket ([#361](https://github.com/HCDestroyer/iris/issues/361)) ([74e6c04](https://github.com/HCDestroyer/iris/commit/74e6c04ef018ea602c566ca39a8fa6ee4ff8996e))
+
 ## [0.47.0](https://github.com/HCDestroyer/iris/compare/v0.46.0...v0.47.0) (2026-12-08)
 
 

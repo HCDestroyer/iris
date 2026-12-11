@@ -77,6 +77,9 @@ sudo bash install.sh --yes \
 | `--horus-origin` | `IRIS_HORUS_ORIGENES` | Same for Horus |
 | `--web-port` | `IRIS_WEB_PUERTO` | Panel port on 127.0.0.1: the reverse proxy target (3000) |
 | `--api-port` | `IRIS_API_PUERTO` | API port on 127.0.0.1, for local checks (8080) |
+| `--enlace` | `IRIS_WEB_ENLACE` and `IRIS_API_ENLACE` | IP where the panel and the API are published (default `127.0.0.1`); only for a reverse proxy on another machine, see "Reverse proxy on another machine" |
+| `--enlace-web` | `IRIS_WEB_ENLACE` | Same, only the panel |
+| `--enlace-api` | `IRIS_API_ENLACE` | Same, only the API |
 | `--version` | `IRIS_VERSION` | Default: the latest release |
 | `--dir` | `IRIS_DIR` | Default `/opt/iris` |
 | `--with-osrm` | `IRIS_OSRM` | Also run OSRM (needs `infra/osrm/preparar.sh` data in the `iris_osrm` volume) |
@@ -113,7 +116,8 @@ the public key (`recipients.txt`); the private one is only needed to restore.
 ## 3. Reverse proxy
 
 Only the panel (`IRIS_WEB_PUERTO`) and the API (`IRIS_API_PUERTO`, for health checks) are published,
-both on `127.0.0.1`. Only the panel port goes behind the proxy: the panel serves `/api/*` itself.
+both on `127.0.0.1` (or on the IP of `IRIS_WEB_ENLACE` / `IRIS_API_ENLACE`, see "Reverse proxy on
+another machine" below). Only the panel port goes behind the proxy: the panel serves `/api/*` itself.
 Postgres, MinIO and OSRM are reachable only inside the compose network. To reach them from the host
 (psql, the MinIO console through an SSH tunnel), set `IRIS_PUERTOS_ADMIN=true` in the `.env` and
 `irisctl start`: they are then published on `127.0.0.1` at `IRIS_PG_PUERTO`, `IRIS_MINIO_PUERTO`,
@@ -149,6 +153,53 @@ Nginx Proxy Manager: NPM usually runs in Docker or on another machine, and canno
 to the server's `127.0.0.1`. Point the NPM Proxy Host (SSL certificate, "Force SSL") to the
 Apache/nginx of the Iris server, and let that one proxy to `127.0.0.1:<IRIS_WEB_PUERTO>` as above.
 That is the chain on the PM's server: NPM → Apache (Virtualmin) → `127.0.0.1:53000`.
+
+### Reverse proxy on another machine
+
+By default the panel and the API are published on `127.0.0.1`, so a proxy on another machine (typically
+Nginx Proxy Manager) cannot reach them. Do **not** edit `docker-compose.yml`: `irisctl upgrade` replaces
+it in every version. Set the IP in the `.env`, which upgrades keep:
+
+```sh
+# /opt/iris/.env: this server's internal IP (or 0.0.0.0 for every interface)
+IRIS_WEB_ENLACE=192.168.1.10
+IRIS_API_ENLACE=192.168.1.10
+```
+
+```sh
+sudo irisctl compose up -d api web      # recreates only these two with the new address
+irisctl status                          # the ports show 192.168.1.10:3000 and :8080
+```
+
+At install time, `--enlace 192.168.1.10` sets both (`--enlace-web` and `--enlace-api` set one each; it
+must be an IPv4 address or `0.0.0.0`, otherwise the installer refuses it). Nothing else is published:
+Postgres, MinIO and Redis stay inside the compose network.
+
+**Firewall.** Any IP other than `127.0.0.1` exposes those ports on that network. Allow ports 3000 and
+8080 (`IRIS_WEB_PUERTO`, `IRIS_API_PUERTO`) only from the proxy's IP and drop the rest, for example
+with `ufw allow from <proxy IP> to any port 3000 proto tcp` (same for 8080) and `ufw deny 3000/tcp`,
+`ufw deny 8080/tcp`. Docker publishes ports ahead of ufw's own rules: put the restriction in the
+`DOCKER-USER` chain (or in a firewall in front of the server) if ufw alone does not stop it.
+
+**Public address.** `IRIS_BASE_URL` must be `https://<public domain>` exactly as users type it.
+Otherwise the phone's WebSocket answers 403 `origen_no_permitido`.
+
+**Nginx Proxy Manager.** Two pieces, both pointing at the server's internal IP:
+
+1. Proxy Host for the public domain: scheme `http`, forward host the internal IP, port `3000` (the
+   panel; it serves `/api/*` itself), SSL certificate and "Force SSL" on. Turn "Websockets Support" on.
+2. In that host, a Custom location (tab "Custom locations") for the path
+   `/api/v1/mensajeria/telefono/sip`: scheme `http`, same IP, port `8080` (the API). The phone's
+   WebSocket goes **directly to the API**; the panel does not forward WebSockets. Turn "Websockets
+   Support" on in the location too, and do **not** repeat `proxy_http_version`, `Upgrade` or
+   `Connection` in its advanced box (NPM already writes them; duplicating them breaks the host).
+   If the proxy sets a long read timeout, add `proxy_read_timeout 3600s;` there.
+
+The live-update streams and the TURN ports are as described above.
+
+Existing installs that edited the compose by hand: the next `irisctl upgrade` brings the new compose
+with `127.0.0.1` and the proxy stops reaching Iris. Before upgrading, set `IRIS_WEB_ENLACE` and
+`IRIS_API_ENLACE` in the `.env` (`upgrade` keeps them) and, after it, check `irisctl status`.
 
 Live updates (Server-Sent Events): `/api/v1/mensajeria/conversaciones/eventos` (conversations inbox)
 and `/api/v1/mensajeria/chat/eventos` (team chat) are long-lived streams (a heartbeat every 25 s, closed

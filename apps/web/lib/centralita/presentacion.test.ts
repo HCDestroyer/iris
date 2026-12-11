@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Llamada } from "@/lib/voz/tipos";
-import { cambiaDestino, esquemaConexion, estadoConexion, huellaLegible, lineaLlamada, quienCentralita, textoPrueba, valoresConexion } from "./presentacion";
+import { cambiaDestino, esquemaConexion, estadoConexion, etiquetaOrigenCopia, huellaLegible, lineaLlamada, personasDeEmpresa, quienCentralita, textoPrueba, textoSinCentralita, tituloAsignarExtension, tituloCentralita, valoresConexion } from "./presentacion";
 import type { Centralita } from "./tipos";
 
 const centralita: Centralita = {
@@ -73,5 +73,31 @@ describe("llamadas de la centralita", () => {
         expect(quienCentralita(llamada({ numero: "", titulo: "Número oculto" })).nombre).toBe("Número oculto");
         expect(quienCentralita(llamada({ centralita: { id: 1, receptores: [], coincidencias: 2, candidatos: [], asociar: true } }))).toMatchObject({ varios: true });
         expect(quienCentralita(llamada({ titulo: "María", contacto: { tipo: "cliente", clienteId: 7 } })).nombre).toBe("María");
+    });
+});
+
+describe("la empresa de la centralita", () => {
+    it("los títulos dicen la empresa activa y no inventan una si no la hay", () => {
+        expect(tituloCentralita("Fibra Norte")).toBe("Centralita · Fibra Norte");
+        expect(tituloCentralita(undefined)).toBe("Centralita");
+        expect(tituloAsignarExtension("Fibra Norte")).toBe("Asignar extensión en Fibra Norte");
+        expect(tituloAsignarExtension(null)).toBe("Asignar extensión");
+    });
+
+    it("solo ofrece a las personas de la empresa activa (y a quien no tiene empresas propias)", () => {
+        const u = [
+            { id: 1, empresas: [1] },
+            { id: 2, empresas: [2] },
+            { id: 3, empresas: [1, 2] },
+            { id: 4, empresas: [] },
+        ];
+        expect(personasDeEmpresa(u, 2).map((x) => x.id)).toEqual([2, 3, 4]);
+        expect(personasDeEmpresa(u, null)).toHaveLength(4);
+    });
+
+    it("el estado vacío solo habla de copiar si hay de dónde", () => {
+        expect(textoSinCentralita(true)).toContain("copia la conexión");
+        expect(textoSinCentralita(false)).not.toContain("copia la conexión");
+        expect(etiquetaOrigenCopia({ empresaNombre: "Fibra Norte", host: "10.20.0.5", puerto: 5039 })).toBe("Fibra Norte · 10.20.0.5:5039");
     });
 });

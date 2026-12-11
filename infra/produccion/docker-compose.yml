@@ -2,8 +2,9 @@
 #
 # Uses the images published on GHCR for IRIS_VERSION: nothing is built on the server, and there is
 # no Mailpit (production sends mail through a real SMTP server, configured per mailbox in the panel).
-# Only the panel and the API are published, on 127.0.0.1: put a reverse proxy with HTTPS in front of
-# the panel. Postgres, MinIO and OSRM are reachable only inside the compose network; to reach them
+# Only the panel and the API are published, on 127.0.0.1 unless IRIS_WEB_ENLACE / IRIS_API_ENLACE in the
+# .env say another IP (a reverse proxy on another machine; then limit the ports in the firewall): put a
+# reverse proxy with HTTPS in front of the panel. Postgres, MinIO and OSRM are reachable only inside the compose network; to reach them
 # from the host, IRIS_PUERTOS_ADMIN=true adds docker-compose.admin-ports.yml (also 127.0.0.1 only).
 # Third-party images are pinned by digest; package.sh pins the iris-* images of the release too.
 #
@@ -179,7 +180,7 @@ services:
       retries: 6
       start_period: 15s
     ports:
-      - 127.0.0.1:${IRIS_API_PUERTO:-8080}:8080
+      - ${IRIS_API_ENLACE:-127.0.0.1}:${IRIS_API_PUERTO:-8080}:8080
     # Fixed IP: the messaging service trusts X-Forwarded-For only from the API and the panel.
     networks:
       default:
@@ -247,7 +248,7 @@ services:
       retries: 6
       start_period: 20s
     ports:
-      - 127.0.0.1:${IRIS_WEB_PUERTO:-3000}:3000
+      - ${IRIS_WEB_ENLACE:-127.0.0.1}:${IRIS_WEB_PUERTO:-3000}:3000
     # Fixed IP: the only one the API trusts for X-Forwarded-For (IRIS_PROXIES_CONFIABLES).
     networks:
       default:

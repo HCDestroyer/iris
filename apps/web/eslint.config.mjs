@@ -33,6 +33,34 @@ const ROLES = {
     dialog: "Dialogo, Hoja o PanelEmergente",
 };
 
+// Forma del contenido (docs/ui/guia.md, regla 7): dentro de una tarjeta, las filas se separan con una
+// línea (`divide-y divide-separador`), no con una caja con borde cada una. Las pantallas de la lista
+// de abajo todavía las tienen: se corrigen con el rediseño de cada pantalla y salen de la lista.
+const filaConCaja = {
+    selector: "JSXOpeningElement[name.name='li'] > JSXAttribute[name.name='className'][value.value=/rounded-(md|lg|xl|2xl) border/]",
+    message: "Una fila no lleva su propia caja con borde: sepáralas con `divide-y divide-separador` o usa ListaFilas/FilaLista de @iris/ui (docs/ui/guia.md, forma del contenido).",
+};
+const pantallasConFilasEnCaja = [
+    "app/campo/_componentes/acciones-orden.tsx",
+    "app/(panel)/tecnicos/\\[id\\]/ficha-tecnico.tsx",
+    "app/(panel)/administracion/asistente/visitas/formulario.tsx",
+    "app/(panel)/administracion/plantillas/\\[id\\]/detalle-plantilla.tsx",
+    "app/(panel)/administracion/horarios/formulario.tsx",
+    "app/(panel)/administracion/colas/formulario.tsx",
+    "app/(panel)/administracion/plantillas-whatsapp/formulario.tsx",
+    "app/(panel)/administracion/integraciones/argos/vuelta/vuelta.tsx",
+    "app/(panel)/administracion/numeros/\\[id\\]/compartir/compartir.tsx",
+    "app/(panel)/administracion/numeros/\\[id\\]/configurar/bot.tsx",
+    "app/(panel)/comercial/\\[id\\]/cotizacion.tsx",
+    "app/(panel)/comercial/\\[id\\]/alta.tsx",
+    "app/soporte/(cliente)/\\[id\\]/detalle-caso.tsx",
+    "componentes/cuenta/vinculos-sso.tsx",
+    "componentes/plantillas/editor.tsx",
+    "componentes/usuarios/crear-usuario.tsx",
+    "componentes/manuales/cargar-inicio.tsx",
+    "componentes/conversaciones/boletas.tsx",
+];
+
 const elementosCrudos = [
     ...Object.entries(EQUIVALENTE).map(([nombre, envoltorio]) => ({
         selector: `JSXOpeningElement[name.name='${nombre}']`,
@@ -88,8 +116,12 @@ export default tseslint.config(
             ...reactHooks.configs.recommended.rules,
             "@typescript-eslint/no-explicit-any": "error",
             "@typescript-eslint/consistent-type-imports": "error",
-            "no-restricted-syntax": ["error", ...elementosCrudos],
+            "no-restricted-syntax": ["error", ...elementosCrudos, filaConCaja],
             "no-restricted-imports": ["error", importsProhibidos],
         },
+    },
+    {
+        files: pantallasConFilasEnCaja,
+        rules: { "no-restricted-syntax": ["error", ...elementosCrudos] },
     },
 );
