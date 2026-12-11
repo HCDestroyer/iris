@@ -94,20 +94,32 @@ describe("menú por permisos", () => {
         expect(entradaActiva("/usuariosx")).toBeUndefined();
     });
 
-    it("agrupa como el nuevo diseño: la operación arriba (sin título visible), Negocio y «Ajustes» al pie", () => {
-        expect(GRUPOS.map((g) => g.etiqueta)).toEqual(["Operación", "Negocio", "Ajustes"]);
+    it("agrupa por tarea (fase 4): Inicio sin título, Atención y Campo de todos los días, Negocio y «Ajustes» al pie", () => {
+        expect(GRUPOS.map((g) => g.etiqueta)).toEqual(["Inicio", "Atención", "Campo", "Negocio", "Ajustes"]);
         // Sin título ni acordeón: solo la entrada.
         expect(GRUPOS.find((g) => g.id === "ajustes")?.tituloOculto).toBe(true);
-        expect(GRUPOS.find((g) => g.id === "operacion")?.tituloOculto).toBe(true);
+        expect(GRUPOS.find((g) => g.id === "inicio")?.tituloOculto).toBe(true);
+        // Los de todos los días van a la vista en la isla compacta.
+        expect(GRUPOS.filter((g) => g.diario).map((g) => g.id)).toEqual(["atencion", "campo"]);
         const todos = [...new Set(MENU.flatMap((e) => e.permisos ?? []))];
         const grupos = menuAgrupado(todos, GLOBAL).map((g) => [g.etiqueta, g.entradas.map((e) => e.etiqueta)]);
         expect(grupos).toEqual([
-            ["Operación", ["Inicio", "Tickets", "Conversaciones", "Equipo", "Órdenes y tareas", "Agenda", "Mapa", "Técnicos"]],
+            ["Inicio", ["Inicio"]],
+            ["Atención", ["Tickets", "Conversaciones"]],
+            ["Campo", ["Órdenes y tareas", "Agenda", "Mapa", "Técnicos"]],
             ["Negocio", ["Comercial", "Encuestas", "Reportes"]],
             ["Ajustes", ["Ajustes"]],
         ]);
         // Sin permisos de un grupo, el grupo no aparece.
-        expect(menuAgrupado(["tickets.ver"], GLOBAL).map((g) => g.etiqueta)).toEqual(["Operación"]);
+        expect(menuAgrupado(["tickets.ver"], GLOBAL).map((g) => g.etiqueta)).toEqual(["Inicio", "Atención"]);
+        // Cada pantalla, una sola vez.
+        const hrefs = menuAgrupado(todos, GLOBAL).flatMap((g) => g.entradas.map((e) => e.href));
+        expect(new Set(hrefs).size).toBe(hrefs.length);
+    });
+
+    it("«Equipo» (el chat interno) no está en el menú: tiene su botón en el encabezado; el buscador lo encuentra", () => {
+        expect(menuAgrupado(["chat.ver"], GLOBAL).flatMap((g) => g.entradas.map((e) => e.href))).not.toContain("/equipo");
+        expect(menuVisible(["chat.ver"], GLOBAL).map((e) => e.href)).toContain("/equipo");
     });
 
     it("Despacho no tiene entrada en la barra lateral, pero el buscador lo encuentra (menuVisible)", () => {

@@ -15,11 +15,17 @@ html:has([data-slot="formulario-pagina"]),
 }
 
 /*
- * Isla dinámica a la vista: los avisos emergentes de abajo a la derecha (escritorio) suben por
- * encima de ella para no taparla.
+ * Avisos emergentes: nunca tapan la isla dinámica, la barra de guardar, la barra de acción, la
+ * franja de una ficha ni un pie (`data-avisos-evitar`). Lo resuelve `ProveedorAvisosEmergentes`
+ * (`@iris/ui`, avisos-sin-tapar.ts): corre la región lo justo mientras hay avisos. Las dos reglas
+ * de abajo dan el lugar desde el primer cuadro en los casos de siempre (escritorio): con la isla
+ * dinámica o la barra de guardar a la vista, los avisos de abajo a la derecha ya salen encima.
  */
 body:has([data-slot="isla-dinamica-capsula"]) [data-region="avisos-emergentes"][data-ubicacion="bottom end"] {
     bottom: calc(var(--iris-isla-dinamica-reserva, 0px) + 0.5rem);
+}
+body:has([data-slot="barra-guardar"]) [data-region="avisos-emergentes"][data-ubicacion="bottom end"] {
+    bottom: 6.5rem;
 }
 
 /*
@@ -72,15 +78,4 @@ body:has([data-slot="barra-llamada"]) {
     body:has([data-slot="panel-lateral"]) [data-region="avisos-emergentes"][data-ubicacion="bottom end"] {
         inset-inline-end: calc(29.375rem + 2rem);
     }
-}
-
-/*
- * Formularios en pantalla propia: «Guardar» y «Cancelar» van en una barra fija al pie
- * (`BarraGuardar`, unos 65 px; más alta si su nota baja de línea). En escritorio los avisos
- * emergentes van abajo a la derecha y la tapaban: el aviso de la acción anterior («Factibilidad
- * evaluada») quedaba encima de «Cancelar» durante sus segundos de vida. Con la barra en pantalla,
- * los avisos suben por encima de ella. En el teléfono los avisos van arriba y no se cruzan.
- */
-body:has([data-slot="barra-guardar"]) [data-region="avisos-emergentes"][data-ubicacion="bottom end"] {
-    bottom: 6.5rem;
 }

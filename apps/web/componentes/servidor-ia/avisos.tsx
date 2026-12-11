@@ -57,6 +57,8 @@ function Formulario({ datos }: { datos: Datos }) {
 
     return (
         <FormularioPagina
+            tarjetaUnica
+            estado={<NavServidorIa />}
             titulo="Avisos del servidor de IA"
             descripcion="Iris te avisa cuando el servidor de IA necesita atención."
             alEnviar={form.handleSubmit(async (d) => {
@@ -84,7 +86,6 @@ function Formulario({ datos }: { datos: Datos }) {
                 ) : null
             }
         >
-            <NavServidorIa />
             <SeccionFormulario titulo="Avisos de esta semana">
                 {datos.avisos === null ? (
                     <p className="text-sm text-muted-foreground" data-slot="avisos-sin-datos">

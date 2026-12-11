@@ -60,7 +60,7 @@ export function TarjetaAlta({ detalle, recargar }: Props) {
                     <p className="text-sm text-muted-foreground">La orden de instalación se crea cuando Argos confirme el cliente y el servicio.</p>
                 ) : null}
                 {pendientes.length > 0 ? (
-                    <ul className="grid gap-2" aria-label="Pendientes del alta en Argos">
+                    <ul className="grid divide-y divide-separador" aria-label="Pendientes del alta en Argos">
                         {pendientes.map((x) => (
                             <FilaPendiente key={x.id} pendiente={x} recargar={recargar} />
                         ))}
@@ -86,7 +86,7 @@ function FilaPendiente({ pendiente: p, recargar }: { pendiente: PendienteArgos; 
         }
     }
     return (
-        <li className="grid gap-2 rounded-lg border p-3 text-sm" data-pendiente={p.operacion} data-estado={p.estado}>
+        <li className="grid gap-2 py-3 text-sm first:pt-0 last:pb-0" data-pendiente={p.operacion} data-estado={p.estado}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{OPERACIONES_ALTA[p.operacion] ?? p.operacion.replaceAll("_", " ")}</span>
                 <InsigniaEstado tono={pr.tono} icono={pr.icono} texto={pr.texto} />

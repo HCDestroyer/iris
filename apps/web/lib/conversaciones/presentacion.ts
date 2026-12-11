@@ -168,6 +168,8 @@ export function textoEvento(e: EventoSistema): string {
             return `${actor} creó ${ref || "una orden"}`;
         case "prospecto_creado":
             return `${actor} creó el prospecto${ref ? ` ${ref}` : ""}`;
+        case "prospecto_vinculado":
+            return `${actor} ligó el prospecto${ref ? ` ${ref}` : ""}`;
         case "boleta_registrada":
             return `${actor} mandó la boleta a Argos`;
         case "boleta_aprobada":
