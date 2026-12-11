@@ -74,11 +74,14 @@ const (
 
 // AccionesAsistente: lo que el asistente puede hacer solo (cada una encendida o apagada).
 type AccionesAsistente struct {
-	ResponderDudas     bool `json:"responder_dudas" doc:"Con los manuales «Para el cliente»"`
-	AvisarFallas       bool `json:"avisar_fallas" doc:"Fallas de Horus en la zona del cliente"`
-	DarSaldo           bool `json:"dar_saldo" doc:"Solo a un cliente verificado"`
-	CrearTicket        bool `json:"crear_ticket"`
-	AgendarVisita      bool `json:"agendar_visita"`
+	ResponderDudas bool `json:"responder_dudas" doc:"Con los manuales «Para el cliente»"`
+	AvisarFallas   bool `json:"avisar_fallas" doc:"Fallas de Horus en la zona del cliente"`
+	DarSaldo       bool `json:"dar_saldo" doc:"Solo a un cliente verificado"`
+	CrearTicket    bool `json:"crear_ticket"`
+	AgendarVisita  bool `json:"agendar_visita"`
+	// Vender: registrar al interesado, revisar la cobertura con su ubicación, dar los planes de lista y
+	// pasarlo a ventas (.claude/integration/asistente-ventas.md). Apagada de fábrica.
+	Vender             bool `json:"vender,omitempty" doc:"Atender a un interesado: lo registra como prospecto, revisa la cobertura con la ubicación que comparte por WhatsApp, le da los planes de lista y lo pasa a ventas. Nunca cotiza, gana ni firma. Apagada de fábrica"`
 	RecibirBoleta      bool `json:"recibir_boleta" doc:"La registra como comprobante en Argos; nunca aprueba"`
 	PromesaPago        bool `json:"promesa_pago" doc:"Argos decide con sus reglas del canal ia"`
 	ReconexionTemporal bool `json:"reconexion_temporal" doc:"Argos decide con sus reglas del canal ia"`
@@ -88,9 +91,9 @@ type AccionesAsistente struct {
 	PasarAPersona bool `json:"pasar_a_persona" doc:"Siempre true: no se puede apagar"`
 }
 
-// nombresAcciones: las ocho que se pueden apagar, en el orden de la pantalla.
+// nombresAcciones: las que se pueden apagar, en el orden de la pantalla.
 var nombresAcciones = []string{"responder_dudas", "avisar_fallas", "dar_saldo", "crear_ticket", "agendar_visita", "recibir_boleta",
-	"promesa_pago", "reconexion_temporal", AccionVerEquipo, AccionCambiarWifi}
+	"promesa_pago", "reconexion_temporal", AccionVerEquipo, AccionCambiarWifi, AccionVender}
 
 func (a AccionesAsistente) encendida(nombre string) bool {
 	switch nombre {
@@ -114,6 +117,8 @@ func (a AccionesAsistente) encendida(nombre string) bool {
 		return a.VerEquipo
 	case AccionCambiarWifi:
 		return a.CambiarWifi
+	case AccionVender:
+		return a.Vender
 	case "pasar_a_persona":
 		return true
 	}
@@ -154,7 +159,7 @@ type VerificacionFuerteAcciones struct {
 // AccionesCola: acciones apagadas en una cola.
 type AccionesCola struct {
 	ColaID           int64    `json:"colaId" minimum:"1"`
-	AccionesApagadas []string `json:"accionesApagadas" maxItems:"8" uniqueItems:"true" doc:"De las ocho acciones (nunca pasar_a_persona)"`
+	AccionesApagadas []string `json:"accionesApagadas" maxItems:"11" uniqueItems:"true" doc:"De las acciones que se pueden apagar (nunca pasar_a_persona)"`
 }
 
 func perfilPorDefecto() PerfilAsistente {
@@ -353,6 +358,20 @@ func (m *Modulo) aplicarAutonomo(ctx context.Context, q *mensajeriabd.Queries, e
 			return f, err
 		}
 		g.Visitas = crudo
+	}
+	if in.Ventas != nil {
+		v := *in.Ventas
+		if err := validarVentas(&v); err != nil {
+			return f, err
+		}
+		crudo, err := json.Marshal(v)
+		if err != nil {
+			return f, err
+		}
+		if err := q.FijarVentasAsistente(ctx, mensajeriabd.FijarVentasAsistenteParams{ID: g.ID, Ventas: crudo}); err != nil {
+			return f, err
+		}
+		g.Ventas = crudo
 	}
 	if in.VerificacionFuerteMin != nil {
 		if *in.VerificacionFuerteMin < 5 || *in.VerificacionFuerteMin > 1440 {

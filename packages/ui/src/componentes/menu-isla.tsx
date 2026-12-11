@@ -34,6 +34,12 @@ export type GrupoIsla = {
      * van sueltas, sin acordeón ni grupo que se abra al lado.
      */
     alPie?: boolean;
+    /**
+     * Uso de todos los días (Atención, Campo): en la isla compacta sus entradas van a la vista, a un
+     * clic, separadas del grupo anterior por una línea (sin abrir el grupo al lado). En la expandida,
+     * con su título como los demás.
+     */
+    diario?: boolean;
     entradas: readonly EntradaIsla[];
 };
 
@@ -175,9 +181,9 @@ function GrupoExpandido({ grupo }: { grupo: GrupoIsla }) {
  */
 function GrupoRiel({ grupo }: { grupo: GrupoIsla }) {
     const id = useId();
-    if (grupo.tituloOculto || grupo.entradas.length === 1) {
+    if (grupo.tituloOculto || grupo.diario || grupo.entradas.length === 1) {
         return (
-            <ul aria-label={grupo.etiqueta} className="grid justify-items-center gap-0.5">
+            <ul aria-label={grupo.etiqueta} data-slot={grupo.diario ? "grupo-diario-riel" : undefined} className={cn("grid justify-items-center gap-0.5", grupo.diario && "mt-1 w-full border-t border-border pt-1.5")}>
                 {grupo.entradas.map((e) => (
                     <li key={e.href}>
                         <EntradaRiel entrada={e} />

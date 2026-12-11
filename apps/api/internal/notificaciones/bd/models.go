@@ -1545,6 +1545,7 @@ type MensajeriaAsistenteAjuste struct {
 	PresupuestoAutonomoPct int32
 	VerificacionFuerteMin  int32
 	Visitas                []byte
+	Ventas                 []byte
 }
 
 type MensajeriaAsistenteCategoria struct {

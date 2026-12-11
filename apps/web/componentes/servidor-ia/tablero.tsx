@@ -5,7 +5,7 @@ import { Building2, Check, CircleCheck, Clock, Cpu, HardDrive, Info, Layers, Lin
 import type { Route } from "next";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -50,9 +50,14 @@ export function TableroServidorIa({ umbrales = null }: { umbrales?: Umbrales | n
     const { lectura, refrescar, ahora, tolerancia } = useTablero(rango);
 
     return (
-        <>
-            <EncabezadoPagina titulo="Servidor de IA" descripcion={global ? "La computadora con tarjeta gráfica donde trabaja el asistente. Sirve a todas tus empresas." : "La computadora de tu proveedor donde trabaja el asistente de tu empresa."} />
-            <NavServidorIa />
+        // Dentro del marco de Ajustes (fase 2): la cabecera del catálogo y sus tres partes debajo. Es un
+        // tablero de cifras: cada bloque es su tarjeta (sin tarjeta que las envuelva).
+        <PantallaAjustesPanel
+            id="servidor-ia"
+            descripcion={global ? "La computadora con tarjeta gráfica donde trabaja el asistente. Sirve a todas tus empresas." : "La computadora de tu proveedor donde trabaja el asistente de tu empresa."}
+            avisos={<NavServidorIa />}
+            sinTarjeta
+        >
             {lectura.estado === "cargando" ? (
                 <div className="grid gap-3" aria-busy="true">
                     <span className="sr-only" role="status">
@@ -89,7 +94,7 @@ export function TableroServidorIa({ umbrales = null }: { umbrales?: Umbrales | n
             ) : (
                 <Vista tablero={lectura.datos} rango={rango} alRango={setRango} ahora={ahora} tolerancia={tolerancia} global={global} administra={administra} umbrales={umbrales} refrescar={refrescar} />
             )}
-        </>
+        </PantallaAjustesPanel>
     );
 }
 

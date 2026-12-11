@@ -402,13 +402,13 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
     return (
         <div className="grid gap-5 [&>*]:min-w-0">
             {dias.map((d) => (
-                <section key={d} aria-label={etiquetaDiaLarga(d)} className="grid gap-2 [&>*]:min-w-0">
-                    {dias.length > 1 ? <h3 className="text-sm font-semibold first-letter:uppercase">{etiquetaDiaLarga(d)}</h3> : null}
+                <section key={d} aria-label={etiquetaDiaLarga(d)} className="grid gap-0 divide-y divide-separador [&>*]:min-w-0">
+                    {dias.length > 1 ? <h3 className="pb-2 text-sm font-semibold first-letter:uppercase">{etiquetaDiaLarga(d)}</h3> : null}
                     {comun.filas.map((f) => {
                         const citas = citasDelDia(comun.calendario.citas ?? [], f.usuarioId, d);
                         const ausencias = ausenciasDelDia(comun.calendario.ausencias ?? [], f.usuarioId, d);
                         return (
-                            <div key={f.usuarioId} className="grid gap-1.5 rounded-lg border border-border p-2.5 [&>*]:min-w-0" data-fila-tecnico={f.usuarioId}>
+                            <div key={f.usuarioId} className="grid gap-1.5 py-3 [&>*]:min-w-0" data-fila-tecnico={f.usuarioId}>
                                 <div className="flex flex-wrap items-center gap-x-2">
                                     <UserRound aria-hidden className="size-4 text-muted-foreground" />
                                     <span className="text-sm font-medium">{f.nombre}</span>
@@ -418,7 +418,7 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
                                     <BloqueAusencia key={a.id} a={a} className="h-7" />
                                 ))}
                                 {citas.length === 0 && ausencias.length === 0 ? <p className="text-xs text-muted-foreground">Sin citas</p> : null}
-                                <ul className="grid gap-1.5 [&>*]:min-w-0">
+                                <ul className="divide-y divide-separador [&>*]:min-w-0">
                                     {citas.map((c) => {
                                         const p = ESTADOS_ORDEN[c.estado];
                                         return (
@@ -427,7 +427,7 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
                                                 data-cita={c.numero}
                                                 data-estado={c.estado}
                                                 data-conflicto={comun.conflictos?.has(c.ordenId) ? "" : undefined}
-                                                className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-elevated px-2 py-1.5 text-sm"
+                                                className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm"
                                             >
                                                 <span className="font-medium tabular-nums">
                                                     {horaDe(c.inicio)}–{horaDe(c.fin)}
@@ -520,7 +520,7 @@ export function BandejaSinProgramar({
     const visibles = todas ? ordenes : ordenes.slice(0, VISIBLES_BANDEJA);
     return (
         <>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0" aria-label="Órdenes sin programar">
+            <ul className="divide-y divide-separador [&>*]:min-w-0" aria-label="Órdenes sin programar">
                 {visibles.map((o) => {
                     const m = movibleDeOrden(o);
                     const movible = sePuedeMover(o.estado, puede);
@@ -531,7 +531,7 @@ export function BandejaSinProgramar({
                             data-sin-programar={o.numero}
                             {...propsArrastre(m, movible, setArrastre)}
                             className={cn(
-                                "flex items-center gap-2 rounded-lg border border-border bg-elevated p-2 text-sm",
+                                "flex items-center gap-2 py-2.5 text-sm",
                                 movible && "cursor-grab active:cursor-grabbing",
                                 arrastre?.ordenId === o.id && "opacity-50",
                             )}

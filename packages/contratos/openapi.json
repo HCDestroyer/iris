@@ -166,7 +166,8 @@
               "agendar_visita",
               "recibir_boleta",
               "promesa_pago",
-              "reconexion_temporal"
+              "reconexion_temporal",
+              "vender"
             ],
             "type": "string"
           }
@@ -242,6 +243,10 @@
             "description": "Con los manuales «Para el cliente»",
             "type": "boolean"
           },
+          "vender": {
+            "description": "Atender a un interesado: lo registra como prospecto, revisa la cobertura con la ubicación que comparte por WhatsApp, le da los planes de lista y lo pasa a ventas. Nunca cotiza, gana ni firma. Apagada de fábrica",
+            "type": "boolean"
+          },
           "ver_equipo": {
             "description": "Leer si el equipo del cliente está en línea y su señal (sin serie, MAC ni datos de red). Apagada de fábrica",
             "type": "boolean"
@@ -264,11 +269,11 @@
         "additionalProperties": false,
         "properties": {
           "accionesApagadas": {
-            "description": "De las ocho acciones (nunca pasar_a_persona)",
+            "description": "De las acciones que se pueden apagar (nunca pasar_a_persona)",
             "items": {
               "type": "string"
             },
-            "maxItems": 8,
+            "maxItems": 11,
             "type": [
               "array",
               "null"
@@ -560,6 +565,7 @@
               "respondio",
               "ticket_creado",
               "visita_agendada",
+              "prospecto_registrado",
               "boleta_enviada",
               "saldo_informado",
               "promesa_pedida",
@@ -1283,6 +1289,10 @@
           "url": {
             "description": "URL base del servidor (vacía en anthropic = https://api.anthropic.com)",
             "type": "string"
+          },
+          "ventas": {
+            "$ref": "#/components/schemas/VentasAsistente",
+            "description": "Topes de la acción vender: prospectos por día en la empresa y revisiones de cobertura por conversación. Siempre viene (con los valores de fábrica si la empresa no los cambió)"
           },
           "verificacionFuerteMin": {
             "description": "Minutos que vale la verificación fuerte de identidad dentro de un periodo de la conversación (5 a 1440; 60 por defecto). Después vuelve a numero y el asistente pide verificar otra vez",
@@ -2108,7 +2118,7 @@
             "type": "string"
           },
           "motivoPaso": {
-            "description": "Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía). null en cualquier otro caso",
+            "description": "Solo con estado = espera_persona: el motivo del relevo, de lista cerrada (asistente_apagado: apagaron el modo autónomo o se llegó al tope mientras atendía; venta: un interesado que quiere contratar). null en cualquier otro caso",
             "enum": [
               "cliente_lo_pidio",
               "enojo",
@@ -2117,7 +2127,8 @@
               "herramienta_fallo",
               "max_turnos",
               "tope",
-              "asistente_apagado"
+              "asistente_apagado",
+              "venta"
             ],
             "type": [
               "string",
@@ -11544,6 +11555,10 @@
             "maxLength": 500,
             "type": "string"
           },
+          "ventas": {
+            "$ref": "#/components/schemas/VentasAsistente",
+            "description": "Reemplaza los topes de vender completos. Ausente = se dejan como están"
+          },
           "verificacionFuerteMin": {
             "description": "Ausente = se deja como está",
             "format": "int32",
@@ -20843,7 +20858,7 @@
             "type": "string"
           },
           "tipo": {
-            "description": "conversacion_creada, asignada, tomada, transferida, resuelta, reabierta, etiquetada, cliente_asociado, contacto_iris_creado, ticket_creado, orden_creada, prospecto_creado, boleta_registrada, boleta_fallida, promesa_creada, respondio_aviso, fuera_de_horario, guardia_avisada, manual_enviado; 1.1: aviso_sin_atender, bot_atendio, bot_sin_respuesta (el bot no pudo escribirle al cliente), menu_elegido, pasada, iniciada; 3b: reconexion_pedida (detalle: aceptada | rechazada; motivo; hasta), reconexion_actualizada (detalle: activa | cumplida | incumplida | cancelada; motivo; fin: comprobante_rechazado | vencida_sin_revisar | otro al cancelarse), identidad_verificada (detalle: coincide | no_coincide | no_disponible | demasiados_intentos | supervisor); §17.11: asistente_pausado (detalle: el motivo de la pausa), asistente_reanudado (detalle: pausado | persona_presente | espera_persona)",
+            "description": "conversacion_creada, asignada, tomada, transferida, resuelta, reabierta, etiquetada, cliente_asociado, contacto_iris_creado, ticket_creado, orden_creada, prospecto_creado, prospecto_vinculado (el asistente ligó el prospecto abierto del número), boleta_registrada, boleta_fallida, promesa_creada, respondio_aviso, fuera_de_horario, guardia_avisada, manual_enviado; 1.1: aviso_sin_atender, bot_atendio, bot_sin_respuesta (el bot no pudo escribirle al cliente), menu_elegido, pasada, iniciada; 3b: reconexion_pedida (detalle: aceptada | rechazada; motivo; hasta), reconexion_actualizada (detalle: activa | cumplida | incumplida | cancelada; motivo; fin: comprobante_rechazado | vencida_sin_revisar | otro al cancelarse), identidad_verificada (detalle: coincide | no_coincide | no_disponible | demasiados_intentos | supervisor); §17.11: asistente_pausado (detalle: el motivo de la pausa), asistente_reanudado (detalle: pausado | persona_presente | espera_persona)",
             "type": "string"
           }
         },
@@ -41355,6 +41370,30 @@
         "required": [
           "abierta",
           "cierraEn"
+        ],
+        "type": "object"
+      },
+      "VentasAsistente": {
+        "additionalProperties": false,
+        "properties": {
+          "coberturasPorDia": {
+            "description": "Veces que revisa la cobertura por conversación y día (3 por defecto)",
+            "format": "int32",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "prospectosPorDiaEmpresa": {
+            "description": "Prospectos que el asistente registra en toda la empresa por día (30 por defecto)",
+            "format": "int32",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prospectosPorDiaEmpresa",
+          "coberturasPorDia"
         ],
         "type": "object"
       },

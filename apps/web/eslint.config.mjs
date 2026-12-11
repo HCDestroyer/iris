@@ -51,15 +51,12 @@ const pantallasConFilasEnCaja = [
     "app/(panel)/administracion/integraciones/argos/vuelta/vuelta.tsx",
     "app/(panel)/administracion/numeros/\\[id\\]/compartir/compartir.tsx",
     "app/(panel)/administracion/numeros/\\[id\\]/configurar/bot.tsx",
-    "app/(panel)/comercial/\\[id\\]/cotizacion.tsx",
-    "app/(panel)/comercial/\\[id\\]/alta.tsx",
     "app/soporte/(cliente)/\\[id\\]/detalle-caso.tsx",
     "componentes/cuenta/vinculos-sso.tsx",
     "componentes/plantillas/editor.tsx",
     "componentes/usuarios/crear-usuario.tsx",
     "componentes/manuales/cargar-inicio.tsx",
     "componentes/conversaciones/boletas.tsx",
-    "app/(panel)/mapa/mapa.tsx",
 ];
 
 const elementosCrudos = [

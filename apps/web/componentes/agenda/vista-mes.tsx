@@ -1,8 +1,7 @@
 "use client";
 
-import { Aviso, Boton, cn, Esqueleto, InsigniaEstado } from "@iris/ui";
-import { CalendarOff, ChevronRight, TriangleAlert, UserRoundX } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Aviso, Boton, cn, Esqueleto, FilaLista, InsigniaEstado, ListaFilas, MenuAcciones, VistaRapida } from "@iris/ui";
+import { CalendarDays, CalendarOff, CalendarPlus, ClipboardList, Eye, TriangleAlert, UserRoundX } from "lucide-react";
 import { Bloque } from "@/componentes/bloque";
 import type { FiltrosDespacho } from "@/componentes/despacho/datos";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -96,14 +95,7 @@ function textoResumen(dia: Dia, r: ResumenDia | undefined, sinTecnico: number | 
 function Marcas({ r, sinTecnico, ausentes }: { r: ResumenDia | undefined; sinTecnico: number | undefined; ausentes: string[] }) {
     return (
         <>
-            {r && r.total > 0 ? (
-                <span
-                    className="block truncate rounded-[0.3125rem] bg-success/10 px-1.5 py-0.5 text-[0.6875rem] font-semibold text-success tabular-nums"
-                    data-ordenes-dia={r.total}
-                >
-                    {textoOrdenes(r.total)}
-                </span>
-            ) : null}
+            {r && r.total > 0 ? <InsigniaEstado tono="info" icono={ClipboardList} texto={textoOrdenes(r.total)} data-ordenes-dia={r.total} /> : null}
             {r && r.conflictos > 0 ? (
                 <InsigniaEstado
                     tono="error"
@@ -128,8 +120,11 @@ function Marcas({ r, sinTecnico, ausentes }: { r: ResumenDia | undefined; sinTec
 type Props = {
     dia: Dia;
     filtros: FiltrosDespacho;
-    /** Elegir un día: queda marcado y su resumen aparece al lado. */
+    /** Elegir un día: queda marcado y se abre su vista rápida. */
     alElegirDia: (d: Dia) => void;
+    /** Vista rápida del día elegido (el estado vive en la pantalla: sobrevive al cambio de mes por un día de otro mes). */
+    resumenAbierto: boolean;
+    alCambiarResumen: (abierto: boolean) => void;
     /** «Abrir el día» / «Programar»: la vista de día por técnico. */
     alAbrirDia: (d: Dia, programar: boolean) => void;
     /** Para los nombres de técnicos en el resumen (los del filtro); sin ellos, «Técnico N». */
@@ -139,25 +134,18 @@ type Props = {
 /**
  * Agenda del mes (nuevo diseño): cuadrícula de lunes a domingo (5 o 6 semanas) donde cada día dice
  * cuántas órdenes tiene, sus conflictos, las ausencias y las órdenes sin técnico; hoy va marcado.
- * Al elegir un día, su resumen aparece al lado con «Abrir el día» y «Programar». En el teléfono,
- * una lista por día con el resumen arriba.
+ * Al elegir un día se abre su vista rápida con «Abrir el día» y «Programar». En el teléfono, una
+ * lista de filas por día (sin caja) con su menú ⋯.
  */
-export function VistaMes({ dia, filtros, alElegirDia, alAbrirDia, tecnicos }: Props) {
+export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarResumen, alAbrirDia, tecnicos }: Props) {
     const { puede } = useSesion();
     const { desde, dias, semanas } = cuadriculaMes(dia);
     const datos = useDatosMes(desde, dias.length, filtros);
     const sinTecnico = useSinTecnico(desde, dias.length, filtros, puede(["ordenes.ver"]));
     const hoy = hoyGuatemala();
-    const resumenRef = useRef<HTMLElement>(null);
-    const elegido = useRef(false);
-    useEffect(() => {
-        // En el teléfono el resumen está arriba de la lista: al elegir un día se lleva a la vista.
-        if (elegido.current && window.matchMedia("(max-width: 767px)").matches) resumenRef.current?.scrollIntoView({ block: "start" });
-        elegido.current = false;
-    }, [dia]);
     const elegir = (d: Dia) => {
-        elegido.current = true;
         alElegirDia(d);
+        alCambiarResumen(true);
     };
 
     if (datos.estado === "error") {
@@ -191,13 +179,15 @@ export function VistaMes({ dia, filtros, alElegirDia, alAbrirDia, tecnicos }: Pr
     ];
 
     const resumenDia = (
-        <ResumenDelDia
-            ref={resumenRef}
+        <VistaDia
+            abierta={resumenAbierto}
+            alCerrar={() => alCambiarResumen(false)}
             dia={dia}
             citas={datos.datos.citas}
             ausencias={datos.datos.ausencias}
             r={resumen.get(dia)}
             sinTecnico={sinTec?.get(dia)}
+            ausentes={ausentesDe(dia)}
             nombreTecnico={nombreTecnico}
             conflictos={conflictos}
             alAbrir={alAbrirDia}
@@ -220,136 +210,121 @@ export function VistaMes({ dia, filtros, alElegirDia, alAbrirDia, tecnicos }: Pr
                 ) : null}
             </p>
             {sinTecnico.estado === "error" ? <ErrorLectura error={sinTecnico.error} que="las órdenes sin técnico" reintentar={sinTecnico.reintentar} /> : null}
-            <div className="grid items-start gap-4 [&>*]:min-w-0 md:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
-                {/* Teléfono: el resumen del día elegido va arriba de la lista. */}
-                <div className="md:hidden">{resumenDia}</div>
-                {/* Escritorio: cuadrícula del mes. */}
-                <section
-                    aria-label="Calendario del mes"
-                    className="hidden overflow-hidden rounded-xl border border-border bg-card md:block"
-                    data-testid="cuadricula-mes"
-                >
-                    <div role="grid" aria-label="Calendario del mes" className="grid grid-cols-7">
-                        <div role="row" className="contents">
-                            {SEMANA.map((s) => (
-                                <span
-                                    key={s}
-                                    role="columnheader"
-                                    className="border-b border-border bg-background-secondary px-2.5 py-2 text-xs font-semibold text-muted-foreground"
-                                >
-                                    {s}
-                                </span>
-                            ))}
-                        </div>
-                        {semanas.map((semana) => (
-                            <div role="row" key={semana[0]} className="contents">
-                                {semana.map((d) => {
-                                    const r = resumen.get(d);
-                                    const fuera = !mismoMes(d, dia);
-                                    const st = sinTec?.get(d);
-                                    return (
-                                        <div
-                                            role="gridcell"
-                                            key={d}
-                                            aria-selected={d === dia}
-                                            className="min-w-0 border-b border-l border-border/70 first:border-l-0"
-                                        >
-                                            <Boton
-                                                variante="fantasma"
-                                                className={cn(
-                                                    "h-full min-h-28 w-full flex-col items-stretch justify-start gap-1 rounded-none p-2 text-left font-normal whitespace-normal",
-                                                    fuera && "bg-background-secondary opacity-55",
-                                                    d === dia && "bg-primary/5 shadow-[inset_0_0_0_2px_var(--iris-primario)]",
-                                                    "[&_[data-slot=insignia-estado]]:max-w-full [&_[data-slot=insignia-estado]]:truncate",
-                                                )}
-                                                data-dia={d}
-                                                data-total={r?.total ?? 0}
-                                                aria-pressed={d === dia}
-                                                aria-label={`${textoResumen(d, r, st)}. Ver el resumen del día`}
-                                                onClick={() => elegir(d)}
-                                            >
-                                                <span
-                                                    className={cn(
-                                                        "grid h-[1.375rem] min-w-[1.375rem] place-items-center self-start rounded-full px-1 text-xs font-semibold tabular-nums",
-                                                        d === hoy ? "bg-primary text-primary-foreground" : "text-muted-foreground",
-                                                    )}
-                                                    {...(d === hoy ? { "aria-current": "date" as const } : {})}
-                                                >
-                                                    {Number(d.slice(8))}
-                                                </span>
-                                                <Marcas r={r} sinTecnico={st} ausentes={ausentesDe(d)} />
-                                            </Boton>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+            {/* Escritorio: cuadrícula del mes. */}
+            <Bloque aria-label="Calendario del mes" className="hidden overflow-hidden md:block" data-testid="cuadricula-mes">
+                <div role="grid" aria-label="Calendario del mes" className="grid grid-cols-7">
+                    <div role="row" className="contents">
+                        {SEMANA.map((s) => (
+                            <span key={s} role="columnheader" className="border-b border-border bg-background-secondary px-2.5 py-2 text-xs font-semibold text-muted-foreground">
+                                {s}
+                            </span>
                         ))}
                     </div>
-                </section>
-                <div className="hidden md:block md:sticky md:top-20">{resumenDia}</div>
-                {/* Teléfono: lista por día. */}
-                <ul className="grid gap-2 md:hidden" aria-label="Días del mes" data-testid="lista-mes">
-                    {delMes.map((d) => {
-                        const r = resumen.get(d);
-                        const st = sinTec?.get(d);
-                        const ausentes = ausentesDe(d);
-                        const vacio = (!r || r.total === 0) && ausentes.length === 0 && !st;
-                        return (
-                            <li key={d} className="min-w-0">
-                                <Boton
-                                    variante="fantasma"
-                                    className={cn(
-                                        "h-auto w-full items-start justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left font-normal whitespace-normal",
-                                        vacio && "py-1.5",
-                                        d === dia && "border-primary bg-primary/5",
-                                    )}
-                                    data-dia={d}
-                                    data-total={r?.total ?? 0}
-                                    aria-pressed={d === dia}
-                                    aria-label={`${textoResumen(d, r, st)}. Ver el resumen del día`}
-                                    onClick={() => elegir(d)}
-                                >
-                                    <span className="grid min-w-0 flex-1 gap-1">
-                                        <span className="flex flex-wrap items-baseline gap-x-2">
-                                            <span className="text-sm font-semibold first-letter:uppercase">{etiquetaDiaLarga(d)}</span>
-                                            {d === hoy ? <span className="text-xs font-medium text-primary">Hoy</span> : null}
-                                            {vacio ? <span className="text-xs text-muted-foreground">Sin órdenes</span> : null}
-                                        </span>
-                                        {!vacio ? (
-                                            <span className="flex flex-wrap gap-1">
-                                                <Marcas r={r} sinTecnico={st} ausentes={ausentes} />
+                    {semanas.map((semana) => (
+                        <div role="row" key={semana[0]} className="contents">
+                            {semana.map((d) => {
+                                const r = resumen.get(d);
+                                const fuera = !mismoMes(d, dia);
+                                const st = sinTec?.get(d);
+                                return (
+                                    <div role="gridcell" key={d} aria-selected={d === dia} className="min-w-0 border-b border-l border-border/70 first:border-l-0">
+                                        <Boton
+                                            variante="fantasma"
+                                            className={cn(
+                                                "h-full min-h-28 w-full flex-col items-stretch justify-start gap-1 rounded-none p-2 text-left font-normal whitespace-normal",
+                                                fuera && "bg-background-secondary opacity-55",
+                                                d === dia && "bg-primary/5 shadow-[inset_0_0_0_2px_var(--iris-primario)]",
+                                                "[&_[data-slot=insignia-estado]]:max-w-full [&_[data-slot=insignia-estado]]:truncate",
+                                            )}
+                                            data-dia={d}
+                                            data-total={r?.total ?? 0}
+                                            aria-pressed={d === dia}
+                                            aria-label={`${textoResumen(d, r, st)}. Ver el resumen del día`}
+                                            onClick={() => elegir(d)}
+                                        >
+                                            <span
+                                                className={cn(
+                                                    "grid h-[1.375rem] min-w-[1.375rem] place-items-center self-start rounded-full px-1 text-xs font-semibold tabular-nums",
+                                                    d === hoy ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                                                )}
+                                                {...(d === hoy ? { "aria-current": "date" as const } : {})}
+                                            >
+                                                {Number(d.slice(8))}
                                             </span>
-                                        ) : null}
-                                    </span>
-                                    <ChevronRight aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
-                                </Boton>
-                            </li>
-                        );
-                    })}
-                </ul>
-            </div>
+                                            <Marcas r={r} sinTecnico={st} ausentes={ausentesDe(d)} />
+                                        </Boton>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ))}
+                </div>
+            </Bloque>
+            {/* Teléfono: una fila por día, sin caja, con su menú ⋯; la lista se desplaza por dentro. */}
+            <ListaFilas etiqueta="Días del mes" className="max-h-[calc(100dvh-16rem)] min-h-64 md:hidden" data-testid="lista-mes">
+                {delMes.map((d) => {
+                    const r = resumen.get(d);
+                    const st = sinTec?.get(d);
+                    const ausentes = ausentesDe(d);
+                    const vacio = (!r || r.total === 0) && ausentes.length === 0 && !st;
+                    return (
+                        <FilaLista
+                            key={d}
+                            data-dia={d}
+                            data-total={r?.total ?? 0}
+                            icono={CalendarDays}
+                            tonoIcono={r && r.conflictos > 0 ? "peligro" : d === hoy ? "marca" : "neutro"}
+                            titulo={<span className="block first-letter:uppercase">{etiquetaDiaLarga(d)}</span>}
+                            detalle={d === hoy ? "Hoy" : vacio ? "Sin órdenes" : undefined}
+                            etiqueta={`${textoResumen(d, r, st)}. Ver el resumen del día`}
+                            activa={d === dia}
+                            alAbrir={() => elegir(d)}
+                            className={vacio ? "min-h-12 py-2" : undefined}
+                            extremoTelefono="debajo"
+                            extremo={vacio ? undefined : <Marcas r={r} sinTecnico={st} ausentes={ausentes} />}
+                            menu={
+                                <MenuAcciones
+                                    etiqueta={`Acciones de ${etiquetaDiaLarga(d)}`}
+                                    acciones={[
+                                        { id: "resumen", texto: "Resumen del día", icono: Eye, alElegir: () => elegir(d) },
+                                        { id: "abrir", texto: "Abrir el día", icono: CalendarDays, alElegir: () => alAbrirDia(d, false) },
+                                        { id: "programar", texto: "Programar", icono: CalendarPlus, permitida: puede(["ordenes.programar"]), alElegir: () => alAbrirDia(d, true) },
+                                    ]}
+                                />
+                            }
+                        />
+                    );
+                })}
+            </ListaFilas>
+            {resumenDia}
         </div>
     );
 }
 
-/** Resumen del día elegido: sus citas por hora, las ausencias, «Abrir el día» y «Programar». */
-function ResumenDelDia({
-    ref,
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Vista rápida del día elegido: sus citas por hora, las ausencias, «Abrir el día» y «Programar». */
+function VistaDia({
+    abierta,
+    alCerrar,
     dia,
     citas,
     ausencias,
     r,
     sinTecnico,
+    ausentes: nombresAusentes,
     nombreTecnico,
     conflictos,
     alAbrir,
 }: {
-    ref: React.Ref<HTMLElement>;
+    abierta: boolean;
+    alCerrar: () => void;
     dia: Dia;
     citas: readonly CitaAgenda[];
     ausencias: readonly AusenciaAgenda[];
     r: ResumenDia | undefined;
     sinTecnico: number | undefined;
+    ausentes: string[];
     nombreTecnico: (usuarioId: number) => string;
     conflictos: ReturnType<typeof conflictosDe>;
     alAbrir: (d: Dia, programar: boolean) => void;
@@ -357,78 +332,58 @@ function ResumenDelDia({
     const { puede } = useSesion();
     const delDia = citas.filter((c) => diaDesdeIso(c.inicio) === dia).sort((a, b) => a.inicio.localeCompare(b.inicio));
     const ausentes = ausencias.filter((a) => ausenciasDelDia([a], a.tecnicoId, dia).length > 0);
-    const partes = [textoOrdenes(r?.total ?? 0)];
-    if (ausentes.length > 0) partes.push(ausentes.length === 1 ? "1 ausencia" : `${ausentes.length} ausencias`);
-    if (sinTecnico) partes.push(`${sinTecnico} sin técnico`);
     return (
-        <Bloque ref={ref} aria-label={`Resumen del ${etiquetaDiaLarga(dia)}`} data-testid="resumen-dia" className="scroll-mt-20">
-            <div className="grid gap-1 border-b border-border px-4 py-3.5">
-                <h2 className="text-[0.9375rem] font-semibold first-letter:uppercase">{etiquetaDiaLarga(dia)}</h2>
-                <p className="text-xs text-muted-foreground">{partes.join(" · ")}</p>
-            </div>
-            {delDia.length === 0 && ausentes.length === 0 ? (
-                <p className="px-4 py-5 text-[0.8125rem] text-muted-foreground">Sin órdenes ni ausencias este día.</p>
-            ) : (
-                <ul className="max-h-[26rem] divide-y divide-border/70 overflow-y-auto" aria-label="Citas del día">
-                    {delDia.map((c) => {
-                        const e = ESTADOS_ORDEN[c.estado];
-                        const Icono = e.icono;
-                        return (
-                            <li key={c.ordenId} className="flex items-center gap-2.5 px-4 py-2.5" data-cita-resumen={c.numero}>
-                                <span className="w-11 shrink-0 font-mono text-xs font-semibold">{horaDe(c.inicio)}</span>
-                                <span title={e.texto} className="shrink-0">
-                                    <Icono
-                                        aria-hidden
-                                        className={cn(
-                                            "size-4",
-                                            e.tono === "error"
-                                                ? "text-error"
-                                                : e.tono === "warning"
-                                                  ? "text-warning"
-                                                  : e.tono === "success"
-                                                    ? "text-success"
-                                                    : e.tono === "info"
-                                                      ? "text-info"
-                                                      : "text-muted-foreground",
-                                        )}
-                                    />
-                                    <span className="sr-only">{e.texto}</span>
-                                </span>
-                                <span className="grid min-w-0 flex-1">
-                                    <span className="truncate text-[0.8125rem] font-semibold">
-                                        {TIPOS_ORDEN[c.tipo].texto} · {c.numero}
-                                    </span>
-                                    <span className="truncate text-xs text-muted-foreground">
-                                        {nombreTecnico(c.tecnicoId)}
-                                        {conflictos.has(c.ordenId) ? " · con conflicto" : ""}
-                                    </span>
-                                </span>
-                            </li>
-                        );
-                    })}
-                    {ausentes.map((a) => (
-                        <li key={`a${a.id}`} className="flex items-center gap-2.5 px-4 py-2.5">
-                            <span className="w-11 shrink-0 font-mono text-xs font-semibold">{horaDe(a.inicio)}</span>
-                            <CalendarOff aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                            <span className="grid min-w-0 flex-1">
-                                <span className="truncate text-[0.8125rem] font-semibold">Ausencia · {textoAusencia(a.motivo)}</span>
-                                <span className="truncate text-xs text-muted-foreground">{nombreTecnico(a.tecnicoId)}</span>
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            )}
-            <div className="flex gap-2 border-t border-border px-4 py-3">
-                <Boton variante="secundario" tamano="sm" className="h-[2.125rem] flex-1 rounded-lg" onClick={() => alAbrir(dia, false)}>
-                    Abrir el día
-                </Boton>
-                {puede(["ordenes.programar"]) ? (
-                    <Boton tamano="sm" className="h-[2.125rem] flex-1 rounded-lg" onClick={() => alAbrir(dia, true)}>
-                        Programar
+        <VistaRapida
+            abierto={abierta}
+            alCerrar={alCerrar}
+            titulo={cap(etiquetaDiaLarga(dia))}
+            insignias={<Marcas r={r} sinTecnico={sinTecnico} ausentes={nombresAusentes} />}
+            pie={
+                <>
+                    {puede(["ordenes.programar"]) ? <Boton onClick={() => alAbrir(dia, true)}>Programar</Boton> : null}
+                    <Boton variante="secundario" onClick={() => alAbrir(dia, false)}>
+                        Abrir el día
                     </Boton>
-                ) : null}
+                </>
+            }
+        >
+            <div aria-label={`Resumen del ${etiquetaDiaLarga(dia)}`} role="group" data-testid="resumen-dia">
+                {delDia.length === 0 && ausentes.length === 0 ? (
+                    <p className="text-[0.8125rem] text-muted-foreground">Sin órdenes ni ausencias este día.</p>
+                ) : (
+                    <ul className="divide-y divide-separador" aria-label="Citas del día">
+                        {delDia.map((c) => {
+                            const e = ESTADOS_ORDEN[c.estado];
+                            return (
+                                <li key={c.ordenId} className="flex items-center gap-2.5 py-2.5 first:pt-0" data-cita-resumen={c.numero}>
+                                    <span className="w-11 shrink-0 font-mono text-xs font-semibold">{horaDe(c.inicio)}</span>
+                                    <span className="grid min-w-0 flex-1 gap-0.5">
+                                        <span className="truncate text-[0.8125rem] font-semibold">
+                                            {TIPOS_ORDEN[c.tipo].texto} · {c.numero}
+                                        </span>
+                                        <span className="truncate text-xs text-muted-foreground">
+                                            {nombreTecnico(c.tecnicoId)}
+                                            {conflictos.has(c.ordenId) ? " · con conflicto" : ""}
+                                        </span>
+                                    </span>
+                                    <InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} />
+                                </li>
+                            );
+                        })}
+                        {ausentes.map((a) => (
+                            <li key={`a${a.id}`} className="flex items-center gap-2.5 py-2.5">
+                                <span className="w-11 shrink-0 font-mono text-xs font-semibold">{horaDe(a.inicio)}</span>
+                                <span className="grid min-w-0 flex-1 gap-0.5">
+                                    <span className="truncate text-[0.8125rem] font-semibold">Ausencia · {textoAusencia(a.motivo)}</span>
+                                    <span className="truncate text-xs text-muted-foreground">{nombreTecnico(a.tecnicoId)}</span>
+                                </span>
+                                <InsigniaEstado tono="neutral" icono={CalendarOff} texto="Ausente" />
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </div>
-        </Bloque>
+        </VistaRapida>
     );
 }
 

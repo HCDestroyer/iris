@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, AGENTE_CONV, conSesion, simularApi } from "./api-falsa";
 import type { OpcionesVoz } from "./api-voz";
-import { abrirMenu, esTelefono, guardarIsla, hojaMas } from "./ayudas";
+import { esTelefono, guardarIsla } from "./ayudas";
 import { esperarSinDesbordes } from "./desbordes";
 import { ajustarVoz, instalarDobleVoz, type ControlVoz } from "./doble-webrtc";
 
@@ -97,8 +97,8 @@ async function cerrarSesion(page: Page) {
     await page.getByRole("link", { name: "Iris, inicio" }).click();
     await expect(page).toHaveURL(/\/$/);
     if (esTelefono(page)) {
-        await abrirMenu(page);
-        await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+        await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+        await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
     } else {
         await page.getByRole("button", { name: /^Tu cuenta/ }).click();
         await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -113,7 +113,6 @@ test.describe("voz salientes › permiso de llamada", () => {
         await expect(permiso).toHaveAttribute("data-estado", "sin_pedir");
         await expect(permiso).toContainText("Sin permiso todavía");
         await expect(permiso).toContainText("WhatsApp solo deja que una empresa llame a quien aceptó recibir sus llamadas.");
-        await expect(permiso.locator('[data-etiqueta="en-pruebas"]')).toBeVisible();
         // Sin permiso no se ofrece llamar.
         await expect(panel.getByRole("button", { name: "Llamar", exact: true })).toHaveCount(0);
         await sinDesbordes(page);
@@ -802,8 +801,8 @@ test.describe("voz salientes › nunca una llamada viva sin audio ni sin colgar"
         expect(api.voz.llamadas.get(l.id)?.estado).toBe("marcando");
 
         if (esTelefono(page)) {
-            await abrirMenu(page);
-            await hojaMas(page).getByRole("menuitem", { name: "Cerrar sesión" }).click();
+            await page.getByRole("button", { name: /^Tu cuenta/ }).click();
+            await page.getByRole("dialog", { name: /^Tu cuenta/ }).getByRole("menuitem", { name: "Cerrar sesión" }).click();
         } else {
             await page.getByRole("button", { name: /^Tu cuenta/ }).click();
             await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
@@ -944,7 +943,6 @@ test.describe("voz salientes › ajustes", () => {
         await expect(f.getByLabel("Llamadas salientes al día, como mucho")).toHaveCount(0);
         await avanzado.getByRole("button", { name: /Avanzado/ }).click();
         await expect(avanzado.locator('[data-slot="nota-cobro"]')).toContainText("se cobra por minuto");
-        await expect(avanzado.locator('[data-etiqueta="en-pruebas"]')).toBeVisible();
         await expect(f.getByLabel("Llamadas salientes al día, como mucho")).toHaveValue("50");
         await expect(f.getByLabel("Minutos de llamadas salientes al mes, como mucho")).toHaveValue("300");
         const colgadasDia = f.getByLabel("Llamadas a un mismo contacto que se pueden colgar antes de que conteste, por día");

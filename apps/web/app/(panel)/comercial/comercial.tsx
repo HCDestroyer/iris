@@ -1,6 +1,6 @@
 "use client";
 
-import { Boton, CampoBusqueda, Esqueleto, Etiqueta, GrupoSegmentado, Selector } from "@iris/ui";
+import { Boton, CampoBusqueda, Esqueleto, Etiqueta, GrupoSegmentado, Selector, Tarjeta } from "@iris/ui";
 import { Columns3, List, Map as IconoMapa, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -77,15 +77,17 @@ export function Comercial() {
             ) : (
                 <>
                     {ancho ? (
-                        <div className="mb-4 grid gap-3">
+                        <Tarjeta className="mb-4 grid gap-3 p-3.5" role="search" aria-label="Vistas y filtros del embudo">
                             <GrupoSegmentado etiqueta="Vista" opciones={VISTAS} valor={vistaUrl} alCambiar={(v) => ir(filtros, v)} className="justify-self-start" />
                             <BarraFiltros filtros={filtros} cambiar={cambiar} texto={texto} setTexto={setTexto} vista={vista} catalogos={catalogos} yoId={yo.usuario.id} limpiar={() => {
                                 setTexto("");
                                 ir({ estado: "", responsable: "", zonaId: null, origen: "", q: "" });
                             }} />
-                        </div>
+                        </Tarjeta>
                     ) : (
-                        <FiltroEstadoTelefono estado={filtros.estado} cambiar={(estado) => cambiar({ estado })} />
+                        <Tarjeta className="mb-4 p-3.5" role="search" aria-label="Filtro de estado">
+                            <FiltroEstadoTelefono estado={filtros.estado} cambiar={(estado) => cambiar({ estado })} />
+                        </Tarjeta>
                     )}
                     <div key={clave}>
                         {vista === "embudo" ? <Embudo filtros={filtros} catalogos={catalogos} /> : null}
@@ -188,7 +190,7 @@ function Filtro({ id, etiqueta, valor, alCambiar, disabled, children }: { id: st
 function FiltroEstadoTelefono({ estado, cambiar }: { estado: EstadoProspecto | ""; cambiar: (e: EstadoProspecto | "") => void }) {
     const id = useId();
     return (
-        <div className="mb-4 grid gap-1.5">
+        <div className="grid gap-1.5">
             <Etiqueta htmlFor={id}>Estado</Etiqueta>
             <Selector id={id} value={estado} onChange={(e) => cambiar(e.target.value as EstadoProspecto | "")}>
                 <option value="">Todos</option>
