@@ -28,6 +28,22 @@ Si trabajas en dos empresas, en la segunda no verás el botón de llamadas ni po
 3. Elige **Crear la centralita de *tu empresa*** (pasos de siempre) o, si operas en otra empresa que ya la tiene, **Copiar la conexión de otra empresa**: eliges de cuál y Iris crea la centralita con la misma dirección, usuario y huella. La contraseña del AMI se copia dentro del servidor; no pasa por tu navegador ni se muestra, y la centralita de la otra empresa no cambia.
 4. La copia queda **apagada**: pulsa **Probar conexión** y **Encender**, y asigna las extensiones de esa empresa (no se copian).
 
+### Antes de encender el teléfono: lista de punta a punta
+
+Quien administra la Issabel sigue la **lista de verificación** del runbook de la centralita (9.0), en orden y comprobando cada paso. Lo que más se olvida:
+
+1. **Reiniciar Asterisk completo** después de apagar el WebSocket de `chan_sip`. Recargar no basta.
+2. Cada extensión del teléfono de Iris es **PJSIP**, con contexto **from-iris**, y lleva **dos bloques** en la configuración: uno de la extensión y otro de su registro. Si se escriben mal, la Issabel borra la extensión entera sin avisar en pantalla.
+3. El contexto **from-iris** tiene que estar **restringido** como dice la guía, aunque el teléfono ya funcione: al marcar «Confirmo que la Issabel está configurada como dice la guía» lo estás afirmando.
+4. El navegador tiene que **alcanzar el relevo de audio** de Iris (puerto 3478). Si el dominio de Iris apunta a una IP pública que no lo reenvía, el audio no pasa: en **Teléfono en Iris › Relevo de audio › Cambiar la IP de relevo › Avanzado: URLs del relevo**, pon las direcciones internas y las públicas (hasta 4). El rango de audio 49160–49660 solo se abre entre Iris y la Issabel, nunca a internet.
+5. Al final, **Probar registro** en cada extensión y una llamada de prueba.
+
+### Dar el teléfono de Iris a otra persona
+
+1. Quien administra la Issabel crea su extensión PJSIP con contexto from-iris y agrega sus dos bloques (runbook, 9.3.3).
+2. En **Extensiones**, **Asignar extensión**: la persona, su extensión, tipo **En Iris** y la contraseña.
+3. **Probar registro** debe decir «ok». Después la persona abre su teléfono.
+
 ## Qué significa cada estado
 
 - **Listo / Falta / Recomendado:** cada paso de **Centralita lista**. **Teléfono en Iris** es solo **Recomendado** (no cuenta) si todas las extensiones contestan en el teléfono de escritorio.
@@ -54,6 +70,15 @@ aplica los cambios y escríbela aquí con «Cambiar la contraseña».
 «Probar registro» solo revisa la contraseña. Si en la consola de la Issabel aparece «Unsupported transport
 (PJSIP_EUNSUPTRANSPORT) sending OPTIONS», la Issabel cargó su módulo de WebSocket dos veces. Pide a quien administra
 la Issabel que reinicie Asterisk completo, fuera de horario (runbook de la centralita, 9.7.1).
+
+**Al marcar una extensión dice «Solo números de Guatemala (8 dígitos) o extensiones y grupos de tu empresa».**
+Esa extensión existe en la Issabel pero no en Iris. Si es el teléfono de una persona, asígnasela con tipo **En su teléfono de escritorio**; si es un grupo, una cola o un aparato compartido, dalo de alta en **Grupos**. El prefijo de salida (por ejemplo 9) no choca con extensiones que empiezan por 9: los números de la calle tienen 8 dígitos más el prefijo, y las extensiones de 2 a 6.
+
+**Después de reiniciar la Issabel, Iris dice que la contraseña fue rechazada.**
+Mientras la Issabel arranca, o si la extensión no cargó, rechaza el registro e Iris lo toma como contraseña mala. Pide que revisen que la extensión cargó y que fail2ban no bloqueó a Iris (runbook, 9.4.2). Luego, en la extensión, **Cambiar la contraseña**, escribe **la misma** contraseña y **Probar registro**.
+
+**La llamada saliente se queda en «Sonando» o «Contestar» no conecta.**
+Casi siempre el navegador no alcanza el relevo de audio de Iris por el puerto 3478. Agrega las URLs del relevo internas y públicas (arriba, paso 4 de la lista) y pide que revisen el firewall y el reenvío del 3478 (runbook, 9.5). Si sigue, quien administra la Issabel puede sacar una traza de la llamada (runbook, 9.7.2); la traza no lleva contraseñas.
 
 **En mi segunda empresa no aparece el botón de llamadas.**
 Esa empresa no tiene centralita ni extensión para ti. Mira «Cada empresa tiene su centralita», arriba: crea o copia la conexión y asígnate una extensión en esa empresa.
