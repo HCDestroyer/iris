@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 10 dic 2026 · `agente-ventas` abre #387 (motivo cuando no suena)
+Última actualización: 11 dic 2026 · `agente-telefono-wss` abre #388 (colgar desde Iris)
 
 ## Resumen
 
@@ -69,6 +69,7 @@
 | 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
 | 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
 | 🔵 | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
+| 🔵 | Colgar desde Iris corta la llamada (BYE del navegador en entrantes) | #388 | agente-telefono-wss |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
