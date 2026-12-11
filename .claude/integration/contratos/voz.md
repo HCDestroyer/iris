@@ -793,7 +793,7 @@ redes que bloquean UDP (un TURN propio, opcional, §10).
    (`motivo_fin: mal_uso` o `limite`), sin mensaje.
 3. Fuera del horario de Iris → §3.6.
 4. `asistente_contesta = siempre_primero` y el asistente puede atender (§4.6) → asistente.
-5. Hay personas candidatas → les suena. Con `asistente_contesta = sin_nadie`, si nadie reclama en
+5. Hay personas candidatas → les suena (primero a quienes no están en otra llamada, §3.13). Con `asistente_contesta = sin_nadie`, si nadie reclama en
    `segundosAntesDelAsistente` (15 s), pasa al asistente.
 6. Sin personas candidatas: `sin_nadie` → asistente; `nunca` → suena hasta perderse.
 7. El asistente no puede (motor caído, sin capacidad, tope) y no hay personas → `reject` con mensaje
@@ -975,7 +975,7 @@ Un supervisor puede **oír** una llamada en curso sin participar.
 | --- | --- | --- |
 | `llamada_ya_contestada` | 409 | Otro la reclamó antes, o ya no está `sonando` |
 | `llamada_terminada` | 409 | Acción sobre una llamada en estado final |
-| `llamada_en_curso` | 409 | El usuario o el contacto ya tienen una llamada viva |
+| `llamada_en_curso` | 409 | El usuario o el contacto ya tienen una llamada viva **de WhatsApp** (las de la centralita no cuentan: se ponen en espera en el panel, §3.13) |
 | `navegador_requerido` | 422 | `reclamar` o `GET /llamadas/recibir` sin el id del navegador (`X-Iris-Navegador`) |
 | `plantilla_permiso_invalida` | 422 | `llamadas/configurar` con una plantilla de permiso que la cuenta de WhatsApp no tiene aprobada en ese idioma |
 | `pestana_requerida` | 422 | `llamar` sin la cabecera `X-Iris-Pestana` |
@@ -1682,6 +1682,71 @@ conexión; límites; adopción por el AMI; llamada directa.
 - **Dependencias:** sipgo se queda en v1.7.2: v1.7.3/v1.7.4 agregan un tope de parámetros por cabecera
   (`ParseMaxHeaderParams`), pero tienen menos de 2 semanas; el tope de 16 KB por mensaje acota ese caso
   mientras tanto.
+
+### 3.13 WhatsApp y centralita a la vez (11 dic 2026, aprobado por el PM)
+
+El panel tiene dos sistemas de llamadas: la voz de WhatsApp (§3.3–§3.7, `componentes/voz/`) y el
+teléfono de la centralita (§3.12: E4c en el navegador y E4a para el teléfono de escritorio,
+`componentes/telefono/` y `componentes/voz/centralita.tsx`). Desde aquí se ven entre sí:
+
+**Un solo «ocupado» (panel).** Un coordinador por pestaña (`apps/web/lib/llamadas/coordinar.ts`)
+reúne las llamadas de los dos sistemas. Ocupa todo lo que no solo suena: contestando, marcando o en
+curso.
+
+- Si la persona está en cualquier llamada, una entrante nueva de cualquiera de los dos sale con
+  «Estás en otra llamada. Si contestas, esa queda en espera hasta que vuelvas.» y
+  **«Pausar y contestar»**. Al contestar (o al llamar), todas las demás con audio en esta pestaña
+  quedan en espera, sean del sistema que sean: **nunca dos audios abiertos a la vez**.
+- Si la otra va por el **teléfono de escritorio** (E4a), Iris no la puede pausar: se dice «Estás en
+  otra llamada en tu teléfono de escritorio: ponla en espera allí antes de contestar» y el botón es
+  «Contestar».
+- **En espera, por sistema:**
+  - Centralita: la espera SIP de siempre (re-INVITE `sendonly`; el motor ya ponía en espera la
+    otra llamada de la centralita). Si aún marca (JsSIP no pone en espera una llamada sin
+    establecer), el micrófono se cierra y se pone en espera al contestar.
+  - **WhatsApp no tiene espera de verdad** (la Calling API de Meta no tiene señal de espera). El
+    equivalente seguro, solo en el navegador: **micrófono cerrado y el audio del cliente callado** en
+    esta pestaña. El cliente oye silencio, nunca la otra conversación; la llamada sigue viva (cuenta
+    sus minutos, su latido y su `confirmar-medio` no cambian) y «Volver» abre el audio de nuevo. No
+    se manda nada nuevo a Meta ni al servidor.
+- Si la llamada nueva no se logra (otro la contestó, sin micrófono…), la que esperaba **no** vuelve
+  sola: queda en espera con «Volver» en la barra (nunca se abre un audio sin que la persona lo pida).
+
+**Avisos apilados.** Los avisos de llamada (WhatsApp, centralita en Iris y E4a) van en una sola pila
+bajo la barra superior: el segundo **debajo** del primero, en el orden en que llegaron, nunca encima;
+si no caben, la pila se desplaza por dentro. Con «Pausar y contestar» el botón principal toma el
+ancho que sobra (390 y 1280 px sin desbordes).
+
+**Una sola barra.** Muestra la llamada que se habla (o, si todas esperan, la primera, con «Volver»)
+y «N en espera», un menú con «Volver con {quién} · WhatsApp/Centralita»: al elegir una, la que se
+hablaba entra en espera. El panel de la llamada de la centralita no se abre encima de una de
+WhatsApp.
+
+**Servidor: WhatsApp no suena a quien ya habla.** `ReceptoresParaLlamada` deja fuera a quien tiene una
+llamada viva de la centralita (`marcando` o `en_curso` con su `usuario_id`: su teléfono de escritorio
+o el teléfono de Iris, también una saliente del puente). Si con eso **no queda nadie libre**, se
+vuelve a pedir incluyéndolos y les suena (en el panel, con «Pausar y contestar»). Quien está asignado
+a la conversación y habla por la centralita pierde su turno de `segundosAsignado` si hay alguien libre.
+
+**Una de WhatsApp a la vez por persona (sin cambios).** `LlamadaActivaDeUsuario`, `reclamar` y el 409
+`llamada_en_curso` siguen contando solo las de WhatsApp, a propósito: las de la centralita nunca
+bloquean a WhatsApp porque el panel las pone en espera.
+
+- **Entrante de WhatsApp estando en una de la centralita:** se permite (`reclamar` no da 409) y la de
+  la centralita queda en espera.
+- **Saliente de WhatsApp estando en una de la centralita:** se permite y pone la otra en espera.
+- **Llamar por la centralita estando en una de WhatsApp:** se permite y la de WhatsApp queda en espera.
+- **Dos de WhatsApp a la vez:** no. A quien ya habla por WhatsApp no le suena otra de WhatsApp aunque
+  no quede nadie libre (tampoco podría reclamarla: `ReclamarLlamada` lo impide en la misma
+  sentencia), y `llamar` responde 409 `llamada_en_curso`. Motivo: WhatsApp no tiene espera real
+  (el cliente en espera solo oiría silencio mientras corren los minutos de Meta) y una llamada de
+  WhatsApp viva por persona es la base de la recuperación de llamadas huérfanas (§3.4,
+  `GET /llamadas/activa`) y del índice `llamadas_saliente_viva_uq`. Si el PM la quiere, es una
+  etapa aparte.
+
+**Límites conocidos.** El coordinador es de la pestaña: una llamada abierta en **otra pestaña** no se
+ve aquí (WhatsApp lo frena el servidor con 409 `llamada_en_curso`; el teléfono de Iris vive en una
+sola pestaña por navegador). Sin eventos nuevos: el contrato de eventos no cambia.
 
 ## 4. Interfaz mensajería ↔ `cmd/voz`
 

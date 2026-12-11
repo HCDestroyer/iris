@@ -985,6 +985,9 @@ reconexión, latido, topes), traducción de eventos en `centralita_ami.go` (PJSI
 `mensajeria.llamadas` con `origen = centralita` (todo lo de WhatsApp filtra `origen = 'whatsapp'`) y la
 ventana llega por el feed de la bandeja como evento dirigido a quien le sonó.
 
+- **WhatsApp y centralita a la vez** (`contratos/voz.md` §3.13): `receptoresLibres` (`voz_entrante.go`) no le
+  hace sonar una de WhatsApp a quien habla o marca por la centralita mientras haya alguien libre; si no queda
+  nadie, sí (el panel la ofrece con «Pausar y contestar»). Una de WhatsApp a la vez por persona sigue igual.
 - **Varias empresas, la misma Issabel:** cada empresa tiene su centralita; `centralita_copiar.go` crea la de la empresa
   activa copiando la conexión de otra empresa en que la persona también opera (la contraseña se re-cifra en el
   servidor y no sale; `centralita.creada` con `origen: copia`).
