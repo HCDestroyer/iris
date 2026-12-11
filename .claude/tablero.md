@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 11 dic 2026 · `agente-telefono-wss` abre #393 (pruebas negativas de #388)
+Última actualización: 11 dic 2026 · `agente-ajustes-clic` toma «la lista de Ajustes no se corre bajo el puntero»
 
 ## Resumen
 
@@ -16,7 +16,7 @@
 | Pantallas de operación al estilo Argos | 20 % | 1 | 5 | 0 |
 | Centralita y teléfono | 58 % | 7 | 5 | 0 |
 | Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
-| Robustez e idempotencia | 100 % | 6 | 0 | 0 |
+| Robustez e idempotencia | 86 % | 6 | 1 | 0 |
 | Asistente que vende | 10 % | 0 | 3 | 0 |
 | Pendientes del PM | — | — | — | 6 |
 
@@ -93,6 +93,12 @@
 | 🔵 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
 | 🔵 | «Motivo cuando no suena» (señal de la centralita por receptor) | #387 | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
+
+## Robustez e idempotencia
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| 🟡 | La lista de Ajustes no se corre bajo el puntero («Cómo agenda visitas» entraba tarde y el clic en «Argos y Horus» abría «Usuarios»; e2e sso.spec.ts:236) | — | agente-ajustes-clic |
 
 ## Pendientes del PM
 
