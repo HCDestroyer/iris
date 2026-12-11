@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { CargaRegistro } from "@/componentes/carga-registro";
-import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
+import { PantallaAjustesPanel } from "@/componentes/ajustes/marco";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
@@ -26,15 +26,19 @@ const ESCRIBIR_ROTAR = "ROTAR";
 const ESCRIBIR_REVOCAR = "REVOCAR";
 const ESCRIBIR_DESACTIVAR = "DESACTIVAR";
 
+/**
+ * Un bloque de la tarjeta de Mantenimiento (un solo nivel de tarjeta): separado del anterior por una
+ * línea, con su título y su ícono.
+ */
 function Seccion({ icono: Icono, titulo, slot, children }: { icono: LucideIcon; titulo: string; slot: string; children: ReactNode }) {
     return (
-        <Tarjeta className="grid min-w-0 gap-3 p-4 sm:p-5" data-slot={slot}>
+        <section data-slot={slot} className="grid min-w-0 gap-3 border-t border-border py-5 first:border-t-0 first:pt-0 last:pb-0">
             <h2 className="flex items-center gap-2 text-base font-semibold">
                 <Icono aria-hidden className="size-4 text-muted-foreground" />
                 {titulo}
             </h2>
             {children}
-        </Tarjeta>
+        </section>
     );
 }
 
@@ -43,9 +47,13 @@ export function MantenimientoServidorIa() {
     const lectura = useLectura((signal) => leerMotor(signal));
     const { reemplazar } = lectura;
     return (
-        <>
-            <EncabezadoPagina titulo="Mantenimiento del servidor de IA" descripcion="Tareas poco frecuentes. Solo para quien administra toda la instalación." />
-            <NavServidorIa />
+        <PantallaAjustesPanel
+            id="servidor-ia"
+            titulo="Mantenimiento del servidor de IA"
+            descripcion="Tareas poco frecuentes. Solo para quien administra toda la instalación."
+            avisos={<NavServidorIa />}
+            sinTarjeta
+        >
             <CargaRegistro lectura={lectura} que="el servidor de IA" noEncontrado="Sin servidor de IA">
                 {(motor) =>
                     motor !== null && motor.estado === "desactivado" ? (
@@ -69,7 +77,7 @@ export function MantenimientoServidorIa() {
                             />
                         </Tarjeta>
                     ) : (
-                        <div className="grid max-w-2xl gap-4">
+                        <div data-slot="tarjeta-ajustes" className="surface-card grid min-w-0 p-4 sm:p-5">
                             <QuienPuede key={motor.version} motor={motor} alGuardar={reemplazar} />
                             <ModelosPermitidos key={`m${motor.version}`} motor={motor} alGuardar={reemplazar} />
                             <Credenciales motor={motor} alCambiar={reemplazar} />
@@ -78,7 +86,7 @@ export function MantenimientoServidorIa() {
                     )
                 }
             </CargaRegistro>
-        </>
+        </PantallaAjustesPanel>
     );
 }
 

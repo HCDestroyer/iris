@@ -1813,7 +1813,13 @@ y `/usuarios`).
     catálogo; Conexión con la IA, Reconexión temporal, la categoría y el perfil (nuevo o editar) con
     `FormularioPagina tarjetaUnica`. La pantalla principal, Límites y «Cómo agenda visitas» siguen como
     están: llevan bloques propios (prueba, avanzado) que no son `SeccionFormulario`.
-  - **Sigue:** Servidor de IA.
+  - **Hecho (grupo 5):** el Servidor de IA y sus tres partes en el marco, con la cabecera del catálogo
+    («Servidor de IA», el grupo «Asistente de IA» bajo el título en el teléfono) y «Tablero · Avisos ·
+    Mantenimiento» bajo la cabecera (solo para quien administra). El tablero es de cifras: cada bloque
+    es su tarjeta, sin otra que las envuelva. Avisos es `FormularioPagina tarjetaUnica`; Mantenimiento,
+    una sola tarjeta con sus bloques separados por una línea (quién puede usarlo, modelos, credenciales
+    y desactivar); Enlazar sigue con sus pasos (`AsistentePasos`) y la cabecera del catálogo cuando ya
+    hay uno enlazado.
 - El aviso de textos con números de cuenta escritos a mano (antes en el índice) va en las pantallas
   donde se corrigen: Respuestas rápidas, Manuales, Horarios y Números de WhatsApp.
 - **Pendiente:** el indicador de atención de la lista (`atencion` de `ListaAjustes`, solo con datos
