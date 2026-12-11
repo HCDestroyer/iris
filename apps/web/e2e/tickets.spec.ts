@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, simularApi, SUPERVISOR_ZONA } from "./api-falsa";
-import { guardarIsla, pestana } from "./ayudas";
+import { accionFila, guardarIsla, ofreceAccionFila, pestana } from "./ayudas";
 import { buscarSugerencias, elegirOpcion, elegirSugerencia, esperarOpcion } from "./controles";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
@@ -34,6 +34,35 @@ test.describe("bandeja de tickets", () => {
         await expect(page.getByText("No hay más tickets.")).toBeVisible();
     });
 
+    test("menú ⋯ de la fila: «Asignarme» asigna al instante y no se ofrece sin permiso ni si ya es tuyo", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets");
+        await expect(filas(page)).toHaveCount(25);
+        await accionFila(page, "TK-000101", "Asignarme");
+        await expect(page.getByRole("alertdialog").filter({ hasText: "1 ticket asignado a Ana López" })).toBeVisible();
+        const envio = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets/1/asignar");
+        expect((envio?.cuerpo as { usuarioId?: number }).usuarioId).toBe(ADMIN.id);
+        expect(envio?.idempotencia).toBeTruthy();
+        await expect(fila(page, "TK-000101")).toContainText("Ana López");
+        // Ya es mío: no se vuelve a ofrecer.
+        await ofreceAccionFila(page, "TK-000101", "Asignarme", false);
+    });
+
+    test("las vistas son pestañas segmentadas dentro de la tarjeta; filtros sueltos dicen «Filtros a mano»", async ({ page, context, baseURL }) => {
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets");
+        const lista = page.getByRole("region", { name: "Tickets" });
+        const vistas = lista.getByRole("tablist", { name: "Vistas de tickets" });
+        await expect(vistas.getByRole("tab", { name: /^Activos/ })).toHaveAttribute("aria-selected", "true");
+        await expect(vistas.getByRole("tab", { name: "Filtros a mano" })).toHaveCount(0);
+        await elegirOpcion(page.getByLabel("Prioridad"), "critica");
+        await expect(vistas.getByRole("tab", { name: "Filtros a mano" })).toHaveAttribute("aria-selected", "true");
+        await vistas.getByRole("tab", { name: /^Activos/ }).click();
+        await expect(vistas.getByRole("tab", { name: "Filtros a mano" })).toHaveCount(0);
+    });
+
     test("filtros y vistas guardadas", async ({ page, context, baseURL }) => {
         // Recorre varios filtros con listas y fechas de HeroUI (abrir, elegir, cerrar): más tiempo.
         test.slow();
@@ -52,12 +81,12 @@ test.describe("bandeja de tickets", () => {
         await expect(fila(page, "TK-000104")).toBeVisible();
 
         const vistas = page.getByRole("group", { name: "Vistas" });
-        await vistas.getByRole("button", { name: "Asignados a mí" }).click();
-        await expect(vistas.getByRole("button", { name: "Asignados a mí" })).toHaveAttribute("aria-pressed", "true");
+        await vistas.getByRole("tab", { name: "Asignados a mí" }).click();
+        await expect(vistas.getByRole("tab", { name: "Asignados a mí" })).toHaveAttribute("aria-selected", "true");
         await expect(filas(page)).toHaveCount(1);
         await expect(fila(page, "TK-000102")).toBeVisible();
 
-        await vistas.getByRole("button", { name: "Sin asignar" }).click();
+        await vistas.getByRole("tab", { name: "Sin asignar" }).click();
         await expect(fila(page, "TK-000102")).toHaveCount(0);
         await expect(fila(page, "TK-000101")).toBeVisible();
 
@@ -69,18 +98,18 @@ test.describe("bandeja de tickets", () => {
         await page.getByLabel("Buscar").fill("");
 
         // Vista propia: se guarda en este navegador.
-        await vistas.getByRole("button", { name: "Activos" }).click();
+        await vistas.getByRole("tab", { name: "Activos" }).click();
         await elegirOpcion(page.getByLabel("Prioridad"), "alta");
         await vistas.getByRole("button", { name: "Guardar vista" }).click();
         await page.getByRole("dialog").getByLabel("Nombre de la vista").fill("Altas");
         await page.getByRole("dialog").getByRole("button", { name: "Guardar vista" }).click();
-        await expect(vistas.getByRole("button", { name: "Altas", exact: true })).toHaveAttribute("aria-pressed", "true");
+        await expect(vistas.getByRole("tab", { name: "Altas", exact: true })).toHaveAttribute("aria-selected", "true");
         await page.reload();
-        await vistas.getByRole("button", { name: "Altas", exact: true }).click();
+        await vistas.getByRole("tab", { name: "Altas", exact: true }).click();
         await esperarOpcion(page.getByLabel("Prioridad"), "alta");
         await expect(fila(page, "TK-000102")).toBeVisible();
         await vistas.getByRole("button", { name: "Eliminar la vista «Altas»" }).click();
-        await expect(vistas.getByRole("button", { name: "Altas", exact: true })).toHaveCount(0);
+        await expect(vistas.getByRole("tab", { name: "Altas", exact: true })).toHaveCount(0);
     });
 });
 

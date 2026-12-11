@@ -113,8 +113,14 @@ series: 3:1). Todos los pares de texto pasan.
 
 ### Marco del panel
 
+- **Grupos del menú** (fase 4, dic. 2026; `lib/menu.ts`), por tarea y con lo más usado arriba:
+  Inicio (sin título) · **Atención** (Tickets, Conversaciones) · **Campo** (Órdenes y tareas, Agenda,
+  Mapa, Técnicos) · **Negocio** (Comercial, Encuestas, Reportes) · «Ajustes» fijo al pie. Cada pantalla
+  una sola vez: «Equipo» (el chat interno) sale del menú porque tiene su botón en el encabezado, y el
+  buscador global lo sigue encontrando. Todo filtrado por permisos; un grupo vacío no aparece.
 - **Menú isla** (`MenuIsla`): flota a 16 px de los bordes, radio 20 px, sólido. Compacto (80 px:
-  ícono + nombre corto; Negocio abre su grupo al lado; «Ajustes» va fijo al pie, sin acordeón) o expandido (248 px,
+  ícono + nombre corto; Atención y Campo, de todos los días (`diario`), van a la vista separados por una
+  línea; Negocio abre su grupo al lado; «Ajustes» va fijo al pie, sin acordeón) o expandido (248 px,
   grupos que se abren —Disclosure de HeroUI— y «Mis vistas»). El botón `‹ ›` de 28 px va sobre el
   borde derecho a la altura del logo, en el mismo lugar en los dos modos; la elección se recuerda en
   el navegador. Mantiene los nombres de siempre para lectores y pruebas: «Barra lateral»,
@@ -236,7 +242,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `InsigniaEstado` | `Chip` suave + `Chip.Label` | Paleta viva: `chip--success` (verde), `--warning` (ámbar), `--danger` (rojo); `info` (celeste) y `neutral` (gris, ícono `CircleDashed`: sin comprobar o no leído) con el color de Iris |
 | `PaletaBusqueda` | `Modal.Backdrop` + `Modal.Container` + `Modal.Dialog` y `Kbd` en la ayuda de teclas | El buscador por dentro sigue siendo el `Autocomplete` de React Aria (ver abajo) |
 | `Pestanas` | `Tabs` | Fichas con pestañas; con `href`, cada pestaña tiene URL |
-| `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro) |
+| `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro). Nunca tapa las acciones de la página: se corre lo justo para no cruzarse con lo marcado `data-avisos-evitar` (barra de acción, barra de navegación, isla dinámica, barra de guardar, pie de tarjeta y franja de la ficha); un pie propio con botones lleva el mismo atributo |
 | `Migas` | `Breadcrumbs` | |
 | `Selector`, `CampoSelector` | `Select`, `Select.Trigger`, `Select.Value`, `Select.Indicator`, `Select.Popover`, `ListBox`, `ListBox.Item`, `Label` | Se escriben con `<option>` como antes. `register`, `reset` y `setValue` siguen sirviendo: el `ref` va a un input oculto con el `name` y cada escritura de `value` mueve la opción (`control-nativo.tsx`); `onChange(e)` recibe `e.target.value`. El botón lleva `data-valor`. Chevron de Lucide. En el teléfono la lista es un popover del ancho del campo que no se sale de la pantalla |
 | `SelectorFecha`, `SelectorRangoFechas` | `DatePicker`, `DateRangePicker` | |
@@ -1714,8 +1720,19 @@ que no es un error, «Datos completos») va en `estado`, entre el título y el f
 Aparte de la isla dinámica. Solo debajo de 1024 px (en escritorio manda el menú lateral): una
 cápsula de vidrio flotante a 12 px de los bordes y sobre el área segura (`--iris-isla-*`), con
 `Inicio · acceso 1 · acceso 2 · Avisos (con punto) · Más`. **No se compacta.** Los avisos van aquí y
-no en el encabezado (un dato, una vez). «Más» abre el menú completo en una hoja (la pantalla completa
-con buscador queda para después). Publica su alto en `--iris-barra-navegacion`.
+no en el encabezado (un dato, una vez). Publica su alto en `--iris-barra-navegacion`.
+
+- **«Más» a pantalla completa** (`MenuCompleto`, fase 4): título, la «X» y un buscador arriba (busca en
+  el menú y en las pantallas de Ajustes, sin tildes ni mayúsculas; «Nada coincide con «…»»). Debajo,
+  la fila de la cuenta (`FilaCuentaMenu`: avatar con su punto, nombre, «rol · empresa») y el menú por
+  grupos **sin** lo que ya está en la barra (Inicio y los dos accesos), «Mis vistas» y, al final y
+  separado, «Ajustes». Filas de 48 px. Elegir una entrada, Escape o la «X» lo cierran.
+- **Cajón del perfil** (`CajonPerfil`, por `MenuCuenta cajon`): en el teléfono la cuenta no cuelga del
+  botón: sube desde abajo (el `Drawer` de HeroUI) con quién eres, la disponibilidad en la bandeja,
+  «Recibir llamadas», la empresa activa (con varias), el tema, Mi perfil, contraseña, dos pasos,
+  «Ayuda de esta pantalla», «Manual y atajos» y «Cerrar sesión» aparte y en rojo; filas de 48 px. Lo
+  abren el avatar del encabezado y la fila de la cuenta de «Más» («Más» se cierra primero: nunca un
+  panel sobre otro). En escritorio sigue el panel que cuelga del botón, con el mismo contenido.
 
 Los dos accesos salen del rol, por los permisos (`perfilIsla` y `accesosIsla` en `lib/menu.ts`; un rol
 propio con los mismos permisos se ve igual):
@@ -1829,6 +1846,19 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 - `Bloque` pasa a la tarjeta isla de 16 px.
 - Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
   `auditoria.acciones`.
+
+## Tickets al estilo Argos (pantallas de operación, PR 3, dic. 2026)
+
+- **Bandeja:** `EncabezadoPagina` (título, «?» y «Nuevo ticket»); las vistas (Activos, Asignados a mí, Sin asignar, En
+  espera, Todos y las propias) son `PestanasSegmentadas` con contador **dentro de la tarjeta de la lista**, encima del
+  buscador y los filtros. Si los filtros no coinciden con ninguna vista aparece la pestaña «Filtros a mano» en lugar de
+  marcar otra. «Guardar vista» y «Eliminar vista» van en esa misma fila.
+- **Menú `⋯` por fila:** Vista rápida, Abrir ficha, **Asignarme** (la acción más frecuente, al instante, con su
+  `Idempotency-Key`; solo con `tickets.asignar`, en un ticket no cerrado y que no sea ya tuyo) y Asignar…
+- **Ficha:** el resumen de la derecha es una tarjeta isla (`surface-card`) y los mensajes de la conversación son filas
+  separadas por una línea (sin caja por mensaje); la nota interna y el correo retenido se distinguen por fondo ámbar y franja.
+  El contacto del alta rápida se separa con `border-t`, no con otra caja.
+- Ningún archivo de tickets estaba en `pantallasConFilasEnCaja`, así que la lista de deuda no cambia.
 
 ## Plan por fases
 

@@ -24,7 +24,7 @@ import {
     VistaRapida,
     type TonoIconoFila,
 } from "@iris/ui";
-import { Eye, Inbox, SquareArrowOutUpRight, Ticket as IconoTicket, UserRoundPlus } from "lucide-react";
+import { Eye, Inbox, SquareArrowOutUpRight, Ticket as IconoTicket, UserCheck, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -181,6 +181,22 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
         setExtra((prev) => (prev ? { ...prev, tickets: prev.tickets.map((t) => porId.get(t.id) ?? t) } : prev));
     }
 
+    /** «Asignármelo»: la acción más frecuente de una fila, sin abrir el diálogo. */
+    async function asignarmeUno(t: Ticket) {
+        const r = await enLote([t], (x) =>
+            resolver(
+                api().POST("/api/v1/tickets/{id}/asignar", {
+                    params: { path: { id: x.id }, header: { "Idempotency-Key": nuevaClaveIdempotencia() } },
+                    body: { version: x.version, usuarioId: yo.id },
+                }),
+            ),
+        );
+        if (r.hechos.length > 0) avisar({ titulo: textoLoteAsignado(1, yo.nombre) });
+        reemplazar(r.hechos);
+        setFallidos(r.fallidos);
+        alCambiar?.();
+    }
+
     const asignado = (t: Ticket) => nombreUsuario(usuarios, t.asignadoA, yo);
     const todos = asignables.length > 0 && seleccion.length === asignables.length;
     const pie = pieListaFilas({ cuantos: tickets.length, siguiente, cargarMas, cargandoMas, errorMas }, "tickets");
@@ -309,6 +325,13 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
                                     acciones={[
                                         { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => setVistaId(t.id) },
                                         { id: "abrir", texto: "Abrir ficha", icono: SquareArrowOutUpRight, alElegir: () => router.push(`/tickets/${t.id}`) },
+                                        {
+                                            id: "asignarme",
+                                            texto: "Asignarme",
+                                            icono: UserCheck,
+                                            permitida: seleccionable && t.estado !== "cerrado" && t.asignadoA !== yo.id,
+                                            alElegir: () => void asignarmeUno(t),
+                                        },
                                         {
                                             id: "asignar",
                                             texto: "Asignar…",

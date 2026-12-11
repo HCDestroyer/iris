@@ -66,7 +66,7 @@ test.describe("estructura del panel", () => {
         await expect(page.locator("[data-ticket]").filter({ visible: true })).toHaveCount(1);
     });
 
-    test("en el teléfono la barra lateral entera va en la hoja «Más», con sus contadores", async ({ page }) => {
+    test("en el teléfono «Más» va a pantalla completa con el resto del menú y sus contadores", async ({ page }) => {
         test.skip(!esTelefono(page), "Solo en el teléfono");
         await simularApi(page, { despacho: true });
         await page.goto("/");
@@ -75,7 +75,8 @@ test.describe("estructura del panel", () => {
         await abrirMenu(page);
         const nav = hojaMas(page).getByRole("navigation", { name: "Principal" });
         await expect(nav.getByRole("link", { name: /^Mapa/ })).toBeVisible();
-        await expect(nav.getByRole("link", { name: /^Tickets/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
+        await expect(nav.getByRole("link", { name: /^Tickets/ })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: /^Conversaciones/ }).locator('[data-slot="contador"]')).toHaveText(/^\d+$/);
         await expect(menu(page).getByRole("list", { name: "Negocio" })).toBeVisible();
     });
 });
@@ -139,16 +140,16 @@ test.describe("Tickets", () => {
         const api = await simularApi(page);
         await page.goto("/tickets");
         const vistas = page.getByRole("group", { name: "Vistas" });
-        await expect(vistas.getByRole("button", { name: /^Activos/ })).toHaveAttribute("aria-pressed", "true");
-        await expect(vistas.getByRole("button", { name: /^Sin asignar/ })).toContainText(/\d+/);
-        await expect(vistas.getByRole("button", { name: /^En espera/ })).toContainText("1");
+        await expect(vistas.getByRole("tab", { name: /^Activos/ })).toHaveAttribute("aria-selected", "true");
+        await expect(vistas.getByRole("tab", { name: /^Sin asignar/ })).toContainText(/\d+/);
+        await expect(vistas.getByRole("tab", { name: /^En espera/ })).toContainText("1");
         await expect(page.locator('[data-chip="Prioridad"]')).toBeVisible();
         await sinDesborde(page);
         await captura(page, info, "02-tickets-lista");
 
-        await vistas.getByRole("button", { name: /^En espera/ }).click();
+        await vistas.getByRole("tab", { name: /^En espera/ }).click();
         await expect(page.locator("[data-ticket]").filter({ visible: true })).toHaveCount(1);
-        await vistas.getByRole("button", { name: /^Activos/ }).click();
+        await vistas.getByRole("tab", { name: /^Activos/ }).click();
 
         // Selección: dos tickets y «Asignar…» a una persona (una acción por ticket, con su versión).
         await visible(page, '[data-ticket="TK-000101"]').getByLabel("Seleccionar TK-000101").check();

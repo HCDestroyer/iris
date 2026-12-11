@@ -10,6 +10,7 @@ const EXACTAS: Readonly<Record<string, string>> = {
     "/": "inicio/tablero",
     "/administracion": "administracion/indice",
     "/administracion/integraciones": "administracion/integraciones",
+    "/administracion/integraciones/centralita/llamadas": "administracion/centralita-llamadas",
     "/agenda": "agenda/calendario",
     "/comercial": "comercial/embudo",
     "/comercial/[id]": "comercial/prospecto",
