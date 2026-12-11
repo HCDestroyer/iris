@@ -651,6 +651,7 @@ function IslaDinamica({ estado, alCerrarGuardado }: { estado: EstadoIsla; alCerr
                     ref={refCapsula}
                     tabIndex={-1}
                     data-slot="isla-dinamica-capsula"
+                    data-avisos-evitar=""
                     data-sacude={sacudiendo && vista.tipo === "cambios" ? "" : undefined}
                     className="pointer-events-auto flex max-w-full min-w-0 flex-wrap outline-none items-center justify-end gap-x-2.5 gap-y-2 rounded-[1.75rem] bg-[var(--iris-isla-dinamica-fondo)] py-2 pr-2 pl-5 text-[var(--iris-isla-dinamica-texto)] shadow-[var(--iris-isla-dinamica-sombra)] lg:gap-3"
                 >

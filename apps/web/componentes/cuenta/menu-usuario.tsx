@@ -7,10 +7,13 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from "re
 import { PERMISO_ABRIR_ARGOS } from "@/lib/asistente/permisos";
 import { rutaConfigurarMfa } from "@/lib/cuenta/sesion";
 import { listaColas, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
+import { claveManualDeRuta } from "@/lib/manual/claves";
 import { rutaEntrar, useSesion } from "@/lib/sesion";
 import { AvatarDisponible, ControlDisponibilidad, MiEstadoCorto, useEstoyDisponible } from "../conversaciones/disponibilidad";
 import { SelectorEmpresa } from "../selector-empresa";
 import { SelectorTema } from "../selector-tema";
+import { useVoz } from "../voz/proveedor";
+import { ControlRecibir } from "../voz/recibir";
 import { BloqueoContrasena, FormularioContrasena } from "./formulario-contrasena";
 
 type Props = {
@@ -107,7 +110,18 @@ function OpcionesCuenta({ cerrando, cerrarSesion, antes, soloCorreo = false }: P
  * la empresa; dentro, la disponibilidad en la bandeja (si atiende conversaciones), la empresa activa
  * (si hay varias), el tema y las opciones de siempre, «Manual y atajos» y «Cerrar sesión» al final.
  */
-export function CuentaEncabezado({ cerrando, cerrarSesion: cerrar }: Props) {
+export function CuentaEncabezado({
+    cerrando,
+    cerrarSesion: cerrar,
+    cajon = false,
+    abierto,
+    alCambiar,
+}: Props & {
+    /** Teléfono: el cajón del perfil desde abajo (con la disponibilidad y «Recibir llamadas»). */
+    cajon?: boolean;
+    abierto?: boolean;
+    alCambiar?: (abierto: boolean) => void;
+}) {
     const cerrarSesion = useCerrarSesionProtegido(cerrar);
     const { yo, puede, empresas } = useSesion();
     const router = useRouter();
@@ -115,7 +129,9 @@ export function CuentaEncabezado({ cerrando, cerrarSesion: cerrar }: Props) {
     const cuenta = useContext(Cuenta);
     const disponibilidad = useDisponibilidad();
     const disponible = useEstoyDisponible();
+    const voz = useVoz();
     const rol = textoRol(yo.usuario.roles?.[0]?.rol);
+    const claveManual = claveManualDeRuta(ruta);
     const varias = yo.modoEmpresa !== "sin_conector" && empresas.length > 1;
     const unica = yo.modoEmpresa !== "sin_conector" && empresas.length === 1 ? empresas[0]?.nombre : undefined;
     const nombreEmpresa = yo.empresaActiva?.nombre ?? unica;
@@ -138,7 +154,23 @@ export function CuentaEncabezado({ cerrando, cerrarSesion: cerrar }: Props) {
             titulo={disponibilidad ? "Tu cuenta y disponibilidad" : "Tu cuenta"}
             controles={
                 <>
-                    {disponibilidad ? <ControlDisponibilidad /> : null}
+                    {disponibilidad ? (
+                        cajon ? (
+                            <section aria-label="Tu disponibilidad" className="grid gap-2">
+                                <span className="text-xs font-medium text-dimmed">Conversaciones</span>
+                                <ControlDisponibilidad />
+                            </section>
+                        ) : (
+                            <ControlDisponibilidad />
+                        )
+                    ) : null}
+                    {/* En el teléfono «Recibir llamadas» va aquí (en escritorio tiene su botón en el encabezado). */}
+                    {cajon && voz?.contesta ? (
+                        <section aria-label="Llamadas" className="grid gap-2">
+                            <span className="text-xs font-medium text-dimmed">Llamadas</span>
+                            <ControlRecibir />
+                        </section>
+                    ) : null}
                     {varias ? (
                         <div className="grid gap-1.5">
                             <span className="text-xs font-medium text-dimmed">Empresa</span>
@@ -153,8 +185,12 @@ export function CuentaEncabezado({ cerrando, cerrarSesion: cerrar }: Props) {
             }
             opciones={opciones}
             alAbrirManual={() => router.push("/manual")}
+            {...(claveManual ? { alAbrirAyuda: () => router.push(`/manual/${claveManual}`) } : {})}
             alCerrarSesion={cerrarSesion}
             cerrando={cerrando}
+            cajon={cajon}
+            {...(abierto !== undefined ? { abierto } : {})}
+            {...(alCambiar ? { alCambiar } : {})}
         />
     );
 }
@@ -183,7 +219,7 @@ export function MenuUsuario({ cerrando, cerrarSesion: cerrar }: Props) {
 }
 
 /** «soporte» → «Soporte», «integracion_argos» → «Integracion argos». */
-function textoRol(rol: string | undefined): string {
+export function textoRol(rol: string | undefined): string {
     if (!rol) return "";
     const t = rol.replaceAll("_", " ");
     return t.charAt(0).toUpperCase() + t.slice(1);
@@ -277,12 +313,6 @@ function CuentaConDisponibilidad({ cerrando, cerrarSesion, contraida, rol }: Pro
             </div>
         </PanelEmergente>
     );
-}
-
-/** La cuenta como menú a la vista, dentro de «Más» en el teléfono; `antes` cierra la hoja. */
-export function MenuCuentaLista({ cerrando, cerrarSesion: cerrar, antes }: Props & { antes: () => void }) {
-    const cerrarSesion = useCerrarSesionProtegido(cerrar);
-    return <MenuEnLinea etiqueta="Tu cuenta">{OpcionesCuenta({ cerrando, cerrarSesion, antes })}</MenuEnLinea>;
 }
 
 type Etapa = { tipo: "formulario" } | { tipo: "listo" } | { tipo: "bloqueado"; segundos: number };

@@ -1,9 +1,32 @@
 "use client";
 
-import { avisar, Aviso, Boton, BotonEnviar, BotonManualPantalla, CampoSelector, cn, DialogoCerrar, DialogoContenido, DialogoPie, DialogoProtegido, EstadoVacio, GrupoSegmentado, InsigniaEstado, useCambiosSinGuardar } from "@iris/ui";
-import { Network, Route, UserRoundPlus, X } from "lucide-react";
+import {
+    avisar,
+    Aviso,
+    Boton,
+    BotonEnviar,
+    BotonManualPantalla,
+    CampoSelector,
+    cn,
+    DialogoCerrar,
+    DialogoContenido,
+    DialogoPie,
+    DialogoProtegido,
+    Esqueleto,
+    EstadoVacio,
+    FilaLista,
+    InsigniaEstado,
+    ListaFilas,
+    MenuAcciones,
+    PestanasSegmentadas,
+    useCambiosSinGuardar,
+    VistaRapida,
+    type TonoIconoFila,
+} from "@iris/ui";
+import { ClipboardList, Eye, MapPin, MapPinOff, Network, Route, SquareArrowOutUpRight, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useAhora, usePosiciones } from "@/componentes/despacho/datos";
 import { MapaDespacho, type Enfoque, type PuntoOrden, type PuntoTecnico } from "@/componentes/despacho/mapa";
@@ -36,14 +59,28 @@ const TONO_MARCADOR = {
     sin_ordenes: "neutral",
 } as const;
 
+/** Tono de estado a ficha de color del ícono de la fila. */
+const FICHA_TONO: Record<"success" | "info" | "warning" | "error" | "neutral", TonoIconoFila> = {
+    success: "exito",
+    info: "info",
+    warning: "atencion",
+    error: "peligro",
+    neutral: "neutro",
+};
+
+/** La lista flota dentro de su tarjeta y se desplaza por dentro (nunca la página). */
+const CLASE_LISTA = "max-h-[24rem] lg:max-h-[calc(100dvh-12rem)]";
+
 /**
- * Mapa (nuevo diseño): técnicos en vivo y órdenes sin asignar sobre MapLibre (teselas OSM), con
- * la lista al lado (Técnicos · Órdenes · Red) y la leyenda. Tocar un técnico abre su tarjeta: la
- * orden actual, la siguiente y «Asignar orden». Usa lo que ya existe: `GET /campo/posiciones/
- * ultimas`, `GET /agenda` de hoy, `GET /tecnicos` y `GET /ordenes?sinTecnico=true`.
+ * Mapa (nuevo diseño, estilo Argos): técnicos en vivo y órdenes sin asignar sobre MapLibre (teselas
+ * OSM), con la lista al lado (Técnicos · Órdenes · Red, filas sin caja con su menú ⋯) y la leyenda.
+ * Tocar un técnico abre su vista rápida: la orden actual, la siguiente y «Asignar orden». Usa lo
+ * que ya existe: `GET /campo/posiciones/ultimas`, `GET /agenda` de hoy, `GET /tecnicos` y
+ * `GET /ordenes?sinTecnico=true`.
  */
 export function PantallaMapa() {
     const { puede } = useSesion();
+    const router = useRouter();
     const veAgenda = puede(["agenda.ver"]);
     const vePosiciones = puede(["campo.ver_posiciones"]);
     const veOrdenes = puede(["ordenes.ver"]);
@@ -126,124 +163,141 @@ export function PantallaMapa() {
     const filaElegida = elegido !== null ? equipo.find((f) => f.usuarioId === elegido) : undefined;
     const posElegida = elegido !== null ? vivas?.find((p) => p.tecnicoId === elegido) : undefined;
     const enfocar = (lat: number, lon: number) => setEnfoque({ lat, lon, n: Date.now() });
+    const elegirTecnico = (id: number) => {
+        setElegido(id);
+        const p = vivas?.find((x) => x.tecnicoId === id);
+        if (p) enfocar(p.lat, p.lon);
+    };
+    const puedeAsignar = puede(["ordenes.asignar"]) && veOrdenes;
 
     const nTecnicos = vePosiciones ? (vivas ? vivas.length : undefined) : equipo.length || undefined;
-    const nOrdenes =
-        veOrdenes && sinTecnico.estado === "listo" && sinTecnico.datos
-            ? sinTecnico.datos.cortada
-                ? `${ordenesSinTecnico.length}+`
-                : String(ordenesSinTecnico.length)
-            : undefined;
+    // Con más órdenes de las que se leen, el contador es el de las leídas y el pie de la lista lo dice.
+    const nOrdenes = veOrdenes && sinTecnico.estado === "listo" && sinTecnico.datos ? ordenesSinTecnico.length : undefined;
+
+    const pestanas = (
+        <PestanasSegmentadas<Lista>
+            etiqueta="Qué mostrar"
+            ancho
+            className="w-full"
+            seleccionada={lista}
+            alCambiar={setLista}
+            pestanas={[
+                { id: "tecnicos", etiqueta: "Técnicos", ...(nTecnicos !== undefined ? { contador: nTecnicos } : {}) },
+                { id: "ordenes", etiqueta: "Órdenes", ...(nOrdenes !== undefined ? { contador: nOrdenes } : {}) },
+                { id: "red", etiqueta: "Red" },
+            ]}
+        />
+    );
 
     return (
-        <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-[20rem_minmax(0,1fr)]">
-            <section
-                aria-label="Lista del mapa"
-                className="grid min-w-0 content-start rounded-xl border border-border bg-card lg:max-h-[calc(100dvh-8.5rem)] lg:overflow-hidden"
-            >
-                <div className="grid gap-2.5 border-b border-border px-3.5 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                            <h1 className="text-lg font-semibold">Mapa</h1>
-                            <BotonManualPantalla />
-                        </div>
-                        {veAgenda ? (
-                            <Boton asChild variante="fantasma" tamano="sm" className="text-[0.8125rem] text-muted-foreground">
-                                <Link href="/despacho">
-                                    <Route />
-                                    Rutas y despacho
-                                </Link>
-                            </Boton>
-                        ) : null}
+        <div className="grid gap-4 [&>*]:min-w-0">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="grid gap-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                        <h1 className="text-[1.375rem] font-semibold tracking-[-0.015em]">Mapa</h1>
+                        <BotonManualPantalla />
                     </div>
-                    <GrupoSegmentado
-                        etiqueta="Qué mostrar"
-                        className="grid w-full grid-cols-3 [&>*]:justify-center"
-                        valor={lista}
-                        alCambiar={setLista}
-                        opciones={[
-                            { valor: "tecnicos", etiqueta: nTecnicos !== undefined ? `Técnicos · ${nTecnicos}` : "Técnicos" },
-                            { valor: "ordenes", etiqueta: nOrdenes !== undefined ? `Órdenes · ${nOrdenes}` : "Órdenes" },
-                            { valor: "red", etiqueta: "Red" },
-                        ]}
-                    />
+                    <p className="text-sm text-muted-foreground">Técnicos en vivo y órdenes sin asignar.</p>
                 </div>
-                <div className="min-h-0 overflow-y-auto">
-                    {lista === "tecnicos" ? (
-                        <ListaTecnicos
-                            equipo={equipo}
-                            vivas={vivas}
-                            cargando={agenda.estado === "cargando" || tecnicos.estado === "cargando" || (vePosiciones && posiciones.estado === "cargando")}
-                            errores={[agenda, tecnicos, posiciones].flatMap((l) =>
-                                l.estado === "error" ? [{ error: l.error, reintentar: l.reintentar }] : [],
-                            )}
-                            vePosiciones={vePosiciones}
-                            elegido={elegido}
-                            alElegir={(id) => {
-                                setElegido(id);
-                                const p = vivas?.find((x) => x.tecnicoId === id);
-                                if (p) enfocar(p.lat, p.lon);
-                            }}
-                        />
-                    ) : lista === "ordenes" ? (
-                        <ListaOrdenes lectura={sinTecnico} veOrdenes={veOrdenes} sinCoordenadas={sinCoordenadas} alEnfocar={enfocar} />
-                    ) : (
-                        <EstadoVacio
-                            icono={Network}
-                            titulo="Sin datos de red en el mapa"
-                            descripcion="Iris todavía no recibe de Horus la ubicación de routers y nodos. Las caídas de red siguen llegando como tickets de incidente."
-                            className="py-8"
-                        />
-                    )}
-                </div>
-            </section>
-
-            <MapaDespacho
-                etiqueta="Mapa de técnicos y órdenes"
-                ordenes={puntosOrdenes}
-                tecnicos={puntosTecnicos}
-                lineas={[]}
-                enfoque={enfoque}
-                alElegirTecnico={(id) => setElegido((x) => (x === id ? null : id))}
-                tecnicoElegido={elegido}
-                className="h-[26rem] rounded-xl sm:h-[32rem] lg:h-[calc(100dvh-8.5rem)] lg:min-h-[32rem]"
-            >
-                <ul aria-label="Leyenda" className="pointer-events-none absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-1.5">
-                    {(
-                        [
-                            ["success", "rounded-full", "En sitio"],
-                            ["info", "rounded-full", "En camino"],
-                            ["neutral", "rounded-full", "Sin señal"],
-                            ["warning", "rounded-[2px]", "Orden sin asignar"],
-                        ] as const
-                    ).map(([tono, forma, texto]) => (
-                        <li
-                            key={texto}
-                            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-[0.6875rem] font-medium shadow-sm"
-                        >
-                            <span
-                                aria-hidden
-                                className={cn(
-                                    "size-2",
-                                    forma,
-                                    tono === "success" ? "bg-success" : tono === "info" ? "bg-info" : tono === "warning" ? "bg-warning" : "bg-muted-foreground",
-                                )}
-                            />
-                            {texto}
-                        </li>
-                    ))}
-                </ul>
-                {elegido !== null ? (
-                    <TarjetaTecnico
-                        fila={filaElegida}
-                        nombre={filaElegida?.nombre ?? posElegida?.nombre ?? `Técnico ${elegido}`}
-                        antiguedad={posElegida?.antiguedad}
-                        puedeAsignar={puede(["ordenes.asignar"]) && veOrdenes}
-                        alCerrar={() => setElegido(null)}
-                        alAsignar={() => filaElegida && setAsignarA(filaElegida)}
-                    />
+                {veAgenda ? (
+                    <Boton asChild variante="secundario" tamano="sm">
+                        <Link href="/despacho">
+                            <Route />
+                            Rutas y despacho
+                        </Link>
+                    </Boton>
                 ) : null}
-            </MapaDespacho>
+            </div>
+
+            <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-[22rem_minmax(0,1fr)]">
+                {lista === "tecnicos" ? (
+                    <ListaTecnicos
+                        cabecera={pestanas}
+                        equipo={equipo}
+                        vivas={vivas}
+                        cargando={agenda.estado === "cargando" || tecnicos.estado === "cargando" || (vePosiciones && posiciones.estado === "cargando")}
+                        errores={[agenda, tecnicos, posiciones].flatMap((l) => (l.estado === "error" ? [{ error: l.error, reintentar: l.reintentar }] : []))}
+                        vePosiciones={vePosiciones}
+                        elegido={elegido}
+                        puedeAsignar={puedeAsignar}
+                        veRutas={veAgenda}
+                        alElegir={elegirTecnico}
+                        alEnfocar={enfocar}
+                        alAsignar={setAsignarA}
+                    />
+                ) : lista === "ordenes" ? (
+                    <ListaOrdenes
+                        cabecera={pestanas}
+                        lectura={sinTecnico}
+                        veOrdenes={veOrdenes}
+                        sinCoordenadas={sinCoordenadas}
+                        alEnfocar={enfocar}
+                        alAbrir={(id) => router.push(`/ordenes/${id}`)}
+                    />
+                ) : (
+                    <ListaFilas
+                        etiqueta="Red"
+                        cabecera={pestanas}
+                        className={CLASE_LISTA}
+                        vacio={
+                            <EstadoVacio
+                                icono={Network}
+                                titulo="Sin datos de red en el mapa"
+                                descripcion="Iris todavía no recibe de Horus la ubicación de routers y nodos. Las caídas de red siguen llegando como tickets de incidente."
+                            />
+                        }
+                    >
+                        {[]}
+                    </ListaFilas>
+                )}
+
+                <MapaDespacho
+                    etiqueta="Mapa de técnicos y órdenes"
+                    ordenes={puntosOrdenes}
+                    tecnicos={puntosTecnicos}
+                    lineas={[]}
+                    enfoque={enfoque}
+                    alElegirTecnico={(id) => setElegido((x) => (x === id ? null : id))}
+                    tecnicoElegido={elegido}
+                    className="h-[26rem] rounded-2xl sm:h-[32rem] lg:h-[calc(100dvh-12rem)] lg:min-h-[32rem]"
+                >
+                    <ul
+                        aria-label="Leyenda"
+                        className="pointer-events-none absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-1.5 shadow-sm"
+                    >
+                        {(
+                            [
+                                ["success", "rounded-full", "En sitio"],
+                                ["info", "rounded-full", "En camino"],
+                                ["neutral", "rounded-full", "Sin señal"],
+                                ["warning", "rounded-[2px]", "Orden sin asignar"],
+                            ] as const
+                        ).map(([tono, forma, texto]) => (
+                            <li key={texto} className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium">
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        "size-2",
+                                        forma,
+                                        tono === "success" ? "bg-success" : tono === "info" ? "bg-info" : tono === "warning" ? "bg-warning" : "bg-muted-foreground",
+                                    )}
+                                />
+                                {texto}
+                            </li>
+                        ))}
+                    </ul>
+                </MapaDespacho>
+            </div>
+
+            <VistaTecnico
+                abierta={elegido !== null}
+                nombre={filaElegida?.nombre ?? posElegida?.nombre ?? `Técnico ${elegido ?? ""}`}
+                fila={filaElegida}
+                antiguedad={posElegida?.antiguedad}
+                puedeAsignar={puedeAsignar}
+                alCerrar={() => setElegido(null)}
+                alAsignar={() => filaElegida && setAsignarA(filaElegida)}
+            />
 
             {asignarA ? (
                 <DialogoAsignarOrden
@@ -261,200 +315,224 @@ export function PantallaMapa() {
     );
 }
 
+function Cargando({ etiqueta }: { etiqueta: string }) {
+    return (
+        <div className="grid w-full gap-2" aria-busy="true" aria-label={etiqueta}>
+            <Esqueleto className="h-12" />
+            <Esqueleto className="h-12" />
+            <Esqueleto className="h-12" />
+        </div>
+    );
+}
+
 function ListaTecnicos({
+    cabecera,
     equipo,
     vivas,
     cargando,
     errores,
     vePosiciones,
     elegido,
+    puedeAsignar,
+    veRutas,
     alElegir,
+    alEnfocar,
+    alAsignar,
 }: {
+    cabecera: ReactNode;
     equipo: readonly TecnicoHoy[];
-    vivas: readonly { tecnicoId: number; antiguedad: number }[] | null;
+    vivas: readonly { tecnicoId: number; antiguedad: number; lat: number; lon: number }[] | null;
     cargando: boolean;
     errores: { error: unknown; reintentar: () => void }[];
     vePosiciones: boolean;
     elegido: number | null;
+    puedeAsignar: boolean;
+    veRutas: boolean;
     alElegir: (id: number) => void;
+    alEnfocar: (lat: number, lon: number) => void;
+    alAsignar: (t: TecnicoHoy) => void;
 }) {
-    if (errores[0]) {
-        return (
-            <div className="p-3">
-                <ErrorLectura error={errores[0].error} reintentar={errores[0].reintentar} que="los técnicos" />
-            </div>
-        );
-    }
-    if (cargando) return <p className="px-3.5 py-4 text-[0.8125rem] text-muted-foreground">Cargando técnicos…</p>;
-    if (equipo.length === 0) return <p className="px-3.5 py-4 text-[0.8125rem] text-muted-foreground">No hay técnicos activos.</p>;
+    const router = useRouter();
+    const primero = errores[0];
+    const vacio = primero ? (
+        <ErrorLectura error={primero.error} reintentar={primero.reintentar} que="los técnicos" />
+    ) : cargando ? (
+        <Cargando etiqueta="Cargando técnicos" />
+    ) : (
+        <EstadoVacio icono={MapPin} titulo="No hay técnicos activos" />
+    );
+    const filas = primero || cargando ? [] : equipo;
     return (
-        <ul aria-label="Técnicos" className="divide-y divide-border/70">
-            {equipo.map((f) => {
+        <ListaFilas etiqueta="Técnicos" cabecera={cabecera} className={CLASE_LISTA} vacio={vacio}>
+            {filas.map((f) => {
                 const e = ESTADOS_TECNICO[f.estado];
                 const pos = vivas?.find((p) => p.tecnicoId === f.usuarioId);
-                const detalle = f.actual
-                    ? `${e.texto} · ${f.actual.numero}`
-                    : f.siguiente
-                      ? `Siguiente: ${f.siguiente.numero} · ${horaDe(f.siguiente.inicio)}`
-                      : e.texto;
-                const sel = elegido === f.usuarioId;
+                const donde = vePosiciones ? (pos ? textoAntiguedad(pos.antiguedad) : "sin posición") : f.total > 0 ? `${f.terminadas} de ${f.total}` : null;
+                const orden = f.actual ? f.actual.numero : f.siguiente ? `Siguiente: ${f.siguiente.numero} · ${horaDe(f.siguiente.inicio)}` : null;
+                const detalle = [donde, orden].filter(Boolean).join(" · ") || undefined;
                 return (
-                    <li key={f.usuarioId}>
-                        <Boton
-                            variante="fantasma"
-                            className={cn(
-                                "h-auto w-full justify-start gap-2.5 rounded-none px-3.5 py-2.5 text-left font-normal",
-                                sel && "bg-primary/5 shadow-[inset_3px_0_0_var(--iris-primario)]",
-                            )}
-                            aria-pressed={sel}
-                            data-tecnico-mapa={f.usuarioId}
-                            onClick={() => alElegir(f.usuarioId)}
-                        >
-                            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", TONO_PUNTO[TONO_MARCADOR[f.estado]])} />
-                            <span className="grid min-w-0 flex-1 gap-0.5">
-                                <span className="truncate text-[0.8125rem] font-semibold">{f.nombre}</span>
-                                <span className="truncate text-xs text-muted-foreground">{detalle}</span>
-                            </span>
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                                {vePosiciones ? (pos ? textoAntiguedad(pos.antiguedad) : "sin posición") : f.total > 0 ? `${f.terminadas} de ${f.total}` : ""}
-                            </span>
-                        </Boton>
-                    </li>
+                    <FilaLista
+                        key={f.usuarioId}
+                        data-tecnico-mapa={f.usuarioId}
+                        icono={e.icono}
+                        tonoIcono={FICHA_TONO[e.tono]}
+                        titulo={f.nombre}
+                        detalle={detalle}
+                        etiqueta={`Ver a ${f.nombre}`}
+                        activa={elegido === f.usuarioId}
+                        alAbrir={() => alElegir(f.usuarioId)}
+                        extremoTelefono="debajo"
+                        extremo={<InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} />}
+                        menu={
+                            <MenuAcciones
+                                etiqueta={`Acciones de ${f.nombre}`}
+                                acciones={[
+                                    { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => alElegir(f.usuarioId) },
+                                    { id: "mapa", texto: "Ver en el mapa", icono: MapPin, permitida: pos !== undefined, alElegir: () => pos && alEnfocar(pos.lat, pos.lon) },
+                                    { id: "asignar", texto: "Asignar orden", icono: UserRoundPlus, permitida: puedeAsignar, alElegir: () => alAsignar(f) },
+                                    { id: "ruta", texto: "Ver ruta y despacho", icono: Route, permitida: veRutas, alElegir: () => router.push("/despacho") },
+                                ]}
+                            />
+                        }
+                    />
                 );
             })}
-        </ul>
+        </ListaFilas>
     );
 }
 
-const TONO_PUNTO = { success: "bg-success", info: "bg-info", warning: "bg-warning", neutral: "bg-muted-foreground", error: "bg-error" } as const;
-
 function ListaOrdenes({
+    cabecera,
     lectura,
     veOrdenes,
     sinCoordenadas,
     alEnfocar,
+    alAbrir,
 }: {
+    cabecera: ReactNode;
     lectura: Lectura<{ ordenes: Orden[]; cortada: boolean } | null>;
     veOrdenes: boolean;
     sinCoordenadas: number;
     alEnfocar: (lat: number, lon: number) => void;
+    alAbrir: (id: number) => void;
 }) {
-    if (!veOrdenes)
-        return <p className="px-3.5 py-4 text-[0.8125rem] text-muted-foreground">Hace falta el permiso «ordenes.ver» para ver las órdenes sin asignar.</p>;
-    if (lectura.estado === "error") {
-        return (
-            <div className="p-3">
-                <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las órdenes sin técnico" />
-            </div>
-        );
-    }
-    if (lectura.estado === "cargando" || !lectura.datos) return <p className="px-3.5 py-4 text-[0.8125rem] text-muted-foreground">Cargando órdenes…</p>;
-    const { ordenes, cortada } = lectura.datos;
-    if (ordenes.length === 0) return <p className="px-3.5 py-4 text-[0.8125rem] text-muted-foreground">Todas las órdenes tienen técnico.</p>;
+    const datos = lectura.estado === "listo" && veOrdenes ? lectura.datos : null;
+    const vacio = !veOrdenes ? (
+        <EstadoVacio icono={ClipboardList} titulo="Falta un permiso" descripcion="Hace falta el permiso «ordenes.ver» para ver las órdenes sin asignar." />
+    ) : lectura.estado === "error" ? (
+        <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las órdenes sin técnico" />
+    ) : lectura.estado === "cargando" || !lectura.datos ? (
+        <Cargando etiqueta="Cargando órdenes" />
+    ) : (
+        <EstadoVacio icono={ClipboardList} titulo="Todas las órdenes tienen técnico" />
+    );
+    const ordenes = datos?.ordenes ?? [];
+    const resumen =
+        datos && ordenes.length > 0
+            ? [datos.cortada ? `Se muestran las primeras ${ordenes.length}.` : null, sinCoordenadas > 0 ? `${sinCoordenadas} sin coordenadas (no están en el mapa).` : null]
+                  .filter(Boolean)
+                  .join(" ")
+            : "";
     return (
-        <>
-            <ul aria-label="Órdenes sin asignar" className="divide-y divide-border/70">
-                {ordenes.map((o) => (
-                    <li key={o.id}>
-                        <Boton
-                            variante="fantasma"
-                            className="h-auto w-full justify-start gap-2.5 rounded-none px-3.5 py-2.5 text-left font-normal"
-                            disabled={o.lat === null || o.lon === null}
-                            data-orden-mapa={o.numero}
-                            onClick={() => o.lat !== null && o.lon !== null && alEnfocar(o.lat, o.lon)}
-                        >
-                            <span aria-hidden className="size-2.5 shrink-0 rounded-[2px] bg-warning" />
-                            <span className="grid min-w-0 flex-1 gap-0.5">
-                                <span className="truncate text-[0.8125rem] font-semibold">
-                                    {o.numero} · {TIPOS_ORDEN[o.tipo].texto}
-                                </span>
-                                <span className="truncate text-xs text-muted-foreground">{o.direccion}</span>
-                            </span>
-                            <span className="shrink-0 text-xs text-muted-foreground">{o.programadaInicio ? horaDe(o.programadaInicio) : "sin hora"}</span>
-                        </Boton>
-                    </li>
-                ))}
-            </ul>
-            <p className="px-3.5 py-2.5 text-xs text-muted-foreground">
-                {cortada ? `Se muestran las primeras ${ordenes.length}.` : null}{" "}
-                {sinCoordenadas > 0 ? `${sinCoordenadas} sin coordenadas (no están en el mapa).` : null}
-            </p>
-        </>
+        <ListaFilas etiqueta="Órdenes sin asignar" cabecera={cabecera} className={CLASE_LISTA} vacio={vacio} resumen={resumen || undefined}>
+            {ordenes.map((o) => {
+                const lat = o.lat;
+                const lon = o.lon;
+                const conMapa = lat !== null && lon !== null;
+                return (
+                    <FilaLista
+                        key={o.id}
+                        data-orden-mapa={o.numero}
+                        icono={ClipboardList}
+                        tonoIcono="atencion"
+                        titulo={`${o.numero} · ${TIPOS_ORDEN[o.tipo].texto}`}
+                        detalle={o.direccion}
+                        {...(conMapa ? { alAbrir: () => alEnfocar(lat, lon), etiqueta: `Ver ${o.numero} en el mapa` } : {})}
+                        extremoTelefono="debajo"
+                        extremo={
+                            <>
+                                {conMapa ? null : <InsigniaEstado tono="neutral" icono={MapPinOff} texto="Sin ubicación" />}
+                                <span className="text-xs text-muted-foreground">{o.programadaInicio ? horaDe(o.programadaInicio) : "sin hora"}</span>
+                            </>
+                        }
+                        menu={
+                            <MenuAcciones
+                                etiqueta={`Acciones de ${o.numero}`}
+                                acciones={[
+                                    { id: "mapa", texto: "Ver en el mapa", icono: MapPin, permitida: conMapa, alElegir: () => conMapa && alEnfocar(lat, lon) },
+                                    { id: "abrir", texto: "Abrir la orden", icono: SquareArrowOutUpRight, alElegir: () => alAbrir(o.id) },
+                                ]}
+                            />
+                        }
+                    />
+                );
+            })}
+        </ListaFilas>
     );
 }
 
-function TarjetaTecnico({
-    fila,
+/** Vista rápida de un técnico: su orden actual, la siguiente, el avance y la posición; «Asignar orden» al pie. */
+function VistaTecnico({
+    abierta,
     nombre,
+    fila,
     antiguedad,
     puedeAsignar,
     alCerrar,
     alAsignar,
 }: {
-    fila: TecnicoHoy | undefined;
+    abierta: boolean;
     nombre: string;
+    fila: TecnicoHoy | undefined;
     antiguedad: number | undefined;
     puedeAsignar: boolean;
     alCerrar: () => void;
     alAsignar: () => void;
 }) {
     const e = fila ? ESTADOS_TECNICO[fila.estado] : null;
+    const datos: [string, string][] = [
+        [
+            "Ahora",
+            fila?.actual
+                ? `${fila.actual.numero} · ${fila.actual.direccion}${fila.actual.enSitioEn ? ` · desde ${horaDe(fila.actual.enSitioEn)}` : ""}`
+                : "Sin orden en curso",
+        ],
+        ["Siguiente", fila?.siguiente ? `${fila.siguiente.numero} · ${horaDe(fila.siguiente.inicio)}` : "Nada más programado hoy"],
+        ...(fila ? [["Avance", fila.total > 0 ? `${fila.terminadas} de ${fila.total}` : "sin órdenes hoy"] as [string, string]] : []),
+        ["Posición", antiguedad !== undefined ? textoPosicion(antiguedad) : "sin posición"],
+    ];
     return (
-        <section
-            aria-label={`Técnico: ${nombre}`}
-            data-testid="tarjeta-tecnico"
-            className="absolute inset-x-2 top-2 grid gap-2 rounded-xl border border-border bg-[var(--overlay)] p-3.5 shadow-[var(--overlay-shadow)] sm:right-auto sm:left-2 sm:w-[18rem]"
-        >
-            <div className="flex items-start justify-between gap-2">
-                <div className="grid min-w-0 gap-1">
-                    <h2 className="truncate text-sm font-semibold">{nombre}</h2>
-                    {e ? <InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} /> : null}
-                </div>
-                <Boton variante="fantasma" tamano="icono-sm" className="-mt-1 -mr-1" aria-label="Cerrar la tarjeta" onClick={alCerrar}>
-                    <X />
-                </Boton>
-            </div>
-            <dl className="grid gap-1 text-[0.8125rem]">
-                <div className="flex gap-1.5">
-                    <dt className="text-muted-foreground">Ahora:</dt>
-                    <dd className="min-w-0 truncate">
-                        {fila?.actual
-                            ? `${fila.actual.numero} · ${fila.actual.direccion}${fila.actual.enSitioEn ? ` · desde ${horaDe(fila.actual.enSitioEn)}` : ""}`
-                            : "Sin orden en curso"}
-                    </dd>
-                </div>
-                <div className="flex gap-1.5">
-                    <dt className="text-muted-foreground">Siguiente:</dt>
-                    <dd className="min-w-0 truncate">
-                        {fila?.siguiente ? `${fila.siguiente.numero} · ${horaDe(fila.siguiente.inicio)}` : "Nada más programado hoy"}
-                    </dd>
-                </div>
-                {fila ? (
-                    <div className="flex gap-1.5">
-                        <dt className="text-muted-foreground">Avance:</dt>
-                        <dd className="tabular-nums">{fila.total > 0 ? `${fila.terminadas} de ${fila.total}` : "sin órdenes hoy"}</dd>
-                    </div>
-                ) : null}
-                <div className="flex gap-1.5">
-                    <dt className="text-muted-foreground">Posición:</dt>
-                    <dd>{antiguedad !== undefined ? textoPosicion(antiguedad) : "sin posición"}</dd>
-                </div>
-            </dl>
-            <div className="flex gap-2">
-                {puedeAsignar && fila ? (
-                    <Boton tamano="sm" className="flex-1 rounded-lg" onClick={alAsignar}>
-                        <UserRoundPlus />
-                        Asignar orden
+        <VistaRapida
+            abierto={abierta}
+            alCerrar={alCerrar}
+            titulo={nombre}
+            {...(e ? { insignias: <InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} /> } : {})}
+            pie={
+                <>
+                    {puedeAsignar && fila ? (
+                        <Boton onClick={alAsignar}>
+                            <UserRoundPlus />
+                            Asignar orden
+                        </Boton>
+                    ) : null}
+                    <Boton asChild variante="secundario">
+                        <Link href="/despacho">
+                            <Route />
+                            Ruta
+                        </Link>
                     </Boton>
-                ) : null}
-                <Boton asChild variante="secundario" tamano="sm" className="rounded-lg">
-                    <Link href="/despacho">
-                        <Route />
-                        Ruta
-                    </Link>
-                </Boton>
-            </div>
-        </section>
+                </>
+            }
+        >
+            <dl data-testid="tarjeta-tecnico" aria-label={`Técnico: ${nombre}`} className="divide-y divide-separador text-[0.8125rem]">
+                {datos.map(([k, v]) => (
+                    <div key={k} className="grid gap-0.5 py-2.5 first:pt-0">
+                        <dt className="text-xs text-muted-foreground">{k}</dt>
+                        <dd className="min-w-0 break-words">{v}</dd>
+                    </div>
+                ))}
+            </dl>
+        </VistaRapida>
     );
 }
 

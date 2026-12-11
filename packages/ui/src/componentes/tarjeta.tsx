@@ -66,5 +66,5 @@ export function TarjetaContenido({ className, ...props }: ComponentProps<"div">)
 }
 
 export function TarjetaPie({ className, ...props }: ComponentProps<"div">) {
-    return <Card.Footer data-slot="tarjeta-pie" className={cn("flex items-center gap-2 p-5 pt-0", className)} {...props} />;
+    return <Card.Footer data-slot="tarjeta-pie" data-avisos-evitar="" className={cn("flex items-center gap-2 p-5 pt-0", className)} {...props} />;
 }

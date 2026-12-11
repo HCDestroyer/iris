@@ -172,6 +172,9 @@ type dialogo struct {
 	esLlamada                  bool
 	// Etiquetas del diálogo: la del navegador y la de la Issabel (la segunda, cuando se conoce).
 	tagLocal, tagRemoto string
+	// uriLocal: en una entrante, la URI del To del INVITE de la Issabel. Asterisk pone ahí la URI del
+	// registro (sip:201@<IP de Iris>;ob), no el dominio, y el navegador la usa de From dentro de la llamada.
+	uriLocal string
 	// Último DTMF por INFO (para cortar ## y *2).
 	ultimoDTMF   byte
 	ultimoDTMFEn time.Time
@@ -406,6 +409,22 @@ func (p *Puente) fromPropio(m sip.Message) bool {
 	return f != nil && f.Address.User == p.o.Credencial.Usuario && strings.EqualFold(f.Address.Host, p.o.Credencial.Dominio)
 }
 
+// fromDeEntrante: una petición del navegador dentro de una llamada que entró de la Issabel, con From
+// igual a la URI del To de aquel INVITE (y el usuario de la extensión). Las etiquetas se revisan después.
+func (p *Puente) fromDeEntrante(req *sip.Request) bool {
+	f := req.From()
+	if f == nil || f.Address.User != p.o.Credencial.Usuario {
+		return false
+	}
+	if etiqueta, _ := req.To().Params.Get("tag"); etiqueta == "" {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d := p.dialogos[string(*req.CallID())]
+	return d != nil && !d.saliente && !d.terminado && d.uriLocal != "" && f.Address.String() == d.uriLocal
+}
+
 func (p *Puente) peticionNavegador(ctx context.Context, req *sip.Request) error {
 	if !metodosNavegador[req.Method] {
 		return p.responderNavegador(ctx, req, sip.StatusMethodNotAllowed, "Method Not Allowed")
@@ -421,8 +440,9 @@ func (p *Puente) peticionNavegador(ctx context.Context, req *sip.Request) error 
 	if !strings.HasPrefix(rama, sip.RFC3261BranchMagicCookie) || len(rama) > 128 {
 		return p.responderNavegador(ctx, req, sip.StatusBadRequest, "Bad Request")
 	}
-	// From siempre el de su extensión (también dentro de un diálogo, en ACK y en CANCEL).
-	if !p.fromPropio(req) {
+	// From siempre el de su extensión (también dentro de un diálogo, en ACK y en CANCEL); dentro de una
+	// entrante, el To exacto que mandó la Issabel en su INVITE.
+	if !p.fromPropio(req) && !p.fromDeEntrante(req) {
 		return p.responderNavegador(ctx, req, sip.StatusForbidden, "Forbidden")
 	}
 	if !p.contactosValidos(req, req.Method == sip.REGISTER) {
@@ -1036,6 +1056,9 @@ func (p *Puente) peticionCentralita(ctx context.Context, req *sip.Request) error
 		d.esLlamada = true
 		d.inviteEntrante, d.actividad = req.String(), time.Now()
 		d.tagRemoto, _ = req.From().Params.Get("tag")
+		if req.To().Address.User == p.o.Credencial.Usuario {
+			d.uriLocal = req.To().Address.String()
+		}
 		// La etiqueta del navegador la fija su primera respuesta con To (provisional o 2xx): hasta
 		// entonces no vale ninguna petición suya dentro de este diálogo.
 		p.mu.Unlock()
