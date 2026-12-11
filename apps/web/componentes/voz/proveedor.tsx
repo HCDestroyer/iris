@@ -51,6 +51,8 @@ import { conectar, ErrorMicrofono, navegadorAdmiteLlamadas, ofrecer, pedirMicrof
 import { motivoDeCodigo, SIN_CONTESTAR_RIESGO } from "@/lib/voz/presentacion";
 import { sonarTimbre } from "@/lib/voz/timbre";
 import type { Llamada } from "@/lib/voz/tipos";
+import { claveLinea, SIN_ESPERA_OTRA_PESTANA, type Linea } from "@/lib/llamadas/coordinar";
+import { useCoordinador, usePublicarLineas } from "../llamadas/coordinador";
 
 /*
  * La voz del panel (contratos/voz.md §3.3 y §3.4), a nivel de layout: así el aviso de una llamada
@@ -113,6 +115,13 @@ type ContextoVoz = {
     rechazar: () => void;
     colgar: () => void;
     silenciar: (silenciada: boolean) => void;
+    /**
+     * La llamada de WhatsApp está en espera porque se atiende otra (contratos/voz.md §3.13): micrófono
+     * cerrado y el audio del cliente callado en esta pestaña.
+     */
+    enEspera: boolean;
+    /** «Volver»: sale de la espera y pone en espera la otra (de WhatsApp o de la centralita). */
+    volver: () => void;
     cerrar: () => void;
     /** No se pudo avisar al servidor que colgaste: se ofrece reintentar. */
     errorColgar: unknown;
@@ -200,6 +209,8 @@ type Intento = {
     /** Saliente: a qué conversación y desde cuándo está `llamar` en vuelo (para buscarla si se pierde). */
     conversacionId?: number;
     enVueloDesde?: number;
+    /** En espera (§3.13): se aplica al medio en cuanto exista. */
+    espera?: boolean;
 };
 
 /** Algo que se mandó a terminar en el servidor y aún no se sabe que terminó (o falló). */
@@ -225,10 +236,13 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
     const [estado, setEstado] = useState<EstadoVoz>(LIBRE);
     const intento = useRef<Intento | null>(null);
     const [errorColgar, setErrorColgar] = useState<unknown>(null);
+    const [enEspera, setEnEspera] = useState(false);
+    const coordinador = useCoordinador();
 
     const limpiar = useCallback(() => {
         const i = intento.current;
         intento.current = null;
+        setEnEspera(false);
         if (!i) return;
         window.clearTimeout(i.plazo);
         if (i.conexion) i.conexion.cerrar();
@@ -682,9 +696,18 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
         const ctx = { empresa: empresaMontada, yoId };
         void (async () => {
             const candado = await tomarCandado(`iris-llamada-${id}`);
-            contestando.current = false;
             if (!candado) {
+                contestando.current = false;
                 despachar({ tipo: "otra_pestana" });
+                return;
+            }
+            // «Pausar y contestar»: las otras llamadas (de la centralita, aquí o en otra pestaña) quedan en
+            // espera ANTES de abrir el micrófono; si otra pestaña no lo confirma, no se contesta (§3.13).
+            const pausadas = await coordinador.pausarOtras(claveLinea("whatsapp", id));
+            contestando.current = false;
+            if (!pausadas) {
+                candado.liberar();
+                if (estadoRef.current.fase === "sonando") despachar({ tipo: "fallo", motivo: "otra_llamada", detalle: SIN_ESPERA_OTRA_PESTANA.titulo });
                 return;
             }
             if (estadoRef.current.fase !== "sonando" || llamadaDe(estadoRef.current)?.id !== id) {
@@ -736,6 +759,7 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
                     return;
                 }
                 mio.conexion = conexion;
+                if (mio.espera) conexion.enEspera(true);
                 // Desde que sale `contestar`, WhatsApp puede estar aceptando: la etapa cambia antes.
                 mio.etapa = "respondida";
                 const respondida = await contestarLlamada(id, conexion.sdpRespuesta, nuevaClaveIdempotencia());
@@ -780,7 +804,7 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
                 }
             }
         })();
-    }, [despachar, empresaMontada, yoId, trasAsegurar]);
+    }, [despachar, empresaMontada, yoId, trasAsegurar, coordinador]);
 
     // --- Llamar (E1b) ----------------------------------------------------------------------------
     const [riesgo, setRiesgo] = useState<{ destino: DestinoLlamada; opciones: OpcionesLlamar } | null>(null);
@@ -799,6 +823,12 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
             intento.current = mio;
             void (async () => {
                 try {
+                    // Llamar estando en una de la centralita: esa queda en espera antes del micrófono (§3.13).
+                    if (!(await coordinador.pausarOtras(claveLinea("whatsapp", "saliente")))) {
+                        if (vivo()) despachar({ tipo: "fallo", motivo: "otra_llamada", detalle: SIN_ESPERA_OTRA_PESTANA.titulo });
+                        return;
+                    }
+                    if (!vivo()) return;
                     if (opciones.sinContestar === undefined) {
                         // «Devolver la llamada» no conoce el permiso: se lee ANTES de pedir el micrófono.
                         // Sin permiso (o sin poder leerlo) no se llama ni se abre el micrófono.
@@ -828,6 +858,7 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
                     }
                     mio.conexion = oferta;
                     mio.oferta = oferta;
+                    if (mio.espera) oferta.enEspera(true);
                     void oferta.conectado.then(
                         () => {
                             mio.conecto = true;
@@ -905,7 +936,7 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
                 }
             })();
         },
-        [despachar, empresaMontada, yoId, trasAsegurar, registrar, colgarPerdida, traerRespuesta],
+        [despachar, empresaMontada, yoId, trasAsegurar, registrar, colgarPerdida, traerRespuesta, coordinador],
     );
 
     const llamar = useCallback(
@@ -967,6 +998,29 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
         setErrorColgar(null);
         despachar({ tipo: "cerrar" });
     }, [despachar]);
+
+    // --- En espera (§3.13) -----------------------------------------------------------------------
+    const ponerEnEspera = useCallback((si: boolean) => {
+        const i = intento.current;
+        if (!i) return;
+        i.espera = si;
+        i.conexion?.enEspera(si);
+        setEnEspera(si);
+    }, []);
+    const lineas = useMemo<Linea[]>(() => {
+        const e = estado;
+        const id = e.fase === "llamando" ? (e.llamada?.id ?? "saliente") : (llamadaDe(e)?.id ?? "");
+        const fase = e.fase === "sonando" ? "sonando" : e.fase === "contestando" ? "conectando" : e.fase === "llamando" ? "llamando" : e.fase === "en_curso" ? "en_curso" : null;
+        if (!fase) return [];
+        const nombre = e.fase === "llamando" ? e.titulo : (llamadaDe(e)?.titulo ?? "");
+        return [{ clave: claveLinea("whatsapp", id), origen: "whatsapp", id, fase, enEspera: fase !== "sonando" && enEspera, pausable: true, nombre, desde: e.fase === "en_curso" ? e.desde : null }];
+    }, [estado, enEspera]);
+    usePublicarLineas("whatsapp", lineas, { espera: (_id, si) => ponerEnEspera(si) });
+    const claveActual = lineas[0]?.clave;
+    const volver = useCallback(() => {
+        if (!claveActual) return;
+        void coordinador.cambiarA(claveActual).then((ok) => ok || avisar({ tono: "error", titulo: SIN_ESPERA_OTRA_PESTANA.titulo, descripcion: SIN_ESPERA_OTRA_PESTANA.detalle }));
+    }, [coordinador, claveActual]);
 
     // --- Timbre ----------------------------------------------------------------------------------
     // Suena solo mientras llegan noticias: si el flujo se cae, calla (no se sabe si sigue sonando).
@@ -1091,8 +1145,8 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
     }, []);
 
     const valor = useMemo<ContextoVoz>(
-        () => ({ estado, contesta, comprobando, llamar, contestar, rechazar, colgar, silenciar, cerrar, errorColgar, reintentarColgar, recibir, numeroConLlamadas, desplazado, microfono, admite, cambiando, errorCambio, encender, apagar, reintentarRecibir, feed, timbre: suena, antesDeSalir, rechazarParaTodos }),
-        [estado, contesta, comprobando, llamar, contestar, rechazar, colgar, silenciar, cerrar, errorColgar, reintentarColgar, recibir, numeroConLlamadas, desplazado, microfono, admite, cambiando, errorCambio, encender, apagar, reintentarRecibir, feed, suena, antesDeSalir, rechazarParaTodos],
+        () => ({ estado, contesta, comprobando, llamar, contestar, rechazar, colgar, silenciar, enEspera, volver, cerrar, errorColgar, reintentarColgar, recibir, numeroConLlamadas, desplazado, microfono, admite, cambiando, errorCambio, encender, apagar, reintentarRecibir, feed, timbre: suena, antesDeSalir, rechazarParaTodos }),
+        [estado, contesta, comprobando, llamar, contestar, rechazar, colgar, silenciar, enEspera, volver, cerrar, errorColgar, reintentarColgar, recibir, numeroConLlamadas, desplazado, microfono, admite, cambiando, errorCambio, encender, apagar, reintentarRecibir, feed, suena, antesDeSalir, rechazarParaTodos],
     );
     return (
         <Contexto value={valor}>

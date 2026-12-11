@@ -64,8 +64,13 @@ function ofertaIssabel(direccion = "sendrecv"): string {
     ].join(CRLF);
 }
 
-/** La respuesta de la Issabel a una oferta del navegador (mismo `mid`, PCMU). */
-function respuestaA(oferta: string): string {
+/**
+ * La respuesta de la Issabel a una oferta del navegador (mismo `mid`, PCMU). `reoferta`: un
+ * re-INVITE (espera o volver) de una entrante, donde la Issabel ofreció primero: como una real, se
+ * conserva el papel DTLS (el navegador quedó `active`, la Issabel responde `passive`) y las
+ * credenciales ICE de su oferta; si no, Chromium rechaza la respuesta y cuelga.
+ */
+function respuestaA(oferta: string, reoferta = false): string {
     const mid = /a=mid:(\S+)/.exec(oferta)?.[1] ?? "0";
     const envia = /a=sendonly/.test(oferta) ? "recvonly" : /a=inactive/.test(oferta) ? "inactive" : "sendrecv";
     return [
@@ -77,10 +82,10 @@ function respuestaA(oferta: string): string {
         `a=group:BUNDLE ${mid}`,
         "m=audio 10002 UDP/TLS/RTP/SAVPF 0",
         `a=mid:${mid}`,
-        "a=setup:active",
+        reoferta ? "a=setup:passive" : "a=setup:active",
         `a=fingerprint:sha-256 ${HUELLA}`,
-        "a=ice-ufrag:efgh5678",
-        "a=ice-pwd:zyxwvutsrqponmlkjihgfedc",
+        reoferta ? "a=ice-ufrag:abcd1234" : "a=ice-ufrag:efgh5678",
+        reoferta ? "a=ice-pwd:abcdefghijklmnopqrstuvwx" : "a=ice-pwd:zyxwvutsrqponmlkjihgfedc",
         "a=rtcp-mux",
         "a=rtpmap:0 PCMU/8000",
         `a=${envia}`,
@@ -159,7 +164,7 @@ export class SipFalso {
                 const callId = una(m, "call-id");
                 if (/;tag=/.test(una(m, "to"))) {
                     // re-INVITE (espera o volver): 200 con la respuesta que pide su dirección.
-                    return this.responder(m, 200, "OK", [["Contact", "<sip:asterisk@10.20.0.5:8089;transport=ws>"], ["Content-Type", "application/sdp"]], respuestaA(m.cuerpo), this.etiquetaDe(callId));
+                    return this.responder(m, 200, "OK", [["Contact", "<sip:asterisk@10.20.0.5:8089;transport=ws>"], ["Content-Type", "application/sdp"]], respuestaA(m.cuerpo, this.dialogos.has(callId)), this.etiquetaDe(callId));
                 }
                 this.responder(m, 100, "Trying");
                 this.responder(m, 180, "Ringing", [["Contact", "<sip:asterisk@10.20.0.5:8089;transport=ws>"]], "", this.etiquetaDe(callId));
