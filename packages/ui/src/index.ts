@@ -15,6 +15,7 @@ export {
     type ContenidoAvisoEmergente,
     type PropsProveedorAvisosEmergentes,
 } from "./componentes/aviso-emergente";
+export { ATRIBUTO_EVITAR_AVISOS, desplazamientoAvisos, type CajaAviso, type EntradaDesplazamiento } from "./componentes/avisos-sin-tapar";
 export { Boton, variantesBoton, type PropsBoton, type TamanoBoton, type VarianteBoton } from "./componentes/boton";
 export { Camara, type PropsCamara } from "./componentes/camara";
 export { Campo, type PropsCampo, type PropsEnvolturaCampo } from "./componentes/campo";

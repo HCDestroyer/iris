@@ -323,7 +323,7 @@ function Detalle({ id }: { id: number }) {
                     aria-label="Datos del ticket"
                 >
                     <section
-                        className="grid gap-3 rounded-xl border border-border bg-card px-4 py-3.5"
+                        className="surface-card grid gap-3 px-4 py-3.5"
                         aria-label="Detalle"
                     >
                         <h2 className="text-xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
@@ -473,7 +473,7 @@ function Conversacion({
                         className="py-6"
                     />
                 ) : (
-                    <ol className="grid gap-3" aria-label="Mensajes">
+                    <ol className="-mx-4 grid divide-y divide-separador" aria-label="Mensajes">
                         {items.map((m) => {
                             const retenido = correoRetenido(m);
                             return (
@@ -482,14 +482,12 @@ function Conversacion({
                                     data-publico={m.publico}
                                     data-correo-retenido={retenido?.motivo}
                                     className={cn(
-                                        "grid gap-1.5 rounded-lg border p-3",
-                                        m.publico
-                                            ? "bg-card"
-                                            : "border-dashed border-warning/50 bg-warning/5",
-                                        m.autorTipo === "cliente" &&
-                                            "bg-elevated",
-                                        retenido &&
-                                            "border-l-4 border-solid border-warning/60",
+                                        // Sin caja por mensaje: la fila se separa con una línea; la nota
+                                        // interna y el correo retenido se distinguen por fondo y franja.
+                                        "grid gap-1.5 px-4 py-3",
+                                        !m.publico && "bg-atencion-fondo/50",
+                                        m.autorTipo === "cliente" && m.publico && "bg-elevated/60",
+                                        retenido && "border-l-4 border-warning/60",
                                     )}
                                 >
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">

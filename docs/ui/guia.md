@@ -242,7 +242,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `InsigniaEstado` | `Chip` suave + `Chip.Label` | Paleta viva: `chip--success` (verde), `--warning` (ámbar), `--danger` (rojo); `info` (celeste) y `neutral` (gris, ícono `CircleDashed`: sin comprobar o no leído) con el color de Iris |
 | `PaletaBusqueda` | `Modal.Backdrop` + `Modal.Container` + `Modal.Dialog` y `Kbd` en la ayuda de teclas | El buscador por dentro sigue siendo el `Autocomplete` de React Aria (ver abajo) |
 | `Pestanas` | `Tabs` | Fichas con pestañas; con `href`, cada pestaña tiene URL |
-| `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro) |
+| `ProveedorAvisosEmergentes`, `avisar`, `useAvisoEmergente`, `cerrarAviso` | `Toast` | Panel sólido (HeroUI usa `surface`, translúcida en oscuro). Nunca tapa las acciones de la página: se corre lo justo para no cruzarse con lo marcado `data-avisos-evitar` (barra de acción, barra de navegación, isla dinámica, barra de guardar, pie de tarjeta y franja de la ficha); un pie propio con botones lleva el mismo atributo |
 | `Migas` | `Breadcrumbs` | |
 | `Selector`, `CampoSelector` | `Select`, `Select.Trigger`, `Select.Value`, `Select.Indicator`, `Select.Popover`, `ListBox`, `ListBox.Item`, `Label` | Se escriben con `<option>` como antes. `register`, `reset` y `setValue` siguen sirviendo: el `ref` va a un input oculto con el `name` y cada escritura de `value` mueve la opción (`control-nativo.tsx`); `onChange(e)` recibe `e.target.value`. El botón lleva `data-valor`. Chevron de Lucide. En el teléfono la lista es un popover del ancho del campo que no se sale de la pantalla |
 | `SelectorFecha`, `SelectorRangoFechas` | `DatePicker`, `DateRangePicker` | |
@@ -1840,6 +1840,19 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 - `Bloque` pasa a la tarjeta isla de 16 px.
 - Falta (PR 2): «Actividad reciente» (registro de acciones), que necesita un endpoint de listado de
   `auditoria.acciones`.
+
+## Tickets al estilo Argos (pantallas de operación, PR 3, dic. 2026)
+
+- **Bandeja:** `EncabezadoPagina` (título, «?» y «Nuevo ticket»); las vistas (Activos, Asignados a mí, Sin asignar, En
+  espera, Todos y las propias) son `PestanasSegmentadas` con contador **dentro de la tarjeta de la lista**, encima del
+  buscador y los filtros. Si los filtros no coinciden con ninguna vista aparece la pestaña «Filtros a mano» en lugar de
+  marcar otra. «Guardar vista» y «Eliminar vista» van en esa misma fila.
+- **Menú `⋯` por fila:** Vista rápida, Abrir ficha, **Asignarme** (la acción más frecuente, al instante, con su
+  `Idempotency-Key`; solo con `tickets.asignar`, en un ticket no cerrado y que no sea ya tuyo) y Asignar…
+- **Ficha:** el resumen de la derecha es una tarjeta isla (`surface-card`) y los mensajes de la conversación son filas
+  separadas por una línea (sin caja por mensaje); la nota interna y el correo retenido se distinguen por fondo ámbar y franja.
+  El contacto del alta rápida se separa con `border-t`, no con otra caja.
+- Ningún archivo de tickets estaba en `pantallasConFilasEnCaja`, así que la lista de deuda no cambia.
 
 ## Plan por fases
 

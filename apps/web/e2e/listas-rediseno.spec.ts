@@ -127,7 +127,7 @@ test.describe("«Asignar…» desde la fila", () => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/tickets");
-        await page.getByRole("group", { name: "Vistas" }).getByRole("button", { name: /^Todos/ }).click();
+        await page.getByRole("group", { name: "Vistas" }).getByRole("tab", { name: /^Todos/ }).click();
         await page.getByLabel("Buscar").fill("ya atendida");
         await expect(fila(page, "data-ticket", "TK-000131")).toBeVisible();
         await expect(page.locator("[data-ticket]").filter({ visible: true })).toHaveCount(1);
