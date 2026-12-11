@@ -246,6 +246,8 @@ type OrdenDetalle struct {
 	DatosArgos *argos.CopiaArgos `json:"datosArgos,omitempty" doc:"Solo en el detalle (GET /ordenes/{id}): lo que Iris sabía del cliente y del servicio de Argos al crear la orden (dirección, teléfono, plan, IP…). Se conserva tal cual; el panel lo muestra si la ficha no se puede leer. Ausente si se creó sin cliente de Argos o sin su instantánea"`
 	// CorteManual: la solicitud de Argos de una orden corte_catv o reconexion_catv (0.15.0 §13.2).
 	CorteManual *CorteManualOrden `json:"corteManual,omitempty" doc:"Solo en una orden de corte o reconexión de cable: la solicitud de Argos (causa visible) y lo que Iris le informa"`
+	// ClavesEquipo: el paso «Claves de los equipos» (contrato argosisp.md 0.16.0 §14).
+	ClavesEquipo *ClavesEquipoOrden `json:"clavesEquipo,omitempty" doc:"Solo en una instalación o una visita: si el paso está disponible (Argos en 0.16.0), si la empresa lo exige y las claves anotadas, sin la clave ni el usuario"`
 }
 
 // CitaOrden es la cita de la agenda de una orden programada.

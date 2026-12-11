@@ -58,4 +58,22 @@ describe("la orden paso a paso", () => {
         expect(pasos.find((p) => p.paso === "checklist")).toMatchObject({ completo: true, opcional: true });
         expect(siguientePaso(o)).toBe("cierre");
     });
+
+    it("con Argos en 0.16.0, «Claves de los equipos» va antes de la firma: anotar o saltar con motivo", () => {
+        const base = {
+            estado: "en_sitio" as const,
+            enSitioEn: "2026-10-31T15:00:00Z",
+            tipo: "visita" as const,
+            checklist: [],
+        };
+        const sin = orden({ ...base, clavesEquipo: { disponible: true, exigidas: false, equipos: [] } });
+        expect(estadoPasos(sin).map((p) => p.paso)).toEqual(["llegada", "checklist", "materiales", "fotos", "claves", "cierre"]);
+        expect(siguientePaso(sin)).toBe("claves");
+        expect(progresoPasos(sin)).toEqual({ listos: 4, total: 5 });
+        expect(faltantesAntesDeFirmar(sin)).toEqual(["Anota las claves de los equipos o salta el paso con su motivo."]);
+        const saltada = orden({ ...base, clavesEquipo: { disponible: true, exigidas: false, equipos: [], omision: { motivo: "equipo_sin_clave", usuarioId: 1, ocurridoEn: "2026-10-31T15:10:00Z" } } });
+        expect(siguientePaso(saltada)).toBe("cierre");
+        const sinArgos = orden({ ...base, clavesEquipo: { disponible: false, exigidas: false, equipos: [] } });
+        expect(estadoPasos(sinArgos).some((p) => p.paso === "claves")).toBe(false);
+    });
 });

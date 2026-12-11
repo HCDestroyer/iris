@@ -5,7 +5,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * · fotos → «Firma del cliente y cierre», y la barra inferior.
  */
 
-export type Paso = "Llegada" | "Checklist" | "Materiales y equipos" | "Fotos" | "Firma del cliente y cierre";
+export type Paso = "Llegada" | "Checklist" | "Materiales y equipos" | "Fotos" | "Claves de los equipos" | "Firma del cliente y cierre";
 
 /**
  * El aviso emergente de la app de campo (el `Toast` de HeroUI arriba): el de adelante que no se

@@ -273,6 +273,7 @@ type CampoAjuste struct {
 	UpdatedAt             time.Time
 	ActivacionModo        string
 	CierreExigeBienvenida bool
+	CierreExigeClaves     bool
 }
 
 type CampoCobro struct {
@@ -473,6 +474,17 @@ type CampoOrdenChecklistHistorial struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	FormularioID uuid.UUID
+}
+
+type CampoOrdenClavesOmision struct {
+	OrdenID     int64
+	Motivo      string
+	Detalle     *string
+	UsuarioID   int64
+	OperacionID *uuid.UUID
+	OcurridoEn  time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type CampoOrdenEquipo struct {

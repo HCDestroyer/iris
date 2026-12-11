@@ -66,6 +66,30 @@ export const TEXTO_SENSIBLES_BORRADAS = "Los datos del titular se borraron por s
 
 export const CONDICIONES = { buena: "Buena", danada: "Dañada", perdido: "Perdido" } as const;
 
+/** Equipos del cliente en Argos (contrato 0.16.0 §14). */
+export const ROLES_EQUIPO_CLIENTE = {
+    antena_cliente: "Antena del cliente (CPE)",
+    router_cliente: "Router del cliente",
+    onu: "ONU",
+} as const;
+
+/** Por qué se saltó «Claves de los equipos». */
+export const MOTIVOS_SIN_CLAVES_TEXTO = {
+    cliente_no_la_dio: "El cliente no quiso darla",
+    sin_acceso_al_equipo: "No hubo acceso al equipo",
+    equipo_sin_clave: "El equipo no tiene clave",
+    otro: "Otro motivo",
+} as const;
+
+/** Cómo va la clave de un equipo hacia Argos (sin mostrar nunca la clave). */
+export const ESTADOS_CLAVE = {
+    por_enviar: "Se envía al cerrar",
+    pendiente: "Pendiente",
+    registrada: "Clave registrada en Argos",
+    error: "Error",
+    descartada: "Descartada",
+} as const;
+
 export const OPERACIONES: Record<TipoOperacionLote, string> = {
     "orden.iniciar_camino": "En camino",
     "orden.llegar": "Llegué",
@@ -97,6 +121,8 @@ export const OPERACIONES: Record<TipoOperacionLote, string> = {
     "orden.cambiar_plan": "Cambio de plan",
     "orden.activar_servicio": "Activar servicio",
     "orden.firmar_contrato": "Firma del contrato",
+    "equipo.anotar_clave": "Clave de un equipo",
+    "orden.omitir_claves": "Claves de los equipos saltadas",
 };
 
 /** Motivo de un rechazo o error de la API, en palabras del técnico. */
@@ -153,6 +179,18 @@ const PROBLEMAS: Record<string, string> = {
     traslado_de_otro_tecnico: "Ese traslado es para otro técnico.",
     lineas_invalidas: "Las líneas recibidas no coinciden con el traslado.",
     firma_invalida: "La firma no es válida: vuelve a firmar.",
+    // Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14). Nunca repiten la clave.
+    clave_invalida: "La clave debe tener de 1 a 128 caracteres, sin saltos de línea ni tabuladores. Descártala y anótala otra vez.",
+    usuario_invalido: "El usuario debe tener hasta 64 caracteres, sin saltos de línea ni tabuladores. Descártala y anótala otra vez.",
+    mac_invalida: "La MAC debe tener 12 dígitos hexadecimales (AA:BB:CC:DD:EE:FF). Descártala y anótala otra vez.",
+    identificador_requerido: "Falta la serie o la MAC del equipo. Descártala y anótala otra vez.",
+    identificador_doble: "Anota la serie o la MAC, no las dos. Descártala y anótala otra vez.",
+    rol_requerido: "Elige qué equipo es: antena, router u ONU.",
+    claves_no_disponibles: "Argos aún no recibe las claves desde Iris: anótalas en Argos.",
+    claves_no_aplican: "Las claves se anotan al cerrar una instalación o una visita.",
+    claves_exigidas: "La empresa exige anotar la clave de al menos un equipo: no se puede saltar.",
+    claves_anotadas: "Ya anotaste claves en esta orden: no hace falta saltar el paso.",
+    faltan_claves_equipo: "La empresa exige anotar la clave de al menos un equipo antes de cerrar.",
     // llamada.directa (E4c fase 3, contratos/sync.md §2).
     limite_llamadas: "Llegaste al límite de 20 llamadas desde tu celular por día en esta orden: esta no quedó anotada.",
     hora_invalida: "La hora del teléfono no cuadra con la orden (revisa la fecha y la hora del celular): la llamada no quedó anotada.",

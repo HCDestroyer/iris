@@ -19,6 +19,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/administracion/bandeja` | `administracion/bandeja` | `docs/manual/administracion/bandeja.md` |
 | `/administracion/buzones (nuevo y editar)` | `administracion/buzones` | `docs/manual/administracion/buzones.md` |
 | `/administracion/integraciones/centralita (conexión, teléfono y extensiones)` | `administracion/centralita` | `docs/manual/administracion/centralita.md` |
+| `/administracion/integraciones/centralita/llamadas` | `administracion/centralita-llamadas` | `docs/manual/administracion/centralita-llamadas.md` |
 | `/administracion/colas (nueva y editar)` | `administracion/colas` | `docs/manual/administracion/colas.md` |
 | `/administracion/conexion-meta` | `administracion/conexion-meta` | `docs/manual/administracion/conexion-meta.md` |
 | `/administracion/correo` | `administracion/correo` | `docs/manual/administracion/correo.md` |
@@ -46,6 +47,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/campo (Chat)` | `campo/chat` | `docs/manual/campo/chat.md` |
 | `/campo?orden=N&paso=checklist` | `campo/checklist` | `docs/manual/campo/checklist.md` |
 | `/campo?orden=N (firma y cierre)` | `campo/cierre` | `docs/manual/campo/cierre.md` |
+| `/campo?orden=N&paso=claves` | `campo/claves-equipos` | `docs/manual/campo/claves-equipos.md` |
 | `/campo?orden=N&paso=fotos` | `campo/fotos` | `docs/manual/campo/fotos.md` |
 | `/campo (Hoy)` | `campo/hoy` | `docs/manual/campo/hoy.md` |
 | `/campo?orden=N&paso=llegada` | `campo/llegada` | `docs/manual/campo/llegada.md` |

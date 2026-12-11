@@ -41,6 +41,7 @@ const ETIQUETAS: Readonly<Record<string, string>> = {
     "/administracion/integraciones/centralita": "Centralita",
     "/administracion/integraciones/centralita/conexion": "Conexión con Issabel",
     "/administracion/integraciones/centralita/telefono": "Teléfono en Iris",
+    "/administracion/integraciones/centralita/llamadas": "Historial de llamadas",
     "/administracion/plantillas": "Plantillas de formulario",
     "/administracion/plantillas/nueva": "Nueva plantilla",
     "/administracion/roles": "Roles y permisos",
