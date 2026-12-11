@@ -51,7 +51,7 @@ import { conectar, ErrorMicrofono, navegadorAdmiteLlamadas, ofrecer, pedirMicrof
 import { motivoDeCodigo, SIN_CONTESTAR_RIESGO } from "@/lib/voz/presentacion";
 import { sonarTimbre } from "@/lib/voz/timbre";
 import type { Llamada } from "@/lib/voz/tipos";
-import { claveLinea, type Linea } from "@/lib/llamadas/coordinar";
+import { claveLinea, SIN_ESPERA_OTRA_PESTANA, type Linea } from "@/lib/llamadas/coordinar";
 import { useCoordinador, usePublicarLineas } from "../llamadas/coordinador";
 
 /*
@@ -694,13 +694,20 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
         contestando.current = true;
         const id = e.llamada.id;
         const ctx = { empresa: empresaMontada, yoId };
-        // «Pausar y contestar»: la otra llamada (de la centralita) queda en espera antes de abrir el micrófono.
-        coordinador.pausarOtras(claveLinea("whatsapp", id));
         void (async () => {
             const candado = await tomarCandado(`iris-llamada-${id}`);
-            contestando.current = false;
             if (!candado) {
+                contestando.current = false;
                 despachar({ tipo: "otra_pestana" });
+                return;
+            }
+            // «Pausar y contestar»: las otras llamadas (de la centralita, aquí o en otra pestaña) quedan en
+            // espera ANTES de abrir el micrófono; si otra pestaña no lo confirma, no se contesta (§3.13).
+            const pausadas = await coordinador.pausarOtras(claveLinea("whatsapp", id));
+            contestando.current = false;
+            if (!pausadas) {
+                candado.liberar();
+                if (estadoRef.current.fase === "sonando") despachar({ tipo: "fallo", motivo: "otra_llamada", detalle: SIN_ESPERA_OTRA_PESTANA.titulo });
                 return;
             }
             if (estadoRef.current.fase !== "sonando" || llamadaDe(estadoRef.current)?.id !== id) {
@@ -814,10 +821,14 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
             despachar({ tipo: "llamar", conversacionId: destino.id, titulo: destino.titulo });
             if (estadoRef.current.fase !== "llamando") return;
             intento.current = mio;
-            // Llamar estando en una de la centralita: esa queda en espera (§3.13).
-            coordinador.pausarOtras(claveLinea("whatsapp", "saliente"));
             void (async () => {
                 try {
+                    // Llamar estando en una de la centralita: esa queda en espera antes del micrófono (§3.13).
+                    if (!(await coordinador.pausarOtras(claveLinea("whatsapp", "saliente")))) {
+                        if (vivo()) despachar({ tipo: "fallo", motivo: "otra_llamada", detalle: SIN_ESPERA_OTRA_PESTANA.titulo });
+                        return;
+                    }
+                    if (!vivo()) return;
                     if (opciones.sinContestar === undefined) {
                         // «Devolver la llamada» no conoce el permiso: se lee ANTES de pedir el micrófono.
                         // Sin permiso (o sin poder leerlo) no se llama ni se abre el micrófono.
@@ -1007,7 +1018,8 @@ export function ProveedorVoz({ children, contesta = true }: { children: ReactNod
     usePublicarLineas("whatsapp", lineas, { espera: (_id, si) => ponerEnEspera(si) });
     const claveActual = lineas[0]?.clave;
     const volver = useCallback(() => {
-        if (claveActual) coordinador.cambiarA(claveActual);
+        if (!claveActual) return;
+        void coordinador.cambiarA(claveActual).then((ok) => ok || avisar({ tono: "error", titulo: SIN_ESPERA_OTRA_PESTANA.titulo, descripcion: SIN_ESPERA_OTRA_PESTANA.detalle }));
     }, [coordinador, claveActual]);
 
     // --- Timbre ----------------------------------------------------------------------------------

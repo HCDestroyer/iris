@@ -93,6 +93,12 @@ export function lineasEnEspera(lineas: readonly Linea[], activa: Linea | null): 
 }
 
 /** Lo que cada sistema sabe hacer con sus llamadas. */
+/** Lo que se dice cuando otra pestaña no confirma que puso su llamada en espera (no se abre el micrófono). */
+export const SIN_ESPERA_OTRA_PESTANA = {
+    titulo: "No se pudo poner en espera la llamada de la otra pestaña",
+    detalle: "Para no tener dos llamadas con audio a la vez, esta no se contestó. Pon la otra en espera (o cuélgala) e intenta otra vez.",
+};
+
 export type AccionesOrigen = {
     espera: (id: string, si: boolean) => void;
 };
@@ -102,15 +108,54 @@ type Publicado = { lineas: readonly Linea[]; acciones: AccionesOrigen; firma: st
 /** Lo mínimo de un `BroadcastChannel` (para probarlo sin navegador). */
 export type CanalPestanas = Pick<BroadcastChannel, "postMessage" | "onmessage" | "close">;
 
+/** Una llamada de esta pestaña como viaja a las otras: con desde cuándo está activa (sin espera). */
+type LineaViaje = Linea & { activaDesde: number | null };
+
 type MensajePestanas =
-    | { tipo: "lineas"; pestana: string; lineas: Linea[] }
+    | { tipo: "lineas"; pestana: string; lineas: LineaViaje[] }
     | { tipo: "pedir"; pestana: string }
     | { tipo: "adios"; pestana: string }
-    | { tipo: "espera"; pestana: string; para: string; clave: string; si: boolean };
+    /** Solo se pide poner en espera: sacar de la espera lo hace cada pestaña con su «Volver». */
+    | { tipo: "espera"; pestana: string; para: string; clave: string; si: true };
 
-/** Cada cuánto una pestaña vuelve a contar sus llamadas, y cuándo se dan por perdidas las de una que calló. */
+/** Cada cuánto una pestaña vuelve a contar sus llamadas. */
 export const LATIDO_PESTANAS_MS = 5_000;
-export const VENCE_PESTANA_MS = 20_000;
+/**
+ * Cuándo se dan por perdidas las llamadas de una pestaña que dejó de latir sin despedirse (se cerró
+ * de golpe). Largo a propósito: mientras cuente, contestar aquí exige que esa pestaña confirme la
+ * espera, y si no confirma no se abre el micrófono (más vale no contestar que dos audios abiertos).
+ */
+export const VENCE_PESTANA_MS = 120_000;
+/** Cuánto se espera a que otra pestaña confirme que puso su llamada en espera. */
+export const CONFIRMAR_ESPERA_MS = 2_000;
+
+const FASES: readonly FaseLinea[] = ["sonando", "conectando", "llamando", "en_curso"];
+
+/** Lo que llega de otra pestaña se revisa campo por campo: lo que no tiene forma de llamada se descarta. */
+function lineaValida(x: unknown): LineaViaje | null {
+    if (!x || typeof x !== "object") return null;
+    const l = x as Record<string, unknown>;
+    const texto = (v: unknown, max = 200) => typeof v === "string" && v.length <= max;
+    if (!texto(l.clave) || !texto(l.id) || (l.origen !== "whatsapp" && l.origen !== "centralita")) return null;
+    if (!FASES.includes(l.fase as FaseLinea) || typeof l.enEspera !== "boolean" || typeof l.pausable !== "boolean" || !texto(l.nombre, 300)) return null;
+    const numero = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v));
+    if (!numero(l.desde) || !numero(l.activaDesde ?? null)) return null;
+    return {
+        clave: l.clave as string,
+        id: l.id as string,
+        origen: l.origen,
+        fase: l.fase as FaseLinea,
+        enEspera: l.enEspera,
+        pausable: l.pausable,
+        nombre: l.nombre as string,
+        desde: l.desde as number | null,
+        activaDesde: (l.activaDesde as number | null | undefined) ?? null,
+    };
+}
+
+const activa = (l: Linea) => ocupa(l) && l.pausable && !l.enEspera;
+
+type Espera = { pestana: string; clave: string; listo: (ok: boolean) => void };
 
 /** El coordinador de una pestaña: reúne las llamadas de los dos sistemas (y las de sus otras pestañas). */
 export class CoordinadorLlamadas {
@@ -118,10 +163,21 @@ export class CoordinadorLlamadas {
     private oyentes = new Set<() => void>();
     private foto: readonly Linea[] = [];
     private propias: Linea[] = [];
-    private remotas = new Map<string, { lineas: Linea[]; visto: number }>();
+    private remotas = new Map<string, { lineas: LineaViaje[]; visto: number }>();
+    /** Desde cuándo está activa (sin espera) cada llamada de esta pestaña. */
+    private activasDesde = new Map<string, number>();
+    private esperas = new Set<Espera>();
     private canal: CanalPestanas | null = null;
     private pestana = "";
     private ahora: () => number = Date.now;
+
+    suscribir = (f: () => void): (() => void) => {
+        this.oyentes.add(f);
+        return () => void this.oyentes.delete(f);
+    };
+
+    /** Las llamadas de todos los sistemas (la misma referencia mientras no cambien). */
+    lineas = (): readonly Linea[] => this.foto;
 
     /**
      * Une esta pestaña con las demás de la misma persona. Devuelve cómo soltarse (al desmontar o al
@@ -131,7 +187,7 @@ export class CoordinadorLlamadas {
         this.canal = canal;
         this.pestana = pestana;
         this.ahora = ahora;
-        canal.onmessage = (e: MessageEvent) => this.recibir(e.data as MensajePestanas);
+        canal.onmessage = (e: MessageEvent) => this.recibir(e.data);
         this.enviar({ tipo: "pedir", pestana });
         this.contarme();
         const latido = globalThis.setInterval(() => {
@@ -144,6 +200,7 @@ export class CoordinadorLlamadas {
             canal.onmessage = null;
             canal.close();
             this.canal = null;
+            for (const e of [...this.esperas]) e.listo(false);
             if (this.remotas.size > 0) {
                 this.remotas.clear();
                 this.componer();
@@ -164,47 +221,6 @@ export class CoordinadorLlamadas {
         if (cambio) this.componer();
     }
 
-    private enviar(m: MensajePestanas) {
-        try {
-            this.canal?.postMessage(m);
-        } catch {
-            // Canal cerrado: nada que avisar.
-        }
-    }
-
-    /** Cuenta a las otras pestañas las llamadas de esta que ocupan. */
-    private contarme() {
-        this.enviar({ tipo: "lineas", pestana: this.pestana, lineas: this.propias.filter(ocupa) });
-    }
-
-    private recibir(m: MensajePestanas) {
-        if (!m || typeof m !== "object" || m.pestana === this.pestana) return;
-        if (m.tipo === "pedir") return this.contarme();
-        if (m.tipo === "adios") {
-            if (this.remotas.delete(m.pestana)) this.componer();
-            return;
-        }
-        if (m.tipo === "lineas") {
-            const antes = JSON.stringify(this.remotas.get(m.pestana)?.lineas ?? []);
-            this.remotas.set(m.pestana, { lineas: Array.isArray(m.lineas) ? m.lineas : [], visto: this.ahora() });
-            if (antes !== JSON.stringify(m.lineas)) this.componer();
-            return;
-        }
-        if (m.tipo === "espera" && m.para === this.pestana) {
-            // Otra pestaña va a atender una llamada: esta pone la suya en espera.
-            const l = this.propias.find((x) => x.clave === m.clave);
-            if (l?.pausable) this.accionesDe(l)?.espera(l.id, m.si);
-        }
-    }
-
-    suscribir = (f: () => void): (() => void) => {
-        this.oyentes.add(f);
-        return () => void this.oyentes.delete(f);
-    };
-
-    /** Las llamadas de todos los sistemas (la misma referencia mientras no cambien). */
-    lineas = (): readonly Linea[] => this.foto;
-
     /**
      * Un sistema dice qué llamadas tiene (reemplaza lo anterior). `fuente`: quién publica (un mismo
      * origen puede tener dos fuentes: el teléfono de Iris y la ventana de E4a).
@@ -220,20 +236,48 @@ export class CoordinadorLlamadas {
         if (this.origenes.delete(fuente)) this.avisar();
     }
 
-    /** Antes de contestar o llamar con `clave`: todas las demás con audio aquí quedan en espera. */
-    pausarOtras(clave: string): void {
+    /**
+     * Antes de contestar o llamar con `clave`: todas las demás con audio quedan en espera. Las de esta
+     * pestaña, al instante; las de otra pestaña, cuando esa lo confirma (publica la llamada en espera,
+     * o ya sin ella). `false`: alguna no confirmó en `CONFIRMAR_ESPERA_MS` y **no** se debe abrir el
+     * micrófono (ni contestar ni marcar).
+     */
+    pausarOtras(clave: string): Promise<boolean> {
+        const pendientes: Promise<boolean>[] = [];
         for (const l of aPausar(this.foto, clave)) {
-            if (l.remota !== undefined) this.enviar({ tipo: "espera", pestana: this.pestana, para: l.remota, clave: l.clave.slice(l.remota.length + 1), si: true });
-            else this.accionesDe(l)?.espera(l.id, true);
+            if (l.remota === undefined) {
+                this.accionesDe(l)?.espera(l.id, true);
+                continue;
+            }
+            const suya = l.clave.slice(l.remota.length + 1);
+            const pestana = l.remota;
+            pendientes.push(
+                new Promise<boolean>((resolver) => {
+                    const e: Espera = {
+                        pestana,
+                        clave: suya,
+                        listo: (ok) => {
+                            if (!this.esperas.delete(e)) return;
+                            globalThis.clearTimeout(plazo);
+                            resolver(ok);
+                        },
+                    };
+                    const plazo = globalThis.setTimeout(() => e.listo(false), CONFIRMAR_ESPERA_MS);
+                    this.esperas.add(e);
+                    this.enviar({ tipo: "espera", pestana: this.pestana, para: pestana, clave: suya, si: true });
+                }),
+            );
         }
+        return Promise.all(pendientes).then((r) => r.every(Boolean));
     }
 
-    /** «Volver con …»: esa sale de la espera y la que se hablaba entra en espera. */
-    cambiarA(clave: string): void {
+    /** «Volver con …»: esa sale de la espera y la que se hablaba entra en espera (si se pudo). */
+    async cambiarA(clave: string): Promise<boolean> {
         const l = this.foto.find((x) => x.clave === clave);
-        if (!l || !l.pausable || l.remota !== undefined) return;
-        this.pausarOtras(clave);
+        if (!l || !l.pausable || l.remota !== undefined) return false;
+        if (!(await this.pausarOtras(clave))) return false;
         this.accionesDe(l)?.espera(l.id, false);
+        return true;
     }
 
     private accionesDe(l: Linea): AccionesOrigen | null {
@@ -241,14 +285,79 @@ export class CoordinadorLlamadas {
         return null;
     }
 
+    private enviar(m: MensajePestanas) {
+        try {
+            this.canal?.postMessage(m);
+        } catch {
+            // Canal cerrado: nada que avisar.
+        }
+    }
+
+    /** Cuenta a las otras pestañas las llamadas de esta que ocupan. */
+    private contarme() {
+        if (!this.canal) return;
+        const lineas: LineaViaje[] = this.propias.filter(ocupa).map((l) => ({ ...l, activaDesde: this.activasDesde.get(l.clave) ?? null }));
+        this.enviar({ tipo: "lineas", pestana: this.pestana, lineas });
+    }
+
+    private recibir(dato: unknown) {
+        if (!dato || typeof dato !== "object") return;
+        const m = dato as Partial<MensajePestanas> & { pestana?: unknown };
+        if (typeof m.pestana !== "string" || m.pestana === this.pestana || m.pestana.length > 100) return;
+        const pestana = m.pestana;
+        if (m.tipo === "pedir") return this.contarme();
+        if (m.tipo === "adios") {
+            // Se cerró: sus llamadas terminan con ella (no queda ninguna abierta allá).
+            for (const e of [...this.esperas]) if (e.pestana === pestana) e.listo(true);
+            if (this.remotas.delete(pestana)) this.componer();
+            return;
+        }
+        if (m.tipo === "lineas") {
+            const lineas = (Array.isArray(m.lineas) ? m.lineas : []).map(lineaValida).filter((l): l is LineaViaje => l !== null);
+            const antes = JSON.stringify(this.remotas.get(pestana)?.lineas ?? []);
+            this.remotas.set(pestana, { lineas, visto: this.ahora() });
+            // ¿Confirmó la espera que se le pidió? (en espera, o ya no la tiene)
+            for (const e of [...this.esperas]) {
+                if (e.pestana !== pestana) continue;
+                const l = lineas.find((x) => x.clave === e.clave);
+                if (!l || l.enEspera || !ocupa(l)) e.listo(true);
+            }
+            if (antes !== JSON.stringify(lineas)) this.componer();
+            this.resolverChoque(pestana, lineas);
+            return;
+        }
+        if (m.tipo === "espera" && m.para === this.pestana && m.si === true && typeof m.clave === "string") {
+            // Otra pestaña va a atender una llamada: esta pone la suya en espera.
+            const l = this.propias.find((x) => x.clave === m.clave);
+            if (l?.pausable) this.accionesDe(l)?.espera(l.id, true);
+        }
+    }
+
+    /**
+     * Respaldo: si aun así otra pestaña y esta tienen cada una una llamada activa (sin espera), la que
+     * se activó antes se pone en espera (las dos pestañas llegan a la misma decisión).
+     */
+    private resolverChoque(pestana: string, lineas: readonly LineaViaje[]) {
+        const suyas = lineas.filter(activa);
+        if (suyas.length === 0) return;
+        const suya = Math.max(...suyas.map((l) => l.activaDesde ?? 0));
+        for (const l of this.propias.filter(activa)) {
+            const mia = this.activasDesde.get(l.clave) ?? 0;
+            if (mia < suya || (mia === suya && this.pestana < pestana)) this.accionesDe(l)?.espera(l.id, true);
+        }
+    }
+
     private avisar() {
         this.propias = [...this.origenes.values()].flatMap((p) => p.lineas);
+        const ahora = this.ahora();
+        for (const clave of [...this.activasDesde.keys()]) if (!this.propias.some((l) => l.clave === clave && activa(l))) this.activasDesde.delete(clave);
+        for (const l of this.propias) if (activa(l) && !this.activasDesde.has(l.clave)) this.activasDesde.set(l.clave, ahora);
         this.contarme();
         this.componer();
     }
 
     private componer() {
-        const remotas = [...this.remotas.entries()].flatMap(([p, r]) => r.lineas.map((l) => ({ ...l, clave: `${p}/${l.clave}`, remota: p })));
+        const remotas = [...this.remotas.entries()].flatMap(([p, r]) => r.lineas.map((v): Linea => ({ clave: `${p}/${v.clave}`, origen: v.origen, id: v.id, fase: v.fase, enEspera: v.enEspera, pausable: v.pausable, nombre: v.nombre, desde: v.desde, remota: p })));
         this.foto = [...this.propias, ...remotas];
         for (const f of this.oyentes) f();
     }

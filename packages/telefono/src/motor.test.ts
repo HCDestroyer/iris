@@ -160,7 +160,7 @@ const micro = () => {
     return { getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream;
 };
 
-function armar(o: { abrir?: () => Promise<SesionTelefono>; microfono?: () => Promise<MediaStream>; registrar?: boolean } = {}) {
+function armar(o: { abrir?: () => Promise<SesionTelefono>; microfono?: () => Promise<MediaStream>; registrar?: boolean; alFallarEspera?: (que: "espera" | "volver") => void; reproducir?: () => () => void } = {}) {
     const sockets: WsFalso[] = [];
     const uas: UaFalso[] = [];
     let n = 0;
@@ -175,7 +175,8 @@ function armar(o: { abrir?: () => Promise<SesionTelefono>; microfono?: () => Pro
             return ua;
         },
         pedirMicrofono: o.microfono ?? (() => Promise.resolve(micro())),
-        reproducir: () => () => undefined,
+        reproducir: o.reproducir ?? (() => () => undefined),
+        ...(o.alFallarEspera ? { alFallarEspera: o.alFallarEspera } : {}),
         timbre: () => {
             timbres.sonando++;
             return { detener: () => void timbres.sonando-- };
@@ -470,6 +471,116 @@ describe("llamadas", () => {
         expect(pista.enabled).toBe(true);
         expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
         a.motor.colgar(id);
+    });
+
+    it("con la espera pendiente, JsSIP no reabre el micrófono: ni quitar el silencio ni un unhold del otro lado", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        try {
+            const pista = { enabled: true, stop: vi.fn() };
+            const a = armar({ microfono: () => Promise.resolve({ getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream) });
+            await a.motor.encender("204");
+            await vi.advanceTimersByTimeAsync(0);
+            a.sockets[0]?.onopen?.();
+            const s = a.uas[0]?.sonar("+50255123480");
+            const id = a.motor.leer().llamadas[0]?.id ?? "";
+            await a.motor.contestar(id);
+            s?.emitir("accepted");
+            if (!s) throw new Error("sin sesión");
+            // Como JsSIP con su _localHold en false: hold() no puede, y unmute / unhold remoto reactivan la pista.
+            s.hold = () => false;
+            const unmute = vi.fn(() => {
+                pista.enabled = true;
+                s.emitir("unmuted");
+            });
+            s.unmute = unmute;
+            a.motor.silenciar(id, true);
+            a.motor.espera(id, true);
+            expect(pista.enabled).toBe(false);
+            // Quitar el silencio en espera: no se llama a JsSIP y la pista sigue cerrada.
+            a.motor.silenciar(id, false);
+            expect(unmute).not.toHaveBeenCalled();
+            expect(pista.enabled).toBe(false);
+            expect(a.motor.leer().llamadas[0]?.silenciada).toBe(false);
+            // Un unmuted o un unhold del otro lado que reactivan la pista: se vuelve a cerrar.
+            pista.enabled = true;
+            s.emitir("unmuted");
+            expect(pista.enabled).toBe(false);
+            pista.enabled = true;
+            s.emitir("unhold", { originator: "remote" });
+            expect(pista.enabled).toBe(false);
+            a.motor.colgar(id);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("la espera no se aplica tras los reintentos: avisa y calla el audio de esa llamada; una sola cadena de reintentos", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        try {
+            const fallos: string[] = [];
+            const parar = vi.fn();
+            const reproducir = vi.fn(() => parar);
+            const a = armar({ alFallarEspera: (q) => fallos.push(q), reproducir });
+            await a.motor.encender("204");
+            await vi.advanceTimersByTimeAsync(0);
+            a.sockets[0]?.onopen?.();
+            const s = a.uas[0]?.sonar("+50255123480");
+            const id = a.motor.leer().llamadas[0]?.id ?? "";
+            await a.motor.contestar(id);
+            s?.emitir("accepted");
+            if (!s) throw new Error("sin sesión");
+            // El audio remoto llega y suena.
+            const pc = new EventTarget();
+            s.emitir("peerconnection", { peerconnection: pc as unknown as RTCPeerConnection });
+            pc.dispatchEvent(Object.assign(new Event("track"), { streams: [{} as MediaStream], track: {} }));
+            expect(reproducir).toHaveBeenCalledTimes(1);
+            const hold = vi.fn(() => false);
+            s.hold = hold;
+            a.motor.espera(id, true);
+            a.motor.espera(id, true);
+            await vi.advanceTimersByTimeAsync(400 * 25);
+            // 1 + 20 intentos, no el doble.
+            expect(hold).toHaveBeenCalledTimes(21);
+            expect(fallos).toEqual(["espera"]);
+            expect(parar).toHaveBeenCalled();
+            // Volver: suelta la espera pendiente y el audio vuelve a sonar.
+            a.motor.espera(id, false);
+            expect(reproducir).toHaveBeenCalledTimes(2);
+            expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("unhold() no se puede: se reintenta y el micrófono sigue cerrado hasta que vuelve de verdad", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        try {
+            const pista = { enabled: true, stop: vi.fn() };
+            const a = armar({ microfono: () => Promise.resolve({ getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream) });
+            await a.motor.encender("204");
+            await vi.advanceTimersByTimeAsync(0);
+            a.sockets[0]?.onopen?.();
+            const s = a.uas[0]?.sonar("+50255123480");
+            const id = a.motor.leer().llamadas[0]?.id ?? "";
+            await a.motor.contestar(id);
+            s?.emitir("accepted");
+            if (!s) throw new Error("sin sesión");
+            a.motor.espera(id, true);
+            expect(s.espera).toBe(true);
+            let ocupado = true;
+            const unhold = s.unhold.bind(s);
+            s.unhold = () => (ocupado ? false : unhold());
+            a.motor.espera(id, false);
+            expect(pista.enabled).toBe(false);
+            expect(a.motor.leer().llamadas[0]?.enEspera).toBe(true);
+            ocupado = false;
+            await vi.advanceTimersByTimeAsync(500);
+            expect(s.espera).toBe(false);
+            expect(pista.enabled).toBe(true);
+            expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("volver de la espera antes de que conteste: no se pone en espera al contestar", async () => {

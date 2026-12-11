@@ -1707,7 +1707,11 @@ curso.
     **siempre** al pedir la espera, sin depender de JsSIP: si `hold()` no se puede (aún marca, u otro
     re-INVITE en curso al alternar rápido), queda pendiente y se reintenta; el micrófono solo se
     reabre con «Volver» (evento `unhold`). Si una espera pendiente nunca llegó a aplicarse, «Volver»
-    la suelta y reabre el micrófono (nada de «En espera» muda).
+    la suelta y reabre el micrófono (nada de «En espera» muda). Mientras espera, JsSIP no sabe que
+    está en espera y un `unmute` o un unhold del otro lado le reactivan la pista: se vuelve a cerrar;
+    «Silenciar» queda deshabilitado y su estado se guarda sin tocar JsSIP. Tras 20 intentos sin
+    aplicarse, se avisa a la persona y se calla el audio de esa llamada aquí (vuelve con «Volver»);
+    si `unhold()` no se puede, también se reintenta y, si no hay manera, se avisa.
   - **WhatsApp no tiene espera de verdad** (la Calling API de Meta no tiene señal de espera). El
     equivalente seguro, solo en el navegador: **micrófono cerrado y el audio del cliente callado** en
     esta pestaña. El cliente oye silencio, nunca la otra conversación; la llamada sigue viva (cuenta
@@ -1749,12 +1753,18 @@ bloquean a WhatsApp porque el panel las pone en espera.
   etapa aparte.
 
 **Entre pestañas.** Las pestañas de la misma persona en el mismo navegador se cuentan sus llamadas
-por un `BroadcastChannel` (`iris-llamadas-<usuario>`; latido de 5 s, una pestaña que calla 20 s deja
-de contar y la que se cierra se despide). Una llamada en otra pestaña ocupa: la entrante dice
+por un `BroadcastChannel` (`iris-llamadas-<usuario>`; latido de 5 s; la que se cierra se despide). Una llamada en otra pestaña ocupa: la entrante dice
 «Estás en una llamada en otra pestaña. Si contestas, esa queda en espera…» y, al contestar, se le
 pide a esa pestaña que ponga la suya en espera. No va en la barra de esta pestaña (cada pestaña
-muestra las suyas). Así no quedan dos micrófonos abiertos aunque la centralita esté en otra pestaña
-(el 409 del servidor solo cuenta WhatsApp). **Límite:** otro navegador u otro equipo no se ve; ahí
+muestra las suyas). **Contestar o marcar espera la confirmación** de esa pestaña (que publique su
+llamada en espera, o ya sin ella): si no llega en 2 s (pestaña congelada, sin responder), **no se
+contesta ni se abre el micrófono** y se dice «No se pudo poner en espera la llamada de la otra
+pestaña». Respaldo para una carrera (las dos contestan casi a la vez): si dos pestañas quedan con una
+llamada activa cada una, la que se activó antes se pone en espera (las dos llegan a la misma
+decisión). Una pestaña que dejó de latir sin despedirse sigue contando 2 min (mientras tanto, contestar
+aquí exige su confirmación). Solo se aceptan órdenes «poner en espera» y las llamadas que llegan de
+otra pestaña se validan campo por campo (lo que no tiene forma se descarta). Así no quedan dos
+micrófonos abiertos aunque la centralita esté en otra pestaña (el 409 del servidor solo cuenta WhatsApp). **Límite:** otro navegador u otro equipo no se ve; ahí
 solo cuenta la regla del servidor (§3.5: primero a quien está libre). Sin eventos nuevos: el
 contrato de eventos no cambia.
 

@@ -15,7 +15,7 @@ import { ErrorMicrofono, permisoMicrofono, pedirMicrofono, soltarMicrofono } fro
 import { sonarTimbre } from "@/lib/voz/timbre";
 import type { Llamada } from "@/lib/voz/tipos";
 import { quienCentralita } from "@/lib/centralita/presentacion";
-import { claveLinea, type FaseLinea, type Linea } from "@/lib/llamadas/coordinar";
+import { claveLinea, SIN_ESPERA_OTRA_PESTANA, type FaseLinea, type Linea } from "@/lib/llamadas/coordinar";
 import { useCoordinador, usePublicarLineas } from "../llamadas/coordinador";
 
 /*
@@ -146,6 +146,13 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
                 reproducir,
                 timbre: sonarTimbre,
                 revisar: () => setReleer((n) => n + 1),
+                // La centralita no aceptó la espera (o el «Volver») tras varios intentos (§3.13).
+                alFallarEspera: (que, l) =>
+                    avisar(
+                        que === "espera"
+                            ? { tono: "error", titulo: `No se pudo poner en espera la llamada con ${l.nombre}`, descripcion: "Su micrófono y su audio quedaron cerrados aquí. Vuelve a ella o cuélgala.", duracion: 0 }
+                            : { tono: "error", titulo: `No se pudo volver a la llamada con ${l.nombre}`, descripcion: "La centralita no respondió. Toca «Volver» otra vez." },
+                    ),
             }),
     );
     const estado = useSyncExternalStore(motor.suscribir, motor.leer, motor.leer);
@@ -348,15 +355,20 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
 
     async function contestar(id: string) {
         setPanelAbierto(true);
-        // «Pausar y contestar»: una de WhatsApp queda en espera (las del teléfono las pone el motor).
-        coordinador.pausarOtras(claveLinea("centralita", id));
+        // «Pausar y contestar»: las otras (de WhatsApp, aquí o en otra pestaña) quedan en espera antes de
+        // abrir el micrófono; si otra pestaña no lo confirma, no se contesta (§3.13).
+        if (!(await coordinador.pausarOtras(claveLinea("centralita", id)))) return sinEspera();
         await motor.contestar(id);
     }
 
+    function sinEspera() {
+        avisar({ tono: "error", titulo: SIN_ESPERA_OTRA_PESTANA.titulo, descripcion: SIN_ESPERA_OTRA_PESTANA.detalle });
+    }
+
     function espera(id: string, si: boolean) {
-        // «Volver» con esta: la que se hablaba (de cualquier sistema) queda en espera.
-        if (!si) coordinador.pausarOtras(claveLinea("centralita", id));
-        motor.espera(id, si);
+        if (si) return motor.espera(id, true);
+        // «Volver» con esta: la que se hablaba (de cualquier sistema) queda en espera primero.
+        void coordinador.pausarOtras(claveLinea("centralita", id)).then((ok) => (ok ? motor.espera(id, false) : sinEspera()));
     }
 
     async function llamar(o: OpcionLlamar) {
@@ -367,6 +379,8 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
         }
         // El proveedor no se desmonta entre llamadas: otro destino es otro intento (clave nueva). La
         // misma llamada repetida conserva la clave, para no marcar dos veces si la primera llegó.
+        // Antes de marcar, las otras llamadas quedan en espera (§3.13).
+        if (!(await coordinador.pausarOtras(claveLinea("centralita", "saliente")))) return sinEspera();
         const destino = JSON.stringify(o.entrada);
         if (ultimoDestino.current !== destino) {
             ultimoDestino.current = destino;
@@ -385,7 +399,6 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
         const l = marcacion.llamada;
         if (l) actualizarLlamadaIris(l);
         setPanelAbierto(true);
-        coordinador.pausarOtras(claveLinea("centralita", "saliente"));
         const id = await motor.llamar(marcacion.destino, { numero: o.numero, nombre: o.nombre, llamadaId: l?.id ?? null, interna: !l });
         if (!id) avisar({ tono: "error", titulo: "No se pudo llamar", descripcion: "Revisa el micrófono y la conexión, e intenta otra vez." });
     }

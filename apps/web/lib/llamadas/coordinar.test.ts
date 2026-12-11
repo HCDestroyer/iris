@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { aPausar, claveLinea, CoordinadorLlamadas, lineaActiva, lineasEnEspera, modoEntrante, ocupaEnOtraPestana, VENCE_PESTANA_MS, type CanalPestanas, type Linea } from "./coordinar";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { aPausar, claveLinea, CONFIRMAR_ESPERA_MS, CoordinadorLlamadas, lineaActiva, lineasEnEspera, modoEntrante, ocupaEnOtraPestana, VENCE_PESTANA_MS, type CanalPestanas, type Linea } from "./coordinar";
 
 /*
  * Llamadas de WhatsApp y de la centralita a la vez (contratos/voz.md §3.13): un solo «ocupado»,
@@ -70,21 +70,21 @@ describe("una sola barra", () => {
 });
 
 describe("coordinador", () => {
-    it("pausarOtras y cambiarA llaman a la espera del sistema de cada llamada: nunca dos audios", () => {
+    it("pausarOtras y cambiarA llaman a la espera del sistema de cada llamada: nunca dos audios", async () => {
         const c = new CoordinadorLlamadas();
         const esperaWa = vi.fn();
         const esperaTel = vi.fn();
         c.publicar("whatsapp", [linea("whatsapp", "w1", "en_curso")], { espera: esperaWa });
         c.publicar("telefono", [linea("centralita", "t1", "sonando")], { espera: esperaTel });
         // Contestar la de la centralita: la de WhatsApp queda en espera.
-        c.pausarOtras(claveLinea("centralita", "t1"));
+        expect(await c.pausarOtras(claveLinea("centralita", "t1"))).toBe(true);
         expect(esperaWa).toHaveBeenCalledWith("w1", true);
         expect(esperaTel).not.toHaveBeenCalled();
         c.publicar("whatsapp", [linea("whatsapp", "w1", "en_curso", { enEspera: true })], { espera: esperaWa });
         c.publicar("telefono", [linea("centralita", "t1", "en_curso")], { espera: esperaTel });
         // Volver con la de WhatsApp: la de la centralita entra en espera y la de WhatsApp sale.
         esperaWa.mockClear();
-        c.cambiarA(claveLinea("whatsapp", "w1"));
+        expect(await c.cambiarA(claveLinea("whatsapp", "w1"))).toBe(true);
         expect(esperaTel).toHaveBeenCalledWith("t1", true);
         expect(esperaWa).toHaveBeenCalledWith("w1", false);
     });
@@ -167,5 +167,64 @@ describe("entre pestañas", () => {
         expect(modoEntrante(a.lineas(), claveLinea("centralita", "t1"))).toBe("libre");
         a.pausarOtras(claveLinea("centralita", "t1"));
         expect(esperaB).not.toHaveBeenCalled();
+    });
+});
+
+describe("entre pestañas: confirmar la espera", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("contestar espera a que la otra pestaña confirme la espera; si no confirma en 2 s, no se contesta", async () => {
+        vi.useFakeTimers();
+        const canal = redPestanas();
+        const a = new CoordinadorLlamadas();
+        const b = new CoordinadorLlamadas();
+        a.conectar(canal(), "A");
+        b.conectar(canal(), "B");
+        // B confirma: su sistema publica la llamada en espera al pedírselo.
+        const esperaB = vi.fn((id: string, si: boolean) => b.publicar("telefono", [linea("centralita", id, "en_curso", { enEspera: si })], { espera: esperaB }));
+        b.publicar("telefono", [linea("centralita", "t1", "en_curso")], { espera: esperaB });
+        a.publicar("whatsapp", [linea("whatsapp", "w1", "sonando")], { espera: vi.fn() });
+        expect(await a.pausarOtras(claveLinea("whatsapp", "w1"))).toBe(true);
+        expect(esperaB).toHaveBeenCalledWith("t1", true);
+
+        // C está congelada: cuenta una llamada activa pero no responde a la orden de espera.
+        const congelada = canal();
+        congelada.postMessage({ tipo: "lineas", pestana: "C", lineas: [{ ...linea("centralita", "t9", "en_curso"), activaDesde: 1 }] });
+        a.publicar("whatsapp", [linea("whatsapp", "w2", "sonando")], { espera: vi.fn() });
+        const r = a.pausarOtras(claveLinea("whatsapp", "w2"));
+        await vi.advanceTimersByTimeAsync(CONFIRMAR_ESPERA_MS + 10);
+        expect(await r).toBe(false);
+    });
+
+    it("respaldo: si las dos pestañas quedan con una llamada activa, la que se activó antes se pone en espera", () => {
+        let ahora = 1_000;
+        const canal = redPestanas();
+        const a = new CoordinadorLlamadas();
+        const b = new CoordinadorLlamadas();
+        a.conectar(canal(), "A", () => ahora);
+        b.conectar(canal(), "B", () => ahora);
+        const esperaA = vi.fn();
+        const esperaB = vi.fn();
+        a.publicar("telefono", [linea("centralita", "t1", "en_curso")], { espera: esperaA });
+        ahora = 2_000;
+        // Casi a la vez, B contesta WhatsApp sin pasar por pausarOtras (carrera): A, la más vieja, se pone en espera.
+        b.publicar("whatsapp", [linea("whatsapp", "w1", "en_curso")], { espera: esperaB });
+        expect(esperaA).toHaveBeenCalledWith("t1", true);
+        expect(esperaB).not.toHaveBeenCalled();
+    });
+
+    it("lo que llega de otra pestaña se valida: líneas sin forma se descartan y una orden que no es «en espera» se ignora", () => {
+        const canal = redPestanas();
+        const a = new CoordinadorLlamadas();
+        a.conectar(canal(), "A");
+        const esperaA = vi.fn();
+        a.publicar("telefono", [linea("centralita", "t1", "en_curso")], { espera: esperaA });
+        const otra = canal();
+        otra.postMessage({ tipo: "lineas", pestana: "X", lineas: [{ clave: 3 }, null, "x", { ...linea("whatsapp", "w1", "en_curso"), fase: "rara" }, { ...linea("whatsapp", "w2", "en_curso"), activaDesde: 5 }] });
+        expect(a.lineas().filter((l) => l.remota === "X").map((l) => l.id)).toEqual(["w2"]);
+        otra.postMessage({ tipo: "espera", pestana: "X", para: "A", clave: claveLinea("centralita", "t1"), si: false });
+        otra.postMessage({ tipo: "espera", pestana: "X", para: "A", clave: claveLinea("centralita", "t1") });
+        // (La de X es más vieja que la de A: el respaldo tampoco toca la de A.)
+        expect(esperaA).not.toHaveBeenCalled();
     });
 });

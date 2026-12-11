@@ -236,7 +236,7 @@ function PanelLlamada({ t, llamada }: { t: ContextoTelefono; llamada: LlamadaTel
             </p>
             {iris && iris.contacto.tipo === "cliente" ? <Senales llamada={iris} saldoVencido={false} /> : null}
             <ControlesLlamada>
-                <ControlLlamada icono={llamada.silenciada ? MicOff : Mic} etiqueta={llamada.silenciada ? "Silenciada" : "Silenciar"} activo={llamada.silenciada} deshabilitado={llamando} onClick={() => t.silenciar(llamada.id, !llamada.silenciada)} />
+                <ControlLlamada icono={llamada.silenciada ? MicOff : Mic} etiqueta={llamada.silenciada ? "Silenciada" : "Silenciar"} activo={llamada.silenciada} deshabilitado={llamando || llamada.enEspera} onClick={() => t.silenciar(llamada.id, !llamada.silenciada)} />
                 <ControlLlamada icono={llamada.enEspera ? Play : Pause} etiqueta={llamada.enEspera ? "Volver" : "En espera"} activo={llamada.enEspera} deshabilitado={llamando} onClick={() => t.espera(llamada.id, !llamada.enEspera)} />
                 <ControlLlamada icono={Grid3x3} etiqueta="Teclado" deshabilitado={llamando} onClick={() => t.abrir({ tipo: "tonos", id: llamada.id })} />
                 {transfiere ? <ControlLlamada icono={PhoneForwarded} etiqueta="Transferir" deshabilitado={llamando} onClick={() => t.abrir({ tipo: "transferir", id: llamada.id })} /> : null}

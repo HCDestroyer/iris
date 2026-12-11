@@ -1,9 +1,9 @@
 "use client";
 
-import { Boton, MenuAcciones } from "@iris/ui";
+import { avisar, Boton, MenuAcciones } from "@iris/ui";
 import { Pause, Play } from "lucide-react";
 import { Suspense } from "react";
-import { lineaActiva, lineasEnEspera, type Linea } from "@/lib/llamadas/coordinar";
+import { lineaActiva, lineasEnEspera, SIN_ESPERA_OTRA_PESTANA, type Linea } from "@/lib/llamadas/coordinar";
 import { BarraTelefono } from "../telefono/llamada";
 import { BarraLlamada } from "../voz/llamada";
 import { useCoordinador, useLineas } from "./coordinador";
@@ -21,7 +21,9 @@ export function BarraLlamadas() {
     const activa = lineaActiva(lineas);
     if (!activa) return null;
     const esperan = lineasEnEspera(lineas, activa);
-    const extra = esperan.length > 0 ? <MenuEnEspera lineas={esperan} alVolver={(clave) => coordinador.cambiarA(clave)} /> : null;
+    const volver = (clave: string) =>
+        void coordinador.cambiarA(clave).then((ok) => ok || avisar({ tono: "error", titulo: SIN_ESPERA_OTRA_PESTANA.titulo, descripcion: SIN_ESPERA_OTRA_PESTANA.detalle }));
+    const extra = esperan.length > 0 ? <MenuEnEspera lineas={esperan} alVolver={volver} /> : null;
     if (activa.origen === "whatsapp") {
         return (
             <Suspense>
