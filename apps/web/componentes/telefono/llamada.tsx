@@ -17,7 +17,7 @@ import { CabeceraLlamada, MARCO_AVISO, Senales } from "../voz/llamada";
 import { DialogoEncender } from "./indicador";
 import { DialogoMarcar } from "./marcar";
 import { useTelefono, type ContextoTelefono } from "./proveedor";
-import { claveLinea, lineaActiva, modoEntrante } from "@/lib/llamadas/coordinar";
+import { claveLinea, lineaActiva, modoEntrante, ocupaEnOtraPestana } from "@/lib/llamadas/coordinar";
 import { EnPilaAvisos, useLineas } from "../llamadas/coordinador";
 
 /*
@@ -63,7 +63,7 @@ export function CapaTelefono() {
     return (
         <>
             {sonando.map((l) => (
-                <VentanaEntrante key={l.id} t={t} llamada={l} modo={modoEntrante(lineas, claveLinea("centralita", l.id))} />
+                <VentanaEntrante key={l.id} t={t} llamada={l} modo={modoEntrante(lineas, claveLinea("centralita", l.id))} otraPestana={ocupaEnOtraPestana(lineas, claveLinea("centralita", l.id))} />
             ))}
             {activa && t.panelAbierto ? <PanelLlamada t={t} llamada={activa} /> : null}
             {d === "encender" ? <DialogoEncender t={t} /> : null}
@@ -74,7 +74,7 @@ export function CapaTelefono() {
     );
 }
 
-function VentanaEntrante({ t, llamada, modo }: { t: ContextoTelefono; llamada: LlamadaTelefono; modo: "libre" | "pausar" | "fuera" }) {
+function VentanaEntrante({ t, llamada, modo, otraPestana }: { t: ContextoTelefono; llamada: LlamadaTelefono; modo: "libre" | "pausar" | "fuera"; otraPestana: boolean }) {
     const otra = modo === "pausar";
     const iris = t.llamadaIris(llamada);
     const q = quien(llamada, iris);
@@ -99,7 +99,7 @@ function VentanaEntrante({ t, llamada, modo }: { t: ContextoTelefono; llamada: L
             />
             {iris && iris.contacto.tipo === "cliente" ? <Senales llamada={iris} saldoVencido={false} /> : null}
             {!q.conocido ? <p className="text-[0.8125rem] text-muted-foreground">Este número no está en Argos ni en tus contactos. Al contestar puedes buscar al cliente o crear un ticket.</p> : null}
-            {otra ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">Estás en otra llamada. Si contestas, esa queda <b>en espera</b> hasta que vuelvas.</p> : null}
+            {otra ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">{otraPestana ? "Estás en una llamada en otra pestaña." : "Estás en otra llamada."} Si contestas, esa queda <b>en espera</b> hasta que vuelvas.</p> : null}
             {modo === "fuera" ? <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">Estás en otra llamada en tu teléfono de escritorio: ponla en espera allí antes de contestar.</p> : null}
             <div className={cn("grid gap-2", otra ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-2")}>
                 <Boton variante="contornoPeligro" className="h-11 w-full" onClick={() => t.rechazar(llamada.id)}>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { aPausar, claveLinea, CoordinadorLlamadas, lineaActiva, lineasEnEspera, modoEntrante, type Linea } from "./coordinar";
+import { aPausar, claveLinea, CoordinadorLlamadas, lineaActiva, lineasEnEspera, modoEntrante, ocupaEnOtraPestana, VENCE_PESTANA_MS, type CanalPestanas, type Linea } from "./coordinar";
 
 /*
  * Llamadas de WhatsApp y de la centralita a la vez (contratos/voz.md §3.13): un solo «ocupado»,
@@ -102,5 +102,70 @@ describe("coordinador", () => {
         c.retirar("whatsapp");
         expect(c.lineas()).toEqual([]);
         expect(oyente).toHaveBeenCalledTimes(2);
+    });
+});
+
+/** Un `BroadcastChannel` falso y síncrono: lo que manda uno lo reciben los demás de la misma red. */
+function redPestanas() {
+    const canales: CanalPestanas[] = [];
+    return () => {
+        const c: CanalPestanas = {
+            onmessage: null,
+            postMessage: (m: unknown) => {
+                for (const otro of canales) if (otro !== c) otro.onmessage?.call(otro as BroadcastChannel, { data: structuredClone(m) } as MessageEvent);
+            },
+            close: () => void canales.splice(canales.indexOf(c), 1),
+        };
+        canales.push(c);
+        return c;
+    };
+}
+
+describe("entre pestañas", () => {
+    it("la llamada de la centralita en otra pestaña ocupa aquí y, al contestar WhatsApp, esa pestaña la pone en espera", () => {
+        const canal = redPestanas();
+        let ahora = 1_000;
+        const a = new CoordinadorLlamadas();
+        const b = new CoordinadorLlamadas();
+        const soltarA = a.conectar(canal(), "A", () => ahora);
+        b.conectar(canal(), "B", () => ahora);
+        const esperaTelB = vi.fn();
+        b.publicar("telefono", [linea("centralita", "t1", "en_curso")], { espera: esperaTelB });
+        a.publicar("whatsapp", [linea("whatsapp", "w1", "sonando")], { espera: vi.fn() });
+        const clave = claveLinea("whatsapp", "w1");
+        // En A: ocupa (en otra pestaña), pero no va en la barra de A.
+        expect(modoEntrante(a.lineas(), clave)).toBe("pausar");
+        expect(ocupaEnOtraPestana(a.lineas(), clave)).toBe(true);
+        expect(lineaActiva(a.lineas())).toBeNull();
+        // Contestar en A: B pone su llamada en espera.
+        a.pausarOtras(clave);
+        expect(esperaTelB).toHaveBeenCalledWith("t1", true);
+        // Una pestaña que llega después pide y recibe lo que ya hay.
+        const c = new CoordinadorLlamadas();
+        c.conectar(canal(), "C", () => ahora);
+        expect(c.lineas().map((l) => l.clave)).toEqual(expect.arrayContaining(["B/centralita:t1"]));
+        // A se despide: sus llamadas dejan de contar en B al instante.
+        a.publicar("whatsapp", [linea("whatsapp", "w1", "en_curso")], { espera: vi.fn() });
+        expect(b.lineas().some((l) => l.remota === "A")).toBe(true);
+        soltarA();
+        expect(b.lineas().some((l) => l.remota === "A")).toBe(false);
+        // Una pestaña que calló (sin despedirse) deja de contar al vencer.
+        ahora += VENCE_PESTANA_MS + 1;
+        c.purgar();
+        expect(c.lineas()).toEqual([]);
+    });
+
+    it("las de otra pestaña que solo suenan no ocupan, y una orden de espera para otra pestaña no hace nada aquí", () => {
+        const canal = redPestanas();
+        const a = new CoordinadorLlamadas();
+        const b = new CoordinadorLlamadas();
+        a.conectar(canal(), "A");
+        b.conectar(canal(), "B");
+        const esperaB = vi.fn();
+        b.publicar("whatsapp", [linea("whatsapp", "w9", "sonando")], { espera: esperaB });
+        a.publicar("telefono", [linea("centralita", "t1", "sonando")], { espera: vi.fn() });
+        expect(modoEntrante(a.lineas(), claveLinea("centralita", "t1"))).toBe("libre");
+        a.pausarOtras(claveLinea("centralita", "t1"));
+        expect(esperaB).not.toHaveBeenCalled();
     });
 });

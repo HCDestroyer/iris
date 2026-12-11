@@ -1701,9 +1701,11 @@ curso.
   otra llamada en tu teléfono de escritorio: ponla en espera allí antes de contestar» y el botón es
   «Contestar».
 - **En espera, por sistema:**
-  - Centralita: la espera SIP de siempre (re-INVITE `sendonly`; el motor ya ponía en espera la
-    otra llamada de la centralita). Si aún marca (JsSIP no pone en espera una llamada sin
-    establecer), el micrófono se cierra y se pone en espera al contestar.
+  - Centralita: la espera SIP de siempre (re-INVITE `sendonly`). El micrófono local se cierra
+    **siempre** al pedir la espera, sin depender de JsSIP: si `hold()` no se puede (aún marca, u otro
+    re-INVITE en curso al alternar rápido), queda pendiente y se reintenta; el micrófono solo se
+    reabre con «Volver» (evento `unhold`). Si una espera pendiente nunca llegó a aplicarse, «Volver»
+    la suelta y reabre el micrófono (nada de «En espera» muda).
   - **WhatsApp no tiene espera de verdad** (la Calling API de Meta no tiene señal de espera). El
     equivalente seguro, solo en el navegador: **micrófono cerrado y el audio del cliente callado** en
     esta pestaña. El cliente oye silencio, nunca la otra conversación; la llamada sigue viva (cuenta
@@ -1744,9 +1746,15 @@ bloquean a WhatsApp porque el panel las pone en espera.
   `GET /llamadas/activa`) y del índice `llamadas_saliente_viva_uq`. Si el PM la quiere, es una
   etapa aparte.
 
-**Límites conocidos.** El coordinador es de la pestaña: una llamada abierta en **otra pestaña** no se
-ve aquí (WhatsApp lo frena el servidor con 409 `llamada_en_curso`; el teléfono de Iris vive en una
-sola pestaña por navegador). Sin eventos nuevos: el contrato de eventos no cambia.
+**Entre pestañas.** Las pestañas de la misma persona en el mismo navegador se cuentan sus llamadas
+por un `BroadcastChannel` (`iris-llamadas-<usuario>`; latido de 5 s, una pestaña que calla 20 s deja
+de contar y la que se cierra se despide). Una llamada en otra pestaña ocupa: la entrante dice
+«Estás en una llamada en otra pestaña. Si contestas, esa queda en espera…» y, al contestar, se le
+pide a esa pestaña que ponga la suya en espera. No va en la barra de esta pestaña (cada pestaña
+muestra las suyas). Así no quedan dos micrófonos abiertos aunque la centralita esté en otra pestaña
+(el 409 del servidor solo cuenta WhatsApp). **Límite:** otro navegador u otro equipo no se ve; ahí
+solo cuenta la regla del servidor (§3.5: primero a quien está libre). Sin eventos nuevos: el
+contrato de eventos no cambia.
 
 ## 4. Interfaz mensajería ↔ `cmd/voz`
 

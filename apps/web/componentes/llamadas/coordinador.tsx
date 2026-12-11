@@ -3,6 +3,7 @@
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CoordinadorLlamadas, type AccionesOrigen, type Linea } from "@/lib/llamadas/coordinar";
+import { useSesion } from "@/lib/sesion";
 
 /*
  * Llamadas de WhatsApp y de la centralita a la vez (contratos/voz.md §3.13): el coordinador de la
@@ -27,6 +28,31 @@ export const PILA_AVISOS =
 export function ProveedorLlamadas({ children }: { children: ReactNode }) {
     const [coordinador] = useState(() => new CoordinadorLlamadas());
     const [pila, setPila] = useState<HTMLElement | null>(null);
+    const usuarioId = useSesion().yo.usuario.id;
+    // Las otras pestañas de esta persona en este navegador (§3.13): sus llamadas también ocupan.
+    useEffect(() => {
+        if (typeof BroadcastChannel === "undefined") return;
+        const pestana = crypto.randomUUID();
+        let soltar: (() => void) | null = null;
+        const unir = () => {
+            soltar ??= coordinador.conectar(new BroadcastChannel(`iris-llamadas-${usuarioId}`), pestana);
+        };
+        const irse = () => {
+            soltar?.();
+            soltar = null;
+        };
+        // Al cerrar la pestaña se despide (sus llamadas dejan de contar al instante); si vuelve del
+        // historial (bfcache), se une otra vez.
+        const volver = (e: PageTransitionEvent) => e.persisted && unir();
+        unir();
+        window.addEventListener("pagehide", irse);
+        window.addEventListener("pageshow", volver);
+        return () => {
+            window.removeEventListener("pagehide", irse);
+            window.removeEventListener("pageshow", volver);
+            irse();
+        };
+    }, [coordinador, usuarioId]);
     return (
         <ContextoLlamadas value={{ coordinador, pila }}>
             {children}

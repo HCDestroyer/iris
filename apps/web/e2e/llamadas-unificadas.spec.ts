@@ -29,7 +29,7 @@ const ventanaCentralita = (page: Page) => slot(page, "entrante-telefono");
 const microfonos = (page: Page) => page.evaluate(() => window.__voz.microfonosActivos());
 const audioWhatsAppCallado = (page: Page) => page.evaluate(() => window.__voz.audioCallado());
 
-async function abrir(page: Page, ruta: string) {
+async function abrir(page: Page, ruta: string, { telefono = true }: { telefono?: boolean } = {}) {
     const sip = await simularSip(page, {});
     await page.addInitScript(() => window.localStorage.setItem("iris-telefono-1", "encendido"));
     await instalarDobleVoz(page, { permiso: "granted", conSip: true });
@@ -42,7 +42,7 @@ async function abrir(page: Page, ruta: string) {
     });
     await conSesion(page.context(), test.info().project.use.baseURL ?? "", ADMIN.correo);
     await page.goto(ruta);
-    await expect(slot(page, "boton-telefono")).toHaveAttribute("data-estado", "listo", { timeout: 20_000 });
+    if (telefono) await expect(slot(page, "boton-telefono")).toHaveAttribute("data-estado", "listo", { timeout: 20_000 });
     await expect.poll(() => api.flujoAbierto(), { timeout: 15_000 }).toBe(true);
     return { api, sip };
 }
@@ -163,5 +163,34 @@ test.describe("WhatsApp y centralita a la vez", () => {
         await expect(page.locator('[data-slot="barra-llamada"], [data-slot="barra-telefono"]')).toHaveCount(1);
         await sinDesbordes(page);
         await captura(page, "05-una-barra-centralita-en-espera");
+    });
+
+    test("con la centralita en curso en otra pestaña: WhatsApp aquí dice «en otra pestaña» y al contestar esa pestaña la pone en espera", async ({ page, context }) => {
+        const { api, sip } = await abrir(page, "/tickets");
+        suenaCentralita(api, sip);
+        await ventanaCentralita(page).getByRole("button", { name: "Contestar", exact: true }).click();
+        await expect(slot(page, "barra-telefono")).toHaveAttribute("data-fase", "en_curso", { timeout: 15_000 });
+        expect(await microfonos(page)).toBe(1);
+
+        // La segunda pestaña (el teléfono de Iris vive en la primera).
+        const otra = await context.newPage();
+        const { api: api2 } = await abrir(otra, "/tickets", { telefono: false });
+        api2.voz.entrante(41);
+        const aviso = avisoWhatsApp(otra);
+        await expect(aviso).toHaveAttribute("data-fase", "sonando");
+        await expect(aviso).toHaveAttribute("data-otra-llamada", "pausar");
+        await expect(aviso).toContainText("Estás en una llamada en otra pestaña");
+        // La llamada de la otra pestaña no va en la barra de esta.
+        await expect(slot(otra, "barra-telefono")).toHaveCount(0);
+        await sinDesbordes(otra);
+        await captura(otra, "06-whatsapp-con-llamada-en-otra-pestana");
+
+        await aviso.getByRole("button", { name: "Pausar y contestar" }).click();
+        // La primera pestaña pone la de la centralita en espera (re-INVITE sendonly) y cierra su micrófono.
+        await expect.poll(() => reinvites(sip, "sendonly"), { timeout: 10_000 }).toBe(1);
+        await expect.poll(() => microfonos(page)).toBe(0);
+        await expect(slot(page, "barra-telefono")).toHaveAttribute("data-en-espera", "true");
+        await expect(slot(otra, "barra-llamada")).toBeVisible({ timeout: 15_000 });
+        await expect.poll(() => microfonos(otra)).toBe(1);
     });
 });

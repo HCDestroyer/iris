@@ -17,7 +17,7 @@ import { quienLlama, reloj, RESULTADOS, textoAviso } from "@/lib/voz/presentacio
 import type { Llamada, ResultadoLlamada } from "@/lib/voz/tipos";
 import { DialogoTicket } from "../conversaciones/ficha";
 import { useVoz } from "./proveedor";
-import { claveLinea, modoEntrante } from "@/lib/llamadas/coordinar";
+import { claveLinea, modoEntrante, ocupaEnOtraPestana } from "@/lib/llamadas/coordinar";
 import { EnPilaAvisos, useLineas } from "../llamadas/coordinador";
 
 /**
@@ -126,6 +126,7 @@ export function AvisoLlamada() {
     const sonando = estado.fase === "sonando";
     // ¿Ya hablas en otra llamada (de la centralita)? (§3.13)
     const modo = modoEntrante(lineas, claveLinea("whatsapp", llamada.id));
+    const otraPestana = ocupaEnOtraPestana(lineas, claveLinea("whatsapp", llamada.id));
     return (
         <EnPilaAvisos>
         <section
@@ -154,7 +155,7 @@ export function AvisoLlamada() {
             ) : null}
             {sonando && modo === "pausar" ? (
                 <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">
-                    Estás en otra llamada. Si contestas, esa queda <b>en espera</b> hasta que vuelvas.
+                    {otraPestana ? "Estás en una llamada en otra pestaña." : "Estás en otra llamada."} Si contestas, esa queda <b>en espera</b> hasta que vuelvas.
                 </p>
             ) : sonando && modo === "fuera" ? (
                 <p className="text-[0.8125rem] text-muted-foreground" data-slot="otra-llamada">

@@ -132,6 +132,8 @@ type Interna = {
 
 /** Cuánto antes del vencimiento del TURN se piden credenciales nuevas. */
 const MARGEN_ICE_MS = 90_000;
+/** Cada cuánto se reintenta una espera que JsSIP no pudo aplicar (otro re-INVITE en curso). */
+const ESPERA_REINTENTO_MS = 400;
 /** Cuánto se espera más candidatos relay después del primero (no hace falta esperar a todos). */
 const ESPERA_ICE_MS = 400;
 
@@ -423,7 +425,10 @@ export class MotorTelefono {
             if (e.originator === "local") this.cambiar(l, { enEspera: true });
         });
         s.on("unhold", (e) => {
-            if (e.originator === "local") this.cambiar(l, { enEspera: false });
+            if (e.originator !== "local") return;
+            // Volver: el micrófono se reabre aquí (si no está silenciada), no antes.
+            this.microfonoAbierto(l, !l.datos.silenciada);
+            this.cambiar(l, { enEspera: false });
         });
         s.on("muted", () => this.cambiar(l, { silenciada: true }));
         s.on("unmuted", () => this.cambiar(l, { silenciada: false }));
@@ -438,10 +443,11 @@ export class MotorTelefono {
         s.on("failed", fin);
     }
 
-    /** Contestó la que se pidió en espera mientras marcaba: ahora sí, en espera. */
+    /** Contestó la que se pidió en espera mientras marcaba: ahora sí, en espera (y si no se puede, se reintenta). */
     private esperaAlContestar(l: Interna) {
         if (!l.esperaPendiente) return;
         if (l.sesion.hold()) l.esperaPendiente = false;
+        else this.reintentarEspera(l);
     }
 
     /** El micrófono de la llamada, abierto o cerrado (sin pasar por JsSIP: no es «silenciar»). */
@@ -473,7 +479,7 @@ export class MotorTelefono {
             return false;
         }
         for (const otra of this.llamadas.values()) {
-            if (otra !== l && otra.datos.fase === "en_curso" && !otra.datos.enEspera) otra.sesion.hold();
+            if (otra !== l && (otra.datos.fase === "en_curso" || otra.datos.fase === "llamando") && !otra.datos.enEspera) this.espera(otra.datos.id, true);
         }
         l.microfono = mic;
         l.sesion.answer({ mediaStream: mic, pcConfig: await this.pcConfig() });
@@ -503,7 +509,7 @@ export class MotorTelefono {
             return null;
         }
         for (const otra of this.llamadas.values()) {
-            if (otra.datos.fase === "en_curso" && !otra.datos.enEspera) otra.sesion.hold();
+            if ((otra.datos.fase === "en_curso" || otra.datos.fase === "llamando") && !otra.datos.enEspera) this.espera(otra.datos.id, true);
         }
         let sesion: SesionSip;
         try {
@@ -525,23 +531,43 @@ export class MotorTelefono {
         else l.sesion.unmute({ audio: true });
     }
 
+    /**
+     * En espera (contratos/voz.md §3.13). El micrófono se cierra **siempre** aquí, sin depender de
+     * JsSIP: `hold()` devuelve `false` sin cerrarlo si la llamada aún marca o si hay otro re-INVITE en
+     * curso (alternar rápido). En ese caso queda `esperaPendiente` y se reintenta; el micrófono solo
+     * se reabre con «Volver» (el evento `unhold`, o soltando una espera que nunca llegó a aplicarse).
+     */
     espera(id: string, si: boolean) {
         const l = this.llamadas.get(id);
         if (!l) return;
-        if (l.datos.fase === "llamando") {
-            // Aún marca: se cierra el micrófono y se pone en espera al contestar.
-            l.esperaPendiente = si;
-            this.microfonoAbierto(l, !si);
-            this.cambiar(l, { enEspera: si });
+        if (si) {
+            this.microfonoAbierto(l, false);
+            if (l.datos.fase === "en_curso" && !l.esperaPendiente && l.sesion.hold()) return;
+            l.esperaPendiente = true;
+            this.cambiar(l, { enEspera: true });
+            if (l.datos.fase === "en_curso") this.reintentarEspera(l);
             return;
         }
-        if (si) l.sesion.hold();
-        else {
-            for (const otra of this.llamadas.values()) {
-                if (otra !== l && otra.datos.fase === "en_curso" && !otra.datos.enEspera) otra.sesion.hold();
-            }
-            l.sesion.unhold();
+        for (const otra of this.llamadas.values()) {
+            if (otra !== l && (otra.datos.fase === "en_curso" || otra.datos.fase === "llamando") && !otra.datos.enEspera) this.espera(otra.datos.id, true);
         }
+        if (l.esperaPendiente) {
+            // La espera nunca se aplicó en la centralita: se suelta aquí (nada de «En espera» muda).
+            l.esperaPendiente = false;
+            this.microfonoAbierto(l, !l.datos.silenciada);
+            this.cambiar(l, { enEspera: false });
+            return;
+        }
+        l.sesion.unhold();
+    }
+
+    /** `hold()` no se pudo (otro re-INVITE en curso): se vuelve a intentar mientras siga pedida. */
+    private reintentarEspera(l: Interna, vez = 0) {
+        globalThis.setTimeout(() => {
+            if (!l.esperaPendiente || this.llamadas.get(l.datos.id) !== l || l.sesion.isEnded()) return;
+            if (l.sesion.hold()) l.esperaPendiente = false;
+            else if (vez < 20) this.reintentarEspera(l, vez + 1);
+        }, ESPERA_REINTENTO_MS);
     }
 
     /** Un dígito por INFO (el puente no deja pasar «##» ni «*2» seguidos). */

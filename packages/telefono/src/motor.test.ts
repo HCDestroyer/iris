@@ -155,7 +155,10 @@ class UaFalso extends Emisor implements UaSip {
     }
 }
 
-const micro = () => ({ getTracks: () => [{ stop: vi.fn() }] }) as unknown as MediaStream;
+const micro = () => {
+    const pista = { kind: "audio", enabled: true, stop: vi.fn() };
+    return { getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream;
+};
 
 function armar(o: { abrir?: () => Promise<SesionTelefono>; microfono?: () => Promise<MediaStream>; registrar?: boolean } = {}) {
     const sockets: WsFalso[] = [];
@@ -414,6 +417,59 @@ describe("llamadas", () => {
         a.motor.espera(id, false);
         expect(s?.espera).toBe(false);
         expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
+    });
+
+    it("hold() de JsSIP no se puede (otro re-INVITE en curso): el micrófono se cierra igual y se reintenta; se reabre solo al volver", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        try {
+            const pista = { enabled: true, stop: vi.fn() };
+            const a = armar({ microfono: () => Promise.resolve({ getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream) });
+            await a.motor.encender("204");
+            await vi.advanceTimersByTimeAsync(0);
+            a.sockets[0]?.onopen?.();
+            const s = a.uas[0]?.sonar("+50255123480");
+            const id = a.motor.leer().llamadas[0]?.id ?? "";
+            await a.motor.contestar(id);
+            s?.emitir("accepted");
+            // JsSIP devuelve false sin tocar el micrófono.
+            let ocupado = true;
+            const hold = s?.hold.bind(s);
+            if (s) s.hold = () => (ocupado ? false : (hold?.() ?? false));
+            a.motor.espera(id, true);
+            expect(pista.enabled).toBe(false);
+            expect(s?.espera).toBe(false);
+            expect(a.motor.leer().llamadas[0]?.enEspera).toBe(true);
+            // Termina el otro re-INVITE: el reintento la pone en espera de verdad.
+            ocupado = false;
+            await vi.advanceTimersByTimeAsync(500);
+            expect(s?.espera).toBe(true);
+            expect(pista.enabled).toBe(false);
+            // Volver: el micrófono se reabre con el evento unhold.
+            a.motor.espera(id, false);
+            expect(s?.espera).toBe(false);
+            expect(pista.enabled).toBe(true);
+            expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("una espera que nunca se aplicó (hold falla al contestar): «Volver» la suelta y reabre el micrófono", async () => {
+        const pista = { enabled: true, stop: vi.fn() };
+        const a = armar({ microfono: () => Promise.resolve({ getTracks: () => [pista], getAudioTracks: () => [pista] } as unknown as MediaStream) });
+        await a.motor.encender("204");
+        await esperar();
+        a.sockets[0]?.onopen?.();
+        const id = (await a.motor.llamar("sip:205@pbx.oficina", { numero: "205", nombre: "Luis", llamadaId: null, interna: true })) ?? "";
+        const s = a.uas[0]?.llamadas[0]?.sesion;
+        if (s) s.hold = () => false;
+        a.motor.espera(id, true);
+        s?.emitir("accepted");
+        expect(a.motor.leer().llamadas[0]).toMatchObject({ fase: "en_curso", enEspera: true });
+        a.motor.espera(id, false);
+        expect(pista.enabled).toBe(true);
+        expect(a.motor.leer().llamadas[0]?.enEspera).toBe(false);
+        a.motor.colgar(id);
     });
 
     it("volver de la espera antes de que conteste: no se pone en espera al contestar", async () => {
