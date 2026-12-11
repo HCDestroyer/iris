@@ -67,6 +67,8 @@ var accionDeHerramienta = map[string]string{
 	HerrFaltaRespeto: "pasar_a_persona",
 	// 0.9.0 §12.3 y §12.4 (B14): apagadas de fábrica.
 	HerrEstadoEquipo: AccionVerEquipo, HerrEnlaceWifi: AccionCambiarWifi,
+	// .claude/integration/asistente-ventas.md: apagada de fábrica.
+	HerrRegistrarInteresado: AccionVender, HerrEvaluarCobertura: AccionVender, HerrVerPlanes: AccionVender, HerrPasarAVentas: AccionVender,
 }
 
 // ArgosReconexion es la reconexión temporal de Argos (contrato con Argos §7.3): una promesa ligada
@@ -151,6 +153,7 @@ func (m *Modulo) herramientasDe(t *turnoIA) []HerramientaIA {
 			Parametros:  map[string]any{"opcion": pOpcion("La ventana que eligió el cliente", "V1", "V2", "V3")}})
 	}
 	hs = append(hs, m.herramientasEquipos(t)...)
+	hs = append(hs, m.herramientasVentas(t)...)
 	hs = append(hs, HerramientaIA{Nombre: HerrFaltaRespeto,
 		Descripcion: "El cliente insulta, usa groserías contra ti o la empresa, amenaza o acosa. No escribas respuesta: el sistema contesta según lo que decidió la empresa. Termina tu turno.",
 		Parametros:  map[string]any{"gravedad": pOpcion("grave: amenaza con hacer daño, acoso o comentarios sexuales; leve: lo demás", FaltaLeve, FaltaGrave)}})
@@ -288,6 +291,15 @@ func (m *Modulo) ejecutarHerramienta(ctx context.Context, t *turnoIA, l LlamadaI
 		res, hecha = m.herrOfrecerVisita(ctx, t, l, hecha)
 	case HerrAgendarVisita:
 		res, hecha = m.herrAgendarVisita(ctx, t, l, hecha)
+	case HerrRegistrarInteresado:
+		res, hecha = m.herrRegistrarInteresado(ctx, t, l, hecha)
+	case HerrEvaluarCobertura:
+		res, hecha = m.herrEvaluarCobertura(ctx, t, l, hecha)
+	case HerrVerPlanes:
+		res, hecha = m.herrVerPlanes(ctx, t, l, hecha)
+	case HerrPasarAVentas:
+		// Como pasar_a_persona: termina el turno (motivo venta), con su acción anotada.
+		return m.herrPasarAVentas(ctx, t, l)
 	}
 	if res.paso != "" {
 		m.registrarAccion(ctx, t, accionHecha{Accion: hecha.Accion, Resultado: "fallo"})

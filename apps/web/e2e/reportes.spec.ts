@@ -47,6 +47,9 @@ test.describe("menú y permiso", () => {
         await expect(page).toHaveURL(/\/reportes$/);
         await expect(page.getByRole("heading", { name: "Reportes", level: 1 })).toBeVisible();
         await expect(indicador(page, "Respuesta en tiempo")).toContainText("92.7 %");
+        // Cada indicador lleva su ícono en un azulejo del color de su serie de la paleta de gráficas.
+        await expect(indicador(page, "Respuesta en tiempo").locator("svg").first()).toBeVisible();
+        await expect(indicador(page, "Resolución en tiempo").locator("span.text-grafica-2")).toHaveCount(1);
         const q = ultima(api, "sla");
         expect(q?.get("desde")).toBe(`${hoy().slice(0, 8)}01`);
         expect(q?.get("hasta")).toBe(hoy());

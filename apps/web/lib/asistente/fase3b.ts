@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+    accionEncendida,
     CLAVES_ACCION,
     entero,
     entradaGuardada,
@@ -91,6 +92,7 @@ const acciones = z.object({
     avisar_fallas: z.boolean(),
     crear_ticket: z.boolean(),
     agendar_visita: z.boolean(),
+    vender: z.boolean(),
     recibir_boleta: z.boolean(),
     dar_saldo: z.boolean(),
     promesa_pago: z.boolean(),
@@ -115,7 +117,7 @@ export function valoresPerfil(p?: PerfilAsistente): ValoresPerfil {
     const base = p ?? PERFIL_POR_DEFECTO;
     return {
         nombre: p?.nombre ?? "",
-        acciones: Object.fromEntries(CLAVES_ACCION.map((c) => [c, base.acciones[c]])) as ValoresPerfil["acciones"],
+        acciones: Object.fromEntries(CLAVES_ACCION.map((c) => [c, accionEncendida(base.acciones, c)])) as ValoresPerfil["acciones"],
         saldoConNumero: base.acciones.dar_saldo && !saldoExigeIdentidad(base),
         prioridadMaxima: base.limites.prioridadMaxima,
         diasAdelanteMax: String(base.limites.diasAdelanteMax),
@@ -164,7 +166,7 @@ export function entradaPerfiles(a: AjustesAsistente, perfiles: PerfilAsistente[]
 
 /** «Responde dudas, avisa de fallas y crea tickets» → cuántas acciones tiene encendidas, en corto. */
 export function resumenPerfil(p: PerfilAsistente): string {
-    const encendidas = CLAVES_ACCION.filter((c) => p.acciones[c]);
+    const encendidas = CLAVES_ACCION.filter((c) => accionEncendida(p.acciones, c));
     const dinero = encendidas.filter(esDeDinero).length;
     if (encendidas.length === 0) return "Solo pasa a una persona";
     const total = encendidas.length === 1 ? "1 acción encendida" : `${encendidas.length} acciones encendidas`;
@@ -303,6 +305,7 @@ const MOTIVO_PASO: Record<string, string> = {
     max_turnos: "llegó al máximo de mensajes sin resolver",
     tope: "se llegó al tope de uso del mes",
     asistente_apagado: "se apagó el modo de atender solo",
+    venta: "el cliente quiere contratar un servicio",
 };
 
 /**

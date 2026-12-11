@@ -98,6 +98,7 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Cuadrillas](/manual/administracion/cuadrillas)
 - [Zonas](/manual/administracion/zonas)
 - [Plantillas de formulario](/manual/administracion/plantillas)
+- [App de campo](/manual/administracion/app-campo)
 - [Buzones de correo](/manual/administracion/buzones)
 - [Correo del sistema](/manual/administracion/correo)
 - [Números de WhatsApp](/manual/administracion/numeros)

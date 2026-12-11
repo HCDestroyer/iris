@@ -35,7 +35,7 @@ export function VistaRapida({ abierto, alCerrar, titulo, codigo, insignias, pie,
             alCerrar={alCerrar}
             etiqueta={`Vista rápida: ${titulo}`}
             data-slot="vista-rapida"
-            className={cn("sm:w-[min(23.75rem,calc(100vw-2rem))] sm:top-[11.5rem] sm:right-6 sm:bottom-6 sm:rounded-[var(--iris-isla-radio)] sm:shadow-[0_0_0_1px_var(--iris-borde),var(--iris-sombra-modal)]", className)}
+            className={cn("sm:w-[min(23.75rem,calc(100vw-2rem))] sm:top-[11.5rem] lg:top-[11.5rem] sm:right-6 sm:bottom-6 sm:rounded-[var(--iris-isla-radio)] sm:shadow-[0_0_0_1px_var(--iris-borde),var(--iris-sombra-modal)]", className)}
         >
             <header className="flex flex-none items-start gap-3 px-5 pt-5 pb-3">
                 <div className="grid min-w-0 flex-1 gap-1">

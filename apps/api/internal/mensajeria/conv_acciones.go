@@ -312,6 +312,8 @@ func (k *CrearOrdenConv) Ejecutar(ctx context.Context, in EntradaOrdenConv) (Vin
 type EntradaProspectoConv struct {
 	ID int64 `json:"-"`
 	comercial.EntradaCrearProspecto
+	// venta: los topes del asistente al registrar un interesado, que se comprueban dentro de la transacción.
+	venta *topesVenta
 }
 
 func nuevoCrearProspectoConv(m *Modulo) *auditoria.Caso[EntradaProspectoConv, VinculoCreado] {
@@ -319,9 +321,20 @@ func nuevoCrearProspectoConv(m *Modulo) *auditoria.Caso[EntradaProspectoConv, Vi
 		Accion: "conversaciones.crear_prospecto", Permiso: nucleo.PermProspectosCrear,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaProspectoConv) (VinculoCreado, error) {
 			var v VinculoConversacion
-			d, err := m.accionConv(ctx, t, in.ID, 0, func(a alcanceConv, _ *mensajeriabd.Queries, c *mensajeriabd.MensajeriaConversacion) error {
+			d, err := m.accionConvDe(ctx, t, "conversaciones.crear_prospecto", in.ID, 0, func(a alcanceConv, _ *mensajeriabd.Queries, c *mensajeriabd.MensajeriaConversacion) error {
 				if m.cfg.Comercial == nil {
 					return noDisponible("Crear prospectos")
+				}
+				if a.asistente {
+					// El asistente que vende: sus reglas y topes dentro de la transacción; si ligó el
+					// prospecto abierto del número, no crea otro.
+					ligado, err := m.prospectoDelAsistente(ctx, t, a, c, in)
+					if err != nil || ligado != nil {
+						if ligado != nil {
+							v = *ligado
+						}
+						return err
+					}
 				}
 				e := in.EntradaCrearProspecto
 				if e.Telefono == nil {
