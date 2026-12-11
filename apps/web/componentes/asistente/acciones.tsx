@@ -1,7 +1,7 @@
 "use client";
 
 import { Aviso, Casilla, Interruptor } from "@iris/ui";
-import { BookOpen, CalendarDays, CircleDollarSign, Handshake, Plug, Receipt, ShieldCheck, Ticket, WifiOff, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarDays, CircleDollarSign, Handshake, Plug, Receipt, ShieldCheck, Store, Ticket, WifiOff, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { NOMBRE_ACCION, type ClaveAccion } from "@/lib/asistente/fase3";
@@ -12,6 +12,7 @@ const ACCIONES: Record<ClaveAccion, { nota?: string; icono: LucideIcon }> = {
     avisar_fallas: { icono: WifiOff },
     crear_ticket: { icono: Ticket },
     agendar_visita: { nota: "Le ofrece horarios al cliente y crea la orden", icono: CalendarDays },
+    vender: { nota: "Registra al interesado, revisa la cobertura con su ubicación y le da los planes de lista; ventas cotiza y cierra", icono: Store },
     recibir_boleta: { icono: Receipt },
     dar_saldo: { icono: CircleDollarSign },
     promesa_pago: { icono: Handshake },
@@ -31,6 +32,8 @@ type Props = {
     deshabilitado?: boolean;
     /** Debajo de «Agendar visitas» (p. ej. el bloque «Cómo agenda» cuando está encendido). */
     bajoVisitas?: ReactNode;
+    /** Debajo de «Vender» (el bloque «Cómo vende» cuando está encendido). */
+    bajoVender?: ReactNode;
 };
 
 /**
@@ -39,7 +42,7 @@ type Props = {
  * al cliente antes de hacerlo. La usan la pantalla de las tres preguntas (perfil general) y el
  * editor de perfiles por horario.
  */
-export function AccionesAsistente({ registrar, registrarSaldoConNumero, alApagarSaldo, saldoConNumero, daSaldo, deshabilitado = false, bajoVisitas }: Props) {
+export function AccionesAsistente({ registrar, registrarSaldoConNumero, alApagarSaldo, saldoConNumero, daSaldo, deshabilitado = false, bajoVisitas, bajoVender }: Props) {
     // «Con solo su número» no sobrevive a apagar el saldo: al encenderlo otra vez pide identidad.
     const registrarAccion = (clave: ClaveAccion): UseFormRegisterReturn => {
         const r = registrar(clave);
@@ -57,7 +60,7 @@ export function AccionesAsistente({ registrar, registrarSaldoConNumero, alApagar
             <ul aria-label="Lo que el asistente puede hacer solo" className="grid">
                 {ACCIONES_COMUNES.map((clave) => (
                     <FilaAccion key={clave} clave={clave} registro={registrarAccion(clave)} deshabilitado={deshabilitado} nota={ACCIONES[clave].nota}>
-                        {clave === "agendar_visita" ? bajoVisitas : null}
+                        {clave === "agendar_visita" ? bajoVisitas : clave === "vender" ? bajoVender : null}
                     </FilaAccion>
                 ))}
             </ul>

@@ -780,6 +780,18 @@ Emite `conversacion.categorizada`, `categoria.creada`, `categoria.actualizada` y
 - Eventos: `orden.creada` (origen `asistente`), `orden.programada`, `conversacion.vinculo_creado` y
   `asistente.accion_ejecutada` (`ofrecer_visita`, `agendar_visita`).
 
+### El asistente vende (§17.13, `asistente_ventas.go`)
+
+- **Qué hace:** con la acción `vender` (apagada de fábrica) el asistente registra al interesado como
+  prospecto (`conversaciones.crear_prospecto` → `comercial.CrearProspecto`), guarda la última ubicación
+  de WhatsApp y evalúa la factibilidad (`comercial.EditarProspecto` + `comercial.EvaluarFactibilidad`),
+  da los planes de lista (`comercial.Planes`) y pasa a ventas (`pasar_a_ventas`, motivo `venta`). Los
+  permisos de comercial solo los lleva `ctxVentas`. Topes en `asistente_ajustes.ventas`.
+- **Eventos que emite:** `prospecto.creado`, `prospecto.actualizado`, `factibilidad.evaluada` (desde
+  comercial), `conversacion.vinculo_creado`, `asistente.accion_ejecutada` (`registrar_interesado`,
+  `evaluar_cobertura`, `ver_planes`, `pasar_a_ventas`) y `asistente.paso_a_persona` (`venta`). No consume
+  eventos nuevos.
+
 ### Resumen guardado de la conversación (§16.4, `asistente_sugerencias.go`)
 
 - **Qué hace:** `POST /conversaciones/{id}/resumen` genera el resumen y lo guarda en

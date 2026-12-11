@@ -21,13 +21,14 @@ export type LimitesPerfil = Schema<"LimitesAsistente">;
 export type AccionesCola = Schema<"AccionesCola">;
 
 /** Las ocho acciones que se prenden y se apagan (`pasar_a_persona` es siempre `true`). */
-export const CLAVES_ACCION = ["responder_dudas", "avisar_fallas", "crear_ticket", "agendar_visita", "recibir_boleta", "dar_saldo", "promesa_pago", "reconexion_temporal"] as const;
+export const CLAVES_ACCION = ["responder_dudas", "avisar_fallas", "crear_ticket", "agendar_visita", "vender", "recibir_boleta", "dar_saldo", "promesa_pago", "reconexion_temporal"] as const;
 export type ClaveAccion = (typeof CLAVES_ACCION)[number];
 export const NOMBRE_ACCION: Record<ClaveAccion, string> = {
     responder_dudas: "Responder dudas",
     avisar_fallas: "Avisar de fallas en la zona",
     crear_ticket: "Crear tickets",
     agendar_visita: "Agendar visitas",
+    vender: "Vender",
     recibir_boleta: "Recibir boletas de pago",
     dar_saldo: "Dar el saldo",
     promesa_pago: "Promesas de pago",
@@ -51,6 +52,7 @@ export const PERFIL_POR_DEFECTO: PerfilAsistente = {
         dar_saldo: false,
         crear_ticket: true,
         agendar_visita: false,
+        vender: false,
         recibir_boleta: false,
         promesa_pago: false,
         reconexion_temporal: false,
@@ -142,6 +144,7 @@ const acciones = z.object({
     avisar_fallas: z.boolean(),
     crear_ticket: z.boolean(),
     agendar_visita: z.boolean(),
+    vender: z.boolean(),
     recibir_boleta: z.boolean(),
     dar_saldo: z.boolean(),
     promesa_pago: z.boolean(),
@@ -161,7 +164,10 @@ export const esquemaPrincipal = z.object({
 });
 export type ValoresPrincipal = z.infer<typeof esquemaPrincipal>;
 
-const soloAcciones = (a: AccionesAsistente): ValoresPrincipal["acciones"] => Object.fromEntries(CLAVES_ACCION.map((c) => [c, a[c]])) as ValoresPrincipal["acciones"];
+/** `vender` (y las que el servidor sume después) puede faltar en un perfil guardado antes: apagada. */
+export const accionEncendida = (a: AccionesAsistente, c: ClaveAccion): boolean => a[c] ?? false;
+
+const soloAcciones = (a: AccionesAsistente): ValoresPrincipal["acciones"] => Object.fromEntries(CLAVES_ACCION.map((c) => [c, accionEncendida(a, c)])) as ValoresPrincipal["acciones"];
 
 export function valoresPrincipal(a: AjustesAsistente, categorias: readonly Categoria[]): ValoresPrincipal {
     const c = completar(a);
@@ -185,7 +191,7 @@ export function cambianAjustes(a: AjustesAsistente, d: ValoresPrincipal): boolea
         c.modoAutonomo !== d.modoAutonomo ||
         c.esperaMin !== d.esperaMin ||
         saldoExigeIdentidad(perfil) !== exigenciaDeSaldo(d).dar_saldo ||
-        CLAVES_ACCION.some((x) => guardadas[x] !== d.acciones[x])
+        CLAVES_ACCION.some((x) => accionEncendida(guardadas, x) !== d.acciones[x])
     );
 }
 
@@ -218,6 +224,9 @@ export const esquemaLimites = z.object({
     verificacionFuerteMin: entero(5, 1440, "Entre 5 y 1,440 minutos (un día)"),
     /** Acciones apagadas por cola (`colaId` como texto → claves). */
     porCola: z.record(z.string(), z.array(z.enum(CLAVES_ACCION))),
+    /** Topes de «Vender» (bloque `ventas`; .claude/integration/asistente-ventas.md). */
+    prospectosPorDiaEmpresa: entero(1, 500, "Entre 1 y 500"),
+    coberturasPorDia: entero(1, 10, "Entre 1 y 10"),
 });
 export type ValoresLimites = z.infer<typeof esquemaLimites>;
 
@@ -232,6 +241,9 @@ export function valoresLimites(a: AjustesAsistente): ValoresLimites {
         // Solo para que el formulario valide: si el servidor no los manda no se muestran ni viajan.
         presupuestoAutonomoPct: String(a.presupuestoAutonomoPct ?? 70),
         verificacionFuerteMin: String(a.verificacionFuerteMin ?? 60),
+        // Igual: sin el bloque `ventas` del servidor no se muestran ni viajan.
+        prospectosPorDiaEmpresa: String(a.ventas?.prospectosPorDiaEmpresa ?? 30),
+        coberturasPorDia: String(a.ventas?.coberturasPorDia ?? 3),
         porCola: Object.fromEntries((a.porCola ?? []).map((c) => [String(c.colaId), (c.accionesApagadas ?? []).filter(esAccion)])),
     };
 }
@@ -260,6 +272,7 @@ export function entradaLimites(a: AjustesAsistente, d: ValoresLimites): EntradaA
         maxTurnos: Number(d.maxTurnos),
         // Un servidor que no manda lo avanzado no recibe valores inventados (ausente = se deja como está).
         ...(conAvanzado(a) ? { presupuestoAutonomoPct: Number(d.presupuestoAutonomoPct), verificacionFuerteMin: Number(d.verificacionFuerteMin) } : {}),
+        ...(a.ventas ? { ventas: { prospectosPorDiaEmpresa: Number(d.prospectosPorDiaEmpresa), coberturasPorDia: Number(d.coberturasPorDia) } } : {}),
         perfiles: conPerfilDefecto(a, { limites: { prioridadMaxima: d.prioridadMaxima, diasAdelanteMax: Number(d.diasAdelanteMax) } }),
         porCola: porColaDe(a, d.porCola),
     };
