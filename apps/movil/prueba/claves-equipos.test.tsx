@@ -1,7 +1,7 @@
 // Paso «Claves de los equipos» en la app nativa (contrato con Argos 0.16.0 §14), espejo del de la PWA:
 // aparece antes de la firma solo con Argos en 0.16.0, campo secreto (oculto, sin autocompletar ni
 // sugerencias, con «Mostrar la clave»), validación espejo del backend, saltar con motivo salvo que la
-// empresa lo exija, y sin 0.16.0 el aviso «Anota las claves en Argos». Motor real sobre memoria.
+// empresa lo exija, y sin 0.16.0 el aviso «Las claves no se anotan en la app». Motor real sobre memoria.
 import type { OrdenCampo } from "@iris/sync";
 import { montar } from "@iris/sync/pruebas";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
@@ -139,10 +139,11 @@ describe.each(["light", "dark"] as const)("Claves de los equipos (%s)", (esquema
         expect(await screen.findByText("Anota la clave de al menos un equipo del cliente.", { exact: false })).toBeTruthy();
     });
 
-    it("sin Argos 0.16.0 no hay paso de claves y el cierre dice «Anota las claves en Argos»", async () => {
+    it("sin Argos 0.16.0 no hay paso de claves y el cierre dice «Las claves no se anotan en la app»", async () => {
         const m = await conClaves({ disponible: false });
         await abrirCampo(m, { esquema, vista: { tipo: "orden", id: 1, paso: "cierre" } });
-        expect(await screen.findByTestId("claves-en-argos")).toHaveTextContent(/Anota las claves en Argos/);
+        expect(await screen.findByTestId("claves-no-disponibles")).toHaveTextContent(/Las claves no se anotan en la app.*pásaselos a tu supervisor/);
+        expect(screen.getByTestId("claves-no-disponibles")).not.toHaveTextContent(/Argos|Iris/);
         expect(screen.queryByTestId("chip-paso-claves")).toBeNull();
         expect(usePreventScreenCapture).not.toHaveBeenCalled();
     });
@@ -152,6 +153,6 @@ describe.each(["light", "dark"] as const)("Claves de los equipos (%s)", (esquema
         await abrirCampo(m, { esquema, vista: { tipo: "orden", id: 1, paso: "fotos" } });
         expect(await screen.findByText("Paso 4 de 5", { exact: false })).toBeTruthy();
         expect(screen.queryByTestId("chip-paso-claves")).toBeNull();
-        expect(screen.queryByTestId("claves-en-argos")).toBeNull();
+        expect(screen.queryByTestId("claves-no-disponibles")).toBeNull();
     });
 });

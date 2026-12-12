@@ -2,7 +2,7 @@
 
 ## Para qué sirve
 
-Confirmar el material que bodega te mandó en Argos. Al recibirlo, pasa a tu bodega.
+Confirmar el material que bodega te mandó. Al recibirlo, pasa a tu bodega.
 
 ## Cómo se usa
 
@@ -18,7 +18,9 @@ Confirmar el material que bodega te mandó en Argos. Al recibirlo, pasa a tu bod
 - **No tienes nada por recibir:** cuando bodega te mande material, aparecerá aquí.
 - **Recepción guardada en el teléfono:** se enviará al volver la señal.
 - **Ese traslado ya no está por recibir:** ya se recibió o bodega lo canceló.
-- **Argos rechazó la recepción anterior:** revisa y vuelve a confirmar.
+- **La recepción anterior fue rechazada:** revisa lo que llegó y vuelve a recibir.
+- **Recepción sin confirmar:** tu recepción quedó guardada; tu supervisor la reintenta.
+- **Rechazado · vuelve a recibir:** el traslado está otra vez por recibir.
 
 ## Preguntas frecuentes
 

@@ -52,7 +52,7 @@ test("recibe un traslado con lo que faltó y la firma del técnico", async ({ pa
     expect(subida?.entrada).toMatchObject({ entidadId: "31", tipo: "firma", mime: "image/png" });
     expect(api.recepciones[0]?.firmaAdjuntoId).toBe(subida?.entrada.id);
     // La lista se relee: ahora va hacia Argos.
-    await expect(page.getByRole("article").getByText("Enviando a Argos")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("article").getByText("Enviando", { exact: true })).toBeVisible({ timeout: 15_000 });
     // Queda uno por recibir: lo cuenta el mosaico de Hoy (ya no la isla).
     await pestanaCampo(page, "Hoy");
     await expect(page.locator('[data-slot="mosaico-recibir"]')).toContainText("1 traslado");
@@ -88,7 +88,7 @@ test("rechazos: traslado_no_encontrado solo se descarta; sin respuesta de Argos 
     await firmarEn(page, /Firma del técnico/);
     await page.getByRole("button", { name: "Confirmar recepción" }).click();
     const rechazo = page.getByTestId("recepcion-rechazada");
-    await expect(rechazo).toContainText("Argos no tiene ese traslado para ti", { timeout: 15_000 });
+    await expect(rechazo).toContainText("Ese traslado ya no está a tu nombre", { timeout: 15_000 });
     await expect(rechazo.getByRole("button", { name: "Rehacer" })).toHaveCount(0);
     // También en «Por enviar», con el traslado y sin «Rehacer».
     await abrirPorEnviar(page);
@@ -109,7 +109,7 @@ test("rechazos: traslado_no_encontrado solo se descarta; sin respuesta de Argos 
     await page.clock.fastForward("25:00:00");
     await abrirPorEnviar(page);
     await page.getByRole("button", { name: "Reintentar", exact: true }).click();
-    await expect(page.getByTestId("rechazo")).toContainText("Argos no respondió durante 24 h", { timeout: 15_000 });
+    await expect(page.getByTestId("rechazo")).toContainText("La recepción no se pudo confirmar en 24 h", { timeout: 15_000 });
     api.trasladoSinConfirmar = false;
     await page.getByTestId("rechazo").getByRole("button", { name: "Rehacer" }).click();
     await expect.poll(() => api.recepciones.length, { timeout: 15_000 }).toBe(1);
@@ -122,7 +122,7 @@ test("Mi bodega: existencias, equipos y movimientos de Argos (solo lectura); err
     await pestanaCampo(page, "Yo");
     await page.getByRole("button", { name: "Mi bodega" }).click();
     await expect(page).toHaveURL(/vista=bodega$/);
-    await expect(page.getByText("Tu ficha no está vinculada con tu usuario de Argos.")).toBeVisible();
+    await expect(page.getByText("Tu usuario todavía no tiene el inventario habilitado. Avisa a tu supervisor.")).toBeVisible();
     api.fallarBodega = null;
     await page.getByRole("button", { name: "Reintentar" }).click();
     await expect(page.getByText("Bodega móvil · Tomás")).toBeVisible();

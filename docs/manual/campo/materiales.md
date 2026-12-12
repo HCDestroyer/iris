@@ -2,7 +2,7 @@
 
 ## Para qué sirve
 
-Registrar el material que usaste de tu bodega y los equipos que instalaste o retiraste. Así se descuenta de tu inventario en Argos y se actualiza el comodato del cliente.
+Registrar el material que usaste de tu bodega y los equipos que instalaste o retiraste. Así se descuenta de tu bodega y se actualiza el comodato del cliente.
 
 ## Cómo se usa
 
@@ -20,18 +20,21 @@ Registrar el material que usaste de tu bodega y los equipos que instalaste o ret
 - **Material registrado:** quedó en la orden.
 - **Usaste más de lo que hay en tu bodega:** se registra igual y se avisa al supervisor.
 - **Se registra en «Equipos»:** ese material es un equipo en comodato; regístralo como equipo.
-- **Equipos en comodato:** lo que el cliente tiene prestado según Argos.
+- **Equipos en comodato:** lo que el cliente tiene prestado.
 
 ## Preguntas frecuentes
 
-**Dice «No tienes bodega asignada en Argos».**
-Pide a tu supervisor que te la asigne.
+**Dice «No tienes bodega asignada».**
+Avisa a tu supervisor para que te la asigne.
+
+**Dice «No se pudieron cargar las existencias».**
+Actualiza tus órdenes con señal. Si sigue, avisa a tu supervisor.
 
 **Dice «Sin existencias en el teléfono».**
 Conéctate y actualiza tus órdenes del día desde **Yo**.
 
-**Dice «Iris no está conectado a Argos».**
-No hay existencias para elegir. Avisa a tu supervisor.
+**Dice «No hay existencias para elegir en esta empresa».**
+Si necesitas material, avisa a tu supervisor.
 
 ## Permisos necesarios
 

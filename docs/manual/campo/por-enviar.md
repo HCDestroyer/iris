@@ -2,7 +2,7 @@
 
 ## Para qué sirve
 
-Ver lo que está guardado en tu teléfono y todavía no llega a Iris: llegadas, checklist, fotos, firmas, cierres, notas…
+Ver lo que está guardado en tu teléfono y todavía no se envía: llegadas, checklist, fotos, firmas, cierres, notas…
 
 ## Cómo se usa
 

@@ -150,7 +150,7 @@ function AvisoError({ error, reintentar }: { error: ErrorPantalla; reintentar: (
                 </Boton>
             }
         >
-            {sinSenal ? "No llegó a Iris. Busca señal y vuelve a intentarlo." : error.detalle}
+            {sinSenal ? "No hay conexión. Busca señal y vuelve a intentarlo." : error.detalle}
         </Aviso>
     );
 }

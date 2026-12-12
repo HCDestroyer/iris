@@ -132,7 +132,7 @@ export function CrearContrasena({ nombre, alListo, alUsarOtraCuenta, alSesionCer
                                 </Boton>
                             }
                         >
-                            {error.tipo === "sin_senal" ? "No llegó a Iris. Busca señal y vuelve a intentarlo." : error.detalle}
+                            {error.tipo === "sin_senal" ? "No hay conexión. Busca señal y vuelve a intentarlo." : error.detalle}
                         </Aviso>
                     ) : null}
                     {campos}

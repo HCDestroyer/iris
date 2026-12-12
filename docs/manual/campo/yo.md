@@ -7,7 +7,7 @@ Tu cuenta y tu teléfono: bodega, lo que falta por enviar, actualizar órdenes, 
 ## Cómo se usa
 
 1. Toca **Yo** en la barra de abajo.
-2. **Mi bodega:** tu inventario en Argos: [Mi bodega](/manual/campo/bodega).
+2. **Mi bodega:** tu inventario: [Mi bodega](/manual/campo/bodega).
 3. **Por enviar:** lo que espera señal: [Por enviar](/manual/campo/por-enviar).
 4. **Actualizar órdenes del día:** baja de nuevo tus órdenes (con señal).
 5. **Cambiar de empresa**, si trabajas en varias.

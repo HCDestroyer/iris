@@ -470,9 +470,9 @@ function AccionesEstado({ orden, camino, llegar }: { orden: OrdenVista; camino: 
 }
 
 const MOTIVOS_COMODATO: Record<string, string> = {
-    sin_conector: "Iris no está conectado a Argos.",
-    argos_no_disponible: "Argos no respondió al bajar el paquete.",
-    sin_servicio: "La orden no tiene servicio asociado.",
+    sin_conector: "no hay datos de equipos para esta empresa.",
+    argos_no_disponible: "no se pudieron cargar. Actualiza las órdenes con señal.",
+    sin_servicio: "la orden no tiene servicio asociado.",
 };
 
 function Comodato({ orden }: { orden: OrdenVista }) {
@@ -480,7 +480,7 @@ function Comodato({ orden }: { orden: OrdenVista }) {
     return (
         <Tarjeta titulo="Equipos en comodato">
             {!orden.comodato.disponible ? (
-                <Texto suave>No disponible: {MOTIVOS_COMODATO[orden.comodato.motivo ?? ""] ?? "sin datos de Argos."}</Texto>
+                <Texto suave>No disponible: {MOTIVOS_COMODATO[orden.comodato.motivo ?? ""] ?? "sin datos."}</Texto>
             ) : equipos.length === 0 ? (
                 <Texto suave>El cliente no tiene equipos en comodato.</Texto>
             ) : (

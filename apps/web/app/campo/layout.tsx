@@ -6,7 +6,7 @@ import "./campo.css";
 
 export const metadata: Metadata = {
     title: { absolute: "Iris Campo" },
-    description: "Órdenes de trabajo del técnico, con y sin señal · familia Horus",
+    description: "Órdenes de trabajo del técnico, con y sin señal",
     applicationName: "Iris Campo",
     manifest: "/campo/manifest.webmanifest",
     appleWebApp: { capable: true, title: "Iris Campo", statusBarStyle: "default" },

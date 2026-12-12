@@ -1417,10 +1417,45 @@ de Argos donde se muestra o se elige:
   uno marca lo que faltó (cantidad o series) y firma; la recepción va a la cola
   (`motor.recibirTraslado`, agrupada por traslado con la clave `-trasladoId`) con su firma de la
   entidad `traslado` (si el alta da 404 porque el traslado aún no llega, se reintenta con espera).
-  `traslado_no_encontrado` solo se descarta; un rechazo tras 24 h sin respuesta de Argos se rehace.
+  `traslado_no_encontrado` solo se descarta; un rechazo tras 24 h sin respuesta se rehace (textos sin nombres de
+  sistemas: ver «Textos del técnico»).
 - **«Mi bodega»** dentro de «Yo»: existencias con modalidad, equipos con serie y movimientos
   recientes, solo lectura, con «Reintentar» si no se pudo leer.
 - **Botones de 44 px o más** en toda la app de campo (`tamano="lg"`; `Casilla tamano="lg"`).
+
+## Textos del técnico: sin nombres de sistemas internos (regla del PM, dic. 2026)
+
+«El indicador de qué hace cada sistema con otros no lo debe saber el técnico.» En todo lo que ve el
+técnico —la app de campo del navegador (`apps/web/app/campo`), la app de Android (`apps/movil`), sus
+textos compartidos (`@iris/sync/campo`), avisos, ayudas, errores, avisos emergentes, indicadores de
+envío y notificaciones, y el manual de campo (`docs/manual/campo`)— no aparecen Argos, Horus,
+SmartOLT, «conector», «aprovisionamiento» ni «Iris» como sistema que recibe o manda («llega a Iris»,
+«desde Iris»). Se dice qué le pasa a **su trabajo** y **qué tiene que hacer**: si se reintenta solo,
+si espera, o si avisa a su supervisor. El «por qué» interno se queda en el panel, donde despacho y
+supervisión sí ven Argos y Horus (el panel no cambia).
+
+| En vez de | Se dice |
+| --- | --- |
+| «Clave guardada: se envía a Argos al cerrar» | «Clave guardada: se envía al cerrar la orden» |
+| «Se guarda cifrada en el teléfono y se borra al llegar a Argos» | «Se guarda protegida en el teléfono y se borra al enviarse» |
+| «Iris no está conectado a Argos» / «Argos no respondió…» | «No se pudieron cargar las existencias. Actualiza las órdenes con señal; si sigue, avisa a tu supervisor» |
+| «No tienes bodega asignada en Argos» | «No tienes bodega asignada: avisa a tu supervisor» |
+| «Sin comodato de Argos en el teléfono: se valida al enviar» | «Sin los equipos del cliente en el teléfono: el equipo se valida al enviar» |
+| «Argos rechazó la recepción anterior» | «La recepción anterior fue rechazada» (… «revisa lo que llegó y vuelve a recibir») |
+| «Tu inventario en Argos» / «Leído de Argos …» | «Tu inventario» / «Actualizado …» |
+
+- **Textos del servidor:** el `detail` de un problema está escrito para el panel. La app de campo
+  traduce el código (`PROBLEMAS` de `@iris/sync/campo`) y, si el código no está, no muestra un
+  `detail` que nombre sistemas (`nombraSistemas`): usa el texto genérico. El error de una clave de
+  equipo sale de su código (`textoErrorClave`), y la causa del corte manual del cable también
+  (`textoCausaCorte`), nunca del texto de Argos.
+- **Lo vigilan dos pruebas** que leen los literales de texto y el JSX (con el compilador de
+  TypeScript, sin comentarios, módulos, claves, tipos, comparaciones ni códigos sin espacios):
+  `apps/web/lib/campo/textos-tecnico.test.ts` (app del navegador, `@iris/sync/campo` y el manual de
+  campo) y `apps/movil/prueba/textos-tecnico.test.ts` (app de Android). Una excepción va en su lista
+  `EXCEPCIONES` con el motivo; hoy no hay ninguna.
+- Los identificadores que no se ven (`rechazado_argos`, `sin_conector`, el paquete
+  `gt.horus.iris.campo`) se quedan como están: son del contrato.
 
 ## App de campo: diseño «combinada» (nov 2026, web y nativa)
 

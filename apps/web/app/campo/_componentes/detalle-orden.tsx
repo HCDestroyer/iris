@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista } from "@iris/sync";
-import { estadoPasos, faltantesAntesDeFirmar, llego, pasosDe, progresoPasos, puedeReanudar, TITULOS_PASO, urlDeVista, type PasoOrden } from "@iris/sync/campo";
+import { estadoPasos, faltantesAntesDeFirmar, llego, pasosDe, progresoPasos, puedeReanudar, textoCausaCorte, TITULOS_PASO, urlDeVista, type PasoOrden } from "@iris/sync/campo";
 import { Aviso, BarraProgreso, Boton, Cargando, cn, EstadoVacio, InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
 import {
     ArrowLeft,
@@ -438,9 +438,9 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
                     </div>
                 </div>
                 {orden.corteManual ? (
-                    // Corte manual del cable pedido por Argos (0.15.0 §13.2): la causa a la vista.
+                    // Corte manual del cable (Argos 0.15.0 §13.2): la causa a la vista, sin nombres de sistemas.
                     <Aviso tono={orden.prioridad === "alta" ? "warning" : "info"} titulo={orden.corteManual.accion === "reconexion" ? "Reconectar el cable (TV)" : "Cortar el cable (TV)"} data-testid="campo-corte-manual">
-                        Argos no pudo por SmartOLT: {orden.corteManual.causaTexto}. Solo el cable; el internet sigue igual. Al cerrar, marca en el checklist si se hizo.
+                        No se pudo hacer a distancia: {textoCausaCorte(orden.corteManual.causa)}. Solo el cable; el internet sigue igual. Al cerrar, marca en el checklist si se hizo.
                     </Aviso>
                 ) : null}
                 {orden.descripcion ? <p className="whitespace-pre-wrap">{orden.descripcion}</p> : null}
@@ -449,7 +449,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
                 {lista.length > 0 ? <ListaTelefonos telefonos={lista} sinEnlace={telefono?.puede ?? false} /> : null}
                 {orden.cliente ? (
                     <p className="text-xs text-muted-foreground" title={formatearFecha(orden.cliente.sincronizadoEn)}>
-                        Datos de Argos sincronizados {haceTiempo(orden.cliente.sincronizadoEn, ahora)}
+                        Datos del cliente actualizados {haceTiempo(orden.cliente.sincronizadoEn, ahora)}
                     </p>
                 ) : null}
             </TarjetaContenido>
@@ -478,9 +478,9 @@ function AccionesEstado({ orden, camino, llegar }: { orden: OrdenVista; camino: 
 }
 
 const MOTIVOS_COMODATO: Record<string, string> = {
-    sin_conector: "Iris no está conectado a Argos.",
-    argos_no_disponible: "Argos no respondió al bajar el paquete.",
-    sin_servicio: "La orden no tiene servicio asociado.",
+    sin_conector: "no hay datos de equipos para esta empresa.",
+    argos_no_disponible: "no se pudieron cargar. Actualiza las órdenes con señal.",
+    sin_servicio: "la orden no tiene servicio asociado.",
 };
 
 function Comodato({ orden }: { orden: OrdenVista }) {
@@ -492,7 +492,7 @@ function Comodato({ orden }: { orden: OrdenVista }) {
             </TarjetaEncabezado>
             <TarjetaContenido className="text-sm">
                 {!orden.comodato.disponible ? (
-                    <p className="text-muted-foreground">No disponible: {MOTIVOS_COMODATO[orden.comodato.motivo ?? ""] ?? "sin datos de Argos."}</p>
+                    <p className="text-muted-foreground">No disponible: {MOTIVOS_COMODATO[orden.comodato.motivo ?? ""] ?? "sin datos."}</p>
                 ) : equipos.length === 0 ? (
                     <p className="text-muted-foreground">El cliente no tiene equipos en comodato.</p>
                 ) : (
