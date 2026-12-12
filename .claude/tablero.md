@@ -12,13 +12,13 @@
 
 | Frente | Avance | Integradas | En curso / PR | En lista |
 | --- | --- | --- | --- | --- |
-| Rediseño estilo Argos (fases 1–5) | 70 % | 7 | 5 | 0 |
-| Pantallas de operación al estilo Argos | 20 % | 1 | 5 | 0 |
-| Centralita y teléfono | 58 % | 7 | 5 | 0 |
-| Contrato 0.16.0: claves de los equipos | 67 % | 2 | 0 | 1 |
-| Robustez e idempotencia | 86 % | 6 | 1 | 0 |
-| Asistente que vende | 10 % | 0 | 3 | 0 |
-| Pendientes del PM | — | — | — | 6 |
+| Rediseño estilo Argos (fases 1–5) | 100 % | 12 | 0 | 0 |
+| Pantallas de operación al estilo Argos | 100 % | 6 | 0 | 0 |
+| Centralita y teléfono | 100 % | 14 | 0 | 0 |
+| Contrato 0.16.0: claves de los equipos | 100 % | 3 | 0 | 0 |
+| Robustez e idempotencia | 100 % | 7 | 0 | 0 |
+| Asistente que vende | 100 % | 3 | 0 | 0 |
+| Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
 
@@ -42,19 +42,19 @@
 | ✅ | Fase 5: confirmaciones por nivel, color y reportes | #329 #330 #332 #333 #334 #335 #336 | — |
 | ✅ | Inicio al estilo Argos y actividad reciente | #357 #363 | — |
 | ✅ | Filas sin caja dentro de las tarjetas | #360 | — |
-| 🔵 | Fase 2: Servidor de IA en el marco de Ajustes | #385 | agente-marco |
-| 🔵 | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | #384 | agente-marco |
+| ✅ | Fase 2: Servidor de IA en el marco de Ajustes | #385 | agente-marco |
+| ✅ | Fase 4: grupos nuevos del menú; «Más» a pantalla completa y cajón de perfil | #384 | agente-marco |
 
 ## Pantallas de operación al estilo Argos
 
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
 | ✅ | Órdenes | #369 | — |
-| 🔵 | Tickets | #371 | otra sesión |
-| 🔵 | Mapa | #372 | otra sesión |
-| 🔵 | Comercial | #373 | otra sesión |
-| 🔵 | Reportes | #374 | otra sesión |
-| 🔵 | Agenda | #377 | otra sesión |
+| ✅ | Tickets | #371 | otra sesión |
+| ✅ | Mapa | #372 | otra sesión |
+| ✅ | Comercial | #373 | otra sesión |
+| ✅ | Reportes | #374 | otra sesión |
+| ✅ | Agenda | #377 | otra sesión |
 
 ## Centralita y teléfono
 
@@ -64,17 +64,17 @@
 | ✅ | Asignar extensión a cualquier usuario activo | #358 | — |
 | ✅ | Teléfono web con varias empresas | #359 #361 | — |
 | ✅ | Panel y API en una IP interna | #362 | — |
-| 🔵 | Empresa activa visible y copiar la conexión | #365 | otra sesión |
-| 🔵 | Historial de llamadas | #366 | otra sesión |
-| 🔵 | Caso completo del teléfono en el manual | #368 | otra sesión |
-| 🔵 | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (⛔ falta la prueba real del PM) |
-| 🔵 | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
+| ✅ | Empresa activa visible y copiar la conexión | #365 | otra sesión |
+| ✅ | Historial de llamadas | #366 | otra sesión |
+| ✅ | Caso completo del teléfono en el manual | #368 | otra sesión |
+| ✅ | Quitar «En pruebas» de las llamadas de WhatsApp | #364 | otra sesión (prueba real hecha) |
+| ✅ | El aviso emergente no debe tapar las acciones de la página | #383 | agente-marco |
 | ✅ | La Issabel no alcanza al teléfono de Iris (PJSIP_EUNSUPTRANSPORT al mandar OPTIONS) | #386 | agente-telefono-wss |
 | ✅ | Colgar desde Iris corta la llamada (BYE del navegador en entrantes) | #388 | agente-telefono-wss |
-| 🔵 | Pruebas negativas del From de una entrante (revisión de #388) | #393 | agente-telefono-wss |
-| 🔵 | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | #391 | agente-llamadas-unificadas |
-| 🔵 | Guía de la centralita con el caso real | #390 | agente-doc-centralita |
-| 🔵 | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
+| ✅ | Pruebas negativas del From de una entrante (revisión de #388) | #393 | agente-telefono-wss |
+| ✅ | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | #391 | agente-llamadas-unificadas |
+| ✅ | Guía de la centralita con el caso real | #390 | agente-doc-centralita |
+| ✅ | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
@@ -82,30 +82,36 @@
 | --- | --- | --- | --- |
 | ✅ | Espejo del contrato | #345 | — |
 | ✅ | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
-| 🔵 | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | `agente-ajustes-campo` | #382 |
+| ✅ | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | `agente-ajustes-campo` | #382 |
 
 ## Otros
 
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
-| 🔵 | Error de cliente con su texto; recarga solo por versión nueva | #370 | otra sesión |
-| 🔵 | `iris user reset-password` por consola | #376 | otra sesión |
-| 🔵 | Diseño del asistente que vende (aprobado por el PM) | #375 | otra sesión |
-| 🔵 | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
-| 🔵 | «Motivo cuando no suena» (señal de la centralita por receptor) | #387 | agente-ventas |
+| ✅ | Error de cliente con su texto; recarga solo por versión nueva | #370 | otra sesión |
+| ✅ | `iris user reset-password` por consola | #376 | otra sesión |
+| ✅ | Diseño del asistente que vende (aprobado por el PM) | #375 | otra sesión |
+| ✅ | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
+| ✅ | «Motivo cuando no suena» (señal de la centralita por receptor) | #387 | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 
 ## Robustez e idempotencia
 
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
-| 🔵 | La lista de Ajustes no se corre bajo el puntero («Cómo agenda visitas» entraba tarde y el clic en «Argos y Horus» abría «Usuarios»; e2e sso.spec.ts:236) | #397 | agente-ajustes-clic |
+| ✅ | La lista de Ajustes no se corre bajo el puntero («Cómo agenda visitas» entraba tarde y el clic en «Argos y Horus» abría «Usuarios»; e2e sso.spec.ts:236) | #397 | agente-ajustes-clic |
 
 ## Pendientes del PM
 
 - ⬜ Secretos de Android para firmar la app.
 - ⬜ Plantilla neutra de WhatsApp aprobada en Meta.
-- ⬜ Puertos del firewall y configuración de la Issabel.
-- ⬜ Configuración del asistente.
-- ⬜ Una llamada real de WhatsApp (para quitar «En pruebas»).
-- ⬜ Visto bueno al diseño del asistente que vende (#375).
+- ⬜ Configuración del asistente (y encender «Vender» si se quiere).
+- ⬜ Restringir el contexto `from-iris` en la Issabel (runbook 9.3.1) y confirmar colgar con 0.50.0.
+- ✅ Firewall de Iris y reenvío del 3478 en el MikroTik (11 dic).
+- ✅ Llamada real de WhatsApp (11 dic).
+- ✅ Visto bueno al diseño del asistente que vende (11 dic).
+
+## En lista (sin empezar)
+
+- ⬜ Frases incompletas en `docs/ui/guia.md`, sección «Reportes al estilo Argos».
+- ⬜ App nativa (fase 2): `AlmacenSqlite` debe cifrar las operaciones sensibles (claves de equipos) antes de usarse.
