@@ -91,3 +91,13 @@ Solo donde ayudan, cortas y apagadas con «Reducir movimiento» (también las de
   sólido.
 - **Estado de la orden**: insignia con ícono + texto + color.
 - **Carga**: esqueletos en las listas y la ficha; la rueda solo para abrir la app o una acción en curso.
+
+## Textos del técnico: sin nombres de sistemas internos
+
+Regla del PM (dic. 2026): «el indicador de qué hace cada sistema con otros no lo debe saber el
+técnico». En la app (pantallas, avisos, ayudas, errores, avisos emergentes, indicadores de envío y
+notificaciones push) no aparecen Argos, Horus, SmartOLT, «conector», «aprovisionamiento» ni «Iris»
+como sistema que recibe o manda. Se dice qué le pasa a su trabajo y qué hacer (se reintenta solo,
+espera o avisa a tu supervisor). Los textos son los mismos que en la app del navegador; la tabla
+«antes → después» y el detalle están en `docs/ui/guia.md`, «Textos del técnico». Lo vigila
+`prueba/textos-tecnico.test.ts` (literales y JSX de `src/`, con su lista `EXCEPCIONES`).

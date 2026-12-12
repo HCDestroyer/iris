@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { normalizarMac, type OrdenVista } from "@iris/sync";
-import { ESTADOS_CLAVE, MOTIVOS_SIN_CLAVES_TEXTO, ROLES_EQUIPO_CLIENTE } from "@iris/sync/campo";
+import { ESTADOS_CLAVE, MOTIVOS_SIN_CLAVES_TEXTO, ROLES_EQUIPO_CLIENTE, textoErrorClave } from "@iris/sync/campo";
 import {
     Aviso,
     Boton,
@@ -49,11 +49,11 @@ const TONO_ESTADO: Record<Estado, { tono: Tono; icono: LucideIcon }> = {
 
 const VACIO: DatosClaveEquipo = { rol: "", identificador: "serie", serie: "", mac: "", usuario: "", clave: "" };
 
-/** Aviso del cierre cuando Argos no recibe las claves desde Iris (contrato < 0.16.0). */
-export function AvisoClavesEnArgos() {
+/** Aviso cuando las claves no se pueden anotar en la app (Argos < 0.16.0); sin nombres de sistemas (docs/ui/guia.md). */
+export function AvisoClavesNoDisponibles() {
     return (
-        <Aviso tono="neutral" icono={KeyRound} titulo="Anota las claves en Argos" data-testid="claves-en-argos">
-            Argos aún no recibe desde Iris el usuario y la clave de los equipos del cliente: anótalos en Argos.
+        <Aviso tono="neutral" icono={KeyRound} titulo="Las claves no se anotan en la app" data-testid="claves-no-disponibles">
+            Por ahora el usuario y la clave de los equipos del cliente no se anotan aquí: pásaselos a tu supervisor.
         </Aviso>
     );
 }
@@ -61,7 +61,7 @@ export function AvisoClavesEnArgos() {
 export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable: boolean }) {
     const claves = orden.clavesEquipo;
     if (!claves?.disponible) {
-        return <AvisoClavesEnArgos />;
+        return <AvisoClavesNoDisponibles />;
     }
     const anotadas = (claves.equipos ?? []).filter((k) => k.estado !== "descartada");
     const abierta = editable && orden.estado !== "cerrada";
@@ -74,7 +74,7 @@ export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable
                         {claves.exigidas
                             ? "La empresa pide anotar la clave de al menos un equipo del cliente."
                             : "Anota el usuario y la clave que dejaste en cada equipo del cliente, o salta el paso con su motivo."}{" "}
-                        Iris la manda a Argos al cerrar y no la vuelve a mostrar.
+                        Se envía al cerrar la orden y no se vuelve a mostrar.
                     </TarjetaDescripcion>
                 </TarjetaEncabezado>
                 <TarjetaContenido className="grid gap-3">
@@ -110,7 +110,7 @@ function FilaClave({ clave: k }: { clave: Clave }) {
                 {k.conUsuario ? <InsigniaEstado tono="neutral" icono={UserRound} texto="Con usuario" /> : null}
                 <InsigniaEstado tono={tono} icono={icono} texto={ESTADOS_CLAVE[k.estado]} className="ml-auto" />
             </div>
-            {k.estado === "error" && k.detalle ? <p className="text-xs text-error">{k.detalle}</p> : null}
+            {k.estado === "error" ? <p className="text-xs text-error">{textoErrorClave(k.codigo)}</p> : null}
         </li>
     );
 }
@@ -138,7 +138,7 @@ function FormularioClave({ orden }: { orden: OrdenVista }) {
             ...(d.usuario ? { usuario: d.usuario } : {}),
             clave: d.clave,
         };
-        const ok = await ejecutar(() => motor.registrar("equipo.anotar_clave", orden.id, datos), "Clave guardada: se envía a Argos al cerrar", { silencioso });
+        const ok = await ejecutar(() => motor.registrar("equipo.anotar_clave", orden.id, datos), "Clave guardada: se envía al cerrar la orden", { silencioso });
         if (ok) {
             form.reset(VACIO);
         }
@@ -218,7 +218,7 @@ function FormularioClave({ orden }: { orden: OrdenVista }) {
                 />
             )}
             <Campo etiqueta="Usuario (opcional)" autoComplete="off" autoCapitalize="off" spellCheck={false} error={form.formState.errors.usuario?.message} {...form.register("usuario")} />
-            <CampoSecreto etiqueta="Clave" nombre="la clave" required error={form.formState.errors.clave?.message} ayuda="Se guarda cifrada en el teléfono y se borra al llegar a Argos." {...form.register("clave")} />
+            <CampoSecreto etiqueta="Clave" nombre="la clave" required error={form.formState.errors.clave?.message} ayuda="Se guarda protegida en el teléfono y se borra al enviarse." {...form.register("clave")} />
             <Boton tamano="lg" type="submit" variante="secundario" disabled={form.formState.isSubmitting}>
                 <KeyRound aria-hidden />
                 Guardar clave

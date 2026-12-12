@@ -177,13 +177,13 @@ describe("«Por recibir» y «Mi bodega»: textos", () => {
     it("situación local y su texto", () => {
         expect(situacionLocal({ estado: "rechazada" })).toBe("rechazado_telefono");
         expect(situacionLocal({ estado: "pendiente" })).toBe("en_telefono");
-        expect(SITUACIONES_TRASLADO.rechazado_argos).toEqual({ tono: "error", texto: "Argos lo rechazó" });
+        expect(SITUACIONES_TRASLADO.rechazado_argos).toEqual({ tono: "error", texto: "Rechazado · vuelve a recibir" });
     });
 
-    it("error de lectura: sin señal, un problema conocido de Argos o el genérico", () => {
+    it("error de lectura: sin señal, un problema conocido o el genérico", () => {
         expect(textoErrorLectura(new ErrorTransporte("red", "x"), "tu bodega")).toEqual({ sinSenal: true, texto: "Sin señal: conéctate para ver tu bodega." });
         const sinBodega = new ErrorTransporte("http", "x", 422, { type: "urn:iris:problema:tecnico_sin_bodega", title: "x", status: 422 });
-        expect(textoErrorLectura(sinBodega, "tu bodega").texto).toMatch(/No tienes bodega en Argos/);
+        expect(textoErrorLectura(sinBodega, "tu bodega").texto).toMatch(/No tienes bodega asignada: avisa a tu supervisor/);
         expect(textoErrorLectura(new Error("x"), "tus traslados")).toEqual({ sinSenal: false, texto: "No se pudo leer tus traslados." });
     });
 });

@@ -60,7 +60,7 @@ export function tipoMaterial(modalidad: Existencia["modalidad"] | undefined): Ti
                 ayuda: "Es un equipo en comodato: regístralo en «Equipos» con su número de serie (escríbelo o escanéalo).",
             };
         case "consumible_cobro":
-            return { texto: "Se cobra al cliente", tono: "warning", registrable: true, ayuda: "Argos lo cobra al cliente del servicio al consumirlo." };
+            return { texto: "Se cobra al cliente", tono: "warning", registrable: true, ayuda: "Se cobra al cliente del servicio al usarlo." };
         case "consumible_gasto":
             return { texto: "Consumible", tono: "neutral", registrable: true, ayuda: "Se descuenta de tu bodega, sin cobro al cliente." };
         default:

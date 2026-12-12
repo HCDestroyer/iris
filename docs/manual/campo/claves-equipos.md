@@ -2,12 +2,12 @@
 
 ## Para qué sirve
 
-Dejar anotados en Argos el usuario y la clave que pusiste en cada equipo del cliente al cerrar una instalación o una visita:
+Dejar anotados el usuario y la clave que pusiste en cada equipo del cliente al cerrar una instalación o una visita:
 
 - en un servicio inalámbrico, la **antena del cliente** (CPE) y el **router del cliente**;
 - en uno de fibra, el **router del cliente** y, si aplica, la **ONU**.
 
-Iris solo escribe la clave en Argos: nunca la muestra ni la lee de vuelta. En Argos la ve quien tenga permiso.
+La clave se envía al cerrar la orden y la app no la vuelve a mostrar. La ve solo quien tenga permiso en la empresa.
 
 Funciona igual en la app de campo del navegador y en la app de Android.
 
@@ -24,11 +24,11 @@ Si anotas otra vez la clave del mismo equipo antes de cerrar, vale la última.
 
 ## Qué significa cada estado
 
-- **Se envía al cerrar:** la clave está guardada (cifrada) en el teléfono y sale a Argos después del cierre, cuando Argos ya tiene los equipos de la orden.
-- **Pendiente:** va en camino a Argos o espera a que Argos aplique los equipos.
-- **Clave registrada en Argos:** Argos la guardó. Iris ya la borró.
-- **Error:** Argos no la aceptó. El supervisor ve el motivo en la orden: si Argos tiene otro aparato en ese rol puede **Reemplazar equipo**; si Argos no respondió, **Reintentar**.
-- **Anota las claves en Argos:** esta conexión con Argos todavía no recibe claves desde Iris; el paso no aparece.
+- **Se envía al cerrar:** la clave está guardada protegida en el teléfono y se envía después del cierre.
+- **Pendiente:** se está enviando; no tienes que hacer nada.
+- **Clave enviada:** quedó registrada y ya se borró del teléfono.
+- **Error:** no se pudo registrar. Tu supervisor ve el motivo en la orden y la corrige o la reintenta.
+- **Las claves no se anotan en la app:** en tu empresa todavía no se anotan aquí; el paso no aparece. Pásale el usuario y la clave a tu supervisor.
 
 ## Preguntas frecuentes
 
@@ -36,16 +36,16 @@ Si anotas otra vez la clave del mismo equipo antes de cerrar, vale la última.
 Anótalas igual. Quedan cifradas en el teléfono y se envían al volver la señal.
 
 **¿Puedo ver la clave después?**
-No. Ni el teléfono ni el panel la muestran. Si la necesitas, pídela en Argos.
+No. Ni el teléfono ni el panel la muestran. Si la necesitas, pídela a tu supervisor.
 
 **La empresa no me deja saltar el paso.**
 La empresa exige anotar la clave de al menos un equipo (Administración → App de campo). Anótala para poder cerrar.
 
-**¿Cuánto tiempo guarda Iris la clave?**
-Solo hasta que llega a Argos. Si Argos tiene otro aparato en ese rol o no respondió, Iris la guarda cifrada hasta 7 días para que el supervisor pueda **Reemplazar equipo** o **Reintentar**; después la borra y hay que anotarla en Argos.
+**¿Cuánto tiempo se guarda la clave?**
+Solo hasta que se envía. Si hay un error, se guarda protegida hasta 7 días para que tu supervisor la corrija o la reintente; después se borra y hay que volver a darla a tu supervisor.
 
 **Cerré sesión antes de enviarla.**
-Por seguridad, la clave se borra del teléfono al cerrar sesión: anótala en Argos.
+Por seguridad, la clave se borra del teléfono al cerrar sesión: pásasela a tu supervisor.
 
 ## Permisos necesarios
 

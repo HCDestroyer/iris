@@ -15,6 +15,7 @@ import {
     MOTIVOS_SIN_CLAVES,
     MOTIVOS_SIN_CLAVES_TEXTO,
     ROLES_EQUIPO_CLIENTE,
+    textoErrorClave,
     type DatosClaveEquipo,
     type DatosOmitirClaves,
     type TonoEstado,
@@ -45,11 +46,11 @@ const TONO_ESTADO: Record<Estado, { tono: TonoEstado; icono: LucideIcon }> = {
 
 const VACIO: DatosClaveEquipo = { rol: "", identificador: "serie", serie: "", mac: "", usuario: "", clave: "" };
 
-/** Aviso del cierre cuando Argos no recibe las claves desde Iris (contrato < 0.16.0). */
-export function AvisoClavesEnArgos() {
+/** Aviso cuando las claves no se pueden anotar en la app (Argos < 0.16.0); sin nombres de sistemas (docs/ui/guia.md). */
+export function AvisoClavesNoDisponibles() {
     return (
-        <Aviso tono="neutral" icono={KeyRound} titulo="Anota las claves en Argos" testID="claves-en-argos">
-            Argos aún no recibe desde Iris el usuario y la clave de los equipos del cliente: anótalos en Argos.
+        <Aviso tono="neutral" icono={KeyRound} titulo="Las claves no se anotan en la app" testID="claves-no-disponibles">
+            Por ahora el usuario y la clave de los equipos del cliente no se anotan aquí: pásaselos a tu supervisor.
         </Aviso>
     );
 }
@@ -57,7 +58,7 @@ export function AvisoClavesEnArgos() {
 export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable: boolean }) {
     const claves = orden.clavesEquipo;
     if (!claves?.disponible) {
-        return <AvisoClavesEnArgos />;
+        return <AvisoClavesNoDisponibles />;
     }
     const anotadas = (claves.equipos ?? []).filter((k) => k.estado !== "descartada");
     const abierta = editable && orden.estado !== "cerrada";
@@ -69,7 +70,7 @@ export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable
                     claves.exigidas
                         ? "La empresa pide anotar la clave de al menos un equipo del cliente."
                         : "Anota el usuario y la clave que dejaste en cada equipo del cliente, o salta el paso con su motivo."
-                } Iris la manda a Argos al cerrar y no la vuelve a mostrar.`}
+                } Se envía al cerrar la orden y no se vuelve a mostrar.`}
                 testID="claves-equipos"
             >
                 {anotadas.length > 0 ? (
@@ -114,7 +115,7 @@ function FilaClave({ clave: k }: { clave: Clave }) {
                 {k.conUsuario ? <Insignia tono="neutral" icono={UserRound} texto="Con usuario" /> : null}
                 <Insignia tono={tono} icono={icono} texto={ESTADOS_CLAVE[k.estado]} testID={`estado-clave-${k.rol}`} />
             </View>
-            {k.estado === "error" && k.detalle ? <Texto suave>{k.detalle}</Texto> : null}
+            {k.estado === "error" ? <Texto suave>{textoErrorClave(k.codigo)}</Texto> : null}
         </View>
     );
 }
@@ -147,7 +148,7 @@ function FormularioClave({ orden }: { orden: OrdenVista }) {
             ...(d.usuario ? { usuario: d.usuario } : {}),
             clave: d.clave,
         };
-        const ok = await ejecutar(() => motor.registrar("equipo.anotar_clave", orden.id, datos), "Clave guardada: se envía a Argos al cerrar", { silencioso });
+        const ok = await ejecutar(() => motor.registrar("equipo.anotar_clave", orden.id, datos), "Clave guardada: se envía al cerrar la orden", { silencioso });
         if (ok) {
             form.reset(VACIO);
             setEquipo("");
@@ -293,7 +294,7 @@ function FormularioClave({ orden }: { orden: OrdenVista }) {
                         autoComplete="off"
                         textContentType="none"
                         importantForAutofill="no"
-                        ayuda="Se guarda cifrada en el teléfono y se borra al llegar a Argos."
+                        ayuda="Se guarda protegida en el teléfono y se borra al enviarse."
                         error={errores.clave?.message}
                         testID="clave-clave"
                     />

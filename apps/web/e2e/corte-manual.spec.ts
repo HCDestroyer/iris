@@ -105,7 +105,9 @@ test.describe("en la app de campo", () => {
         await page.goto("/campo");
         await page.getByRole("link", { name: /OT-000102/ }).click();
         await expect(page.getByRole("heading", { name: "OT-000102" })).toBeVisible();
-        await expect(page.getByTestId("campo-corte-manual")).toContainText("no tiene ONU registrada en SmartOLT");
+        await expect(page.getByTestId("campo-corte-manual")).toContainText("No se pudo hacer a distancia: el servicio no tiene la ONU registrada.");
+        // El técnico no ve nombres de sistemas (docs/ui/guia.md, «Textos del técnico»).
+        await expect(page.getByTestId("campo-corte-manual")).not.toContainText(/Argos|SmartOLT/);
         await expect(page.getByTestId("campo-corte-manual")).toContainText("Solo el cable");
         await expect.poll(() => buscarDesbordes(page, '[data-testid="campo-corte-manual"]'), "nada se desborda").toEqual([]);
 

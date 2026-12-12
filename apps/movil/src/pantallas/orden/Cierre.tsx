@@ -13,7 +13,7 @@ import { Aviso, Boton, Campo, Dialogo, Fila, Insignia, Opciones, Pila, Tarjeta, 
 import { useAccionPie } from "../../campo/accion-pie";
 import { etapaCierre, useFirmaYCierre } from "../../campo/cierre";
 import { useCampo } from "../../campo/contexto";
-import { AvisoClavesEnArgos } from "./Claves";
+import { AvisoClavesNoDisponibles } from "./Claves";
 import { EstadoAdjunto } from "./Fotos";
 import { LienzoFirma } from "./LienzoFirma";
 
@@ -143,7 +143,7 @@ function FirmaYCierre({ orden }: { orden: OrdenVista }) {
         <Pila espacio={14}>
             <Insignia tono="success" icono={ClipboardCheck} texto="Todo lo obligatorio está listo" testID="listo-para-firmar" />
             <ResumenTrabajo orden={orden} />
-            {orden.clavesEquipo && !orden.clavesEquipo.disponible ? <AvisoClavesEnArgos /> : null}
+            {orden.clavesEquipo && !orden.clavesEquipo.disponible ? <AvisoClavesNoDisponibles /> : null}
             <Tarjeta titulo="Firma del cliente" descripcion={orden.requiereFirma ? "Obligatoria para cerrar esta orden. Muéstrale el resumen antes de que firme." : "Opcional."}>
                 {c.firmada && orden.firma ? (
                     <View style={estilos.pila}>

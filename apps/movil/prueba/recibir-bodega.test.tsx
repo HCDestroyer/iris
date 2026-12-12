@@ -52,7 +52,7 @@ describe.each(["light", "dark"] as const)("«Por recibir» y «Mi bodega» (%s)"
         expect(await screen.findByTestId("situacion-en_telefono")).toHaveTextContent("Recibido · por enviar");
 
         await act(() => m.motor.sincronizar());
-        expect(await screen.findByTestId("recepcion-en-telefono")).toHaveTextContent(/todavía no llega a Iris desde Argos: se reintenta solo/);
+        expect(await screen.findByTestId("recepcion-en-telefono")).toHaveTextContent(/todavía no está listo para recibirse: se reintenta solo/);
         expect(m.transporte.lotes.flatMap((l) => l.operaciones ?? []).some((o) => o.id === op?.id)).toBe(false);
 
         // Pasada la espera, la firma sube y la recepción sale.
@@ -133,7 +133,7 @@ describe.each(["light", "dark"] as const)("«Por recibir» y «Mi bodega» (%s)"
         await abrirCampo(m, { esquema, inventario, vista: { tipo: "yo" } });
         await fireEvent.press(screen.getByRole("button", { name: "Mi bodega" }));
         const error = await screen.findByTestId("error-lectura");
-        expect(error).toHaveTextContent(/No tienes bodega en Argos/);
+        expect(error).toHaveTextContent(/No tienes bodega asignada: avisa a tu supervisor/);
         // Nunca un total sobre datos que no se pudieron leer.
         expect(screen.queryByTestId("existencias")).toBeNull();
         await fireEvent.press(within(error).getByRole("button", { name: "Reintentar" }));

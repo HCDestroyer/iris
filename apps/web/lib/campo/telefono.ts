@@ -77,9 +77,9 @@ export function textoSinEmpresa(motivo: SinEmpresa): { titulo: string; detalle: 
         case "sin_senal":
             return { titulo: "Sin señal", detalle: "«Llamar por la empresa» vuelve cuando haya señal. Desde tu celular sí puedes llamar ahora." };
         case "sin_extension":
-            return { titulo: "Todavía no tienes extensión de la empresa", detalle: "La asigna un administrador en Iris. Mientras tanto puedes llamar desde tu celular." };
+            return { titulo: "Todavía no tienes extensión de la empresa", detalle: "Pídesela a tu supervisor. Mientras tanto puedes llamar desde tu celular." };
         case "no_disponible":
-            return { titulo: "Llamar por la empresa no está disponible", detalle: "El teléfono de la empresa está apagado en Iris. Mientras tanto puedes llamar desde tu celular." };
+            return { titulo: "Llamar por la empresa no está disponible", detalle: "El teléfono de la empresa está apagado. Mientras tanto puedes llamar desde tu celular." };
         case "revisando":
             return null;
     }

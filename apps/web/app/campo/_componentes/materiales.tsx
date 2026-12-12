@@ -11,9 +11,9 @@ import { esquemaMaterial, type DatosMaterial, type EntradaMaterial } from "@/lib
 import { useCampo } from "./contexto";
 
 const MOTIVOS: Record<string, string> = {
-    sin_conector: "Iris no está conectado a Argos: no hay existencias para elegir.",
-    argos_no_disponible: "Argos no respondió al bajar las existencias. Actualiza las órdenes con señal.",
-    sin_bodega: "No tienes bodega asignada en Argos.",
+    sin_conector: "No hay existencias para elegir en esta empresa. Si necesitas material, avisa a tu supervisor.",
+    argos_no_disponible: "No se pudieron cargar las existencias. Actualiza las órdenes con señal; si sigue, avisa a tu supervisor.",
+    sin_bodega: "No tienes bodega asignada: avisa a tu supervisor.",
 };
 
 /** Atajos para cantidades grandes (metros de cable): suman a lo que ya hay. */

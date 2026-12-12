@@ -116,7 +116,7 @@ export function useCargarAlAbrir<T>(lectura: Lectura<T>, cargar: CargarLectura) 
     return lectura;
 }
 
-/** Cuando una recepción del teléfono sale (o cambia), se relee la lista para ver cómo va en Argos. */
+/** Cuando una recepción del teléfono sale (o cambia), se relee la lista para ver cómo va. */
 function useReleerAlEnviar(cargar: () => Promise<void>) {
     const { estado } = useCampo();
     const ids = estado.recepciones.map((r) => `${r.id}:${r.estado}`).join(",");
@@ -167,7 +167,7 @@ export function PorRecibir() {
                     <h1 id="titulo-recibir" className="text-2xl font-semibold tracking-[-0.015em]">
                         Por recibir
                     </h1>
-                    <p className="text-sm text-muted-foreground">Material que bodega te mandó en Argos.</p>
+                    <p className="text-sm text-muted-foreground">Material que bodega te mandó.</p>
                 </div>
                 {traslados.estado === "cargando" ? <Cargando visible texto="Leyendo…" /> : null}
             </div>
@@ -193,7 +193,7 @@ export function PorRecibir() {
 
 function LeidoEn({ ms }: { ms: number }) {
     const ahora = useAhora(60_000);
-    return <p className="text-xs text-muted-foreground">Leído de Argos {haceTiempo(new Date(ms).toISOString(), ahora)}</p>;
+    return <p className="text-xs text-muted-foreground">Actualizado {haceTiempo(new Date(ms).toISOString(), ahora)}</p>;
 }
 
 function TarjetaTraslado({ id, lineas, enviadoEn, situacion }: { id: number; lineas: number | null; enviadoEn: string | undefined; situacion: SituacionTraslado }) {
@@ -262,13 +262,13 @@ export function DetalleTraslado({ id }: { id: number }) {
             {!traslado && !local && (traslados.estado === "cargando" || traslados.estado === "inactiva") ? <Cargando visible texto="Leyendo el traslado…" /> : null}
             {traslado ? <LineasTraslado traslado={traslado} /> : null}
             {traslado && situacion === "rechazado_argos" ? (
-                <Aviso tono="error" titulo="Argos rechazó la recepción anterior">
-                    {textoProblema({ type: `urn:iris:problema:${traslado.recepcion?.codigo ?? ""}`, title: traslado.recepcion?.detalle ?? "", status: 422 })} Revisa lo que llegó
-                    y vuelve a confirmar.
+                <Aviso tono="error" titulo="La recepción anterior fue rechazada">
+                    {textoProblema({ type: `urn:iris:problema:${traslado.recepcion?.codigo ?? ""}`, title: "No se aceptó lo que confirmaste.", status: 422 })} Revisa lo que llegó
+                    y vuelve a recibir.
                 </Aviso>
             ) : null}
             {traslado && situacion === "agotado" ? (
-                <Aviso tono="warning" titulo="Argos no respondió">
+                <Aviso tono="warning" titulo="Recepción sin confirmar">
                     Tu recepción quedó guardada; tu supervisor la reintenta desde el panel.
                 </Aviso>
             ) : null}
@@ -348,7 +348,7 @@ function RecepcionLocal({ op }: { op: OperacionTrasladoLocal }) {
         <Aviso tono="info" icono={CloudUpload} titulo="Recepción guardada en el teléfono" data-testid="recepcion-en-telefono">
             <p>
                 {espera
-                    ? "El traslado todavía no llega a Iris desde Argos: se reintenta solo."
+                    ? "El traslado todavía no está listo para recibirse: se reintenta solo."
                     : estado.conexion === "sin_conexion"
                       ? "Se enviará al volver la señal."
                       : "Se está enviando."}
@@ -429,7 +429,7 @@ function FormularioRecibir({ traslado }: { traslado: Traslado }) {
                                         )}
                                     />
                                 ) : (
-                                    <p className="text-xs text-muted-foreground">Argos no identificó esta línea: se recibe completa.</p>
+                                    <p className="text-xs text-muted-foreground">Esta línea se recibe completa.</p>
                                 )}
                                 {falta && series.length === 0 ? (
                                     <Campo
@@ -484,14 +484,14 @@ export function MiBodega() {
                     <h1 id="titulo-bodega" className="text-2xl font-semibold tracking-[-0.015em]">
                         Mi bodega
                     </h1>
-                    <p className="text-sm text-muted-foreground">{d ? d.bodega.nombre : "Tu inventario en Argos (solo lectura)."}</p>
+                    <p className="text-sm text-muted-foreground">{d ? d.bodega.nombre : "Tu inventario (solo lectura)."}</p>
                 </div>
                 {bodega.estado === "cargando" ? <Cargando visible texto="Leyendo…" /> : null}
             </div>
             {bodega.estado === "error" ? <ErrorLectura error={bodega.error} que="tu bodega" reintentar={() => void cargarBodega()} conDatos={d !== null} /> : null}
             {!d && bodega.estado !== "error" ? <Cargando visible texto="Leyendo tu bodega…" /> : null}
             {d ? <ContenidoBodega bodega={d} /> : null}
-            {d && bodega.leidoEn !== null ? <p className="text-xs text-muted-foreground">Leído de Argos {formatearFecha(d.leidoEn)}</p> : null}
+            {d && bodega.leidoEn !== null ? <p className="text-xs text-muted-foreground">Actualizado {formatearFecha(d.leidoEn)}</p> : null}
         </section>
     );
 }

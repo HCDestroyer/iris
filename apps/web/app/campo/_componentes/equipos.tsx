@@ -198,12 +198,12 @@ function FormularioEquipo({
             {accion === "retirar" && !comodato.length ? (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <ShieldQuestion aria-hidden className="size-3.5" />
-                    Sin comodato de Argos en el teléfono: se valida al enviar.
+                    Sin los equipos del cliente en el teléfono: el equipo se valida al enviar.
                 </p>
             ) : accion === "retirar" ? (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <ShieldCheck aria-hidden className="size-3.5" />
-                    Elige el equipo del comodato para que coincida con Argos.
+                    Elige el equipo del comodato del cliente.
                 </p>
             ) : null}
             <Boton tamano="lg" type="submit" variante="secundario" disabled={form.formState.isSubmitting}>

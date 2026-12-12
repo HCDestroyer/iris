@@ -171,7 +171,7 @@ function AvisoError({ error, reintentar }: { error: ErrorPantalla; reintentar: (
     const sinSenal = error.tipo === "sin_senal";
     return (
         <Aviso tono={sinSenal ? "warning" : "error"} {...(sinSenal ? { icono: CloudOff } : {})} titulo={sinSenal ? "Sin señal" : error.titulo} data-testid="aviso-error-cuenta">
-            <p>{sinSenal ? "No llegó a Iris. Busca señal y vuelve a intentarlo." : error.detalle}</p>
+            <p>{sinSenal ? "No hay conexión. Busca señal y vuelve a intentarlo." : error.detalle}</p>
             <Boton variante="secundario" tamano="lg" className="mt-3" onClick={reintentar}>
                 Reintentar
             </Boton>
