@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 12 dic 2026 · `agente-textos-tecnico` toma «Textos del técnico sin nombres de sistemas»
+Última actualización: 12 dic 2026 · `agente-textos-tecnico` abre #402 (textos del técnico sin nombres de sistemas)
 
 ## Resumen
 
@@ -96,7 +96,7 @@
 | ✅ | «Motivo cuando no suena» (señal de la centralita por receptor) | #387 | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 | 🔵 | Identidad visual de la app de Android (alertas, campos, hojas, animaciones e indicadores) | #399 | agente-movil-identidad |
-| 🟡 | Textos del técnico sin nombres de sistemas | — | agente-textos-tecnico |
+| 🔵 | Textos del técnico sin nombres de sistemas | #402 | agente-textos-tecnico |
 
 ## Robustez e idempotencia
 
