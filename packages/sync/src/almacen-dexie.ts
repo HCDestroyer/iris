@@ -4,6 +4,7 @@ import Dexie, { type DexieOptions, type Table } from "dexie";
 import type { Almacen, CambiosTabla, ContenidoAlmacen, LoteEscritura } from "./almacen";
 import { META_INICIAL, type AdjuntoLocal, type MetaSync, type OperacionLocal, type OrdenLocal } from "./modelo";
 import type { AlmacenPosiciones, CambiosPosiciones, PosicionLocal } from "./posiciones";
+import { TIPOS_CIFRADOS, VIGENCIA_SENSIBLES_MS } from "./sensibles";
 import { META_CHAT_INICIAL, type AlmacenChat, type ContenidoChat, type ConversacionChat, type LoteChat, type MensajeChat, type MetaChat, type SalidaChat } from "./chat/tipos";
 
 interface FilaMetaChat {
@@ -21,25 +22,8 @@ interface FilaBytes {
     datos: Uint8Array;
 }
 
-/**
- * Operaciones cuyos `datos` llevan datos personales del titular (número de documento, teléfono,
- * correo, NIT/CUI y las fotos del documento; contrato argosisp.md 0.10.0 §3.4.8): en IndexedDB solo
- * se guardan cifrados con AES-GCM y una llave WebCrypto no exportable (`llaves`). Se borran al quedar
- * la operación aplicada o duplicada (el motor la quita de la cola) y con `olvidarSensibles` al
- * cerrar la sesión.
- */
-export const TIPOS_CIFRADOS: readonly string[] = [
-    "orden.registrar_identidad",
-    "orden.cambiar_titular",
-    "orden.completar_datos",
-    "orden.cambiar_plan",
-    // La clave Wi-Fi inicial de «Activar servicio» (0.9.0 §12.1, «Secretos»).
-    "orden.activar_servicio",
-    // La firma del contrato regenerado (el trazo es dato sensible, como la firma de la orden).
-    "orden.firmar_contrato",
-    // La clave (y el usuario) de un equipo del cliente (0.16.0 §14.5).
-    "equipo.anotar_clave",
-];
+// Lista y vigencia compartidas con `AlmacenSqlite` (app nativa): ver `sensibles.ts`.
+export { TIPOS_CIFRADOS, VIGENCIA_SENSIBLES_MS } from "./sensibles";
 
 interface DatosCifrados {
     iv: Uint8Array<ArrayBuffer>;
@@ -55,9 +39,6 @@ interface FilaLlave {
 }
 
 const LLAVE_OPERACIONES = "operaciones";
-
-/** Lo sensible de la cola vive como mucho 7 días en el teléfono (como el depósito del servidor). */
-export const VIGENCIA_SENSIBLES_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Prefijo de las bases de la app de campo (`iris-campo-<usuario>-<empresa>`). */
 export const PREFIJO_BASES_CAMPO = "iris-campo-";

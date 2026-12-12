@@ -1,5 +1,5 @@
 // La orden paso a paso, como la PWA (fase 4): resumen → «Empezar trabajo» → Llegada · Checklist ·
-// Materiales y equipos · Fotos, cada paso en su propia vista (se guarda en el teléfono al tocar,
+// Materiales y equipos · Fotos (· Claves de los equipos, con Argos en 0.16.0), cada paso en su propia vista (se guarda en el teléfono al tocar,
 // con avance, «Anterior» / «Siguiente» y «Atrás» de Android) → «Firma del cliente y cierre», el
 // paso final y único. Las reglas vienen de `@iris/sync/campo` y de `campo/pasos.ts`.
 import type { OrdenVista } from "@iris/sync";
@@ -27,6 +27,7 @@ import { useTema } from "../../tema/tema";
 import { AbrirChatOrden } from "../Chat";
 import { InsigniaOrden } from "../ListaOrdenes";
 import { Checklist } from "./Checklist";
+import { ClavesEquipos } from "./Claves";
 import { PasoCierre } from "./Cierre";
 import { Equipos } from "./Equipos";
 import { FotosOrden } from "./Fotos";
@@ -181,6 +182,12 @@ function PasoDeOrden({ orden, paso }: { orden: OrdenVista; paso: PasoOrden }) {
                 </>
             ) : null}
             {paso === "fotos" ? acciones.notas ? <FotosOrden orden={orden} editable={!acciones.enPausa} /> : <Texto suave>Esta orden ya no admite fotos.</Texto> : null}
+            {paso === "claves" ? (
+                <>
+                    {irALlegada}
+                    <ClavesEquipos orden={orden} editable={acciones.trabajo} />
+                </>
+            ) : null}
             {paso === "cierre" ? <PasoCierre orden={orden} /> : null}
 
         </Pila>

@@ -2,7 +2,7 @@
 // cierre con la firma encolados juntos (`encolarFirmaYCierre` de `@iris/sync/campo`), con guarda
 // contra el doble toque. La pantalla solo dibuja.
 import type { OrdenVista } from "@iris/sync";
-import { accionesDe, encolarFirmaYCierre, estadoPasos, faltantesAntesDeFirmar, sinPasoClaves, type DatosFirma, type EstadoPaso } from "@iris/sync/campo";
+import { accionesDe, encolarFirmaYCierre, estadoPasos, faltantesAntesDeFirmar, type DatosFirma, type EstadoPaso } from "@iris/sync/campo";
 import { hayFirma, trazosASvg } from "@iris/ui/firma";
 import { useState } from "react";
 import { useCampo } from "./contexto";
@@ -25,9 +25,9 @@ export function etapaCierre(orden: OrdenVista): EtapaCierre {
     if (orden.estado === "fallida" || orden.estado === "cancelada" || orden.reasignada) {
         return { tipo: "no_se_cierra", motivo: orden.reasignada ? "reasignada" : orden.estado === "fallida" ? "fallida" : "cancelada" };
     }
-    const faltan = faltantesAntesDeFirmar(sinPasoClaves(orden));
+    const faltan = faltantesAntesDeFirmar(orden);
     if (faltan.length > 0) {
-        return { tipo: "falta", faltan, pasos: estadoPasos(sinPasoClaves(orden)).filter((p) => p.paso !== "cierre" && !p.completo) };
+        return { tipo: "falta", faltan, pasos: estadoPasos(orden).filter((p) => p.paso !== "cierre" && !p.completo) };
     }
     return accionesDe(orden).cerrar ? { tipo: "firmar" } : { tipo: "pausada" };
 }

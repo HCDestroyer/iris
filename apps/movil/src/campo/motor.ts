@@ -25,8 +25,8 @@ import {
     valorCabeceraApp,
 } from "@iris/sync";
 import { crearFlujoFetch, crearTransporteChatApi, MotorChat, type AbrirFlujoChat } from "@iris/sync/chat";
-import { AlmacenSqlite } from "@iris/sync/sqlite";
-import { File, Paths } from "expo-file-system";
+import { AlmacenSqlite, type CifradorSqlite } from "@iris/sync/sqlite";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import { deleteDatabaseAsync, openDatabaseAsync } from "expo-sqlite";
 import { Platform } from "react-native";
@@ -34,6 +34,7 @@ import { CABECERA_EMPRESA } from "../api/cliente";
 import { VERSION_APP } from "../api/version";
 import { entorno } from "../entorno";
 import { cliente, verificarDueno } from "../sesion/sesion";
+import { cifradorNativo } from "./cifrador-nativo";
 
 export interface ClaveMotor {
     usuarioId: number;
@@ -48,6 +49,8 @@ export interface MotorAbierto {
     motor: MotorSync;
     posiciones: ColaPosiciones;
     almacen: AlmacenSqlite;
+    /** Cifrador de lo sensible de la cola (llave en el llavero del sistema). */
+    cifrador: CifradorSqlite;
     nombre: string;
     /** «Por recibir» y «Mi bodega» (solo con señal, tras comprobar el dueño de la sesión). */
     inventario: InventarioCampo;
@@ -93,7 +96,10 @@ export async function sha256Hex(datos: Uint8Array): Promise<string> {
  */
 export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, alConfirmarServidor: () => void = () => undefined): Promise<MotorAbierto> {
     const nombre = nombreBase(clave);
-    const almacen = new AlmacenSqlite(await openDatabaseAsync(nombre));
+    // Lo sensible de la cola (la clave de un equipo del cliente, datos del titular…) se guarda
+    // cifrado con AES-GCM y la llave de esta base en el llavero del sistema (`campo/cifrador.ts`).
+    const cifrador = cifradorNativo(clave);
+    const almacen = new AlmacenSqlite(await openDatabaseAsync(nombre), { cifrador });
     // La empresa va fija en el cliente: la cola de una empresa nunca sale con la cabecera de otra.
     const api = cliente(clave.empresaId);
     const verificarIdentidad = async () => {
@@ -172,7 +178,7 @@ export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, a
         verificarIdentidad,
         abrirFlujo: flujoChat(clave.empresaId),
     });
-    return { motor, posiciones, almacen, nombre, inventario, agenda, libres, historial, chat };
+    return { motor, posiciones, almacen, cifrador, nombre, inventario, agenda, libres, historial, chat };
 }
 
 /**
@@ -215,11 +221,52 @@ export async function borrarCachesChat(usuarioId: number, empresas: readonly (nu
     }
 }
 
-/** Cierra y borra la base del teléfono (cerrar sesión en un teléfono compartido). */
+/** Cierra y borra la base del teléfono y la llave de su cola (cerrar sesión en un teléfono compartido). */
 export async function borrarBase(abierto: MotorAbierto): Promise<void> {
     abierto.chat.detener();
     abierto.motor.detener();
     abierto.posiciones.detener();
     await abierto.almacen.cerrar();
     await deleteDatabaseAsync(abierto.nombre);
+    // La base ya no está: si el llavero falla, la llave sola no abre nada y el cierre sigue.
+    await abierto.cifrador.olvidar().catch(() => undefined);
+}
+
+/** `iris-campo-<usuario>-<empresa>.db` → su clave (`empresa` 0 = sin conector); otro nombre, `null`. */
+export function claveDeBase(nombre: string): ClaveMotor | null {
+    const m = /^iris-campo-(\d+)-(\d+)\.db$/.exec(nombre);
+    if (!m) {
+        return null;
+    }
+    const empresaId = Number(m[2]);
+    return { usuarioId: Number(m[1]), empresaId: empresaId === 0 ? null : empresaId };
+}
+
+/**
+ * Lo sensible de la cola (la clave de un equipo, datos del titular) de **todas** las bases de campo
+ * del teléfono (`<documentos>/SQLite/iris-campo-*.db`, también de otras personas y empresas), con la
+ * llave de cada una: al cerrar sesión y en «¿No eres tú?», como la PWA. `excepto`: la base abierta
+ * (ya la olvidó su propio almacén). Lo que falla en una base no frena a las demás.
+ */
+export async function olvidarSensiblesDeTodas(excepto?: string): Promise<void> {
+    const carpeta = new Directory(Paths.document, "SQLite");
+    if (!carpeta.exists) {
+        return;
+    }
+    for (const item of carpeta.list()) {
+        const clave = item instanceof File ? claveDeBase(item.name) : null;
+        if (!clave || item.name === excepto) {
+            continue;
+        }
+        try {
+            const almacen = new AlmacenSqlite(await openDatabaseAsync(item.name), { cifrador: cifradorNativo(clave) });
+            try {
+                await almacen.olvidarSensibles();
+            } finally {
+                await almacen.cerrar();
+            }
+        } catch {
+            // Se reintenta en el próximo cierre de sesión.
+        }
+    }
 }
