@@ -159,7 +159,8 @@ modelo local (`modelo.ts`: operación, orden, adjunto y meta guardados) sí es p
   legible para ordenar y mostrar «Por enviar». Se cifra antes del `BEGIN`: si falla no se guarda nada. Al `cargar` se
   descifra en memoria; lo ilegible (llave olvidada o fila tocada), lo que una versión anterior guardó en claro y lo de
   más de 7 días se borra (`borradasPorSeguridad()`, la app avisa con `TEXTO_SENSIBLES_BORRADAS`). `olvidarSensibles()`
-  borra esas filas y la llave (`cifrador.olvidar`). Sin cifrador (la tarea del GPS, que solo escribe posiciones) se niega
+  borra esas filas (con su `COMMIT`) y después la llave (`cifrador.olvidar`, aparte: si falla, el cierre sigue); desde ahí
+  el almacén ya no guarda ninguna operación sensible (un lote fallido que cuenta su intento no la devuelve al archivo). Sin cifrador (la tarea del GPS, que solo escribe posiciones) se niega
   a guardar o cargar una operación sensible. `PRAGMA secure_delete = ON`: lo borrado no queda en las páginas libres.
   El cifrador de la app está en `apps/movil/src/campo/cifrador.ts` (llave en el llavero del sistema).
 - **Vista optimista sin la clave:** `aplicarOperacion` agrega a `orden.clavesEquipo.equipos` solo `rol`, serie o MAC

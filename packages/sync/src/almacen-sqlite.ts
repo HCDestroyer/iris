@@ -107,6 +107,12 @@ export class AlmacenSqlite implements Almacen, AlmacenPosiciones, AlmacenChat {
     private readonly cifrador: CifradorSqlite | null;
     private readonly ahora: () => number;
     private borradas = 0;
+    /**
+     * Tras `olvidarSensibles` (cerrar o perder la sesión): ninguna operación sensible vuelve al
+     * archivo hasta reabrir la base con la sesión de nuevo (p. ej. un lote que falla durante el
+     * cierre y vuelve a guardar la operación con un intento más).
+     */
+    private sensiblesOlvidados = false;
 
     constructor(db: ConexionSqlite, opciones: OpcionesAlmacenSqlite = {}) {
         this.db = db;
@@ -124,19 +130,22 @@ export class AlmacenSqlite implements Almacen, AlmacenPosiciones, AlmacenChat {
     }
 
     /**
-     * Al cerrar la sesión conservando la cola (o al perderla): borra las operaciones sensibles y la
-     * llave. Lo demás de la cola se queda y sale al volver a entrar.
+     * Al cerrar la sesión conservando la cola (o al perderla): borra las operaciones sensibles (y
+     * `COMMIT`) y después la llave, aparte: si el llavero falla, las filas ya no están y el cierre
+     * sigue. Desde aquí este almacén no vuelve a guardar nada sensible. Lo demás de la cola se queda y
+     * sale al volver a entrar.
      */
-    olvidarSensibles(): Promise<void> {
-        return this.enTransaccion(async () => {
+    async olvidarSensibles(): Promise<void> {
+        this.sensiblesOlvidados = true;
+        await this.enTransaccion(async () => {
             const filas = await this.db.getAllAsync<{ id: string; json: string }>("SELECT id, json FROM operaciones", []);
             for (const fila of filas) {
                 if (esTipoCifrado((JSON.parse(fila.json) as { tipo: string }).tipo)) {
                     await this.db.runAsync("DELETE FROM operaciones WHERE id = ?", [fila.id]);
                 }
             }
-            await this.cifrador?.olvidar();
         });
+        await this.cifrador?.olvidar().catch(() => undefined);
     }
 
     /** Crea las tablas si faltan. Se llama sola antes de la primera operación. */
@@ -191,6 +200,10 @@ export class AlmacenSqlite implements Almacen, AlmacenPosiciones, AlmacenChat {
     private async cifrar(ops: OperacionLocal[]): Promise<(OperacionLocal | OperacionCifrada)[]> {
         if (!ops.some((op) => esTipoCifrado(op.tipo))) {
             return ops;
+        }
+        if (this.sensiblesOlvidados) {
+            // Sesión cerrada o perdida: lo sensible ya no se guarda (lo demás del lote, sí).
+            return ops.filter((op) => !esTipoCifrado(op.tipo));
         }
         const cifrador = this.cifrador;
         if (!cifrador) {

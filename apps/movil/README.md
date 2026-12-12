@@ -98,9 +98,16 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   cifrada por una llave del Android Keystore que no sale del teléfono; «solo este dispositivo», sin
   copia de seguridad); nunca va al archivo SQLite, al almacén de claves, a un log ni a la API. Se
   descifra al cargar la cola en la memoria del motor (de ahí sale el lote), la operación se borra al
-  quedar aplicada o duplicada, y al cerrar sesión conservando lo pendiente o al perder la sesión se
-  borran lo sensible y su llave (`olvidarSensibles`); cerrar sesión sin conservar borra la base y la
-  llave. Lo de más de 7 días o ilegible se borra al abrir con el aviso «se borraron por seguridad».
+  quedar aplicada o duplicada. Al cerrar sesión se detienen el motor y la cola de posiciones (y se
+  espera el lote en vuelo) antes de borrar lo sensible y su llave (`olvidarSensibles`; sin conservar,
+  la base y la llave); desde ahí el almacén no vuelve a guardar nada sensible aunque un lote fallido
+  lo devuelva, y el cifrador queda «olvidado» (no crea otra llave hasta volver a entrar). Lo mismo con
+  la sesión perdida por un 401 o por la de otra persona (`sesion_ajena`, `dispositivo_ajeno`; un 403
+  de permiso no cuenta, `src/campo/sensibles.ts`). Al cerrar sesión, al perderla y en «¿No eres
+  tú?» también se olvida lo sensible de **todas** las bases del teléfono (`olvidarSensiblesDeTodas`:
+  `<documentos>/SQLite/iris-campo-*.db`, cada una con su llave). El llavero se reintenta ante un error
+  pasajero y la llave solo se reemplaza si el sistema la invalidó. Lo de más de 7 días o ilegible se
+  borra al abrir con el aviso «se borraron por seguridad».
 - **«Firma del cliente y cierre», paso final y único** (`src/campo/cierre.ts`): solo se abre con lo
   obligatorio listo (si no, dice qué falta y lleva ahí), muestra el resumen del trabajo, el
   cliente firma y «Firmar y cerrar orden» encola la firma y el cierre juntos
@@ -260,7 +267,9 @@ El adaptador SQLite se prueba en `packages/sync` con `node:sqlite` (también cif
 vez y por base; reemplazo si el llavero no la abre; la fila de SQLite sin la clave ni el usuario en
 claro, descifrada al reabrir y borrada al confirmarse), `prueba/claves-equipos.test.tsx` (el paso en
 claro y oscuro: campo secreto, validaciones, saltar con motivo, exigidas y sin Argos 0.16.0) y
-`prueba/sesion-campo.test.tsx` (olvidar lo sensible al perder o cerrar la sesión).
+`prueba/sesion-campo.test.tsx` (olvidar lo sensible al perder la sesión con 401, no con 403, y al
+cerrar con el motor ya detenido), el lote que falla durante el cierre sin dejar nada sensible ni
+llave (`prueba/cifrador.test.ts`) y `prueba/sensibles-todas.test.ts` (todas las bases del teléfono).
 
 ## APK
 

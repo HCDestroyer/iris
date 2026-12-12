@@ -56,32 +56,75 @@ export function deUtf8(bytes: Uint8Array): string {
 }
 
 /**
+ * ¿El llavero dice que la llave guardada ya no se puede abrir? (el sistema la invalidó: se cambió el
+ * bloqueo del teléfono, se restauró en otro equipo…). Solo entonces se reemplaza; cualquier otro error
+ * (llavero ocupado, el teléfono bloqueado un momento) es pasajero: se reintenta y, si sigue, se avisa
+ * sin tocar la llave, para no perder lo que ya está cifrado con ella.
+ */
+export function llaveInvalidada(e: unknown): boolean {
+    const texto = e instanceof Error ? `${e.name} ${e.message}` : String(e);
+    return /KeyPermanentlyInvalidated|UnrecoverableKey|AEADBadTag|BadPadding|could not decrypt|decrypt|invalidat/i.test(texto);
+}
+
+/** Error del cifrador ya olvidado (la sesión se cerró o se perdió): no se crea otra llave. */
+export const ERROR_CIFRADOR_OLVIDADO = "El cifrador de la cola se olvidó con la sesión: no guarda nada sensible";
+
+/** Intentos de leer la llave ante un error pasajero del llavero. */
+export const INTENTOS_LLAVERO = 3;
+
+/**
  * El cifrador de una base. La llave se crea la primera vez que hace falta y se guarda en el llavero;
- * si el llavero ya no la puede abrir (p. ej. el sistema invalidó su llave), se reemplaza: lo cifrado
- * con la anterior ya no abre y `AlmacenSqlite` lo descarta con el aviso «se borraron por seguridad».
+ * si el llavero dice que la guardada quedó invalidada, se reemplaza: lo cifrado con la anterior ya no
+ * abre y `AlmacenSqlite` lo descarta con el aviso «se borraron por seguridad». Tras `olvidar` queda
+ * «olvidado»: cifrar y descifrar fallan y no se crea otra llave hasta abrir otro cifrador (al volver
+ * a entrar).
  */
 export function crearCifrador(nombre: string, llavero: AlmacenSecreto, aes: MotorAes): CifradorSqlite {
     let llave: Promise<string> | null = null;
-    const obtener = (): Promise<string> => {
-        llave ??= (async () => {
-            let guardada: string | null = null;
+    let olvidado = false;
+    const leerGuardada = async (): Promise<string | null> => {
+        for (let intento = 1; ; intento++) {
             try {
-                guardada = await llavero.leer(nombre);
-            } catch {
-                await llavero.borrar(nombre).catch(() => undefined);
+                return await llavero.leer(nombre);
+            } catch (e) {
+                if (llaveInvalidada(e)) {
+                    await llavero.borrar(nombre).catch(() => undefined);
+                    return null;
+                }
+                if (intento >= INTENTOS_LLAVERO) {
+                    throw e;
+                }
             }
+        }
+    };
+    const obtener = (): Promise<string> => {
+        if (olvidado) {
+            return Promise.reject(new Error(ERROR_CIFRADOR_OLVIDADO));
+        }
+        const actual = (llave ??= (async () => {
+            const guardada = await leerGuardada();
             if (guardada) {
                 return guardada;
             }
             const nueva = await aes.generarLlave();
+            if (olvidado) {
+                throw new Error(ERROR_CIFRADOR_OLVIDADO);
+            }
             await llavero.escribir(nombre, nueva);
+            if (olvidado) {
+                // Se olvidó mientras se escribía: la llave nueva tampoco se queda.
+                await llavero.borrar(nombre).catch(() => undefined);
+                throw new Error(ERROR_CIFRADOR_OLVIDADO);
+            }
             return nueva;
-        })();
+        })());
         // Si falló (llavero no disponible), la próxima vez se intenta de nuevo.
-        llave.catch(() => {
-            llave = null;
+        actual.catch(() => {
+            if (llave === actual) {
+                llave = null;
+            }
         });
-        return llave;
+        return actual;
     };
     return {
         async cifrar(plano, asociado) {
@@ -91,6 +134,7 @@ export function crearCifrador(nombre: string, llavero: AlmacenSecreto, aes: Moto
             return deUtf8(await aes.descifrar(await obtener(), cifrado, utf8(asociado)));
         },
         async olvidar() {
+            olvidado = true;
             llave = null;
             await llavero.borrar(nombre);
         },

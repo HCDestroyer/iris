@@ -61,6 +61,7 @@ async function preparar(fallaDeSesion = false, sinRed = false, borradasPorSeguri
     let sesionAjena: (() => void) | null = null;
     // Lo sensible de la cola (la clave de un equipo, datos del titular) y su llave.
     const olvidarSensibles = jest.fn(async () => undefined);
+    const olvidarSensiblesDeTodas = jest.fn<Promise<void>, [string?]>(async () => undefined);
     const deps: DependenciasCampo = {
         abrirMotor: async (_clave, alSesionAjena, alConfirmarServidor) => {
             sesionAjena = alSesionAjena;
@@ -98,6 +99,7 @@ async function preparar(fallaDeSesion = false, sinRed = false, borradasPorSeguri
         alVolverAlFrente: () => () => undefined,
         cerrarSesionApi: async () => undefined,
         vaciarCacheFotos: jest.fn(),
+        olvidarSensiblesDeTodas,
         olvidarSesionGuardada: jest.fn(),
     };
 
@@ -126,7 +128,7 @@ async function preparar(fallaDeSesion = false, sinRed = false, borradasPorSeguri
         );
     }
     await render(<Arnes />);
-    return { m, gps, claves, salidas, deps, posiciones, transportePosiciones, olvidarSensibles, ajena: () => sesionAjena?.() };
+    return { m, gps, claves, salidas, deps, posiciones, transportePosiciones, olvidarSensibles, olvidarSensiblesDeTodas, ajena: () => sesionAjena?.() };
 }
 
 /** El estado del rastreo está en la hoja «Ubicación» (el indicador de GPS del encabezado la abre). */
@@ -226,12 +228,13 @@ describe("401 después de un GET /yo correcto", () => {
     const error401 = () => new ErrorTransporte("http", "No autenticado", 401, { type: "urn:iris:problema:no_autenticado", title: "No autenticado", status: 401 });
 
     it("401 del motor (lote o cambios): olvida la sesión guardada y lo sensible de la cola, y apaga el GPS con la app abierta", async () => {
-        const { m, gps, claves, deps, salidas, olvidarSensibles } = await preparar();
+        const { m, gps, claves, deps, salidas, olvidarSensibles, olvidarSensiblesDeTodas } = await preparar();
         await esperarEncendido(gps);
         m.transporte.fallar(5, error401());
         await act(() => m.motor.sincronizar().catch(() => undefined));
         await waitFor(() => expect(deps.olvidarSesionGuardada).toHaveBeenCalled());
         await waitFor(() => expect(olvidarSensibles).toHaveBeenCalled());
+        await waitFor(() => expect(olvidarSensiblesDeTodas).toHaveBeenCalledWith("iris-campo-5-1.db"));
         await waitFor(() => expect(gps.corriendo).toBe(false));
         expect(claves.leer(CLAVE_RASTREO)).toBeNull();
         expect(salidas).toEqual([]);
@@ -288,14 +291,30 @@ describe("lo sensible de la cola (clave de un equipo, datos del titular)", () =>
         await waitFor(() => expect(avisoArriba()).toHaveTextContent(TEXTO_SENSIBLES_BORRADAS));
     });
 
-    it("«Salir y conservarlos» borra lo sensible y su llave; lo demás de la cola se queda", async () => {
-        const { m, olvidarSensibles, salidas } = await preparar(false, true);
+    it("un 403 de permiso no borra lo sensible (solo un 401 o la sesión de otra persona)", async () => {
+        const { m, olvidarSensibles } = await preparar();
+        m.transporte.fallar(5, new ErrorTransporte("http", "Sin permiso", 403, { type: "urn:iris:problema:sin_permiso", title: "Sin permiso", status: 403 }));
+        await act(() => m.motor.sincronizar().catch(() => undefined));
+        await waitFor(() => expect(m.motor.obtenerEstado().conexion).toBe("sin_sesion"));
+        expect(olvidarSensibles).not.toHaveBeenCalled();
+    });
+
+    it("«Salir y conservarlos» detiene el motor y después borra lo sensible y su llave (también de las demás bases); lo demás de la cola se queda", async () => {
+        const { m, olvidarSensibles, olvidarSensiblesDeTodas, salidas, posiciones } = await preparar(false, true);
+        const detener = jest.spyOn(m.motor, "detener");
+        const detenerPosiciones = jest.spyOn(posiciones, "detener");
+        olvidarSensibles.mockImplementation(async () => {
+            // Cuando se olvida, nada sigue en vuelo que pueda volver a guardarlo.
+            expect(detener).toHaveBeenCalled();
+            expect(detenerPosiciones).toHaveBeenCalled();
+        });
         await act(() => m.motor.registrar("nota.agregar", 1, { texto: "Portón verde" }));
         await fireEvent.press(await screen.findByTestId("pestana-yo"));
         await fireEvent.press(await screen.findByTestId("cerrar-sesion"));
         await fireEvent.press(await screen.findByRole("button", { name: "Salir y conservarlos" }));
         await waitFor(() => expect(salidas).toEqual(["salida"]));
         expect(olvidarSensibles).toHaveBeenCalledTimes(1);
+        expect(olvidarSensiblesDeTodas).toHaveBeenCalledWith("iris-campo-5-1.db");
         expect(m.motor.obtenerEstado().cola.map((o) => o.tipo)).toEqual(["nota.agregar"]);
     });
 });

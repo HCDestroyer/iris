@@ -16,7 +16,7 @@ import { gpsNativo, posicionSiPermitida, ubicacionPermitida } from "./campo/gps-
 import { useVolverTrasAusencia } from "./campo/bloqueo";
 import { useAtrasAndroid } from "./campo/atras";
 import { escucharPlano } from "./campo/plano";
-import { abrirMotor, borrarBase, borrarCachesChat } from "./campo/motor";
+import { abrirMotor, borrarBase, borrarCachesChat, olvidarSensiblesDeTodas } from "./campo/motor";
 import { entorno } from "./entorno";
 import { AppCampo, type DependenciasCampo } from "./pantallas/AppCampo";
 import { pushNativo } from "./push";
@@ -106,6 +106,7 @@ function dependenciasNativas(): DependenciasCampo {
         alCambiarPlano: escucharPlano,
         cerrarSesionApi,
         vaciarCacheFotos,
+        olvidarSensiblesDeTodas,
         olvidarSesionGuardada,
         push: pushNativo(),
     };
@@ -129,6 +130,8 @@ export async function cerrarParaOtraCuenta(usuarioId?: number): Promise<void> {
     } else {
         olvidarPushLocal(entorno().claves, 0, false);
     }
+    // Lo sensible de la cola de todas las bases del teléfono (clave de un equipo, datos del titular).
+    await olvidarSensiblesDeTodas().catch(() => undefined);
     await noSoyYo();
     if (guardada) {
         await borrarCachesChat(guardada.usuarioId, [null, ...guardada.empresas.map((e) => e.id)]).catch(() => undefined);

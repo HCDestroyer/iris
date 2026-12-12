@@ -11,7 +11,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { crearCifrador, deUtf8, nombreLlave, utf8, type MotorAes } from "../src/campo/cifrador";
+import { ErrorTransporte } from "@iris/sync";
+import { crearCifrador, deUtf8, ERROR_CIFRADOR_OLVIDADO, INTENTOS_LLAVERO, nombreLlave, utf8, type MotorAes } from "../src/campo/cifrador";
+import { sesionPerdida } from "../src/campo/sensibles";
 import { secretoMemoria } from "./preparar";
 
 jest.mock("expo-crypto", () => ({}));
@@ -102,11 +104,13 @@ describe("cifrador de la cola (llave en el llavero)", () => {
         const cifrado = await cifrador.cifrar("secreto", "op-1");
         await cifrador.olvidar();
         expect(llavero.datos.has(NOMBRE)).toBe(false);
+        // Ni el mismo (olvidado) ni otro con el llavero vacío lo abren.
         await expect(cifrador.descifrar(cifrado, "op-1")).rejects.toBeTruthy();
+        await expect(crearCifrador(NOMBRE, llavero, aes).descifrar(cifrado, "op-1")).rejects.toBeTruthy();
         expect(aes.generadas).toBe(2);
     });
 
-    it("si el llavero no abre la llave guardada, la reemplaza por una nueva", async () => {
+    it("si el sistema invalidó la llave guardada, la reemplaza por una nueva", async () => {
         const llavero = secretoMemoria();
         llavero.datos.set(NOMBRE, "llave-vieja");
         let fallar = true;
@@ -114,7 +118,7 @@ describe("cifrador de la cola (llave en el llavero)", () => {
         llavero.leer = async (c) => {
             if (fallar) {
                 fallar = false;
-                throw new Error("KeyStore: llave invalidada");
+                throw new Error("android.security.keystore.KeyPermanentlyInvalidatedException: Key permanently invalidated");
             }
             return leer(c);
         };
@@ -124,6 +128,47 @@ describe("cifrador de la cola (llave en el llavero)", () => {
         expect(aes.generadas).toBe(1);
         expect(llavero.datos.get(NOMBRE)).not.toBe("llave-vieja");
         expect(await cifrador.descifrar(cifrado, "op-1")).toBe("hola");
+    });
+
+    it("error pasajero del llavero: reintenta; si sigue, avisa sin reemplazar la llave", async () => {
+        const llavero = secretoMemoria();
+        llavero.datos.set(NOMBRE, "llave-buena");
+        let fallos = 1;
+        const leer = llavero.leer;
+        llavero.leer = async (c) => {
+            if (fallos > 0) {
+                fallos -= 1;
+                throw new Error("SecureStore ocupado");
+            }
+            return leer(c);
+        };
+        const aes = aesDePrueba();
+        const llaveBuena = await aes.generarLlave();
+        llavero.datos.set(NOMBRE, llaveBuena);
+        aes.generadas = 0;
+        const cifrador = crearCifrador(NOMBRE, llavero, aes);
+        expect(await cifrador.descifrar(await cifrador.cifrar("hola", "op-1"), "op-1")).toBe("hola");
+        expect(aes.generadas).toBe(0);
+        expect(llavero.datos.get(NOMBRE)).toBe(llaveBuena);
+
+        // Siempre falla (pasajero): no se crea otra llave ni se borra la guardada.
+        fallos = Number.MAX_SAFE_INTEGER;
+        const otro = crearCifrador(NOMBRE, llavero, aes);
+        await expect(otro.cifrar("hola", "op-2")).rejects.toThrow("SecureStore ocupado");
+        expect(aes.generadas).toBe(0);
+        expect(llavero.datos.get(NOMBRE)).toBe(llaveBuena);
+        expect(INTENTOS_LLAVERO).toBeGreaterThan(1);
+    });
+
+    it("olvidado no crea otra llave: cifrar falla hasta abrir otro cifrador", async () => {
+        const llavero = secretoMemoria();
+        const aes = aesDePrueba();
+        const cifrador = crearCifrador(NOMBRE, llavero, aes);
+        await cifrador.cifrar("x", "op-1");
+        await cifrador.olvidar();
+        await expect(cifrador.cifrar("x", "op-2")).rejects.toThrow(ERROR_CIFRADOR_OLVIDADO);
+        expect(llavero.datos.has(NOMBRE)).toBe(false);
+        expect(aes.generadas).toBe(1);
     });
 
     it("UTF-8 sin TextEncoder (Hermes): tildes, ñ y emoji ida y vuelta", () => {
@@ -167,5 +212,61 @@ describe("AlmacenSqlite con el cifrador de la app", () => {
         const filas = new DatabaseSync(archivo).prepare("SELECT json FROM operaciones").all() as { json: string }[];
         expect(filas.filter((f) => f.json.includes("equipo.anotar_clave"))).toEqual([]);
         expect(bytesDelDisco(archivo).includes(CLAVE)).toBe(false);
+    });
+});
+
+describe("cierre de sesión con un lote en vuelo", () => {
+    it("un lote que falla durante el cierre no deja nada sensible ni llave en el teléfono", async () => {
+        const archivo = ruta();
+        const llavero = secretoMemoria();
+        const aes = aesDePrueba();
+        const almacen = new AlmacenSqlite(conexionNode(archivo), { cifrador: crearCifrador(NOMBRE, llavero, aes), ahora: AHORA });
+        const m = await montar({ almacen });
+        m.transporte.sinRed = true;
+        await m.motor.registrar("equipo.anotar_clave", 1, { rol: "onu", serie: "ONU1", usuario: USUARIO, clave: CLAVE });
+        await m.motor.registrar("nota.agregar", 1, { texto: "Portón verde" });
+        m.transporte.sinRed = false;
+        // El lote sale y la red se cae a medio camino, cuando el técnico ya tocó «Cerrar sesión».
+        let soltar: () => void = () => undefined;
+        const compuerta = new Promise<void>((r) => {
+            soltar = r;
+        });
+        m.transporte.lote = async () => {
+            await compuerta;
+            throw new ErrorTransporte("red", "Sin señal");
+        };
+        const envio = m.motor.sincronizar().catch(() => undefined);
+        while (m.transporte.lotes.length === 0) {
+            await new Promise((r) => setTimeout(r, 5));
+        }
+        m.motor.detener();
+        await almacen.olvidarSensibles();
+        expect(llavero.datos.has(NOMBRE)).toBe(false);
+        // Falla: el motor cuenta el intento y vuelve a poner las operaciones del lote.
+        soltar();
+        await envio;
+        await almacen.cerrar();
+
+        const filas = new DatabaseSync(archivo).prepare("SELECT json FROM operaciones").all() as { json: string }[];
+        expect(filas.map((f) => (JSON.parse(f.json) as { tipo: string }).tipo)).toEqual(["nota.agregar"]);
+        expect(filas.map((f) => (JSON.parse(f.json) as { intentos: number }).intentos)).toEqual([1]);
+        expect(llavero.datos.has(NOMBRE)).toBe(false);
+        expect(aes.generadas).toBe(1);
+        expect(bytesDelDisco(archivo).includes(CLAVE)).toBe(false);
+    });
+});
+
+describe("cuándo se olvida lo sensible al perder la sesión", () => {
+    const con = (status: number, code?: string) => ({
+        conexion: "sin_sesion" as const,
+        ultimoError: { mensaje: "x", status, problema: code ? { type: `urn:iris:problema:${code}`, title: "x", status } : null },
+    });
+    it("con un 401 o la sesión de otra persona, no con un 403 de permiso", () => {
+        expect(sesionPerdida(con(401))).toBe(true);
+        expect(sesionPerdida(con(409, "dispositivo_ajeno"))).toBe(true);
+        expect(sesionPerdida(con(403, "sesion_ajena"))).toBe(true);
+        expect(sesionPerdida(con(403, "sin_permiso"))).toBe(false);
+        expect(sesionPerdida({ ...con(401), conexion: "en_linea" })).toBe(false);
+        expect(sesionPerdida({ conexion: "sin_sesion", ultimoError: null })).toBe(false);
     });
 });

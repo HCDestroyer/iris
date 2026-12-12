@@ -237,4 +237,34 @@ describe("AlmacenSqlite: operaciones sensibles cifradas", () => {
         expect((await almacen.cargar()).operaciones.map((o) => o.id)).toEqual(["op-2"]);
         await almacen.cerrar();
     });
+
+    it("tras olvidarSensibles no vuelve a guardar nada sensible (un lote fallido durante el cierre), y un llavero que falla no bloquea", async () => {
+        const archivo = ruta();
+        const cifrador = cifradorDePrueba();
+        let cifradas = 0;
+        const contado: CifradorSqlite = {
+            cifrar: (p, a) => {
+                cifradas++;
+                return cifrador.cifrar(p, a);
+            },
+            descifrar: (c, a) => cifrador.descifrar(c, a),
+            olvidar: async () => {
+                await cifrador.olvidar();
+                throw new Error("llavero no disponible");
+            },
+        };
+        const almacen = new AlmacenSqlite(conexionNode(archivo), { cifrador: contado, ahora: AHORA });
+        await almacen.escribir({ operaciones: { poner: [anotarClave("op-1", 1), nota("op-2", 2)] } });
+        // El llavero falla al borrar la llave: las filas ya se borraron y el cierre sigue.
+        await expect(almacen.olvidarSensibles()).resolves.toBeUndefined();
+        expect(filasCrudas(archivo).map((f) => f.id)).toEqual(["op-2"]);
+        const antes = cifradas;
+        // El motor cuenta un intento del lote que estaba en vuelo: vuelve a poner las dos.
+        await almacen.escribir({ operaciones: { poner: [{ ...anotarClave("op-1", 1), intentos: 1 }, { ...nota("op-2", 2), intentos: 1 }] } });
+        expect(filasCrudas(archivo).map((f) => f.id)).toEqual(["op-2"]);
+        expect(cifradas).toBe(antes);
+        expect(cifrador.olvidada()).toBe(true);
+        await almacen.cerrar();
+        expect(bytesDelDisco(archivo).includes(CLAVE)).toBe(false);
+    });
 });

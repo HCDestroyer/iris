@@ -26,7 +26,7 @@ import {
 } from "@iris/sync";
 import { crearFlujoFetch, crearTransporteChatApi, MotorChat, type AbrirFlujoChat } from "@iris/sync/chat";
 import { AlmacenSqlite, type CifradorSqlite } from "@iris/sync/sqlite";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import { deleteDatabaseAsync, openDatabaseAsync } from "expo-sqlite";
 import { Platform } from "react-native";
@@ -228,5 +228,45 @@ export async function borrarBase(abierto: MotorAbierto): Promise<void> {
     abierto.posiciones.detener();
     await abierto.almacen.cerrar();
     await deleteDatabaseAsync(abierto.nombre);
-    await abierto.cifrador.olvidar();
+    // La base ya no está: si el llavero falla, la llave sola no abre nada y el cierre sigue.
+    await abierto.cifrador.olvidar().catch(() => undefined);
+}
+
+/** `iris-campo-<usuario>-<empresa>.db` → su clave (`empresa` 0 = sin conector); otro nombre, `null`. */
+export function claveDeBase(nombre: string): ClaveMotor | null {
+    const m = /^iris-campo-(\d+)-(\d+)\.db$/.exec(nombre);
+    if (!m) {
+        return null;
+    }
+    const empresaId = Number(m[2]);
+    return { usuarioId: Number(m[1]), empresaId: empresaId === 0 ? null : empresaId };
+}
+
+/**
+ * Lo sensible de la cola (la clave de un equipo, datos del titular) de **todas** las bases de campo
+ * del teléfono (`<documentos>/SQLite/iris-campo-*.db`, también de otras personas y empresas), con la
+ * llave de cada una: al cerrar sesión y en «¿No eres tú?», como la PWA. `excepto`: la base abierta
+ * (ya la olvidó su propio almacén). Lo que falla en una base no frena a las demás.
+ */
+export async function olvidarSensiblesDeTodas(excepto?: string): Promise<void> {
+    const carpeta = new Directory(Paths.document, "SQLite");
+    if (!carpeta.exists) {
+        return;
+    }
+    for (const item of carpeta.list()) {
+        const clave = item instanceof File ? claveDeBase(item.name) : null;
+        if (!clave || item.name === excepto) {
+            continue;
+        }
+        try {
+            const almacen = new AlmacenSqlite(await openDatabaseAsync(item.name), { cifrador: cifradorNativo(clave) });
+            try {
+                await almacen.olvidarSensibles();
+            } finally {
+                await almacen.cerrar();
+            }
+        } catch {
+            // Se reintenta en el próximo cierre de sesión.
+        }
+    }
 }
