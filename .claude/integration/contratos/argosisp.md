@@ -1606,6 +1606,7 @@ Las plantillas de WhatsApp se editan y se aprueban **solo en Iris** (decisión d
 
 - `GET /api/v1/integraciones/argosisp/plantillas-whatsapp?empresa_id=`, con el token de §1.2 y el permiso `plantillas_whatsapp.leer_integracion`. Solo empresas del alcance del conector (fuera, `403 empresa_no_permitida`).
 - Responde `{ data: [{ nombre, idioma, categoria, estado, codigos_aviso[], vista_previa }] }`: `codigos_aviso[]` son los códigos de §6.3 que atiende, y `vista_previa` el texto con las variables como `{{nombre}}`.
+- `estado` es el estado de la plantilla en Meta, en MAYÚSCULAS, de una **lista cerrada** (acordada por los líderes el 12 dic 2026, aclaración sin cambio de forma): `APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`. **Solo `APPROVED` y `FLAGGED` se pueden usar** para pedir avisos. Un valor fuera de la lista lo trata Argos como **no utilizable**.
 - **Nunca** devuelve el id de WABA, el id de Meta ni el motivo de rechazo completo (solo el `estado`).
 - Solo devuelve las plantillas que **esa empresa puede usar**: las de un canal prestado que no la autorizan no se ven.
 
