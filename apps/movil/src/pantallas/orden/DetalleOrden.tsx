@@ -20,7 +20,7 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Aviso, Boton, BotonRedondo, Cargando, Fila, Insignia, Pila, Tarjeta, Texto, Titulo, Tocable } from "../../componentes";
+import { Aviso, Boton, BotonRedondo, EsqueletoFilas, Fila, Insignia, Pila, Tarjeta, Texto, Titulo, Tocable } from "../../componentes";
 import { useCampo, useOrden } from "../../campo/contexto";
 import { avanceOrden, navegacionPaso, type MarcaPaso } from "../../campo/pasos";
 import { useTema } from "../../tema/tema";
@@ -48,7 +48,7 @@ export function DetalleOrden({ id, paso }: { id: number; paso?: PasoOrden | unde
     const { navegar, estado } = useCampo();
     const orden = useOrden(id);
     if (!orden && estado.fecha === null && estado.ultimaSincronizacion === null) {
-        return <Cargando etiqueta="Cargando la orden" />;
+        return <EsqueletoFilas etiqueta="Cargando la orden" filas={2} testID="esqueleto-orden" />;
     }
     if (!orden) {
         return (
@@ -247,8 +247,9 @@ function ProgresoOrden({ orden, actual, compacto = false }: { orden: OrdenVista;
                         const Icono = ICONO_MARCA[p.marca];
                         const esActual = actual === p.paso;
                         const hecho = p.marca === "listo" || p.marca === "hecho" || p.marca === "opcional";
-                        const fondo = esActual ? campo.tinta : hecho ? campo.marcaSuave : campo.panel;
-                        const tinta = esActual ? campo.sobreTinta : hecho ? campo.marcaSuaveTexto : colores.textoSuave;
+                        // El paso actual es lo único destacado: índigo sólido; los listos, índigo suave.
+                        const fondo = esActual ? colores.primario : hecho ? campo.marcaSuave : campo.panel;
+                        const tinta = esActual ? colores.sobrePrimario : hecho ? campo.marcaSuaveTexto : colores.textoSuave;
                         return (
                             <Tocable
                                 key={p.paso}

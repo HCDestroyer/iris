@@ -4,7 +4,7 @@
 // `docs/marca/iris-tokens.css` (rediseño, nov. 2026), la única fuente de color, en claro y oscuro.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLARO, OSCURO, coloresCampo, crearTema, mezclar, type Colores } from "../src/tema/tokens";
+import { CLARO, OSCURO, coloresCampo, contraste, crearTema, mezclar, type Colores } from "../src/tema/tokens";
 
 const leer = (ruta: string) => readFileSync(join(__dirname, ruta), "utf8");
 const MARCA = leer("../../../docs/marca/iris-tokens.css");
@@ -125,14 +125,23 @@ describe("diseño «combinada»: colores de la app de campo desde los tokens", (
     ] as const)("oscuro=%s: índigo y solo tokens o mezclas de tokens", (oscuro, c) => {
         const campo = crearTema(oscuro).campo;
         expect(campo).toEqual(coloresCampo(c, oscuro));
-        expect(campo.tinta).toBe(c.texto);
-        expect(campo.sobreTinta).toBe(c.fondo);
-        expect(campo.avisoFondo).toBe(mezclar(c.advertencia, c.fondo, 10));
-        expect(campo.anillo).toBe(c.borde);
+        // Como `.campo-app` del panel: lo elegido en índigo suave con texto índigo, el lienzo es
+        // `--iris-fondo`, las tarjetas `--iris-tarjeta` y los avisos el `--iris-*-fondo` del estado.
+        expect(campo.tinta).toBe(c.primarioSuave);
+        expect(campo.sobreTinta).toBe(c.primarioTexto);
+        expect(campo.avisoFondo).toBe(c.fondoTono.warning);
+        expect(campo.avisoBorde).toBe(mezclar(c.advertencia, c.tarjeta, 30));
+        expect(campo.anillo).toBe(c.fondoElevado);
+        expect(campo.heroeBorde).toBe(c.primario);
         // El color principal es el índigo del rediseño: claro #4f46e5, oscuro #818cf8.
         expect(c.primario).toBe(oscuro ? "#818cf8" : "#4f46e5");
-        expect(campo.lienzo).toBe(oscuro ? c.fondo : mezclar(c.primario, c.fondoElevado, 4));
-        expect(crearTema(oscuro).radioTarjeta).toBe(28);
+        expect(campo.lienzo).toBe(c.fondoSuave);
+        expect(campo.panel).toBe(c.tarjeta);
+        expect(crearTema(oscuro).radioTarjeta).toBe(22);
+        // Todo opaco: nada de alfa que cambie según lo que haya detrás.
+        for (const v of Object.values(campo)) {
+            expect(v).toMatch(/^#[0-9a-f]{6}$/);
+        }
     });
 });
 
@@ -154,4 +163,37 @@ it("los fondos tintados son `bg-suave-*` (con `/10` o `bg-*-soft` Uniwind los de
     expect(fuente).not.toMatch(/\bbg-(info|success|warning|danger|accent)-soft\b/);
     expect(fuente).toMatch(/bg-suave-danger/);
     expect(GLOBAL).toMatch(/@theme static \{[^}]*--color-suave-danger: color-mix\(in oklab, var\(--hx-error\) 10%, transparent\);/);
+});
+
+describe.each([
+    ["claro", CLARO],
+    ["oscuro", OSCURO],
+] as const)("contraste AA de los estados y los campos (%s)", (_n, c) => {
+    const TONOS = ["neutral", "info", "success", "warning", "error"] as const;
+
+    it.each(TONOS)("%s: ícono/título, insignia y detalle con 4,5:1 sobre su fondo; borde opaco", (t) => {
+        expect(contraste(c.tono[t], c.fondoTono[t])).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(c.insignia[t], c.fondoTono[t])).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(c.texto, c.fondoTono[t])).toBeGreaterThanOrEqual(4.5);
+        expect(c.fondoTono[t]).toMatch(/^#[0-9a-f]{6}$/);
+        expect(c.bordeTono[t]).toMatch(/^#[0-9a-f]{6}$/);
+    });
+
+    it("el error de un campo y el borde del campo (3:1, WCAG 1.4.11) sobre la tarjeta", () => {
+        expect(contraste(c.error, c.tarjeta)).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(c.bordeCampo, c.tarjeta)).toBeGreaterThanOrEqual(3);
+        expect(contraste(c.primario, c.tarjeta)).toBeGreaterThanOrEqual(3);
+    });
+
+    it("la acción principal y lo elegido", () => {
+        expect(contraste(c.sobrePrimario, c.primario)).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(c.primarioTexto, c.primarioSuave)).toBeGreaterThanOrEqual(4.5);
+        expect(contraste(c.textoSuave, c.fondoSuave)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("el borde del campo en global.css (HeroUI) es el mismo de los tokens", () => {
+        const bloque = bloqueTras(GLOBAL, c === OSCURO ? "@variant dark" : "@variant light");
+        expect(bloque).toContain(`--iris-borde-campo: ${c.bordeCampo};`);
+        expect(bloque).toMatch(/--field-border: var\(--iris-borde-campo\);/);
+    });
 });

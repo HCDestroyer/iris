@@ -170,7 +170,7 @@ describe.each(["light", "dark"] as const)("«Yo» (%s)", (esquema) => {
         for (const id of ["campo-actual", "campo-nueva", "campo-repetir"]) {
             expect(screen.getByTestId(id).props).toMatchObject({ autoCorrect: false, spellCheck: false, autoCapitalize: "none" });
         }
-        expect(screen.getByTestId("guardar-contrasena")).toHaveStyle({ backgroundColor: coloresCampo(oscuro ? OSCURO : CLARO, oscuro).tinta });
+        expect(screen.getByTestId("guardar-contrasena")).toHaveStyle({ backgroundColor: (oscuro ? OSCURO : CLARO).primario });
         // El ojo muestra lo escrito.
         await fireEvent.press(screen.getAllByRole("button", { name: "Mostrar contraseña" })[0] as never);
         expect(screen.getByTestId("campo-actual").props.secureTextEntry).toBe(false);
@@ -319,7 +319,7 @@ describe.each(["light", "dark"] as const)("«Yo» (%s)", (esquema) => {
         expect(screen.queryByRole("button", { name: "Copiar clave" })).toBeNull();
         expect(screen.getByTestId("clave-dos-pasos").props.selectable).toBe(true);
         expect(screen.getByText("Mantén presionada la clave para copiarla.")).toBeTruthy();
-        expect(screen.getByTestId("activar-dos-pasos")).toHaveStyle({ backgroundColor: coloresCampo(oscuro ? OSCURO : CLARO, oscuro).tinta });
+        expect(screen.getByTestId("activar-dos-pasos")).toHaveStyle({ backgroundColor: (oscuro ? OSCURO : CLARO).primario });
         expect(screen.getByText(/Desde ahora, al entrar en un equipo nuevo te pide este código/)).toBeTruthy();
 
         // Código equivocado: error en línea y el campo se vacía.

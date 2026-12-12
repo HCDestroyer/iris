@@ -156,6 +156,7 @@ function ItemFila({ orden, item, editable, falta }: { orden: OrdenVista; item: I
                     <Encabezado item={item} falta={falta} />
                     <Opciones
                         etiqueta={item.etiqueta}
+                        ocultarEtiqueta
                         deshabilitado={!editable}
                         opciones={[
                             { valor: "si", etiqueta: "Sí", icono: Check },
@@ -176,6 +177,7 @@ function ItemFila({ orden, item, editable, falta }: { orden: OrdenVista; item: I
                     <Encabezado item={item} falta={falta} />
                     <Opciones
                         etiqueta={item.etiqueta}
+                        ocultarEtiqueta
                         deshabilitado={!editable}
                         opciones={(item.opciones ?? []).map((o) => ({ valor: o, etiqueta: o }))}
                         valor={typeof v === "string" ? v : undefined}
@@ -289,6 +291,7 @@ function ItemValor({ item, editable, falta, alGuardar }: { item: ItemChecklist; 
             <Encabezado item={item} falta={falta} />
             <Campo
                 etiqueta={item.etiqueta}
+                ocultarEtiqueta
                 valor={texto}
                 alCambiar={(t) => {
                     setTexto(t);

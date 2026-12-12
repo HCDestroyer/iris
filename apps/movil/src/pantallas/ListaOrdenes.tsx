@@ -8,11 +8,12 @@ import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Phone, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { Aviso, Boton, BotonRedondo, Cargando, Insignia, Pila, Texto, Tocable } from "../componentes";
+import { Aviso, Boton, BotonRedondo, EsqueletoFilas, Insignia, Pila, Texto, Tocable } from "../componentes";
 import { useCampo } from "../campo/contexto";
 import { ICONOS_ESTADO } from "../campo/iconos";
 import { useCargarAlAbrir, useInventario } from "../campo/inventario";
 import { useTema } from "../tema/tema";
+import { RADIO } from "../tema/tokens";
 import { enlaceComoLlegar } from "./orden/DetalleOrden";
 import { TarjetaTarea } from "./Tareas";
 
@@ -45,7 +46,6 @@ export function ListaOrdenes({ carga, bajarPaquete }: { carga: CargaPaquete; baj
             <Text accessibilityRole="header" style={estilos.oculto}>
                 Mis órdenes de hoy
             </Text>
-            {carga.estado === "cargando" ? <Cargando etiqueta="Bajando órdenes" /> : null}
 
             {conRuta && estado.ruta?.desactualizada ? (
                 <Aviso tono="warning" icono={Route} titulo="Tu ruta cambió">
@@ -72,7 +72,8 @@ export function ListaOrdenes({ carga, bajarPaquete }: { carga: CargaPaquete; baj
 
             {estado.ordenes.length === 0 && tareas.length === 0 ? (
                 carga.estado === "cargando" || carga.estado === "inactiva" ? (
-                    <Texto suave>Cargando tus órdenes…</Texto>
+                    // La forma de la lista mientras baja (no una rueda girando ni un texto suelto).
+                    <EsqueletoFilas etiqueta="Bajando órdenes" testID="esqueleto-ordenes" />
                 ) : (
                     <Aviso tono="neutral" icono={CalendarX} titulo={estado.fecha === null ? "Sin órdenes en el teléfono" : "No tienes órdenes para hoy"}>
                         {estado.fecha === null ? "Conéctate para bajar tus órdenes del día." : "Si despacho te asigna una, aparecerá aquí."}
@@ -335,7 +336,7 @@ const estilos = StyleSheet.create({
     fila16: { flexDirection: "row", alignItems: "center", gap: 16 },
     filaEntre: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
     textos: { gap: 4 },
-    heroe: { borderRadius: 28, borderWidth: 1, padding: 18, gap: 14, shadowOpacity: 0.07, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 3 },
+    heroe: { borderRadius: RADIO.tarjeta, borderWidth: 1, padding: 18, gap: 14, shadowOpacity: 0.07, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 3 },
     cuerpoHeroe: { gap: 14, borderRadius: 20 },
     codigo: { fontSize: 12, fontWeight: "500" },
     nombreHeroe: { fontSize: 22, fontWeight: "700", letterSpacing: -0.22 },

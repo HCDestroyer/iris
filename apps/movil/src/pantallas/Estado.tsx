@@ -7,12 +7,13 @@
 // «Por enviar» y, con señal y algo pendiente, «Enviar ahora»). Las reglas son de `@iris/sync/campo` (`indicadoresEstado`).
 import { horaCorta, indicadoresEstado, partesEnvio, resumenEnvio, totalPorEnviar, type EstadoUbicacionIndicador, type IdIndicador, type Indicador } from "@iris/sync/campo";
 import { ArrowUp, Building2, ChevronRight, CloudCheck, CloudOff, CloudUpload, KeyRound, MapPin, MapPinOff, TriangleAlert } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Boton, Dialogo, Interruptor, Pila, Texto, Tocable } from "../componentes";
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import { Boton, Dialogo, Interruptor, Pila, Seccion, Texto, Tocable } from "../componentes";
 import { useCampo } from "../campo/contexto";
 import type { EstadoRastreo } from "../campo/ubicacion";
-import { useTema } from "../tema/tema";
+import { useMovimiento, useTema } from "../tema/tema";
 
 /** El rastreo nativo en la forma de los indicadores. Lo que no sea `activa` o fuera de curso pasa con una orden en curso. */
 export function ubicacionIndicador(e: EstadoRastreo): EstadoUbicacionIndicador {
@@ -71,6 +72,18 @@ function IconoIndicador({ indicador: i, tamano, color }: { indicador: Indicador 
     }
 }
 
+/**
+ * El tono que se ve de un indicador. «Sin señal» sin nada por enviar es el estado «sin conexión»:
+ * gris (neutro), porque se puede seguir trabajando y no hay nada que hacer; con algo por enviar,
+ * ámbar con el número. El resto, el tono de `@iris/sync/campo`.
+ */
+export function tonoVisible(i: Indicador | undefined): Indicador["tono"] {
+    if (!i) {
+        return "success";
+    }
+    return i.forma === "sin_senal" && i.tono === "warning" ? "neutral" : i.tono;
+}
+
 function useColores() {
     const { colores, campo } = useTema();
     const fondo: Record<Indicador["tono"], string> = {
@@ -103,14 +116,15 @@ export function IndicadoresEstado({ alEntrar, alElegirEmpresa, compacta = false 
         <>
             <View style={estilos.fila} accessibilityLabel="Estado del teléfono" {...(compacta ? {} : { testID: "indicadores-estado" })}>
                 {lista.map((i) => {
+                    const t = tonoVisible(i);
                     return (
                         <Tocable key={i.id} etiqueta={i.etiqueta} alPresionar={() => setAbierta(i.id)} estilo={estilos.zona} {...(compacta ? {} : { testID: `indicador-${i.id}` })}>
-                            <View style={[estilos.circulo, { backgroundColor: fondo[i.tono], borderColor: colores.borde, width: i.actuar ? 36 : 32, height: i.actuar ? 36 : 32 }]}>
-                                <IconoIndicador indicador={i} tamano={18} color={tinta[i.tono]} />
-                            </View>
+                            <CirculoIndicador clave={`${i.forma}-${t}`} enviando={i.id === "sincronizacion" && estado.sincronizando} estilo={[estilos.circulo, { backgroundColor: fondo[t], borderColor: colores.borde, width: i.actuar ? 36 : 32, height: i.actuar ? 36 : 32 }]}>
+                                <IconoIndicador indicador={i} tamano={18} color={tinta[t]} />
+                            </CirculoIndicador>
                             {i.marca !== null ? (
-                                <View style={[estilos.marca, typeof i.marca === "number" ? estilos.marcaNumero : estilos.marcaPunto, { backgroundColor: i.tono === "marca" ? colores.primario : tinta[i.tono], borderColor: colores.fondo }]}>
-                                    {typeof i.marca === "number" ? <Text style={[estilos.textoMarca, { color: i.tono === "marca" ? colores.sobrePrimario : colores.fondo }]}>{i.marca > 99 ? "99+" : String(i.marca)}</Text> : null}
+                                <View style={[estilos.marca, typeof i.marca === "number" ? estilos.marcaNumero : estilos.marcaPunto, { backgroundColor: t === "marca" ? colores.primario : tinta[t], borderColor: colores.fondo }]}>
+                                    {typeof i.marca === "number" ? <Text style={[estilos.textoMarca, { color: t === "marca" ? colores.sobrePrimario : colores.fondo }]}>{i.marca > 99 ? "99+" : String(i.marca)}</Text> : null}
                                 </View>
                             ) : null}
                         </Tocable>
@@ -122,10 +136,41 @@ export function IndicadoresEstado({ alEntrar, alElegirEmpresa, compacta = false 
     );
 }
 
+/**
+ * El círculo del indicador: al cambiar de estado (en línea → sin señal → enviando…) aparece con un
+ * pequeño salto (0,85 → 1 en 200 ms) para que el cambio se note sin leer; mientras envía, late
+ * suave. Con «Reducir movimiento», quieto.
+ */
+function CirculoIndicador({ clave, enviando, estilo, children }: { clave: string; enviando: boolean; estilo: object; children: ReactNode }) {
+    const { reducido, d } = useMovimiento();
+    const escala = useSharedValue(1);
+    const opacidad = useSharedValue(1);
+    const anterior = useRef(clave);
+    useEffect(() => {
+        if (clave === anterior.current) {
+            return;
+        }
+        anterior.current = clave;
+        if (!reducido) {
+            escala.set(withSequence(withTiming(0.85, { duration: d.pulsacion }), withTiming(1, { duration: d.normal, easing: Easing.out(Easing.back(2)) })));
+        }
+    }, [clave, reducido, escala, d]);
+    useEffect(() => {
+        if (enviando && !reducido) {
+            opacidad.set(withRepeat(withSequence(withTiming(0.55, { duration: 600 }), withTiming(1, { duration: 600 })), -1));
+        } else {
+            cancelAnimation(opacidad);
+            opacidad.set(1);
+        }
+    }, [enviando, reducido, opacidad]);
+    const animado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }], opacity: opacidad.get() }));
+    return <Animated.View style={[estilo, animado]}>{children}</Animated.View>;
+}
+
 export function HojaEstado({ seccion, alCerrar, alEntrar, alElegirEmpresa }: { seccion: IdIndicador; alCerrar: () => void; alEntrar: () => void; alElegirEmpresa?: (() => void) | undefined }) {
     const { estado, estadoRastreo, rastreo, navegar, motor } = useCampo();
     const [enviando, setEnviando] = useState(false);
-    const { colores, campo } = useTema();
+    const { colores } = useTema();
     const { fondo, tinta } = useColores();
     const r = resumenEnvio(estado);
     const { pendientes, rechazos } = partesEnvio(r);
@@ -147,7 +192,6 @@ export function HojaEstado({ seccion, alCerrar, alEntrar, alElegirEmpresa }: { s
             void rastreo.accionPropia();
         }
     };
-    const borde = { borderColor: colores.borde, borderWidth: 1 };
     const conSenal = estado.conexion === "en_linea" || estado.conexion === "desconocida";
     const enviarAhora = async () => {
         setEnviando(true);
@@ -163,7 +207,7 @@ export function HojaEstado({ seccion, alCerrar, alEntrar, alElegirEmpresa }: { s
         <Dialogo abierto alCerrar={alCerrar} titulo={seccion === "ubicacion" ? "Ubicación" : "Conexión y envíos"} testID="hoja-estado">
             <Pila>
                 {seccion === "ubicacion" ? (
-                <View testID="seccion-ubicacion" style={[estilos.seccion, { backgroundColor: campo.panel2 }, borde]}>
+                <View testID="seccion-ubicacion" style={estilos.seccion}>
                     <Interruptor
                         etiqueta="Compartir mi ubicación"
                         descripcion={
@@ -182,10 +226,10 @@ export function HojaEstado({ seccion, alCerrar, alEntrar, alElegirEmpresa }: { s
                     </Text>
                 </View>
                 ) : (
-                <View testID="seccion-sincronizacion" style={[estilos.seccion, { backgroundColor: campo.panel }, borde]}>
+                <View testID="seccion-sincronizacion" style={estilos.seccion}>
                     <View style={estilos.filaSeccion}>
-                        <View style={[estilos.cuadro, { backgroundColor: fondo[nube?.tono ?? "success"] }]}>
-                            <IconoIndicador indicador={nube} tamano={20} color={tinta[nube?.tono ?? "success"]} />
+                        <View style={[estilos.cuadro, { backgroundColor: fondo[tonoVisible(nube)] }]}>
+                            <IconoIndicador indicador={nube} tamano={20} color={tinta[tonoVisible(nube)]} />
                         </View>
                         <View style={estilos.flex}>
                             <Text testID="estado-conexion" style={[estilos.titulo, { color: colores.texto }]}>
@@ -220,7 +264,8 @@ export function HojaEstado({ seccion, alCerrar, alEntrar, alElegirEmpresa }: { s
                             Elegir empresa
                         </Boton>
                     ) : null}
-                    <View style={[estilos.filaSeccion, estilos.separado, { borderColor: colores.borde }]}>
+                    <Seccion>
+                    <View style={estilos.filaSeccion}>
                         <View style={[estilos.cuadro, { backgroundColor: total > 0 ? fondo[r.rechazos > 0 ? "error" : "warning"] : fondo.neutral }]}>
                             {r.rechazos > 0 ? <TriangleAlert size={20} color={tinta.error} /> : <CloudUpload size={20} color={total > 0 ? tinta.warning : tinta.neutral} />}
                         </View>
@@ -231,6 +276,7 @@ export function HojaEstado({ seccion, alCerrar, alEntrar, alElegirEmpresa }: { s
                             </Text>
                         </View>
                     </View>
+                    </Seccion>
                     {total > 0 && conSenal && r.porEnviar + Math.max(0, r.archivos) > 0 ? (
                         <Boton icono={CloudUpload} cargando={enviando || estado.sincronizando} alPresionar={() => void enviarAhora()} testID="enviar-ahora">
                             Enviar ahora
@@ -264,9 +310,8 @@ const estilos = StyleSheet.create({
     marcaNumero: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4 },
     marcaPunto: { width: 12, height: 12, borderRadius: 6 },
     textoMarca: { fontSize: 10, fontWeight: "700" },
-    seccion: { borderRadius: 22, padding: 12, gap: 10 },
+    seccion: { gap: 12 },
     filaSeccion: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-    separado: { borderTopWidth: 1, paddingTop: 10 },
     cuadro: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center" },
     titulo: { fontSize: 16, fontWeight: "600" },
 });
