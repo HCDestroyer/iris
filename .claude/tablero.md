@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 12 dic 2026 · `agente-movil-claves` toma las claves de los equipos en la app de Android
+Última actualización: 12 dic 2026 · `agente-movil-claves` abre #398 (claves de los equipos en la app de Android, cola cifrada)
 
 ## Resumen
 
@@ -83,7 +83,7 @@
 | ✅ | Espejo del contrato | #345 | — |
 | ✅ | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
 | ✅ | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | `agente-ajustes-campo` | #382 |
-| 🟡 | Claves de los equipos en la app de Android (con cifrado local) | — | agente-movil-claves |
+| 🔵 | Claves de los equipos en la app de Android (con cifrado local) | #398 | agente-movil-claves |
 
 ## Otros
 
@@ -116,4 +116,4 @@
 ## En lista (sin empezar)
 
 - ⬜ Frases incompletas en `docs/ui/guia.md`, sección «Reportes al estilo Argos».
-- 🟡 App nativa (fase 2): `AlmacenSqlite` debe cifrar las operaciones sensibles (claves de equipos) antes de usarse (agente-movil-claves).
+- 🔵 App nativa (fase 2): `AlmacenSqlite` cifra las operaciones sensibles (claves de equipos, datos del titular) con la llave en el llavero del sistema (#398, agente-movil-claves).
