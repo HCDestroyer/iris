@@ -23,8 +23,8 @@ export function ElegirEmpresa({
     const [elegida, setElegida] = useState<string | undefined>();
     if (sesion.empresas.length === 0) {
         return (
-            <PantallaBloqueo titulo="Sin empresa asignada" explicacion="Tu usuario todavía no trabaja en ninguna empresa de Iris." alUsarOtraCuenta={alSalir} testID="sin-empresa">
-                <Aviso tono="warning" icono={Building2} titulo="Tu usuario no tiene empresas en Iris">
+            <PantallaBloqueo titulo="Sin empresa asignada" explicacion="Tu usuario todavía no trabaja en ninguna empresa." alUsarOtraCuenta={alSalir} testID="sin-empresa">
+                <Aviso tono="warning" icono={Building2} titulo="Tu usuario no tiene empresas asignadas">
                     Pide a un administrador que te asigne una empresa y vuelve a entrar.
                 </Aviso>
             </PantallaBloqueo>

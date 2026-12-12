@@ -76,7 +76,7 @@ export function PorRecibir() {
             <Fila entre>
                 <View style={estilos.flex}>
                     <Titulo>Por recibir</Titulo>
-                    <Texto suave>Material que bodega te mandó en Argos.</Texto>
+                    <Texto suave>Material que bodega te mandó.</Texto>
                 </View>
                 {traslados.estado === "cargando" ? <Cargando etiqueta="Leyendo" /> : null}
             </Fila>
@@ -95,7 +95,7 @@ export function PorRecibir() {
             {soloLocales.map((op) => (
                 <TarjetaTraslado key={op.id} id={op.datos.trasladoId} lineas={null} enviadoEn={undefined} situacion={situacionLocal(op)} />
             ))}
-            {traslados.leidoEn !== null ? <Texto suave>Leído de Argos a las {fechaHoraCorta(new Date(traslados.leidoEn).toISOString()) ?? ""}</Texto> : null}
+            {traslados.leidoEn !== null ? <Texto suave>Actualizado a las {fechaHoraCorta(new Date(traslados.leidoEn).toISOString()) ?? ""}</Texto> : null}
         </Pila>
     );
 }
@@ -164,12 +164,12 @@ export function DetalleTraslado({ id }: { id: number }) {
             ) : null}
             {traslado ? <LineasTraslado traslado={traslado} /> : null}
             {traslado && situacion === "rechazado_argos" ? (
-                <Aviso tono="error" titulo="Argos rechazó la recepción anterior">
-                    {`${textoProblema({ type: `urn:iris:problema:${traslado.recepcion?.codigo ?? ""}`, title: traslado.recepcion?.detalle ?? "", status: 422 })} Revisa lo que llegó y vuelve a confirmar.`}
+                <Aviso tono="error" titulo="La recepción anterior fue rechazada">
+                    {`${textoProblema({ type: `urn:iris:problema:${traslado.recepcion?.codigo ?? ""}`, title: "No se aceptó lo que confirmaste.", status: 422 })} Revisa lo que llegó y vuelve a recibir.`}
                 </Aviso>
             ) : null}
             {traslado && situacion === "agotado" ? (
-                <Aviso tono="warning" titulo="Argos no respondió">
+                <Aviso tono="warning" titulo="Recepción sin confirmar">
                     Tu recepción quedó guardada; tu supervisor la reintenta desde el panel.
                 </Aviso>
             ) : null}
@@ -255,7 +255,7 @@ function RecepcionLocal({ op }: { op: OperacionTrasladoLocal }) {
         <Aviso tono="info" icono={CloudUpload} titulo="Recepción guardada en el teléfono" testID="recepcion-en-telefono">
             <Texto>
                 {espera
-                    ? "El traslado todavía no llega a Iris desde Argos: se reintenta solo."
+                    ? "El traslado todavía no está listo para recibirse: se reintenta solo."
                     : estado.conexion === "sin_conexion"
                       ? "Se enviará al volver la señal."
                       : "Se está enviando."}
@@ -319,7 +319,7 @@ function FormularioRecibir({ traslado }: { traslado: Traslado }) {
                                     )}
                                 />
                             ) : (
-                                <Texto suave>Argos no identificó esta línea: se recibe completa.</Texto>
+                                <Texto suave>Esta línea se recibe completa.</Texto>
                             )}
                             {falta && series.length === 0 ? (
                                 <Controller

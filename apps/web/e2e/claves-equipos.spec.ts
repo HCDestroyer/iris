@@ -105,7 +105,7 @@ test.describe("app de campo", () => {
         await sinSecretoEnPantalla(page);
     });
 
-    test("saltar el paso con motivo; sin Argos 0.16.0 el paso no aparece y dice «Anota las claves en Argos»", async ({ page }) => {
+    test("saltar el paso con motivo; sin Argos 0.16.0 el paso no aparece ", async ({ page }) => {
         const api = await simularApiCampo(page, { ordenes: visitaConClaves() });
         await page.goto("/campo?orden=102&paso=claves");
         await page.getByRole("button", { name: "Saltar este paso" }).click();

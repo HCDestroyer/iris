@@ -160,7 +160,7 @@ export function FormularioEquipo({ orden, accion, comodato }: { orden: OrdenVist
                 <Insignia
                     tono="neutral"
                     icono={comodato.length ? ShieldCheck : ShieldQuestion}
-                    texto={comodato.length ? "Elige el equipo del comodato para que coincida con Argos." : "Sin comodato de Argos en el teléfono: se valida al enviar."}
+                    texto={comodato.length ? "Elige el equipo del comodato del cliente." : "Sin los equipos del cliente en el teléfono: el equipo se valida al enviar."}
                 />
             ) : null}
             <Boton variante="secundario" cargando={form.formState.isSubmitting} alPresionar={() => void enviar()}>

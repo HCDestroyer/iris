@@ -22,14 +22,14 @@ export function MiBodega() {
             <Fila entre>
                 <View style={estilos.flex}>
                     <Titulo>Mi bodega</Titulo>
-                    <Texto suave>{d ? d.bodega.nombre : "Tu inventario en Argos (solo lectura)."}</Texto>
+                    <Texto suave>{d ? d.bodega.nombre : "Tu inventario (solo lectura)."}</Texto>
                 </View>
                 {bodega.estado === "cargando" ? <Cargando etiqueta="Leyendo" /> : null}
             </Fila>
             {bodega.estado === "error" ? <ErrorLectura error={bodega.error} que="tu bodega" reintentar={() => void cargarBodega()} conDatos={d !== null} /> : null}
             {!d && bodega.estado !== "error" ? <Cargando etiqueta="Leyendo tu bodega" /> : null}
             {d ? <ContenidoBodega bodega={d} /> : null}
-            {d && bodega.leidoEn !== null ? <Texto suave>Leído de Argos {fechaHoraCorta(d.leidoEn) ?? ""}</Texto> : null}
+            {d && bodega.leidoEn !== null ? <Texto suave>Actualizado {fechaHoraCorta(d.leidoEn) ?? ""}</Texto> : null}
         </Pila>
     );
 }

@@ -81,11 +81,23 @@ export const MOTIVOS_SIN_CLAVES_TEXTO = {
     otro: "Otro motivo",
 } as const;
 
-/** Cómo va la clave de un equipo hacia Argos (sin mostrar nunca la clave). */
+/** Por qué el corte (o la reconexión) del cable no se pudo hacer a distancia, en palabras del técnico. */
+const CAUSAS_CORTE: Record<string, string> = {
+    sin_onu: "el servicio no tiene la ONU registrada",
+    instancia_no_operativa: "el sistema de la OLT no está disponible",
+    smartolt_fallo: "la OLT no respondió",
+    catv_no_soportado: "la ONU no admite cortar el cable a distancia",
+};
+
+export function textoCausaCorte(causa: string | null | undefined): string {
+    return (causa ? CAUSAS_CORTE[causa] : undefined) ?? "otra causa";
+}
+
+/** Cómo va la clave de un equipo (sin mostrar nunca la clave ni nombrar sistemas). */
 export const ESTADOS_CLAVE = {
     por_enviar: "Se envía al cerrar",
     pendiente: "Pendiente",
-    registrada: "Clave registrada en Argos",
+    registrada: "Clave enviada",
     error: "Error",
     descartada: "Descartada",
 } as const;
@@ -171,8 +183,8 @@ const PROBLEMAS: Record<string, string> = {
     nota_eliminada: "Esa nota ya se había eliminado.",
     nota_ajena: "Esa nota la escribió otra persona: solo ella (o despacho) la cambia.",
     nota_no_encontrada: "Esa nota ya no está en la orden.",
-    traslado_no_encontrado: "Argos no tiene ese traslado para ti (o ya no es tuyo). Descártalo: si llegó el material, avisa a bodega.",
-    traslado_sin_confirmar: "Argos no respondió durante 24 h. Vuelve a intentarlo con «Rehacer».",
+    traslado_no_encontrado: "Ese traslado ya no está a tu nombre. Descártalo: si llegó el material, avisa a bodega.",
+    traslado_sin_confirmar: "La recepción no se pudo confirmar en 24 h. Vuelve a intentarlo con «Rehacer».",
     recepcion_en_envio: "Otra recepción de este traslado se estaba enviando. Vuelve a intentarlo con «Rehacer».",
     traslado_cancelado: "Bodega canceló el traslado: ya no se recibe.",
     traslado_ya_recibido: "Ese traslado ya estaba recibido.",
@@ -186,19 +198,60 @@ const PROBLEMAS: Record<string, string> = {
     identificador_requerido: "Falta la serie o la MAC del equipo. Descártala y anótala otra vez.",
     identificador_doble: "Anota la serie o la MAC, no las dos. Descártala y anótala otra vez.",
     rol_requerido: "Elige qué equipo es: antena, router u ONU.",
-    claves_no_disponibles: "Argos aún no recibe las claves desde Iris: anótalas en Argos.",
+    claves_no_disponibles: "Por ahora las claves no se anotan aquí: pásaselas a tu supervisor.",
     claves_no_aplican: "Las claves se anotan al cerrar una instalación o una visita.",
     claves_exigidas: "La empresa exige anotar la clave de al menos un equipo: no se puede saltar.",
     claves_anotadas: "Ya anotaste claves en esta orden: no hace falta saltar el paso.",
     faltan_claves_equipo: "La empresa exige anotar la clave de al menos un equipo antes de cerrar.",
+    // Rechazos del servidor cuyo `detail` nombra sistemas internos (es para el panel): al técnico solo
+    // le llega qué pasa con su trabajo y qué hacer (docs/ui/guia.md, «Textos del técnico»).
+    equipo_cliente_distinto: "El cliente tiene otro equipo registrado en ese lugar: tu supervisor lo revisa.",
+    clave_vencida: "La clave ya no está guardada: pásasela a tu supervisor.",
+    bodega_invalida: "No se pudo usar esa bodega. Avisa a tu supervisor.",
+    empresa_requerida: "Elige la empresa en la que trabajas.",
+    empresa_no_coincide: "El cliente o el servicio es de otra empresa. Avisa a tu supervisor.",
+    orden_sin_servicio: "La orden no tiene servicio asociado: avisa a tu supervisor.",
+    argos_no_disponible: "No se pudo completar en este momento. Vuelve a intentarlo; si sigue, avisa a tu supervisor.",
+    argos_apagado: "No está disponible en este momento. Avisa a tu supervisor.",
+    conector_apagado: "No está disponible en este momento. Avisa a tu supervisor.",
+    cuota_argos: "Demasiados intentos en el último minuto: vuelve a intentarlo en un momento.",
+    argos_sin_conector: "Este paso no aplica en tu empresa: sigue con la orden.",
+    identidad_en_envio: "La identidad ya se está enviando: espera su resultado.",
+    identidad_registrada: "La identidad ya quedó registrada.",
+    paso_agotado: "La identidad no se pudo enviar: tu supervisor la reintenta.",
+    demasiados_cambios_titular: "El servicio ya tiene el máximo de 2 cambios de titular. Avisa a tu supervisor.",
+    activacion_no_disponible: "Este servicio se activa al cerrar la orden.",
+    activacion_al_cerrar: "La activación ya salió al cerrar la orden: tu supervisor la revisa.",
+    equipo_no_disponible: "No se pudo leer el equipo en este momento. Vuelve a intentarlo; si sigue, avisa a tu supervisor.",
+    equipo_sin_gestion: "Este equipo no se puede manejar a distancia.",
+    wifi_no_disponible: "El cambio de Wi-Fi no está disponible en tu empresa.",
+    bienvenida_no_disponible: "El mensaje de bienvenida no está disponible en tu empresa.",
     // llamada.directa (E4c fase 3, contratos/sync.md §2).
     limite_llamadas: "Llegaste al límite de 20 llamadas desde tu celular por día en esta orden: esta no quedó anotada.",
     hora_invalida: "La hora del teléfono no cuadra con la orden (revisa la fecha y la hora del celular): la llamada no quedó anotada.",
 };
 
+/** El error de una clave de equipo en palabras del técnico (el `detalle` del servidor es para el supervisor). */
+export function textoErrorClave(codigo: string | null | undefined): string {
+    return (codigo ? PROBLEMAS[codigo] : undefined) ?? "No se pudo registrar la clave: tu supervisor la revisa.";
+}
+
+/**
+ * ¿El texto nombra un sistema interno (Argos, Horus, el conector…)? El `detail` libre del servidor
+ * está escrito para el panel; al técnico nunca le llega así (docs/ui/guia.md, «Textos del técnico»).
+ */
+export function nombraSistemas(texto: string | null | undefined): boolean {
+    return !!texto && /\b(argos|argosisp|horus|conector|aprovisiona\w*)\b/i.test(texto);
+}
+
+/** El primer texto libre que no nombre sistemas internos. */
+function textoLibre(...textos: (string | null | undefined)[]): string | undefined {
+    return textos.find((t): t is string => !!t && !nombraSistemas(t));
+}
+
 export function textoProblema(problema: Problema | null | undefined, porDefecto = "El servidor no aceptó la acción."): string {
     const codigo = codigoProblema(problema);
-    return (codigo ? PROBLEMAS[codigo] : undefined) ?? problema?.detail ?? problema?.title ?? porDefecto;
+    return (codigo ? PROBLEMAS[codigo] : undefined) ?? textoLibre(problema?.detail, problema?.title) ?? porDefecto;
 }
 
 function etiquetaItem(orden: Pick<OrdenCampo, "checklist"> | null | undefined, codigo: string): string {
@@ -266,7 +319,7 @@ export function describirCampo(campo: string, mensaje: string, orden?: Pick<Orde
             // `formularios.<id>.checklist.<código>`: la API ya dice qué ítem y de qué formulario.
             return mensaje || `Falta un ítem de un formulario (${campo}).`;
         default:
-            return mensaje || campo;
+            return mensaje && !nombraSistemas(mensaje) ? mensaje : `Revisa el dato «${campo}».`;
     }
 }
 

@@ -114,10 +114,10 @@ export const SITUACIONES_TRASLADO: Record<SituacionTraslado, { tono: TonoEstado;
     por_recibir: { tono: "neutral", texto: "Por recibir" },
     en_telefono: { tono: "warning", texto: "Recibido · por enviar" },
     rechazado_telefono: { tono: "error", texto: "Rechazado" },
-    enviando: { tono: "info", texto: "Enviando a Argos" },
+    enviando: { tono: "info", texto: "Enviando" },
     recibido: { tono: "success", texto: "Recibido" },
-    rechazado_argos: { tono: "error", texto: "Argos lo rechazó" },
-    agotado: { tono: "warning", texto: "Argos no respondió" },
+    rechazado_argos: { tono: "error", texto: "Rechazado · vuelve a recibir" },
+    agotado: { tono: "warning", texto: "Sin confirmar" },
 };
 
 /** Situación de una recepción que solo está en el teléfono (la lista de Argos no la trae). */
@@ -125,13 +125,13 @@ export function situacionLocal(op: Pick<OperacionTrasladoLocal, "estado">): Situ
     return op.estado === "rechazada" ? "rechazado_telefono" : "en_telefono";
 }
 
-/** Problemas al leer el inventario de Argos («Por recibir», «Mi bodega») en palabras del técnico. */
+/** Problemas al leer el inventario («Por recibir», «Mi bodega») en palabras del técnico: sin nombres de sistemas (docs/ui/guia.md). */
 export const PROBLEMAS_INVENTARIO: Record<string, string> = {
-    tecnico_sin_vincular: "Tu ficha no está vinculada con tu usuario de Argos. Pide a tu supervisor que la vincule.",
-    argos_sin_inventario_tecnico: "Argos todavía no maneja inventario por técnico.",
-    tecnico_sin_bodega: "No tienes bodega en Argos. Pide a bodega que te asigne una.",
-    tecnico_ambiguo: "Argos tiene más de un usuario para ti. Pide a tu supervisor que revise el vínculo.",
-    conector_apagado: "Iris no está conectado a Argos en este momento.",
+    tecnico_sin_vincular: "Tu usuario todavía no tiene el inventario habilitado. Avisa a tu supervisor.",
+    argos_sin_inventario_tecnico: "El inventario por técnico todavía no está disponible en tu empresa.",
+    tecnico_sin_bodega: "No tienes bodega asignada: avisa a tu supervisor.",
+    tecnico_ambiguo: "Tu usuario tiene un problema de configuración del inventario. Avisa a tu supervisor.",
+    conector_apagado: "No se pudo cargar el inventario. Vuelve a intentarlo en un rato; si sigue, avisa a tu supervisor.",
     empresa_requerida: "Elige la empresa en la que trabajas.",
 };
 

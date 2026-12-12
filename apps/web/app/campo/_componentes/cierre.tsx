@@ -30,7 +30,7 @@ import { esquemaFallar, esquemaFirma, type DatosFallar, type DatosFirma } from "
 import { accionesDe } from "@/lib/campo/reglas";
 import { MOTIVOS_FALLA } from "@/lib/campo/textos";
 import { useAccionPie } from "./accion-pie";
-import { AvisoClavesEnArgos } from "./claves";
+import { AvisoClavesNoDisponibles } from "./claves";
 import { useCampo } from "./contexto";
 import { HojaCampo } from "./hoja";
 import { useUbicacion } from "./ubicacion";
@@ -222,7 +222,7 @@ function FirmaYCierre({ orden }: { orden: OrdenVista }) {
     return (
         <form ref={formulario} onSubmit={enviar} noValidate aria-label="Firma del cliente y cierre" className="grid gap-4">
             <ResumenTrabajo orden={orden} />
-            {orden.clavesEquipo && !orden.clavesEquipo.disponible ? <AvisoClavesEnArgos /> : null}
+            {orden.clavesEquipo && !orden.clavesEquipo.disponible ? <AvisoClavesNoDisponibles /> : null}
             <Tarjeta>
                 <TarjetaEncabezado>
                     <TarjetaTitulo>Firma del cliente</TarjetaTitulo>
