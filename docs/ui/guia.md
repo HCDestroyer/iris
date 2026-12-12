@@ -10,7 +10,8 @@ rediseño de ArgosISP con su kit: **HeroUI v3 (`@heroui/react` 3.2.x) envuelto e
 
 - **Web (`apps/web`: panel, `/campo` y `/soporte`): HeroUI v3**, sobre React Aria, Tailwind 4 y
   React 19. **App nativa (`apps/movil`): HeroUI Native**, con los mismos colores
-  (`apps/movil/src/tema/tokens.ts`).
+  (`apps/movil/src/tema/tokens.ts`); su guía de identidad (estados, campos, hojas, animaciones e
+  indicadores) está en `docs/ui/movil.md`.
 - **Las pantallas importan de `@iris/ui`, nunca de `@heroui/react`.** Si falta una pieza, se agrega a
   `packages/ui` con nombre en español, su prueba y su entrada en el mapa de abajo.
 - Nada de `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>` ni `<dialog>` crudos fuera de
@@ -349,6 +350,7 @@ se pasó a HeroUI:
 | «Ver revisiones» | Cotización | Ya es un `Boton` con `aria-expanded` (ver arriba) |
 | `<label>` del chip de filtro | Bandeja de tickets | Solo etiqueta al `Selector` del chip (`htmlFor`); el `Selector` la suma a su nombre |
 | Puntos de técnicos y órdenes en el mapa | `componentes/despacho/mapa.tsx`, `app/(panel)/mapa` | Son marcadores de MapLibre dibujados en el mapa, no controles de formulario |
+| Hoja inferior `Dialogo` de la app nativa (`Modal` de React Native con Reanimated y Gesture Handler) | `apps/movil/src/componentes/index.tsx` | El `BottomSheet` de HeroUI Native pide `@gorhom/bottom-sheet` (otra dependencia) y no se cierra con el «Atrás» de Android como el `Modal`. La hoja propia anima el telón y la subida, se arrastra para cerrar y respeta «Reducir movimiento» (`docs/ui/movil.md`) |
 
 En las pruebas, `e2e/controles.ts` trae las ayudas para estas piezas: `elegirOpcion` (en lugar
 de `selectOption`), `esperarOpcion`, `textosOpciones` y `abrirOpciones` para el `Select`, y

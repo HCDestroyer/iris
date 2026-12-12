@@ -18,6 +18,11 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   Android.
 - **Empresa:** con varias, se elige; la cola de cada usuario y empresa va en su propio archivo SQLite
   (`iris-campo-<usuario>-<empresa>.db`, `AlmacenSqlite` de `@iris/sync/sqlite`).
+- **Identidad (dic 2026, `docs/ui/movil.md`):** la del panel rediseñado. Colores, espacios, radios,
+  letra y duraciones salen solo de `src/tema/tokens.ts`; la acción principal en índigo, lo elegido en
+  índigo suave, avisos e insignias con fondos opacos del estado, campos con borde de 3:1, foco índigo
+  y error debajo, hojas con telón que se funde, asa y arrastrar para cerrar, esqueletos al cargar y
+  todas las animaciones apagadas con «Reducir movimiento» (`useMovimiento()`).
 - **Diseño «combinada» (nov 2026), igual que la PWA:** encabezado dentro del desplazamiento
   (fecha, punto, «Hola, <nombre>», buscar, cuenta y chips Hoy · Mañana · Semana) que vuelve como
   barra compacta al subir; «Hoy» con la siguiente orden en grande (anillo «2/4», «Continuar
@@ -29,7 +34,7 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   permite), y las tareas con borde punteado en Hoy y Agenda; agenda «Mañana» y «Semana» con la tira de 7 días (`src/campo/agenda.tsx`, lee
   `GET /campo/paquete?fecha=<hoy+6>` con señal); pasos con chips, tarjetas de 28 px, − / + en
   materiales y avisos que entran desde arriba con su acción. La lógica es la de `@iris/sync/campo`
-  (`inicio.ts`); los colores, `campo` de `useTema()` (mezclas de los `--hx-*`, `coloresCampo`).
+  (`inicio.ts`); los colores, `campo` de `useTema()` (los `--iris-*` de `.campo-app`, `coloresCampo`).
   Las vistas son las de la PWA (`vista.ts`) con una pila propia (`src/campo/navegacion.ts`): un
   botón de la isla o un chip empieza desde él con «Hoy» debajo, lo demás se apila, y el «Atrás»
   de Android vuelve a la vista anterior (en «Hoy» sale de la app).

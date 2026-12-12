@@ -107,7 +107,7 @@ describe("contraseña temporal al entrar", () => {
         // Nunca más «entra al panel desde un navegador».
         expect(screen.queryByText(/navegador/)).toBeNull();
         expect(screen.getByLabelText("Contraseña temporal")).toBeTruthy();
-        expect(screen.getByTestId("guardar-contrasena")).toHaveStyle({ backgroundColor: crearTema(false).campo.tinta });
+        expect(screen.getByTestId("guardar-contrasena")).toHaveStyle({ backgroundColor: crearTema(false).colores.primario });
         expect(screen.getByTestId("usar-otra-cuenta")).toHaveTextContent("Usar otra cuenta");
 
         await escribir("temporal-del-admin", NUEVA);

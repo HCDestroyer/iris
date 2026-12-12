@@ -9,7 +9,10 @@ import { useColorScheme } from "react-native";
 import { useSafeAreaInsets, type EdgeInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
 import { entorno } from "../entorno";
+import { useMovimiento } from "./movimiento";
 import { crearTema, type Tema } from "./tokens";
+
+export { fijarMovimientoReducido, useMovimiento } from "./movimiento";
 
 const ContextoTema = createContext<Tema>(crearTema(false));
 
@@ -38,8 +41,10 @@ export function insetsAvisos(margen: Pick<EdgeInsets, "top" | "left" | "right">)
     return { top: margen.top + AIRE_AVISO.arriba, left: margen.left + AIRE_AVISO.lados, right: margen.right + AIRE_AVISO.lados };
 }
 
-function configHeroui(margen: EdgeInsets): HeroUINativeConfig {
+function configHeroui(margen: EdgeInsets, reducido: boolean): HeroUINativeConfig {
     return {
+        // «Reducir movimiento» del teléfono apaga también las animaciones de HeroUI (aviso, interruptor, pulsación).
+        ...(reducido ? { animation: "disable-all" as const } : {}),
         // Sin el aviso de estilos de HeroUI en la consola (es para quien empieza con la librería).
         devInfo: { stylingPrinciples: false },
         // Avisos emergentes: el `Toast` de HeroUI Native, que entra y sale desde arriba (con su
@@ -62,7 +67,8 @@ export function ProveedorTema({ children, esquema }: { children: ReactNode; esqu
     const oscuro = esOscuro(apariencia, (esquema ?? sistema) === "dark");
     const tema = useMemo(() => crearTema(oscuro), [oscuro]);
     const margen = useSafeAreaInsets();
-    const config = useMemo(() => configHeroui(margen), [margen]);
+    const { reducido } = useMovimiento();
+    const config = useMemo(() => configHeroui(margen, reducido), [margen, reducido]);
     useEffect(() => {
         Uniwind.setTheme(apariencia === "claro" ? "light" : apariencia === "oscuro" ? "dark" : (esquema ?? "system"));
     }, [apariencia, esquema]);

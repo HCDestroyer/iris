@@ -3,6 +3,11 @@
 // UI) y un entorno en memoria (claves, llavero y `fetch` que cada prueba reemplaza).
 import "react-native-gesture-handler/jestSetup";
 import { configurarEntorno, type AlmacenClaves, type AlmacenSecreto } from "../src/entorno";
+import { fijarMovimientoReducido } from "../src/tema/movimiento";
+
+// Como un teléfono con «Reducir movimiento»: las hojas se abren y se cierran al instante y nada
+// espera una animación. `prueba/identidad.test.tsx` lo apaga para probar las animaciones.
+fijarMovimientoReducido(true);
 
 jest.mock("react-native-safe-area-context", () => jest.requireActual("react-native-safe-area-context/jest/mock").default);
 // El simulacro oficial de Worklets: Gesture Handler 3 pide al cargar el runtime de UI, que la

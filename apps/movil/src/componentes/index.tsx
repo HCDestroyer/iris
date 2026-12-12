@@ -6,7 +6,8 @@
 // - Las medidas táctiles (44 px los botones y las opciones, 48 px los campos) van en `style`, no solo
 //   en clases: son la regla que se prueba y no dependen del compilador de Uniwind.
 // - Los íconos son de Lucide y toman el color de `useTema()` (los mismos `--hx-*`).
-// - `accent` es la marca (teal) y nunca un estado; «info» es el azul de Horus (`bg-suave-info`).
+// - `accent` es la marca (índigo) y nunca un estado; «info» es el celeste de Iris (`bg-suave-info`).
+// - Colores, espacios, radios, tipografía y duraciones salen de `src/tema/tokens.ts` (guía: `docs/ui/movil.md`).
 import type { TonoEstado } from "@iris/sync/campo";
 // Importes por componente (no desde la raíz de `heroui-native`): el bundle solo lleva lo que se usa.
 import { Alert } from "heroui-native/alert";
@@ -21,24 +22,28 @@ import { InputOTP } from "heroui-native/input-otp";
 import { Label } from "heroui-native/label";
 import { PressableFeedback } from "heroui-native/pressable-feedback";
 import { Radio } from "heroui-native/radio";
+import { Skeleton } from "heroui-native/skeleton";
 import { RadioGroup } from "heroui-native/radio-group";
 import { Spinner } from "heroui-native/spinner";
 import { Switch } from "heroui-native/switch";
 import { TextField } from "heroui-native/text-field";
 import { Toast, useToast } from "heroui-native/toast";
 import { CircleAlert, CircleCheck, Eye, EyeOff, Info, TriangleAlert, X, type LucideIcon } from "lucide-react-native";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { KeyboardAvoidingView, useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path, Rect } from "react-native-svg";
-import { useTema } from "../tema/tema";
-import { CLARO } from "../tema/tokens";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { useMovimiento, useTema } from "../tema/tema";
+import { ALTO_CONTROL, ESPACIO, RADIO, TIPO } from "../tema/tokens";
 
 /** Alto mínimo de cualquier zona táctil (WCAG 2.5.8 y guía de Iris: 44 px; con guante, más). */
 export const ZONA_TACTIL = 44;
 /** Alto de todo campo de texto de la app (login, contraseña, búsqueda, notas): 48 px. */
-export const ALTO_CAMPO = 48;
+export const ALTO_CAMPO = ALTO_CONTROL;
 /** Tamaño de los iconos dentro de un campo (sobre, candado, lupa, ojo). */
 export const TAMANO_ICONO_CAMPO = 20;
 
@@ -60,16 +65,17 @@ export interface PropsBoton {
 }
 
 /**
- * HeroUI `Button` con la esquina de Horus (6 px, no píldora) y 48 px de alto (dedo con guante). El
- * texto puede ocupar dos líneas: el alto crece, nunca se corta.
+ * HeroUI `Button` con la esquina de Iris (10 px; las pantallas lo hacen píldora en la acción
+ * principal) y 48 px de alto (dedo con guante). El texto puede ocupar dos líneas: el alto crece,
+ * nunca se corta. `tinta` es la acción principal de la app de campo: índigo, como en el panel.
  */
 export function Boton({ children, alPresionar, variante = "primario", icono: Icono, deshabilitado, cargando, etiqueta, estilo, testID }: PropsBoton) {
-    const { colores, campo } = useTema();
+    const { colores } = useTema();
     const texto =
         variante === "primario"
             ? colores.sobrePrimario
             : variante === "tinta"
-              ? campo.sobreTinta
+              ? colores.sobrePrimario
               : variante === "peligro"
                 ? colores.fondo
                 : variante === "secundario"
@@ -85,8 +91,8 @@ export function Boton({ children, alPresionar, variante = "primario", icono: Ico
             accessibilityState={{ disabled: inactivo, busy: cargando === true }}
             testID={testID}
             className="h-auto rounded-lg px-4 py-2"
-            // «Tinta» (acción principal de la app de campo): el color del texto de fondo, sin teal.
-            style={[estilos.boton, variante === "tinta" ? { backgroundColor: campo.tinta } : null, estilo]}
+            // «Tinta» (acción principal de la app de campo): el índigo de la marca, como en el panel.
+            style={[estilos.boton, variante === "tinta" ? { backgroundColor: colores.primario } : null, variante === "secundario" ? { borderColor: colores.bordeCampo } : null, estilo]}
         >
             {cargando ? <Spinner size="sm" color={texto} /> : Icono ? <Icono color={texto} size={18} /> : null}
             <Button.Label className={variante === "fantasma" ? "shrink text-center font-semibold text-accent" : "shrink text-center font-semibold"} style={{ color: texto }}>
@@ -149,28 +155,55 @@ export interface PropsCampo extends Omit<TextInputProps, "style" | "onChangeText
     icono?: LucideIcon;
     /** Contraseña: oculta lo escrito y lleva el ojo para mostrarlo u ocultarlo (48 px). */
     secreto?: boolean;
+    /** La etiqueta ya se ve encima (el encabezado de un punto del checklist): solo queda como nombre accesible. */
+    ocultarEtiqueta?: boolean;
     testID?: string;
 }
 
 /**
- * HeroUI `TextField`: etiqueta visible, ayuda y error en línea (icono + texto + color, nunca solo
- * color). Con `secreto`, el ojo para mostrar u ocultar la contraseña.
+ * Estilo de la caja de un campo según su estado (una sola regla para todos los campos): borde de
+ * 1 px con 3:1 contra la tarjeta; enfocado, 2 px índigo (el único campo destacado); con error, 2 px
+ * rojo; deshabilitado, relleno gris con el texto tenue (sin la opacidad que lo hacía ilegible).
  */
-export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono: Icono, secreto = false, editable, testID, ...resto }: PropsCampo) {
+export function estiloCaja(c: ReturnType<typeof useTema>["colores"], estado: { enfocado: boolean; invalido: boolean; deshabilitado: boolean }): ViewStyle & { color: string } {
+    if (estado.deshabilitado) {
+        return { borderWidth: 1, borderColor: c.borde, backgroundColor: c.fondoElevado, color: c.textoSuave };
+    }
+    return {
+        borderWidth: estado.enfocado || estado.invalido ? 2 : 1,
+        borderColor: estado.invalido ? c.error : estado.enfocado ? c.primario : c.bordeCampo,
+        backgroundColor: c.tarjeta,
+        color: c.texto,
+    };
+}
+
+/**
+ * HeroUI `TextField`: etiqueta visible encima, ayuda y error debajo del campo (icono + texto + color,
+ * nunca solo color), foco visible y deshabilitado legible (`estiloCaja`). Con `secreto`, el ojo para
+ * mostrar u ocultar la contraseña.
+ */
+export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono: Icono, secreto = false, editable, ocultarEtiqueta = false, testID, onFocus, onBlur, ...resto }: PropsCampo) {
     const { colores } = useTema();
     const invalido = Boolean(error);
+    const deshabilitado = editable === false;
     const [visible, setVisible] = useState(false);
+    const [enfocado, setEnfocado] = useState(false);
+    const caja = estiloCaja(colores, { enfocado, invalido, deshabilitado });
     return (
-        <TextField isInvalid={invalido} isDisabled={editable === false} className="gap-1.5">
-            <Label>
-                <Label.Text className="text-sm font-semibold text-foreground">{etiqueta}</Label.Text>
-            </Label>
+        <TextField isInvalid={invalido} className="gap-1.5" style={estilos.campo}>
+            {ocultarEtiqueta ? null : (
+                <Label>
+                    <Label.Text className="text-sm font-semibold text-foreground" style={[TIPO.etiqueta, { color: colores.texto }]}>
+                        {etiqueta}
+                    </Label.Text>
+                </Label>
+            )}
             {/*
               * `InputGroup` de HeroUI Native: el icono (adorno inicial) y la unidad o el ojo (adorno
               * final) van dentro de la caja, centrados, y la caja ocupa todo el ancho. HeroUI mide los
               * adornos y le da ese relleno al texto (nunca se monta encima).
               */}
-            <InputGroup isDisabled={editable === false} testID={testID ? `${testID}-caja` : undefined}>
+            <InputGroup testID={testID ? `${testID}-caja` : undefined}>
                 {Icono ? (
                     <InputGroup.Prefix isDecorative style={estilos.adornoInicio} testID={testID ? `${testID}-icono` : undefined}>
                         <Icono size={TAMANO_ICONO_CAMPO} color={invalido ? colores.error : colores.textoSuave} />
@@ -178,14 +211,23 @@ export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono:
                 ) : null}
                 <InputGroup.Input
                     accessibilityLabel={etiqueta}
+                    accessibilityState={deshabilitado ? { disabled: true } : undefined}
                     value={valor}
                     onChangeText={alCambiar}
                     editable={editable}
+                    onFocus={(e) => {
+                        setEnfocado(true);
+                        onFocus?.(e);
+                    }}
+                    onBlur={(e) => {
+                        setEnfocado(false);
+                        onBlur?.(e);
+                    }}
                     placeholderTextColor={colores.textoTenue}
                     secureTextEntry={secreto && !visible}
                     testID={testID}
                     className="text-base"
-                    style={estilos.entrada}
+                    style={[estilos.entrada, caja]}
                     // Una contraseña nunca pasa por el corrector ni el diccionario del teclado.
                     {...(secreto ? { autoCorrect: false, spellCheck: false, autoCapitalize: "none" as const } : {})}
                     {...resto}
@@ -197,7 +239,7 @@ export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono:
                             <Tocable
                                 etiqueta={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
                                 seleccionado={visible}
-                                deshabilitado={editable === false}
+                                deshabilitado={deshabilitado}
                                 alPresionar={() => setVisible((v) => !v)}
                                 estilo={estilos.ojo}
                             >
@@ -207,7 +249,11 @@ export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono:
                     </InputGroup.Suffix>
                 ) : null}
             </InputGroup>
-            {ayuda && !invalido ? <Description className="text-[13px] text-muted">{ayuda}</Description> : null}
+            {ayuda && !invalido ? (
+                <Description className="text-[13px] text-muted" style={[TIPO.pequeno, { color: colores.textoSuave }]}>
+                    {ayuda}
+                </Description>
+            ) : null}
             {invalido ? (
                 <View style={estilos.filaError}>
                     <CircleAlert size={16} color={colores.error} />
@@ -262,7 +308,7 @@ export function CampoCodigo({
             >
                 <InputOTP.Group style={estilos.casillas}>
                     {Array.from({ length: largo }, (_, i) => (
-                        <InputOTP.Slot key={i} index={i} style={[estilos.casilla, { borderColor: error ? colores.error : colores.borde }]} />
+                        <InputOTP.Slot key={i} index={i} style={[estilos.casilla, { borderColor: error ? colores.error : colores.bordeCampo }]} />
                     ))}
                 </InputOTP.Group>
             </InputOTP>
@@ -279,8 +325,9 @@ export function CampoCodigo({
 }
 
 /**
- * HeroUI `Card` (sólida, borde de 1 px): título, descripción y cuerpo. Radio de 28 px (diseño
- * «combinada»), sobre el panel del tema.
+ * HeroUI `Card` (sólida, borde de 1 px): título, descripción y cuerpo. Radio de 22 px
+ * (`RADIO.tarjeta`, como `.campo-app` del panel), sobre el panel del tema. Nunca una tarjeta dentro
+ * de otra: lo de adentro se separa con una línea (`Seccion`), no con otra caja.
  */
 export function Tarjeta({ titulo, descripcion, children, accion, testID }: { titulo?: string; descripcion?: string; children?: ReactNode; accion?: ReactNode; testID?: string }) {
     const { campo, colores, radioTarjeta } = useTema();
@@ -318,13 +365,16 @@ const CHIP_CLASE: Record<TonoEstado, string> = {
     error: "self-start bg-suave-danger",
 };
 
-/** HeroUI `Chip` suave: estado con icono + texto + color (nunca solo color). */
+/**
+ * HeroUI `Chip` suave: estado con icono + texto + color (nunca solo color). Fondo `--iris-*-fondo`
+ * y texto `--iris-*-insignia` (en oscuro, el tono 300: 7:1 o más sobre su fondo).
+ */
 export function Insignia({ tono, icono: Icono, texto, testID }: { tono: TonoEstado; icono: LucideIcon; texto: string; testID?: string }) {
     const { colores } = useTema();
     return (
-        <Chip testID={testID} variant="soft" color={CHIP_COLOR[tono]} size="sm" className={CHIP_CLASE[tono]} style={estilos.insignia}>
-            <Icono color={colores.tono[tono]} size={14} />
-            <Chip.Label className="text-[13px] font-semibold" style={{ color: colores.tono[tono] }}>
+        <Chip testID={testID} variant="soft" color={CHIP_COLOR[tono]} size="sm" className={CHIP_CLASE[tono]} style={[estilos.insignia, { backgroundColor: colores.fondoTono[tono] }]}>
+            <Icono color={colores.insignia[tono]} size={14} />
+            <Chip.Label className="text-[13px] font-semibold" style={{ color: colores.insignia[tono] }}>
                 {texto}
             </Chip.Label>
         </Chip>
@@ -340,7 +390,11 @@ const ALERTA_CLASE: Record<TonoEstado, string> = {
     error: "rounded-lg border border-danger bg-suave-danger",
 };
 
-/** HeroUI `Alert` con el fondo tintado de Horus: tono, icono, título, detalle y una acción opcional. */
+/**
+ * HeroUI `Alert` con los colores de estado de Iris: fondo `--iris-*-fondo` (opaco, el mismo en
+ * cualquier lienzo), borde del tono al 30 %, ícono y título en el tono y el detalle en el color del
+ * texto (4,5:1 en claro y oscuro). Siempre ícono + texto + color; si no se pasa ícono, va el del tono.
+ */
 export function Aviso({
     tono,
     titulo,
@@ -357,13 +411,18 @@ export function Aviso({
     testID?: string;
 }) {
     const { colores } = useTema();
+    const IconoTono = Icono ?? ICONO_AVISO[tono];
     return (
-        <Alert testID={testID} status={ALERTA_ESTADO[tono]} role={tono === "error" ? "alert" : "summary"} className={ALERTA_CLASE[tono]} style={estilos.aviso}>
-            {Icono ? (
-                <Alert.Indicator>
-                    <Icono color={colores.tono[tono]} size={18} />
-                </Alert.Indicator>
-            ) : null}
+        <Alert
+            testID={testID}
+            status={ALERTA_ESTADO[tono]}
+            role={tono === "error" ? "alert" : "summary"}
+            className={ALERTA_CLASE[tono]}
+            style={[estilos.aviso, { backgroundColor: colores.fondoTono[tono], borderColor: colores.bordeTono[tono] }]}
+        >
+            <Alert.Indicator>
+                <IconoTono color={colores.tono[tono]} size={18} />
+            </Alert.Indicator>
             <Alert.Content className="gap-1.5">
                 <Alert.Title className="text-[15px] font-semibold" style={{ color: colores.tono[tono] }}>
                     {titulo}
@@ -406,7 +465,8 @@ export interface Opcion<T extends string> {
 
 /**
  * HeroUI `RadioGroup`: botones en fila (pocas) o en columna (muchas). Reemplaza al `<select>` de la
- * PWA; la elegida se marca con borde teal + el punto del `Radio` + `selected` accesible (nunca solo color).
+ * PWA; la elegida se marca con borde índigo de 2 px, fondo índigo suave, el punto del `Radio` y
+ * `selected` accesible (nunca solo color). Deshabilitada: relleno gris y texto tenue, sin opacidad.
  */
 export function Opciones<T extends string>({
     etiqueta,
@@ -416,6 +476,7 @@ export function Opciones<T extends string>({
     error,
     deshabilitado,
     columna,
+    ocultarEtiqueta = false,
 }: {
     etiqueta: string;
     opciones: readonly Opcion<T>[];
@@ -424,15 +485,19 @@ export function Opciones<T extends string>({
     error?: string | undefined;
     deshabilitado?: boolean;
     columna?: boolean;
+    /** La etiqueta ya se ve encima (un punto del checklist): solo queda como nombre accesible. */
+    ocultarEtiqueta?: boolean;
 }) {
     const { colores } = useTema();
     const enColumna = columna ?? opciones.length > 3;
     const porValor = new Map(opciones.map((o) => [o.valor as string, o.valor]));
     return (
         <View style={estilos.campo}>
-            <Text className="text-sm font-semibold text-foreground" style={{ color: colores.texto }}>
-                {etiqueta}
-            </Text>
+            {ocultarEtiqueta ? null : (
+                <Text className="text-sm font-semibold text-foreground" style={[TIPO.etiqueta, { color: colores.texto }]}>
+                    {etiqueta}
+                </Text>
+            )}
             <RadioGroup
                 value={valor ?? undefined}
                 onValueChange={(v) => {
@@ -450,7 +515,7 @@ export function Opciones<T extends string>({
                 {opciones.map((o) => {
                     const elegida = o.valor === valor;
                     const Icono = o.icono;
-                    const tinta = elegida ? colores.primario : colores.texto;
+                    const tinta = deshabilitado ? colores.textoSuave : elegida ? colores.primarioTexto : colores.texto;
                     return (
                         <RadioGroup.Item
                             key={o.valor}
@@ -461,10 +526,12 @@ export function Opciones<T extends string>({
                             style={[
                                 estilos.opcion,
                                 enColumna ? null : estilos.flex,
-                                { borderColor: elegida ? colores.primario : colores.borde, opacity: deshabilitado ? 0.6 : 1 },
+                                deshabilitado
+                                    ? { borderColor: colores.borde, backgroundColor: colores.fondoElevado, borderWidth: elegida ? 2 : 1 }
+                                    : { borderColor: elegida ? colores.primario : colores.bordeCampo, backgroundColor: elegida ? colores.primarioSuave : colores.tarjeta, borderWidth: elegida ? 2 : 1 },
                             ]}
                         >
-                            {Icono ? <Icono size={16} color={elegida ? colores.primario : colores.textoSuave} /> : null}
+                            {Icono ? <Icono size={16} color={elegida ? colores.primarioTexto : colores.textoSuave} /> : null}
                             <View style={enColumna ? estilos.flex : null}>
                                 <Text className="text-[15px] font-semibold" style={{ color: tinta }}>
                                     {o.etiqueta}
@@ -481,9 +548,12 @@ export function Opciones<T extends string>({
                 })}
             </RadioGroup>
             {error ? (
-                <Text accessibilityRole="alert" className="text-[13px] text-danger" style={{ color: colores.error }}>
-                    {error}
-                </Text>
+                <View style={estilos.filaError}>
+                    <CircleAlert size={16} color={colores.error} />
+                    <Text accessibilityRole="alert" className="text-[13px] text-danger" style={[estilos.textoError, { color: colores.error }]}>
+                        {error}
+                    </Text>
+                </View>
             ) : null}
         </View>
     );
@@ -530,19 +600,69 @@ export interface PropsDialogo {
     testID?: string;
 }
 
+/** Lo que hay que arrastrar la hoja hacia abajo (px), o la velocidad (px/s), para cerrarla. */
+export const UMBRAL_CERRAR_HOJA = { distancia: 96, velocidad: 900 } as const;
+
 /**
- * Hoja modal desde abajo, con título, «X» para cerrar, descripción y su propio desplazamiento. Es el
- * `Modal` de React Native (no el `Dialog` de HeroUI) para que el «Atrás» de Android la cierre en vez
- * de cambiar de vista debajo; por dentro lleva la capa flotante de Horus (sólida, `bg-overlay`).
- * Con el teclado abierto la hoja sube por encima de él (`EvitarTeclado`), con el campo y la lista dentro. Con `cambios`, la «X» y «Atrás» preguntan
- * «¿Descartar los cambios?» antes de cerrar (y un segundo «Atrás» sigue editando).
+ * Hoja modal desde abajo (drawer), con asa, título, «X» para cerrar, descripción y su propio
+ * desplazamiento. Solo para acciones cortas (1 a 3 campos) o para mirar algo sin dejar la vista;
+ * nunca una encima de otra. Es el `Modal` de React Native (no el `Dialog` de HeroUI) para que el
+ * «Atrás» de Android la cierre en vez de cambiar de vista debajo.
+ *
+ * - **Animación:** el telón se funde (200 ms) y la hoja sube con una curva suave (250 ms); al
+ *   cerrar baja en 150 ms. Con «Reducir movimiento» aparece y se va sin moverse.
+ * - **Gesto:** se arrastra hacia abajo desde el asa o el título y sigue al dedo; pasando 96 px (o
+ *   soltando rápido) se cierra, y si no vuelve a su lugar con un resorte. Tocar el telón también la
+ *   cierra. El asa es decorativa: «X» y «Atrás» siguen ahí para quien no puede arrastrar.
+ * - **Teclado:** la hoja sube por encima de él (`EvitarTeclado`), con el campo y la lista dentro.
+ * - **Cambios sin guardar:** con `cambios`, la «X», «Atrás», el telón y el gesto preguntan
+ *   «¿Descartar los cambios?» antes de cerrar (y un segundo «Atrás» sigue editando).
+ * - HeroUI Native trae `BottomSheet`, pero pide `@gorhom/bottom-sheet` (otra dependencia) y no
+ *   maneja el «Atrás» de Android como el `Modal`; el motivo está en `docs/ui/guia.md`.
  */
 export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, cambios = false, fijo, testID = "dialogo" }: PropsDialogo) {
     const { colores, radioTarjeta } = useTema();
+    const { reducido, d } = useMovimiento();
     const teclado = useAltoTeclado();
     const { height } = useWindowDimensions();
     const margen = useSafeAreaInsets();
     const [confirmando, setConfirmando] = useState(false);
+    // Desplazamiento de la hoja hacia abajo (0 = en su lugar) y opacidad del telón.
+    const bajada = useSharedValue(reducido ? 0 : height);
+    const velo = useSharedValue(reducido ? 1 : 0);
+    useEffect(() => {
+        if (!abierto) {
+            return;
+        }
+        if (reducido) {
+            bajada.set(0);
+            velo.set(1);
+            return;
+        }
+        bajada.set(height);
+        velo.set(0);
+        bajada.set(withTiming(0, { duration: d.lento, easing: Easing.out(Easing.cubic) }));
+        velo.set(withTiming(1, { duration: d.normal }));
+        // Solo al abrir: un cambio de alto (girar el teléfono, el teclado) no la vuelve a subir.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [abierto, reducido]);
+    /** Baja la hoja y la cierra (sin animación con «Reducir movimiento»). */
+    const salir = useCallback(() => {
+        setConfirmando(false);
+        if (reducido) {
+            alCerrar();
+            return;
+        }
+        velo.set(withTiming(0, { duration: d.rapido }));
+        bajada.set(
+            withTiming(height, { duration: d.rapido, easing: Easing.in(Easing.cubic) }, (terminado) => {
+                "worklet";
+                if (terminado) {
+                    scheduleOnRN(alCerrar);
+                }
+            }),
+        );
+    }, [alCerrar, bajada, velo, height, reducido, d.rapido]);
     const intentarCerrar = () => {
         if (confirmando) {
             // Segundo «Atrás» con la pregunta abierta: sigue editando.
@@ -550,68 +670,100 @@ export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, camb
         } else if (cambios) {
             setConfirmando(true);
         } else {
-            setConfirmando(false);
-            alCerrar();
+            salir();
         }
     };
+    const volverASuLugar = () => {
+        bajada.set(reducido ? 0 : withSpring(0, { damping: 22, stiffness: 260, mass: 0.8 }));
+    };
+    // Arrastrar hacia abajo desde el asa o el título: sigue al dedo (nunca hacia arriba).
+    const arrastre = Gesture.Pan()
+        .activeOffsetY(8)
+        .onUpdate((e) => {
+            "worklet";
+            bajada.set(Math.max(0, e.translationY));
+        })
+        .onEnd((e) => {
+            "worklet";
+            if (e.translationY > UMBRAL_CERRAR_HOJA.distancia || e.velocityY > UMBRAL_CERRAR_HOJA.velocidad) {
+                scheduleOnRN(intentarCerrar);
+                if (cambios) {
+                    scheduleOnRN(volverASuLugar);
+                }
+            } else {
+                scheduleOnRN(volverASuLugar);
+            }
+        });
+    const estiloHoja = useAnimatedStyle(() => ({ transform: [{ translateY: bajada.get() }] }));
+    const estiloVelo = useAnimatedStyle(() => ({ opacity: velo.get() }));
     // Sobre el teclado (si está abierto) y nunca debajo de la barra de estado.
     const altoMaximo = Math.max(240, (height - teclado - margen.top - 12) * (teclado > 0 ? 1 : 0.9));
     return (
-        <Modal visible={abierto} transparent animationType="slide" onRequestClose={intentarCerrar} testID={testID}>
-            <EvitarTeclado testID={`${testID}-teclado`}>
-            <View className="flex-1 justify-end bg-backdrop" testID={`${testID}-velo`} style={estilos.velo}>
-                <View
-                    accessibilityViewIsModal
-                    className="border border-border bg-overlay"
-                    style={[estilos.hoja, { maxHeight: altoMaximo, backgroundColor: colores.fondo, borderColor: colores.borde, borderTopLeftRadius: radioTarjeta, borderTopRightRadius: radioTarjeta }]}
-                >
-                    <View style={estilos.cabezaHoja}>
-                        <View style={estilos.flex}>
-                            <Text accessibilityRole="header" className="text-lg font-semibold text-foreground" style={[estilos.tituloHoja, { color: colores.texto }]}>
-                                {titulo}
-                            </Text>
-                            {descripcion ? (
-                                <Text className="text-[13px] text-muted" style={{ color: colores.textoSuave }}>
-                                    {descripcion}
-                                </Text>
+        <Modal visible={abierto} transparent animationType="none" onRequestClose={intentarCerrar} testID={testID}>
+            <GestureHandlerRootView style={estilos.flex}>
+                <EvitarTeclado testID={`${testID}-teclado`}>
+                    <View className="flex-1 justify-end" style={estilos.velo} testID={`${testID}-velo`}>
+                        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colores.telon }, estiloVelo]}>
+                            <Pressable accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={estilos.flex} onPress={intentarCerrar} testID={`${testID}-telon`} />
+                        </Animated.View>
+                        <Animated.View
+                            accessibilityViewIsModal
+                            className="border border-border bg-overlay"
+                            style={[
+                                estilos.hoja,
+                                { maxHeight: altoMaximo, backgroundColor: colores.tarjeta, borderColor: colores.borde, borderTopLeftRadius: radioTarjeta, borderTopRightRadius: radioTarjeta },
+                                estiloHoja,
+                            ]}
+                        >
+                            <GestureDetector gesture={arrastre}>
+                                <View testID={`${testID}-arrastre`}>
+                                    <View style={estilos.asaZona} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                                        <View style={[estilos.asa, { backgroundColor: colores.bordeCampo }]} />
+                                    </View>
+                                    <View style={estilos.cabezaHoja}>
+                                        <View style={estilos.flex}>
+                                            <Text accessibilityRole="header" className="text-lg font-semibold text-foreground" style={[TIPO.subtitulo, estilos.tituloHoja, { color: colores.texto }]}>
+                                                {titulo}
+                                            </Text>
+                                            {descripcion ? (
+                                                <Text className="text-[13px] text-muted" style={[TIPO.pequeno, { color: colores.textoSuave }]}>
+                                                    {descripcion}
+                                                </Text>
+                                            ) : null}
+                                        </View>
+                                        <BotonIcono variante="fantasma" icono={X} etiqueta="Cerrar" colorIcono={colores.textoSuave} alPresionar={intentarCerrar} testID={`${testID}-cerrar`} />
+                                    </View>
+                                </View>
+                            </GestureDetector>
+                            {confirmando ? (
+                                <View style={estilos.confirmar}>
+                                    <Aviso
+                                        tono="warning"
+                                        titulo="¿Descartar los cambios?"
+                                        testID={`${testID}-confirmar`}
+                                        accion={
+                                            <>
+                                                <Boton variante="peligro" alPresionar={salir}>
+                                                    Descartar
+                                                </Boton>
+                                                <Boton variante="secundario" alPresionar={() => setConfirmando(false)}>
+                                                    Seguir editando
+                                                </Boton>
+                                            </>
+                                        }
+                                    >
+                                        Lo que escribiste aquí no se guardó.
+                                    </Aviso>
+                                </View>
                             ) : null}
-                        </View>
-                        <BotonIcono variante="fantasma" icono={X} etiqueta="Cerrar" colorIcono={colores.textoSuave} alPresionar={intentarCerrar} testID={`${testID}-cerrar`} />
+                            {fijo ? <View style={estilos.fijoHoja}>{fijo}</View> : null}
+                            <ScrollView contentContainerStyle={[estilos.contenidoHoja, { paddingBottom: ESPACIO.l + (teclado > 0 ? 0 : margen.bottom) }]} keyboardShouldPersistTaps="handled">
+                                {children}
+                            </ScrollView>
+                        </Animated.View>
                     </View>
-                    {confirmando ? (
-                        <View style={estilos.confirmar}>
-                            <Aviso
-                                tono="warning"
-                                titulo="¿Descartar los cambios?"
-                                testID={`${testID}-confirmar`}
-                                accion={
-                                    <>
-                                        <Boton
-                                            variante="peligro"
-                                            alPresionar={() => {
-                                                setConfirmando(false);
-                                                alCerrar();
-                                            }}
-                                        >
-                                            Descartar
-                                        </Boton>
-                                        <Boton variante="secundario" alPresionar={() => setConfirmando(false)}>
-                                            Seguir editando
-                                        </Boton>
-                                    </>
-                                }
-                            >
-                                Lo que escribiste aquí no se guardó.
-                            </Aviso>
-                        </View>
-                    ) : null}
-                    {fijo ? <View style={estilos.fijoHoja}>{fijo}</View> : null}
-                    <ScrollView contentContainerStyle={[estilos.contenidoHoja, { paddingBottom: (teclado > 0 ? 16 : 32) + (teclado > 0 ? 0 : margen.bottom) }]} keyboardShouldPersistTaps="handled">
-                        {children}
-                    </ScrollView>
-                </View>
-            </View>
-            </EvitarTeclado>
+                </EvitarTeclado>
+            </GestureHandlerRootView>
         </Modal>
     );
 }
@@ -689,16 +841,17 @@ export function AvisoEmergente({ aviso, alCerrar }: { aviso: ContenidoAvisoEmerg
     return null;
 }
 
-function bordeAviso(t: TonoEstado, { campo, colores }: ReturnType<typeof useTema>): string {
-    return t === "error" ? campo.errorBorde : t === "warning" ? campo.avisoBorde : colores.borde;
+function bordeAviso(t: TonoEstado, { colores }: ReturnType<typeof useTema>): string {
+    return t === "neutral" ? colores.borde : colores.bordeTono[t];
 }
 
 function ContenidoToast({ aviso, alCerrar }: { aviso: ContenidoAvisoEmergente; alCerrar: () => void }) {
-    const { campo, colores } = useTema();
+    const { colores } = useTema();
     const t = aviso.tono;
     const Icono = ICONO_AVISO[t];
-    const fondoIcono = t === "error" ? campo.errorFondo : t === "warning" ? campo.avisoFondo : t === "success" ? campo.marcaSuave : t === "info" ? campo.infoFondo : campo.panel2;
-    const tintaIcono = t === "success" ? campo.marcaSuaveTexto : colores.tono[t];
+    // El ícono va en el color del estado sobre su fondo (éxito en verde, no en índigo).
+    const fondoIcono = colores.fondoTono[t];
+    const tintaIcono = colores.tono[t];
     return (
         <View testID="notificacion" style={estilos.filaAviso}>
             <View style={[estilos.iconoAviso, { backgroundColor: fondoIcono }]}>
@@ -714,9 +867,9 @@ function ContenidoToast({ aviso, alCerrar }: { aviso: ContenidoAvisoEmergente; a
                         aviso.accion?.alPresionar();
                         alCerrar();
                     }}
-                    estilo={[estilos.accionToast, { backgroundColor: campo.tinta }]}
+                    estilo={[estilos.accionToast, { backgroundColor: colores.primarioSuave }]}
                 >
-                    <Text style={[estilos.textoAccionToast, { color: campo.sobreTinta }]}>{aviso.accion.texto}</Text>
+                    <Text style={[estilos.textoAccionToast, { color: colores.primarioTexto }]}>{aviso.accion.texto}</Text>
                 </Tocable>
             ) : (
                 <BotonRedondo icono={X} etiqueta="Cerrar aviso" tamano={ZONA_TACTIL} fondo="transparent" tinta={colores.textoSuave} alPresionar={alCerrar} />
@@ -936,11 +1089,22 @@ export function Interruptor({ etiqueta, descripcion, valor, alCambiar, testID }:
     );
 }
 
-/** Logo de Iris (`docs/marca/logo-mark.svg`): el arco teal de la marca; `tamano` en px. */
+/**
+ * Logo de Iris (`docs/marca/logo-mark.svg`): los arcos blancos sobre el degradado de la marca con
+ * texto encima (`--iris-gradiente-texto`: #4F46E5 → #4338CA → #0E7490, 4,5:1 con el blanco en todo
+ * el recorrido); igual en claro y oscuro. `tamano` en px.
+ */
 export function LogoIris({ tamano = 48 }: { tamano?: number }) {
     return (
         <Svg width={tamano} height={tamano} viewBox="0 0 32 32" accessibilityRole="image" accessibilityLabel="Iris" testID="logo-iris">
-            <Rect width={32} height={32} rx={7} fill={CLARO.primario} />
+            <Defs>
+                <LinearGradient id="iris-degradado" x1="0" y1="0" x2="1" y2="1">
+                    <Stop offset="0" stopColor="#4f46e5" />
+                    <Stop offset="0.55" stopColor="#4338ca" />
+                    <Stop offset="1" stopColor="#0e7490" />
+                </LinearGradient>
+            </Defs>
+            <Rect width={32} height={32} rx={7} fill="url(#iris-degradado)" />
             <Path d="M6 22a10 10 0 0 1 20 0" stroke="#fff" strokeWidth={2.6} strokeLinecap="round" fill="none" />
             <Path d="M9.5 22a6.5 6.5 0 0 1 13 0" stroke="#fff" strokeOpacity={0.7} strokeWidth={2.6} strokeLinecap="round" fill="none" />
             <Path d="M13 22a3 3 0 0 1 6 0" stroke="#fff" strokeOpacity={0.45} strokeWidth={2.6} strokeLinecap="round" fill="none" />
@@ -948,7 +1112,11 @@ export function LogoIris({ tamano = 48 }: { tamano?: number }) {
     );
 }
 
-/** Indicador de carga de HeroUI con el teal de la marca y un nombre para lectores de pantalla. */
+/**
+ * Indicador de carga de HeroUI (índigo) con un nombre para lectores de pantalla. Solo para lo que no
+ * tiene forma conocida (abrir la app, una acción en curso); una lista o una ficha que se está
+ * leyendo va con `Esqueleto`.
+ */
 export function Cargando({ etiqueta }: { etiqueta: string }) {
     const { colores } = useTema();
     return (
@@ -958,6 +1126,55 @@ export function Cargando({ etiqueta }: { etiqueta: string }) {
     );
 }
 
+/**
+ * Esqueleto de carga (HeroUI `Skeleton`): la forma de lo que viene, latiendo suave mientras se lee.
+ * Con «Reducir movimiento», quieto. Un solo nombre para lectores de pantalla en el grupo
+ * (`EsqueletoFilas`); cada bloque es decorativo.
+ */
+export function Esqueleto({ alto = 16, ancho = "100%", redondo = RADIO.control, testID }: { alto?: number; ancho?: number | `${number}%`; redondo?: number; testID?: string }) {
+    const { colores } = useTema();
+    const { reducido } = useMovimiento();
+    return (
+        <Skeleton
+            variant={reducido ? "none" : "pulse"}
+            testID={testID}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={{ height: alto, width: ancho, borderRadius: redondo, backgroundColor: colores.fondoElevado }}
+        />
+    );
+}
+
+/**
+ * Filas de esqueleto (lista de órdenes, ficha): `filas` tarjetas con la forma de una fila de orden
+ * (hora, nombre, detalle), en vez de una rueda girando. `etiqueta` es lo que oye el lector.
+ */
+export function EsqueletoFilas({ etiqueta, filas = 3, testID = "esqueleto" }: { etiqueta: string; filas?: number; testID?: string }) {
+    const { campo, colores, radioTarjeta } = useTema();
+    return (
+        <View accessible accessibilityRole="progressbar" accessibilityLabel={etiqueta} accessibilityState={{ busy: true }} testID={testID} style={estilos.esqueletos}>
+            {Array.from({ length: filas }, (_, i) => (
+                <View key={i} style={[estilos.filaEsqueleto, { backgroundColor: campo.panel, borderColor: colores.borde, borderRadius: radioTarjeta }]}>
+                    <Esqueleto alto={48} ancho={56} redondo={14} />
+                    <View style={[estilos.flex, estilos.esqueletoTextos]}>
+                        <Esqueleto alto={16} ancho="60%" />
+                        <Esqueleto alto={12} ancho="85%" />
+                    </View>
+                </View>
+            ))}
+        </View>
+    );
+}
+
+/**
+ * Bloque dentro de una tarjeta o una hoja, separado del anterior por una línea (no por otra caja):
+ * así no se anidan contenedores ni se suman márgenes.
+ */
+export function Seccion({ children, primera = false, testID }: { children: ReactNode; primera?: boolean; testID?: string }) {
+    const { colores } = useTema();
+    return <View testID={testID} style={[estilos.seccion, primera ? null : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colores.borde, paddingTop: ESPACIO.m }]}>{children}</View>;
+}
+
 const estilos = StyleSheet.create({
     mensaje: { minHeight: 48, maxHeight: 132, borderRadius: 24, borderWidth: 1, paddingTop: 12, paddingBottom: 12, textAlignVertical: "top" },
     flex: { flex: 1 },
@@ -965,14 +1182,14 @@ const estilos = StyleSheet.create({
     filaEntre: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
     columna: { gap: 8 },
     filaOpciones: { flexDirection: "row", gap: 8 },
-    boton: { minHeight: 48, minWidth: ZONA_TACTIL, borderRadius: 6 },
-    botonIcono: { minHeight: 48, minWidth: 48, borderRadius: 6 },
+    boton: { minHeight: ALTO_CONTROL, minWidth: ZONA_TACTIL, borderRadius: RADIO.control },
+    botonIcono: { minHeight: ALTO_CONTROL, minWidth: ALTO_CONTROL, borderRadius: RADIO.control },
     campo: { gap: 6 },
-    entrada: { minHeight: ALTO_CAMPO },
+    entrada: { minHeight: ALTO_CAMPO, borderRadius: RADIO.control },
     adornoInicio: { paddingStart: 14, paddingEnd: 2 },
     adornoFin: { paddingStart: 2, paddingEnd: 14 },
     adornoFinBoton: { paddingStart: 0, paddingEnd: 0, flexDirection: "row", gap: 4 },
-    ojo: { width: ALTO_CAMPO, height: ALTO_CAMPO, minHeight: ALTO_CAMPO, alignItems: "center", justifyContent: "center", borderRadius: 6 },
+    ojo: { width: ALTO_CAMPO, height: ALTO_CAMPO, minHeight: ALTO_CAMPO, alignItems: "center", justifyContent: "center", borderRadius: RADIO.control },
     encoger: { flexShrink: 1 },
     interruptor: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12 },
     etiquetaInterruptor: { fontSize: 15, fontWeight: "600" },
@@ -980,18 +1197,24 @@ const estilos = StyleSheet.create({
     filaError: { flexDirection: "row", alignItems: "center", gap: 6 },
     textoError: { flexShrink: 1, fontSize: 13, fontWeight: "500" },
     casillas: { flexDirection: "row", gap: 8, justifyContent: "space-between" },
-    casilla: { flex: 1, minHeight: 56, minWidth: 44, borderWidth: 1, borderRadius: 14 },
-    insignia: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4 },
-    aviso: { borderWidth: 1 },
+    casilla: { flex: 1, minHeight: 56, minWidth: 44, borderWidth: 1, borderRadius: RADIO.control },
+    insignia: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: ESPACIO.xs, borderRadius: RADIO.pildora },
+    aviso: { borderWidth: 1, borderRadius: RADIO.aviso },
     accionAviso: { marginTop: 4, flexDirection: "row", flexWrap: "wrap", gap: 8 },
     negrita: { fontWeight: "600" },
     titulo: { fontSize: 24, fontWeight: "600", letterSpacing: -0.36 },
-    opcion: { minHeight: 48, borderWidth: 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-    velo: { backgroundColor: "rgba(0,0,0,0.45)" },
-    hoja: { maxHeight: "90%", borderWidth: 1 },
-    contenidoHoja: { paddingHorizontal: 16, paddingTop: 4, gap: 12 },
-    cabezaHoja: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingLeft: 16, paddingRight: 8, paddingTop: 12, paddingBottom: 4 },
-    tituloHoja: { paddingTop: 10 },
+    opcion: { minHeight: ALTO_CONTROL, borderWidth: 1, borderRadius: RADIO.control, paddingHorizontal: ESPACIO.m, paddingVertical: ESPACIO.s, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: ESPACIO.s },
+    velo: { flex: 1, justifyContent: "flex-end" },
+    hoja: { maxHeight: "90%", borderWidth: 1, borderBottomWidth: 0 },
+    asaZona: { alignItems: "center", paddingTop: ESPACIO.s, paddingBottom: ESPACIO.xxs },
+    asa: { width: 40, height: 4, borderRadius: 2 },
+    contenidoHoja: { paddingHorizontal: ESPACIO.l, paddingTop: ESPACIO.xs, gap: ESPACIO.m },
+    cabezaHoja: { flexDirection: "row", alignItems: "center", gap: ESPACIO.s, paddingLeft: ESPACIO.l, paddingRight: ESPACIO.s, paddingBottom: ESPACIO.xs },
+    tituloHoja: {},
+    esqueletos: { gap: ESPACIO.m },
+    filaEsqueleto: { flexDirection: "row", alignItems: "center", gap: ESPACIO.m, padding: ESPACIO.m, borderWidth: 1 },
+    esqueletoTextos: { gap: ESPACIO.s },
+    seccion: { gap: ESPACIO.s },
     confirmar: { paddingHorizontal: 16, paddingBottom: 8 },
     fijoHoja: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
     tocable: { minHeight: ZONA_TACTIL },
