@@ -1,52 +1,72 @@
 // Identidad de Iris (rediseño, nov. 2026) traducida a React Native desde `docs/marca/iris-tokens.css`.
-// Color principal índigo y estados con icono + texto + color. Nunca colores crudos en las
-// pantallas: se leen de `useTema()`.
+// Es el único lugar con colores, espacios, radios, tipografía y duraciones de la app: las pantallas
+// los leen de aquí o de `useTema()`, nunca un color crudo. Color principal índigo (#4F46E5; #818CF8
+// en oscuro con texto #0B0F1A encima), estados con ícono + texto + color y ningún teal. La guía de
+// la app está en `docs/ui/movil.md`.
 import type { TonoEstado } from "@iris/sync/campo";
 
 export interface Colores {
     primario: string;
     primarioPresionado: string;
     sobrePrimario: string;
+    /** `--iris-primario-suave`: lo elegido (chip, botón de la isla) y el botón suave. Opaco. */
+    primarioSuave: string;
+    /** `--iris-primario-texto`: texto e ícono sobre `primarioSuave`. */
+    primarioTexto: string;
     exito: string;
     info: string;
     advertencia: string;
     error: string;
+    /** `--iris-tarjeta`: tarjetas, hojas y campos. */
     fondo: string;
+    /** `--iris-fondo`: el lienzo de la app. */
     fondoSuave: string;
+    /** `--iris-relleno`: relleno dentro de una tarjeta (botones redondos, campo deshabilitado). */
     fondoElevado: string;
     borde: string;
+    /**
+     * Borde de un campo de texto o de una opción sin elegir: 3:1 o más contra la tarjeta (WCAG
+     * 1.4.11), que el `borde` de las tarjetas (1,2:1) no alcanza. Al enfocar pasa a `primario`.
+     */
+    bordeCampo: string;
     texto: string;
     textoSuave: string;
     textoTenue: string;
     tarjeta: string;
     vidrio: string;
-    /** Fondo de una insignia o aviso de cada tono (el color del tono al 12–16 %). */
+    /** `--iris-telon`: el velo detrás de una hoja o un diálogo. */
+    telon: string;
+    /** Fondo de una insignia o aviso de cada tono: el `--iris-*-fondo` sobre la tarjeta (opaco). */
     fondoTono: Record<TonoEstado, string>;
-    /** Texto e icono de cada tono. */
+    /** Borde de un aviso de cada tono: el tono al 30 % sobre la tarjeta. */
+    bordeTono: Record<TonoEstado, string>;
+    /** Texto e ícono de cada tono (título de un aviso, error de un campo): 4,5:1 sobre la tarjeta. */
     tono: Record<TonoEstado, string>;
+    /** Texto de una insignia sobre su `fondoTono` (`--iris-*-insignia`: en oscuro, el tono 300). */
+    insignia: Record<TonoEstado, string>;
 }
 
 /**
- * Colores del diseño «combinada» (C-Hoy, nov 2026) llevados a los tokens: cada uno es un `--hx-*`
- * o la mezcla de dos (como `color-mix` en `apps/web/app/campo/campo.css`), sin colores nuevos.
+ * Colores de la app de campo, igual que `.campo-app` en `apps/web/app/campo/campo.css`: cada uno es
+ * un `--iris-*` (o la mezcla de dos), sin colores nuevos. Todos opacos (`#rrggbb`).
  */
 export interface ColoresCampo {
-    /** Lienzo: apenas teñido de la marca en claro; el fondo de Horus en oscuro. */
+    /** Lienzo: `--iris-fondo` (#F4F6FB en claro, azul noche #0B0F1A en oscuro). */
     lienzo: string;
-    /** Tarjetas y filas. */
+    /** Tarjetas y filas: `--iris-tarjeta`. */
     panel: string;
-    /** Relleno de los botones redondos y del bloque de la hora. */
+    /** Relleno de los botones redondos y del bloque de la hora: `--iris-relleno`. */
     panel2: string;
-    /** Tarjeta de la siguiente orden y su borde. */
+    /** Tarjeta de la siguiente orden: la tarjeta con borde índigo. */
     heroe: string;
     heroeBorde: string;
-    /** Lo elegido (chip, botón de la isla, paso actual): la tinta del texto con el fondo encima. */
+    /** Lo elegido (chip, botón de la isla, paso actual): índigo suave con texto índigo. */
     tinta: string;
     sobreTinta: string;
     /** Marca suave: pasos listos, «En sitio». */
     marcaSuave: string;
     marcaSuaveTexto: string;
-    /** Aviso, info y error: el 10 % del tono sobre el fondo, borde al 30 %. */
+    /** Aviso, info y error: el fondo del estado y un borde al 30 %. */
     avisoFondo: string;
     avisoBorde: string;
     infoFondo: string;
@@ -61,70 +81,49 @@ export interface ColoresCampo {
     sombra: string;
 }
 
+/**
+ * Escala de espacios (múltiplos de 4). Entre bloques de una pantalla, `l` (16); dentro de una
+ * tarjeta o una hoja, `m` (12); entre la etiqueta y su campo, 6. Un bloque nunca suma su margen al
+ * de su contenedor: el aire lo pone el `gap` del que los contiene.
+ */
+export const ESPACIO = { xxs: 2, xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 } as const;
+
+/**
+ * Radios de Iris (`--iris-radio-*`): control (botón rectangular, campo, opción) 10 px; aviso
+ * 14 px; tarjeta y hoja 22 px (la «isla grande» de la app de campo); píldora 999 px.
+ */
+export const RADIO = { control: 10, aviso: 14, tarjeta: 22, hoja: 22, isla: 22, pildora: 999 } as const;
+
+/** Tipografía del sistema: tamaño, alto de línea y peso de cada uso (crece con la letra del teléfono). */
+export const TIPO = {
+    titulo: { fontSize: 24, lineHeight: 30, fontWeight: "700" },
+    subtitulo: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
+    cuerpo: { fontSize: 15, lineHeight: 21, fontWeight: "400" },
+    etiqueta: { fontSize: 14, lineHeight: 19, fontWeight: "600" },
+    pequeno: { fontSize: 13, lineHeight: 18, fontWeight: "400" },
+    seccion: { fontSize: 12, lineHeight: 16, fontWeight: "700", letterSpacing: 0.6 },
+} as const;
+
+/**
+ * Duración de las animaciones (ms): solo donde ayudan (entrada de una vista, hoja, aviso, cambio de
+ * la nube, pulsación) y siempre cortas. Con «Reducir movimiento» del teléfono no hay animación
+ * (`useMovimiento()` de `tema.tsx`).
+ */
+export const MOVIMIENTO = { pulsacion: 120, rapido: 150, normal: 200, lento: 250 } as const;
+
+/** Alto de un campo de texto y de un botón (dedo con guante). */
+export const ALTO_CONTROL = 48;
+
 export interface Tema {
     oscuro: boolean;
     colores: Colores;
     campo: ColoresCampo;
+    /** Radio de un control (botón, campo, opción): `RADIO.control`. */
     radio: number;
+    /** Radio de una tarjeta y de una hoja: `RADIO.tarjeta`. */
     radioTarjeta: number;
     fuenteMono: string;
 }
-
-/** `--hx-*` del tema claro (tonos 600–800: 4,5:1 sobre blanco). */
-export const CLARO: Colores = {
-    primario: "#4f46e5",
-    primarioPresionado: "#4338ca",
-    sobrePrimario: "#ffffff",
-    exito: "#166534",
-    info: "#0369a1",
-    advertencia: "#92400e",
-    error: "#b91c1c",
-    fondo: "#ffffff",
-    fondoSuave: "#f4f6fb",
-    fondoElevado: "#f1f5f9",
-    borde: "#e6e8f0",
-    texto: "#0f172a",
-    textoSuave: "#475569",
-    textoTenue: "#5a6579",
-    tarjeta: "#ffffff",
-    vidrio: "#ffffff",
-    tono: { neutral: "#475569", info: "#0369a1", success: "#166534", warning: "#92400e", error: "#b91c1c" },
-    fondoTono: {
-        neutral: "#f1f5f9",
-        info: "rgba(3,105,161,0.10)",
-        success: "rgba(22,101,52,0.10)",
-        warning: "rgba(146,64,14,0.10)",
-        error: "rgba(185,28,28,0.10)",
-    },
-};
-
-/** `--hx-*` del tema oscuro (sus `--iris-*`): azul noche, sin negro puro; índigo 400. */
-export const OSCURO: Colores = {
-    primario: "#818cf8",
-    primarioPresionado: "#a5b4fc",
-    sobrePrimario: "#0b0f1a",
-    exito: "#4ade80",
-    info: "#38bdf8",
-    advertencia: "#fbbf24",
-    error: "#f87171",
-    fondo: "#121828",
-    fondoSuave: "#0b0f1a",
-    fondoElevado: "#1a2236",
-    borde: "#222a40",
-    texto: "#e2e8f0",
-    textoSuave: "#a3b0c2",
-    textoTenue: "#8a96aa",
-    tarjeta: "#121828",
-    vidrio: "#18203a",
-    tono: { neutral: "#a3b0c2", info: "#38bdf8", success: "#4ade80", warning: "#fbbf24", error: "#f87171" },
-    fondoTono: {
-        neutral: "#1a2236",
-        info: "rgba(56,189,248,0.14)",
-        success: "rgba(74,222,128,0.14)",
-        warning: "rgba(251,191,36,0.14)",
-        error: "rgba(248,113,113,0.14)",
-    },
-};
 
 /** `#rrggbb` → [r, g, b]. */
 function rgb(hex: string): [number, number, number] {
@@ -142,54 +141,128 @@ export function mezclar(a: string, b: string, pct: number): string {
     return `#${canal(0)}${canal(1)}${canal(2)}`;
 }
 
-/** Los colores del diseño «combinada» desde los tokens del tema (claro u oscuro). */
+/** Luminancia relativa (WCAG 2.2) de un `#rrggbb`. */
+function luminancia(hex: string): number {
+    const [r, g, b] = rgb(hex).map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Contraste WCAG entre dos `#rrggbb` (1 a 21). */
+export function contraste(a: string, b: string): number {
+    const [x, y] = [luminancia(a), luminancia(b)].sort((m, n) => n - m) as [number, number];
+    return (x + 0.05) / (y + 0.05);
+}
+
+const TARJETA_CLARO = "#ffffff";
+const TARJETA_OSCURO = "#121828";
+
+/** Tonos de estado de un tema y sus fondos (`--iris-*` y `--iris-*-fondo`). */
+function tonos(t: Record<TonoEstado, string>, fondos: Record<TonoEstado, string>, tarjeta: string) {
+    const bordeTono = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, k === "neutral" ? mezclar(v, tarjeta, 22) : mezclar(v, tarjeta, 30)])) as Record<TonoEstado, string>;
+    return { tono: t, fondoTono: fondos, bordeTono };
+}
+
+/** `--iris-*` del tema claro (tonos 600–800: 4,5:1 sobre la tarjeta y su fondo). */
+export const CLARO: Colores = {
+    primario: "#4f46e5",
+    primarioPresionado: "#4338ca",
+    sobrePrimario: "#ffffff",
+    primarioSuave: "#eef2ff",
+    primarioTexto: "#4338ca",
+    exito: "#166534",
+    info: "#0369a1",
+    advertencia: "#92400e",
+    error: "#b91c1c",
+    fondo: TARJETA_CLARO,
+    fondoSuave: "#f4f6fb",
+    fondoElevado: "#f1f5f9",
+    borde: "#e6e8f0",
+    bordeCampo: "#8792a5",
+    texto: "#0f172a",
+    textoSuave: "#475569",
+    textoTenue: "#5a6579",
+    tarjeta: TARJETA_CLARO,
+    vidrio: "#ffffff",
+    telon: "rgba(15,23,42,0.45)",
+    ...tonos(
+        { neutral: "#334155", info: "#0369a1", success: "#166534", warning: "#92400e", error: "#b91c1c" },
+        // `--iris-*-fondo` del claro.
+        { neutral: "#f1f5f9", info: "#e0f2fe", success: "#dcfce7", warning: "#fef3c7", error: "#fee2e2" },
+        TARJETA_CLARO,
+    ),
+    insignia: { neutral: "#334155", info: "#0369a1", success: "#166534", warning: "#92400e", error: "#b91c1c" },
+};
+
+/** `--iris-*` del tema oscuro: azul noche, nunca negro; índigo 400 con texto #0B0F1A encima. */
+export const OSCURO: Colores = {
+    primario: "#818cf8",
+    primarioPresionado: "#a5b4fc",
+    sobrePrimario: "#0b0f1a",
+    // `rgb(129 140 248 / .14)` sobre la tarjeta, opaco.
+    primarioSuave: mezclar("#818cf8", TARJETA_OSCURO, 14),
+    primarioTexto: "#a5b4fc",
+    exito: "#4ade80",
+    info: "#38bdf8",
+    advertencia: "#fbbf24",
+    error: "#f87171",
+    fondo: TARJETA_OSCURO,
+    fondoSuave: "#0b0f1a",
+    fondoElevado: "#1a2236",
+    borde: "#222a40",
+    bordeCampo: "#5b6782",
+    texto: "#e2e8f0",
+    textoSuave: "#a3b0c2",
+    textoTenue: "#8a96aa",
+    tarjeta: TARJETA_OSCURO,
+    vidrio: "#18203a",
+    telon: "rgba(0,0,0,0.62)",
+    ...tonos(
+        { neutral: "#cbd5e1", info: "#38bdf8", success: "#4ade80", warning: "#fbbf24", error: "#f87171" },
+        // `--iris-*-fondo` del oscuro (el tono al 13–14 %) sobre la tarjeta, opacos.
+        {
+            neutral: "#1f2840",
+            info: mezclar("#38bdf8", TARJETA_OSCURO, 14),
+            success: mezclar("#4ade80", TARJETA_OSCURO, 13),
+            warning: mezclar("#fbbf24", TARJETA_OSCURO, 13),
+            error: mezclar("#f87171", TARJETA_OSCURO, 14),
+        },
+        TARJETA_OSCURO,
+    ),
+    insignia: { neutral: "#cbd5e1", info: "#7dd3fc", success: "#86efac", warning: "#fde68a", error: "#fca5a5" },
+};
+
+/** Los colores de la app de campo desde los tokens del tema, como `.campo-app` de la web. */
 export function coloresCampo(c: Colores, oscuro: boolean): ColoresCampo {
-    const tono = (color: string, pct: number) => mezclar(color, c.fondo, pct);
-    const comunes = {
-        tinta: c.texto,
-        sobreTinta: c.fondo,
-        avisoFondo: tono(c.advertencia, 10),
-        avisoBorde: tono(c.advertencia, 30),
-        infoFondo: tono(c.info, 10),
-        infoBorde: tono(c.info, 30),
-        errorFondo: tono(c.error, 10),
-        errorBorde: tono(c.error, 30),
-        anillo: c.borde,
+    return {
+        lienzo: c.fondoSuave,
+        panel: c.tarjeta,
+        panel2: c.fondoElevado,
+        heroe: c.tarjeta,
+        heroeBorde: c.primario,
+        tinta: c.primarioSuave,
+        sobreTinta: c.primarioTexto,
+        marcaSuave: c.primarioSuave,
+        marcaSuaveTexto: c.primarioTexto,
+        avisoFondo: c.fondoTono.warning,
+        avisoBorde: c.bordeTono.warning,
+        infoFondo: c.fondoTono.info,
+        infoBorde: c.bordeTono.info,
+        errorFondo: c.fondoTono.error,
+        errorBorde: c.bordeTono.error,
+        anillo: c.fondoElevado,
+        isla: c.tarjeta,
+        sombra: oscuro ? "#000000" : c.texto,
     };
-    return oscuro
-        ? {
-              ...comunes,
-              lienzo: c.fondo,
-              panel: c.fondoSuave,
-              panel2: c.fondoElevado,
-              heroe: tono(c.primario, 7),
-              heroeBorde: tono(c.primario, 22),
-              marcaSuave: tono(c.primario, 14),
-              marcaSuaveTexto: c.primario,
-              isla: c.fondoElevado,
-              sombra: "#000000",
-          }
-        : {
-              ...comunes,
-              lienzo: mezclar(c.primario, c.fondoElevado, 4),
-              panel: c.fondo,
-              panel2: mezclar(c.primario, c.fondoElevado, 4),
-              heroe: c.fondo,
-              heroeBorde: c.borde,
-              marcaSuave: tono(c.primario, 18),
-              marcaSuaveTexto: c.primarioPresionado,
-              isla: c.fondo,
-              sombra: c.texto,
-          };
 }
 
 const CAMPO_CLARO = coloresCampo(CLARO, false);
 const CAMPO_OSCURO = coloresCampo(OSCURO, true);
+const TEMA_CLARO: Tema = { oscuro: false, colores: CLARO, campo: CAMPO_CLARO, radio: RADIO.control, radioTarjeta: RADIO.tarjeta, fuenteMono: "monospace" };
+const TEMA_OSCURO: Tema = { ...TEMA_CLARO, oscuro: true, colores: OSCURO, campo: CAMPO_OSCURO };
 
-/**
- * `--hx-radius` (0,375 rem) a 16 px. Las tarjetas de la app de campo van con 28 px de radio (diseño
- * «combinada»; en la web, `--hx-radius-card` dentro de `.campo-app`).
- */
 export function crearTema(oscuro: boolean): Tema {
-    return { oscuro, colores: oscuro ? OSCURO : CLARO, campo: oscuro ? CAMPO_OSCURO : CAMPO_CLARO, radio: 6, radioTarjeta: 28, fuenteMono: "monospace" };
+    return oscuro ? TEMA_OSCURO : TEMA_CLARO;
 }

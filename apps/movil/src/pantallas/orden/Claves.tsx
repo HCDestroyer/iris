@@ -24,10 +24,11 @@ import { CircleCheck, CircleSlash, Clock, KeyRound, SkipForward, TriangleAlert, 
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
-import { Aviso, Boton, Campo, Dialogo, Insignia, Opciones, Pila, Tarjeta, Texto } from "../../componentes";
+import { Aviso, Boton, Campo, Dialogo, Insignia, Opciones, Pila, Seccion, Tarjeta, Texto } from "../../componentes";
 import { useBorrador } from "../../campo/borradores";
 import { useCampo } from "../../campo/contexto";
 import { useTema } from "../../tema/tema";
+import { ESPACIO } from "../../tema/tokens";
 
 type Clave = NonNullable<NonNullable<OrdenVista["clavesEquipo"]>["equipos"]>[number];
 type Estado = Clave["estado"];
@@ -61,7 +62,7 @@ export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable
     const anotadas = (claves.equipos ?? []).filter((k) => k.estado !== "descartada");
     const abierta = editable && orden.estado !== "cerrada";
     return (
-        <Pila espacio={14}>
+        <Pila espacio={ESPACIO.l}>
             <Tarjeta
                 titulo="Claves de los equipos"
                 descripcion={`${
@@ -73,8 +74,11 @@ export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable
             >
                 {anotadas.length > 0 ? (
                     <View accessibilityLabel="Claves anotadas" style={estilos.lista}>
-                        {anotadas.map((k) => (
-                            <FilaClave key={k.id} clave={k} />
+                        {/* Filas sin caja, separadas por una línea (docs/ui/movil.md). */}
+                        {anotadas.map((k, i) => (
+                            <Seccion key={k.id} primera={i === 0}>
+                                <FilaClave clave={k} />
+                            </Seccion>
                         ))}
                     </View>
                 ) : null}
@@ -83,7 +87,11 @@ export function ClavesEquipos({ orden, editable }: { orden: OrdenVista; editable
                         {`${MOTIVOS_SIN_CLAVES_TEXTO[claves.omision.motivo]}${claves.omision.detalle ? `: ${claves.omision.detalle}` : "."}`}
                     </Aviso>
                 ) : null}
-                {abierta ? <FormularioClave orden={orden} /> : null}
+                {abierta ? (
+                    <Seccion primera={anotadas.length === 0 && !claves.omision}>
+                        <FormularioClave orden={orden} />
+                    </Seccion>
+                ) : null}
             </Tarjeta>
             {abierta && !claves.exigidas && anotadas.length === 0 ? <SaltarClaves orden={orden} /> : null}
         </Pila>
@@ -368,8 +376,8 @@ function SaltarClaves({ orden }: { orden: OrdenVista }) {
 }
 
 const estilos = StyleSheet.create({
-    lista: { gap: 10 },
-    fila: { gap: 6 },
-    cabezaFila: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-    formulario: { gap: 14 },
+    lista: { gap: ESPACIO.m },
+    fila: { gap: ESPACIO.s },
+    cabezaFila: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: ESPACIO.s },
+    formulario: { gap: ESPACIO.m },
 });

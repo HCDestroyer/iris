@@ -6,9 +6,10 @@
 import { ErrorTransporte } from "@iris/sync";
 import { DESPLAZAMIENTO_INICIAL, desplazar, hoyEnGuatemala, RegistroAccionPie, urlDeVista } from "@iris/sync/campo";
 import { Building2, KeyRound, LocateFixed, LocateOff } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Aviso, AvisoEmergente, Boton } from "../componentes";
 import { ProveedorAccionPie, useAccionPieDe } from "../campo/accion-pie";
@@ -16,7 +17,8 @@ import { ProveedorBorradores } from "../campo/borradores";
 import { useAtrasAndroid } from "../campo/atras";
 import { useCampo } from "../campo/contexto";
 import { activarHuella, CODIGO_CAMBIO_CONTRASENA, debeOfrecerHuella } from "../sesion/sesion";
-import { useTema } from "../tema/tema";
+import { useMovimiento, useTema } from "../tema/tema";
+import { ESPACIO } from "../tema/tokens";
 import { OrdenesLibres } from "./OrdenesLibres";
 import { NuevaTarea } from "./Tareas";
 import { AgendaDia, AgendaSemana } from "./Agenda";
@@ -181,6 +183,7 @@ export function Marco({
                         Lo pendiente sigue guardado en el teléfono.
                     </Aviso>
                 ) : null}
+                <EntradaVista>
                 {vista.tipo === "orden" ? (
                     <DetalleOrden id={vista.id} paso={vista.paso} />
                 ) : vista.tipo === "pendientes" ? (
@@ -204,6 +207,7 @@ export function Marco({
                 ) : (
                     <ListaOrdenes carga={carga} bajarPaquete={() => bajarPaquete(true)} />
                 )}
+                </EntradaVista>
             </KeyboardAwareScrollView>
             )}
             {/* La barra compacta va debajo de la franja (no la tapa). */}
@@ -313,13 +317,26 @@ function ExplicacionUbicacion() {
     );
 }
 
+/**
+ * Entrada de una vista: se funde en 200 ms al llegar (la vista se monta de nuevo en cada cambio:
+ * el desplazamiento lleva `key={url}`), para que se note el cambio sin que la pantalla salte. Con
+ * «Reducir movimiento», sin animación ni envoltura.
+ */
+function EntradaVista({ children }: { children: ReactNode }) {
+    const { reducido, d } = useMovimiento();
+    if (reducido) {
+        return <>{children}</>;
+    }
+    return <Animated.View entering={FadeIn.duration(d.normal)}>{children}</Animated.View>;
+}
+
 const estilos = StyleSheet.create({
     flex: { flex: 1 },
     pantalla: { flex: 1 },
     halo: { width: 16, height: 16, borderRadius: 8, alignItems: "center", justifyContent: "center" },
     punto: { width: 8, height: 8, borderRadius: 4 },
     filaBarra: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-    contenido: { paddingHorizontal: 18, gap: 16 },
+    contenido: { paddingHorizontal: ESPACIO.l, gap: ESPACIO.l },
     // Encima de lo que se desplaza y de la barra compacta (que va debajo y nunca la cruza quieta).
     franja: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 20 },
 });

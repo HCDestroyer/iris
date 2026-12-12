@@ -66,9 +66,9 @@ describe.each(["light", "dark"] as const)("entrada del técnico (%s)", (esquema)
         expect(screen.getByRole("header", { name: "Iris Campo" })).toBeTruthy();
         expect(screen.getByText("Entra con tu cuenta de técnico.")).toBeTruthy();
         expect(screen.queryByText("Hola, técnico")).toBeNull();
-        // «Entrar» en tinta (la acción principal de la app de campo), con la esquina de Horus, no píldora.
+        // «Entrar» en tinta (la acción principal de la app de campo: índigo), con la esquina de Iris (10 px), no píldora.
         const tema = crearTema(esquema === "dark");
-        expect(StyleSheet.flatten(screen.getByTestId("boton-entrar").props.style)).toMatchObject({ backgroundColor: tema.campo.tinta, borderRadius: 6 });
+        expect(StyleSheet.flatten(screen.getByTestId("boton-entrar").props.style)).toMatchObject({ backgroundColor: tema.colores.primario, borderRadius: 10 });
         // Correo y contraseña: el icono y el ojo dentro de su caja.
         expect(within(screen.getByTestId("tarjeta-entrar")).getAllByLabelText(/^(Correo|Contraseña)$/)).toHaveLength(2);
         const correo = screen.getByLabelText("Correo");
