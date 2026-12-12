@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.51.0](https://github.com/HCDestroyer/iris/compare/v0.50.0...v0.51.0) (2026-12-12)
+
+
+### Funcionalidades
+
+* **movil:** claves de los equipos en la app de Android con la cola cifrada ([#398](https://github.com/HCDestroyer/iris/issues/398)) ([f581f8f](https://github.com/HCDestroyer/iris/commit/f581f8fd23db76b9106e2769d5ba8463c918b4ce))
+* **movil:** identidad visual de la app de Android igual al panel ([#399](https://github.com/HCDestroyer/iris/issues/399)) ([c42f249](https://github.com/HCDestroyer/iris/commit/c42f2499fade6a8ab636ad6e86d9722de950976b))
+
 ## [0.50.0](https://github.com/HCDestroyer/iris/compare/v0.49.0...v0.50.0) (2026-12-11)
 
 
