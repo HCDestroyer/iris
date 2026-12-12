@@ -27,10 +27,12 @@ jobs:
     outputs:
       api: ${{ steps.d.outputs.api }}
       web: ${{ steps.d.outputs.web }}
+      movil: ${{ steps.d.outputs.movil }}
       # Qué pruebas pesadas hacen falta. En main, a mano y de noche corre todo; en una PR, solo lo que
       # sus archivos pueden romper (ver «Qué cambió» abajo).
       go_corre: ${{ steps.c.outputs.go_corre }}
       web_corre: ${{ steps.c.outputs.web_corre }}
+      movil_corre: ${{ steps.c.outputs.movil_corre }}
       e2e_corre: ${{ steps.c.outputs.e2e_corre }}
       completo: ${{ steps.c.outputs.completo }}
     steps:
@@ -39,23 +41,27 @@ jobs:
           fetch-depth: 0
       - id: d
         run: |
-          api=false; web=false
+          api=false; web=false; movil=false
           [ -f apps/api/go.mod ] && api=true
           [ -f apps/web/package.json ] && web=true
+          [ -f apps/movil/package.json ] && movil=true
           echo "api=$api" >>"$GITHUB_OUTPUT"
           echo "web=$web" >>"$GITHUB_OUTPUT"
-          echo "apps/api: $api · apps/web: $web" >>"$GITHUB_STEP_SUMMARY"
+          echo "movil=$movil" >>"$GITHUB_OUTPUT"
+          echo "apps/api: $api · apps/web: $web · apps/movil: $movil" >>"$GITHUB_STEP_SUMMARY"
 
       # Qué cambió: en una PR se miran sus archivos contra la base. Cambios en el propio CI, en las
       # herramientas o en las dependencias corren todo. Go solo corre si cambió Go; Playwright solo si
       # cambió el panel o sus paquetes (la API se simula con page.route, así que un cambio de Go no
-      # lo afecta; el tipado contra el OpenAPI lo cubre el job «Web»).
+      # lo afecta; el tipado contra el OpenAPI lo cubre el job «Web»). La app móvil corre si cambió
+      # apps/movil o cualquier paquete de packages/ (hoy consume contratos, sync y ui; se miran todos
+      # para que un paquete que empiece a usar no quede fuera sin aviso).
       - id: c
         env:
           EVENTO: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
         run: |
-          go=true; web=true; e2e=true; completo=true
+          go=true; web=true; e2e=true; movil=true; completo=true
           if [ "$EVENTO" = "pull_request" ]; then
             completo=false
             cambios=$(git diff --name-only "origin/$BASE...HEAD")
@@ -63,18 +69,20 @@ jobs:
             if echo "$cambios" | grep -qE '^(\.github/|Makefile$|\.nvmrc$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$)'; then
               completo=true
             else
-              go=false; web=false; e2e=false
+              go=false; web=false; e2e=false; movil=false
               echo "$cambios" | grep -qE '^(apps/api/|infra/)' && go=true
               echo "$cambios" | grep -qE '^(apps/api/|apps/web/|packages/)' && web=true
               echo "$cambios" | grep -qE '^(apps/web/|packages/)' && e2e=true
+              echo "$cambios" | grep -qE '^(apps/movil/|packages/)' && movil=true
             fi
           fi
-          if [ "$completo" = true ]; then go=true; web=true; e2e=true; fi
+          if [ "$completo" = true ]; then go=true; web=true; e2e=true; movil=true; fi
           echo "go_corre=$go" >>"$GITHUB_OUTPUT"
           echo "web_corre=$web" >>"$GITHUB_OUTPUT"
           echo "e2e_corre=$e2e" >>"$GITHUB_OUTPUT"
+          echo "movil_corre=$movil" >>"$GITHUB_OUTPUT"
           echo "completo=$completo" >>"$GITHUB_OUTPUT"
-          echo "Pruebas de Go: $go · Web: $web · Playwright: $e2e · suite completa: $completo" >>"$GITHUB_STEP_SUMMARY"
+          echo "Pruebas de Go: $go · Web: $web · Playwright: $e2e · Móvil: $movil · suite completa: $completo" >>"$GITHUB_STEP_SUMMARY"
 
   # Lint, vet y sqlc diff: no necesitan Postgres y corren en paralelo con las pruebas.
   go-estatico:
@@ -210,17 +218,51 @@ jobs:
       - name: Instalar dependencias
         run: pnpm install --frozen-lockfile
 
+      # Todo el workspace menos apps/movil, que tiene su propio job («Móvil») y así no corre dos veces.
       - name: Lint
-        run: pnpm lint
+        run: pnpm -r --parallel --if-present --filter '!@iris/movil' lint
 
       - name: Typecheck
-        run: pnpm typecheck
+        run: pnpm -r --if-present --filter '!@iris/movil' typecheck
 
       - name: Pruebas
-        run: pnpm test
+        run: pnpm -r --if-present --filter '!@iris/movil' test
 
       - name: Build
-        run: pnpm build
+        run: pnpm -r --if-present --filter '!@iris/movil' build
+
+  # App de campo nativa (Expo, apps/movil): los mismos comandos que en local (`pnpm --filter
+  # @iris/movil typecheck|lint|test`). Corre con cualquier cambio en apps/movil o packages/ y con los
+  # que corren todo (CI, lockfile, workspace…); antes una PR solo de apps/movil salía sin pruebas.
+  movil:
+    name: Móvil (typecheck, lint y pruebas)
+    needs: detectar
+    if: needs.detectar.outputs.movil == 'true' && needs.detectar.outputs.movil_corre == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm --filter @iris/movil typecheck
+
+      - name: Lint
+        run: pnpm --filter @iris/movil lint
+
+      - name: Pruebas (Jest)
+        run: pnpm --filter @iris/movil test
 
   # Playwright repartido en 4 máquinas (--shard): la suite pasó de 2000 pruebas (4 proyectos) y en
   # una sola máquina superaba los 60 min. Cada parte hace su propio build de apps/web.
