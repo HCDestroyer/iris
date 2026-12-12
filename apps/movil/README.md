@@ -70,7 +70,7 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   (búsqueda por nombre o código en la bodega del paquete con lo que queda y la modalidad, el
   comodato a «Equipos», cantidad con − / + de 48 px y atajos; serie/MAC escaneadas, comodato) · **Fotos**, cada
   paso en su vista, guardado en el teléfono al tocar (texto y números, al salir del campo), con
-  «N de 4 pasos listos» y la **isla de pasos** (`IslaPasos`, la misma píldora que la de menú):
+  «N de 4 pasos listos» (5 con «Claves de los equipos») y la **isla de pasos** (`IslaPasos`, la misma píldora que la de menú):
   «Anterior» · un primario que avanza (`estadoIslaPasos` de `@iris/sync/campo`). **Sin cambios no
   hay «Guardar»**: el primario es «Siguiente» («Ir a firma» antes de la firma). Con algo escrito sin
   guardar es **«Guardar y seguir» con el contador**: guarda todo el paso y avanza; si algo no valida,
@@ -80,6 +80,34 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   «Reanudar» arriba (con `ordenes.reanudar`): ni el motor ni la API registran trabajo en pausa.
   Reglas de `@iris/sync/campo` (`estadoPasos`, `accionesDe`); los textos del avance en
   `src/campo/pasos.ts`.
+- **«Claves de los equipos»** (contrato con Argos 0.16.0 §14; `src/pantallas/orden/Claves.tsx`,
+  espejo del de la PWA): en una instalación o visita con Argos en 0.16.0 va antes de la firma
+  (`pasosDe`: «Paso 5 de 6»). El técnico elige el equipo (antena, router u ONU), precarga la serie o
+  la MAC de un equipo instalado, escribe el usuario (opcional) y la clave en un campo secreto (oculto
+  con «Mostrar la clave», sin autocompletar, sin corrector ni sugerencias del teclado y fuera del
+  autollenado) y «Guardar clave» encola `equipo.anotar_clave` y vacía el formulario. Validación espejo
+  del backend (`esquemaClaveEquipo`). «Saltar este paso» con motivo (`orden.omitir_claves`) salvo que
+  la empresa lo exija (`cierreExigeClaves`). Con el formulario abierto la pantalla no se deja
+  capturar ni grabar (`expo-screen-capture`, FLAG_SECURE). Sin Argos 0.16.0 el paso no aparece y la
+  firma dice «Anota las claves en Argos».
+- **Cola cifrada** (`src/campo/cifrador.ts` y `cifrador-nativo.ts`): las operaciones de
+  `TIPOS_CIFRADOS` (la clave de un equipo, datos del titular, la clave Wi-Fi…) se guardan en SQLite
+  cifradas con AES-GCM de `expo-crypto` (256 bits, IV al azar, el id de la operación como datos
+  asociados). La llave es una por base (`iris-campo-llave-<usuario>-<empresa>`), se genera en el
+  teléfono la primera vez y vive solo en el llavero del sistema (`expo-secure-store`: en Android,
+  cifrada por una llave del Android Keystore que no sale del teléfono; «solo este dispositivo», sin
+  copia de seguridad); nunca va al archivo SQLite, al almacén de claves, a un log ni a la API. Se
+  descifra al cargar la cola en la memoria del motor (de ahí sale el lote), la operación se borra al
+  quedar aplicada o duplicada. Al cerrar sesión se detienen el motor y la cola de posiciones (y se
+  espera el lote en vuelo) antes de borrar lo sensible y su llave (`olvidarSensibles`; sin conservar,
+  la base y la llave); desde ahí el almacén no vuelve a guardar nada sensible aunque un lote fallido
+  lo devuelva, y el cifrador queda «olvidado» (no crea otra llave hasta volver a entrar). Lo mismo con
+  la sesión perdida por un 401 o por la de otra persona (`sesion_ajena`, `dispositivo_ajeno`; un 403
+  de permiso no cuenta, `src/campo/sensibles.ts`). Al cerrar sesión, al perderla y en «¿No eres
+  tú?» también se olvida lo sensible de **todas** las bases del teléfono (`olvidarSensiblesDeTodas`:
+  `<documentos>/SQLite/iris-campo-*.db`, cada una con su llave). El llavero se reintenta ante un error
+  pasajero y la llave solo se reemplaza si el sistema la invalidó. Lo de más de 7 días o ilegible se
+  borra al abrir con el aviso «se borraron por seguridad».
 - **«Firma del cliente y cierre», paso final y único** (`src/campo/cierre.ts`): solo se abre con lo
   obligatorio listo (si no, dice qué falta y lleva ahí), muestra el resumen del trabajo, el
   cliente firma y «Firmar y cerrar orden» encola la firma y el cierre juntos
@@ -234,7 +262,14 @@ aviso de repetido, linterna y sin permiso, con `onBarcodeScanned` simulado); «Y
 (`prueba/yo.test.tsx`, claro y oscuro: «Rol · Empresa», los tres modos de apariencia y la
 guardada al abrir, cambiar contraseña con sus ayudas, 422, 429 y sin señal, salir con cambios con
 el botón y con «Atrás» de Android, y los dos pasos completos con la API simulada).
-El adaptador SQLite se prueba en `packages/sync` con `node:sqlite`.
+El adaptador SQLite se prueba en `packages/sync` con `node:sqlite` (también cifrado:
+`almacen-sqlite-cifrado.test.ts`). En la app, `prueba/cifrador.test.ts` (la llave en el llavero, una
+vez y por base; reemplazo si el llavero no la abre; la fila de SQLite sin la clave ni el usuario en
+claro, descifrada al reabrir y borrada al confirmarse), `prueba/claves-equipos.test.tsx` (el paso en
+claro y oscuro: campo secreto, validaciones, saltar con motivo, exigidas y sin Argos 0.16.0) y
+`prueba/sesion-campo.test.tsx` (olvidar lo sensible al perder la sesión con 401, no con 403, y al
+cerrar con el motor ya detenido), el lote que falla durante el cierre sin dejar nada sensible ni
+llave (`prueba/cifrador.test.ts`) y `prueba/sensibles-todas.test.ts` (todas las bases del teléfono).
 
 ## APK
 

@@ -149,6 +149,8 @@ export interface PropsCampo extends Omit<TextInputProps, "style" | "onChangeText
     icono?: LucideIcon;
     /** Contraseña: oculta lo escrito y lleva el ojo para mostrarlo u ocultarlo (48 px). */
     secreto?: boolean;
+    /** Qué se oculta, para el nombre del ojo («Mostrar la clave»); por defecto «contraseña». */
+    nombreSecreto?: string;
     testID?: string;
 }
 
@@ -156,7 +158,7 @@ export interface PropsCampo extends Omit<TextInputProps, "style" | "onChangeText
  * HeroUI `TextField`: etiqueta visible, ayuda y error en línea (icono + texto + color, nunca solo
  * color). Con `secreto`, el ojo para mostrar u ocultar la contraseña.
  */
-export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono: Icono, secreto = false, editable, testID, ...resto }: PropsCampo) {
+export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono: Icono, secreto = false, nombreSecreto = "contraseña", editable, testID, ...resto }: PropsCampo) {
     const { colores } = useTema();
     const invalido = Boolean(error);
     const [visible, setVisible] = useState(false);
@@ -195,7 +197,7 @@ export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono:
                         {sufijo ? <Text className="text-sm text-muted">{sufijo}</Text> : null}
                         {secreto ? (
                             <Tocable
-                                etiqueta={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+                                etiqueta={visible ? `Ocultar ${nombreSecreto}` : `Mostrar ${nombreSecreto}`}
                                 seleccionado={visible}
                                 deshabilitado={editable === false}
                                 alPresionar={() => setVisible((v) => !v)}

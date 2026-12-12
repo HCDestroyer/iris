@@ -3,6 +3,7 @@
 // **toda** salida: desmontar (sesión vencida, sesión ajena, cambiar de empresa), cerrar sesión o
 // perder la sesión con la app abierta. Lo nativo llega por `DependenciasCampo` (las pruebas lo
 // reemplazan).
+import { TEXTO_SENSIBLES_BORRADAS } from "@iris/sync/campo";
 import { ErrorTransporte, type ColaPosiciones, type Conexion, type InventarioCampo, type LibresCampo, type MotorSync } from "@iris/sync";
 import type { MotorChat } from "@iris/sync/chat";
 import { ProveedorChat } from "../campo/chat";
@@ -15,7 +16,8 @@ import { ProveedorAgenda, type LeerAgenda } from "../campo/agenda";
 import { ProveedorHistorial, type LeerHistorial } from "../campo/historial";
 import { ProveedorInventario } from "../campo/inventario";
 import { ProveedorLibres } from "../campo/libres";
-import { ProveedorCampo, useEstadoMotor, useEstadoPosiciones, type CerrarSesion, type ServiciosNativos } from "../campo/contexto";
+import { ProveedorCampo, useCampo, useEstadoMotor, useEstadoPosiciones, type CerrarSesion, type ServiciosNativos } from "../campo/contexto";
+import { sesionPerdida } from "../campo/sensibles";
 import { ordenesEnCurso, RastreoUbicacion, registrarReceptor, type EstadoRastreo, type GpsFondo } from "../campo/ubicacion";
 import type { AlmacenClaves } from "../entorno";
 import type { SesionCampo } from "../sesion/sesion";
@@ -48,6 +50,13 @@ export interface MotorDeSesion {
     cerrar: () => Promise<void>;
     /** Cierra y borra la base (cerrar sesión sin conservar). */
     borrar: () => Promise<void>;
+    /**
+     * Borra de la cola lo sensible (la clave de un equipo, datos del titular) y la llave que lo cifra:
+     * al cerrar sesión conservando lo pendiente y al perder la sesión. Lo demás de la cola se queda.
+     */
+    olvidarSensibles?: () => Promise<void>;
+    /** Operaciones sensibles que se borraron al abrir (más de 7 días o ilegibles): se avisa. */
+    borradasPorSeguridad?: number;
 }
 
 export interface DependenciasCampo {
@@ -69,6 +78,11 @@ export interface DependenciasCampo {
     cerrarSesionApi: (usuarioId: number) => Promise<void>;
     /** Borra fotos temporales de la cámara y del compresor. */
     vaciarCacheFotos: () => void;
+    /**
+     * Lo sensible de la cola de las demás bases de campo del teléfono (`excepto`: la abierta), con la
+     * llave de cada una: al cerrar sesión y al perderla.
+     */
+    olvidarSensiblesDeTodas?: (excepto?: string) => Promise<void>;
     /** La API dijo que la sesión ya no vale: olvida la sesión guardada (abrir sin señal, tarea del GPS). */
     olvidarSesionGuardada: () => void;
     /**
@@ -286,6 +300,21 @@ function CampoAbierto({
             deps.olvidarSesionGuardada();
         }
     }, [estado.conexion, colaPosiciones?.detenida, deps]);
+    // Lo sensible de la cola no se queda sin la sesión de su técnico (como la PWA): con un 401 o la
+    // sesión de otra persona (no con un 403 de permiso) el motor se detiene y se olvida lo de esta
+    // base, su llave y lo de las demás bases. Desde `olvidarSensibles` el almacén ya no guarda nada
+    // sensible: un lote en vuelo que falle y cuente su intento no lo devuelve al archivo.
+    const perdida = sesionPerdida(estado);
+    useEffect(() => {
+        if (!perdida) {
+            return;
+        }
+        motor.detener();
+        void (async () => {
+            await abierto.olvidarSensibles?.().catch(() => undefined);
+            await deps.olvidarSensiblesDeTodas?.(abierto.nombre).catch(() => undefined);
+        })();
+    }, [perdida, motor, abierto, deps]);
     useEffect(() => {
         void rastreo.actualizar(enCurso);
     }, [rastreo, enCurso]);
@@ -307,13 +336,22 @@ function CampoAbierto({
             await rastreo.detener();
             registrarReceptor(null);
             abierto.chat.detener();
+            // Nada vuelve a la base después de olvidar: el bucle y la cola de posiciones se detienen,
+            // y `olvidarDatosDelServidor` espera al lote que estuviera en vuelo (va en la misma fila).
+            motor.detener();
+            posiciones.detener();
             if (conservarPendientes) {
                 await motor.olvidarDatosDelServidor();
+                // La clave de un equipo y los datos del titular nunca quedan sin sesión: se borran con su
+                // llave, y el almacén ya no guarda nada sensible aunque un lote fallido lo devuelva.
+                await abierto.olvidarSensibles?.();
                 // La caché del chat se borra; lo que quedó por enviar sale al volver a entrar.
                 await abierto.chat.olvidarCache();
             } else {
                 await abierto.borrar();
             }
+            // Lo sensible de las demás bases del teléfono (otras personas y empresas), como la PWA.
+            await deps.olvidarSensiblesDeTodas?.(abierto.nombre).catch(() => undefined);
             deps.vaciarCacheFotos();
             // Push: se borra lo guardado y lo visible, y este teléfono deja de recibir los de esta persona
             // (con tope de 3 s; el servidor también los quita al cerrar la sesión).
@@ -330,7 +368,7 @@ function CampoAbierto({
             }
             alSalir("salida");
         },
-        [rastreo, motor, abierto, deps, sesion.usuarioId, alSalir],
+        [rastreo, motor, posiciones, abierto, deps, sesion.usuarioId, alSalir],
     );
 
     // Estable: `Marco` baja el paquete al montarse y no debe repetirlo en cada render.
@@ -367,6 +405,7 @@ function CampoAbierto({
             servicios={deps.servicios}
             cerrarSesion={cerrarSesion}
         >
+            <AvisoSensiblesBorradas cuantas={abierto.borradasPorSeguridad ?? 0} />
             <ProveedorInventario inventario={abierto.inventario}>
                 <ProveedorAgenda leer={abierto.agenda}>
                     <ProveedorLibres api={abierto.libres}>
@@ -385,6 +424,17 @@ function CampoAbierto({
             </ProveedorInventario>
         </ProveedorCampo>
     );
+}
+
+/** Al abrir, si la base borró operaciones sensibles (más de 7 días o ilegibles), lo dice una vez. */
+function AvisoSensiblesBorradas({ cuantas }: { cuantas: number }) {
+    const { notificar } = useCampo();
+    useEffect(() => {
+        if (cuantas > 0) {
+            notificar({ tono: "warning", texto: TEXTO_SENSIBLES_BORRADAS });
+        }
+    }, [cuantas, notificar]);
+    return null;
 }
 
 const estilos = StyleSheet.create({
