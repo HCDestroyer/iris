@@ -9,12 +9,14 @@ Dejar anotados en Argos el usuario y la clave que pusiste en cada equipo del cli
 
 Iris solo escribe la clave en Argos: nunca la muestra ni la lee de vuelta. En Argos la ve quien tenga permiso.
 
+Funciona igual en la app de campo del navegador y en la app de Android.
+
 ## Cómo se usa
 
 1. Antes de la firma, abre el paso **Claves de los equipos**.
 2. Elige **qué equipo es** (antena, router u ONU).
 3. Elige el **equipo instalado** para precargar su serie o su MAC, o escríbela tú. Va la serie **o** la MAC, no las dos.
-4. Escribe el **usuario** (si el equipo lo tiene) y la **clave**. El ojo muestra lo que escribiste.
+4. Escribe el **usuario** (si el equipo lo tiene) y la **clave**. La clave sale oculta: el ojo («Mostrar la clave») muestra lo que escribiste. El teclado no la recuerda ni la sugiere y, en Android, la pantalla no deja tomar capturas mientras escribes.
 5. Toca **Guardar clave**. Repite con cada equipo.
 6. Si no puedes anotarlas, toca **Saltar este paso** y elige el motivo.
 

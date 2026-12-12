@@ -3,6 +3,7 @@
 // **toda** salida: desmontar (sesión vencida, sesión ajena, cambiar de empresa), cerrar sesión o
 // perder la sesión con la app abierta. Lo nativo llega por `DependenciasCampo` (las pruebas lo
 // reemplazan).
+import { TEXTO_SENSIBLES_BORRADAS } from "@iris/sync/campo";
 import { ErrorTransporte, type ColaPosiciones, type Conexion, type InventarioCampo, type LibresCampo, type MotorSync } from "@iris/sync";
 import type { MotorChat } from "@iris/sync/chat";
 import { ProveedorChat } from "../campo/chat";
@@ -15,7 +16,7 @@ import { ProveedorAgenda, type LeerAgenda } from "../campo/agenda";
 import { ProveedorHistorial, type LeerHistorial } from "../campo/historial";
 import { ProveedorInventario } from "../campo/inventario";
 import { ProveedorLibres } from "../campo/libres";
-import { ProveedorCampo, useEstadoMotor, useEstadoPosiciones, type CerrarSesion, type ServiciosNativos } from "../campo/contexto";
+import { ProveedorCampo, useCampo, useEstadoMotor, useEstadoPosiciones, type CerrarSesion, type ServiciosNativos } from "../campo/contexto";
 import { ordenesEnCurso, RastreoUbicacion, registrarReceptor, type EstadoRastreo, type GpsFondo } from "../campo/ubicacion";
 import type { AlmacenClaves } from "../entorno";
 import type { SesionCampo } from "../sesion/sesion";
@@ -48,6 +49,13 @@ export interface MotorDeSesion {
     cerrar: () => Promise<void>;
     /** Cierra y borra la base (cerrar sesión sin conservar). */
     borrar: () => Promise<void>;
+    /**
+     * Borra de la cola lo sensible (la clave de un equipo, datos del titular) y la llave que lo cifra:
+     * al cerrar sesión conservando lo pendiente y al perder la sesión. Lo demás de la cola se queda.
+     */
+    olvidarSensibles?: () => Promise<void>;
+    /** Operaciones sensibles que se borraron al abrir (más de 7 días o ilegibles): se avisa. */
+    borradasPorSeguridad?: number;
 }
 
 export interface DependenciasCampo {
@@ -284,8 +292,10 @@ function CampoAbierto({
     useEffect(() => {
         if (estado.conexion === "sin_sesion" || colaPosiciones?.detenida === true) {
             deps.olvidarSesionGuardada();
+            // Lo sensible de la cola no se queda sin la sesión de su técnico (como la PWA).
+            void abierto.olvidarSensibles?.().catch(() => undefined);
         }
-    }, [estado.conexion, colaPosiciones?.detenida, deps]);
+    }, [estado.conexion, colaPosiciones?.detenida, deps, abierto]);
     useEffect(() => {
         void rastreo.actualizar(enCurso);
     }, [rastreo, enCurso]);
@@ -309,6 +319,8 @@ function CampoAbierto({
             abierto.chat.detener();
             if (conservarPendientes) {
                 await motor.olvidarDatosDelServidor();
+                // La clave de un equipo y los datos del titular nunca quedan sin sesión: se borran con su llave.
+                await abierto.olvidarSensibles?.();
                 // La caché del chat se borra; lo que quedó por enviar sale al volver a entrar.
                 await abierto.chat.olvidarCache();
             } else {
@@ -367,6 +379,7 @@ function CampoAbierto({
             servicios={deps.servicios}
             cerrarSesion={cerrarSesion}
         >
+            <AvisoSensiblesBorradas cuantas={abierto.borradasPorSeguridad ?? 0} />
             <ProveedorInventario inventario={abierto.inventario}>
                 <ProveedorAgenda leer={abierto.agenda}>
                     <ProveedorLibres api={abierto.libres}>
@@ -385,6 +398,17 @@ function CampoAbierto({
             </ProveedorInventario>
         </ProveedorCampo>
     );
+}
+
+/** Al abrir, si la base borró operaciones sensibles (más de 7 días o ilegibles), lo dice una vez. */
+function AvisoSensiblesBorradas({ cuantas }: { cuantas: number }) {
+    const { notificar } = useCampo();
+    useEffect(() => {
+        if (cuantas > 0) {
+            notificar({ tono: "warning", texto: TEXTO_SENSIBLES_BORRADAS });
+        }
+    }, [cuantas, notificar]);
+    return null;
 }
 
 const estilos = StyleSheet.create({

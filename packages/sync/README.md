@@ -118,7 +118,7 @@ window.addEventListener("online", () => motor.establecerConexion(true));
 window.addEventListener("offline", () => motor.establecerConexion(false));
 
 // En Expo (apps/movil): SQLite en vez de IndexedDB, y SHA-256 y azar de expo-crypto (Hermes no
-// trae crypto.subtle): AlmacenSqlite(await openDatabaseAsync(nombre)), sha256 y generarId.
+// trae crypto.subtle): AlmacenSqlite(await openDatabaseAsync(nombre), { cifrador }), sha256 y generarId.
 
 // En un componente:
 const estado = useSyncExternalStore(motor.suscribir, motor.obtenerEstado);
@@ -148,12 +148,20 @@ modelo local (`modelo.ts`: operación, orden, adjunto y meta guardados) sí es p
 
 - `equipo.anotar_clave { rol, serie | mac, usuario?, clave }` y `orden.omitir_claves { motivo, detalle? }` (tipos del
   OpenAPI: `EntradaAnotarClaveEquipo`, `EntradaOmitirClaves`). Bloqueadas con la orden en pausa, como la API.
-- **Cifrado en el teléfono:** `equipo.anotar_clave` está en `TIPOS_CIFRADOS` de `AlmacenDexie`: sus `datos` (clave, usuario,
+- **Cifrado en el teléfono:** `equipo.anotar_clave` está en `TIPOS_CIFRADOS` (`sensibles.ts`, la misma lista para `AlmacenDexie` y `AlmacenSqlite`): sus `datos` (clave, usuario,
   serie o MAC) se guardan cifrados con AES-GCM y la llave WebCrypto no exportable de la base (el id de la operación como
   datos asociados), igual que los datos del titular y la clave Wi-Fi. Salen de la cola al quedar `aplicada` o `duplicada`,
   y `olvidarSensibles` los borra al cerrar la sesión (la clave sin enviar se pierde: se anota en Argos). Vive a lo más
-  7 días (`VIGENCIA_SENSIBLES_MS`). `AlmacenSqlite` (Expo, fase 2) aún no cifra: antes de usarlo en producción debe cifrar
-  los mismos tipos.
+  7 días (`VIGENCIA_SENSIBLES_MS`). `AlmacenSqlite` (app de Android) cifra los mismos tipos con su `CifradorSqlite` (abajo).
+- **Cifrado en `AlmacenSqlite`:** `new AlmacenSqlite(db, { cifrador })`. Al escribir, una operación de `TIPOS_CIFRADOS` se
+  guarda sin `datos` y con `datosCifrados` (AES-GCM de 256 bits, IV al azar de 12 bytes, etiqueta de 16, el id de la
+  operación como datos asociados: una fila no se puede pegar en otra); el resto de la fila (tipo, orden, estado) queda
+  legible para ordenar y mostrar «Por enviar». Se cifra antes del `BEGIN`: si falla no se guarda nada. Al `cargar` se
+  descifra en memoria; lo ilegible (llave olvidada o fila tocada), lo que una versión anterior guardó en claro y lo de
+  más de 7 días se borra (`borradasPorSeguridad()`, la app avisa con `TEXTO_SENSIBLES_BORRADAS`). `olvidarSensibles()`
+  borra esas filas y la llave (`cifrador.olvidar`). Sin cifrador (la tarea del GPS, que solo escribe posiciones) se niega
+  a guardar o cargar una operación sensible. `PRAGMA secure_delete = ON`: lo borrado no queda en las páginas libres.
+  El cifrador de la app está en `apps/movil/src/campo/cifrador.ts` (llave en el llavero del sistema).
 - **Vista optimista sin la clave:** `aplicarOperacion` agrega a `orden.clavesEquipo.equipos` solo `rol`, serie o MAC
   (normalizada con `normalizarMac`), `conUsuario` y `estado: por_enviar`; reemplaza la del mismo rol que esperaba el cierre.
   `orden.omitir_claves` fija `omision`.

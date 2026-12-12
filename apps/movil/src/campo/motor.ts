@@ -25,7 +25,7 @@ import {
     valorCabeceraApp,
 } from "@iris/sync";
 import { crearFlujoFetch, crearTransporteChatApi, MotorChat, type AbrirFlujoChat } from "@iris/sync/chat";
-import { AlmacenSqlite } from "@iris/sync/sqlite";
+import { AlmacenSqlite, type CifradorSqlite } from "@iris/sync/sqlite";
 import { File, Paths } from "expo-file-system";
 import * as Crypto from "expo-crypto";
 import { deleteDatabaseAsync, openDatabaseAsync } from "expo-sqlite";
@@ -34,6 +34,7 @@ import { CABECERA_EMPRESA } from "../api/cliente";
 import { VERSION_APP } from "../api/version";
 import { entorno } from "../entorno";
 import { cliente, verificarDueno } from "../sesion/sesion";
+import { cifradorNativo } from "./cifrador-nativo";
 
 export interface ClaveMotor {
     usuarioId: number;
@@ -48,6 +49,8 @@ export interface MotorAbierto {
     motor: MotorSync;
     posiciones: ColaPosiciones;
     almacen: AlmacenSqlite;
+    /** Cifrador de lo sensible de la cola (llave en el llavero del sistema). */
+    cifrador: CifradorSqlite;
     nombre: string;
     /** «Por recibir» y «Mi bodega» (solo con señal, tras comprobar el dueño de la sesión). */
     inventario: InventarioCampo;
@@ -93,7 +96,10 @@ export async function sha256Hex(datos: Uint8Array): Promise<string> {
  */
 export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, alConfirmarServidor: () => void = () => undefined): Promise<MotorAbierto> {
     const nombre = nombreBase(clave);
-    const almacen = new AlmacenSqlite(await openDatabaseAsync(nombre));
+    // Lo sensible de la cola (la clave de un equipo del cliente, datos del titular…) se guarda
+    // cifrado con AES-GCM y la llave de esta base en el llavero del sistema (`campo/cifrador.ts`).
+    const cifrador = cifradorNativo(clave);
+    const almacen = new AlmacenSqlite(await openDatabaseAsync(nombre), { cifrador });
     // La empresa va fija en el cliente: la cola de una empresa nunca sale con la cabecera de otra.
     const api = cliente(clave.empresaId);
     const verificarIdentidad = async () => {
@@ -172,7 +178,7 @@ export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, a
         verificarIdentidad,
         abrirFlujo: flujoChat(clave.empresaId),
     });
-    return { motor, posiciones, almacen, nombre, inventario, agenda, libres, historial, chat };
+    return { motor, posiciones, almacen, cifrador, nombre, inventario, agenda, libres, historial, chat };
 }
 
 /**
@@ -215,11 +221,12 @@ export async function borrarCachesChat(usuarioId: number, empresas: readonly (nu
     }
 }
 
-/** Cierra y borra la base del teléfono (cerrar sesión en un teléfono compartido). */
+/** Cierra y borra la base del teléfono y la llave de su cola (cerrar sesión en un teléfono compartido). */
 export async function borrarBase(abierto: MotorAbierto): Promise<void> {
     abierto.chat.detener();
     abierto.motor.detener();
     abierto.posiciones.detener();
     await abierto.almacen.cerrar();
     await deleteDatabaseAsync(abierto.nombre);
+    await abierto.cifrador.olvidar();
 }

@@ -10,6 +10,7 @@ import {
     accionesRapidas,
     contadoresPestanas,
     estadoIslaPasos,
+    pasosDe,
     pestanaDe,
     pestanasIsla,
     type AccionPie,
@@ -158,7 +159,7 @@ export function IslaPasos({ id, paso, encogida, abajo }: { id: number; paso: Pas
         return null;
     }
     const enPausa = accionesDe(orden).enPausa;
-    const isla = estadoIslaPasos({ paso, pendientes: sinGuardar, enPausa, recienGuardado: guardado !== null });
+    const isla = estadoIslaPasos({ paso, pendientes: sinGuardar, enPausa, recienGuardado: guardado !== null, pasos: pasosDe(orden) });
     const vistaDe = (destino: PasoOrden | null): Vista => (destino ? { tipo: "orden", id, paso: destino } : { tipo: "orden", id });
     const tamano = encogida ? 48 : 54;
     // Con la orden en pausa no se guarda nada: solo se navega.
