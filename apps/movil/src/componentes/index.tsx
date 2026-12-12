@@ -155,6 +155,8 @@ export interface PropsCampo extends Omit<TextInputProps, "style" | "onChangeText
     icono?: LucideIcon;
     /** Contraseña: oculta lo escrito y lleva el ojo para mostrarlo u ocultarlo (48 px). */
     secreto?: boolean;
+    /** Qué se oculta, para el nombre del ojo («Mostrar la clave»); por defecto «contraseña». */
+    nombreSecreto?: string;
     /** La etiqueta ya se ve encima (el encabezado de un punto del checklist): solo queda como nombre accesible. */
     ocultarEtiqueta?: boolean;
     testID?: string;
@@ -182,7 +184,7 @@ export function estiloCaja(c: ReturnType<typeof useTema>["colores"], estado: { e
  * nunca solo color), foco visible y deshabilitado legible (`estiloCaja`). Con `secreto`, el ojo para
  * mostrar u ocultar la contraseña.
  */
-export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono: Icono, secreto = false, editable, ocultarEtiqueta = false, testID, onFocus, onBlur, ...resto }: PropsCampo) {
+export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono: Icono, secreto = false, nombreSecreto = "contraseña", editable, ocultarEtiqueta = false, testID, onFocus, onBlur, ...resto }: PropsCampo) {
     const { colores } = useTema();
     const invalido = Boolean(error);
     const deshabilitado = editable === false;
@@ -237,7 +239,7 @@ export function Campo({ etiqueta, valor, alCambiar, error, ayuda, sufijo, icono:
                         {sufijo ? <Text className="text-sm text-muted">{sufijo}</Text> : null}
                         {secreto ? (
                             <Tocable
-                                etiqueta={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+                                etiqueta={visible ? `Ocultar ${nombreSecreto}` : `Mostrar ${nombreSecreto}`}
                                 seleccionado={visible}
                                 deshabilitado={deshabilitado}
                                 alPresionar={() => setVisible((v) => !v)}

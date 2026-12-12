@@ -4,7 +4,7 @@
 // juntos. La lógica está en `campo/cierre.ts`; aquí solo se dibuja.
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MOTIVOS_FALLA as CODIGOS_FALLA, type OrdenVista } from "@iris/sync";
-import { esquemaFallar, esquemaFirma, MOTIVOS_FALLA, resumenTrabajo, volverDelCierre, type DatosFallar, type DatosFirma } from "@iris/sync/campo";
+import { esquemaFallar, esquemaFirma, MOTIVOS_FALLA, pasosDe, resumenTrabajo, volverDelCierre, type DatosFallar, type DatosFirma } from "@iris/sync/campo";
 import { CircleAlert, CircleCheck, CircleX, ClipboardCheck, Lock, PenLine } from "lucide-react-native";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -13,6 +13,7 @@ import { Aviso, Boton, Campo, Dialogo, Fila, Insignia, Opciones, Pila, Tarjeta, 
 import { useAccionPie } from "../../campo/accion-pie";
 import { etapaCierre, useFirmaYCierre } from "../../campo/cierre";
 import { useCampo } from "../../campo/contexto";
+import { AvisoClavesEnArgos } from "./Claves";
 import { EstadoAdjunto } from "./Fotos";
 import { LienzoFirma } from "./LienzoFirma";
 
@@ -134,7 +135,7 @@ function FirmaYCierre({ orden }: { orden: OrdenVista }) {
     };
     // El botón va en la isla fija de abajo, siempre a la vista sin bajar (reporte del PM, nov 2026).
     useAccionPie(
-        { texto: c.ocupado ? "Guardando…" : c.tomaFirma ? "Firmar y cerrar orden" : "Cerrar orden", icono: "cerrar", ocupado: c.ocupado, volver: volverDelCierre(orden.id), prueba: "firmar-y-cerrar" },
+        { texto: c.ocupado ? "Guardando…" : c.tomaFirma ? "Firmar y cerrar orden" : "Cerrar orden", icono: "cerrar", ocupado: c.ocupado, volver: volverDelCierre(orden.id, pasosDe(orden)), prueba: "firmar-y-cerrar" },
         enviar,
     );
 
@@ -142,6 +143,7 @@ function FirmaYCierre({ orden }: { orden: OrdenVista }) {
         <Pila espacio={14}>
             <Insignia tono="success" icono={ClipboardCheck} texto="Todo lo obligatorio está listo" testID="listo-para-firmar" />
             <ResumenTrabajo orden={orden} />
+            {orden.clavesEquipo && !orden.clavesEquipo.disponible ? <AvisoClavesEnArgos /> : null}
             <Tarjeta titulo="Firma del cliente" descripcion={orden.requiereFirma ? "Obligatoria para cerrar esta orden. Muéstrale el resumen antes de que firme." : "Opcional."}>
                 {c.firmada && orden.firma ? (
                     <View style={estilos.pila}>

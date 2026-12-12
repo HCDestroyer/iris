@@ -16,7 +16,7 @@ import { gpsNativo, posicionSiPermitida, ubicacionPermitida } from "./campo/gps-
 import { useVolverTrasAusencia } from "./campo/bloqueo";
 import { useAtrasAndroid } from "./campo/atras";
 import { escucharPlano } from "./campo/plano";
-import { abrirMotor, borrarBase, borrarCachesChat } from "./campo/motor";
+import { abrirMotor, borrarBase, borrarCachesChat, olvidarSensiblesDeTodas } from "./campo/motor";
 import { entorno } from "./entorno";
 import { AppCampo, type DependenciasCampo } from "./pantallas/AppCampo";
 import { pushNativo } from "./push";
@@ -68,7 +68,20 @@ function dependenciasNativas(): DependenciasCampo {
     depsNativas ??= {
         async abrirMotor(clave, alSesionAjena, alConfirmarServidor) {
             const m = await abrirMotor(clave, alSesionAjena, alConfirmarServidor);
-            return { motor: m.motor, posiciones: m.posiciones, inventario: m.inventario, agenda: m.agenda, libres: m.libres, historial: m.historial, chat: m.chat, nombre: m.nombre, cerrar: () => m.almacen.cerrar(), borrar: () => borrarBase(m) };
+            return {
+                motor: m.motor,
+                posiciones: m.posiciones,
+                inventario: m.inventario,
+                agenda: m.agenda,
+                libres: m.libres,
+                historial: m.historial,
+                chat: m.chat,
+                nombre: m.nombre,
+                cerrar: () => m.almacen.cerrar(),
+                borrar: () => borrarBase(m),
+                olvidarSensibles: () => m.almacen.olvidarSensibles(),
+                borradasPorSeguridad: m.almacen.borradasPorSeguridad(),
+            };
         },
         gps: gpsNativo,
         claves: entorno().claves,
@@ -93,6 +106,7 @@ function dependenciasNativas(): DependenciasCampo {
         alCambiarPlano: escucharPlano,
         cerrarSesionApi,
         vaciarCacheFotos,
+        olvidarSensiblesDeTodas,
         olvidarSesionGuardada,
         push: pushNativo(),
     };
@@ -116,6 +130,8 @@ export async function cerrarParaOtraCuenta(usuarioId?: number): Promise<void> {
     } else {
         olvidarPushLocal(entorno().claves, 0, false);
     }
+    // Lo sensible de la cola de todas las bases del teléfono (clave de un equipo, datos del titular).
+    await olvidarSensiblesDeTodas().catch(() => undefined);
     await noSoyYo();
     if (guardada) {
         await borrarCachesChat(guardada.usuarioId, [null, ...guardada.empresas.map((e) => e.id)]).catch(() => undefined);
