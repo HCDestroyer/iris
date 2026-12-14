@@ -639,6 +639,13 @@ func TestSSODestinoPlantillaWhatsApp(t *testing.T) {
 	emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "id_externo": fmt.Sprint(aprobada + 1), "ruta": ruta(aprobada, empA)}).problema(t, 422, "validacion")
 	emitirRuta(map[string]any{"tipo": "ticket", "id_externo": "5", "ruta": ruta(aprobada, empA)}).problema(t, 422, "validacion")
 	emitirRuta(map[string]any{"tipo": "ticket"}).problema(t, 422, "validacion")
+	// Otro token con sso.emitir (o una sesión) no sondea las plantillas: 403 antes de mirarlas, nunca 422.
+	for _, r := range []string{ruta(aprobada+1_000_000, empA), ruta(aprobada, empB), ruta(aprobada, empA)} {
+		e.otroToken.pedir(http.MethodPost, rutaTicketsSSO, map[string]any{
+			"usuario": map[string]any{"id_externo": "u-plantilla"},
+			"destino": map[string]any{"tipo": "plantilla_whatsapp", "ruta": r},
+		}).problema(t, 403, "prohibido")
+	}
 	// Con el patrón bien, pero no es una plantilla que §6.7 le muestre a Argos con esa empresa dueña.
 	for _, r := range []string{ruta(aprobada, empB), ruta(aprobada, 0), ruta(borrador, empA), ruta(aprobada+1_000_000, empA)} {
 		emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "ruta": r}).problema(t, 422, "validacion")

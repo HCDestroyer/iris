@@ -165,11 +165,6 @@ func nuevoEmitirTicketSSO(cfg Config) *auditoria.Caso[EntradaEmitirTicketSSO, Ti
 			if err != nil {
 				return TicketSSOEmitido{}, err
 			}
-			if in.Destino.Tipo == "plantilla_whatsapp" {
-				if err := plantillaVisibleParaArgos(ctx, t, destino, destinoEmpresa); err != nil {
-					return TicketSSOEmitido{}, err
-				}
-			}
 			c, err := q.ConectorActivoDeSistema(ctx, sistemaSSO)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return TicketSSOEmitido{}, conectorApagadoSSO()
@@ -197,6 +192,12 @@ func nuevoEmitirTicketSSO(cfg Config) *auditoria.Caso[EntradaEmitirTicketSSO, Ti
 				}
 				return TicketSSOEmitido{}, nucleo.DemasiadosIntentos("demasiados_tickets",
 					"Demasiados tickets de autologin de este conector en el último minuto", espera)
+			}
+			// Después del token y del tope: otro actor no puede sondear (422 frente a 403) qué plantillas ve el alcance.
+			if in.Destino.Tipo == "plantilla_whatsapp" {
+				if err := plantillaVisibleParaArgos(ctx, t, destino, destinoEmpresa); err != nil {
+					return TicketSSOEmitido{}, err
+				}
 			}
 			ticket, err := NuevoSecreto()
 			if err != nil {
