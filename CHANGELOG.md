@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.52.0](https://github.com/HCDestroyer/iris/compare/v0.51.0...v0.52.0) (2026-12-12)
+
+
+### Funcionalidades
+
+* **campo:** textos del técnico sin nombres de sistemas internos ([#402](https://github.com/HCDestroyer/iris/issues/402)) ([a689e5f](https://github.com/HCDestroyer/iris/commit/a689e5f2083be1e4880bb3a358909b70e626fccf))
+
 ## [0.51.0](https://github.com/HCDestroyer/iris/compare/v0.50.0...v0.51.0) (2026-12-12)
 
 
