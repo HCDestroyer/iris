@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 14 dic 2026 · `agente-plantillas-ruta` toma el contrato 0.16.1 (ruta de cada plantilla de WhatsApp para Argos)
+Última actualización: 14 dic 2026 · `agente-plantillas-ruta` abre #405 (contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos; falta el espejo en Argos)
 
 ## Resumen
 
@@ -97,7 +97,7 @@
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 | ✅ | Identidad visual de la app de Android (alertas, campos, hojas, animaciones e indicadores) | #399 | agente-movil-identidad |
 | ✅ | Textos del técnico sin nombres de sistemas | #402 | agente-textos-tecnico |
-| 🟡 | Contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos (abrir en Iris con autologin) | — | agente-plantillas-ruta |
+| 🔵 | Contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos (abrir en Iris con autologin) | #405 | agente-plantillas-ruta |
 
 ## Robustez e idempotencia
 
