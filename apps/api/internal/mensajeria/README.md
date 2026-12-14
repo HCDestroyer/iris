@@ -215,7 +215,8 @@ cada variable recibe su dato (`parametros`): las variables del aviso, los deriva
   Desde 0.16.1 cada plantilla trae `ruta`: la ficha en el panel, relativa
   (`/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}`, con el id interno de Iris y la
   empresa dueña de la cuenta; sin `?empresa=` si es de la instalación sin empresa). Argos la abre con
-  la URL del conector o la manda como destino del autologin (`destino: { tipo: plantilla_whatsapp, ruta }`).
+  la URL del conector o la manda como destino del autologin (`destino: { tipo: plantilla_whatsapp, ruta }`);
+  `?empresa=` solo lo aplica el autologin (`/sso/entrar`), nunca un enlace directo.
 
 ## Chat interno del equipo (fase 1)
 

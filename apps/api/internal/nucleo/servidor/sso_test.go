@@ -585,12 +585,38 @@ func TestIdempotenciaLiberaRechazoDeAutorizacion(t *testing.T) {
 }
 
 // 0.16.1: destino plantilla_whatsapp con la ruta que Iris le dio a Argos en §6.7. Solo el patrón exacto
-// (/administracion/plantillas-whatsapp/{id} con ?empresa={id} opcional); cualquier otra forma se
-// rechaza al emitir (422) y el ticket nunca lleva una ruta que no armó Iris.
+// (/administracion/plantillas-whatsapp/{id} con ?empresa={id} opcional) y solo una plantilla que §6.7 le
+// muestra a una empresa del alcance del conector, con su empresa dueña; si no, 422 al emitir.
 func TestSSODestinoPlantillaWhatsApp(t *testing.T) {
 	e := nuevoEntornoSSO(t, identidad.Config{})
 	ana, _ := e.usuario("lectura")
 	e.vincularCon("u-plantilla", ana)
+
+	// Empresa A en el alcance del conector, con un número activo y dos plantillas (una aprobada con el uso
+	// avisos y un borrador, que §6.7 no muestra); la empresa B no está en el alcance.
+	base := time.Now().UnixNano() % 1_000_000_000
+	empA, empB := 8_000_000_000+base, 9_000_000_000+base
+	e.ejecutar(`INSERT INTO nucleo.empresas (id, nombre, origen) VALUES ($1, 'A', 'argos'), ($2, 'B', 'argos')`, empA, empB)
+	e.ejecutar(`INSERT INTO nucleo.usuarios_empresas (usuario_id, empresa_id)
+		SELECT usuario_id, $2 FROM nucleo.tokens_api WHERE id = (SELECT token_entregado_id FROM integracion.conectores WHERE id = $1)`, e.conectorID, empA)
+	waba := fmt.Sprint(700_000_000_000 + base)
+	e.ejecutar(`INSERT INTO mensajeria.canales (empresa_id, tipo, canal, nombre, numero, phone_number_id, waba_id, credenciales_cifradas, plantillas, usos, activo)
+		VALUES ($1, 'whatsapp_cloud', 'whatsapp', $2, $3, $4, $5, '\x00', '{}', '{avisos}', true)`,
+		empA, "Número "+pruebas.Unico(), fmt.Sprintf("+5024%07d", base%10_000_000), fmt.Sprint(800_000_000_000+base), waba)
+	plantilla := func(nombre, estado string) int64 {
+		t.Helper()
+		var id int64
+		if err := pruebas.Pool(t).QueryRow(context.Background(), `INSERT INTO mensajeria.plantillas_whatsapp (empresa_id, waba_id, meta_id, nombre, idioma, etiqueta,
+				categoria, estado, componentes, codigos, usos, origen)
+			VALUES ($1, $2, $3, $4, 'es', 'Etiqueta', 'UTILITY', $5, '{"cuerpo":"Hola"}'::jsonb, '{}', '{avisos}', 'iris') RETURNING id`,
+			empA, waba, pruebas.Unico(), nombre+"_"+fmt.Sprint(base), estado).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	aprobada, borrador := plantilla("aprobada", "APPROVED"), plantilla("borrador", "BORRADOR")
+	ruta := func(id, empresa int64) string { return nucleo.RutaPlantillaWhatsApp(id, empresa) }
+
 	emitirRuta := func(destino map[string]any) respuesta {
 		t.Helper()
 		return e.argos.pedir(http.MethodPost, rutaTicketsSSO, map[string]any{
@@ -604,42 +630,39 @@ func TestSSODestinoPlantillaWhatsApp(t *testing.T) {
 		"/administracion/plantillas-whatsapp/12?cuenta=123456789", "/administracion/plantillas-whatsapp/12#x", "//evil.example/administracion/plantillas-whatsapp/12",
 		"https://evil.example/administracion/plantillas-whatsapp/12", "/administracion/plantillas-whatsapp/12/../../../tickets/1",
 		"/administracion/plantillas-whatsapp/12\n", " /administracion/plantillas-whatsapp/12", "/administracion/plantillas-whatsapp/1234567890123456789",
-		"/tickets/5", "/administracion/plantillas-whatsapp/%31%32",
+		"/tickets/5", "/administracion/plantillas-whatsapp/%31%32", "/Administracion/plantillas-whatsapp/12", "/administracion%2Fplantillas-whatsapp/12",
+		"/administracion/plantillas-whatsapp%2F12", "/administracion/plantillas-whatsapp/1/",
 	} {
 		emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "ruta": mala}).problema(t, 422, "validacion")
 	}
 	// id_externo, si viene, debe ser el de la ruta; y la ruta solo con plantilla_whatsapp.
-	emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "id_externo": "13", "ruta": "/administracion/plantillas-whatsapp/12?empresa=3"}).problema(t, 422, "validacion")
-	emitirRuta(map[string]any{"tipo": "ticket", "id_externo": "5", "ruta": "/administracion/plantillas-whatsapp/12"}).problema(t, 422, "validacion")
+	emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "id_externo": fmt.Sprint(aprobada + 1), "ruta": ruta(aprobada, empA)}).problema(t, 422, "validacion")
+	emitirRuta(map[string]any{"tipo": "ticket", "id_externo": "5", "ruta": ruta(aprobada, empA)}).problema(t, 422, "validacion")
 	emitirRuta(map[string]any{"tipo": "ticket"}).problema(t, 422, "validacion")
+	// Con el patrón bien, pero no es una plantilla que §6.7 le muestre a Argos con esa empresa dueña.
+	for _, r := range []string{ruta(aprobada, empB), ruta(aprobada, 0), ruta(borrador, empA), ruta(aprobada+1_000_000, empA)} {
+		emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "ruta": r}).problema(t, 422, "validacion")
+	}
 
-	for _, c := range []struct {
-		destino map[string]any
-		ruta    string
-	}{
-		{map[string]any{"tipo": "plantilla_whatsapp", "ruta": "/administracion/plantillas-whatsapp/12?empresa=3"}, "/administracion/plantillas-whatsapp/12?empresa=3"},
-		{map[string]any{"tipo": "plantilla_whatsapp", "id_externo": "12", "ruta": "/administracion/plantillas-whatsapp/12"}, "/administracion/plantillas-whatsapp/12"},
+	quiere := ruta(aprobada, empA)
+	for _, d := range []map[string]any{
+		{"tipo": "plantilla_whatsapp", "ruta": quiere},
+		{"tipo": "plantilla_whatsapp", "id_externo": fmt.Sprint(aprobada), "ruta": quiere},
 	} {
-		r := emitirRuta(c.destino)
+		r := emitirRuta(d)
 		url, _ := r.cuerpo["url"].(string)
 		_, ticket, ok := strings.Cut(url, "#")
 		if r.status != 201 || !ok {
-			t.Fatalf("emitir %v: %d %s", c.destino, r.status, r.crudo)
+			t.Fatalf("emitir %v: %d %s", d, r.status, r.crudo)
 		}
 		nav := e.cliente()
 		r = canjear(nav, ticket)
 		destino, _ := r.cuerpo["destino"].(map[string]any)
-		if r.status != 200 || r.cuerpo["estado"] != "sesion" || destino["tipo"] != "plantilla_whatsapp" || destino["id"] != float64(12) || destino["ruta"] != c.ruta {
-			t.Fatalf("canje %v: %d %s", c.destino, r.status, r.crudo)
+		if r.status != 200 || r.cuerpo["estado"] != "sesion" || destino["tipo"] != "plantilla_whatsapp" || destino["id"] != float64(aprobada) || destino["ruta"] != quiere {
+			t.Fatalf("canje %v: %d %s", d, r.status, r.crudo)
 		}
 	}
-	if e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'plantilla_whatsapp' AND destino_id = 12 AND destino_empresa_id = 3`) != 1 ||
-		e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'plantilla_whatsapp' AND destino_id = 12 AND destino_empresa_id IS NULL`) != 1 {
+	if e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'plantilla_whatsapp' AND destino_id = $1 AND destino_empresa_id = $2`, aprobada, empA) != 2 {
 		t.Fatal("el ticket guarda el id y la empresa de la ruta")
-	}
-	// Los otros destinos siguen sin empresa (la base lo impide).
-	if _, err := pruebas.Pool(t).Exec(context.Background(), `UPDATE nucleo.sso_tickets SET destino_empresa_id = 3 WHERE destino_tipo = 'ticket'`); err == nil &&
-		e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'ticket' AND destino_empresa_id IS NOT NULL`) > 0 {
-		t.Fatal("solo plantilla_whatsapp lleva empresa")
 	}
 }

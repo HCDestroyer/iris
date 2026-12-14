@@ -4,9 +4,9 @@ import { TICKETS } from "./api-sso";
 import { esperarSinDesbordes } from "./desbordes";
 
 /*
- * «Abrir en Iris» desde Ajustes → Avisos de Argos (contrato 0.16.1 §6.7 y §1.3): el autologin lleva a la
- * ficha de la plantilla con `?empresa=<id>`; el panel activa esa empresa solo si es del usuario, quita el
- * parámetro de la URL y lee la plantilla ya con esa empresa. Un destino fuera del patrón va al inicio y
+ * «Abrir en Iris» desde Ajustes → Avisos de Argos (contrato 0.16.1 §6.7 y §1.3): el autologin trae la
+ * ficha de la plantilla con `?empresa=<id>`; `/sso/entrar` activa esa empresa solo si es del usuario y
+ * navega sin el parámetro. Un enlace directo con `?empresa=` no cambia la empresa activa. Un destino fuera del patrón va al inicio y
  * quien no puede ver plantillas ve «Sin permiso». En los 4 proyectos (escritorio y teléfono).
  */
 
@@ -57,13 +57,22 @@ test.describe("Plantilla de WhatsApp abierta desde Argos", () => {
         await esperarSinDesbordes(page);
     });
 
-    test("una empresa que no es del usuario se ignora: sigue la elegida y se limpia la URL", async ({ page, context, baseURL }) => {
+    test("un enlace directo con ?empresa= no cambia la empresa activa (solo el autologin la aplica)", async ({ page, context, baseURL }) => {
         const api = await preparar(page);
         await conSesion(context, baseURL ?? "", SOPORTE.correo);
-        await page.goto(`${FICHA}?empresa=99`);
-        await expect(page).toHaveURL(new RegExp(`${FICHA}$`));
+        await page.goto(`${FICHA}?empresa=20`);
         await expect(page.getByRole("heading", { name: "Aviso de corte", level: 1 })).toBeVisible();
         expect(await page.evaluate(() => localStorage.getItem("iris-empresa"))).toBe("10");
+        expect(lecturasFicha(api).length).toBeGreaterThan(0);
         expect(lecturasFicha(api).every((p) => p.empresa === "10")).toBe(true);
+    });
+
+    test("plantilla que no está en la empresa activa: dice dónde la buscó y cómo cambiar", async ({ page, context, baseURL }) => {
+        await preparar(page);
+        await conSesion(context, baseURL ?? "", SOPORTE.correo);
+        await page.goto("/administracion/plantillas-whatsapp/999999");
+        await expect(page.getByText("Plantilla no encontrada")).toBeVisible();
+        await expect(page.getByText("La buscamos en Cable Norte. Si es de otra de tus empresas, cámbiala con el selector de empresa")).toBeVisible();
+        await esperarSinDesbordes(page);
     });
 });

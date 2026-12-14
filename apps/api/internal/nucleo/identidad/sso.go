@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
+	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	identidadbd "github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad/bd"
@@ -82,6 +83,35 @@ type DestinoSSO struct {
 	Ruta      string `json:"ruta,omitempty" required:"false" maxLength:"120" doc:"Solo con plantilla_whatsapp (0.16.1): la ruta de la plantilla tal como vino en GET /integraciones/argosisp/plantillas-whatsapp (/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}); otra forma, 422"`
 }
 
+// plantillaVisibleParaArgos: la plantilla del destino existe, su empresa dueña es la de la ruta y §6.7 se
+// la muestra a alguna empresa del alcance del conector (la misma consulta que lee Argos). Si no, 422 en
+// destino.ruta: Argos solo abre plantillas que Iris le dio.
+func plantillaVisibleParaArgos(ctx context.Context, t *auditoria.Tx, id int64, empresa *int64) error {
+	var duena int64
+	if empresa != nil {
+		duena = *empresa
+	}
+	e, err := ResolverEmpresa(ctx, identidadbd.New(t), "")
+	if err != nil {
+		return err
+	}
+	empresas := e.Disponibles
+	if e.Estado == contexto.EmpresaSinConector {
+		empresas = []int64{0}
+	}
+	q := mensajeriabd.New(t)
+	for _, emp := range empresas {
+		fs, err := q.PlantillasWAParaArgos(ctx, mensajeriabd.PlantillasWAParaArgosParams{Empresa: emp, Despues: id - 1, Limite: 1})
+		if err != nil {
+			return err
+		}
+		if len(fs) == 1 && fs[0].ID == id && fs[0].EmpresaDuena == duena {
+			return nil
+		}
+	}
+	return nucleo.Validacion(nucleo.ErrorCampo{Field: "destino.ruta", Message: "Esa plantilla no está entre las que Iris muestra a Argos", Rule: "plantilla"})
+}
+
 // leerDestinoSSO valida el destino según su tipo: devuelve el id y la empresa (solo plantilla_whatsapp).
 func leerDestinoSSO(d DestinoSSO) (id int64, empresa *int64, err error) {
 	invalido := func(campo, msg string) error {
@@ -134,6 +164,11 @@ func nuevoEmitirTicketSSO(cfg Config) *auditoria.Caso[EntradaEmitirTicketSSO, Ti
 			destino, destinoEmpresa, err := leerDestinoSSO(in.Destino)
 			if err != nil {
 				return TicketSSOEmitido{}, err
+			}
+			if in.Destino.Tipo == "plantilla_whatsapp" {
+				if err := plantillaVisibleParaArgos(ctx, t, destino, destinoEmpresa); err != nil {
+					return TicketSSOEmitido{}, err
+				}
 			}
 			c, err := q.ConectorActivoDeSistema(ctx, sistemaSSO)
 			if errors.Is(err, pgx.ErrNoRows) {

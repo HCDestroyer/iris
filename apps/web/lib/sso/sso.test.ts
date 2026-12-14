@@ -1,7 +1,7 @@
 import { crearCliente } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
 import { activoQueReemplaza, enlaceValido, textoMotivoOrigen, type Conector } from "../integraciones/presentacion";
-import { descartarVinculacion, destinoSeguro, mensajeSSO } from "./sso";
+import { descartarVinculacion, destinoSeguro, mensajeSSO, separarEmpresaDestino } from "./sso";
 
 const O = "http://iris.test";
 
@@ -32,6 +32,10 @@ describe("destino del autologin", () => {
             "//malo.test/administracion/plantillas-whatsapp/12",
             "/administracion/plantillas/12",
             "/administracion/usuarios/12",
+            "/Administracion/plantillas-whatsapp/12",
+            "/administracion%2Fplantillas-whatsapp/12",
+            "/administracion/plantillas-whatsapp%2F12",
+            "/administracion/plantillas-whatsapp/1/",
         ]) {
             expect(destinoSeguro(ruta, O)).toBe("/");
         }
@@ -41,6 +45,14 @@ describe("destino del autologin", () => {
         for (const ruta of ["https://malo.test/tickets/1", "//malo.test/tickets/1", "/\\malo.test", "/usuarios/1", "/tickets/1?x=https://malo", "/tickets/abc", "/entrar", "", null, undefined]) {
             expect(destinoSeguro(ruta, O)).toBe("/");
         }
+    });
+});
+
+describe("empresa del destino (solo el autologin la aplica)", () => {
+    it("separa ?empresa= de la ficha de la plantilla", () => {
+        expect(separarEmpresaDestino("/administracion/plantillas-whatsapp/12?empresa=3")).toEqual({ ruta: "/administracion/plantillas-whatsapp/12", empresa: 3 });
+        expect(separarEmpresaDestino("/administracion/plantillas-whatsapp/12")).toEqual({ ruta: "/administracion/plantillas-whatsapp/12", empresa: undefined });
+        expect(separarEmpresaDestino("/tickets/1")).toEqual({ ruta: "/tickets/1", empresa: undefined });
     });
 });
 

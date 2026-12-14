@@ -16,12 +16,15 @@ export function CargaRegistro<T>({
     lectura,
     que,
     noEncontrado,
+    noEncontradoDescripcion = "No existe o no está en tu alcance.",
     children,
 }: {
     lectura: EstadoLectura<T | null> & { reintentar: () => void };
     /** «el usuario», «la ficha del técnico»… */
     que: string;
     noEncontrado: string;
+    /** Texto bajo «no encontrado» (por omisión, «No existe o no está en tu alcance.»). */
+    noEncontradoDescripcion?: string;
     children: (datos: T) => ReactNode;
 }) {
     if (lectura.estado === "cargando") {
@@ -30,7 +33,7 @@ export function CargaRegistro<T>({
     if ((lectura.estado === "error" && lectura.error instanceof ErrorApi && lectura.error.estado === 404) || (lectura.estado === "listo" && lectura.datos === null)) {
         return (
             <Tarjeta>
-                <EstadoVacio icono={SearchX} titulo={noEncontrado} descripcion="No existe o no está en tu alcance." />
+                <EstadoVacio icono={SearchX} titulo={noEncontrado} descripcion={noEncontradoDescripcion} />
             </Tarjeta>
         );
     }

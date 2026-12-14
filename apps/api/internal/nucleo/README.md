@@ -31,7 +31,8 @@ Subpaquetes:
   **Autologin desde Argos** (`sso.go`, «Ver en Iris»): Argos pide `POST /integraciones/argosisp/sso/tickets`
   (`sso.emitir`, solo con el `iris_pat_` entregado al conector activo; 60 s, un uso, SHA-256; destinos
   `ticket`, `orden`, `prospecto` por id y, desde 0.16.1, `plantilla_whatsapp` por la `ruta` de §6.7 con el
-  patrón exacto de `nucleo.LeerRutaPlantillaWhatsApp`); la
+  patrón exacto de `nucleo.LeerRutaPlantillaWhatsApp` y solo si §6.7 se la muestra a una empresa del
+  alcance del conector); la
   página `/sso/entrar` canjea (`POST /sso/canjear`): con vínculo abre la sesión (pendiente de MFA
   si lo tiene; TOTP obligatorio para los privilegiados; sesión de origen `sso`, 8 h, con
   re-autenticación `POST /sesion/reautenticar` para las acciones sensibles), sin vínculo deja la
