@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.53.0](https://github.com/HCDestroyer/iris/compare/v0.52.0...v0.53.0) (2026-12-14)
+
+
+### Funcionalidades
+
+* **mensajeria:** contrato 0.16.1 — ruta de cada plantilla de WhatsApp para Argos y destino del autologin ([#405](https://github.com/HCDestroyer/iris/issues/405)) ([373ce9d](https://github.com/HCDestroyer/iris/commit/373ce9d76446d38f1016566936ff66a7000777f3))
+
 ## [0.52.0](https://github.com/HCDestroyer/iris/compare/v0.51.0...v0.52.0) (2026-12-12)
 
 
