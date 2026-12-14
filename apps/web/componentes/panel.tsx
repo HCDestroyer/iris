@@ -4,7 +4,7 @@ import { AvatarCuenta, Aviso, Boton, cn, EncabezadoPanel, FilaCuentaMenu, Provee
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useId, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { limpiarClientesRecientes } from "@/lib/clientes/selector";
@@ -12,7 +12,7 @@ import { limpiarBorradores } from "@/lib/conversaciones/borradores";
 import { useNoLeidosConversaciones } from "@/lib/conversaciones/contador";
 import { ProveedorDisponibilidad, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
 import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from "@/lib/cuenta/sesion";
-import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
+import { empresaDeLaUrl, guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
 import { buscarAjustes, contextoDe, esRutaAjustes, tituloGrupo } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
 import { alcanceDe, entradaActiva, menuAgrupado, type GrupoVisible } from "@/lib/menu";
@@ -87,6 +87,30 @@ export function Panel({ children }: { children: ReactNode }) {
     );
     const pedirEmpresa = useCallback(() => setPedida(true), []);
 
+    // Empresa pedida por la URL (`?empresa=<id>` en la ficha de una plantilla de WhatsApp, destino del
+    // autologin de Argos, 0.16.1): se activa solo si es una de las del usuario; si no, se ignora. Después
+    // se quita de la URL para que no vuelva a imponerse. Mientras cambia, la pantalla no lee con la anterior.
+    const [atendida, setAtendida] = useState<string | null>(null);
+    const busqueda = typeof window === "undefined" ? "" : window.location.search;
+    const empresaPedida = atendida === `${ruta}${busqueda}` ? undefined : empresaDeLaUrl(ruta, busqueda);
+    const datosYo = yo.estado === "listo" ? yo.datos : undefined;
+    const cambiarA =
+        empresaPedida !== undefined && datosYo && (datosYo.empresas ?? []).some((e) => e.id === empresaPedida) && datosYo.empresaActiva?.id !== empresaPedida
+            ? empresaPedida
+            : undefined;
+    const intentada = useRef<number | undefined>(undefined);
+    useEffect(() => {
+        if (!datosYo || empresaPedida === undefined) return;
+        if (cambiarA !== undefined && intentada.current !== cambiarA) {
+            intentada.current = cambiarA;
+            elegirEmpresa(cambiarA);
+            return;
+        }
+        // Ya activa, no es suya o el cambio no prosperó: se quita de la URL.
+        setAtendida(`${ruta}${busqueda}`);
+        window.history.replaceState(window.history.state, "", window.location.pathname);
+    }, [datosYo, empresaPedida, cambiarA, elegirEmpresa, ruta, busqueda]);
+
     // Contraseña temporal (tras un reinicio de MFA): `GET /yo` lo dice y cualquier otra petición
     // responde 403 `cambio_contrasena_requerido`. En los dos casos solo queda cambiarla.
     const router = useRouter();
@@ -100,7 +124,7 @@ export function Panel({ children }: { children: ReactNode }) {
     }, [debeCambiar, router]);
     const refrescarSesion = useCallback(() => void refrescar(), [refrescar]);
 
-    if (debeCambiar) {
+    if (debeCambiar || cambiarA !== undefined) {
         return <EsqueletoPanel />;
     }
     if (yo.estado === "listo") {

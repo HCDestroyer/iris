@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,7 +114,7 @@ func TestPlantillasWhatsAppParaArgos(t *testing.T) {
 			}
 			sort.Strings(claves)
 			// Nunca la cuenta, el id de Meta ni el motivo del rechazo.
-			if !slices.Equal(claves, []string{"categoria", "codigos_aviso", "estado", "idioma", "nombre", "vista_previa"}) {
+			if !slices.Equal(claves, []string{"categoria", "codigos_aviso", "estado", "idioma", "nombre", "ruta", "vista_previa"}) {
 				t.Fatalf("campos de más o de menos: %v", claves)
 			}
 			out[fmt.Sprint(p["nombre"])] = p
@@ -139,6 +140,28 @@ func TestPlantillasWhatsAppParaArgos(t *testing.T) {
 	}
 	if l["a_rechazada_"+sufijo]["estado"] != "REJECTED" {
 		t.Fatalf("rechazada: %v", l["a_rechazada_"+sufijo])
+	}
+
+	// 0.16.1: la ruta de la ficha en el panel, relativa, con el id interno de Iris y la empresa dueña de la
+	// cuenta (la prestada, la de B), nunca el id de la cuenta ni el de Meta.
+	for _, n := range quiero {
+		var pid, empresa int64
+		var waba, meta string
+		if err := e.bd.QueryRow(e.ctx, `SELECT id, empresa_id, waba_id, meta_id FROM mensajeria.plantillas_whatsapp WHERE nombre = $1`, n+"_"+sufijo).
+			Scan(&pid, &empresa, &waba, &meta); err != nil {
+			t.Fatal(err)
+		}
+		quiere := fmt.Sprintf("/administracion/plantillas-whatsapp/%d?empresa=%d", pid, empresa)
+		got := fmt.Sprint(l[n+"_"+sufijo]["ruta"])
+		if got != quiere || strings.Contains(got, waba) || strings.Contains(got, meta) {
+			t.Fatalf("ruta de %s: %q, quería %q", n, got, quiere)
+		}
+		if id2, emp2, ok := nucleo.LeerRutaPlantillaWhatsApp(got); !ok || id2 != pid || emp2 != empresa {
+			t.Fatalf("la ruta de %s no pasa el patrón del autologin: %q", n, got)
+		}
+	}
+	if !strings.HasSuffix(fmt.Sprint(l["b_prestada_"+sufijo]["ruta"]), fmt.Sprintf("?empresa=%d", empB)) {
+		t.Fatalf("la prestada se abre con la empresa dueña: %v", l["b_prestada_"+sufijo]["ruta"])
 	}
 
 	// Sin caché y por páginas: recorrer de a 2 da lo mismo que una página grande.

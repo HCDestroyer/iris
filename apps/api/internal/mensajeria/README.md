@@ -212,6 +212,10 @@ cada variable recibe su dato (`parametros`): las variables del aviso, los deriva
   catálogo de §6.3; `vista_previa` es el cuerpo con `{{dato}}`. Nunca el id de la cuenta, el id de
   Meta ni el motivo de un rechazo. No audita la lectura correcta (como `GET /mensajeria/plantillas`).
   Los números sin cuenta (`wabaId` vacío, con su mapa propio) no salen: no tienen estado de Meta.
+  Desde 0.16.1 cada plantilla trae `ruta`: la ficha en el panel, relativa
+  (`/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}`, con el id interno de Iris y la
+  empresa dueña de la cuenta; sin `?empresa=` si es de la instalación sin empresa). Argos la abre con
+  la URL del conector o la manda como destino del autologin (`destino: { tipo: plantilla_whatsapp, ruta }`).
 
 ## Chat interno del equipo (fase 1)
 

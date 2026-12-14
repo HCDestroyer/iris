@@ -23,7 +23,7 @@ import (
 //  1. El servidor de Argos pide POST /api/v1/integraciones/argosisp/sso/tickets con el iris_pat_
 //     que Iris le entregó en el canje del conector activo (token_entregado_id; cualquier otro
 //     token, 403) y el permiso sso.emitir, con su usuario (id_externo, correo, nombre) y el
-//     destino (ticket, orden o prospecto, ids de Iris). Recibe <IRIS_BASE_URL>/sso/entrar#<ticket>:
+//     destino (ticket, orden o prospecto, ids de Iris; o plantilla_whatsapp con la ruta de §6.7, 0.16.1). Recibe <IRIS_BASE_URL>/sso/entrar#<ticket>:
 //     32 bytes aleatorios, 60 s, un solo uso, atado al conector; solo se guarda su SHA-256. Tope de
 //     SSOTopeEmision por conector y minuto (429) y alerta si pide tickets para muchos id_externo.
 //  2. La página /sso/entrar (I3) canjea el ticket con POST /api/v1/sso/canjear { ticket }:
@@ -74,10 +74,40 @@ type UsuarioExternoSSO struct {
 	Nombre           *string `json:"nombre,omitempty" required:"false" nullable:"true" maxLength:"200"`
 }
 
-// DestinoSSO es el recurso de Iris al que va el usuario.
+// DestinoSSO es el recurso de Iris al que va el usuario. Lista cerrada: ticket, orden y prospecto por id;
+// plantilla_whatsapp (0.16.1) por la `ruta` que Iris le dio a Argos en §6.7, validada con el patrón exacto.
 type DestinoSSO struct {
-	Tipo      string `json:"tipo" enum:"ticket,orden,prospecto"`
-	IDExterno string `json:"id_externo" pattern:"^[1-9][0-9]{0,17}$" doc:"Id de Iris del ticket, la orden o el prospecto"`
+	Tipo      string `json:"tipo" enum:"ticket,orden,prospecto,plantilla_whatsapp"`
+	IDExterno string `json:"id_externo,omitempty" required:"false" pattern:"^[1-9][0-9]{0,17}$" doc:"Id de Iris del ticket, la orden o el prospecto (obligatorio para esos tipos; con plantilla_whatsapp, opcional y debe ser el de la ruta)"`
+	Ruta      string `json:"ruta,omitempty" required:"false" maxLength:"120" doc:"Solo con plantilla_whatsapp (0.16.1): la ruta de la plantilla tal como vino en GET /integraciones/argosisp/plantillas-whatsapp (/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}); otra forma, 422"`
+}
+
+// leerDestinoSSO valida el destino según su tipo: devuelve el id y la empresa (solo plantilla_whatsapp).
+func leerDestinoSSO(d DestinoSSO) (id int64, empresa *int64, err error) {
+	invalido := func(campo, msg string) error {
+		return nucleo.Validacion(nucleo.ErrorCampo{Field: "destino." + campo, Message: msg, Rule: "pattern"})
+	}
+	if d.Tipo == "plantilla_whatsapp" {
+		pid, emp, ok := nucleo.LeerRutaPlantillaWhatsApp(d.Ruta)
+		if !ok {
+			return 0, nil, invalido("ruta", "Ruta inválida: debe ser /administracion/plantillas-whatsapp/{id} con ?empresa={id} opcional")
+		}
+		if d.IDExterno != "" && d.IDExterno != strconv.FormatInt(pid, 10) {
+			return 0, nil, invalido("id_externo", "No es el id de la ruta")
+		}
+		if emp > 0 {
+			empresa = &emp
+		}
+		return pid, empresa, nil
+	}
+	if d.Ruta != "" {
+		return 0, nil, invalido("ruta", "Solo el destino plantilla_whatsapp lleva ruta")
+	}
+	id, perr := strconv.ParseInt(d.IDExterno, 10, 64)
+	if perr != nil || id <= 0 {
+		return 0, nil, invalido("id_externo", "Id inválido")
+	}
+	return id, nil, nil
 }
 
 // EntradaEmitirTicketSSO es el cuerpo que manda Argos (snake_case, como el contrato §1.5).
@@ -101,9 +131,9 @@ func nuevoEmitirTicketSSO(cfg Config) *auditoria.Caso[EntradaEmitirTicketSSO, Ti
 		Accion: "sso.emitir", Permiso: nucleo.PermSSOEmitir, SinEmpresa: true,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaEmitirTicketSSO) (TicketSSOEmitido, error) {
 			q := identidadbd.New(t)
-			destino, err := strconv.ParseInt(in.Destino.IDExterno, 10, 64)
-			if err != nil || destino <= 0 {
-				return TicketSSOEmitido{}, nucleo.Validacion(nucleo.ErrorCampo{Field: "destino.id_externo", Message: "Id inválido", Rule: "pattern"})
+			destino, destinoEmpresa, err := leerDestinoSSO(in.Destino)
+			if err != nil {
+				return TicketSSOEmitido{}, err
 			}
 			c, err := q.ConectorActivoDeSistema(ctx, sistemaSSO)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -141,7 +171,7 @@ func nuevoEmitirTicketSSO(cfg Config) *auditoria.Caso[EntradaEmitirTicketSSO, Ti
 				ConectorID: c.ID, TicketHash: Hash256(ticket), UsuarioExterno: in.Usuario.IDExterno,
 				Correo: valorODefecto(in.Usuario.Correo), Nombre: valorODefecto(in.Usuario.Nombre),
 				CorreoVerificado: in.Usuario.CorreoVerificado != nil && *in.Usuario.CorreoVerificado,
-				DestinoTipo:      in.Destino.Tipo, DestinoID: destino, EmitidoTokenID: c.TokenEntregadoID,
+				DestinoTipo:      in.Destino.Tipo, DestinoID: destino, DestinoEmpresaID: destinoEmpresa, EmitidoTokenID: c.TokenEntregadoID,
 				VigenciaSeg: int32(VigenciaTicketSSO / time.Second),
 			})
 			if err != nil {
@@ -192,9 +222,9 @@ type EntradaCanjearSSO struct {
 
 // DestinoSSOResuelto es a dónde lleva el panel al usuario (ruta interna, nunca una URL externa).
 type DestinoSSOResuelto struct {
-	Tipo string `json:"tipo" enum:"ticket,orden,prospecto"`
+	Tipo string `json:"tipo" enum:"ticket,orden,prospecto,plantilla_whatsapp"`
 	ID   int64  `json:"id"`
-	Ruta string `json:"ruta" doc:"Ruta del panel: /tickets/{id}, /ordenes/{id} o /comercial/{id}"`
+	Ruta string `json:"ruta" doc:"Ruta del panel: /tickets/{id}, /ordenes/{id}, /comercial/{id} o /administracion/plantillas-whatsapp/{id}[?empresa={id}] (0.16.1)"`
 }
 
 // UsuarioExternoVisto es el usuario de Argos, para la pantalla de vincular.
@@ -228,8 +258,14 @@ type CanjeSSO struct {
 	vinculacion         string
 }
 
-func rutaDestino(tipo string, id int64) string {
+func rutaDestino(tipo string, id int64, empresa *int64) string {
 	switch tipo {
+	case "plantilla_whatsapp":
+		var e int64
+		if empresa != nil {
+			e = *empresa
+		}
+		return nucleo.RutaPlantillaWhatsApp(id, e)
 	case "orden":
 		return "/ordenes/" + strconv.FormatInt(id, 10)
 	case "prospecto":
@@ -348,7 +384,7 @@ func nuevoCanjearSSO(m *Modulo) *auditoria.Caso[EntradaCanjearSSO, CanjeSSO] {
 					t.Anotar(map[string]any{"resultado": "confirmar_cambio"})
 					return CanjeSSO{Estado: "confirmar_cambio",
 						EntrarComo: &EntrarComoSSO{NombreIris: u.Nombre, IDExterno: vista.UsuarioExterno, NombreExterno: vista.Nombre},
-						Destino:    DestinoSSOResuelto{Tipo: vista.DestinoTipo, ID: vista.DestinoID, Ruta: rutaDestino(vista.DestinoTipo, vista.DestinoID)}}, nil
+						Destino:    DestinoSSOResuelto{Tipo: vista.DestinoTipo, ID: vista.DestinoID, Ruta: rutaDestino(vista.DestinoTipo, vista.DestinoID, vista.DestinoEmpresaID)}}, nil
 				} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 					return CanjeSSO{}, err
 				}
@@ -371,7 +407,7 @@ func nuevoCanjearSSO(m *Modulo) *auditoria.Caso[EntradaCanjearSSO, CanjeSSO] {
 			if !activo {
 				return CanjeSSO{}, conectorApagadoSSO()
 			}
-			salida := CanjeSSO{Destino: DestinoSSOResuelto{Tipo: f.DestinoTipo, ID: f.DestinoID, Ruta: rutaDestino(f.DestinoTipo, f.DestinoID)}}
+			salida := CanjeSSO{Destino: DestinoSSOResuelto{Tipo: f.DestinoTipo, ID: f.DestinoID, Ruta: rutaDestino(f.DestinoTipo, f.DestinoID, f.DestinoEmpresaID)}}
 			v, err := q.VinculoSSO(ctx, identidadbd.VinculoSSOParams{ConectorID: f.ConectorID, UsuarioExterno: f.UsuarioExterno})
 			switch {
 			case errors.Is(err, pgx.ErrNoRows):
@@ -554,7 +590,7 @@ func nuevoVincularSSO() *auditoria.Caso[EntradaVincularSSO, VinculoSSOCreado] {
 			if err != nil {
 				return VinculoSSOCreado{}, err
 			}
-			return VinculoSSOCreado{Vinculo: v, Destino: DestinoSSOResuelto{Tipo: f.DestinoTipo, ID: f.DestinoID, Ruta: rutaDestino(f.DestinoTipo, f.DestinoID)}}, nil
+			return VinculoSSOCreado{Vinculo: v, Destino: DestinoSSOResuelto{Tipo: f.DestinoTipo, ID: f.DestinoID, Ruta: rutaDestino(f.DestinoTipo, f.DestinoID, f.DestinoEmpresaID)}}, nil
 		},
 	})
 }

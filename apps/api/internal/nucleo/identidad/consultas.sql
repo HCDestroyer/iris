@@ -531,8 +531,10 @@ SELECT id, token_entregado_id FROM integracion.conectores WHERE sistema = @siste
 SELECT (estado = 'activo')::boolean AS activo FROM integracion.conectores WHERE id = @id;
 
 -- name: CrearTicketSSO :one
-INSERT INTO nucleo.sso_tickets (conector_id, ticket_hash, usuario_externo, correo, correo_verificado, nombre, destino_tipo, destino_id, emitido_token_id, expira_en)
-VALUES (@conector_id, @ticket_hash, @usuario_externo, @correo, @correo_verificado, @nombre, @destino_tipo, @destino_id, @emitido_token_id,
+INSERT INTO nucleo.sso_tickets (conector_id, ticket_hash, usuario_externo, correo, correo_verificado, nombre, destino_tipo, destino_id,
+    destino_empresa_id, emitido_token_id, expira_en)
+VALUES (@conector_id, @ticket_hash, @usuario_externo, @correo, @correo_verificado, @nombre, @destino_tipo, @destino_id,
+        sqlc.narg('destino_empresa_id'), @emitido_token_id,
         now() + make_interval(secs => @vigencia_seg::integer))
 RETURNING *;
 
@@ -554,7 +556,7 @@ WHERE id = @id
 RETURNING vinculacion_expira_en::timestamptz;
 
 -- name: VerTicketSSO :one
-SELECT id, conector_id, usuario_externo, nombre, destino_tipo, destino_id FROM nucleo.sso_tickets
+SELECT id, conector_id, usuario_externo, nombre, destino_tipo, destino_id, destino_empresa_id FROM nucleo.sso_tickets
 WHERE ticket_hash = @ticket_hash AND canjeado_en IS NULL AND expira_en > now();
 
 -- name: BloquearEmisionSSO :exec

@@ -37,6 +37,12 @@ export const TICKETS = {
     requiereMfa: tk("RequiereMfa"),
     inactiva: tk("CuentaInactiva"),
     canjes: tk("DemasiadosCanjes"),
+    /** 0.16.1: la ficha de una plantilla de WhatsApp con la empresa dueña (20). */
+    plantilla: tk("PlantillaWhatsApp"),
+    /** La misma ruta con algo de más: el panel la descarta y va al inicio. */
+    plantillaMala: tk("PlantillaWhatsAppMala"),
+    /** Un usuario sin plantillas_whatsapp.ver: «Sin permiso». */
+    plantillaSinPermiso: tk("PlantillaWhatsAppSinPermiso"),
 } as const;
 
 export const EXTERNO_CARLOS: Externo = { idExterno: "argos-77", correo: "carlos@iris.test", correoVerificado: false, nombre: "Carlos Ruiz (Argos)" };
@@ -185,7 +191,7 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
             if (t === TICKETS.inactiva) return (await err(403, "prohibido", "Sin permiso"), true);
             if (t === TICKETS.canjes) return (await err(429, "demasiados_canjes", "Demasiados canjes"), true);
 
-            const destino = (tipo: "ticket" | "orden" | "prospecto", id: number, ruta: string) => ({ tipo, id, ruta });
+            const destino = (tipo: Canje["destino"]["tipo"], id: number, ruta: string) => ({ tipo, id, ruta });
             const usuario = (correo: string) => {
                 const u = deps.usuarios().find((x) => x.correo === correo);
                 return u ? deps.ver(u) : undefined;
@@ -217,6 +223,11 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
             };
             if (t === TICKETS.sesion) return (await entrar("sofia@iris.test", destino("ticket", 1, "/tickets/1")), true);
             if (t === TICKETS.destinoExterno) return (await entrar("sofia@iris.test", destino("ticket", 1, "https://malo.test/tickets/1")), true);
+            if (t === TICKETS.plantilla) return (await entrar("sofia@iris.test", destino("plantilla_whatsapp", 501, "/administracion/plantillas-whatsapp/501?empresa=20")), true);
+            if (t === TICKETS.plantillaMala) {
+                return (await entrar("sofia@iris.test", destino("plantilla_whatsapp", 501, "/administracion/plantillas-whatsapp/501?empresa=20&siguiente=//malo.test")), true);
+            }
+            if (t === TICKETS.plantillaSinPermiso) return (await entrar("lucia@iris.test", destino("plantilla_whatsapp", 501, "/administracion/plantillas-whatsapp/501?empresa=10")), true);
             if (t === TICKETS.mfa) return (await entrar("mario@iris.test", destino("orden", 1, "/ordenes/1")), true);
             if (t === TICKETS.vincular || t === TICKETS.vincularVerificado || t === TICKETS.vincularVerificado2) {
                 usados.add(t);

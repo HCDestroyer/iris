@@ -12,6 +12,31 @@ describe("destino del autologin", () => {
         expect(destinoSeguro("/comercial/40", O)).toBe("/comercial/40");
     });
 
+    it("acepta la ficha de una plantilla de WhatsApp, con o sin la empresa (0.16.1)", () => {
+        expect(destinoSeguro("/administracion/plantillas-whatsapp/12", O)).toBe("/administracion/plantillas-whatsapp/12");
+        expect(destinoSeguro("/administracion/plantillas-whatsapp/12?empresa=3", O)).toBe("/administracion/plantillas-whatsapp/12?empresa=3");
+    });
+
+    it("rechaza cualquier variación de la ruta de la plantilla", () => {
+        for (const ruta of [
+            "/administracion/plantillas-whatsapp",
+            "/administracion/plantillas-whatsapp/0",
+            "/administracion/plantillas-whatsapp/12/editar",
+            "/administracion/plantillas-whatsapp/12?empresa=0",
+            "/administracion/plantillas-whatsapp/12?empresa=3&siguiente=https://malo.test",
+            "/administracion/plantillas-whatsapp/12?cuenta=123456789",
+            "/administracion/plantillas-whatsapp/12#x",
+            "/administracion/plantillas-whatsapp/1234567890123456789",
+            "/administracion/plantillas-whatsapp/abc",
+            "https://malo.test/administracion/plantillas-whatsapp/12",
+            "//malo.test/administracion/plantillas-whatsapp/12",
+            "/administracion/plantillas/12",
+            "/administracion/usuarios/12",
+        ]) {
+            expect(destinoSeguro(ruta, O)).toBe("/");
+        }
+    });
+
     it("cualquier otra cosa va al inicio (nunca a una URL externa)", () => {
         for (const ruta of ["https://malo.test/tickets/1", "//malo.test/tickets/1", "/\\malo.test", "/usuarios/1", "/tickets/1?x=https://malo", "/tickets/abc", "/entrar", "", null, undefined]) {
             expect(destinoSeguro(ruta, O)).toBe("/");

@@ -583,3 +583,63 @@ func TestIdempotenciaLiberaRechazoDeAutorizacion(t *testing.T) {
 		t.Fatalf("misma clave tras reautenticar: %d %s", r.status, r.crudo)
 	}
 }
+
+// 0.16.1: destino plantilla_whatsapp con la ruta que Iris le dio a Argos en §6.7. Solo el patrón exacto
+// (/administracion/plantillas-whatsapp/{id} con ?empresa={id} opcional); cualquier otra forma se
+// rechaza al emitir (422) y el ticket nunca lleva una ruta que no armó Iris.
+func TestSSODestinoPlantillaWhatsApp(t *testing.T) {
+	e := nuevoEntornoSSO(t, identidad.Config{})
+	ana, _ := e.usuario("lectura")
+	e.vincularCon("u-plantilla", ana)
+	emitirRuta := func(destino map[string]any) respuesta {
+		t.Helper()
+		return e.argos.pedir(http.MethodPost, rutaTicketsSSO, map[string]any{
+			"usuario": map[string]any{"id_externo": "u-plantilla", "nombre": "Ana"},
+			"destino": destino,
+		})
+	}
+	for _, mala := range []string{
+		"", "/", "/administracion/plantillas-whatsapp", "/administracion/plantillas-whatsapp/", "/administracion/plantillas-whatsapp/0",
+		"/administracion/plantillas-whatsapp/12/editar", "/administracion/plantillas-whatsapp/12?empresa=0", "/administracion/plantillas-whatsapp/12?empresa=3&x=1",
+		"/administracion/plantillas-whatsapp/12?cuenta=123456789", "/administracion/plantillas-whatsapp/12#x", "//evil.example/administracion/plantillas-whatsapp/12",
+		"https://evil.example/administracion/plantillas-whatsapp/12", "/administracion/plantillas-whatsapp/12/../../../tickets/1",
+		"/administracion/plantillas-whatsapp/12\n", " /administracion/plantillas-whatsapp/12", "/administracion/plantillas-whatsapp/1234567890123456789",
+		"/tickets/5", "/administracion/plantillas-whatsapp/%31%32",
+	} {
+		emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "ruta": mala}).problema(t, 422, "validacion")
+	}
+	// id_externo, si viene, debe ser el de la ruta; y la ruta solo con plantilla_whatsapp.
+	emitirRuta(map[string]any{"tipo": "plantilla_whatsapp", "id_externo": "13", "ruta": "/administracion/plantillas-whatsapp/12?empresa=3"}).problema(t, 422, "validacion")
+	emitirRuta(map[string]any{"tipo": "ticket", "id_externo": "5", "ruta": "/administracion/plantillas-whatsapp/12"}).problema(t, 422, "validacion")
+	emitirRuta(map[string]any{"tipo": "ticket"}).problema(t, 422, "validacion")
+
+	for _, c := range []struct {
+		destino map[string]any
+		ruta    string
+	}{
+		{map[string]any{"tipo": "plantilla_whatsapp", "ruta": "/administracion/plantillas-whatsapp/12?empresa=3"}, "/administracion/plantillas-whatsapp/12?empresa=3"},
+		{map[string]any{"tipo": "plantilla_whatsapp", "id_externo": "12", "ruta": "/administracion/plantillas-whatsapp/12"}, "/administracion/plantillas-whatsapp/12"},
+	} {
+		r := emitirRuta(c.destino)
+		url, _ := r.cuerpo["url"].(string)
+		_, ticket, ok := strings.Cut(url, "#")
+		if r.status != 201 || !ok {
+			t.Fatalf("emitir %v: %d %s", c.destino, r.status, r.crudo)
+		}
+		nav := e.cliente()
+		r = canjear(nav, ticket)
+		destino, _ := r.cuerpo["destino"].(map[string]any)
+		if r.status != 200 || r.cuerpo["estado"] != "sesion" || destino["tipo"] != "plantilla_whatsapp" || destino["id"] != float64(12) || destino["ruta"] != c.ruta {
+			t.Fatalf("canje %v: %d %s", c.destino, r.status, r.crudo)
+		}
+	}
+	if e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'plantilla_whatsapp' AND destino_id = 12 AND destino_empresa_id = 3`) != 1 ||
+		e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'plantilla_whatsapp' AND destino_id = 12 AND destino_empresa_id IS NULL`) != 1 {
+		t.Fatal("el ticket guarda el id y la empresa de la ruta")
+	}
+	// Los otros destinos siguen sin empresa (la base lo impide).
+	if _, err := pruebas.Pool(t).Exec(context.Background(), `UPDATE nucleo.sso_tickets SET destino_empresa_id = 3 WHERE destino_tipo = 'ticket'`); err == nil &&
+		e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'ticket' AND destino_empresa_id IS NOT NULL`) > 0 {
+		t.Fatal("solo plantilla_whatsapp lleva empresa")
+	}
+}
