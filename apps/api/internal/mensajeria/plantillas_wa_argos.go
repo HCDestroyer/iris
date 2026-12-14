@@ -42,6 +42,9 @@ type PlantillaArgos struct {
 	Estado       string   `json:"estado" doc:"Estado en Meta (APPROVED, PENDING, REJECTED, PAUSED, DISABLED, FLAGGED…). Un aviso sale solo con APPROVED o FLAGGED y sin pausa"`
 	CodigosAviso []string `json:"codigos_aviso" doc:"Códigos de §6.3 que atiende (factura_por_vencer…)"`
 	VistaPrevia  string   `json:"vista_previa" doc:"Texto del mensaje con las variables como {{nombre}}"`
+	// Ruta (0.16.1): la ficha de la plantilla en el panel, relativa; Argos la combina con la URL del
+	// conector o la manda como destino del autologin (§1.3). Solo el id interno de Iris y la empresa dueña.
+	Ruta string `json:"ruta" pattern:"^/administracion/plantillas-whatsapp/[1-9][0-9]{0,17}(\\?empresa=[1-9][0-9]{0,17})?$" doc:"Ruta relativa de la ficha en el panel de Iris (0.16.1): /administracion/plantillas-whatsapp/{id}?empresa={empresa_id}; sin ?empresa= si la plantilla no es de una empresa. Nunca el id de la cuenta ni el de Meta"`
 }
 
 // ListaPlantillasArgos es { data } (§6.7), con nextCursor solo si hay más: un Argos que no pagina ve lo
@@ -116,7 +119,8 @@ func plantillaArgos(f mensajeriabd.PlantillasWAParaArgosRow) PlantillaArgos {
 			codigos = append(codigos, c)
 		}
 	}
-	return PlantillaArgos{Nombre: f.Nombre, Idioma: f.Idioma, Categoria: f.Categoria, Estado: f.Estado, CodigosAviso: codigos, VistaPrevia: d.Cuerpo}
+	return PlantillaArgos{Nombre: f.Nombre, Idioma: f.Idioma, Categoria: f.Categoria, Estado: f.Estado, CodigosAviso: codigos, VistaPrevia: d.Cuerpo,
+		Ruta: nucleo.RutaPlantillaWhatsApp(f.ID, f.EmpresaDuena)}
 }
 
 // registrarPlantillasArgos publica GET RutaPlantillasArgos (§6.7).
@@ -127,7 +131,8 @@ func (m *Modulo) registrarPlantillasArgos(api huma.API) {
 	op.Description += " Solo el token de integración de Argos (otro actor: 403 `solo_integracion_argos`) y solo empresas de su alcance " +
 		"(403 `empresa_no_permitida`). Sin `limit` devuelve todas hasta 500 (`{ data }`, como §6.7) y `nextCursor` solo si hay más; con `limit`, por páginas (cursor atado a la empresa: el de otra, 422). Con `Cache-Control: no-store`. Devuelve las plantillas con el uso «avisos» de las cuentas de WhatsApp de la empresa (con un número suyo activo y conectado en esa cuenta) y, de un número " +
 		"prestado, solo si el préstamo la autoriza a mandar avisos. Sin borradores ni borradas; las de marketing solo con marketing activado. " +
-		"Nunca el id de la cuenta (WABA), el id de Meta ni el motivo de un rechazo. Las plantillas se editan y se aprueban solo en Iris."
+		"Nunca el id de la cuenta (WABA), el id de Meta ni el motivo de un rechazo. Las plantillas se editan y se aprueban solo en Iris. " +
+		"Desde 0.16.1 cada plantilla trae `ruta`: su ficha en el panel, relativa (`/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}`, la empresa dueña de la cuenta), que sirve también como destino del autologin (`destino: { tipo: plantilla_whatsapp, ruta }`)."
 	huma.Register(api, op, func(ctx context.Context, in *EntradaPlantillasArgos) (*salidaPlantillasArgos, error) {
 		l, err := m.PlantillasArgos.Ejecutar(ctx, *in)
 		if err != nil {

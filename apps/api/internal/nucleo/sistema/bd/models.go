@@ -3275,6 +3275,7 @@ type NucleoSsoTicket struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	CorreoVerificado    bool
+	DestinoEmpresaID    *int64
 }
 
 type NucleoSsoVinculo struct {

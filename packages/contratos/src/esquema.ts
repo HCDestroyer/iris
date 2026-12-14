@@ -1657,7 +1657,7 @@ export interface paths {
         };
         /**
          * Plantillas de WhatsApp que puede usar una empresa (contrato Iris ↔ ArgosISP 0.13.0 §6.7)
-         * @description Permiso: `plantillas_whatsapp.leer_integracion`. Solo el token de integración de Argos (otro actor: 403 `solo_integracion_argos`) y solo empresas de su alcance (403 `empresa_no_permitida`). Sin `limit` devuelve todas hasta 500 (`{ data }`, como §6.7) y `nextCursor` solo si hay más; con `limit`, por páginas (cursor atado a la empresa: el de otra, 422). Con `Cache-Control: no-store`. Devuelve las plantillas con el uso «avisos» de las cuentas de WhatsApp de la empresa (con un número suyo activo y conectado en esa cuenta) y, de un número prestado, solo si el préstamo la autoriza a mandar avisos. Sin borradores ni borradas; las de marketing solo con marketing activado. Nunca el id de la cuenta (WABA), el id de Meta ni el motivo de un rechazo. Las plantillas se editan y se aprueban solo en Iris.
+         * @description Permiso: `plantillas_whatsapp.leer_integracion`. Solo el token de integración de Argos (otro actor: 403 `solo_integracion_argos`) y solo empresas de su alcance (403 `empresa_no_permitida`). Sin `limit` devuelve todas hasta 500 (`{ data }`, como §6.7) y `nextCursor` solo si hay más; con `limit`, por páginas (cursor atado a la empresa: el de otra, 422). Con `Cache-Control: no-store`. Devuelve las plantillas con el uso «avisos» de las cuentas de WhatsApp de la empresa (con un número suyo activo y conectado en esa cuenta) y, de un número prestado, solo si el préstamo la autoriza a mandar avisos. Sin borradores ni borradas; las de marketing solo con marketing activado. Nunca el id de la cuenta (WABA), el id de Meta ni el motivo de un rechazo. Las plantillas se editan y se aprueban solo en Iris. Desde 0.16.1 cada plantilla trae `ruta`: su ficha en el panel, relativa (`/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}`, la empresa dueña de la cuenta), que sirve también como destino del autologin (`destino: { tipo: plantilla_whatsapp, ruta }`).
          */
         get: operations["listarPlantillasWhatsAppArgos"];
         put?: never;
@@ -1887,7 +1887,7 @@ export interface paths {
         put?: never;
         /**
          * Emitir un ticket de autologin para un usuario de Argos («Ver en Iris»)
-         * @description Permiso: `sso.emitir`. Lo llama el servidor de Argos (contrato §1.3 → §1.5) con el `iris_pat_` que Iris le entregó al conectar: cualquier otro token o una sesión, 403. Cuerpo en snake_case: `{ usuario: { id_externo, correo?, nombre? }, destino: { tipo: ticket|orden|prospecto, id_externo } }` (ids de Iris). Devuelve `{ url: <IRIS_BASE_URL>/sso/entrar#<ticket>, expira_en }`: 60 s, un solo uso, atado al conector. Sin conector activo con Argos, 409 `conector_apagado`. No comprueba que el destino exista: al entrar, el usuario ve el recurso con sus propios permisos (o el error de acceso de siempre). La respuesta lleva un secreto que no se guarda para `Idempotency-Key`: repetir la clave responde 409 `idempotencia_no_repetible`.
+         * @description Permiso: `sso.emitir`. Lo llama el servidor de Argos (contrato §1.3 → §1.5) con el `iris_pat_` que Iris le entregó al conectar: cualquier otro token o una sesión, 403. Cuerpo en snake_case: `{ usuario: { id_externo, correo?, nombre? }, destino: { tipo: ticket|orden|prospecto, id_externo } }` (ids de Iris) o, desde 0.16.1, `destino: { tipo: plantilla_whatsapp, ruta }` con la `ruta` de `GET /integraciones/argosisp/plantillas-whatsapp` (patrón exacto `/administracion/plantillas-whatsapp/{id}` con `?empresa={id}` opcional; otra forma, o una plantilla que §6.7 no muestra a una empresa del alcance del conector con esa empresa dueña, 422). Solo el autologin aplica `?empresa=` (la página `/sso/entrar`, si el usuario tiene esa empresa). Devuelve `{ url: <IRIS_BASE_URL>/sso/entrar#<ticket>, expira_en }`: 60 s, un solo uso, atado al conector. Sin conector activo con Argos, 409 `conector_apagado`. No comprueba que el destino exista: al entrar, el usuario ve el recurso con sus propios permisos (o el error de acceso de siempre). La respuesta lleva un secreto que no se guarda para `Idempotency-Key`: repetir la clave responde 409 `idempotencia_no_repetible`.
          */
         post: operations["emitirTicketSSO"];
         delete?: never;
@@ -9182,7 +9182,7 @@ export interface paths {
         put?: never;
         /**
          * Entrar con el ticket de autologin de Argos
-         * @description Lo llama la página `/sso/entrar#<ticket>` (sin CSRF, como el login). Ticket vencido, usado o inexistente: 401 `ticket_invalido`; conector apagado: 409 `conector_apagado`. Con vínculo: abre una sesión de origen `sso` del usuario de Iris (cookies `iris_sesion` e `iris_csrf`; dura a lo más 8 h y las acciones sensibles piden `POST /api/v1/sesion/reautenticar`) y responde `estado: sesion`, o `estado: mfa` si tiene MFA (falta `POST /api/v1/sesion/mfa`). Barreras del login: cuenta inactiva, de integración o sin contraseña, 403; bloqueada por fallos, 429 `demasiados_intentos`; con permisos de administración y sin MFA, 403 `sso_requiere_mfa`. Si el navegador ya tiene la sesión completa de **otro** usuario, responde `estado: confirmar_cambio` con `entrarComo` (nombre en Iris, id y nombre en Argos) sin consumir el ticket: repetir con `confirmar: true` cierra esa sesión y entra; si es del mismo usuario, la reutiliza (`estado: sesion`, `sesionReutilizada: true`, sin `sesion`). Sin vínculo: `estado: vincular` con `externo` (id, correo y nombre en Argos) y la cookie `iris_sso_vincular` (HttpOnly, solo `/api/v1/sso`, 10 min). `destino.ruta` es la ruta del panel (`/tickets/{id}`, `/ordenes/{id}` o `/comercial/{id}`): siempre interna. Freno global propio: pasados 1000 canjes fallidos en un minuto, 429 `demasiados_canjes`.
+         * @description Lo llama la página `/sso/entrar#<ticket>` (sin CSRF, como el login). Ticket vencido, usado o inexistente: 401 `ticket_invalido`; conector apagado: 409 `conector_apagado`. Con vínculo: abre una sesión de origen `sso` del usuario de Iris (cookies `iris_sesion` e `iris_csrf`; dura a lo más 8 h y las acciones sensibles piden `POST /api/v1/sesion/reautenticar`) y responde `estado: sesion`, o `estado: mfa` si tiene MFA (falta `POST /api/v1/sesion/mfa`). Barreras del login: cuenta inactiva, de integración o sin contraseña, 403; bloqueada por fallos, 429 `demasiados_intentos`; con permisos de administración y sin MFA, 403 `sso_requiere_mfa`. Si el navegador ya tiene la sesión completa de **otro** usuario, responde `estado: confirmar_cambio` con `entrarComo` (nombre en Iris, id y nombre en Argos) sin consumir el ticket: repetir con `confirmar: true` cierra esa sesión y entra; si es del mismo usuario, la reutiliza (`estado: sesion`, `sesionReutilizada: true`, sin `sesion`). Sin vínculo: `estado: vincular` con `externo` (id, correo y nombre en Argos) y la cookie `iris_sso_vincular` (HttpOnly, solo `/api/v1/sso`, 10 min). `destino.ruta` es la ruta del panel (`/tickets/{id}`, `/ordenes/{id}`, `/comercial/{id}` o `/administracion/plantillas-whatsapp/{id}[?empresa={id}]`): siempre interna. Freno global propio: pasados 1000 canjes fallidos en un minuto, 429 `demasiados_canjes`.
          */
         post: operations["canjearSSO"];
         delete?: never;
@@ -13953,18 +13953,20 @@ export interface components {
             tipo: "cliente" | "servicio";
         };
         DestinoSSO: {
-            /** @description Id de Iris del ticket, la orden o el prospecto */
-            id_externo: string;
+            /** @description Id de Iris del ticket, la orden o el prospecto (obligatorio para esos tipos; con plantilla_whatsapp, opcional y debe ser el de la ruta) */
+            id_externo?: string;
+            /** @description Solo con plantilla_whatsapp (0.16.1): la ruta de la plantilla tal como vino en GET /integraciones/argosisp/plantillas-whatsapp (/administracion/plantillas-whatsapp/{id}?empresa={empresa_id}); otra forma, 422 */
+            ruta?: string;
             /** @enum {string} */
-            tipo: "ticket" | "orden" | "prospecto";
+            tipo: "ticket" | "orden" | "prospecto" | "plantilla_whatsapp";
         };
         DestinoSSOResuelto: {
             /** Format: int64 */
             id: number;
-            /** @description Ruta del panel: /tickets/{id}, /ordenes/{id} o /comercial/{id} */
+            /** @description Ruta del panel: /tickets/{id}, /ordenes/{id}, /comercial/{id} o /administracion/plantillas-whatsapp/{id}[?empresa={id}] (0.16.1) */
             ruta: string;
             /** @enum {string} */
-            tipo: "ticket" | "orden" | "prospecto";
+            tipo: "ticket" | "orden" | "prospecto" | "plantilla_whatsapp";
         };
         DestinosTransferencia: {
             grupos: components["schemas"]["GrupoDestino"][] | null;
@@ -21264,6 +21266,8 @@ export interface components {
             idioma: string;
             /** @description Nombre de la plantilla en Meta */
             nombre: string;
+            /** @description Ruta relativa de la ficha en el panel de Iris (0.16.1): /administracion/plantillas-whatsapp/{id}?empresa={empresa_id}; sin ?empresa= si la plantilla no es de una empresa. Nunca el id de la cuenta ni el de Meta */
+            ruta: string;
             /** @description Texto del mensaje con las variables como {{nombre}} */
             vista_previa: string;
         };

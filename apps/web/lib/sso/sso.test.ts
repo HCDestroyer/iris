@@ -1,7 +1,7 @@
 import { crearCliente } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
 import { activoQueReemplaza, enlaceValido, textoMotivoOrigen, type Conector } from "../integraciones/presentacion";
-import { descartarVinculacion, destinoSeguro, mensajeSSO } from "./sso";
+import { descartarVinculacion, destinoSeguro, mensajeSSO, separarEmpresaDestino } from "./sso";
 
 const O = "http://iris.test";
 
@@ -12,10 +12,47 @@ describe("destino del autologin", () => {
         expect(destinoSeguro("/comercial/40", O)).toBe("/comercial/40");
     });
 
+    it("acepta la ficha de una plantilla de WhatsApp, con o sin la empresa (0.16.1)", () => {
+        expect(destinoSeguro("/administracion/plantillas-whatsapp/12", O)).toBe("/administracion/plantillas-whatsapp/12");
+        expect(destinoSeguro("/administracion/plantillas-whatsapp/12?empresa=3", O)).toBe("/administracion/plantillas-whatsapp/12?empresa=3");
+    });
+
+    it("rechaza cualquier variación de la ruta de la plantilla", () => {
+        for (const ruta of [
+            "/administracion/plantillas-whatsapp",
+            "/administracion/plantillas-whatsapp/0",
+            "/administracion/plantillas-whatsapp/12/editar",
+            "/administracion/plantillas-whatsapp/12?empresa=0",
+            "/administracion/plantillas-whatsapp/12?empresa=3&siguiente=https://malo.test",
+            "/administracion/plantillas-whatsapp/12?cuenta=123456789",
+            "/administracion/plantillas-whatsapp/12#x",
+            "/administracion/plantillas-whatsapp/1234567890123456789",
+            "/administracion/plantillas-whatsapp/abc",
+            "https://malo.test/administracion/plantillas-whatsapp/12",
+            "//malo.test/administracion/plantillas-whatsapp/12",
+            "/administracion/plantillas/12",
+            "/administracion/usuarios/12",
+            "/Administracion/plantillas-whatsapp/12",
+            "/administracion%2Fplantillas-whatsapp/12",
+            "/administracion/plantillas-whatsapp%2F12",
+            "/administracion/plantillas-whatsapp/1/",
+        ]) {
+            expect(destinoSeguro(ruta, O)).toBe("/");
+        }
+    });
+
     it("cualquier otra cosa va al inicio (nunca a una URL externa)", () => {
         for (const ruta of ["https://malo.test/tickets/1", "//malo.test/tickets/1", "/\\malo.test", "/usuarios/1", "/tickets/1?x=https://malo", "/tickets/abc", "/entrar", "", null, undefined]) {
             expect(destinoSeguro(ruta, O)).toBe("/");
         }
+    });
+});
+
+describe("empresa del destino (solo el autologin la aplica)", () => {
+    it("separa ?empresa= de la ficha de la plantilla", () => {
+        expect(separarEmpresaDestino("/administracion/plantillas-whatsapp/12?empresa=3")).toEqual({ ruta: "/administracion/plantillas-whatsapp/12", empresa: 3 });
+        expect(separarEmpresaDestino("/administracion/plantillas-whatsapp/12")).toEqual({ ruta: "/administracion/plantillas-whatsapp/12", empresa: undefined });
+        expect(separarEmpresaDestino("/tickets/1")).toEqual({ ruta: "/tickets/1", empresa: undefined });
     });
 });
 

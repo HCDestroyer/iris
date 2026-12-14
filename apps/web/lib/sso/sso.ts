@@ -23,9 +23,26 @@ export function apiSSO(): ClienteIris {
     return cliente;
 }
 
-const DESTINO = /^\/(tickets|ordenes|comercial)\/\d+$/;
+/**
+ * Lista cerrada de destinos del autologin: ticket, orden, prospecto y (contrato 0.16.1) la ficha de una
+ * plantilla de WhatsApp con `?empresa=<id>` opcional, que el panel valida contra las empresas del usuario.
+ */
+const DESTINO = /^\/(?:(?:tickets|ordenes|comercial)\/\d+|administracion\/plantillas-whatsapp\/[1-9]\d{0,17}(?:\?empresa=[1-9]\d{0,17})?)$/;
 
-/** `destino.ruta` de la API, solo si es interna y de un ticket, orden o prospecto; si no, el inicio. */
+/**
+ * La empresa de un destino de plantilla de WhatsApp (`?empresa=<id>`), separada de la ruta. Solo la usa
+ * el autologin: la fija como empresa activa si es del usuario y navega a la ruta sin el parámetro. El
+ * panel nunca lee `?empresa=` de la URL (un enlace cualquiera no cambia la empresa activa).
+ */
+const CON_EMPRESA = /^(\/administracion\/plantillas-whatsapp\/[1-9]\d{0,17})\?empresa=([1-9]\d{0,17})$/;
+export function separarEmpresaDestino(destino: string): { ruta: string; empresa: number | undefined } {
+    const m = CON_EMPRESA.exec(destino);
+    const empresa = m ? Number(m[2]) : NaN;
+    if (!m?.[1] || !Number.isSafeInteger(empresa)) return { ruta: destino, empresa: undefined };
+    return { ruta: m[1], empresa };
+}
+
+/** `destino.ruta` de la API, solo si es interna y de la lista cerrada (`DESTINO`); si no, el inicio. */
 export function destinoSeguro(ruta: string | null | undefined, origen?: string): string {
     const segura = rutaSegura(ruta, "/", origen);
     return DESTINO.test(segura) ? segura : "/";

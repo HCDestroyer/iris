@@ -12,7 +12,8 @@ import { requiereCambio, rutaCambiarContrasena } from "@/lib/cuenta/sesion";
 import { esquemaCodigoMFA, esquemaInicioSesion, type DatosCodigoMFA, type DatosInicioSesion } from "@/lib/esquemas";
 import { quitarFragmentoDeLaUrl } from "@/lib/fragmento";
 import { ticketDesdeFragmento } from "@/lib/portal/fragmento";
-import { apiSSO, descartarVinculacion, destinoSeguro, mensajeSSO, type CanjeSSO, type MensajeSSO, type UsuarioExterno } from "@/lib/sso/sso";
+import { guardarEmpresa } from "@/lib/empresa";
+import { apiSSO, descartarVinculacion, destinoSeguro, mensajeSSO, separarEmpresaDestino, type CanjeSSO, type MensajeSSO, type UsuarioExterno } from "@/lib/sso/sso";
 import { formatearEspera } from "@/lib/tiempo";
 
 type Usuario = Schema<"Usuario">;
@@ -34,8 +35,21 @@ function ir(ruta: string) {
     window.location.assign(ruta);
 }
 
-function irConUsuario(destino: string, usuario: Usuario | undefined) {
-    ir(requiereCambio(usuario) ? rutaCambiarContrasena(destino) : destino);
+/**
+ * Va al destino. Con `?empresa=` (ficha de una plantilla de WhatsApp, 0.16.1) la fija como empresa
+ * activa solo si es una de las del usuario (`GET /yo` con la sesión nueva) y navega sin el parámetro.
+ */
+async function irConUsuario(destino: string, usuario: Usuario | undefined) {
+    const { ruta, empresa } = separarEmpresaDestino(destino);
+    if (empresa !== undefined) {
+        try {
+            const yo = await resolver(apiSSO().GET("/api/v1/yo"));
+            if ((yo.empresas ?? []).some((e) => e.id === empresa)) guardarEmpresa(empresa);
+        } catch {
+            // Sin /yo se entra con la empresa de siempre.
+        }
+    }
+    ir(requiereCambio(usuario) ? rutaCambiarContrasena(ruta) : ruta);
 }
 
 function problema(e: unknown): { estado: number; codigo: string | undefined } {
@@ -62,7 +76,7 @@ export function EntrarSSO() {
         const destino = destinoSeguro(r.destino?.ruta);
         if (r.estado === "sesion") {
             ticket.current = null;
-            irConUsuario(destino, r.sesion?.usuario);
+            void irConUsuario(destino, r.sesion?.usuario);
             return;
         }
         if (r.estado === "mfa") {
@@ -135,7 +149,7 @@ export function EntrarSSO() {
                 </Pantalla>
             );
         case "mfa":
-            return <PasoCodigo alListo={(u) => irConUsuario(paso.destino, u)} alSalir={() => setPaso({ paso: "error", mensaje: mensajeSSO(401, "ticket_invalido") })} />;
+            return <PasoCodigo alListo={(u) => void irConUsuario(paso.destino, u)} alSalir={() => setPaso({ paso: "error", mensaje: mensajeSSO(401, "ticket_invalido") })} />;
         case "confirmar_cambio":
             return (
                 <Pantalla
@@ -208,7 +222,7 @@ export function EntrarSSO() {
                 <ConfirmarVinculo
                     externo={paso.externo}
                     yo={paso.yo}
-                    alVincular={(destino) => irConUsuario(destinoSeguro(destino), paso.yo)}
+                    alVincular={(destino) => void irConUsuario(destinoSeguro(destino), paso.yo)}
                     alRequerirAdmin={() => setPaso({ paso: "requiere_admin", externo: paso.externo })}
                     alPedirLogin={(aviso) => setPaso({ paso: "login", externo: paso.externo, destino: paso.destino, aviso })}
                     alError={(mensaje) => setPaso({ paso: "error", mensaje })}

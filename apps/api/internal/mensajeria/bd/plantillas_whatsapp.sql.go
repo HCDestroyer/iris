@@ -1471,7 +1471,8 @@ func (q *Queries) PlantillasWADeCuenta(ctx context.Context, arg PlantillasWADeCu
 }
 
 const plantillasWAParaArgos = `-- name: PlantillasWAParaArgos :many
-SELECT p.id, p.nombre, p.idioma, p.categoria, p.estado, p.codigos, p.componentes
+SELECT p.id, p.nombre, p.idioma, p.categoria, p.estado, p.codigos, p.componentes,
+       coalesce(p.empresa_id, 0)::bigint AS empresa_duena
 FROM mensajeria.plantillas_whatsapp p
 WHERE p.id > $1::bigint
   AND p.estado NOT IN ('BORRADOR', 'DELETED', 'ARCHIVED', 'PENDING_DELETION')
@@ -1496,13 +1497,14 @@ type PlantillasWAParaArgosParams struct {
 }
 
 type PlantillasWAParaArgosRow struct {
-	ID          int64
-	Nombre      string
-	Idioma      string
-	Categoria   string
-	Estado      string
-	Codigos     []string
-	Componentes []byte
+	ID           int64
+	Nombre       string
+	Idioma       string
+	Categoria    string
+	Estado       string
+	Codigos      []string
+	Componentes  []byte
+	EmpresaDuena int64
 }
 
 // Lo que Argos lee de una empresa (contrato 0.13.0 §6.7, B32), por páginas (id > @despues): las
@@ -1510,7 +1512,8 @@ type PlantillasWAParaArgosRow struct {
 // de las que es dueña con un número suyo activo y conectado en esa cuenta, y las de la cuenta del número
 // prestado activo que la empresa marcó como su número de avisos (con el uso avisos); nunca las de un
 // préstamo sin el uso avisos. Sin borradores ni borradas, y las de marketing solo con marketing
-// activado por la dueña.
+// activado por la dueña. empresa_duena: la empresa dueña de la cuenta (0 = sin empresa), para la ruta
+// del panel (0.16.1): la ficha se ve con esa empresa activa.
 func (q *Queries) PlantillasWAParaArgos(ctx context.Context, arg PlantillasWAParaArgosParams) ([]PlantillasWAParaArgosRow, error) {
 	rows, err := q.db.Query(ctx, plantillasWAParaArgos, arg.Despues, arg.Empresa, arg.Limite)
 	if err != nil {
@@ -1528,6 +1531,7 @@ func (q *Queries) PlantillasWAParaArgos(ctx context.Context, arg PlantillasWAPar
 			&i.Estado,
 			&i.Codigos,
 			&i.Componentes,
+			&i.EmpresaDuena,
 		); err != nil {
 			return nil, err
 		}

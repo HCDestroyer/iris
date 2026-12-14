@@ -9,6 +9,7 @@ import { idDeParametro } from "@/lib/parametros";
 import * as P from "@/lib/plantillas-whatsapp/api";
 import { nombreMetaDe, valoresDe } from "@/lib/plantillas-whatsapp/reglas";
 import { RUTA } from "@/lib/plantillas-whatsapp/tipos";
+import { useSesion } from "@/lib/sesion";
 import { EstadoVacio, Tarjeta } from "@iris/ui";
 import { MessageSquare } from "lucide-react";
 import { DetallePlantillaWA } from "./detalle";
@@ -33,8 +34,15 @@ function usePlantilla() {
 /** `/administracion/plantillas-whatsapp/[id]`: la ficha (pantalla c). */
 export function CargarDetalle() {
     const lectura = usePlantilla();
+    const { yo, empresas } = useSesion();
+    // Con varias empresas, la plantilla puede ser de otra: se busca solo en la activa.
+    const activa = yo.empresaActiva;
+    const descripcion =
+        empresas.length > 1 && activa
+            ? `La buscamos en ${activa.nombre}. Si es de otra de tus empresas, cámbiala con el selector de empresa y vuelve a abrirla.`
+            : undefined;
     return (
-        <CargaRegistro lectura={lectura} que="la plantilla" noEncontrado="Plantilla no encontrada">
+        <CargaRegistro lectura={lectura} que="la plantilla" noEncontrado="Plantilla no encontrada" noEncontradoDescripcion={descripcion}>
             {(p) => <DetallePlantillaWA plantilla={p} alCambiar={(x) => lectura.reemplazar(x)} recargar={lectura.reintentar} />}
         </CargaRegistro>
     );

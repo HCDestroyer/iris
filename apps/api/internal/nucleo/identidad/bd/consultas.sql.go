@@ -663,10 +663,12 @@ func (q *Queries) CrearSesionPortal(ctx context.Context, arg CrearSesionPortalPa
 }
 
 const crearTicketSSO = `-- name: CrearTicketSSO :one
-INSERT INTO nucleo.sso_tickets (conector_id, ticket_hash, usuario_externo, correo, correo_verificado, nombre, destino_tipo, destino_id, emitido_token_id, expira_en)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-        now() + make_interval(secs => $10::integer))
-RETURNING id, conector_id, ticket_hash, usuario_externo, correo, nombre, destino_tipo, destino_id, emitido_token_id, expira_en, canjeado_en, vinculacion_hash, vinculacion_expira_en, vinculado_en, created_at, updated_at, correo_verificado
+INSERT INTO nucleo.sso_tickets (conector_id, ticket_hash, usuario_externo, correo, correo_verificado, nombre, destino_tipo, destino_id,
+    destino_empresa_id, emitido_token_id, expira_en)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10,
+        now() + make_interval(secs => $11::integer))
+RETURNING id, conector_id, ticket_hash, usuario_externo, correo, nombre, destino_tipo, destino_id, emitido_token_id, expira_en, canjeado_en, vinculacion_hash, vinculacion_expira_en, vinculado_en, created_at, updated_at, correo_verificado, destino_empresa_id
 `
 
 type CrearTicketSSOParams struct {
@@ -678,6 +680,7 @@ type CrearTicketSSOParams struct {
 	Nombre           string
 	DestinoTipo      string
 	DestinoID        int64
+	DestinoEmpresaID *int64
 	EmitidoTokenID   *int64
 	VigenciaSeg      int32
 }
@@ -692,6 +695,7 @@ func (q *Queries) CrearTicketSSO(ctx context.Context, arg CrearTicketSSOParams) 
 		arg.Nombre,
 		arg.DestinoTipo,
 		arg.DestinoID,
+		arg.DestinoEmpresaID,
 		arg.EmitidoTokenID,
 		arg.VigenciaSeg,
 	)
@@ -714,6 +718,7 @@ func (q *Queries) CrearTicketSSO(ctx context.Context, arg CrearTicketSSOParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CorreoVerificado,
+		&i.DestinoEmpresaID,
 	)
 	return i, err
 }
@@ -3250,7 +3255,7 @@ func (q *Queries) TomarAccesoPortal(ctx context.Context, ticketHash []byte) (Nuc
 const tomarTicketSSO = `-- name: TomarTicketSSO :one
 UPDATE nucleo.sso_tickets SET canjeado_en = now(), updated_at = now()
 WHERE ticket_hash = $1 AND canjeado_en IS NULL AND expira_en > now()
-RETURNING id, conector_id, ticket_hash, usuario_externo, correo, nombre, destino_tipo, destino_id, emitido_token_id, expira_en, canjeado_en, vinculacion_hash, vinculacion_expira_en, vinculado_en, created_at, updated_at, correo_verificado
+RETURNING id, conector_id, ticket_hash, usuario_externo, correo, nombre, destino_tipo, destino_id, emitido_token_id, expira_en, canjeado_en, vinculacion_hash, vinculacion_expira_en, vinculado_en, created_at, updated_at, correo_verificado, destino_empresa_id
 `
 
 // Un solo uso: lo marca canjeado solo si estaba vigente.
@@ -3275,6 +3280,7 @@ func (q *Queries) TomarTicketSSO(ctx context.Context, ticketHash []byte) (Nucleo
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CorreoVerificado,
+		&i.DestinoEmpresaID,
 	)
 	return i, err
 }
@@ -3282,7 +3288,7 @@ func (q *Queries) TomarTicketSSO(ctx context.Context, ticketHash []byte) (Nucleo
 const tomarVinculacionSSO = `-- name: TomarVinculacionSSO :one
 UPDATE nucleo.sso_tickets SET vinculado_en = now(), updated_at = now()
 WHERE vinculacion_hash = $1 AND vinculado_en IS NULL AND vinculacion_expira_en > now()
-RETURNING id, conector_id, ticket_hash, usuario_externo, correo, nombre, destino_tipo, destino_id, emitido_token_id, expira_en, canjeado_en, vinculacion_hash, vinculacion_expira_en, vinculado_en, created_at, updated_at, correo_verificado
+RETURNING id, conector_id, ticket_hash, usuario_externo, correo, nombre, destino_tipo, destino_id, emitido_token_id, expira_en, canjeado_en, vinculacion_hash, vinculacion_expira_en, vinculado_en, created_at, updated_at, correo_verificado, destino_empresa_id
 `
 
 // La vinculación pendiente se usa una sola vez y dentro de su plazo.
@@ -3307,6 +3313,7 @@ func (q *Queries) TomarVinculacionSSO(ctx context.Context, vinculacionHash []byt
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CorreoVerificado,
+		&i.DestinoEmpresaID,
 	)
 	return i, err
 }
@@ -3557,17 +3564,18 @@ func (q *Queries) UsuariosPorRol(ctx context.Context, roles []int64) ([]Usuarios
 }
 
 const verTicketSSO = `-- name: VerTicketSSO :one
-SELECT id, conector_id, usuario_externo, nombre, destino_tipo, destino_id FROM nucleo.sso_tickets
+SELECT id, conector_id, usuario_externo, nombre, destino_tipo, destino_id, destino_empresa_id FROM nucleo.sso_tickets
 WHERE ticket_hash = $1 AND canjeado_en IS NULL AND expira_en > now()
 `
 
 type VerTicketSSORow struct {
-	ID             int64
-	ConectorID     int64
-	UsuarioExterno string
-	Nombre         string
-	DestinoTipo    string
-	DestinoID      int64
+	ID               int64
+	ConectorID       int64
+	UsuarioExterno   string
+	Nombre           string
+	DestinoTipo      string
+	DestinoID        int64
+	DestinoEmpresaID *int64
 }
 
 func (q *Queries) VerTicketSSO(ctx context.Context, ticketHash []byte) (VerTicketSSORow, error) {
@@ -3580,6 +3588,7 @@ func (q *Queries) VerTicketSSO(ctx context.Context, ticketHash []byte) (VerTicke
 		&i.Nombre,
 		&i.DestinoTipo,
 		&i.DestinoID,
+		&i.DestinoEmpresaID,
 	)
 	return i, err
 }
