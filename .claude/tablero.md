@@ -83,7 +83,7 @@
 | ✅ | Espejo del contrato | #345 | — |
 | ✅ | Implementación en Iris (claves de los equipos: app de campo, cola cifrada, pendiente y panel) | #380 | agente-claves |
 | ✅ | Interruptor «Exigir claves al cerrar» en Administración → App de campo (no existe aún la pantalla de ajustes de campo) | `agente-ajustes-campo` | #382 |
-| 🔵 | Claves de los equipos en la app de Android (con cifrado local) | #398 | agente-movil-claves |
+| ✅ | Claves de los equipos en la app de Android (con cifrado local) | #398 | agente-movil-claves |
 
 ## Otros
 
@@ -95,8 +95,8 @@
 | ✅ | Asistente que vende: implementación (herramientas, topes, interruptor «Vender») | #381 | agente-ventas |
 | ✅ | «Motivo cuando no suena» (señal de la centralita por receptor) | #387 | agente-ventas |
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
-| 🔵 | Identidad visual de la app de Android (alertas, campos, hojas, animaciones e indicadores) | #399 | agente-movil-identidad |
-| 🔵 | Textos del técnico sin nombres de sistemas | #402 | agente-textos-tecnico |
+| ✅ | Identidad visual de la app de Android (alertas, campos, hojas, animaciones e indicadores) | #399 | agente-movil-identidad |
+| ✅ | Textos del técnico sin nombres de sistemas | #402 | agente-textos-tecnico |
 
 ## Robustez e idempotencia
 
