@@ -1947,10 +1947,10 @@ debajo, la lista (tarjeta de 16 px con pestañas segmentadas Técnicos · Órden
 
 ## Reportes al estilo Argos (pantallas de operación, PR 4, dic. 2026)
 
-- **Indicadores** con su ícono en un azulejo del color de su serie (, por su posición
-  en la fila), la etiqueta, el valor y su dato de apoyo; sin borde (un solo nivel de tarjeta). La
+- **Indicadores** con su ícono en un azulejo del color de su serie (la paleta de las gráficas,
+  elegido por su posición en la fila), la etiqueta, el valor y su dato de apoyo; sin borde (un solo nivel de tarjeta). La
   tarjeta de filtros lleva su título «Filtros» con ícono.
-- Las tablas de desglose siguen como  (cifras que se comparan entre filas; ver «Listas y fichas»).
+- Las tablas de desglose siguen como tablas (`Tabla` de `@iris/ui`: cifras que se comparan entre filas; ver «Listas y fichas»).
 
 ## Tickets al estilo Argos (pantallas de operación, PR 3, dic. 2026)
 
