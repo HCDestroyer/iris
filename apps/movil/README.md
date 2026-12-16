@@ -120,7 +120,9 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
     proximidad que apaga la pantalla junto a la oreja, pantalla encendida y foco de audio). Con la
     pantalla apagada o la app atrás, el módulo local `modules/llamada-activa` (Kotlin, autoenlazado
     por Expo) enciende un servicio en primer plano de tipo micrófono con la notificación «Llamada en
-    curso» (sin él Android silencia el micrófono de una app en segundo plano). No graba nada.
+    curso» (sin él Android silencia el micrófono de una app en segundo plano). No graba nada. El
+    mismo módulo le pasa a la app las reglas de R8 de WebRTC (`android/proguard-rules.pro`, como
+    `consumerProguardFiles`): sin ellas el APK de release no compila.
   - El micrófono se pide al tocar «Llamar por la empresa», con la explicación antes del permiso del
     sistema. Negado para siempre: el aviso lleva «Abrir ajustes».
   - La llamada a pantalla completa: estado («Llamando…», «Sonando…», duración), «Silenciar»,
