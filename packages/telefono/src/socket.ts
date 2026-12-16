@@ -30,10 +30,16 @@ export type OpcionesSocket = {
     origen?: string;
 };
 
+/**
+ * La URL del WebSocket a partir de la ruta (relativa, `/api/v1/…`) y el origen de Iris, sin la clase
+ * `URL`: la de React Native (app de Android) no deja cambiar `protocol`.
+ */
 export function urlWebSocket(ruta: string, origen: string): string {
-    const u = new URL(ruta, origen);
-    u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
-    return u.toString();
+    // Absoluta, o la ruta pegada al origen (sin la barra final de este).
+    const u = /^[a-z][a-z0-9+.-]*:/i.test(ruta) ? ruta : `${origen.replace(/\/+$/, "")}/${ruta.replace(/^\/+/, "")}`;
+    if (u.startsWith("https:")) return `wss:${u.slice("https:".length)}`;
+    if (u.startsWith("http:")) return `ws:${u.slice("http:".length)}`;
+    return u;
 }
 
 export class SocketIris {

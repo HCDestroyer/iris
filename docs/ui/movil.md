@@ -71,6 +71,29 @@ Todos pasan 4,5:1 (texto) y 3:1 (bordes) en claro y oscuro; la prueba `contraste
 - **Aviso emergente** (`AvisoEmergente`, `Toast` de HeroUI): entra desde arriba, se desliza para
   cerrarlo; el ícono en el color del estado.
 
+## Llamar al cliente (dic 2026)
+
+«Llamar por la empresa» y «Llamar desde mi celular», como la app del navegador (maqueta aprobada,
+pantallas 23 a 36) y con los mismos textos (`@iris/sync/campo`, `telefono.ts`):
+
+- **Hoja «Llamar a…»** (`Dialogo`): el número elegido con `Opciones` (contacto en sitio, móvil,
+  principal; con uno solo, la fila sin radios), «Llamar por la empresa» en índigo (`tinta`) con
+  «El cliente ve el número de la empresa · queda en la orden» debajo y «Llamar desde mi celular» de
+  contorno. Si no se ofrece por la empresa, el aviso ámbar dice por qué y el celular pasa a índigo.
+- **Explicación del micrófono** (`Dialogo`) antes del permiso del sistema, con «Mejor desde mi celular».
+- **La llamada a pantalla completa** (`PantallaLlamadaCompleta`, `src/componentes/llamada.tsx`):
+  iniciales en un círculo índigo suave con un anillo que late mientras suena (quieto con «Reducir
+  movimiento»), nombre, número, estado con ícono + texto («Llamando…», «Sonando…»), la duración en
+  cifras de ancho fijo y la píldora con el número de la orden. Abajo `ControlLlamada` de 64 px
+  (Silenciar, Altavoz, Teclado; el elegido en índigo suave con `selected`) y «Colgar» en rojo. El
+  teclado (`TecladoTelefono`) son 12 teclas de 64 px con su nombre para el lector. El «Atrás» de
+  Android no cuelga.
+- **Aviso de la orden** después de intentar: ícono + texto + color, con «Reintentar» o «Llamar otra
+  vez» y «Desde mi celular»; el del micrófono suma «Abrir ajustes».
+- **Indicador del encabezado:** el botón del teléfono con un punto verde (se puede llamar por la
+  empresa) o gris; abre la hoja «Teléfono» con la extensión y el consumo de datos.
+- **Tarjeta «Llamadas»** de la orden, separadas por `Seccion`, con las directas que esperan señal.
+
 ## Animaciones
 
 Solo donde ayudan, cortas y apagadas con «Reducir movimiento» (también las de HeroUI:

@@ -177,8 +177,9 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
   de `@iris/sync/campo`, con `navigator.vibrate` si existe) y la hoja muestra lo detectado con lo
   que parece; un solo candidato se confirma, un QR con serie y MAC llena los dos, la serie o MAC ya
   registrada en la orden se avisa antes de usarla. Linterna con `torch` si la pista lo admite.
-- **Llamar al cliente** (E4c fase 3, `_componentes/telefono.tsx`, `lib/campo/telefono.ts`; contratos/voz.md
-  §3.12; maqueta aprobada, pantallas 23 a 36). Con `centralita.llamar`, «Llamar» abre la hoja «Llamar a…»:
+- **Llamar al cliente** (E4c fase 3, `_componentes/telefono.tsx`; la lógica y los textos en
+  `@iris/sync/campo` (`telefono.ts`, reexportados por `lib/campo/telefono.ts`), compartidos con la app
+  de Android; contratos/voz.md §3.12; maqueta aprobada, pantallas 23 a 36). Con `centralita.llamar`, «Llamar» abre la hoja «Llamar a…»:
   el número de la orden (contacto en sitio, móvil, principal) y dos formas.
   - «Llamar por la empresa»: con la extensión del técnico, por el puente de Iris y con el motor del
     panel (`@iris/telefono`). Abre con `dispositivo: app` y solo marca: sin REGISTER ni entrantes. La

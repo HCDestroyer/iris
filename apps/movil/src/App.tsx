@@ -11,6 +11,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import "./global.css";
 import { AvisoEmergente, Cargando, Pila, useAltoTeclado, type ContenidoAvisoEmergente } from "./componentes";
 import type { ServiciosNativos } from "./campo/contexto";
+import { nativoTelefono } from "./campo/telefono-nativo";
 import { tomarFoto, vaciarCacheFotos } from "./campo/foto";
 import { gpsNativo, posicionSiPermitida, ubicacionPermitida } from "./campo/gps-nativo";
 import { useVolverTrasAusencia } from "./campo/bloqueo";
@@ -76,6 +77,7 @@ function dependenciasNativas(): DependenciasCampo {
                 libres: m.libres,
                 historial: m.historial,
                 chat: m.chat,
+                telefono: m.telefono,
                 nombre: m.nombre,
                 cerrar: () => m.almacen.cerrar(),
                 borrar: () => borrarBase(m),
@@ -86,6 +88,7 @@ function dependenciasNativas(): DependenciasCampo {
         gps: gpsNativo,
         claves: entorno().claves,
         servicios,
+        telefono: nativoTelefono(),
         red: {
             leer: async () => {
                 enLinea = conInternet(await Network.getNetworkStateAsync());

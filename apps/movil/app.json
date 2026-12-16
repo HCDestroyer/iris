@@ -25,7 +25,9 @@
                 "ACCESS_BACKGROUND_LOCATION",
                 "FOREGROUND_SERVICE",
                 "FOREGROUND_SERVICE_LOCATION",
-                "CAMERA"
+                "CAMERA",
+                "RECORD_AUDIO",
+                "MODIFY_AUDIO_SETTINGS"
             ]
         },
         "plugins": [
@@ -65,7 +67,7 @@
                 {
                     "cameraPermission": "Iris usa la cámara para las fotos de evidencia de la orden.",
                     "photosPermission": false,
-                    "microphonePermission": false
+                    "microphonePermission": "Iris Campo usa el micrófono solo mientras llamas a un cliente por la empresa. No graba nada."
                 }
             ]
         ]

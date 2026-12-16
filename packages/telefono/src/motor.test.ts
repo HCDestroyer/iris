@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clasificarCierre, clasificarErrorAbrir, MotorTelefono, type ConfigUa, type EventoSip, type SesionSip, type UaSip } from "./motor";
+import { clasificarCierre, clasificarErrorAbrir, MotorTelefono, tipoCandidato, type ConfigUa, type EventoSip, type SesionSip, type UaSip } from "./motor";
 import { CIERRE_ABRIR, urlWebSocket } from "./socket";
 import type { SesionTelefono } from "./tipos";
 
@@ -282,6 +282,17 @@ describe("conectar", () => {
         expect(clasificarCierre({ codigo: CIERRE_ABRIR, motivo: "abrir", error: new Error("red") }, ahora)).toMatchObject({ detener: false, error: { tipo: "sin_conexion" } });
         expect(clasificarCierre({ codigo: 1006, motivo: "", error: null }, ahora)).toMatchObject({ detener: false });
         expect(urlWebSocket("/api/v1/mensajeria/telefono/sip", "http://127.0.0.1:3503")).toBe("ws://127.0.0.1:3503/api/v1/mensajeria/telefono/sip");
+    });
+
+    it("la URL del WebSocket y el tipo del candidato sin APIs que la app de Android no tiene", () => {
+        // La app de Android pasa el origen de la API (con o sin barra final) y no tiene `URL.protocol` asignable.
+        expect(urlWebSocket("/api/v1/mensajeria/telefono/sip", "https://iris.kns.gt/")).toBe("wss://iris.kns.gt/api/v1/mensajeria/telefono/sip");
+        expect(urlWebSocket("wss://otra.example/sip", "https://iris.kns.gt")).toBe("wss://otra.example/sip");
+        // El navegador da `type`; react-native-webrtc solo la línea del candidato.
+        expect(tipoCandidato({ type: "relay" })).toBe("relay");
+        expect(tipoCandidato({ candidate: "candidate:1 1 udp 41885439 10.0.0.9 50123 typ relay raddr 0.0.0.0 rport 0" })).toBe("relay");
+        expect(tipoCandidato({ candidate: "candidate:2 1 udp 2122260223 192.168.1.4 50000 typ host" })).toBe("host");
+        expect(tipoCandidato(null)).toBeNull();
     });
 });
 
