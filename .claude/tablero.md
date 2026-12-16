@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 16 dic 2026 · `agente-movil-logo` abre #409 (logo de Iris en el ícono, el splash y las notificaciones de la app de Android)
+Última actualización: 16 dic 2026 · `agente-movil-telefono` toma «Llamar por la empresa» en la app de Android
 
 ## Resumen
 
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | Rediseño estilo Argos (fases 1–5) | 100 % | 12 | 0 | 0 |
 | Pantallas de operación al estilo Argos | 100 % | 6 | 0 | 0 |
-| Centralita y teléfono | 100 % | 14 | 0 | 0 |
+| Centralita y teléfono | 93 % | 14 | 1 | 0 |
 | Contrato 0.16.0: claves de los equipos | 75 % | 3 | 1 | 0 |
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
@@ -75,6 +75,7 @@
 | ✅ | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | #391 | agente-llamadas-unificadas |
 | ✅ | Guía de la centralita con el caso real | #390 | agente-doc-centralita |
 | ✅ | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
+| 🟡 | Llamar por la empresa (centralita) en la app de Android | — | agente-movil-telefono |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
