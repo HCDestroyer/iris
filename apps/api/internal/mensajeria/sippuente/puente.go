@@ -717,7 +717,7 @@ func (p *Puente) cancelNavegador(ctx context.Context, req *sip.Request, d *dialo
 	rama := req.Via().Params.GetOr("branch", "")
 	p.mu.Lock()
 	t := p.invites[rama]
-	if t == nil || t.final || d == nil {
+	if t == nil || t.final || d == nil || t.callID != string(*req.CallID()) {
 		local := p.locales[rama]
 		p.mu.Unlock()
 		if local {
@@ -988,6 +988,9 @@ func (p *Puente) reintentar(ctx context.Context, t *transaccion, res *sip.Respon
 	t2 := &transaccion{ramaOriginal: t.ramaOriginal, ramaEnviada: nueva, metodo: t.metodo, delta: d.offset, seqOriginal: t.seqOriginal, texto: texto,
 		intentos: t.intentos + 1, callID: t.callID, creada: time.Now(), otro: t.otro}
 	p.txs[claveTx{nueva, t.metodo}] = t2
+	// La transacción vieja ya terminó (Iris contestó su desafío): un 401/407 retransmitido no dispara otro
+	// reintento y no queda viva hasta vidaInvite.
+	delete(p.txs, claveTx{t.ramaEnviada, t.metodo})
 	if t.metodo == sip.INVITE {
 		p.invites[t.ramaOriginal] = t2
 		d.invite = texto
