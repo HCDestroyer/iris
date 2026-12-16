@@ -30,6 +30,7 @@ on:
       - .github/workflows/voz.yml
       - .github/workflows/voz-release.yml
       - .github/workflows/voz-etiqueta.yml
+      - scripts/ci-espejo-docker.sh
   pull_request:
     paths:
       - infra/voz/**
@@ -40,6 +41,7 @@ on:
       - .github/workflows/voz.yml
       - .github/workflows/voz-release.yml
       - .github/workflows/voz-etiqueta.yml
+      - scripts/ci-espejo-docker.sh
   workflow_dispatch:
 
 permissions:
@@ -73,6 +75,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # Imágenes de Docker Hub por el espejo mirror.gcr.io (el acceso anónimo a Docker Hub falla en los runners).
+      - name: Espejo de Docker Hub
+        run: scripts/ci-espejo-docker.sh
       - name: Instalar, emparejar, usar y desenlazar
         run: sudo -E env "PATH=$PATH" infra/voz/prueba.sh falso
 
@@ -84,6 +89,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # Imágenes de Docker Hub por el espejo mirror.gcr.io (el acceso anónimo a Docker Hub falla en los runners).
+      - name: Espejo de Docker Hub
+        run: scripts/ci-espejo-docker.sh
       - name: Descargar un modelo por el proxy, comprobar su digest y usarlo
         run: sudo -E env "PATH=$PATH" infra/voz/prueba.sh real
 
