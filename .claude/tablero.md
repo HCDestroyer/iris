@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 14 dic 2026 · `agente-plantillas-ruta` abre #405 (contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos; falta el espejo en Argos)
+Última actualización: 16 dic 2026 · `agente-movil-logo` abre #409 (logo de Iris en el ícono, el splash y las notificaciones de la app de Android)
 
 ## Resumen
 
@@ -98,6 +98,7 @@
 | ✅ | Identidad visual de la app de Android (alertas, campos, hojas, animaciones e indicadores) | #399 | agente-movil-identidad |
 | ✅ | Textos del técnico sin nombres de sistemas | #402 | agente-textos-tecnico |
 | 🔵 | Contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos (abrir en Iris con autologin) | #405 | agente-plantillas-ruta |
+| 🔵 | Logo e ícono de la app de Android (ícono adaptable, splash claro/oscuro, notificación) | #409 | agente-movil-logo |
 
 ## Robustez e idempotencia
 
