@@ -116,6 +116,11 @@ const (
 	// maxDeCentralita: transacciones de la Issabel que esperan respuesta del navegador.
 	maxDeCentralita = 256
 	vidaOtro        = 15 * time.Minute
+	// vidaInvite: un INVITE sin respuesta final puede sonar minutos (RFC 3261, Timer C de 3 min o más;
+	// una troncal o un grupo de timbrado de la Issabel, hasta 5): mientras tanto su transacción sigue
+	// viva para que la final (486, 480, 603, 200), el ACK y el CANCEL lleguen. Igual que un diálogo sin
+	// contestar (limpiar).
+	vidaInvite = 5 * time.Minute
 )
 
 // ErrCortado: el puente terminó por Cortar.
@@ -143,6 +148,7 @@ type transaccion struct {
 	creada       time.Time
 	acusada      bool // Iris ya mandó el ACK de su final (401/407 convertido)
 	final        bool
+	finalEn      time.Time // cuándo llegó la respuesta final (el ACK y sus retransmisiones vienen después)
 	// destino: el número del REFER (para el hecho «transferida» con el 2xx).
 	destino string
 	// otro: REGISTER u OPTIONS fuera de un diálogo (su estado vive en Puente.otros).
@@ -850,8 +856,8 @@ func (p *Puente) respuestaCentralita(ctx context.Context, res *sip.Response) err
 	res.CSeq().SeqNo -= t.delta
 	res.Via().Params.Add("branch", t.ramaOriginal)
 	final := res.StatusCode >= 200
-	if final {
-		t.final = true
+	if final && !t.final {
+		t.final, t.finalEn = true, time.Now()
 	}
 	if t.otro && final && t.metodo == sip.OPTIONS {
 		delete(p.otros, t.callID) // un OPTIONS no deja estado
@@ -1162,13 +1168,26 @@ func soloDigitos(s string) bool {
 // limpiar borra transacciones viejas y diálogos terminados (con p.mu tomado).
 func (p *Puente) limpiar() {
 	ahora := time.Now()
+	vencida := func(t *transaccion) bool {
+		if ahora.Sub(t.creada) <= vidaTransaccion {
+			return false
+		}
+		if t.metodo != sip.INVITE {
+			return true
+		}
+		// Un INVITE sigue vivo mientras suena (hasta vidaInvite) y, ya con su final, lo que dura el ACK.
+		if !t.final {
+			return ahora.Sub(t.creada) > vidaInvite
+		}
+		return ahora.Sub(t.finalEn) > vidaTransaccion
+	}
 	for k, t := range p.txs {
-		if ahora.Sub(t.creada) > vidaTransaccion {
+		if vencida(t) {
 			delete(p.txs, k)
 		}
 	}
 	for k, t := range p.invites {
-		if ahora.Sub(t.creada) > vidaTransaccion {
+		if vencida(t) {
 			delete(p.invites, k)
 			delete(p.locales, k)
 		}
@@ -1177,9 +1196,16 @@ func (p *Puente) limpiar() {
 		p.locales = map[string]bool{}
 	}
 	for k, c := range p.pendientesCen {
-		if ahora.Sub(c.creada) > vidaTransaccion {
-			delete(p.pendientesCen, k)
+		edad := ahora.Sub(c.creada)
+		if edad <= vidaTransaccion {
+			continue
 		}
+		// Un INVITE de la Issabel que sigue sonando en el navegador (sin contestar ni rechazar) guarda su
+		// transacción hasta vidaInvite: si no, su 486 o su 200 ya no volverían a la Issabel.
+		if d := p.dialogos[c.callID]; k.metodo == sip.INVITE && d != nil && !d.terminado && !d.confirmado && edad <= vidaInvite {
+			continue
+		}
+		delete(p.pendientesCen, k)
 	}
 	for k, d := range p.otros {
 		if ahora.Sub(d.actividad) > vidaOtro {
