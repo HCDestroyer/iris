@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 16 dic 2026 · `agente-telefono-version` toma «409 después de Probar» y el teléfono en campo
+Última actualización: 16 dic 2026 · `agente-movil-telefono` abre #412 (llamar por la empresa desde la app de Android)
 
 ## Resumen
 
@@ -75,7 +75,7 @@
 | ✅ | Llamadas de WhatsApp y centralita a la vez (un solo ocupado, avisos apilados, una barra) | #391 | agente-llamadas-unificadas |
 | ✅ | Guía de la centralita con el caso real | #390 | agente-doc-centralita |
 | ✅ | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
-| 🟡 | Llamar por la empresa (centralita) en la app de Android | — | agente-movil-telefono |
+| 🔵 | Llamar por la empresa (centralita) en la app de Android | #412 | agente-movil-telefono |
 | 🔵 | Rechazar llamadas que suenan más de un minuto (INVITE vivo mientras suena) | #411 | agente-telefono-wss |
 | 🟡 | Teléfono: 409 después de Probar y "no disponible" en campo (y en campo: llamada transparente, micrófono y audio en el teléfono; teclado físico; aviso sin audio) | — | agente-telefono-version |
 
