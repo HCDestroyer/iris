@@ -13,6 +13,15 @@ UPDATE mensajeria.centralitas SET telefono_activo = @telefono_activo, wss_puerto
 WHERE id = @id
 RETURNING *;
 
+-- name: MarcarTelefonoProbado :one
+-- El resultado de «Probar» con los datos guardados (no sube version: la versión es de lo que configura
+-- una persona, como FijarEstadoCentralita). Subirla dejaba con la versión vieja el formulario desde el que
+-- se probó (409 al guardar sin que nadie más tocara nada) y reiniciaba la conexión del AMI. Solo marca
+-- si la configuración sigue siendo la que se probó (misma version).
+UPDATE mensajeria.centralitas SET telefono_probado_en = sqlc.narg('telefono_probado_en'), updated_at = now()
+WHERE id = @id AND version = @version
+RETURNING *;
+
 -- name: GuardarTelefonoExtension :one
 -- Otra contraseña (otro `sip_secreto_cifrado`, con su nonce) borra el rechazo de la anterior: el rechazo es de la
 -- contraseña, no de un instante. Comparar horas fallaba cuando el puente marcaba el rechazo en el

@@ -1342,8 +1342,13 @@ Recibir llamadas en el teléfono de Iris no pide permiso propio: basta una exten
 - `POST /centralitas/{id}/telefono/probar { wssPuerto?, wssRuta? }` (`centralita.configurar`): conecta
   por TLS al WSS de Asterisk, abre el WebSocket `sip` y manda un `OPTIONS` (sin credenciales): `ok`
   (respondió SIP), `huella_distinta`, `no_es_sip` (abrió pero no habla SIP) o `no_conecta` (un solo error
-  para todo lo demás). Devuelve `huella`. Con los datos guardados y la huella fijada, `ok` deja
-  `telefono_probado_en`. Evento `centralita.telefono_probado`.
+  para todo lo demás). Devuelve `huella`. Con los datos guardados y la huella fijada (sin cuerpo, o con
+  el mismo puerto y ruta que los guardados, como manda el panel), `ok` deja `telefono_probado_en`; otro
+  resultado lo borra solo con el teléfono apagado (encendido se conserva la última prueba que pasó: un
+  tropiezo de la red al probar no apaga el teléfono de la empresa). **Probar no sube `version`** (la
+  versión es de lo que configura una persona, como el estado de la conexión): el formulario abierto
+  guarda después de probar sin 409. Solo marca si la configuración sigue siendo la probada. Evento
+  `centralita.telefono_probado`.
 - `POST /centralitas/{id}/telefono/activar|desactivar { version }` (`centralita.configurar`): encender
   exige `telefono_probado_en` (422 `sin_probar`) y TURN configurado en la instalación (422
   `turn_no_configurado`). Apagar corta todas las conexiones de la empresa (`4003`). Evento

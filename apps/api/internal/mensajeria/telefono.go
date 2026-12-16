@@ -421,8 +421,9 @@ func nuevoCambioTelefono(m *Modulo, accion string, activar bool) *auditoria.Caso
 
 // Probar el WSS --------------------------------------------------------------------------------------
 
-// EntradaProbarTelefono es POST /centralitas/{id}/telefono/probar. Sin datos, prueba los guardados (con
-// la huella fijada) y, si pasa, deja probadoEn; con datos distintos, solo informa (no guarda).
+// EntradaProbarTelefono es POST /centralitas/{id}/telefono/probar. Sin datos (o con los guardados),
+// prueba los guardados (con la huella fijada) y, si pasa, deja probadoEn sin subir version; con datos
+// distintos, solo informa (no guarda).
 type EntradaProbarTelefono struct {
 	ID        int64  `json:"-"`
 	WssPuerto int32  `json:"wssPuerto,omitempty" minimum:"1" maximum:"65535"`
@@ -509,11 +510,16 @@ func nuevoProbarTelefono(m *Modulo) *ProbarTelefono {
 				antes := f.TelefonoProbadoEn
 				if in.Estado == sippuente.PruebaOK {
 					f.TelefonoProbadoEn = &ahora
-				} else {
+				} else if !f.TelefonoActivo {
+					// Apagado, encender vuelve a exigir una prueba que pase. Encendido se conserva la última
+					// que pasó (telefono_activo la exige): un tropiezo de la VPN al probar no apaga el teléfono
+					// de toda la empresa ni responde 422.
 					f.TelefonoProbadoEn = nil
 				}
 				if (antes == nil) != (f.TelefonoProbadoEn == nil) || in.Estado == sippuente.PruebaOK {
-					if f, err = m.guardarTelefono(ctx, q, f); err != nil {
+					// Sin subir version: probar no es configurar (el formulario sigue pudiendo guardar).
+					if f, err = q.MarcarTelefonoProbado(ctx, mensajeriabd.MarcarTelefonoProbadoParams{ID: f.ID, Version: f.Version,
+						TelefonoProbadoEn: f.TelefonoProbadoEn}); err != nil {
 						return Centralita{}, err
 					}
 				}

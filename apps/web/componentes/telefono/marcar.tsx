@@ -50,11 +50,17 @@ export function DialogoMarcar({ t }: { t: ContextoTelefono }) {
                         onChange={(e) => setMarcado(e.target.value.replace(/[^0-9+\s-]/g, ""))}
                         className="h-12 border-0 bg-transparent text-center font-mono text-2xl font-semibold tracking-[0.06em] tabular-nums shadow-none"
                         aria-describedby="ayuda-marcar"
+                        // El foco empieza en el número: se escribe con el teclado físico, Retroceso borra y Enter llama.
+                        autoFocus
                     />
                     <p id="ayuda-marcar" className="min-h-5 text-center text-xs text-muted-foreground" aria-live="polite">
                         {c.tipo === "invalido" ? <span className="text-error">{c.motivo}</span> : c.tipo === "interno" ? "Extensión o grupo del equipo" : c.tipo === "externo" ? "Guatemala" : ""}
                     </p>
-                    <TecladoTelefono etiqueta="Teclado para marcar" alTocar={(d) => setMarcado((m) => (m.replace(/\s/g, "") + d).slice(0, 15))} />
+                    <TecladoTelefono
+                        etiqueta="Teclado para marcar"
+                        alTocar={(d) => setMarcado((m) => (m.replace(/\s/g, "") + d).slice(0, 15))}
+                        alBorrar={() => setMarcado((m) => m.replace(/\s/g, "").slice(0, -1))}
+                    />
                     <div className="flex items-center justify-center gap-6">
                         <span className="w-10" />
                         <Boton type="submit" aria-label="Llamar" disabled={llamando || (c.tipo !== "externo" && c.tipo !== "interno")} className="h-14 w-[4.5rem] rounded-full">

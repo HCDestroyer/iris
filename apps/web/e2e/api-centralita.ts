@@ -274,10 +274,13 @@ export function apiCentralita(o: OpcionesCentralita, emitir: (e: Omit<Evento, "i
         return false;
     }
 
-    /** El teléfono de Iris de la centralita (E4c, e2e/api-telefono.ts). */
-    function telefono(cambio: Partial<NonNullable<Centralita["telefono"]>>) {
+    /**
+     * El teléfono de Iris de la centralita (E4c, e2e/api-telefono.ts). Como el servidor, lo que
+     * configura una persona sube `version`; el resultado de «Probar» (`subeVersion: false`) no.
+     */
+    function telefono(cambio: Partial<NonNullable<Centralita["telefono"]>>, { subeVersion = true }: { subeVersion?: boolean } = {}) {
         if (!centralita?.telefono) return;
-        centralita = { ...centralita, telefono: { ...centralita.telefono, ...cambio }, version: centralita.version + 1 };
+        centralita = { ...centralita, telefono: { ...centralita.telefono, ...cambio }, version: centralita.version + (subeVersion ? 1 : 0) };
     }
 
     return { manejar, sonar, actualizar, recibido, llamadas, extensiones, telefono, consultasHistorial, centralita: () => centralita };

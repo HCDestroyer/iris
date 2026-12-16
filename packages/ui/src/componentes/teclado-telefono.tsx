@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { cn } from "../utilidades";
 import { Boton } from "./boton";
 
@@ -34,9 +34,65 @@ export type PropsTecladoTelefono = {
     etiqueta?: string;
     deshabilitado?: boolean;
     className?: string;
+    /**
+     * Las teclas del teclado físico (0–9, `*`, `#`, también el numérico) cuentan como tocar la tecla
+     * mientras el teclado está a la vista, salvo que el foco esté en un campo de texto (ese ya las
+     * escribe) o vayan con Ctrl, Alt o ⌘ (atajos). De fábrica, sí.
+     */
+    teclasFisicas?: boolean;
+    /** Retroceso del teclado físico fuera de un campo de texto (borrar el último dígito). */
+    alBorrar?: () => void;
 };
 
-export function TecladoTelefono({ alTocar, etiqueta = "Teclado", deshabilitado, className }: PropsTecladoTelefono) {
+/** La tecla del teléfono que corresponde a una tecla física, o `null`. */
+export function teclaDeTelefono(e: Pick<KeyboardEvent, "key" | "code">): string | null {
+    if (/^[0-9*#]$/.test(e.key)) return e.key;
+    const numerico = /^Numpad([0-9])$/.exec(e.code);
+    if (numerico?.[1]) return numerico[1];
+    if (e.code === "NumpadMultiply") return "*";
+    return null;
+}
+
+function escribeTexto(objetivo: EventTarget | null): boolean {
+    if (!(objetivo instanceof HTMLElement)) return false;
+    if (objetivo.isContentEditable) return true;
+    if (objetivo instanceof HTMLTextAreaElement || objetivo instanceof HTMLSelectElement) return true;
+    return objetivo instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit", "reset"].includes(objetivo.type);
+}
+
+export function TecladoTelefono({ alTocar, etiqueta = "Teclado", deshabilitado, className, teclasFisicas = true, alBorrar }: PropsTecladoTelefono) {
+    // Lo último que llegó por props: el oyente del documento se pone una vez.
+    const actual = useRef({ alTocar, alBorrar, deshabilitado });
+    useEffect(() => {
+        actual.current = { alTocar, alBorrar, deshabilitado };
+    });
+    const [pulsada, setPulsada] = useState<string | null>(null);
+    useEffect(() => {
+        if (!teclasFisicas) return;
+        let soltar: number | undefined;
+        const alTeclear = (e: KeyboardEvent) => {
+            const a = actual.current;
+            if (a.deshabilitado || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || escribeTexto(e.target)) return;
+            if (e.key === "Backspace" && a.alBorrar) {
+                e.preventDefault();
+                a.alBorrar();
+                return;
+            }
+            const tecla = teclaDeTelefono(e);
+            if (!tecla || e.repeat) return;
+            e.preventDefault();
+            a.alTocar(tecla);
+            // La tecla en pantalla se ve presionada un momento (como al tocarla).
+            setPulsada(tecla);
+            window.clearTimeout(soltar);
+            soltar = window.setTimeout(() => setPulsada(null), 150);
+        };
+        document.addEventListener("keydown", alTeclear);
+        return () => {
+            document.removeEventListener("keydown", alTeclear);
+            window.clearTimeout(soltar);
+        };
+    }, [teclasFisicas]);
     return (
         <div role="group" aria-label={etiqueta} data-slot="teclado-telefono" className={cn("mx-auto grid w-full max-w-[17rem] grid-cols-3 gap-2.5", className)}>
             {TECLAS.map(([tecla, letras]) => (
@@ -45,8 +101,10 @@ export function TecladoTelefono({ alTocar, etiqueta = "Teclado", deshabilitado, 
                     variante="fantasma"
                     disabled={deshabilitado}
                     aria-label={tecla === "*" ? "Asterisco" : tecla === "#" ? "Numeral" : tecla}
+                    aria-keyshortcuts={tecla}
+                    data-pulsada={pulsada === tecla ? "" : undefined}
                     onClick={() => alTocar(tecla)}
-                    className="flex h-14 w-full flex-col items-center justify-center gap-0 rounded-full border border-border bg-card px-0 text-foreground transition-colors select-none hover:bg-elevated active:scale-95 md:h-14"
+                    className="flex h-14 w-full flex-col items-center justify-center gap-0 rounded-full border border-border bg-card px-0 text-foreground transition-colors select-none hover:bg-elevated active:scale-95 data-[pulsada]:scale-95 data-[pulsada]:bg-elevated md:h-14"
                 >
                     <span className="text-xl leading-6 font-semibold tabular-nums">{tecla}</span>
                     <span aria-hidden className="h-3 text-[0.625rem] leading-3 tracking-[0.12em] text-muted-foreground">

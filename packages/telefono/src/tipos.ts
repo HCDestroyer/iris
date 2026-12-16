@@ -79,6 +79,11 @@ export type LlamadaTelefono = {
     causa: string | null;
     /** Es un compañero o un grupo (llamada interna, sin fila en Iris). */
     interna: boolean;
+    /**
+     * En curso y sin paquetes de audio del otro lado desde hace unos segundos (`getStats` del
+     * `inbound-rtp`): «sin audio entrante», para que se note y no parezca que el cliente calla.
+     */
+    sinAudio?: boolean;
 };
 
 export type EstadoTelefono = {
