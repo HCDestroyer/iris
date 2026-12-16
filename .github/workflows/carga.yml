@@ -42,6 +42,10 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # Imágenes de Docker Hub por el espejo mirror.gcr.io (el acceso anónimo a Docker Hub falla en los runners).
+      - name: Espejo de Docker Hub
+        run: scripts/ci-espejo-docker.sh
+
       - name: Prueba de carga (build, siembra, k6, verificación)
         run: make carga
         env:

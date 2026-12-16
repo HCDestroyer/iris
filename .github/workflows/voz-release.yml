@@ -111,6 +111,10 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
 
+      # Imágenes de Docker Hub por el espejo mirror.gcr.io (el acceso anónimo a Docker Hub falla en los runners).
+      - name: Espejo de Docker Hub
+        run: scripts/ci-espejo-docker.sh
+
       - name: Construir y publicar la imagen
         id: img
         env:
