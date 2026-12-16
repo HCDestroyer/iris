@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 16 dic 2026 · `agente-telefono-wss` abre #411 (rechazar llamadas)
+Última actualización: 16 dic 2026 · `agente-telefono-version` toma «409 después de Probar» y el teléfono en campo
 
 ## Resumen
 
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | Rediseño estilo Argos (fases 1–5) | 100 % | 12 | 0 | 0 |
 | Pantallas de operación al estilo Argos | 100 % | 6 | 0 | 0 |
-| Centralita y teléfono | 93 % | 14 | 1 | 0 |
+| Centralita y teléfono | 88 % | 14 | 2 | 0 |
 | Contrato 0.16.0: claves de los equipos | 75 % | 3 | 1 | 0 |
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
@@ -77,6 +77,7 @@
 | ✅ | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
 | 🟡 | Llamar por la empresa (centralita) en la app de Android | — | agente-movil-telefono |
 | 🔵 | Rechazar llamadas que suenan más de un minuto (INVITE vivo mientras suena) | #411 | agente-telefono-wss |
+| 🟡 | Teléfono: 409 después de Probar y "no disponible" en campo (y en campo: llamada transparente, micrófono y audio en el teléfono; teclado físico; aviso sin audio) | — | agente-telefono-version |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
