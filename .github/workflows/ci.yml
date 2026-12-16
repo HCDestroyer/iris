@@ -147,7 +147,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16.15-alpine
+        # Espejo de Docker Hub (mismo contenido): los servicios arrancan antes de los pasos.
+        image: mirror.gcr.io/library/postgres:16.15-alpine
         env:
           POSTGRES_USER: iris
           POSTGRES_PASSWORD: iris
@@ -422,7 +423,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16.15-alpine
+        # Espejo de Docker Hub (mismo contenido): los servicios arrancan antes de los pasos.
+        image: mirror.gcr.io/library/postgres:16.15-alpine
         env:
           POSTGRES_USER: iris
           POSTGRES_PASSWORD: iris
@@ -476,6 +478,10 @@ jobs:
       HADOLINT_IMAGEN: hadolint/hadolint:v2.14.0
     steps:
       - uses: actions/checkout@v5
+
+      # Imágenes de Docker Hub por el espejo mirror.gcr.io (el acceso anónimo a Docker Hub falla en los runners).
+      - name: Espejo de Docker Hub
+        run: scripts/ci-espejo-docker.sh
 
       - name: docker compose config
         run: docker compose -f infra/docker-compose.yml --env-file .env.example --profile app config --quiet
