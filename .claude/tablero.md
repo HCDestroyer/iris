@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 16 dic 2026 · `agente-movil-telefono` abre #412 (llamar por la empresa desde la app de Android)
+Última actualización: 16 dic 2026 · `agente-telefono-version` abre #414 (409 de Probar, teléfono en campo, audio)
 
 ## Resumen
 
@@ -77,7 +77,7 @@
 | ✅ | «Qué configurar en Issabel» en la pantalla, igual que la guía | #392 | agente-doc-centralita |
 | 🔵 | Llamar por la empresa (centralita) en la app de Android | #412 | agente-movil-telefono |
 | 🔵 | Rechazar llamadas que suenan más de un minuto (INVITE vivo mientras suena) | #411 | agente-telefono-wss |
-| 🟡 | Teléfono: 409 después de Probar y "no disponible" en campo (y en campo: llamada transparente, micrófono y audio en el teléfono; teclado físico; aviso sin audio) | — | agente-telefono-version |
+| 🔵 | Teléfono: 409 después de Probar y "no disponible" en campo (y en campo: llamada transparente, micrófono y audio en el teléfono; teclado físico; aviso sin audio) | #414 | agente-telefono-version |
 
 ## Contrato 0.16.0 con Argos: claves de los equipos del cliente
 
