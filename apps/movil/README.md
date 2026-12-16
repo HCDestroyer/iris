@@ -287,6 +287,15 @@ después del merge de release-please). `android/` se genera con
 `expo prebuild` y no se commitea. Llave, instalación y cómo reconocer un APK de prueba:
 `docs/runbooks/movil-apk.md`.
 
+**Logo de la app.** Ícono, ícono adaptable (con el monocromo de los íconos temáticos de Android 13),
+pantalla de inicio e ícono de notificación salen de `docs/marca/logo-mark.svg` en `assets/`, con
+`node apps/movil/scripts/generar-iconos.js` (usa el `sharp` que ya trae Next; los PNG se commitean y
+solo se regeneran si cambia el logo). `app.json` los usa en `icon`, `android.adaptiveIcon` y el
+plugin de `expo-notifications`. La pantalla de inicio la pone `plugins/splash-android.js` (el SDK 58
+quitó la clave `splash` y el proyecto no usa `expo-splash-screen`): el logo centrado sobre el lienzo
+de la app, `#F4F6FB` en claro y `#0B0F1A` en oscuro. `prueba/iconos.test.ts` revisa tamaños y
+referencias.
+
 ## Lo que necesita un dispositivo
 
 La lógica está probada; lo nativo (permisos reales, la tarea de GPS con la app en segundo plano o
