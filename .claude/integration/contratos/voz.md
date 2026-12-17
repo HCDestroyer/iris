@@ -1342,8 +1342,13 @@ Recibir llamadas en el teléfono de Iris no pide permiso propio: basta una exten
 - `POST /centralitas/{id}/telefono/probar { wssPuerto?, wssRuta? }` (`centralita.configurar`): conecta
   por TLS al WSS de Asterisk, abre el WebSocket `sip` y manda un `OPTIONS` (sin credenciales): `ok`
   (respondió SIP), `huella_distinta`, `no_es_sip` (abrió pero no habla SIP) o `no_conecta` (un solo error
-  para todo lo demás). Devuelve `huella`. Con los datos guardados y la huella fijada, `ok` deja
-  `telefono_probado_en`. Evento `centralita.telefono_probado`.
+  para todo lo demás). Devuelve `huella`. Con los datos guardados y la huella fijada (sin cuerpo, o con
+  el mismo puerto y ruta que los guardados, como manda el panel), `ok` deja `telefono_probado_en`; otro
+  resultado lo borra solo con el teléfono apagado (encendido se conserva la última prueba que pasó: un
+  tropiezo de la red al probar no apaga el teléfono de la empresa). **Probar no sube `version`** (la
+  versión es de lo que configura una persona, como el estado de la conexión): el formulario abierto
+  guarda después de probar sin 409. Solo marca si la configuración sigue siendo la probada. Evento
+  `centralita.telefono_probado`.
 - `POST /centralitas/{id}/telefono/activar|desactivar { version }` (`centralita.configurar`): encender
   exige `telefono_probado_en` (422 `sin_probar`) y TURN configurado en la instalación (422
   `turn_no_configurado`). Apagar corta todas las conexiones de la empresa (`4003`). Evento
@@ -1630,6 +1635,11 @@ conexión; límites; adopción por el AMI; llamada directa.
   guardados (tope 64 por conexión) son **solo llamadas** (INVITE); un REGISTER o un OPTIONS fuera de un
   diálogo guarda su estado (el desfase de CSeq) en un mapa aparte de 16 que olvida el más viejo y borra
   el OPTIONS con su respuesta final: nunca dejan sin lugar a una llamada ni a una entrante.
+- **Transacciones** (I5): las de un REGISTER, OPTIONS, BYE, etc. viven 64 s (RFC 3261, 64·T1). Las de un
+  INVITE, en los dos sentidos, viven mientras suena, hasta 5 minutos (un grupo de timbrado o una troncal
+  de la Issabel), y 64 s más desde su respuesta final: así la final (486, 480, 603, 487, 200), el ACK y el
+  CANCEL cruzan el puente aunque la llamada suene más de un minuto. Pasado eso, lo que llegue tarde se
+  descarta.
 - **SDP** (I1): lista blanca de líneas (`v o s i c t b m a`) y de atributos de WebRTC; `a=rtcp` con dirección
   solo si es la del relevo; `a=remote-candidates` y lo demás se quitan. El TURN solo cuenta como
   configurado con `IRIS_TURN_RELAY_IP` (sin ella no se enciende ni se abre el teléfono).

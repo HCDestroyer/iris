@@ -14,6 +14,7 @@ import { numeroLegible, reloj } from "@iris/telefono";
 import type { LlamadaTelefono } from "@iris/telefono";
 import type { Llamada, ResultadoLlamada } from "@/lib/voz/tipos";
 import { CabeceraLlamada, MARCO_AVISO, Senales } from "../voz/llamada";
+import { AvisoAudioLlamada } from "./audio";
 import { DialogoEncender } from "./indicador";
 import { DialogoMarcar } from "./marcar";
 import { useTelefono, type ContextoTelefono } from "./proveedor";
@@ -235,6 +236,7 @@ function PanelLlamada({ t, llamada }: { t: ContextoTelefono; llamada: LlamadaTel
                 )}
             </p>
             {iris && iris.contacto.tipo === "cliente" ? <Senales llamada={iris} saldoVencido={false} /> : null}
+            <AvisoAudioLlamada sinAudio={!!llamada.sinAudio} />
             <ControlesLlamada>
                 <ControlLlamada icono={llamada.silenciada ? MicOff : Mic} etiqueta={llamada.silenciada ? "Silenciada" : "Silenciar"} activo={llamada.silenciada} deshabilitado={llamando || llamada.enEspera} onClick={() => t.silenciar(llamada.id, !llamada.silenciada)} />
                 <ControlLlamada icono={llamada.enEspera ? Play : Pause} etiqueta={llamada.enEspera ? "Volver" : "En espera"} activo={llamada.enEspera} deshabilitado={llamando} onClick={() => t.espera(llamada.id, !llamada.enEspera)} />

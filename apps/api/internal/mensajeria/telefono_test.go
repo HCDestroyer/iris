@@ -327,6 +327,57 @@ func TestTelefonoAdministracion(t *testing.T) {
 	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono/probar"), map[string]any{"wssPuerto": 5060}), http.StatusUnprocessableEntity, "puerto_no_permitido")
 }
 
+// «Probar» en Ajustes → Centralita → Teléfono y luego «Guardar» (Iris 0.53.0): la prueba con los datos
+// guardados deja `telefono_probado_en` sin subir `version` (la versión es de lo que configura una
+// persona). Antes la subía y el formulario, con la versión de cuando se abrió, recibía 409 «Alguien más
+// cambió la centralita» sin que nadie la tocara; el teléfono no se encendía y /campo decía «no disponible».
+func TestTelefonoProbarNoCambiaLaVersion(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	// Como el panel: manda el puerto y la ruta del formulario (los mismos que los guardados).
+	for _, cuerpo := range []map[string]any{{"wssPuerto": b.sip.Puerto(), "wssRuta": "/ws"}, {}} {
+		r := b.api(b.admin, http.MethodPost, b.ruta("/telefono/probar"), cuerpo)
+		b.exigir(r, http.StatusOK)
+		c, _ := r.cuerpo["centralita"].(map[string]any)
+		if r.cuerpo["estado"] != "ok" || c == nil || c["telefono"].(map[string]any)["probadoEn"] == nil {
+			t.Fatalf("probar guardados %v: %v", cuerpo, r.cuerpo)
+		}
+		if c["version"] != b.version {
+			t.Fatalf("probar subió la versión: %v → %v", b.version, c["version"])
+		}
+	}
+	// El formulario guarda con la versión con la que se abrió.
+	r := b.api(b.admin, http.MethodPost, b.ruta("/telefono"), map[string]any{"version": b.version, "wssPuerto": b.sip.Puerto(), "wssRuta": "/ws",
+		"huellaWss": b.sip.Huella(), "sipDominio": dominioSIP, "prefijoSalida": "8", "llamadasPorUsuarioDia": 60, "llamadasSimultaneas": 10,
+		"confirmoRestricciones": true, "audioIp": issabelAudio})
+	b.exigir(r, http.StatusOK)
+	tel := r.cuerpo["telefono"].(map[string]any)
+	if tel["activo"] != true || tel["probadoEn"] == nil || tel["prefijoSalida"] != "8" {
+		t.Fatalf("guardar tras probar: %v", tel)
+	}
+	b.version = r.cuerpo["version"].(float64)
+	// Una prueba que falla tampoco sube la versión. Con el teléfono encendido conserva la última que pasó
+	// (antes respondía 422 por la restricción de la tabla); apagado, la borra.
+	b.sip.Cerrar()
+	probarSinConexion := func(probado bool) {
+		t.Helper()
+		r := b.api(b.admin, http.MethodPost, b.ruta("/telefono/probar"), map[string]any{})
+		b.exigir(r, http.StatusOK)
+		c, _ := r.cuerpo["centralita"].(map[string]any)
+		if r.cuerpo["estado"] != "no_conecta" || c == nil || c["version"] != b.version || (c["telefono"].(map[string]any)["probadoEn"] != nil) != probado {
+			t.Fatalf("probar sin conexión (probado %v): %v", probado, r.cuerpo)
+		}
+	}
+	probarSinConexion(true)
+	// Una persona que cambia la configuración sí sube la versión: la vieja recibe 409.
+	viejo := b.version
+	r = b.api(b.admin, http.MethodPost, b.ruta("/telefono/desactivar"), map[string]any{"version": b.version})
+	b.exigir(r, http.StatusOK)
+	b.version = r.cuerpo["version"].(float64)
+	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono/activar"), map[string]any{"version": viejo}), http.StatusConflict, "conflicto_version")
+	probarSinConexion(false)
+	b.exigirProblema(b.api(b.admin, http.MethodPost, b.ruta("/telefono/activar"), map[string]any{"version": b.version}), http.StatusUnprocessableEntity, "sin_probar")
+}
+
 func TestTelefonoMioYAbrir(t *testing.T) {
 	b := nuevoBancoTelefono(t)
 	r := b.api(b.agente, http.MethodGet, "/telefono", nil)
@@ -494,6 +545,37 @@ func TestTelefonoAppSoloMarca(t *testing.T) {
 	w.mandar(fmt.Sprintf("\nREGISTER sip:%[1]s SIP/2.0\nVia: SIP/2.0/WSS abc.invalid;branch=z9hG4bKreg1\nMax-Forwards: 69\nTo: <sip:201@%[1]s>\n"+
 		"From: <sip:201@%[1]s>;tag=r1\nCall-ID: reg-1\nCSeq: 1 REGISTER\nContact: <sip:201@abc.invalid;transport=ws>\nContent-Length: 0\n\n", dominioSIP))
 	w.respuesta(403)
+}
+
+// La app de campo (dispositivo app, sin REGISTER) marca por el puente igual que el panel, también con el
+// teléfono del panel abierto en otro equipo (la conexión de la app reemplaza la del panel: una por persona).
+func TestTelefonoAppMarcaPorElPuente(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	panel, _, err := b.dial(b.agente, b.abrir(b.agente, "panel"), baseIris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _, err := b.dial(b.agente, b.abrir(b.agente, "app"), baseIris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := panel.cierre(); c != 4001 {
+		t.Fatalf("el panel no quedó reemplazado: %d", c)
+	}
+	r := b.api(b.agente, http.MethodPost, "/telefono/llamar", map[string]any{"numero": "5555-1234"})
+	b.exigir(r, http.StatusCreated)
+	destino := r.cuerpo["destino"].(string)
+	id := r.cuerpo["llamada"].(map[string]any)["id"].(string)
+	w.mandar(sipInvite(destino, "app1", 1))
+	ok := w.respuesta(200)
+	totag, _ := ok.To().Params.Get("tag")
+	if _, encontrado := b.sip.Esperar(2*time.Second, func(m string) bool { return strings.HasPrefix(m, "INVITE sip:955551234@"+dominioSIP+" ") }); !encontrado {
+		t.Fatalf("el INVITE de la app no llegó a la centralita: %v", b.sip.Recibidos())
+	}
+	b.hasta(func() bool { return b.estadoLlamada(id) == "en_curso" }, "la llamada de la app no quedó en curso")
+	w.mandar(sipBye("app1", totag, 2))
+	w.respuesta(200)
+	b.hasta(func() bool { return b.estadoLlamada(id) == "terminada" }, "la llamada de la app no terminó")
 }
 
 func TestTelefonoLlamarReglas(t *testing.T) {

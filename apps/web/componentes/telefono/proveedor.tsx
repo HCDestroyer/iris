@@ -10,6 +10,7 @@ import { MotorTelefono, type ConfigUa, type UaSip } from "@iris/telefono";
 import { coordinarPestanas, type Pestanas } from "@iris/telefono";
 import { textoErrorLlamar } from "@iris/telefono";
 import type { EntradaLlamarTelefono, EstadoTelefono, LlamadaTelefono, TelefonoMio } from "@iris/telefono";
+import { prepararAudioRemoto, reproducirRemoto } from "@/lib/voz/audio-remoto";
 import { escucharEventos } from "@/lib/voz/canal";
 import { ErrorMicrofono, permisoMicrofono, pedirMicrofono, soltarMicrofono } from "@/lib/voz/medios";
 import { sonarTimbre } from "@/lib/voz/timbre";
@@ -104,17 +105,6 @@ function guardarPreferencia(usuarioId: number, v: Exclude<Preferencia, null>) {
     }
 }
 
-function reproducir(stream: MediaStream): () => void {
-    const audio = new Audio();
-    audio.autoplay = true;
-    audio.srcObject = stream;
-    void audio.play().catch(() => undefined);
-    return () => {
-        audio.pause();
-        audio.srcObject = null;
-    };
-}
-
 const digitos = (s: string) => s.replace(/\D/g, "");
 
 // El agente SIP (JsSIP) se carga una vez, al encender (import dinámico).
@@ -143,7 +133,7 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
                 abrir: () => abrirTelefono(),
                 crearUa,
                 pedirMicrofono,
-                reproducir,
+                reproducir: reproducirRemoto,
                 timbre: sonarTimbre,
                 revisar: () => setReleer((n) => n + 1),
                 // La centralita no aceptó la espera (o el «Volver») tras varios intentos (§3.13).
@@ -354,6 +344,8 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
     }
 
     async function contestar(id: string) {
+        // Dentro del clic de «Contestar», antes de cualquier `await`: el audio podrá sonar después.
+        prepararAudioRemoto();
         setPanelAbierto(true);
         // «Pausar y contestar»: las otras (de WhatsApp, aquí o en otra pestaña) quedan en espera antes de
         // abrir el micrófono; si otra pestaña no lo confirma, no se contesta (§3.13).
@@ -372,6 +364,7 @@ export function ProveedorTelefono({ children }: { children: ReactNode }) {
     }
 
     async function llamar(o: OpcionLlamar) {
+        prepararAudioRemoto();
         if (conexion.fase !== "listo") {
             avisar({ tono: "error", titulo: "Enciende el teléfono para llamar", descripcion: "Toca el teléfono, arriba, y elige «Encender»." });
             if (conexion.fase === "apagado") abrir("encender");
