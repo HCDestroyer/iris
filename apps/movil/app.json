@@ -5,6 +5,8 @@
         "scheme": "iris-campo",
         "version": "0.1.0",
         "orientation": "portrait",
+        "icon": "./assets/icon.png",
+        "primaryColor": "#4F46E5",
         "userInterfaceStyle": "automatic",
         "newArchEnabled": true,
         "ios": {
@@ -18,6 +20,12 @@
         },
         "android": {
             "package": "gt.horus.iris.campo",
+            "adaptiveIcon": {
+                "foregroundImage": "./assets/adaptive-icon.png",
+                "backgroundImage": "./assets/adaptive-icon-fondo.png",
+                "backgroundColor": "#4338CA",
+                "monochromeImage": "./assets/adaptive-icon.png"
+            },
             "allowBackup": false,
             "permissions": [
                 "ACCESS_COARSE_LOCATION",
@@ -34,7 +42,16 @@
             [
                 "expo-notifications",
                 {
+                    "icon": "./assets/notificacion.png",
                     "color": "#4f46e5"
+                }
+            ],
+            [
+                "./plugins/splash-android",
+                {
+                    "imagen": "./assets/splash-icon.png",
+                    "fondo": "#F4F6FB",
+                    "fondoOscuro": "#0B0F1A"
                 }
             ],
             "expo-sqlite",
