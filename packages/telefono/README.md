@@ -20,7 +20,9 @@ de campo del navegador (`/campo`) y la app de Android (`apps/movil`, con `react-
 - `errores.ts`: reconoce los errores de la API y del micrófono por su forma, así no depende del cliente HTTP de cada app.
 
 En la app de Android no hay `window.location`, `crypto.getRandomValues` ni `URL.protocol`
-asignable: la app pasa `origen` (el de la API) y `azar`, `urlWebSocket` arma la URL con texto, y
+asignable: la app pasa `origen` (el de la API) y `azar`, `urlWebSocket` arma la URL con texto (y rechaza
+una ruta absoluta de otro host o sin `wss:` con el origen en `https:`: el socket cierra con
+`CIERRE_ABRIR`), y
 `tipoCandidato` saca el tipo del candidato ICE de su línea (`… typ relay …`), porque
 react-native-webrtc no trae `type`.
 

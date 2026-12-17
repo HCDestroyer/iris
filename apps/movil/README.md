@@ -122,7 +122,9 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
     por Expo) enciende un servicio en primer plano de tipo micrófono con la notificación «Llamada en
     curso» (sin él Android silencia el micrófono de una app en segundo plano). No graba nada. El
     mismo módulo le pasa a la app las reglas de R8 de WebRTC (`android/proguard-rules.pro`, como
-    `consumerProguardFiles`): sin ellas el APK de release no compila.
+    `consumerProguardFiles`): sin ellas el APK de release no compila. El servicio de compartir pantalla que declara
+    react-native-webrtc se quita del manifiesto final (`plugins/sin-proyeccion-pantalla.js` en el de
+    la app y `tools:node="remove"` en el del módulo).
   - El micrófono se pide al tocar «Llamar por la empresa», con la explicación antes del permiso del
     sistema. Negado para siempre: el aviso lleva «Abrir ajustes».
   - La llamada a pantalla completa: estado («Llamando…», «Sonando…», duración), «Silenciar»,

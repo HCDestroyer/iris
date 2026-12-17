@@ -46,6 +46,7 @@
                     "color": "#4f46e5"
                 }
             ],
+            "./plugins/sin-proyeccion-pantalla",
             [
                 "./plugins/splash-android",
                 {
