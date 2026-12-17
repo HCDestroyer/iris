@@ -1964,6 +1964,42 @@ func (q *Queries) SobrantesDeUsuario(ctx context.Context, arg SobrantesDeUsuario
 	return items, nil
 }
 
+const timbreParaPush = `-- name: TimbreParaPush :one
+SELECT id, usuario_id, empresa_id, numero, nombre, clave, estado, vence_en, creado_en
+FROM mensajeria.telefono_timbres WHERE id = $1
+`
+
+type TimbreParaPushRow struct {
+	ID        uuid.UUID
+	UsuarioID int64
+	EmpresaID *int64
+	Numero    string
+	Nombre    *string
+	Clave     *string
+	Estado    string
+	VenceEn   time.Time
+	CreadoEn  time.Time
+}
+
+// Una llamada que suena en la app (contratos/voz.md §3.12, E4c fase 4): quién llama y la clave para
+// «Rechazar» desde la notificación (solo mientras suena).
+func (q *Queries) TimbreParaPush(ctx context.Context, id uuid.UUID) (TimbreParaPushRow, error) {
+	row := q.db.QueryRow(ctx, timbreParaPush, id)
+	var i TimbreParaPushRow
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.Numero,
+		&i.Nombre,
+		&i.Clave,
+		&i.Estado,
+		&i.VenceEn,
+		&i.CreadoEn,
+	)
+	return i, err
+}
+
 const ultimaPruebaCorreo = `-- name: UltimaPruebaCorreo :one
 SELECT id, empresa_id, usuario_id, estado, causa, creado_en FROM notificaciones.correo_pruebas
 WHERE coalesce(empresa_id, 0) = $1::bigint AND estado IN ('ok', 'error')

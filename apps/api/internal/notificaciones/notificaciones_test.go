@@ -828,3 +828,75 @@ func TestRedireccionNoSeSigue(t *testing.T) {
 		t.Fatal("una redirección del servidor de tokens debe fallar")
 	}
 }
+
+// Llamadas entrantes en la app (contratos/push.md, tipo `llamada`; voz.md §3.12, E4c fase 4).
+func TestPushLlamadaEntranteYSuFin(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	tec := e.persona([]int64{1}, "tecnico")
+	otro := e.persona([]int64{1}, "tecnico")
+	tok, tokOtro := e.dispositivo(tec), e.dispositivo(otro)
+	timbre := func(estado string, clave *string) uuid.UUID {
+		id := uuid.Must(uuid.NewV7())
+		if _, err := e.bd.Exec(e.ctx, `INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, clave, estado,
+			replica, creado_en, vence_en) VALUES ($1, $2, 1, 77, '55551234', 'Familia Morales', $3, $4, 'r', $5, $6)`,
+			id, tec.id, clave, estado, e.reloj, e.reloj.Add(50*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	clave := "clave-del-timbre-0123456789-abcdefghijkl"
+	id := timbre("sonando", &clave)
+	e.evento("llamada.timbre_app", emp(1), "", map[string]any{"timbre_id": id, "empresa_id": 1, "usuario_id": tec.id, "extension_id": 77, "llamada_id": nil})
+	e.enviarEncolados()
+	ms := e.fcm.para(tok)
+	if len(ms) != 1 || len(e.fcm.para(tokOtro)) != 0 {
+		t.Fatalf("push de la llamada: %d / %d", len(ms), len(e.fcm.para(tokOtro)))
+	}
+	d := ms[0].Data
+	if d["tipo"] != "llamada" || d["canal"] != "llamada" || d["titulo"] != "Familia Morales" || d["publicoTitulo"] != "Llamada entrante" {
+		t.Fatalf("data: %v", d)
+	}
+	var datos map[string]any
+	if err := json.Unmarshal([]byte(d["datos"]), &datos); err != nil {
+		t.Fatal(err)
+	}
+	if datos["timbreId"] != id.String() || datos["estado"] != "sonando" || datos["clave"] != clave || datos["numero"] != "55551234" || datos["venceEn"] == nil {
+		t.Fatalf("datos: %v", datos)
+	}
+	// Alta prioridad y vida corta: sin señal, no suena después.
+	if ms[0].Android.Prioridad != "HIGH" || ms[0].Android.TTL != "50s" {
+		t.Fatalf("android: %+v", ms[0].Android)
+	}
+	// La clave nunca queda en los envíos guardados.
+	var n int
+	if err := e.bd.QueryRow(e.ctx, `SELECT count(*) FROM notificaciones.envios WHERE datos::text LIKE '%' || $1 || '%'`, clave).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("la clave quedó guardada: %d %v", n, err)
+	}
+	// Un timbre que ya no suena no se avisa; su fin sí (apaga el timbre del teléfono), sin clave.
+	id2 := timbre("cancelado", nil)
+	e.evento("llamada.timbre_app", emp(1), "", map[string]any{"timbre_id": id2, "empresa_id": 1, "usuario_id": tec.id})
+	e.evento("llamada.timbre_terminado", emp(1), "", map[string]any{"timbre_id": id2, "empresa_id": 1, "usuario_id": tec.id, "estado": "cancelado"})
+	e.enviarEncolados()
+	ms = e.fcm.para(tok)
+	if len(ms) != 2 {
+		t.Fatalf("esperaba solo el fin: %d", len(ms))
+	}
+	if err := json.Unmarshal([]byte(ms[1].Data["datos"]), &datos); err != nil {
+		t.Fatal(err)
+	}
+	if datos["estado"] != "terminado" || datos["motivo"] != "cancelado" || datos["clave"] != nil || datos["timbreId"] != id2.String() {
+		t.Fatalf("fin: %v", datos)
+	}
+	// Las preferencias de tipo no lo apagan (lo apaga la guardia).
+	e.preferencias(tec, func(p map[string]any) {
+		for k := range p["tipos"].(map[string]any) {
+			p["tipos"].(map[string]any)[k] = false
+		}
+	})
+	id3 := timbre("sonando", &clave)
+	e.evento("llamada.timbre_app", emp(1), "", map[string]any{"timbre_id": id3, "empresa_id": 1, "usuario_id": tec.id})
+	e.enviarEncolados()
+	if len(e.fcm.para(tok)) != 3 {
+		t.Fatal("con los tipos apagados la llamada igual suena")
+	}
+}

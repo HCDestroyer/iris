@@ -8,6 +8,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/google/uuid"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 )
@@ -20,6 +21,11 @@ const descTelefono = " Solo personas con su sesión (panel o app); un token de A
 type entradaTelefonoSIPHTTP struct {
 	Protocolos string `header:"Sec-WebSocket-Protocol" maxLength:"200" doc:"sip, iris-ticket.<ticket> (el ticket de un solo uso de POST /telefono/abrir; no va en la URL)"`
 	Origin     string `header:"Origin" doc:"Si viene, tiene que ser el de IRIS_BASE_URL"`
+}
+
+type timbreAccionHTTP struct {
+	ID   uuid.UUID `path:"id"`
+	Body EntradaRechazarTimbre
 }
 
 type grupoAccionHTTP struct {
@@ -64,6 +70,24 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 			}
 			return responder(r, err)
 		})
+	huma.Register(api, d(op("guardiaTelefono", http.MethodPost, "/telefono/guardia", "Recibir llamadas en la app", "", http.StatusOK),
+		"Sin permiso: es tu extensión. `activa: true` enciende (o renueva por 24 h) la guardia: mientras no tengas el teléfono abierto en el "+
+			"panel o en /campo, Iris tiene tu extensión registrada y, cuando entra una llamada, la deja sonando y avisa a tu app con un push "+
+			"de alta prioridad (`llamada`, contratos/push.md). Queda atada a esta sesión: al cerrarla se apaga. `activa: false` la apaga. Los "+
+			"422 de `abrir`. Evento `telefono.guardia_cambiada` (no en cada renovación)."),
+		func(ctx context.Context, in *cuerpoHTTP[EntradaGuardiaTelefono]) (*cuerpo[GuardiaTelefono], error) {
+			return responder(k.Guardia.Cambiar.Ejecutar(ctx, in.Body))
+		})
+	rechazar := op("rechazarTimbre", http.MethodPost, "/telefono/timbres/{id}/rechazar", "Rechazar una llamada que suena en la app", "",
+		http.StatusOK, http.StatusNotFound, http.StatusGone)
+	rechazar.Description += " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada " +
+		"(solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. 404 si el timbre o la clave no " +
+		"son; 410 `timbre_terminado` si ya no suena. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4)."
+	huma.Register(api, rechazar,
+		func(ctx context.Context, in *timbreAccionHTTP) (*cuerpo[TimbreRechazado], error) {
+			in.Body.ID = in.ID
+			return responder(k.Guardia.Rechazar.Ejecutar(ctx, in.Body))
+		})
 	sip := d(op("telefonoSIP", http.MethodGet, "/telefono/sip", "WebSocket SIP del teléfono (subprotocolo sip, RFC 7118)", "",
 		http.StatusOK, http.StatusForbidden, http.StatusServiceUnavailable),
 		"Se abre con los subprotocolos `sip` e `iris-ticket.<ticket>` (el ticket no va en la URL). Iris es el puente con la Issabel: responde los desafíos de autenticación en el servidor, deja marcar solo los destinos de `llamar` "+
@@ -78,7 +102,7 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 		return &huma.StreamResponse{Body: func(hctx huma.Context) {
 			r, w := humachi.Unwrap(hctx)
 			if r == nil || w == nil {
-				_ = tp.cen.CloseNow()
+				tp.cerrar()
 				_, _ = k.cerrarConexio.Ejecutar(context.WithoutCancel(ctx), entradaCerrarConexion{ConexionID: tp.cx.id, Motivo: "sin_upgrade"})
 				return
 			}

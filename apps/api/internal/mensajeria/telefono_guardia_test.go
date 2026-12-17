@@ -1,0 +1,284 @@
+package mensajeria_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/emiago/sipgo/sip"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
+)
+
+// Llamadas entrantes en la app (contratos/voz.md §3.12, E4c fase 4): la guardia registra la extensión
+// del técnico, el timbre avisa al teléfono, la app contesta heredando la conexión, o rechaza con la clave
+// del push, o cuelgan antes. Contra Postgres real y el Asterisk falso.
+
+func nuevoBancoGuardia(t *testing.T) *bancoTelefono {
+	t.Helper()
+	b := nuevoBancoTelefono(t, func(c *mensajeria.Config) {
+		c.GuardiaRevision = 100 * time.Millisecond
+		c.GuardiaReintento = 300 * time.Millisecond
+		c.TimbreEspera = 4 * time.Second
+	})
+	ctx, cancelar := context.WithCancel(context.Background())
+	hecho := make(chan struct{})
+	go func() {
+		defer close(hecho)
+		b.m.CorrerGuardias(ctx, b.bd.(*pgxpool.Pool), nil)
+	}()
+	t.Cleanup(func() {
+		cancelar()
+		<-hecho
+	})
+	return b
+}
+
+func (b *bancoTelefono) guardiaMia(p persona) map[string]any {
+	b.t.Helper()
+	r := b.api(p, http.MethodGet, "/telefono", nil)
+	b.exigir(r, http.StatusOK)
+	g, _ := r.cuerpo["guardia"].(map[string]any)
+	return g
+}
+
+func (b *bancoTelefono) timbreDe(usuario int64) (id, estado, clave string) {
+	b.t.Helper()
+	var c *string
+	err := b.bd.QueryRow(b.ctx, `SELECT id::text, estado, clave FROM mensajeria.telefono_timbres WHERE usuario_id = $1 ORDER BY creado_en DESC, id DESC LIMIT 1`,
+		usuario).Scan(&id, &estado, &c)
+	if err != nil {
+		return "", "", ""
+	}
+	if c != nil {
+		clave = *c
+	}
+	return id, estado, clave
+}
+
+func (b *bancoTelefono) eventos(evento, campo, valor string) []map[string]any {
+	b.t.Helper()
+	filas, err := b.bd.Query(b.ctx, `SELECT payload FROM integracion.outbox WHERE evento = $1 AND payload->>$2 = $3 ORDER BY id`, evento, campo, valor)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer filas.Close()
+	var out []map[string]any
+	for filas.Next() {
+		var p map[string]any
+		if err := filas.Scan(&p); err != nil {
+			b.t.Fatal(err)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func (b *bancoTelefono) encenderGuardia() {
+	b.t.Helper()
+	r := b.api(b.agente, http.MethodPost, "/telefono/guardia", map[string]any{"activa": true})
+	b.exigir(r, http.StatusOK)
+	if r.cuerpo["activa"] != true || r.cuerpo["venceEn"] == nil {
+		b.t.Fatalf("guardia: %v", r.cuerpo)
+	}
+	b.hasta(func() bool { return b.sip.Registrados() == 1 }, "la guardia no registró la extensión")
+	b.hasta(func() bool { return b.guardiaMia(b.agente)["estado"] == "registrada" }, "la guardia no quedó registrada")
+}
+
+// anonima: un POST sin sesión ni token (el botón de la notificación).
+func (b *bancoTelefono) anonima(ruta string, cuerpo any) respuesta {
+	b.t.Helper()
+	crudo, _ := json.Marshal(cuerpo)
+	req := httptest.NewRequest(http.MethodPost, rutaMsj+ruta, bytes.NewReader(crudo))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	b.h.ServeHTTP(w, req)
+	r := respuesta{status: w.Code, h: w.Header()}
+	_ = json.Unmarshal(w.Body.Bytes(), &r.cuerpo)
+	return r
+}
+
+// leerSIP lee el siguiente mensaje SIP del WebSocket de la app.
+func (w *telefonoWS) leerSIP() sip.Message {
+	w.t.Helper()
+	ctx, cancelar := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelar()
+	_, b, err := w.c.Read(ctx)
+	if err != nil {
+		w.t.Fatalf("leer: %v", err)
+	}
+	m, err := sip.ParseMessage(b)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return m
+}
+
+func TestTelefonoGuardiaContestarDesdeLaApp(t *testing.T) {
+	b := nuevoBancoGuardia(t)
+	if g := b.guardiaMia(b.agente); g["activa"] != false {
+		t.Fatalf("sin encender: %v", g)
+	}
+	b.encenderGuardia()
+	if ev := b.eventos("telefono.guardia_cambiada", "usuario_id", fmt.Sprint(b.agente.id)); len(ev) != 1 || ev[0]["activa"] != true || ev[0]["origen"] != "app" {
+		t.Fatalf("telefono.guardia_cambiada: %v", ev)
+	}
+	// Renovar (la app al abrirse) no audita ni emite otra vez.
+	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/guardia", map[string]any{"activa": true}), http.StatusOK)
+	if ev := b.eventos("telefono.guardia_cambiada", "usuario_id", fmt.Sprint(b.agente.id)); len(ev) != 1 {
+		t.Fatalf("una renovación no emite: %v", ev)
+	}
+	// Entra una llamada a la extensión: suena en la Issabel (180) y se crea el timbre con su evento.
+	callID := b.sip.LlamarRegistrado("55551234", dominioSIP)
+	if callID == "" {
+		t.Fatal("la extensión no estaba registrada")
+	}
+	var timbre, clave string
+	b.hasta(func() bool {
+		var estado string
+		timbre, estado, clave = b.timbreDe(b.agente.id)
+		return timbre != "" && estado == "sonando"
+	}, "no se creó el timbre")
+	if _, ok := b.sip.Esperar(2*time.Second, func(m string) bool { return strings.HasPrefix(m, "SIP/2.0 180") && strings.Contains(m, callID) }); !ok {
+		t.Fatal("la Issabel no recibió el 180")
+	}
+	ev := b.eventos("llamada.timbre_app", "timbre_id", timbre)
+	if len(ev) != 1 || ev[0]["usuario_id"] != float64(b.agente.id) || ev[0]["vence_en"] == nil || strings.Contains(fmt.Sprint(ev[0]), "5555") {
+		t.Fatalf("llamada.timbre_app (nunca el número): %v", ev)
+	}
+	if strings.Contains(fmt.Sprint(ev[0]), clave) {
+		t.Fatal("la clave del timbre no va en el evento")
+	}
+	// Otra persona no puede contestar este timbre.
+	if r := b.api(b.agente2, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": timbre}); r.status == http.StatusCreated {
+		t.Fatalf("otra persona abrió con el timbre: %v", r.cuerpo)
+	}
+	// El panel no contesta timbres.
+	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "panel", "timbreId": timbre}), http.StatusUnprocessableEntity)
+	// La app contesta: ticket con el timbre, WebSocket y le llega el INVITE de la guardia.
+	r := b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": timbre})
+	b.exigir(r, http.StatusCreated)
+	if _, e, _ := b.timbreDe(b.agente.id); e != "contestando" {
+		t.Fatalf("timbre al abrir: %s", e)
+	}
+	w, _, err := b.dial(b.agente, r.cuerpo["ticket"].(string), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, ok := w.leerSIP().(*sip.Request)
+	if !ok || !inv.IsInvite() || string(*inv.CallID()) != callID {
+		t.Fatalf("esperaba el INVITE heredado: %v", inv)
+	}
+	res := sip.NewResponseFromRequest(inv, 200, "OK", nil)
+	res.To().Params.Add("tag", "app-1")
+	res.AppendHeader(sip.NewHeader("Contact", "<sip:201@abc.invalid;transport=ws>"))
+	// mandar() pasa LF a CRLF: la respuesta de sipgo ya va con CRLF.
+	w.mandar(strings.ReplaceAll(res.String(), "\r\n", "\n"))
+	if _, ok := b.sip.Esperar(3*time.Second, func(m string) bool { return strings.HasPrefix(m, "SIP/2.0 200") && strings.Contains(m, callID) }); !ok {
+		t.Fatalf("la 2xx de la app no llegó a la Issabel: %v", b.sip.Recibidos())
+	}
+	b.hasta(func() bool { _, e, _ := b.timbreDe(b.agente.id); return e == "contestado" }, "el timbre no quedó contestado")
+	if _, _, c := b.timbreDe(b.agente.id); c != "" {
+		t.Fatal("la clave se borra al terminar el timbre")
+	}
+	if ev := b.eventos("llamada.timbre_terminado", "timbre_id", timbre); len(ev) != 1 || ev[0]["estado"] != "contestado" {
+		t.Fatalf("llamada.timbre_terminado: %v", ev)
+	}
+	// Mientras la app habla, la guardia no se vuelve a registrar (la conexión es la de la app).
+	b.hasta(func() bool { return b.guardiaMia(b.agente)["estado"] == "en_navegador" }, "con la conexión de la app la guardia queda en espera")
+	// Al colgar la app, la guardia vuelve a registrarse sola.
+	_ = w.c.Close(websocket.StatusNormalClosure, "")
+	b.hasta(func() bool { return b.guardiaMia(b.agente)["estado"] == "registrada" && b.sip.Registrados() >= 1 }, "la guardia no volvió")
+	// El mismo timbre ya no se puede volver a contestar.
+	b.exigirProblema(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": timbre}), http.StatusGone, "timbre_terminado")
+}
+
+func TestTelefonoGuardiaRechazarCancelarYSinRespuesta(t *testing.T) {
+	b := nuevoBancoGuardia(t)
+	b.encenderGuardia()
+	// Rechazar desde la notificación: sin sesión, con la clave del push.
+	callID := b.sip.LlamarRegistrado("55551234", dominioSIP)
+	var timbre, clave string
+	b.hasta(func() bool { timbre, _, clave = b.timbreDe(b.agente.id); return timbre != "" && clave != "" }, "no se creó el timbre")
+	b.exigir(b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("x", 43)}), http.StatusNotFound)
+	r := b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave})
+	b.exigir(r, http.StatusOK)
+	if _, ok := b.sip.Esperar(3*time.Second, func(m string) bool { return strings.HasPrefix(m, "SIP/2.0 486") && strings.Contains(m, callID) }); !ok {
+		t.Fatal("el rechazo no llegó a la Issabel como 486")
+	}
+	if ev := b.eventos("llamada.timbre_terminado", "timbre_id", timbre); len(ev) != 1 || ev[0]["estado"] != "rechazado" {
+		t.Fatalf("rechazado: %v", ev)
+	}
+	b.exigirProblema(b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave}), http.StatusGone, "timbre_terminado")
+	// La auditoría nunca guarda la clave.
+	var n int
+	if err := b.bd.QueryRow(b.ctx, `SELECT count(*) FROM auditoria.acciones WHERE entrada::text LIKE '%' || $1 || '%'`, clave).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("la clave quedó en la auditoría: %d %v", n, err)
+	}
+
+	// Colgaron antes de contestar: 487 y el timbre «cancelado» (el push apaga el timbre del teléfono).
+	callID = b.sip.LlamarRegistrado("55559999", dominioSIP)
+	b.hasta(func() bool { id, e, _ := b.timbreDe(b.agente.id); return id != timbre && e == "sonando" }, "no se creó el segundo timbre")
+	timbre2, _, _ := b.timbreDe(b.agente.id)
+	b.sip.Cancelar(callID)
+	b.hasta(func() bool { _, e, _ := b.timbreDe(b.agente.id); return e == "cancelado" }, "el timbre no quedó cancelado")
+	if ev := b.eventos("llamada.timbre_terminado", "timbre_id", timbre2); len(ev) != 1 || ev[0]["estado"] != "cancelado" {
+		t.Fatalf("cancelado: %v", ev)
+	}
+
+	// Nadie contesta: 480 al vencer (la Issabel pasa al buzón o al siguiente).
+	callID = b.sip.LlamarRegistrado("55550000", dominioSIP)
+	if _, ok := b.sip.Esperar(8*time.Second, func(m string) bool { return strings.HasPrefix(m, "SIP/2.0 480") && strings.Contains(m, callID) }); !ok {
+		t.Fatal("sin 480 al vencer")
+	}
+	b.hasta(func() bool { _, e, _ := b.timbreDe(b.agente.id); return e == "sin_respuesta" }, "el timbre no quedó sin respuesta")
+}
+
+// Con el teléfono abierto en el panel suena ahí: la guardia se suelta y vuelve al cerrarlo. Apagar la
+// guardia la quita de la Issabel.
+func TestTelefonoGuardiaConElPanelAbiertoYApagar(t *testing.T) {
+	b := nuevoBancoGuardia(t)
+	b.encenderGuardia()
+	w, _, err := b.dial(b.agente, b.abrir(b.agente, "panel"), baseIris)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.hasta(func() bool { return b.guardiaMia(b.agente)["estado"] == "en_navegador" }, "la guardia no cedió al panel")
+	b.hasta(func() bool { return b.sip.Registrados() == 0 }, "la guardia no quitó su registro")
+	_ = w.c.Close(websocket.StatusNormalClosure, "")
+	b.hasta(func() bool { return b.guardiaMia(b.agente)["estado"] == "registrada" && b.sip.Registrados() == 1 }, "la guardia no volvió")
+	r := b.api(b.agente, http.MethodPost, "/telefono/guardia", map[string]any{"activa": false})
+	b.exigir(r, http.StatusOK)
+	b.hasta(func() bool { return b.sip.Registrados() == 0 }, "apagar no quitó el registro")
+	if g := b.guardiaMia(b.agente); g["activa"] != false {
+		t.Fatalf("apagada: %v", g)
+	}
+	ev := b.eventos("telefono.guardia_cambiada", "usuario_id", fmt.Sprint(b.agente.id))
+	if len(ev) != 2 || ev[1]["activa"] != false || ev[1]["origen"] != "app" {
+		t.Fatalf("eventos: %v", ev)
+	}
+}
+
+// Cerrar la sesión de la app apaga la guardia (y su registro).
+func TestTelefonoGuardiaSeApagaConLaSesion(t *testing.T) {
+	b := nuevoBancoGuardia(t)
+	b.encenderGuardia()
+	b.sql(`UPDATE nucleo.sesiones SET revocada_en = now() WHERE usuario_id = $1`, b.agente.id)
+	b.hasta(func() bool {
+		var n int
+		_ = b.bd.QueryRow(b.ctx, `SELECT count(*) FROM mensajeria.telefono_guardias WHERE usuario_id = $1`, b.agente.id).Scan(&n)
+		return n == 0
+	}, "la guardia no se apagó con la sesión")
+	ev := b.eventos("telefono.guardia_cambiada", "usuario_id", fmt.Sprint(b.agente.id))
+	if len(ev) != 2 || ev[1]["origen"] != "sesion_cerrada" {
+		t.Fatalf("eventos: %v", ev)
+	}
+}

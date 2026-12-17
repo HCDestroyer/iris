@@ -145,11 +145,11 @@ type resultadoComando struct {
 }
 
 type sonando struct {
-	entrante Entrante
-	req      *sip.Request
-	crudo    []byte
-	tag      string
-	vence    time.Time
+	entrante  Entrante
+	req       *sip.Request
+	crudo     []byte
+	tag       string
+	vence     time.Time
 	extendida bool
 }
 

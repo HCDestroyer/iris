@@ -91,8 +91,8 @@ type Opciones struct {
 	Registrar bool
 	// Recibir: le pueden llegar INVITE de la Issabel (el panel, y la app que heredó la conexión de su
 	// guardia para contestar una entrante). Sin él, un INVITE nuevo recibe 480 aquí.
-	Recibir bool
-	Politica  Politica
+	Recibir  bool
+	Politica Politica
 	// MaxPorMinuto: mensajes del navegador por minuto (200); más, cierre 4008.
 	MaxPorMinuto int
 	// MaxDialogos: llamadas a la vez por conexión (3); el siguiente INVITE, 486 local.
