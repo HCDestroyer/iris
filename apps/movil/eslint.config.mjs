@@ -44,7 +44,7 @@ export default tseslint.config(
         },
     },
     {
-        files: ["*.config.{js,mjs}", "jest.config.js", "prueba/resolver.js"],
+        files: ["*.config.{js,mjs}", "jest.config.js", "prueba/resolver.js", "scripts/**/*.js", "plugins/**/*.js"],
         languageOptions: { globals: { ...globals.node }, sourceType: "commonjs" },
         rules: { "@typescript-eslint/no-require-imports": "off" },
     },
