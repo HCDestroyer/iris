@@ -3732,7 +3732,7 @@ export interface paths {
         put?: never;
         /**
          * Probar el WSS de la centralita
-         * @description Permiso: `centralita.configurar`. Abre el WSS y manda un OPTIONS sin credenciales: `ok`, `huella_distinta`, `no_es_sip` o `no_conecta`, con la huella para compararla. Sin datos (o con los guardados) usa la huella fijada y, si pasa, deja `probadoEn`. Evento `centralita.telefono_probado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
+         * @description Permiso: `centralita.configurar`. Abre el WSS y manda un OPTIONS sin credenciales: `ok`, `huella_distinta`, `no_es_sip` o `no_conecta`, con la huella para compararla. Sin datos (o con los guardados) usa la huella fijada y, si pasa, deja `probadoEn` sin subir `version` (probar no es configurar: el formulario abierto sigue pudiendo guardar). Evento `centralita.telefono_probado`. Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
          */
         post: operations["probarTelefonoCentralita"];
         delete?: never;

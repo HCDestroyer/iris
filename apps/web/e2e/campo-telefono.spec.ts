@@ -82,6 +82,9 @@ test("por la empresa: sin REGISTER, sonando, en curso con teclado, colgar y qued
     await pantalla.getByRole("button", { name: "Teclado" }).click();
     await pantalla.getByRole("button", { name: /^1/ }).click();
     await expect.poll(() => sip.de("INFO").length).toBe(1);
+    // Con un teclado físico (tableta o escritorio), las teclas mandan el tono igual que los botones.
+    await page.keyboard.press("5");
+    await expect.poll(() => sip.de("INFO").map((m) => /Signal=(\S)/.exec(m)?.[1])).toEqual(["1", "5"]);
     await captura(page, "33-teclado");
 
     const fila = tel.filas[0];
@@ -95,6 +98,45 @@ test("por la empresa: sin REGISTER, sonando, en curso con teclado, colgar y qued
     // La conexión se cierra al colgar (la app solo la abre para llamar).
     await expect.poll(() => sip.de("BYE").length).toBe(1);
 });
+
+// Iris 0.53.0: «la vista de llamar en /campo aparece transparente». La pantalla de llamada se abre en un
+// portal, fuera de `.campo-app`, donde `--campo-lienzo` no existía: quedaba sin fondo y se veía la orden
+// detrás. Tiene que ser opaca en claro y en oscuro, y sus botones tienen que recibir el toque.
+for (const esquema of ["light", "dark"] as const) {
+    test(`la pantalla de llamada es opaca y sus botones reciben el toque (${esquema === "light" ? "claro" : "oscuro"})`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: esquema });
+        const { sip } = await abrir(page);
+        const hoja = await abrirHoja(page);
+        await hoja.getByRole("button", { name: /Llamar por la empresa/ }).click();
+        const pantalla = slot(page, "pantalla-llamada");
+        await expect(pantalla).toHaveAttribute("data-fase", "llamando", { timeout: 20_000 });
+        await expect.poll(() => sip.sonando()).toBe(true);
+        await page.screenshot({ path: path.join(carpeta, `25-sonando-${esquema}-${test.info().project.name}.png`) });
+        const fondo = await pantalla.evaluate((el) => {
+            // El color calculado en rgba (un canvas lo normaliza: oklch, color-mix, var vacía…).
+            const c = document.createElement("canvas").getContext("2d");
+            if (!c) return { css: "", alfa: -1 };
+            const css = getComputedStyle(el).backgroundColor;
+            c.fillStyle = "rgba(0, 0, 0, 0)";
+            c.fillStyle = css;
+            c.fillRect(0, 0, 1, 1);
+            return { css, alfa: c.getImageData(0, 0, 1, 1).data[3] ?? -1 };
+        });
+        expect(fondo.alfa, `fondo de la pantalla de llamada: ${fondo.css}`).toBe(255);
+        // Lo que hay en el centro de «Colgar» es «Colgar» (nada encima, nada que lo tape).
+        const colgar = pantalla.getByRole("button", { name: "Colgar" });
+        const recibe = await colgar.evaluate((b) => {
+            const r = b.getBoundingClientRect();
+            const arriba = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !!arriba && b.contains(arriba);
+        });
+        expect(recibe).toBe(true);
+        // El audio del cliente: un <audio> en la página con playsinline (iPhone), desbloqueado en el toque.
+        await expect(page.locator('audio[data-slot="audio-llamada"]')).toHaveAttribute("playsinline", "");
+        await colgar.click();
+        await expect(pantalla).toHaveCount(0);
+    });
+}
 
 test("no contestó: lo dice en la orden con «Llamar otra vez» y «Desde mi celular»", async ({ page }) => {
     const { sip } = await abrir(page);
@@ -152,6 +194,18 @@ test("sin extensión: el aviso y solo desde mi celular", async ({ page }) => {
     await captura(page, "24b-sin-extension");
 });
 
+// Iris 0.53.0: el teléfono de la empresa quedó apagado (el guardado que lo encendía falló con un 409) y la
+// app decía solo «no está disponible». Ahora dice qué pasa y a quién pedírselo.
+test("teléfono de la empresa apagado: dice que un administrador lo encienda", async ({ page }) => {
+    await abrir(page, { telefono: { mio: { disponible: false, motivo: "telefono_apagado" } } });
+    const hoja = await abrirHoja(page);
+    await expect(slot(page, "hoja-llamar")).toHaveAttribute("data-empresa", "telefono_apagado");
+    await expect(hoja.getByText("El teléfono de la empresa está apagado")).toBeVisible();
+    await expect(hoja.getByText(/Pídele a un administrador que lo encienda en Ajustes › Centralita › Teléfono/)).toBeVisible();
+    await expect(hoja.getByRole("button", { name: /Llamar por la empresa/ })).toHaveCount(0);
+    await expect(hoja.getByRole("button", { name: "Llamar desde mi celular" })).toBeVisible();
+});
+
 test("el micrófono se pide al usarlo, con la explicación antes del permiso", async ({ page }) => {
     const { api } = await abrir(page, { sinPermiso: true });
     const hoja = await abrirHoja(page);
@@ -162,6 +216,37 @@ test("el micrófono se pide al usarlo, con la explicación antes del permiso", a
     // «Mejor desde mi celular»: la directa, sin pedir el micrófono.
     await permiso.getByRole("button", { name: "Mejor desde mi celular" }).click();
     await expect.poll(() => directas(api).length).toBe(1);
+});
+
+// En el teléfono (Chrome de Android, Safari de iPhone): el micrófono se pide dentro del toque de
+// «Permitir el micrófono»; si el navegador o el sistema no dejan, la orden dice qué hacer (nunca una
+// pantalla sin respuesta) y no queda la pantalla de llamada abierta.
+test("micrófono denegado por el teléfono: el aviso con los pasos y nada abierto encima", async ({ page }) => {
+    await abrir(page, {
+        sinPermiso: true,
+        antes: (p) =>
+            p.addInitScript(() => {
+                const pide: { gesto: boolean[] } = { gesto: [] };
+                Object.assign(window, { __pide: pide });
+                navigator.mediaDevices.getUserMedia = async () => {
+                    pide.gesto.push(navigator.userActivation?.isActive ?? true);
+                    throw new DOMException("Permission denied by system", "NotAllowedError");
+                };
+            }),
+    });
+    const hoja = await abrirHoja(page);
+    await hoja.getByRole("button", { name: /Llamar por la empresa/ }).click();
+    const permiso = page.getByRole("dialog", { name: "Iris Campo necesita el micrófono para esta llamada" });
+    await permiso.getByRole("button", { name: "Permitir el micrófono" }).click();
+    // getUserMedia se llamó con el toque todavía activo.
+    expect(await page.evaluate(() => (window as unknown as { __pide: { gesto: boolean[] } }).__pide.gesto)).toEqual([true]);
+    const aviso = slot(page, "aviso-llamada");
+    await expect(aviso).toHaveAttribute("data-aviso", "microfono");
+    await expect(aviso).toContainText("Ajustes del teléfono › Apps › Chrome › Permisos › Micrófono");
+    await expect(aviso).toContainText("Ajustes › Safari › Micrófono");
+    await expect(slot(page, "pantalla-llamada")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await captura(page, "30-microfono-denegado");
 });
 
 test("la señal muy débil no deja llamar por la empresa (2G)", async ({ page }) => {

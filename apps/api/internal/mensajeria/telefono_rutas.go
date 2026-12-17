@@ -156,7 +156,7 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 	huma.Register(api, d(op("probarTelefonoCentralita", http.MethodPost, "/centralitas/{id}/telefono/probar", "Probar el WSS de la centralita", conf,
 		http.StatusOK, http.StatusNotFound),
 		"Abre el WSS y manda un OPTIONS sin credenciales: `ok`, `huella_distinta`, `no_es_sip` o `no_conecta`, con la huella para compararla. Sin datos "+
-			"(o con los guardados) usa la huella fijada y, si pasa, deja `probadoEn`. Evento `centralita.telefono_probado`."),
+			"(o con los guardados) usa la huella fijada y, si pasa, deja `probadoEn` sin subir `version` (probar no es configurar: el formulario abierto sigue pudiendo guardar). Evento `centralita.telefono_probado`."),
 		func(ctx context.Context, in *centralitaAccionHTTP[EntradaProbarTelefono]) (*cuerpo[PruebaTelefono], error) {
 			in.Body.ID = in.ID
 			r, err := k.Probar.Ejecutar(ctx, in.Body)

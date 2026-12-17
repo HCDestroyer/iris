@@ -39,6 +39,8 @@ export type OpcionesTelefono = {
     rechazosEsperan?: number;
     /** Teléfono de la empresa encendido al empezar (con la centralita conectada). */
     encendido?: boolean;
+    /** Configurado (huella del WSS y guía confirmadas) pero apagado y sin probar al empezar. */
+    configurado?: boolean;
     /** El relevo de audio de la instalación (§3.12, «El relevo de audio»). */
     relevo?: Partial<Relevo>;
     /** La centralita quedó sin IP de audio por este motivo (al cambiar el host o al probar el AMI). */
@@ -95,6 +97,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         limite: { porDia: 60, usadasHoy: 3 },
         ...o.mio,
     };
+    if (o.configurado) centralita.telefono({ activo: false, huellaWss: HUELLA_WSS, probadoEn: null, restriccionesConfirmadasEn: new Date().toISOString() });
     if (o.encendido) centralita.telefono({ activo: true, huellaWss: HUELLA_WSS, probadoEn: new Date().toISOString(), restriccionesConfirmadasEn: new Date().toISOString() });
     if (o.audioMotivo) centralita.telefono({ activo: false, audioIp: null, audioMotivo: o.audioMotivo });
     if (o.audioEnConflicto) centralita.telefono({ audioMotivo: "conflicto" });
@@ -178,6 +181,9 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         const cen = centralita.centralita();
         if (!cen) return (await problema(route, P("no_encontrado", 404, "La centralita no existe")), true);
         const sub = adm[2] ?? "";
+        // Como el servidor: las ediciones llevan `version` (409 si alguien más cambió la centralita).
+        const conVersion = sub === "telefono" || sub === "telefono/activar" || sub === "telefono/desactivar";
+        if (conVersion && metodo === "POST" && Number(c.version) !== cen.version) return (await problema(route, P("conflicto_version", 409, "Conflicto de versión")), true);
         if (sub === "telefono" && metodo === "POST") {
             recibido.configuraciones.push(c);
             const antes = cen.telefono;
@@ -202,8 +208,12 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         }
         if (sub === "telefono/probar") {
             const estado = o.prueba ?? "ok";
-            if (estado === "ok" && !c.wssPuerto && cen.telefono?.huellaWss) centralita.telefono({ probadoEn: new Date().toISOString() });
-            const r: PruebaTelefono = { estado, huella: estado === "ok" || estado === "huella_distinta" ? HUELLA_WSS : null, ...(c.wssPuerto ? {} : { centralita: centralita.centralita() ?? undefined }) };
+            // Como el servidor: «los guardados» también cuando el panel manda el puerto y la ruta que ya están.
+            const t = cen.telefono;
+            const guardados = !!t?.huellaWss && (!c.wssPuerto || Number(c.wssPuerto) === t.wssPuerto) && (!c.wssRuta || c.wssRuta === t.wssRuta);
+            if (guardados && estado === "ok") centralita.telefono({ probadoEn: new Date().toISOString() }, { subeVersion: false });
+            else if (guardados && !t?.activo) centralita.telefono({ probadoEn: null }, { subeVersion: false });
+            const r: PruebaTelefono = { estado, huella: estado === "ok" || estado === "huella_distinta" ? HUELLA_WSS : null, ...(guardados ? { centralita: centralita.centralita() ?? undefined } : {}) };
             return (await json(route, r), true);
         }
         if (sub === "telefono/activar") {

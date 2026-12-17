@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { llamadaCentralita, type OpcionesCentralita } from "./api-centralita";
 import { ADMIN, conSesion, EMPRESAS, simularApi } from "./api-falsa";
-import type { OpcionesTelefono } from "./api-telefono";
+import { HUELLA_WSS, type OpcionesTelefono } from "./api-telefono";
 import { guardarIsla, islaDinamica } from "./ayudas";
 import { buscarDesbordes } from "./desbordes";
 import { simularSip, type OpcionesSip, type SipFalso } from "./sip-falso";
@@ -139,6 +139,12 @@ test.describe("Teléfono: llamadas", () => {
         await tonos.getByRole("button", { name: "4", exact: true }).click();
         await expect(slot(page, "tonos-marcados")).toHaveText("14");
         await expect.poll(() => sip.de("INFO").map((m) => /Signal=(\S)/.exec(m)?.[1])).toEqual(["1", "4"]);
+        // Con el teclado físico, igual que los botones (también el numérico).
+        await page.keyboard.press("2");
+        await page.keyboard.press("Numpad9");
+        await page.keyboard.press("#");
+        await expect(slot(page, "tonos-marcados")).toHaveText("1429#");
+        await expect.poll(() => sip.de("INFO").map((m) => /Signal=(\S)/.exec(m)?.[1])).toEqual(["1", "4", "2", "9", "#"]);
         await tonos.getByRole("button", { name: "Cerrar teclado" }).click();
         // La nota se guarda sola (1,5 s después de dejar de escribir): se espera esa petición, no un tiempo.
         const guardada = page.waitForResponse((r) => r.request().method() === "POST" && /\/centralitas\/llamadas\/[^/]+\/anotar$/.test(new URL(r.url()).pathname), { timeout: 10_000 });
@@ -156,6 +162,39 @@ test.describe("Teléfono: llamadas", () => {
 
     // Las capturas van aparte de la prueba funcional: ahí cada una alarga el flujo (y con 6 workers, el
     // tiempo de la prueba). Aquí solo la entrante, la llamada en curso y el teclado, con sus comprobaciones.
+    // «A veces escucho y a veces no» (Iris 0.53.0): si el navegador no deja sonar el audio de la llamada,
+    // la llamada lo dice con «Toca para activar el sonido» y suena con ese toque (antes callaba sin aviso).
+    test("el navegador no deja sonar el audio: «Toca para activar el sonido» y suena", async ({ page }) => {
+        const { api, sip } = await abrir(page, "/tickets", {
+            antes: (p) =>
+                p.addInitScript(() => {
+                    // Como Safari o Firefox con la reproducción automática bloqueada: solo deja sonar con un gesto.
+                    const original = HTMLMediaElement.prototype.play;
+                    const estado = { permitido: false, sonando: 0 };
+                    Object.assign(window, { __audio: estado });
+                    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+                        if (!this.srcObject) return Promise.reject(new DOMException("sin fuente", "NotSupportedError"));
+                        if (!estado.permitido) return Promise.reject(new DOMException("autoplay", "NotAllowedError"));
+                        estado.sonando += 1;
+                        return original.call(this);
+                    };
+                }),
+        });
+        await listo(page, sip);
+        await expect.poll(() => api.flujoAbierto(), { timeout: 15_000 }).toBe(true);
+        api.centralita.sonar(llamadaCentralita());
+        sip.llamar("+50255123480", ID_LLAMADA);
+        await slot(page, "entrante-telefono").getByRole("button", { name: "Contestar" }).click();
+        const panel = slot(page, "panel-llamada");
+        const aviso = panel.locator('[data-slot="audio-bloqueado"]');
+        await expect(aviso).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('audio[data-slot="audio-llamada"]')).toHaveAttribute("playsinline", "");
+        await page.evaluate(() => ((window as unknown as { __audio: { permitido: boolean } }).__audio.permitido = true));
+        await aviso.getByRole("button", { name: "Toca para activar el sonido" }).click();
+        await expect(aviso).toHaveCount(0);
+        expect(await page.evaluate(() => (window as unknown as { __audio: { sonando: number } }).__audio.sonando)).toBeGreaterThan(0);
+    });
+
     test("capturas de la llamada: entrante, en curso y teclado", async ({ page }) => {
         const { api, sip } = await abrir(page, "/tickets");
         await listo(page, sip);
@@ -266,6 +305,33 @@ test.describe("Teléfono: llamadas", () => {
         await esperarSinDesbordes(page, '[role="dialog"]');
         await captura(page, "13-marcar-teclado");
         await dialogo.getByRole("button", { name: "Llamar" }).click();
+        await expect.poll(() => api.telefono.recibido.llamadas).toEqual([{ numero: "55123480" }]);
+        await expect.poll(() => sip.de("INVITE").length, { timeout: 15_000 }).toBe(1);
+    });
+
+    // «En escritorio no toma los números cuando los digito con el teclado» (Iris 0.53.0): el número tiene el
+    // foco al abrir el marcador; los dígitos del teclado físico (también el numérico) entran, Retroceso
+    // borra y Enter llama. Si el foco se fue a un botón del marcador, las teclas siguen entrando.
+    test("marcar con el teclado físico: escribir, borrar y Enter llama", async ({ page }) => {
+        const { api, sip } = await abrir(page, "/tickets");
+        await listo(page, sip);
+        await slot(page, "boton-telefono").click();
+        await slot(page, "estado-telefono").getByRole("button", { name: "Marcar" }).click();
+        const dialogo = page.getByRole("dialog", { name: "Marcar" });
+        const campo = dialogo.getByLabel("Número");
+        await expect(campo).toBeFocused();
+        await page.keyboard.type("55123480");
+        await page.keyboard.press("9");
+        await expect(campo).toHaveValue(/^5512 ?34809$/);
+        await page.keyboard.press("Backspace");
+        await expect(campo).toHaveValue("5512 3480");
+        // Con el foco en una tecla en pantalla, el teclado físico sigue marcando (también el numérico).
+        await dialogo.getByRole("button", { name: "Borrar" }).focus();
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Numpad0");
+        await expect(campo).toHaveValue("5512 3480");
+        await campo.focus();
+        await page.keyboard.press("Enter");
         await expect.poll(() => api.telefono.recibido.llamadas).toEqual([{ numero: "55123480" }]);
         await expect.poll(() => sip.de("INVITE").length, { timeout: 15_000 }).toBe(1);
     });
@@ -485,6 +551,35 @@ test.describe("Teléfono: administración", () => {
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ wssPuerto: 8089, wssRuta: "/ws", prefijoSalida: "9", confirmoRestricciones: true, llamadasPorUsuarioDia: 60 });
         expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ audioIp: "10.20.0.5", audioPuertoMin: 10000, audioPuertoMax: 20000, relevoMaxAsignaciones: 40 });
         expect(api.telefono.recibido.activaciones).toBe(1);
+    });
+
+    // Iris 0.53.0: «Probar» con los datos guardados y luego «Guardar» respondía 409 «Alguien más cambió la
+    // centralita» (la prueba subía la versión). Probar no es configurar: el formulario guarda y enciende.
+    test("probar y guardar: sin «Alguien más cambió la centralita»", async ({ page }) => {
+        const { api } = await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: false, configurado: true } });
+        await expect(page.getByRole("heading", { name: "Teléfono en Iris" })).toBeVisible();
+        await page.getByRole("button", { name: "Probar", exact: true }).click();
+        await expect(slot(page, "resultado-prueba-telefono")).toHaveAttribute("data-estado", "ok");
+        await page.getByLabel("Prefijo de salida").fill("8");
+        await guardarIsla(page).click();
+        const encender = page.getByRole("alertdialog", { name: "¿Guardar y encender el teléfono de Iris?" });
+        await encender.getByRole("button", { name: "Guardar y encender" }).click();
+        await expect(page.getByText("Teléfono guardado y encendido")).toBeVisible();
+        await expect(slot(page, "error-guardar")).toHaveCount(0);
+        expect(api.telefono.recibido.configuraciones).toHaveLength(1);
+        expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ version: 4, prefijoSalida: "8", huellaWss: HUELLA_WSS });
+        expect(api.telefono.recibido.activaciones).toBe(1);
+    });
+
+    test("probar con el teléfono encendido y guardar un cambio: se guarda", async ({ page }) => {
+        const { api } = await abrir(page, `${RUTA}/telefono`, { encendido: false, telefono: { encendido: true } });
+        await page.getByRole("button", { name: "Probar", exact: true }).click();
+        await expect(slot(page, "resultado-prueba-telefono")).toHaveAttribute("data-estado", "ok");
+        await page.getByLabel("Prefijo de salida").fill("8");
+        await guardarIsla(page).click();
+        await expect(page.getByText("Teléfono guardado", { exact: true })).toBeVisible();
+        await expect(slot(page, "error-guardar")).toHaveCount(0);
+        expect(api.telefono.recibido.configuraciones[0]).toMatchObject({ version: 4, prefijoSalida: "8" });
     });
 
     // Todo el audio del teléfono se configura en el panel (contratos/voz.md §3.12, «El relevo de audio»):
