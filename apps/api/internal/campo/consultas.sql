@@ -992,3 +992,25 @@ RETURNING *;
 -- name: QuitarOmisionClaves :exec
 -- Anotó una clave: ya no saltó el paso.
 DELETE FROM campo.orden_claves_omision WHERE orden_id = @orden_id;
+
+-- Datos de Argos en vivo (migración campo_tiempo_real) ---------------------------------------
+
+-- name: TomarInstantaneasPorAvisar :many
+-- Una tanda de la cola de instantáneas cambiadas (las más viejas primero). SKIP LOCKED: dos workers
+-- no toman la misma; un cambio que llega mientras tanto vuelve a entrar a la cola al confirmar.
+DELETE FROM campo.instantaneas_por_avisar
+WHERE (entidad, entidad_id) IN (
+    SELECT c.entidad, c.entidad_id FROM campo.instantaneas_por_avisar c
+    ORDER BY c.creado_en, c.entidad, c.entidad_id
+    LIMIT @limite
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING entidad, entidad_id;
+
+-- name: OrdenesVivasDeInstantaneas :many
+-- Órdenes abiertas asignadas a un técnico que muestran esos clientes o servicios de Argos.
+SELECT id, numero, empresa_id, tecnico_id::bigint AS tecnico_id, cliente_id, servicio_id
+FROM campo.ordenes
+WHERE tecnico_id IS NOT NULL AND estado NOT IN ('cerrada', 'fallida', 'cancelada')
+  AND (cliente_id = ANY(@clientes::bigint[]) OR servicio_id = ANY(@servicios::bigint[]))
+ORDER BY tecnico_id, id;

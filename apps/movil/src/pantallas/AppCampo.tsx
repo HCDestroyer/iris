@@ -4,7 +4,7 @@
 // perder la sesión con la app abierta. Lo nativo llega por `DependenciasCampo` (las pruebas lo
 // reemplazan).
 import { TEXTO_SENSIBLES_BORRADAS } from "@iris/sync/campo";
-import { ErrorTransporte, type ColaPosiciones, type Conexion, type InventarioCampo, type LibresCampo, type MotorSync } from "@iris/sync";
+import { ErrorTransporte, type ColaPosiciones, type Conexion, type InventarioCampo, type LibresCampo, type MotorSync, type TiempoRealCampo } from "@iris/sync";
 import type { MotorChat } from "@iris/sync/chat";
 import { ProveedorChat } from "../campo/chat";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -62,7 +62,11 @@ export interface MotorDeSesion {
     /** Operaciones sensibles que se borraron al abrir (más de 7 días o ilegibles): se avisa. */
     borradasPorSeguridad?: number;
     /** El teléfono de la empresa en la API (con la empresa de esta cola). Sin él, solo «desde mi celular». */
-    telefono?: TelefonoApi;
+    telefono?: TelefonoApi;    /**
+     * Aviso en vivo (`GET /campo/eventos`): con la app al frente, un cambio del servidor (datos de
+     * Argos, despacho) despierta al motor al momento. Sin él, el sondeo de cada minuto.
+     */
+    vivo?: TiempoRealCampo | null;
 }
 
 export interface DependenciasCampo {
@@ -174,6 +178,7 @@ export function AppCampo({
             .then((m) => {
                 if (!vivo) {
                     m.chat.detener();
+                    m.vivo?.detener();
                     m.motor.detener();
                     m.posiciones.detener();
                     void m.cerrar();
@@ -190,6 +195,7 @@ export function AppCampo({
             if (m) {
                 registrarReceptor(null);
                 m.chat.detener();
+                m.vivo?.detener();
                 m.motor.detener();
                 m.posiciones.detener();
                 void m.cerrar();
@@ -298,6 +304,21 @@ function CampoAbierto({
         };
     }, [motor, posiciones, deps]);
 
+    // Aviso en vivo: el flujo solo con la app al frente (sin batería ni datos en segundo plano); al
+    // volver se reabre y el motor ya sincroniza solo (arriba).
+    const vivo = abierto.vivo;
+    useEffect(() => {
+        if (!vivo) {
+            return undefined;
+        }
+        vivo.alFrente();
+        const quitarPlano = deps.alCambiarPlano?.((alFrente) => (alFrente ? vivo.alFrente() : vivo.aSegundoPlano()));
+        return () => {
+            quitarPlano?.();
+            vivo.aSegundoPlano();
+        };
+    }, [vivo, deps]);
+
     // GPS en segundo plano: solo con órdenes en curso (pausada no cuenta) y con la sesión vigente.
     // La cola de posiciones `detenida` = 401/403 de sesión al enviar puntos: igual que el motor.
     const colaPosiciones = useEstadoPosiciones(posiciones);
@@ -344,6 +365,7 @@ function CampoAbierto({
             await rastreo.detener();
             registrarReceptor(null);
             abierto.chat.detener();
+            abierto.vivo?.detener();
             // Nada vuelve a la base después de olvidar: el bucle y la cola de posiciones se detienen,
             // y `olvidarDatosDelServidor` espera al lote que estuviera en vuelo (va en la misma fila).
             motor.detener();

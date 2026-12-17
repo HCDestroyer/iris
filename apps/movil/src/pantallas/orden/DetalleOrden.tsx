@@ -14,6 +14,7 @@ import {
     MapPinCheck,
     Navigation,
     PenLine,
+    RefreshCw,
     Route,
     type LucideIcon,
 } from "lucide-react-native";
@@ -317,6 +318,21 @@ function AvisosOrden({ orden }: { orden: OrdenVista }) {
     const cierreRetenido = orden.subidasPendientes > 0 && estado.cola.some((op) => op.ordenId === orden.id && op.tipo === "orden.cerrar");
     return (
         <>
+            {orden.datosClienteActualizados ? (
+                <Aviso
+                    tono="info"
+                    icono={RefreshCw}
+                    titulo="Datos del cliente actualizados"
+                    testID="campo-datos-cliente"
+                    accion={
+                        <Boton variante="secundario" alPresionar={() => motor.descartarDatosCliente(orden.id)}>
+                            Entendido
+                        </Boton>
+                    }
+                >
+                    Se actualizaron datos del cliente de esta orden (nombre, teléfono, dirección o plan). Ya ves los nuevos.
+                </Aviso>
+            ) : null}
             {orden.reasignada ? (
                 <Aviso
                     tono="warning"

@@ -267,10 +267,20 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   - **«Firma del cliente y cierre»:** dice «Todo lo obligatorio está listo», muestra el resumen,
     pide la firma y, si falta el trazo, lo dice con un aviso (icono + texto + color).
 
+- **Datos del cliente en vivo** (`contratos/sync.md` §1): con la app al frente, `TiempoRealCampo` de
+  `@iris/sync` abre `GET /campo/eventos` con `expo/fetch` (la cookie de la sesión y las cabeceras de la
+  app, la empresa fija del motor). Cada `cambios` (nunca trae datos) despierta al motor
+  (`avisoDelServidor`), que pide `/campo/cambios` al momento: así llega lo que cambió en Argos
+  (nombre, teléfonos, dirección, plan, estado, titular) o lo que hizo despacho, sin esperar el
+  minuto del sondeo. En segundo plano el flujo se cierra (`escucharPlano`); al volver se reabre y el
+  motor ya sincroniza solo. Si cambió algo de lo que muestra la orden, la pantalla dice «Datos del
+  cliente actualizados» con «Entendido». La cola local se sigue aplicando encima. No hay push
+  silencioso: con la app atrás o cerrada, los datos llegan al abrirla (paquete y cambios).
+
 ## Eventos
 
 No emite ni consume eventos del catálogo: habla con la API por HTTP (`/sesion`, `/yo`,
-`/campo/paquete`, `/campo/cambios`, `/sync/lote`, `/adjuntos`, `/campo/posiciones`).
+`/campo/paquete`, `/campo/cambios`, `/campo/eventos`, `/sync/lote`, `/adjuntos`, `/campo/posiciones`).
 
 ## Correr
 

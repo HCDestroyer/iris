@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/google/uuid"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
@@ -356,6 +357,35 @@ func (m *Modulo) Registrar(api huma.API) {
 	cambios.Description += " Órdenes nuevas, actualizadas, reprogramadas, canceladas o reasignadas (sin orden: quitarla del teléfono). El cursor es del técnico y solo trae las órdenes de la empresa activa: al cambiar de empresa (X-Iris-Empresa), vuelve a pedir el paquete y usa su cursor."
 	huma.Register(api, cambios, func(ctx context.Context, in *EntradaCambios) (*cuerpo[Cambios], error) {
 		return responder(m.Cambios(contexto.ConCanal(ctx, contexto.CanalCampo), *in))
+	})
+
+	vivo := operacion("eventosCampo", http.MethodGet, "/api/v1/campo/eventos", "Aviso en vivo de cambios en las órdenes del técnico (Server-Sent Events)",
+		nucleo.PermCampoSincronizar, http.StatusOK, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	vivo.Description += " `text/event-stream` con un solo tipo de evento, `cambios`: el `id` es la cabeza del feed del técnico y `data` es `{}` " +
+		"(nunca datos de la orden ni del cliente). Sale uno al abrir y otro cada vez que entra algo al feed (una orden nueva, reasignada, " +
+		"reprogramada, cancelada, actualizada por despacho o con datos de Argos cambiados: nombre, teléfono, dirección, coordenadas, plan, " +
+		"estado o titular), como mucho uno cada 2 s; al recibirlo la app pide GET /campo/cambios con su cursor (respeta la empresa activa y " +
+		"el alcance). Comentario `: latido` cada 25 s; el servidor cierra a los 30 min y el cliente se reconecta. Sesión del panel (cookie) " +
+		"o Bearer: en cada latido y antes de avisar se revalida (sesión cerrada, token revocado, usuario inactivo o sin campo.sincronizar: " +
+		"se cierra). Hasta 3 flujos por técnico (el cuarto, 429 `demasiados_flujos`) y un tope por proceso (503 `flujos_agotados`). " +
+		"Sin flujo, el sondeo de /campo/cambios sigue valiendo."
+	vivo.Responses = map[string]*huma.Response{"200": {
+		Description: "Flujo de eventos",
+		Content:     map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: huma.TypeString}}},
+	}}
+	huma.Register(api, vivo, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
+		f, sub, quitar, err := m.abrirEventos(contexto.ConCanal(ctx, contexto.CanalCampo))
+		if err != nil {
+			return nil, err
+		}
+		return &huma.StreamResponse{Body: func(hctx huma.Context) {
+			r, w := humachi.Unwrap(hctx)
+			if r == nil || w == nil {
+				quitar()
+				return
+			}
+			m.transmitirEventos(r.Context(), w, f, sub, quitar)
+		}}, nil
 	})
 
 	pos := operacion("registrarPosiciones", http.MethodPost, "/api/v1/campo/posiciones", "Lote de posiciones GPS del técnico (ubicación en vivo)", nucleo.PermCampoRegistrarPosiciones, http.StatusOK, http.StatusTooManyRequests)

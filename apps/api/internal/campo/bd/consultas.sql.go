@@ -4582,6 +4582,56 @@ func (q *Queries) OrdenesPorIDs(ctx context.Context, ids []int64) ([]CampoOrden,
 	return items, nil
 }
 
+const ordenesVivasDeInstantaneas = `-- name: OrdenesVivasDeInstantaneas :many
+SELECT id, numero, empresa_id, tecnico_id::bigint AS tecnico_id, cliente_id, servicio_id
+FROM campo.ordenes
+WHERE tecnico_id IS NOT NULL AND estado NOT IN ('cerrada', 'fallida', 'cancelada')
+  AND (cliente_id = ANY($1::bigint[]) OR servicio_id = ANY($2::bigint[]))
+ORDER BY tecnico_id, id
+`
+
+type OrdenesVivasDeInstantaneasParams struct {
+	Clientes  []int64
+	Servicios []int64
+}
+
+type OrdenesVivasDeInstantaneasRow struct {
+	ID         int64
+	Numero     string
+	EmpresaID  *int64
+	TecnicoID  int64
+	ClienteID  *int64
+	ServicioID *int64
+}
+
+// Órdenes abiertas asignadas a un técnico que muestran esos clientes o servicios de Argos.
+func (q *Queries) OrdenesVivasDeInstantaneas(ctx context.Context, arg OrdenesVivasDeInstantaneasParams) ([]OrdenesVivasDeInstantaneasRow, error) {
+	rows, err := q.db.Query(ctx, ordenesVivasDeInstantaneas, arg.Clientes, arg.Servicios)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrdenesVivasDeInstantaneasRow
+	for rows.Next() {
+		var i OrdenesVivasDeInstantaneasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Numero,
+			&i.EmpresaID,
+			&i.TecnicoID,
+			&i.ClienteID,
+			&i.ServicioID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const paginaPlantillas = `-- name: PaginaPlantillas :many
 SELECT id, codigo, nombre, tipo_codigo, requiere_firma, activa, version, created_at, updated_at, cobrar, cargo_producto_id, cargo_monto, cargo_descripcion, empresa_id, descripcion, creado_por, version_actual_id, alguna_vez_activa, activacion_modo, cierre_exige_bienvenida, cobro_concepto_id, cobro_precio, cargo_concepto_id FROM campo.plantillas_checklist
 WHERE ($1::boolean OR empresa_id IS NULL OR empresa_id = $2)
@@ -5478,6 +5528,46 @@ func (q *Queries) TitularDeServicioArgos(ctx context.Context, id int64) (int64, 
 	var cliente_id int64
 	err := row.Scan(&cliente_id)
 	return cliente_id, err
+}
+
+const tomarInstantaneasPorAvisar = `-- name: TomarInstantaneasPorAvisar :many
+
+DELETE FROM campo.instantaneas_por_avisar
+WHERE (entidad, entidad_id) IN (
+    SELECT c.entidad, c.entidad_id FROM campo.instantaneas_por_avisar c
+    ORDER BY c.creado_en, c.entidad, c.entidad_id
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING entidad, entidad_id
+`
+
+type TomarInstantaneasPorAvisarRow struct {
+	Entidad   string
+	EntidadID int64
+}
+
+// Datos de Argos en vivo (migración campo_tiempo_real) ---------------------------------------
+// Una tanda de la cola de instantáneas cambiadas (las más viejas primero). SKIP LOCKED: dos workers
+// no toman la misma; un cambio que llega mientras tanto vuelve a entrar a la cola al confirmar.
+func (q *Queries) TomarInstantaneasPorAvisar(ctx context.Context, limite int32) ([]TomarInstantaneasPorAvisarRow, error) {
+	rows, err := q.db.Query(ctx, tomarInstantaneasPorAvisar, limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TomarInstantaneasPorAvisarRow
+	for rows.Next() {
+		var i TomarInstantaneasPorAvisarRow
+		if err := rows.Scan(&i.Entidad, &i.EntidadID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const tuvoOrden = `-- name: TuvoOrden :one

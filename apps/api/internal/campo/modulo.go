@@ -161,6 +161,8 @@ type Config struct {
 	// Contratos firma el contrato regenerado en la orden (orden.firmar_contrato; comercial.Modulo,
 	// con ConectarContratos). nil = la operación se rechaza con 503 no_disponible.
 	Contratos ContratosEnOrden
+	// Vivo: tiempos y topes del flujo SSE GET /campo/eventos (vivo.go).
+	Vivo ConfigVivo
 }
 
 // Modulo reúne los casos de uso de campo.
@@ -227,6 +229,12 @@ type Modulo struct {
 	RegistrarCorte *auditoria.Caso[EntradaCorteArgos, ResultadoCorte]
 	// MarcarDatosArgos: argos.datos_cambiados marca las órdenes abiertas (contrato 0.5.0; I1).
 	MarcarDatosArgos *auditoria.Caso[EntradaDatosArgos, ResultadoDatosArgos]
+	// AvisarDatosArgos: el worker pasa las instantáneas de Argos cambiadas al feed de los técnicos
+	// con órdenes abiertas (vivo.go).
+	AvisarDatosArgos *auditoria.Caso[EntradaAvisarDatosArgos, ResultadoAvisarDatosArgos]
+	abrirEventosCaso *auditoria.Caso[struct{}, flujoCampo]
+	difusor          *difusorCampo
+	vivo             ConfigVivo
 	// MoverAlTitular: argos.titular_cambiado pasa las órdenes abiertas al titular nuevo (B17).
 	MoverAlTitular *auditoria.Caso[EntradaTitularArgos, ResultadoTitularArgos]
 	// AplicarDatosArgos / DescartarDatosArgos: despacho atiende «Dato de Argos cambió».
@@ -301,7 +309,7 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.Soporte = soporte.Nuevo(soporte.Config{Reloj: cfg.Reloj})
 	}
 	cfg.Posiciones = cfg.Posiciones.conDefectos()
-	m := &Modulo{cfg: cfg}
+	m := &Modulo{cfg: cfg, difusor: nuevoDifusorCampo(), vivo: cfg.Vivo.conDefectos()}
 	m.CrearOrden = &argos.ConInstantanea[EntradaCrearOrden, Orden]{
 		Caso: m.nuevoCrearOrden(), Permiso: nucleo.PermOrdenesCrear, Asegurar: cfg.AsegurarArgos,
 		Ids: func(in EntradaCrearOrden) (*int64, *int64) { return in.ClienteID, in.ServicioID },
@@ -360,6 +368,8 @@ func Nuevo(cfg Config) *Modulo {
 	m.RetiroDesdeArgos = m.nuevoRetiroDesdeArgos()
 	m.RegistrarCorte = m.nuevoRegistrarCorte()
 	m.MarcarDatosArgos = m.nuevoMarcarDatosArgos()
+	m.AvisarDatosArgos = m.nuevoAvisarDatosArgos()
+	m.abrirEventosCaso = m.nuevoAbrirEventos()
 	m.MoverAlTitular = m.nuevoMoverAlTitular()
 	m.AplicarDatosArgos = m.nuevoAplicarDatosArgos()
 	m.DescartarDatosArgos = m.nuevoDescartarDatosArgos()

@@ -48,6 +48,11 @@ export interface OpcionesCampo {
     libres?: Schema<"OrdenLibre">[];
     /** Tareas propias que ya tiene el servidor. */
     tareas?: Schema<"Tarea">[];
+    /**
+     * Aviso en vivo (`GET /campo/eventos`): el flujo queda abierto hasta `avisarVivo()`. Sin esto
+     * responde 503 con `Retry-After: 600` (la app sigue con el sondeo, como sin flujo).
+     */
+    vivo?: boolean;
 }
 
 export interface ApiCampo {
@@ -102,6 +107,10 @@ export interface ApiCampo {
     fallarBodega: Problema | null;
     /** Mientras sea true, `traslado.recibir` responde 503 `traslado_sin_confirmar` (Argos no contesta). */
     trasladoSinConfirmar: boolean;
+    /** Flujos de `GET /campo/eventos` que se abrieron (con `vivo`). */
+    conexionesVivo: number;
+    /** El servidor avisa «hay cambios» por los flujos abiertos (y los cierra, como al pasar 30 min). */
+    avisarVivo: () => void;
 }
 
 const formatoDia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guatemala", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -163,6 +172,7 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
     const empresas = opciones.empresas ?? [];
     const pendientesRechazo: { cuando: (op: OperacionLote) => boolean; problema: Problema }[] = [];
     const cambiosPendientes: Schema<"CambioOrden">[] = [];
+    const flujosVivos: (() => void)[] = [];
     let cursor = 1;
     const limite429 = { veces: 0, retryAfter: 20 };
     /** Horas ya guardadas por técnico (misma hora = duplicada, como la API). */
@@ -195,6 +205,12 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
         firmaTrasladoNoLlega: 0,
         fallarBodega: null,
         trasladoSinConfirmar: false,
+        conexionesVivo: 0,
+        avisarVivo: () => {
+            for (const avisar of flujosVivos.splice(0)) {
+                avisar();
+            }
+        },
         limitarPosiciones: (veces, retryAfter = 20) => {
             limite429.veces = veces;
             limite429.retryAfter = retryAfter;
@@ -635,6 +651,25 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
                 tomarLibres: opciones.tomarLibres ?? false,
             };
             return json(route, paquete);
+        }
+        if (ruta === "/api/v1/campo/eventos") {
+            if (!opciones.vivo) {
+                return error(route, problema("flujos_agotados", 503, "Sin lugar para más flujos"), { "Retry-After": "600" });
+            }
+            api.conexionesVivo += 1;
+            // Como la API: el flujo queda abierto hasta que haya algo que avisar (sin datos, solo `cambios`).
+            await new Promise<void>((resolver) => flujosVivos.push(resolver));
+            try {
+                await route.fulfill({
+                    status: 200,
+                    contentType: "text/event-stream; charset=utf-8",
+                    headers: { "Cache-Control": "no-cache" },
+                    body: `retry: 3000\n\nid: ${cursor}\nevent: cambios\ndata: {}\n\n`,
+                });
+            } catch {
+                // La página ya cerró el flujo (segundo plano o salió).
+            }
+            return;
         }
         if (ruta === "/api/v1/campo/cambios") {
             const cambios = cambiosPendientes.splice(0);
