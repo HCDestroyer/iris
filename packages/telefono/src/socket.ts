@@ -30,10 +30,37 @@ export type OpcionesSocket = {
     origen?: string;
 };
 
+/** La ruta del WebSocket no es del mismo Iris (otro host) o bajaría a `ws:` desde `https:`. */
+export class ErrorUrlWebSocket extends Error {
+    constructor(motivo: "otro_host" | "sin_tls") {
+        super(`URL del WebSocket no permitida (${motivo})`);
+        this.name = "ErrorUrlWebSocket";
+    }
+}
+
+const ABSOLUTA = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i;
+
+/**
+ * La URL del WebSocket a partir de la ruta (relativa, `/api/v1/…`) y el origen de Iris, sin la clase
+ * `URL`: la de React Native (app de Android) no deja cambiar `protocol`.
+ *
+ * Una ruta absoluta solo se acepta si es del mismo host que el origen; con el origen en `https:`,
+ * el WebSocket tiene que ser `wss:`. Si no, lanza `ErrorUrlWebSocket` (el socket cierra con
+ * `CIERRE_ABRIR`): la cookie de la sesión y el ticket nunca van a otro servidor ni sin cifrar.
+ */
 export function urlWebSocket(ruta: string, origen: string): string {
-    const u = new URL(ruta, origen);
-    u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
-    return u.toString();
+    const base = origen.replace(/\/+$/, "");
+    const absoluta = ABSOLUTA.exec(ruta);
+    // Absoluta, o la ruta pegada al origen (sin la barra final de este).
+    let u = absoluta ? ruta : `${base}/${ruta.replace(/^\/+/, "")}`;
+    if (u.startsWith("https:")) u = `wss:${u.slice("https:".length)}`;
+    else if (u.startsWith("http:")) u = `ws:${u.slice("http:".length)}`;
+    if (absoluta) {
+        const deOrigen = ABSOLUTA.exec(base);
+        if (!deOrigen || absoluta[2]?.toLowerCase() !== deOrigen[2]?.toLowerCase()) throw new ErrorUrlWebSocket("otro_host");
+    }
+    if (/^https:/i.test(base) && !/^wss:/i.test(u)) throw new ErrorUrlWebSocket("sin_tls");
+    return u;
 }
 
 export class SocketIris {
@@ -55,7 +82,14 @@ export class SocketIris {
         this.o = o;
         this.origen = o.origen ?? window.location.origin;
         this.pendiente = o.primera;
-        this.url = urlWebSocket(o.primera.ws, this.origen);
+        // Si no es válida, `abrirWs` cierra con `CIERRE_ABRIR` al conectar (el constructor no lanza).
+        let url = "";
+        try {
+            url = urlWebSocket(o.primera.ws, this.origen);
+        } catch {
+            url = "";
+        }
+        this.url = url;
         this.sip_uri = `sip:${o.primera.sip.dominio};transport=ws`;
     }
 

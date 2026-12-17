@@ -7,7 +7,7 @@ import { Aviso, Boton, ControlesLlamada, ControlLlamada, ListaEleccion, Pantalla
 import { ClipboardList, CloudUpload, Grid3x3, Mic, MicOff, Phone, PhoneMissed, PhoneOff, PhoneOutgoing, RotateCw, Signal, Smartphone, TriangleAlert, X } from "lucide-react";
 import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { listarLlamadasCentralita } from "@/lib/centralita/api";
-import { duracionLlana, enlaceTelefono, filasLlamadas, finDeLlamada, formaEmpresa, horaLlamada, numerosDeOrden, senalDebil, textoSinEmpresa, type FinLlamada, type Llamada, type NumeroOrden } from "@/lib/campo/telefono";
+import { AVISOS_LLAMADA, enlaceTelefono, filasLlamadas, finDeLlamada, formaEmpresa, horaLlamada, inicialesLlamada, numerosDeOrden, relojLlamada, senalDebil, TEXTOS_LLAMADA as T, textoDirectaAnotada, textoIndicadorTelefono, textoLlamadaTerminada, textoPieLlamada, textoSinEmpresa, type AvisoLlamada, type FinLlamada, type Llamada, type NumeroOrden } from "@/lib/campo/telefono";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { abrirTelefono, leerTelefono, llamarTelefono } from "@/lib/telefono/api";
 import { prepararAudioRemoto, reproducirRemoto } from "@/lib/voz/audio-remoto";
@@ -26,8 +26,7 @@ import { HojaCampo } from "./hoja";
  * con la centralita se abre solo para llamar y se cierra al colgar.
  */
 
-/** Lo que ve el técnico en la orden después de intentar llamar por la empresa (pantallas 28–30 y 36). */
-export type AvisoLlamada = "iris" | "senal" | "microfono" | "no_contesto" | "ocupado" | "limite";
+export type { AvisoLlamada };
 
 type Activa = { orden: OrdenVista; numero: NumeroOrden; id: string | null };
 
@@ -138,8 +137,7 @@ export function ProveedorTelefonoCampo({ children, registrar }: { children: Reac
         setVersion((v) => v + 1);
         const fin: FinLlamada = visto.cortada && !visto.contestada ? "fallo" : finDeLlamada(visto.causa ?? undefined, visto.contestada);
         if (fin === "terminada") {
-            const duracion = visto.desde === null ? "" : ` · ${duracionLlana((Date.now() - visto.desde) / 1000)}`;
-            notificar({ tono: "success", texto: `Llamada terminada${duracion} · quedó en la orden` });
+            notificar({ tono: "success", texto: textoLlamadaTerminada(visto.desde === null ? null : (Date.now() - visto.desde) / 1000) });
         } else if (fin === "no_contesto" || fin === "ocupado") {
             setAviso({ ordenId: a.orden.id, tipo: fin, numero: a.numero });
         } else {
@@ -265,8 +263,8 @@ export function ProveedorTelefonoCampo({ children, registrar }: { children: Reac
         const hora = horaLlamada(new Date().toISOString());
         notificar(
             cola.obtenerEstado().conexion === "sin_conexion"
-                ? { tono: "warning", texto: "Llamada directa guardada en el teléfono: se anota en la orden al volver la señal" }
-                : { tono: "success", texto: `Llamada directa anotada en la orden (${hora})` },
+                ? { tono: "warning", texto: T.directaGuardada }
+                : { tono: "success", texto: textoDirectaAnotada(hora) },
         );
         window.location.href = enlaceTelefono(numero.telefono);
     }
@@ -371,22 +369,22 @@ function HojaLlamar({ orden, alCerrar }: { orden: OrdenVista; alCerrar: () => vo
                     <Boton tamano="lg" className="h-auto min-h-14 w-full flex-col gap-0 py-2 whitespace-normal" data-slot="llamar-empresa" onClick={() => void t.llamarEmpresa(orden, numero)}>
                         <span className="flex items-center gap-2">
                             <Phone aria-hidden />
-                            Llamar por la empresa
+                            {T.empresa}
                         </span>
-                        <span className="text-center text-xs font-medium text-balance opacity-90">El cliente ve el número de la empresa · queda en la orden</span>
+                        <span className="text-center text-xs font-medium text-balance opacity-90">{T.empresaDetalle}</span>
                     </Boton>
                 ) : null}
                 {numero ? (
                     <Boton tamano="lg" variante={forma.ofrecer ? "secundario" : "primario"} className="w-full" data-slot="llamar-celular" onClick={() => void t.llamarCelular(orden, numero)}>
                         <Smartphone aria-hidden />
-                        Llamar desde mi celular
+                        {T.celular}
                     </Boton>
                 ) : null}
                 <p className="flex gap-2 text-sm text-muted-foreground">
                     <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
                     <span>
-                        El cliente verá <b className="text-foreground">tu número personal</b>.{" "}
-                        {sinSenal ? "La llamada directa se anota en la orden en cuanto vuelva la señal." : "No pasa por Iris: en la orden queda solo «llamada directa», sin duración ni audio."}
+                        {T.celularVera} <b className="text-foreground">{T.celularAviso}</b>.{" "}
+                        {sinSenal ? T.celularSinSenal : T.celularConSenal}
                     </span>
                 </p>
             </div>
@@ -397,54 +395,29 @@ function HojaLlamar({ orden, alCerrar }: { orden: OrdenVista; alCerrar: () => vo
 /** El micrófono se pide al usarlo, con esta explicación antes del permiso del navegador (pantalla 32). */
 function HojaPermiso({ abierto, alCerrar, alPermitir, alCelular }: { abierto: boolean; alCerrar: () => void; alPermitir: () => void; alCelular: () => void }) {
     return (
-        <HojaCampo abierto={abierto} alCambiar={(a) => (a ? undefined : alCerrar())} titulo="Iris Campo necesita el micrófono para esta llamada">
+        <HojaCampo abierto={abierto} alCambiar={(a) => (a ? undefined : alCerrar())} titulo={T.permisoTitulo}>
             <div className="grid gap-3" data-slot="hoja-permiso">
                 <span aria-hidden className="grid size-16 place-content-center justify-self-center rounded-full bg-[var(--iris-primario-suave)] text-primary">
                     <Mic className="size-6" />
                 </span>
                 <p className="text-center text-sm text-muted-foreground">
-                    Solo lo usa mientras hablas con el cliente. Tu teléfono te va a preguntar: toca <b className="text-foreground">Permitir</b>.
+                    {T.permisoDetalle} <b className="text-foreground">{T.permisoBoton}</b>.
                 </p>
                 <Boton tamano="lg" className="w-full" onClick={alPermitir}>
                     <Mic aria-hidden />
-                    Permitir el micrófono
+                    {T.permisoPermitir}
                 </Boton>
                 <Boton tamano="lg" variante="secundario" className="w-full" onClick={alCelular}>
                     <Smartphone aria-hidden />
-                    Mejor desde mi celular
+                    {T.permisoCelular}
                 </Boton>
             </div>
         </HojaCampo>
     );
 }
 
-const AVISOS: Record<AvisoLlamada, { tono: "error" | "warning"; icono: typeof Phone; titulo: string; detalle: string; reintentar: string | null }> = {
-    iris: {
-        tono: "error",
-        icono: PhoneOff,
-        titulo: "No se pudo llamar",
-        detalle: "No se pudo conectar con la centralita de la oficina en este momento. Vuelve a intentarlo en un rato. Si es urgente, puedes llamar desde tu celular: el cliente verá tu número.",
-        reintentar: "Reintentar",
-    },
-    senal: {
-        tono: "warning",
-        icono: Signal,
-        titulo: "La señal está muy débil para llamar por la empresa",
-        detalle: "Con esta señal el cliente no te oiría bien. Busca mejor señal o llama desde tu celular.",
-        reintentar: "Reintentar",
-    },
-    microfono: {
-        tono: "error",
-        icono: MicOff,
-        titulo: "La app no tiene permiso para usar el micrófono",
-        detalle:
-            "Toca el candado junto a la dirección, arriba › Micrófono › Permitir. Si ya dice «Permitir»: en Android, Ajustes del teléfono › Apps › Chrome › Permisos › Micrófono; en iPhone, Ajustes › Safari › Micrófono. Luego toca «Reintentar».",
-        reintentar: "Reintentar",
-    },
-    no_contesto: { tono: "warning", icono: PhoneMissed, titulo: "No contestó", detalle: "La llamada quedó en la orden como «No contestó».", reintentar: "Llamar otra vez" },
-    ocupado: { tono: "warning", icono: PhoneOff, titulo: "El número está ocupado", detalle: "Intenta de nuevo en unos minutos.", reintentar: "Llamar otra vez" },
-    limite: { tono: "error", icono: PhoneOff, titulo: "Llegaste al límite de llamadas de hoy", detalle: "Lo pone la empresa. Si es urgente, llama desde tu celular.", reintentar: null },
-};
+const ICONOS_AVISO: Record<AvisoLlamada, typeof Phone> = { iris: PhoneOff, senal: Signal, microfono: MicOff, no_contesto: PhoneMissed, ocupado: PhoneOff, limite: PhoneOff };
+const AVISOS = Object.fromEntries((Object.keys(AVISOS_LLAMADA) as AvisoLlamada[]).map((k) => [k, { ...AVISOS_LLAMADA[k], icono: ICONOS_AVISO[k] }])) as Record<AvisoLlamada, (typeof AVISOS_LLAMADA)[AvisoLlamada] & { icono: typeof Phone }>;
 
 /** El aviso de la orden después de intentar llamar por la empresa (pantallas 28–30 y 36). */
 export function AvisoLlamadaOrden({ orden }: { orden: OrdenVista }) {
@@ -470,7 +443,7 @@ export function AvisoLlamadaOrden({ orden }: { orden: OrdenVista }) {
                     ) : null}
                     <Boton tamano="lg" variante="secundario" onClick={() => void t.llamarCelular(orden, numero)}>
                         <Smartphone aria-hidden />
-                        Desde mi celular
+                        {T.celularCorto}
                     </Boton>
                 </div>
             }
@@ -480,13 +453,7 @@ export function AvisoLlamadaOrden({ orden }: { orden: OrdenVista }) {
     );
 }
 
-const iniciales = (nombre: string) =>
-    nombre
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p.charAt(0).toUpperCase())
-        .join("");
+const iniciales = inicialesLlamada;
 
 function useSegundos(desde: number | null): number {
     const [ahora, setAhora] = useState(() => Date.now());
@@ -498,7 +465,7 @@ function useSegundos(desde: number | null): number {
     return desde === null ? 0 : Math.max(0, Math.floor((ahora - desde) / 1000));
 }
 
-const reloj = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+const reloj = relojLlamada;
 
 /** La llamada por la empresa, a pantalla completa (pantallas 25, 26 y 33). */
 function PantallaLlamada({ activa, local, extension, motor }: { activa: Activa; local: LlamadaTelefono | null; extension: string | null; motor: MotorTelefono }) {
@@ -533,7 +500,7 @@ function PantallaLlamada({ activa, local, extension, motor }: { activa: Activa; 
                     ) : (
                         <span className="flex items-center gap-1.5 text-muted-foreground" role="status">
                             <PhoneOutgoing aria-hidden className="size-4" />
-                            {fase === "llamando" ? "Sonando…" : "Llamando…"}
+                            {fase === "llamando" ? T.sonando : T.llamando}
                         </span>
                     )}
                     <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[var(--campo-panel-2)] px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
@@ -544,7 +511,7 @@ function PantallaLlamada({ activa, local, extension, motor }: { activa: Activa; 
             )}
             {teclado ? (
                 <div className="grid gap-3">
-                    <p className="text-center text-sm text-muted-foreground">Marca lo que te pida la grabación del otro lado.</p>
+                    <p className="text-center text-sm text-muted-foreground">{T.teclado}</p>
                     <p className="min-h-8 text-center font-mono text-2xl font-bold tracking-widest" aria-live="polite">
                         {marcado.split("").join(" · ")}
                     </p>
@@ -578,9 +545,9 @@ function PantallaLlamada({ activa, local, extension, motor }: { activa: Activa; 
                 />
             </div>
             <p className="text-center text-sm text-muted-foreground">
-                Por Iris{extension ? ` con tu extensión ${extension}` : ""} · el cliente ve el número de la empresa
+                {textoPieLlamada(extension)}
                 <br />
-                Queda en la orden y en la ficha del cliente
+                {T.pie}
             </p>
         </PantallaCompleta>
     );
@@ -597,7 +564,7 @@ export function IndicadorTelefono() {
     if (!t?.puede) return null;
     const forma = formaEmpresa(estado.conexion, t.mio);
     const listo = forma.ofrecer;
-    const texto = listo ? "Teléfono listo para llamar" : forma.motivo === "sin_senal" ? "Teléfono: sin señal" : forma.motivo === "revisando" ? "Teléfono: revisando" : "Teléfono: solo desde tu celular";
+    const texto = textoIndicadorTelefono(forma);
     const sin = forma.ofrecer ? null : textoSinEmpresa(forma.motivo);
     return (
         <>
@@ -624,14 +591,14 @@ export function IndicadorTelefono() {
                             <span className="text-muted-foreground">
                                 {listo ? `Extensión ${t.mio?.extension ?? ""}, por Iris. El cliente ve el número de la empresa.` : (sin?.detalle ?? "")}
                             </span>
-                            <span className="text-muted-foreground">Por ahora solo llamas tú: las llamadas a tu extensión no suenan en la app.</span>
+                            <span className="text-muted-foreground">{T.soloSalientes}</span>
                         </span>
                     </li>
                     <li className="flex gap-3 py-3">
                         <Signal aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                         <span className="grid gap-1">
-                            <b className="text-base font-semibold">Datos móviles</b>
-                            <span className="text-muted-foreground">Una llamada usa cerca de 0,5 MB por minuto (unos 5 MB en 10 minutos).</span>
+                            <b className="text-base font-semibold">{T.datosTitulo}</b>
+                            <span className="text-muted-foreground">{T.datos}</span>
                         </span>
                     </li>
                 </ul>

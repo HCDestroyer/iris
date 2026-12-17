@@ -11,7 +11,11 @@ import { ProveedorInventario } from "../src/campo/inventario";
 import type { MotorChat } from "@iris/sync/chat";
 import { ProveedorChat } from "../src/campo/chat";
 import { ProveedorLibres } from "../src/campo/libres";
+import { ProveedorTelefonoCampo } from "../src/campo/telefono";
+import type { TelefonoApi } from "../src/campo/telefono-api";
+import type { NativoTelefono } from "../src/campo/telefono-nativo";
 import { Marco } from "../src/pantallas/Marco";
+import { CapaTelefono } from "../src/pantallas/Telefono";
 import { PrimerUsoPush } from "../src/pantallas/Notificaciones";
 import { ProveedorPush, type PropsProveedorPush } from "../src/push/contexto";
 import type { SesionCampo } from "../src/sesion/sesion";
@@ -179,13 +183,23 @@ export interface OpcionesArnes {
     alExigirContrasena?: () => void;
     /** Con `chat.enviar` (por defecto sí). */
     puedeEnviar?: boolean;
+    /** «Llamar por la empresa»: la API y lo nativo falsos (`prueba/telefono.test.tsx`). */
+    telefono?: { api: TelefonoApi | null; nativo: NativoTelefono | null };
 }
 
 export async function abrirCampo(m: Montaje, o: OpcionesArnes = {}) {
     const inventario = o.inventario ?? new InventarioFalso();
     const libres = o.libres ?? new LibresFalso();
     const servicios: ServiciosNativos = { tomarFoto: async () => null, posicion: async () => null, enLinea: o.enLinea ?? (() => true), ...o.servicios };
-    const marco = <Marco empresa={null} alSesionVencida={jest.fn()} {...(o.alExigirContrasena ? { alExigirContrasena: o.alExigirContrasena } : {})} />;
+    const soloMarco = <Marco empresa={null} alSesionVencida={jest.fn()} {...(o.alExigirContrasena ? { alExigirContrasena: o.alExigirContrasena } : {})} />;
+    const marco = o.telefono ? (
+        <ProveedorTelefonoCampo api={o.telefono.api} nativo={o.telefono.nativo}>
+            {soloMarco}
+            <CapaTelefono />
+        </ProveedorTelefonoCampo>
+    ) : (
+        soloMarco
+    );
     const conPush = o.push ? (
         <ProveedorPush {...o.push} empresa={null} baseUrl="http://iris.prueba" alVolverAlFrente={o.push.alVolverAlFrente ?? (() => () => undefined)} primerUso={(p) => <PrimerUsoPush {...p} />}>
             {marco}

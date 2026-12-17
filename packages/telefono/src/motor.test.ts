@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clasificarCierre, clasificarErrorAbrir, MotorTelefono, paquetesAudioRecibidos, VIGIA_AUDIO_MS, VIGIA_AUDIO_VECES, type ConfigUa, type EventoSip, type SesionSip, type UaSip } from "./motor";
-import { CIERRE_ABRIR, urlWebSocket } from "./socket";
+import { clasificarCierre, clasificarErrorAbrir, MotorTelefono, paquetesAudioRecibidos, tipoCandidato, VIGIA_AUDIO_MS, VIGIA_AUDIO_VECES, type ConfigUa, type EventoSip, type SesionSip, type UaSip } from "./motor";
+import { CIERRE_ABRIR, ErrorUrlWebSocket, urlWebSocket } from "./socket";
 import type { SesionTelefono } from "./tipos";
 
 /** Un error de la API con la forma del `ErrorApi` del panel (el motor lo distingue por su forma). */
@@ -220,6 +220,23 @@ describe("conectar", () => {
         expect(motor.leer().conexion).toEqual({ fase: "listo" });
     });
 
+    it("una ruta del WebSocket de otro host o sin TLS no abre nada: cierra con CIERRE_ABRIR", async () => {
+        for (const ws of ["wss://otra.example/api/v1/mensajeria/telefono/sip", "ws://iris.prueba/api/v1/mensajeria/telefono/sip"]) {
+            const a = armar({ abrir: () => Promise.resolve({ ...sesionTel(1), ws }) });
+            const cierres: number[] = [];
+            await a.motor.encender("204");
+            const socket = a.uas[0]?.config.socket;
+            const antes = socket?.ondisconnect;
+            if (socket) socket.ondisconnect = (error, codigo, motivo) => (codigo === undefined ? undefined : cierres.push(codigo), antes?.(error, codigo, motivo));
+            socket?.disconnect();
+            socket?.connect();
+            await esperar();
+            expect(a.sockets, ws).toHaveLength(0);
+            expect(cierres, ws).toContain(CIERRE_ABRIR);
+            expect(a.motor.leer().conexion, ws).not.toEqual({ fase: "listo" });
+        }
+    });
+
     it("cada reconexión pide un ticket nuevo", async () => {
         const { motor, sockets, uas, abrir } = await listo();
         sockets[0]?.cerrar(4502, "centralita_no_responde");
@@ -282,6 +299,25 @@ describe("conectar", () => {
         expect(clasificarCierre({ codigo: CIERRE_ABRIR, motivo: "abrir", error: new Error("red") }, ahora)).toMatchObject({ detener: false, error: { tipo: "sin_conexion" } });
         expect(clasificarCierre({ codigo: 1006, motivo: "", error: null }, ahora)).toMatchObject({ detener: false });
         expect(urlWebSocket("/api/v1/mensajeria/telefono/sip", "http://127.0.0.1:3503")).toBe("ws://127.0.0.1:3503/api/v1/mensajeria/telefono/sip");
+    });
+
+    it("la URL del WebSocket y el tipo del candidato sin APIs que la app de Android no tiene", () => {
+        // La app de Android pasa el origen de la API (con o sin barra final) y no tiene `URL.protocol` asignable.
+        expect(urlWebSocket("/api/v1/mensajeria/telefono/sip", "https://iris.kns.gt/")).toBe("wss://iris.kns.gt/api/v1/mensajeria/telefono/sip");
+        // Absoluta: solo del mismo host y, desde https, solo wss.
+        expect(urlWebSocket("wss://iris.kns.gt/sip", "https://iris.kns.gt")).toBe("wss://iris.kns.gt/sip");
+        expect(urlWebSocket("https://IRIS.kns.gt/sip", "https://iris.kns.gt/")).toBe("wss://IRIS.kns.gt/sip");
+        expect(urlWebSocket("ws://127.0.0.1:3503/sip", "http://127.0.0.1:3503")).toBe("ws://127.0.0.1:3503/sip");
+        expect(() => urlWebSocket("wss://otra.example/sip", "https://iris.kns.gt")).toThrow(ErrorUrlWebSocket);
+        expect(() => urlWebSocket("wss://iris.kns.gt.otra.example/sip", "https://iris.kns.gt")).toThrow(ErrorUrlWebSocket);
+        expect(() => urlWebSocket("wss://iris.kns.gt:8443/sip", "https://iris.kns.gt")).toThrow(ErrorUrlWebSocket);
+        expect(() => urlWebSocket("ws://iris.kns.gt/sip", "https://iris.kns.gt")).toThrow(ErrorUrlWebSocket);
+        expect(() => urlWebSocket("http://iris.kns.gt/sip", "https://iris.kns.gt")).toThrow(ErrorUrlWebSocket);
+        // El navegador da `type`; react-native-webrtc solo la línea del candidato.
+        expect(tipoCandidato({ type: "relay" })).toBe("relay");
+        expect(tipoCandidato({ candidate: "candidate:1 1 udp 41885439 10.0.0.9 50123 typ relay raddr 0.0.0.0 rport 0" })).toBe("relay");
+        expect(tipoCandidato({ candidate: "candidate:2 1 udp 2122260223 192.168.1.4 50000 typ host" })).toBe("host");
+        expect(tipoCandidato(null)).toBeNull();
     });
 });
 

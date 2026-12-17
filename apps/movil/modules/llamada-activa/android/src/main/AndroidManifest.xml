@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
+  <application>
+    <service
+      android:name=".LlamadaActivaServicio"
+      android:exported="false"
+      android:foregroundServiceType="microphone" />
+    <!-- react-native-webrtc declara un servicio para compartir pantalla que la app no usa. -->
+    <service
+      android:name="com.oney.WebRTCModule.MediaProjectionService"
+      tools:node="remove" />
+  </application>
+</manifest>

@@ -1,0 +1,7 @@
+{
+    "name": "llamada-activa",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Módulo nativo local de Iris Campo: mantiene viva la llamada por la empresa con la pantalla apagada (servicio en primer plano de tipo micrófono, Android)",
+    "main": "index.ts"
+}

@@ -35,6 +35,7 @@ import { VERSION_APP } from "../api/version";
 import { entorno } from "../entorno";
 import { cliente, verificarDueno } from "../sesion/sesion";
 import { cifradorNativo } from "./cifrador-nativo";
+import { crearTelefonoApi, type TelefonoApi } from "./telefono-api";
 
 export interface ClaveMotor {
     usuarioId: number;
@@ -66,6 +67,8 @@ export interface MotorAbierto {
     historial: (clienteId: number) => Promise<OrdenHistorial[]>;
     /** Órdenes libres y tomar una (solo con señal; nunca por la cola). */
     libres: LibresCampo;
+    /** El teléfono de la empresa («Llamar por la empresa», solo con señal; nunca por la cola). */
+    telefono: TelefonoApi;
 }
 
 /** El transporte de la API, avisando cada respuesta correcta de paquete o cambios. */
@@ -178,7 +181,8 @@ export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, a
         verificarIdentidad,
         abrirFlujo: flujoChat(clave.empresaId),
     });
-    return { motor, posiciones, almacen, cifrador, nombre, inventario, agenda, libres, historial, chat };
+    const telefono = crearTelefonoApi(api, () => Crypto.randomUUID());
+    return { motor, posiciones, almacen, cifrador, nombre, inventario, agenda, libres, historial, chat, telefono };
 }
 
 /**

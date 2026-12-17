@@ -1,8 +1,9 @@
 node_modules/
 .expo/
 dist/
-android/
-ios/
+# Solo los de la raíz (los genera `expo prebuild`); `modules/*/android` es código del repo.
+/android/
+/ios/
 expo-env.d.ts
 *.tsbuildinfo
 

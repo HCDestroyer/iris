@@ -18,6 +18,9 @@ import { ProveedorInventario } from "../campo/inventario";
 import { ProveedorLibres } from "../campo/libres";
 import { ProveedorCampo, useCampo, useEstadoMotor, useEstadoPosiciones, type CerrarSesion, type ServiciosNativos } from "../campo/contexto";
 import { sesionPerdida } from "../campo/sensibles";
+import { ProveedorTelefonoCampo } from "../campo/telefono";
+import type { TelefonoApi } from "../campo/telefono-api";
+import type { NativoTelefono } from "../campo/telefono-nativo";
 import { ordenesEnCurso, RastreoUbicacion, registrarReceptor, type EstadoRastreo, type GpsFondo } from "../campo/ubicacion";
 import type { AlmacenClaves } from "../entorno";
 import type { SesionCampo } from "../sesion/sesion";
@@ -30,6 +33,7 @@ import type { ServicioPush } from "../push/servicio";
 import { PantallaBloqueo } from "./Bloqueo";
 import { Marco } from "./Marco";
 import { PrimerUsoPush } from "./Notificaciones";
+import { CapaTelefono } from "./Telefono";
 
 export interface MotorDeSesion {
     motor: MotorSync;
@@ -57,6 +61,8 @@ export interface MotorDeSesion {
     olvidarSensibles?: () => Promise<void>;
     /** Operaciones sensibles que se borraron al abrir (más de 7 días o ilegibles): se avisa. */
     borradasPorSeguridad?: number;
+    /** El teléfono de la empresa en la API (con la empresa de esta cola). Sin él, solo «desde mi celular». */
+    telefono?: TelefonoApi;
 }
 
 export interface DependenciasCampo {
@@ -90,6 +96,8 @@ export interface DependenciasCampo {
      * él (pruebas de otras pantallas), la app no registra ni muestra nada.
      */
     push?: { servicio: ServicioPush | null; api: ApiPush; registro: RegistroDispositivo | null; baseUrl: string; generarId: () => string };
+    /** WebRTC, micrófono y audio de «Llamar por la empresa». Sin él, solo «Llamar desde mi celular». */
+    telefono?: NativoTelefono;
 }
 
 export type MotivoSalida = "expirada" | "salida";
@@ -375,7 +383,12 @@ function CampoAbierto({
     const sesionVencida = useCallback(() => alSalir("expirada"), [alSalir]);
     const nombreEmpresa = empresa === null ? null : (sesion.empresas.find((e) => e.id === empresa)?.nombre ?? null);
     const conChat = sesion.permisos?.includes("chat.ver") === true;
-    const marco = <Marco empresa={nombreEmpresa} alSesionVencida={sesionVencida} {...(alExigirContrasena ? { alExigirContrasena } : {})} {...(cambiarEmpresa ? { cambiarEmpresa } : {})} />;
+    const marco = (
+        <ProveedorTelefonoCampo api={abierto.telefono ?? null} nativo={deps.telefono ?? null}>
+            <Marco empresa={nombreEmpresa} alSesionVencida={sesionVencida} {...(alExigirContrasena ? { alExigirContrasena } : {})} {...(cambiarEmpresa ? { cambiarEmpresa } : {})} />
+            <CapaTelefono />
+        </ProveedorTelefonoCampo>
+    );
     const push = deps.push;
     const conPush = push ? (
         <ProveedorPush

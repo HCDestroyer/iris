@@ -95,6 +95,49 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   la empresa lo exija (`cierreExigeClaves`). Con el formulario abierto la pantalla no se deja
   capturar ni grabar (`expo-screen-capture`, FLAG_SECURE). Sin Argos 0.16.0 el paso no aparece y la
   firma dice «Anota las claves en Argos».
+- **Llamar al cliente** (E4c fase 3, contratos/voz.md §3.12; maqueta aprobada, pantallas 23 a 36),
+  igual que la app del navegador: mismas reglas y textos (`@iris/sync/campo`, `telefono.ts`). Lógica
+  en `src/campo/telefono.tsx`, lo nativo en `src/campo/telefono-nativo.ts`, la API en
+  `src/campo/telefono-api.ts` y lo que se dibuja en `src/pantallas/Telefono.tsx`
+  (`src/componentes/llamada.tsx`). Con `centralita.llamar`, el botón del teléfono de la orden (y el
+  de la siguiente orden de «Hoy») abre la hoja «Llamar a…» con el número (contacto en sitio, móvil,
+  principal) y dos formas:
+  - **«Llamar por la empresa»:** la extensión del técnico por el puente de Iris con el mismo motor
+    del panel (`MotorTelefono` de `@iris/telefono` y JsSIP 3.13 de `@iris/telefono/jssip`). Abre con
+    `POST /telefono/abrir { dispositivo: app }` y solo marca: sin REGISTER ni entrantes. Cada conexión
+    pide un ticket de un uso que va como subprotocolo del WebSocket (nunca en la URL ni en un log) al
+    mismo origen que la API; la cookie de la sesión la pone el sistema de red. La contraseña SIP nunca
+    llega al teléfono (la pone el puente). El audio va por el relevo TURN que da `abrir` (URLs internas
+    y públicas, siempre `relay`) y nada se graba. El número lo pone el servidor (`POST /telefono/llamar
+    { ordenId, telefono }`). Solo con señal y con el teléfono disponible para la app (`GET /telefono`:
+    `dispositivos` con `app`). La conexión se abre al llamar y se cierra al colgar.
+  - **WebRTC nativo:** `react-native-webrtc` (`registerGlobals` pone `RTCPeerConnection`,
+    `MediaStream` y `navigator.mediaDevices` donde JsSIP los busca; se carga al llamar). Sin el
+    plugin `@config-plugins/react-native-webrtc`: agrega cámara, `SYSTEM_ALERT_WINDOW` y Bluetooth
+    que la llamada no usa; los permisos van en `app.json` (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`;
+    `expo-image-picker` lleva el texto del micrófono, que con `false` lo bloqueaba).
+  - **Audio:** `react-native-incall-manager` (modo llamada, auricular o «Altavoz», sensor de
+    proximidad que apaga la pantalla junto a la oreja, pantalla encendida y foco de audio). Con la
+    pantalla apagada o la app atrás, el módulo local `modules/llamada-activa` (Kotlin, autoenlazado
+    por Expo) enciende un servicio en primer plano de tipo micrófono con la notificación «Llamada en
+    curso» (sin él Android silencia el micrófono de una app en segundo plano). No graba nada. El
+    mismo módulo le pasa a la app las reglas de R8 de WebRTC (`android/proguard-rules.pro`, como
+    `consumerProguardFiles`): sin ellas el APK de release no compila. El servicio de compartir pantalla que declara
+    react-native-webrtc se quita del manifiesto final (`plugins/sin-proyeccion-pantalla.js` en el de
+    la app y `tools:node="remove"` en el del módulo).
+  - El micrófono se pide al tocar «Llamar por la empresa», con la explicación antes del permiso del
+    sistema. Negado para siempre: el aviso lleva «Abrir ajustes».
+  - La llamada a pantalla completa: estado («Llamando…», «Sonando…», duración), «Silenciar»,
+    «Altavoz», «Teclado» (DTMF por INFO, de a un dígito) y «Colgar»; el «Atrás» de Android no cuelga.
+    El anillo que late se queda quieto con «Reducir movimiento».
+  - Avisos de la orden en llano: no contestó, ocupado, límite del día, micrófono, señal débil y «No
+    se pudo llamar». Todos ofrecen «Desde mi celular».
+  - **«Llamar desde mi celular»:** encola `llamada.directa` (la hora real; se anota en la orden al
+    volver la señal) y abre `tel:`. Funciona sin señal y es la salida sin extensión, sin teléfono de
+    la empresa o si falla la conexión.
+  - La tarjeta «Llamadas» de la orden (`GET /centralitas/llamadas?ordenId=` y las directas en la
+    cola) y el teléfono del encabezado con su punto y su hoja.
+  - Sin `centralita.llamar`, «Llamar» sigue siendo el `tel:` de siempre.
 - **Cola cifrada** (`src/campo/cifrador.ts` y `cifrador-nativo.ts`): las operaciones de
   `TIPOS_CIFRADOS` (la clave de un equipo, datos del titular, la clave Wi-Fi…) se guardan en SQLite
   cifradas con AES-GCM de `expo-crypto` (256 bits, IV al azar, el id de la operación como datos
@@ -275,6 +318,13 @@ claro y oscuro: campo secreto, validaciones, saltar con motivo, exigidas y sin A
 `prueba/sesion-campo.test.tsx` (olvidar lo sensible al perder la sesión con 401, no con 403, y al
 cerrar con el motor ya detenido), el lote que falla durante el cierre sin dejar nada sensible ni
 llave (`prueba/cifrador.test.ts`) y `prueba/sensibles-todas.test.ts` (todas las bases del teléfono).
+`prueba/telefono.test.tsx` («Llamar por la empresa» con el motor real de `@iris/telefono`, un agente
+SIP falso y lo nativo falso: la hoja, el permiso con su explicación, la llamada con sus estados,
+silenciar, altavoz, teclado DTMF y colgar, solo marca con Contact `.invalid` y TURN relay, el número
+que nunca viaja, los avisos (no contestó, ocupado, límite, micrófono con «Abrir ajustes», «No se
+pudo llamar»), colgar mientras conecta, la caída a «Llamar desde mi celular» sin extensión, sin señal
+o sin permiso, el indicador y la tarjeta «Llamadas»; el ticket nunca sale en un log; claro y oscuro)
+y `prueba/telefono-api.test.ts` (`dispositivo: app`, `Idempotency-Key`, errores con la forma del motor).
 
 ## APK
 
@@ -300,6 +350,8 @@ referencias.
 
 La lógica está probada; lo nativo (permisos reales, la tarea de GPS con la app en segundo plano o
 cerrada, la cámara, el lector de códigos con varios códigos en la etiqueta (`bounds` reales del
-recuadro, linterna, vibración), el trazo y el PNG de la firma con `toDataURL`, y cómo se
+recuadro, linterna, vibración), el trazo y el PNG de la firma con `toDataURL`, la llamada por la
+empresa (audio real por WebRTC y el relevo, auricular y altavoz, proximidad, la notificación «Llamada
+en curso» con la pantalla apagada, el permiso del micrófono del sistema), y cómo se
 ven los componentes de HeroUI con el tema compilado por Uniwind, en claro y oscuro) se valida en un
 teléfono con un dev build (`npx expo run:android`), que no se hace en CI.

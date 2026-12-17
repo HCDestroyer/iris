@@ -19,5 +19,6 @@ export * from "./pasos";
 export * from "./traslados";
 export * from "./reglas";
 export * from "./tareas";
+export * from "./telefono";
 export * from "./textos";
 export * from "./vista";

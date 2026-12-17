@@ -9,6 +9,7 @@ import { ChevronRight, Search } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { BotonRedondo, Campo, Dialogo, Pila, Texto, Tocable } from "../componentes";
+import { IndicadorTelefono } from "./Telefono";
 import { useAgenda } from "../campo/agenda";
 import { useDemorado } from "../campo/demora";
 import { useCampo } from "../campo/contexto";
@@ -49,6 +50,7 @@ function BotonesCuenta({ compacta = false, ...salidas }: SalidasEstado & { compa
     const [buscando, setBuscando] = useState(false);
     return (
         <View style={estilos.botones}>
+            {compacta ? null : <IndicadorTelefono />}
             <IndicadoresEstado compacta={compacta} {...salidas} />
             <BotonRedondo icono={Search} etiqueta="Buscar orden" fondo={campo.panel} tinta={colores.texto} borde={colores.borde} alPresionar={() => setBuscando(true)} />
             <BuscarOrden abierto={buscando} alCerrar={() => setBuscando(false)} />

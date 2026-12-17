@@ -14,7 +14,6 @@ import {
     MapPinCheck,
     Navigation,
     PenLine,
-    Phone,
     Route,
     type LucideIcon,
 } from "lucide-react-native";
@@ -25,6 +24,7 @@ import { useCampo, useOrden } from "../../campo/contexto";
 import { avanceOrden, navegacionPaso, type MarcaPaso } from "../../campo/pasos";
 import { useTema } from "../../tema/tema";
 import { AbrirChatOrden } from "../Chat";
+import { AvisoLlamadaOrden, BotonLlamarOrden, TarjetaLlamadas } from "../Telefono";
 import { InsigniaOrden } from "../ListaOrdenes";
 import { Checklist } from "./Checklist";
 import { ClavesEquipos } from "./Claves";
@@ -69,7 +69,7 @@ export function DetalleOrden({ id, paso }: { id: number; paso?: PasoOrden | unde
 /**
  * Resumen (decisión del PM): ← | número y «● Estado · Tipo · ventana» | «⋯»; la acción principal en
  * «tinta» con [Pausar | No se pudo] debajo (o el aviso de pausa y «Reanudar»), el cliente con
- * «Cómo llegar» y «Llamar», el avance y las notas.
+ * «Cómo llegar» y «Llamar» (por la empresa o desde mi celular, `Telefono.tsx`), el avance y las notas.
  */
 function ResumenOrden({ orden }: { orden: OrdenVista }) {
     const { navegar } = useCampo();
@@ -81,6 +81,7 @@ function ResumenOrden({ orden }: { orden: OrdenVista }) {
         <Pila espacio={14}>
             <EncabezadoOrden orden={orden} alVolver={() => navegar({ tipo: "lista" })} alAgregarNota={acciones.notas ? () => setAgregandoNota(true) : null} />
             <AvisosOrden orden={orden} />
+            <AvisoLlamadaOrden orden={orden} />
             {orden.estado === "pendiente" ? (
                 <Aviso tono="neutral" titulo="Esperando programación">
                     Despacho todavía no le dio hora a esta orden.
@@ -91,6 +92,7 @@ function ResumenOrden({ orden }: { orden: OrdenVista }) {
             <Cliente orden={orden} nombre={nombre} />
             {orden.estado !== "pendiente" ? <ProgresoOrden orden={orden} /> : null}
             <Notas orden={orden} editable={acciones.notas} agregando={agregandoNota} alAgregar={setAgregandoNota} />
+            <TarjetaLlamadas orden={orden} />
         </Pila>
     );
 }
@@ -422,9 +424,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
                 </View>
                 <View style={estilos.botonesCliente}>
                     {comoLlegar ? <BotonRedondo icono={Route} etiqueta="Cómo llegar" fondo={campo.panel2} tinta={colores.texto} alPresionar={() => void Linking.openURL(comoLlegar)} testID="como-llegar" /> : null}
-                    {telefono ? (
-                        <BotonRedondo icono={Phone} etiqueta="Llamar" fondo={campo.panel2} tinta={colores.texto} alPresionar={() => void Linking.openURL(`tel:${telefono.replace(/[^\d+]/g, "")}`)} testID="llamar" />
-                    ) : null}
+                    <BotonLlamarOrden orden={orden} fondo={campo.panel2} tinta={colores.texto} testID="llamar" />
                 </View>
             </View>
             {orden.descripcion ? <Texto>{orden.descripcion}</Texto> : null}

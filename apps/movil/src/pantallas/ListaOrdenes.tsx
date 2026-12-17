@@ -5,7 +5,7 @@
 // «Reintentar» y nunca un total inventado.
 import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
-import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Phone, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
+import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Aviso, Boton, BotonRedondo, EsqueletoFilas, Insignia, Pila, Texto, Tocable } from "../componentes";
@@ -15,6 +15,7 @@ import { useCargarAlAbrir, useInventario } from "../campo/inventario";
 import { useTema } from "../tema/tema";
 import { RADIO } from "../tema/tokens";
 import { enlaceComoLlegar } from "./orden/DetalleOrden";
+import { BotonLlamarOrden } from "./Telefono";
 import { TarjetaTarea } from "./Tareas";
 
 export type CargaPaquete = { estado: "inactiva" | "cargando" | "lista" } | { estado: "error"; mensaje: string };
@@ -160,7 +161,6 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
     const hora = horaCorta(orden.cita?.inicio ?? orden.programadaInicio);
     const anillo = anilloAvance(orden);
     const principal = accionPrincipal(orden);
-    const telefono = orden.contacto.telefono || orden.cliente?.telefono;
     const comoLlegar = enlaceComoLlegar(orden.lat ?? orden.cliente?.lat ?? null, orden.lon ?? orden.cliente?.lon ?? null, orden.direccion);
     return (
         <View accessibilityLabel="Siguiente orden" testID="siguiente-orden" style={[estilos.heroe, { backgroundColor: campo.heroe, borderColor: campo.heroeBorde, shadowColor: campo.sombra }]}>
@@ -214,17 +214,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
                 {comoLlegar ? (
                     <BotonRedondo icono={Route} etiqueta="Cómo llegar" tamano={52} fondo={campo.panel2} tinta={colores.texto} borde={colores.borde} alPresionar={() => void Linking.openURL(comoLlegar)} />
                 ) : null}
-                {telefono ? (
-                    <BotonRedondo
-                        icono={Phone}
-                        etiqueta="Llamar al cliente"
-                        tamano={52}
-                        fondo={campo.panel2}
-                        tinta={colores.texto}
-                        borde={colores.borde}
-                        alPresionar={() => void Linking.openURL(`tel:${telefono.replace(/[^\d+]/g, "")}`)}
-                    />
-                ) : null}
+                <BotonLlamarOrden orden={orden} etiqueta="Llamar al cliente" tamano={52} fondo={campo.panel2} tinta={colores.texto} borde={colores.borde} />
             </View>
         </View>
     );

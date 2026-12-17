@@ -25,7 +25,7 @@ export type EventoSip = {
     session?: SesionSip;
     request?: { getHeader: (nombre: string) => string | undefined };
     peerconnection?: RTCPeerConnection;
-    candidate?: RTCIceCandidate;
+    candidate?: RTCIceCandidate | { type?: string | null; candidate?: string } | null;
     ready?: () => void;
     response?: { status_code?: number };
 };
@@ -167,6 +167,16 @@ const ESPERA_REINTENTO_MS = 400;
 const ESPERA_REINTENTOS = 20;
 /** Cuánto se espera más candidatos relay después del primero (no hace falta esperar a todos). */
 const ESPERA_ICE_MS = 400;
+
+/**
+ * El tipo del candidato ICE (`relay`, `host`…). El navegador lo da en `type`; el WebRTC nativo de la
+ * app de Android (react-native-webrtc) solo trae la línea `candidate` («… typ relay …»).
+ */
+export function tipoCandidato(c: { type?: string | null; candidate?: string } | null | undefined): string | null {
+    if (!c) return null;
+    if (c.type) return c.type;
+    return /\btyp\s+([a-z]+)/i.exec(c.candidate ?? "")?.[1]?.toLowerCase() ?? null;
+}
 
 const azarContacto = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 10);
 
@@ -440,7 +450,7 @@ export class MotorTelefono {
         });
         s.on("icecandidate", (e) => {
             // Con el primer candidato relay basta (el puente solo deja pasar relay): no se espera a todos.
-            if (e.candidate?.type === "relay" && e.ready && listoIce === null) {
+            if (tipoCandidato(e.candidate) === "relay" && e.ready && listoIce === null) {
                 const listo = e.ready;
                 listoIce = globalThis.setTimeout(listo, ESPERA_ICE_MS);
             }
