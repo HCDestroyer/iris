@@ -109,6 +109,11 @@ function HojaNuevaNota({ orden, abierto, alCambiar }: { orden: OrdenVista; abier
             titulo="Nueva nota"
             descripcion={`Para ${orden.numero}. Despacho la ve; el cliente no.`}
             testID="hoja-nueva-nota"
+            pie={
+                <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()}>
+                    Agregar nota
+                </Boton>
+            }
         >
             <Controller
                 control={form.control}
@@ -118,9 +123,6 @@ function HojaNuevaNota({ orden, abierto, alCambiar }: { orden: OrdenVista; abier
                 )}
             />
             <Contador texto={texto} />
-            <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()}>
-                Agregar nota
-            </Boton>
         </Dialogo>
     );
 }
@@ -163,7 +165,33 @@ function HojaNota({ orden, nota, puedeCambiar, meta, alCerrar }: { orden: OrdenV
     }
     if (modo === "editar") {
         return (
-            <Dialogo abierto alCerrar={alCerrar} cambios={form.formState.isDirty} titulo="Editar nota" testID="hoja-editar-nota">
+            <Dialogo
+                abierto
+                alCerrar={alCerrar}
+                cambios={form.formState.isDirty}
+                titulo="Editar nota"
+                testID="hoja-editar-nota"
+                pie={
+                    <View style={estilos.fila}>
+                        <View style={estilos.flex}>
+                            <Boton
+                                variante="secundario"
+                                alPresionar={() => {
+                                    form.reset({ texto: nota.texto });
+                                    setModo("ver");
+                                }}
+                            >
+                                Cancelar
+                            </Boton>
+                        </View>
+                        <View style={estilos.flex}>
+                            <Boton cargando={form.formState.isSubmitting} deshabilitado={sinCambios} alPresionar={() => void guardar()} testID="guardar-nota">
+                                Guardar
+                            </Boton>
+                        </View>
+                    </View>
+                }
+            >
                 <Controller
                     control={form.control}
                     name="texto"
@@ -172,46 +200,37 @@ function HojaNota({ orden, nota, puedeCambiar, meta, alCerrar }: { orden: OrdenV
                     )}
                 />
                 <Contador texto={texto} />
-                <View style={estilos.fila}>
-                    <View style={estilos.flex}>
-                        <Boton
-                            variante="secundario"
-                            alPresionar={() => {
-                                form.reset({ texto: nota.texto });
-                                setModo("ver");
-                            }}
-                        >
-                            Cancelar
-                        </Boton>
-                    </View>
-                    <View style={estilos.flex}>
-                        <Boton cargando={form.formState.isSubmitting} deshabilitado={sinCambios} alPresionar={() => void guardar()} testID="guardar-nota">
-                            Guardar
-                        </Boton>
-                    </View>
-                </View>
             </Dialogo>
         );
     }
     return (
-        <Dialogo abierto alCerrar={alCerrar} titulo="Nota" descripcion={meta} testID="hoja-nota">
+        <Dialogo
+            abierto
+            alCerrar={alCerrar}
+            titulo="Nota"
+            descripcion={meta}
+            testID="hoja-nota"
+            pie={
+                puedeCambiar ? (
+                    <View style={estilos.fila}>
+                        <View style={estilos.flex}>
+                            <Boton variante="peligro" icono={Trash2} alPresionar={() => setModo("eliminar")} testID="eliminar-nota">
+                                Eliminar
+                            </Boton>
+                        </View>
+                        <View style={estilos.flex}>
+                            <Boton variante="secundario" icono={Pencil} alPresionar={() => setModo("editar")} testID="editar-nota">
+                                Editar
+                            </Boton>
+                        </View>
+                    </View>
+                ) : undefined
+            }
+        >
             <Text style={[estilos.textoAbierta, { color: colores.texto }]} testID="texto-nota">
                 {nota.texto}
             </Text>
-            {puedeCambiar ? (
-                <View style={estilos.fila}>
-                    <View style={estilos.flex}>
-                        <Boton variante="peligro" icono={Trash2} alPresionar={() => setModo("eliminar")} testID="eliminar-nota">
-                            Eliminar
-                        </Boton>
-                    </View>
-                    <View style={estilos.flex}>
-                        <Boton variante="secundario" icono={Pencil} alPresionar={() => setModo("editar")} testID="editar-nota">
-                            Editar
-                        </Boton>
-                    </View>
-                </View>
-            ) : (
+            {puedeCambiar ? null : (
                 <Texto suave>La escribió otra persona: solo ella (o despacho) la cambia.</Texto>
             )}
         </Dialogo>

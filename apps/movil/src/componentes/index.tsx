@@ -599,6 +599,11 @@ export interface PropsDialogo {
     cambios?: boolean;
     /** Algo fijo arriba del desplazamiento (el campo de búsqueda): nunca se va con la lista. */
     fijo?: ReactNode;
+    /**
+     * Acciones fijas al pie (guardar, cancelar, la principal): fuera del desplazamiento, siempre a
+     * la vista, sobre el teclado y con la zona segura de abajo.
+     */
+    pie?: ReactNode;
     testID?: string;
 }
 
@@ -617,12 +622,14 @@ export const UMBRAL_CERRAR_HOJA = { distancia: 96, velocidad: 900 } as const;
  *   soltando rápido) se cierra, y si no vuelve a su lugar con un resorte. Tocar el telón también la
  *   cierra. El asa es decorativa: «X» y «Atrás» siguen ahí para quien no puede arrastrar.
  * - **Teclado:** la hoja sube por encima de él (`EvitarTeclado`), con el campo y la lista dentro.
+ * - **Pie fijo:** las acciones van en `pie`, fuera de lo que se desplaza: con un contenido largo
+ *   no quedan al final (pedido del PM, dic. 2026), y respetan la zona segura de abajo.
  * - **Cambios sin guardar:** con `cambios`, la «X», «Atrás», el telón y el gesto preguntan
  *   «¿Descartar los cambios?» antes de cerrar (y un segundo «Atrás» sigue editando).
  * - HeroUI Native trae `BottomSheet`, pero pide `@gorhom/bottom-sheet` (otra dependencia) y no
  *   maneja el «Atrás» de Android como el `Modal`; el motivo está en `docs/ui/guia.md`.
  */
-export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, cambios = false, fijo, testID = "dialogo" }: PropsDialogo) {
+export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, cambios = false, fijo, pie, testID = "dialogo" }: PropsDialogo) {
     const { colores, radioTarjeta } = useTema();
     const { reducido, d } = useMovimiento();
     const teclado = useAltoTeclado();
@@ -759,9 +766,14 @@ export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, camb
                                 </View>
                             ) : null}
                             {fijo ? <View style={estilos.fijoHoja}>{fijo}</View> : null}
-                            <ScrollView contentContainerStyle={[estilos.contenidoHoja, { paddingBottom: ESPACIO.l + (teclado > 0 ? 0 : margen.bottom) }]} keyboardShouldPersistTaps="handled">
+                            <ScrollView contentContainerStyle={[estilos.contenidoHoja, { paddingBottom: ESPACIO.l + (pie || teclado > 0 ? 0 : margen.bottom) }]} keyboardShouldPersistTaps="handled" testID={`${testID}-cuerpo`}>
                                 {children}
                             </ScrollView>
+                            {pie ? (
+                                <View style={[estilos.pieHoja, { borderTopColor: colores.borde, paddingBottom: ESPACIO.m + (teclado > 0 ? 0 : margen.bottom) }]} testID={`${testID}-pie`}>
+                                    {pie}
+                                </View>
+                            ) : null}
                         </Animated.View>
                     </View>
                 </EvitarTeclado>
@@ -1219,6 +1231,7 @@ const estilos = StyleSheet.create({
     seccion: { gap: ESPACIO.s },
     confirmar: { paddingHorizontal: 16, paddingBottom: 8 },
     fijoHoja: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
+    pieHoja: { flexShrink: 0, paddingHorizontal: ESPACIO.l, paddingTop: ESPACIO.m, gap: ESPACIO.s, borderTopWidth: 1 },
     tocable: { minHeight: ZONA_TACTIL },
     avisoEmergente: {
         flexDirection: "row",

@@ -53,7 +53,7 @@ export function VistaRapida({ abierto, alCerrar, titulo, codigo, insignias, pie,
             <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5">
                 {children}
             </div>
-            {pie ? <footer className="grid flex-none gap-2 border-t border-separador px-5 py-4">{pie}</footer> : null}
+            {pie ? <footer className="grid flex-none gap-2 border-t border-separador px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{pie}</footer> : null}
         </PanelLateral>
     );
 }

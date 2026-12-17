@@ -127,7 +127,14 @@ export function HojaPausar({ orden, abierto, alCambiar }: { orden: OrdenVista; a
                     form.reset({ nota: "" });
                 }}
                 cambios={form.formState.isDirty}
-                titulo={`Pausar ${orden.numero}`} descripcion="La orden queda pausada hasta que la reanudes. Despacho ve el motivo.">
+                titulo={`Pausar ${orden.numero}`}
+                descripcion="La orden queda pausada hasta que la reanudes. Despacho ve el motivo."
+                pie={
+                    <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()} etiqueta="Confirmar pausa">
+                        Pausar
+                    </Boton>
+                }
+            >
                 <Controller
                     control={form.control}
                     name="motivo"
@@ -149,9 +156,6 @@ export function HojaPausar({ orden, abierto, alCambiar }: { orden: OrdenVista; a
                         <Campo etiqueta="Nota" ayuda="Obligatoria con «Otro motivo»." valor={field.value} alCambiar={field.onChange} onBlur={field.onBlur} multiline numberOfLines={3} error={form.formState.errors.nota?.message} />
                     )}
                 />
-                <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()} etiqueta="Confirmar pausa">
-                    Pausar
-                </Boton>
             </Dialogo>
         </>
     );

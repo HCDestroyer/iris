@@ -14,6 +14,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+    // Con el teclado abierto la ventana se encoge (Chrome): lo fijo abajo (el pie de un panel
+    // lateral, la acción fija) queda encima del teclado y no tapado por él.
+    interactiveWidget: "resizes-content",
     themeColor: [
         { media: "(prefers-color-scheme: light)", color: "#f8f9fa" },
         { media: "(prefers-color-scheme: dark)", color: "#0b0f1a" },

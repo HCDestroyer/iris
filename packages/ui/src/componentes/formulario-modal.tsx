@@ -152,6 +152,11 @@ export type PropsPanelProtegido = {
     descripcion?: ReactNode;
     /** Mientras se guarda no se puede cerrar. */
     ocupado?: boolean;
+    /**
+     * Acciones fijas al pie, fuera de lo que se desplaza. Un formulario deja su `DialogoPie` dentro
+     * del `<form>` (para enviarlo) y también queda fijo abajo.
+     */
+    pie?: ReactNode;
     children: ReactNode;
 };
 
@@ -160,9 +165,10 @@ export type PropsPanelProtegido = {
  * ficha): para las acciones de 4 o más campos sobre un registro (responder un ticket, programar
  * una orden…).
  * Igual que `DialogoProtegido`: con cambios sin guardar, cerrar (Escape, tocar fuera, la X o
- * «Cancelar» con `DialogoCerrar`) pregunta antes. Por dentro se usan `DialogoPie` y `DialogoCerrar`.
+ * «Cancelar» con `DialogoCerrar`) pregunta antes. Por dentro se usan `DialogoPie` y `DialogoCerrar`:
+ * el encabezado y el pie quedan fijos y solo el cuerpo se desplaza.
  */
-export function PanelProtegido({ open, onOpenChange, titulo, descripcion, ocupado = false, children }: PropsPanelProtegido) {
+export function PanelProtegido({ open, onOpenChange, titulo, descripcion, ocupado = false, pie, children }: PropsPanelProtegido) {
     const registro = useRegistroCambios();
     const [confirmando, setConfirmando] = useState(false);
     const hayCambios = registro.sucio;
@@ -184,7 +190,7 @@ export function PanelProtegido({ open, onOpenChange, titulo, descripcion, ocupad
             {/* Contexto de diálogo para `DialogoCerrar` («Cancelar») dentro del panel. */}
             <Dialogo open={open} onOpenChange={pedirCierre}>
                 <Hoja open={open} onOpenChange={pedirCierre}>
-                    <HojaContenido titulo={titulo} descripcion={descripcion} lado="derecha" className="w-screen max-w-full sm:w-[min(30rem,100vw)]" data-slot="panel-accion">
+                    <HojaContenido titulo={titulo} descripcion={descripcion} lado="derecha" pie={pie} className="w-screen max-w-full sm:w-[min(30rem,100vw)]" data-slot="panel-accion">
                         {children}
                     </HojaContenido>
                 </Hoja>

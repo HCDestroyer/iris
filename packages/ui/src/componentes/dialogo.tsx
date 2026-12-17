@@ -179,7 +179,10 @@ export function DialogoContenido({ titulo, descripcion, etiquetaCerrar = "Cerrar
     );
 }
 
-/** Botones al pie del diálogo: en el teléfono, apilados con la acción principal arriba. */
+/**
+ * Botones al pie del diálogo: en el teléfono, apilados con la acción principal arriba. Dentro del
+ * cuerpo de una `Hoja` (un `PanelProtegido`) se pega abajo y queda siempre a la vista (`estilos.css`).
+ */
 export function DialogoPie({ className, ...props }: ComponentProps<"div">) {
-    return <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />;
+    return <div data-slot="dialogo-pie" className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />;
 }
