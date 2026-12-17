@@ -124,8 +124,8 @@ SELECT * FROM mensajeria.centralita_grupos WHERE centralita_id = @centralita_id 
 -- Tickets y conexiones -------------------------------------------------------------------------------
 
 -- name: InsertarTicketTelefono :exec
-INSERT INTO mensajeria.telefono_tickets (hash, usuario_id, empresa_id, extension_id, dispositivo, sesion_id, expira_en, turno_hasta)
-VALUES (@hash, @usuario_id, sqlc.narg('empresa_id'), @extension_id, @dispositivo, @sesion_id, @expira_en, sqlc.narg('turno_hasta'));
+INSERT INTO mensajeria.telefono_tickets (hash, usuario_id, empresa_id, extension_id, dispositivo, sesion_id, expira_en, turno_hasta, timbre_id)
+VALUES (@hash, @usuario_id, sqlc.narg('empresa_id'), @extension_id, @dispositivo, @sesion_id, @expira_en, sqlc.narg('turno_hasta'), sqlc.narg('timbre_id'));
 
 -- name: UsarTicketTelefono :one
 -- Un solo uso y sin vencer.
@@ -304,3 +304,72 @@ JOIN mensajeria.centralitas c ON c.id = x.centralita_id
 JOIN nucleo.usuarios u ON u.id = x.usuario_id
 WHERE x.activa AND x.tipo = 'navegador' AND x.sip_secreto_cifrado IS NOT NULL AND c.activa AND c.telefono_activo AND u.activo
 ORDER BY 1, 2;
+
+-- Guardias y timbres (contratos/voz.md §3.12, «Llamadas entrantes en la app») ----------------------------
+
+-- name: GuardiaDeUsuario :one
+SELECT * FROM mensajeria.telefono_guardias WHERE usuario_id = @usuario_id;
+
+-- name: GuardarGuardia :one
+-- Enciende o renueva la guardia de la persona (con la sesión de la app que la pidió).
+INSERT INTO mensajeria.telefono_guardias (usuario_id, empresa_id, extension_id, sesion_id, activada_en, vence_en, estado, estado_en)
+VALUES (@usuario_id, sqlc.narg('empresa_id'), @extension_id, @sesion_id, @ahora::timestamptz, @vence_en, 'conectando', @ahora::timestamptz)
+ON CONFLICT (usuario_id) DO UPDATE SET
+    activada_en = CASE WHEN mensajeria.telefono_guardias.extension_id = excluded.extension_id
+        AND mensajeria.telefono_guardias.empresa_id IS NOT DISTINCT FROM excluded.empresa_id
+        THEN mensajeria.telefono_guardias.activada_en ELSE excluded.activada_en END,
+    empresa_id = excluded.empresa_id, extension_id = excluded.extension_id, sesion_id = excluded.sesion_id, vence_en = excluded.vence_en
+RETURNING *, (xmax = 0)::boolean AS nueva;
+
+-- name: QuitarGuardia :one
+DELETE FROM mensajeria.telefono_guardias WHERE usuario_id = @usuario_id RETURNING *;
+
+-- name: GuardiasVigentes :many
+-- Las guardias que no vencieron, con si la persona tiene el teléfono abierto en otro lado (una
+-- conexión viva: latido de menos de 30 s). Las de otra réplica viva no se tocan.
+SELECT g.*, EXISTS (SELECT 1 FROM mensajeria.telefono_conexiones c
+    WHERE c.usuario_id = g.usuario_id AND c.latido_en > @vivo_desde::timestamptz)::boolean AS con_conexion
+FROM mensajeria.telefono_guardias g
+WHERE g.vence_en > @ahora::timestamptz
+  AND (g.replica IS NULL OR g.replica = @replica::text OR g.latido_en IS NULL OR g.latido_en < @vivo_desde::timestamptz)
+ORDER BY g.usuario_id;
+
+-- name: TomarGuardia :one
+-- Esta réplica toma (o sigue teniendo) la guardia; otra viva la tiene: sin filas.
+UPDATE mensajeria.telefono_guardias SET replica = @replica::text, latido_en = @ahora::timestamptz
+WHERE usuario_id = @usuario_id AND vence_en > @ahora::timestamptz
+  AND (replica IS NULL OR replica = @replica::text OR latido_en IS NULL OR latido_en < @vivo_desde::timestamptz)
+RETURNING *;
+
+-- name: EstadoGuardia :exec
+UPDATE mensajeria.telefono_guardias SET estado = @estado, motivo = sqlc.narg('motivo'), estado_en = @ahora::timestamptz
+WHERE usuario_id = @usuario_id AND (estado <> @estado OR motivo IS DISTINCT FROM sqlc.narg('motivo'));
+
+-- name: SoltarGuardia :exec
+UPDATE mensajeria.telefono_guardias SET replica = NULL, latido_en = NULL WHERE usuario_id = @usuario_id AND replica = @replica::text;
+
+-- name: BorrarGuardiasVencidas :many
+DELETE FROM mensajeria.telefono_guardias WHERE vence_en <= @ahora::timestamptz RETURNING usuario_id, empresa_id, extension_id;
+
+-- name: InsertarTimbre :one
+INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, replica, creado_en, vence_en)
+VALUES (@id, @usuario_id, sqlc.narg('empresa_id'), @extension_id, @numero, sqlc.narg('nombre'), sqlc.narg('llamada_id'), @clave,
+    @replica, @ahora::timestamptz, @vence_en)
+RETURNING *;
+
+-- name: TimbrePorID :one
+SELECT * FROM mensajeria.telefono_timbres WHERE id = @id;
+
+-- name: TimbreParaCambiar :one
+SELECT * FROM mensajeria.telefono_timbres WHERE id = @id FOR UPDATE;
+
+-- name: CambiarTimbre :one
+-- Del estado que espera al nuevo (sonando → contestando, contestando → contestado…). Un final borra la clave.
+UPDATE mensajeria.telefono_timbres SET estado = @a::text,
+    clave = CASE WHEN @a::text IN ('sonando', 'contestando') THEN clave END,
+    terminado_en = CASE WHEN @a::text IN ('sonando', 'contestando') THEN NULL ELSE @ahora::timestamptz END
+WHERE id = @id AND estado = ANY(@de::text[])
+RETURNING *;
+
+-- name: BorrarTimbresViejos :exec
+DELETE FROM mensajeria.telefono_timbres WHERE creado_en < @antes::timestamptz;

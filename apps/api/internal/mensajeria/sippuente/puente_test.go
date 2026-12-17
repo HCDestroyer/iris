@@ -181,7 +181,7 @@ func nuevoBanco(t *testing.T, ajustar func(*sippuente.Opciones), secreto string)
 		time.Sleep(5 * time.Millisecond)
 	}
 	b := &banco{t: t, falso: f, nav: nuevoLadoMem(), pol: &politicaFalsa{llamada: uuid.New(), usados: map[string]bool{}}, hecho: make(chan error, 1)}
-	o := sippuente.Opciones{Credencial: sippuente.Credencial{Usuario: usuarioSIP, Secreto: secreto, Dominio: dominio}, Registrar: true, Politica: b.pol}
+	o := sippuente.Opciones{Credencial: sippuente.Credencial{Usuario: usuarioSIP, Secreto: secreto, Dominio: dominio}, Registrar: true, Recibir: true, Politica: b.pol}
 	if ajustar != nil {
 		ajustar(&o)
 	}
@@ -565,7 +565,7 @@ func TestEntranteYColgarAlCortar(t *testing.T) {
 }
 
 func TestAppNoRegistraNiRecibe(t *testing.T) {
-	b := nuevoBanco(t, func(o *sippuente.Opciones) { o.Registrar = false }, secretoSIP)
+	b := nuevoBanco(t, func(o *sippuente.Opciones) { o.Registrar, o.Recibir = false, false }, secretoSIP)
 	b.mandar(register(1, "ap1", ""))
 	b.respuesta(403)
 	b.falso.Llamar("50255550000", dominio)

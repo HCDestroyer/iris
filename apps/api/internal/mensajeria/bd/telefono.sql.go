@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const adoptarLlamadaPuente = `-- name: AdoptarLlamadaPuente :one
@@ -154,6 +155,36 @@ func (q *Queries) BorrarCredencialExtension(ctx context.Context, id int64) error
 	return err
 }
 
+const borrarGuardiasVencidas = `-- name: BorrarGuardiasVencidas :many
+DELETE FROM mensajeria.telefono_guardias WHERE vence_en <= $1::timestamptz RETURNING usuario_id, empresa_id, extension_id
+`
+
+type BorrarGuardiasVencidasRow struct {
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+}
+
+func (q *Queries) BorrarGuardiasVencidas(ctx context.Context, ahora time.Time) ([]BorrarGuardiasVencidasRow, error) {
+	rows, err := q.db.Query(ctx, borrarGuardiasVencidas, ahora)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BorrarGuardiasVencidasRow
+	for rows.Next() {
+		var i BorrarGuardiasVencidasRow
+		if err := rows.Scan(&i.UsuarioID, &i.EmpresaID, &i.ExtensionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const borrarTicketsTelefono = `-- name: BorrarTicketsTelefono :exec
 DELETE FROM mensajeria.telefono_tickets WHERE expira_en < $1::timestamptz
 `
@@ -161,6 +192,57 @@ DELETE FROM mensajeria.telefono_tickets WHERE expira_en < $1::timestamptz
 func (q *Queries) BorrarTicketsTelefono(ctx context.Context, antes time.Time) error {
 	_, err := q.db.Exec(ctx, borrarTicketsTelefono, antes)
 	return err
+}
+
+const borrarTimbresViejos = `-- name: BorrarTimbresViejos :exec
+DELETE FROM mensajeria.telefono_timbres WHERE creado_en < $1::timestamptz
+`
+
+func (q *Queries) BorrarTimbresViejos(ctx context.Context, antes time.Time) error {
+	_, err := q.db.Exec(ctx, borrarTimbresViejos, antes)
+	return err
+}
+
+const cambiarTimbre = `-- name: CambiarTimbre :one
+UPDATE mensajeria.telefono_timbres SET estado = $1::text,
+    clave = CASE WHEN $1::text IN ('sonando', 'contestando') THEN clave END,
+    terminado_en = CASE WHEN $1::text IN ('sonando', 'contestando') THEN NULL ELSE $2::timestamptz END
+WHERE id = $3 AND estado = ANY($4::text[])
+RETURNING id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en
+`
+
+type CambiarTimbreParams struct {
+	A     string
+	Ahora time.Time
+	ID    uuid.UUID
+	De    []string
+}
+
+// Del estado que espera al nuevo (sonando → contestando, contestando → contestado…). Un final borra la clave.
+func (q *Queries) CambiarTimbre(ctx context.Context, arg CambiarTimbreParams) (MensajeriaTelefonoTimbre, error) {
+	row := q.db.QueryRow(ctx, cambiarTimbre,
+		arg.A,
+		arg.Ahora,
+		arg.ID,
+		arg.De,
+	)
+	var i MensajeriaTelefonoTimbre
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.Numero,
+		&i.Nombre,
+		&i.LlamadaID,
+		&i.Clave,
+		&i.Estado,
+		&i.Replica,
+		&i.CreadoEn,
+		&i.VenceEn,
+		&i.TerminadoEn,
+	)
+	return i, err
 }
 
 const candidatasAdoptarPuente = `-- name: CandidatasAdoptarPuente :many
@@ -447,6 +529,28 @@ func (q *Queries) EmpresasDelRelevo(ctx context.Context) ([]EmpresasDelRelevoRow
 	return items, nil
 }
 
+const estadoGuardia = `-- name: EstadoGuardia :exec
+UPDATE mensajeria.telefono_guardias SET estado = $1, motivo = $2, estado_en = $3::timestamptz
+WHERE usuario_id = $4 AND (estado <> $1 OR motivo IS DISTINCT FROM $2)
+`
+
+type EstadoGuardiaParams struct {
+	Estado    string
+	Motivo    *string
+	Ahora     time.Time
+	UsuarioID int64
+}
+
+func (q *Queries) EstadoGuardia(ctx context.Context, arg EstadoGuardiaParams) error {
+	_, err := q.db.Exec(ctx, estadoGuardia,
+		arg.Estado,
+		arg.Motivo,
+		arg.Ahora,
+		arg.UsuarioID,
+	)
+	return err
+}
+
 const grupoActivoPorNumero = `-- name: GrupoActivoPorNumero :one
 SELECT id, empresa_id, centralita_id, nombre, numero, activo, version, created_at, updated_at FROM mensajeria.centralita_grupos WHERE centralita_id = $1 AND numero = $2 AND activo
 `
@@ -566,6 +670,69 @@ func (q *Queries) GuardarGrupoCentralita(ctx context.Context, arg GuardarGrupoCe
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const guardarGuardia = `-- name: GuardarGuardia :one
+INSERT INTO mensajeria.telefono_guardias (usuario_id, empresa_id, extension_id, sesion_id, activada_en, vence_en, estado, estado_en)
+VALUES ($1, $2, $3, $4, $5::timestamptz, $6, 'conectando', $5::timestamptz)
+ON CONFLICT (usuario_id) DO UPDATE SET
+    activada_en = CASE WHEN mensajeria.telefono_guardias.extension_id = excluded.extension_id
+        AND mensajeria.telefono_guardias.empresa_id IS NOT DISTINCT FROM excluded.empresa_id
+        THEN mensajeria.telefono_guardias.activada_en ELSE excluded.activada_en END,
+    empresa_id = excluded.empresa_id, extension_id = excluded.extension_id, sesion_id = excluded.sesion_id, vence_en = excluded.vence_en
+RETURNING usuario_id, empresa_id, extension_id, sesion_id, activada_en, vence_en, estado, motivo, estado_en, replica, latido_en, (xmax = 0)::boolean AS nueva
+`
+
+type GuardarGuardiaParams struct {
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+	SesionID    int64
+	Ahora       time.Time
+	VenceEn     time.Time
+}
+
+type GuardarGuardiaRow struct {
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+	SesionID    int64
+	ActivadaEn  time.Time
+	VenceEn     time.Time
+	Estado      string
+	Motivo      *string
+	EstadoEn    time.Time
+	Replica     *string
+	LatidoEn    *time.Time
+	Nueva       bool
+}
+
+// Enciende o renueva la guardia de la persona (con la sesión de la app que la pidió).
+func (q *Queries) GuardarGuardia(ctx context.Context, arg GuardarGuardiaParams) (GuardarGuardiaRow, error) {
+	row := q.db.QueryRow(ctx, guardarGuardia,
+		arg.UsuarioID,
+		arg.EmpresaID,
+		arg.ExtensionID,
+		arg.SesionID,
+		arg.Ahora,
+		arg.VenceEn,
+	)
+	var i GuardarGuardiaRow
+	err := row.Scan(
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.SesionID,
+		&i.ActivadaEn,
+		&i.VenceEn,
+		&i.Estado,
+		&i.Motivo,
+		&i.EstadoEn,
+		&i.Replica,
+		&i.LatidoEn,
+		&i.Nueva,
 	)
 	return i, err
 }
@@ -787,6 +954,96 @@ func (q *Queries) GuardarTelefonoExtension(ctx context.Context, arg GuardarTelef
 		&i.RegistroPruebasDesde,
 	)
 	return i, err
+}
+
+const guardiaDeUsuario = `-- name: GuardiaDeUsuario :one
+
+SELECT usuario_id, empresa_id, extension_id, sesion_id, activada_en, vence_en, estado, motivo, estado_en, replica, latido_en FROM mensajeria.telefono_guardias WHERE usuario_id = $1
+`
+
+// Guardias y timbres (contratos/voz.md §3.12, «Llamadas entrantes en la app») ----------------------------
+func (q *Queries) GuardiaDeUsuario(ctx context.Context, usuarioID int64) (MensajeriaTelefonoGuardia, error) {
+	row := q.db.QueryRow(ctx, guardiaDeUsuario, usuarioID)
+	var i MensajeriaTelefonoGuardia
+	err := row.Scan(
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.SesionID,
+		&i.ActivadaEn,
+		&i.VenceEn,
+		&i.Estado,
+		&i.Motivo,
+		&i.EstadoEn,
+		&i.Replica,
+		&i.LatidoEn,
+	)
+	return i, err
+}
+
+const guardiasVigentes = `-- name: GuardiasVigentes :many
+SELECT g.usuario_id, g.empresa_id, g.extension_id, g.sesion_id, g.activada_en, g.vence_en, g.estado, g.motivo, g.estado_en, g.replica, g.latido_en, EXISTS (SELECT 1 FROM mensajeria.telefono_conexiones c
+    WHERE c.usuario_id = g.usuario_id AND c.latido_en > $1::timestamptz)::boolean AS con_conexion
+FROM mensajeria.telefono_guardias g
+WHERE g.vence_en > $2::timestamptz
+  AND (g.replica IS NULL OR g.replica = $3::text OR g.latido_en IS NULL OR g.latido_en < $1::timestamptz)
+ORDER BY g.usuario_id
+`
+
+type GuardiasVigentesParams struct {
+	VivoDesde time.Time
+	Ahora     time.Time
+	Replica   string
+}
+
+type GuardiasVigentesRow struct {
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+	SesionID    int64
+	ActivadaEn  time.Time
+	VenceEn     time.Time
+	Estado      string
+	Motivo      *string
+	EstadoEn    time.Time
+	Replica     *string
+	LatidoEn    *time.Time
+	ConConexion bool
+}
+
+// Las guardias que no vencieron, con si la persona tiene el teléfono abierto en otro lado (una
+// conexión viva: latido de menos de 30 s). Las de otra réplica viva no se tocan.
+func (q *Queries) GuardiasVigentes(ctx context.Context, arg GuardiasVigentesParams) ([]GuardiasVigentesRow, error) {
+	rows, err := q.db.Query(ctx, guardiasVigentes, arg.VivoDesde, arg.Ahora, arg.Replica)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GuardiasVigentesRow
+	for rows.Next() {
+		var i GuardiasVigentesRow
+		if err := rows.Scan(
+			&i.UsuarioID,
+			&i.EmpresaID,
+			&i.ExtensionID,
+			&i.SesionID,
+			&i.ActivadaEn,
+			&i.VenceEn,
+			&i.Estado,
+			&i.Motivo,
+			&i.EstadoEn,
+			&i.Replica,
+			&i.LatidoEn,
+			&i.ConConexion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const importarAudioIP = `-- name: ImportarAudioIP :many
@@ -1066,8 +1323,8 @@ func (q *Queries) InsertarLlamadaPuente(ctx context.Context, arg InsertarLlamada
 
 const insertarTicketTelefono = `-- name: InsertarTicketTelefono :exec
 
-INSERT INTO mensajeria.telefono_tickets (hash, usuario_id, empresa_id, extension_id, dispositivo, sesion_id, expira_en, turno_hasta)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO mensajeria.telefono_tickets (hash, usuario_id, empresa_id, extension_id, dispositivo, sesion_id, expira_en, turno_hasta, timbre_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertarTicketTelefonoParams struct {
@@ -1079,6 +1336,7 @@ type InsertarTicketTelefonoParams struct {
 	SesionID    int64
 	ExpiraEn    time.Time
 	TurnoHasta  *time.Time
+	TimbreID    pgtype.UUID
 }
 
 // Tickets y conexiones -------------------------------------------------------------------------------
@@ -1092,8 +1350,63 @@ func (q *Queries) InsertarTicketTelefono(ctx context.Context, arg InsertarTicket
 		arg.SesionID,
 		arg.ExpiraEn,
 		arg.TurnoHasta,
+		arg.TimbreID,
 	)
 	return err
+}
+
+const insertarTimbre = `-- name: InsertarTimbre :one
+INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, replica, creado_en, vence_en)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10::timestamptz, $11)
+RETURNING id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en
+`
+
+type InsertarTimbreParams struct {
+	ID          uuid.UUID
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+	Numero      string
+	Nombre      *string
+	LlamadaID   pgtype.UUID
+	Clave       *string
+	Replica     string
+	Ahora       time.Time
+	VenceEn     time.Time
+}
+
+func (q *Queries) InsertarTimbre(ctx context.Context, arg InsertarTimbreParams) (MensajeriaTelefonoTimbre, error) {
+	row := q.db.QueryRow(ctx, insertarTimbre,
+		arg.ID,
+		arg.UsuarioID,
+		arg.EmpresaID,
+		arg.ExtensionID,
+		arg.Numero,
+		arg.Nombre,
+		arg.LlamadaID,
+		arg.Clave,
+		arg.Replica,
+		arg.Ahora,
+		arg.VenceEn,
+	)
+	var i MensajeriaTelefonoTimbre
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.Numero,
+		&i.Nombre,
+		&i.LlamadaID,
+		&i.Clave,
+		&i.Estado,
+		&i.Replica,
+		&i.CreadoEn,
+		&i.VenceEn,
+		&i.TerminadoEn,
+	)
+	return i, err
 }
 
 const latidoConexionTelefono = `-- name: LatidoConexionTelefono :one
@@ -1546,6 +1859,29 @@ func (q *Queries) PersonasDelRelevo(ctx context.Context) ([]PersonasDelRelevoRow
 	return items, nil
 }
 
+const quitarGuardia = `-- name: QuitarGuardia :one
+DELETE FROM mensajeria.telefono_guardias WHERE usuario_id = $1 RETURNING usuario_id, empresa_id, extension_id, sesion_id, activada_en, vence_en, estado, motivo, estado_en, replica, latido_en
+`
+
+func (q *Queries) QuitarGuardia(ctx context.Context, usuarioID int64) (MensajeriaTelefonoGuardia, error) {
+	row := q.db.QueryRow(ctx, quitarGuardia, usuarioID)
+	var i MensajeriaTelefonoGuardia
+	err := row.Scan(
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.SesionID,
+		&i.ActivadaEn,
+		&i.VenceEn,
+		&i.Estado,
+		&i.Motivo,
+		&i.EstadoEn,
+		&i.Replica,
+		&i.LatidoEn,
+	)
+	return i, err
+}
+
 const rechazosCentralita = `-- name: RechazosCentralita :one
 SELECT rechazos, rechazos_desde FROM mensajeria.centralitas WHERE id = $1
 `
@@ -1645,6 +1981,20 @@ DELETE FROM mensajeria.telefono_conexiones WHERE id = $1
 
 func (q *Queries) SoltarConexionTelefono(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, soltarConexionTelefono, id)
+	return err
+}
+
+const soltarGuardia = `-- name: SoltarGuardia :exec
+UPDATE mensajeria.telefono_guardias SET replica = NULL, latido_en = NULL WHERE usuario_id = $1 AND replica = $2::text
+`
+
+type SoltarGuardiaParams struct {
+	UsuarioID int64
+	Replica   string
+}
+
+func (q *Queries) SoltarGuardia(ctx context.Context, arg SoltarGuardiaParams) error {
+	_, err := q.db.Exec(ctx, soltarGuardia, arg.UsuarioID, arg.Replica)
 	return err
 }
 
@@ -1766,6 +2116,56 @@ func (q *Queries) TicketsTelefonoRecientesEmpresa(ctx context.Context, arg Ticke
 	return n, err
 }
 
+const timbreParaCambiar = `-- name: TimbreParaCambiar :one
+SELECT id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en FROM mensajeria.telefono_timbres WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) TimbreParaCambiar(ctx context.Context, id uuid.UUID) (MensajeriaTelefonoTimbre, error) {
+	row := q.db.QueryRow(ctx, timbreParaCambiar, id)
+	var i MensajeriaTelefonoTimbre
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.Numero,
+		&i.Nombre,
+		&i.LlamadaID,
+		&i.Clave,
+		&i.Estado,
+		&i.Replica,
+		&i.CreadoEn,
+		&i.VenceEn,
+		&i.TerminadoEn,
+	)
+	return i, err
+}
+
+const timbrePorID = `-- name: TimbrePorID :one
+SELECT id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en FROM mensajeria.telefono_timbres WHERE id = $1
+`
+
+func (q *Queries) TimbrePorID(ctx context.Context, id uuid.UUID) (MensajeriaTelefonoTimbre, error) {
+	row := q.db.QueryRow(ctx, timbrePorID, id)
+	var i MensajeriaTelefonoTimbre
+	err := row.Scan(
+		&i.ID,
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.Numero,
+		&i.Nombre,
+		&i.LlamadaID,
+		&i.Clave,
+		&i.Estado,
+		&i.Replica,
+		&i.CreadoEn,
+		&i.VenceEn,
+		&i.TerminadoEn,
+	)
+	return i, err
+}
+
 const tomarConexionTelefono = `-- name: TomarConexionTelefono :exec
 INSERT INTO mensajeria.telefono_conexiones (id, usuario_id, empresa_id, extension_id, dispositivo, replica, abierta_en, latido_en)
 VALUES ($1, $2, $3, $4, $5, $6, $7::timestamptz, $7::timestamptz)
@@ -1797,6 +2197,45 @@ func (q *Queries) TomarConexionTelefono(ctx context.Context, arg TomarConexionTe
 	return err
 }
 
+const tomarGuardia = `-- name: TomarGuardia :one
+UPDATE mensajeria.telefono_guardias SET replica = $1::text, latido_en = $2::timestamptz
+WHERE usuario_id = $3 AND vence_en > $2::timestamptz
+  AND (replica IS NULL OR replica = $1::text OR latido_en IS NULL OR latido_en < $4::timestamptz)
+RETURNING usuario_id, empresa_id, extension_id, sesion_id, activada_en, vence_en, estado, motivo, estado_en, replica, latido_en
+`
+
+type TomarGuardiaParams struct {
+	Replica   string
+	Ahora     time.Time
+	UsuarioID int64
+	VivoDesde time.Time
+}
+
+// Esta réplica toma (o sigue teniendo) la guardia; otra viva la tiene: sin filas.
+func (q *Queries) TomarGuardia(ctx context.Context, arg TomarGuardiaParams) (MensajeriaTelefonoGuardia, error) {
+	row := q.db.QueryRow(ctx, tomarGuardia,
+		arg.Replica,
+		arg.Ahora,
+		arg.UsuarioID,
+		arg.VivoDesde,
+	)
+	var i MensajeriaTelefonoGuardia
+	err := row.Scan(
+		&i.UsuarioID,
+		&i.EmpresaID,
+		&i.ExtensionID,
+		&i.SesionID,
+		&i.ActivadaEn,
+		&i.VenceEn,
+		&i.Estado,
+		&i.Motivo,
+		&i.EstadoEn,
+		&i.Replica,
+		&i.LatidoEn,
+	)
+	return i, err
+}
+
 const turnoRegistroCentralita = `-- name: TurnoRegistroCentralita :one
 SELECT registro_en_curso_hasta FROM mensajeria.centralitas WHERE id = $1
 `
@@ -1811,7 +2250,7 @@ func (q *Queries) TurnoRegistroCentralita(ctx context.Context, id int64) (*time.
 const usarTicketTelefono = `-- name: UsarTicketTelefono :one
 UPDATE mensajeria.telefono_tickets SET usado_en = $1::timestamptz
 WHERE hash = $2 AND usado_en IS NULL AND expira_en > $1::timestamptz
-RETURNING hash, usuario_id, empresa_id, extension_id, dispositivo, sesion_id, expira_en, usado_en, created_at, turno_hasta
+RETURNING hash, usuario_id, empresa_id, extension_id, dispositivo, sesion_id, expira_en, usado_en, created_at, turno_hasta, timbre_id
 `
 
 type UsarTicketTelefonoParams struct {
@@ -1834,6 +2273,7 @@ func (q *Queries) UsarTicketTelefono(ctx context.Context, arg UsarTicketTelefono
 		&i.UsadoEn,
 		&i.CreatedAt,
 		&i.TurnoHasta,
+		&i.TimbreID,
 	)
 	return i, err
 }

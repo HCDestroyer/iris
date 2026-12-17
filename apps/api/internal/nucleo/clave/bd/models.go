@@ -2760,6 +2760,20 @@ type MensajeriaTelefonoConexione struct {
 	LatidoEn    time.Time
 }
 
+type MensajeriaTelefonoGuardia struct {
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+	SesionID    int64
+	ActivadaEn  time.Time
+	VenceEn     time.Time
+	Estado      string
+	Motivo      *string
+	EstadoEn    time.Time
+	Replica     *string
+	LatidoEn    *time.Time
+}
+
 type MensajeriaTelefonoRelevo struct {
 	ID                     int16
 	RelayIp                *string
@@ -2789,6 +2803,23 @@ type MensajeriaTelefonoTicket struct {
 	UsadoEn     *time.Time
 	CreatedAt   time.Time
 	TurnoHasta  *time.Time
+	TimbreID    pgtype.UUID
+}
+
+type MensajeriaTelefonoTimbre struct {
+	ID          uuid.UUID
+	UsuarioID   int64
+	EmpresaID   *int64
+	ExtensionID int64
+	Numero      string
+	Nombre      *string
+	LlamadaID   pgtype.UUID
+	Clave       *string
+	Estado      string
+	Replica     string
+	CreadoEn    time.Time
+	VenceEn     time.Time
+	TerminadoEn *time.Time
 }
 
 type MensajeriaVozAjuste struct {

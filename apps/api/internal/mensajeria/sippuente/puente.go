@@ -87,8 +87,11 @@ type Politica interface {
 // Opciones del puente.
 type Opciones struct {
 	Credencial Credencial
-	// Registrar: puede mandar REGISTER y recibir llamadas (panel). La app, primera etapa, solo marca.
+	// Registrar: puede mandar REGISTER (panel). La app no se registra: la registra la guardia del servidor.
 	Registrar bool
+	// Recibir: le pueden llegar INVITE de la Issabel (el panel, y la app que heredó la conexión de su
+	// guardia para contestar una entrante). Sin él, un INVITE nuevo recibe 480 aquí.
+	Recibir bool
 	Politica  Politica
 	// MaxPorMinuto: mensajes del navegador por minuto (200); más, cierre 4008.
 	MaxPorMinuto int
@@ -1040,7 +1043,7 @@ func (p *Puente) peticionCentralita(ctx context.Context, req *sip.Request) error
 		return nil // el ACK de una final que dio el puente (480, 486)
 	}
 	if req.IsInvite() && etiquetaTo == "" {
-		if !p.o.Registrar {
+		if !p.o.Recibir {
 			return p.responderCentralita(ctx, req, sip.StatusTemporarilyUnavailable, "Temporarily Unavailable")
 		}
 		if d != nil && !d.terminado {

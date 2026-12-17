@@ -40,6 +40,10 @@ type Servidor struct {
 	sonando   map[string]*sip.Request // Call-ID → INVITE autenticado sin final
 	contestas map[string]contestada   // Call-ID → diálogo establecido
 	llamadas  map[string]*sip.Request // Call-ID → INVITE de la centralita al navegador
+	// conLlamada: Call-ID → la conexión por la que salió el INVITE (para el CANCEL).
+	conLlamada map[string]*websocket.Conn
+	// registros: los Contact registrados (con Expires > 0) por conexión.
+	registros map[*websocket.Conn]string
 	cseq      uint32
 	// SinSIP: abre el WebSocket con el subprotocolo pero no contesta nada.
 	SinSIP bool
@@ -67,7 +71,8 @@ type contestada struct {
 // Nuevo arranca el servidor con la credencial de la extensión.
 func Nuevo(usuario, secreto string) *Servidor {
 	s := &Servidor{usuario: usuario, secreto: secreto, nonce: sip.GenerateTagN(24), Ocupados: map[string]bool{}, sonando: map[string]*sip.Request{},
-		contestas: map[string]contestada{}, llamadas: map[string]*sip.Request{}, cseq: 100}
+		contestas: map[string]contestada{}, llamadas: map[string]*sip.Request{}, conLlamada: map[string]*websocket.Conn{},
+		registros: map[*websocket.Conn]string{}, cseq: 100}
 	s.srv = httptest.NewTLSServer(http.HandlerFunc(s.atender))
 	return s
 }
@@ -123,6 +128,7 @@ func (s *Servidor) atender(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
+		delete(s.registros, c)
 		for i, x := range s.conns {
 			if x == c {
 				s.conns = append(s.conns[:i], s.conns[i+1:]...)
@@ -199,6 +205,13 @@ func (s *Servidor) peticion(ctx context.Context, c *websocket.Conn, req *sip.Req
 		r := sip.NewResponseFromRequest(req, 200, "OK", nil)
 		if ct := req.Contact(); ct != nil {
 			r.AppendHeader(sip.NewHeader("Contact", ct.Value()))
+			s.mu.Lock()
+			if h := req.GetHeader("Expires"); h != nil && strings.TrimSpace(h.Value()) == "0" {
+				delete(s.registros, c)
+			} else {
+				s.registros[c] = ct.Address.String()
+			}
+			s.mu.Unlock()
 		}
 		s.escribir(ctx, c, r)
 	case sip.INVITE:
@@ -342,12 +355,18 @@ func (s *Servidor) Llamar(numero, dominio string) string {
 	if len(s.conns) > 0 {
 		c = s.conns[len(s.conns)-1]
 	}
-	s.cseq++
-	seq := s.cseq
 	s.mu.Unlock()
 	if c == nil {
 		return ""
 	}
+	return s.llamarPor(c, numero, dominio)
+}
+
+func (s *Servidor) llamarPor(c *websocket.Conn, numero, dominio string) string {
+	s.mu.Lock()
+	s.cseq++
+	seq := s.cseq
+	s.mu.Unlock()
 	callID := sip.GenerateTagN(20)
 	inv := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: s.usuario, Host: "iris.invalid"})
 	v := &sip.ViaHeader{ProtocolName: "SIP", ProtocolVersion: "2.0", Transport: "WSS", Host: "127.0.0.1", Params: sip.HeaderParams{}}
@@ -365,9 +384,56 @@ func (s *Servidor) Llamar(numero, dominio string) string {
 	inv.AppendHeader(&cl)
 	s.mu.Lock()
 	s.llamadas[callID] = inv
+	s.conLlamada[callID] = c
 	s.mu.Unlock()
 	s.escribir(context.Background(), c, inv)
 	return callID
+}
+
+// Registrados: cuántas conexiones tienen un registro vivo (como «disponible» en Asterisk).
+func (s *Servidor) Registrados() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.registros)
+}
+
+// LlamarRegistrado manda una entrante a la conexión que tiene registrada la extensión (la más reciente),
+// como hace Asterisk. "" si nadie la tiene registrada.
+func (s *Servidor) LlamarRegistrado(numero, dominio string) string {
+	s.mu.Lock()
+	var c *websocket.Conn
+	for i := len(s.conns) - 1; i >= 0; i-- {
+		if _, ok := s.registros[s.conns[i]]; ok {
+			c = s.conns[i]
+			break
+		}
+	}
+	s.mu.Unlock()
+	if c == nil {
+		return ""
+	}
+	return s.llamarPor(c, numero, dominio)
+}
+
+// Cancelar manda el CANCEL de una entrante que todavía no tiene final (colgó quien llamaba).
+func (s *Servidor) Cancelar(callID string) bool {
+	s.mu.Lock()
+	inv, c := s.llamadas[callID], s.conLlamada[callID]
+	s.mu.Unlock()
+	if inv == nil || c == nil {
+		return false
+	}
+	can := sip.NewRequest(sip.CANCEL, inv.Recipient)
+	can.AppendHeader(inv.Via().Clone())
+	can.AppendHeader(sip.NewHeader("From", inv.From().Value()))
+	can.AppendHeader(sip.NewHeader("To", inv.To().Value()))
+	cid := *inv.CallID()
+	can.AppendHeader(&cid)
+	can.AppendHeader(&sip.CSeqHeader{SeqNo: inv.CSeq().SeqNo, MethodName: sip.CANCEL})
+	cl := sip.ContentLengthHeader(0)
+	can.AppendHeader(&cl)
+	s.escribir(context.Background(), c, can)
+	return true
 }
 
 // respuesta del navegador a una entrante: con 2xx, ACK y queda establecida.
