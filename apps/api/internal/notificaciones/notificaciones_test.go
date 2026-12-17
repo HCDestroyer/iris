@@ -881,6 +881,7 @@ func TestPushLlamadaEntranteYSuFin(t *testing.T) {
 	if len(ms) != 2 {
 		t.Fatalf("esperaba solo el fin: %d", len(ms))
 	}
+	datos = nil
 	if err := json.Unmarshal([]byte(ms[1].Data["datos"]), &datos); err != nil {
 		t.Fatal(err)
 	}

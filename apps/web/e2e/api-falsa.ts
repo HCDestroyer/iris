@@ -1117,7 +1117,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             await route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify({ disponible: false, motivo: "sin_extension", extension: null, dispositivos: null, puede: { llamar: false, transferir: false, recibir: false }, limite: { porDia: 0, usadasHoy: 0 } } satisfies Schema<"TelefonoMio">),
+                body: JSON.stringify({ disponible: false, motivo: "sin_extension", extension: null, dispositivos: null, puede: { llamar: false, transferir: false, recibir: false }, limite: { porDia: 0, usadasHoy: 0 }, guardia: { activa: false, estado: null, motivo: null, venceEn: null } } satisfies Schema<"TelefonoMio">),
             });
             return;
         }

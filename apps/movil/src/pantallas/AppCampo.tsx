@@ -384,7 +384,7 @@ function CampoAbierto({
     const nombreEmpresa = empresa === null ? null : (sesion.empresas.find((e) => e.id === empresa)?.nombre ?? null);
     const conChat = sesion.permisos?.includes("chat.ver") === true;
     const marco = (
-        <ProveedorTelefonoCampo api={abierto.telefono ?? null} nativo={deps.telefono ?? null}>
+        <ProveedorTelefonoCampo api={abierto.telefono ?? null} nativo={deps.telefono ?? null} claves={deps.claves} alVolverAlFrente={deps.alVolverAlFrente}>
             <Marco empresa={nombreEmpresa} alSesionVencida={sesionVencida} {...(alExigirContrasena ? { alExigirContrasena } : {})} {...(cambiarEmpresa ? { cambiarEmpresa } : {})} />
             <CapaTelefono />
         </ProveedorTelefonoCampo>

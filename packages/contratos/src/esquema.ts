@@ -6809,6 +6809,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mensajeria/telefono/guardia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recibir llamadas en la app
+         * @description Sin permiso: es tu extensión. `activa: true` enciende (o renueva por 24 h) la guardia: mientras no tengas el teléfono abierto en el panel o en /campo, Iris tiene tu extensión registrada y, cuando entra una llamada, la deja sonando y avisa a tu app con un push de alta prioridad (`llamada`, contratos/push.md). Queda atada a esta sesión: al cerrarla se apaga. `activa: false` la apaga. Los 422 de `abrir`. Evento `telefono.guardia_cambiada` (no en cada renovación). Solo personas con su sesión (panel o app); un token de API o una integración: 404. La contraseña SIP nunca se devuelve. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c).
+         */
+        post: operations["guardiaTelefono"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mensajeria/telefono/llamada-directa": {
         parameters: {
             query?: never;
@@ -6863,6 +6883,26 @@ export interface paths {
         get: operations["telefonoSIP"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mensajeria/telefono/timbres/{id}/rechazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rechazar una llamada que suena en la app
+         * @description Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. 404 si el timbre o la clave no son; 410 `timbre_terminado` si ya no suena. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).
+         */
+        post: operations["rechazarTimbre"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14332,10 +14372,12 @@ export interface components {
         };
         EntradaAbrirTelefono: {
             /**
-             * @description panel llama y recibe; app (primera etapa) solo llama
+             * @description panel llama y recibe (se registra); app llama y contesta los timbres de su guardia (no se registra)
              * @enum {string}
              */
             dispositivo: "panel" | "app";
+            /** @description Solo con dispositivo app: la llamada que suena en la app y se va a contestar. 410 timbre_terminado si ya no suena */
+            timbreId?: string;
         };
         EntradaAccionConv: {
             /** Format: int32 */
@@ -16171,6 +16213,10 @@ export interface components {
             /** @enum {string} */
             tipo: "llamada" | "mensaje" | "visita" | "promesa";
         };
+        EntradaGuardiaTelefono: {
+            /** @description true la enciende o la renueva (24 h); false la apaga */
+            activa: boolean;
+        };
         EntradaHorario: {
             /** @description Al actualizar (por defecto sigue igual) */
             activo?: boolean;
@@ -16773,6 +16819,10 @@ export interface components {
             causa?: "no_aparece" | "monto_distinto" | "ilegible" | "falta_dato" | "duplicado" | "otro";
             /** @description Por qué se rechaza: queda en Argos y en la boleta. Al cliente se le dice un texto fijo según la causa; este motivo se agrega solo si no trae enlaces, dominios ni números largos */
             motivo: string;
+        };
+        EntradaRechazarTimbre: {
+            /** @description La clave del push de esa llamada */
+            clave: string;
         };
         EntradaRecibir: {
             /** @description Id que el panel genera y guarda en este navegador */
@@ -18578,6 +18628,22 @@ export interface components {
              * @description Usuario de guardia (con conversaciones.ver)
              */
             usuarioId?: number | null;
+        };
+        GuardiaTelefono: {
+            /** @description Recibir llamadas en la app también con la app cerrada */
+            activa: boolean;
+            /**
+             * @description registrada: suena en la app; en_navegador: el teléfono está abierto en el panel o en /campo y suena ahí; sin_registro: no se pudo registrar (motivo)
+             * @enum {string|null}
+             */
+            estado: "conectando" | "registrada" | "en_navegador" | "sin_registro" | null;
+            /** @description Por qué no se pudo registrar (los de GET /telefono, credenciales, demasiados_rechazos, centralita_no_responde) */
+            motivo: string | null;
+            /**
+             * Format: date-time
+             * @description Sin renovarla (la app lo hace al abrirse), se apaga sola
+             */
+            venceEn: string | null;
         };
         HistorialPWA: {
             a: string | null;
@@ -23938,9 +24004,11 @@ export interface components {
         };
         TelefonoMio: {
             disponible: boolean;
-            /** @description Dónde se puede usar: panel (llama y recibe) y app (primera etapa, solo llama) */
+            /** @description Dónde se puede usar: panel y app (los dos llaman y reciben; la app recibe por su guardia) */
             dispositivos: string[] | null;
             extension: string | null;
+            /** @description Recibir llamadas en la app (también cerrada): si está encendida y qué hace ahora */
+            guardia: components["schemas"]["GuardiaTelefono"];
             limite: components["schemas"]["LimiteTelefono"];
             /** @enum {string|null} */
             motivo: "sin_centralita" | "sin_extension" | "extension_escritorio" | "sin_credencial" | "registro_sin_probar" | "telefono_apagado" | "turn_no_configurado" | "audio_no_configurado" | null;
@@ -24196,6 +24264,10 @@ export interface components {
         TicketYMensajeArgos: {
             mensaje: components["schemas"]["MensajePortalArgos"];
             ticket: components["schemas"]["TicketPortalArgos"];
+        };
+        TimbreRechazado: {
+            /** @enum {string} */
+            estado: "rechazado";
         };
         TipoOrden: {
             /** @enum {string} */
@@ -52813,6 +52885,60 @@ export interface operations {
             };
         };
     };
+    guardiaTelefono: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaGuardiaTelefono"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardiaTelefono"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
     llamadaDirecta: {
         parameters: {
             query?: never;
@@ -53032,6 +53158,77 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    rechazarTimbre: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaRechazarTimbre"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimbreRechazado"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

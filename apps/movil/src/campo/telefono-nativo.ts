@@ -15,7 +15,18 @@ import type InCallManager from "react-native-incall-manager";
 import type * as WebrtcTipos from "react-native-webrtc";
 import * as Crypto from "expo-crypto";
 import { Linking, PermissionsAndroid, Platform } from "react-native";
-import { detenerLlamadaActiva, iniciarLlamadaActiva } from "../../modules/llamada-activa";
+import {
+    abrirAjustesPantallaCompletaNativo,
+    detenerLlamadaActiva,
+    escucharTimbreNativo,
+    iniciarLlamadaActiva,
+    puedePantallaCompletaNativo,
+    quitarTimbreNativo,
+    silenciarTimbreNativo,
+    sobreBloqueoNativo,
+    timbrePendienteNativo,
+    type TimbreNativo,
+} from "../../modules/llamada-activa";
 
 export type PermisoMicrofono = "granted" | "denied" | "prompt";
 
@@ -36,6 +47,27 @@ export interface NativoTelefono {
     abrirAjustes(): void;
     /** La parte azarosa del `Contact` SIP (Hermes no trae `crypto.getRandomValues`). */
     azar(): string;
+    /**
+     * La llamada entrante (E4c fase 4): la notificación de llamada del sistema la pone la tarea del push
+     * (`push/llamada.ts`); aquí, lo que la app hace con ella.
+     */
+    entrantes: EntrantesNativo;
+}
+
+export interface EntrantesNativo {
+    /** La que suena (y qué tocó el técnico en la notificación), al abrir o volver a la app. */
+    pendiente(): TimbreNativo | null;
+    /** Tocó la notificación, «Contestar» o «Rechazar» (también con la app al frente). */
+    escuchar(fn: (t: TimbreNativo) => void): () => void;
+    /** Quita la notificación (y su timbre). */
+    quitar(id: string): void;
+    /** La notificación sigue, sin timbre. */
+    silenciar(id: string): void;
+    /** La app sobre la pantalla bloqueada mientras suena o se habla. */
+    sobreBloqueo(si: boolean): void;
+    /** Android 14+: si puede mostrar la llamada a pantalla completa. */
+    puedePantallaCompleta(): boolean;
+    abrirAjustesPantallaCompleta(): void;
 }
 
 /** Un error del micrófono con la forma que reconoce el motor (`esErrorMicrofono`). */
@@ -130,6 +162,15 @@ export function nativoTelefono(): NativoTelefono {
         llamadaActiva: { iniciar: iniciarLlamadaActiva, detener: detenerLlamadaActiva },
         abrirAjustes() {
             void Linking.openSettings();
+        },
+        entrantes: {
+            pendiente: timbrePendienteNativo,
+            escuchar: escucharTimbreNativo,
+            quitar: quitarTimbreNativo,
+            silenciar: silenciarTimbreNativo,
+            sobreBloqueo: sobreBloqueoNativo,
+            puedePantallaCompleta: puedePantallaCompletaNativo,
+            abrirAjustesPantallaCompleta: abrirAjustesPantallaCompletaNativo,
         },
         azar() {
             return Array.from(Crypto.getRandomBytes(6), (b) => b.toString(36).padStart(2, "0"))
