@@ -325,17 +325,16 @@ type gestorGuardias struct {
 
 type guardiaViva struct {
 	usuario  int64
+	// La extensión, la empresa y la sesión con que arrancó: si la app la renueva con otras (cambió de
+	// empresa o volvió a entrar), esta se suelta y arranca otra.
+	extension int64
+	empresa   int64
+	sesion    int64
 	cancelar context.CancelFunc
 	hecho    chan struct{}
 	mu       sync.Mutex
 	g        *sippuente.Guardia
 	soltando bool
-}
-
-func (gv *guardiaViva) guardia() *sippuente.Guardia {
-	gv.mu.Lock()
-	defer gv.mu.Unlock()
-	return gv.g
 }
 
 func (gv *guardiaViva) fijar(g *sippuente.Guardia) {
@@ -457,7 +456,8 @@ func (gg *gestorGuardias) revisar(ctx context.Context, pool *pgxpool.Pool, log *
 			continue
 		default:
 		}
-		if _, ok := quiere[u]; !ok {
+		f, ok := quiere[u]
+		if !ok || f.ExtensionID != gv.extension || derefEmpresa(f.EmpresaID) != gv.empresa || f.SesionID != gv.sesion {
 			gg.soltar(ctx, gv)
 			continue
 		}
@@ -473,7 +473,7 @@ func (gg *gestorGuardias) revisar(ctx context.Context, pool *pgxpool.Pool, log *
 			continue // otra réplica viva la tiene, o venció
 		}
 		gctx, cancelar := context.WithCancel(ctx)
-		gv := &guardiaViva{usuario: u, cancelar: cancelar, hecho: make(chan struct{})}
+		gv := &guardiaViva{usuario: u, extension: f.ExtensionID, empresa: derefEmpresa(f.EmpresaID), sesion: f.SesionID, cancelar: cancelar, hecho: make(chan struct{})}
 		gg.vivas[u] = gv
 		go func(f mensajeriabd.GuardiasVigentesRow) {
 			defer close(gv.hecho)

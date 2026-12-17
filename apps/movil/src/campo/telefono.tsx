@@ -257,7 +257,8 @@ export function ProveedorTelefonoCampo({
     useEffect(() => {
         actualEntrante.current = entrante;
     }, [entrante]);
-    const [pedidoContestar, setPedidoContestar] = useState<string | null>(null);
+    /** «Contestar» de la notificación: contesta en cuanto la pantalla de la entrante existe. */
+    const contestarRef = useRef<() => Promise<void>>(async () => undefined);
     useEffect(() => {
         const mostrar = (t: TimbreApp) => {
             if (t.venceEn <= Date.now()) return;
@@ -276,7 +277,7 @@ export function ProveedorTelefonoCampo({
         const deNativo = (t: TimbreNativo) => {
             if (t.accion === "rechazado") return terminar(t.id, false);
             mostrar({ id: t.id, titulo: t.titulo, numero: t.numero, clave: t.clave, venceEn: t.venceEn });
-            if (t.accion === "contestar") setPedidoContestar(t.id);
+            if (t.accion === "contestar") queueMicrotask(() => void contestarRef.current());
         };
         const pendiente = nativo?.entrantes.pendiente();
         if (pendiente) deNativo(pendiente);
@@ -502,13 +503,8 @@ export function ProveedorTelefonoCampo({
     }
 
     useEffect(() => {
-        if (pedidoContestar && entrante?.id === pedidoContestar) {
-            setPedidoContestar(null);
-            void contestarEntrante();
-        }
-        // contestarEntrante cambia en cada render; el pedido es lo que manda.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pedidoContestar, entrante]);
+        contestarRef.current = contestarEntrante;
+    });
 
     async function rechazarEntrante() {
         const e = actualEntrante.current;

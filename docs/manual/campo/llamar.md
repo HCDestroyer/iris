@@ -16,7 +16,21 @@ Llamar al cliente desde la orden, en la app del navegador y en la app de Android
 5. Al colgar, la app dice cuánto duró y que quedó en la orden. La tarjeta **Llamadas** de la orden muestra todas las llamadas.
 6. Si prefieres tu número, toca **Llamar desde mi celular**. Funciona también sin señal: la llamada directa se anota en la orden al volver la señal.
 
-Por ahora solo llamas tú: las llamadas a tu extensión no suenan en la app.
+## Recibir llamadas (app de Android)
+
+Las llamadas a tu extensión suenan en la app, también con la app cerrada o el teléfono bloqueado, como una
+llamada normal:
+
+1. En **Yo** › **Llamadas**, deja encendido **Recibir llamadas en este teléfono** (viene encendido). Debajo dice
+   cómo está: **Disponible · suena aquí**, **Suena en el navegador** (tienes el teléfono abierto en el panel: ahí
+   suena; al cerrarlo, vuelve a sonar en la app) o qué falta.
+2. Cuando te llaman, el teléfono suena con tu tono de llamada y muestra **Llamada de la empresa** con el nombre o el
+   número. Toca **Contestar** (verde) o **Rechazar** (rojo). **Silenciar timbre** lo calla sin rechazar.
+3. Al contestar, la llamada ocupa toda la pantalla como cuando llamas tú: **Silenciar**, **Altavoz**, **Teclado** y
+   **Colgar**.
+4. Si no contestas en unos 30 segundos, quien llama pasa al buzón o a otra persona, según lo configuró la oficina.
+
+En la app del navegador (`/campo`) solo llamas tú.
 
 ## Qué significa cada estado
 
@@ -40,6 +54,15 @@ Cerca de 0,5 MB por minuto (unos 5 MB en 10 minutos).
 
 **Apagué la pantalla y la llamada siguió.**
 Es normal: en la app de Android queda la notificación **Llamada en curso**; tócala para volver a la llamada.
+
+**No me suenan las llamadas en la app.**
+Revisa **Yo** › **Llamadas**: que **Recibir llamadas en este teléfono** esté encendido y que las notificaciones
+estén permitidas. Si dice **Suena en el navegador**, cierra el teléfono del panel. En Android 14, si la app pide
+**Notificaciones a pantalla completa**, toca **Permitir**. La app se conecta sola cada vez que la abres.
+
+**¿Gasta batería?**
+Casi nada: el teléfono no queda conectado esperando; la oficina lo despierta con una notificación cuando entra
+una llamada.
 
 **¿Por qué no aparece «Llamar por la empresa»?**
 Sin señal, sin extensión o con el teléfono de la empresa apagado solo se ofrece **Llamar desde mi celular**.

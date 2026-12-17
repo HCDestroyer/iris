@@ -255,7 +255,7 @@ func (g *Guardia) registrar(ctx context.Context, expira int) error {
 			if !hay {
 				return ErrDesafioNoSoportado
 			}
-			if intentos > 0 && !(dz.Stale && !stale) {
+			if intentos > 0 && (!dz.Stale || stale) {
 				return ErrCredenciales
 			}
 			stale = stale || (intentos > 0 && dz.Stale)
