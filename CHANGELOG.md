@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.54.0](https://github.com/HCDestroyer/iris/compare/v0.53.0...v0.54.0) (2026-12-17)
+
+
+### Funcionalidades
+
+* **movil:** llamar por la empresa desde la app de Android ([#412](https://github.com/HCDestroyer/iris/issues/412)) ([143e485](https://github.com/HCDestroyer/iris/commit/143e4850997ec99c239b40769939e936210361bf))
+* **movil:** logo de Iris en el ícono, el ícono adaptable, el splash y las notificaciones ([#409](https://github.com/HCDestroyer/iris/issues/409)) ([e319b65](https://github.com/HCDestroyer/iris/commit/e319b65d0bd38e6fd60e58aa7c359e56dea575f7))
+
+
+### Correcciones
+
+* **centralita:** probar el teléfono no sube la versión; el teléfono en campo y el audio de la llamada ([#414](https://github.com/HCDestroyer/iris/issues/414)) ([65d2c50](https://github.com/HCDestroyer/iris/commit/65d2c50ca5b8b445fccde1313adf185a4f245bdf))
+* **centralita:** rechazar llamadas que suenan más de un minuto (INVITE vivo mientras suena) ([#411](https://github.com/HCDestroyer/iris/issues/411)) ([f9a68e5](https://github.com/HCDestroyer/iris/commit/f9a68e510e03aa69c72a11f49d1fb6f2cc83b4a7))
+* **infra:** CI baja las imágenes de Docker Hub por el espejo mirror.gcr.io ([#410](https://github.com/HCDestroyer/iris/issues/410)) ([d85e2b0](https://github.com/HCDestroyer/iris/commit/d85e2b0c2b3af67c0798213ac511ae712f3c984b))
+
 ## [0.53.0](https://github.com/HCDestroyer/iris/compare/v0.52.0...v0.53.0) (2026-12-14)
 
 
