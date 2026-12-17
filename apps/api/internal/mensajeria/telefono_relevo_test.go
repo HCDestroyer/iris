@@ -94,12 +94,14 @@ func TestRelevoImportadoDelEntornoYSinSecretos(t *testing.T) {
 		t.Fatal("sin el evento de la importación")
 	}
 	b.sinSecretos(secretoTURN, secretoSIP)
-	// Importar es una sola vez: otro arranque no pisa lo del panel.
+	// Importar es una sola vez: otro arranque no pisa lo del panel. Se cuenta desde aquí: el outbox es de
+	// todo el paquete y cada banco del teléfono anterior (p. ej. los de la guardia) ya importó el suyo.
+	antes := b.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'telefono.relevo_cambiado' AND payload->>'origen' = 'entorno'`)
 	if err := b.m.PrepararRelevo(b.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := b.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'telefono.relevo_cambiado' AND payload->>'origen' = 'entorno'`); n != 1 {
-		t.Fatalf("importó %d veces", n)
+	if n := b.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'telefono.relevo_cambiado' AND payload->>'origen' = 'entorno'`); n != antes {
+		t.Fatalf("importó %d veces más", n-antes)
 	}
 }
 

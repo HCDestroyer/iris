@@ -324,17 +324,17 @@ type gestorGuardias struct {
 }
 
 type guardiaViva struct {
-	usuario  int64
+	usuario int64
 	// La extensión, la empresa y la sesión con que arrancó: si la app la renueva con otras (cambió de
 	// empresa o volvió a entrar), esta se suelta y arranca otra.
 	extension int64
 	empresa   int64
 	sesion    int64
-	cancelar context.CancelFunc
-	hecho    chan struct{}
-	mu       sync.Mutex
-	g        *sippuente.Guardia
-	soltando bool
+	cancelar  context.CancelFunc
+	hecho     chan struct{}
+	mu        sync.Mutex
+	g         *sippuente.Guardia
+	soltando  bool
 }
 
 func (gv *guardiaViva) fijar(g *sippuente.Guardia) {
