@@ -568,7 +568,7 @@ export function PanelConversacion({ id, identidad, suscribir, alActualizar, href
                 ) : null
             ) : (
                 <Hoja open={hojaAbierta} onOpenChange={setHojaAbierta}>
-                    <HojaContenido titulo="Ficha del cliente" lado="derecha" etiquetaCerrar="Cerrar la ficha" className="w-[min(22rem,92vw)] sm:w-[min(22rem,92vw)]" claseCuerpo="px-0 pb-0">
+                    <HojaContenido titulo="Ficha del cliente" lado="derecha" etiquetaCerrar="Cerrar la ficha" className="w-[min(22rem,92vw)] sm:w-[min(22rem,92vw)]" claseCuerpo="pb-0 [--hoja-px:0px]">
                         {ficha}
                     </HojaContenido>
                 </Hoja>

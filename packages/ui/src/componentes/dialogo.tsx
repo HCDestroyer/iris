@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { createContext, use, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { Boton } from "./boton";
+import { CLASES_ISLA_ACCION } from "./panel-barra-accion";
 import { Ranura } from "./ranura";
 
 /*
@@ -180,9 +181,43 @@ export function DialogoContenido({ titulo, descripcion, etiquetaCerrar = "Cerrar
 }
 
 /**
+ * El pie de acciones como isla flotante dentro de lo que se desplaza (la hoja lateral): la isla de
+ * acción de Iris (`CLASES_ISLA_ACCION`) pegada abajo (`sticky`) a 12 px de los bordes del panel y
+ * sobre la zona segura. El contenido pasa por debajo al desplazarse y, al final, queda encima de
+ * ella (la isla ocupa su lugar en el flujo: nunca tapa el último campo). Con contenido corto baja al
+ * fondo (`mt-auto`). El margen lateral se mide desde `--hoja-px`, el del cuerpo de la hoja.
+ */
+export const CLASES_PIE_FLOTANTE = cn(
+    "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 mt-auto mb-3 mx-[calc(0.75rem-var(--hoja-px,1rem))] flex min-w-0 flex-wrap items-center justify-end gap-2 p-2",
+    "[&_.button]:h-11 max-sm:[&_.button]:min-w-0 max-sm:[&_.button]:flex-1",
+    CLASES_ISLA_ACCION,
+);
+
+/** Dentro de una hoja lateral, `DialogoPie` es la isla flotante (`CLASES_PIE_FLOTANTE`). */
+export const ContextoPieFlotante = createContext(false);
+
+/**
  * Botones al pie del diálogo: en el teléfono, apilados con la acción principal arriba. Dentro del
- * cuerpo de una `Hoja` (un `PanelProtegido`) se pega abajo y queda siempre a la vista (`estilos.css`).
+ * cuerpo de una `Hoja` (un `PanelProtegido`) es la isla flotante de acciones, pegada abajo y siempre
+ * a la vista; sigue dentro del `<form>`, así que «Guardar» lo envía.
  */
 export function DialogoPie({ className, ...props }: ComponentProps<"div">) {
-    return <div data-slot="dialogo-pie" className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />;
+    const flotante = use(ContextoPieFlotante);
+    return (
+        <div
+            data-slot="dialogo-pie"
+            data-flotante={flotante || undefined}
+            className={cn(
+                flotante
+                    ? [
+                          CLASES_PIE_FLOTANTE,
+                          // «Falta…» arriba a lo ancho en el teléfono; a la izquierda de los botones desde `sm`.
+                          "[&_[data-slot=falta]]:order-first [&_[data-slot=falta]]:basis-full [&_[data-slot=falta]]:px-2 [&_[data-slot=falta]]:pt-1 sm:[&_[data-slot=falta]]:mr-auto sm:[&_[data-slot=falta]]:basis-auto sm:[&_[data-slot=falta]]:flex-1 sm:[&_[data-slot=falta]]:pt-0",
+                      ]
+                    : "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+                className,
+            )}
+            {...props}
+        />
+    );
 }

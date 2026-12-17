@@ -600,12 +600,15 @@ export interface PropsDialogo {
     /** Algo fijo arriba del desplazamiento (el campo de búsqueda): nunca se va con la lista. */
     fijo?: ReactNode;
     /**
-     * Acciones fijas al pie (guardar, cancelar, la principal): fuera del desplazamiento, siempre a
-     * la vista, sobre el teclado y con la zona segura de abajo.
+     * Acciones al pie (guardar, cancelar, la principal) en una isla flotante (la de la acción al pie,
+     * `IslaAccion`): fuera del desplazamiento, siempre a la vista, sobre el teclado y la zona segura.
      */
     pie?: ReactNode;
     testID?: string;
 }
+
+/** Separación de la isla de acciones de una hoja con los bordes (px). */
+const MARGEN_ISLA_HOJA = 12;
 
 /** Lo que hay que arrastrar la hoja hacia abajo (px), o la velocidad (px/s), para cerrarla. */
 export const UMBRAL_CERRAR_HOJA = { distancia: 96, velocidad: 900 } as const;
@@ -622,16 +625,18 @@ export const UMBRAL_CERRAR_HOJA = { distancia: 96, velocidad: 900 } as const;
  *   soltando rápido) se cierra, y si no vuelve a su lugar con un resorte. Tocar el telón también la
  *   cierra. El asa es decorativa: «X» y «Atrás» siguen ahí para quien no puede arrastrar.
  * - **Teclado:** la hoja sube por encima de él (`EvitarTeclado`), con el campo y la lista dentro.
- * - **Pie fijo:** las acciones van en `pie`, fuera de lo que se desplaza: con un contenido largo
- *   no quedan al final (pedido del PM, dic. 2026), y respetan la zona segura de abajo.
+ * - **Isla de acciones:** las acciones van en `pie`, una isla flotante a 12 px de los bordes (sólida,
+ *   con borde, radio y sombra, como `IslaAccion`): con un contenido largo no quedan al final
+ *   (pedido del PM, dic. 2026). El contenido pasa por debajo y deja su espacio al final.
  * - **Cambios sin guardar:** con `cambios`, la «X», «Atrás», el telón y el gesto preguntan
  *   «¿Descartar los cambios?» antes de cerrar (y un segundo «Atrás» sigue editando).
  * - HeroUI Native trae `BottomSheet`, pero pide `@gorhom/bottom-sheet` (otra dependencia) y no
  *   maneja el «Atrás» de Android como el `Modal`; el motivo está en `docs/ui/guia.md`.
  */
 export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, cambios = false, fijo, pie, testID = "dialogo" }: PropsDialogo) {
-    const { colores, radioTarjeta } = useTema();
+    const { colores, campo, radioTarjeta } = useTema();
     const { reducido, d } = useMovimiento();
+    const [altoPie, setAltoPie] = useState(0);
     const teclado = useAltoTeclado();
     const { height } = useWindowDimensions();
     const margen = useSafeAreaInsets();
@@ -766,12 +771,23 @@ export function Dialogo({ abierto, alCerrar, titulo, descripcion, children, camb
                                 </View>
                             ) : null}
                             {fijo ? <View style={estilos.fijoHoja}>{fijo}</View> : null}
-                            <ScrollView contentContainerStyle={[estilos.contenidoHoja, { paddingBottom: ESPACIO.l + (pie || teclado > 0 ? 0 : margen.bottom) }]} keyboardShouldPersistTaps="handled" testID={`${testID}-cuerpo`}>
+                            <ScrollView
+                                contentContainerStyle={[estilos.contenidoHoja, { paddingBottom: ESPACIO.l + (pie ? altoPie + MARGEN_ISLA_HOJA : 0) + (teclado > 0 ? 0 : margen.bottom) }]}
+                                keyboardShouldPersistTaps="handled"
+                                testID={`${testID}-cuerpo`}
+                            >
                                 {children}
                             </ScrollView>
                             {pie ? (
-                                <View style={[estilos.pieHoja, { borderTopColor: colores.borde, paddingBottom: ESPACIO.m + (teclado > 0 ? 0 : margen.bottom) }]} testID={`${testID}-pie`}>
-                                    {pie}
+                                // La isla flota sobre el final del contenido; el contenido le deja su alto (`altoPie`).
+                                <View pointerEvents="box-none" style={[estilos.contenedorPieHoja, { bottom: MARGEN_ISLA_HOJA + (teclado > 0 ? 0 : margen.bottom) }]}>
+                                    <View
+                                        onLayout={(e) => setAltoPie(Math.ceil(e.nativeEvent.layout.height))}
+                                        style={[estilos.pieHoja, { backgroundColor: campo.isla, borderColor: colores.borde, shadowColor: campo.sombra }]}
+                                        testID={`${testID}-pie`}
+                                    >
+                                        {pie}
+                                    </View>
                                 </View>
                             ) : null}
                         </Animated.View>
@@ -1231,7 +1247,18 @@ const estilos = StyleSheet.create({
     seccion: { gap: ESPACIO.s },
     confirmar: { paddingHorizontal: 16, paddingBottom: 8 },
     fijoHoja: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-    pieHoja: { flexShrink: 0, paddingHorizontal: ESPACIO.l, paddingTop: ESPACIO.m, gap: ESPACIO.s, borderTopWidth: 1 },
+    contenedorPieHoja: { position: "absolute", left: MARGEN_ISLA_HOJA, right: MARGEN_ISLA_HOJA },
+    // La isla de la acción al pie (`IslaAccion`): sólida, con borde, radio y sombra.
+    pieHoja: {
+        padding: 6,
+        gap: 6,
+        borderRadius: 28,
+        borderWidth: 1,
+        shadowOpacity: 0.16,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 8 },
+        elevation: 8,
+    },
     tocable: { minHeight: ZONA_TACTIL },
     avisoEmergente: {
         flexDirection: "row",

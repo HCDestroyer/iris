@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { Boton } from "./boton";
+import { CLASES_ISLA_ACCION } from "./panel-barra-accion";
 import { PanelLateral } from "./panel-lateral";
 
 export type PropsVistaRapida = {
@@ -24,7 +25,7 @@ export type PropsVistaRapida = {
 /**
  * Vista rápida de una fila: flota sobre la lista sin quitarle ancho ni oscurecerla (no es modal:
  * los clics fuera le llegan a la lista). Encabezado «Vista rápida» con el código, el título y sus
- * estados; el contenido se desplaza por dentro; las acciones van al pie. Escape la cierra con el
+ * estados; el contenido se desplaza por dentro; las acciones van en la isla flotante del pie. Escape la cierra con el
  * foco adentro y el foco vuelve a la fila que la abrió (`PanelLateral` sin telón).
  */
 export function VistaRapida({ abierto, alCerrar, titulo, codigo, insignias, pie, children, className }: PropsVistaRapida) {
@@ -50,10 +51,18 @@ export function VistaRapida({ abierto, alCerrar, titulo, codigo, insignias, pie,
                     <X />
                 </Boton>
             </header>
-            <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5">
+            <div data-slot="vista-rapida-cuerpo" className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5", pie ? "pb-0" : "pb-5")}>
                 {children}
+                {/* Las acciones en la isla de acción, pegada abajo a 12 px de los bordes: el contenido pasa por debajo. */}
+                {pie ? (
+                    <footer
+                        data-slot="vista-rapida-pie"
+                        className={cn("sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 -mx-2 mt-auto mb-3 grid flex-none gap-2 p-2", CLASES_ISLA_ACCION)}
+                    >
+                        {pie}
+                    </footer>
+                ) : null}
             </div>
-            {pie ? <footer className="grid flex-none gap-2 border-t border-separador px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{pie}</footer> : null}
         </PanelLateral>
     );
 }

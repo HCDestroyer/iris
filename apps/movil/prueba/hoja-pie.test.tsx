@@ -1,6 +1,7 @@
 // Reporte del PM (dic. 2026): en los paneles, los botones quedaban al final del contenido y solo se
-// veían bajando. La hoja (`Dialogo`) lleva las acciones en `pie`: fuera del desplazamiento, siempre
-// a la vista, sobre el teclado y con la zona segura de abajo.
+// veían bajando; y luego: «debe seguir el diseño, tipo isla»). La hoja (`Dialogo`) lleva las
+// acciones en `pie`: una isla flotante fuera del desplazamiento, siempre a la vista, sobre el teclado
+// y la zona segura; el contenido le deja su espacio al final.
 import { render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, Text } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
@@ -42,26 +43,33 @@ describe.each(["light", "dark"] as const)("Dialogo con pie (%s)", (esquema) => {
         expect(within(pie).getByText("Pausar")).toBeTruthy();
         expect(within(cuerpo).queryByText("Pausar")).toBeNull();
         expect(within(cuerpo).getByText("Motivo 30")).toBeTruthy();
-        // El cuerpo es el ScrollView: el pie no está dentro de él y nunca se encoge.
+        // El cuerpo es el ScrollView: el pie no está dentro de él.
         expect(within(cuerpo).queryByTestId("hoja-pie")).toBeNull();
-        expect(StyleSheet.flatten(pie.props.style).flexShrink).toBe(0);
+        // Isla: sólida, con borde, esquinas redondeadas y sombra, flotando a 12 px de los bordes.
+        const isla = StyleSheet.flatten(pie.props.style);
+        expect(isla.backgroundColor).toEqual(expect.any(String));
+        expect(isla.borderWidth).toBe(1);
+        expect(isla.borderRadius).toBeGreaterThanOrEqual(22);
+        expect(isla.elevation).toBeGreaterThan(0);
+        expect(StyleSheet.flatten(pie.parent?.props.style)).toMatchObject({ position: "absolute", left: 12, right: 12 });
         expect(within(screen.getByTestId("hoja-teclado")).getByTestId("hoja-pie")).toBeTruthy();
     });
 
-    it("con el teclado abierto el pie no suma la zona segura (queda pegado sobre el teclado)", async () => {
+    it("con el teclado abierto la isla no suma la zona segura (queda a 12 px sobre el teclado)", async () => {
         await render(
             <TemaDePrueba esquema={esquema}>
                 <Hoja />
             </TemaDePrueba>,
         );
-        const sinTeclado = StyleSheet.flatten(screen.getByTestId("hoja-pie").props.style).paddingBottom as number;
+        const abajo = () => StyleSheet.flatten(screen.getByTestId("hoja-pie").parent?.props.style).bottom as number;
+        const sinTeclado = abajo();
         conTeclado(true);
         await render(
             <TemaDePrueba esquema={esquema}>
                 <Hoja />
             </TemaDePrueba>,
         );
-        const conTecladoAbierto = StyleSheet.flatten(screen.getByTestId("hoja-pie").props.style).paddingBottom as number;
-        expect(conTecladoAbierto).toBeLessThanOrEqual(sinTeclado);
+        expect(abajo()).toBeLessThanOrEqual(sinTeclado);
+        expect(abajo()).toBe(12);
     });
 });

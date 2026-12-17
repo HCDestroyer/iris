@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,10 +10,23 @@ import { Hoja, HojaContenido } from "./componentes/hoja";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /*
- * Panel lateral (`HojaContenido`, `PanelProtegido`): el encabezado y el pie de acciones quedan
- * fijos y solo el cuerpo se desplaza (pedido del PM, dic. 2026: los botones quedaban al final del
- * contenido y solo se veían bajando).
+ * Panel lateral (`HojaContenido`, `PanelProtegido`): el encabezado queda fijo, solo el cuerpo se
+ * desplaza y las acciones van en la isla flotante de Iris (pedido del PM, dic. 2026: los botones
+ * quedaban al final del contenido y solo se veían bajando; «debe seguir el diseño, tipo isla»).
  */
+
+/** Las clases de la isla de acción (las de `PanelBarraAccion`), pegada abajo y separada de los bordes. */
+function esIslaFlotante(elemento: HTMLElement | null) {
+    const clases = elemento?.className ?? "";
+    expect(clases).toContain("sticky");
+    expect(clases).toContain("bottom-[max(0.75rem,env(safe-area-inset-bottom))]");
+    expect(clases).toContain("mx-[calc(0.75rem-var(--hoja-px,1rem))]");
+    expect(clases).toContain("mt-auto");
+    expect(clases).toContain("rounded-[var(--iris-isla-radio)]");
+    expect(clases).toContain("bg-[var(--iris-isla-fondo)]");
+    expect(clases).toContain("shadow-[var(--iris-isla-sombra)]");
+    expect(clases).toContain("border-[var(--iris-isla-borde)]");
+}
 
 let contenedor: HTMLDivElement;
 let raiz: Root;
@@ -39,7 +50,7 @@ afterEach(() => {
 const parte = (slot: string) => document.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
 
 describe("HojaContenido", () => {
-    it("encabezado fijo, cuerpo que se desplaza y pie fijo fuera del cuerpo, con la zona segura", () => {
+    it("encabezado fijo, cuerpo que se desplaza y la isla de acciones pegada abajo dentro del cuerpo", () => {
         act(() =>
             raiz.render(
                 <Hoja open onOpenChange={() => undefined}>
@@ -53,25 +64,24 @@ describe("HojaContenido", () => {
         const encabezado = parte("hoja-encabezado");
         const cuerpo = parte("hoja-cuerpo");
         const pie = parte("hoja-pie");
-        expect(hoja).not.toBeNull();
         // El panel no se desplaza: solo el cuerpo.
         expect(hoja?.className).toContain("overflow-hidden");
         expect(hoja?.className).not.toContain("overflow-y-auto");
-        expect(hoja?.className).toContain("flex-col");
-        // Tres franjas, en orden y hermanas: el pie no está dentro de lo que se desplaza.
-        expect([...(hoja?.children ?? [])]).toEqual([encabezado, cuerpo, pie]);
+        expect([...(hoja?.children ?? [])]).toEqual([encabezado, cuerpo]);
         expect(encabezado?.className).toContain("flex-none");
         expect(encabezado?.textContent).toContain("Registrar visita");
         expect(cuerpo?.className).toMatch(/\bflex-1\b/);
         expect(cuerpo?.className).toContain("min-h-0");
         expect(cuerpo?.className).toContain("overflow-y-auto");
-        expect(cuerpo?.textContent).toBe("Contenido largo");
-        expect(pie?.className).toContain("flex-none");
-        expect(pie?.className).toContain("env(safe-area-inset-bottom)");
+        expect(cuerpo?.className).toContain("px-[var(--hoja-px)]");
+        expect(cuerpo?.className).toContain("[--hoja-px:1rem]");
+        // La isla es lo último del cuerpo: el contenido pasa por debajo y al final queda encima de ella.
+        expect(cuerpo?.lastElementChild).toBe(pie);
+        esIslaFlotante(pie);
         expect(pie?.textContent).toBe("Guardar");
     });
 
-    it("sin pie, el cuerpo deja la zona segura abajo", () => {
+    it("sin pie, el cuerpo deja su aire abajo", () => {
         act(() =>
             raiz.render(
                 <Hoja open onOpenChange={() => undefined}>
@@ -82,12 +92,12 @@ describe("HojaContenido", () => {
             ),
         );
         expect(parte("hoja-pie")).toBeNull();
-        expect(parte("hoja-cuerpo")?.className).toContain("env(safe-area-inset-bottom)");
+        expect(parte("hoja-cuerpo")?.className).toContain("pb-[max(1rem,env(safe-area-inset-bottom))]");
     });
 });
 
 describe("PanelProtegido", () => {
-    it("el `DialogoPie` de un formulario queda dentro del `<form>` (lo envía) y en el cuerpo que se desplaza", () => {
+    it("el `DialogoPie` de un formulario es la isla flotante y sigue dentro del `<form>` (lo envía)", () => {
         act(() =>
             raiz.render(
                 <PanelProtegido open onOpenChange={() => undefined} titulo="Programar visita">
@@ -101,22 +111,29 @@ describe("PanelProtegido", () => {
             ),
         );
         const pie = parte("dialogo-pie");
-        expect(pie).not.toBeNull();
+        expect(pie?.getAttribute("data-flotante")).toBe("true");
         expect(pie?.closest("form")).not.toBeNull();
         expect(pie?.closest('[data-slot="hoja-cuerpo"]')).not.toBeNull();
+        esIslaFlotante(pie);
+        // Sin hojas de estilo globales: las utilidades del formulario (`grid`, `sm:grid-cols-2`) mandan.
+        expect(pie?.className).not.toContain("flex-col-reverse");
     });
 
-    it("la hoja de estilos pega ese pie abajo: sticky, al fondo y con la zona segura", () => {
-        const css = readFileSync(path.resolve(__dirname, "estilos/estilos.css"), "utf8").replace(/\s+/g, " ");
-        const regla = /\[data-slot="hoja-cuerpo"\] \[data-slot="dialogo-pie"\] \{([^}]*)\}/.exec(css)?.[1] ?? "";
-        expect(regla).toContain("position: sticky");
-        expect(regla).toContain("bottom: 0");
-        expect(regla).toContain("margin-top: auto");
-        expect(regla).toContain("env(safe-area-inset-bottom)");
-        expect(css).toMatch(/\[data-slot="hoja-cuerpo"\] > form \{[^}]*flex: 1 0 auto/);
+    it("fuera de una hoja, `DialogoPie` sigue siendo la fila de botones del diálogo", () => {
+        act(() =>
+            raiz.render(
+                <DialogoPie>
+                    <Boton>Listo</Boton>
+                </DialogoPie>,
+            ),
+        );
+        const pie = parte("dialogo-pie");
+        expect(pie?.getAttribute("data-flotante")).toBeNull();
+        expect(pie?.className).toContain("flex-col-reverse");
+        expect(pie?.className).not.toContain("sticky");
     });
 
-    it("acepta un pie en la ranura, fuera del cuerpo", () => {
+    it("acepta un pie en la ranura, en la isla", () => {
         act(() =>
             raiz.render(
                 <PanelProtegido open onOpenChange={() => undefined} titulo="Detalle" pie={<Boton>Listo</Boton>}>
@@ -126,6 +143,6 @@ describe("PanelProtegido", () => {
         );
         const pie = parte("hoja-pie");
         expect(pie?.textContent).toBe("Listo");
-        expect(pie?.closest('[data-slot="hoja-cuerpo"]')).toBeNull();
+        esIslaFlotante(pie);
     });
 });

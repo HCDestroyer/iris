@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { createContext, use, useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { Boton } from "./boton";
-import { useEstadoApertura, type PropsDialogo } from "./dialogo";
+import { CLASES_PIE_FLOTANTE, ContextoPieFlotante, useEstadoApertura, type PropsDialogo } from "./dialogo";
 import { Ranura } from "./ranura";
 
 /*
@@ -14,13 +14,20 @@ import { Ranura } from "./ranura";
  * y sombra, siempre sobre un telón que oscurece lo de atrás. Para el menú «Más» del teléfono y las
  * acciones de una ficha (`PanelProtegido`). Se puede cerrar arrastrándolo hacia su lado.
  *
- * Tres franjas (pedido del PM, dic. 2026: los botones quedaban al final del contenido y solo se
- * veían bajando): el encabezado fijo arriba, el cuerpo con su propio desplazamiento y el pie de
- * acciones fijo abajo, siempre a la vista. El pie es la ranura `pie`; un `DialogoPie` dentro del
- * cuerpo (los botones de un `<form>`, que tienen que quedar dentro del formulario para enviarlo)
- * también se pega abajo (`estilos.css`, `[data-slot="hoja-cuerpo"]`). El pie respeta la zona
- * segura del teléfono, y con el teclado abierto la ventana se encoge (`interactiveWidget`) y el pie
- * queda encima de él.
+ * Encabezado fijo arriba y cuerpo con su propio desplazamiento (pedido del PM, dic. 2026: los
+ * botones quedaban al final del contenido y solo se veían bajando). Las acciones van en una **isla
+ * flotante** (la de `PanelBarraAccion`, `CLASES_PIE_FLOTANTE`), pegada abajo a 12 px de los bordes:
+ * la ranura `pie` o el `DialogoPie` de un `<form>` (se queda en el formulario para enviarlo). El
+ * cuerpo pasa por debajo de la isla y, al final, el último campo queda encima de ella.
+ *
+ * - **Teclado:** el `Drawer` de HeroUI mide el viewport visual (`--visual-viewport-height`, de
+ *   React Aria) y la hoja ocupa ese alto (`h-full`): con el teclado abierto se acorta y la isla
+ *   queda encima de él. Sin `interactiveWidget` global, que subía también la barra de navegación y
+ *   la de acción de todo el panel.
+ * - **Zona segura:** `env(safe-area-inset-*)` solo vale algo con `viewport-fit=cover` (la app de
+ *   campo, `/campo`); en el resto del panel es 0 y queda el margen mínimo.
+ * - **Margen lateral:** `--hoja-px` (1rem); la isla se mide desde él para quedar a 12 px del borde.
+ *   Con contenido que trae su propio margen, `claseCuerpo="[--hoja-px:0px]"`.
  */
 
 type ContextoHoja = ReturnType<typeof useEstadoApertura>;
@@ -81,9 +88,9 @@ export type PropsHojaContenido = Omit<ComponentProps<"div">, "title" | "role"> &
      * telón, el panel se confundía con la página de atrás).
      */
     fondo?: "opaco" | "transparente";
-    /** Acciones fijas al pie, fuera de lo que se desplaza (guardar, cancelar, la acción principal). */
+    /** Acciones al pie, en la isla flotante (guardar, cancelar, la acción principal): siempre a la vista. */
     pie?: ReactNode;
-    /** Clases del cuerpo que se desplaza (p. ej. `px-0` si el contenido trae su propio margen). */
+    /** Clases del cuerpo que se desplaza (p. ej. `[--hoja-px:0px]` si el contenido trae su propio margen). */
     claseCuerpo?: string;
 };
 
@@ -123,14 +130,24 @@ export function HojaContenido({ titulo, descripcion, etiquetaCerrar = "Cerrar", 
                             <X />
                         </Boton>
                     </div>
-                    <div data-slot="hoja-cuerpo" className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4", pie ? "pb-4" : "pb-[max(1rem,env(safe-area-inset-bottom))]", claseCuerpo)}>
-                        {children}
+                    <div
+                        data-slot="hoja-cuerpo"
+                        className={cn(
+                            "flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-[var(--hoja-px)] [--hoja-px:1rem]",
+                            // Un formulario ocupa todo el alto: su `DialogoPie` (la isla) baja al fondo.
+                            "[&>form]:flex-[1_0_auto]",
+                            // Con isla, ella deja su propio aire abajo.
+                            pie ? "pb-0" : "pb-[max(1rem,env(safe-area-inset-bottom))] has-[[data-slot=dialogo-pie]]:pb-0",
+                            claseCuerpo,
+                        )}
+                    >
+                        <ContextoPieFlotante value>{children}</ContextoPieFlotante>
+                        {pie ? (
+                            <div data-slot="hoja-pie" className={CLASES_PIE_FLOTANTE}>
+                                {pie}
+                            </div>
+                        ) : null}
                     </div>
-                    {pie ? (
-                        <footer data-slot="hoja-pie" className="flex flex-none flex-col-reverse gap-2 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end">
-                            {pie}
-                        </footer>
-                    ) : null}
                 </Drawer.Dialog>
             </Drawer.Content>
         </Drawer.Backdrop>

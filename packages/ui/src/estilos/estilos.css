@@ -179,29 +179,3 @@
         animation: none;
     }
 }
-
-/*
- * Pie de acciones de una hoja lateral (`HojaContenido`, `PanelProtegido`): los botones de un
- * formulario (`DialogoPie`) tienen que ir dentro del `<form>` para enviarlo, así que viven en el
- * cuerpo que se desplaza. Aquí se pegan abajo: el formulario ocupa todo el alto del cuerpo, el pie
- * va al fondo (`margin-top: auto`) y, con un formulario largo, queda fijo sobre el borde de abajo
- * (`sticky`) mientras el cuerpo se desplaza detrás. Con la zona segura del teléfono.
- */
-[data-slot="hoja-cuerpo"]:has([data-slot="dialogo-pie"]) {
-    padding-bottom: 0;
-}
-[data-slot="hoja-cuerpo"] > form {
-    display: flex;
-    flex: 1 0 auto;
-    flex-direction: column;
-}
-[data-slot="hoja-cuerpo"] [data-slot="dialogo-pie"] {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    margin-top: auto;
-    margin-inline: -1rem;
-    padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: var(--overlay);
-}

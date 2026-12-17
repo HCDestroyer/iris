@@ -153,8 +153,8 @@ export type PropsPanelProtegido = {
     /** Mientras se guarda no se puede cerrar. */
     ocupado?: boolean;
     /**
-     * Acciones fijas al pie, fuera de lo que se desplaza. Un formulario deja su `DialogoPie` dentro
-     * del `<form>` (para enviarlo) y también queda fijo abajo.
+     * Acciones al pie, en la isla flotante. Un formulario deja su `DialogoPie` dentro del `<form>`
+     * (para enviarlo) y también es la isla flotante.
      */
     pie?: ReactNode;
     children: ReactNode;
@@ -166,7 +166,7 @@ export type PropsPanelProtegido = {
  * una orden…).
  * Igual que `DialogoProtegido`: con cambios sin guardar, cerrar (Escape, tocar fuera, la X o
  * «Cancelar» con `DialogoCerrar`) pregunta antes. Por dentro se usan `DialogoPie` y `DialogoCerrar`:
- * el encabezado y el pie quedan fijos y solo el cuerpo se desplaza.
+ * el encabezado queda fijo, solo el cuerpo se desplaza y las acciones van en la isla flotante.
  */
 export function PanelProtegido({ open, onOpenChange, titulo, descripcion, ocupado = false, pie, children }: PropsPanelProtegido) {
     const registro = useRegistroCambios();
