@@ -16,9 +16,7 @@ Llamar al cliente desde la orden, en la app del navegador y en la app de Android
 5. Al colgar, la app dice cuánto duró y que quedó en la orden. La tarjeta **Llamadas** de la orden muestra todas las llamadas.
 6. Si prefieres tu número, toca **Llamar desde mi celular**. Funciona también sin señal: la llamada directa se anota en la orden al volver la señal.
 
-## Recibir llamadas (app de Android)
-
-Las llamadas a tu extensión suenan en la app, también con la app cerrada o el teléfono bloqueado, como una
+**Recibir llamadas (app de Android).** Las llamadas a tu extensión suenan en la app, también con la app cerrada o el teléfono bloqueado, como una
 llamada normal:
 
 1. En **Yo** › **Llamadas**, deja encendido **Recibir llamadas en este teléfono** (viene encendido). Debajo dice
