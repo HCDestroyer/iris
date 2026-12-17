@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clasificarCierre, clasificarErrorAbrir, MotorTelefono, tipoCandidato, type ConfigUa, type EventoSip, type SesionSip, type UaSip } from "./motor";
+import { clasificarCierre, clasificarErrorAbrir, MotorTelefono, paquetesAudioRecibidos, tipoCandidato, VIGIA_AUDIO_MS, VIGIA_AUDIO_VECES, type ConfigUa, type EventoSip, type SesionSip, type UaSip } from "./motor";
 import { CIERRE_ABRIR, ErrorUrlWebSocket, urlWebSocket } from "./socket";
 import type { SesionTelefono } from "./tipos";
 
@@ -322,6 +322,44 @@ describe("conectar", () => {
 });
 
 describe("llamadas", () => {
+    it("sin audio entrante: se marca tras varias miradas sin paquetes nuevos y se quita al volver", async () => {
+        const { motor, uas } = await listo();
+        const s = uas[0]?.sonar("+50255123480");
+        const id = motor.leer().llamadas[0]?.id ?? "";
+        expect(await motor.contestar(id)).toBe(true);
+        let paquetes = 10;
+        Object.assign(s ?? {}, { connection: { close: vi.fn(), getStats: () => Promise.resolve(new Map([["a", { type: "inbound-rtp", kind: "audio", packetsReceived: paquetes }]])) } });
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+        try {
+            s?.emitir("accepted");
+            const mirar = async () => {
+                vi.advanceTimersByTime(VIGIA_AUDIO_MS);
+                await esperar();
+            };
+            await mirar();
+            for (let i = 0; i < VIGIA_AUDIO_VECES - 1; i++) await mirar();
+            expect(motor.leer().llamadas[0]?.sinAudio).toBeFalsy();
+            await mirar();
+            expect(motor.leer().llamadas[0]?.sinAudio).toBe(true);
+            paquetes = 60;
+            await mirar();
+            expect(motor.leer().llamadas[0]?.sinAudio).toBe(false);
+            // En espera no se avisa (el audio se calla a propósito).
+            motor.espera(id, true);
+            for (let i = 0; i < VIGIA_AUDIO_VECES + 1; i++) await mirar();
+            expect(motor.leer().llamadas[0]?.sinAudio).toBeFalsy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("los paquetes de audio recibidos salen del inbound-rtp de audio; sin estadísticas, null", async () => {
+        const pc = { getStats: () => Promise.resolve(new Map<string, object>([["a", { type: "inbound-rtp", kind: "audio", packetsReceived: 7 }], ["v", { type: "inbound-rtp", kind: "video", packetsReceived: 99 }]])) };
+        expect(await paquetesAudioRecibidos(pc as unknown as RTCPeerConnection)).toBe(7);
+        expect(await paquetesAudioRecibidos(null)).toBeNull();
+        expect(await paquetesAudioRecibidos({ getStats: () => Promise.reject(new Error("cerrada")) } as unknown as RTCPeerConnection)).toBeNull();
+    });
+
     it("entrante: suena con su llamada de Iris, se contesta con el micrófono y el TURN relay", async () => {
         const { motor, uas, timbres } = await listo();
         const s = uas[0]?.sonar("+50255123480", "0199aaaa-0000-7000-8000-000000000001");

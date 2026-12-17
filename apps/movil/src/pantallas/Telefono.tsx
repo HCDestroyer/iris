@@ -40,6 +40,7 @@ import {
     Smartphone,
     TriangleAlert,
     Volume2,
+    VolumeX,
     X,
     type LucideIcon,
 } from "lucide-react-native";
@@ -281,6 +282,11 @@ function PantallaLlamada({ activa }: { activa: LlamadaActiva }) {
                         }}
                     />
                 </View>
+            ) : null}
+            {local?.sinAudio && enCurso ? (
+                <Aviso tono="warning" titulo="Sin audio del otro lado" icono={VolumeX} testID="sin-audio">
+                    No llega sonido desde hace unos segundos. Si sigue así, cuelga y vuelve a llamar.
+                </Aviso>
             ) : null}
             <View style={estilos.flex} />
             <ControlesLlamada>

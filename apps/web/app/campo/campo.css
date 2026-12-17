@@ -42,6 +42,17 @@
  * Las hojas y diálogos de la app se abren fuera de `.campo-app` (en un portal): llevan las
  * variables que usan sus botones y sus cuadros (`campo-hoja`), sin el lienzo ni el color.
  */
+/*
+ * Las pantallas completas de la app (la llamada) también se abren en un portal: llevan además el
+ * lienzo y el color. Sin esto `bg-[var(--campo-lienzo)]` no pintaba nada y la llamada se veía
+ * transparente, con la orden detrás (Iris 0.53.0).
+ */
+.campo-pantalla {
+    --campo-lienzo: var(--iris-fondo);
+    background: var(--campo-lienzo);
+    color: var(--iris-texto);
+}
+
 .campo-hoja {
     --campo-panel: var(--iris-tarjeta);
     --campo-panel-2: var(--iris-relleno);

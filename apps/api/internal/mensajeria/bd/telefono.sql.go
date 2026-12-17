@@ -1431,6 +1431,76 @@ func (q *Queries) MarcarRegistroRechazado(ctx context.Context, arg MarcarRegistr
 	return result.RowsAffected(), nil
 }
 
+const marcarTelefonoProbado = `-- name: MarcarTelefonoProbado :one
+UPDATE mensajeria.centralitas SET telefono_probado_en = $1, updated_at = now()
+WHERE id = $2 AND version = $3
+RETURNING id, empresa_id, nombre, tipo, host, puerto, usuario, secreto_cifrado, secreto_guardado_en, huella_tls, huella_vista, modo, estado, error_codigo, probada_en, conectada_en, desconectada_desde, ultimo_evento_en, activa, motor_dueno, motor_hasta, version, created_at, updated_at, telefono_activo, wss_puerto, wss_ruta, wss_huella, sip_dominio, prefijo_salida, llamadas_por_usuario_dia, llamadas_simultaneas, telefono_probado_en, restricciones_confirmadas_en, registro_pruebas, registro_pruebas_desde, rechazos, rechazos_desde, registro_en_curso_hasta, audio_ip, audio_puerto_min, audio_puerto_max, relevo_max_asignaciones, audio_desde, audio_sigue_host, audio_motivo
+`
+
+type MarcarTelefonoProbadoParams struct {
+	TelefonoProbadoEn *time.Time
+	ID                int64
+	Version           int32
+}
+
+// El resultado de «Probar» con los datos guardados (no sube version: la versión es de lo que configura
+// una persona, como FijarEstadoCentralita). Subirla dejaba con la versión vieja el formulario desde el que
+// se probó (409 al guardar sin que nadie más tocara nada) y reiniciaba la conexión del AMI. Solo marca
+// si la configuración sigue siendo la que se probó (misma version).
+func (q *Queries) MarcarTelefonoProbado(ctx context.Context, arg MarcarTelefonoProbadoParams) (MensajeriaCentralita, error) {
+	row := q.db.QueryRow(ctx, marcarTelefonoProbado, arg.TelefonoProbadoEn, arg.ID, arg.Version)
+	var i MensajeriaCentralita
+	err := row.Scan(
+		&i.ID,
+		&i.EmpresaID,
+		&i.Nombre,
+		&i.Tipo,
+		&i.Host,
+		&i.Puerto,
+		&i.Usuario,
+		&i.SecretoCifrado,
+		&i.SecretoGuardadoEn,
+		&i.HuellaTls,
+		&i.HuellaVista,
+		&i.Modo,
+		&i.Estado,
+		&i.ErrorCodigo,
+		&i.ProbadaEn,
+		&i.ConectadaEn,
+		&i.DesconectadaDesde,
+		&i.UltimoEventoEn,
+		&i.Activa,
+		&i.MotorDueno,
+		&i.MotorHasta,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TelefonoActivo,
+		&i.WssPuerto,
+		&i.WssRuta,
+		&i.WssHuella,
+		&i.SipDominio,
+		&i.PrefijoSalida,
+		&i.LlamadasPorUsuarioDia,
+		&i.LlamadasSimultaneas,
+		&i.TelefonoProbadoEn,
+		&i.RestriccionesConfirmadasEn,
+		&i.RegistroPruebas,
+		&i.RegistroPruebasDesde,
+		&i.Rechazos,
+		&i.RechazosDesde,
+		&i.RegistroEnCursoHasta,
+		&i.AudioIp,
+		&i.AudioPuertoMin,
+		&i.AudioPuertoMax,
+		&i.RelevoMaxAsignaciones,
+		&i.AudioDesde,
+		&i.AudioSigueHost,
+		&i.AudioMotivo,
+	)
+	return i, err
+}
+
 const notificarRelevo = `-- name: NotificarRelevo :exec
 SELECT pg_notify('iris_telefono_relevo', '')
 `

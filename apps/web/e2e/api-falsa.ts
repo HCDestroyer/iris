@@ -610,6 +610,16 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         },
         opciones.voz,
     );
+    if (opciones.voz && !opciones.voz.ofrecerRecibir) {
+        // El aviso de la primera vez que ofrece «Recibir llamadas» ya se dio (ver `OpcionesVoz.ofrecerRecibir`).
+        await page.addInitScript((ids: number[]) => {
+            try {
+                for (const id of ids) window.localStorage.setItem(`iris-voz-ofrecer-recibir-${id}`, "1");
+            } catch {
+                // Sin almacenamiento: el aviso saldría como para cualquiera.
+            }
+        }, usuarios.map((u) => u.id));
+    }
     const listables = [...(PAGINA_1.data ?? []), ...(PAGINA_2.data ?? [])];
     const cuenta = apiCuenta(() => [...usuarios, ...listables.filter((u) => !usuarios.some((x) => x.id === u.id))]);
     const sso = apiSSO({

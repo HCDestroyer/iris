@@ -32,7 +32,7 @@ class Emisor {
 class SesionFalsa extends Emisor implements SesionSip {
     readonly direction = "outgoing" as const;
     readonly remote_identity = { uri: { user: "iris-llamada" } };
-    readonly connection = null;
+    connection: RTCPeerConnection | null = null;
     terminada = false;
     tonos: string[] = [];
     silencios: boolean[] = [];
@@ -307,6 +307,22 @@ describe.each(["light", "dark"] as const)("llamar por la empresa (%s)", (esquema
     });
 });
 
+describe("el audio de la llamada", () => {
+    it("en curso sin paquetes de audio del otro lado: «Sin audio del otro lado» (como la web)", async () => {
+        const { nativo } = await abrir();
+        await fireEvent.press(within(await abrirHoja()).getByTestId("llamar-empresa"));
+        const pantalla = await screen.findByTestId("pantalla-llamada");
+        await waitFor(() => expect(nativo.uas[0]?.llamadas).toHaveLength(1));
+        const s = ultimaSesion(nativo);
+        // react-native-webrtc da `getStats` como un Map de reportes: el contador no se mueve.
+        s.connection = { getStats: async () => new Map([["r1", { type: "inbound-rtp", kind: "audio", packetsReceived: 40 }]]) } as unknown as RTCPeerConnection;
+        await act(async () => s.emitir("accepted"));
+        expect(within(pantalla).queryByTestId("sin-audio")).toBeNull();
+        expect(await within(pantalla).findByTestId("sin-audio", {}, { timeout: 12_000 })).toHaveTextContent(/No llega sonido desde hace unos segundos/);
+        await fireEvent.press(within(pantalla).getByTestId("colgar"));
+    }, 20_000);
+});
+
 describe("el micrófono", () => {
     it("primero la explicación y luego el permiso del sistema; «Mejor desde mi celular» llama directo", async () => {
         const nativo = new NativoFalso();
@@ -432,7 +448,7 @@ describe("cae a «Llamar desde mi celular»", () => {
         api.mio = mioListo({ dispositivos: ["panel"] });
         await abrir({ api });
         const hoja = await abrirHoja();
-        expect(await within(hoja).findByText("Llamar por la empresa no está disponible")).toBeTruthy();
+        expect(await within(hoja).findByText("Llamar por la empresa no está disponible por ahora")).toBeTruthy();
         expect(within(hoja).queryByTestId("llamar-empresa")).toBeNull();
     });
 

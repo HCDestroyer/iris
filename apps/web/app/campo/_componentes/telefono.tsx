@@ -10,7 +10,9 @@ import { listarLlamadasCentralita } from "@/lib/centralita/api";
 import { AVISOS_LLAMADA, enlaceTelefono, filasLlamadas, finDeLlamada, formaEmpresa, horaLlamada, inicialesLlamada, numerosDeOrden, relojLlamada, senalDebil, TEXTOS_LLAMADA as T, textoDirectaAnotada, textoIndicadorTelefono, textoLlamadaTerminada, textoPieLlamada, textoSinEmpresa, type AvisoLlamada, type FinLlamada, type Llamada, type NumeroOrden } from "@/lib/campo/telefono";
 import { nuevaClaveIdempotencia } from "@/lib/api/cliente";
 import { abrirTelefono, leerTelefono, llamarTelefono } from "@/lib/telefono/api";
+import { prepararAudioRemoto, reproducirRemoto } from "@/lib/voz/audio-remoto";
 import { ErrorMicrofono, pedirMicrofono, permisoMicrofono, soltarMicrofono } from "@/lib/voz/medios";
+import { AvisoAudioLlamada } from "@/componentes/telefono/audio";
 import { useCampo } from "./contexto";
 import { HojaCampo } from "./hoja";
 
@@ -50,17 +52,6 @@ const Contexto = createContext<ContextoTelefonoCampo | null>(null);
 
 export function useTelefonoCampo(): ContextoTelefonoCampo | null {
     return use(Contexto);
-}
-
-function reproducir(stream: MediaStream): () => void {
-    const audio = new Audio();
-    audio.autoplay = true;
-    audio.srcObject = stream;
-    void audio.play().catch(() => undefined);
-    return () => {
-        audio.pause();
-        audio.srcObject = null;
-    };
 }
 
 // El agente SIP (JsSIP) se carga una vez, al llamar por primera vez (import dinámico).
@@ -111,7 +102,7 @@ export function ProveedorTelefonoCampo({ children, registrar }: { children: Reac
                 abrir: () => abrirTelefono(undefined, "app"),
                 crearUa,
                 pedirMicrofono,
-                reproducir,
+                reproducir: reproducirRemoto,
                 timbre: () => ({ detener: () => undefined }),
                 revisar: () => setReleer((n) => n + 1),
                 registrar: false,
@@ -222,6 +213,8 @@ export function ProveedorTelefonoCampo({ children, registrar }: { children: Reac
     }
 
     async function llamarEmpresa(orden: OrdenVista, numero: NumeroOrden) {
+        // Antes de cualquier `await`: el toque todavía cuenta como gesto para el audio.
+        prepararAudioRemoto();
         if (senalDebil(redDelNavegador())) {
             setHoja(null);
             setAviso({ ordenId: orden.id, tipo: "senal", numero });
@@ -247,6 +240,7 @@ export function ProveedorTelefonoCampo({ children, registrar }: { children: Reac
         const p = permiso;
         setPermiso(null);
         if (!p) return;
+        prepararAudioRemoto();
         try {
             soltarMicrofono(await pedirMicrofono());
         } catch (e) {
@@ -483,7 +477,7 @@ function PantallaLlamada({ activa, local, extension, motor }: { activa: Activa; 
     const enCurso = fase === "en_curso";
     const tipo = activa.numero.telefono.tipo === "movil" ? " · móvil" : "";
     return (
-        <PantallaCompleta etiqueta={`Llamada con ${nombre}`} data-slot="pantalla-llamada" data-fase={fase} className="flex flex-col gap-4 overflow-y-auto bg-[var(--campo-lienzo)] px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.75rem)]">
+        <PantallaCompleta etiqueta={`Llamada con ${nombre}`} data-slot="pantalla-llamada" data-fase={fase} className="campo-hoja campo-pantalla flex flex-col gap-4 overflow-y-auto bg-[var(--campo-lienzo)] px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[calc(env(safe-area-inset-bottom)+1.75rem)]">
             {teclado ? (
                 <div className="grid justify-items-center gap-1 text-center">
                     <b className="text-xl font-semibold">{nombre}</b>
@@ -532,6 +526,7 @@ function PantallaLlamada({ activa, local, extension, motor }: { activa: Activa; 
                     />
                 </div>
             ) : null}
+            <AvisoAudioLlamada sinAudio={!!local?.sinAudio} />
             <span className="flex-1" />
             <ControlesLlamada>
                 <ControlLlamada icono={local?.silenciada ? MicOff : Mic} etiqueta={local?.silenciada ? "Activar micrófono" : "Silenciar"} activo={local?.silenciada ?? false} deshabilitado={!local} onClick={() => local && motor.silenciar(local.id, !local.silenciada)} />

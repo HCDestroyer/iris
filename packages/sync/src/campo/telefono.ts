@@ -127,33 +127,79 @@ export function enlaceTelefono(t: Telefono): string {
 
 // Qué forma se ofrece ------------------------------------------------------------------------------
 
-/** Por qué no se ofrece «Llamar por la empresa». */
-export type SinEmpresa = "sin_senal" | "sin_extension" | "no_disponible" | "revisando";
+/**
+ * Por qué no se ofrece «Llamar por la empresa»: sin señal, revisando o el motivo de `GET /telefono`
+ * (uno por caso, para decirle al técnico qué hacer). `sin_permiso`: el teléfono está bien pero su rol no
+ * llama; `no_disponible`: lo que el técnico no puede arreglar ni nombrar (el audio de la instalación).
+ */
+export type SinEmpresa =
+    | "sin_senal"
+    | "revisando"
+    | "sin_centralita"
+    | "sin_extension"
+    | "extension_escritorio"
+    | "sin_credencial"
+    | "registro_sin_probar"
+    | "telefono_apagado"
+    | "sin_permiso"
+    | "no_disponible";
 
 /**
  * ¿Se ofrece «Llamar por la empresa»? Solo con señal y con el teléfono disponible para la app
- * (`GET /telefono`: `disponible` y `dispositivos` con `app`, y permiso de llamar).
+ * (`GET /telefono`: `disponible` y `dispositivos` con `app`, y permiso de llamar). Tener el teléfono
+ * abierto en el panel (otra pestaña u otro equipo) no lo quita: la app lo abre solo para llamar.
  */
 export function formaEmpresa(conexion: Conexion, mio: TelefonoMio | null): { ofrecer: true } | { ofrecer: false; motivo: SinEmpresa } {
     if (conexion === "sin_conexion") return { ofrecer: false, motivo: "sin_senal" };
     if (!mio) return { ofrecer: false, motivo: "revisando" };
     if (mio.disponible && (mio.dispositivos ?? []).includes("app") && mio.puede.llamar) return { ofrecer: true };
-    return { ofrecer: false, motivo: sinExtension(mio.motivo) ? "sin_extension" : "no_disponible" };
+    if (mio.disponible) return { ofrecer: false, motivo: mio.puede.llamar ? "no_disponible" : "sin_permiso" };
+    return { ofrecer: false, motivo: motivoCampo(mio.motivo) };
 }
 
-function sinExtension(m: TelefonoMio["motivo"] | undefined): boolean {
-    return m === "sin_extension" || m === "extension_escritorio" || m === "sin_credencial";
+function motivoCampo(m: TelefonoMio["motivo"] | undefined): SinEmpresa {
+    switch (m) {
+        case "sin_centralita":
+        case "sin_extension":
+        case "extension_escritorio":
+        case "sin_credencial":
+        case "registro_sin_probar":
+        case "telefono_apagado":
+            return m;
+        default:
+            return "no_disponible";
+    }
 }
 
-/** El aviso de la hoja cuando no se ofrece por la empresa (pantallas 24b y 31). */
+const CELULAR = "Mientras tanto puedes llamar desde tu celular.";
+
+/** El aviso de la hoja cuando no se ofrece por la empresa (pantallas 24b y 31): qué pasa y qué hacer. */
 export function textoSinEmpresa(motivo: SinEmpresa): { titulo: string; detalle: string } | null {
     switch (motivo) {
         case "sin_senal":
             return { titulo: "Sin señal", detalle: "«Llamar por la empresa» vuelve cuando haya señal. Desde tu celular sí puedes llamar ahora." };
+        case "sin_centralita":
+            return { titulo: "Tu empresa todavía no tiene el teléfono de la oficina conectado", detalle: `Pídele a un administrador que lo conecte. ${CELULAR}` };
         case "sin_extension":
-            return { titulo: "Todavía no tienes extensión de la empresa", detalle: "Pídesela a tu supervisor. Mientras tanto puedes llamar desde tu celular." };
+            return { titulo: "Todavía no tienes extensión de la empresa", detalle: `Pídesela a tu supervisor. ${CELULAR}` };
+        case "extension_escritorio":
+            return {
+                titulo: "Tu extensión está puesta en un teléfono de escritorio",
+                detalle: `Para llamar desde aquí, pídele a un administrador que la cambie en Ajustes › Centralita › Extensiones. ${CELULAR}`,
+            };
+        case "sin_credencial":
+            return { titulo: "Falta la contraseña de tu extensión", detalle: `Pídele a un administrador que la escriba en Ajustes › Centralita › Extensiones. ${CELULAR}` };
+        case "registro_sin_probar":
+            return {
+                titulo: "La contraseña de tu extensión no está comprobada",
+                detalle: `Pídele a un administrador que la revise y toque «Probar registro» en Ajustes › Centralita › Extensiones. ${CELULAR}`,
+            };
+        case "telefono_apagado":
+            return { titulo: "El teléfono de la empresa está apagado", detalle: `Pídele a un administrador que lo encienda en Ajustes › Centralita › Teléfono. ${CELULAR}` };
+        case "sin_permiso":
+            return { titulo: "Tu usuario no tiene permiso para llamar por la empresa", detalle: `Pídeselo a tu supervisor. ${CELULAR}` };
         case "no_disponible":
-            return { titulo: "Llamar por la empresa no está disponible", detalle: "El teléfono de la empresa está apagado. Mientras tanto puedes llamar desde tu celular." };
+            return { titulo: "Llamar por la empresa no está disponible por ahora", detalle: `Avísale a tu supervisor si sigue así. ${CELULAR}` };
         case "revisando":
             return null;
     }
@@ -247,7 +293,8 @@ export const AVISOS_LLAMADA: Record<AvisoLlamada, { tono: Extract<TonoEstado, "e
     microfono: {
         tono: "error",
         titulo: "La app no tiene permiso para usar el micrófono",
-        detalle: "Toca el candado junto a la dirección, arriba › Micrófono › Permitir. Luego toca «Reintentar».",
+        detalle:
+            "Toca el candado junto a la dirección, arriba › Micrófono › Permitir. Si ya dice «Permitir»: en Android, Ajustes del teléfono › Apps › Chrome › Permisos › Micrófono; en iPhone, Ajustes › Safari › Micrófono. Luego toca «Reintentar».",
         detalleNativo: "Toca «Abrir ajustes» › Permisos › Micrófono › Permitir. Luego vuelve y toca «Reintentar».",
         reintentar: "Reintentar",
     },

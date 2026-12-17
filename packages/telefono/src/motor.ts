@@ -138,7 +138,27 @@ type Interna = {
     /** El audio remoto (para callarlo si la espera no se aplica, y volver a ponerlo). */
     flujo?: MediaStream;
     callada?: boolean;
+    /** La vigilancia del audio entrante (getStats). */
+    vigiaAudio?: ReturnType<typeof setInterval>;
 };
+
+/** Cada cuánto se miran los paquetes de audio que llegan, y cuántas miradas sin ninguno nuevo cuentan como «sin audio». */
+export const VIGIA_AUDIO_MS = 2_000;
+export const VIGIA_AUDIO_VECES = 3;
+
+/** Los paquetes de audio recibidos hasta ahora (suma de los `inbound-rtp` de audio), o `null` si no se sabe. */
+export async function paquetesAudioRecibidos(pc: Pick<RTCPeerConnection, "getStats"> | null | undefined): Promise<number | null> {
+    if (!pc) return null;
+    try {
+        let total: number | null = null;
+        (await pc.getStats()).forEach((r: { type?: string; kind?: string; mediaType?: string; packetsReceived?: number }) => {
+            if (r.type === "inbound-rtp" && (r.kind ?? r.mediaType) === "audio" && typeof r.packetsReceived === "number") total = (total ?? 0) + r.packetsReceived;
+        });
+        return total;
+    } catch {
+        return null;
+    }
+}
 
 /** Cuánto antes del vencimiento del TURN se piden credenciales nuevas. */
 const MARGEN_ICE_MS = 90_000;
@@ -438,6 +458,7 @@ export class MotorTelefono {
         s.on("accepted", () => {
             if (l.datos.fase !== "en_curso") this.cambiar(l, { fase: "en_curso", desde: this.ahora() });
             this.esperaAlContestar(l);
+            this.vigilarAudio(l);
         });
         s.on("confirmed", () => {
             if (l.datos.fase !== "en_curso") this.cambiar(l, { fase: "en_curso", desde: this.ahora() });
@@ -476,6 +497,32 @@ export class MotorTelefono {
         s.on("failed", fin);
     }
 
+    /**
+     * «Sin audio entrante»: con la llamada en curso (ni en espera ni callada), si en `VIGIA_AUDIO_VECES`
+     * miradas seguidas no llegó ningún paquete de audio nuevo, se marca; al llegar otra vez, se quita.
+     * Si el navegador no da estadísticas, no se marca nada (nunca un aviso falso).
+     */
+    private vigilarAudio(l: Interna) {
+        if (l.vigiaAudio !== undefined) return;
+        let antes: number | null = null;
+        let quietas = 0;
+        l.vigiaAudio = globalThis.setInterval(() => {
+            void paquetesAudioRecibidos(l.sesion.connection).then((n) => {
+                if (!this.llamadas.has(l.datos.id) || l.datos.fase !== "en_curso") return;
+                if (n === null || l.datos.enEspera || l.callada) {
+                    quietas = 0;
+                    antes = n;
+                    if (l.datos.sinAudio) this.cambiar(l, { sinAudio: false });
+                    return;
+                }
+                quietas = antes !== null && n <= antes ? quietas + 1 : 0;
+                antes = n;
+                const sin = quietas >= VIGIA_AUDIO_VECES;
+                if (sin !== !!l.datos.sinAudio) this.cambiar(l, { sinAudio: sin });
+            });
+        }, VIGIA_AUDIO_MS);
+    }
+
     /** Contestó la que se pidió en espera mientras marcaba: ahora sí, en espera (y si no se puede, se reintenta). */
     private esperaAlContestar(l: Interna) {
         if (!l.esperaPendiente) return;
@@ -497,6 +544,8 @@ export class MotorTelefono {
     }
 
     private limpiar(l: Interna) {
+        if (l.vigiaAudio !== undefined) globalThis.clearInterval(l.vigiaAudio);
+        l.vigiaAudio = undefined;
         l.parar?.();
         l.parar = null;
         for (const t of l.microfono?.getTracks() ?? []) t.stop();

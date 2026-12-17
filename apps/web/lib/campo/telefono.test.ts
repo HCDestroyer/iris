@@ -45,9 +45,24 @@ describe("¿se ofrece «Llamar por la empresa»?", () => {
         expect(formaEmpresa("sin_conexion", mio())).toEqual({ ofrecer: false, motivo: "sin_senal" });
         expect(formaEmpresa("en_linea", null)).toEqual({ ofrecer: false, motivo: "revisando" });
         expect(formaEmpresa("en_linea", mio({ disponible: false, motivo: "sin_extension" }))).toEqual({ ofrecer: false, motivo: "sin_extension" });
-        expect(formaEmpresa("en_linea", mio({ disponible: false, motivo: "telefono_apagado" }))).toEqual({ ofrecer: false, motivo: "no_disponible" });
+        expect(formaEmpresa("en_linea", mio({ disponible: false, motivo: "telefono_apagado" }))).toEqual({ ofrecer: false, motivo: "telefono_apagado" });
+        expect(formaEmpresa("en_linea", mio({ disponible: false, motivo: "registro_sin_probar" }))).toEqual({ ofrecer: false, motivo: "registro_sin_probar" });
+        expect(formaEmpresa("en_linea", mio({ disponible: false, motivo: "turn_no_configurado" }))).toEqual({ ofrecer: false, motivo: "no_disponible" });
         expect(formaEmpresa("en_linea", mio({ dispositivos: ["panel"] }))).toEqual({ ofrecer: false, motivo: "no_disponible" });
-        expect(formaEmpresa("en_linea", mio({ puede: { llamar: false, transferir: false, recibir: true } }))).toEqual({ ofrecer: false, motivo: "no_disponible" });
+        expect(formaEmpresa("en_linea", mio({ puede: { llamar: false, transferir: false, recibir: true } }))).toEqual({ ofrecer: false, motivo: "sin_permiso" });
+    });
+
+    it("cada motivo dice qué hacer, sin nombres de sistemas (Textos del técnico)", () => {
+        const motivos = ["sin_centralita", "sin_extension", "extension_escritorio", "sin_credencial", "registro_sin_probar", "telefono_apagado", "sin_permiso", "no_disponible"] as const;
+        for (const m of motivos) {
+            const t = textoSinEmpresa(m);
+            expect(t?.detalle).toMatch(/[Pp]ídele|Pídesela|Pídeselo|Avísale/);
+            expect(`${t?.titulo} ${t?.detalle}`).not.toMatch(/Issabel|Argos|Horus|TURN|relevo|WSS|SIP|Iris/);
+        }
+        expect(textoSinEmpresa("telefono_apagado")).toEqual({
+            titulo: "El teléfono de la empresa está apagado",
+            detalle: "Pídele a un administrador que lo encienda en Ajustes › Centralita › Teléfono. Mientras tanto puedes llamar desde tu celular.",
+        });
     });
 
     it("el aviso en llano de cada caso (24b y 31)", () => {

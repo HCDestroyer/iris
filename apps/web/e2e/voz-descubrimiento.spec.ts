@@ -59,7 +59,7 @@ async function abrirRecibir(page: Page) {
 
 test.describe("voz › cuando no suena: el paso que falta, en un toque", () => {
     test("la perdida dice que no te sonó porque «Recibir llamadas» está apagado y lo enciende desde la tarjeta; la primera vez se ofrece en un aviso", async ({ page }) => {
-        const api = await abrir(page, "/cuenta", { voz: {} });
+        const api = await abrir(page, "/cuenta", { voz: { ofrecerRecibir: true } });
         // La primera vez, un aviso discreto lo ofrece (una sola vez por persona y navegador).
         await expect(page.getByText("Puedes contestar llamadas de WhatsApp aquí")).toBeVisible();
         api.voz.historica(41, "perdida", { duracionSeg: 25, motivoFin: "nadie_contesto" });
@@ -86,7 +86,7 @@ test.describe("voz › cuando no suena: el paso que falta, en un toque", () => {
     });
 
     test("sin ningún número con llamadas no se ofrece nada", async ({ page }) => {
-        await abrir(page, "/cuenta", { voz: { sinNumeroConLlamadas: true } });
+        await abrir(page, "/cuenta", { voz: { sinNumeroConLlamadas: true, ofrecerRecibir: true } });
         await expect(page.getByRole("button", { name: /^Recibir llamadas|^Más/ }).first()).toBeVisible();
         await page.clock.fastForward(2_000);
         await expect(page.getByText("Puedes contestar llamadas de WhatsApp aquí")).toHaveCount(0);
