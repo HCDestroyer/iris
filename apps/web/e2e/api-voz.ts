@@ -64,6 +64,14 @@ export type OpcionesVoz = {
     topes?: { maxSalientesPorDia?: number; topeMinutosSalientesMes?: number };
     /** E1b: Ana llama pero no contesta (sin `llamadas.contestar`). */
     soloLlama?: boolean;
+    /**
+     * Que salga el aviso de la primera vez que ofrece «Recibir llamadas» (componentes/voz/proveedor.tsx).
+     * Por defecto se da por ya ofrecido: el aviso sale abajo a la derecha cuando termina de leerse
+     * «Recibir», a destiempo, y un clic que cae debajo lo pasa por encima; al estar el ratón encima el
+     * aviso no se va (se pausa) y el clic espera hasta agotar la prueba. Solo lo encienden las pruebas
+     * del propio aviso.
+     */
+    ofrecerRecibir?: boolean;
 };
 
 /** Una oferta SDP de mentira con forma de SDP (el doble de `RTCPeerConnection` no la interpreta). */

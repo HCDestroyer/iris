@@ -362,7 +362,7 @@ test.describe("voz salientes › llamar", () => {
     });
 
     test("el aviso que ofrece «Recibir llamadas» no se queda encima mientras se llama: se cierra al llamar y no vuelve", async ({ page }) => {
-        const api = await abrir(page, "/conversaciones?c=41", { voz: { ...CON_PERMISO, recibe: false } });
+        const api = await abrir(page, "/conversaciones?c=41", { voz: { ...CON_PERMISO, recibe: false, ofrecerRecibir: true } });
         const ofrecer = page.getByText("Puedes contestar llamadas de WhatsApp aquí");
         await expect(ofrecer).toBeVisible();
         if (test.info().project.name.startsWith("telefono")) {
