@@ -78,17 +78,42 @@ func TestCorteManualWebhooks(t *testing.T) {
 	if r := e.procesarWebhook(id, secreto, argos.EventoCorteManualSolicitado, sin); r.Resultado != "ignorado" || e.omitidoDe(r.EntranteID) != "payload_invalido" {
 		t.Fatalf("payload inválido: %+v", r)
 	}
-	if n := e.contar(`SELECT count(*) FROM integracion.entrantes WHERE evento LIKE 'servicio.corte_manual_%' AND conector_id = $1`, id); n != 6 {
+	// 0.16.2: las causas del ACS pasan tal cual (Iris declara corte_manual_causas_acs), en el solicitado y en el cancelado.
+	for i, causa := range []string{argos.CausaACSSinParametro, argos.CausaACSFallo} {
+		s := base(7010+int64(i), 9500, 1)
+		s["causa"] = causa
+		r = e.procesarWebhook(id, secreto, argos.EventoCorteManualSolicitado, s)
+		if p := e.corteEmitido(r.EntranteID); r.Resultado != "aplicado" || p["causa"] != causa || p["descarte"] != nil {
+			t.Fatalf("causa %s: %+v %v", causa, r, p)
+		}
+		s["version"] = 2
+		r = e.procesarWebhook(id, secreto, argos.EventoCorteManualCancelado, s)
+		if p := e.corteEmitido(r.EntranteID); p["evento"] != "cancelado" || p["causa"] != causa {
+			t.Fatalf("cancelado con %s: %v", causa, p)
+		}
+	}
+	// Una causa parecida que no está en la lista sigue siendo «otra».
+	n = base(7012, 9500, 1)
+	n["causa"] = "acs_otro"
+	r = e.procesarWebhook(id, secreto, argos.EventoCorteManualSolicitado, n)
+	if p := e.corteEmitido(r.EntranteID); p["causa"] != "otra" {
+		t.Fatalf("causa desconocida del ACS: %v", p)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.entrantes WHERE evento LIKE 'servicio.corte_manual_%' AND conector_id = $1`, id); n != 11 {
 		t.Fatalf("todos quedan en integracion.entrantes: %d", n)
 	}
 }
 
 // capacidades.corte_manual: true solo con un Iris que habla la 0.15.0 (§4.6).
 func TestCapacidadCorteManual(t *testing.T) {
-	if c := argos.CapacidadesDeIris("0.15.0"); !c.CorteManual || !c.TipoServicio {
+	if c := argos.CapacidadesDeIris("0.15.0"); !c.CorteManual || !c.TipoServicio || !c.CorteManualCausasACS {
 		t.Fatalf("con la 0.15.0: %+v", c)
 	}
-	if c := argos.CapacidadesDeIris("0.14.3"); c.CorteManual || c.TipoServicio {
+	// 0.16.2: la marca de las causas del ACS va con el corte manual (y con la versión que anuncia Iris).
+	if c := argos.CapacidadesDeIris(argos.ContratoIris); !c.CorteManualCausasACS {
+		t.Fatalf("con la versión de Iris: %+v", c)
+	}
+	if c := argos.CapacidadesDeIris("0.14.3"); c.CorteManual || c.TipoServicio || c.CorteManualCausasACS {
 		t.Fatalf("con la 0.14.3: %+v", c)
 	}
 }

@@ -65,19 +65,42 @@ var resultadosCorte = map[string]string{
 	"Hecho": "", "Sin acceso": "sin_acceso", "Equipo no encontrado": "equipo_no_encontrado", "Otro motivo": "otro",
 }
 
+// textosCausa: la causa de Argos para el panel (nombra los sistemas). Al técnico nunca se le muestra.
 var textosCausa = map[string]string{
 	"sin_onu":                "el servicio no tiene ONU registrada en SmartOLT",
 	"instancia_no_operativa": "la instancia de SmartOLT no está operativa",
 	"smartolt_fallo":         "SmartOLT agotó sus reintentos",
 	"catv_no_soportado":      "la ONU no admite el corte de CATV por SmartOLT",
+	// 0.16.2 §13.2: el corte por el ACS (GenieACS) de Argos.
+	"acs_sin_parametro": "el ACS conoce la ONU, pero su modelo no tiene la ruta TR-069 del CATV",
+	"acs_fallo":         "el ACS no pudo hacerlo (agotó sus intentos o la ONU rechazó el parámetro)",
 }
 
-// TextoCausa: la causa de Argos para mostrar.
+// textosCausaTecnico: la misma causa en palabras del técnico, sin nombres de sistemas (0.16.2 §13.2).
+// Va en la descripción de la orden, que el técnico lee en /campo; espejo de packages/sync (textoCausaCorte).
+var textosCausaTecnico = map[string]string{
+	"sin_onu":                "el servicio no tiene la ONU registrada",
+	"instancia_no_operativa": "el sistema de la OLT no está disponible",
+	"smartolt_fallo":         "la OLT no respondió",
+	"catv_no_soportado":      "la ONU no admite cortar el cable a distancia",
+	"acs_sin_parametro":      "la ONU no admite cortar el cable a distancia",
+	"acs_fallo":              "la ONU no respondió al cambio a distancia",
+}
+
+// TextoCausa: la causa de Argos para mostrar en el panel.
 func TextoCausa(causa string) string {
 	if t, ok := textosCausa[causa]; ok {
 		return t
 	}
 	return "otra causa informada por Argos"
+}
+
+// TextoCausaTecnico: la causa para el técnico, sin nombres de sistemas.
+func TextoCausaTecnico(causa string) string {
+	if t, ok := textosCausaTecnico[causa]; ok {
+		return t
+	}
+	return "otra causa"
 }
 
 func terminalCorte(estado string) bool {
@@ -114,8 +137,8 @@ type ResultadoCorte struct {
 type CorteManualOrden struct {
 	SolicitudID       int64      `json:"solicitudId" doc:"Id de la solicitud en Argos"`
 	Accion            string     `json:"accion" enum:"corte,reconexion"`
-	Causa             string     `json:"causa" doc:"Código de Argos (sin_onu, instancia_no_operativa, smartolt_fallo, catv_no_soportado u otra)"`
-	CausaTexto        string     `json:"causaTexto" doc:"Por qué SmartOLT no pudo, para mostrar"`
+	Causa             string     `json:"causa" doc:"Código de Argos (sin_onu, instancia_no_operativa, smartolt_fallo, catv_no_soportado, acs_sin_parametro, acs_fallo u otra; las del ACS desde el contrato 0.16.2)"`
+	CausaTexto        string     `json:"causaTexto" doc:"Por qué no se pudo a distancia (SmartOLT o el ACS), para el panel: nombra sistemas, no se muestra al técnico"`
 	Componente        string     `json:"componente" doc:"Solo se toca este componente (cable; en un servicio mixto, el internet sigue igual)"`
 	Estado            string     `json:"estado" enum:"abierta,en_curso,resuelta,no_realizada,cancelada" doc:"Lo que Iris informó (o informará) a Argos"`
 	MotivoCodigo      *string    `json:"motivoCodigo,omitempty" enum:"sin_acceso,equipo_no_encontrado,otro"`
@@ -332,8 +355,9 @@ func (m *Modulo) ordenDeCorte(ctx context.Context, q *campobd.Queries, in Entrad
 	if in.Accion == argos.CorteAccionReconexion {
 		tipo, accion, prioridad = TipoReconexionCATV, "Reconectar", PrioridadAlta
 	}
-	descripcion := fmt.Sprintf("%s el cable (TV) a mano en campo o en la OLT: Argos no pudo hacerlo por SmartOLT (%s). Solicitud %d de Argos.",
-		accion, TextoCausa(in.Causa), in.SolicitudID)
+	// El técnico lee la descripción: sin nombres de sistemas (0.16.2 §13.2); la causa del panel va en corteManual.
+	descripcion := fmt.Sprintf("%s el cable (TV) a mano en campo o en la OLT: no se pudo hacer a distancia (%s). Solicitud %d.",
+		accion, TextoCausaTecnico(in.Causa), in.SolicitudID)
 	if s, err := q.ServicioArgos(ctx, in.ServicioID); err == nil && argos.IncluyeCable(s.TipoServicio, s.Componentes) &&
 		argos.ConRouter(s.TipoServicio, s.Componentes, s.RouterID, true) {
 		// B8: servicio mixto.
