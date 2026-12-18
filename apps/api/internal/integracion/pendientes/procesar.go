@@ -186,6 +186,10 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 			r.Negocio, r.Codigo, r.Error = true, CodigoClaveDescartada, "la clave Wi-Fi ya se descartó: pide el cambio otra vez"
 			return r
 		}
+		if errors.Is(err, errVencido) && (f.Operacion == OpActivarInstalacion || f.Operacion == OpReintentarIPTV) {
+			// La contraseña de TV se borró (7 días): sale sin ella (Argos usa o genera la contraseña).
+			err, d = nil, Transito{}
+		}
 		if errors.Is(err, errVencido) && f.Operacion == OpClaveEquipo {
 			// La clave del equipo se borró (7 días) sin llegar: se anota en Argos (§14.5).
 			r.Negocio, r.Codigo, r.Error = true, CodigoClaveVencida, TextoClaveEquipo(CodigoClaveVencida)
@@ -664,6 +668,13 @@ func nuevoResolver(m *Modulo) *auditoria.Caso[resultadoIntento, Pendiente] {
 			var reemplazo *pendientesbd.IntegracionPendiente
 			if f.Estado == EstadoFallidoNegocio && f.Operacion == OpCargo && deref(f.CodigoError) == CodigoCapacidadNoDisponible {
 				if f, reemplazo, err = m.cargoSinCapacidad(ctx, t, antes, f, in.conceptoInstalacion, in.ahora); err != nil {
+					return Pendiente{}, err
+				}
+			}
+			if reemplazo == nil {
+				// 0.17.0: credenciales de TV rechazadas en un pedido que también activa Internet: se
+				// reenvía sin ellas (Argos las genera) para que Internet no espere a la TV.
+				if f, reemplazo, err = m.reenvioSinCredencialesTV(ctx, t, f, in.ahora); err != nil {
 					return Pendiente{}, err
 				}
 			}

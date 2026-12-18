@@ -88,7 +88,7 @@ func descartarClave(ctx context.Context, t *auditoria.Tx, f pendientesbd.Integra
 		// conserva para «Reemplazar equipo» (vence a los 7 días como todo depósito, §14.5).
 		return borrarTransito(ctx, t, f, "rechazado", ahora)
 	}
-	if !conClaveWifi(f.Operacion) || f.Estado != EstadoFallidoNegocio {
+	if (!conClaveWifi(f.Operacion) && !conContrasenaTV(f.Operacion)) || f.Estado != EstadoFallidoNegocio {
 		return nil
 	}
 	return borrarTransito(ctx, t, f, "rechazado", ahora)

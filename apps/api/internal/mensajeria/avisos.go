@@ -66,6 +66,9 @@ type EntradaAviso struct {
 	// Origen (0.9.0 §12.5): solo con bienvenida_servicio, la orden de Iris desde la que se activó.
 	Origen         *OrigenAviso `json:"origen,omitempty" doc:"Solo con bienvenida_servicio: { tipo: iris_orden, id } cuando la activación vino de una orden de Iris de ese servicio; null o ausente si fue desde el panel de Argos. Fuera de forma: 422 origen_invalido"`
 	IdempotencyKey string       `json:"-"`
+	// credencialesTV: solo con credenciales_tv (AvisarCredencialesTV), la referencia al depósito con la
+	// contraseña de TV; nadie la pide por la API.
+	credencialesTV string
 }
 
 // RecordatorioAviso es el `recordatorio` de §13.3 (0.15.0): solo informativo para la bandeja.
@@ -248,7 +251,7 @@ func nuevoEnviarAviso(m *Modulo) *EnviarAviso {
 
 func validarAviso(ctx context.Context, in EntradaAviso, ahora time.Time) error {
 	p, ok := PlantillaPorCodigo(in.Plantilla)
-	if !ok || p.Interna {
+	if !ok || (p.Interna && !(p.Codigo == PlantillaCredencialesTV && in.credencialesTV != "")) {
 		return nucleo.NuevoProblema(http.StatusUnprocessableEntity, "plantilla_desconocida", "Plantilla desconocida",
 			"plantilla debe ser un código de GET /api/v1/mensajeria/plantillas",
 			nucleo.ErrorCampo{Field: "plantilla", Message: "No es una plantilla de Iris", Rule: "plantilla"})
@@ -403,6 +406,11 @@ func (k *EnviarAviso) crear(ctx context.Context, t *auditoria.Tx, in entradaFina
 		} else {
 			variables["cuentas"] = textoCuentas(cuentas)
 		}
+	}
+	if p.Codigo == PlantillaCredencialesTV {
+		// La referencia al depósito, nunca la contraseña (avisos_tv.go).
+		variables = maps.Clone(variables)
+		variables["contrasena_tv"] = in.credencialesTV
 	}
 	id, err := uuid.NewV7()
 	if err != nil {

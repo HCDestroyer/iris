@@ -340,6 +340,10 @@ type plan struct {
 	anterior bool
 	// esperaConsumo: cargo de un consumible_cobro del consumo; nunca sale (lo cobra Argos con el consumo).
 	esperaConsumo bool
+	// transito: lo sensible del cuerpo (la contraseña de TV, 0.17.0) y transitoOrigen, el depósito de
+	// campo del que salió (se borra al adjuntarlo al pendiente).
+	transito       *Transito
+	transitoOrigen *uuid.UUID
 }
 
 // MotivoTitularResueltoAMano: el último cambio de titular de la orden se resolvió a mano en Argos y
@@ -1241,6 +1245,10 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 		return res, err
 	}
 	despuesDelTitular(planes, pasos)
+	// Paso Nodo (0.17.0): el activar-instalacion de una instalación con TV lleva `iptv`.
+	if err := m.conTVDeCierre(ctx, t, o, planes); err != nil {
+		return res, err
+	}
 	ids := make([]int64, len(planes))
 	ahora := m.ahora()
 	var evento pgtype.UUID
@@ -1316,6 +1324,9 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 		ids[i] = f.ID
 		res.Pendientes = append(res.Pendientes, f.ID)
 		nuevos++
+		if err := m.adjuntarTransito(ctx, t, f, p, empresaID, ahora); err != nil {
+			return res, err
+		}
 		if p.esperaConsumo && f.Estado == EstadoPendiente {
 			// Nunca sale: espera a que el consumo confirme el cobro del consumible_cobro.
 			if f, err = q.FijarEsperaConsumo(ctx, f.ID); err != nil {

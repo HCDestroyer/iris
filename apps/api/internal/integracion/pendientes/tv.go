@@ -1,0 +1,263 @@
+package pendientes
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
+	pendientesbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+)
+
+// Paso Nodo (IPTV) en la activación (contrato argosisp.md 0.17.0 §12.2, B38). Iris manda
+// `iptv { usuario?, contrasena? }` en aprovisionar (la activación desde la orden), en
+// activar-instalacion (el cierre en modo «al cerrar») y en reintentar-iptv («Reintentar TV»). La
+// contraseña nunca va en el payload: viaja en el depósito de tránsito (`iptv.contrasena`) y se borra
+// al 2xx o al rechazo, como la clave Wi-Fi.
+//
+// Si Argos rechaza las credenciales de un pedido que también activa Internet (422
+// iptv_usuario_ocupado o credenciales_invalidas), el pedido se reenvía con `iptv: {}` (Argos las
+// genera) y otra clave (<clave>:tv-generada); con 422 servicio_sin_iptv, sin `iptv` (<clave>:sin-tv).
+// Internet nunca espera a la TV.
+
+// OpReintentarIPTV: POST /aprovisionamientos/:id/reintentar-iptv (0.17.0 §12.2),
+// iris:aprovisionar-iptv:<orden_id>:<intento>.
+const OpReintentarIPTV = "reintentar_iptv"
+
+// Códigos de Argos del paso Nodo (0.17.0 §12.2).
+const (
+	CodigoCredencialesInvalidas = "credenciales_invalidas"
+	CodigoIPTVUsuarioOcupado    = "iptv_usuario_ocupado"
+	CodigoServicioSinIPTV       = "servicio_sin_iptv"
+	CodigoReintentoIPTVNoAplica = "reintento_iptv_no_aplica"
+)
+
+// Sufijos de la clave del reenvío sin credenciales de TV.
+const (
+	SufijoTVGenerada = ":tv-generada"
+	SufijoSinTV      = ":sin-tv"
+)
+
+// CampoContrasenaTV: dónde va la contraseña de TV en el depósito (se mezcla con el cuerpo al enviar).
+const CampoContrasenaTV = "iptv.contrasena"
+
+// ClaveReintentarIPTV: iris:aprovisionar-iptv:<orden_id>:<intento>.
+func ClaveReintentarIPTV(orden int64, intento int32) string {
+	return "iris:aprovisionar-iptv:" + strconv.FormatInt(orden, 10) + ":" + strconv.FormatInt(int64(intento), 10)
+}
+
+// ClaveInstalacion: iris:instalacion:<orden_id> (activar-instalacion del cierre, §3).
+func ClaveInstalacion(orden int64) string { return "iris:instalacion:" + strconv.FormatInt(orden, 10) }
+
+// conContrasenaTV: operaciones cuyo depósito puede llevar la contraseña de TV.
+func conContrasenaTV(operacion string) bool {
+	return operacion == OpAprovisionar || operacion == OpActivarInstalacion || operacion == OpReintentarIPTV
+}
+
+// LeerTransitoDeOrden abre un depósito de una orden por su id (fuera de un pendiente: el que guarda
+// campo con las credenciales de TV que escribió el técnico). errVencido si ya se borró.
+func LeerTransitoDeOrden(ctx context.Context, q pendientesbd.DBTX, cif *nucleo.Cifrador, id uuid.UUID, orden int64, empresa *int64) (Transito, error) {
+	var d Transito
+	f, err := pendientesbd.New(q).LeerTransito(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (f.Cifrado == nil || f.LlaveCifrada == nil)) {
+		return d, ErrTransitoVencido
+	}
+	if err != nil {
+		return d, err
+	}
+	if cif == nil {
+		return d, errors.New("sin IRIS_CLAVE_CIFRADO para abrir el depósito de tránsito")
+	}
+	if f.Entidad != EntidadTransitoOrden || f.OrdenID != orden {
+		return d, errors.New("el depósito de tránsito no es de la orden")
+	}
+	ad := DatosAsociadosTransito(f.ID, orden, empresa)
+	llave, err := cif.Descifrar(f.LlaveCifrada, ad)
+	if err != nil {
+		return d, errors.New("no se pudo abrir la llave del depósito de tránsito")
+	}
+	defer clear(llave)
+	plano, err := abrir(llave, f.Cifrado, ad)
+	if err != nil {
+		return d, errors.New("no se pudo descifrar el depósito de tránsito")
+	}
+	defer clear(plano)
+	return d, json.Unmarshal(plano, &d)
+}
+
+// ErrTransitoVencido: el depósito ya se borró (entregado, cancelado o a los 7 días).
+var ErrTransitoVencido = errVencido
+
+// BorrarTransitoID borra un depósito por su id (contenido y llave). Sin efecto si ya estaba borrado.
+func BorrarTransitoID(ctx context.Context, q pendientesbd.DBTX, id uuid.UUID, motivo string, ahora time.Time) error {
+	return pendientesbd.New(q).BorrarTransito(ctx, pendientesbd.BorrarTransitoParams{ID: id, Ahora: &ahora, Motivo: &motivo})
+}
+
+// tvDeCierre: lo que campo dejó para el activar-instalacion de un cierre en modo «al cerrar» con TV
+// (campo.tv_intentos con la clave del cierre y campo.tv_ordenes con el depósito del técnico).
+type tvDeCierre struct {
+	usuario    *string
+	transitoID *uuid.UUID
+}
+
+// leerTVDeCierre: el intento de TV del cierre (origen cierre, aún pendiente). nil = el cierre no manda
+// `iptv` (sin TV, sin capacidades.iptv o ya se mandó).
+func leerTVDeCierre(ctx context.Context, q pendientesbd.DBTX, orden string) (*tvDeCierre, error) {
+	id, err := strconv.ParseInt(orden, 10, 64)
+	if err != nil {
+		return nil, nil
+	}
+	var r tvDeCierre
+	err = q.QueryRow(ctx, `SELECT i.usuario, o.transito_id FROM campo.tv_intentos i
+		LEFT JOIN campo.tv_ordenes o ON o.orden_id = i.orden_id
+		WHERE i.idempotency_key = $1 AND i.origen = 'cierre' AND i.estado = 'pendiente'`, ClaveInstalacion(id)).Scan(&r.usuario, &r.transitoID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// conTVDeCierre agrega `iptv` al activar-instalacion del cierre (0.17.0 §3 y §12.2) y, si el técnico
+// escribió la contraseña, la pasa del depósito de campo a uno del pendiente (el de campo se borra).
+func (m *Modulo) conTVDeCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerrada, planes []plan) error {
+	for i := range planes {
+		p := &planes[i]
+		if p.operacion != OpActivarInstalacion || p.incompleto != "" {
+			continue
+		}
+		tv, err := leerTVDeCierre(ctx, t, string(o.OrdenID))
+		if err != nil || tv == nil {
+			return err
+		}
+		iptv := map[string]any{}
+		if tv.usuario != nil {
+			iptv["usuario"] = *tv.usuario
+		}
+		p.payload["iptv"] = iptv
+		if tv.transitoID == nil {
+			continue
+		}
+		orden, _ := strconv.ParseInt(string(o.OrdenID), 10, 64)
+		d, err := LeerTransitoDeOrden(ctx, t, m.cfg.Cifrador, *tv.transitoID, orden, o.EmpresaID)
+		if errors.Is(err, errVencido) {
+			continue // se borró (7 días): Argos usa o genera la contraseña
+		}
+		if err != nil {
+			return err
+		}
+		if c, ok := d.Campos[CampoContrasenaTV]; ok {
+			p.transito = &Transito{Campos: map[string]any{CampoContrasenaTV: c}}
+			p.transitoOrigen = tv.transitoID
+		}
+	}
+	return nil
+}
+
+// adjuntarTransito guarda el depósito del plan y lo apunta desde el pendiente recién creado; borra el
+// depósito de origen (el de campo).
+func (m *Modulo) adjuntarTransito(ctx context.Context, t *auditoria.Tx, f pendientesbd.IntegracionPendiente, p plan, empresa *int64, ahora time.Time) error {
+	if p.transito == nil {
+		return nil
+	}
+	orden, err := strconv.ParseInt(f.EntidadID, 10, 64)
+	if err != nil {
+		return nil
+	}
+	id, err := GuardarTransito(ctx, t, m.cfg.Cifrador, empresa, orden, *p.transito, ahora)
+	if err != nil {
+		return err
+	}
+	if _, err := t.Exec(ctx, `UPDATE integracion.pendientes SET transito_id = $2 WHERE id = $1`, f.ID, id); err != nil {
+		return err
+	}
+	if p.transitoOrigen != nil {
+		return BorrarTransitoID(ctx, t, *p.transitoOrigen, "entregado", ahora)
+	}
+	return nil
+}
+
+// reenvioSinCredencialesTV: Argos rechazó las credenciales de TV de un pedido que también activa
+// Internet (aprovisionar o activar-instalacion). Se reenvía con `iptv: {}` (o sin `iptv` con
+// servicio_sin_iptv), otra clave y el depósito sin la contraseña (la clave Wi-Fi sigue).
+func (m *Modulo) reenvioSinCredencialesTV(ctx context.Context, t *auditoria.Tx, f pendientesbd.IntegracionPendiente,
+	ahora time.Time) (pendientesbd.IntegracionPendiente, *pendientesbd.IntegracionPendiente, error) {
+	codigo := deref(f.CodigoError)
+	if f.Estado != EstadoFallidoNegocio || (f.Operacion != OpAprovisionar && f.Operacion != OpActivarInstalacion) ||
+		(codigo != CodigoIPTVUsuarioOcupado && codigo != CodigoCredencialesInvalidas && codigo != CodigoServicioSinIPTV) ||
+		f.ReemplazoDe != nil || f.ReemplazadoPor != nil {
+		return f, nil, nil
+	}
+	var cuerpo map[string]any
+	dec := json.NewDecoder(bytes.NewReader(f.Payload))
+	dec.UseNumber()
+	if dec.Decode(&cuerpo) != nil {
+		return f, nil, nil
+	}
+	if _, ok := cuerpo["iptv"]; !ok {
+		return f, nil, nil
+	}
+	sufijo := SufijoTVGenerada
+	if codigo == CodigoServicioSinIPTV {
+		delete(cuerpo, "iptv")
+		sufijo = SufijoSinTV
+	} else {
+		cuerpo["iptv"] = map[string]any{}
+	}
+	b, err := json.Marshal(cuerpo)
+	if err != nil {
+		return f, nil, err
+	}
+	// El depósito del reenvío: el mismo sin la contraseña de TV (la clave Wi-Fi, si la hay, sigue).
+	var transito *Transito
+	if f.TransitoID.Valid {
+		d, err := m.leerTransito(ctx, pendientesbd.New(t), f)
+		if err != nil && !errors.Is(err, errVencido) {
+			return f, nil, err
+		}
+		delete(d.Campos, CampoContrasenaTV)
+		if len(d.Campos) > 0 || len(d.Fotos) > 0 {
+			transito = &d
+		}
+	}
+	q := pendientesbd.New(t)
+	n, err := q.InsertarPendiente(ctx, pendientesbd.InsertarPendienteParams{
+		EmpresaID: f.EmpresaID, Sistema: f.Sistema, Operacion: f.Operacion, IdempotencyKey: f.IdempotencyKey + sufijo,
+		Entidad: f.Entidad, EntidadID: f.EntidadID, Metodo: f.Metodo, Ruta: f.Ruta, Payload: b, DependeDe: []int64{},
+		Estado: EstadoPendiente, ProximoIntento: ahora, EventoID: f.EventoID, Actor: f.Actor, TecnicoUsuarioID: f.TecnicoUsuarioID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return f, nil, nil
+	}
+	if err != nil {
+		return f, nil, err
+	}
+	if transito != nil {
+		if err := m.adjuntarTransito(ctx, t, n, plan{transito: transito}, f.EmpresaID, ahora); err != nil {
+			return f, nil, err
+		}
+	}
+	if err := q.EnlazarReemplazo(ctx, pendientesbd.EnlazarReemplazoParams{De: f.ID, ID: n.ID}); err != nil {
+		return f, nil, err
+	}
+	if err := q.MarcarReemplazado(ctx, pendientesbd.MarcarReemplazadoParams{Por: n.ID, ID: f.ID}); err != nil {
+		return f, nil, err
+	}
+	if f, err = q.PendientePorID(ctx, f.ID); err != nil {
+		return f, nil, err
+	}
+	t.RegistrarCambios("pendiente", n.ID, nil, map[string]any{"operacion": n.Operacion, "estado": n.Estado,
+		"idempotency_key": n.IdempotencyKey, "reemplazo_de": f.ID, "credenciales_tv": codigo})
+	slog.WarnContext(ctx, "pendientes: Argos rechazó las credenciales de TV; se reenvía sin ellas", "pendiente", f.ID, "reemplazo", n.ID, "codigo", codigo)
+	return f, &n, nil
+}

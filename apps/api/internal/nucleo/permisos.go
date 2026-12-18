@@ -126,7 +126,12 @@ const (
 	// Claves de los equipos del cliente (contrato argosisp.md 0.16.0 §14): el técnico las anota al cerrar
 	// (ordenes.anotar_clave_equipo, también saltar el paso con motivo) y un supervisor reenvía con
 	// `reemplaza` la que Argos rechazó por tener otro aparato en el rol (ordenes.reemplazar_clave_equipo).
-	PermOrdenesAnotarClaveEquipo     Permiso = "ordenes.anotar_clave_equipo"
+	PermOrdenesAnotarClaveEquipo Permiso = "ordenes.anotar_clave_equipo"
+	// TV en la orden de instalación (contrato argosisp.md 0.17.0 §12.2, B38): el técnico escribe el
+	// usuario y la contraseña de TV (ordenes.anotar_tv) y reintenta solo el paso Nodo
+	// (ordenes.reintentar_tv; el técnico con la orden abierta, un agente también con la orden cerrada).
+	PermOrdenesAnotarTV              Permiso = "ordenes.anotar_tv"
+	PermOrdenesReintentarTV          Permiso = "ordenes.reintentar_tv"
 	PermOrdenesReemplazarClaveEquipo Permiso = "ordenes.reemplazar_clave_equipo"
 	PermOrdenesCerrarSinActivacion   Permiso = "ordenes.cerrar_sin_activacion"
 	PermServiciosVerEquipo           Permiso = "servicios.ver_equipo"
@@ -754,6 +759,8 @@ var Catalogo = []DefPermiso{
 	{PermMensajeriaRegistrarConsentimiento, "Registrar el permiso de contacto (acepta o baja) de un cliente de Argos por un canal"},
 	{PermMensajeriaVer, "Ver las plantillas de mensajería vigentes y en qué canales están aprobadas"},
 	{PermOrdenesActivarServicio, "Pedir a Argos que aprovisione y active el servicio de una instalación (FTTH o wireless; el técnico solo en sus órdenes en curso; con la orden cerrada, solo un agente)"},
+	{PermOrdenesAnotarTV, "Escribir en la orden de instalación el usuario y la contraseña de TV del cliente (opcionales; el técnico solo en sus órdenes en sitio). La contraseña nunca se muestra"},
+	{PermOrdenesReintentarTV, "Reintentar solo el alta de la TV cuando falló en el sistema de TV, sin repetir la activación (el técnico solo en sus órdenes abiertas; un agente también con la orden cerrada)"},
 	{PermOrdenesAnotarClaveEquipo, "Anotar al cerrar el usuario y la clave de los equipos del cliente (antena, router, ONU) para Argos, o saltar el paso con motivo (el técnico solo en sus órdenes en sitio). La clave nunca se muestra"},
 	{PermOrdenesAplicarDatosArgos, "Aplicar a una orden abierta los datos nuevos de Argos (dirección, coordenadas, referencia y contacto) tras el aviso «Dato de Argos cambió»"},
 	{PermOrdenesAsignar, "Asignar órdenes de trabajo a un técnico o cuadrilla"},
@@ -898,6 +905,8 @@ var permisosOrdenes = []Permiso{
 	PermOrdenesActivarServicio, PermServiciosVerEquipo, PermServiciosCambiarWifi, PermOrdenesReenviarBienvenida, PermOrdenesRegistrarCobro,
 	// 0.16.0 §14: claves de los equipos del cliente.
 	PermOrdenesAnotarClaveEquipo,
+	// 0.17.0 §12.2: TV en la orden.
+	PermOrdenesAnotarTV, PermOrdenesReintentarTV,
 }
 
 // permisosPlantillas son los de administrar plantillas de formulario (supervisor).
@@ -980,7 +989,9 @@ var RolesBase = []DefRol{
 			// Activación, equipo y Wi-Fi (0.9.0 §12): solo en sus órdenes en curso.
 			PermOrdenesActivarServicio, PermServiciosVerEquipo, PermServiciosCambiarWifi,
 			// Claves de los equipos del cliente (0.16.0 §14): solo en sus órdenes en sitio.
-			PermOrdenesAnotarClaveEquipo}},
+			PermOrdenesAnotarClaveEquipo,
+			// TV en la orden (0.17.0 §12.2): anotar en sitio y reintentar con la orden abierta.
+			PermOrdenesAnotarTV, PermOrdenesReintentarTV}},
 	{Codigo: "soporte", Nombre: "Soporte", Descripcion: "Atiende tickets",
 		Permisos: append([]Permiso{PermUsuariosVer,
 			PermClientesVer, PermClientesEstadoCuenta, PermServiciosVerRed, PermServiciosVerUbicacion, PermAdjuntosSubir, PermAdjuntosVer, PermEncuestasVer, PermEncuestasCompartir,

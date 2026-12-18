@@ -11,6 +11,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 )
@@ -181,6 +182,15 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 			if err := json.Unmarshal(a.Variables, &variables); err != nil {
 				return preparado{}, err
 			}
+			if p.Codigo == PlantillaCredencialesTV {
+				// La contraseña de TV sale del depósito solo para este envío (avisos_tv.go).
+				if err := m.abrirCredencialesTV(ctx, t, a, variables); err != nil {
+					if errors.Is(err, pendientes.ErrTransitoVencido) {
+						return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoRechazado, texto("credenciales_tv_vencidas"))
+					}
+					return preparado{}, err
+				}
+			}
 			cliente := a.ClienteID
 			datos, err := datosParaEnvio(ctx, q, p, variables, a.EmpresaID, &cliente, a.ServicioID)
 			if err != nil {
@@ -221,6 +231,9 @@ func nuevoRegistrarEnvio(m *Modulo) *auditoria.Caso[entradaRegistrar, registrado
 			case e == nil && in.Resultado != nil:
 				f, err := q.MarcarEnviado(ctx, mensajeriabd.MarcarEnviadoParams{ID: a.ID, ProveedorID: &in.Resultado.ProveedorID, EnviadoEn: &ahora})
 				if err != nil {
+					return registrado{}, err
+				}
+				if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
 					return registrado{}, err
 				}
 				if err := t.Emitir("aviso.enviado", map[string]any{"aviso_id": f.ID, "canal": f.Canal, "canal_id": f.CanalID, "origen": f.Origen}); err != nil {
@@ -272,6 +285,9 @@ func (m *Modulo) fallar(ctx context.Context, t *auditoria.Tx, a mensajeriabd.Men
 	if err != nil {
 		return err
 	}
+	if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
+		return err
+	}
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
 	return t.Emitir("aviso.fallido", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
 		"canal": f.Canal, "motivo": motivo, "detalle": f.Detalle, "origen": f.Origen, "cliente_id": f.ClienteID})
@@ -319,6 +335,9 @@ func (m *Modulo) bloquear(ctx context.Context, t *auditoria.Tx, a mensajeriabd.M
 	motivo := MotivoCanalNoDisponible
 	f, err := mensajeriabd.New(t).MarcarBloqueadoEnCola(ctx, mensajeriabd.MarcarBloqueadoEnColaParams{ID: a.ID, Motivo: &motivo, Detalle: &d})
 	if err != nil {
+		return err
+	}
+	if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
 		return err
 	}
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
