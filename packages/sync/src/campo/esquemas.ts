@@ -200,3 +200,23 @@ export const esquemaOmitirClaves = z
         }
     });
 export type DatosOmitirClaves = z.infer<typeof esquemaOmitirClaves>;
+
+/**
+ * El usuario y la contraseña de TV (espejo de EntradaAnotarTV y EntradaReintentarTV, contrato 0.17.0
+ * §12.2). Los dos opcionales: vacíos, se generan solos. El formato es el de Nodo y el mensaje nunca
+ * repite el valor.
+ */
+export const esquemaTV = z.object({
+    usuario: z
+        .string()
+        .trim()
+        .refine((u) => u === "" || /^[a-z0-9._-]{4,32}$/.test(u), "De 4 a 32: minúsculas, números, punto, guion y guion bajo"),
+    contrasena: z.string().refine((c) => c === "" || /^[!-~]{8,64}$/.test(c), "De 8 a 64 caracteres, sin espacios"),
+});
+
+export type DatosTV = z.infer<typeof esquemaTV>;
+
+/** Los datos de orden.anotar_tv / orden.reintentar_tv: sin los campos vacíos. */
+export function datosTV(d: DatosTV): { usuario?: string; contrasena?: string } {
+    return { ...(d.usuario.trim() ? { usuario: d.usuario.trim() } : {}), ...(d.contrasena ? { contrasena: d.contrasena } : {}) };
+}

@@ -146,6 +146,7 @@ type TVOrden struct {
 	AnotadoEn       *time.Time  `json:"anotadoEn" nullable:"true"`
 	Mensaje         string      `json:"mensaje" enum:"no_aplica,por_enviar,enviado,fallido,en_persona" doc:"El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista), enviado (pedido a la mensajería), fallido o en_persona (la orden se cerró antes: el técnico las entrega)"`
 	Estado          string      `json:"estado" enum:"ninguna,pendiente,en_proceso,lista,fallida,descartada" doc:"El del último intento"`
+	Internet        string      `json:"internet" enum:"ninguna,pendiente,en_proceso,listo,fallido" doc:"La activación de Internet desde la orden (el intento vivo o el último): ninguna = se activa al cerrar"`
 	Actual          *IntentoTV  `json:"actual,omitempty" required:"false" doc:"El último intento"`
 	Intentos        []IntentoTV `json:"intentos" doc:"Del último al primero"`
 	PuedeAnotar     bool        `json:"puedeAnotar" doc:"El técnico todavía puede escribir o cambiar el usuario y la contraseña (aún no se pidió a Argos)"`
@@ -1134,7 +1135,11 @@ func (m *Modulo) completarTV(ctx context.Context, t *auditoria.Tx, q *campobd.Qu
 }
 
 func (m *Modulo) estadoTV(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, f campobd.CampoOrden, tipo string, intentos []filaTVIntento) (TVOrden, error) {
-	r := TVOrden{Estado: TVNinguna, Intentos: []IntentoTV{}, Mensaje: MensajeTVNoAplica}
+	r := TVOrden{Estado: TVNinguna, Intentos: []IntentoTV{}, Mensaje: MensajeTVNoAplica, Internet: ActivacionNinguna}
+	if err := t.QueryRow(ctx, `SELECT estado FROM campo.activaciones WHERE orden_id = $1 ORDER BY (estado <> 'fallido') DESC, intento DESC LIMIT 1`,
+		f.ID).Scan(&r.Internet); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return r, err
+	}
 	entrega, motivo, err := m.tvDisponible(ctx, q, t, f, tipo)
 	if err != nil {
 		return r, err

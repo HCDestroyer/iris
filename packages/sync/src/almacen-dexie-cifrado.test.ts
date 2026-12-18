@@ -62,7 +62,7 @@ async function filasCrudas(nombre: string): Promise<{ operaciones: unknown[]; ll
 }
 
 describe("AlmacenDexie: datos sensibles cifrados", () => {
-    it("las cuatro operaciones del titular, la firma del contrato regenerado y la clave de un equipo son las cifradas", () => {
+    it("las cuatro operaciones del titular, la firma del contrato regenerado, la clave de un equipo y la TV son las cifradas", () => {
         expect([...TIPOS_CIFRADOS].sort()).toEqual(
             [
                 "orden.activar_servicio",
@@ -72,6 +72,8 @@ describe("AlmacenDexie: datos sensibles cifrados", () => {
                 "orden.registrar_identidad",
                 "orden.firmar_contrato",
                 "equipo.anotar_clave",
+                "orden.anotar_tv",
+                "orden.reintentar_tv",
             ].sort(),
         );
     });
@@ -93,6 +95,22 @@ describe("AlmacenDexie: datos sensibles cifrados", () => {
         expect(leidas[0]?.datos).toEqual(clave.datos);
         await almacen.olvidarSensibles();
         expect((await almacen.cargar()).operaciones).toHaveLength(0);
+        almacen.cerrar();
+    });
+
+    it("el usuario y la contraseña de TV (0.17.0 §12.2) no quedan en claro en IndexedDB", async () => {
+        const nombre = `iris-campo-cifrado-${++n}`;
+        const almacen = new AlmacenDexie({ nombre, dexie: { indexedDB, IDBKeyRange }, ahora: RELOJ_FIJO });
+        const tv: OperacionLocal = {
+            ...identidad("0190f000-0000-7000-8000-0000000000c2", 1),
+            tipo: "orden.anotar_tv",
+            datos: { usuario: "usuario-tv-cliente", contrasena: "Tv-Secreta-2026" },
+        } as OperacionLocal;
+        await almacen.escribir({ operaciones: { poner: [tv] } });
+        const todo = textos((await filasCrudas(nombre)).operaciones).join("\n");
+        expect(todo).not.toContain("Tv-Secreta-2026");
+        expect(todo).not.toContain("usuario-tv-cliente");
+        expect((await almacen.cargar()).operaciones[0]?.datos).toEqual(tv.datos);
         almacen.cerrar();
     });
 

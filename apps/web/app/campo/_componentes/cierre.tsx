@@ -33,6 +33,7 @@ import { useAccionPie } from "./accion-pie";
 import { AvisoClavesNoDisponibles } from "./claves";
 import { useCampo } from "./contexto";
 import { HojaCampo } from "./hoja";
+import { AvisoTVAlCerrar } from "./tv";
 import { useUbicacion } from "./ubicacion";
 
 /** GPS del cierre o de la falla si el permiso ya está dado (no pregunta dentro del diálogo). */
@@ -154,7 +155,12 @@ export function PasoCierre({ orden }: { orden: OrdenVista }) {
             </Aviso>
         );
     }
-    return <FirmaYCierre orden={orden} />;
+    return (
+        <>
+            <AvisoTVAlCerrar orden={orden} />
+            <FirmaYCierre orden={orden} />
+        </>
+    );
 }
 
 function FirmaYCierre({ orden }: { orden: OrdenVista }) {

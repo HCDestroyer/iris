@@ -39,6 +39,7 @@ import { InsigniaOrden } from "./insignias";
 import { Materiales } from "./materiales";
 import { AccionesPrincipales, EncabezadoOrden, useMarcarEstado } from "./acciones-orden";
 import { Notas } from "./notas";
+import { PasoTV, ServicioTV } from "./tv";
 import { PausaOrden, TiempoPausado } from "./pausa";
 import { AvisoLlamadaOrden, BotonLlamarOrden, TarjetaLlamadas, useTelefonoCampo } from "./telefono";
 
@@ -87,6 +88,7 @@ function ResumenOrden({ orden }: { orden: OrdenVista }) {
             <AccionesPrincipales orden={orden} />
             {acciones.enPausa ? null : <TiempoPausado orden={orden} />}
             <Cliente orden={orden} nombre={nombre} />
+            <ServicioTV orden={orden} editable={orden.estado !== "cerrada" && orden.estado !== "cancelada" && orden.estado !== "fallida" && !orden.reasignada} />
             {orden.estado !== "pendiente" ? <ProgresoOrden orden={orden} /> : null}
             <Notas orden={orden} editable={acciones.notas} agregando={agregandoNota} alAgregar={setAgregandoNota} />
             <TarjetaLlamadas orden={orden} />
@@ -186,6 +188,12 @@ function PasoDeOrden({ orden, paso }: { orden: OrdenVista; paso: PasoOrden }) {
                     <ClavesEquipos orden={orden} editable={acciones.trabajo} />
                 </>
             ) : null}
+            {paso === "tv" ? (
+                <>
+                    {irALlegada}
+                    <PasoTV orden={orden} editable={acciones.trabajo} />
+                </>
+            ) : null}
             {paso === "cierre" ? <PasoCierre orden={orden} /> : null}
 
         </article>
@@ -214,6 +222,7 @@ const CORTO_PASO: Record<PasoOrden, string> = {
     materiales: "Materiales",
     fotos: "Fotos",
     claves: "Claves",
+    tv: "TV",
     cierre: "Firma",
 };
 

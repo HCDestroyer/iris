@@ -72,6 +72,8 @@ export const TIPOS_BLOQUEADOS_EN_PAUSA: ReadonlySet<TipoOperacion> = new Set<Tip
     // Claves de los equipos (0.16.0 §14): la API también las rechaza con la orden pausada.
     "equipo.anotar_clave",
     "orden.omitir_claves",
+    // TV en la orden (0.17.0 §12.2): la API también rechaza anotarla con la orden pausada.
+    "orden.anotar_tv",
 ]);
 
 /** Segundos que la orden lleva pausada en total: las pausas terminadas más la que sigue en curso. */
@@ -209,6 +211,49 @@ function cambiarEstado(orden: OrdenCampo, op: OperacionLocal, destino: EstadoOrd
 export function normalizarMac(mac: string): string | null {
     const limpia = mac.trim().toUpperCase().replace(/[:.\-\s]/g, "");
     return /^[0-9A-F]{12}$/.test(limpia) ? (limpia.match(/.{2}/g) ?? []).join(":") : null;
+}
+
+/**
+ * El usuario y la contraseña de TV anotados en la vista: el usuario y si hay contraseña. **Nunca** la
+ * contraseña (vive solo en la operación cifrada de la cola).
+ */
+function anotarTV(orden: OrdenCampo, op: Extract<OperacionLocal, { tipo: "orden.anotar_tv" }>): OrdenCampo {
+    const tv = orden.tv;
+    if (!tv) {
+        return orden;
+    }
+    const usuario = op.datos.usuario?.trim() ? op.datos.usuario.trim() : null;
+    const conContrasena = Boolean(op.datos.contrasena);
+    const mensaje = tv.entrega === "iris" && conContrasena ? ("por_enviar" as const) : ("no_aplica" as const);
+    return { ...orden, tv: { ...tv, usuario, conContrasena, anotadoEn: op.ocurridoEn, mensaje } };
+}
+
+/** «Reintentar TV» en la vista: un intento pendiente (sin la contraseña) hasta que responda el servidor. */
+function reintentarTV(orden: OrdenCampo, op: Extract<OperacionLocal, { tipo: "orden.reintentar_tv" }>): OrdenCampo {
+    const tv = orden.tv;
+    if (!tv) {
+        return orden;
+    }
+    const nuevo = {
+        id: op.id,
+        intento: (tv.actual?.intento ?? 0) + 1,
+        origen: "reintento" as const,
+        estado: "pendiente" as const,
+        usuario: op.datos.usuario?.trim() ? op.datos.usuario.trim() : null,
+        conContrasena: Boolean(op.datos.contrasena),
+        aprovisionamientoId: null,
+        causa: null,
+        causaTexto: null,
+        codigoNodo: null,
+        reintentable: null,
+        detalle: null,
+        abonadoEstado: null,
+        equipos: null,
+        creadoEn: op.ocurridoEn,
+        actualizadoEn: op.ocurridoEn,
+        resueltoEn: null,
+    };
+    return { ...orden, tv: { ...tv, estado: "pendiente", actual: nuevo, intentos: [nuevo, ...(tv.intentos ?? [])], puedeReintentar: false } };
 }
 
 /**
@@ -382,6 +427,10 @@ export function aplicarOperacion(orden: OrdenCampo, op: OperacionLocal): OrdenCa
         }
         case "equipo.anotar_clave":
             return anotarClave(orden, op);
+        case "orden.anotar_tv":
+            return anotarTV(orden, op);
+        case "orden.reintentar_tv":
+            return reintentarTV(orden, op);
         case "orden.omitir_claves": {
             const c = orden.clavesEquipo;
             if (!c) {

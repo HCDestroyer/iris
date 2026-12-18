@@ -11805,6 +11805,20 @@
         ],
         "type": "object"
       },
+      "EntradaAnotarTV": {
+        "additionalProperties": false,
+        "properties": {
+          "contrasena": {
+            "description": "Opcional: ^[!-~]{8,64}$ (422 credenciales_invalidas). Vacía: la genera Argos. Nunca se devuelve ni queda en Iris: viaja cifrada hasta Argos y se borra",
+            "type": "string"
+          },
+          "usuario": {
+            "description": "Opcional: ^[a-z0-9._-]{4,32}$ (422 credenciales_invalidas). Vacío: lo genera Argos",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EntradaAnularAusencia": {
         "additionalProperties": false,
         "properties": {
@@ -18049,6 +18063,20 @@
         ],
         "type": "object"
       },
+      "EntradaReintentarTV": {
+        "additionalProperties": false,
+        "properties": {
+          "contrasena": {
+            "description": "Opcional: ^[!-~]{8,64}$. Vacía: se conserva la anterior. Nunca se devuelve ni queda en Iris",
+            "type": "string"
+          },
+          "usuario": {
+            "description": "Opcional: otro usuario de TV (p. ej. tras nodo_rechazo por usuario ocupado). Vacío: Argos usa el que ya tiene el servicio",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "EntradaRelevo": {
         "additionalProperties": false,
         "properties": {
@@ -22905,6 +22933,146 @@
         ],
         "type": "object"
       },
+      "IntentoTV": {
+        "additionalProperties": false,
+        "properties": {
+          "abonadoEstado": {
+            "description": "El estado del abonado en Nodo (con lista)",
+            "enum": [
+              "pendiente",
+              "activo",
+              "corte",
+              "baja"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actualizadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "aprovisionamientoId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "causa": {
+            "description": "Con fallida: nodo_no_disponible, nodo_rechazo o el código de Argos que rechazó el pedido (iptv_usuario_ocupado, credenciales_invalidas…)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "causaTexto": {
+            "description": "La causa en palabras de la persona, sin nombres de sistemas",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "codigoNodo": {
+            "description": "Con nodo_rechazo: el code de Nodo (solo para el panel)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conContrasena": {
+            "description": "Se mandó una contraseña escrita (nunca se muestra)",
+            "type": "boolean"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detalle": {
+            "description": "Texto de Argos, sin secretos (solo para el panel)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "equipos": {
+            "description": "Decodificadores o apps que Nodo reportó (con lista)",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "estado": {
+            "description": "pendiente: aún no llega a Argos; en_proceso: esperando a Nodo; lista; fallida: ver causa; descartada: la activación falló antes de la TV",
+            "enum": [
+              "pendiente",
+              "en_proceso",
+              "lista",
+              "fallida",
+              "descartada"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "intento": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "origen": {
+            "description": "activacion: con «Activar servicio»; cierre: con activar-instalacion al cerrar; reintento: «Reintentar TV»",
+            "enum": [
+              "activacion",
+              "cierre",
+              "reintento"
+            ],
+            "type": "string"
+          },
+          "reintentable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "resueltoEn": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usuario": {
+            "description": "El usuario de TV pedido (null: lo genera Argos) o el que confirmó Nodo",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "intento",
+          "origen",
+          "estado",
+          "usuario",
+          "conContrasena",
+          "aprovisionamientoId",
+          "causa",
+          "causaTexto",
+          "codigoNodo",
+          "reintentable",
+          "detalle",
+          "abonadoEstado",
+          "equipos",
+          "creadoEn",
+          "actualizadoEn",
+          "resueltoEn"
+        ],
+        "type": "object"
+      },
       "IntentosEleccionConv": {
         "additionalProperties": false,
         "properties": {
@@ -26438,7 +26606,9 @@
               "orden.firmar_contrato",
               "orden.activar_servicio",
               "equipo.anotar_clave",
-              "orden.omitir_claves"
+              "orden.omitir_claves",
+              "orden.anotar_tv",
+              "orden.reintentar_tv"
             ],
             "type": "string"
           },
@@ -27142,6 +27312,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "tv": {
+            "$ref": "#/components/schemas/TVOrden",
+            "description": "Solo en una instalación: si el servicio tiene TV que dar de alta, lo que anotó el técnico (sin la contraseña) y cada pedido del paso Nodo"
+          },
           "version": {
             "format": "int32",
             "type": "integer"
@@ -27554,6 +27728,10 @@
           "tipoId": {
             "format": "int64",
             "type": "integer"
+          },
+          "tv": {
+            "$ref": "#/components/schemas/TVOrden",
+            "description": "Solo en una instalación: si el servicio tiene TV que dar de alta, lo que anotó el técnico (sin la contraseña) y cada pedido del paso Nodo"
           },
           "version": {
             "format": "int32",
@@ -30657,6 +30835,7 @@
           "mensajeria.ver",
           "ordenes.activar_servicio",
           "ordenes.anotar_clave_equipo",
+          "ordenes.anotar_tv",
           "ordenes.aplicar_datos_argos",
           "ordenes.asignar",
           "ordenes.asignar_formulario",
@@ -30681,6 +30860,7 @@
           "ordenes.reanudar",
           "ordenes.reemplazar_clave_equipo",
           "ordenes.reenviar_bienvenida",
+          "ordenes.reintentar_tv",
           "ordenes.registrar",
           "ordenes.registrar_cobro",
           "ordenes.reprogramar",
@@ -38489,6 +38669,120 @@
           "id",
           "nombre",
           "estado"
+        ],
+        "type": "object"
+      },
+      "TVOrden": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/IntentoTV",
+            "description": "El último intento"
+          },
+          "anotadoEn": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conContrasena": {
+            "description": "El técnico escribió una contraseña (nunca se muestra)",
+            "type": "boolean"
+          },
+          "disponible": {
+            "description": "El servicio tiene TV y Argos hace el paso Nodo (capacidades.iptv): el paso «TV del cliente» aparece",
+            "type": "boolean"
+          },
+          "entrega": {
+            "description": "Quién le entrega las credenciales al cliente (capacidades.iptv de la empresa): ninguno (el técnico en persona), iris (por WhatsApp, solo si el técnico las escribió; si no, Argos) o argos",
+            "enum": [
+              "ninguno",
+              "iris",
+              "argos"
+            ],
+            "type": "string"
+          },
+          "estado": {
+            "description": "El del último intento",
+            "enum": [
+              "ninguna",
+              "pendiente",
+              "en_proceso",
+              "lista",
+              "fallida",
+              "descartada"
+            ],
+            "type": "string"
+          },
+          "intentos": {
+            "description": "Del último al primero",
+            "items": {
+              "$ref": "#/components/schemas/IntentoTV"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "internet": {
+            "description": "La activación de Internet desde la orden (el intento vivo o el último): ninguna = se activa al cerrar",
+            "enum": [
+              "ninguna",
+              "pendiente",
+              "en_proceso",
+              "listo",
+              "fallido"
+            ],
+            "type": "string"
+          },
+          "mensaje": {
+            "description": "El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista), enviado (pedido a la mensajería), fallido o en_persona (la orden se cerró antes: el técnico las entrega)",
+            "enum": [
+              "no_aplica",
+              "por_enviar",
+              "enviado",
+              "fallido",
+              "en_persona"
+            ],
+            "type": "string"
+          },
+          "noDisponible": {
+            "description": "Por qué no: no_es_instalacion, sin_servicio, sin_iptv (el servicio no tiene TV) o sin_capacidad (Argos \u003c 0.17.0)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "puedeAnotar": {
+            "description": "El técnico todavía puede escribir o cambiar el usuario y la contraseña (aún no se pidió a Argos)",
+            "type": "boolean"
+          },
+          "puedeReintentar": {
+            "description": "«Reintentar TV» está disponible para quien lee (falló por el paso Nodo, sin otro intento vivo, con el permiso y el acceso)",
+            "type": "boolean"
+          },
+          "usuario": {
+            "description": "El usuario de TV que anotó el técnico (null: se genera)",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "disponible",
+          "noDisponible",
+          "entrega",
+          "usuario",
+          "conContrasena",
+          "anotadoEn",
+          "mensaje",
+          "estado",
+          "internet",
+          "intentos",
+          "puedeAnotar",
+          "puedeReintentar"
         ],
         "type": "object"
       },
@@ -90936,6 +91230,129 @@
         "x-permiso": "ordenes.reanudar"
       }
     },
+    "/api/v1/ordenes/{id}/reintentar-tv": {
+      "post": {
+        "description": "Permiso: `ordenes.reintentar_tv`. Con el último pedido de TV fallido por el paso Nodo (nodo_no_disponible o nodo_rechazo), Argos repite solo el alta en el sistema de TV (POST /aprovisionamientos/:id/reintentar-iptv, iris:aprovisionar-iptv:\u003corden_id\u003e:\u003cintento\u003e): no repite la ONU, el comodato ni la activación. Usuario y contraseña opcionales (vacíos: los que ya tiene el servicio). El técnico, en su orden abierta (también sin señal: orden.reintentar_tv); un agente desde el panel, también con la orden cerrada. 409 `reintento_tv_no_disponible` o `tv_en_curso`; 422 `tv_no_disponible` o `credenciales_invalidas`. La contraseña nunca se guarda: viaja cifrada hasta Argos y se borra. Emite `orden.tv_pedida`.",
+        "operationId": "reintentarTVOrden",
+        "parameters": [
+          {
+            "description": "Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422",
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaReintentarTV"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Orden"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reintentar la TV (solo el paso Nodo)",
+        "tags": [
+          "campo"
+        ],
+        "x-permiso": "ordenes.reintentar_tv"
+      }
+    },
     "/api/v1/ordenes/{id}/reprogramar": {
       "post": {
         "description": "Permiso: `ordenes.reprogramar`. programada, en_camino, pausada (cierra la pausa) o fallida → programada, con motivo. Mismas validaciones de agenda que programar; sin ventana nueva se conserva la anterior si el nuevo inicio cae en ella. Emite `orden.programada`.",
@@ -91263,6 +91680,99 @@
           "campo"
         ],
         "x-permiso": "ordenes.tomar"
+      }
+    },
+    "/api/v1/ordenes/{id}/tv": {
+      "get": {
+        "description": "Permiso: `ordenes.ver` u `ordenes.ver_propias`. La TV de una instalación con IPTV (contrato con Argos 0.17.0 §12.2): si está disponible (el servicio tiene TV y Argos hace el paso Nodo), quién entrega las credenciales, lo que anotó el técnico (el usuario; nunca la contraseña), el mensaje al cliente y cada pedido del paso Nodo con su estado y causa, y si se puede «Reintentar TV».",
+        "operationId": "verTVOrden",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TVOrden"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "TV de la instalación",
+        "tags": [
+          "campo"
+        ],
+        "x-permiso": "ordenes.ver"
       }
     },
     "/api/v1/ordenes/{id}/validar-identidad": {

@@ -8,11 +8,11 @@ import { valorDe, type OrdenVista, type TipoOrden } from "../index";
  * `claves` («Claves de los equipos», contrato con Argos 0.16.0 §14) solo aparece en una instalación o
  * una visita con Argos en 0.16.0 (`pasosDe`).
  */
-export const PASOS_ORDEN = ["llegada", "checklist", "materiales", "fotos", "claves", "cierre"] as const;
+export const PASOS_ORDEN = ["llegada", "checklist", "materiales", "fotos", "claves", "tv", "cierre"] as const;
 export type PasoOrden = (typeof PASOS_ORDEN)[number];
 
-/** Los pasos de una orden sin el de las claves. */
-export const PASOS_BASE: readonly PasoOrden[] = PASOS_ORDEN.filter((p) => p !== "claves");
+/** Los pasos de una orden sin el de las claves ni el de la TV. */
+export const PASOS_BASE: readonly PasoOrden[] = PASOS_ORDEN.filter((p) => p !== "claves" && p !== "tv");
 
 export const TITULOS_PASO: Record<PasoOrden, string> = {
     llegada: "Llegada",
@@ -20,6 +20,7 @@ export const TITULOS_PASO: Record<PasoOrden, string> = {
     materiales: "Materiales y equipos",
     fotos: "Fotos",
     claves: "Claves de los equipos",
+    tv: "TV del cliente",
     cierre: "Firma del cliente y cierre",
 };
 
@@ -41,9 +42,17 @@ export function sinPasoClaves<T extends Partial<Pick<OrdenVista, "clavesEquipo">
     return copia;
 }
 
+/**
+ * ¿La orden lleva el paso «TV del cliente»? (una instalación con TV y Argos con el paso Nodo, contrato
+ * 0.17.0 §12.2). Es opcional: el usuario y la contraseña de TV se pueden dejar vacíos.
+ */
+export function aplicaTV(orden: Partial<Pick<OrdenVista, "tv">>): boolean {
+    return orden.tv?.disponible === true;
+}
+
 /** Los pasos de esta orden, en orden. */
-export function pasosDe(orden: Pick<OrdenVista, "clavesEquipo">): readonly PasoOrden[] {
-    return aplicaClaves(orden) ? PASOS_ORDEN : PASOS_BASE;
+export function pasosDe(orden: Pick<OrdenVista, "clavesEquipo"> & Partial<Pick<OrdenVista, "tv">>): readonly PasoOrden[] {
+    return PASOS_ORDEN.filter((p) => (p !== "claves" || aplicaClaves(orden)) && (p !== "tv" || aplicaTV(orden)));
 }
 
 /**
@@ -79,7 +88,7 @@ const INSTALAN: ReadonlySet<TipoOrden> = new Set<TipoOrden>(["instalacion", "cam
 const RETIRAN: ReadonlySet<TipoOrden> = new Set<TipoOrden>(["retiro", "cambio_equipo"]);
 
 type OrdenPasos = Pick<OrdenVista, "estado" | "tipo" | "enSitioEn" | "pausadaDesde" | "checklist" | "formularios" | "equipos" | "materiales" | "adjuntos" | "firma" | "requiereFirma"> &
-    Partial<Pick<OrdenVista, "clavesEquipo">>;
+    Partial<Pick<OrdenVista, "clavesEquipo" | "tv">>;
 
 /** ¿Ya llegó al sitio? (en sitio, pausada en sitio o terminada después de llegar). */
 export function llego(orden: Pick<OrdenVista, "estado" | "enSitioEn" | "pausadaDesde">): boolean {
@@ -130,6 +139,8 @@ export function estadoPasos(orden: OrdenPasos): EstadoPaso[] {
         ...(aplicaClaves(orden)
             ? [{ paso: "claves" as const, titulo: TITULOS_PASO.claves, completo: claves.length === 0, opcional: !orden.clavesEquipo?.exigidas, faltan: claves }]
             : []),
+        // TV del cliente (0.17.0): siempre opcional (vacíos, Argos genera el usuario y la contraseña).
+        ...(aplicaTV(orden) ? [{ paso: "tv" as const, titulo: TITULOS_PASO.tv, completo: true, opcional: true, faltan: [] }] : []),
         { paso: "cierre", titulo: TITULOS_PASO.cierre, completo: orden.estado === "cerrada", opcional: false, faltan: antes },
     ];
 }
