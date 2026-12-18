@@ -345,6 +345,13 @@ por WebSocket a la IP y el puerto de esa conexión, con `transport=ws` (en Aster
 cuando la conexión es `wss`: así se llama ese transporte en PJSIP); las tres líneas dejan lo mismo escrito en la
 extensión y cubren el audio. **No arreglan** el `PJSIP_EUNSUPTRANSPORT` de 9.7.1.
 
+**Llamadas en la app de Android (E4c fase 4).** Con la app del técnico y sin el teléfono abierto en el panel,
+Iris mismo registra la extensión (la «guardia»: un REGISTER con otro `Contact` `.invalid`, por la misma conexión
+WSS y la misma IP de Iris) y despierta al teléfono con un push cuando entra una llamada. Por eso `max_contacts = 1`
+y `remove_existing = yes` son obligatorios: el registro del navegador reemplaza al de la guardia y al revés. Para
+probarlo: `asterisk -rx "pjsip show contacts" | grep 201` muestra un solo contacto `…invalid` con la app sola; al
+abrir el teléfono en el panel, el del navegador. Nada nuevo en el firewall.
+
 `webrtc = yes` enciende `use_avpf`, `media_encryption = dtls`, `dtls_verify = fingerprint`,
 `dtls_setup = actpass`, `ice_support`, `media_use_received_transport` y `rtcp_mux`. Luego:
 

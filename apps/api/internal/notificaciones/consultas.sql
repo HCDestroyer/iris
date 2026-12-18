@@ -175,6 +175,12 @@ LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
 LEFT JOIN agenda.citas ci ON ci.orden_id = o.id
 WHERE o.id = @id;
 
+-- name: TimbreParaPush :one
+-- Una llamada que suena en la app (contratos/voz.md §3.12, E4c fase 4): quién llama y la clave para
+-- «Rechazar» desde la notificación (solo mientras suena).
+SELECT id, usuario_id, empresa_id, numero, nombre, clave, estado, vence_en, creado_en
+FROM mensajeria.telefono_timbres WHERE id = @id;
+
 -- name: HayEmpresas :one
 SELECT EXISTS (SELECT 1 FROM nucleo.empresas)::boolean;
 

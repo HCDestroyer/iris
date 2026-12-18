@@ -49,6 +49,9 @@ type conexionTelefono struct {
 	// empresas: la empresa activa de la conexión cuando el WebSocket llegó sin X-Iris-Empresa y se tomó la
 	// del ticket (nil si la petición ya traía la suya). El latido y las llamadas tienen que usar la misma.
 	empresas *contexto.Empresas
+	// timbre: la app contesta esa entrante de su guardia (la conexión con la Issabel es la de la guardia).
+	timbre    *uuid.UUID
+	empresaID *int64
 }
 
 type entradaConectar struct {
@@ -168,16 +171,33 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			if err != nil {
 				return conexionTelefono{}, err
 			}
-			// La conexión nueva reemplaza a la anterior de la persona (la cierra su réplica en el latido).
-			if err := q.TomarConexionTelefono(ctx, mensajeriabd.TomarConexionTelefonoParams{ID: id, UsuarioID: actor.ID, EmpresaID: tk.EmpresaID,
+			// La conexión nueva reemplaza a la anterior de la persona (la cierra su réplica en el latido). Al
+			// contestar un timbre, primero se toma la entrante de la guardia (prepararTelefono) y solo después
+			// se reemplaza: un ticket que ya no tiene la llamada no corta la conexión que la habla.
+			if tk.TimbreID.Valid {
+				t.Anotar(map[string]any{"dispositivo": tk.Dispositivo, "extension": x.Extension, "conexion_id": id})
+			} else if err := q.TomarConexionTelefono(ctx, mensajeriabd.TomarConexionTelefonoParams{ID: id, UsuarioID: actor.ID, EmpresaID: tk.EmpresaID,
 				ExtensionID: x.ID, Dispositivo: tk.Dispositivo, Replica: m.idProceso, Ahora: ahora}); err != nil {
 				return conexionTelefono{}, err
 			}
 			t.FijarEntidad("centralita_extension", x.ID)
 			t.Anotar(map[string]any{"dispositivo": tk.Dispositivo, "extension": x.Extension, "conexion_id": id})
-			return conexionTelefono{id: id, usuario: actor.ID, extensionID: x.ID, extension: x.Extension, centralita: x.CentralitaID, dispositivo: tk.Dispositivo,
+			timbre := uuidDe(tk.TimbreID)
+			if timbre != nil {
+				t.Anotar(map[string]any{"timbre_id": *timbre})
+			}
+			return conexionTelefono{id: id, usuario: actor.ID, empresaID: tk.EmpresaID, extensionID: x.ID, extension: x.Extension, centralita: x.CentralitaID, dispositivo: tk.Dispositivo,
 				guardadoEn: *x.SipGuardadoEn, cred: sippuente.Credencial{Usuario: *x.SipUsuario, Secreto: secreto, Dominio: x.Dominio},
-				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella), relayIP: *rel.RelayIp, empresas: deTicket}, nil
+				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella), relayIP: *rel.RelayIp, empresas: deTicket, timbre: timbre}, nil
+		},
+	})
+	// tomarConexion: la conexión de la app que contesta un timbre reemplaza a la anterior de la persona,
+	// después de tener la entrante (conectar ya auditó la conexión).
+	k.tomarConexion = auditoria.Nuevo(auditoria.Caso[conexionTelefono, struct{}]{
+		Accion: "telefono.tomar_conexion", Acceso: auditoria.Autenticado, AuditarExito: sinAuditar[struct{}],
+		Logica: func(ctx context.Context, t *auditoria.Tx, cx conexionTelefono) (struct{}, error) {
+			return struct{}{}, mensajeriabd.New(t).TomarConexionTelefono(ctx, mensajeriabd.TomarConexionTelefonoParams{ID: cx.id, UsuarioID: cx.usuario,
+				EmpresaID: cx.empresaID, ExtensionID: cx.extensionID, Dispositivo: cx.dispositivo, Replica: m.idProceso, Ahora: m.ahora()})
 		},
 	})
 	k.revalidar = auditoria.Nuevo(auditoria.Caso[entradaRevalidar, struct{}]{
@@ -484,21 +504,38 @@ func (m *Modulo) prepararTelefono(ctx context.Context, ticket, origen string) (*
 	if cx.empresas != nil {
 		ctx = contexto.ConEmpresas(ctx, *cx.empresas)
 	}
+	if cx.timbre != nil {
+		// Contestar una entrante de la guardia: la conexión con la Issabel es la suya, con el INVITE.
+		// Primero la entrante; solo con ella en mano la conexión de la app reemplaza a la anterior.
+		lado, err := m.guardias.entregar(ctx, *cx.timbre)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := m.Centralita.Telefono.tomarConexion.Ejecutar(ctx, cx); err != nil {
+			lado.Cerrar(sippuente.CierreNormal, "")
+			return nil, err
+		}
+		return &telefonoPreparado{ctx: ctx, cx: cx, cen: lado}, nil
+	}
 	cen, _, err := sippuente.Conectar(ctx, cx.opciones)
 	if err != nil {
 		_, _ = m.Centralita.Telefono.cerrarConexio.Ejecutar(context.WithoutCancel(ctx), entradaCerrarConexion{ConexionID: cx.id, Motivo: "centralita_no_responde"})
 		return nil, nucleo.NuevoProblema(http.StatusServiceUnavailable, "centralita_no_responde", "La centralita no responde",
 			"Iris no pudo conectarse al teléfono de la centralita. Inténtalo de nuevo en un momento").ConCabecera("Retry-After", "10")
 	}
-	return &telefonoPreparado{ctx: ctx, cx: cx, cen: cen}, nil
+	return &telefonoPreparado{ctx: ctx, cx: cx, cen: sippuente.NuevoLadoWS(cen, sippuente.MaxCentralita)}, nil
 }
 
 type telefonoPreparado struct {
 	// ctx: el de la petición, con la empresa del ticket si el WebSocket no trajo la cabecera.
 	ctx context.Context
 	cx  conexionTelefono
-	cen *websocket.Conn
+	// cen: la conexión con la Issabel (nueva, o la de la guardia con la entrante).
+	cen sippuente.Lado
 }
+
+// cerrar la conexión con la Issabel sin haberla usado (no hubo upgrade).
+func (tp *telefonoPreparado) cerrar() { tp.cen.Cerrar(sippuente.CierreNormal, "") }
 
 // atenderTelefono hace el upgrade del navegador y corre el puente con su latido.
 func (m *Modulo) atenderTelefono(ctx context.Context, w http.ResponseWriter, r *http.Request, tp *telefonoPreparado, log *slog.Logger) {
@@ -510,18 +547,19 @@ func (m *Modulo) atenderTelefono(ctx context.Context, w http.ResponseWriter, r *
 	// latido y la vida máxima. El Origin ya se revisó contra IRIS_BASE_URL (prepararTelefono).
 	nav, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{sippuente.Subprotocolo}, InsecureSkipVerify: true})
 	if err != nil {
-		_ = tp.cen.CloseNow()
+		tp.cerrar()
 		return
 	}
 	if nav.Subprotocol() != sippuente.Subprotocolo {
 		_ = nav.Close(websocket.StatusPolicyViolation, "sip")
-		_ = tp.cen.CloseNow()
+		tp.cerrar()
 		return
 	}
 	pol := &politicaTelefono{m: m, cx: cx}
 	pol.ctx.Store(&ctx)
-	puente := sippuente.Nuevo(sippuente.Opciones{Credencial: cx.cred, Registrar: cx.dispositivo == "panel", Politica: pol, Log: log, Relevo: cx.relayIP},
-		sippuente.NuevoLadoWS(nav, sippuente.MaxNavegador), sippuente.NuevoLadoWS(tp.cen, sippuente.MaxCentralita))
+	// La app no se registra (lo hace su guardia); recibe solo la entrante que heredó de ella.
+	puente := sippuente.Nuevo(sippuente.Opciones{Credencial: cx.cred, Registrar: cx.dispositivo == "panel", Recibir: cx.dispositivo == "panel" || cx.timbre != nil,
+		Politica: pol, Log: log, Relevo: cx.relayIP}, sippuente.NuevoLadoWS(nav, sippuente.MaxNavegador), tp.cen)
 	vigia, cancelar := context.WithCancel(ctx)
 	defer cancelar()
 	go m.latidoTelefono(vigia, pol, puente)

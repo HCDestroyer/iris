@@ -1201,7 +1201,7 @@ Decisiones del PM (maqueta aprobada el 21 nov 2026), que este apartado no reabre
 - **Llamar** usa siempre la extensión propia. Desde una ficha (cliente, ticket, orden) el número lo pone
   el servidor. El teclado libre solo admite números de Guatemala y extensiones del equipo, con límite por
   día (configurable por empresa).
-- **App del técnico** (primera etapa, solo salientes): «Llamar por la empresa» (el cliente ve el número
+- **App del técnico** (primera etapa, solo salientes; recibe desde la fase 4, abajo): «Llamar por la empresa» (el cliente ve el número
   de la empresa; queda en la orden) y «Llamar desde mi celular» (`tel:`), que se anota en la orden como
   **llamada directa** (hora, sin duración ni audio). Sin extensión o sin puente: solo la directa.
 - **Una sola fuente de verdad:** todas las llamadas en `mensajeria.llamadas` (`origen = centralita` las
@@ -1413,8 +1413,8 @@ reenvía mensajes, con estas reglas **escritas en el servidor**:
      reenvía.
    - Se quitan `Authorization` y `Proxy-Authorization` que traiga.
    - Fuera de un diálogo, `From` tiene que ser `sip:<sip_usuario>@<dominio>` (y `To` también en
-     `REGISTER`): si no, 403 local. `REGISTER` solo con `dispositivo = panel` (la app, primera etapa, solo
-     marca) y `Expires` ≤ 600.
+     `REGISTER`): si no, 403 local. `REGISTER` solo con `dispositivo = panel` (la app no se registra: la registra su guardia,
+     fase 4) y `Expires` ≤ 600.
    - `INVITE` nuevo (sin *tag* en `To`): la Request-URI tiene que ser un `destino` que dio `llamar` a
      **esta** persona: `iris-<llamadaId>` (en `marcando`, `puente`, sin `invite_en`, de hace menos de
      60 s; el puente la reescribe a `sip:<prefijo_salida><8 dígitos>@<dominio>` y deja `invite_en`) o una
@@ -1441,7 +1441,7 @@ reenvía mensajes, con estas reglas **escritas en el servidor**:
    (salvo `stale=true`, que se reintenta una vez): el navegador recibe `403` y la extensión queda con
    `sip_probado_en` vacío.
 4. **De la Issabel al navegador** (hasta 64 KB): respuestas con la CSeq y *branch* del navegador;
-   peticiones tal cual (a la app no le llega un INVITE: no se registra). A un INVITE entrante el puente le
+   peticiones tal cual (a la app solo le llega la entrante que heredó de su guardia, fase 4). A un INVITE entrante el puente le
    suma `X-Iris-Llamada: <id>` si el AMI ya creó la llamada (`sonando`, receptor esa persona, mismo
    número, últimos 30 s); si no, el panel la empareja por número.
 5. **Estados de una saliente del puente** (la misma máquina de §2.3, sin pasos de Meta): el `2xx` al
@@ -1706,6 +1706,138 @@ conexión; límites; adopción por el AMI; llamada directa.
 - **Dependencias:** sipgo se queda en v1.7.2: v1.7.3/v1.7.4 agregan un tope de parámetros por cabecera
   (`ParseMaxHeaderParams`), pero tienen menos de 2 semanas; el tope de 16 KB por mensaje acota ese caso
   mientras tanto.
+
+##### E4c fase 4: llamadas entrantes en la app de Android (17 dic 2026, pedido del PM)
+
+«Que la app de Android reciba llamadas de la centralita», también con la app en segundo plano o
+cerrada. Manda sobre lo anterior donde decía que la app solo marca.
+
+**Mecanismo: guardia en el servidor + push (no un registro permanente desde el teléfono).** Android no
+deja vivo un WebSocket con la app cerrada (y un servicio en primer plano todo el día gasta batería y no
+cabe en los tipos de Android 14), así que el teléfono no se registra:
+
+1. **La guardia.** Con «Recibir llamadas en este teléfono» encendido, la app pide `POST /telefono/guardia
+   { activa: true }` al abrirse y al volver al frente (como mucho cada 10 min; vale 24 h y queda atada a
+   esa sesión). Mientras la persona **no tiene una conexión viva del teléfono** (`telefono_conexiones`,
+   latido de menos de 30 s), `cmd/mensajeria` (`CorrerGuardias`, `telefono_guardia.go`) abre su propia
+   conexión al WSS de la Issabel con la credencial de la extensión y la **registra** (REGISTER con
+   `Contact: <sip:<usuario>@<azar>.invalid;transport=ws>`, `Expires: 300`, renovado al 80 %; contesta
+   OPTIONS y NOTIFY). La Issabel ve la extensión **disponible**. La guardia no tiene audio ni contesta.
+   Tiene las mismas reglas que el puente: la contraseña solo en el servidor, el tope de rechazos de la
+   centralita (fail2ban) y, si la Issabel rechaza la contraseña, la extensión queda «sin probar» igual
+   que en el puente (`extension.registro_probado`, `origen: puente`). Cada 10 s revalida la sesión de la
+   app, los permisos y la extensión; si la sesión se cerró, la guardia se apaga (`origen: sesion_cerrada`).
+2. **Entra una llamada.** La Issabel manda el INVITE a la guardia: `100 Trying` y `180 Ringing` (con su
+   etiqueta), y un **timbre** (`mensajeria.telefono_timbres`: quién llama, como lo pone la Issabel; la
+   llamada de E4a si el AMI ya la tiene; una clave de 32 bytes) con el evento `llamada.timbre_app` →
+   push de **alta prioridad** `llamada` (push.md) al teléfono de la persona. Una entrante a la vez por
+   guardia (la segunda, 486).
+3. **El teléfono suena** (la tarea del push de `expo-notifications` despierta la app cerrada): la
+   notificación de llamada de Android (estilo llamada, tono de llamada que se repite, «Rechazar»,
+   «Contestar», «Silenciar» y pantalla completa sobre el bloqueo).
+4. **Contestar.** `POST /telefono/abrir { dispositivo: app, timbreId }` (el timbre pasa a `contestando`
+   y la guardia espera 20 s más una vez) y el WebSocket con ese ticket: **no abre otra conexión a la
+   Issabel**, hereda la de la guardia con el INVITE como primer mensaje (`sippuente.Guardia.Entregar`)
+   y desde ahí es el puente de siempre (`Recibir` solo para esa entrante; la app sigue sin REGISTER). La
+   app contesta la entrante en cuanto llega. El timbre queda `contestado` (`llamada.timbre_terminado`:
+   apaga el timbre en los demás teléfonos de la persona). Al colgar, la conexión se cierra y la guardia
+   vuelve a registrarse en la siguiente revisión (5 s).
+5. **Rechazar** desde la notificación, **sin sesión**: `POST /telefono/timbres/{id}/rechazar { clave }`
+   (la clave del push; solo sirve para ese timbre mientras suena). La guardia contesta **486** (como
+   «Rechazar» del panel, #411). Desde la pantalla de la app se usa el mismo endpoint.
+6. **Colgaron** antes (CANCEL de la Issabel): 200 y 487, timbre `cancelado`. **Nadie contestó** en
+   `TimbreEspera` (30 s): **480**, timbre `sin_respuesta` (la Issabel sigue su plan: buzón o el
+   siguiente del grupo). Los dos apagan el timbre del teléfono con `llamada.timbre_terminado`.
+
+**Panel o /campo abiertos a la vez que la app:** gana el navegador. Con una conexión viva del teléfono
+(panel o `/campo`), la guardia **se suelta** (REGISTER `Expires: 0`, estado `en_navegador`) y la
+llamada suena ahí; al cerrarlo, la guardia vuelve. Una guardia con una entrante sonando no se suelta
+hasta que esa termina. Si la app contesta o marca mientras el panel tiene el teléfono, su conexión
+reemplaza la del panel (4001), como antes (una conexión por persona).
+
+**Requisitos en la Issabel:** la extensión WebRTC con `max_contacts=1` y `remove_existing=yes` (el
+registro nuevo de la guardia o del navegador reemplaza al anterior) y `rewrite_contact=yes`, como ya pide
+el runbook para el navegador. Nada nuevo en el firewall: la guardia sale por la misma IP y el mismo WSS
+que el puente.
+
+**Límites aceptados:** la guardia y la conexión que contesta tienen que estar en la misma réplica de
+`cmd/mensajeria` (hoy hay una; con varias, un `abrir` con timbre de otra réplica da 410 y la entrante
+vence con 480). La guardia contesta 180 con su etiqueta y la 200 llega con la del teléfono (dos
+etiquetas en el mismo INVITE, como un forking): Asterisk lo acepta, pero se valida con la Issabel real.
+Sin push configurado (`notificacionesPush: sin_configurar`) o con las notificaciones negadas, la app no
+enciende la guardia (no habría cómo avisar). Con «No molestar» del técnico, el push de llamada es
+urgente: solo sale con `urgenteIgual`.
+
+**Modelo** (migración `mensajeria_telefono_guardia`):
+
+- `mensajeria.telefono_guardias`: `usuario_id` (PK: una por persona), `empresa_id`, `extension_id`,
+  `sesion_id` (la de la app que la encendió), `activada_en`, `vence_en` (24 h desde la última
+  renovación), `estado` (`conectando`, `registrada`, `en_navegador`, `sin_registro`), `motivo`
+  (`credenciales`, `demasiados_rechazos`, `centralita_no_responde`, `desafio_no_soportado` o los de
+  `GET /telefono`), `estado_en`, `replica`, `latido_en` (la réplica que la tiene: otra viva no la toca).
+- `mensajeria.telefono_timbres`: `id` (uuid v7), `usuario_id`, `empresa_id`, `extension_id`, `numero`,
+  `nombre` (el nombre visible del From, limpio, hasta 60), `llamada_id` (E4a o null), `clave` (se borra
+  al terminar), `estado` (`sonando`, `contestando`, `contestado`, `rechazado`, `cancelado`,
+  `sin_respuesta`, `fallido`), `replica`, `creado_en`, `vence_en`, `terminado_en`. Se borran al día.
+- `mensajeria.telefono_tickets.timbre_id` (el ticket que contesta ese timbre).
+- `notificaciones.envios.tipo` suma `llamada`.
+
+**API** (base `/api/v1/mensajeria`):
+
+- `GET /telefono` suma `guardia: { activa, estado, motivo, venceEn }` (siempre presente; `activa:
+  false` sin guardia) y `dispositivos` dice `["panel","app"]` (los dos reciben).
+- `POST /telefono/guardia { activa }` (persona con sesión; sin permiso: es su extensión) →
+  `GuardiaTelefono`. `true` la enciende o renueva (24 h, con la sesión de esta petición); los 422 de
+  `abrir` si el teléfono no está disponible. `false` la apaga. Evento `telefono.guardia_cambiada`
+  (solo al encender o apagar, no en cada renovación; la renovación no se audita).
+- `POST /telefono/abrir` suma `timbreId` (solo con `dispositivo: app`; con `panel`, 422): el timbre es de
+  la persona, de la empresa activa y suena (si no, 404; ya no suena, **410 `timbre_terminado`**). La
+  conexión del WebSocket con ese ticket hereda la entrante; si la guardia ya no la tiene, 410
+  `timbre_terminado` antes del upgrade.
+- `POST /telefono/timbres/{id}/rechazar { clave }` (**sin sesión**, `Acceso: Publico`; la clave nunca
+  va a la auditoría) → `{ estado: "rechazado" }`. 404 si el timbre o la clave no son; 410
+  `timbre_terminado`. La guardia lo ve al momento en el mismo proceso y, si no, en su vigía (1 s).
+
+**Eventos** (outbox; nunca el número ni la clave):
+
+| Evento | Payload |
+| --- | --- |
+| `telefono.guardia_cambiada` | usuario_id, empresa_id, extension_id, activa, origen (`app`, `vencida`, `sesion_cerrada`) |
+| `llamada.timbre_app` | timbre_id, empresa_id, usuario_id, extension_id, llamada_id (o null), vence_en |
+| `llamada.timbre_terminado` | timbre_id, empresa_id, usuario_id, estado (`contestado`, `rechazado`, `cancelado`, `sin_respuesta`, `fallido`), llamada_id (o null) |
+
+Los consume notificaciones (push `llamada`, push.md §3). La llamada en sí sigue siendo la de E4a en
+`mensajeria.llamadas` (el AMI la ve como cualquier otra a esa extensión).
+
+**Revisión de seguridad de #417 (manda sobre lo anterior):**
+
+- **Rechazo sin sesión:** sin una clave válida, siempre **404 `timbre_no_encontrado`** (no dice si el timbre
+  existe; la clave se compara con su SHA-256, `clave_hash`, que se queda al terminar). **410
+  `timbre_terminado` solo con la clave correcta** y el timbre que ya no suena o venció (`vence_en`). Tope
+  global en memoria por proceso: más de 60 claves inválidas por minuto dan **429 `demasiados_intentos`**
+  con `Retry-After`, antes de abrir la transacción. Los 404 y 429 de un anónimo no se auditan: se cuentan y
+  van al log con muestreo (como los enlaces de encuesta).
+- **Timbres vencidos:** la revisión de las guardias pasa a `fallido` (sin clave, con
+  `llamada.timbre_terminado`) los que siguen en `sonando` o `contestando` pasado `vence_en`.
+- **`abrir` con `timbreId`:** el timbre se busca antes que cualquier otra regla (de otra persona o de otra
+  empresa: 404) y solo se acepta en `sonando` (uno solo lo contesta: `contestando` da 410). La conexión de
+  la app **primero toma la entrante de la guardia** y solo después reemplaza la conexión anterior de la
+  persona: un ticket que ya no tiene la llamada no corta la que se está hablando.
+- **Reintentos contra la Issabel:** espera exponencial por fallos seguidos (base, 2×, 4×…, hasta 15 min) con
+  ±25 % al azar por guardia; como mucho 200 guardias por centralita en cada réplica (las demás quedan
+  `sin_registro`, motivo `tope_centralita`); encender y apagar la guardia, como mucho 12 cambios por persona
+  y hora (429 `demasiados_intentos`; renovar no cuenta; tabla `mensajeria.telefono_guardia_cambios`).
+- **Android, pantalla bloqueada:** la app solo se muestra encima del bloqueo con un timbre vigente que el
+  técnico tocó o mientras hay una entrante en pantalla o en curso; al pausarse sin llamada, al vencer o al
+  terminar se quita. «Rechazar» de la notificación solo va por `https://` (`http://` solo en una compilación
+  de depuración).
+
+**Errores propios nuevos:** `timbre_terminado` (410), `timbre_no_encontrado` (404).
+
+**Pruebas:** Go contra Postgres real y el Asterisk falso (`telefono_guardia_test.go`: registra, el timbre
+con su evento, contestar heredando la conexión, la 2xx de la app llega a la Issabel, rechazar con la
+clave sin sesión y 486, CANCEL y 487, 480 al vencer, soltar con el panel abierto y volver, apagar y
+apagar con la sesión; `sippuente/guardia_test.go`) y la app (`prueba/entrantes.test.tsx`).
 
 ### 3.13 WhatsApp y centralita a la vez (11 dic 2026, aprobado por el PM)
 

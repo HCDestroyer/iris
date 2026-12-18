@@ -80,6 +80,7 @@ mismo token puede estar en varias). Sin conector (sin empresas registradas), en 
 | `mencion` · «Menciones» | `conversacion.mencion` (nota interna de la bandeja) y `chat.mencion` (mención en el chat del equipo, chat.md §3.2; mismo payload) | el mencionado (`usuario_id`), nunca el autor | **sí** |
 | `orden` · «Órdenes» | `orden.asignada` con `tecnico_id` nuevo (distinto del anterior); `orden.programada` con `reprogramada: true` (no la de `origen: asignar`, que ya avisa `orden.asignada`) | el técnico de la orden | **sí** si la orden es para **hoy** (en la zona del usuario) |
 | `bandeja` · «Bandeja de clientes» | `conversacion.aviso_sin_atender` («¿Alguien la atiende?») | los `usuarios[]` del evento (disponibles en la cola) | no |
+| `llamada` · «Llamadas entrantes» (canal propio de la app, ver abajo) | `llamada.timbre_app` (suena) y `llamada.timbre_terminado` (deja de sonar) — voz.md §3.12, E4c fase 4 | el `usuario_id` del evento (todos sus teléfonos en la empresa) | **sí** |
 
 **Al enviar** (no al recibir el evento) el servidor vuelve a comprobar todo, y si algo no se cumple
 no manda nada:
@@ -97,6 +98,9 @@ no manda nada:
      fallida ni cancelada.
 5. **No molestar:** dentro del horario solo sale lo urgente y solo con `urgenteIgual`. Lo demás **no
    se guarda para después** (la app lo muestra al abrirse).
+6. `llamada` no tiene preferencia de tipo (lo apaga «Recibir llamadas en este teléfono», que apaga la
+   guardia): el timbre es de la persona y de la empresa del dispositivo; «suena» solo sale mientras el
+   timbre suena (`sonando` o `contestando`, sin vencer); el fin sale siempre.
 
 Un evento repetido nunca manda dos veces (un envío por evento y dispositivo). Si una misma acción
 asigna y reprograma la orden, sale **un** push (`cambio: asignada`).
@@ -115,7 +119,8 @@ agrupación y acciones), también con la app cerrada (tarea en segundo plano de
     "android": { "priority": "HIGH", "ttl": "3600s", "collapse_key": "orden-102" } } }
 ```
 
-`ttl`: `chat`, `mencion` y `bandeja` 1 h; `orden` 12 h. `collapse_key` solo en `orden`
+`ttl`: `chat`, `mencion` y `bandeja` 1 h; `orden` 12 h; `llamada` lo que le queda al timbre (como mucho
+60 s: sin señal, una llamada vieja no suena después). `collapse_key` solo en `orden`
 (`orden-<id>`): sin señal, el teléfono recibe solo el último cambio de esa orden.
 
 ### Claves comunes de `data`
@@ -124,7 +129,7 @@ agrupación y acciones), también con la app cerrada (tarea en segundo plano de
 | --- | --- | --- |
 | `v` | `1` | Versión de este contrato |
 | `id` | `8812` | Id del envío: ignora uno repetido |
-| `tipo` | `chat` | `chat` \| `mencion` \| `orden` \| `bandeja` |
+| `tipo` | `chat` | `chat` \| `mencion` \| `orden` \| `bandeja` \| `llamada` |
 | `canal` | `chat` | **Id del canal de Android** (igual que `tipo`). La app crea los cuatro canales al iniciar: `chat` «Mensajes del equipo», `mencion` «Menciones», `orden` «Órdenes», `bandeja` «Bandeja de clientes» |
 | `usuarioId` | `7` | Para quién es: si en el teléfono hay otra sesión, se descarta |
 | `empresaId` | `1` (o vacío sin conector) | Empresa con que se abre (`X-Iris-Empresa`) |
@@ -139,7 +144,7 @@ agrupación y acciones), también con la app cerrada (tarea en segundo plano de
 | `datos` | `{"conversacionId":12,…}` | JSON con lo propio del tipo (abajo) |
 
 Textos de la versión pública: `chat` «Nuevo mensaje», `mencion` «Te mencionaron», `orden` «Orden
-actualizada», `bandeja` «Cliente esperando».
+actualizada», `bandeja` «Cliente esperando», `llamada` «Llamada entrante».
 
 ### `datos` por tipo
 
@@ -205,6 +210,28 @@ acción `ver`):
 ```
 
 - `titulo`: `¿Alguien la atiende?`; `cuerpo`: `Cliente esperando en Soporte · Juan Pérez`.
+
+**`llamada`** (voz.md §3.12, E4c fase 4; `grupo` y `etiqueta` `llamada-<timbreId>`, sin `enlace` ni
+`acciones`: los botones los pone la notificación de llamada del sistema):
+
+```json
+{ "timbreId": "0193…", "estado": "sonando",            // sonando | terminado
+  "numero": "55551234", "nombre": "Familia Morales",    // como lo da la centralita (nombre puede ir vacío)
+  "clave": "…43 caracteres…",                           // solo «sonando»: rechazar sin sesión
+  "venceEn": "2026-12-17T20:00:50Z" }
+{ "timbreId": "0193…", "estado": "terminado", "motivo": "cancelado" }   // contestado | rechazado | cancelado | sin_respuesta | fallido
+```
+
+- `titulo`: el nombre (o el número); `cuerpo`: «Llamada de la empresa».
+- **La app no arma una notificación normal:** con `sonando` muestra la notificación de llamada de Android
+  (módulo local `llamada-activa`: estilo llamada, canal propio `iris-llamada-entrante` «Llamadas
+  entrantes» con el tono de llamada del teléfono, que se repite; «Rechazar», «Contestar», «Silenciar»
+  — que la pasa al canal `iris-llamada-silenciada` — y pantalla completa sobre el bloqueo). «Rechazar»
+  manda `POST /api/v1/mensajeria/telefono/timbres/{timbreId}/rechazar { clave }` desde el nativo, sin
+  abrir la app ni sesión. «Contestar» y tocarla abren la app, que contesta. Con `terminado` la quita.
+  En la pantalla bloqueada sin abrir, la versión pública dice «Llamada entrante».
+- Un push de otro `usuarioId`, vencido o mal formado no suena.
+- `ttl` corto (arriba); `urgente`.
 
 ## 5. Acciones
 

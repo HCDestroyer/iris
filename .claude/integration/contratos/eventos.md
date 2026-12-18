@@ -330,7 +330,8 @@ Argos ni Horus; nunca llevan textos de clientes.
 | `notificaciones.correo_enviado` / `notificaciones.correo_fallido` | `correo_id`, `usuario_id`, `tipo`, `clave`, `motivo` (o null; en fallido, el resumen del error SMTP sin credenciales) | Job `notificaciones.enviar_correo`: el SMTP del sistema aceptó el correo, o falló en el último intento (6). Los omitidos (`sin_correo_sistema`, `sin_correo`) no emiten: quedan en `notificaciones.correos`. |
 
 **Consume** `asistente.tope_alcanzado` (avisos del panel) y `chat.mensaje_enviado`, `chat.mencion`, `conversacion.mencion`,
-`conversacion.aviso_sin_atender`, `orden.asignada` y `orden.programada` (push.md §3). `chat.mencion`
+`conversacion.aviso_sin_atender`, `llamada.perdida`, `orden.asignada`, `orden.programada`,
+`llamada.timbre_app` y `llamada.timbre_terminado` (push.md §3). `chat.mencion`
 lo emite el chat al enviar un mensaje con menciones, con el payload de `conversacion.mencion`
 (`conversacion_id`, `mensaje_id`, `empresa_id`, `usuario_id`, `autor_id`); el emisor lo une al push
 del mismo mensaje. Los envíos no emiten eventos (son muchos y no cambian nada de negocio): su
@@ -516,6 +517,9 @@ claves ni el número del cliente. Todos llevan `empresa_id`, salvo los del servi
 | `extension.asignada` / `extension.quitada` | `centralita_id`, `extension_id`, `empresa_id`, `usuario_id` | E4: `centralita.asignar_extension`. |
 | `llamada.vinculada` | `llamada_id`, `empresa_id`, `ticket_id`, `cliente_id` (o null), `usuario_id`, `origen` (`centralita`) | E4a: la persona agregó la llamada de la centralita a un ticket (a elección; nunca automático). |
 | `llamada.cliente_asociado` | `llamada_id`, `empresa_id`, `cliente_id`, `servicio_id` (o null), `usuario_id`, `origen` (`centralita`) | E4a: la persona eligió el cliente de la llamada (varios posibles o número desconocido). |
+| `telefono.guardia_cambiada` | `usuario_id`, `empresa_id`, `extension_id`, `activa`, `origen` (`app`, `vencida`, `sesion_cerrada`) | E4c fase 4 (voz.md §3.12): la app encendió o apagó «Recibir llamadas en este teléfono» (no en cada renovación), venció sin renovarse (24 h) o se cerró la sesión de la app. |
+| `llamada.timbre_app` | `timbre_id`, `empresa_id`, `usuario_id`, `extension_id`, `llamada_id` (o null), `vence_en` | E4c fase 4: entró una llamada a la extensión que tiene la guardia; lo consume notificaciones (push `llamada`). Nunca el número ni la clave. |
+| `llamada.timbre_terminado` | `timbre_id`, `empresa_id`, `usuario_id`, `estado` (`contestado`, `rechazado`, `cancelado`, `sin_respuesta`, `fallido`), `llamada_id` (o null) | E4c fase 4: el timbre dejó de sonar (también al contestarlo): el push apaga la notificación de llamada en los teléfonos de la persona. |
 
 En la centralita (E4a) los `llamada.*` de siempre salen con `origen: centralita`, `centralita_id` y
 `conversacion_id: null` (`llamada.entrante`, `llamada.contestada`, `llamada.terminada`, `llamada.perdida`

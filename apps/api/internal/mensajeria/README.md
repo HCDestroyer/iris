@@ -1067,7 +1067,11 @@ AMI adopta la fila de una saliente del puente.
 - **Emite:** `telefono.relevo_cambiado`, `centralita.telefono_cambiado`, `centralita.telefono_probado`, `extension.telefono_cambiado`,
   `extension.registro_probado`, `grupo_centralita.creado`, `grupo_centralita.actualizado`,
   `llamada.directa_registrada`; y `llamada.saliente_iniciada`, `llamada.contestada`, `llamada.terminada`,
-  `llamada.perdida`, `llamada.fallida`, `llamada.transferida` con `origen: centralita`.
+  `llamada.perdida`, `llamada.fallida`, `llamada.transferida` con `origen: centralita`. Llamadas entrantes en
+  la app (E4c fase 4, `telefono_guardia.go` y `sippuente/guardia.go`): `telefono.guardia_cambiada`,
+  `llamada.timbre_app` y `llamada.timbre_terminado`. La guardia (`CorrerGuardias`) registra la extensión de
+  quien no tiene el teléfono abierto, deja sonar la entrante, crea el timbre y, si la app contesta, le entrega
+  su conexión con el INVITE; con el panel o /campo abiertos se suelta y suena ahí.
 - **Consume:** nada.
 - **Pruebas:** `sippuente/puente_test.go` (puente, Digest, CSeq y branch, rechazos, corte) contra el Asterisk
   falso de `sippuente/sipfalso`, y `telefono_test.go` de punta a punta contra Postgres y el mismo falso.

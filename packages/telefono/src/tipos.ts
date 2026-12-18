@@ -25,6 +25,9 @@ export type RelevoTelefono = Schema<"RelevoTelefono">;
 export type EntradaRelevo = Schema<"EntradaRelevo">;
 export type ServidorRelevo = Schema<"ServidorRelevo">;
 export type TipoTelefonoFicha = NonNullable<EntradaLlamarTelefono["telefono"]>;
+/** Recibir llamadas en la app también cerrada: la guardia del servidor (§3.12, E4c fase 4). */
+export type GuardiaTelefono = Schema<"GuardiaTelefono">;
+export type EntradaAbrirTelefono = Schema<"EntradaAbrirTelefono">;
 
 
 /** Por qué el teléfono de esta pestaña no está listo. Cada uno tiene su texto en llano (presentacion.ts). */

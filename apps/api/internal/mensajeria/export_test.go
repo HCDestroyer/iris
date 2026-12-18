@@ -428,3 +428,6 @@ func (m *Modulo) FijarTelefonoApagado(apagado bool) { m.cfg.TURN.Apagado = apaga
 
 // SocketRelevo es el socket del relevo que usa el módulo.
 func (m *Modulo) SocketRelevo() string { return m.cfg.TURN.Socket }
+
+// EsperaGuardia: la espera entre intentos de una guardia (telefono_guardia.go).
+var EsperaGuardia = esperaGuardia

@@ -99,7 +99,7 @@ type pruebaPuente struct {
 func arrancarPrueba(t *testing.T) *pruebaPuente {
 	t.Helper()
 	b := &pruebaPuente{t: t, nav: nuevoLadoPrueba(), cen: nuevoLadoPrueba(), pol: &politicaPrueba{llamada: uuid.New()}, fin: make(chan error, 1)}
-	b.p = Nuevo(Opciones{Credencial: Credencial{Usuario: "201", Secreto: "clave-larga-201", Dominio: "pbx"}, Registrar: true, Politica: b.pol,
+	b.p = Nuevo(Opciones{Credencial: Credencial{Usuario: "201", Secreto: "clave-larga-201", Dominio: "pbx"}, Registrar: true, Recibir: true, Politica: b.pol,
 		Relevo: "10.0.0.9", MaxPorMinuto: 10000}, b.nav, b.cen)
 	ctx, cancelar := context.WithCancel(context.Background())
 	go func() { b.fin <- b.p.Correr(ctx) }()

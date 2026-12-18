@@ -5,7 +5,7 @@
 import type { ClienteIris } from "@iris/contratos";
 import { codigoProblema, type Problema } from "@iris/sync";
 import type { Llamada } from "@iris/sync/campo";
-import type { EntradaLlamarTelefono, ErrorDeApi, MarcacionTelefono, SesionTelefono, TelefonoMio } from "@iris/telefono";
+import type { EntradaLlamarTelefono, ErrorDeApi, GuardiaTelefono, MarcacionTelefono, SesionTelefono, TelefonoMio } from "@iris/telefono";
 
 const BASE = "/api/v1/mensajeria";
 
@@ -13,10 +13,15 @@ export interface TelefonoApi {
     /** `GET /telefono`: si el teléfono de la empresa está disponible para mí y por qué no. */
     leer(): Promise<TelefonoMio>;
     /**
-     * `POST /telefono/abrir` con `dispositivo: app` (solo marca: el puente no deja registrarse ni
-     * recibir): el ticket de un uso para el WebSocket y el TURN. Nunca trae la contraseña SIP.
+     * `POST /telefono/abrir` con `dispositivo: app` (la app no se registra: lo hace su guardia en el
+     * servidor): el ticket de un uso para el WebSocket y el TURN. Nunca trae la contraseña SIP. Con
+     * `timbreId`, el ticket hereda la llamada que suena (410 `timbre_terminado` si ya no suena).
      */
-    abrir(): Promise<SesionTelefono>;
+    abrir(timbreId?: string): Promise<SesionTelefono>;
+    /** `POST /telefono/guardia`: recibir llamadas en la app (encender o renovar, o apagar). */
+    guardia(activa: boolean): Promise<GuardiaTelefono>;
+    /** `POST /telefono/timbres/{id}/rechazar` con la clave del push (la Issabel recibe «ocupado»). */
+    rechazarTimbre(id: string, clave: string): Promise<void>;
     /** `POST /telefono/llamar`: el destino que marca el teléfono (el número lo pone el servidor). */
     llamar(cuerpo: EntradaLlamarTelefono, clave: string): Promise<MarcacionTelefono>;
     /** `GET /centralitas/llamadas?ordenId=`: las llamadas de la orden (por la empresa y directas). */
@@ -46,7 +51,12 @@ export async function datosDe<D>(llamada: Promise<Resultado<D>>): Promise<D> {
 export function crearTelefonoApi(cliente: ClienteIris, generarClave: () => string): TelefonoApi {
     return {
         leer: () => datosDe(cliente.GET(`${BASE}/telefono`, {})),
-        abrir: () => datosDe(cliente.POST(`${BASE}/telefono/abrir`, { params: { header: { "Idempotency-Key": generarClave() } }, body: { dispositivo: "app" } })),
+        abrir: (timbreId) =>
+            datosDe(cliente.POST(`${BASE}/telefono/abrir`, { params: { header: { "Idempotency-Key": generarClave() } }, body: timbreId ? { dispositivo: "app", timbreId } : { dispositivo: "app" } })),
+        guardia: (activa) => datosDe(cliente.POST(`${BASE}/telefono/guardia`, { params: { header: { "Idempotency-Key": generarClave() } }, body: { activa } })),
+        rechazarTimbre: async (id, clave) => {
+            await datosDe(cliente.POST(`${BASE}/telefono/timbres/{id}/rechazar`, { params: { path: { id } }, body: { clave } }));
+        },
         llamar: (cuerpo, clave) => datosDe(cliente.POST(`${BASE}/telefono/llamar`, { params: { header: { "Idempotency-Key": clave } }, body: cuerpo })),
         llamadasDeOrden: async (ordenId) => (await datosDe(cliente.GET(`${BASE}/centralitas/llamadas`, { params: { query: { ordenId } } }))).data ?? [],
     };

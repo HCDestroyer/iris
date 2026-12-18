@@ -21,6 +21,9 @@ const (
 	TipoMencion = "mencion"
 	TipoOrden   = "orden"
 	TipoBandeja = "bandeja"
+	// TipoLlamada: una llamada de la centralita que suena en la app (sin preferencia propia: la apaga
+	// «Recibir llamadas en este teléfono», la guardia).
+	TipoLlamada = "llamada"
 )
 
 // Contenido del aviso.
@@ -238,6 +241,8 @@ func tipoEncendido(p notificacionesbd.NotificacionesPreferencia, tipo string) bo
 		return p.Orden
 	case TipoBandeja:
 		return p.Bandeja
+	case TipoLlamada:
+		return true
 	}
 	return false
 }
