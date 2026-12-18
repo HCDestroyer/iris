@@ -224,6 +224,8 @@ func correr() error {
 		LimiteDiario: entMsj.LimiteDiario, PorMinuto: entMsj.PorMinuto, Silencio: entMsj.Silencio, MetaURL: entMsj.MetaURL,
 		Encolar: encolar})
 	msjAvisos.SuscribirAvisosFalla(bus, pool)
+	// Credenciales de TV al cliente (0.17.0 §4.3, B38): la mensajería pide el aviso y borra la copia.
+	msjAvisos.SuscribirCredencialesTV(bus, pool)
 	// Notificaciones push por FCM (contratos/push.md): suscriptor de chat, menciones, bandeja y
 	// órdenes; un job por envío y la purga de cada hora. Sin IRIS_FCM_* no manda nada.
 	fcm, estPush := notificaciones.ConfigDesdeEntorno()

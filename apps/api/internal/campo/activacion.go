@@ -85,6 +85,9 @@ type ConfigEquipos struct {
 	// ConceptoInstalacion: el concepto con codigo_sistema "instalacion" de la empresa (GET
 	// /conceptos-cargo, 0.14.3 §4.3). nil o error = desconocido (Iris lo trata como instalación).
 	ConceptoInstalacion func(ctx context.Context, empresa int64) (int64, error)
+	// EntregaIPTV: capacidades.iptv de la empresa (0.17.0 §4.3). conTV false = Argos no hace el paso
+	// Nodo (sin la marca). nil = nunca.
+	EntregaIPTV func(ctx context.Context, q pgxQuerier, empresa int64) (entrega string, conTV bool, err error)
 }
 
 // pgxQuerier: lo que la capacidad necesita de la transacción.
@@ -106,6 +109,9 @@ func EquiposDeArgos(a *argos.Modulo) ConfigEquipos {
 		LeerAprovisionamiento: a.LeerAprovisionamiento,
 		LeerEquipo:            a.LeerEquipo,
 		ConceptoInstalacion:   a.ConceptoInstalacion,
+		EntregaIPTV: func(ctx context.Context, q pgxQuerier, empresa int64) (string, bool, error) {
+			return a.EntregaCredencialesIPTV(ctx, q, empresa)
+		},
 	}
 }
 
@@ -541,6 +547,21 @@ func (m *Modulo) nuevoActivarServicio() *auditoria.Caso[EntradaActivarServicio, 
 					transito = &pendientes.Transito{Campos: map[string]any{"wifi.clave": *in.Wifi.Clave}}
 				}
 			}
+			// Paso Nodo (0.17.0 §12.2): en un servicio con TV, `iptv` con lo que anotó el técnico (la
+			// contraseña, al depósito cifrado como la clave Wi-Fi).
+			tv, err := m.tvParaPedido(ctx, t, q, f, tipo.Codigo)
+			if err != nil {
+				return f, "", err
+			}
+			if tv != nil {
+				cuerpo["iptv"] = tv.cuerpo()
+				if tv.contrasena != nil {
+					if transito == nil {
+						transito = &pendientes.Transito{Campos: map[string]any{}}
+					}
+					transito.Campos[pendientes.CampoContrasenaTV] = *tv.contrasena
+				}
+			}
 			// El técnico de la orden (§12.2): la unidad debe estar en su bodega. Con la orden cerrada,
 			// Iris manda ese técnico.
 			if t, err := tecnicoArgos(ctx, q, f.TecnicoID); err != nil {
@@ -604,7 +625,7 @@ func (m *Modulo) nuevoActivarServicio() *auditoria.Caso[EntradaActivarServicio, 
 				ID: id, OrdenID: f.ID, EmpresaID: f.EmpresaID, ServicioID: *f.ServicioID, Intento: intento, IdempotencyKey: clave,
 				Origen: origen, PedidoPor: &a.ID, EquipoTipo: in.Equipo.Tipo, EquipoSerie: in.Equipo.Serie, EquipoMac: in.Equipo.MAC,
 				EquipoUnidadID: in.Equipo.UnidadID, EquipoModelo: in.Equipo.Modelo, Planta: planta, Wireless: wireless,
-				WifiSsid: ssid, ConClaveWifi: transito != nil, PendienteID: &reg.ID,
+				WifiSsid: ssid, ConClaveWifi: in.Wifi != nil && in.Wifi.Clave != nil, PendienteID: &reg.ID,
 			})
 			if esViolacionUnica(err) {
 				// Otro pedido (el teléfono y el panel a la vez, u otra orden del servicio) ganó la carrera.
@@ -615,6 +636,11 @@ func (m *Modulo) nuevoActivarServicio() *auditoria.Caso[EntradaActivarServicio, 
 			}
 			t.RegistrarCambios("activacion", act.ID, nil, map[string]any{"intento": act.Intento, "estado": act.Estado,
 				"equipo_tipo": act.EquipoTipo, "con_wifi": act.WifiSsid != nil, "pendiente_id": reg.ID})
+			if tv != nil {
+				if _, err := m.crearIntentoTV(ctx, t, f, OrigenTVActivacion, clave, &act.ID, &reg.ID, nil, tv, &a.ID, true); err != nil {
+					return f, "", err
+				}
+			}
 			despues, err := guardar(ctx, t, q, f, f)
 			if err != nil {
 				return despues, "", err
@@ -893,6 +919,16 @@ func (m *Modulo) consultarActivaciones(ctx context.Context) (int, error) {
 			if a.Estado != ActivacionEnProceso {
 				in.Estado, in.Causa, in.Reintentable, in.Detalle, in.ServicioEstado = a.Estado, a.Causa, a.Reintentable, a.Detalle, a.ServicioEstado
 			}
+			// Paso Nodo (0.17.0): con la activación hecha y la TV esperando o fallida por Nodo, el servicio
+			// ya está activo: la activación queda lista y la TV la sigue su intento.
+			if (a.Estado == ActivacionEnProceso && pasoEstado(a.Pasos, "activacion") == "hecho" && pasoEstado(a.Pasos, "iptv") != "") ||
+				(a.Estado == ActivacionFallida && causaNodo(a.Causa)) {
+				in.Estado, in.Causa, in.Reintentable, in.Detalle = ActivacionLista, nil, nil, nil
+				in.ServicioEstado = a.ServicioEstado
+				if in.ServicioEstado == nil {
+					in.ServicioEstado = ptr("activo")
+				}
+			}
 		}
 		// Sin respuesta de Argos, igual se anota la consulta (la siguiente, en otros 10 min).
 		if _, err := m.Activacion.Resolver.Ejecutar(ctx, in); err != nil {
@@ -900,7 +936,8 @@ func (m *Modulo) consultarActivaciones(ctx context.Context) (int, error) {
 		}
 		n++
 	}
-	return n, nil
+	k, err := m.consultarTV(ctx)
+	return n + k, err
 }
 
 // EventoPendienteDeActivacion: lo que la activación usa de integracion.pendiente_*.
@@ -913,7 +950,10 @@ type eventoPendienteAct struct {
 // resolverDesdePendiente traduce el resultado del pendiente de aprovisionar a la activación.
 func (m *Modulo) resolverDesdePendiente(ctx context.Context, evento string, payload []byte) error {
 	var e eventoPendienteAct
-	if err := json.Unmarshal(payload, &e); err != nil || e.Operacion != pendientes.OpAprovisionar || e.Entidad != "orden" {
+	if err := json.Unmarshal(payload, &e); err != nil || e.Entidad != "orden" {
+		return nil
+	}
+	if e.Operacion != pendientes.OpAprovisionar && e.Operacion != pendientes.OpActivarInstalacion && e.Operacion != pendientes.OpReintentarIPTV {
 		return nil
 	}
 	bd := nucleo.BDDe(ctx)
@@ -924,9 +964,21 @@ func (m *Modulo) resolverDesdePendiente(ctx context.Context, evento string, payl
 	if err != nil {
 		return err
 	}
+	// Paso Nodo (0.17.0): el intento de TV del pedido (si lo hay) sigue el resultado de la cola.
+	if err := m.resolverTVDesdePendiente(ctx, evento, reg); err != nil {
+		return err
+	}
+	if e.Operacion != pendientes.OpAprovisionar {
+		return nil
+	}
 	if evento == pendientes.EventoFallido && reg.ReemplazadoPor != nil {
-		// Argos rechazó el Wi-Fi (sin la marca, §4.3): el intento sigue con el reenvío sin Wi-Fi.
-		_, err := m.activacionSinWifi.Ejecutar(ctx, e.IdempotencyKey)
+		// Argos rechazó el Wi-Fi (sin la marca, §4.3) o las credenciales de TV (0.17.0): el intento
+		// sigue con el reenvío de la cola (otra clave).
+		nuevo, err := pendientes.PorID(ctx, bd, *reg.ReemplazadoPor)
+		if err != nil {
+			return err
+		}
+		_, err = m.activacionSinWifi.Ejecutar(ctx, entradaSinWifi{Clave: e.IdempotencyKey, Nueva: nuevo.IdempotencyKey})
 		return err
 	}
 	in := EntradaResolverActivacion{Fuente: FuentePendiente, IdempotencyKey: &e.IdempotencyKey}
@@ -1032,10 +1084,25 @@ func (m *Modulo) resolverDesdeWebhook(ctx context.Context, payload []byte) error
 	if err := json.Unmarshal(payload, &e); err != nil || (e.Estado != ActivacionLista && e.Estado != ActivacionFallida) {
 		return nil
 	}
-	_, err := m.Activacion.Resolver.Ejecutar(ctx, EntradaResolverActivacion{Fuente: FuenteWebhook, IdempotencyKey: e.IdempotencyKey,
-		AprovisionamientoID: e.AprovisionamientoID, Estado: e.Estado, Causa: e.Causa, Reintentable: e.Reintentable, Detalle: e.Detalle,
-		ServicioEstado: e.ServicioEstado, EntranteID: e.EntranteID, ServicioID: e.ServicioID, EmpresaID: e.EmpresaID})
-	return err
+	var tv eventoInstalacionTV
+	_ = json.Unmarshal(payload, &tv)
+	if tv.Tipo == nil || *tv.Tipo != "iptv" {
+		// Un aprovisionamiento de instalación: la activación. Con una causa del paso Nodo (0.17.0) el
+		// servicio ya quedó activo: la activación está lista y solo falta la TV.
+		in := EntradaResolverActivacion{Fuente: FuenteWebhook, IdempotencyKey: e.IdempotencyKey,
+			AprovisionamientoID: e.AprovisionamientoID, Estado: e.Estado, Causa: e.Causa, Reintentable: e.Reintentable, Detalle: e.Detalle,
+			ServicioEstado: e.ServicioEstado, EntranteID: e.EntranteID, ServicioID: e.ServicioID, EmpresaID: e.EmpresaID}
+		if e.Estado == ActivacionFallida && causaNodo(e.Causa) {
+			in.Estado, in.Causa, in.Reintentable, in.Detalle = ActivacionLista, nil, nil, nil
+			if in.ServicioEstado == nil {
+				in.ServicioEstado = ptr("activo")
+			}
+		}
+		if _, err := m.Activacion.Resolver.Ejecutar(ctx, in); err != nil {
+			return err
+		}
+	}
+	return m.resolverTVDesdeInstalacion(ctx, e, tv, FuenteWebhook)
 }
 
 // textoLimpio: el texto sin espacios a los lados (nil si queda vacío).
@@ -1215,15 +1282,23 @@ func bienvenidaCumplida(crudo []byte) bool {
 	return false
 }
 
-// nuevaActivacionSinWifi: el intento sigue con el reenvío sin Wi-Fi de la cola (<clave>:sin-wifi).
-func (m *Modulo) nuevaActivacionSinWifi() *auditoria.Caso[string, bool] {
-	return auditoria.Nuevo(auditoria.Caso[string, bool]{
+// entradaSinWifi: la clave del intento y la del reenvío de la cola.
+type entradaSinWifi struct {
+	Clave string `json:"clave"`
+	Nueva string `json:"nueva"`
+}
+
+// nuevaActivacionSinWifi: el intento sigue con el reenvío de la cola (<clave>:sin-wifi sin el Wi-Fi o,
+// desde la 0.17.0, <clave>:tv-generada o <clave>:sin-tv sin las credenciales de TV).
+func (m *Modulo) nuevaActivacionSinWifi() *auditoria.Caso[entradaSinWifi, bool] {
+	return auditoria.Nuevo(auditoria.Caso[entradaSinWifi, bool]{
 		Accion: "ordenes.activacion_sin_wifi", Acceso: auditoria.Autenticado, AuditarExito: func(b bool) bool { return b },
-		Logica: func(ctx context.Context, t *auditoria.Tx, clave string) (bool, error) {
+		Logica: func(ctx context.Context, t *auditoria.Tx, in entradaSinWifi) (bool, error) {
+			clave := in.Clave
 			var orden int64
 			var empresa *int64
 			err := t.QueryRow(ctx, `UPDATE campo.activaciones SET idempotency_key = $2, version = version + 1, updated_at = now()
-				WHERE idempotency_key = $1 AND estado IN ('pendiente', 'en_proceso') RETURNING orden_id, empresa_id`, clave, clave+":sin-wifi").Scan(&orden, &empresa)
+				WHERE idempotency_key = $1 AND estado IN ('pendiente', 'en_proceso') RETURNING orden_id, empresa_id`, clave, in.Nueva).Scan(&orden, &empresa)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}
@@ -1232,8 +1307,7 @@ func (m *Modulo) nuevaActivacionSinWifi() *auditoria.Caso[string, bool] {
 			}
 			t.FijarEntidad("orden", orden)
 			t.FijarEmpresa(deref(empresa))
-			t.RegistrarCambios("activacion", orden, map[string]any{"idempotency_key": clave}, map[string]any{"idempotency_key": clave + ":sin-wifi",
-				"wifi": "rechazado_capacidad_no_disponible"})
+			t.RegistrarCambios("activacion", orden, map[string]any{"idempotency_key": clave}, map[string]any{"idempotency_key": in.Nueva})
 			return true, nil
 		},
 	})

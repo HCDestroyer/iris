@@ -100,6 +100,15 @@ func IncluyeCable(tipo *string, componentes []string) bool {
 	return tipo != nil && (*tipo == TipoCable || *tipo == TipoMixto)
 }
 
+// IncluyeIPTV: el servicio tiene IPTV (contrato 0.17.0 §12.2, «Cuándo hay paso Nodo»): el componente
+// iptv o, sin componentes, el tipo iptv. Un mixto sin componentes no cuenta (no se sabe si trae TV).
+func IncluyeIPTV(tipo *string, componentes []string) bool {
+	if len(componentes) > 0 {
+		return slices.Contains(componentes, TipoIPTV)
+	}
+	return tipo != nil && *tipo == TipoIPTV
+}
+
 // TipoVisible es el tipo que muestra Iris: internet, cable, iptv, mixto u otro; "" si Argos no lo
 // informó.
 func TipoVisible(tipo *string) string {

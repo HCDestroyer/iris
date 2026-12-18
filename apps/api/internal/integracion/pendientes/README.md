@@ -345,3 +345,26 @@ sin cliente, 409 `titular_por_confirmar`.
   `contacto` (`<contacto_id>` de Argos o `titular`) sale como `X-Iris-Contacto`; sin ella, la cabecera no
   va. La usa la gestión de cobro (`registrar_gestion_cobro`, `iris:gestion:<gestion_id>`), que encola la
   mensajería.
+
+## Contrato 0.17.0: paso Nodo (IPTV) (`tv.go`)
+
+- `reintentar_iptv` (`POST /aprovisionamientos/:id/reintentar-iptv`, `iris:aprovisionar-iptv:<orden_id>:<intento>`)
+  lo encola campo con la contraseña de TV (si la hay) en el depósito (`iptv.contrasena`).
+- El `activar-instalacion` del cierre lleva `iptv` cuando campo dejó un intento de TV de origen `cierre`
+  (`conTVDeCierre`): la contraseña pasa del depósito de campo a uno del pendiente (el de campo se borra).
+- Un 422 `iptv_usuario_ocupado` o `credenciales_invalidas` en `aprovisionar` o `activar-instalacion` se reenvía con
+  `iptv: {}` (`<clave>:tv-generada`) y uno `servicio_sin_iptv`, sin `iptv` (`<clave>:sin-tv`): Internet no espera a
+  la TV. El depósito del reenvío conserva la clave Wi-Fi y nunca la contraseña de TV.
+- La contraseña de TV se borra al 2xx o al rechazo (como la clave Wi-Fi), y a las 24 h de agotado
+  (`DescartarClavesAgotadas` cubre `activar_instalacion` y `reintentar_iptv`); si se borró antes de mandarse,
+  `activar-instalacion` y `reintentar-iptv` salen sin ella y campo lo marca (`ContrasenaTVVencida`).
+- El reenvío sin el Wi-Fi (`<clave>:sin-wifi`) copia el depósito sin `wifi.clave` (la contraseña de TV sigue), y se
+  encadena con el reenvío sin credenciales de TV en cualquier orden, una vez cada uno.
+- La falta de la contraseña de TV nunca bloquea Internet: un aprovisionar con el depósito vencido solo se rechaza
+  (`clave_descartada`) si el técnico había escrito la clave Wi-Fi (`claveWifiRequerida`); si no, sale sin la
+  contraseña de TV.
+- Cancelar o fallar la orden detiene sus `reintentar_iptv` que no salieron (`DetenerPasos`: resuelto_manual y el
+  depósito borrado); la activación de Internet no se toca.
+- Si el cierre dejó un intento de TV y su plan no lleva activar-instalacion (sin plan, sin conector), emite
+  `integracion.pendiente_omitido` con `tv_sin_activar_instalacion` (`tvSinActivacion`).
+

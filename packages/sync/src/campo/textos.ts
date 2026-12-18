@@ -128,6 +128,74 @@ export const ESTADOS_CLAVE = {
     descartada: "Descartada",
 } as const;
 
+/**
+ * TV en la orden (contrato argosisp.md 0.17.0 §12.2, B38): el estado del último pedido de TV, con su
+ * tono (ícono + texto + color en cada app). Sin nombres de sistemas: «Activando la TV», no «Nodo».
+ */
+export const ESTADOS_TV: Record<"ninguna" | "pendiente" | "en_proceso" | "lista" | "fallida" | "descartada", { texto: string; tono: TonoEstado }> = {
+    ninguna: { texto: "Se activa con el servicio", tono: "neutral" },
+    pendiente: { texto: "Por enviar", tono: "info" },
+    en_proceso: { texto: "Activando la TV", tono: "warning" },
+    lista: { texto: "TV lista", tono: "success" },
+    fallida: { texto: "La TV no se activó", tono: "error" },
+    descartada: { texto: "Se activa con el servicio", tono: "neutral" },
+};
+
+/**
+ * Quién le entrega al cliente el usuario y la contraseña de TV (capacidades.iptv de la empresa).
+ * `alCerrar`: la TV se pide al cerrar la orden (modo «al cerrar»): el mensaje no alcanza a salir, así
+ * que lo que escribe el técnico lo entrega en persona.
+ */
+export function entregaTV(entrega: "ninguno" | "iris" | "argos", conContrasena: boolean, alCerrar = false): { titulo: string; texto: string; enPersona: boolean } {
+    if (entrega === "iris" && alCerrar) {
+        return {
+            titulo: "Si los escribes, entrégaselos en persona",
+            texto: "La TV se activa al cerrar la orden y el mensaje no alcanza a salir. Si los dejas vacíos, la empresa se los manda.",
+            enPersona: conContrasena,
+        };
+    }
+    if (entrega === "iris" && conContrasena) {
+        return { titulo: "Le llegan al cliente por WhatsApp", texto: "Se le mandan cuando la TV quede lista.", enPersona: false };
+    }
+    if (entrega === "iris") {
+        return { titulo: "Le llegan al cliente por mensaje", texto: "Si escribes la contraseña, por WhatsApp cuando la TV quede lista; si la dejas vacía, la empresa se los manda.", enPersona: false };
+    }
+    if (entrega === "argos") {
+        return { titulo: "La empresa se los manda al cliente", texto: "Le llegan por mensaje cuando la TV quede lista.", enPersona: false };
+    }
+    return { titulo: "Entrégaselos al cliente en persona", texto: "No se le mandan por mensaje: anótaselos antes de irte.", enPersona: true };
+}
+
+/** Lo que escribió el técnico no se usó (credenciales_reemplazadas): sin nombres de sistemas. */
+export const CREDENCIALES_TV_DESCARTADAS = {
+    titulo: "Tus credenciales no se usaron",
+    texto: "El sistema generó otras; no le des al cliente las que escribiste.",
+} as const;
+
+/**
+ * Antes de cerrar: el mensaje con las credenciales no consta como enviado (por enviar o fallido), así
+ * que el técnico se las entrega en persona. null: no hace falta avisar.
+ */
+export function avisoMensajeTV(tv: { mensaje: string; estado: string; credencialesDescartadas?: boolean }): { titulo: string; texto: string } | null {
+    if (tv.credencialesDescartadas) {
+        return null;
+    }
+    if (tv.mensaje === "fallido") {
+        return { titulo: "Entrégale los datos de TV en persona", texto: "No se le pudo mandar el mensaje: dale al cliente el usuario y la contraseña que escribiste." };
+    }
+    if (tv.mensaje !== "por_enviar") {
+        return null;
+    }
+    if (tv.estado === "lista") {
+        return { titulo: "Entrégale los datos de TV en persona", texto: "Todavía no se confirma que le llegó el mensaje: al cerrar ya no sale. Dale al cliente el usuario y la contraseña que escribiste." };
+    }
+    return { titulo: "Entrégale los datos de TV en persona", texto: "La TV todavía no está lista, así que al cerrar no se le mandan por mensaje: dale al cliente el usuario y la contraseña que escribiste." };
+}
+
+/** Formato de Nodo (§12.2), el mismo que valida el servidor: el error nunca repite el valor. */
+export const USUARIO_TV = /^[a-z0-9._-]{4,32}$/;
+export const CONTRASENA_TV = /^[!-~]{8,64}$/;
+
 export const OPERACIONES: Record<TipoOperacionLote, string> = {
     "orden.iniciar_camino": "En camino",
     "orden.llegar": "Llegué",
@@ -161,6 +229,8 @@ export const OPERACIONES: Record<TipoOperacionLote, string> = {
     "orden.firmar_contrato": "Firma del contrato",
     "equipo.anotar_clave": "Clave de un equipo",
     "orden.omitir_claves": "Claves de los equipos saltadas",
+    "orden.anotar_tv": "Usuario y contraseña de TV",
+    "orden.reintentar_tv": "Reintentar la TV",
 };
 
 /** Motivo de un rechazo o error de la API, en palabras del técnico. */
@@ -229,6 +299,12 @@ const PROBLEMAS: Record<string, string> = {
     claves_exigidas: "La empresa exige anotar la clave de al menos un equipo: no se puede saltar.",
     claves_anotadas: "Ya anotaste claves en esta orden: no hace falta saltar el paso.",
     faltan_claves_equipo: "La empresa exige anotar la clave de al menos un equipo antes de cerrar.",
+    // TV en la orden (0.17.0 §12.2, B38). Nunca repiten la contraseña ni nombran sistemas.
+    credenciales_invalidas: "El usuario o la contraseña de TV no tienen el formato correcto. Descártala y escríbela otra vez.",
+    tv_no_disponible: "Este servicio no tiene TV que dar de alta desde la orden.",
+    tv_ya_pedida: "La TV ya se pidió: si falla, usa «Reintentar TV».",
+    tv_en_curso: "Ya hay un pedido de TV en curso: espera su resultado.",
+    reintento_tv_no_disponible: "La TV no se puede reintentar ahora: espera el resultado o avisa a tu supervisor.",
     // Rechazos del servidor cuyo `detail` nombra sistemas internos (es para el panel): al técnico solo
     // le llega qué pasa con su trabajo y qué hacer (docs/ui/guia.md, «Textos del técnico»).
     equipo_cliente_distinto: "El cliente tiene otro equipo registrado en ese lugar: tu supervisor lo revisa.",

@@ -29,6 +29,7 @@ import { AvisoLlamadaOrden, BotonLlamarOrden, TarjetaLlamadas } from "../Telefon
 import { InsigniaOrden } from "../ListaOrdenes";
 import { Checklist } from "./Checklist";
 import { ClavesEquipos } from "./Claves";
+import { PasoTV, ServicioTV } from "./TV";
 import { PasoCierre } from "./Cierre";
 import { Equipos } from "./Equipos";
 import { FotosOrden } from "./Fotos";
@@ -91,6 +92,7 @@ function ResumenOrden({ orden }: { orden: OrdenVista }) {
             <AccionesPrincipales orden={orden} />
             {acciones.enPausa ? null : <TiempoPausado orden={orden} />}
             <Cliente orden={orden} nombre={nombre} />
+            <ServicioTV orden={orden} editable={orden.estado !== "cerrada" && orden.estado !== "cancelada" && orden.estado !== "fallida" && !orden.reasignada} />
             {orden.estado !== "pendiente" ? <ProgresoOrden orden={orden} /> : null}
             <Notas orden={orden} editable={acciones.notas} agregando={agregandoNota} alAgregar={setAgregandoNota} />
             <TarjetaLlamadas orden={orden} />
@@ -191,6 +193,12 @@ function PasoDeOrden({ orden, paso }: { orden: OrdenVista; paso: PasoOrden }) {
                     <ClavesEquipos orden={orden} editable={acciones.trabajo} />
                 </>
             ) : null}
+            {paso === "tv" ? (
+                <>
+                    {irALlegada}
+                    <PasoTV orden={orden} editable={acciones.trabajo} />
+                </>
+            ) : null}
             {paso === "cierre" ? <PasoCierre orden={orden} /> : null}
 
         </Pila>
@@ -219,7 +227,7 @@ function BotonVolver({ etiqueta, alPresionar }: { etiqueta: string; alPresionar:
 }
 
 /** Texto corto de cada paso en los chips (el nombre accesible lleva el título completo). */
-const CORTO_PASO: Record<PasoOrden, string> = { llegada: "Llegada", checklist: "Checklist", materiales: "Materiales", fotos: "Fotos", claves: "Claves", cierre: "Firma" };
+const CORTO_PASO: Record<PasoOrden, string> = { llegada: "Llegada", checklist: "Checklist", materiales: "Materiales", fotos: "Fotos", claves: "Claves", tv: "TV", cierre: "Firma" };
 
 /**
  * Avance de la orden: los pasos listos (barra por pasos) y cada paso como botón (se puede volver a

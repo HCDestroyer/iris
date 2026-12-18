@@ -340,6 +340,10 @@ type plan struct {
 	anterior bool
 	// esperaConsumo: cargo de un consumible_cobro del consumo; nunca sale (lo cobra Argos con el consumo).
 	esperaConsumo bool
+	// transito: lo sensible del cuerpo (la contraseña de TV, 0.17.0) y transitoOrigen, el depósito de
+	// campo del que salió (se borra al adjuntarlo al pendiente).
+	transito       *Transito
+	transitoOrigen *uuid.UUID
 }
 
 // MotivoTitularResueltoAMano: el último cambio de titular de la orden se resolvió a mano en Argos y
@@ -1196,7 +1200,7 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 	planes, omisiones := planificar(o, opcionesPlan{porTecnico: porTecnico, cuadrillas: cuadrillas, personales: personales,
 		bodegaApp: bodegaApp, vinculos: vinculos, equipos: equipos, notas: notas, porOperacion: porOperacion})
 	if len(planes) == 0 && len(omisiones) == 0 {
-		return res, nil
+		return res, m.tvSinActivacion(ctx, t, orden)
 	}
 	t.FijarEntidad("orden", orden)
 	var empresa int64
@@ -1220,6 +1224,9 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 		slog.WarnContext(ctx, "pendientes: orden cerrada sin conector Argos; no se encolan sus acciones",
 			"orden", orden, "operaciones", ops)
 		res.Omitido = true
+		if err := m.tvSinActivacion(ctx, t, orden); err != nil {
+			return res, err
+		}
 		return res, t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: "sin_conector", Operaciones: ops})
 	}
 	// Cobro de la instalación (0.14.3 §3): con la orden bloqueada, el cargo sale sin la línea de
@@ -1241,6 +1248,10 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 		return res, err
 	}
 	despuesDelTitular(planes, pasos)
+	// Paso Nodo (0.17.0): el activar-instalacion de una instalación con TV lleva `iptv`.
+	if err := m.conTVDeCierre(ctx, t, o, planes); err != nil {
+		return res, err
+	}
 	ids := make([]int64, len(planes))
 	ahora := m.ahora()
 	var evento pgtype.UUID
@@ -1316,6 +1327,9 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 		ids[i] = f.ID
 		res.Pendientes = append(res.Pendientes, f.ID)
 		nuevos++
+		if err := m.adjuntarTransito(ctx, t, f, p, empresaID, ahora); err != nil {
+			return res, err
+		}
 		if p.esperaConsumo && f.Estado == EstadoPendiente {
 			// Nunca sale: espera a que el consumo confirme el cobro del consumible_cobro.
 			if f, err = q.FijarEsperaConsumo(ctx, f.ID); err != nil {

@@ -1163,3 +1163,20 @@ AMI adopta la fila de una saliente del puente.
   copias y el aviso original guarda `copias_motivo = sin_plantilla_contacto`. Los candados de los números
   se toman ordenados; el límite diario de un número cuenta todos sus avisos (originales y copias) y un
   aviso urgente tiene tope duro (`TopeUrgenteNumero` veces el límite).
+
+## Credenciales de TV al cliente (contrato argosisp.md 0.17.0 §4.3, B38; `avisos_tv.go`)
+
+- Consume `orden.tv_credenciales_por_enviar` (worker, `mensajeria.credenciales_tv`) y pide el aviso interno
+  `credenciales_tv` por WhatsApp (`usuario_tv` y `contrasena_tv`) con las reglas de §6.5. Hace falta una plantilla
+  aprobada en Meta para ese código en el número de avisos de la empresa.
+- El aviso guarda en `contrasena_tv` solo una referencia al depósito cifrado de la orden (`tv:<uuid>:<orden_id>`);
+  la contraseña se abre al armar el envío hacia Meta y el depósito se borra cuando el aviso termina (enviado,
+    fallido o bloqueado). Un evento repetido no manda otro aviso; nadie pide la plantilla por la API. El usuario del
+    evento (el del intento o el que confirmó Nodo) manda sobre el de la copia.
+  - Si el aviso no se puede pedir (la copia ya se borró, sin usuario, cliente fuera de la empresa o plantilla sin
+    aprobar), borra la copia y emite `aviso.omitido`. `aviso.creado` y `aviso.enviado` llevan `idempotency_key`: campo
+      marca el mensaje como enviado solo con la confirmación (y solo de un aviso `origen = iris`, plantilla
+      `credenciales_tv`, de la empresa de la orden).
+    - El prefijo `iris:` de la Idempotency-Key está reservado: Argos usa `argos:aviso:*` (§6.2) y nadie pide
+      `iris:tv-credenciales:*` por fuera de campo (422 `idempotency_key_reservada`).
+

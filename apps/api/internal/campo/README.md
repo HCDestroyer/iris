@@ -475,8 +475,8 @@ del día programadas para él en los primeros huecos libres, por los casos de us
   `GET /ordenes/{id}/activacion` (el `actual` es el intento vivo si lo hay; si no, el último).
   Cada intento trae `causaTexto`: la causa en palabras de la persona, sin nombres de sistemas
   (`TextoCausaActivacion`; null si Iris no la conoce y se muestra el `detalle`). Desde el contrato 0.17.0 suma
-  `nodo_no_disponible` y `nodo_rechazo` (paso de TV: el servicio ya quedó activo). El paso de TV en la orden,
-  «Reintentar TV» y la entrega de las credenciales son B38 (pendiente).
+  `nodo_no_disponible` y `nodo_rechazo` (paso de TV): con ellas el servicio ya quedó activo, así que la
+  activación queda **lista** y la TV la sigue su propio intento (abajo, B38).
 - **`409 aprovisionamiento_en_curso`** (0.14.3 §12.2): si `extensions.aprovisionamiento_id` es de otro intento
   de Iris de la misma orden, no es ajeno: el intento nuevo queda `fallido` con `aprovisionamiento_propio` y el
   anterior vuelve a `en_proceso` (lo resuelven su webhook o la consulta). Si la orden tiene otro intento enviado
@@ -588,3 +588,51 @@ Al cerrar una instalación o una visita, el técnico anota en la app el usuario 
 - Pruebas: `claves_equipo_test.go` (de punta a punta con el Argos falso: orden con `depende_de`, borrado al 200, `***`, 409 con
   `reemplaza`, los 422 sin reintento, 409 `idempotencia_en_curso` y 5xx con los mismos bytes, exigidas, omitidas, orden fallida
   y Argos sin 0.16.0).
+
+## TV en la orden de instalación (contrato argosisp.md 0.17.0 §12.2, B38; `tv.go`)
+
+- **Cuándo:** una instalación cuyo servicio tiene TV (`argos.IncluyeIPTV`: el componente `iptv` o el tipo `iptv`) y
+  Argos con `capacidades.iptv` (`TVOrden.disponible`). Sin eso, ni el paso ni el bloque aparecen.
+- **Anotar** (`orden.anotar_tv`, permiso `ordenes.anotar_tv`, solo desde la app, el técnico en sitio y en su orden):
+  usuario (`^[a-z0-9._-]{4,32}$`) y contraseña (`^[!-~]{8,64}$`), los dos opcionales (vacíos, Argos los genera).
+  La contraseña va al depósito de tránsito (`campo.tv_ordenes.transito_id`) y, con `entrega_credenciales = iris`,
+  a una segunda copia para el mensaje (`transito_mensaje_id`). Se puede repetir hasta que la TV se pide
+  (409 `tv_ya_pedida`). Emite `orden.tv_anotada`.
+- **Pedido** (`campo.tv_intentos`, un vivo por orden): con «Activar servicio» el cuerpo de `aprovisionar` lleva
+  `iptv` (y la contraseña en el depósito del pendiente, junto a la clave Wi-Fi); con el cierre en modo «al cerrar»,
+  `tvAlCerrar` crea el intento de origen `cierre` y la cola le agrega `iptv` a `activar-instalacion`
+  (`pendientes.conTVDeCierre`). Al pasarla al pendiente, el depósito de campo se borra; el del pendiente, al 2xx.
+  Emite `orden.tv_pedida`.
+- **Resultado:** la cola (el `aprovisionamiento_id` de la respuesta; un rechazo de las credenciales en un pedido que
+  también activa Internet se reenvía con `iptv: {}` y el intento sigue sin ellas), el webhook `instalacion.*`
+  (`tipo: iptv` para el aprovisionamiento solo del paso Nodo) o la consulta a los 10 min (`consultarTV`, en la misma
+  corrida de `campo.consultar_activaciones`). `lista` con el bloque `iptv`; `fallida` con `nodo_*` (Internet sigue
+  activo); `descartada` si la activación falló antes de la TV. Emite `orden.tv_cambiada`.
+- **Reintentar TV** (`orden.reintentar_tv` y `POST /ordenes/{id}/reintentar-tv`, permiso `ordenes.reintentar_tv`): con
+  el último intento no descartado fallido por el paso Nodo, `reintentar-iptv` sobre ese aprovisionamiento con
+  `iris:aprovisionar-iptv:<orden_id>:<intento>`; el técnico solo con la orden abierta, el panel también cerrada; nunca
+  con la orden cancelada o fallida (422 `transicion_invalida`). Sin contraseña nueva, el intento hereda la del base
+  (`heredaContrasenaTV`: Argos reusa la que guardó y `origen_contrasena` sigue en iris) y la copia del mensaje se
+  conserva. El code de Nodo y el detalle de Argos solo los ve quien tiene `ordenes.ver`.
+- **Mensaje al cliente** (entrega `iris`): con la TV lista, la orden abierta y la contraseña escrita, emite
+  `orden.tv_credenciales_por_enviar`. Sigue `por_enviar` hasta que la mensajería lo confirma (consume `aviso.enviado`,
+  `aviso.fallido`, `aviso.bloqueado`, `aviso.creado` bloqueado y `aviso.omitido` de `iris:tv-credenciales:*`:
+  `enviado`, o `fallido` con la orden abierta). En modo «al cerrar» no se guarda su copia (el mensaje no alcanza a
+  salir: `pedidaAlCerrar`). Emite `orden.tv_mensaje_cambiado`.
+- **Fin de la orden** (`limpiarTV`, al cerrar, cancelar o fallar): ninguna copia de la contraseña sobrevive (salvo la que
+  el cierre pasa a la cola); el mensaje que no consta como enviado queda `en_persona` al cerrar (la app lo avisa antes
+  de la firma) o `no_aplica` al cancelar o fallar; el reintento de la TV que no salió se detiene en la cola
+    (`pendientes.DetenerPasos`). Reabrir reinicia el paso. El intento del cierre se decide con la misma regla que el
+    plan de la cola (`pendientes.CierreActivaInstalacion`); si su plan no lleva activar-instalacion, la cola lo avisa
+    (`integracion.pendiente_omitido` `tv_sin_activar_instalacion`) y campo lo descarta (`sin_activacion_al_cerrar`):
+    nunca un reloj.
+  - **Reintento tras un descarte:** con usuario o contraseña nuevos, lo anotado pasa a ser lo del intento vigente, la
+    marca se limpia (historial `credenciales_nuevas`) y el mensaje sale con esas credenciales.
+  - **El aviso que cuenta:** solo el de `origen = iris`, plantilla `credenciales_tv` y la empresa de la orden.
+- **Nunca en silencio:** si lo que escribió el técnico no se usó (reenvío con `iptv: {}`, la contraseña borrada antes de
+  mandarse o tras un intento que la consumió), `tv_ordenes.descartadas_en` y `descarte_codigo`, una entrada
+  `credenciales_reemplazadas` en el historial y `TVOrden.credencialesDescartadas` («Tus credenciales no se usaron»).
+- **Lectura:** `GET /ordenes/{id}/tv` y `OrdenDetalle.tv` (paquete y detalle): el estado de Internet y de la TV, el
+  usuario, quién entrega las credenciales, los intentos con su causa (`causaTexto` sin nombres de sistemas) y
+  `puedeAnotar` / `puedeReintentar`. Nunca la contraseña.
+

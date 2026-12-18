@@ -814,10 +814,12 @@ func fijarEsperaConsumo(ctx context.Context, t *auditoria.Tx, q *pendientesbd.Qu
 
 // aprovisionarSinWifi: Argos rechazó un aprovisionar con 422 capacidad_no_disponible (la empresa no
 // tiene la marca wifi, §4.3). Si el cuerpo llevaba wifi, se reenvía sin él con otra clave
-// (<clave>:sin-wifi) y sin depósito; la clave cifrada del original se descarta (descartarClave).
-func aprovisionarSinWifi(ctx context.Context, t *auditoria.Tx, f pendientesbd.IntegracionPendiente,
+// (<clave>:sin-wifi); su depósito es el mismo sin la clave Wi-Fi (la contraseña de TV, si la hay,
+// sigue: B38) y el del original se descarta (descartarClave). Se encadena con el reenvío sin
+// credenciales de TV (en cualquier orden, una vez cada uno): Internet nunca espera a la TV.
+func (m *Modulo) aprovisionarSinWifi(ctx context.Context, t *auditoria.Tx, f pendientesbd.IntegracionPendiente,
 	ahora time.Time) (pendientesbd.IntegracionPendiente, *pendientesbd.IntegracionPendiente, error) {
-	if f.ReemplazoDe != nil || f.ReemplazadoPor != nil {
+	if f.ReemplazadoPor != nil || strings.Contains(f.IdempotencyKey, SufijoSinWifi) {
 		return f, nil, nil
 	}
 	var cuerpo map[string]any
@@ -834,9 +836,13 @@ func aprovisionarSinWifi(ctx context.Context, t *auditoria.Tx, f pendientesbd.In
 	if err != nil {
 		return f, nil, err
 	}
+	transito, err := m.transitoSin(ctx, t, f, CampoClaveWifi)
+	if err != nil {
+		return f, nil, err
+	}
 	q := pendientesbd.New(t)
 	n, err := q.InsertarPendiente(ctx, pendientesbd.InsertarPendienteParams{
-		EmpresaID: f.EmpresaID, Sistema: f.Sistema, Operacion: f.Operacion, IdempotencyKey: f.IdempotencyKey + ":sin-wifi",
+		EmpresaID: f.EmpresaID, Sistema: f.Sistema, Operacion: f.Operacion, IdempotencyKey: f.IdempotencyKey + SufijoSinWifi,
 		Entidad: f.Entidad, EntidadID: f.EntidadID, Metodo: f.Metodo, Ruta: f.Ruta, Payload: b, DependeDe: []int64{},
 		Estado: EstadoPendiente, ProximoIntento: ahora, EventoID: f.EventoID, Actor: f.Actor, TecnicoUsuarioID: f.TecnicoUsuarioID,
 	})
@@ -845,6 +851,11 @@ func aprovisionarSinWifi(ctx context.Context, t *auditoria.Tx, f pendientesbd.In
 	}
 	if err != nil {
 		return f, nil, err
+	}
+	if transito != nil {
+		if err := m.adjuntarTransito(ctx, t, n, plan{transito: transito}, f.EmpresaID, ahora); err != nil {
+			return f, nil, err
+		}
 	}
 	if err := q.EnlazarReemplazo(ctx, pendientesbd.EnlazarReemplazoParams{De: f.ID, ID: n.ID}); err != nil {
 		return f, nil, err

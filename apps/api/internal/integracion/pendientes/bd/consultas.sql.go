@@ -1980,7 +1980,7 @@ const descartarClavesAgotadas = `-- name: DescartarClavesAgotadas :execrows
 UPDATE integracion.datos_transito SET cifrado = NULL, llave_cifrada = NULL, borrado_en = $1, motivo_borrado = 'vencido'
 WHERE cifrado IS NOT NULL AND id IN (
     SELECT transito_id FROM integracion.pendientes
-    WHERE operacion IN ('aprovisionar', 'cambiar_wifi') AND estado = 'agotado' AND transito_id IS NOT NULL AND updated_at < $2)
+    WHERE operacion IN ('aprovisionar', 'cambiar_wifi', 'activar_instalacion', 'reintentar_iptv') AND estado = 'agotado' AND transito_id IS NOT NULL AND updated_at < $2)
 `
 
 type DescartarClavesAgotadasParams struct {
@@ -1988,7 +1988,8 @@ type DescartarClavesAgotadasParams struct {
 	Antes time.Time
 }
 
-// La clave Wi-Fi de un pendiente agotado (Argos no respondió) se descarta a las 24 h (0.9.0 §12.1).
+// La clave Wi-Fi o la contraseña de TV de un pendiente agotado (Argos no respondió) se descarta a las
+// 24 h (0.9.0 §12.1; 0.17.0 §12.2: activar-instalacion y reintentar-iptv también la llevan).
 func (q *Queries) DescartarClavesAgotadas(ctx context.Context, arg DescartarClavesAgotadasParams) (int64, error) {
 	result, err := q.db.Exec(ctx, descartarClavesAgotadas, arg.Ahora, arg.Antes)
 	if err != nil {
@@ -2182,7 +2183,7 @@ UPDATE integracion.pendientes
 SET estado = 'resuelto_manual', resuelto_motivo = $1::text, resuelto_como = $1::text, resuelto_por = $2,
     resuelto_en = $3::timestamptz, tomado_en = NULL, version = version + 1, updated_at = now()
 WHERE entidad = 'orden' AND entidad_id = $4::text
-    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo')
+    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo', 'reintentar_iptv')
     AND estado IN ('pendiente', 'bloqueado', 'fallido_negocio', 'agotado')
 RETURNING id, empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo, ruta, payload, depende_de, datos_incompletos, estado, intentos, proximo_intento, tomado_en, ultimo_error, ultimo_status, hecho_en, evento_id, version, created_at, updated_at, conflicto, conflicto_payload, conflicto_en, respuesta, plantilla, por_resolver, verificar, tecnico_usuario_id, codigo_error, resuelto_motivo, resuelto_por, resuelto_en, actor, transito_id, resuelto_como, resuelto_cliente_id, enviado_a_conector, esperando_vinculo_desde, contacto, envio_sin_respuesta, cargo_terminal, por_confirmar, confirmado_motivo, confirmado_por, confirmado_en, reemplazo_de, reemplazado_por, primer_envio_en, factura_id, espera_consumo, factura_por_anular_id, factura_por_anular_motivo, exige_por_anular, factura_anulada
 `
@@ -2194,8 +2195,10 @@ type DetenerPasosTitularParams struct {
 	OrdenID     string
 }
 
-// La orden se canceló o falló: sus pasos del titular y las claves de sus equipos (0.16.0 §14) que no
-// salieron (ni están saliendo) quedan resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
+// La orden se canceló o falló: sus pasos del titular, las claves de sus equipos (0.16.0 §14) y los
+// reintentos de la TV (0.17.0 §12.2, B38) que no salieron (ni están saliendo) quedan resuelto_manual con
+// el motivo (su depósito cifrado se borra). Lo en_curso termina; lo hecho no se deshace. La activación de
+// Internet (aprovisionar) no se toca.
 func (q *Queries) DetenerPasosTitular(ctx context.Context, arg DetenerPasosTitularParams) ([]IntegracionPendiente, error) {
 	rows, err := q.db.Query(ctx, detenerPasosTitular,
 		arg.Motivo,

@@ -294,6 +294,58 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
             return true;
         }
 
+        const tv = /^\/api\/v1\/ordenes\/(\d+)\/tv$/.exec(ruta);
+        if (tv && metodo === "GET") {
+            const o = visibles.find((x) => x.id === Number(tv[1]));
+            if (!o) return noEncontrado(route).then(() => true);
+            const sinTV: Schema<"TVOrden"> = {
+                disponible: false,
+                noDisponible: "sin_iptv",
+                entrega: "ninguno",
+                usuario: null,
+                conContrasena: false,
+                anotadoEn: null,
+                mensaje: "no_aplica",
+                estado: "ninguna",
+                internet: "ninguna",
+                intentos: [],
+                puedeAnotar: false,
+                puedeReintentar: false,
+                pedidaAlCerrar: false,
+                credencialesDescartadas: false,
+                descarteCodigo: null,
+            };
+            await json(route, esc.tv.get(o.id) ?? sinTV);
+            return true;
+        }
+        const reintentarTV = /^\/api\/v1\/ordenes\/(\d+)\/reintentar-tv$/.exec(ruta);
+        if (reintentarTV && metodo === "POST") {
+            if (!puede("ordenes.reintentar_tv")) return prohibido(route).then(() => true);
+            const ordenId = Number(reintentarTV[1]);
+            const o = visibles.find((x) => x.id === ordenId);
+            const t = esc.tv.get(ordenId);
+            if (!o || !t) return noEncontrado(route).then(() => true);
+            esc.reintentosTV.push({ ordenId, cuerpo, idempotencia: c.idempotencia });
+            const b = (cuerpo ?? {}) as Partial<Schema<"EntradaReintentarTV">>;
+            const nuevo: Schema<"IntentoTV"> = {
+                ...(t.actual as Schema<"IntentoTV">),
+                id: "0190f000-0000-7000-8000-00000000b382",
+                intento: (t.actual?.intento ?? 0) + 1,
+                origen: "reintento",
+                estado: "en_proceso",
+                usuario: b.usuario ?? t.actual?.usuario ?? null,
+                conContrasena: Boolean(b.contrasena),
+                causa: null,
+                causaTexto: null,
+                codigoNodo: null,
+                detalle: null,
+                resueltoEn: null,
+            };
+            esc.tv.set(ordenId, { ...t, estado: "en_proceso", actual: nuevo, intentos: [nuevo, ...(t.intentos ?? [])], puedeReintentar: false });
+            await json(route, soloOrden(o));
+            return true;
+        }
+
         const deOrden = /^\/api\/v1\/ordenes\/(\d+)(?:\/([a-z-]+)(?:\/[^/]+\/quitar)?)?$/.exec(ruta);
         if (deOrden) {
             if (!veTodas && !puede("ordenes.ver_propias")) return prohibido(route).then(() => true);

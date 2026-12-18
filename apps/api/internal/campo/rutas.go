@@ -283,10 +283,11 @@ func (m *Modulo) Registrar(api huma.API) {
 	m.registrarCobros(api)
 	m.registrarBienvenida(api)
 	m.registrarClaves(api)
+	m.registrarTV(api)
 	// Datos de operaciones del lote que no son el cuerpo de una acción del panel: se publican
 	// como componentes para que packages/sync los tome del contrato.
 	for _, v := range []any{EntradaAgregarFormularioCampo{}, EntradaQuitarFormularioCampo{}, EntradaEditarNotaCampo{}, EntradaEliminarNotaCampo{},
-		EntradaAnotarClaveEquipo{}, EntradaOmitirClaves{}} {
+		EntradaAnotarClaveEquipo{}, EntradaOmitirClaves{}, EntradaAnotarTV{}} {
 		api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(v), true, "")
 	}
 

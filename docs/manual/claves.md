@@ -59,6 +59,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/campo?vista=pendientes` | `campo/por-enviar` | `docs/manual/campo/por-enviar.md` |
 | `/campo?vista=recibir` | `campo/por-recibir` | `docs/manual/campo/por-recibir.md` |
 | `/campo (sin señal)` | `campo/sin-senal` | `docs/manual/campo/sin-senal.md` |
+| `/campo?orden=N&paso=tv` | `campo/tv` | `docs/manual/campo/tv.md` |
 | `/campo (ubicación y turno)` | `campo/ubicacion` | `docs/manual/campo/ubicacion.md` |
 | `/campo?vista=yo` | `campo/yo` | `docs/manual/campo/yo.md` |
 | `/comercial/[id]/cotizacion` | `comercial/cotizacion` | `docs/manual/comercial/cotizacion.md` |

@@ -248,6 +248,8 @@ type OrdenDetalle struct {
 	CorteManual *CorteManualOrden `json:"corteManual,omitempty" doc:"Solo en una orden de corte o reconexión de cable: la solicitud de Argos (causa visible) y lo que Iris le informa"`
 	// ClavesEquipo: el paso «Claves de los equipos» (contrato argosisp.md 0.16.0 §14).
 	ClavesEquipo *ClavesEquipoOrden `json:"clavesEquipo,omitempty" doc:"Solo en una instalación o una visita: si el paso está disponible (Argos en 0.16.0), si la empresa lo exige y las claves anotadas, sin la clave ni el usuario"`
+	// TV: el paso «TV del cliente» y el estado del paso Nodo (contrato argosisp.md 0.17.0 §12.2).
+	TV *TVOrden `json:"tv,omitempty" doc:"Solo en una instalación: si el servicio tiene TV que dar de alta, lo que anotó el técnico (sin la contraseña) y cada pedido del paso Nodo"`
 }
 
 // CitaOrden es la cita de la agenda de una orden programada.

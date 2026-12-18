@@ -91,6 +91,8 @@ export interface ApiCampo {
     fechasPaquete: string[];
     /** Claves de los equipos que llegaron en el lote (la API las cifra y las manda a Argos). */
     clavesRecibidas: { ordenId: number; operacionId: string; clave: string }[];
+    /** Usuario y contraseña de TV que llegaron en el lote (0.17.0 §12.2; la API los cifra). */
+    tvRecibida: { ordenId: number; tipo: string; usuario?: string; contrasena?: string }[];
     /** Si no es null, GET /campo/paquete responde con este problema. */
     fallarPaquete: Problema | null;
     /** El técnico tiene una contraseña temporal (`usuario.cambioContrasenaRequerido` en GET /yo). */
@@ -183,6 +185,7 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
         lotes: [],
         llamadasDirectas: [],
         clavesRecibidas: [],
+        tvRecibida: [],
         lotesDe: [],
         resultados: [],
         peticiones: [],
@@ -394,6 +397,28 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
                     actualizadoEn: cuando,
                 });
                 o.clavesEquipo = { disponible: c.disponible, exigidas: c.exigidas, equipos };
+                break;
+            }
+            case "orden.anotar_tv":
+            case "orden.reintentar_tv": {
+                // Como la API: la contraseña queda solo en su depósito cifrado (aquí, en `tvRecibida`); la
+                // orden guarda el usuario y si hubo contraseña. Nunca vuelve en una respuesta.
+                const t = o.tv;
+                if (!t?.disponible) {
+                    rechazadas.add(ordenId);
+                    return conOrden({ id: op.id, estado: "rechazada", error: problema("tv_no_disponible", 422, "Regla de negocio") });
+                }
+                api.tvRecibida.push({
+                    ordenId,
+                    tipo: op.tipo,
+                    ...(d.usuario ? { usuario: String(d.usuario) } : {}),
+                    ...(d.contrasena ? { contrasena: String(d.contrasena) } : {}),
+                });
+                if (op.tipo === "orden.anotar_tv") {
+                    o.tv = { ...t, usuario: d.usuario ? String(d.usuario) : null, conContrasena: Boolean(d.contrasena), anotadoEn: cuando, mensaje: t.entrega === "iris" && d.contrasena ? "por_enviar" : "no_aplica" };
+                } else {
+                    o.tv = { ...t, estado: "en_proceso", puedeReintentar: false };
+                }
                 break;
             }
             case "orden.omitir_claves":

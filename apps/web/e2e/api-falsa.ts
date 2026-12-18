@@ -188,6 +188,7 @@ export const PERMISOS_ADMIN: Permiso[] = [
     "ordenes.aplicar_datos_argos",
     "ordenes.descartar_datos_argos",
     "ordenes.reemplazar_clave_equipo",
+    "ordenes.reintentar_tv",
     "integraciones.ver",
     // Vínculo del técnico con Argos (contrato 0.5.0, #81).
     "agenda.vincular_argos",

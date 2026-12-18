@@ -173,6 +173,10 @@ export interface DatosPorTipo {
     // clave va solo en la cola local, cifrada, hasta que la operación queda aplicada o duplicada.
     "equipo.anotar_clave": Schema<"EntradaAnotarClaveEquipo">;
     "orden.omitir_claves": Schema<"EntradaOmitirClaves">;
+    // TV en la orden de instalación (contrato argosisp.md 0.17.0 §12.2, B38). La contraseña de TV va
+    // solo en la cola local, cifrada, hasta que la operación queda aplicada o duplicada.
+    "orden.anotar_tv": Schema<"EntradaAnotarTV">;
+    "orden.reintentar_tv": Schema<"EntradaReintentarTV">;
 }
 
 /** Una operación tal como viaja en `POST /sync/lote` (`OperacionLote` con `datos` tipados). */

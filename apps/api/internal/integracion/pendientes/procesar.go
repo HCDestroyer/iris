@@ -181,10 +181,15 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 	var partes []conector.Parte
 	if f.TransitoID.Valid {
 		d, err := m.leerTransito(ctx, pendientesbd.New(nucleo.BDDe(ctx)), f)
-		if errors.Is(err, errVencido) && conClaveWifi(f.Operacion) {
+		if errors.Is(err, errVencido) && conClaveWifi(f.Operacion) && claveWifiRequerida(ctx, nucleo.BDDe(ctx), f) {
 			// La clave Wi-Fi ya se descartó (rechazo o 7 días): se pide otra vez (otro intento).
 			r.Negocio, r.Codigo, r.Error = true, CodigoClaveDescartada, "la clave Wi-Fi ya se descartó: pide el cambio otra vez"
 			return r
+		}
+		if errors.Is(err, errVencido) && conContrasenaTV(f.Operacion) {
+			// Solo faltaba la contraseña de TV (7 días o 24 h agotado): nunca bloquea Internet. Sale sin
+			// ella (Argos usa o genera la contraseña) y campo marca credenciales_vencidas.
+			err, d = nil, Transito{}
 		}
 		if errors.Is(err, errVencido) && f.Operacion == OpClaveEquipo {
 			// La clave del equipo se borró (7 días) sin llegar: se anota en Argos (§14.5).
@@ -667,9 +672,16 @@ func nuevoResolver(m *Modulo) *auditoria.Caso[resultadoIntento, Pendiente] {
 					return Pendiente{}, err
 				}
 			}
+			if reemplazo == nil {
+				// 0.17.0: credenciales de TV rechazadas en un pedido que también activa Internet: se
+				// reenvía sin ellas (Argos las genera) para que Internet no espere a la TV.
+				if f, reemplazo, err = m.reenvioSinCredencialesTV(ctx, t, f, in.ahora); err != nil {
+					return Pendiente{}, err
+				}
+			}
 			if f.Estado == EstadoFallidoNegocio && f.Operacion == OpAprovisionar && deref(f.CodigoError) == CodigoCapacidadNoDisponible {
 				// §4.3: sin la marca wifi, Argos rechaza el campo wifi; se reenvía sin él, con otra clave.
-				if f, reemplazo, err = aprovisionarSinWifi(ctx, t, f, in.ahora); err != nil {
+				if f, reemplazo, err = m.aprovisionarSinWifi(ctx, t, f, in.ahora); err != nil {
 					return Pendiente{}, err
 				}
 			}

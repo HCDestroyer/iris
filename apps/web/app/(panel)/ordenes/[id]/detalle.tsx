@@ -34,6 +34,7 @@ import { usePestanaUrl } from "@/lib/pestanas";
 import { useSesion } from "@/lib/sesion";
 import { BarraAccionesOrden } from "./acciones";
 import { ClavesEquipoOrden } from "./claves-equipo";
+import { TVOrdenPanel } from "./tv";
 import { Firma, Fotos, Gps, MaterialesYEquipos, Notas } from "./evidencias";
 import { Formularios, Pausas } from "./formularios";
 import { PendientesArgos } from "./pendientes-argos";
@@ -282,6 +283,7 @@ function Detalle({ id }: { id: number }) {
                                 contenido: (
                                     <div className="grid gap-4">
                                         <AvisoDatosArgos orden={o} recargar={recargar} />
+                                        {o.tipo === "instalacion" ? <TVOrdenPanel ordenId={o.id} /> : null}
                                         {o.tipo === "instalacion" || o.tipo === "visita" ? <ClavesEquipoOrden ordenId={o.id} /> : null}
                                         {verPendientes ? (
                                             <PendientesArgos ordenId={o.id} alCambiar={() => void pendientes.refrescar()} />

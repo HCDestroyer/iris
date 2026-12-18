@@ -209,6 +209,20 @@ func nuevoArgosTitular(t *testing.T) *argosTitular {
 			n := a.n
 			a.mu.Unlock()
 			json200(w, 202, `{"aprovisionamiento_id":`+strconv.Itoa(7000+n)+`,"estado":"en_proceso"}`)
+		case strings.HasSuffix(ruta, "/reintentar-iptv"):
+			// 0.17.0 §12.2: un aprovisionamiento nuevo, solo del paso Nodo.
+			a.mu.Lock()
+			a.n++
+			n := a.n
+			a.mu.Unlock()
+			json200(w, 202, `{"aprovisionamiento_id":`+strconv.Itoa(7500+n)+`,"estado":"en_proceso"}`)
+		case strings.HasSuffix(ruta, "/activar-instalacion") && l.JSON["iptv"] != nil:
+			// 0.17.0 §3: con iptv, activa y crea un aprovisionamiento tipo iptv.
+			a.mu.Lock()
+			a.n++
+			n := a.n
+			a.mu.Unlock()
+			json200(w, 200, `{"servicio_id":1,"estado":"activo","aprovisionamiento_id":`+strconv.Itoa(7600+n)+`}`)
 		case strings.HasSuffix(ruta, "/wifi"):
 			a.mu.Lock()
 			a.n++

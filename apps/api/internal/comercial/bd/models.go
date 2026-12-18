@@ -751,6 +751,55 @@ type CampoTiposOrden struct {
 	CargoConceptoID  *int64
 }
 
+type CampoTvIntento struct {
+	ID                  uuid.UUID
+	OrdenID             int64
+	EmpresaID           *int64
+	ServicioID          int64
+	Intento             int32
+	Origen              string
+	IdempotencyKey      string
+	PendienteID         *int64
+	ActivacionID        *uuid.UUID
+	AprovisionamientoID *int64
+	ReintentaID         *int64
+	Usuario             *string
+	ConContrasena       bool
+	Estado              string
+	Causa               *string
+	CodigoNodo          *string
+	Reintentable        *bool
+	Detalle             *string
+	AbonadoEstado       *string
+	Equipos             *int32
+	PedidoPor           *int64
+	ConsultadoEn        *time.Time
+	ResueltoEn          *time.Time
+	EntranteID          *int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type CampoTvOrdene struct {
+	OrdenID           int64
+	EmpresaID         *int64
+	Usuario           *string
+	ConContrasena     bool
+	TransitoID        *uuid.UUID
+	TransitoMensajeID *uuid.UUID
+	Entrega           string
+	MensajeEstado     string
+	MensajeClave      *string
+	AnotadoPor        *int64
+	AnotadoEn         *time.Time
+	OperacionID       *uuid.UUID
+	Version           int32
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	DescartadasEn     *time.Time
+	DescarteCodigo    *string
+}
+
 type ComercialActividad struct {
 	ID            int64
 	EmpresaID     *int64

@@ -425,13 +425,15 @@ WHERE id = @id AND estado = 'fallido_negocio'
 RETURNING *;
 
 -- name: DetenerPasosTitular :many
--- La orden se canceló o falló: sus pasos del titular y las claves de sus equipos (0.16.0 §14) que no
--- salieron (ni están saliendo) quedan resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
+-- La orden se canceló o falló: sus pasos del titular, las claves de sus equipos (0.16.0 §14) y los
+-- reintentos de la TV (0.17.0 §12.2, B38) que no salieron (ni están saliendo) quedan resuelto_manual con
+-- el motivo (su depósito cifrado se borra). Lo en_curso termina; lo hecho no se deshace. La activación de
+-- Internet (aprovisionar) no se toca.
 UPDATE integracion.pendientes
 SET estado = 'resuelto_manual', resuelto_motivo = @motivo::text, resuelto_como = @motivo::text, resuelto_por = sqlc.narg(resuelto_por),
     resuelto_en = @ahora::timestamptz, tomado_en = NULL, version = version + 1, updated_at = now()
 WHERE entidad = 'orden' AND entidad_id = @orden_id::text
-    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo')
+    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo', 'reintentar_iptv')
     AND estado IN ('pendiente', 'bloqueado', 'fallido_negocio', 'agotado')
 RETURNING *;
 
@@ -469,11 +471,12 @@ WHERE orden_id = @orden_id::bigint AND NOT en_revision;
 SELECT estado FROM campo.ordenes WHERE id = @id::bigint;
 
 -- name: DescartarClavesAgotadas :execrows
--- La clave Wi-Fi de un pendiente agotado (Argos no respondió) se descarta a las 24 h (0.9.0 §12.1).
+-- La clave Wi-Fi o la contraseña de TV de un pendiente agotado (Argos no respondió) se descarta a las
+-- 24 h (0.9.0 §12.1; 0.17.0 §12.2: activar-instalacion y reintentar-iptv también la llevan).
 UPDATE integracion.datos_transito SET cifrado = NULL, llave_cifrada = NULL, borrado_en = @ahora, motivo_borrado = 'vencido'
 WHERE cifrado IS NOT NULL AND id IN (
     SELECT transito_id FROM integracion.pendientes
-    WHERE operacion IN ('aprovisionar', 'cambiar_wifi') AND estado = 'agotado' AND transito_id IS NOT NULL AND updated_at < @antes);
+    WHERE operacion IN ('aprovisionar', 'cambiar_wifi', 'activar_instalacion', 'reintentar_iptv') AND estado = 'agotado' AND transito_id IS NOT NULL AND updated_at < @antes);
 
 -- Cobro de la instalación (contrato 0.14.3 §3) -------------------------------------------------
 

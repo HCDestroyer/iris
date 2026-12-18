@@ -220,7 +220,7 @@ func (m *Modulo) nuevoLeerPaquete() *auditoria.Caso[EntradaPaquete, Paquete] {
 			if err != nil {
 				return Paquete{}, err
 			}
-			ordenes, err := ordenesCampo(ctx, t, q, filas)
+			ordenes, err := m.ordenesCampo(ctx, t, q, filas)
 			if err != nil {
 				return Paquete{}, err
 			}
@@ -324,7 +324,7 @@ func (m *Modulo) nuevoLeerCambios() *auditoria.Caso[EntradaCambios, Cambios] {
 					suyas = append(suyas, f)
 				}
 			}
-			completas, err := ordenesCampo(ctx, t, q, suyas)
+			completas, err := m.ordenesCampo(ctx, t, q, suyas)
 			if err != nil {
 				return Cambios{}, err
 			}
@@ -450,12 +450,15 @@ func ordenarPorRuta(ordenes []OrdenCampo, ruta []int64) {
 
 // ordenesCampo arma las órdenes con sus instantáneas de Argos (sin el comodato: se lee fuera
 // de la transacción, completarInventario).
-func ordenesCampo(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, filas []campobd.CampoOrden) ([]OrdenCampo, error) {
+func (m *Modulo) ordenesCampo(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, filas []campobd.CampoOrden) ([]OrdenCampo, error) {
 	det, err := detalles(ctx, q, filas)
 	if err != nil {
 		return nil, err
 	}
 	if err := completarClaves(ctx, t, q, det); err != nil {
+		return nil, err
+	}
+	if err := m.completarTV(ctx, t, q, det); err != nil {
 		return nil, err
 	}
 	clientes, servicios := []int64{}, []int64{}

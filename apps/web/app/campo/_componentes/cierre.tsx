@@ -33,6 +33,7 @@ import { useAccionPie } from "./accion-pie";
 import { AvisoClavesNoDisponibles } from "./claves";
 import { useCampo } from "./contexto";
 import { HojaCampo } from "./hoja";
+import { AvisoTVAlCerrar } from "./tv";
 import { useUbicacion } from "./ubicacion";
 
 /** GPS del cierre o de la falla si el permiso ya está dado (no pregunta dentro del diálogo). */
@@ -130,21 +131,25 @@ export function PasoCierre({ orden }: { orden: OrdenVista }) {
         );
     }
     if (faltan.length > 0) {
+        // El aviso de la TV también aquí: el técnico lo ve antes de llegar a la firma.
         return (
-            <Aviso tono="warning" icono={Lock} titulo="Antes de la firma falta:" data-testid="falta-para-firmar">
-                <ul className="list-disc pl-4">
-                    {faltan.map((f) => (
-                        <li key={f}>{f}</li>
-                    ))}
-                </ul>
-                <div className="mt-3 flex flex-wrap gap-2">
-                    {pendientes.map((p) => (
-                        <Boton key={p.paso} variante="secundario" tamano="lg" onClick={() => navegar({ tipo: "orden", id: orden.id, paso: p.paso })}>
-                            Ir a {p.titulo.toLowerCase()}
-                        </Boton>
-                    ))}
-                </div>
-            </Aviso>
+            <>
+                <AvisoTVAlCerrar orden={orden} />
+                <Aviso tono="warning" icono={Lock} titulo="Antes de la firma falta:" data-testid="falta-para-firmar">
+                    <ul className="list-disc pl-4">
+                        {faltan.map((f) => (
+                            <li key={f}>{f}</li>
+                        ))}
+                    </ul>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        {pendientes.map((p) => (
+                            <Boton key={p.paso} variante="secundario" tamano="lg" onClick={() => navegar({ tipo: "orden", id: orden.id, paso: p.paso })}>
+                                Ir a {p.titulo.toLowerCase()}
+                            </Boton>
+                        ))}
+                    </div>
+                </Aviso>
+            </>
         );
     }
     if (!acciones.cerrar) {
@@ -154,7 +159,12 @@ export function PasoCierre({ orden }: { orden: OrdenVista }) {
             </Aviso>
         );
     }
-    return <FirmaYCierre orden={orden} />;
+    return (
+        <>
+            <AvisoTVAlCerrar orden={orden} />
+            <FirmaYCierre orden={orden} />
+        </>
+    );
 }
 
 function FirmaYCierre({ orden }: { orden: OrdenVista }) {

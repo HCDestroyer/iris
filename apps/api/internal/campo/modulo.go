@@ -273,7 +273,7 @@ type Modulo struct {
 	// Cobro de la instalación (cobro.go; 0.9.0 §3, B15).
 	RegistrarCobro    *RegistradorCobro
 	avisoCobro        *auditoria.Caso[pendientes.Registro, bool]
-	activacionSinWifi *auditoria.Caso[string, bool]
+	activacionSinWifi *auditoria.Caso[entradaSinWifi, bool]
 	avisoFactura      *auditoria.Caso[avisoFacturaEntrada, bool]
 	VerCobros         *auditoria.Caso[EntradaVerOrden, []Cobro]
 	SeguirCobro       *auditoria.Caso[entradaCobroArgos, *Cobro]
@@ -282,6 +282,13 @@ type Modulo struct {
 	OmitirClaves      *auditoria.Caso[EntradaOmitirClaves, Orden]
 	VerClaves         *auditoria.Caso[EntradaVerOrden, ClavesEquipoOrden]
 	ReemplazarClave   *auditoria.Caso[EntradaReemplazarClave, ClaveEquipoOrden]
+	// TV en la orden (tv.go; contrato 0.17.0 §12.2, B38).
+	AnotarTV     *auditoria.Caso[EntradaAnotarTV, Orden]
+	ReintentarTV *auditoria.Caso[EntradaReintentarTV, Orden]
+	VerTV        *auditoria.Caso[EntradaVerOrden, TVOrden]
+	ResolverTV   *auditoria.Caso[EntradaResolverTV, ResultadoResolver]
+	// ResolverMensajeTV: el resultado del aviso con las credenciales (actor sistema).
+	ResolverMensajeTV *auditoria.Caso[EntradaMensajeTV, ResultadoResolver]
 	// Bienvenida en la orden (bienvenida.go; 0.9.0 §12.5, B16).
 	VerBienvenida        *auditoria.Caso[EntradaVerOrden, Bienvenida]
 	ReenviarBienvenida   *auditoria.Caso[EntradaReenviarBienvenida, Bienvenida]
@@ -328,6 +335,11 @@ func Nuevo(cfg Config) *Modulo {
 	m.AnotarClaveEquipo = m.nuevoAnotarClaveEquipo()
 	m.OmitirClaves = m.nuevoOmitirClaves()
 	m.VerClaves = m.nuevoVerClaves()
+	m.AnotarTV = m.nuevoAnotarTV()
+	m.ReintentarTV = m.nuevoReintentarTV()
+	m.VerTV = m.nuevoVerTV()
+	m.ResolverTV = m.nuevoResolverTV()
+	m.ResolverMensajeTV = m.nuevoResolverMensajeTV()
 	m.ReemplazarClave = m.nuevoReemplazarClave()
 	m.FallarOrden = m.nuevoFallarOrden()
 	m.CancelarOrden = m.nuevoCancelarOrden()

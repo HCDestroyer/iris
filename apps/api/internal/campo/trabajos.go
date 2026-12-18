@@ -102,6 +102,9 @@ func (m *Modulo) SuscribirActivaciones(bus *integracion.Bus, bd nucleo.BD, log *
 	for _, ev := range []string{pendientes.EventoHecho, pendientes.EventoFallido, pendientes.EventoResueltoManual} {
 		bus.Suscribir("campo.activacion_pendiente", ev, pendiente)
 	}
+	// El mensaje con las credenciales de TV (B38): enviado solo cuando la mensajería lo confirma.
+	m.suscribirMensajeTV(bus, bd, log)
+	m.suscribirCierreSinTV(bus, bd, log)
 	bus.Suscribir("campo.activacion_webhook", argos.EventoInstalacionResuelta, func(ctx context.Context, e integracion.Evento) error {
 		err := m.resolverDesdeWebhook(nucleo.ConBD(ctx, bd), e.Payload)
 		if err != nil {

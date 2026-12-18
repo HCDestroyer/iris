@@ -16,6 +16,7 @@ import { useCampo } from "../../campo/contexto";
 import { AvisoClavesNoDisponibles } from "./Claves";
 import { EstadoAdjunto } from "./Fotos";
 import { LienzoFirma } from "./LienzoFirma";
+import { AvisoTVAlCerrar } from "./TV";
 
 /** Lo hecho en la orden, en palabras del cliente: checklist, fotos, materiales y equipos. */
 export function ResumenTrabajo({ orden }: { orden: OrdenVista }) {
@@ -91,21 +92,24 @@ export function PasoCierre({ orden }: { orden: OrdenVista }) {
             );
         case "falta":
             return (
-                <Aviso
-                    tono="warning"
-                    icono={Lock}
-                    titulo="Antes de la firma falta:"
-                    testID="falta-para-firmar"
-                    accion={etapa.pasos.map((p) => (
-                        <Boton key={p.paso} variante="secundario" alPresionar={() => navegar({ tipo: "orden", id: orden.id, paso: p.paso })}>
-                            {`Ir a ${p.titulo.toLowerCase()}`}
-                        </Boton>
-                    ))}
-                >
-                    {etapa.faltan.map((f) => (
-                        <Texto key={f}>• {f}</Texto>
-                    ))}
-                </Aviso>
+                <>
+                    <AvisoTVAlCerrar orden={orden} />
+                    <Aviso
+                        tono="warning"
+                        icono={Lock}
+                        titulo="Antes de la firma falta:"
+                        testID="falta-para-firmar"
+                        accion={etapa.pasos.map((p) => (
+                            <Boton key={p.paso} variante="secundario" alPresionar={() => navegar({ tipo: "orden", id: orden.id, paso: p.paso })}>
+                                {`Ir a ${p.titulo.toLowerCase()}`}
+                            </Boton>
+                        ))}
+                    >
+                        {etapa.faltan.map((f) => (
+                            <Texto key={f}>• {f}</Texto>
+                        ))}
+                    </Aviso>
+                </>
             );
         case "pausada":
             return (
@@ -114,7 +118,12 @@ export function PasoCierre({ orden }: { orden: OrdenVista }) {
                 </Aviso>
             );
         case "firmar":
-            return <FirmaYCierre orden={orden} />;
+            return (
+                <>
+                    <AvisoTVAlCerrar orden={orden} />
+                    <FirmaYCierre orden={orden} />
+                </>
+            );
     }
 }
 

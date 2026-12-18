@@ -240,6 +240,10 @@ func (m *Modulo) nuevoCerrarOrden() *auditoria.Caso[EntradaCerrarOrden, Orden] {
 			}
 			payload := payloadCerrada(f, tipo.Codigo, d)
 			act.alPayload(payload)
+			// TV (0.17.0 §12.2): el pedido de TV del cierre y el mensaje que ya no sale.
+			if err := m.tvAlCerrar(ctx, t, q, f, tipo.Codigo, resultado, act); err != nil {
+				return f, "", err
+			}
 			marcarClavesEnCerrada(payload, d)
 			var plantilla *campobd.CampoPlantillasChecklist
 			if f.PlantillaID != nil {

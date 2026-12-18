@@ -19,6 +19,9 @@ export const TIPOS_CIFRADOS: readonly string[] = [
     "orden.firmar_contrato",
     // La clave (y el usuario) de un equipo del cliente (0.16.0 §14.5).
     "equipo.anotar_clave",
+    // El usuario y la contraseña de TV del cliente (0.17.0 §12.2, B38), también al reintentar.
+    "orden.anotar_tv",
+    "orden.reintentar_tv",
 ];
 
 /** ¿Los `datos` de esta operación van cifrados en el teléfono? */

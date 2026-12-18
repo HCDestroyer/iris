@@ -11,6 +11,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 )
@@ -181,6 +182,15 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 			if err := json.Unmarshal(a.Variables, &variables); err != nil {
 				return preparado{}, err
 			}
+			if p.Codigo == PlantillaCredencialesTV {
+				// La contraseña de TV sale del depósito solo para este envío (avisos_tv.go).
+				if err := m.abrirCredencialesTV(ctx, t, a, variables); err != nil {
+					if errors.Is(err, pendientes.ErrTransitoVencido) {
+						return preparado{Accion: accionNada, Final: true}, m.fallar(ctx, t, a, MotivoRechazado, texto("credenciales_tv_vencidas"))
+					}
+					return preparado{}, err
+				}
+			}
 			cliente := a.ClienteID
 			datos, err := datosParaEnvio(ctx, q, p, variables, a.EmpresaID, &cliente, a.ServicioID)
 			if err != nil {
@@ -223,7 +233,12 @@ func nuevoRegistrarEnvio(m *Modulo) *auditoria.Caso[entradaRegistrar, registrado
 				if err != nil {
 					return registrado{}, err
 				}
-				if err := t.Emitir("aviso.enviado", map[string]any{"aviso_id": f.ID, "canal": f.Canal, "canal_id": f.CanalID, "origen": f.Origen}); err != nil {
+				if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
+					return registrado{}, err
+				}
+				// idempotency_key: campo confirma con ella el mensaje con las credenciales de TV (B38).
+				if err := t.Emitir("aviso.enviado", map[string]any{"aviso_id": f.ID, "canal": f.Canal, "canal_id": f.CanalID, "origen": f.Origen,
+					"idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID, "plantilla": f.Plantilla}); err != nil {
 					return registrado{}, err
 				}
 				if f.CanalID != nil {
@@ -272,9 +287,12 @@ func (m *Modulo) fallar(ctx context.Context, t *auditoria.Tx, a mensajeriabd.Men
 	if err != nil {
 		return err
 	}
+	if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
+		return err
+	}
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
 	return t.Emitir("aviso.fallido", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
-		"canal": f.Canal, "motivo": motivo, "detalle": f.Detalle, "origen": f.Origen, "cliente_id": f.ClienteID})
+		"canal": f.Canal, "motivo": motivo, "detalle": f.Detalle, "origen": f.Origen, "cliente_id": f.ClienteID, "plantilla": f.Plantilla})
 }
 
 // bloqueable: el aviso es auto, todavía está en cola y nunca salió (ni un envío en curso ni un intento
@@ -321,9 +339,12 @@ func (m *Modulo) bloquear(ctx context.Context, t *auditoria.Tx, a mensajeriabd.M
 	if err != nil {
 		return err
 	}
+	if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
+		return err
+	}
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
 	return t.Emitir("aviso.bloqueado", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
-		"cliente_id": f.ClienteID, "canal": f.Canal, "origen": f.Origen, "motivo": motivo, "detalle": f.Detalle})
+		"cliente_id": f.ClienteID, "canal": f.Canal, "origen": f.Origen, "motivo": motivo, "detalle": f.Detalle, "plantilla": f.Plantilla})
 }
 
 // entregar deja el aviso entregado y emite aviso.entregado (el webhook final hacia Argos). Una
