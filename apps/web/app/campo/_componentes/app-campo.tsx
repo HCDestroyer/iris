@@ -333,6 +333,7 @@ function ConMotor({
             actual?.motor.detener();
             actual?.posiciones.detener();
             actual?.chat.detener();
+            actual?.vivo?.detener();
             // Una verificación tardía del motor de una sesión ya cerrada no saca a quien entró después.
             if (vivo) {
                 alSesionAjena(sesion.nombre);
@@ -351,6 +352,7 @@ function ConMotor({
                     m.motor.detener();
                     m.posiciones.detener();
                     m.chat.detener();
+                    m.vivo?.detener();
                     m.almacen.cerrar();
                 }
             })
@@ -360,6 +362,7 @@ function ConMotor({
             actual?.motor.detener();
             actual?.posiciones.detener();
             actual?.chat.detener();
+            actual?.vivo?.detener();
             actual?.almacen.cerrar();
         };
     }, [sesion.usuarioId, sesion.nombre, empresa, intento, alSesionAjena, sesion.empresas.length]);
@@ -382,6 +385,22 @@ function ConMotor({
         }
     }, [rastreador, registrarFinTurno]);
 
+    // Aviso en vivo (GET /campo/eventos): solo con la app a la vista; al ocultarla se cierra y al
+    // volver se reabre (el motor ya sincroniza al volver la señal o la vista).
+    useEffect(() => {
+        const vivoCampo = abierto?.vivo;
+        if (!vivoCampo) {
+            return undefined;
+        }
+        const alCambiar = () => (document.visibilityState === "visible" ? vivoCampo.alFrente() : vivoCampo.aSegundoPlano());
+        alCambiar();
+        document.addEventListener("visibilitychange", alCambiar);
+        return () => {
+            document.removeEventListener("visibilitychange", alCambiar);
+            vivoCampo.aSegundoPlano();
+        };
+    }, [abierto]);
+
     // Un 401 con la app abierta (sesión vencida o revocada): lo sensible se olvida en el momento.
     useEffect(() => {
         if (!abierto) {
@@ -398,7 +417,7 @@ function ConMotor({
             if (!abierto) {
                 return;
             }
-            const { motor, posiciones, almacen, chat } = abierto;
+            const { motor, posiciones, almacen, chat, vivo: avisoVivo } = abierto;
             // Antes del primer await: con mala señal, `cerrarSesionApi` tarda y no deben entrar
             // puntos nuevos después de tocar «Cerrar sesión» (la cola, además, queda cerrada).
             rastreador?.terminarTurno();
@@ -406,6 +425,7 @@ function ConMotor({
             motor.detener();
             posiciones.detener();
             chat.detener();
+            avisoVivo?.detener();
             // El turno es de esta persona: el próximo que entre en el teléfono empieza fuera de turno.
             olvidarTurno(sesion.usuarioId, empresa);
             if (conservarPendientes) {

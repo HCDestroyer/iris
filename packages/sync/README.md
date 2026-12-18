@@ -75,6 +75,14 @@ se inyectan.
 - **Orden del día** (`compararOrdenesDelDia`): primero la ruta publicada (`ruta.ordenIds` del
   paquete, en su orden), luego la hora de la cita de la agenda (`cita.inicio`, o
   `programadaInicio` sin cita; las sin hora al final) y el número.
+- **Aviso en vivo** (`vivo.ts`): `TiempoRealCampo` mantiene un flujo `GET /campo/eventos` (con
+  `crearVivoCampoFetch`, que comparte el lector SSE del chat, `abrirFlujoSSE`) solo con la app al
+  frente (`alFrente`, `aSegundoPlano`, `detener`): reconecta a los 3 s (el doble tras flujos cortos,
+  hasta 5 min), espera el `Retry-After` de un 429/503 y se detiene con 401/403. Cada `cambios` llama
+  `motor.avisoDelServidor()`, que despierta la pasada (sin saltarse la espera tras una falla). Al
+  traer una orden cuyo cliente, servicio o datos copiados cambiaron (`datosDelClienteCambiaron`), la
+  `OrdenVista` lleva `datosClienteActualizados: true` hasta `descartarDatosCliente` (solo en memoria):
+  la pantalla muestra «Datos del cliente actualizados». La cola se sigue aplicando encima.
 - **Ubicación en vivo** (`ColaPosiciones`, aparte del motor): cola de puntos GPS en la misma base
   (tabla `posiciones` de Dexie v3, clave = hora del punto en ms) y envío en lote a
   `POST /campo/posiciones` (`crearTransportePosicionesApi`, `X-Iris-Canal: campo`, mismo
@@ -131,6 +139,7 @@ await motor.registrar("orden.llegar", orden.id, { lat, lon, precision });
 | Archivo | Qué es |
 | --- | --- |
 | `motor.ts` | `MotorSync`: cola, lotes, conflictos, paquete, cambios, subidas, bucle y estado |
+| `vivo.ts` | `TiempoRealCampo` y `crearVivoCampoFetch`: aviso en vivo de `GET /campo/eventos`; `datosDelClienteCambiaron` |
 | `posiciones.ts` | `ColaPosiciones`: ubicación en vivo (cola, tope, límite por minuto, `Retry-After`) |
 | `aplicar.ts` | Aplicación optimista pura y regla del checklist |
 | `contrato.ts` | Alias de `@iris/contratos` (`Schema<"OrdenCampo">`…) y `DatosPorTipo` derivado de las entradas de cada acción |

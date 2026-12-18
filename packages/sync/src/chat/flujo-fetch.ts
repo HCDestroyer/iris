@@ -164,19 +164,101 @@ async function errorDe(r: RespuestaFlujo): Promise<ErrorTransporte> {
     return new ErrorTransporte("http", problema?.title ?? `HTTP ${r.status}`, r.status, problema, cabeceras);
 }
 
+/** Lo que oye `abrirFlujoSSE`: cada evento SSE crudo (sin comentarios) y el cierre. */
+export interface OyentesSSE {
+    alAbrir(): void;
+    alEvento(e: EventoSSE): void;
+    /** Sin `error` = el servidor cerró o el plazo del latido venció; nunca tras `cerrar()`. */
+    alCerrar(error?: ErrorTransporte): void;
+}
+
 /**
- * `AbrirFlujoChat` sobre un `fetch` con el cuerpo por partes. Cada llamada abre una sola petición;
- * el motor nunca abre otra sin cerrar la anterior.
+ * Abre una sola petición `GET` de `text/event-stream` con un `fetch` que entrega el cuerpo por
+ * partes y entrega cada evento crudo. La comparten el chat y el aviso en vivo de campo
+ * (`GET /campo/eventos`).
  */
-export function crearFlujoFetch(o: OpcionesFlujoFetch): AbrirFlujoChat {
+export function abrirFlujoSSE(o: OpcionesFlujoFetch, url: string, extra: Record<string, string>, oyentes: OyentesSSE): { cerrar(): void } {
     const sinLatidoMs = o.sinLatidoMs ?? SIN_LATIDO_MS;
     const programar = o.programar ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
     const cancelar = o.cancelar ?? ((id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>));
-    return (desde, oyentes: OyentesFlujo) => {
-        const control = new AbortController();
-        let cerrado = false;
-        let plazo: unknown = null;
-        const fin = (error?: ErrorTransporte) => {
+    const control = new AbortController();
+    let cerrado = false;
+    let plazo: unknown = null;
+    const fin = (error?: ErrorTransporte) => {
+        if (cerrado) {
+            return;
+        }
+        cerrado = true;
+        if (plazo !== null) {
+            cancelar(plazo);
+            plazo = null;
+        }
+        control.abort();
+        oyentes.alCerrar(error);
+    };
+    const renovar = () => {
+        if (plazo !== null) {
+            cancelar(plazo);
+        }
+        plazo = programar(() => fin(), sinLatidoMs);
+    };
+    const cabeceras: Record<string, string> = { ...o.cabeceras?.(), Accept: "text/event-stream", "Cache-Control": "no-cache", ...extra };
+    void (async () => {
+        try {
+            renovar();
+            const r = await o.fetch(`${o.baseUrl}${url}`, { method: "GET", headers: cabeceras, signal: control.signal });
+            if (cerrado) {
+                return;
+            }
+            if (!r.ok || !r.body) {
+                fin(r.ok ? new ErrorTransporte("red", "El flujo no trajo cuerpo") : await errorDe(r));
+                return;
+            }
+            oyentes.alAbrir();
+            renovar();
+            const lector = r.body.getReader();
+            const decodificador = new TextDecoder();
+            const sse = crearLectorSSE();
+            for (;;) {
+                const { done, value } = await lector.read();
+                if (cerrado) {
+                    void lector.cancel().catch(() => undefined);
+                    return;
+                }
+                // Al terminar se vacía el decodificador (un carácter partido al final).
+                const texto = done ? decodificador.decode() : decodificador.decode(value, { stream: true });
+                if (!done) {
+                    renovar();
+                }
+                let eventos: EventoSSE[];
+                try {
+                    eventos = sse.agregar(texto);
+                } catch (e) {
+                    if (e instanceof ErrorSSEGrande) {
+                        void lector.cancel().catch(() => undefined);
+                        fin(new ErrorTransporte("red", e.message));
+                        return;
+                    }
+                    throw e;
+                }
+                for (const e of eventos) {
+                    if (cerrado) {
+                        return;
+                    }
+                    oyentes.alEvento(e);
+                }
+                if (done) {
+                    break;
+                }
+            }
+            fin();
+        } catch (e) {
+            // Red cortada o abortado por `cerrar()` (en ese caso `fin` ya no avisa).
+            fin(cerrado ? undefined : new ErrorTransporte("red", e instanceof Error ? e.message : "Sin conexión"));
+        }
+    })();
+    return {
+        cerrar: () => {
             if (cerrado) {
                 return;
             }
@@ -186,92 +268,33 @@ export function crearFlujoFetch(o: OpcionesFlujoFetch): AbrirFlujoChat {
                 plazo = null;
             }
             control.abort();
-            oyentes.alCerrar(error);
-        };
-        const renovar = () => {
-            if (plazo !== null) {
-                cancelar(plazo);
-            }
-            plazo = programar(() => fin(), sinLatidoMs);
-        };
-        const url = `${o.baseUrl}${RUTA_FLUJO_CHAT}${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`;
-        const cabeceras: Record<string, string> = { ...o.cabeceras?.(), Accept: "text/event-stream", "Cache-Control": "no-cache" };
-        if (desde) {
-            cabeceras["Last-Event-ID"] = desde;
-        }
-        void (async () => {
-            try {
-                renovar();
-                const r = await o.fetch(url, { method: "GET", headers: cabeceras, signal: control.signal });
-                if (cerrado) {
+        },
+    };
+}
+
+/**
+ * `AbrirFlujoChat` sobre un `fetch` con el cuerpo por partes. Cada llamada abre una sola petición;
+ * el motor nunca abre otra sin cerrar la anterior.
+ */
+export function crearFlujoFetch(o: OpcionesFlujoFetch): AbrirFlujoChat {
+    return (desde, oyentes: OyentesFlujo) => {
+        const url = `${RUTA_FLUJO_CHAT}${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`;
+        return abrirFlujoSSE(o, url, desde ? { "Last-Event-ID": desde } : {}, {
+            alAbrir: () => oyentes.alAbrir(),
+            alCerrar: (error) => oyentes.alCerrar(error),
+            alEvento: (e) => {
+                if (!TIPOS_EVENTO.has(e.tipo)) {
                     return;
                 }
-                if (!r.ok || !r.body) {
-                    fin(r.ok ? new ErrorTransporte("red", "El flujo no trajo cuerpo") : await errorDe(r));
+                let evento: EventoChat;
+                try {
+                    evento = JSON.parse(e.datos) as EventoChat;
+                } catch {
+                    // Un evento ilegible no rompe el flujo (y su contenido nunca se registra).
                     return;
                 }
-                oyentes.alAbrir();
-                renovar();
-                const lector = r.body.getReader();
-                const decodificador = new TextDecoder();
-                const sse = crearLectorSSE();
-                for (;;) {
-                    const { done, value } = await lector.read();
-                    if (cerrado) {
-                        void lector.cancel().catch(() => undefined);
-                        return;
-                    }
-                    // Al terminar se vacía el decodificador (un carácter partido al final).
-                    const texto = done ? decodificador.decode() : decodificador.decode(value, { stream: true });
-                    if (!done) {
-                        renovar();
-                    }
-                    let eventos: EventoSSE[];
-                    try {
-                        eventos = sse.agregar(texto);
-                    } catch (e) {
-                        if (e instanceof ErrorSSEGrande) {
-                            void lector.cancel().catch(() => undefined);
-                            fin(new ErrorTransporte("red", e.message));
-                            return;
-                        }
-                        throw e;
-                    }
-                    for (const e of eventos) {
-                        if (!TIPOS_EVENTO.has(e.tipo)) {
-                            continue;
-                        }
-                        let evento: EventoChat;
-                        try {
-                            evento = JSON.parse(e.datos) as EventoChat;
-                        } catch {
-                            // Un evento ilegible no rompe el flujo (y su contenido nunca se registra).
-                            continue;
-                        }
-                        oyentes.alEvento(evento);
-                    }
-                    if (done) {
-                        break;
-                    }
-                }
-                fin();
-            } catch (e) {
-                // Red cortada o abortado por `cerrar()` (en ese caso `fin` ya no avisa).
-                fin(cerrado ? undefined : new ErrorTransporte("red", e instanceof Error ? e.message : "Sin conexión"));
-            }
-        })();
-        return {
-            cerrar: () => {
-                if (cerrado) {
-                    return;
-                }
-                cerrado = true;
-                if (plazo !== null) {
-                    cancelar(plazo);
-                    plazo = null;
-                }
-                control.abort();
+                oyentes.alEvento(evento);
             },
-        };
+        });
     };
 }

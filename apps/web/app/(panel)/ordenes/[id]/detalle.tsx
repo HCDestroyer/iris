@@ -5,6 +5,7 @@ import { Aviso, Boton, BotonManualPantalla, cn, Esqueleto, EstadoVacio, FranjaFi
 import { ClipboardList, LifeBuoy, MessageCircle, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useEffect } from "react";
 import { Contacto, FichaArgos } from "@/componentes/clientes/ficha-cliente";
 import { useEnlacesExternos } from "@/componentes/enlaces-externos";
 import { TarjetaEncuesta } from "@/componentes/encuestas/tarjeta-encuesta";
@@ -67,6 +68,8 @@ function NoEncontrada() {
 }
 
 /** Pestañas de la ficha de la orden (`?pestana=`). */
+/** Relectura de fondo de la orden mientras se ve (60 s). */
+const RELECTURA_ORDEN_MS = 60_000;
 const PESTANAS_ORDEN = ["resumen", "evidencias", "formularios", "argos", "chat"] as const;
 type PestanaOrden = (typeof PESTANAS_ORDEN)[number];
 
@@ -103,6 +106,20 @@ function Detalle({ id }: { id: number }) {
     const conChat = useChatEquipo() !== null;
     const noLeidosChat = useNoLeidosOrden(id);
     const enChat = pestana === "chat" && conChat;
+    // La orden al día sin recargar (datos de Argos, el técnico, la marca «Dato de Argos cambió»): se
+    // relee de fondo al volver a la pestaña y cada minuto mientras se ve; si falla, queda lo que hay.
+    const refrescarOrden = orden.refrescar;
+    useEffect(() => {
+        const releer = () => {
+            if (document.visibilityState === "visible") void refrescarOrden({ silencioso: true });
+        };
+        const cada = window.setInterval(releer, RELECTURA_ORDEN_MS);
+        document.addEventListener("visibilitychange", releer);
+        return () => {
+            window.clearInterval(cada);
+            document.removeEventListener("visibilitychange", releer);
+        };
+    }, [refrescarOrden]);
 
     if (orden.estado === "cargando") {
         return (

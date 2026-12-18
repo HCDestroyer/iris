@@ -305,6 +305,9 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Clientes: conectorArgos, URLBase: cfg.BaseURL, PortalArgos: conectorArgos})
 	// La firma del contrato regenerado en la orden (orden.firmar_contrato, B20) la hace comercial.
 	cmp.ConectarContratos(com)
+	// Aviso en vivo a la app de campo (GET /campo/eventos): LISTEN iris_campo despierta el flujo
+	// SSE del técnico cuando entra algo a su feed de cambios.
+	go cmp.EscucharFeed(ctx, pool, log)
 	// Hash de las peticiones con Idempotency-Key: HMAC con clave derivada de IRIS_CLAVE_CIFRADO
 	// (y la anterior, para comparar durante una rotación).
 	clavesIdem, err := nucleo.ClavesIdempotencia(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
