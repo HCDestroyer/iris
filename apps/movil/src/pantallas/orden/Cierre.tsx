@@ -231,6 +231,11 @@ export function HojaFallar({ orden, abierto, alCambiar }: { orden: OrdenVista; a
                 cambios={form.formState.isDirty}
                 titulo={`No se pudo hacer ${orden.numero}`}
                 descripcion="Indica el motivo; despacho la reprogramará."
+                pie={
+                    <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()}>
+                        Confirmar
+                    </Boton>
+                }
             >
                 <Controller
                     control={form.control}
@@ -253,9 +258,6 @@ export function HojaFallar({ orden, abierto, alCambiar }: { orden: OrdenVista; a
                         <Campo etiqueta="Detalle" valor={field.value} alCambiar={field.onChange} onBlur={field.onBlur} multiline numberOfLines={3} error={form.formState.errors.detalle?.message} />
                     )}
                 />
-                <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()}>
-                    Confirmar
-                </Boton>
             </Dialogo>
         </>
     );

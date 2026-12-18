@@ -234,7 +234,29 @@ function EditarHora({ titulo, valor, otra, alCerrar, alGuardar }: { titulo: stri
     const [texto, setTexto] = useState(valor);
     const [error, setError] = useState<string | null>(null);
     return (
-        <Dialogo abierto alCerrar={alCerrar} titulo={titulo} descripcion="Hora del día, de 00:00 a 23:59." cambios={texto !== valor} testID="editar-hora">
+        <Dialogo
+            abierto
+            alCerrar={alCerrar}
+            titulo={titulo}
+            descripcion="Hora del día, de 00:00 a 23:59."
+            cambios={texto !== valor}
+            testID="editar-hora"
+            pie={
+                <Boton
+                    variante="tinta"
+                    alPresionar={() => {
+                        const e = errorHora(texto, otra);
+                        if (e) {
+                            setError(e);
+                            return;
+                        }
+                        alGuardar(texto.trim());
+                    }}
+                >
+                    Guardar
+                </Boton>
+            }
+        >
             <Campo
                 etiqueta="Hora"
                 valor={texto}
@@ -248,19 +270,6 @@ function EditarHora({ titulo, valor, otra, alCerrar, alGuardar }: { titulo: stri
                 error={error ?? undefined}
                 testID="campo-hora"
             />
-            <Boton
-                variante="tinta"
-                alPresionar={() => {
-                    const e = errorHora(texto, otra);
-                    if (e) {
-                        setError(e);
-                        return;
-                    }
-                    alGuardar(texto.trim());
-                }}
-            >
-                Guardar
-            </Boton>
         </Dialogo>
     );
 }
