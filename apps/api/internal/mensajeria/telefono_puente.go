@@ -50,7 +50,8 @@ type conexionTelefono struct {
 	// del ticket (nil si la petición ya traía la suya). El latido y las llamadas tienen que usar la misma.
 	empresas *contexto.Empresas
 	// timbre: la app contesta esa entrante de su guardia (la conexión con la Issabel es la de la guardia).
-	timbre *uuid.UUID
+	timbre    *uuid.UUID
+	empresaID *int64
 }
 
 type entradaConectar struct {
@@ -170,8 +171,12 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			if err != nil {
 				return conexionTelefono{}, err
 			}
-			// La conexión nueva reemplaza a la anterior de la persona (la cierra su réplica en el latido).
-			if err := q.TomarConexionTelefono(ctx, mensajeriabd.TomarConexionTelefonoParams{ID: id, UsuarioID: actor.ID, EmpresaID: tk.EmpresaID,
+			// La conexión nueva reemplaza a la anterior de la persona (la cierra su réplica en el latido). Al
+			// contestar un timbre, primero se toma la entrante de la guardia (prepararTelefono) y solo después
+			// se reemplaza: un ticket que ya no tiene la llamada no corta la conexión que la habla.
+			if tk.TimbreID.Valid {
+				t.Anotar(map[string]any{"dispositivo": tk.Dispositivo, "extension": x.Extension, "conexion_id": id})
+			} else if err := q.TomarConexionTelefono(ctx, mensajeriabd.TomarConexionTelefonoParams{ID: id, UsuarioID: actor.ID, EmpresaID: tk.EmpresaID,
 				ExtensionID: x.ID, Dispositivo: tk.Dispositivo, Replica: m.idProceso, Ahora: ahora}); err != nil {
 				return conexionTelefono{}, err
 			}
@@ -181,9 +186,18 @@ func (m *Modulo) nuevosCasosPuente(k *casosTelefono) {
 			if timbre != nil {
 				t.Anotar(map[string]any{"timbre_id": *timbre})
 			}
-			return conexionTelefono{id: id, usuario: actor.ID, extensionID: x.ID, extension: x.Extension, centralita: x.CentralitaID, dispositivo: tk.Dispositivo,
+			return conexionTelefono{id: id, usuario: actor.ID, empresaID: tk.EmpresaID, extensionID: x.ID, extension: x.Extension, centralita: x.CentralitaID, dispositivo: tk.Dispositivo,
 				guardadoEn: *x.SipGuardadoEn, cred: sippuente.Credencial{Usuario: *x.SipUsuario, Secreto: secreto, Dominio: x.Dominio},
 				opciones: m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella), relayIP: *rel.RelayIp, empresas: deTicket, timbre: timbre}, nil
+		},
+	})
+	// tomarConexion: la conexión de la app que contesta un timbre reemplaza a la anterior de la persona,
+	// después de tener la entrante (conectar ya auditó la conexión).
+	k.tomarConexion = auditoria.Nuevo(auditoria.Caso[conexionTelefono, struct{}]{
+		Accion: "telefono.tomar_conexion", Acceso: auditoria.Autenticado, AuditarExito: sinAuditar[struct{}],
+		Logica: func(ctx context.Context, t *auditoria.Tx, cx conexionTelefono) (struct{}, error) {
+			return struct{}{}, mensajeriabd.New(t).TomarConexionTelefono(ctx, mensajeriabd.TomarConexionTelefonoParams{ID: cx.id, UsuarioID: cx.usuario,
+				EmpresaID: cx.empresaID, ExtensionID: cx.extensionID, Dispositivo: cx.dispositivo, Replica: m.idProceso, Ahora: m.ahora()})
 		},
 	})
 	k.revalidar = auditoria.Nuevo(auditoria.Caso[entradaRevalidar, struct{}]{
@@ -492,9 +506,13 @@ func (m *Modulo) prepararTelefono(ctx context.Context, ticket, origen string) (*
 	}
 	if cx.timbre != nil {
 		// Contestar una entrante de la guardia: la conexión con la Issabel es la suya, con el INVITE.
+		// Primero la entrante; solo con ella en mano la conexión de la app reemplaza a la anterior.
 		lado, err := m.guardias.entregar(ctx, *cx.timbre)
 		if err != nil {
-			_, _ = m.Centralita.Telefono.cerrarConexio.Ejecutar(context.WithoutCancel(ctx), entradaCerrarConexion{ConexionID: cx.id, Motivo: "timbre_terminado"})
+			return nil, err
+		}
+		if _, err := m.Centralita.Telefono.tomarConexion.Ejecutar(ctx, cx); err != nil {
+			lado.Cerrar(sippuente.CierreNormal, "")
 			return nil, err
 		}
 		return &telefonoPreparado{ctx: ctx, cx: cx, cen: lado}, nil

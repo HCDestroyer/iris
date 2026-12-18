@@ -3,6 +3,7 @@ package gt.horus.iris.llamada
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.util.Log
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,7 +26,7 @@ class TimbreReceptor : BroadcastReceiver() {
         val pendiente = goAsync()
         Thread {
           try {
-            rechazar(t)
+            rechazar(ctx, t)
           } finally {
             pendiente.finish()
           }
@@ -34,8 +35,13 @@ class TimbreReceptor : BroadcastReceiver() {
     }
   }
 
-  private fun rechazar(t: Timbre) {
-    if (!t.urlRechazo.startsWith("https://") && !t.urlRechazo.startsWith("http://")) return
+  private fun rechazar(ctx: Context, t: Timbre) {
+    // Solo HTTPS (la clave viaja en el cuerpo); http:// solo en una compilación de depuración (laboratorio).
+    val depuracion = (ctx.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    if (!t.urlRechazo.startsWith("https://") && !(depuracion && t.urlRechazo.startsWith("http://"))) {
+      Log.w(TAG, "URL de rechazo no permitida")
+      return
+    }
     var conexion: HttpURLConnection? = null
     try {
       conexion = (URL(t.urlRechazo).openConnection() as HttpURLConnection).apply {

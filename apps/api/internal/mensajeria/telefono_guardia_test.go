@@ -3,6 +3,7 @@ package mensajeria_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -157,10 +158,8 @@ func TestTelefonoGuardiaContestarDesdeLaApp(t *testing.T) {
 	if strings.Contains(fmt.Sprint(ev[0]), clave) {
 		t.Fatal("la clave del timbre no va en el evento")
 	}
-	// Otra persona no puede contestar este timbre.
-	if r := b.api(b.agente2, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": timbre}); r.status == http.StatusCreated {
-		t.Fatalf("otra persona abrió con el timbre: %v", r.cuerpo)
-	}
+	// Otra persona no puede contestar este timbre: 404 (antes que cualquier otra regla).
+	b.exigir(b.api(b.agente2, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": timbre}), http.StatusNotFound)
 	// El panel no contesta timbres.
 	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "panel", "timbreId": timbre}), http.StatusUnprocessableEntity)
 	// La app contesta: ticket con el timbre, WebSocket y le llega el INVITE de la guardia.
@@ -169,6 +168,8 @@ func TestTelefonoGuardiaContestarDesdeLaApp(t *testing.T) {
 	if _, e, _ := b.timbreDe(b.agente.id); e != "contestando" {
 		t.Fatalf("timbre al abrir: %s", e)
 	}
+	// Ya «contestando»: otro teléfono de la misma persona no lo vuelve a contestar.
+	b.exigirProblema(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": timbre}), http.StatusGone, "timbre_terminado")
 	w, _, err := b.dial(b.agente, r.cuerpo["ticket"].(string), "")
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +209,7 @@ func TestTelefonoGuardiaRechazarCancelarYSinRespuesta(t *testing.T) {
 	callID := b.sip.LlamarRegistrado("55551234", dominioSIP)
 	var timbre, clave string
 	b.hasta(func() bool { timbre, _, clave = b.timbreDe(b.agente.id); return timbre != "" && clave != "" }, "no se creó el timbre")
-	b.exigir(b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("x", 43)}), http.StatusNotFound)
+	b.exigirProblema(b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("x", 43)}), http.StatusNotFound, "timbre_no_encontrado")
 	r := b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave})
 	b.exigir(r, http.StatusOK)
 	if _, ok := b.sip.Esperar(3*time.Second, func(m string) bool { return strings.HasPrefix(m, "SIP/2.0 486") && strings.Contains(m, callID) }); !ok {
@@ -218,6 +219,8 @@ func TestTelefonoGuardiaRechazarCancelarYSinRespuesta(t *testing.T) {
 		t.Fatalf("rechazado: %v", ev)
 	}
 	b.exigirProblema(b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave}), http.StatusGone, "timbre_terminado")
+	// Terminado, con otra clave: 404 (sin la clave correcta nunca se sabe si existe).
+	b.exigirProblema(b.anonima("/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("y", 43)}), http.StatusNotFound, "timbre_no_encontrado")
 	// La auditoría nunca guarda la clave.
 	var n int
 	if err := b.bd.QueryRow(b.ctx, `SELECT count(*) FROM auditoria.acciones WHERE entrada::text LIKE '%' || $1 || '%'`, clave).Scan(&n); err != nil || n != 0 {
@@ -280,5 +283,95 @@ func TestTelefonoGuardiaSeApagaConLaSesion(t *testing.T) {
 	ev := b.eventos("telefono.guardia_cambiada", "usuario_id", fmt.Sprint(b.agente.id))
 	if len(ev) != 2 || ev[1]["origen"] != "sesion_cerrada" {
 		t.Fatalf("eventos: %v", ev)
+	}
+}
+
+// insertarTimbre deja un timbre a mano (de otra empresa, vencido…) y devuelve su id.
+func (b *bancoTelefono) insertarTimbre(usuario int64, empresa int64, clave string, vence time.Time) string {
+	b.t.Helper()
+	var id string
+	h := sha256.Sum256([]byte(clave))
+	if err := b.bd.QueryRow(b.ctx, `INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, clave, clave_hash, estado, replica,
+		creado_en, vence_en) VALUES (gen_random_uuid(), $1, $2, 1, '55551234', $3, $4, 'sonando', 'otra', now(), $5) RETURNING id::text`,
+		usuario, empresa, clave, h[:], vence).Scan(&id); err != nil {
+		b.t.Fatal(err)
+	}
+	return id
+}
+
+// Contestar el timbre de otra persona o de otra empresa: 404.
+func TestTelefonoGuardiaAbrirTimbreAjeno(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	b.sql(`INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (9202, 'Otra empresa', 'argos') ON CONFLICT DO NOTHING`)
+	ajeno := b.insertarTimbre(b.agente2.id, 1, "clave-ajena-0123456789abcdefghijklmnop", b.ahoraPrueba().Add(time.Hour))
+	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": ajeno}), http.StatusNotFound)
+	otraEmpresa := b.insertarTimbre(b.agente.id, 9202, "clave-otra-empresa-0123456789abcdefghij", b.ahoraPrueba().Add(time.Hour))
+	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": otraEmpresa}), http.StatusNotFound)
+	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": "0193aaaa-0000-7000-8000-000000000099"}), http.StatusNotFound)
+}
+
+// El rechazo sin sesión: los inválidos no se auditan y, pasado el tope global, 429 con Retry-After.
+// Un timbre vencido con la clave correcta: 410; la revisión de las guardias lo pasa a «fallido» sin clave.
+func TestTelefonoGuardiaRechazoPublicoTopesYVencidos(t *testing.T) {
+	b := nuevoBancoGuardia(t)
+	clave := "clave-vencida-0123456789abcdefghijklmnop"
+	vencido := b.insertarTimbre(b.agente.id, 1, clave, b.ahoraPrueba().Add(-time.Minute))
+	b.exigirProblema(b.anonima("/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": clave}), http.StatusGone, "timbre_terminado")
+	b.hasta(func() bool {
+		var estado string
+		var c *string
+		_ = b.bd.QueryRow(b.ctx, `SELECT estado, clave FROM mensajeria.telefono_timbres WHERE id = $1`, vencido).Scan(&estado, &c)
+		return estado == "fallido" && c == nil
+	}, "el timbre vencido no quedó fallido sin clave")
+	if ev := b.eventos("llamada.timbre_terminado", "timbre_id", vencido); len(ev) != 1 || ev[0]["estado"] != "fallido" {
+		t.Fatalf("fin del vencido: %v", ev)
+	}
+	antes := b.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'telefono.rechazar_timbre'`)
+	var ultimo respuesta
+	for i := 0; i <= mensajeria.TopeTimbresInvalidos; i++ {
+		ultimo = b.anonima("/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": strings.Repeat("z", 43)})
+	}
+	b.exigirProblema(ultimo, http.StatusTooManyRequests, "demasiados_intentos")
+	if ultimo.h.Get("Retry-After") == "" {
+		t.Fatal("sin Retry-After")
+	}
+	// Ya excedido: 429 antes de mirar la base, también con la clave correcta.
+	b.exigir(b.anonima("/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": clave}), http.StatusTooManyRequests)
+	if n := b.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'telefono.rechazar_timbre'`); n != antes {
+		t.Fatalf("los rechazos inválidos se auditaron: %d", n-antes)
+	}
+	if b.m.RechazosTimbreSinAuditar() < int64(mensajeria.TopeTimbresInvalidos) {
+		t.Fatalf("sin contar: %d", b.m.RechazosTimbreSinAuditar())
+	}
+}
+
+// Encender y apagar la guardia tiene un tope por hora; renovar no cuenta.
+func TestTelefonoGuardiaTopeDeCambios(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	for i := 0; i < mensajeria.MaxCambiosGuardiaHora; i++ {
+		b.exigir(b.api(b.agente, http.MethodPost, "/telefono/guardia", map[string]any{"activa": i%2 == 0}), http.StatusOK)
+		// Renovar (encendida) o apagar de nuevo (apagada) no es un cambio.
+		b.exigir(b.api(b.agente, http.MethodPost, "/telefono/guardia", map[string]any{"activa": i%2 == 0}), http.StatusOK)
+	}
+	b.exigirProblema(b.api(b.agente, http.MethodPost, "/telefono/guardia", map[string]any{"activa": true}), http.StatusTooManyRequests, "demasiados_intentos")
+}
+
+func TestTelefonoGuardiaEsperaExponencialConVariacion(t *testing.T) {
+	distintas := map[time.Duration]bool{}
+	for i := 0; i < 20; i++ {
+		d := mensajeria.EsperaGuardia(time.Minute, 1)
+		if d < 45*time.Second || d > 75*time.Second {
+			t.Fatalf("primer fallo: %v", d)
+		}
+		distintas[d] = true
+	}
+	if len(distintas) < 2 {
+		t.Fatal("sin variación al azar")
+	}
+	if d := mensajeria.EsperaGuardia(time.Minute, 3); d < 3*time.Minute || d > 5*time.Minute {
+		t.Fatalf("tercer fallo (4×): %v", d)
+	}
+	if d := mensajeria.EsperaGuardia(time.Minute, 50); d > mensajeria.MaxEsperaGuardia*5/4 || d < mensajeria.MaxEsperaGuardia*3/4 {
+		t.Fatalf("tope: %v", d)
 	}
 }

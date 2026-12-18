@@ -87,6 +87,20 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 	return i, err
 }
 
+const anotarCambioGuardia = `-- name: AnotarCambioGuardia :exec
+INSERT INTO mensajeria.telefono_guardia_cambios (usuario_id, en) VALUES ($1, $2::timestamptz)
+`
+
+type AnotarCambioGuardiaParams struct {
+	UsuarioID int64
+	En        time.Time
+}
+
+func (q *Queries) AnotarCambioGuardia(ctx context.Context, arg AnotarCambioGuardiaParams) error {
+	_, err := q.db.Exec(ctx, anotarCambioGuardia, arg.UsuarioID, arg.En)
+	return err
+}
+
 const audioEnConflicto = `-- name: AudioEnConflicto :one
 SELECT EXISTS (SELECT 1 FROM mensajeria.centralitas o WHERE o.id <> c.id AND o.activa AND o.probada_en IS NOT NULL AND o.audio_ip = c.audio_ip AND lower(o.host) <> lower(c.host)
         AND (coalesce(o.audio_desde, '-infinity'), o.id) < (coalesce(c.audio_desde, '-infinity'), c.id))::boolean
@@ -141,6 +155,15 @@ SELECT pg_advisory_xact_lock(hashtext('mensajeria.centralitas.audio_ip'))
 // una Issabel).
 func (q *Queries) BloquearAudioIP(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, bloquearAudioIP)
+	return err
+}
+
+const borrarCambiosGuardia = `-- name: BorrarCambiosGuardia :exec
+DELETE FROM mensajeria.telefono_guardia_cambios WHERE en < $1::timestamptz
+`
+
+func (q *Queries) BorrarCambiosGuardia(ctx context.Context, antes time.Time) error {
+	_, err := q.db.Exec(ctx, borrarCambiosGuardia, antes)
 	return err
 }
 
@@ -208,7 +231,7 @@ UPDATE mensajeria.telefono_timbres SET estado = $1::text,
     clave = CASE WHEN $1::text IN ('sonando', 'contestando') THEN clave END,
     terminado_en = CASE WHEN $1::text IN ('sonando', 'contestando') THEN NULL ELSE $2::timestamptz END
 WHERE id = $3 AND estado = ANY($4::text[])
-RETURNING id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en
+RETURNING id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, clave_hash, estado, replica, creado_en, vence_en, terminado_en
 `
 
 type CambiarTimbreParams struct {
@@ -236,6 +259,7 @@ func (q *Queries) CambiarTimbre(ctx context.Context, arg CambiarTimbreParams) (M
 		&i.Nombre,
 		&i.LlamadaID,
 		&i.Clave,
+		&i.ClaveHash,
 		&i.Estado,
 		&i.Replica,
 		&i.CreadoEn,
@@ -243,6 +267,22 @@ func (q *Queries) CambiarTimbre(ctx context.Context, arg CambiarTimbreParams) (M
 		&i.TerminadoEn,
 	)
 	return i, err
+}
+
+const cambiosGuardiaRecientes = `-- name: CambiosGuardiaRecientes :one
+SELECT count(*)::int AS n FROM mensajeria.telefono_guardia_cambios WHERE usuario_id = $1 AND en > $2::timestamptz
+`
+
+type CambiosGuardiaRecientesParams struct {
+	UsuarioID int64
+	Desde     time.Time
+}
+
+func (q *Queries) CambiosGuardiaRecientes(ctx context.Context, arg CambiosGuardiaRecientesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, cambiosGuardiaRecientes, arg.UsuarioID, arg.Desde)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
 }
 
 const candidatasAdoptarPuente = `-- name: CandidatasAdoptarPuente :many
@@ -983,8 +1023,10 @@ func (q *Queries) GuardiaDeUsuario(ctx context.Context, usuarioID int64) (Mensaj
 
 const guardiasVigentes = `-- name: GuardiasVigentes :many
 SELECT g.usuario_id, g.empresa_id, g.extension_id, g.sesion_id, g.activada_en, g.vence_en, g.estado, g.motivo, g.estado_en, g.replica, g.latido_en, EXISTS (SELECT 1 FROM mensajeria.telefono_conexiones c
-    WHERE c.usuario_id = g.usuario_id AND c.latido_en > $1::timestamptz)::boolean AS con_conexion
+    WHERE c.usuario_id = g.usuario_id AND c.latido_en > $1::timestamptz)::boolean AS con_conexion,
+    x.centralita_id
 FROM mensajeria.telefono_guardias g
+JOIN mensajeria.centralita_extensiones x ON x.id = g.extension_id
 WHERE g.vence_en > $2::timestamptz
   AND (g.replica IS NULL OR g.replica = $3::text OR g.latido_en IS NULL OR g.latido_en < $1::timestamptz)
 ORDER BY g.usuario_id
@@ -997,18 +1039,19 @@ type GuardiasVigentesParams struct {
 }
 
 type GuardiasVigentesRow struct {
-	UsuarioID   int64
-	EmpresaID   *int64
-	ExtensionID int64
-	SesionID    int64
-	ActivadaEn  time.Time
-	VenceEn     time.Time
-	Estado      string
-	Motivo      *string
-	EstadoEn    time.Time
-	Replica     *string
-	LatidoEn    *time.Time
-	ConConexion bool
+	UsuarioID    int64
+	EmpresaID    *int64
+	ExtensionID  int64
+	SesionID     int64
+	ActivadaEn   time.Time
+	VenceEn      time.Time
+	Estado       string
+	Motivo       *string
+	EstadoEn     time.Time
+	Replica      *string
+	LatidoEn     *time.Time
+	ConConexion  bool
+	CentralitaID int64
 }
 
 // Las guardias que no vencieron, con si la persona tiene el teléfono abierto en otro lado (una
@@ -1035,6 +1078,7 @@ func (q *Queries) GuardiasVigentes(ctx context.Context, arg GuardiasVigentesPara
 			&i.Replica,
 			&i.LatidoEn,
 			&i.ConConexion,
+			&i.CentralitaID,
 		); err != nil {
 			return nil, err
 		}
@@ -1356,10 +1400,10 @@ func (q *Queries) InsertarTicketTelefono(ctx context.Context, arg InsertarTicket
 }
 
 const insertarTimbre = `-- name: InsertarTimbre :one
-INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, replica, creado_en, vence_en)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10::timestamptz, $11)
-RETURNING id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en
+INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, clave_hash, replica, creado_en, vence_en)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11::timestamptz, $12)
+RETURNING id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, clave_hash, estado, replica, creado_en, vence_en, terminado_en
 `
 
 type InsertarTimbreParams struct {
@@ -1371,6 +1415,7 @@ type InsertarTimbreParams struct {
 	Nombre      *string
 	LlamadaID   pgtype.UUID
 	Clave       *string
+	ClaveHash   []byte
 	Replica     string
 	Ahora       time.Time
 	VenceEn     time.Time
@@ -1386,6 +1431,7 @@ func (q *Queries) InsertarTimbre(ctx context.Context, arg InsertarTimbreParams) 
 		arg.Nombre,
 		arg.LlamadaID,
 		arg.Clave,
+		arg.ClaveHash,
 		arg.Replica,
 		arg.Ahora,
 		arg.VenceEn,
@@ -1400,6 +1446,7 @@ func (q *Queries) InsertarTimbre(ctx context.Context, arg InsertarTimbreParams) 
 		&i.Nombre,
 		&i.LlamadaID,
 		&i.Clave,
+		&i.ClaveHash,
 		&i.Estado,
 		&i.Replica,
 		&i.CreadoEn,
@@ -2117,7 +2164,7 @@ func (q *Queries) TicketsTelefonoRecientesEmpresa(ctx context.Context, arg Ticke
 }
 
 const timbreParaCambiar = `-- name: TimbreParaCambiar :one
-SELECT id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en FROM mensajeria.telefono_timbres WHERE id = $1 FOR UPDATE
+SELECT id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, clave_hash, estado, replica, creado_en, vence_en, terminado_en FROM mensajeria.telefono_timbres WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) TimbreParaCambiar(ctx context.Context, id uuid.UUID) (MensajeriaTelefonoTimbre, error) {
@@ -2132,6 +2179,7 @@ func (q *Queries) TimbreParaCambiar(ctx context.Context, id uuid.UUID) (Mensajer
 		&i.Nombre,
 		&i.LlamadaID,
 		&i.Clave,
+		&i.ClaveHash,
 		&i.Estado,
 		&i.Replica,
 		&i.CreadoEn,
@@ -2142,7 +2190,7 @@ func (q *Queries) TimbreParaCambiar(ctx context.Context, id uuid.UUID) (Mensajer
 }
 
 const timbrePorID = `-- name: TimbrePorID :one
-SELECT id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, estado, replica, creado_en, vence_en, terminado_en FROM mensajeria.telefono_timbres WHERE id = $1
+SELECT id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, clave_hash, estado, replica, creado_en, vence_en, terminado_en FROM mensajeria.telefono_timbres WHERE id = $1
 `
 
 func (q *Queries) TimbrePorID(ctx context.Context, id uuid.UUID) (MensajeriaTelefonoTimbre, error) {
@@ -2157,6 +2205,7 @@ func (q *Queries) TimbrePorID(ctx context.Context, id uuid.UUID) (MensajeriaTele
 		&i.Nombre,
 		&i.LlamadaID,
 		&i.Clave,
+		&i.ClaveHash,
 		&i.Estado,
 		&i.Replica,
 		&i.CreadoEn,
@@ -2276,4 +2325,43 @@ func (q *Queries) UsarTicketTelefono(ctx context.Context, arg UsarTicketTelefono
 		&i.TimbreID,
 	)
 	return i, err
+}
+
+const vencerTimbres = `-- name: VencerTimbres :many
+UPDATE mensajeria.telefono_timbres SET estado = 'fallido', clave = NULL, terminado_en = $1::timestamptz
+WHERE estado IN ('sonando', 'contestando') AND vence_en <= $1::timestamptz
+RETURNING id, usuario_id, empresa_id, llamada_id
+`
+
+type VencerTimbresRow struct {
+	ID        uuid.UUID
+	UsuarioID int64
+	EmpresaID *int64
+	LlamadaID pgtype.UUID
+}
+
+// Los timbres vencidos que siguen sonando (la guardia murió o la réplica se cayó): fallidos, sin clave.
+func (q *Queries) VencerTimbres(ctx context.Context, ahora time.Time) ([]VencerTimbresRow, error) {
+	rows, err := q.db.Query(ctx, vencerTimbres, ahora)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VencerTimbresRow
+	for rows.Next() {
+		var i VencerTimbresRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UsuarioID,
+			&i.EmpresaID,
+			&i.LlamadaID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

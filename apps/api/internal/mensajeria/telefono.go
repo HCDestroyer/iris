@@ -286,6 +286,7 @@ type casosTelefono struct {
 	hecho         *auditoria.Caso[entradaHechoPuente, bool]
 	revalidar     *auditoria.Caso[entradaRevalidar, struct{}]
 	cerrarConexio *auditoria.Caso[entradaCerrarConexion, struct{}]
+	tomarConexion *auditoria.Caso[conexionTelefono, struct{}]
 	credenciales  *auditoria.Caso[entradaCredenciales, struct{}]
 	// rechazoPuente: suma el rechazo a la centralita como sistema (no depende de la sesión ni de la
 	// extensión de la persona).

@@ -39,6 +39,8 @@ CREATE TABLE mensajeria.telefono_timbres (
     -- La clave del push para rechazar sin sesión (botón «Rechazar» de la notificación). Se borra al
     -- terminar el timbre; solo sirve para rechazar ese timbre.
     clave        text,
+    -- SHA-256 de la clave: se queda al terminar para distinguir «ya no suena» (410) de una clave mala (404).
+    clave_hash   bytea       NOT NULL,
     estado       text        NOT NULL DEFAULT 'sonando'
         CHECK (estado IN ('sonando', 'contestando', 'contestado', 'rechazado', 'cancelado', 'sin_respuesta', 'fallido')),
     replica      text        NOT NULL,
@@ -48,6 +50,13 @@ CREATE TABLE mensajeria.telefono_timbres (
 );
 CREATE INDEX telefono_timbres_usuario_idx ON mensajeria.telefono_timbres (usuario_id, creado_en DESC);
 CREATE INDEX telefono_timbres_creado_idx ON mensajeria.telefono_timbres (creado_en);
+
+-- Encender y apagar la guardia, por persona (tope de cambios por hora).
+CREATE TABLE mensajeria.telefono_guardia_cambios (
+    usuario_id bigint      NOT NULL REFERENCES nucleo.usuarios (id),
+    en         timestamptz NOT NULL
+);
+CREATE INDEX telefono_guardia_cambios_idx ON mensajeria.telefono_guardia_cambios (usuario_id, en);
 
 -- El ticket con que la app contesta un timbre (hereda la conexión de la guardia).
 ALTER TABLE mensajeria.telefono_tickets ADD COLUMN timbre_id uuid;
@@ -61,5 +70,6 @@ DELETE FROM notificaciones.envios WHERE tipo = 'llamada';
 ALTER TABLE notificaciones.envios DROP CONSTRAINT envios_tipo_check;
 ALTER TABLE notificaciones.envios ADD CONSTRAINT envios_tipo_check CHECK (tipo IN ('chat', 'mencion', 'orden', 'bandeja'));
 ALTER TABLE mensajeria.telefono_tickets DROP COLUMN timbre_id;
+DROP TABLE mensajeria.telefono_guardia_cambios;
 DROP TABLE mensajeria.telefono_timbres;
 DROP TABLE mensajeria.telefono_guardias;

@@ -2774,6 +2774,11 @@ type MensajeriaTelefonoGuardia struct {
 	LatidoEn    *time.Time
 }
 
+type MensajeriaTelefonoGuardiaCambio struct {
+	UsuarioID int64
+	En        time.Time
+}
+
 type MensajeriaTelefonoRelevo struct {
 	ID                     int16
 	RelayIp                *string
@@ -2815,6 +2820,7 @@ type MensajeriaTelefonoTimbre struct {
 	Nombre      *string
 	LlamadaID   pgtype.UUID
 	Clave       *string
+	ClaveHash   []byte
 	Estado      string
 	Replica     string
 	CreadoEn    time.Time

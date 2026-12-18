@@ -116,6 +116,7 @@ const MOTIVOS: Record<string, string> = {
     credenciales: "La centralita no aceptó la contraseña de tu extensión. Avisa a tu supervisor.",
     demasiados_rechazos: "La centralita rechazó varias contraseñas seguidas: espera unos minutos.",
     centralita_no_responde: "La centralita no responde. Se reintenta sola.",
+    tope_centralita: "La central tiene demasiados teléfonos esperando llamadas. Avisa a tu supervisor.",
     desafio_no_soportado: "La centralita pide una seguridad que el teléfono no maneja. Avisa a tu supervisor.",
 };
 

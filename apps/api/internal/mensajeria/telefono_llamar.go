@@ -424,6 +424,20 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 				return SesionTelefono{}, campoCentralita("timbreId", "solo con dispositivo app")
 			}
 			q := mensajeriabd.New(t)
+			if in.TimbreID != nil {
+				// Contestar una entrante de la guardia: el timbre es de esta persona, en esta empresa (si no, 404,
+				// antes que cualquier otra regla) y sigue sonando. Uno solo lo contesta: «contestando» ya no.
+				tb, err := q.TimbreParaCambiar(ctx, *in.TimbreID)
+				if errors.Is(err, pgx.ErrNoRows) || (err == nil && (tb.UsuarioID != contexto.ActorDe(ctx).ID || derefEmpresa(tb.EmpresaID) != empresaDeCtx(ctx))) {
+					return SesionTelefono{}, nucleo.NoEncontrado("timbre")
+				}
+				if err != nil {
+					return SesionTelefono{}, err
+				}
+				if tb.Estado != timbreSonando || !tb.VenceEn.After(m.ahora()) {
+					return SesionTelefono{}, timbreTerminado()
+				}
+			}
 			x, motivo, err := m.telefonoDisponible(ctx, q)
 			if err != nil {
 				return SesionTelefono{}, err
@@ -475,22 +489,14 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			actor := contexto.ActorDe(ctx)
 			vence := ahora.Add(vidaTicketTelefono)
 			if in.TimbreID != nil {
-				// Contestar una entrante de la guardia: el timbre es de esta persona, en esta empresa y suena.
-				tb, err := q.TimbreParaCambiar(ctx, *in.TimbreID)
-				if errors.Is(err, pgx.ErrNoRows) || (err == nil && (tb.UsuarioID != actor.ID || derefEmpresa(tb.EmpresaID) != empresaDeCtx(ctx))) {
-					return SesionTelefono{}, nucleo.NoEncontrado("timbre")
-				}
-				if err != nil {
+				// Ya validado arriba (con la fila bloqueada): pasa a «contestando», que no se contesta dos veces.
+				if ok, err := m.cambiarTimbre(ctx, t, q, *in.TimbreID, timbreContestando); err != nil {
 					return SesionTelefono{}, err
-				}
-				if (tb.Estado != timbreSonando && tb.Estado != timbreContestando) || !tb.VenceEn.After(ahora) {
+				} else if !ok {
 					return SesionTelefono{}, timbreTerminado()
 				}
-				if _, err := m.cambiarTimbre(ctx, t, q, tb.ID, timbreContestando); err != nil {
-					return SesionTelefono{}, err
-				}
-				t.Anotar(map[string]any{"timbre_id": tb.ID})
-				id := tb.ID
+				t.Anotar(map[string]any{"timbre_id": *in.TimbreID})
+				id := *in.TimbreID
 				t.AlConfirmar(func(context.Context) { m.guardias.avisarTimbre(id) })
 			}
 			if err := q.InsertarTicketTelefono(ctx, mensajeriabd.InsertarTicketTelefonoParams{Hash: h[:], UsuarioID: actor.ID, EmpresaID: ptrEmpresa(empresaDeCtx(ctx)),

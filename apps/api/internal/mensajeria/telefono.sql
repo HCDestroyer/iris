@@ -324,12 +324,29 @@ RETURNING *, (xmax = 0)::boolean AS nueva;
 -- name: QuitarGuardia :one
 DELETE FROM mensajeria.telefono_guardias WHERE usuario_id = @usuario_id RETURNING *;
 
+-- name: VencerTimbres :many
+-- Los timbres vencidos que siguen sonando (la guardia murió o la réplica se cayó): fallidos, sin clave.
+UPDATE mensajeria.telefono_timbres SET estado = 'fallido', clave = NULL, terminado_en = @ahora::timestamptz
+WHERE estado IN ('sonando', 'contestando') AND vence_en <= @ahora::timestamptz
+RETURNING id, usuario_id, empresa_id, llamada_id;
+
+-- name: CambiosGuardiaRecientes :one
+SELECT count(*)::int AS n FROM mensajeria.telefono_guardia_cambios WHERE usuario_id = @usuario_id AND en > @desde::timestamptz;
+
+-- name: AnotarCambioGuardia :exec
+INSERT INTO mensajeria.telefono_guardia_cambios (usuario_id, en) VALUES (@usuario_id, @en::timestamptz);
+
+-- name: BorrarCambiosGuardia :exec
+DELETE FROM mensajeria.telefono_guardia_cambios WHERE en < @antes::timestamptz;
+
 -- name: GuardiasVigentes :many
 -- Las guardias que no vencieron, con si la persona tiene el teléfono abierto en otro lado (una
 -- conexión viva: latido de menos de 30 s). Las de otra réplica viva no se tocan.
 SELECT g.*, EXISTS (SELECT 1 FROM mensajeria.telefono_conexiones c
-    WHERE c.usuario_id = g.usuario_id AND c.latido_en > @vivo_desde::timestamptz)::boolean AS con_conexion
+    WHERE c.usuario_id = g.usuario_id AND c.latido_en > @vivo_desde::timestamptz)::boolean AS con_conexion,
+    x.centralita_id
 FROM mensajeria.telefono_guardias g
+JOIN mensajeria.centralita_extensiones x ON x.id = g.extension_id
 WHERE g.vence_en > @ahora::timestamptz
   AND (g.replica IS NULL OR g.replica = @replica::text OR g.latido_en IS NULL OR g.latido_en < @vivo_desde::timestamptz)
 ORDER BY g.usuario_id;
@@ -352,8 +369,8 @@ UPDATE mensajeria.telefono_guardias SET replica = NULL, latido_en = NULL WHERE u
 DELETE FROM mensajeria.telefono_guardias WHERE vence_en <= @ahora::timestamptz RETURNING usuario_id, empresa_id, extension_id;
 
 -- name: InsertarTimbre :one
-INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, replica, creado_en, vence_en)
-VALUES (@id, @usuario_id, sqlc.narg('empresa_id'), @extension_id, @numero, sqlc.narg('nombre'), sqlc.narg('llamada_id'), @clave,
+INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, llamada_id, clave, clave_hash, replica, creado_en, vence_en)
+VALUES (@id, @usuario_id, sqlc.narg('empresa_id'), @extension_id, @numero, sqlc.narg('nombre'), sqlc.narg('llamada_id'), @clave, @clave_hash,
     @replica, @ahora::timestamptz, @vence_en)
 RETURNING *;
 

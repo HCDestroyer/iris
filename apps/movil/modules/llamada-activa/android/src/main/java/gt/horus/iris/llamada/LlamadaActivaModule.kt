@@ -80,7 +80,7 @@ class LlamadaActivaModule : Module() {
 
     Function("sobreBloqueo") { si: Boolean ->
       appContext.currentActivity?.let { TimbreBus.fijarActividad(it) }
-      TimbreBus.sobreBloqueo(si)
+      TimbreBus.llamada(si)
       Unit
     }
 

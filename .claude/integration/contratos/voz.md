@@ -1809,7 +1809,30 @@ urgente: solo sale con `urgenteIgual`.
 Los consume notificaciones (push `llamada`, push.md §3). La llamada en sí sigue siendo la de E4a en
 `mensajeria.llamadas` (el AMI la ve como cualquier otra a esa extensión).
 
-**Errores propios nuevos:** `timbre_terminado` (410).
+**Revisión de seguridad de #417 (manda sobre lo anterior):**
+
+- **Rechazo sin sesión:** sin una clave válida, siempre **404 `timbre_no_encontrado`** (no dice si el timbre
+  existe; la clave se compara con su SHA-256, `clave_hash`, que se queda al terminar). **410
+  `timbre_terminado` solo con la clave correcta** y el timbre que ya no suena o venció (`vence_en`). Tope
+  global en memoria por proceso: más de 60 claves inválidas por minuto dan **429 `demasiados_intentos`**
+  con `Retry-After`, antes de abrir la transacción. Los 404 y 429 de un anónimo no se auditan: se cuentan y
+  van al log con muestreo (como los enlaces de encuesta).
+- **Timbres vencidos:** la revisión de las guardias pasa a `fallido` (sin clave, con
+  `llamada.timbre_terminado`) los que siguen en `sonando` o `contestando` pasado `vence_en`.
+- **`abrir` con `timbreId`:** el timbre se busca antes que cualquier otra regla (de otra persona o de otra
+  empresa: 404) y solo se acepta en `sonando` (uno solo lo contesta: `contestando` da 410). La conexión de
+  la app **primero toma la entrante de la guardia** y solo después reemplaza la conexión anterior de la
+  persona: un ticket que ya no tiene la llamada no corta la que se está hablando.
+- **Reintentos contra la Issabel:** espera exponencial por fallos seguidos (base, 2×, 4×…, hasta 15 min) con
+  ±25 % al azar por guardia; como mucho 200 guardias por centralita en cada réplica (las demás quedan
+  `sin_registro`, motivo `tope_centralita`); encender y apagar la guardia, como mucho 12 cambios por persona
+  y hora (429 `demasiados_intentos`; renovar no cuenta; tabla `mensajeria.telefono_guardia_cambios`).
+- **Android, pantalla bloqueada:** la app solo se muestra encima del bloqueo con un timbre vigente que el
+  técnico tocó o mientras hay una entrante en pantalla o en curso; al pausarse sin llamada, al vencer o al
+  terminar se quita. «Rechazar» de la notificación solo va por `https://` (`http://` solo en una compilación
+  de depuración).
+
+**Errores propios nuevos:** `timbre_terminado` (410), `timbre_no_encontrado` (404).
 
 **Pruebas:** Go contra Postgres real y el Asterisk falso (`telefono_guardia_test.go`: registra, el timbre
 con su evento, contestar heredando la conexión, la 2xx de la app llega a la Issabel, rechazar con la

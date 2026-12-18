@@ -3,12 +3,15 @@ package mensajeria
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	mrand "math/rand/v2"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -101,6 +104,93 @@ type entradaQuitarGuardia struct {
 	Origen  string `json:"origen"`
 }
 
+func timbreNoEncontrado() *nucleo.Problema {
+	return nucleo.NuevoProblema(http.StatusNotFound, "timbre_no_encontrado", "No encontrado", "No existe esa llamada o la clave no es")
+}
+
+// Topes del rechazo sin sesión (como los enlaces de encuesta): claves inválidas por ventana, en memoria
+// por proceso; pasado el tope, 429 antes de abrir la transacción.
+const (
+	TopeTimbresInvalidos   = 60
+	VentanaTimbresInvalido = time.Minute
+	// MaxCambiosGuardiaHora: encender y apagar la guardia, por persona y hora (cada cambio registra o
+	// quita la extensión en la Issabel).
+	MaxCambiosGuardiaHora = 12
+	// MaxGuardiasPorCentralita: guardias que esta réplica mantiene a la vez en una centralita (cada una
+	// es una conexión WSS y un registro en la Issabel).
+	MaxGuardiasPorCentralita = 200
+)
+
+type topeTimbres struct {
+	mu      sync.Mutex
+	fin     time.Time
+	cuenta  int64
+	avisado bool
+}
+
+func (v *topeTimbres) fallo(ahora time.Time) (time.Time, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !ahora.Before(v.fin) {
+		v.fin, v.cuenta, v.avisado = ahora.Add(VentanaTimbresInvalido), 0, false
+	}
+	v.cuenta++
+	if v.cuenta > TopeTimbresInvalidos {
+		if !v.avisado {
+			v.avisado = true
+			slog.Warn("telefono: tope global de rechazos de timbre inválidos alcanzado", "tope", TopeTimbresInvalidos, "hasta", v.fin)
+		}
+		return v.fin, true
+	}
+	return time.Time{}, false
+}
+
+func (v *topeTimbres) excedido(ahora time.Time) (time.Time, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if ahora.Before(v.fin) && v.cuenta > TopeTimbresInvalidos {
+		return v.fin, true
+	}
+	return time.Time{}, false
+}
+
+func demasiadosRechazosTimbre(hasta time.Time) *nucleo.Problema {
+	return nucleo.DemasiadosIntentos("demasiados_intentos", "Demasiadas claves de llamada inválidas; vuelve a intentar en un momento", time.Until(hasta))
+}
+
+// TopeTimbresExcedido: con la ventana de inválidos excedida, el rechazo sin sesión responde 429 antes de
+// abrir la transacción (el handler lo mira primero).
+func (m *Modulo) TopeTimbresExcedido() error {
+	if hasta, ok := m.topeTimbres.excedido(time.Now()); ok {
+		return demasiadosRechazosTimbre(hasta)
+	}
+	return nil
+}
+
+// rechazoTimbreInvalido: 404 o, pasado el tope global, 429.
+func (m *Modulo) rechazoTimbreInvalido() error {
+	if hasta, excedido := m.topeTimbres.fallo(time.Now()); excedido {
+		return demasiadosRechazosTimbre(hasta)
+	}
+	return timbreNoEncontrado()
+}
+
+// auditarRechazoTimbre: los 404 y 429 de una clave inválida no se auditan (cualquiera puede provocarlos);
+// se cuentan y van al log con muestreo.
+func (m *Modulo) auditarRechazoTimbre(err error) bool {
+	p, _ := nucleo.AProblema(err)
+	if p.Codigo() != "timbre_no_encontrado" && p.Status != http.StatusTooManyRequests {
+		return true
+	}
+	if n := m.rechazosTimbre.Add(1); n == 1 || n%100 == 0 {
+		slog.Warn("telefono: rechazos de timbre inválidos sin auditar", "codigo", p.Codigo(), "total", n)
+	}
+	return false
+}
+
+// RechazosTimbreSinAuditar: cuántos rechazos sin sesión se descartaron sin auditar.
+func (m *Modulo) RechazosTimbreSinAuditar() int64 { return m.rechazosTimbre.Load() }
+
 func timbreTerminado() *nucleo.Problema {
 	return nucleo.NuevoProblema(http.StatusGone, "timbre_terminado", "La llamada ya no está sonando",
 		"Colgaron, la contestó otra persona o pasó el tiempo")
@@ -140,7 +230,31 @@ func (m *Modulo) nuevosCasosGuardia(k *casosTelefono) {
 			}
 			q := mensajeriabd.New(t)
 			actor := contexto.ActorDe(ctx)
+			ahora := m.ahora()
+			// Cada cambio registra o quita la extensión en la Issabel: como mucho MaxCambiosGuardiaHora.
+			limitarCambio := func() error {
+				if err := q.CandadoChat(ctx, "telefono:guardia:"+strconv.FormatInt(actor.ID, 10)); err != nil {
+					return err
+				}
+				n, err := q.CambiosGuardiaRecientes(ctx, mensajeriabd.CambiosGuardiaRecientesParams{UsuarioID: actor.ID, Desde: ahora.Add(-time.Hour)})
+				if err != nil {
+					return err
+				}
+				if n >= MaxCambiosGuardiaHora {
+					return nucleo.NuevoProblema(http.StatusTooManyRequests, "demasiados_intentos", "Demasiados intentos",
+						"Encendiste y apagaste «Recibir llamadas» muchas veces seguidas: espera un rato").ConCabecera("Retry-After", "600")
+				}
+				return q.AnotarCambioGuardia(ctx, mensajeriabd.AnotarCambioGuardiaParams{UsuarioID: actor.ID, En: ahora})
+			}
 			if !in.Activa {
+				if _, err := q.GuardiaDeUsuario(ctx, actor.ID); errors.Is(err, pgx.ErrNoRows) {
+					return GuardiaTelefono{}, nil
+				} else if err != nil {
+					return GuardiaTelefono{}, err
+				}
+				if err := limitarCambio(); err != nil {
+					return GuardiaTelefono{}, err
+				}
 				f, err := q.QuitarGuardia(ctx, actor.ID)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return GuardiaTelefono{}, nil
@@ -160,7 +274,13 @@ func (m *Modulo) nuevosCasosGuardia(k *casosTelefono) {
 			if motivo != "" {
 				return GuardiaTelefono{}, problemaTelefono(motivo)
 			}
-			ahora := m.ahora()
+			if _, err := q.GuardiaDeUsuario(ctx, actor.ID); errors.Is(err, pgx.ErrNoRows) {
+				if err := limitarCambio(); err != nil {
+					return GuardiaTelefono{}, err
+				}
+			} else if err != nil {
+				return GuardiaTelefono{}, err
+			}
 			f, err := q.GuardarGuardia(ctx, mensajeriabd.GuardarGuardiaParams{UsuarioID: actor.ID, EmpresaID: ptrEmpresa(empresaDeCtx(ctx)),
 				ExtensionID: x.ID, SesionID: contexto.SesionDe(ctx).ID, Ahora: ahora, VenceEn: ahora.Add(m.cfg.GuardiaVida)})
 			if err != nil {
@@ -179,22 +299,24 @@ func (m *Modulo) nuevosCasosGuardia(k *casosTelefono) {
 		},
 	})
 	g.Rechazar = auditoria.Nuevo(auditoria.Caso[EntradaRechazarTimbre, TimbreRechazado]{
-		// Sin sesión: el botón «Rechazar» de la notificación lo manda el teléfono con la clave del push.
-		Accion: "telefono.rechazar_timbre", Acceso: auditoria.Publico,
+		// Sin sesión: el botón «Rechazar» de la notificación lo manda el teléfono con la clave del push. Sin
+		// una clave válida siempre 404 (no dice si el timbre existe); 410 solo con la clave correcta.
+		Accion: "telefono.rechazar_timbre", Acceso: auditoria.Publico, AuditarError: m.auditarRechazoTimbre,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaRechazarTimbre) (TimbreRechazado, error) {
 			q := mensajeriabd.New(t)
 			f, err := q.TimbreParaCambiar(ctx, in.ID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return TimbreRechazado{}, nucleo.NoEncontrado("timbre")
+				return TimbreRechazado{}, m.rechazoTimbreInvalido()
 			}
 			if err != nil {
 				return TimbreRechazado{}, err
 			}
-			if f.Clave == nil {
-				return TimbreRechazado{}, timbreTerminado()
+			h := sha256.Sum256([]byte(in.Clave))
+			if subtle.ConstantTimeCompare(f.ClaveHash, h[:]) != 1 {
+				return TimbreRechazado{}, m.rechazoTimbreInvalido()
 			}
-			if subtle.ConstantTimeCompare([]byte(*f.Clave), []byte(in.Clave)) != 1 {
-				return TimbreRechazado{}, nucleo.NoEncontrado("timbre")
+			if f.Clave == nil || (f.Estado != timbreSonando && f.Estado != timbreContestando) || !f.VenceEn.After(m.ahora()) {
+				return TimbreRechazado{}, timbreTerminado()
 			}
 			t.FijarEmpresa(derefEmpresa(f.EmpresaID))
 			t.FijarEntidad("telefono_timbre", f.ID)
@@ -219,13 +341,14 @@ func (m *Modulo) nuevosCasosGuardia(k *casosTelefono) {
 				return uuid.Nil, err
 			}
 			clave := base64.RawURLEncoding.EncodeToString(crudo)
+			hash := sha256.Sum256([]byte(clave))
 			ahora := m.ahora()
 			var nombre *string
 			if in.Nombre != "" {
 				nombre = &in.Nombre
 			}
 			f, err := q.InsertarTimbre(ctx, mensajeriabd.InsertarTimbreParams{ID: id, UsuarioID: in.Usuario, EmpresaID: in.Empresa, ExtensionID: in.Extension,
-				Numero: in.Numero, Nombre: nombre, LlamadaID: pgUUID(in.Llamada), Clave: &clave, Replica: m.idProceso, Ahora: ahora,
+				Numero: in.Numero, Nombre: nombre, LlamadaID: pgUUID(in.Llamada), Clave: &clave, ClaveHash: hash[:], Replica: m.idProceso, Ahora: ahora,
 				VenceEn: ahora.Add(m.cfg.TimbreEspera + 20*time.Second)})
 			if err != nil {
 				return uuid.Nil, err
@@ -275,6 +398,20 @@ func (m *Modulo) nuevosCasosGuardia(k *casosTelefono) {
 			if err := q.BorrarTimbresViejos(ctx, ahora.Add(-24*time.Hour)); err != nil {
 				return 0, err
 			}
+			if err := q.BorrarCambiosGuardia(ctx, ahora.Add(-time.Hour)); err != nil {
+				return 0, err
+			}
+			// Timbres vencidos que siguen sonando (la guardia o su réplica murieron): fallidos y sin clave.
+			vencidos, err := q.VencerTimbres(ctx, ahora)
+			if err != nil {
+				return 0, err
+			}
+			for _, v := range vencidos {
+				if err := t.EmitirEnEmpresa("llamada.timbre_terminado", v.EmpresaID, map[string]any{"timbre_id": v.ID, "empresa_id": v.EmpresaID,
+					"usuario_id": v.UsuarioID, "estado": "fallido", "llamada_id": uuidDe(v.LlamadaID)}); err != nil {
+					return 0, err
+				}
+			}
 			fs, err := q.BorrarGuardiasVencidas(ctx, ahora)
 			if err != nil {
 				return 0, err
@@ -284,8 +421,8 @@ func (m *Modulo) nuevosCasosGuardia(k *casosTelefono) {
 					return 0, err
 				}
 			}
-			t.Anotar(map[string]any{"guardias": len(fs)})
-			return len(fs), nil
+			t.Anotar(map[string]any{"guardias": len(fs), "timbres_vencidos": len(vencidos)})
+			return len(fs) + len(vencidos), nil
 		},
 	})
 }
@@ -327,14 +464,15 @@ type guardiaViva struct {
 	usuario int64
 	// La extensión, la empresa y la sesión con que arrancó: si la app la renueva con otras (cambió de
 	// empresa o volvió a entrar), esta se suelta y arranca otra.
-	extension int64
-	empresa   int64
-	sesion    int64
-	cancelar  context.CancelFunc
-	hecho     chan struct{}
-	mu        sync.Mutex
-	g         *sippuente.Guardia
-	soltando  bool
+	extension  int64
+	empresa    int64
+	sesion     int64
+	centralita int64
+	cancelar   context.CancelFunc
+	hecho      chan struct{}
+	mu         sync.Mutex
+	g          *sippuente.Guardia
+	soltando   bool
 }
 
 func (gv *guardiaViva) fijar(g *sippuente.Guardia) {
@@ -465,16 +603,28 @@ func (gg *gestorGuardias) revisar(ctx context.Context, pool *pgxpool.Pool, log *
 			gg.soltar(ctx, gv)
 		}
 	}
+	porCentralita := map[int64]int{}
+	for _, gv := range gg.vivas {
+		porCentralita[gv.centralita]++
+	}
 	for u, f := range quiere {
 		if _, ok := gg.vivas[u]; ok {
+			continue
+		}
+		// Un tope de guardias por centralita (cada una es una conexión y un registro en la Issabel).
+		if porCentralita[f.CentralitaID] >= MaxGuardiasPorCentralita {
+			motivo := "tope_centralita"
+			_ = q.EstadoGuardia(ctx, mensajeriabd.EstadoGuardiaParams{UsuarioID: u, Estado: guardiaSinRegistro, Motivo: &motivo, Ahora: ahora})
 			continue
 		}
 		if _, err := q.TomarGuardia(ctx, mensajeriabd.TomarGuardiaParams{UsuarioID: u, Replica: m.idProceso, Ahora: ahora, VivoDesde: ahora.Add(-vivoGuardia)}); err != nil {
 			continue // otra réplica viva la tiene, o venció
 		}
 		gctx, cancelar := context.WithCancel(ctx)
-		gv := &guardiaViva{usuario: u, extension: f.ExtensionID, empresa: derefEmpresa(f.EmpresaID), sesion: f.SesionID, cancelar: cancelar, hecho: make(chan struct{})}
+		gv := &guardiaViva{usuario: u, extension: f.ExtensionID, empresa: derefEmpresa(f.EmpresaID), sesion: f.SesionID, centralita: f.CentralitaID,
+			cancelar: cancelar, hecho: make(chan struct{})}
 		gg.vivas[u] = gv
+		porCentralita[f.CentralitaID]++
 		go func(f mensajeriabd.GuardiasVigentesRow) {
 			defer close(gv.hecho)
 			defer cancelar()
@@ -521,15 +671,35 @@ func (gg *gestorGuardias) correr(ctx context.Context, pool *pgxpool.Pool, log *s
 		_ = mensajeriabd.New(pool).SoltarGuardia(sctx, mensajeriabd.SoltarGuardiaParams{UsuarioID: f.UsuarioID, Replica: m.idProceso})
 		c()
 	}()
+	fallos := 0
 	for ctx.Err() == nil {
-		espera := gg.una(ctx, pool, log, gv, f)
+		espera, registrada := gg.una(ctx, pool, log, gv, f)
 		if espera < 0 {
 			return
 		}
-		if !esperar(ctx, espera) {
+		if registrada {
+			fallos = 0
+		} else {
+			fallos++
+		}
+		if !esperar(ctx, esperaGuardia(espera, fallos)) {
 			return
 		}
 	}
+}
+
+// MaxEsperaGuardia: la espera más larga entre intentos de una guardia que no logra registrarse.
+const MaxEsperaGuardia = 15 * time.Minute
+
+// esperaGuardia: espera exponencial por fallos seguidos (base, 2×, 4×…, hasta MaxEsperaGuardia) con una
+// variación al azar de ±25 %, así las guardias de una centralita que se cayó no vuelven todas a la vez.
+func esperaGuardia(base time.Duration, fallos int) time.Duration {
+	d := base
+	for i := 1; i < fallos && d < MaxEsperaGuardia; i++ {
+		d *= 2
+	}
+	d = min(d, MaxEsperaGuardia)
+	return time.Duration(float64(d) * (0.75 + mrand.Float64()*0.5)) //nolint:gosec // variación de una espera, no es seguridad
 }
 
 // ctxGuardia: el contexto de la persona con la sesión de su app (sus permisos de ahora).
@@ -550,7 +720,7 @@ func (m *Modulo) ctxGuardia(ctx context.Context, pool *pgxpool.Pool, f mensajeri
 }
 
 // una vuelta: conecta, registra y atiende. Devuelve cuánto esperar antes de otra (< 0: terminar).
-func (gg *gestorGuardias) una(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, gv *guardiaViva, f mensajeriabd.GuardiasVigentesRow) time.Duration {
+func (gg *gestorGuardias) una(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, gv *guardiaViva, f mensajeriabd.GuardiasVigentesRow) (time.Duration, bool) {
 	m := gg.m
 	q := mensajeriabd.New(pool)
 	estado := func(e string, motivo *string) {
@@ -559,6 +729,7 @@ func (gg *gestorGuardias) una(ctx context.Context, pool *pgxpool.Pool, log *slog
 		_ = q.EstadoGuardia(sctx, mensajeriabd.EstadoGuardiaParams{UsuarioID: f.UsuarioID, Estado: e, Motivo: motivo, Ahora: m.ahora()})
 	}
 	sinRegistro := func(motivo string) { estado(guardiaSinRegistro, &motivo) }
+	registrada := false
 	uctx, err := m.ctxGuardia(ctx, pool, f)
 	if err != nil {
 		var p *nucleo.Problema
@@ -568,36 +739,36 @@ func (gg *gestorGuardias) una(ctx context.Context, pool *pgxpool.Pool, log *slog
 			if _, err := m.Centralita.Telefono.Guardia.quitar.Ejecutar(sctx, entradaQuitarGuardia{Usuario: f.UsuarioID, Origen: "sesion_cerrada"}); err != nil {
 				log.WarnContext(ctx, "telefono: no se pudo quitar la guardia", "err", err)
 			}
-			return -1
+			return -1, registrada
 		}
-		return 10 * time.Second
+		return 10 * time.Second, registrada
 	}
 	x, motivo, err := m.telefonoDisponible(uctx, q)
 	if err != nil {
-		return 10 * time.Second
+		return 10 * time.Second, registrada
 	}
 	if motivo != "" {
 		sinRegistro(motivo)
-		return m.cfg.GuardiaReintento
+		return m.cfg.GuardiaReintento, registrada
 	}
 	if err := m.limitarRechazos(uctx, q, x.CentralitaID); err != nil {
 		sinRegistro("demasiados_rechazos")
-		return m.cfg.GuardiaReintento
+		return m.cfg.GuardiaReintento, registrada
 	}
 	if err := m.validarHostCentralita(x.Host); err != nil {
 		sinRegistro("centralita_no_responde")
-		return m.cfg.GuardiaReintento
+		return m.cfg.GuardiaReintento, registrada
 	}
 	secreto, err := m.descifrarSIP(x.ID, x.SipSecretoCifrado)
 	if err != nil {
 		sinRegistro(motivoSinCredencial)
-		return m.cfg.GuardiaReintento
+		return m.cfg.GuardiaReintento, registrada
 	}
 	estado(guardiaConectando, nil)
 	c, _, err := sippuente.Conectar(ctx, m.opcionesWSS(x.Host, x.WssPuerto, x.WssRuta, *x.WssHuella))
 	if err != nil {
 		sinRegistro("centralita_no_responde")
-		return 30 * time.Second
+		return 30 * time.Second, registrada
 	}
 	linea := sippuente.NuevaLinea(c)
 	guardadoEn := *x.SipGuardadoEn
@@ -631,11 +802,12 @@ func (gg *gestorGuardias) una(ctx context.Context, pool *pgxpool.Pool, log *slog
 			sinRegistro("desafio_no_soportado")
 		default:
 			sinRegistro("centralita_no_responde")
-			return 30 * time.Second
+			return 30 * time.Second, registrada
 		}
-		return m.cfg.GuardiaReintento
+		return m.cfg.GuardiaReintento, registrada
 	}
 	estado(guardiaRegistrada, nil)
+	registrada = true
 	gv.fijar(g)
 	lctx, cancelarLatido := context.WithCancel(ctx)
 	go gg.latido(lctx, uctx, pool, g, x.ID, guardadoEn)
@@ -645,18 +817,18 @@ func (gg *gestorGuardias) una(ctx context.Context, pool *pgxpool.Pool, log *slog
 	if errors.Is(err, sippuente.ErrEntregada) {
 		// La conexión ahora es de la app (la cierra el puente). La siguiente guardia la arranca la revisión
 		// cuando la llamada termine.
-		return -1
+		return -1, registrada
 	}
 	linea.Cerrar(sippuente.CierreNormal, "")
 	switch {
 	case err == nil, ctx.Err() != nil:
-		return -1 // se soltó (el teléfono se abrió en otro lado) o el proceso se apaga
+		return -1, registrada // se soltó (el teléfono se abrió en otro lado) o el proceso se apaga
 	case errors.Is(err, sippuente.ErrCredenciales):
 		credenciales()
-		return m.cfg.GuardiaReintento
+		return m.cfg.GuardiaReintento, false
 	}
 	estado(guardiaConectando, nil)
-	return 5 * time.Second // la Issabel cerró: otra vez
+	return 5 * time.Second, registrada // la Issabel cerró: otra vez
 }
 
 // latido: cada TelefonoLatido, la sesión de la app, los permisos y la extensión. Si algo cambió, la

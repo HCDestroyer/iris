@@ -837,8 +837,8 @@ func TestPushLlamadaEntranteYSuFin(t *testing.T) {
 	tok, tokOtro := e.dispositivo(tec), e.dispositivo(otro)
 	timbre := func(estado string, clave *string) uuid.UUID {
 		id := uuid.Must(uuid.NewV7())
-		if _, err := e.bd.Exec(e.ctx, `INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, clave, estado,
-			replica, creado_en, vence_en) VALUES ($1, $2, 1, 77, '55551234', 'Familia Morales', $3, $4, 'r', $5, $6)`,
+		if _, err := e.bd.Exec(e.ctx, `INSERT INTO mensajeria.telefono_timbres (id, usuario_id, empresa_id, extension_id, numero, nombre, clave, clave_hash,
+			estado, replica, creado_en, vence_en) VALUES ($1, $2, 1, 77, '55551234', 'Familia Morales', $3, '\x00', $4, 'r', $5, $6)`,
 			id, tec.id, clave, estado, e.reloj, e.reloj.Add(50*time.Second)); err != nil {
 			t.Fatal(err)
 		}

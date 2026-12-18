@@ -24,6 +24,10 @@ class OyenteActividad : ReactActivityLifecycleListener {
     TimbreBus.fijarActividad(activity)
   }
 
+  override fun onPause(activity: Activity) {
+    TimbreBus.alPausar()
+  }
+
   override fun onNewIntent(intent: Intent): Boolean {
     TimbreBus.desdeIntent(intent)
     return false

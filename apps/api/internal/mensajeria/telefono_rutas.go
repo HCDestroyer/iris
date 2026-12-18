@@ -79,12 +79,16 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 			return responder(k.Guardia.Cambiar.Ejecutar(ctx, in.Body))
 		})
 	rechazar := op("rechazarTimbre", http.MethodPost, "/telefono/timbres/{id}/rechazar", "Rechazar una llamada que suena en la app", "",
-		http.StatusOK, http.StatusNotFound, http.StatusGone)
+		http.StatusOK, http.StatusNotFound, http.StatusGone, http.StatusTooManyRequests)
 	rechazar.Description += " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada " +
-		"(solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. 404 si el timbre o la clave no " +
-		"son; 410 `timbre_terminado` si ya no suena. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4)."
+		"(solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre " +
+		"404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, 429 `demasiados_intentos` con `Retry-After`); 410 " +
+		"`timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4)."
 	huma.Register(api, rechazar,
 		func(ctx context.Context, in *timbreAccionHTTP) (*cuerpo[TimbreRechazado], error) {
+			if err := m.TopeTimbresExcedido(); err != nil {
+				return nil, err
+			}
 			in.Body.ID = in.ID
 			return responder(k.Guardia.Rechazar.Ejecutar(ctx, in.Body))
 		})

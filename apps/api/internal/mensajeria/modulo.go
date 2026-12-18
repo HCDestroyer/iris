@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -253,6 +254,9 @@ type Modulo struct {
 	idProceso string
 	// guardias: las guardias del teléfono que corre este proceso (telefono_guardia.go).
 	guardias *gestorGuardias
+	// topeTimbres y rechazosTimbre: el freno del rechazo sin sesión y los rechazos sin auditar.
+	topeTimbres    topeTimbres
+	rechazosTimbre atomic.Int64
 	// difusorConv despierta los flujos SSE de la bandeja (NOTIFY iris_conversaciones).
 	difusorConv *difusor
 	// alRecibir: lo que pasa después de guardar un mensaje del cliente (fuera de horario, PR B).
