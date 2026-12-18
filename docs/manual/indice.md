@@ -65,6 +65,7 @@ Pensada para leer en el teléfono. Estas páginas se guardan en el teléfono par
 - [Materiales y equipos](/manual/campo/materiales)
 - [Fotos](/manual/campo/fotos)
 - [Claves de los equipos](/manual/campo/claves-equipos)
+- [TV del cliente](/manual/campo/tv)
 - [Firma del cliente y cierre](/manual/campo/cierre)
 - [Pausar o marcar no realizada](/manual/campo/pausa)
 - [Llamar al cliente](/manual/campo/llamar)

@@ -37,7 +37,7 @@ describe("TV en la orden", () => {
 
     it("quién entrega las credenciales: por WhatsApp solo si el técnico las escribió", () => {
         expect(entregaTV("iris", true).titulo).toContain("WhatsApp");
-        expect(entregaTV("iris", false).titulo).toContain("empresa");
+        expect(entregaTV("iris", false).texto).toContain("la empresa se los manda");
         expect(entregaTV("ninguno", true).enPersona).toBe(true);
         expect(ESTADOS_TV.fallida.tono).toBe("error");
     });

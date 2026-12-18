@@ -66,7 +66,52 @@ export type EscenarioOrdenes = {
     claves: Map<number, Schema<"ClavesEquipoOrden">>;
     /** «Reemplazar equipo» recibidos (cuerpo e Idempotency-Key). */
     reemplazos: { ordenId: number; pendienteId: number; cuerpo: unknown; idempotencia: string | undefined }[];
+    /** TV de la instalación por orden (`GET /ordenes/{id}/tv`, 0.17.0 §12.2; sin entrada, sin TV). */
+    tv: Map<number, Schema<"TVOrden">>;
+    /** «Reintentar TV» recibidos (cuerpo e Idempotency-Key). */
+    reintentosTV: { ordenId: number; cuerpo: unknown; idempotencia: string | undefined }[];
 };
+
+/**
+ * TV de la instalación OT-000001 (B38): Internet activo y la TV fallida porque Nodo rechazó el usuario
+ * (lo usa otro servicio). Nunca la contraseña.
+ */
+export function tvDePrueba(ahora: number): Schema<"TVOrden"> {
+    const actual: Schema<"IntentoTV"> = {
+        id: "0190f000-0000-7000-8000-00000000b381",
+        intento: 1,
+        origen: "activacion",
+        estado: "fallida",
+        usuario: "amorales",
+        conContrasena: true,
+        aprovisionamientoId: 7001,
+        causa: "nodo_rechazo",
+        causaTexto: "El sistema de TV rechazó el alta. Internet sigue activo: revisa el usuario y reintenta",
+        codigoNodo: "iptv_usuario_ocupado",
+        reintentable: false,
+        detalle: "El usuario de TV ya lo usa otro servicio",
+        abonadoEstado: null,
+        equipos: null,
+        creadoEn: new Date(ahora - 30 * 60_000).toISOString(),
+        actualizadoEn: new Date(ahora - 20 * 60_000).toISOString(),
+        resueltoEn: new Date(ahora - 20 * 60_000).toISOString(),
+    };
+    return {
+        disponible: true,
+        noDisponible: null,
+        entrega: "iris",
+        usuario: "amorales",
+        conContrasena: true,
+        anotadoEn: new Date(ahora - 40 * 60_000).toISOString(),
+        mensaje: "por_enviar",
+        estado: "fallida",
+        internet: "listo",
+        actual,
+        intentos: [actual],
+        puedeAnotar: false,
+        puedeReintentar: true,
+    };
+}
 
 /**
  * Claves de la instalación OT-000001 (contrato 0.16.0 §14): el router registrado en Argos, la antena
@@ -380,7 +425,7 @@ export function escenarioOrdenes(ahora: number, empresas: readonly number[], { a
         );
         datosArgos.set(2, { en: t(6.2), campos: ["servicio.direccion", "servicio.contacto_telefono"] });
     }
-    return { ordenes, eventos, adjuntos, pendientes, datosArgos, claves: new Map([[1, clavesDePrueba(ahora)]]), reemplazos: [] };
+    return { ordenes, eventos, adjuntos, pendientes, datosArgos, claves: new Map([[1, clavesDePrueba(ahora)]]), reemplazos: [], tv: new Map([[1, tvDePrueba(ahora)]]), reintentosTV: [] };
 }
 
 /** `Orden` (respuesta de las acciones) a partir del detalle. */

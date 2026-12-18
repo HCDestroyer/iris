@@ -146,7 +146,10 @@ export function entregaTV(entrega: "ninguno" | "iris" | "argos", conContrasena: 
     if (entrega === "iris" && conContrasena) {
         return { titulo: "Le llegan al cliente por WhatsApp", texto: "Se le mandan cuando la TV quede lista.", enPersona: false };
     }
-    if (entrega === "argos" || entrega === "iris") {
+    if (entrega === "iris") {
+        return { titulo: "Le llegan al cliente por mensaje", texto: "Si escribes la contraseña, por WhatsApp cuando la TV quede lista; si la dejas vacía, la empresa se los manda.", enPersona: false };
+    }
+    if (entrega === "argos") {
         return { titulo: "La empresa se los manda al cliente", texto: "Le llegan por mensaje cuando la TV quede lista.", enPersona: false };
     }
     return { titulo: "Entrégaselos al cliente en persona", texto: "No se le mandan por mensaje: anótaselos antes de irte.", enPersona: true };
