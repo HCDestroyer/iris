@@ -263,7 +263,7 @@ Una tarea está terminada solo si:
 | `empresa.datos_adoptados` | identidad (núcleo) | empresa_id, filas (por tabla) |
 | `adjunto.registrado` / `adjunto.completado` / `adjunto.rechazado` | adjuntos (núcleo) | adjunto_id, entidad, entidad_id, tipo, clave_checklist (o null); mime, tamano, sha256 (completado); motivo (rechazado; también `abandonado`) |
 | `integracion.pendiente_hecho` / `integracion.pendiente_fallido` / `integracion.pendiente_agotado` / `integracion.pendiente_reintentado` | integracion (pendientes) | pendiente_id, operacion, entidad, entidad_id, idempotency_key; intentos, status, detalle (fallido, agotado); de (reintentado) |
-| `integracion.pendiente_omitido` | integracion (pendientes) | orden_id, motivo, operaciones[] |
+| `integracion.pendiente_omitido` | integracion (pendientes) | orden_id, motivo (… tv_sin_activar_instalacion), operaciones[] |
 | `integracion.pendiente_corregido` / `integracion.pendiente_conflicto` | integracion (pendientes) | pendiente_id, operacion, entidad, entidad_id, idempotency_key; estado, motivo, payload_anterior, payload_nuevo (conflicto) |
 | `integracion.pendiente_bloqueado` / `integracion.pendiente_desbloqueado` | integracion (pendientes) | pendiente_id, operacion, entidad, entidad_id, idempotency_key, depende_de; motivo (bloqueado) |
 | `integracion.pendiente_resuelto_manual` | integracion (pendientes) | pendiente_id, operacion, entidad, entidad_id, idempotency_key, de, motivo, usuario_id (o null), resuelto_cliente_id (o null: cliente final de un cambio de titular) |
@@ -272,10 +272,10 @@ Una tarea está terminada solo si:
 | `argos.carga_vinculos_detenida` | integracion (argos, carga de vínculos 0.14.0) | conector_id, carga_id, agotados, episodio; uno por episodio |
 | `integracion.pendiente_clave_reutilizada` | integracion (pendientes) | pendiente_id, operacion, entidad, entidad_id, empresa_id (o null), seguridad (cambio o intento); nunca la clave ni los cuerpos |
 | `aviso.creado` | mensajeria | aviso_id, idempotency_key, empresa_id, cliente_id, servicio_id (o null), plantilla, estado (en_cola \| bloqueado), motivo (o null), origen (argos \| iris), prioridad, programado_en (o null), aviso_padre_id (solo en la copia a un contacto) |
-| `aviso.enviado` / `aviso.leido` | mensajeria | aviso_id, origen; idempotency_key, canal, canal_id (o null) (enviado); leido_en (leido) |
+| `aviso.enviado` / `aviso.leido` | mensajeria | aviso_id, origen; idempotency_key, empresa_id, plantilla, canal, canal_id (o null) (enviado); leido_en (leido) |
 | `aviso.entregado` / `aviso.fallido` | mensajeria | aviso_id, idempotency_key, empresa_id, cliente_id, canal (o null), origen; entregado_en, leido_en (o null) (entregado); motivo (vencido, numero_invalido, rechazado_por_canal, agotado; baja desde 0.15.1), detalle (o null) (fallido). Uno por aviso; van a Argos (§6.6) |
 | `aviso.bloqueado` | mensajeria (0.15.1 §6.6) | aviso_id, idempotency_key, empresa_id, cliente_id, canal (o null), origen, motivo (canal_no_disponible), detalle (o null); solo avisos auto de Argos que nunca salieron, uno por aviso, sin entregado ni fallido después; va a Argos (§6.6) |
-| `aviso.omitido` | mensajeria (B38) | idempotency_key, empresa_id, cliente_id, plantilla, motivo; el aviso no se pudo pedir; no va a Argos |
+| `aviso.omitido` | mensajeria (B38) | idempotency_key, empresa_id, cliente_id, plantilla, motivo, origen (iris); el aviso no se pudo pedir; no va a Argos |
 | `consentimiento.registrado` | mensajeria | consentimiento_id, empresa_id, cliente_id, canal, estado (acepta \| baja), origen, ocurrido_en, estado_vigente, por_numero (permiso de un número de contacto; nunca el número) |
 | `contacto.baja` | mensajeria (chat) | cliente_id, empresa_id, canal, ocurrido_en, origen (cliente \| agente), consentimiento_id; va a Argos (§6.6) |
 | `chat.conversacion_creada` | mensajeria (chat) | conversacion_id, empresa_id, tipo (directa \| cuadrilla \| orden), cuadrilla_id (o null), orden_id (o null), creada_por, miembros[] |
