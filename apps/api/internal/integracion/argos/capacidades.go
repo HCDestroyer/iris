@@ -117,7 +117,7 @@ func nuevoVerCapacidades(m *Modulo) *auditoria.Caso[struct{}, CapacidadesConecto
 				return CapacidadesConector{}, err
 			}
 			if !conector.VersionAlMenos(acordado, ContratoTipoServicio) {
-				caps.TipoServicio, caps.CorteManual = false, false
+				caps.TipoServicio, caps.CorteManual, caps.CorteManualCausasACS = false, false, false
 			}
 			if caps.Mensajeria, err = m.capacidadesMensajeria(ctx, t, c.ID); err != nil {
 				return CapacidadesConector{}, err

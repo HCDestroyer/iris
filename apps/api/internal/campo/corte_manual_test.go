@@ -124,7 +124,7 @@ func TestCorteManualSolicitadoAsignadoYResuelto(t *testing.T) {
 		t.Fatalf("orden de corte: %+v %+v", d.Orden, d.CorteManual)
 	}
 	// B8: en un servicio mixto solo se toca el cable.
-	if !strings.Contains(d.Descripcion, "solo se toca el cable") || !strings.Contains(d.Descripcion, "no tiene ONU registrada") {
+	if !strings.Contains(d.Descripcion, "solo se toca el cable") || !strings.Contains(d.Descripcion, "no tiene la ONU registrada") {
 		t.Fatalf("descripción: %q", d.Descripcion)
 	}
 	if len(e.estados(sol)) != 0 {
@@ -532,5 +532,53 @@ func TestCorteManualDireccionPorConfirmarSinSistemas(t *testing.T) {
 	d := deber(e.m.VerOrden.Ejecutar(e.cs, campo.EntradaVerOrden{ID: *r.OrdenID}))(t)
 	if d.Direccion != "Por confirmar (servicio 8821)" {
 		t.Fatalf("dirección: %q", d.Direccion)
+	}
+}
+
+// Contrato 0.16.2 §13.2: las causas del ACS abren la orden de corte o de reconexión. El panel ve la
+// causa con el sistema; la descripción, que lee el técnico, no nombra sistemas.
+func TestCorteManualCausasACS(t *testing.T) {
+	e := nuevoEntornoCorte(t)
+	for i, c := range []struct{ causa, accion, tipo, panel, tecnico string }{
+		{"acs_sin_parametro", "corte", campo.TipoCorteCATV, "ruta TR-069", "no admite cortar el cable a distancia"},
+		{"acs_fallo", "reconexion", campo.TipoReconexionCATV, "el ACS no pudo", "no respondió al cambio a distancia"},
+	} {
+		sol := solicitudCorte + 900 + int64(i)
+		r, err := e.m.RegistrarCorte.Ejecutar(sistema(t), campo.EntradaCorteArgos{Evento: "solicitado", SolicitudID: sol, Version: 1,
+			ServicioID: 8801, EmpresaID: 1, ClienteID: ptr(int64(880)), Componente: "cable", Accion: c.accion, Causa: c.causa,
+			ConectorID: e.conector})
+		if err != nil || r.Estado != campo.CorteAbierta || r.OrdenID == nil {
+			t.Fatalf("%s: %+v %v", c.causa, r, err)
+		}
+		d := deber(e.m.VerOrden.Ejecutar(e.cs, campo.EntradaVerOrden{ID: *r.OrdenID}))(t)
+		if d.Tipo != c.tipo || d.CorteManual == nil || d.CorteManual.Causa != c.causa || !strings.Contains(d.CorteManual.CausaTexto, c.panel) {
+			t.Fatalf("%s: %+v %+v", c.causa, d.Orden, d.CorteManual)
+		}
+		if !strings.Contains(d.Descripcion, c.tecnico) {
+			t.Fatalf("%s, descripción: %q", c.causa, d.Descripcion)
+		}
+		for _, sistema := range []string{"SmartOLT", "ACS", "GenieACS", "Argos", "TR-069"} {
+			if strings.Contains(d.Descripcion, sistema) {
+				t.Fatalf("%s: la descripción nombra %s: %q", c.causa, sistema, d.Descripcion)
+			}
+		}
+	}
+}
+
+// Ningún texto para el técnico nombra sistemas; los del panel sí dicen cuál falló.
+func TestTextosCausaCorte(t *testing.T) {
+	for _, causa := range []string{"sin_onu", "instancia_no_operativa", "smartolt_fallo", "catv_no_soportado", "acs_sin_parametro", "acs_fallo", "otra", "nueva"} {
+		tec := campo.TextoCausaTecnico(causa)
+		if tec == "" {
+			t.Fatalf("%s sin texto", causa)
+		}
+		for _, sistema := range []string{"SmartOLT", "ACS", "GenieACS", "Argos", "TR-069"} {
+			if strings.Contains(tec, sistema) {
+				t.Fatalf("%s: el texto del técnico nombra %s: %q", causa, sistema, tec)
+			}
+		}
+	}
+	if !strings.Contains(campo.TextoCausa("acs_sin_parametro"), "ACS") || !strings.Contains(campo.TextoCausa("acs_fallo"), "ACS") {
+		t.Fatal("el panel dice que fue el ACS")
 	}
 }

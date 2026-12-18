@@ -51,7 +51,8 @@ func TestVersionDeIrisUnaSolaFuente(t *testing.T) {
 			r := admin.pedir(http.MethodGet, "/api/v1/integraciones/argosisp/estado", nil)
 			caps, _ := r.cuerpo["capacidades"].(map[string]any)
 			if r.status != http.StatusOK || r.cuerpo["contratoIris"] != c.version || caps["portal_argos"] != portal ||
-				caps["solicitudes_servicio"] != portal || caps["adjuntos_ticket"] != portal || caps["tipo_servicio"] != tipo || caps["corte_manual"] != corte {
+				caps["solicitudes_servicio"] != portal || caps["adjuntos_ticket"] != portal || caps["tipo_servicio"] != tipo || caps["corte_manual"] != corte ||
+				caps["corte_manual_causas_acs"] != corte {
 				t.Fatalf("estado: %d %s", r.status, r.crudo)
 			}
 			// Capacidades (el iris_pat_ que el canje entregó al panel de Argos).
@@ -59,7 +60,8 @@ func TestVersionDeIrisUnaSolaFuente(t *testing.T) {
 			api := &clienteHTTP{t: t, base: e.api.URL, http: http.DefaultClient}
 			r = api.pedir(http.MethodGet, argos.RutaCapacidades, nil, "Authorization", "Bearer "+token)
 			caps, _ = r.cuerpo["capacidades"].(map[string]any)
-			if r.status != http.StatusOK || r.cuerpo["contrato_iris"] != c.version || caps["portal_argos"] != portal || caps["tipo_servicio"] != tipo || caps["corte_manual"] != corte {
+			if r.status != http.StatusOK || r.cuerpo["contrato_iris"] != c.version || caps["portal_argos"] != portal || caps["tipo_servicio"] != tipo || caps["corte_manual"] != corte ||
+				caps["corte_manual_causas_acs"] != corte {
 				t.Fatalf("capacidades: %d %s", r.status, r.crudo)
 			}
 		})

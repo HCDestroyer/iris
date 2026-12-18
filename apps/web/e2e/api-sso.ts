@@ -346,7 +346,7 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
                     contratoIris: "0.15.1",
                     contratoArgos: c ? "0.15.1" : null,
                     versionArgos: c?.versionRemota ?? null,
-                    capacidades: { portal_argos: false, solicitudes_servicio: false, adjuntos_ticket: false, tipo_servicio: false, corte_manual: false },
+                    capacidades: { portal_argos: false, solicitudes_servicio: false, adjuntos_ticket: false, tipo_servicio: false, corte_manual: false, corte_manual_causas_acs: false },
                     funcionesApagadas: [],
                     instantaneas: [],
                     fallos: { webhooksConError: 0, ultimoWebhookErrorEn: null, webhooksRechazados: 0, pendientes: [] },
