@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Boton } from "./componentes/boton";
-import { DialogoPie } from "./componentes/dialogo";
+import { Dialogo, DialogoContenido, DialogoPie } from "./componentes/dialogo";
 import { PanelProtegido } from "./componentes/formulario-modal";
 import { Hoja, HojaContenido } from "./componentes/hoja";
 
@@ -131,6 +131,26 @@ describe("PanelProtegido", () => {
         expect(pie?.getAttribute("data-flotante")).toBeNull();
         expect(pie?.className).toContain("flex-col-reverse");
         expect(pie?.className).not.toContain("sticky");
+    });
+
+    it("un modal abierto desde la hoja pinta su fila de botones, no la isla (el contexto cruza el portal)", () => {
+        act(() =>
+            raiz.render(
+                <PanelProtegido open onOpenChange={() => undefined} titulo="Ficha">
+                    <Dialogo open onOpenChange={() => undefined}>
+                        <DialogoContenido titulo="Aprobar y registrar pago">
+                            <DialogoPie>
+                                <Boton>Aprobar</Boton>
+                            </DialogoPie>
+                        </DialogoContenido>
+                    </Dialogo>
+                </PanelProtegido>,
+            ),
+        );
+        const pies = [...document.querySelectorAll<HTMLElement>('[data-slot="dialogo-pie"]')];
+        expect(pies).toHaveLength(1);
+        expect(pies[0]?.getAttribute("data-flotante")).toBeNull();
+        expect(pies[0]?.className).toContain("flex-col-reverse");
     });
 
     it("acepta un pie en la ranura, en la isla", () => {

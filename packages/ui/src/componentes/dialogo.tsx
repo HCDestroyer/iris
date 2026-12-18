@@ -157,23 +157,25 @@ export function DialogoContenido({ titulo, descripcion, etiquetaCerrar = "Cerrar
                     className={clasesPanel(cn("sm:w-[min(36rem,calc(100vw-2rem))]", centrado && "w-[min(24rem,calc(100vw-2rem))] rounded-[var(--hx-radius-card)]", className))}
                     {...props}
                 >
-                    <FocoAlAbrir alAbrir={onOpenAutoFocus} />
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="grid gap-1">
-                            <Modal.Heading className="text-lg font-semibold tracking-[-0.015em]">{titulo}</Modal.Heading>
-                            {descripcion ? (
-                                <p id={idDescripcion} className="text-sm text-muted-foreground">
-                                    {descripcion}
-                                </p>
+                    <SinPieFlotante>
+                        <FocoAlAbrir alAbrir={onOpenAutoFocus} />
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="grid gap-1">
+                                <Modal.Heading className="text-lg font-semibold tracking-[-0.015em]">{titulo}</Modal.Heading>
+                                {descripcion ? (
+                                    <p id={idDescripcion} className="text-sm text-muted-foreground">
+                                        {descripcion}
+                                    </p>
+                                ) : null}
+                            </div>
+                            {cerrable ? (
+                                <Boton variante="fantasma" tamano="icono-sm" aria-label={etiquetaCerrar} title={etiquetaCerrar} onClick={() => cambiar(false)}>
+                                    <X />
+                                </Boton>
                             ) : null}
                         </div>
-                        {cerrable ? (
-                            <Boton variante="fantasma" tamano="icono-sm" aria-label={etiquetaCerrar} title={etiquetaCerrar} onClick={() => cambiar(false)}>
-                                <X />
-                            </Boton>
-                        ) : null}
-                    </div>
-                    {children}
+                        {children}
+                    </SinPieFlotante>
                 </Modal.Dialog>
             </Modal.Container>
         </Modal.Backdrop>
@@ -193,8 +195,17 @@ export const CLASES_PIE_FLOTANTE = cn(
     CLASES_ISLA_ACCION,
 );
 
-/** Dentro de una hoja lateral, `DialogoPie` es la isla flotante (`CLASES_PIE_FLOTANTE`). */
+/**
+ * Dentro de una hoja lateral, `DialogoPie` es la isla flotante (`CLASES_PIE_FLOTANTE`). El
+ * contexto cruza los portales, así que cada capa que pinta lo suyo encima (un modal, una
+ * confirmación, un panel emergente) lo vuelve a apagar con `SinPieFlotante`.
+ */
 export const ContextoPieFlotante = createContext(false);
+
+/** Corta el pie flotante de una hoja de atrás: un modal abierto desde ella pinta su fila de botones. */
+export function SinPieFlotante({ children }: { children: ReactNode }) {
+    return <ContextoPieFlotante value={false}>{children}</ContextoPieFlotante>;
+}
 
 /**
  * Botones al pie del diálogo: en el teléfono, apilados con la acción principal arriba. Dentro del
