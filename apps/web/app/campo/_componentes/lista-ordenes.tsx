@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista, RutaCampo } from "@iris/sync";
-import { accionPrincipal, anilloAvance, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia } from "@iris/sync/campo";
+import { accionPrincipal, anilloAvance, direccionCampo, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia } from "@iris/sync/campo";
 import { Aviso, Boton, Cargando, EstadoVacio, Globo, InsigniaEstado, cn } from "@iris/ui";
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Navigation, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
@@ -215,7 +215,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
                         {orden.direccion ? (
                             <span className="flex items-start gap-1 text-[0.8125rem] text-muted-foreground">
                                 <MapPin aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                                <span className="line-clamp-2">{orden.direccion}</span>
+                                <span className="line-clamp-2">{direccionCampo(orden.direccion)}</span>
                             </span>
                         ) : null}
                         <Detalles orden={orden} parada={parada} />

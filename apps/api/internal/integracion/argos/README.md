@@ -593,7 +593,7 @@ contables) y nunca la edita (`cuentas_bancarias.go`).
   de TV (`ninguno`, `iris`, `argos`; una empresa sin fila o un valor desconocido, `ninguno`) y si hay bloque de TV
   (sin la marca, Argos < 0.17.0, no lo hay). `instalacion.aprovisionada` pasa a `argos.instalacion_resuelta` el bloque
   `iptv` (usuario con el formato de Nodo, estado del abonado y cuántos equipos; nunca la contraseña) e
-  `instalacion.fallida`, `codigo_nodo` solo con `nodo_rechazo`. `LeerAprovisionamiento` suma `tipo`, `iptv` y
+  `instalacion.fallida`, `codigo_nodo` solo con `nodo_rechazo`; los dos pasan `tipo` (`instalacion` o `iptv`, el aprovisionamiento solo del paso Nodo de `reintentar-iptv` o de `activar-instalacion` con `iptv`; null si Argos no lo manda). `LeerAprovisionamiento` suma `tipo`, `iptv` y
   `codigo_nodo`, y acepta el paso `iptv`. Iris todavía no manda `iptv` ni llama `reintentar-iptv`, y `ContratoIris`
   no sube a 0.17.0 hasta B38: informar ≥ 0.17.0 activa el paso Nodo en todos los servicios con IPTV.
 

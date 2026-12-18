@@ -821,7 +821,7 @@ func TestActivacionCausaDelPasoNodo(t *testing.T) {
 	clave := pendientes.ClaveAprovisionar(o.ID, 1)
 	e.eventoArgos("argos.instalacion_resuelta", map[string]any{"aprovisionamiento_id": *st.Actual.AprovisionamientoID,
 		"idempotency_key": clave, "estado": campo.ActivacionFallida, "causa": "nodo_no_disponible", "reintentable": true,
-		"codigo_nodo": nil, "detalle": "Nodo no respondió", "servicio_id": *o.ServicioID, "empresa_id": 1, "entrante_id": nil,
+		"codigo_nodo": nil, "tipo": "instalacion", "detalle": "Nodo no respondió", "servicio_id": *o.ServicioID, "empresa_id": 1, "entrante_id": nil,
 		"iptv": map[string]any{"usuario": "amorales", "estado": "pendiente", "equipos": 0}})
 	st = e.activacion(o.ID)
 	if st.Estado != campo.ActivacionFallida || st.Actual.Causa == nil || *st.Actual.Causa != "nodo_no_disponible" ||

@@ -4,6 +4,7 @@ import { ErrorTransporte, type OrdenLibre } from "@iris/sync";
 import {
     avisoYaTomada,
     cuandoLibre,
+    direccionCampo,
     distanciaTexto,
     subtituloLibres,
     TIPOS_ORDEN,
@@ -30,7 +31,7 @@ import { useLibres } from "./libres-datos";
 import { BOTON_TINTA } from "./tareas";
 
 function nombreDe(o: OrdenLibre): string {
-    return o.clienteNombre ?? o.contacto.nombre ?? o.direccion ?? o.numero;
+    return o.clienteNombre ?? o.contacto.nombre ?? (o.direccion ? direccionCampo(o.direccion) : null) ?? o.numero;
 }
 
 /**
