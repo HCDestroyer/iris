@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
@@ -129,5 +130,28 @@ func TestAprovisionamientoPasoNodo(t *testing.T) {
 	}
 	if a.Estado != "en_proceso" || a.IPTV != nil || a.Causa != nil || len(a.Pasos) != 3 || a.Pasos[2].Estado != "pendiente" {
 		t.Fatalf("en proceso esperando a Nodo: %+v", a)
+	}
+}
+
+// Contrato 0.17.0: instalacion.fallida de un aprovisionamiento solo del paso Nodo (tipo iptv, el de
+// reintentar-iptv o activar-instalacion con iptv) llega por el webhook real al evento interno con
+// tipo, causa y codigo_nodo; sin la contraseña aunque Argos la mandara.
+func TestWebhookInstalacionTipoIPTV(t *testing.T) {
+	e := nuevoEntorno(t)
+	_, id, secreto := e.conectado()
+	ctx := pruebas.ContextoSistema(e.pool)
+	e.exec(`UPDATE integracion.conectores SET contrato_remoto = '0.17.0', contrato_informado = '0.15.0', alcance_global = false,
+		empresas = ARRAY[1]::bigint[] WHERE id = $1`, id)
+	payload := map[string]any{"aprovisionamiento_id": 7201, "servicio_id": 4410, "empresa_id": 1, "origen_tipo": "iris_orden",
+		"origen_id": "9123", "idempotency_key": "iris:aprovisionar-iptv:9123:2", "tipo": "iptv", "causa": "nodo_rechazo",
+		"codigo_nodo": "iptv_usuario_ocupado", "reintentable": false, "detalle": "Usuario ocupado", "contrasena": "Secreta#2026"}
+	ent := e.entranteDe(e.enviar(id, secreto, "wh-iptv-"+pruebas.Unico(), argos.EventoInstalacionFallida, payload, time.Now()))
+	if r, err := e.mod.ProcesarEntrante.Ejecutar(ctx, ent); err != nil || r.Resultado != "aplicado" {
+		t.Fatalf("instalacion.fallida tipo iptv: %+v %v", r, err)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = $1 AND (payload->>'aprovisionamiento_id')::bigint = 7201
+		AND payload->>'tipo' = 'iptv' AND payload->>'causa' = 'nodo_rechazo' AND payload->>'codigo_nodo' = 'iptv_usuario_ocupado'
+		AND payload->>'idempotency_key' = 'iris:aprovisionar-iptv:9123:2' AND payload::text NOT LIKE '%Secreta%'`, argos.EventoInstalacionResuelta); n != 1 {
+		t.Fatalf("argos.instalacion_resuelta con tipo iptv: %d", n)
 	}
 }

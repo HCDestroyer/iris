@@ -61,7 +61,7 @@ func TestWebhooks090PasoNodo(t *testing.T) {
 		return conector.Entrante{ID: 9, Evento: evento, Payload: []byte(payload)}
 	}
 	ev, omit := de090(entrante(EventoInstalacionAprovisionada, `{"aprovisionamiento_id":7101,"servicio_id":4410,"empresa_id":1,
-		"origen_tipo":"iris_orden","origen_id":"9123","idempotency_key":"iris:aprovisionar-iptv:9123:1","servicio_estado":"activo",
+		"origen_tipo":"iris_orden","origen_id":"9123","idempotency_key":"iris:aprovisionar-iptv:9123:1","servicio_estado":"activo","tipo":"iptv",
 		"iptv":{"usuario":"amorales","contrasena":"Secreta#2026","estado":"activo","equipos":[{"equipo_id":3,"mac":"AA:BB:CC:00:11:22",
 		"serie":"STB-99","modo":"stb","tipo":"decodificador"}]}}`), con)
 	if omit != "" || ev.payload["estado"] != "listo" {
@@ -73,6 +73,9 @@ func TestWebhooks090PasoNodo(t *testing.T) {
 	}
 	if e, _ := tv["estado"].(*string); e == nil || *e != "activo" {
 		t.Fatalf("estado del abonado: %+v", tv)
+	}
+	if tipo, _ := ev.payload["tipo"].(*string); tipo == nil || *tipo != "iptv" {
+		t.Fatalf("tipo del aprovisionamiento: %+v", ev.payload["tipo"])
 	}
 	if clave, _ := ev.payload["idempotency_key"].(*string); clave == nil || *clave != "iris:aprovisionar-iptv:9123:1" {
 		t.Fatalf("la clave del reintento de la TV se conserva: %+v", ev.payload["idempotency_key"])
@@ -87,6 +90,14 @@ func TestWebhooks090PasoNodo(t *testing.T) {
 	ev, _ = de090(entrante(EventoInstalacionAprovisionada, `{"aprovisionamiento_id":7102,"servicio_id":4410,"empresa_id":1}`), con)
 	if _, hay := ev.payload["iptv"]; hay {
 		t.Fatalf("sin paso Nodo lleva iptv: %+v", ev.payload)
+	}
+	// Sin tipo (Argos < 0.17.0) o con uno desconocido: null.
+	if tipo, _ := ev.payload["tipo"].(*string); tipo != nil {
+		t.Fatalf("sin tipo: %v", *tipo)
+	}
+	ev, _ = de090(entrante(EventoInstalacionFallida, `{"aprovisionamiento_id":7106,"servicio_id":4410,"empresa_id":1,"tipo":"otro","causa":"otro"}`), con)
+	if tipo, _ := ev.payload["tipo"].(*string); tipo != nil {
+		t.Fatalf("tipo desconocido: %v", *tipo)
 	}
 
 	ev, _ = de090(entrante(EventoInstalacionFallida, `{"aprovisionamiento_id":7103,"servicio_id":4410,"empresa_id":1,

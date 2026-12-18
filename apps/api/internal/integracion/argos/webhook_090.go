@@ -343,6 +343,9 @@ type instalacionResuelta struct {
 	// fallida con nodo_rechazo.
 	IPTV       *iptvArgos `json:"iptv"`
 	CodigoNodo *string    `json:"codigo_nodo"`
+	// Tipo (0.17.0, aditivo): instalacion o iptv (solo el paso Nodo: reintentar-iptv o
+	// activar-instalacion con iptv). Sin el campo (Argos < 0.17.0), una instalación.
+	Tipo *string `json:"tipo"`
 }
 
 // iptvArgos es el bloque iptv de instalacion.aprovisionada y GET /aprovisionamientos/:id (0.17.0
@@ -381,6 +384,15 @@ func deIPTV(p *iptvArgos) *IPTVAprovisionamiento {
 		r.Estado = &e
 	}
 	return r
+}
+
+// tipoAprovisionamiento: instalacion o iptv (0.17.0); ausente o desconocido, nil.
+func tipoAprovisionamiento(t *string) *string {
+	if t == nil || !tiposAprovisionamiento[*t] {
+		return nil
+	}
+	v := *t
+	return &v
 }
 
 // codigoNodo: el code de Nodo, solo con la causa nodo_rechazo (0.17.0 §12.2).
@@ -432,7 +444,7 @@ func de090(e conector.Entrante, con conectorbd.IntegracionConectore) (*evento090
 		}
 		d := map[string]any{"aprovisionamiento_id": *aprov, "servicio_id": *servicio, "empresa_id": *empresa,
 			"cliente_id": p.ClienteID.Entero(), "origen_tipo": codigo(p.OrigenTipo), "origen_id": texto(p.OrigenID),
-			"idempotency_key": clave(p.IdempotencyKey), "estado": estado, "entrante_id": e.ID}
+			"idempotency_key": clave(p.IdempotencyKey), "estado": estado, "entrante_id": e.ID, "tipo": tipoAprovisionamiento(p.Tipo)}
 		if estado == "listo" {
 			d["servicio_estado"] = codigo(p.ServicioEstado)
 			if p.Equipo != nil {
@@ -655,10 +667,7 @@ func (m *Modulo) LeerAprovisionamiento(ctx context.Context, id int64) (Aprovisio
 		otro := "otro"
 		a.Causa = &otro
 	}
-	if crudo.Tipo != nil && tiposAprovisionamiento[*crudo.Tipo] {
-		t := *crudo.Tipo
-		a.Tipo = &t
-	}
+	a.Tipo = tipoAprovisionamiento(crudo.Tipo)
 	a.IPTV, a.CodigoNodo = deIPTV(crudo.IPTV), codigoNodo(a.Causa, crudo.CodigoNodo)
 	return a, nil
 }
