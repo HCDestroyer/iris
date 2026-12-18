@@ -24,6 +24,31 @@ async function enLaVentana(page: Page, elemento: Locator) {
     expect(caja.x + caja.width).toBeLessThanOrEqual(vista.width + 0.5);
 }
 
+/**
+ * Guardia de la isla `sticky` (causa raíz que encontró Argos en su isla): un ancestro con `overflow`
+ * distinto de `visible` (aunque solo recorte, como una tarjeta con `overflow: hidden`) se vuelve el
+ * contenedor del `sticky` y la isla se queda al final del contenido. Entre la isla y el cuerpo que se
+ * desplaza no puede haber ninguno, y la isla tiene que caber en la ventana al 0, al 50 y al 100 %.
+ */
+async function islaPegadaAlDesplazar(page: Page, panel: Locator, isla: Locator) {
+    const cuerpo = panel.locator('[data-slot="hoja-cuerpo"]');
+    const recortan = await isla.evaluate((n) => {
+        const malos: string[] = [];
+        for (let e = n.parentElement; e && e.getAttribute("data-slot") !== "hoja-cuerpo"; e = e.parentElement) {
+            const c = getComputedStyle(e);
+            if (c.overflowX !== "visible" || c.overflowY !== "visible") malos.push(`${e.tagName.toLowerCase()} (${c.overflowX}/${c.overflowY})`);
+        }
+        return malos;
+    });
+    expect(recortan, "ningún ancestro recorta entre la isla y el cuerpo").toEqual([]);
+    const medidas = await cuerpo.evaluate((n) => ({ alto: n.scrollHeight, visible: n.clientHeight }));
+    expect(medidas.alto, "el contenido desborda").toBeGreaterThan(medidas.visible);
+    for (const fraccion of [0, 0.5, 1]) {
+        await cuerpo.evaluate((n, f) => n.scrollTo({ top: (n.scrollHeight - n.clientHeight) * f }), fraccion);
+        await enLaVentana(page, isla);
+    }
+}
+
 /** Espera a que el panel termine de entrar (se desliza desde la derecha). */
 async function entro(page: Page, panel: Locator) {
     await expect(panel).toBeVisible();
@@ -70,6 +95,8 @@ test("formulario largo: «Guardar» se ve sin desplazar y queda fijo al desplaza
     expect(estilo.sombra).not.toBe("none");
     await expect(panel.getByLabel("Notas")).not.toBeInViewport();
     const cuerpo = await soloElCuerpoSeDesplaza(page, panel);
+    await islaPegadaAlDesplazar(page, panel, isla);
+    await cuerpo.evaluate((n) => n.scrollTo({ top: 0 }));
 
     // Al bajar hasta el final, el título y «Guardar» siguen en su lugar.
     const antes = await guardar.boundingBox();
@@ -100,7 +127,9 @@ test("orden: el panel «Programar visita» deja «Programar» a la vista en una 
     await enLaVentana(page, panel.getByRole("button", { name: "Programar" }));
     await enLaVentana(page, panel.getByRole("button", { name: "Volver" }));
     // En el teléfono el formulario no cabe y se desplaza; en escritorio puede caber entero.
-    await soloElCuerpoSeDesplaza(page, panel, test.info().project.name.startsWith("telefono"));
+    const telefono = test.info().project.name.startsWith("telefono");
+    await soloElCuerpoSeDesplaza(page, panel, telefono);
+    if (telefono) await islaPegadaAlDesplazar(page, panel, panel.locator('[data-slot="dialogo-pie"]'));
 });
 
 /*
