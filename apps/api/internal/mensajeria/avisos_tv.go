@@ -75,19 +75,23 @@ func (m *Modulo) AvisarCredencialesTV(ctx context.Context, in EntradaCredenciale
 	}
 	d, err := pendientes.LeerTransitoDeOrden(ctx, bd, m.cfg.Cifrador, in.TransitoID, in.OrdenID, in.EmpresaID)
 	if errors.Is(err, pendientes.ErrTransitoVencido) {
-		return nil // la orden se cerró antes (el técnico las entrega en persona)
+		// La orden se cerró antes o la copia se descartó: el técnico las entrega en persona. Nunca en
+		// silencio: campo lo anota con aviso.omitido.
+		return m.omitirCredencialesTV(ctx, in, "vencido")
 	}
 	if err != nil {
 		return err
 	}
 	vars := map[string]string{}
-	if u, ok := d.Campos["usuario"].(string); ok && u != "" {
-		vars["usuario_tv"] = u
-	} else if in.Usuario != nil && *in.Usuario != "" {
+	switch u, _ := d.Campos["usuario"].(string); {
+	case in.Usuario != nil && *in.Usuario != "":
+		// El usuario del intento (el que pidió o confirmó Nodo) manda: «Reintentar TV» pudo cambiarlo.
 		vars["usuario_tv"] = *in.Usuario
-	} else {
+	case u != "":
+		vars["usuario_tv"] = u
+	default:
 		// Sin el usuario no se puede mandar: el técnico las entrega en persona.
-		return pendientes.BorrarTransitoID(ctx, bd, in.TransitoID, "cancelado", m.ahora())
+		return m.omitirCredencialesTV(ctx, in, "sin_usuario")
 	}
 	r, err := m.EnviarAviso.Ejecutar(ctx, EntradaAviso{EmpresaID: *in.EmpresaID, ClienteID: *in.ClienteID, ServicioID: in.ServicioID,
 		Plantilla: PlantillaCredencialesTV, Variables: vars, CanalPreferido: CanalWhatsApp, Prioridad: "normal", IdempotencyKey: in.IdempotencyKey,
@@ -95,16 +99,40 @@ func (m *Modulo) AvisarCredencialesTV(ctx context.Context, in EntradaCredenciale
 	var p *nucleo.Problema
 	if errors.As(err, &p) && p.Status < 500 {
 		// Un cliente fuera de la empresa o una plantilla sin aprobar no se arreglan reintentando.
-		return pendientes.BorrarTransitoID(ctx, bd, in.TransitoID, "cancelado", m.ahora())
+		return m.omitirCredencialesTV(ctx, in, strings.TrimPrefix(p.Type, "urn:iris:problema:"))
 	}
 	if err != nil {
 		return err
 	}
 	if r.Estado != EstadoEnCola {
+		// Nació bloqueado: campo lo sabe por aviso.creado (estado bloqueado).
 		return pendientes.BorrarTransitoID(ctx, bd, in.TransitoID, "cancelado", m.ahora())
 	}
 	return nil
 }
+
+// omitirCredencialesTV: el aviso con las credenciales no se pudo pedir. La copia se borra y se emite
+// aviso.omitido (campo lo anota: el técnico las entrega en persona). Nunca el contenido.
+func (m *Modulo) omitirCredencialesTV(ctx context.Context, in EntradaCredencialesTV, motivo string) error {
+	caso := auditoria.Nuevo(auditoria.Caso[EntradaCredencialesTV, struct{}]{
+		Accion: "mensajeria.omitir_credenciales_tv", Acceso: auditoria.Autenticado,
+		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaCredencialesTV) (struct{}, error) {
+			t.FijarEntidad("orden", in.OrdenID)
+			t.FijarEmpresa(*in.EmpresaID)
+			if err := pendientes.BorrarTransitoID(ctx, t, in.TransitoID, "cancelado", m.ahora()); err != nil {
+				return struct{}{}, err
+			}
+			t.Anotar(map[string]any{"motivo": motivo})
+			return struct{}{}, t.Emitir(EventoAvisoOmitido, map[string]any{"idempotency_key": in.IdempotencyKey, "empresa_id": in.EmpresaID,
+				"cliente_id": in.ClienteID, "plantilla": PlantillaCredencialesTV, "motivo": motivo})
+		},
+	})
+	_, err := caso.Ejecutar(ctx, in)
+	return err
+}
+
+// EventoAvisoOmitido: un aviso que Iris quiso pedir no se creó (B38: las credenciales de TV). No va a Argos.
+const EventoAvisoOmitido = "aviso.omitido"
 
 // abrirCredencialesTV cambia la referencia de contrasena_tv por la contraseña, solo para el envío.
 func (m *Modulo) abrirCredencialesTV(ctx context.Context, q mensajeriabd.DBTX, a mensajeriabd.MensajeriaAviso, vars map[string]string) error {
@@ -122,9 +150,6 @@ func (m *Modulo) abrirCredencialesTV(ctx context.Context, q mensajeriabd.DBTX, a
 		return pendientes.ErrTransitoVencido
 	}
 	vars["contrasena_tv"] = c
-	if u, ok := d.Campos["usuario"].(string); ok && u != "" {
-		vars["usuario_tv"] = u
-	}
 	return nil
 }
 

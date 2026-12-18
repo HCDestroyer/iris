@@ -29,6 +29,9 @@ const tvBase: TV = {
     intentos: [],
     puedeAnotar: true,
     puedeReintentar: false,
+    pedidaAlCerrar: false,
+    credencialesDescartadas: false,
+    descarteCodigo: null,
 };
 
 /** Instalación en sitio, sin checklist pendiente, con un equipo instalado y TV. */
@@ -112,6 +115,21 @@ describe.each(["light", "dark"] as const)("TV del cliente (%s)", (esquema) => {
         await waitFor(() => expect(tipos(m)).toEqual(["orden.reintentar_tv"]));
         expect(m.motor.obtenerEstado().cola[0]?.datos).toEqual({ usuario: "amorales2" });
         await waitFor(() => expect(screen.getByTestId("tv-estado")).toHaveTextContent("Por enviar"));
+    });
+
+    it("las credenciales que escribió no se usaron: el aviso, sin nombres de sistemas ni el código", async () => {
+        const m = await conTV({ ...fallida("nodo_rechazo"), usuario: "amorales", conContrasena: true, anotadoEn: "2026-10-28T15:05:00Z", credencialesDescartadas: true });
+        await abrirCampo(m, { esquema, vista: { tipo: "orden", id: 1 } });
+        const avisos = await screen.findAllByTestId("tv-descartadas");
+        expect(avisos[0]).toHaveTextContent(/Tus credenciales no se usaron/);
+        expect(avisos[0]).toHaveTextContent(/no le des al cliente las que escribiste/);
+        expect(JSON.stringify(screen.toJSON())).not.toMatch(/Nodo|Argos|iptv_usuario_ocupado/);
+    });
+
+    it("el mensaje no salió: se ve en el bloque y antes de la firma pide entregarlas en persona", async () => {
+        const m = await conTV({ estado: "lista", internet: "listo", usuario: "amorales", conContrasena: true, anotadoEn: "2026-10-28T15:05:00Z", mensaje: "fallido" });
+        await abrirCampo(m, { esquema, vista: { tipo: "orden", id: 1 } });
+        expect(await screen.findByTestId("tv-mensaje-fallido")).toHaveTextContent(/entrégaselos en persona/);
     });
 
     it("sin TV en el servicio no aparece el paso ni el bloque", async () => {

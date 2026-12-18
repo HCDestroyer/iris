@@ -287,6 +287,8 @@ type Modulo struct {
 	ReintentarTV *auditoria.Caso[EntradaReintentarTV, Orden]
 	VerTV        *auditoria.Caso[EntradaVerOrden, TVOrden]
 	ResolverTV   *auditoria.Caso[EntradaResolverTV, ResultadoResolver]
+	// ResolverMensajeTV: el resultado del aviso con las credenciales (actor sistema).
+	ResolverMensajeTV *auditoria.Caso[EntradaMensajeTV, ResultadoResolver]
 	// Bienvenida en la orden (bienvenida.go; 0.9.0 §12.5, B16).
 	VerBienvenida        *auditoria.Caso[EntradaVerOrden, Bienvenida]
 	ReenviarBienvenida   *auditoria.Caso[EntradaReenviarBienvenida, Bienvenida]
@@ -337,6 +339,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.ReintentarTV = m.nuevoReintentarTV()
 	m.VerTV = m.nuevoVerTV()
 	m.ResolverTV = m.nuevoResolverTV()
+	m.ResolverMensajeTV = m.nuevoResolverMensajeTV()
 	m.ReemplazarClave = m.nuevoReemplazarClave()
 	m.FallarOrden = m.nuevoFallarOrden()
 	m.CancelarOrden = m.nuevoCancelarOrden()

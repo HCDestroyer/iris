@@ -224,8 +224,9 @@ function anotarTV(orden: OrdenCampo, op: Extract<OperacionLocal, { tipo: "orden.
     }
     const usuario = op.datos.usuario?.trim() ? op.datos.usuario.trim() : null;
     const conContrasena = Boolean(op.datos.contrasena);
-    const mensaje = tv.entrega === "iris" && conContrasena ? ("por_enviar" as const) : ("no_aplica" as const);
-    return { ...orden, tv: { ...tv, usuario, conContrasena, anotadoEn: op.ocurridoEn, mensaje } };
+    // En modo «al cerrar» el mensaje no alcanza a salir (en persona): igual que el servidor.
+    const mensaje = tv.entrega === "iris" && conContrasena && !tv.pedidaAlCerrar ? ("por_enviar" as const) : ("no_aplica" as const);
+    return { ...orden, tv: { ...tv, usuario, conContrasena, anotadoEn: op.ocurridoEn, mensaje, credencialesDescartadas: false, descarteCodigo: null } };
 }
 
 /** «Reintentar TV» en la vista: un intento pendiente (sin la contraseña) hasta que responda el servidor. */
@@ -240,7 +241,8 @@ function reintentarTV(orden: OrdenCampo, op: Extract<OperacionLocal, { tipo: "or
         origen: "reintento" as const,
         estado: "pendiente" as const,
         usuario: op.datos.usuario?.trim() ? op.datos.usuario.trim() : null,
-        conContrasena: Boolean(op.datos.contrasena),
+        // Sin contraseña nueva, hereda la del intento que falló (Argos reusa la que guardó).
+        conContrasena: Boolean(op.datos.contrasena) || Boolean(tv.actual?.conContrasena),
         aprovisionamientoId: null,
         causa: null,
         causaTexto: null,

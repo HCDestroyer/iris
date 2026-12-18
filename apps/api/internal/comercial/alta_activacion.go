@@ -175,6 +175,10 @@ func (m *Modulo) activacionHecha(ctx context.Context, bd nucleo.BD, p comercialb
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
+	// La cola pudo reenviarlo con otra clave (<clave>:tv-generada, :sin-tv…, B38): se sigue el reemplazo.
+	for i := 0; err == nil && pend.ReemplazadoPor != nil && i < 4; i++ {
+		pend, err = pendientes.PorID(ctx, bd, *pend.ReemplazadoPor)
+	}
 	if err != nil || pend.Estado != pendientes.EstadoHecho {
 		return err
 	}

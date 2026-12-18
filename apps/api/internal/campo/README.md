@@ -609,11 +609,24 @@ Al cerrar una instalación o una visita, el técnico anota en la app el usuario 
   corrida de `campo.consultar_activaciones`). `lista` con el bloque `iptv`; `fallida` con `nodo_*` (Internet sigue
   activo); `descartada` si la activación falló antes de la TV. Emite `orden.tv_cambiada`.
 - **Reintentar TV** (`orden.reintentar_tv` y `POST /ordenes/{id}/reintentar-tv`, permiso `ordenes.reintentar_tv`): con
-  el último intento fallido por el paso Nodo, `reintentar-iptv` sobre ese aprovisionamiento con
-  `iris:aprovisionar-iptv:<orden_id>:<intento>`; el técnico solo con la orden abierta, el panel también cerrada.
+  el último intento no descartado fallido por el paso Nodo, `reintentar-iptv` sobre ese aprovisionamiento con
+  `iris:aprovisionar-iptv:<orden_id>:<intento>`; el técnico solo con la orden abierta, el panel también cerrada; nunca
+  con la orden cancelada o fallida (422 `transicion_invalida`). Sin contraseña nueva, el intento hereda la del base
+  (`heredaContrasenaTV`: Argos reusa la que guardó y `origen_contrasena` sigue en iris) y la copia del mensaje se
+  conserva. El code de Nodo y el detalle de Argos solo los ve quien tiene `ordenes.ver`.
 - **Mensaje al cliente** (entrega `iris`): con la TV lista, la orden abierta y la contraseña escrita, emite
-  `orden.tv_credenciales_por_enviar` (la mensajería pide el aviso `credenciales_tv` y borra la copia). Al cerrar, la
-  copia que no salió se borra y el mensaje queda `en_persona` (el cierre lo avisa en la app).
+  `orden.tv_credenciales_por_enviar`. Sigue `por_enviar` hasta que la mensajería lo confirma (consume `aviso.enviado`,
+  `aviso.fallido`, `aviso.bloqueado`, `aviso.creado` bloqueado y `aviso.omitido` de `iris:tv-credenciales:*`:
+  `enviado`, o `fallido` con la orden abierta). En modo «al cerrar» no se guarda su copia (el mensaje no alcanza a
+  salir: `pedidaAlCerrar`). Emite `orden.tv_mensaje_cambiado`.
+- **Fin de la orden** (`limpiarTV`, al cerrar, cancelar o fallar): ninguna copia de la contraseña sobrevive (salvo la que
+  el cierre pasa a la cola); el mensaje que no consta como enviado queda `en_persona` al cerrar (la app lo avisa antes
+  de la firma) o `no_aplica` al cancelar o fallar. Reabrir reinicia el paso. Un intento del cierre que la cola no
+  encoló se descarta a los 10 min (`sin_activacion_al_cerrar`); el intento del cierre se decide con la misma regla
+  que el plan de la cola (`pendientes.CierreActivaInstalacion`).
+- **Nunca en silencio:** si lo que escribió el técnico no se usó (reenvío con `iptv: {}`, la contraseña borrada antes de
+  mandarse o tras un intento que la consumió), `tv_ordenes.descartadas_en` y `descarte_codigo`, una entrada
+  `credenciales_reemplazadas` en el historial y `TVOrden.credencialesDescartadas` («Tus credenciales no se usaron»).
 - **Lectura:** `GET /ordenes/{id}/tv` y `OrdenDetalle.tv` (paquete y detalle): el estado de Internet y de la TV, el
   usuario, quién entrega las credenciales, los intentos con su causa (`causaTexto` sin nombres de sistemas) y
   `puedeAnotar` / `puedeReintentar`. Nunca la contraseña.

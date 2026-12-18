@@ -151,6 +151,10 @@ func (m *Modulo) nuevoFallarOrden() *auditoria.Caso[EntradaFallarOrden, Orden] {
 			if err != nil {
 				return f, "", err
 			}
+			// Ninguna copia de la contraseña de TV sobrevive a la orden (B38).
+			if err := m.limpiarTV(ctx, t, f.ID, EstadoFallida, false); err != nil {
+				return f, "", err
+			}
 			motivo := in.MotivoFalla
 			if detalle != nil {
 				motivo += ": " + *detalle
@@ -202,6 +206,10 @@ func (m *Modulo) nuevoCancelarOrden() *auditoria.Caso[EntradaMotivo, Orden] {
 			if err := cambioDeEstado(ctx, t, q, antes, f, &motivo, nil, ahora); err != nil {
 				return f, "", err
 			}
+			// Ninguna copia de la contraseña de TV sobrevive a la orden (B38).
+			if err := m.limpiarTV(ctx, t, f.ID, EstadoCancelada, false); err != nil {
+				return f, "", err
+			}
 			return f, "", notaEnTicket(ctx, t, f, fmt.Sprintf("La orden %s se canceló: %s", f.Numero, motivo))
 		})
 }
@@ -233,6 +241,10 @@ func (m *Modulo) nuevoReabrirOrden() *auditoria.Caso[EntradaMotivo, Orden] {
 			}
 			// El paso «Confirmar titular y plan» se toma de nuevo (titular.go).
 			if err := reiniciarTitular(ctx, t, q, antes.ID); err != nil {
+				return antes, "", err
+			}
+			// La TV del cliente también (sus copias ya se borraron al fallar o cancelar).
+			if err := reiniciarTV(ctx, t, antes.ID); err != nil {
 				return antes, "", err
 			}
 			despues := antes

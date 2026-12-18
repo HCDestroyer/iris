@@ -236,7 +236,9 @@ func nuevoRegistrarEnvio(m *Modulo) *auditoria.Caso[entradaRegistrar, registrado
 				if err := m.borrarCredencialesTV(ctx, t, a); err != nil {
 					return registrado{}, err
 				}
-				if err := t.Emitir("aviso.enviado", map[string]any{"aviso_id": f.ID, "canal": f.Canal, "canal_id": f.CanalID, "origen": f.Origen}); err != nil {
+				// idempotency_key: campo confirma con ella el mensaje con las credenciales de TV (B38).
+				if err := t.Emitir("aviso.enviado", map[string]any{"aviso_id": f.ID, "canal": f.Canal, "canal_id": f.CanalID, "origen": f.Origen,
+					"idempotency_key": f.IdempotencyKey}); err != nil {
 					return registrado{}, err
 				}
 				if f.CanalID != nil {

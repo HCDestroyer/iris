@@ -476,6 +476,7 @@ func (k *EnviarAviso) crear(ctx context.Context, t *auditoria.Tx, in entradaFina
 	if err := t.Emitir("aviso.creado", map[string]any{
 		"aviso_id": a.ID, "empresa_id": a.EmpresaID, "cliente_id": a.ClienteID, "servicio_id": a.ServicioID, "plantilla": a.Plantilla,
 		"estado": a.Estado, "motivo": a.Motivo, "origen": a.Origen, "prioridad": a.Prioridad, "programado_en": a.ProgramadoEn,
+		"idempotency_key": a.IdempotencyKey,
 	}); err != nil {
 		return AvisoCreado{}, err
 	}

@@ -15,12 +15,14 @@ import { tvDePrueba } from "./datos-ordenes";
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 const CONTRASENA = "Tv-Morales-E2E-2026";
 
-/** OT-000101 (instalación) en sitio con la TV disponible (y, si se pide, ya fallida). */
-function instalacionConTV(fallida = false) {
+/** OT-000101 (instalación) en sitio con la TV disponible (y, si se pide, ya fallida, con cambios). */
+function instalacionConTV(fallida = false, cambios: Partial<ReturnType<typeof tvDePrueba>> = {}) {
     const ahora = Date.now();
     return ordenesDelDia().map((o) => {
         if (o.id !== 101) return o;
-        const tv = fallida ? tvDePrueba(ahora) : { ...tvDePrueba(ahora), usuario: null, conContrasena: false, anotadoEn: null, mensaje: "no_aplica" as const, estado: "ninguna" as const, internet: "ninguna" as const, actual: undefined, intentos: [], puedeAnotar: true, puedeReintentar: false };
+        const tv = fallida
+            ? { ...tvDePrueba(ahora), ...cambios }
+            : { ...tvDePrueba(ahora), usuario: null, conContrasena: false, anotadoEn: null, mensaje: "no_aplica" as const, estado: "ninguna" as const, internet: "ninguna" as const, actual: undefined, intentos: [], puedeAnotar: true, puedeReintentar: false };
         if (!fallida) delete (tv as { actual?: unknown }).actual;
         return { ...o, estado: "en_sitio" as const, enSitioEn: new Date().toISOString(), tv };
     });
@@ -86,7 +88,52 @@ test.describe("app de campo", () => {
     });
 });
 
+test.describe("app de campo: lo que no se usó y el mensaje", () => {
+    test.beforeEach(async ({ context, baseURL }, info) => {
+        test.skip(!info.project.name.startsWith("telefono"), "La app de campo es para el teléfono (390 px).");
+        await conSesionTecnico(context, baseURL ?? "");
+    });
+
+    test("credenciales reemplazadas: «Tus credenciales no se usaron», sin nombres de sistemas ni el código", async ({ page }, info) => {
+        await simularApiCampo(page, { ordenes: instalacionConTV(true, { credencialesDescartadas: true, descarteCodigo: null }) });
+        await page.goto("/campo?orden=101");
+        const aviso = page.getByTestId("tv-descartadas").first();
+        await expect(aviso).toContainText("Tus credenciales no se usaron");
+        await expect(aviso).toContainText("no le des al cliente las que escribiste");
+        await expect(page.getByTestId("tv-servicio")).not.toContainText(/Nodo|Argos|iptv_usuario_ocupado/);
+        await aviso.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(carpeta, `tv-campo-descartadas-${info.project.name}.png`), fullPage: true });
+        await sinDesborde(page);
+    });
+
+    test("el mensaje no salió: se ve en el bloque y la firma pide entregarlas en persona", async ({ page }, info) => {
+        await simularApiCampo(page, { ordenes: instalacionConTV(true, { estado: "lista", mensaje: "fallido", puedeReintentar: false }) });
+        await page.goto("/campo?orden=101");
+        await expect(page.getByTestId("tv-mensaje-fallido")).toContainText("entrégaselos en persona");
+        await page.goto("/campo?orden=101&paso=cierre");
+        await expect(page.getByTestId("tv-al-cerrar")).toContainText("No se le pudo mandar el mensaje");
+        await page.screenshot({ path: path.join(carpeta, `tv-campo-mensaje-${info.project.name}.png`), fullPage: true });
+        await sinDesborde(page);
+    });
+});
+
 test.describe("panel", () => {
+    test("credenciales del técnico que no se usaron: el aviso con el código y sin el usuario como pedido", async ({ page, context, baseURL }, info) => {
+        const api = await simularApi(page);
+        const base = tvDePrueba(Date.now());
+        const actual = base.actual ? { ...base.actual, usuario: null } : undefined;
+        api.ordenes.tv.set(1, { ...base, credencialesDescartadas: true, descarteCodigo: "iptv_usuario_ocupado", ...(actual ? { actual, intentos: [actual] } : {}) });
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/ordenes/1?pestana=argos");
+        const aviso = page.getByTestId("tv-orden").getByTestId("tv-descartadas");
+        await expect(aviso).toContainText("no se usaron");
+        await expect(aviso).toContainText("iptv_usuario_ocupado");
+        await expect(page.getByTestId("tv-orden")).not.toContainText("Usuario pedido");
+        await aviso.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(carpeta, `tv-panel-descartadas-${info.project.name}.png`), fullPage: true });
+        await sinDesborde(page);
+    });
+
     test("tarjeta «Internet y TV»: la causa con su código y «Reintentar TV» con Idempotency-Key", async ({ page, context, baseURL }, info) => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);

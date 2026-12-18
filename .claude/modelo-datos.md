@@ -53,6 +53,8 @@ Postgres 16 con un schema por módulo. Los ids son `bigint` (identity), salvo lo
 - `operaciones_sync` (uuid, dispositivo, tipo, resultado), para idempotencia del lote
 - `dispositivos` (usuario, plataforma, último contacto, desfase de reloj)
 - `posiciones` (tecnico_id, lat, lon, precision, registrada_en), particionada por mes, sin auditoría por fila
+- `tv_ordenes` (B38, contrato 0.17.0 §12.2; una fila por instalación con TV): usuario de TV que anotó el técnico, `con_contrasena`, `transito_id` (copia cifrada para Argos) y `transito_mensaje_id` (copia para el mensaje al cliente, solo con entrega `iris`) en `integracion.datos_transito` (**la contraseña nunca en campo**), `entrega`, `mensaje_estado` (`no_aplica`, `por_enviar`, `enviado`, `fallido`, `en_persona`) con `mensaje_clave`, `descartadas_en` y `descarte_codigo` (lo anotado no se usó: `credenciales_reemplazadas`), `version`
+- `tv_intentos` (B38): cada pedido del paso Nodo (origen `activacion`, `cierre` o `reintento`), con su `idempotency_key`, `pendiente_id`, `aprovisionamiento_id`, `reintenta_id`, usuario, `con_contrasena`, estado (`pendiente`, `en_proceso`, `lista`, `fallida`, `descartada`), causa, `codigo_nodo`, abonado y equipos; un solo intento vivo por orden
 
 ## agenda
 

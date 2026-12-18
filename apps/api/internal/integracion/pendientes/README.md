@@ -355,6 +355,9 @@ sin cliente, 409 `titular_por_confirmar`.
 - Un 422 `iptv_usuario_ocupado` o `credenciales_invalidas` en `aprovisionar` o `activar-instalacion` se reenvía con
   `iptv: {}` (`<clave>:tv-generada`) y uno `servicio_sin_iptv`, sin `iptv` (`<clave>:sin-tv`): Internet no espera a
   la TV. El depósito del reenvío conserva la clave Wi-Fi y nunca la contraseña de TV.
-- La contraseña de TV se borra al 2xx o al rechazo (como la clave Wi-Fi); si se borró a los 7 días,
-  `activar-instalacion` y `reintentar-iptv` salen sin ella (Argos usa o genera la contraseña).
+- La contraseña de TV se borra al 2xx o al rechazo (como la clave Wi-Fi), y a las 24 h de agotado
+  (`DescartarClavesAgotadas` cubre `activar_instalacion` y `reintentar_iptv`); si se borró antes de mandarse,
+  `activar-instalacion` y `reintentar-iptv` salen sin ella y campo lo marca (`ContrasenaTVVencida`).
+- El reenvío sin el Wi-Fi (`<clave>:sin-wifi`) copia el depósito sin `wifi.clave` (la contraseña de TV sigue), y se
+  encadena con el reenvío sin credenciales de TV en cualquier orden, una vez cada uno.
 

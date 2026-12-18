@@ -6,7 +6,7 @@
 // tomar capturas. «Servicio del cliente» muestra Internet y la TV, con «Reintentar TV» si falló.
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { OrdenVista } from "@iris/sync";
-import { datosTV, entregaTV, ESTADOS_TV, esquemaTV, type DatosTV, type TonoEstado } from "@iris/sync/campo";
+import { avisoMensajeTV, CREDENCIALES_TV_DESCARTADAS, datosTV, entregaTV, ESTADOS_TV, esquemaTV, type DatosTV, type TonoEstado } from "@iris/sync/campo";
 import { usePreventScreenCapture } from "expo-screen-capture";
 import { CircleCheck, CircleDashed, Clock, Hand, Info, MessageCircle, RotateCw, Save, TriangleAlert, Tv, Wifi, type LucideIcon } from "lucide-react-native";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -38,13 +38,33 @@ const INTERNET: Record<TVOrden["internet"], { texto: string; tono: TonoEstado; i
 
 const VACIO: DatosTV = { usuario: "", contrasena: "" };
 
+/** Lo que escribió el técnico no se usó: que no se lo dé al cliente. */
+function AvisoDescartadas({ tv }: { tv: TVOrden }) {
+    if (!tv.credencialesDescartadas) {
+        return null;
+    }
+    return (
+        <Aviso tono="warning" icono={TriangleAlert} titulo={CREDENCIALES_TV_DESCARTADAS.titulo} testID="tv-descartadas">
+            {CREDENCIALES_TV_DESCARTADAS.texto}
+        </Aviso>
+    );
+}
+
+/** Texto de lo que anotó el técnico (sin la contraseña; «no se usó» si se generaron otras). */
+function textoAnotado(tv: TVOrden): string {
+    if (tv.credencialesDescartadas) {
+        return "Usuario y contraseña: no se usaron";
+    }
+    return `Usuario: ${tv.usuario ?? "se crea solo"} · Contraseña: ${tv.conContrasena ? "guardada (no se muestra)" : "se crea sola"}`;
+}
+
 /** El paso «TV del cliente». */
 export function PasoTV({ orden, editable }: { orden: OrdenVista; editable: boolean }) {
     const tv = orden.tv;
     if (!tv?.disponible) {
         return null;
     }
-    const e = entregaTV(tv.entrega, tv.conContrasena);
+    const e = entregaTV(tv.entrega, tv.conContrasena && !tv.credencialesDescartadas, tv.pedidaAlCerrar);
     return (
         <Pila espacio={ESPACIO.l}>
             <Tarjeta
@@ -53,8 +73,11 @@ export function PasoTV({ orden, editable }: { orden: OrdenVista; editable: boole
                 testID="tv-paso"
             >
                 {tv.anotadoEn ? (
-                    <Texto suave testID="tv-anotada">{`Usuario: ${tv.usuario ?? "se crea solo"} · Contraseña: ${tv.conContrasena ? "guardada (no se muestra)" : "se crea sola"}`}</Texto>
+                    <Texto suave testID="tv-anotada">
+                        {textoAnotado(tv)}
+                    </Texto>
                 ) : null}
+                <AvisoDescartadas tv={tv} />
                 {editable && tv.puedeAnotar ? <FormularioTV orden={orden} /> : null}
             </Tarjeta>
             <Aviso tono={e.enPersona ? "neutral" : "info"} icono={e.enPersona ? Hand : MessageCircle} titulo={e.titulo} testID="tv-entrega">
@@ -176,6 +199,13 @@ export function ServicioTV({ orden, editable }: { orden: OrdenVista; editable: b
                 ) : null}
                 {fallida && tv.actual?.causaTexto ? <Texto estilo={{ color: colores.tono.error }}>{tv.actual.causaTexto}</Texto> : null}
                 {fallida && tv.puedeReintentar && editable ? <ReintentarTV orden={orden} tv={tv} /> : null}
+                <AvisoDescartadas tv={tv} />
+                {tv.mensaje === "fallido" ? (
+                    <Texto estilo={{ color: colores.tono.error }} testID="tv-mensaje-fallido">
+                        No se le pudo mandar el mensaje con los datos de TV: entrégaselos en persona.
+                    </Texto>
+                ) : null}
+                {tv.mensaje === "enviado" ? <Texto suave>Ya le llegaron por mensaje al cliente.</Texto> : null}
             </Tarjeta>
             {(fallida || tv.estado === "en_proceso") && orden.estado !== "cerrada" ? (
                 <Aviso tono="neutral" icono={Info} titulo="Puedes cerrar la orden" testID="tv-puedes-cerrar">
@@ -226,15 +256,16 @@ function ReintentarTV({ orden, tv }: { orden: OrdenVista; tv: TVOrden }) {
     );
 }
 
-/** En el cierre: el mensaje con las credenciales ya no sale si la TV no está lista. */
+/** En el cierre, antes de la firma: el mensaje con las credenciales no consta como enviado. */
 export function AvisoTVAlCerrar({ orden }: { orden: OrdenVista }) {
     const tv = orden.tv;
-    if (!tv?.disponible || tv.mensaje !== "por_enviar" || tv.estado === "lista") {
+    const aviso = tv?.disponible && orden.estado !== "cerrada" ? avisoMensajeTV(tv) : null;
+    if (!aviso) {
         return null;
     }
     return (
-        <Aviso tono="warning" icono={Hand} titulo="Entrégale los datos de TV en persona" testID="tv-al-cerrar">
-            La TV todavía no está lista, así que al cerrar no se le mandan por mensaje: dale al cliente el usuario y la contraseña que escribiste.
+        <Aviso tono="warning" icono={Hand} titulo={aviso.titulo} testID="tv-al-cerrar">
+            {aviso.texto}
         </Aviso>
     );
 }

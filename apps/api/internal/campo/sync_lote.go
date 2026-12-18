@@ -395,7 +395,7 @@ func esquemaDatos(t reflect.Type) (huma.Registry, *huma.Schema) {
 			EntradaEquipo{}, EntradaCapturarFirma{}, EntradaRegistrarAdjunto{}, EntradaCerrarOrden{}, EntradaFallarOrden{},
 			EntradaPausar{}, EntradaReanudar{}, EntradaAgregarFormularioCampo{}, EntradaQuitarFormularioCampo{},
 			inventario.EntradaRecibirTraslado{}, agenda.DatosTarea{}, DatosTareaLote{}, DatosAnularTareaLote{}, DatosLlamadaDirectaLote{},
-			EntradaActivarServicio{}, EntradaAnotarClaveEquipo{}, EntradaOmitirClaves{}} {
+			EntradaActivarServicio{}, EntradaAnotarClaveEquipo{}, EntradaOmitirClaves{}, EntradaAnotarTV{}, EntradaReintentarTV{}} {
 			tt := reflect.TypeOf(v)
 			esquemasDatos[tt] = registroDatos.Schema(tt, true, "")
 		}

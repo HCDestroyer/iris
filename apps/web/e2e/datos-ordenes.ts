@@ -110,6 +110,9 @@ export function tvDePrueba(ahora: number): Schema<"TVOrden"> {
         intentos: [actual],
         puedeAnotar: false,
         puedeReintentar: true,
+        pedidaAlCerrar: false,
+        credencialesDescartadas: false,
+        descarteCodigo: null,
     };
 }
 

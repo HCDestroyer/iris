@@ -98,6 +98,12 @@ func TestCredencialesTVAlCliente(t *testing.T) {
 	if n := e.contar(`SELECT count(*) FROM integracion.datos_transito WHERE id = $1 AND cifrado IS NULL AND motivo_borrado = 'entregado'`, transito); n != 1 {
 		t.Fatalf("la copia se borra al enviar: %d", n)
 	}
+	// Campo confirma el envío con la Idempotency-Key de aviso.creado y aviso.enviado (B38).
+	for _, ev := range []string{"aviso.creado", "aviso.enviado"} {
+		if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = $1 AND payload->>'idempotency_key' = $2`, ev, in.IdempotencyKey); n != 1 {
+			t.Fatalf("%s con la idempotency_key: %d", ev, n)
+		}
+	}
 	sinContrasena()
 
 	// Por la API (ni Iris ni Argos) nadie pide credenciales_tv.
@@ -112,4 +118,32 @@ func TestCredencialesTVAlCliente(t *testing.T) {
 	if n := e.contar(`SELECT count(*) FROM mensajeria.avisos WHERE cliente_id = $1`, c); n != 1 {
 		t.Fatalf("sin depósito no hay aviso: %d", n)
 	}
+	// Pero nunca en silencio: aviso.omitido (campo lo anota; el técnico las entrega en persona).
+	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'aviso.omitido' AND payload->>'idempotency_key' = $1
+		AND payload->>'motivo' = 'vencido'`, in.IdempotencyKey); n != 1 {
+		t.Fatalf("aviso.omitido sin la copia: %d", n)
+	}
+
+	// Sin usuario (ni en el evento ni en la copia): omitido y la copia borrada.
+	caso2 := auditoria.Nuevo(auditoria.Caso[struct{}, uuid.UUID]{Accion: "prueba.transito_tv", Acceso: auditoria.Autenticado, SinEmpresa: true,
+		Logica: func(ctx context.Context, tx *auditoria.Tx, _ struct{}) (uuid.UUID, error) {
+			return pendientes.GuardarTransito(ctx, tx, cif, &empresa, orden, pendientes.Transito{Campos: map[string]any{"contrasena": contrasena}}, *e.reloj)
+		}})
+	sinUsuario, err := caso2.Ejecutar(e.ctx, struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in2 := mensajeria.EntradaCredencialesTV{OrdenID: orden, EmpresaID: &empresa, ClienteID: &c, TransitoID: sinUsuario,
+		IdempotencyKey: fmt.Sprintf("iris:tv-credenciales:%d:2", orden)}
+	if err := e.m.AvisarCredencialesTV(e.ctx, in2); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'aviso.omitido' AND payload->>'idempotency_key' = $1
+		AND payload->>'motivo' = 'sin_usuario'`, in2.IdempotencyKey); n != 1 {
+		t.Fatalf("aviso.omitido sin usuario: %d", n)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.datos_transito WHERE id = $1 AND cifrado IS NOT NULL`, sinUsuario); n != 0 {
+		t.Fatalf("la copia sin usuario se borra: %d", n)
+	}
+	sinContrasena()
 }

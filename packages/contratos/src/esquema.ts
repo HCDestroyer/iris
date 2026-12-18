@@ -18818,13 +18818,13 @@ export interface components {
             causa: string | null;
             /** @description La causa en palabras de la persona, sin nombres de sistemas */
             causaTexto: string | null;
-            /** @description Con nodo_rechazo: el code de Nodo (solo para el panel) */
+            /** @description Con nodo_rechazo: el code de Nodo (solo con ordenes.ver: el panel) */
             codigoNodo: string | null;
             /** @description Se mandó una contraseña escrita (nunca se muestra) */
             conContrasena: boolean;
             /** Format: date-time */
             creadoEn: string;
-            /** @description Texto de Argos, sin secretos (solo para el panel) */
+            /** @description Texto de Argos, sin secretos (solo con ordenes.ver: el panel) */
             detalle: string | null;
             /**
              * Format: int32
@@ -23850,6 +23850,10 @@ export interface components {
             anotadoEn: string | null;
             /** @description El técnico escribió una contraseña (nunca se muestra) */
             conContrasena: boolean;
+            /** @description Lo que escribió el técnico no se usó (se generaron otras): no debe darle al cliente las que escribió */
+            credencialesDescartadas: boolean;
+            /** @description Con credencialesDescartadas: el código que lo causó (iptv_usuario_ocupado, credenciales_invalidas, credenciales_vencidas…; solo con ordenes.ver) */
+            descarteCodigo: string | null;
             /** @description El servicio tiene TV y Argos hace el paso Nodo (capacidades.iptv): el paso «TV del cliente» aparece */
             disponible: boolean;
             /**
@@ -23870,12 +23874,14 @@ export interface components {
              */
             internet: "ninguna" | "pendiente" | "en_proceso" | "listo" | "fallido";
             /**
-             * @description El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista), enviado (pedido a la mensajería), fallido o en_persona (la orden se cerró antes: el técnico las entrega)
+             * @description El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista, o pedido y aún sin confirmar), enviado (la mensajería confirmó el envío), fallido (no salió: el técnico las entrega en persona) o en_persona (la orden se cerró sin que saliera: el técnico las entrega)
              * @enum {string}
              */
             mensaje: "no_aplica" | "por_enviar" | "enviado" | "fallido" | "en_persona";
             /** @description Por qué no: no_es_instalacion, sin_servicio, sin_iptv (el servicio no tiene TV) o sin_capacidad (Argos < 0.17.0) */
             noDisponible: string | null;
+            /** @description La TV se pide al cerrar la orden (modo «al cerrar»): con entrega iris, si el técnico escribe las credenciales las entrega en persona (el mensaje no alcanza a salir) */
+            pedidaAlCerrar: boolean;
             /** @description El técnico todavía puede escribir o cambiar el usuario y la contraseña (aún no se pidió a Argos) */
             puedeAnotar: boolean;
             /** @description «Reintentar TV» está disponible para quien lee (falló por el paso Nodo, sin otro intento vivo, con el permiso y el acceso) */

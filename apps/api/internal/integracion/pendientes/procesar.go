@@ -680,7 +680,7 @@ func nuevoResolver(m *Modulo) *auditoria.Caso[resultadoIntento, Pendiente] {
 			}
 			if f.Estado == EstadoFallidoNegocio && f.Operacion == OpAprovisionar && deref(f.CodigoError) == CodigoCapacidadNoDisponible {
 				// §4.3: sin la marca wifi, Argos rechaza el campo wifi; se reenvía sin él, con otra clave.
-				if f, reemplazo, err = aprovisionarSinWifi(ctx, t, f, in.ahora); err != nil {
+				if f, reemplazo, err = m.aprovisionarSinWifi(ctx, t, f, in.ahora); err != nil {
 					return Pendiente{}, err
 				}
 			}

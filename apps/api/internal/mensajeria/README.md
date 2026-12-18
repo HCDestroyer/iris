@@ -1171,5 +1171,9 @@ AMI adopta la fila de una saliente del puente.
   aprobada en Meta para ese código en el número de avisos de la empresa.
 - El aviso guarda en `contrasena_tv` solo una referencia al depósito cifrado de la orden (`tv:<uuid>:<orden_id>`);
   la contraseña se abre al armar el envío hacia Meta y el depósito se borra cuando el aviso termina (enviado,
-  fallido o bloqueado). Un evento repetido no manda otro aviso; nadie pide la plantilla por la API.
+    fallido o bloqueado). Un evento repetido no manda otro aviso; nadie pide la plantilla por la API. El usuario del
+    evento (el del intento o el que confirmó Nodo) manda sobre el de la copia.
+  - Si el aviso no se puede pedir (la copia ya se borró, sin usuario, cliente fuera de la empresa o plantilla sin
+    aprobar), borra la copia y emite `aviso.omitido`. `aviso.creado` y `aviso.enviado` llevan `idempotency_key`: campo
+    marca el mensaje como enviado solo con la confirmación.
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -44,7 +45,18 @@ const (
 const (
 	SufijoTVGenerada = ":tv-generada"
 	SufijoSinTV      = ":sin-tv"
+	// SufijoSinWifi: el reenvío de un aprovisionar sin el Wi-Fi (422 capacidad_no_disponible, §4.3).
+	SufijoSinWifi = ":sin-wifi"
 )
+
+// CampoClaveWifi: dónde va la clave Wi-Fi en el depósito.
+const CampoClaveWifi = "wifi.clave"
+
+// ConservaContrasenaTV: la clave de un reenvío de la cola todavía lleva las credenciales de TV que
+// escribió el técnico (no pasó por el reenvío sin ellas).
+func ConservaContrasenaTV(clave string) bool {
+	return !strings.Contains(clave, SufijoTVGenerada) && !strings.Contains(clave, SufijoSinTV)
+}
 
 // CampoContrasenaTV: dónde va la contraseña de TV en el depósito (se mezcla con el cuerpo al enviar).
 const CampoContrasenaTV = "iptv.contrasena"
@@ -195,7 +207,8 @@ func (m *Modulo) reenvioSinCredencialesTV(ctx context.Context, t *auditoria.Tx, 
 	codigo := deref(f.CodigoError)
 	if f.Estado != EstadoFallidoNegocio || (f.Operacion != OpAprovisionar && f.Operacion != OpActivarInstalacion) ||
 		(codigo != CodigoIPTVUsuarioOcupado && codigo != CodigoCredencialesInvalidas && codigo != CodigoServicioSinIPTV) ||
-		f.ReemplazoDe != nil || f.ReemplazadoPor != nil {
+		f.ReemplazadoPor != nil || !ConservaContrasenaTV(f.IdempotencyKey) {
+		// Una vez: el reenvío sin Wi-Fi (<clave>:sin-wifi) sí puede seguir con este (M4).
 		return f, nil, nil
 	}
 	var cuerpo map[string]any
@@ -219,16 +232,9 @@ func (m *Modulo) reenvioSinCredencialesTV(ctx context.Context, t *auditoria.Tx, 
 		return f, nil, err
 	}
 	// El depósito del reenvío: el mismo sin la contraseña de TV (la clave Wi-Fi, si la hay, sigue).
-	var transito *Transito
-	if f.TransitoID.Valid {
-		d, err := m.leerTransito(ctx, pendientesbd.New(t), f)
-		if err != nil && !errors.Is(err, errVencido) {
-			return f, nil, err
-		}
-		delete(d.Campos, CampoContrasenaTV)
-		if len(d.Campos) > 0 || len(d.Fotos) > 0 {
-			transito = &d
-		}
+	transito, err := m.transitoSin(ctx, t, f, CampoContrasenaTV)
+	if err != nil {
+		return f, nil, err
 	}
 	q := pendientesbd.New(t)
 	n, err := q.InsertarPendiente(ctx, pendientesbd.InsertarPendienteParams{
@@ -260,4 +266,45 @@ func (m *Modulo) reenvioSinCredencialesTV(ctx context.Context, t *auditoria.Tx, 
 		"idempotency_key": n.IdempotencyKey, "reemplazo_de": f.ID, "credenciales_tv": codigo})
 	slog.WarnContext(ctx, "pendientes: Argos rechazó las credenciales de TV; se reenvía sin ellas", "pendiente", f.ID, "reemplazo", n.ID, "codigo", codigo)
 	return f, &n, nil
+}
+
+// transitoSin: el depósito de un pendiente sin un campo, para su reenvío (nil si no queda nada).
+func (m *Modulo) transitoSin(ctx context.Context, t *auditoria.Tx, f pendientesbd.IntegracionPendiente, campo string) (*Transito, error) {
+	if !f.TransitoID.Valid {
+		return nil, nil
+	}
+	d, err := m.leerTransito(ctx, pendientesbd.New(t), f)
+	if errors.Is(err, errVencido) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	delete(d.Campos, campo)
+	if len(d.Campos) == 0 && len(d.Fotos) == 0 {
+		return nil, nil
+	}
+	return &d, nil
+}
+
+// CierreActivaInstalacion: el cierre de una instalación exitosa manda activar-instalacion (la misma
+// regla del plan de la cola: modo «al cerrar», sin un intento de activación vivo o listo). Campo la usa
+// para decidir el intento de TV del cierre en el mismo lugar que el plan.
+func CierreActivaInstalacion(modo, estado string) bool {
+	return !(&ActivacionCerrada{Modo: modo, Estado: estado}).porAprovisionar()
+}
+
+// ContrasenaTVVencida: el pendiente (activar-instalacion o reintentar-iptv) llevaba la contraseña de TV
+// en su depósito y se borró antes de mandarse (7 días, o 24 h agotado): salió sin ella.
+func ContrasenaTVVencida(ctx context.Context, q pendientesbd.DBTX, reg Registro) (bool, error) {
+	if reg.Operacion != OpActivarInstalacion && reg.Operacion != OpReintentarIPTV {
+		return false, nil
+	}
+	var vencida bool
+	err := q.QueryRow(ctx, `SELECT coalesce(d.motivo_borrado = 'vencido', false) FROM integracion.pendientes p
+		JOIN integracion.datos_transito d ON d.id = p.transito_id WHERE p.id = $1`, reg.ID).Scan(&vencida)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return vencida, err
 }

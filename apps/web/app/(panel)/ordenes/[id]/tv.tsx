@@ -66,11 +66,19 @@ const ENTREGA: Record<TV["entrega"], string> = {
 
 const MENSAJE: Record<TV["mensaje"], string | null> = {
     no_aplica: null,
-    por_enviar: "Se manda por WhatsApp cuando la TV quede lista",
-    enviado: "Pedido a la mensajería",
-    fallido: "No se pudo mandar",
-    en_persona: "La orden se cerró antes: el técnico las entrega en persona",
+    por_enviar: "Por WhatsApp cuando la TV quede lista (enviado solo al confirmarse)",
+    enviado: "Enviadas por WhatsApp",
+    fallido: "No se pudo mandar el WhatsApp: el técnico las entrega en persona",
+    en_persona: "La orden se cerró sin que saliera el WhatsApp: el técnico las entrega en persona",
 };
+
+/** Quién entrega las credenciales, con el modo «al cerrar» (el WhatsApp no alcanza a salir). */
+function entrega(tv: TV): string {
+    if (tv.entrega === "iris" && tv.pedidaAlCerrar) {
+        return "En persona si las escribió el técnico (la TV se pide al cerrar); si no, Argos";
+    }
+    return ENTREGA[tv.entrega];
+}
 
 const ORIGEN: Record<Intento["origen"], string> = { activacion: "Activar servicio", cierre: "Al cerrar", reintento: "Reintentar TV" };
 
@@ -103,12 +111,14 @@ function ContenidoTV({ ordenId, tv, recargar }: { ordenId: number; tv: TV; recar
     const internet = INTERNET[tv.internet];
     const estado = ESTADOS[tv.estado];
     const a = tv.actual;
+    // Lo que anotó el técnico y no se usó no se muestra como el usuario pedido.
+    const usuario = a?.usuario ?? (tv.credencialesDescartadas ? null : tv.usuario);
     const pares = [
-        ...(a?.usuario || tv.usuario ? [{ etiqueta: tv.estado === "lista" ? "Usuario" : "Usuario pedido", valor: <span className="font-mono">{a?.usuario ?? tv.usuario}</span> }] : []),
+        ...(usuario ? [{ etiqueta: tv.estado === "lista" ? "Usuario" : "Usuario pedido", valor: <span className="font-mono">{usuario}</span> }] : []),
         ...(a?.abonadoEstado ? [{ etiqueta: "Abonado", valor: a.abonadoEstado }] : []),
         ...(tv.estado === "lista" ? [{ etiqueta: "Decodificadores", valor: a?.equipos ? String(a.equipos) : "Ninguno conectado todavía" }] : []),
         ...(a ? [{ etiqueta: "Intento", valor: `${a.intento} · ${ORIGEN[a.origen]} · ${formatearFecha(a.actualizadoEn)}` }] : []),
-        { etiqueta: "Credenciales", valor: MENSAJE[tv.mensaje] ?? ENTREGA[tv.entrega] },
+        { etiqueta: "Credenciales", valor: MENSAJE[tv.mensaje] ?? entrega(tv) },
     ];
     return (
         <>
@@ -123,6 +133,12 @@ function ContenidoTV({ ordenId, tv, recargar }: { ordenId: number; tv: TV; recar
                 <InsigniaEstado tono={estado.tono} icono={estado.icono} texto={estado.texto} className="ml-auto" />
             </div>
             <ResumenPares etiqueta="Datos de la TV" pares={pares} />
+            {tv.credencialesDescartadas ? (
+                <Aviso tono="warning" icono={TriangleAlert} titulo="Las credenciales que escribió el técnico no se usaron" data-testid="tv-descartadas">
+                    Se generaron otras{tv.descarteCodigo ? <span className="font-mono text-xs"> ({tv.descarteCodigo})</span> : null}: no se le deben dar al cliente las que
+                    escribió.
+                </Aviso>
+            ) : null}
             {tv.estado === "fallida" && a ? (
                 <Aviso
                     tono="error"
@@ -147,7 +163,7 @@ function ContenidoTV({ ordenId, tv, recargar }: { ordenId: number; tv: TV; recar
             {reintentando ? (
                 <DialogoReintentar
                     ordenId={ordenId}
-                    pideUsuario={a?.causa === "nodo_rechazo"}
+                    pideUsuario={a?.causa === "nodo_rechazo" || a?.causa === "iptv_usuario_ocupado"}
                     cerrar={() => setReintentando(false)}
                     listo={async () => {
                         setReintentando(false);

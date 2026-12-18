@@ -154,7 +154,8 @@ func TestTVConLaActivacion(t *testing.T) {
 		t.Fatalf("activación lista: %+v", act.Actual)
 	}
 	st = e.tv(o.ID)
-	if st.Estado != campo.TVLista || st.Actual.AbonadoEstado == nil || *st.Actual.AbonadoEstado != "activo" || st.Mensaje != campo.MensajeTVEnviado {
+	// El mensaje se pidió, pero solo consta como enviado cuando la mensajería lo confirma.
+	if st.Estado != campo.TVLista || st.Actual.AbonadoEstado == nil || *st.Actual.AbonadoEstado != "activo" || st.Mensaje != campo.MensajeTVPorEnviar {
 		t.Fatalf("TV lista y mensaje pedido: %+v %+v", st, st.Actual)
 	}
 	if n := contar(t, `SELECT count(*) FROM integracion.outbox WHERE evento = 'orden.tv_credenciales_por_enviar' AND payload->>'orden_id' = $1
@@ -163,6 +164,24 @@ func TestTVConLaActivacion(t *testing.T) {
 	}
 	if n := contar(t, `SELECT count(*) FROM integracion.outbox WHERE evento = 'orden.tv_cambiada' AND payload->>'orden_id' = $1 AND payload->>'a' = 'lista'`, orden); n != 1 {
 		t.Fatalf("orden.tv_cambiada a lista: %d", n)
+	}
+	// La mensajería crea el aviso (en cola: sigue por enviar) y confirma el envío.
+	claveMensaje := campo.PrefijoClaveMensajeTV + orden + ":1"
+	e.eventoArgos("aviso.creado", map[string]any{"idempotency_key": claveMensaje, "estado": "en_cola"})
+	if st = e.tv(o.ID); st.Mensaje != campo.MensajeTVPorEnviar {
+		t.Fatalf("aviso en cola: %s", st.Mensaje)
+	}
+	// Un aviso de otra orden o de otro intento no cambia nada.
+	e.eventoArgos("aviso.enviado", map[string]any{"idempotency_key": campo.PrefijoClaveMensajeTV + orden + ":9"})
+	if st = e.tv(o.ID); st.Mensaje != campo.MensajeTVPorEnviar {
+		t.Fatalf("aviso de otro intento: %s", st.Mensaje)
+	}
+	e.eventoArgos("aviso.enviado", map[string]any{"idempotency_key": claveMensaje})
+	if st = e.tv(o.ID); st.Mensaje != campo.MensajeTVEnviado {
+		t.Fatalf("mensaje enviado: %s", st.Mensaje)
+	}
+	if n := contar(t, `SELECT count(*) FROM integracion.outbox WHERE evento = 'orden.tv_mensaje_cambiado' AND payload->>'orden_id' = $1 AND payload->>'a' = 'enviado'`, orden); n != 1 {
+		t.Fatalf("orden.tv_mensaje_cambiado a enviado: %d", n)
 	}
 	sinContrasenaTV(t, contrasenaTVPrueba)
 	sinClaveWifi(t)
@@ -255,19 +274,25 @@ func TestTVFallaNodoYReintento(t *testing.T) {
 }
 
 // Modo «al cerrar»: el cierre manda activar-instalacion con `iptv` (la contraseña del depósito de campo);
-// su aprovisionamiento tipo iptv se sigue con el webhook. El mensaje con entrega iris ya no sale (la
-// orden se cerró antes de la TV lista): en persona, y su copia se borra al cerrar.
+// su aprovisionamiento tipo iptv se sigue con el webhook. Con entrega iris el mensaje no alcanza a salir
+// (la TV se pide al cerrar): no se guarda su copia y el técnico las entrega en persona.
 func TestTVAlCerrar(t *testing.T) {
 	e := nuevoEntornoActivacion(t, campo.ModoAlCerrar)
 	tec, ct := e.tecnicoEnEmpresa()
 	o := e.instalacionPropia(tec, ct)
 	e.conTV(o, "iris")
 	orden := strconv.FormatInt(o.ID, 10)
+	if st := e.tv(o.ID); !st.PedidaAlCerrar {
+		t.Fatalf("en modo «al cerrar» la TV se pide al cerrar: %+v", st)
+	}
 	esperar(t, e.lote(ct, anotarTV(o.ID, usuarioTVPrueba, contrasenaTVPrueba)), "aplicada")
+	if st := e.tv(o.ID); st.Mensaje != campo.MensajeTVNoAplica || depositosVivos(t, o.ID) != 1 {
+		t.Fatalf("sin la copia del mensaje en modo «al cerrar»: %+v %d", st, depositosVivos(t, o.ID))
+	}
 	esperar(t, e.lote(ct, trabajoDeInstalacion(o.ID)[2:]...), repetir(len(trabajoDeInstalacion(o.ID))-2, "aplicada")...)
 	st := e.tv(o.ID)
-	if st.Estado != campo.TVPendiente || st.Actual.Origen != campo.OrigenTVCierre || st.Mensaje != campo.MensajeTVEnPersona {
-		t.Fatalf("intento del cierre y mensaje en persona: %+v", st)
+	if st.Estado != campo.TVPendiente || st.Actual.Origen != campo.OrigenTVCierre || st.Mensaje != campo.MensajeTVNoAplica {
+		t.Fatalf("intento del cierre: %+v", st)
 	}
 	if n := depositosVivos(t, o.ID); n != 1 {
 		t.Fatalf("al cerrar queda solo la copia para Argos: %d", n)
@@ -332,6 +357,16 @@ func TestTVCredencialesRechazadas(t *testing.T) {
 	st := e.tv(o.ID)
 	if st.Estado != campo.TVEnProceso || st.Actual.Usuario != nil || st.Actual.ConContrasena {
 		t.Fatalf("TV sigue sin credenciales: %+v", st.Actual)
+	}
+	// Nunca en silencio: la marca con el código, en el historial y para el técnico (sin el código).
+	if !st.CredencialesDescartadas || st.DescarteCodigo == nil || *st.DescarteCodigo != pendientes.CodigoIPTVUsuarioOcupado {
+		t.Fatalf("credenciales reemplazadas a la vista del panel: %+v", st)
+	}
+	if n := contar(t, `SELECT count(*) FROM campo.orden_eventos WHERE orden_id = $1 AND tipo = 'tv' AND motivo = 'credenciales_reemplazadas'`, o.ID); n != 1 {
+		t.Fatalf("credenciales reemplazadas en el historial: %d", n)
+	}
+	if st := deber(e.m.VerTV.Ejecutar(ct, campo.EntradaVerOrden{ID: o.ID}))(t); !st.CredencialesDescartadas || st.DescarteCodigo != nil {
+		t.Fatalf("el técnico ve la marca sin el código: %+v", st)
 	}
 	if n := depositosVivos(t, o.ID); n != 0 {
 		t.Fatalf("sin depósitos tras el reenvío: %d", n)

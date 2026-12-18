@@ -31,7 +31,13 @@ En el resumen de la orden, **Servicio del cliente** muestra Internet y la TV:
 Sí. Internet ya funciona; si la TV sigue sin activarse, la oficina la reintenta después desde el panel.
 
 **Iban a mandarle los datos por WhatsApp y cerré antes.**
-Si la TV no estaba lista al cerrar, el mensaje ya no sale: dale al cliente el usuario y la contraseña en persona. La app te lo recuerda antes de la firma.
+Si al cerrar el mensaje todavía no había salido, ya no sale: dale al cliente el usuario y la contraseña en persona. La app te lo recuerda antes de la firma. Si el mensaje no se pudo mandar, también lo ves en **Servicio del cliente**.
+
+**Dice «Tus credenciales no se usaron».**
+El sistema generó otras: no le des al cliente las que escribiste. Las nuevas le llegan por mensaje de la empresa.
+
+**Mi empresa activa el servicio al cerrar la orden.**
+La TV se pide al cerrar, así que el mensaje no alcanza a salir: si escribes el usuario y la contraseña, dáselos al cliente en persona.
 
 **No tengo señal.**
 Escríbelos igual. Quedan cifrados en el teléfono y se envían al volver la señal.

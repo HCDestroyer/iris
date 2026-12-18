@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	campobd "github.com/HCDestroyer/iris/apps/api/internal/campo/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -34,8 +36,14 @@ import (
 //
 // La contraseña nunca se guarda en campo: va cifrada al depósito de tránsito (pendientes) y se borra al
 // 2xx de Argos; con entrega_credenciales = iris, una segunda copia espera al mensaje al cliente (solo
-// si el técnico las escribió) y se borra al pedirlo o, a más tardar, al cerrar la orden. Nunca va en
-// eventos, logs, respuestas ni en la auditoría (***).
+// si el técnico las escribió) y la mensajería la borra al terminar el aviso; a más tardar se borra al
+// cerrar, cancelar o fallar la orden (limpiarTV). El mensaje solo consta como enviado cuando la
+// mensajería lo confirma (aviso.enviado); si no salió antes del cierre, el técnico las entrega en
+// persona. Nunca va en eventos, logs, respuestas ni en la auditoría (***).
+//
+// Lo que escribió el técnico nunca se descarta en silencio: si no se usó (Argos lo rechazó y el pedido
+// salió sin ello, la contraseña se borró antes de mandarse o la TV se pidió sin ella), queda la marca
+// credenciales_reemplazadas con el código, una entrada en el historial y el aviso al técnico.
 
 // Operaciones del lote.
 const (
@@ -49,7 +57,18 @@ const (
 	EventoTVPedida                = "orden.tv_pedida"
 	EventoTVCambiada              = "orden.tv_cambiada"
 	EventoTVCredencialesPorEnviar = "orden.tv_credenciales_por_enviar" //nolint:gosec // nombre de un evento, no una credencial
+	EventoTVMensajeCambiado       = "orden.tv_mensaje_cambiado"
 )
+
+// CausaCredencialesReemplazadas: lo que escribió el técnico no se usó (historial y aviso).
+const CausaCredencialesReemplazadas = "credenciales_reemplazadas" //nolint:gosec // nombre de una causa, no una credencial
+
+// CodigoCredencialesVencidas: la contraseña del técnico ya se había borrado al pedir la TV (7 días, un
+// intento anterior que la consumió, o la orden cerrada antes de pedirla).
+const CodigoCredencialesVencidas = "credenciales_vencidas" //nolint:gosec // código, no una credencial
+
+// PrefijoClaveMensajeTV: la Idempotency-Key del aviso con las credenciales (iris:tv-credenciales:<orden>:<intento>).
+const PrefijoClaveMensajeTV = "iris:tv-credenciales:"
 
 // Estados de un intento de TV.
 const (
@@ -126,9 +145,9 @@ type IntentoTV struct {
 	AprovisionamientoID *int64     `json:"aprovisionamientoId" nullable:"true"`
 	Causa               *string    `json:"causa" nullable:"true" doc:"Con fallida: nodo_no_disponible, nodo_rechazo o el código de Argos que rechazó el pedido (iptv_usuario_ocupado, credenciales_invalidas…)"`
 	CausaTexto          *string    `json:"causaTexto" nullable:"true" doc:"La causa en palabras de la persona, sin nombres de sistemas"`
-	CodigoNodo          *string    `json:"codigoNodo" nullable:"true" doc:"Con nodo_rechazo: el code de Nodo (solo para el panel)"`
+	CodigoNodo          *string    `json:"codigoNodo" nullable:"true" doc:"Con nodo_rechazo: el code de Nodo (solo con ordenes.ver: el panel)"`
 	Reintentable        *bool      `json:"reintentable" nullable:"true"`
-	Detalle             *string    `json:"detalle" nullable:"true" doc:"Texto de Argos, sin secretos (solo para el panel)"`
+	Detalle             *string    `json:"detalle" nullable:"true" doc:"Texto de Argos, sin secretos (solo con ordenes.ver: el panel)"`
 	AbonadoEstado       *string    `json:"abonadoEstado" nullable:"true" enum:"pendiente,activo,corte,baja" doc:"El estado del abonado en Nodo (con lista)"`
 	Equipos             *int32     `json:"equipos" nullable:"true" doc:"Decodificadores o apps que Nodo reportó (con lista)"`
 	CreadoEn            time.Time  `json:"creadoEn"`
@@ -138,19 +157,22 @@ type IntentoTV struct {
 
 // TVOrden: la TV de una instalación (0.17.0 §12.2). Nunca la contraseña.
 type TVOrden struct {
-	Disponible      bool        `json:"disponible" doc:"El servicio tiene TV y Argos hace el paso Nodo (capacidades.iptv): el paso «TV del cliente» aparece"`
-	NoDisponible    *string     `json:"noDisponible" nullable:"true" doc:"Por qué no: no_es_instalacion, sin_servicio, sin_iptv (el servicio no tiene TV) o sin_capacidad (Argos < 0.17.0)"`
-	Entrega         string      `json:"entrega" enum:"ninguno,iris,argos" doc:"Quién le entrega las credenciales al cliente (capacidades.iptv de la empresa): ninguno (el técnico en persona), iris (por WhatsApp, solo si el técnico las escribió; si no, Argos) o argos"`
-	Usuario         *string     `json:"usuario" nullable:"true" doc:"El usuario de TV que anotó el técnico (null: se genera)"`
-	ConContrasena   bool        `json:"conContrasena" doc:"El técnico escribió una contraseña (nunca se muestra)"`
-	AnotadoEn       *time.Time  `json:"anotadoEn" nullable:"true"`
-	Mensaje         string      `json:"mensaje" enum:"no_aplica,por_enviar,enviado,fallido,en_persona" doc:"El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista), enviado (pedido a la mensajería), fallido o en_persona (la orden se cerró antes: el técnico las entrega)"`
-	Estado          string      `json:"estado" enum:"ninguna,pendiente,en_proceso,lista,fallida,descartada" doc:"El del último intento"`
-	Internet        string      `json:"internet" enum:"ninguna,pendiente,en_proceso,listo,fallido" doc:"La activación de Internet desde la orden (el intento vivo o el último): ninguna = se activa al cerrar"`
-	Actual          *IntentoTV  `json:"actual,omitempty" required:"false" doc:"El último intento"`
-	Intentos        []IntentoTV `json:"intentos" doc:"Del último al primero"`
-	PuedeAnotar     bool        `json:"puedeAnotar" doc:"El técnico todavía puede escribir o cambiar el usuario y la contraseña (aún no se pidió a Argos)"`
-	PuedeReintentar bool        `json:"puedeReintentar" doc:"«Reintentar TV» está disponible para quien lee (falló por el paso Nodo, sin otro intento vivo, con el permiso y el acceso)"`
+	Disponible              bool        `json:"disponible" doc:"El servicio tiene TV y Argos hace el paso Nodo (capacidades.iptv): el paso «TV del cliente» aparece"`
+	NoDisponible            *string     `json:"noDisponible" nullable:"true" doc:"Por qué no: no_es_instalacion, sin_servicio, sin_iptv (el servicio no tiene TV) o sin_capacidad (Argos < 0.17.0)"`
+	Entrega                 string      `json:"entrega" enum:"ninguno,iris,argos" doc:"Quién le entrega las credenciales al cliente (capacidades.iptv de la empresa): ninguno (el técnico en persona), iris (por WhatsApp, solo si el técnico las escribió; si no, Argos) o argos"`
+	Usuario                 *string     `json:"usuario" nullable:"true" doc:"El usuario de TV que anotó el técnico (null: se genera)"`
+	ConContrasena           bool        `json:"conContrasena" doc:"El técnico escribió una contraseña (nunca se muestra)"`
+	AnotadoEn               *time.Time  `json:"anotadoEn" nullable:"true"`
+	Mensaje                 string      `json:"mensaje" enum:"no_aplica,por_enviar,enviado,fallido,en_persona" doc:"El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista, o pedido y aún sin confirmar), enviado (la mensajería confirmó el envío), fallido (no salió: el técnico las entrega en persona) o en_persona (la orden se cerró sin que saliera: el técnico las entrega)"`
+	PedidaAlCerrar          bool        `json:"pedidaAlCerrar" doc:"La TV se pide al cerrar la orden (modo «al cerrar»): con entrega iris, si el técnico escribe las credenciales las entrega en persona (el mensaje no alcanza a salir)"`
+	CredencialesDescartadas bool        `json:"credencialesDescartadas" doc:"Lo que escribió el técnico no se usó (se generaron otras): no debe darle al cliente las que escribió"`
+	DescarteCodigo          *string     `json:"descarteCodigo" nullable:"true" doc:"Con credencialesDescartadas: el código que lo causó (iptv_usuario_ocupado, credenciales_invalidas, credenciales_vencidas…; solo con ordenes.ver)"`
+	Estado                  string      `json:"estado" enum:"ninguna,pendiente,en_proceso,lista,fallida,descartada" doc:"El del último intento"`
+	Internet                string      `json:"internet" enum:"ninguna,pendiente,en_proceso,listo,fallido" doc:"La activación de Internet desde la orden (el intento vivo o el último): ninguna = se activa al cerrar"`
+	Actual                  *IntentoTV  `json:"actual,omitempty" required:"false" doc:"El último intento"`
+	Intentos                []IntentoTV `json:"intentos" doc:"Del último al primero"`
+	PuedeAnotar             bool        `json:"puedeAnotar" doc:"El técnico todavía puede escribir o cambiar el usuario y la contraseña (aún no se pidió a Argos)"`
+	PuedeReintentar         bool        `json:"puedeReintentar" doc:"«Reintentar TV» está disponible para quien lee (falló por el paso Nodo, sin otro intento vivo, con el permiso y el acceso)"`
 }
 
 // --- Filas (SQL a mano: dos tablas pequeñas de este caso) ---------------------------------------
@@ -164,14 +186,19 @@ type filaTVOrden struct {
 	TransitoMensajeID *uuid.UUID
 	Entrega           string
 	MensajeEstado     string
+	MensajeClave      *string
 	AnotadoEn         *time.Time
+	DescartadasEn     *time.Time
+	DescarteCodigo    *string
 }
 
-const columnasTVOrden = `orden_id, empresa_id, usuario, con_contrasena, transito_id, transito_mensaje_id, entrega, mensaje_estado, anotado_en`
+const columnasTVOrden = `orden_id, empresa_id, usuario, con_contrasena, transito_id, transito_mensaje_id, entrega, mensaje_estado, mensaje_clave,
+	anotado_en, descartadas_en, descarte_codigo`
 
 func escanearTVOrden(r pgx.Row) (filaTVOrden, error) {
 	var f filaTVOrden
-	err := r.Scan(&f.OrdenID, &f.EmpresaID, &f.Usuario, &f.ConContrasena, &f.TransitoID, &f.TransitoMensajeID, &f.Entrega, &f.MensajeEstado, &f.AnotadoEn)
+	err := r.Scan(&f.OrdenID, &f.EmpresaID, &f.Usuario, &f.ConContrasena, &f.TransitoID, &f.TransitoMensajeID, &f.Entrega, &f.MensajeEstado,
+		&f.MensajeClave, &f.AnotadoEn, &f.DescartadasEn, &f.DescarteCodigo)
 	return f, err
 }
 
@@ -262,15 +289,25 @@ func intentoTVPor(ctx context.Context, q pgxQuerier, where string, arg any, para
 	return &f, nil
 }
 
-func aIntentoTV(f filaTVIntento) IntentoTV {
+// aIntentoTV: el intento para quien lee. El code de Nodo y el texto de Argos solo con ordenes.ver (el
+// panel); el técnico ve la causa en palabras, sin nombres de sistemas.
+func aIntentoTV(f filaTVIntento, verDetalle bool) IntentoTV {
 	i := IntentoTV{ID: f.ID, Intento: f.Intento, Origen: f.Origen, Estado: f.Estado, Usuario: f.Usuario, ConContrasena: f.ConContrasena,
-		AprovisionamientoID: f.AprovisionamientoID, Causa: f.Causa, CodigoNodo: f.CodigoNodo, Reintentable: f.Reintentable,
-		Detalle: f.Detalle, AbonadoEstado: f.AbonadoEstado, Equipos: f.Equipos, CreadoEn: f.CreatedAt, ActualizadoEn: f.UpdatedAt,
+		AprovisionamientoID: f.AprovisionamientoID, Causa: f.Causa, Reintentable: f.Reintentable,
+		AbonadoEstado: f.AbonadoEstado, Equipos: f.Equipos, CreadoEn: f.CreatedAt, ActualizadoEn: f.UpdatedAt,
 		ResueltoEn: f.ResueltoEn}
+	if verDetalle {
+		i.CodigoNodo, i.Detalle = f.CodigoNodo, f.Detalle
+	}
 	if f.Estado == TVFallida {
 		i.CausaTexto = TextoCausaTV(f.Causa)
 	}
 	return i
+}
+
+// verDetalleTV: quien lee tiene ordenes.ver (el panel).
+func verDetalleTV(ctx context.Context) bool {
+	return contexto.PermisosDe(ctx).Tiene(string(nucleo.PermOrdenesVer))
 }
 
 // textosCausaTV: la causa de un intento de TV fallido, sin nombres de sistemas.
@@ -430,8 +467,13 @@ func (m *Modulo) nuevoAnotarTV() *auditoria.Caso[EntradaAnotarTV, Orden] {
 					return f, "", err
 				}
 				tid = &id
-				if entrega == argos.EntregaIPTVIris {
-					// La copia para el mensaje al cliente (solo si el técnico las escribió, §4.3).
+				alCerrar, err := m.tvPedidaAlCerrar(ctx, t, q, f)
+				if err != nil {
+					return f, "", err
+				}
+				if entrega == argos.EntregaIPTVIris && !alCerrar {
+					// La copia para el mensaje al cliente (solo si el técnico las escribió, §4.3). En modo
+					// «al cerrar» la TV se pide al cerrar y el mensaje no alcanza a salir: en persona.
 					dm := pendientes.Transito{Campos: map[string]any{"usuario": in.Usuario, "contrasena": *in.Contrasena}}
 					idm, err := pendientes.GuardarTransito(ctx, t, m.cfg.Titular.Cifrador, f.EmpresaID, f.ID, dm, ahora)
 					if err != nil {
@@ -445,7 +487,8 @@ func (m *Modulo) nuevoAnotarTV() *auditoria.Caso[EntradaAnotarTV, Orden] {
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 				ON CONFLICT (orden_id) DO UPDATE SET usuario = EXCLUDED.usuario, con_contrasena = EXCLUDED.con_contrasena,
 					transito_id = EXCLUDED.transito_id, transito_mensaje_id = EXCLUDED.transito_mensaje_id, entrega = EXCLUDED.entrega,
-					mensaje_estado = EXCLUDED.mensaje_estado, mensaje_clave = NULL, anotado_por = EXCLUDED.anotado_por,
+					mensaje_estado = EXCLUDED.mensaje_estado, mensaje_clave = NULL, descartadas_en = NULL, descarte_codigo = NULL,
+					anotado_por = EXCLUDED.anotado_por,
 					anotado_en = EXCLUDED.anotado_en, operacion_id = EXCLUDED.operacion_id, version = campo.tv_ordenes.version + 1, updated_at = now()`,
 				f.ID, f.EmpresaID, in.Usuario, in.Contrasena != nil, tid, tmid, entrega, mensaje, a.ID, m.cuandoEn(in.Sync, f), in.Sync.ID); err != nil {
 				return f, "", err
@@ -471,7 +514,13 @@ type pedidoTV struct {
 	usuario    *string
 	contrasena *string
 	origen     *uuid.UUID // el depósito de campo (se borra al pasarla al pendiente)
+	// heredada: «Reintentar TV» sin contraseña nueva sobre un intento que la llevaba (Argos reusa la que
+	// guardó; origen_contrasena sigue en iris). Ver heredaContrasenaTV.
+	heredada bool
 }
+
+// conContrasena: el intento lleva (o reusa en Argos) la contraseña que escribió el técnico.
+func (p *pedidoTV) conContrasena() bool { return p.contrasena != nil || p.heredada }
 
 func (p *pedidoTV) cuerpo() map[string]any {
 	c := map[string]any{}
@@ -494,21 +543,24 @@ func (m *Modulo) tvParaPedido(ctx context.Context, t *auditoria.Tx, q *campobd.Q
 	}
 	p := &pedidoTV{}
 	tv, err := leerTVOrden(ctx, t, f.ID, true)
-	if err != nil || tv == nil {
+	if err != nil || tv == nil || tv.DescartadasEn != nil {
 		return p, err
 	}
 	p.usuario = tv.Usuario
 	if tv.TransitoID != nil {
 		d, err := pendientes.LeerTransitoDeOrden(ctx, t, m.cfg.Titular.Cifrador, *tv.TransitoID, f.ID, f.EmpresaID)
-		if errors.Is(err, pendientes.ErrTransitoVencido) {
-			return p, nil
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, pendientes.ErrTransitoVencido) {
 			return nil, err
 		}
-		if c, ok := d.Campos[pendientes.CampoContrasenaTV].(string); ok {
+		if c, ok := d.Campos[pendientes.CampoContrasenaTV].(string); ok && err == nil {
 			p.contrasena, p.origen = &c, tv.TransitoID
 		}
+	}
+	if tv.ConContrasena && p.contrasena == nil {
+		// La contraseña ya no está (7 días, un intento anterior la consumió o la orden se cerró antes):
+		// el pedido sale con `iptv: {}` (Argos las genera) y el técnico lo ve; nunca en silencio.
+		p.usuario = nil
+		return p, m.descartarCredencialesTV(ctx, t, f, CodigoCredencialesVencidas)
 	}
 	return p, nil
 }
@@ -529,7 +581,7 @@ func (m *Modulo) crearIntentoTV(ctx context.Context, t *auditoria.Tx, f campobd.
 	r, err := escanearTVIntento(t.QueryRow(ctx, `INSERT INTO campo.tv_intentos (id, orden_id, empresa_id, servicio_id, intento, origen,
 			idempotency_key, pendiente_id, activacion_id, reintenta_id, usuario, con_contrasena, estado, pedido_por)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING `+columnasTVIntento,
-		id, f.ID, f.EmpresaID, *f.ServicioID, n, origen, clave, pendiente, activacion, reintenta, p.usuario, p.contrasena != nil, estado, pedidoPor))
+		id, f.ID, f.EmpresaID, *f.ServicioID, n, origen, clave, pendiente, activacion, reintenta, p.usuario, p.conContrasena(), estado, pedidoPor))
 	if esViolacionUnica(err) {
 		return r, nucleo.Conflicto("tv_en_curso", "Ya hay un pedido de TV en curso para esta orden: espera su resultado")
 	}
@@ -550,29 +602,20 @@ func (m *Modulo) crearIntentoTV(ctx context.Context, t *auditoria.Tx, f campobd.
 		return r, err
 	}
 	return r, t.Emitir(EventoTVPedida, map[string]any{"orden_id": f.ID, "empresa_id": f.EmpresaID, "tv_intento_id": r.ID, "intento": n,
-		"origen": origen, "servicio_id": *f.ServicioID, "pendiente_id": pendiente, "con_usuario": p.usuario != nil, "con_contrasena": p.contrasena != nil})
+		"origen": origen, "servicio_id": *f.ServicioID, "pendiente_id": pendiente, "con_usuario": p.usuario != nil, "con_contrasena": p.conContrasena()})
 }
 
 // tvAlCerrar: lo de la TV al cerrar la orden (la orden ya tomada):
-//   - si el cierre manda activar-instalacion (modo «al cerrar», sin un intento de activación vivo), con
-//     TV y sin otro intento, nace el intento de origen cierre: la cola le agrega `iptv` (y la contraseña
-//     del depósito de campo) al encolar;
-//   - el mensaje con las credenciales que no salió todavía ya no sale: el técnico las entrega en
-//     persona, y su copia se borra (a más tardar al cerrar, §12.1);
-//   - el depósito de campo que nadie va a usar se borra.
+//   - si el cierre manda activar-instalacion (la misma regla que el plan de la cola:
+//     pendientes.CierreActivaInstalacion), con TV y sin otro intento, nace el intento de origen cierre:
+//     la cola le agrega `iptv` (y la contraseña del depósito de campo) al encolar;
+//   - lo demás, limpiarTV.
 func (m *Modulo) tvAlCerrar(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, f campobd.CampoOrden, tipo, resultado string, act activacionCierre) error {
 	if tipo != tipoInstalacion {
 		return nil
 	}
-	tv, err := leerTVOrden(ctx, t, f.ID, true)
-	if err != nil {
-		return err
-	}
-	ahora := m.ahora()
 	conservar := false
-	usaInstalacion := resultado == "exitosa" && act.modo == ModoAlCerrar &&
-		act.estado != ActivacionPendiente && act.estado != ActivacionEnProceso && act.estado != ActivacionLista
-	if usaInstalacion {
+	if resultado == "exitosa" && pendientes.CierreActivaInstalacion(act.modo, act.estado) {
 		p, err := m.tvParaPedido(ctx, t, q, f, tipo)
 		if err != nil {
 			return err
@@ -585,30 +628,109 @@ func (m *Modulo) tvAlCerrar(ctx context.Context, t *auditoria.Tx, q *campobd.Que
 			conservar = p.origen != nil // la cola la pasa al pendiente y la borra
 		}
 	}
-	if tv == nil {
-		return nil
+	return m.limpiarTV(ctx, t, f.ID, EstadoCerrada, conservar)
+}
+
+// limpiarTV: al terminar la orden (cerrar, cancelar o fallar) no queda ninguna copia de la contraseña
+// en campo: se borran la del mensaje al cliente y la de Argos (salvo la que el cierre todavía pasa a la
+// cola: conservar). El mensaje que no consta como enviado ya no sale: al cerrar, el técnico las entrega
+// en persona (se le avisa antes de la firma); al cancelar o fallar, no aplica.
+func (m *Modulo) limpiarTV(ctx context.Context, t *auditoria.Tx, orden int64, final string, conservar bool) error {
+	tv, err := leerTVOrden(ctx, t, orden, true)
+	if err != nil || tv == nil {
+		return err
 	}
+	ahora := m.ahora()
 	if tv.TransitoMensajeID != nil {
 		if err := pendientes.BorrarTransitoID(ctx, t, *tv.TransitoMensajeID, "cancelado", ahora); err != nil {
 			return err
 		}
 	}
-	if tv.TransitoID != nil && !conservar {
-		if err := pendientes.BorrarTransitoID(ctx, t, *tv.TransitoID, "cancelado", ahora); err != nil {
+	transito := tv.TransitoID
+	if transito != nil && !conservar {
+		if err := pendientes.BorrarTransitoID(ctx, t, *transito, "cancelado", ahora); err != nil {
 			return err
+		}
+		transito = nil
+	}
+	mensaje := tv.MensajeEstado
+	if mensaje == MensajeTVPorEnviar || mensaje == MensajeTVFallido {
+		mensaje = MensajeTVEnPersona
+		if final != EstadoCerrada {
+			mensaje = MensajeTVNoAplica
+		}
+	}
+	if _, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET transito_id = $2, transito_mensaje_id = NULL, mensaje_estado = $3,
+		version = version + 1, updated_at = now() WHERE orden_id = $1`, orden, transito, mensaje); err != nil {
+		return err
+	}
+	if mensaje == tv.MensajeEstado {
+		return nil
+	}
+	t.RegistrarCambios("orden_tv", orden, map[string]any{"mensaje": tv.MensajeEstado}, map[string]any{"mensaje": mensaje})
+	return t.Emitir(EventoTVMensajeCambiado, map[string]any{"orden_id": orden, "empresa_id": tv.EmpresaID, "de": tv.MensajeEstado,
+		"a": mensaje, "motivo": "orden_" + final})
+}
+
+// reiniciarTV: al reabrir la orden, el paso «TV del cliente» se toma de nuevo.
+func reiniciarTV(ctx context.Context, t *auditoria.Tx, orden int64) error {
+	_, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET usuario = NULL, con_contrasena = false, transito_id = NULL, transito_mensaje_id = NULL,
+		mensaje_estado = 'no_aplica', mensaje_clave = NULL, anotado_por = NULL, anotado_en = NULL, descartadas_en = NULL, descarte_codigo = NULL,
+		version = version + 1, updated_at = now() WHERE orden_id = $1`, orden)
+	return err
+}
+
+// descartarCredencialesTV: lo que escribió el técnico no se usó (Argos lo rechazó y el pedido salió
+// sin ello, o la contraseña ya no estaba). Nunca en silencio: queda la marca con el código, una
+// entrada en el historial y el aviso al técnico y al panel. La copia del mensaje se borra: no se le
+// manda al cliente una contraseña que no es la suya (las nuevas las manda quien las generó).
+func (m *Modulo) descartarCredencialesTV(ctx context.Context, t *auditoria.Tx, f campobd.CampoOrden, codigo string) error {
+	tv, err := leerTVOrden(ctx, t, f.ID, true)
+	if err != nil || tv == nil || tv.DescartadasEn != nil || (!tv.ConContrasena && tv.Usuario == nil) {
+		return err
+	}
+	ahora := m.ahora()
+	for _, id := range []*uuid.UUID{tv.TransitoID, tv.TransitoMensajeID} {
+		if id != nil {
+			if err := pendientes.BorrarTransitoID(ctx, t, *id, "cancelado", ahora); err != nil {
+				return err
+			}
 		}
 	}
 	mensaje := tv.MensajeEstado
-	if mensaje == MensajeTVPorEnviar {
-		mensaje = MensajeTVEnPersona
+	if mensaje == MensajeTVPorEnviar || mensaje == MensajeTVFallido {
+		mensaje = MensajeTVNoAplica
 	}
-	transito := tv.TransitoID
-	if !conservar {
-		transito = nil
+	if _, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET transito_id = NULL, transito_mensaje_id = NULL, mensaje_estado = $2,
+		descartadas_en = $3, descarte_codigo = $4, version = version + 1, updated_at = now() WHERE orden_id = $1`,
+		f.ID, mensaje, ahora, codigo); err != nil {
+		return err
 	}
-	_, err = t.Exec(ctx, `UPDATE campo.tv_ordenes SET transito_id = $2, transito_mensaje_id = NULL, mensaje_estado = $3,
-		version = version + 1, updated_at = now() WHERE orden_id = $1`, f.ID, transito, mensaje)
-	return err
+	t.RegistrarCambios("orden_tv", f.ID, map[string]any{"mensaje": tv.MensajeEstado, "credenciales": "anotadas"},
+		map[string]any{"mensaje": mensaje, "credenciales": CausaCredencialesReemplazadas, "codigo": codigo})
+	causa := CausaCredencialesReemplazadas
+	if err := historial(ctx, t, campobd.New(t), f.ID, "tv", nil, nil, &causa, map[string]any{"codigo": codigo}, ahora); err != nil {
+		return err
+	}
+	if mensaje == tv.MensajeEstado {
+		return nil
+	}
+	return t.Emitir(EventoTVMensajeCambiado, map[string]any{"orden_id": f.ID, "empresa_id": tv.EmpresaID, "de": tv.MensajeEstado,
+		"a": mensaje, "motivo": CausaCredencialesReemplazadas})
+}
+
+// tvPedidaAlCerrar: la TV de la orden se pide al cerrar (modo «al cerrar», sin una activación viva).
+func (m *Modulo) tvPedidaAlCerrar(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, f campobd.CampoOrden) (bool, error) {
+	modo, _, _, err := m.ajustesActivacion(ctx, t, q, f, "")
+	if err != nil {
+		return false, err
+	}
+	var estado string
+	if err := t.QueryRow(ctx, `SELECT estado FROM campo.activaciones WHERE orden_id = $1 ORDER BY (estado <> 'fallido') DESC, intento DESC LIMIT 1`,
+		f.ID).Scan(&estado); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	return pendientes.CierreActivaInstalacion(modo, estado), nil
 }
 
 // --- Reintentar TV ----------------------------------------------------------------------------
@@ -626,13 +748,40 @@ func baseReintento(intentos []filaTVIntento) *int64 {
 	return nil
 }
 
-// reintentoTVDisponible: el último intento falló, hay un aprovisionamiento base y ninguno vivo.
-func reintentoTVDisponible(intentos []filaTVIntento) (*int64, bool) {
-	if len(intentos) == 0 || intentos[0].Estado != TVFallida {
-		return nil, false
+// reintentoTVDisponible: el último intento que no se descartó falló, hay un aprovisionamiento base y
+// ninguno vivo. Devuelve también el intento base.
+func reintentoTVDisponible(intentos []filaTVIntento) (*int64, *filaTVIntento, bool) {
+	for i := range intentos {
+		switch intentos[i].Estado {
+		case TVDescartada:
+			continue
+		case TVFallida:
+			base := baseReintento(intentos[i:])
+			if base == nil {
+				return nil, nil, false
+			}
+			for j := i; j < len(intentos); j++ {
+				if intentos[j].Estado == TVFallida && intentos[j].AprovisionamientoID != nil && *intentos[j].AprovisionamientoID == *base {
+					return base, &intentos[j], true
+				}
+			}
+			return base, nil, true
+		}
+		return nil, nil, false
 	}
-	base := baseReintento(intentos)
-	return base, base != nil
+	return nil, nil, false
+}
+
+// heredaContrasenaTV: «Reintentar TV» sin contraseña nueva sobre un intento que llevaba la del técnico.
+// Argos (0.17.0 §12.2, confirmado) reusa la que guardó y origen_contrasena sigue en iris: con entrega
+// iris, las manda Iris (se conserva la copia del mensaje). Si Argos generara otras, las manda Argos.
+func heredaContrasenaTV(base *filaTVIntento, nueva *string) bool {
+	return nueva == nil && base != nil && base.ConContrasena
+}
+
+// reintentoTVPermitido: la TV se reintenta con la orden abierta o cerrada; nunca cancelada o fallida.
+func reintentoTVPermitido(f campobd.CampoOrden) bool {
+	return f.Estado != EstadoCancelada && f.Estado != EstadoFallida
 }
 
 func (m *Modulo) nuevoReintentarTV() *auditoria.Caso[EntradaReintentarTV, Orden] {
@@ -645,6 +794,9 @@ func (m *Modulo) nuevoReintentarTV() *auditoria.Caso[EntradaReintentarTV, Orden]
 			// El técnico, en su orden abierta; un agente desde el panel, también con la orden cerrada.
 			if err := accesoEquipo(ctx, f, nucleo.PermOrdenesReintentarTV); err != nil {
 				return f, "", err
+			}
+			if !reintentoTVPermitido(f) {
+				return f, "", transicionInvalida("reintentar la TV de", "cancelada o fallida")
 			}
 			a := contexto.ActorDe(ctx)
 			if !a.EsUsuario() {
@@ -668,7 +820,7 @@ func (m *Modulo) nuevoReintentarTV() *auditoria.Caso[EntradaReintentarTV, Orden]
 			if err != nil {
 				return f, "", err
 			}
-			base, ok := reintentoTVDisponible(todos[f.ID])
+			base, filaBase, ok := reintentoTVDisponible(todos[f.ID])
 			if !ok {
 				return f, "", nucleo.Conflicto("reintento_tv_no_disponible", "La TV solo se reintenta cuando falló en el sistema de TV y no hay otro pedido en curso")
 			}
@@ -677,7 +829,7 @@ func (m *Modulo) nuevoReintentarTV() *auditoria.Caso[EntradaReintentarTV, Orden]
 				return f, "", err
 			}
 			clave := pendientes.ClaveReintentarIPTV(f.ID, n)
-			p := &pedidoTV{usuario: in.Usuario, contrasena: in.Contrasena}
+			p := &pedidoTV{usuario: in.Usuario, contrasena: in.Contrasena, heredada: heredaContrasenaTV(filaBase, in.Contrasena)}
 			cuerpo, err := json.Marshal(map[string]any{"iptv": p.cuerpo()})
 			if err != nil {
 				return f, "", err
@@ -760,16 +912,22 @@ type EntradaResolverTV struct {
 	// sigue; SinCredenciales, sin el usuario ni la contraseña (Argos los genera).
 	NuevaClave      *string
 	SinCredenciales bool
+	// CodigoDescarte: lo que escribió el técnico no se usó (credenciales_reemplazadas, con este código):
+	// con SinCredenciales (reenvío con `iptv: {}`) o porque la contraseña se borró antes de mandarse.
+	CodigoDescarte *string
+	// Manual: el pendiente se resolvió a mano (un intento fallido también se descarta).
+	Manual bool
 }
 
-func transicionTVValida(de, a string, revivir bool) bool {
+// transicionTVValida: un fallido solo revive con un 2xx o se descarta al resolverse a mano (manual).
+func transicionTVValida(de, a string, revivir, manual bool) bool {
 	switch de {
 	case TVPendiente:
 		return a == TVEnProceso || a == TVLista || a == TVFallida || a == TVDescartada
 	case TVEnProceso:
 		return a == TVLista || a == TVFallida || a == TVDescartada
 	case TVFallida:
-		return revivir && (a == TVEnProceso || a == TVLista)
+		return (revivir && (a == TVEnProceso || a == TVLista)) || (manual && a == TVDescartada)
 	}
 	return false
 }
@@ -824,13 +982,19 @@ func (m *Modulo) nuevoResolverTV() *auditoria.Caso[EntradaResolverTV, ResultadoR
 			if in.Fuente == FuenteConsulta {
 				d.ConsultadoEn, cambia = &ahora, true
 			}
+			descartar := false
 			if in.NuevaClave != nil && *in.NuevaClave != d.IdempotencyKey && (d.Estado == TVPendiente || d.Estado == TVEnProceso) {
 				d.IdempotencyKey, cambia = *in.NuevaClave, true
 				if in.SinCredenciales {
+					descartar = d.Usuario != nil || d.ConContrasena
 					d.Usuario, d.ConContrasena = nil, false
 				}
 			}
-			if in.Estado != "" && in.Estado != d.Estado && transicionTVValida(d.Estado, in.Estado, in.Revivir) {
+			if in.CodigoDescarte != nil && !in.SinCredenciales && d.ConContrasena {
+				// La contraseña se borró antes de mandarse: salió sin ella.
+				d.ConContrasena, cambia, descartar = false, true, true
+			}
+			if in.Estado != "" && in.Estado != d.Estado && transicionTVValida(d.Estado, in.Estado, in.Revivir, in.Manual) {
 				d.Estado, cambia = in.Estado, true
 				switch in.Estado {
 				case TVLista:
@@ -864,6 +1028,15 @@ func (m *Modulo) nuevoResolverTV() *auditoria.Caso[EntradaResolverTV, ResultadoR
 				return r, err
 			}
 			r.A, r.Resultado = d.Estado, "aplicado"
+			if descartar {
+				codigo := "rechazado_por_argos"
+				if in.CodigoDescarte != nil {
+					codigo = *in.CodigoDescarte
+				}
+				if err := m.descartarCredencialesTV(ctx, t, f, codigo); err != nil {
+					return r, err
+				}
+			}
 			t.RegistrarCambios("tv_intento", d.ID, map[string]any{"estado": antes.Estado, "aprovisionamiento_id": antes.AprovisionamientoID},
 				map[string]any{"estado": d.Estado, "aprovisionamiento_id": d.AprovisionamientoID, "causa": d.Causa, "codigo_nodo": d.CodigoNodo})
 			if d.Estado == antes.Estado {
@@ -883,6 +1056,10 @@ func (m *Modulo) nuevoResolverTV() *auditoria.Caso[EntradaResolverTV, ResultadoR
 			if d.Estado == TVLista {
 				return r, m.pedirMensajeTV(ctx, t, f, d)
 			}
+			if d.Estado == TVDescartada && d.Origen == OrigenTVCierre && f.Estado != EstadoEnSitio {
+				// La copia que esperaba a la cola del cierre ya no sale.
+				return r, m.limpiarTV(ctx, t, f.ID, f.Estado, false)
+			}
 			return r, nil
 		},
 	})
@@ -893,7 +1070,7 @@ func (m *Modulo) nuevoResolverTV() *auditoria.Caso[EntradaResolverTV, ResultadoR
 // la borra). Si el intento salió sin ellas (Argos las generó), las manda Argos: la copia se borra.
 func (m *Modulo) pedirMensajeTV(ctx context.Context, t *auditoria.Tx, f campobd.CampoOrden, d filaTVIntento) error {
 	tv, err := leerTVOrden(ctx, t, f.ID, true)
-	if err != nil || tv == nil || tv.MensajeEstado != MensajeTVPorEnviar || tv.TransitoMensajeID == nil {
+	if err != nil || tv == nil || tv.MensajeEstado != MensajeTVPorEnviar || tv.TransitoMensajeID == nil || tv.DescartadasEn != nil {
 		return err
 	}
 	if !d.ConContrasena || f.Estado == EstadoCerrada || f.ClienteID == nil {
@@ -907,8 +1084,9 @@ func (m *Modulo) pedirMensajeTV(ctx context.Context, t *auditoria.Tx, f campobd.
 		_, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET transito_mensaje_id = NULL, mensaje_estado = $2, updated_at = now() WHERE orden_id = $1`, f.ID, estado)
 		return err
 	}
-	clave := "iris:tv-credenciales:" + strconv.FormatInt(f.ID, 10) + ":" + strconv.FormatInt(int64(d.Intento), 10)
-	if _, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET mensaje_estado = 'enviado', mensaje_clave = $2, updated_at = now() WHERE orden_id = $1`, f.ID, clave); err != nil {
+	clave := PrefijoClaveMensajeTV + strconv.FormatInt(f.ID, 10) + ":" + strconv.FormatInt(int64(d.Intento), 10)
+	// Sigue «por enviar» hasta que la mensajería confirme el envío (aviso.enviado, resolverMensajeTV).
+	if _, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET mensaje_clave = $2, updated_at = now() WHERE orden_id = $1`, f.ID, clave); err != nil {
 		return err
 	}
 	return t.Emitir(EventoTVCredencialesPorEnviar, map[string]any{"orden_id": f.ID, "empresa_id": f.EmpresaID, "cliente_id": f.ClienteID,
@@ -932,6 +1110,11 @@ func (m *Modulo) resolverTVDesdePendiente(ctx context.Context, evento string, re
 			break
 		}
 		in.Estado, in.Revivir = TVEnProceso, true
+		if vencida, err := pendientes.ContrasenaTVVencida(ctx, nucleo.BDDe(ctx), reg); err != nil {
+			return err
+		} else if vencida {
+			in.CodigoDescarte = ptr(CodigoCredencialesVencidas)
+		}
 		if est := campoTexto(reg.Respuesta, "estado"); est != nil && reg.Operacion == pendientes.OpReintentarIPTV {
 			// Repetir la clave de uno terminado: Argos responde 200 con el estado final.
 			switch *est {
@@ -948,12 +1131,13 @@ func (m *Modulo) resolverTVDesdePendiente(ctx context.Context, evento string, re
 				return err
 			}
 			switch {
-			case strings.HasSuffix(nuevo.IdempotencyKey, pendientes.SufijoTVGenerada):
-				in.NuevaClave, in.SinCredenciales = &nuevo.IdempotencyKey, true
 			case strings.HasSuffix(nuevo.IdempotencyKey, pendientes.SufijoSinTV):
 				in.Estado, in.Causa = TVDescartada, reg.CodigoError
+			case !pendientes.ConservaContrasenaTV(nuevo.IdempotencyKey) && pendientes.ConservaContrasenaTV(reg.IdempotencyKey):
+				// Argos rechazó las credenciales: el reenvío sale con `iptv: {}` (las genera Argos).
+				in.NuevaClave, in.SinCredenciales, in.CodigoDescarte = &nuevo.IdempotencyKey, true, reg.CodigoError
 			default:
-				in.NuevaClave = &nuevo.IdempotencyKey // sin Wi-Fi: la TV sigue igual
+				in.NuevaClave = &nuevo.IdempotencyKey // sin Wi-Fi: la TV sigue igual (su depósito conserva la contraseña)
 			}
 			break
 		}
@@ -966,7 +1150,7 @@ func (m *Modulo) resolverTVDesdePendiente(ctx context.Context, evento string, re
 			in.Causa = ptr("rechazado_por_argos")
 		}
 	case pendientes.EventoResueltoManual:
-		in.Estado, in.Causa = TVDescartada, ptr("resuelto_manual")
+		in.Estado, in.Causa, in.Manual = TVDescartada, ptr("resuelto_manual"), true
 	default:
 		return nil
 	}
@@ -1033,12 +1217,15 @@ func (m *Modulo) resolverTVDesdeInstalacion(ctx context.Context, e eventoInstala
 // consultarTV: los intentos de TV en proceso sin aviso de Argos en 10 min se consultan con
 // GET /aprovisionamientos/:id.
 func (m *Modulo) consultarTV(ctx context.Context) (int, error) {
-	if m.cfg.ArgosEquipos.LeerAprovisionamiento == nil {
-		return 0, nil
-	}
 	bd := nucleo.BDDe(ctx)
 	if bd == nil {
 		return 0, nucleo.ErrSinBD
+	}
+	if err := m.descartarCierresSinPlan(ctx); err != nil {
+		return 0, err
+	}
+	if m.cfg.ArgosEquipos.LeerAprovisionamiento == nil {
+		return 0, nil
 	}
 	antes := m.ahora().Add(-EsperaWebhook)
 	filas, err := bd.Query(ctx, `SELECT `+columnasTVIntento+` FROM campo.tv_intentos WHERE estado = 'en_proceso' AND aprovisionamiento_id IS NOT NULL
@@ -1152,14 +1339,26 @@ func (m *Modulo) estadoTV(ctx context.Context, t *auditoria.Tx, q *campobd.Queri
 	if err != nil {
 		return r, err
 	}
+	verDetalle := verDetalleTV(ctx)
 	if tv != nil {
 		r.Usuario, r.ConContrasena, r.AnotadoEn, r.Mensaje = tv.Usuario, tv.ConContrasena, tv.AnotadoEn, tv.MensajeEstado
 		if tv.AnotadoEn != nil || tv.TransitoMensajeID != nil {
 			r.Entrega = tv.Entrega
 		}
+		if tv.DescartadasEn != nil {
+			r.CredencialesDescartadas = true
+			if verDetalle {
+				r.DescarteCodigo = tv.DescarteCodigo
+			}
+		}
+	}
+	if r.Disponible && f.Estado != EstadoCerrada {
+		if r.PedidaAlCerrar, err = m.tvPedidaAlCerrar(ctx, t, q, f); err != nil {
+			return r, err
+		}
 	}
 	for _, i := range intentos {
-		r.Intentos = append(r.Intentos, aIntentoTV(i))
+		r.Intentos = append(r.Intentos, aIntentoTV(i, verDetalle))
 	}
 	if len(r.Intentos) > 0 {
 		r.Actual, r.Estado = &r.Intentos[0], r.Intentos[0].Estado
@@ -1171,7 +1370,7 @@ func (m *Modulo) estadoTV(ctx context.Context, t *auditoria.Tx, q *campobd.Queri
 		}
 	}
 	r.PuedeAnotar = r.Disponible && !pedido && f.Estado == EstadoEnSitio
-	if _, ok := reintentoTVDisponible(intentos); ok && r.Disponible &&
+	if _, _, ok := reintentoTVDisponible(intentos); ok && r.Disponible && reintentoTVPermitido(f) &&
 		contexto.PermisosDe(ctx).Tiene(string(nucleo.PermOrdenesReintentarTV)) && accesoEquipo(ctx, f, nucleo.PermOrdenesReintentarTV) == nil {
 		r.PuedeReintentar = true
 	}
@@ -1225,4 +1424,153 @@ func (m *Modulo) registrarTV(api huma.API) {
 			"`tv_en_curso`; 422 `tv_no_disponible` o `credenciales_invalidas`. La contraseña nunca se guarda: viaja cifrada hasta Argos y se "+
 			"borra. Emite `orden.tv_pedida`.",
 		nucleo.PermOrdenesReintentarTV), m.ReintentarTV.Ejecutar, func(e *EntradaReintentarTV, id int64) { e.ID = id })
+}
+
+// --- El mensaje con las credenciales (lo que confirma la mensajería) ----------------------------
+
+// Resultados del aviso con las credenciales de TV.
+const (
+	ResultadoMensajeEnviado = "enviado"
+	ResultadoMensajeFallido = "fallido"
+)
+
+// EntradaMensajeTV: lo que la mensajería supo del aviso iris:tv-credenciales:<orden>:<intento>
+// (aviso.enviado, aviso.fallido, aviso.bloqueado, aviso.creado bloqueado o aviso.omitido). Actor sistema.
+type EntradaMensajeTV struct {
+	Clave     string
+	Resultado string
+	Motivo    string
+}
+
+// ordenDeClaveMensajeTV: la orden de la clave del aviso (0 si no es de la TV).
+func ordenDeClaveMensajeTV(clave string) int64 {
+	if !strings.HasPrefix(clave, PrefijoClaveMensajeTV) {
+		return 0
+	}
+	partes := strings.Split(strings.TrimPrefix(clave, PrefijoClaveMensajeTV), ":")
+	if len(partes) != 2 {
+		return 0
+	}
+	n, err := strconv.ParseInt(partes[0], 10, 64)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return n
+}
+
+// nuevoResolverMensajeTV: el mensaje solo consta como enviado cuando la mensajería lo confirma. Si no
+// salió (bloqueado, fallido u omitido), con la orden abierta queda fallido (el técnico las entrega en
+// persona: se le avisa antes de la firma); con la orden cerrada, en persona. Solo el aviso vigente
+// (mensaje_clave) cambia el estado; un evento repetido no hace nada.
+func (m *Modulo) nuevoResolverMensajeTV() *auditoria.Caso[EntradaMensajeTV, ResultadoResolver] {
+	return auditoria.Nuevo(auditoria.Caso[EntradaMensajeTV, ResultadoResolver]{
+		Accion: "ordenes.resolver_mensaje_tv", Acceso: auditoria.Autenticado,
+		AuditarExito: func(r ResultadoResolver) bool { return r.Resultado == "aplicado" },
+		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaMensajeTV) (ResultadoResolver, error) {
+			r := ResultadoResolver{Resultado: "desconocido"}
+			orden := ordenDeClaveMensajeTV(in.Clave)
+			if orden == 0 {
+				return r, nil
+			}
+			q := campobd.New(t)
+			f, err := q.OrdenPorIDParaActualizar(ctx, orden)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return r, nil
+			}
+			if err != nil {
+				return r, err
+			}
+			t.FijarEntidad("orden", f.ID)
+			t.FijarEmpresa(deref(f.EmpresaID))
+			tv, err := leerTVOrden(ctx, t, f.ID, true)
+			if err != nil || tv == nil || tv.MensajeClave == nil || *tv.MensajeClave != in.Clave {
+				return r, err
+			}
+			r.OrdenID, r.De, r.Resultado = f.ID, tv.MensajeEstado, "sin_cambios"
+			nuevo := tv.MensajeEstado
+			switch {
+			case in.Resultado == ResultadoMensajeEnviado && tv.MensajeEstado != MensajeTVEnviado && tv.MensajeEstado != MensajeTVNoAplica:
+				nuevo = MensajeTVEnviado
+			case in.Resultado == ResultadoMensajeFallido && tv.MensajeEstado == MensajeTVPorEnviar:
+				nuevo = MensajeTVFallido
+				if f.Estado == EstadoCerrada {
+					nuevo = MensajeTVEnPersona
+				}
+			}
+			if nuevo == tv.MensajeEstado {
+				return r, nil
+			}
+			if _, err := t.Exec(ctx, `UPDATE campo.tv_ordenes SET mensaje_estado = $2, version = version + 1, updated_at = now() WHERE orden_id = $1`,
+				f.ID, nuevo); err != nil {
+				return r, err
+			}
+			r.A, r.Resultado = nuevo, "aplicado"
+			t.RegistrarCambios("orden_tv", f.ID, map[string]any{"mensaje": tv.MensajeEstado}, map[string]any{"mensaje": nuevo, "motivo": in.Motivo})
+			if _, err := guardar(ctx, t, q, f, f); err != nil {
+				return r, err
+			}
+			return r, t.Emitir(EventoTVMensajeCambiado, map[string]any{"orden_id": f.ID, "empresa_id": f.EmpresaID, "de": tv.MensajeEstado,
+				"a": nuevo, "motivo": in.Motivo})
+		},
+	})
+}
+
+// eventoAvisoTV: lo que campo usa de los eventos del aviso (nunca el contenido).
+type eventoAvisoTV struct {
+	IdempotencyKey *string `json:"idempotency_key"`
+	Estado         *string `json:"estado"`
+	Motivo         *string `json:"motivo"`
+}
+
+// suscribirMensajeTV: el resultado del aviso con las credenciales de TV.
+func (m *Modulo) suscribirMensajeTV(bus *integracion.Bus, bd nucleo.BD, log *slog.Logger) {
+	manejar := func(ctx context.Context, e integracion.Evento) error {
+		var p eventoAvisoTV
+		if json.Unmarshal(e.Payload, &p) != nil || p.IdempotencyKey == nil || ordenDeClaveMensajeTV(*p.IdempotencyKey) == 0 {
+			return nil
+		}
+		in := EntradaMensajeTV{Clave: *p.IdempotencyKey, Resultado: ResultadoMensajeFallido, Motivo: e.Evento}
+		switch e.Evento {
+		case "aviso.enviado":
+			in.Resultado = ResultadoMensajeEnviado
+		case "aviso.creado":
+			if p.Estado == nil || *p.Estado != "bloqueado" {
+				return nil
+			}
+		}
+		if p.Motivo != nil {
+			in.Motivo += ": " + *p.Motivo
+		}
+		_, err := m.ResolverMensajeTV.Ejecutar(nucleo.ConBD(ctx, bd), in)
+		if err != nil {
+			log.WarnContext(ctx, "campo: no se pudo anotar el mensaje de la TV", "evento", e.ID, "err", err)
+		}
+		return err
+	}
+	for _, ev := range []string{"aviso.creado", "aviso.enviado", "aviso.fallido", "aviso.bloqueado", "aviso.omitido"} {
+		bus.Suscribir("campo.mensaje_tv", ev, manejar)
+	}
+}
+
+// descartarCierresSinPlan: el intento de TV del cierre que la cola no encoló (la orden.cerrada no
+// llevó activar-instalacion) se descarta y la copia de la contraseña se borra; no espera para siempre.
+func (m *Modulo) descartarCierresSinPlan(ctx context.Context) error {
+	bd := nucleo.BDDe(ctx)
+	filas, err := bd.Query(ctx, `SELECT idempotency_key FROM campo.tv_intentos i WHERE origen = 'cierre' AND estado = 'pendiente'
+		AND created_at < $1 AND NOT EXISTS (SELECT 1 FROM integracion.pendientes p WHERE p.idempotency_key = i.idempotency_key) LIMIT 50`,
+		m.ahora().Add(-EsperaWebhook))
+	if err != nil {
+		return err
+	}
+	claves, err := pgx.CollectRows(filas, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, c := range claves {
+		if _, err := m.ResolverTV.Ejecutar(ctx, EntradaResolverTV{Fuente: FuenteConsulta, IdempotencyKey: &c, Estado: TVDescartada,
+			Causa: ptr("sin_activacion_al_cerrar")}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

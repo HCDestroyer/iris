@@ -311,6 +311,9 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
                 intentos: [],
                 puedeAnotar: false,
                 puedeReintentar: false,
+                pedidaAlCerrar: false,
+                credencialesDescartadas: false,
+                descarteCodigo: null,
             };
             await json(route, esc.tv.get(o.id) ?? sinTV);
             return true;

@@ -141,8 +141,19 @@ export const ESTADOS_TV: Record<"ninguna" | "pendiente" | "en_proceso" | "lista"
     descartada: { texto: "Se activa con el servicio", tono: "neutral" },
 };
 
-/** Quién le entrega al cliente el usuario y la contraseña de TV (capacidades.iptv de la empresa). */
-export function entregaTV(entrega: "ninguno" | "iris" | "argos", conContrasena: boolean): { titulo: string; texto: string; enPersona: boolean } {
+/**
+ * Quién le entrega al cliente el usuario y la contraseña de TV (capacidades.iptv de la empresa).
+ * `alCerrar`: la TV se pide al cerrar la orden (modo «al cerrar»): el mensaje no alcanza a salir, así
+ * que lo que escribe el técnico lo entrega en persona.
+ */
+export function entregaTV(entrega: "ninguno" | "iris" | "argos", conContrasena: boolean, alCerrar = false): { titulo: string; texto: string; enPersona: boolean } {
+    if (entrega === "iris" && alCerrar) {
+        return {
+            titulo: "Si los escribes, entrégaselos en persona",
+            texto: "La TV se activa al cerrar la orden y el mensaje no alcanza a salir. Si los dejas vacíos, la empresa se los manda.",
+            enPersona: conContrasena,
+        };
+    }
     if (entrega === "iris" && conContrasena) {
         return { titulo: "Le llegan al cliente por WhatsApp", texto: "Se le mandan cuando la TV quede lista.", enPersona: false };
     }
@@ -153,6 +164,32 @@ export function entregaTV(entrega: "ninguno" | "iris" | "argos", conContrasena: 
         return { titulo: "La empresa se los manda al cliente", texto: "Le llegan por mensaje cuando la TV quede lista.", enPersona: false };
     }
     return { titulo: "Entrégaselos al cliente en persona", texto: "No se le mandan por mensaje: anótaselos antes de irte.", enPersona: true };
+}
+
+/** Lo que escribió el técnico no se usó (credenciales_reemplazadas): sin nombres de sistemas. */
+export const CREDENCIALES_TV_DESCARTADAS = {
+    titulo: "Tus credenciales no se usaron",
+    texto: "El sistema generó otras; no le des al cliente las que escribiste.",
+} as const;
+
+/**
+ * Antes de cerrar: el mensaje con las credenciales no consta como enviado (por enviar o fallido), así
+ * que el técnico se las entrega en persona. null: no hace falta avisar.
+ */
+export function avisoMensajeTV(tv: { mensaje: string; estado: string; credencialesDescartadas?: boolean }): { titulo: string; texto: string } | null {
+    if (tv.credencialesDescartadas) {
+        return null;
+    }
+    if (tv.mensaje === "fallido") {
+        return { titulo: "Entrégale los datos de TV en persona", texto: "No se le pudo mandar el mensaje: dale al cliente el usuario y la contraseña que escribiste." };
+    }
+    if (tv.mensaje !== "por_enviar") {
+        return null;
+    }
+    if (tv.estado === "lista") {
+        return { titulo: "Entrégale los datos de TV en persona", texto: "Todavía no se confirma que le llegó el mensaje: al cerrar ya no sale. Dale al cliente el usuario y la contraseña que escribiste." };
+    }
+    return { titulo: "Entrégale los datos de TV en persona", texto: "La TV todavía no está lista, así que al cerrar no se le mandan por mensaje: dale al cliente el usuario y la contraseña que escribiste." };
 }
 
 /** Formato de Nodo (§12.2), el mismo que valida el servidor: el error nunca repite el valor. */

@@ -22975,7 +22975,7 @@
             ]
           },
           "codigoNodo": {
-            "description": "Con nodo_rechazo: el code de Nodo (solo para el panel)",
+            "description": "Con nodo_rechazo: el code de Nodo (solo con ordenes.ver: el panel)",
             "type": [
               "string",
               "null"
@@ -22990,7 +22990,7 @@
             "type": "string"
           },
           "detalle": {
-            "description": "Texto de Argos, sin secretos (solo para el panel)",
+            "description": "Texto de Argos, sin secretos (solo con ordenes.ver: el panel)",
             "type": [
               "string",
               "null"
@@ -38690,6 +38690,17 @@
             "description": "El técnico escribió una contraseña (nunca se muestra)",
             "type": "boolean"
           },
+          "credencialesDescartadas": {
+            "description": "Lo que escribió el técnico no se usó (se generaron otras): no debe darle al cliente las que escribió",
+            "type": "boolean"
+          },
+          "descarteCodigo": {
+            "description": "Con credencialesDescartadas: el código que lo causó (iptv_usuario_ocupado, credenciales_invalidas, credenciales_vencidas…; solo con ordenes.ver)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "disponible": {
             "description": "El servicio tiene TV y Argos hace el paso Nodo (capacidades.iptv): el paso «TV del cliente» aparece",
             "type": "boolean"
@@ -38737,7 +38748,7 @@
             "type": "string"
           },
           "mensaje": {
-            "description": "El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista), enviado (pedido a la mensajería), fallido o en_persona (la orden se cerró antes: el técnico las entrega)",
+            "description": "El mensaje con las credenciales al cliente (entrega iris): por_enviar (cuando la TV quede lista, o pedido y aún sin confirmar), enviado (la mensajería confirmó el envío), fallido (no salió: el técnico las entrega en persona) o en_persona (la orden se cerró sin que saliera: el técnico las entrega)",
             "enum": [
               "no_aplica",
               "por_enviar",
@@ -38753,6 +38764,10 @@
               "string",
               "null"
             ]
+          },
+          "pedidaAlCerrar": {
+            "description": "La TV se pide al cerrar la orden (modo «al cerrar»): con entrega iris, si el técnico escribe las credenciales las entrega en persona (el mensaje no alcanza a salir)",
+            "type": "boolean"
           },
           "puedeAnotar": {
             "description": "El técnico todavía puede escribir o cambiar el usuario y la contraseña (aún no se pidió a Argos)",
@@ -38778,6 +38793,9 @@
           "conContrasena",
           "anotadoEn",
           "mensaje",
+          "pedidaAlCerrar",
+          "credencialesDescartadas",
+          "descarteCodigo",
           "estado",
           "internet",
           "intentos",
