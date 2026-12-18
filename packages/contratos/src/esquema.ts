@@ -12094,6 +12094,8 @@ export interface components {
             adjuntos_ticket: boolean;
             /** @description Bloque B de la 0.15.0 (§13.2): Iris atiende servicio.corte_manual_* y devuelve corte_manual.estado_cambiado */
             corte_manual: boolean;
+            /** @description Contrato 0.16.2 (§13.2): Iris acepta las causas acs_sin_parametro y acs_fallo en servicio.corte_manual_*; en false, Argos manda catv_no_soportado y smartolt_fallo en su lugar */
+            corte_manual_causas_acs: boolean;
             /** @description Contrato 0.15.0 §13.3 (solo en GET …/capacidades, a un Argos ≥ 0.15.0): por empresa del alcance del conector, los canales por los que Iris entrega recordatorios y los códigos de §6.3 aprobados en cada uno. Ausente = entrega_auto false para todas */
             mensajeria?: components["schemas"]["CapacidadMensajeria"][] | null;
             /** @description Tickets del cliente en el portal de Argos (§11.3–§11.6) */
@@ -13440,9 +13442,9 @@ export interface components {
             accion: "corte" | "reconexion";
             /** @description Argos canceló con el técnico ya en camino o en sitio: si no se hizo, al cerrar queda cancelada */
             cancelacionPedida?: boolean;
-            /** @description Código de Argos (sin_onu, instancia_no_operativa, smartolt_fallo, catv_no_soportado u otra) */
+            /** @description Código de Argos (sin_onu, instancia_no_operativa, smartolt_fallo, catv_no_soportado, acs_sin_parametro, acs_fallo u otra; las del ACS desde el contrato 0.16.2) */
             causa: string;
-            /** @description Por qué SmartOLT no pudo, para mostrar */
+            /** @description Por qué no se pudo a distancia (SmartOLT o el ACS), para el panel: nombra sistemas, no se muestra al técnico */
             causaTexto: string;
             /** @description Solo se toca este componente (cable; en un servicio mixto, el internet sigue igual) */
             componente: string;
