@@ -87,6 +87,9 @@ const CAUSAS_CORTE: Record<string, string> = {
     instancia_no_operativa: "el sistema de la OLT no está disponible",
     smartolt_fallo: "la OLT no respondió",
     catv_no_soportado: "la ONU no admite cortar el cable a distancia",
+    // Contrato con Argos 0.16.2: el corte por el ACS. Mismo criterio: sin nombres de sistemas.
+    acs_sin_parametro: "la ONU no admite cortar el cable a distancia",
+    acs_fallo: "la ONU no respondió al cambio a distancia",
 };
 
 export function textoCausaCorte(causa: string | null | undefined): string {
