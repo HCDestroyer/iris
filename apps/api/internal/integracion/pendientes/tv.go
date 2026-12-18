@@ -118,19 +118,24 @@ func BorrarTransitoID(ctx context.Context, q pendientesbd.DBTX, id uuid.UUID, mo
 type tvDeCierre struct {
 	usuario    *string
 	transitoID *uuid.UUID
+	estado     string
 }
 
-// leerTVDeCierre: el intento de TV del cierre (origen cierre, aún pendiente). nil = el cierre no manda
-// `iptv` (sin TV, sin capacidades.iptv o ya se mandó).
+// MotivoTVSinActivacion: el cierre tenía un intento de TV pero su plan no lleva activar-instalacion
+// (integracion.pendiente_omitido): campo lo descarta y borra la copia de la contraseña.
+const MotivoTVSinActivacion = "tv_sin_activar_instalacion"
+
+// leerTVDeCierre: el intento de TV del cierre (origen cierre) con su estado. nil = el cierre no manda
+// `iptv` (sin TV o sin capacidades.iptv).
 func leerTVDeCierre(ctx context.Context, q pendientesbd.DBTX, orden string) (*tvDeCierre, error) {
 	id, err := strconv.ParseInt(orden, 10, 64)
 	if err != nil {
 		return nil, nil
 	}
 	var r tvDeCierre
-	err = q.QueryRow(ctx, `SELECT i.usuario, o.transito_id FROM campo.tv_intentos i
+	err = q.QueryRow(ctx, `SELECT i.usuario, o.transito_id, i.estado FROM campo.tv_intentos i
 		LEFT JOIN campo.tv_ordenes o ON o.orden_id = i.orden_id
-		WHERE i.idempotency_key = $1 AND i.origen = 'cierre' AND i.estado = 'pendiente'`, ClaveInstalacion(id)).Scan(&r.usuario, &r.transitoID)
+		WHERE (i.idempotency_key = $1 OR starts_with(i.idempotency_key, $1 || ':')) AND i.origen = 'cierre' ORDER BY i.intento DESC LIMIT 1`, ClaveInstalacion(id)).Scan(&r.usuario, &r.transitoID, &r.estado)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -142,15 +147,29 @@ func leerTVDeCierre(ctx context.Context, q pendientesbd.DBTX, orden string) (*tv
 
 // conTVDeCierre agrega `iptv` al activar-instalacion del cierre (0.17.0 §3 y §12.2) y, si el técnico
 // escribió la contraseña, la pasa del depósito de campo a uno del pendiente (el de campo se borra).
+//
+// El mismo suscriptor decide lo contrario: si el cierre dejó un intento de TV y el plan no lleva
+// activar-instalacion, lo avisa (tvSinActivacion). Un intento que ya no está pendiente no se pierde en
+// silencio: queda en el log y en la auditoría.
 func (m *Modulo) conTVDeCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerrada, planes []plan) error {
+	tv, err := leerTVDeCierre(ctx, t, string(o.OrdenID))
+	if err != nil || tv == nil {
+		return err
+	}
+	conPlan := false
 	for i := range planes {
 		p := &planes[i]
 		if p.operacion != OpActivarInstalacion || p.incompleto != "" {
 			continue
 		}
-		tv, err := leerTVDeCierre(ctx, t, string(o.OrdenID))
-		if err != nil || tv == nil {
-			return err
+		conPlan = true
+		if tv.estado == "descartada" {
+			slog.WarnContext(ctx, "pendientes: el intento de TV del cierre ya se descartó; activar-instalacion sale sin iptv", "orden", o.OrdenID)
+			t.Anotar(map[string]any{"tv_del_cierre": tv.estado})
+			continue
+		}
+		if tv.estado != "pendiente" {
+			continue // ya salió (orden.cerrada repetido: la cola no duplica)
 		}
 		iptv := map[string]any{}
 		if tv.usuario != nil {
@@ -173,7 +192,21 @@ func (m *Modulo) conTVDeCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 			p.transitoOrigen = tv.transitoID
 		}
 	}
+	if !conPlan {
+		return m.tvSinActivacion(ctx, t, string(o.OrdenID))
+	}
 	return nil
+}
+
+// tvSinActivacion: el cierre dejó un intento de TV pendiente y la cola no manda activar-instalacion (sin
+// plan, sin conector o incompleto): integracion.pendiente_omitido con MotivoTVSinActivacion. Campo lo
+// consume, descarta el intento y borra la copia de la contraseña.
+func (m *Modulo) tvSinActivacion(ctx context.Context, t *auditoria.Tx, orden string) error {
+	tv, err := leerTVDeCierre(ctx, t, orden)
+	if err != nil || tv == nil || tv.estado != "pendiente" {
+		return err
+	}
+	return t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: MotivoTVSinActivacion, Operaciones: []string{OpActivarInstalacion}})
 }
 
 // adjuntarTransito guarda el depósito del plan y lo apunta desde el pendiente recién creado; borra el
@@ -294,10 +327,10 @@ func CierreActivaInstalacion(modo, estado string) bool {
 	return !(&ActivacionCerrada{Modo: modo, Estado: estado}).porAprovisionar()
 }
 
-// ContrasenaTVVencida: el pendiente (activar-instalacion o reintentar-iptv) llevaba la contraseña de TV
-// en su depósito y se borró antes de mandarse (7 días, o 24 h agotado): salió sin ella.
+// ContrasenaTVVencida: el pendiente (aprovisionar, activar-instalacion o reintentar-iptv) tenía depósito
+// y se borró antes de mandarse (7 días, o 24 h agotado): salió sin la contraseña de TV.
 func ContrasenaTVVencida(ctx context.Context, q pendientesbd.DBTX, reg Registro) (bool, error) {
-	if reg.Operacion != OpActivarInstalacion && reg.Operacion != OpReintentarIPTV {
+	if !conContrasenaTV(reg.Operacion) {
 		return false, nil
 	}
 	var vencida bool
@@ -307,4 +340,32 @@ func ContrasenaTVVencida(ctx context.Context, q pendientesbd.DBTX, reg Registro)
 		return false, nil
 	}
 	return vencida, err
+}
+
+// claveWifiRequerida: el aprovisionar lleva Wi-Fi con una clave escrita por el técnico (la de su intento
+// de activación, campo.activaciones.con_clave_wifi). Sin ella, un depósito vencido solo traía la
+// contraseña de TV, que nunca bloquea Internet. Ante la duda (sin el intento), se exige.
+func claveWifiRequerida(ctx context.Context, q pendientesbd.DBTX, f pendientesbd.IntegracionPendiente) bool {
+	if f.Operacion != OpAprovisionar {
+		return true
+	}
+	var cuerpo map[string]any
+	if json.Unmarshal(f.Payload, &cuerpo) == nil {
+		if w, ok := cuerpo["wifi"]; ok && w == nil {
+			return false // el reenvío sin el Wi-Fi (o una activación sin él)
+		}
+	}
+	orden, err := strconv.ParseInt(f.EntidadID, 10, 64)
+	if err != nil || q == nil {
+		return true
+	}
+	var conClave bool
+	// La clave del intento sigue a los reenvíos de la cola (<clave>:sin-wifi, :tv-generada…): una es
+	// prefijo de la otra.
+	err = q.QueryRow(ctx, `SELECT con_clave_wifi FROM campo.activaciones WHERE orden_id = $1
+		AND (starts_with($2, idempotency_key) OR starts_with(idempotency_key, $2)) ORDER BY intento DESC LIMIT 1`, orden, f.IdempotencyKey).Scan(&conClave)
+	if err != nil {
+		return true
+	}
+	return conClave
 }

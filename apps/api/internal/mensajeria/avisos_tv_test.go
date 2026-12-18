@@ -110,6 +110,17 @@ func TestCredencialesTVAlCliente(t *testing.T) {
 	e.exigir(e.avisar("argos:aviso:credenciales_tv:1", map[string]any{"empresa_id": 1, "cliente_id": e.cliente(1, "5512-6612"),
 		"plantilla": mensajeria.PlantillaCredencialesTV, "variables": map[string]string{"usuario_tv": "x"}}),
 		http.StatusUnprocessableEntity, "type", "urn:iris:problema:plantilla_desconocida")
+	// El prefijo iris: es de Iris: Argos no lo usa (§6.2) y nadie pide iris:tv-credenciales:* por fuera
+	// de campo (campo confirma el mensaje con esa clave).
+	c3 := e.cliente(1, "5512-6613")
+	for _, clave := range []string{"iris:tv-credenciales:1:1", "iris:aviso:factura_por_vencer:1"} {
+		e.exigir(e.avisar(clave, avisoPorVencer(c3, "2026-11-10")), http.StatusUnprocessableEntity, "type", "urn:iris:problema:idempotency_key_reservada")
+	}
+	_, err = e.m.EnviarAviso.Ejecutar(e.ctx, mensajeria.EntradaAviso{EmpresaID: 1, ClienteID: c3, Plantilla: "corte_programado",
+		Variables: map[string]string{"inicio": "2026-11-06T22:00", "fin": "2026-11-07T02:00", "zona": "Centro"}, IdempotencyKey: "iris:tv-credenciales:1:2"})
+	if p, ok := err.(*nucleo.Problema); !ok || p.Codigo() != "idempotency_key_reservada" {
+		t.Fatalf("iris:tv-credenciales:* sin las credenciales de campo: %v", err)
+	}
 	// Con el depósito ya borrado (la orden se cerró antes), no se pide nada.
 	in.IdempotencyKey += ":otra"
 	if err := e.m.AvisarCredencialesTV(e.ctx, in); err != nil {

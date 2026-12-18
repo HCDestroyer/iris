@@ -425,13 +425,15 @@ WHERE id = @id AND estado = 'fallido_negocio'
 RETURNING *;
 
 -- name: DetenerPasosTitular :many
--- La orden se canceló o falló: sus pasos del titular y las claves de sus equipos (0.16.0 §14) que no
--- salieron (ni están saliendo) quedan resuelto_manual con el motivo. Lo en_curso termina; lo hecho no se deshace.
+-- La orden se canceló o falló: sus pasos del titular, las claves de sus equipos (0.16.0 §14) y los
+-- reintentos de la TV (0.17.0 §12.2, B38) que no salieron (ni están saliendo) quedan resuelto_manual con
+-- el motivo (su depósito cifrado se borra). Lo en_curso termina; lo hecho no se deshace. La activación de
+-- Internet (aprovisionar) no se toca.
 UPDATE integracion.pendientes
 SET estado = 'resuelto_manual', resuelto_motivo = @motivo::text, resuelto_como = @motivo::text, resuelto_por = sqlc.narg(resuelto_por),
     resuelto_en = @ahora::timestamptz, tomado_en = NULL, version = version + 1, updated_at = now()
 WHERE entidad = 'orden' AND entidad_id = @orden_id::text
-    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo')
+    AND operacion IN ('registrar_identidad', 'cambiar_titular', 'completar_datos', 'cambiar_plan', 'clave_equipo', 'reintentar_iptv')
     AND estado IN ('pendiente', 'bloqueado', 'fallido_negocio', 'agotado')
 RETURNING *;
 

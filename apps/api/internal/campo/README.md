@@ -621,9 +621,14 @@ Al cerrar una instalación o una visita, el técnico anota en la app el usuario 
   salir: `pedidaAlCerrar`). Emite `orden.tv_mensaje_cambiado`.
 - **Fin de la orden** (`limpiarTV`, al cerrar, cancelar o fallar): ninguna copia de la contraseña sobrevive (salvo la que
   el cierre pasa a la cola); el mensaje que no consta como enviado queda `en_persona` al cerrar (la app lo avisa antes
-  de la firma) o `no_aplica` al cancelar o fallar. Reabrir reinicia el paso. Un intento del cierre que la cola no
-  encoló se descarta a los 10 min (`sin_activacion_al_cerrar`); el intento del cierre se decide con la misma regla
-  que el plan de la cola (`pendientes.CierreActivaInstalacion`).
+  de la firma) o `no_aplica` al cancelar o fallar; el reintento de la TV que no salió se detiene en la cola
+    (`pendientes.DetenerPasos`). Reabrir reinicia el paso. El intento del cierre se decide con la misma regla que el
+    plan de la cola (`pendientes.CierreActivaInstalacion`); si su plan no lleva activar-instalacion, la cola lo avisa
+    (`integracion.pendiente_omitido` `tv_sin_activar_instalacion`) y campo lo descarta (`sin_activacion_al_cerrar`):
+    nunca un reloj.
+  - **Reintento tras un descarte:** con usuario o contraseña nuevos, lo anotado pasa a ser lo del intento vigente, la
+    marca se limpia (historial `credenciales_nuevas`) y el mensaje sale con esas credenciales.
+  - **El aviso que cuenta:** solo el de `origen = iris`, plantilla `credenciales_tv` y la empresa de la orden.
 - **Nunca en silencio:** si lo que escribió el técnico no se usó (reenvío con `iptv: {}`, la contraseña borrada antes de
   mandarse o tras un intento que la consumió), `tv_ordenes.descartadas_en` y `descarte_codigo`, una entrada
   `credenciales_reemplazadas` en el historial y `TVOrden.credencialesDescartadas` («Tus credenciales no se usaron»).

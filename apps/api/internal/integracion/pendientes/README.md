@@ -360,4 +360,11 @@ sin cliente, 409 `titular_por_confirmar`.
   `activar-instalacion` y `reintentar-iptv` salen sin ella y campo lo marca (`ContrasenaTVVencida`).
 - El reenvío sin el Wi-Fi (`<clave>:sin-wifi`) copia el depósito sin `wifi.clave` (la contraseña de TV sigue), y se
   encadena con el reenvío sin credenciales de TV en cualquier orden, una vez cada uno.
+- La falta de la contraseña de TV nunca bloquea Internet: un aprovisionar con el depósito vencido solo se rechaza
+  (`clave_descartada`) si el técnico había escrito la clave Wi-Fi (`claveWifiRequerida`); si no, sale sin la
+  contraseña de TV.
+- Cancelar o fallar la orden detiene sus `reintentar_iptv` que no salieron (`DetenerPasos`: resuelto_manual y el
+  depósito borrado); la activación de Internet no se toca.
+- Si el cierre dejó un intento de TV y su plan no lleva activar-instalacion (sin plan, sin conector), emite
+  `integracion.pendiente_omitido` con `tv_sin_activar_instalacion` (`tvSinActivacion`).
 

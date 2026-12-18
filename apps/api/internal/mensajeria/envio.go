@@ -238,7 +238,7 @@ func nuevoRegistrarEnvio(m *Modulo) *auditoria.Caso[entradaRegistrar, registrado
 				}
 				// idempotency_key: campo confirma con ella el mensaje con las credenciales de TV (B38).
 				if err := t.Emitir("aviso.enviado", map[string]any{"aviso_id": f.ID, "canal": f.Canal, "canal_id": f.CanalID, "origen": f.Origen,
-					"idempotency_key": f.IdempotencyKey}); err != nil {
+					"idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID, "plantilla": f.Plantilla}); err != nil {
 					return registrado{}, err
 				}
 				if f.CanalID != nil {
@@ -292,7 +292,7 @@ func (m *Modulo) fallar(ctx context.Context, t *auditoria.Tx, a mensajeriabd.Men
 	}
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
 	return t.Emitir("aviso.fallido", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
-		"canal": f.Canal, "motivo": motivo, "detalle": f.Detalle, "origen": f.Origen, "cliente_id": f.ClienteID})
+		"canal": f.Canal, "motivo": motivo, "detalle": f.Detalle, "origen": f.Origen, "cliente_id": f.ClienteID, "plantilla": f.Plantilla})
 }
 
 // bloqueable: el aviso es auto, todavía está en cola y nunca salió (ni un envío en curso ni un intento
@@ -344,7 +344,7 @@ func (m *Modulo) bloquear(ctx context.Context, t *auditoria.Tx, a mensajeriabd.M
 	}
 	t.RegistrarCambios("aviso", f.ID, auditable(a), auditable(f))
 	return t.Emitir("aviso.bloqueado", map[string]any{"aviso_id": f.ID, "idempotency_key": f.IdempotencyKey, "empresa_id": f.EmpresaID,
-		"cliente_id": f.ClienteID, "canal": f.Canal, "origen": f.Origen, "motivo": motivo, "detalle": f.Detalle})
+		"cliente_id": f.ClienteID, "canal": f.Canal, "origen": f.Origen, "motivo": motivo, "detalle": f.Detalle, "plantilla": f.Plantilla})
 }
 
 // entregar deja el aviso entregado y emite aviso.entregado (el webhook final hacia Argos). Una

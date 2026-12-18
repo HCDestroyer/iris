@@ -1175,5 +1175,8 @@ AMI adopta la fila de una saliente del puente.
     evento (el del intento o el que confirmó Nodo) manda sobre el de la copia.
   - Si el aviso no se puede pedir (la copia ya se borró, sin usuario, cliente fuera de la empresa o plantilla sin
     aprobar), borra la copia y emite `aviso.omitido`. `aviso.creado` y `aviso.enviado` llevan `idempotency_key`: campo
-    marca el mensaje como enviado solo con la confirmación.
+      marca el mensaje como enviado solo con la confirmación (y solo de un aviso `origen = iris`, plantilla
+      `credenciales_tv`, de la empresa de la orden).
+    - El prefijo `iris:` de la Idempotency-Key está reservado: Argos usa `argos:aviso:*` (§6.2) y nadie pide
+      `iris:tv-credenciales:*` por fuera de campo (422 `idempotency_key_reservada`).
 

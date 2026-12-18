@@ -1200,7 +1200,7 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 	planes, omisiones := planificar(o, opcionesPlan{porTecnico: porTecnico, cuadrillas: cuadrillas, personales: personales,
 		bodegaApp: bodegaApp, vinculos: vinculos, equipos: equipos, notas: notas, porOperacion: porOperacion})
 	if len(planes) == 0 && len(omisiones) == 0 {
-		return res, nil
+		return res, m.tvSinActivacion(ctx, t, orden)
 	}
 	t.FijarEntidad("orden", orden)
 	var empresa int64
@@ -1224,6 +1224,9 @@ func (m *Modulo) encolarCierre(ctx context.Context, t *auditoria.Tx, o OrdenCerr
 		slog.WarnContext(ctx, "pendientes: orden cerrada sin conector Argos; no se encolan sus acciones",
 			"orden", orden, "operaciones", ops)
 		res.Omitido = true
+		if err := m.tvSinActivacion(ctx, t, orden); err != nil {
+			return res, err
+		}
 		return res, t.Emitir(EventoOmitido, eventoOmitido{OrdenID: orden, Motivo: "sin_conector", Operaciones: ops})
 	}
 	// Cobro de la instalación (0.14.3 §3): con la orden bloqueada, el cargo sale sin la línea de

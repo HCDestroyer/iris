@@ -167,16 +167,16 @@ func TestTVConLaActivacion(t *testing.T) {
 	}
 	// La mensajería crea el aviso (en cola: sigue por enviar) y confirma el envío.
 	claveMensaje := campo.PrefijoClaveMensajeTV + orden + ":1"
-	e.eventoArgos("aviso.creado", map[string]any{"idempotency_key": claveMensaje, "estado": "en_cola"})
+	e.eventoAviso("aviso.creado", map[string]any{"idempotency_key": claveMensaje, "estado": "en_cola"})
 	if st = e.tv(o.ID); st.Mensaje != campo.MensajeTVPorEnviar {
 		t.Fatalf("aviso en cola: %s", st.Mensaje)
 	}
 	// Un aviso de otra orden o de otro intento no cambia nada.
-	e.eventoArgos("aviso.enviado", map[string]any{"idempotency_key": campo.PrefijoClaveMensajeTV + orden + ":9"})
+	e.eventoAviso("aviso.enviado", map[string]any{"idempotency_key": campo.PrefijoClaveMensajeTV + orden + ":9"})
 	if st = e.tv(o.ID); st.Mensaje != campo.MensajeTVPorEnviar {
 		t.Fatalf("aviso de otro intento: %s", st.Mensaje)
 	}
-	e.eventoArgos("aviso.enviado", map[string]any{"idempotency_key": claveMensaje})
+	e.eventoAviso("aviso.enviado", map[string]any{"idempotency_key": claveMensaje})
 	if st = e.tv(o.ID); st.Mensaje != campo.MensajeTVEnviado {
 		t.Fatalf("mensaje enviado: %s", st.Mensaje)
 	}
@@ -382,4 +382,15 @@ func TestTVCredencialesRechazadas(t *testing.T) {
 	if res := r.Resultados[0]; res.Error == nil || res.Error.Codigo() != "tv_no_disponible" {
 		t.Fatalf("anotar sin TV: %+v", res)
 	}
+}
+
+// eventoAviso: un evento del aviso con las credenciales como lo emite la mensajería (origen iris,
+// plantilla credenciales_tv, empresa 1); payload puede cambiarlos.
+func (e *entornoActivacion) eventoAviso(evento string, payload map[string]any) {
+	e.t.Helper()
+	p := map[string]any{"origen": "iris", "plantilla": "credenciales_tv", "empresa_id": 1}
+	for k, v := range payload {
+		p[k] = v
+	}
+	e.eventoArgos(evento, p)
 }

@@ -255,7 +255,10 @@ function reintentarTV(orden: OrdenCampo, op: Extract<OperacionLocal, { tipo: "or
         actualizadoEn: op.ocurridoEn,
         resueltoEn: null,
     };
-    return { ...orden, tv: { ...tv, estado: "pendiente", actual: nuevo, intentos: [nuevo, ...(tv.intentos ?? [])], puedeReintentar: false } };
+    // Con credenciales nuevas, la marca de un descarte anterior ya no aplica (igual que el servidor).
+    const nuevas = Boolean(op.datos.usuario?.trim() || op.datos.contrasena);
+    const descarte = nuevas ? { credencialesDescartadas: false, descarteCodigo: null } : {};
+    return { ...orden, tv: { ...tv, ...descarte, estado: "pendiente", actual: nuevo, intentos: [nuevo, ...(tv.intentos ?? [])], puedeReintentar: false } };
 }
 
 /**

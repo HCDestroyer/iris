@@ -40,6 +40,9 @@ type EntradaCredencialesTV struct {
 	IdempotencyKey string  `json:"idempotency_key"`
 }
 
+// prefijoClaveTV: las claves de los avisos con las credenciales (campo: iris:tv-credenciales:<orden>:<intento>).
+const prefijoClaveTV = "iris:tv-credenciales:"
+
 // referenciaTV arma el valor de contrasena_tv guardado en el aviso.
 func referenciaTV(transito uuid.UUID, orden int64) string {
 	return "tv:" + transito.String() + ":" + strconv.FormatInt(orden, 10)
@@ -124,7 +127,7 @@ func (m *Modulo) omitirCredencialesTV(ctx context.Context, in EntradaCredenciale
 			}
 			t.Anotar(map[string]any{"motivo": motivo})
 			return struct{}{}, t.Emitir(EventoAvisoOmitido, map[string]any{"idempotency_key": in.IdempotencyKey, "empresa_id": in.EmpresaID,
-				"cliente_id": in.ClienteID, "plantilla": PlantillaCredencialesTV, "motivo": motivo})
+				"cliente_id": in.ClienteID, "plantilla": PlantillaCredencialesTV, "motivo": motivo, "origen": "iris"})
 		},
 	})
 	_, err := caso.Ejecutar(ctx, in)

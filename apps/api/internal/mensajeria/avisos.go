@@ -289,6 +289,19 @@ func validarAviso(ctx context.Context, in EntradaAviso, ahora time.Time) error {
 	if in.IdempotencyKey == "" {
 		return claveRequerida()
 	}
+	return claveReservada(ctx, in)
+}
+
+// claveReservada: el prefijo iris: es de los avisos que pide Iris (B38: campo confirma con
+// iris:tv-credenciales:* el mensaje con las credenciales de TV). Argos usa argos:aviso:<plantilla>:<envio_id>
+// (§6.2) y nadie más pide iris:tv-credenciales:* (422 idempotency_key_reservada).
+func claveReservada(ctx context.Context, in EntradaAviso) error {
+	tv := strings.HasPrefix(in.IdempotencyKey, prefijoClaveTV)
+	if (contexto.ActorDe(ctx).Tipo == contexto.ActorIntegracion && strings.HasPrefix(in.IdempotencyKey, "iris:")) || (tv && in.credencialesTV == "") {
+		return nucleo.NuevoProblema(http.StatusUnprocessableEntity, "idempotency_key_reservada", "Idempotency-Key reservada",
+			"El prefijo iris: es de los avisos que pide Iris; Argos usa argos:aviso:<plantilla>:<envio_id> (§6.2)",
+			nucleo.ErrorCampo{Field: nucleo.CabeceraIdempotencia, Message: "Prefijo reservado", Rule: "reservada"})
+	}
 	return nil
 }
 

@@ -625,7 +625,7 @@ func (m *Modulo) nuevoActivarServicio() *auditoria.Caso[EntradaActivarServicio, 
 				ID: id, OrdenID: f.ID, EmpresaID: f.EmpresaID, ServicioID: *f.ServicioID, Intento: intento, IdempotencyKey: clave,
 				Origen: origen, PedidoPor: &a.ID, EquipoTipo: in.Equipo.Tipo, EquipoSerie: in.Equipo.Serie, EquipoMac: in.Equipo.MAC,
 				EquipoUnidadID: in.Equipo.UnidadID, EquipoModelo: in.Equipo.Modelo, Planta: planta, Wireless: wireless,
-				WifiSsid: ssid, ConClaveWifi: transito != nil, PendienteID: &reg.ID,
+				WifiSsid: ssid, ConClaveWifi: in.Wifi != nil && in.Wifi.Clave != nil, PendienteID: &reg.ID,
 			})
 			if esViolacionUnica(err) {
 				// Otro pedido (el teléfono y el panel a la vez, u otra orden del servicio) ganó la carrera.

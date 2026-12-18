@@ -51,7 +51,7 @@ func TestTVMensajeAlCerrarConElAvisoEnCola(t *testing.T) {
 		"estado": "listo", "tipo": "instalacion", "servicio_estado": "activo", "servicio_id": *o.ServicioID, "empresa_id": 1,
 		"iptv": map[string]any{"usuario": usuarioTVPrueba, "estado": "activo", "equipos": 0}})
 	clave := campo.PrefijoClaveMensajeTV + orden + ":1"
-	e.eventoArgos("aviso.creado", map[string]any{"idempotency_key": clave, "estado": "en_cola"})
+	e.eventoAviso("aviso.creado", map[string]any{"idempotency_key": clave, "estado": "en_cola"})
 	if st := e.tv(o.ID); st.Estado != campo.TVLista || st.Mensaje != campo.MensajeTVPorEnviar {
 		t.Fatalf("aviso en cola: %+v", st)
 	}
@@ -68,7 +68,7 @@ func TestTVMensajeAlCerrarConElAvisoEnCola(t *testing.T) {
 		t.Fatalf("ninguna copia tras el cierre: %d", n)
 	}
 	// El aviso falla después (la copia ya no está): sigue en persona.
-	e.eventoArgos("aviso.fallido", map[string]any{"idempotency_key": clave, "motivo": "rechazado_por_canal"})
+	e.eventoAviso("aviso.fallido", map[string]any{"idempotency_key": clave, "motivo": "rechazado_por_canal"})
 	if st := e.tv(o.ID); st.Mensaje != campo.MensajeTVEnPersona {
 		t.Fatalf("el fallo después del cierre: %s", st.Mensaje)
 	}
@@ -85,7 +85,7 @@ func TestTVMensajeAlCerrarConElAvisoEnCola(t *testing.T) {
 	e.eventoArgos("argos.instalacion_resuelta", map[string]any{"aprovisionamiento_id": aprov2, "idempotency_key": pendientes.ClaveAprovisionar(o2.ID, 1),
 		"estado": "listo", "tipo": "instalacion", "servicio_estado": "activo", "servicio_id": *o2.ServicioID, "empresa_id": 1,
 		"iptv": map[string]any{"usuario": usuarioTVPrueba, "estado": "activo", "equipos": 0}})
-	e.eventoArgos("aviso.creado", map[string]any{"idempotency_key": campo.PrefijoClaveMensajeTV + orden2 + ":1", "estado": "bloqueado", "motivo": "sin_consentimiento"})
+	e.eventoAviso("aviso.creado", map[string]any{"idempotency_key": campo.PrefijoClaveMensajeTV + orden2 + ":1", "estado": "bloqueado", "motivo": "sin_consentimiento"})
 	if st := e.tv(o2.ID); st.Mensaje != campo.MensajeTVFallido {
 		t.Fatalf("aviso bloqueado: %s", st.Mensaje)
 	}
