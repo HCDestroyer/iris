@@ -351,7 +351,7 @@ func (m *Modulo) ordenDeCorte(ctx context.Context, q *campobd.Queries, in Entrad
 		return Orden{}, nucleo.ReglaNegocio("servicio_desconocido", "Iris no conoce el cliente del servicio")
 	}
 	if !tieneDireccion(ctx, q, in.ServicioID, entrada.ClienteID) {
-		entrada.Direccion = ptr(fmt.Sprintf("Por confirmar (servicio %d de Argos)", in.ServicioID))
+		entrada.Direccion = ptr(fmt.Sprintf("Por confirmar (servicio %d)", in.ServicioID))
 	}
 	return m.CrearOrden.Ejecutar(ctx, entrada)
 }

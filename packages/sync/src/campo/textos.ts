@@ -93,6 +93,29 @@ export function textoCausaCorte(causa: string | null | undefined): string {
     return (causa ? CAUSAS_CORTE[causa] : undefined) ?? "otra causa";
 }
 
+/**
+ * Lo que Iris escribió solo en la descripción de una orden de corte manual: qué hacer, la causa, la
+ * solicitud y, en un servicio mixto, que solo se toca el cable. El aviso del corte ya lo dice (un dato,
+ * una vez) y las órdenes anteriores a Iris 0.55 nombraban sistemas («Argos no pudo hacerlo por
+ * SmartOLT …», «Solicitud N de Argos»). Se quita al mostrar; la base no se toca.
+ */
+const DESCRIPCION_CORTE =
+    /^(?:Cortar|Reconectar) el cable \(TV\) a mano en campo o en la OLT: [\s\S]*?\. Solicitud \d+(?: de Argos)?\.(?: Es un servicio mixto: solo se toca el cable; el internet sigue igual\.)?\s*/;
+
+/** La descripción de la orden para el técnico: en un corte manual, sin lo que ya dice el aviso del corte. */
+export function descripcionCampo(descripcion: string | null | undefined, corteManual: boolean): string {
+    const d = descripcion ?? "";
+    return (corteManual ? d.replace(DESCRIPCION_CORTE, "") : d).trim();
+}
+
+/** Dirección por confirmar de una orden que abrió Argos: las anteriores decían «servicio N de Argos». */
+const DIRECCION_POR_CONFIRMAR = /^Por confirmar \(servicio (\d+) de Argos\)$/;
+
+/** La dirección de la orden para el técnico, sin nombres de sistemas. */
+export function direccionCampo(direccion: string | null | undefined): string {
+    return (direccion ?? "").replace(DIRECCION_POR_CONFIRMAR, "Por confirmar (servicio $1)");
+}
+
 /** Cómo va la clave de un equipo (sin mostrar nunca la clave ni nombrar sistemas). */
 export const ESTADOS_CLAVE = {
     por_enviar: "Se envía al cerrar",
