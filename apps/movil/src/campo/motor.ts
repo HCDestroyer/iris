@@ -14,8 +14,11 @@ import {
     crearSubidorApi,
     crearTransporteApi,
     crearTransportePosicionesApi,
+    crearVivoCampoFetch,
     ErrorTransporte,
     MotorSync,
+    TiempoRealCampo,
+    type AbrirVivoCampo,
     type IdentidadApp,
     type InventarioCampo,
     type LibresCampo,
@@ -69,6 +72,11 @@ export interface MotorAbierto {
     libres: LibresCampo;
     /** El teléfono de la empresa («Llamar por la empresa», solo con señal; nunca por la cola). */
     telefono: TelefonoApi;
+    /**
+     * Aviso en vivo de cambios en las órdenes (`GET /campo/eventos` con `expo/fetch`): solo con la
+     * app al frente. `null` sin `fetchFlujo` (queda el sondeo de cada minuto).
+     */
+    vivo: TiempoRealCampo | null;
 }
 
 /** El transporte de la API, avisando cada respuesta correcta de paquete o cambios. */
@@ -182,7 +190,31 @@ export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, a
         abrirFlujo: flujoChat(clave.empresaId),
     });
     const telefono = crearTelefonoApi(api, () => Crypto.randomUUID());
-    return { motor, posiciones, almacen, cifrador, nombre, inventario, agenda, libres, historial, chat, telefono };
+    const abrirVivo = vivoCampo(clave.empresaId);
+    const vivo = abrirVivo ? new TiempoRealCampo({ abrir: abrirVivo, alAviso: () => motor.avisoDelServidor() }) : null;
+    return { motor, posiciones, almacen, cifrador, nombre, inventario, agenda, libres, historial, chat, telefono, vivo };
+}
+
+/** Cabeceras de los flujos SSE: las del cliente de la API (canal, app y la empresa fija del motor). */
+function cabecerasFlujo(empresaId: number | null): () => Record<string, string> {
+    return () => ({
+        [CABECERA_CANAL]: "campo",
+        [CABECERA_APP]: valorCabeceraApp(VERSION_APP, Platform.OS),
+        ...(empresaId !== null ? { [CABECERA_EMPRESA]: String(empresaId) } : {}),
+    });
+}
+
+/**
+ * Aviso en vivo de las órdenes (`GET /campo/eventos`) con `expo/fetch` y la cookie de la sesión:
+ * con la app al frente, un cambio del servidor (datos de Argos, despacho) despierta al motor. Sin
+ * `fetchFlujo` (pruebas) no hay flujo y queda el sondeo de cada minuto.
+ */
+export function vivoCampo(empresaId: number | null): AbrirVivoCampo | null {
+    const e = entorno();
+    if (!e.fetchFlujo) {
+        return null;
+    }
+    return crearVivoCampoFetch({ baseUrl: e.baseUrl, fetch: e.fetchFlujo, cabeceras: cabecerasFlujo(empresaId) });
 }
 
 /**
@@ -195,15 +227,7 @@ export function flujoChat(empresaId: number | null): AbrirFlujoChat | null {
     if (!e.fetchFlujo) {
         return null;
     }
-    return crearFlujoFetch({
-        baseUrl: e.baseUrl,
-        fetch: e.fetchFlujo,
-        cabeceras: () => ({
-            [CABECERA_CANAL]: "campo",
-            [CABECERA_APP]: valorCabeceraApp(VERSION_APP, Platform.OS),
-            ...(empresaId !== null ? { [CABECERA_EMPRESA]: String(empresaId) } : {}),
-        }),
-    });
+    return crearFlujoFetch({ baseUrl: e.baseUrl, fetch: e.fetchFlujo, cabeceras: cabecerasFlujo(empresaId) });
 }
 
 /**
@@ -228,6 +252,7 @@ export async function borrarCachesChat(usuarioId: number, empresas: readonly (nu
 /** Cierra y borra la base del teléfono y la llave de su cola (cerrar sesión en un teléfono compartido). */
 export async function borrarBase(abierto: MotorAbierto): Promise<void> {
     abierto.chat.detener();
+    abierto.vivo?.detener();
     abierto.motor.detener();
     abierto.posiciones.detener();
     await abierto.almacen.cerrar();

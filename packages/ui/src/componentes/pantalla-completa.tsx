@@ -3,6 +3,7 @@
 import { Modal } from "@heroui/react";
 import type { ComponentProps } from "react";
 import { cn } from "../utilidades";
+import { SinPieFlotante } from "./dialogo";
 
 export type PropsPantallaCompleta = Omit<ComponentProps<"div">, "role" | "aria-label" | "aria-modal"> & {
     /** Nombre accesible del diálogo (p. ej. «Llamada con María Castillo»). */
@@ -25,7 +26,7 @@ export function PantallaCompleta({ etiqueta, className, children, ...props }: Pr
                     className={cn("fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none rounded-none border-0 bg-[var(--iris-fondo)] p-0 shadow-none", className)}
                     {...props}
                 >
-                    {children}
+                    <SinPieFlotante>{children}</SinPieFlotante>
                 </Modal.Dialog>
             </Modal.Container>
         </Modal.Backdrop>

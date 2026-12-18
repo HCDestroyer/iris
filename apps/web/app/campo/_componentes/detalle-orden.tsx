@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista } from "@iris/sync";
-import { estadoPasos, faltantesAntesDeFirmar, llego, pasosDe, progresoPasos, puedeReanudar, textoCausaCorte, TITULOS_PASO, urlDeVista, type PasoOrden } from "@iris/sync/campo";
+import { descripcionCampo, direccionCampo, estadoPasos, faltantesAntesDeFirmar, llego, pasosDe, progresoPasos, puedeReanudar, textoCausaCorte, TITULOS_PASO, urlDeVista, type PasoOrden } from "@iris/sync/campo";
 import { Aviso, BarraProgreso, Boton, Cargando, cn, EstadoVacio, InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
 import {
     ArrowLeft,
@@ -13,6 +13,7 @@ import {
     MapPinCheck,
     Navigation,
     PenLine,
+    RefreshCw,
     Route,
 } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
@@ -335,6 +336,21 @@ function AvisosOrden({ orden }: { orden: OrdenVista }) {
     const cierreRetenido = orden.subidasPendientes > 0 && estado.cola.some((op) => op.ordenId === orden.id && op.tipo === "orden.cerrar");
     return (
         <>
+            {orden.datosClienteActualizados ? (
+                <Aviso
+                    tono="info"
+                    icono={RefreshCw}
+                    titulo="Datos del cliente actualizados"
+                    data-testid="campo-datos-cliente"
+                    accion={
+                        <Boton tamano="lg" variante="secundario" onClick={() => motor.descartarDatosCliente(orden.id)}>
+                            Entendido
+                        </Boton>
+                    }
+                >
+                    Se actualizaron datos del cliente de esta orden (nombre, teléfono, dirección o plan). Ya ves los nuevos.
+                </Aviso>
+            ) : null}
             {orden.reasignada ? (
                 <Aviso
                     tono="warning"
@@ -408,16 +424,19 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
     const lat = orden.lat ?? orden.cliente?.lat ?? null;
     const lon = orden.lon ?? orden.cliente?.lon ?? null;
     const comoLlegar = enlaceComoLlegar(lat, lon, orden.direccion);
+    // Sin nombres de sistemas y, en un corte manual, sin repetir lo que dice su aviso.
+    const direccion = direccionCampo(orden.direccion);
+    const descripcion = descripcionCampo(orden.descripcion, Boolean(orden.corteManual));
     return (
         <Tarjeta data-slot="cliente-orden">
             <TarjetaContenido className="grid gap-3 p-4 text-sm">
                 <div className="flex items-start gap-3">
                     <div className="grid min-w-0 flex-1 gap-1">
                         <h2 className="text-lg font-semibold tracking-[-0.01em]">{nombre}</h2>
-                        {orden.direccion ? (
+                        {direccion ? (
                             <p className="flex items-start gap-1.5 text-base text-muted-foreground">
                                 <MapPin aria-hidden className="mt-1 size-4 shrink-0" />
-                                {orden.direccion}
+                                {direccion}
                             </p>
                         ) : null}
                         {orden.servicio ? (
@@ -443,7 +462,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
                         No se pudo hacer a distancia: {textoCausaCorte(orden.corteManual.causa)}. Solo el cable; el internet sigue igual. Al cerrar, marca en el checklist si se hizo.
                     </Aviso>
                 ) : null}
-                {orden.descripcion ? <p className="whitespace-pre-wrap">{orden.descripcion}</p> : null}
+                {descripcion ? <p className="whitespace-pre-wrap" data-testid="campo-descripcion">{descripcion}</p> : null}
                 <AbrirChatOrden ordenId={orden.id} />
                 {/* Sin `tel:` directo: «Llamar» anota la llamada en la orden (E4c fase 3). */}
                 {lista.length > 0 ? <ListaTelefonos telefonos={lista} sinEnlace={telefono?.puede ?? false} /> : null}

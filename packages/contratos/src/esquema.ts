@@ -548,6 +548,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/campo/eventos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aviso en vivo de cambios en las órdenes del técnico (Server-Sent Events)
+         * @description Permiso: `campo.sincronizar`. `text/event-stream` con un solo tipo de evento, `cambios`: el `id` es un contador del flujo (1, 2, 3…) y `data` es `{}` (nunca datos de la orden ni del cliente). Sale uno al abrir y otro cada vez que entra algo al feed (una orden nueva, reasignada, reprogramada, cancelada, actualizada por despacho o con datos de Argos cambiados: nombre, teléfono, dirección, coordenadas, plan, estado o titular), como mucho uno cada 2 s; al recibirlo la app pide GET /campo/cambios con su cursor (respeta la empresa activa y el alcance). Comentario `: latido` cada 25 s; el servidor cierra a los 30 min y el cliente se reconecta. Sesión del panel (cookie) o Bearer: en cada latido y antes de avisar se revalida (sesión cerrada, token revocado, usuario inactivo o sin campo.sincronizar: se cierra). Hasta 3 flujos por técnico en cada proceso de la API (el cuarto, 429 `demasiados_flujos`; con varias réplicas el tope es por réplica) y un tope de flujos por proceso (503 `flujos_agotados`). Sin flujo, el sondeo de /campo/cambios sigue valiendo.
+         */
+        get: operations["eventosCampo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/campo/inventario/mi-bodega": {
         parameters: {
             query?: never;
@@ -27498,6 +27518,80 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    eventosCampo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Flujo de eventos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

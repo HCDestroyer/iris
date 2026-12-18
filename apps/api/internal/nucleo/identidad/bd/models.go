@@ -350,6 +350,15 @@ type CampoFirma struct {
 	InvalidadaEn *time.Time
 }
 
+type CampoInstantaneasPorAvisar struct {
+	Entidad     string
+	EntidadID   int64
+	CreadoEn    time.Time
+	Intentos    int32
+	SiguienteEn *time.Time
+	ApartadaEn  *time.Time
+}
+
 type CampoOperacionesSync struct {
 	ID                 uuid.UUID
 	DispositivoID      string
