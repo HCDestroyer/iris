@@ -1370,6 +1370,7 @@ type IntegracionConectore struct {
 	VinculosCargaAvisadaEn       *time.Time
 	CapacidadesAprovisionamiento []byte
 	CapacidadesEquipos           []byte
+	CapacidadesIptv              []byte
 }
 
 type IntegracionDatosTransito struct {

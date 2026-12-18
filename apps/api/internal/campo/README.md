@@ -473,6 +473,10 @@ del día programadas para él en los primeros huecos libres, por los casos de us
   (`campo.consultar_activaciones`, cada 2 min); un intento resuelto no cambia. Un agotado sigue vivo hasta
   reintentarse o resolverse a mano en la cola (nunca dos aprovisionamientos a la vez). Estado:
   `GET /ordenes/{id}/activacion` (el `actual` es el intento vivo si lo hay; si no, el último).
+  Cada intento trae `causaTexto`: la causa en palabras de la persona, sin nombres de sistemas
+  (`TextoCausaActivacion`; null si Iris no la conoce y se muestra el `detalle`). Desde el contrato 0.17.0 suma
+  `nodo_no_disponible` y `nodo_rechazo` (paso de TV: el servicio ya quedó activo). El paso de TV en la orden,
+  «Reintentar TV» y la entrega de las credenciales son B38 (pendiente).
 - **`409 aprovisionamiento_en_curso`** (0.14.3 §12.2): si `extensions.aprovisionamiento_id` es de otro intento
   de Iris de la misma orden, no es ajeno: el intento nuevo queda `fallido` con `aprovisionamiento_propio` y el
   anterior vuelve a `en_proceso` (lo resuelven su webhook o la consulta). Si la orden tiene otro intento enviado

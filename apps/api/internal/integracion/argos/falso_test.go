@@ -84,6 +84,10 @@ type argosFalso struct {
 	// contrato_no_soportado y no se registra; GET …/estado responde el contrato que habla (contratoMax).
 	noSoportaMayor bool
 	tecnicos       []map[string]any
+	// capacidades: lo que GET …/estado responde en capacidades (nil = no lo manda; 0.9.0 §4.3).
+	capacidades map[string]any
+	// aprovs: el cuerpo de GET /aprovisionamientos/:id por id (0.9.0 §12.2; contrato0170_test.go).
+	aprovs map[string]string
 	// retrasoTecnicos: cuánto tarda cada página de GET /inventario/tecnicos (Argos lento).
 	retrasoTecnicos time.Duration
 	planes          []map[string]any
@@ -233,7 +237,20 @@ func (a *argosFalso) rutas050(mux *http.ServeMux) {
 		escribir(w, map[string]any{"contrato": a.contrato, "version_argos": a.version})
 	}))
 	mux.HandleFunc("GET /api/v1/integraciones/iris/estado", solo16(func(w http.ResponseWriter, _ *http.Request) {
-		escribir(w, map[string]any{"version_argos": a.version, "contrato": a.contrato, "activo": true})
+		cuerpo := map[string]any{"version_argos": a.version, "contrato": a.contrato, "activo": true}
+		if a.capacidades != nil {
+			cuerpo["capacidades"] = a.capacidades
+		}
+		escribir(w, cuerpo)
+	}))
+	mux.HandleFunc("GET /api/v1/aprovisionamientos/{id}", a.conToken(func(w http.ResponseWriter, r *http.Request) {
+		cuerpo, ok := a.aprovs[r.PathValue("id")]
+		if !ok {
+			problema(w, 404, "urn:argosisp:problema:no_encontrado", "no existe")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(cuerpo))
 	}))
 	mux.HandleFunc("GET /api/v1/inventario/tecnicos", solo16(func(w http.ResponseWriter, r *http.Request) {
 		if a.retrasoTecnicos > 0 {

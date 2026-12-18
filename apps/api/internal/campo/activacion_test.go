@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -799,5 +801,40 @@ func TestActivadoFueraConOtraUnidad(t *testing.T) {
 	}
 	if n := contar(t, "SELECT count(*) FROM integracion.pendientes WHERE entidad_id = $1 AND operacion = 'activar_instalacion'", orden); n != 0 {
 		t.Fatalf("sin activar-instalacion: %d", n)
+	}
+}
+
+// Contrato 0.17.0 (paso Nodo, §12.2): instalacion.fallida con nodo_no_disponible llega con los campos
+// nuevos (codigo_nodo, iptv) sin romper el consumidor; el intento queda fallido con su causa y un
+// texto sin nombres de sistemas. Una causa que Iris no conoce no tiene texto (se muestra el detalle).
+func TestActivacionCausaDelPasoNodo(t *testing.T) {
+	e := nuevoEntornoActivacion(t, campo.ModoPendienteAgente)
+	tec, ct := e.tecnicoEnEmpresa()
+	o := e.instalacionPropia(tec, ct)
+	esperar(t, e.lote(ct, op(campo.OpActivarServicio, o.ID, datosActivacion(false))), "aplicada")
+	e.procesar()
+	e.relay()
+	st := e.activacion(o.ID)
+	if st.Estado != campo.ActivacionEnProceso || st.Actual.AprovisionamientoID == nil {
+		t.Fatalf("en proceso: %+v", st.Actual)
+	}
+	clave := pendientes.ClaveAprovisionar(o.ID, 1)
+	e.eventoArgos("argos.instalacion_resuelta", map[string]any{"aprovisionamiento_id": *st.Actual.AprovisionamientoID,
+		"idempotency_key": clave, "estado": campo.ActivacionFallida, "causa": "nodo_no_disponible", "reintentable": true,
+		"codigo_nodo": nil, "tipo": "instalacion", "detalle": "Nodo no respondió", "servicio_id": *o.ServicioID, "empresa_id": 1, "entrante_id": nil,
+		"iptv": map[string]any{"usuario": "amorales", "estado": "pendiente", "equipos": 0}})
+	st = e.activacion(o.ID)
+	if st.Estado != campo.ActivacionFallida || st.Actual.Causa == nil || *st.Actual.Causa != "nodo_no_disponible" ||
+		st.Actual.CausaTexto == nil || !strings.Contains(*st.Actual.CausaTexto, "TV") {
+		t.Fatalf("fallido por el paso Nodo: %+v", st.Actual)
+	}
+	for _, c := range []string{"nodo_no_disponible", "nodo_rechazo", "equipo_no_encontrado"} {
+		txt := campo.TextoCausaActivacion(&c)
+		if txt == nil || regexp.MustCompile(`(?i)\b(argos|nodo|smartolt|acs|olt|aprovisionamiento)\b`).MatchString(*txt) {
+			t.Errorf("texto de %s sin sistemas: %v", c, txt)
+		}
+	}
+	if campo.TextoCausaActivacion(ptr("causa_futura")) != nil || campo.TextoCausaActivacion(nil) != nil {
+		t.Fatal("una causa desconocida no tiene texto")
 	}
 }

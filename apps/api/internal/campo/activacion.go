@@ -174,10 +174,11 @@ type Activacion struct {
 	Equipo              EquipoActivado                `json:"equipo"`
 	ConWifi             bool                          `json:"conWifi" doc:"Se pidió el Wi-Fi inicial (sin el nombre ni la clave)"`
 	AprovisionamientoID *int64                        `json:"aprovisionamientoId" nullable:"true"`
-	Causa               *string                       `json:"causa" nullable:"true" doc:"Con fallido: equipo_no_encontrado, equipo_en_uso, sin_puerto, perfil_sin_mapear, sin_ip_disponible, olt_sin_respuesta, acs_sin_respuesta, servicio_no_pendiente, otro, o el código de Argos que rechazó el pedido (unidad_en_otra_bodega, wifi_no_disponible…)"`
+	Causa               *string                       `json:"causa" nullable:"true" doc:"Con fallido: equipo_no_encontrado, equipo_en_uso, sin_puerto, perfil_sin_mapear, sin_ip_disponible, olt_sin_respuesta, acs_sin_respuesta, servicio_no_pendiente, nodo_no_disponible y nodo_rechazo (contrato 0.17.0, paso de TV: el servicio ya quedó activo), otro, o el código de Argos que rechazó el pedido (unidad_en_otra_bodega, wifi_no_disponible…)"`
+	CausaTexto          *string                       `json:"causaTexto" nullable:"true" doc:"La causa en palabras de la persona, sin nombres de sistemas; null si Iris no conoce la causa (mostrar detalle)"`
 	Reintentable        *bool                         `json:"reintentable" nullable:"true"`
 	Detalle             *string                       `json:"detalle" nullable:"true" doc:"Texto de Argos para la persona, sin secretos"`
-	Pasos               []argos.PasoAprovisionamiento `json:"pasos" doc:"ip, equipo, wifi y activacion con su estado (si Argos los informó)"`
+	Pasos               []argos.PasoAprovisionamiento `json:"pasos" doc:"ip, equipo, wifi, activacion e iptv (0.17.0, paso de TV) con su estado (si Argos los informó)"`
 	CreadaEn            time.Time                     `json:"creadaEn"`
 	ActualizadaEn       time.Time                     `json:"actualizadaEn"`
 }
@@ -198,7 +199,7 @@ type EstadoActivacion struct {
 func aActivacion(f campobd.CampoActivacione) Activacion {
 	a := Activacion{ID: f.ID, Intento: f.Intento, Estado: f.Estado, Origen: f.Origen, PedidoPor: f.PedidoPor,
 		Equipo:  EquipoActivado{Tipo: f.EquipoTipo, Serie: f.EquipoSerie, MAC: f.EquipoMac, UnidadID: f.EquipoUnidadID, Modelo: f.EquipoModelo},
-		ConWifi: f.WifiSsid != nil, AprovisionamientoID: f.AprovisionamientoID, Causa: f.Causa, Reintentable: f.Reintentable,
+		ConWifi: f.WifiSsid != nil, AprovisionamientoID: f.AprovisionamientoID, Causa: f.Causa, CausaTexto: TextoCausaActivacion(f.Causa), Reintentable: f.Reintentable,
 		Detalle: f.Detalle, Pasos: []argos.PasoAprovisionamiento{}, CreadaEn: f.CreatedAt, ActualizadaEn: f.UpdatedAt}
 	if len(f.Pasos) > 0 {
 		_ = json.Unmarshal(f.Pasos, &a.Pasos)
