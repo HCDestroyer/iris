@@ -5,6 +5,7 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { Pressable } from "react-aria-components";
 import { cn } from "../utilidades";
 import { esBotonAria } from "./boton";
+import { SinPieFlotante } from "./dialogo";
 
 export type PropsPanelEmergente = {
     /** El disparador (p. ej. un `Boton`): recibe `aria-expanded` y abre/cierra el panel. */
@@ -41,7 +42,7 @@ export function PanelEmergente({ disparador, titulo, tituloVisible = false, chil
             >
                 <Popover.Dialog aria-label={tituloVisible ? undefined : titulo} className="grid gap-3 p-4 outline-none">
                     {tituloVisible ? <Popover.Heading className="text-sm font-semibold">{titulo}</Popover.Heading> : null}
-                    {children}
+                    <SinPieFlotante>{children}</SinPieFlotante>
                 </Popover.Dialog>
             </Popover.Content>
         </Popover>

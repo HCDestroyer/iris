@@ -252,7 +252,7 @@ function FormAsignar({ orden, enviar, pie, usuarios }: PropsFormulario & { usuar
     return (
         <form
             noValidate
-            className="grid gap-4"
+            className="flex flex-col gap-4"
             onSubmit={form.handleSubmit((d) =>
                 enviar(
                     (clave) =>
@@ -297,7 +297,7 @@ function FormProgramar({ orden, enviar, pie, usuarios, reprogramar }: PropsFormu
     return (
         <form
             noValidate
-            className="grid gap-4"
+            className="flex flex-col gap-4"
             onSubmit={form.handleSubmit((d) =>
                 enviar(
                     (clave) => {
@@ -337,7 +337,7 @@ function FormMotivo({ orden, enviar, pie, accion }: PropsFormulario & { accion: 
     return (
         <form
             noValidate
-            className="grid gap-4"
+            className="flex flex-col gap-4"
             onSubmit={form.handleSubmit((d) =>
                 enviar(
                     (clave) => {
@@ -371,7 +371,7 @@ function FormPausar({ orden, enviar, pie }: PropsFormulario) {
     return (
         <form
             noValidate
-            className="grid gap-4"
+            className="flex flex-col gap-4"
             onSubmit={form.handleSubmit((d) =>
                 enviar((clave) => resolver(api().POST("/api/v1/ordenes/{id}/pausar", { params: ruta(orden, clave), body: entradaPausar(d, orden.version) })), ["motivo", "nota"], form.setError),
             )}
@@ -402,7 +402,7 @@ function FormReanudar({ orden, enviar, pie }: PropsFormulario) {
     return (
         <form
             noValidate
-            className="grid gap-4"
+            className="flex flex-col gap-4"
             onSubmit={form.handleSubmit(() => enviar((clave) => resolver(api().POST("/api/v1/ordenes/{id}/reanudar", { params: ruta(orden, clave), body: { version: orden.version } })), [], form.setError))}
         >
             <p className="text-sm text-muted-foreground">

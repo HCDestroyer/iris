@@ -197,7 +197,8 @@ describe("VistaRapida", () => {
         );
         expect(html).toMatch(/role="dialog" aria-modal="false" aria-label="Vista rápida: Lentitud por las noches"/);
         expect(html).toContain('data-slot="vista-rapida"');
-        expect(html).not.toMatch(/backdrop/);
+        // Sin telón (el desenfoque de la isla de acciones, `backdrop-filter`, no es un telón).
+        expect(html).not.toMatch(/backdrop(?!-filter)/);
         // En escritorio queda debajo del encabezado (el `lg:top-4` del panel taparía el menú de la cuenta).
         expect(html).toContain("lg:top-[11.5rem]");
         expect(html).toContain(">Vista rápida<");

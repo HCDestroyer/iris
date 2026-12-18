@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { createContext, use, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../utilidades";
 import { Boton } from "./boton";
+import { CLASES_ISLA_ACCION } from "./panel-barra-accion";
 import { Ranura } from "./ranura";
 
 /*
@@ -156,30 +157,78 @@ export function DialogoContenido({ titulo, descripcion, etiquetaCerrar = "Cerrar
                     className={clasesPanel(cn("sm:w-[min(36rem,calc(100vw-2rem))]", centrado && "w-[min(24rem,calc(100vw-2rem))] rounded-[var(--hx-radius-card)]", className))}
                     {...props}
                 >
-                    <FocoAlAbrir alAbrir={onOpenAutoFocus} />
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="grid gap-1">
-                            <Modal.Heading className="text-lg font-semibold tracking-[-0.015em]">{titulo}</Modal.Heading>
-                            {descripcion ? (
-                                <p id={idDescripcion} className="text-sm text-muted-foreground">
-                                    {descripcion}
-                                </p>
+                    <SinPieFlotante>
+                        <FocoAlAbrir alAbrir={onOpenAutoFocus} />
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="grid gap-1">
+                                <Modal.Heading className="text-lg font-semibold tracking-[-0.015em]">{titulo}</Modal.Heading>
+                                {descripcion ? (
+                                    <p id={idDescripcion} className="text-sm text-muted-foreground">
+                                        {descripcion}
+                                    </p>
+                                ) : null}
+                            </div>
+                            {cerrable ? (
+                                <Boton variante="fantasma" tamano="icono-sm" aria-label={etiquetaCerrar} title={etiquetaCerrar} onClick={() => cambiar(false)}>
+                                    <X />
+                                </Boton>
                             ) : null}
                         </div>
-                        {cerrable ? (
-                            <Boton variante="fantasma" tamano="icono-sm" aria-label={etiquetaCerrar} title={etiquetaCerrar} onClick={() => cambiar(false)}>
-                                <X />
-                            </Boton>
-                        ) : null}
-                    </div>
-                    {children}
+                        {children}
+                    </SinPieFlotante>
                 </Modal.Dialog>
             </Modal.Container>
         </Modal.Backdrop>
     );
 }
 
-/** Botones al pie del diálogo: en el teléfono, apilados con la acción principal arriba. */
+/**
+ * El pie de acciones como isla flotante dentro de lo que se desplaza (la hoja lateral): la isla de
+ * acción de Iris (`CLASES_ISLA_ACCION`) pegada abajo (`sticky`) a 12 px de los bordes del panel y
+ * sobre la zona segura. El contenido pasa por debajo al desplazarse y, al final, queda encima de
+ * ella (la isla ocupa su lugar en el flujo: nunca tapa el último campo). Con contenido corto baja al
+ * fondo (`mt-auto`). El margen lateral se mide desde `--hoja-px`, el del cuerpo de la hoja.
+ */
+export const CLASES_PIE_FLOTANTE = cn(
+    "sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 mt-auto mb-3 mx-[calc(0.75rem-var(--hoja-px,1rem))] flex min-w-0 flex-wrap items-center justify-end gap-2 p-2",
+    "[&_.button]:h-11 max-sm:[&_.button]:min-w-0 max-sm:[&_.button]:flex-1",
+    CLASES_ISLA_ACCION,
+);
+
+/**
+ * Dentro de una hoja lateral, `DialogoPie` es la isla flotante (`CLASES_PIE_FLOTANTE`). El
+ * contexto cruza los portales, así que cada capa que pinta lo suyo encima (un modal, una
+ * confirmación, un panel emergente) lo vuelve a apagar con `SinPieFlotante`.
+ */
+export const ContextoPieFlotante = createContext(false);
+
+/** Corta el pie flotante de una hoja de atrás: un modal abierto desde ella pinta su fila de botones. */
+export function SinPieFlotante({ children }: { children: ReactNode }) {
+    return <ContextoPieFlotante value={false}>{children}</ContextoPieFlotante>;
+}
+
+/**
+ * Botones al pie del diálogo: en el teléfono, apilados con la acción principal arriba. Dentro del
+ * cuerpo de una `Hoja` (un `PanelProtegido`) es la isla flotante de acciones, pegada abajo y siempre
+ * a la vista; sigue dentro del `<form>`, así que «Guardar» lo envía.
+ */
 export function DialogoPie({ className, ...props }: ComponentProps<"div">) {
-    return <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />;
+    const flotante = use(ContextoPieFlotante);
+    return (
+        <div
+            data-slot="dialogo-pie"
+            data-flotante={flotante || undefined}
+            className={cn(
+                flotante
+                    ? [
+                          CLASES_PIE_FLOTANTE,
+                          // «Falta…» arriba a lo ancho en el teléfono; a la izquierda de los botones desde `sm`.
+                          "[&_[data-slot=falta]]:order-first [&_[data-slot=falta]]:basis-full [&_[data-slot=falta]]:px-2 [&_[data-slot=falta]]:pt-1 sm:[&_[data-slot=falta]]:mr-auto sm:[&_[data-slot=falta]]:basis-auto sm:[&_[data-slot=falta]]:flex-1 sm:[&_[data-slot=falta]]:pt-0",
+                      ]
+                    : "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+                className,
+            )}
+            {...props}
+        />
+    );
 }

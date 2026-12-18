@@ -10,7 +10,7 @@ import { cn } from "../utilidades";
 import { CampoArea } from "./area-texto";
 import { Boton } from "./boton";
 import { Campo } from "./campo";
-import { clasesContenedor, clasesFondo, clasesPanel } from "./dialogo";
+import { clasesContenedor, clasesFondo, clasesPanel, SinPieFlotante } from "./dialogo";
 import { ErrorFormulario, type ErrorDeCampo } from "./error-formulario";
 
 /*
@@ -184,7 +184,7 @@ function Capa({ open, onOpenChange, ocupado, compacta, idDescripcion, conDescrip
                     aria-describedby={conDescripcion ? idDescripcion : undefined}
                     className={clasesPanel(compacta ? "sm:w-[min(28rem,calc(100vw-2rem))]" : "sm:w-[min(32rem,calc(100vw-2rem))]")}
                 >
-                    {children}
+                    <SinPieFlotante>{children}</SinPieFlotante>
                 </AlertDialog.Dialog>
             </AlertDialog.Container>
         </AlertDialog.Backdrop>

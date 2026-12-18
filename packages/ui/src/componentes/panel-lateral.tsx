@@ -3,6 +3,7 @@
 import { Drawer } from "@heroui/react";
 import { useEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "../utilidades";
+import { SinPieFlotante } from "./dialogo";
 
 /*
  * Panel lateral flotante (rediseño, nov. 2026): una isla a 16 px de los bordes, radio de 20 px y
@@ -63,7 +64,7 @@ function PanelConTelon({ abierto, alCerrar, etiqueta, className, children }: Omi
                     data-telon="true"
                     className={cn(ISLA_PANEL, "h-dvh w-screen p-0 sm:h-full sm:w-[min(29.375rem,calc(100vw-2rem))]", className)}
                 >
-                    {children}
+                    <SinPieFlotante>{children}</SinPieFlotante>
                 </Drawer.Dialog>
             </Drawer.Content>
         </Drawer.Backdrop>
@@ -122,7 +123,7 @@ function PanelSinTelon({ abierto, alCerrar, etiqueta, className, children, onKey
             onKeyDown={alTeclear}
             {...props}
         >
-            {children}
+            <SinPieFlotante>{children}</SinPieFlotante>
         </section>
     );
 }
