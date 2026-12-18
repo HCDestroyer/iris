@@ -104,7 +104,7 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   principal) y dos formas:
   - **«Llamar por la empresa»:** la extensión del técnico por el puente de Iris con el mismo motor
     del panel (`MotorTelefono` de `@iris/telefono` y JsSIP 3.13 de `@iris/telefono/jssip`). Abre con
-    `POST /telefono/abrir { dispositivo: app }` y solo marca: sin REGISTER ni entrantes. Cada conexión
+    `POST /telefono/abrir { dispositivo: app }` y no se registra (las entrantes llegan por la guardia, abajo). Cada conexión
     pide un ticket de un uso que va como subprotocolo del WebSocket (nunca en la URL ni en un log) al
     mismo origen que la API; la cookie de la sesión la pone el sistema de red. La contraseña SIP nunca
     llega al teléfono (la pone el puente). El audio va por el relevo TURN que da `abrir` (URLs internas
@@ -138,6 +138,34 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   - La tarjeta «Llamadas» de la orden (`GET /centralitas/llamadas?ordenId=` y las directas en la
     cola) y el teléfono del encabezado con su punto y su hoja.
   - Sin `centralita.llamar`, «Llamar» sigue siendo el `tel:` de siempre.
+- **Recibir llamadas** (E4c fase 4, contratos/voz.md §3.12 y push.md tipo `llamada`; maqueta del 17 dic
+  2026). La app **no** deja un WebSocket abierto: el servidor tiene la extensión registrada por el técnico
+  (la «guardia») mientras no tiene el teléfono abierto en el panel o en `/campo`, y lo despierta con un
+  push de alta prioridad cuando entra una llamada. Lógica en `src/campo/entrantes.ts` (push, estados,
+  textos) y `src/campo/telefono.tsx`; el push en `src/push/llamada.ts` (lo atienden la tarea en segundo
+  plano y la app al frente); lo nativo en `modules/llamada-activa` (Kotlin).
+  - **«Recibir llamadas en este teléfono»** en «Yo» › «Llamadas», encendido de fábrica (por usuario, en el
+    almacén de claves): con señal, las notificaciones permitidas y el teléfono de la empresa disponible, la
+    app pide `POST /telefono/guardia { activa: true }` al abrir y al volver al frente (como mucho cada 10
+    min; vale 24 h y queda atada a la sesión). Apagado o sin notificaciones: `{ activa: false }`. El estado
+    sale de `GET /telefono` (`guardia`): «Disponible · suena aquí», «Suena en el navegador», «Conectando…»,
+    «Tu extensión no está disponible» (con el motivo en llano), «Activa las notificaciones» o «No recibes
+    llamadas». El mismo estado va en la hoja del teléfono del encabezado.
+  - **La llamada del sistema:** el push `llamada` (`sonando`) arma la notificación de llamada de Android
+    (`NotificationCompat.CallStyle`, canal `iris-llamada-entrante` con el tono de llamada repetido, «Rechazar»,
+    «Contestar», «Silenciar», `fullScreenIntent` sobre la pantalla bloqueada y `setTimeoutAfter`). «Rechazar»
+    y «Silenciar» los hace el nativo sin abrir la app (`TimbreReceptor`: `POST …/timbres/{id}/rechazar
+    { clave }`, sin sesión). «Contestar» y tocarla abren la app sobre el bloqueo (`LlamadaEntrantePackage`
+    engancha la actividad sin tocar `MainActivity`: `setShowWhenLocked` y `setTurnScreenOn` mientras suena o se
+    habla). El push `terminado` la quita. Un push de otra persona, vencido o mal formado no suena.
+  - **«Llamada de la empresa»** (`PantallaEntrante`, con la app abierta): quién llama, «A tu extensión N»,
+    «Silenciar timbre», «Rechazar» (rojo) y «Contestar» (verde). Contestar: micrófono (con su permiso), `POST
+    /telefono/abrir { dispositivo: app, timbreId }`, el WebSocket hereda la llamada de la guardia y la app
+    contesta la entrante en cuanto llega; luego la pantalla de llamada de siempre con «Llamada recibida». Si
+    no llega en 10 s (colgaron): «No se pudo contestar…». Colgaron antes: «Llamada perdida de …».
+  - **Permisos mínimos:** `USE_FULL_SCREEN_INTENT` (en Android 14+ el técnico lo permite en Ajustes: «Yo» lo
+    pide con «Permitir») y los que ya había (notificaciones, micrófono). Sin `READ_PHONE_STATE`, sin
+    `MANAGE_OWN_CALLS` ni servicio en primer plano esperando: la batería solo se usa al sonar.
 - **Cola cifrada** (`src/campo/cifrador.ts` y `cifrador-nativo.ts`): las operaciones de
   `TIPOS_CIFRADOS` (la clave de un equipo, datos del titular, la clave Wi-Fi…) se guardan en SQLite
   cifradas con AES-GCM de `expo-crypto` (256 bits, IV al azar, el id de la operación como datos
@@ -267,10 +295,20 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   - **«Firma del cliente y cierre»:** dice «Todo lo obligatorio está listo», muestra el resumen,
     pide la firma y, si falta el trazo, lo dice con un aviso (icono + texto + color).
 
+- **Datos del cliente en vivo** (`contratos/sync.md` §1): con la app al frente, `TiempoRealCampo` de
+  `@iris/sync` abre `GET /campo/eventos` con `expo/fetch` (la cookie de la sesión y las cabeceras de la
+  app, la empresa fija del motor). Cada `cambios` (nunca trae datos) despierta al motor
+  (`avisoDelServidor`), que pide `/campo/cambios` al momento: así llega lo que cambió en Argos
+  (nombre, teléfonos, dirección, plan, estado, titular) o lo que hizo despacho, sin esperar el
+  minuto del sondeo. En segundo plano el flujo se cierra (`escucharPlano`); al volver se reabre y el
+  motor ya sincroniza solo. Si cambió algo de lo que muestra la orden, la pantalla dice «Datos del
+  cliente actualizados» con «Entendido». La cola local se sigue aplicando encima. No hay push
+  silencioso: con la app atrás o cerrada, los datos llegan al abrirla (paquete y cambios).
+
 ## Eventos
 
 No emite ni consume eventos del catálogo: habla con la API por HTTP (`/sesion`, `/yo`,
-`/campo/paquete`, `/campo/cambios`, `/sync/lote`, `/adjuntos`, `/campo/posiciones`).
+`/campo/paquete`, `/campo/cambios`, `/campo/eventos`, `/sync/lote`, `/adjuntos`, `/campo/posiciones`).
 
 ## Correr
 
@@ -325,6 +363,12 @@ que nunca viaja, los avisos (no contestó, ocupado, límite, micrófono con «Ab
 pudo llamar»), colgar mientras conecta, la caída a «Llamar desde mi celular» sin extensión, sin señal
 o sin permiso, el indicador y la tarjeta «Llamadas»; el ticket nunca sale en un log; claro y oscuro)
 y `prueba/telefono-api.test.ts` (`dispositivo: app`, `Idempotency-Key`, errores con la forma del motor).
+`prueba/entrantes.test.tsx` (claro y oscuro): el push con la app al frente muestra «Llamada de la empresa»,
+contestar con el timbre (sin REGISTER, TURN relay, la entrante del WebSocket se contesta sola), rechazar con la
+clave, silenciar, colgaron antes («Llamada perdida»), «Contestar» desde la notificación con la app cerrada,
+«Rechazar» desde la notificación, sin entrante en el WebSocket, la guardia en «Yo» (encender, renovar como
+mucho cada 10 min, apagar, «Suena en el navegador», sin notificaciones) y el permiso de pantalla completa; y la
+lógica del push y del estado. Lo falso del teléfono está en `prueba/telefono-falso.ts`.
 
 ## APK
 
@@ -352,6 +396,8 @@ La lógica está probada; lo nativo (permisos reales, la tarea de GPS con la app
 cerrada, la cámara, el lector de códigos con varios códigos en la etiqueta (`bounds` reales del
 recuadro, linterna, vibración), el trazo y el PNG de la firma con `toDataURL`, la llamada por la
 empresa (audio real por WebRTC y el relevo, auricular y altavoz, proximidad, la notificación «Llamada
-en curso» con la pantalla apagada, el permiso del micrófono del sistema), y cómo se
+en curso» con la pantalla apagada, el permiso del micrófono del sistema), la llamada entrante (el push que
+despierta la app cerrada, la notificación de llamada con su tono, la pantalla completa sobre el bloqueo y el
+permiso de Android 14, «Rechazar» y «Silenciar» sin abrir la app, contestar con la Issabel real), y cómo se
 ven los componentes de HeroUI con el tema compilado por Uniwind, en claro y oscuro) se valida en un
 teléfono con un dev build (`npx expo run:android`), que no se hace en CI.

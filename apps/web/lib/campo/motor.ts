@@ -10,8 +10,10 @@ import {
     crearSubidorApi,
     crearTransporteApi,
     crearTransportePosicionesApi,
+    crearVivoCampoFetch,
     ErrorTransporte,
     MotorSync,
+    TiempoRealCampo,
     type EstadoPosiciones,
     type EstadoSync,
     type InventarioCampo,
@@ -23,7 +25,8 @@ import type { MotorChat } from "@iris/sync/chat";
 import { AlmacenDexie } from "@iris/sync/dexie";
 import { useSyncExternalStore } from "react";
 import { crearClienteIris } from "@/lib/api/cliente";
-import { identidadPWA } from "./app";
+import { CABECERA_EMPRESA } from "@/lib/empresa";
+import { cabecerasCampo, identidadPWA } from "./app";
 import { abrirChat } from "./chat";
 import { verificarDueno } from "./sesion";
 
@@ -55,6 +58,12 @@ export interface MotorAbierto {
     historialCliente: (clienteId: number) => Promise<OrdenHistorial[]>;
     /** Órdenes libres y tomar una (solo con señal; nunca por la cola). */
     libres: LibresCampo;
+    /**
+     * Aviso en vivo (`GET /campo/eventos`): con la app a la vista, cada cambio del servidor (datos de
+     * Argos, despacho) despierta al motor, que pide `/campo/cambios`. `null` sin `ReadableStream`
+     * (queda el sondeo de cada minuto).
+     */
+    vivo: TiempoRealCampo | null;
 }
 
 /**
@@ -126,7 +135,19 @@ export async function abrirMotor(clave: ClaveMotor, alSesionAjena: () => void, o
         },
     };
     const chat = await abrirChat({ usuarioId: clave.usuarioId, almacen, cliente, app, verificarIdentidad, conFlujo: opciones.flujoChat ?? true });
-    return { motor, posiciones, almacen, inventario, agenda, libres, historialCliente, chat };
+    // El flujo lleva la cookie y X-Iris-Empresa (con `fetch`: EventSource no deja fijar cabeceras).
+    const vivo =
+        typeof ReadableStream === "undefined"
+            ? null
+            : new TiempoRealCampo({
+                  abrir: crearVivoCampoFetch({
+                      baseUrl: "",
+                      fetch: (url, init) => fetch(url, { ...init, credentials: "include", cache: "no-store" }),
+                      cabeceras: () => ({ ...cabecerasCampo(), ...(clave.empresaId !== null ? { [CABECERA_EMPRESA]: String(clave.empresaId) } : {}) }),
+                  }),
+                  alAviso: () => motor.avisoDelServidor(),
+              });
+    return { motor, posiciones, almacen, inventario, agenda, libres, historialCliente, chat, vivo };
 }
 
 /** Estado de la cola de posiciones para React. */

@@ -151,7 +151,14 @@ Para compilar en local, copia el archivo a `apps/movil/google-services.json` ant
   preguntar solo. Si el permiso está bloqueado, «Yo» → «Notificaciones» lo dice con «Activar» (abre
   los ajustes de Android).
 - Canales de Android: «Mensajes del equipo» (`chat`), «Menciones» (`mencion`), «Órdenes» (`orden`)
-  y «Bandeja de clientes» (`bandeja`).
+  y «Bandeja de clientes» (`bandeja`). Las llamadas entrantes (`llamada`, E4c fase 4) van en «Llamadas
+  entrantes» (`iris-llamada-entrante`, con el tono de llamada) y «Llamadas entrantes silenciadas»: es la
+  notificación de llamada del sistema, a pantalla completa con el teléfono bloqueado. En Android 14 o más
+  nuevo el técnico tiene que permitir «Notificaciones a pantalla completa» (la app lo pide en «Yo» ›
+  «Llamadas»); sin ese permiso suena igual, como aviso arriba.
+- **Sin push configurado no hay llamadas en la app**: la app no enciende «Recibir llamadas» (no habría cómo
+  avisarle) y lo dice en «Yo». Un envío `llamada` que falla con 429/5xx se reintenta, pero ya no suena si
+  el timbre terminó (`omitido` / `ya_no_aplica`).
 - Una notificación por conversación u orden: los mensajes de una conversación se apilan
   («Cuadrilla Norte · 2 mensajes»), con «Responder» (respuesta en línea) y «Marcar como leído»; las
   órdenes, con «Ver orden» y «Cómo llegar». Tocar abre la pantalla (`iris://chat/…`,

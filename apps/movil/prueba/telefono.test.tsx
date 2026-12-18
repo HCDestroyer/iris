@@ -8,197 +8,12 @@
 // «Llamadas». El ticket del WebSocket nunca sale en un log. Claro y oscuro.
 import { montar, type Montaje } from "@iris/sync/pruebas";
 import type { Llamada } from "@iris/sync/campo";
-import type { ConfigUa, ErrorDeApi, EventoSip, MarcacionTelefono, SesionSip, SesionTelefono, TelefonoMio, UaSip } from "@iris/telefono";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { Linking } from "react-native";
-import type { TelefonoApi } from "../src/campo/telefono-api";
-import { ErrorMicrofonoNativo, type NativoTelefono, type PermisoMicrofono } from "../src/campo/telefono-nativo";
 import { abrirCampo, avisoArriba, paqueteCon, sesion, tipos } from "./arnes";
+import { ApiFalsa, errorApi, mioListo, NativoFalso, TICKET } from "./telefono-falso";
 
 jest.mock("expo-camera", () => ({ CameraView: () => null, useCameraPermissions: () => [null, jest.fn()] }));
-
-const TICKET = "tk-secreto-del-websocket-123";
-
-class Emisor {
-    private oyentes = new Map<string, ((e: EventoSip) => void)[]>();
-    on(ev: string, f: (e: EventoSip) => void) {
-        this.oyentes.set(ev, [...(this.oyentes.get(ev) ?? []), f]);
-    }
-    emitir(ev: string, e: EventoSip = {}) {
-        for (const f of this.oyentes.get(ev) ?? []) f(e);
-    }
-}
-
-class SesionFalsa extends Emisor implements SesionSip {
-    readonly direction = "outgoing" as const;
-    readonly remote_identity = { uri: { user: "iris-llamada" } };
-    connection: RTCPeerConnection | null = null;
-    terminada = false;
-    tonos: string[] = [];
-    silencios: boolean[] = [];
-    answer() {}
-    terminate() {
-        if (this.terminada) return;
-        this.terminada = true;
-        this.emitir("ended", { cause: "Terminated", originator: "local" });
-    }
-    mute() {
-        this.silencios.push(true);
-        this.emitir("muted");
-    }
-    unmute() {
-        this.silencios.push(false);
-        this.emitir("unmuted");
-    }
-    hold() {
-        return true;
-    }
-    unhold() {
-        return true;
-    }
-    sendDTMF(t: string, o?: { transportType?: string }) {
-        this.tonos.push(`${t}:${o?.transportType ?? ""}`);
-    }
-    refer() {}
-    isEnded() {
-        return this.terminada;
-    }
-}
-
-class UaFalso extends Emisor implements UaSip {
-    llamadas: { destino: string; sesion: SesionFalsa; ice: RTCConfiguration }[] = [];
-    detenido = false;
-    constructor(
-        readonly config: ConfigUa,
-        private readonly conectar: boolean,
-    ) {
-        super();
-    }
-    start() {
-        if (this.conectar) queueMicrotask(() => this.emitir("connected"));
-    }
-    stop() {
-        this.detenido = true;
-    }
-    call(destino: string, o: { pcConfig: RTCConfiguration }) {
-        const s = new SesionFalsa();
-        this.llamadas.push({ destino, sesion: s, ice: o.pcConfig });
-        return s;
-    }
-}
-
-const sesionTel = (): SesionTelefono => ({
-    ws: "/api/v1/mensajeria/telefono/sip",
-    ticket: TICKET,
-    protocolos: ["sip", `iris-ticket.${TICKET}`],
-    ticketVence: "2099-01-01T00:00:00Z",
-    sip: { uri: "sip:204@pbx.oficina", usuario: "204", dominio: "pbx.oficina", nombre: "Ana López" },
-    ice: [
-        { urls: ["turn:10.0.0.9:3478?transport=udp"], username: "u", credential: "c" },
-        { urls: ["turns:iris.kns.gt:5349?transport=tcp"], username: "u", credential: "c" },
-    ],
-    politicaIce: "relay",
-    iceVence: "2099-01-01T00:00:00Z",
-});
-
-const mioListo = (cambio: Partial<TelefonoMio> = {}): TelefonoMio => ({
-    disponible: true,
-    motivo: null,
-    extension: "204",
-    dispositivos: ["panel", "app"],
-    puede: { llamar: true, transferir: false, recibir: false },
-    limite: { porDia: 60, usadasHoy: 0 },
-    ...cambio,
-});
-
-const errorApi = (estado: number, codigo: string): ErrorDeApi => ({ estado, codigo, titulo: codigo });
-
-class ApiFalsa implements TelefonoApi {
-    mio: TelefonoMio = mioListo();
-    abiertas = 0;
-    llamadas: { cuerpo: unknown; clave: string }[] = [];
-    fallarLlamar: unknown = null;
-    fallarAbrir: unknown = null;
-    deOrden: Llamada[] = [];
-    async leer() {
-        return this.mio;
-    }
-    async abrir() {
-        this.abiertas += 1;
-        if (this.fallarAbrir) throw this.fallarAbrir;
-        return sesionTel();
-    }
-    async llamar(cuerpo: unknown, clave: string): Promise<MarcacionTelefono> {
-        this.llamadas.push({ cuerpo, clave });
-        if (this.fallarLlamar) throw this.fallarLlamar;
-        return { destino: "sip:iris-0193aaaa-0000-7000-8000-000000000001@pbx.oficina", vence: "2099-01-01T00:00:00Z", llamada: { id: "0193aaaa-0000-7000-8000-000000000001" } } as unknown as MarcacionTelefono;
-    }
-    async llamadasDeOrden() {
-        return this.deOrden;
-    }
-}
-
-const pista = () => ({ enabled: true, stop: jest.fn() });
-
-class NativoFalso implements NativoTelefono {
-    permiso: PermisoMicrofono = "granted";
-    negarMicrofono = false;
-    conectar = true;
-    fallarCarga = false;
-    uas: UaFalso[] = [];
-    microfonos = 0;
-    audioIniciado = 0;
-    audioTerminado = 0;
-    altavoces: boolean[] = [];
-    servicio: string[] = [];
-    ajustes = 0;
-    async cargarUa() {
-        if (this.fallarCarga) throw new Error("sin WebRTC");
-        return (c: ConfigUa) => {
-            const ua = new UaFalso(c, this.conectar);
-            this.uas.push(ua);
-            return ua;
-        };
-    }
-    async permisoMicrofono() {
-        return this.permiso;
-    }
-    async pedirMicrofono() {
-        this.microfonos += 1;
-        if (this.negarMicrofono) throw new ErrorMicrofonoNativo("denegado");
-        this.permiso = "granted";
-        const p = pista();
-        return { getTracks: () => [p], getAudioTracks: () => [p] } as unknown as MediaStream;
-    }
-    reproducir() {
-        return () => undefined;
-    }
-    audio = {
-        iniciar: () => {
-            this.audioIniciado += 1;
-        },
-        altavoz: (si: boolean) => {
-            this.altavoces.push(si);
-        },
-        terminar: () => {
-            this.audioTerminado += 1;
-        },
-    };
-    llamadaActiva = {
-        iniciar: (titulo: string) => {
-            this.servicio.push(`iniciar:${titulo}`);
-        },
-        detener: () => {
-            this.servicio.push("detener");
-        },
-    };
-    abrirAjustes() {
-        this.ajustes += 1;
-    }
-    azar() {
-        return "a1b2c3d4e5";
-    }
-}
 
 const conLlamar = { ...sesion, permisos: [...(sesion.permisos ?? []), "centralita.llamar"] };
 
@@ -484,7 +299,8 @@ describe("el teléfono en la orden y en el encabezado", () => {
         await fireEvent.press(indicador);
         const hoja = await screen.findByTestId("hoja-telefono");
         expect(within(hoja).getByText("Extensión 204, por Iris. El cliente ve el número de la empresa.")).toBeTruthy();
-        expect(within(hoja).getByText("Por ahora solo llamas tú: las llamadas a tu extensión no suenan en la app.")).toBeTruthy();
+        // Recibir llamadas en la app (E4c fase 4): sin notificaciones no puede sonar aquí y lo dice.
+        expect(within(hoja).getByTestId("recibir-en-hoja")).toHaveTextContent("Activa las notificaciones. Sin notificaciones el teléfono no puede avisarte de una llamada.");
         expect(within(hoja).getByText(/0,5 MB por minuto/)).toBeTruthy();
     });
 

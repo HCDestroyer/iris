@@ -21,7 +21,7 @@ type EventoPush = integracion.Evento
 // EventosPush son los eventos que escucha el emisor (contratos/push.md §3).
 var EventosPush = []string{
 	"chat.mensaje_enviado", "chat.mencion", "conversacion.mencion", "conversacion.aviso_sin_atender", "llamada.perdida",
-	"orden.asignada", "orden.programada",
+	"orden.asignada", "orden.programada", "llamada.timbre_app", "llamada.timbre_terminado",
 }
 
 // Suscribir registra el emisor en el bus del outbox (cmd/worker). Sin FCM no hace nada: no se crean
@@ -61,6 +61,8 @@ func destinoDe(e integracion.Evento) (*destino, error) {
 		TecnicoAnteriorID *int64    `json:"tecnico_anterior_id"`
 		Reprogramada      bool      `json:"reprogramada"`
 		Origen            string    `json:"origen"`
+		TimbreID          uuid.UUID `json:"timbre_id"`
+		Estado            string    `json:"estado"`
 	}
 	if err := json.Unmarshal(e.Payload, &p); err != nil {
 		return nil, fmt.Errorf("notificaciones: payload de %s: %w", e.Evento, err)
@@ -104,6 +106,16 @@ func destinoDe(e integracion.Evento) (*destino, error) {
 		}
 		return &destino{tipo: TipoBandeja, usuarios: sinAutor(p.Usuarios, 0),
 			datos: map[string]any{"conversacion_id": p.ConversacionID, "llamada_perdida": true}}, nil
+	case "llamada.timbre_app", "llamada.timbre_terminado":
+		// Una llamada que suena en la app (y su fin, que apaga el timbre): solo a la persona.
+		if p.UsuarioID == 0 || p.TimbreID == uuid.Nil {
+			return nil, nil
+		}
+		datos := map[string]any{"timbre_id": p.TimbreID, "estado": "sonando"}
+		if e.Evento == "llamada.timbre_terminado" {
+			datos["estado"], datos["motivo"] = "terminado", p.Estado
+		}
+		return &destino{tipo: TipoLlamada, usuarios: []int64{p.UsuarioID}, datos: datos}, nil
 	case "orden.asignada":
 		if p.TecnicoID == nil || (p.TecnicoAnteriorID != nil && *p.TecnicoAnteriorID == *p.TecnicoID) {
 			return nil, nil

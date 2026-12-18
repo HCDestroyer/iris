@@ -33,6 +33,7 @@ var TextoPublico = map[string]string{
 	TipoMencion: "Te mencionaron",
 	TipoOrden:   "Orden actualizada",
 	TipoBandeja: "Cliente esperando",
+	TipoLlamada: "Llamada entrante",
 }
 
 // TituloConversacionCliente: el título de una mención de la bandeja sin el nombre del cliente
@@ -85,6 +86,8 @@ func (m *Modulo) armar(ctx context.Context, t *auditoria.Tx, d destinatario, env
 		return m.armarOrden(ctx, t, d, datos, ahora)
 	case tipo == TipoBandeja:
 		return m.armarBandeja(ctx, t, d, env, datos)
+	case tipo == TipoLlamada:
+		return m.armarLlamada(ctx, t, d, datos, ahora)
 	case tipo == TipoMencion && datos["origen"] == "bandeja":
 		return m.armarNota(ctx, t, d, datos)
 	}
@@ -370,4 +373,48 @@ func iniciales(nombre string) string {
 		b.WriteString(strings.ToUpper(string(r[0])))
 	}
 	return b.String()
+}
+
+// MaxTTLLlamada: un push de llamada no vale más que esto (sin señal, no suena después).
+const MaxTTLLlamada = time.Minute
+
+// armarLlamada: la llamada que suena en la app (contratos/push.md §4, tipo `llamada`). Solo sale mientras
+// el timbre suena; su fin («terminado») sale siempre, para apagar el timbre del teléfono.
+func (m *Modulo) armarLlamada(ctx context.Context, t *auditoria.Tx, d destinatario, datos map[string]any, ahora time.Time) (contenidoPush, string, error) {
+	id, ok := uuidDe(datos["timbre_id"])
+	if !ok {
+		return contenidoPush{}, OmitidoNoAplica, nil
+	}
+	tb, err := notificacionesbd.New(t).TimbreParaPush(ctx, id)
+	if esSinFilas(err) {
+		return contenidoPush{}, OmitidoNoAplica, nil
+	}
+	if err != nil {
+		return contenidoPush{}, "", err
+	}
+	if tb.UsuarioID != d.disp.UsuarioID || !mismoID(tb.EmpresaID, d.disp.EmpresaID) {
+		return contenidoPush{}, OmitidoSinPermiso, nil
+	}
+	c := contenidoPush{tipo: TipoLlamada, cuerpo: "Llamada de la empresa", ocurrido: tb.CreadoEn, grupo: "llamada-" + id.String(),
+		etiqueta: "llamada-" + id.String(), urgente: true, ttl: MaxTTLLlamada}
+	if datos["estado"] == "terminado" {
+		c.titulo = "Llamada terminada"
+		c.datos = map[string]any{"timbreId": id, "estado": "terminado", "motivo": datos["motivo"]}
+		return c, "", nil
+	}
+	if (tb.Estado != "sonando" && tb.Estado != "contestando") || tb.Clave == nil || !tb.VenceEn.After(ahora) {
+		return contenidoPush{}, OmitidoNoAplica, nil
+	}
+	c.ttl = min(max(tb.VenceEn.Sub(ahora), time.Second), MaxTTLLlamada)
+	nombre := ""
+	if tb.Nombre != nil {
+		nombre = *tb.Nombre
+	}
+	c.titulo = nombre
+	if c.titulo == "" {
+		c.titulo = tb.Numero
+	}
+	c.datos = map[string]any{"timbreId": id, "estado": "sonando", "numero": tb.Numero, "nombre": nombre, "clave": *tb.Clave,
+		"venceEn": tb.VenceEn.UTC().Format(time.RFC3339)}
+	return c, "", nil
 }

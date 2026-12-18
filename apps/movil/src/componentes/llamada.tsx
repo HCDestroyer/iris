@@ -43,6 +43,7 @@ export function ControlLlamada({
     alPresionar,
     activo = false,
     peligro = false,
+    exito = false,
     deshabilitado = false,
     testID,
 }: {
@@ -51,19 +52,21 @@ export function ControlLlamada({
     alPresionar: () => void;
     activo?: boolean;
     peligro?: boolean;
+    /** «Contestar» de una entrante: verde (el color de contestar de todos los teléfonos). */
+    exito?: boolean;
     deshabilitado?: boolean;
     testID?: string;
 }) {
     const { colores, campo } = useTema();
-    const fondo = peligro ? colores.error : activo ? colores.primarioSuave : campo.panel2;
-    const tinta = peligro ? "#FFFFFF" : deshabilitado ? colores.textoTenue : activo ? colores.primarioTexto : colores.texto;
+    const fondo = peligro ? colores.error : exito ? colores.exito : activo ? colores.primarioSuave : campo.panel2;
+    const tinta = peligro ? "#FFFFFF" : exito ? colores.sobrePrimario : deshabilitado ? colores.textoTenue : activo ? colores.primarioTexto : colores.texto;
     return (
         <View style={estilos.control}>
             <Tocable
                 etiqueta={etiqueta}
                 alPresionar={alPresionar}
                 deshabilitado={deshabilitado}
-                {...(peligro ? {} : { seleccionado: activo })}
+                {...(peligro || exito ? {} : { seleccionado: activo })}
                 {...(testID ? { testID } : {})}
                 estilo={[estilos.redondo, { backgroundColor: fondo }]}
             >

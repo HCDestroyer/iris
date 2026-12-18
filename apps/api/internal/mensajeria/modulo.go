@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -178,6 +179,15 @@ type Config struct {
 	TelefonoLatido time.Duration
 	// TelefonoVidaMax: una conexión del teléfono no vive más que esto (12 h).
 	TelefonoVidaMax time.Duration
+	// Guardia del teléfono de la app (llamadas entrantes en la app, §3.12).
+	// GuardiaRevision: cada cuánto se revisan las guardias (5 s).
+	GuardiaRevision time.Duration
+	// GuardiaVida: cuánto vale una guardia que la app no renueva (24 h).
+	GuardiaVida time.Duration
+	// TimbreEspera: cuánto suena una entrante esperando al teléfono antes de pasar a «no disponible» (30 s).
+	TimbreEspera time.Duration
+	// GuardiaReintento: la espera antes de volver a intentar registrar una guardia que no pudo (60 s).
+	GuardiaReintento time.Duration
 }
 
 // Modulo reúne los casos de uso.
@@ -242,6 +252,11 @@ type Modulo struct {
 	despertarCentralitas chan string
 	// idProceso: el dueño del arriendo de las conexiones AMI de este proceso.
 	idProceso string
+	// guardias: las guardias del teléfono que corre este proceso (telefono_guardia.go).
+	guardias *gestorGuardias
+	// topeTimbres y rechazosTimbre: el freno del rechazo sin sesión y los rechazos sin auditar.
+	topeTimbres    topeTimbres
+	rechazosTimbre atomic.Int64
 	// difusorConv despierta los flujos SSE de la bandeja (NOTIFY iris_conversaciones).
 	difusorConv *difusor
 	// alRecibir: lo que pasa después de guardar un mensaje del cliente (fuera de horario, PR B).
@@ -401,6 +416,18 @@ func Nuevo(cfg Config) *Modulo {
 	if cfg.TelefonoVidaMax <= 0 {
 		cfg.TelefonoVidaMax = 12 * time.Hour
 	}
+	if cfg.GuardiaRevision <= 0 {
+		cfg.GuardiaRevision = 5 * time.Second
+	}
+	if cfg.GuardiaVida <= 0 {
+		cfg.GuardiaVida = 24 * time.Hour
+	}
+	if cfg.TimbreEspera <= 0 {
+		cfg.TimbreEspera = 30 * time.Second
+	}
+	if cfg.GuardiaReintento <= 0 {
+		cfg.GuardiaReintento = time.Minute
+	}
 	if cfg.TURN.Vida <= 0 {
 		cfg.TURN.Vida = 10 * time.Minute
 	}
@@ -470,6 +497,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.Relevo = nuevosCasosRelevo(m)
 	m.despertarCentralitas = make(chan string, 64)
 	m.idProceso = uuid.Must(uuid.NewV7()).String()
+	m.guardias = nuevoGestorGuardias(m)
 	m.VerEnlaceWifi = m.nuevoVerEnlaceWifi()
 	m.UsarEnlaceWifi = m.nuevoUsarEnlaceWifi()
 	return m

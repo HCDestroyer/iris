@@ -101,12 +101,19 @@ function EstadoTelefono({ t, alCerrar }: { t: ContextoTelefono; alCerrar: () => 
                             Llamadas a la calle hoy: {t.mio.limite.usadasHoy} de {t.mio.limite.porDia}.
                         </p>
                     ) : null}
+                    {t.mio?.guardia.activa ? (
+                        <p className="text-xs text-muted-foreground">Con el teléfono abierto aquí, tu app no suena: al cerrarlo, vuelve a sonar en la app.</p>
+                    ) : null}
                 </>
             ) : c.fase === "conectando" ? (
                 <p className="text-sm text-muted-foreground">Conectando con la centralita…</p>
             ) : c.fase === "apagado" ? (
                 <>
-                    <p className="text-sm text-muted-foreground">Apagado en este navegador: tus llamadas no suenan aquí.</p>
+                    <p className="text-sm text-muted-foreground">
+                        {t.mio?.guardia.activa
+                            ? "Apagado en este navegador: tus llamadas suenan en tu app del teléfono."
+                            : "Apagado en este navegador: tus llamadas no suenan aquí."}
+                    </p>
                     <Boton
                         tamano="sm"
                         onClick={() => {

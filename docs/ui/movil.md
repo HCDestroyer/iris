@@ -94,6 +94,27 @@ pantallas 23 a 36) y con los mismos textos (`@iris/sync/campo`, `telefono.ts`):
   empresa) o gris; abre la hoja «Teléfono» con la extensión y el consumo de datos.
 - **Tarjeta «Llamadas»** de la orden, separadas por `Seccion`, con las directas que esperan señal.
 
+## Recibir llamadas (17 dic 2026)
+
+Maqueta: capturas a 390 px en claro y oscuro (pantallas 1 a 4: entrante sobre el bloqueo, aviso arriba con
+el teléfono en uso, al contestar y «Yo › Llamadas»).
+
+- **«Llamada de la empresa»** (`PantallaEntrante`, `PantallaLlamadaCompleta`): la píldora informativa
+  «Llamada de la empresa», las iniciales con el anillo que late (quieto silenciado o con «Reducir
+  movimiento»), el nombre o el número, el número legible (`+502 5555 1234`) y «A tu extensión N».
+  Abajo «Silenciar timbre» (`ControlLlamada`, queda elegido y deshabilitado al silenciar) y la fila
+  «Rechazar» (rojo, `peligro`) · «Contestar» (verde, `exito`, con el texto del primario encima). El
+  «Atrás» de Android no la rechaza.
+- **Al contestar:** la pantalla de la llamada de siempre con la píldora «Llamada recibida» (informativa,
+  en vez del número de la orden) y «Conectando…» hasta que corre la duración.
+- **La notificación del sistema** (fuera de la app): la de llamada de Android con «Rechazar», «Contestar» y
+  «Silenciar»; con el teléfono bloqueado, la app a pantalla completa.
+- **«Yo» › «Llamadas»:** `FilaInterruptor` «Recibir llamadas en este teléfono» («Extensión N · también con
+  la app cerrada»), la insignia del estado (ícono + texto + color: verde «Disponible · suena aquí», celeste
+  «Suena en el navegador», ámbar «Activa las notificaciones» o «Tu extensión no está disponible», gris
+  «Conectando…» o «No recibes llamadas») con su explicación debajo y, si falta en Android 14, el aviso ámbar
+  «Falta un permiso» con «Permitir».
+
 ## Animaciones
 
 Solo donde ayudan, cortas y apagadas con «Reducir movimiento» (también las de HeroUI:

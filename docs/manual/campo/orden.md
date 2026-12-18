@@ -23,6 +23,7 @@ Hacer el trabajo de una orden en orden y sin perder nada, aunque no tengas seña
 
 - **Listo para firmar:** completaste todo lo obligatorio.
 - **Al terminar lo demás:** la firma se abre cuando acabes los otros pasos.
+- **Datos del cliente actualizados:** la oficina actualizó el nombre, el teléfono, la dirección o el plan del cliente. Ya ves lo nuevo; toca «Entendido» para quitar el aviso.
 - **Esta orden se asignó a otro técnico:** ya no es tuya.
 - **Despacho canceló esta orden.**
 - **El cierre espera a que suban las fotos o la firma:** se envía solo cuando terminen de subir.

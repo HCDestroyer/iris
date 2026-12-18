@@ -78,6 +78,7 @@ function dependenciasNativas(): DependenciasCampo {
                 historial: m.historial,
                 chat: m.chat,
                 telefono: m.telefono,
+                vivo: m.vivo,
                 nombre: m.nombre,
                 cerrar: () => m.almacen.cerrar(),
                 borrar: () => borrarBase(m),

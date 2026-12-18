@@ -2,7 +2,8 @@
 // la app de Android. La lógica es la de `src/campo/telefono.tsx` y los textos los de
 // `@iris/sync/campo` (`telefono.ts`): los mismos que la app del navegador.
 //  - `BotonLlamarOrden`: abre la hoja «Llamar a…» (o, sin permiso para anotar, el `tel:` de siempre).
-//  - `CapaTelefono`: la hoja, la explicación del micrófono y la llamada a pantalla completa.
+//  - `CapaTelefono`: la hoja, la explicación del micrófono, la llamada entrante («Llamada de la
+//    empresa», E4c fase 4) y la llamada a pantalla completa.
 //  - `AvisoLlamadaOrden`: el aviso de la orden después de intentar llamar por la empresa.
 //  - `IndicadorTelefono`: el teléfono del encabezado (verde: se puede llamar por la empresa).
 //  - `TarjetaLlamadas`: las llamadas de la orden (del servidor con señal y las directas en la cola).
@@ -32,6 +33,8 @@ import {
     MicOff,
     Phone,
     PhoneMissed,
+    BellOff,
+    PhoneIncoming,
     PhoneOff,
     PhoneOutgoing,
     RotateCw,
@@ -49,6 +52,7 @@ import { Linking, StyleSheet, Text, View } from "react-native";
 import { Aviso, Boton, BotonRedondo, Dialogo, Opciones, Seccion, Tarjeta, Texto } from "../componentes";
 import { AnilloLlamando, ControlesLlamada, ControlLlamada, PantallaLlamadaCompleta, TecladoTelefono } from "../componentes/llamada";
 import { useCampo } from "../campo/contexto";
+import { TEXTOS_ENTRANTE as E } from "../campo/entrantes";
 import { useTelefonoCampo, type LlamadaActiva } from "../campo/telefono";
 import { useTema } from "../tema/tema";
 import { ESPACIO, TIPO } from "../tema/tokens";
@@ -76,7 +80,7 @@ export function CapaTelefono() {
         <>
             {t.hoja ? <HojaLlamar orden={t.hoja} /> : null}
             <HojaPermiso />
-            {t.activa ? <PantallaLlamada activa={t.activa} /> : null}
+            {t.activa ? <PantallaLlamada activa={t.activa} /> : t.entrante ? <PantallaEntrante /> : null}
         </>
     );
 }
@@ -227,10 +231,11 @@ function PantallaLlamada({ activa }: { activa: LlamadaActiva }) {
     const local = t && activa.id ? (t.estado.llamadas.find((l) => l.id === activa.id) ?? null) : null;
     const segundos = useSegundos(local?.desde ?? null);
     if (!t) return null;
-    const nombre = activa.orden.cliente?.nombre ?? activa.orden.contacto.nombre ?? activa.numero.telefono.mostrar;
+    const nombre = activa.entrante ? activa.entrante.titulo : (activa.orden.cliente?.nombre ?? activa.orden.contacto.nombre ?? activa.numero.telefono.mostrar);
     const fase = local?.fase ?? "conectando";
     const enCurso = fase === "en_curso";
-    const tipo = activa.numero.telefono.tipo === "movil" ? " · móvil" : "";
+    const tipo = !activa.entrante && activa.numero.telefono.tipo === "movil" ? " · móvil" : "";
+    const numeroVisible = activa.entrante ? (activa.entrante.numero !== nombre ? activa.entrante.numero : "") : activa.numero.telefono.mostrar;
     const silenciada = local?.silenciada ?? false;
     return (
         <PantallaLlamadaCompleta etiqueta={`Llamada con ${nombre}`} testID="pantalla-llamada">
@@ -245,24 +250,33 @@ function PantallaLlamada({ activa }: { activa: LlamadaActiva }) {
                     <Text style={[estilos.nombre, { color: colores.texto }]} accessibilityRole="header">
                         {nombre}
                     </Text>
-                    <Text style={[TIPO.cuerpo, { color: colores.textoSuave }]}>
-                        {activa.numero.telefono.mostrar}
-                        {tipo}
-                    </Text>
+                    {numeroVisible ? (
+                        <Text style={[TIPO.cuerpo, { color: colores.textoSuave }]}>
+                            {numeroVisible}
+                            {tipo}
+                        </Text>
+                    ) : null}
                     {enCurso ? (
                         <Text style={[estilos.reloj, { color: colores.textoSuave, fontFamily: fuenteMono }]} testID="reloj-llamada">
                             {relojLlamada(segundos)}
                         </Text>
                     ) : (
                         <View style={estilos.estadoLlamada} accessibilityLiveRegion="polite" testID="estado-llamada">
-                            <PhoneOutgoing size={16} color={colores.textoSuave} />
-                            <Text style={[TIPO.cuerpo, { color: colores.textoSuave }]}>{fase === "llamando" ? T.sonando : T.llamando}</Text>
+                            {activa.entrante ? <PhoneIncoming size={16} color={colores.textoSuave} /> : <PhoneOutgoing size={16} color={colores.textoSuave} />}
+                            <Text style={[TIPO.cuerpo, { color: colores.textoSuave }]}>{activa.entrante ? E.conectando : fase === "llamando" ? T.sonando : T.llamando}</Text>
                         </View>
                     )}
-                    <View style={[estilos.pildora, { backgroundColor: campo.panel2 }]}>
-                        <ClipboardList size={14} color={colores.textoSuave} />
-                        <Text style={[estilos.textoPildora, { color: colores.textoSuave, fontFamily: fuenteMono }]}>{activa.orden.numero}</Text>
-                    </View>
+                    {activa.entrante ? (
+                        <View style={[estilos.pildora, { backgroundColor: colores.fondoTono.info }]}>
+                            <PhoneIncoming size={14} color={colores.tono.info} />
+                            <Text style={[estilos.textoPildora, { color: colores.tono.info }]}>{E.recibida}</Text>
+                        </View>
+                    ) : (
+                        <View style={[estilos.pildora, { backgroundColor: campo.panel2 }]}>
+                            <ClipboardList size={14} color={colores.textoSuave} />
+                            <Text style={[estilos.textoPildora, { color: colores.textoSuave, fontFamily: fuenteMono }]}>{activa.orden.numero}</Text>
+                        </View>
+                    )}
                 </View>
             )}
             {teclado ? (
@@ -307,6 +321,51 @@ function PantallaLlamada({ activa }: { activa: LlamadaActiva }) {
 }
 
 /**
+ * «Llamada de la empresa» (E4c fase 4, maqueta del 17 dic 2026): una llamada de la centralita que
+ * suena en la app, a pantalla completa (también sobre la pantalla bloqueada). Quién llama, a qué
+ * extensión, «Silenciar timbre», «Rechazar» (rojo) y «Contestar» (verde). El «Atrás» de Android no
+ * la rechaza: solo los botones.
+ */
+function PantallaEntrante() {
+    const t = useTelefonoCampo();
+    const { colores } = useTema();
+    const e = t?.entrante;
+    if (!t || !e) return null;
+    const numero = e.numero && e.numero !== e.titulo ? e.numero : "";
+    return (
+        <PantallaLlamadaCompleta etiqueta={`Llamada de ${e.titulo}`} testID="pantalla-entrante">
+            <View style={estilos.cabeza}>
+                <View style={[estilos.pildora, { backgroundColor: colores.fondoTono.info }]}>
+                    <PhoneIncoming size={14} color={colores.tono.info} />
+                    <Text style={[estilos.textoPildora, { color: colores.tono.info }]}>{E.etiqueta}</Text>
+                </View>
+                <AnilloLlamando iniciales={inicialesLlamada(e.titulo)} latiendo={!e.silenciado} />
+                <Text style={[estilos.nombre, { color: colores.texto }]} accessibilityRole="header">
+                    {e.titulo}
+                </Text>
+                {numero ? <Text style={[TIPO.cuerpo, { color: colores.textoSuave }]}>{numero}</Text> : null}
+                <Text style={[TIPO.cuerpo, { color: colores.textoSuave }]}>{E.aTuExtension(t.mio?.extension ?? null)}</Text>
+            </View>
+            <View style={estilos.flex} />
+            <View style={estilos.silenciar}>
+                <ControlLlamada
+                    icono={BellOff}
+                    etiqueta={e.silenciado ? E.silenciado : E.silenciar}
+                    activo={e.silenciado}
+                    deshabilitado={e.silenciado}
+                    alPresionar={t.silenciarEntrante}
+                    testID="silenciar-timbre"
+                />
+            </View>
+            <View style={estilos.accionesEntrante}>
+                <ControlLlamada icono={PhoneOff} etiqueta={E.rechazar} peligro alPresionar={() => void t.rechazarEntrante()} testID="rechazar-entrante" />
+                <ControlLlamada icono={Phone} etiqueta={E.contestar} exito alPresionar={() => void t.contestarEntrante()} testID="contestar-entrante" />
+            </View>
+        </PantallaLlamadaCompleta>
+    );
+}
+
+/**
  * El teléfono en el encabezado (pantallas 23 y 27): un punto discreto (verde: se puede llamar por la
  * empresa; gris: no) que abre su hoja de estado. Solo si la persona puede llamar con su extensión.
  */
@@ -331,7 +390,7 @@ export function IndicadorTelefono() {
                         <View style={estilos.flex}>
                             <Texto negrita>{listo ? "Teléfono listo para llamar" : (sin?.titulo ?? "Revisando el teléfono…")}</Texto>
                             <Texto suave>{listo ? `Extensión ${t.mio?.extension ?? ""}, por Iris. El cliente ve el número de la empresa.` : (sin?.detalle ?? "")}</Texto>
-                            <Texto suave>{T.soloSalientes}</Texto>
+                            <Texto suave testID="recibir-en-hoja">{`${t.estadoRecibir.texto}. ${t.estadoRecibir.detalle}`}</Texto>
                         </View>
                     </View>
                 </Seccion>
@@ -425,6 +484,8 @@ function FilaDeLlamada({ fila, primera, colores, fondo }: { fila: FilaLlamada; p
 }
 
 const estilos = StyleSheet.create({
+    silenciar: { alignItems: "center", marginBottom: ESPACIO.xl },
+    accionesEntrante: { flexDirection: "row", justifyContent: "space-around", marginBottom: ESPACIO.l },
     flex: { flex: 1 },
     pila: { gap: ESPACIO.m },
     pilaCorta: { gap: ESPACIO.s },

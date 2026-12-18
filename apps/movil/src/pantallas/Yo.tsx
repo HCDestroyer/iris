@@ -1,18 +1,41 @@
 // «Yo» (diseño aprobado por el PM, nov 2026): el nombre y «Rol · Empresa» de `GET /yo`; Apariencia
 // (Teléfono · Claro · Oscuro, guardada en el teléfono); Seguridad (cambiar contraseña y
 // verificación en dos pasos, cada una en su pantalla, y «Desbloquear con huella»); Avisos
-// («Notificaciones», con su pantalla propia, en la app nativa); Este teléfono
+// («Notificaciones», con su pantalla propia, en la app nativa); Llamadas («Recibir llamadas en este
+// teléfono», E4c fase 4, con su estado y el permiso de pantalla completa); Este teléfono
 // («Mi bodega», «Por enviar», actualizar el día, cambiar de empresa) y «Cerrar sesión» (con lo
 // pendiente: enviar y salir, o salir conservándolo). Como la PWA.
 import { APARIENCIAS, estadoDosPasos, lineaPerfil, totalPorEnviar, type Apariencia } from "@iris/sync/campo";
-import { Bell, Building2, CloudUpload, Fingerprint, KeyRound, LogOut, Moon, Package, RefreshCw, ShieldCheck, Smartphone, Sun, type LucideIcon } from "lucide-react-native";
+import {
+    Bell,
+    Building2,
+    CircleCheck,
+    CloudUpload,
+    Fingerprint,
+    KeyRound,
+    LoaderCircle,
+    LogOut,
+    Monitor,
+    Moon,
+    Package,
+    PhoneIncoming,
+    PhoneOff,
+    RefreshCw,
+    ShieldCheck,
+    Smartphone,
+    Sun,
+    TriangleAlert,
+    type LucideIcon,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ErrorApi } from "../api/errores";
-import { Aviso, Boton, Pila } from "../componentes";
+import { Aviso, Boton, Insignia, Pila, Texto } from "../componentes";
 import { BotonContornoPeligro, FilaAjuste, FilaInterruptor, GrupoFilas, PuntoEstado, Seccion, Segmentado } from "../componentes/cuenta";
 import { useCampo } from "../campo/contexto";
 import { useCuenta } from "../campo/cuenta";
+import { TEXTOS_ENTRANTE, type EstadoRecibir } from "../campo/entrantes";
+import { useTelefonoCampo } from "../campo/telefono";
 import { porEnviarEnTelefono } from "../campo/yo";
 import { activarHuella, biometriaDisponible, huellaActiva } from "../sesion/sesion";
 import { useApariencia, useTema } from "../tema/tema";
@@ -118,6 +141,8 @@ function Perfil({ empresa, cambiarEmpresa, bajarPaquete }: { empresa: string | n
                     </GrupoFilas>
                 </Seccion>
             ) : null}
+
+            <RecibirLlamadas />
 
             <Seccion titulo="Seguridad">
                 <GrupoFilas testID="grupo-seguridad">
@@ -255,7 +280,63 @@ function DesbloquearConHuella() {
     );
 }
 
+const ICONOS_RECIBIR: Record<EstadoRecibir["icono"], LucideIcon> = {
+    ok: CircleCheck,
+    navegador: Monitor,
+    aviso: TriangleAlert,
+    apagado: PhoneOff,
+    conectando: LoaderCircle,
+};
+
+/**
+ * «Recibir llamadas en este teléfono» (maqueta del 17 dic 2026, pantalla 4): encendido de fábrica,
+ * con su estado (ícono + texto + color, el mismo que da el servidor) y, en Android 14+, el aviso del
+ * permiso de pantalla completa. Solo con una extensión del teléfono de la empresa.
+ */
+function RecibirLlamadas() {
+    const t = useTelefonoCampo();
+    const { notificar } = useCampo();
+    if (!t?.mio?.extension) return null;
+    const e = t.estadoRecibir;
+    return (
+        <Seccion titulo="Llamadas">
+            <GrupoFilas testID="grupo-llamadas">
+                <FilaInterruptor
+                    icono={PhoneIncoming}
+                    titulo="Recibir llamadas en este teléfono"
+                    detalle={`Extensión ${t.mio.extension} · también con la app cerrada`}
+                    valor={t.recibir}
+                    testID="interruptor-recibir"
+                    alCambiar={(v) => {
+                        t.cambiarRecibir(v);
+                        notificar({ tono: "success", texto: v ? "Tus llamadas sonarán en este teléfono." : "Este teléfono ya no recibe tus llamadas." });
+                    }}
+                />
+            </GrupoFilas>
+            <View style={estilos.estadoRecibir} testID="estado-recibir">
+                <Insignia tono={e.tono} icono={ICONOS_RECIBIR[e.icono]} texto={e.texto} />
+                <Texto suave>{e.detalle}</Texto>
+            </View>
+            {t.recibir && t.faltaPantallaCompleta ? (
+                <Aviso
+                    tono="warning"
+                    titulo={TEXTOS_ENTRANTE.pantallaCompletaTitulo}
+                    testID="aviso-pantalla-completa"
+                    accion={
+                        <Boton alPresionar={t.permitirPantallaCompleta} testID="permitir-pantalla-completa">
+                            Permitir
+                        </Boton>
+                    }
+                >
+                    {TEXTOS_ENTRANTE.pantallaCompleta}
+                </Aviso>
+            ) : null}
+        </Seccion>
+    );
+}
+
 const estilos = StyleSheet.create({
+    estadoRecibir: { gap: 6, alignItems: "flex-start", paddingHorizontal: 6 },
     perfil: { gap: 4, paddingHorizontal: 6 },
     nombre: { fontSize: 32, fontWeight: "700", letterSpacing: -0.6 },
     linea: { fontSize: 16 },

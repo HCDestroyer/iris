@@ -38,6 +38,7 @@ import {
 } from "./contrato";
 import { codigoProblema, ErrorSync, ErrorTransporte, PREFIJO_PROBLEMA } from "./errores";
 import { grupoTarea, grupoTraslado, tareaDeOperacion, type OperacionTareaLocal, type AdjuntoLocal, type AvisoServidor, type MetaSync, type OperacionLocal, type OperacionTrasladoLocal, type OrdenLocal, type TurnoDelDia } from "./modelo";
+import { datosDelClienteCambiaron } from "./vivo";
 import { calcularEspera, ESPERA_POR_DEFECTO, relojSistema, type OpcionesEspera, type Reloj } from "./reloj";
 import type { RespuestaApi, Subidor, Transporte } from "./transporte";
 import { crearGeneradorUuid7 } from "./uuid7";
@@ -147,6 +148,12 @@ export interface OrdenVista extends OrdenCampo {
     bloqueada: boolean;
     esperandoAdjuntos: boolean;
     subidasPendientes: number;
+    /**
+     * Argos cambió datos que la orden muestra (cliente, servicio, dirección, contacto) desde la
+     * última vez que el teléfono la tenía: la pantalla de la orden muestra «Datos del cliente
+     * actualizados» hasta que el técnico lo cierra (`descartarDatosCliente`). Solo en memoria.
+     */
+    datosClienteActualizados?: boolean;
 }
 
 export interface ResumenSubidas {
@@ -485,6 +492,8 @@ export class MotorSync {
      * bajar en esta sesión: si siguen así (no vienen en el paquete), no se insiste en cada pasada.
      */
     private readonly refrescadas = new Set<number>();
+    /** Órdenes con datos de Argos que cambiaron mientras estaban en el teléfono (aviso en pantalla). */
+    private readonly clienteActualizado = new Set<number>();
 
     private constructor(opciones: OpcionesMotor, meta: MetaSync) {
         this.almacen = opciones.almacen;
@@ -964,6 +973,21 @@ export class MotorSync {
                 throw new ErrorTransporte("http", "La API pidió reintentar: la orden cambió a la vez en otro lado", 409, this.choque);
             }
         });
+    }
+
+    /**
+     * El servidor avisó que hay cambios (flujo `GET /campo/eventos`): la próxima pasada corre ya,
+     * salvo que el bucle esté esperando tras una falla (respeta la espera exponencial).
+     */
+    avisoDelServidor(): void {
+        this.despertar();
+    }
+
+    /** El técnico cerró el aviso «Datos del cliente actualizados» de la orden. */
+    descartarDatosCliente(ordenId: number): void {
+        if (this.clienteActualizado.delete(ordenId)) {
+            this.emitir();
+        }
     }
 
     /** Arranca el bucle: sincroniza, espera `intervaloMs` y, tras una falla, espera exponencial. */
@@ -1732,6 +1756,11 @@ export class MotorSync {
                 }
                 if (cambio.orden) {
                     borrar.delete(cambio.ordenId);
+                    // Una que estaba reasignada (sin red ni ubicación del servicio) no se compara: la
+                    // diferencia es por el recorte, no porque Argos cambiara algo.
+                    if (local && !local.reasignada && datosDelClienteCambiaron(local.base, cambio.orden)) {
+                        this.clienteActualizado.add(cambio.ordenId);
+                    }
                     poner.set(cambio.ordenId, { id: cambio.ordenId, base: cambio.orden, reasignada: false });
                 } else if (cambio.tipo === "cancelada" && local) {
                     poner.set(local.id, { ...local, base: sinRedNiUbicacion({ ...local.base, estado: "cancelada" }) });
@@ -1767,6 +1796,12 @@ export class MotorSync {
         await this.verificar();
         const { datos: paquete } = await this.llamar(() => this.transporte.obtenerPaquete(fecha));
         const ordenes = paquete.ordenes ?? [];
+        for (const o of ordenes) {
+            const local = this.ordenes.get(o.id);
+            if (local && !local.reasignada && datosDelClienteCambiaron(local.base, o)) {
+                this.clienteActualizado.add(o.id);
+            }
+        }
         const enPaquete = new Set(ordenes.map((o) => o.id));
         const conOps = this.ordenesConOps();
         const borrar = [...this.ordenes.keys()].filter((id) => !enPaquete.has(id) && !conOps.has(id));
@@ -2060,6 +2095,7 @@ export class MotorSync {
                 bloqueada: bloqueadas.has(orden.id),
                 esperandoAdjuntos: suyas.some((op) => op.estado === "esperando_adjuntos"),
                 subidasPendientes: porSubir.filter((a) => a.ordenId === orden.id).length,
+                datosClienteActualizados: this.clienteActualizado.has(orden.id),
             };
         });
         ordenes.sort(compararOrdenesDelDia(posiciones));

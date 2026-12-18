@@ -10,6 +10,7 @@ import { entorno } from "../entorno";
 import { cargarCsrf, cliente, sesionGuardada } from "../sesion/sesion";
 import { ejecutarRespuesta } from "./acciones";
 import { crearApiPush } from "./api";
+import { atenderPushLlamada } from "./llamada";
 import { leerMensajePush } from "./mensaje";
 import { presentarMensaje, prepararNotificaciones, quitarGrupoNativo } from "./nativo";
 
@@ -55,7 +56,12 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(TAREA_PUSH, async 
         );
         return;
     }
-    const mensaje = leerMensajePush(dataDe(data as Record<string, unknown>));
+    const crudo = dataDe(data as Record<string, unknown>);
+    // Una llamada entrante: la notificación de llamada del sistema (con la app cerrada también).
+    if (atenderPushLlamada(crudo, { usuarioId: sesion?.usuarioId ?? null, baseUrl: entorno().baseUrl })) {
+        return;
+    }
+    const mensaje = leerMensajePush(crudo);
     // Para otra persona (cambió la sesión del teléfono) o sin sesión: no se muestra.
     if (!mensaje || !sesion || mensaje.usuarioId !== sesion.usuarioId) {
         return;

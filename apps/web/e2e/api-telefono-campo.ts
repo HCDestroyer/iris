@@ -42,6 +42,7 @@ export async function simularTelefonoCampo(page: Page, campo: ApiCampo, o: Opcio
         dispositivos: ["panel", "app"],
         puede: { llamar: true, transferir: false, recibir: true },
         limite: { porDia: 60, usadasHoy: 2 },
+        guardia: { activa: false, estado: null, motivo: null, venceEn: null },
         ...o.mio,
     };
     let n = 0;

@@ -97,6 +97,10 @@ al log ni a la auditoría. La auditoría del dispositivo lleva `fin_fcm` (últim
   por ámbito) y `notificaciones.correo_pruebas` (tope y última prueba; sin host, destino ni
   credenciales); la purga de cada hora borra los de más de 180 días.
 
+- **Llamada entrante en la app** (`contratos/voz.md` §3.12, E4c fase 4; push.md tipo `llamada`): consume
+  `llamada.timbre_app` y `llamada.timbre_terminado` y manda a los teléfonos de la persona el push urgente
+  `llamada` (quién llama y la clave para rechazar, solo mientras el timbre suena; `ttl` de lo que le queda,
+  60 s como mucho). Sin preferencia de tipo: lo apaga la guardia. La clave nunca se guarda en los envíos.
 - **Llamada perdida** (`contratos/voz.md` §3.4): consume `llamada.perdida` y avisa por push a
   `usuarios[]` (quien tiene la conversación y quienes supervisan la cola) con el tipo `bandeja`
   (respeta ese interruptor y el «no molestar»), título «Llamada perdida» y `llamada_perdida: true`.
@@ -122,7 +126,8 @@ Aviso `argos_carga_vinculos` (0.14.0 §6.6): con `argos.carga_vinculos_detenida`
   (payloads en `contratos/eventos.md`, «Notificaciones push»); `notificaciones.avisos_creados`,
   `notificaciones.correo_enviado` y `notificaciones.correo_fallido` (avisos del panel).
 - **Consume:** `chat.mensaje_enviado`, `chat.mencion` (cuando el chat tenga menciones),
-  `conversacion.mencion`, `conversacion.aviso_sin_atender`, `orden.asignada`, `orden.programada` y
+  `conversacion.mencion`, `conversacion.aviso_sin_atender`, `llamada.perdida`, `llamada.timbre_app`,
+  `llamada.timbre_terminado`, `orden.asignada`, `orden.programada` y
   `asistente.tope_alcanzado`, `soporte.posible_falla_general` y `soporte.verificacion_vencida` (avisos
   del panel).
 
