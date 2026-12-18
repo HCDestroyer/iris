@@ -588,6 +588,14 @@ contables) y nunca la edita (`cuentas_bancarias.go`).
   Nunca el Wi-Fi, el texto de la bienvenida ni credenciales.
 - Lecturas: `LeerAprovisionamiento` (`GET /aprovisionamientos/:id`) y `LeerEquipo` (`GET /servicios/:id/equipo`;
   con el asistente, sin serie, MAC, modelo ni firmware).
+- **0.17.0 (paso Nodo, IPTV; A59 / B38):** `capacidades.iptv` se guarda en
+  `integracion.conectores.capacidades_iptv`; `EntregaCredencialesIPTV(empresa)` dice quién entrega las credenciales
+  de TV (`ninguno`, `iris`, `argos`; una empresa sin fila o un valor desconocido, `ninguno`) y si hay bloque de TV
+  (sin la marca, Argos < 0.17.0, no lo hay). `instalacion.aprovisionada` pasa a `argos.instalacion_resuelta` el bloque
+  `iptv` (usuario con el formato de Nodo, estado del abonado y cuántos equipos; nunca la contraseña) e
+  `instalacion.fallida`, `codigo_nodo` solo con `nodo_rechazo`. `LeerAprovisionamiento` suma `tipo`, `iptv` y
+  `codigo_nodo`, y acepta el paso `iptv`. Iris todavía no manda `iptv` ni llama `reintentar-iptv`, y `ContratoIris`
+  no sube a 0.17.0 hasta B38: informar ≥ 0.17.0 activa el paso Nodo en todos los servicios con IPTV.
 
 ## Contratos 0.10.0 y 0.10.1: contactos del cliente (A42, A46 / B22, B25)
 

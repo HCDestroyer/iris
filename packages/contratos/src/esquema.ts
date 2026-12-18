@@ -10712,8 +10712,10 @@ export interface components {
             actualizadaEn: string;
             /** Format: int64 */
             aprovisionamientoId: number | null;
-            /** @description Con fallido: equipo_no_encontrado, equipo_en_uso, sin_puerto, perfil_sin_mapear, sin_ip_disponible, olt_sin_respuesta, acs_sin_respuesta, servicio_no_pendiente, otro, o el código de Argos que rechazó el pedido (unidad_en_otra_bodega, wifi_no_disponible…) */
+            /** @description Con fallido: equipo_no_encontrado, equipo_en_uso, sin_puerto, perfil_sin_mapear, sin_ip_disponible, olt_sin_respuesta, acs_sin_respuesta, servicio_no_pendiente, nodo_no_disponible y nodo_rechazo (contrato 0.17.0, paso de TV: el servicio ya quedó activo), otro, o el código de Argos que rechazó el pedido (unidad_en_otra_bodega, wifi_no_disponible…) */
             causa: string | null;
+            /** @description La causa en palabras de la persona, sin nombres de sistemas; null si Iris no conoce la causa (mostrar detalle) */
+            causaTexto: string | null;
             /** @description Se pidió el Wi-Fi inicial (sin el nombre ni la clave) */
             conWifi: boolean;
             /** Format: date-time */
@@ -10731,7 +10733,7 @@ export interface components {
             intento: number;
             /** @enum {string} */
             origen: "campo" | "panel";
-            /** @description ip, equipo, wifi y activacion con su estado (si Argos los informó) */
+            /** @description ip, equipo, wifi, activacion e iptv (0.17.0, paso de TV) con su estado (si Argos los informó) */
             pasos: components["schemas"]["PasoAprovisionamiento"][] | null;
             /** Format: int64 */
             pedidoPor: number | null;

@@ -66,11 +66,38 @@ type CapacidadAprovisionamiento struct {
 	TR069     bool  `json:"tr069"`
 }
 
-// capacidadesEstado es `capacidades` de GET /integraciones/iris/estado (0.9.0 §4.3; equipos desde 0.14.3).
+// capacidadesEstado es `capacidades` de GET /integraciones/iris/estado (0.9.0 §4.3; equipos desde
+// 0.14.3; iptv desde 0.17.0).
 type capacidadesEstado struct {
 	Aprovisionamiento []CapacidadAprovisionamiento `json:"aprovisionamiento"`
 	Equipos           []CapacidadEquipos           `json:"equipos"`
+	IPTV              []CapacidadIPTV              `json:"iptv"`
 }
+
+// CapacidadIPTV: el paso Nodo de una empresa (0.17.0 §4.3): quién entrega al cliente las credenciales
+// de TV (el ajuste iptv.entrega_credenciales de Argos).
+type CapacidadIPTV struct {
+	EmpresaID           int64  `json:"empresa_id"`
+	EntregaCredenciales string `json:"entrega_credenciales"`
+}
+
+// Valores de capacidades.iptv[].entrega_credenciales (0.17.0 §4.3).
+const (
+	// EntregaIPTVNinguno: el técnico las entrega en persona (también una empresa sin fila o un valor
+	// que esta versión no conoce).
+	EntregaIPTVNinguno = "ninguno"
+	// EntregaIPTVIris: Iris las manda por su mensajería, solo si el técnico las escribió en Iris.
+	EntregaIPTVIris = "iris"
+	// EntregaIPTVArgos: las manda el notify de Argos.
+	EntregaIPTVArgos = "argos"
+)
+
+// Causas del paso Nodo en instalacion.fallida y GET /aprovisionamientos/:id (0.17.0 §12.2). Con
+// cualquiera de las dos el servicio ya quedó activo: solo falta la TV.
+const (
+	CausaNodoNoDisponible = "nodo_no_disponible" // reintentable
+	CausaNodoRechazo      = "nodo_rechazo"       // definitiva, con codigo_nodo
+)
 
 // CapacidadEquipos: las funciones del bloque E por empresa (0.14.3 §4.3).
 type CapacidadEquipos struct {
@@ -183,10 +210,44 @@ func (m *Modulo) funcionEquipos(ctx context.Context, q conector.DBTX, contrato *
 	return false, nil
 }
 
+// EntregaCredencialesIPTV: capacidades.iptv (0.17.0 §4.3) de la empresa en el conector activo. conTV
+// false: Argos no mandó la marca (Argos < 0.17.0) o no hay conector activo, e Iris no ofrece el bloque
+// de TV en la orden. Con la marca, una empresa sin fila o con un valor desconocido cuenta como ninguno.
+func (m *Modulo) EntregaCredencialesIPTV(ctx context.Context, q conector.DBTX, empresa int64) (entrega string, conTV bool, err error) {
+	var crudo []byte
+	err = q.QueryRow(ctx, `SELECT capacidades_iptv FROM integracion.conectores WHERE sistema = $1 AND estado = 'activo'
+		ORDER BY id DESC LIMIT 1`, Sistema).Scan(&crudo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if len(crudo) == 0 || string(crudo) == "null" {
+		return "", false, nil
+	}
+	var caps []CapacidadIPTV
+	if json.Unmarshal(crudo, &caps) != nil {
+		return EntregaIPTVNinguno, true, nil
+	}
+	for _, c := range caps {
+		if c.EmpresaID != empresa {
+			continue
+		}
+		switch c.EntregaCredenciales {
+		case EntregaIPTVIris, EntregaIPTVArgos:
+			return c.EntregaCredenciales, true, nil
+		}
+		return EntregaIPTVNinguno, true, nil
+	}
+	return EntregaIPTVNinguno, true, nil
+}
+
 // Funcion arma el argumento de Aprovisionamiento para una función de capacidades.equipos.
 func Funcion(f string) string { return "funcion:" + f }
 
-// guardarCapacidades guarda capacidades.aprovisionamiento del conector (null si Argos no la mandó).
+// guardarCapacidades guarda capacidades.aprovisionamiento, .equipos e .iptv del conector (cada una null
+// si Argos no la mandó).
 func guardarCapacidades(ctx context.Context, q conector.DBTX, conectorID int64, caps *capacidadesEstado) error {
 	var crudo []byte
 	if caps != nil && caps.Aprovisionamiento != nil {
@@ -202,8 +263,15 @@ func guardarCapacidades(ctx context.Context, q conector.DBTX, conectorID int64, 
 			return err
 		}
 	}
-	_, err := q.Exec(ctx, `UPDATE integracion.conectores SET capacidades_aprovisionamiento = $2, capacidades_equipos = $3 WHERE id = $1`,
-		conectorID, crudo, equipos)
+	var iptv []byte
+	if caps != nil && caps.IPTV != nil {
+		var err error
+		if iptv, err = json.Marshal(caps.IPTV); err != nil {
+			return err
+		}
+	}
+	_, err := q.Exec(ctx, `UPDATE integracion.conectores SET capacidades_aprovisionamiento = $2, capacidades_equipos = $3,
+		capacidades_iptv = $4 WHERE id = $1`, conectorID, crudo, equipos, iptv)
 	return err
 }
 
@@ -217,8 +285,9 @@ type evento090 struct {
 }
 
 var (
-	reCodigo  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,59}$`)
-	reClaveId = regexp.MustCompile(`^iris:[a-z_]+:[A-Za-z0-9:%._-]{1,200}$`)
+	reCodigo = regexp.MustCompile(`^[a-z][a-z0-9_]{0,59}$`)
+	// reClaveId: la operación admite guion desde la 0.17.0 (iris:aprovisionar-iptv:<orden_id>:<intento>).
+	reClaveId = regexp.MustCompile(`^iris:[a-z][a-z_-]*:[A-Za-z0-9:%._-]{1,200}$`)
 )
 
 // codigo: un código de Argos de la lista cerrada de forma (minúsculas y _); otro texto, nil.
@@ -270,6 +339,56 @@ type instalacionResuelta struct {
 		MAC      *string          `json:"mac"`
 		UnidadID *conector.Numero `json:"unidad_id"`
 	} `json:"equipo"`
+	// 0.17.0 (paso Nodo): el bloque de TV en aprovisionada (nunca la contraseña) y el code de Nodo en
+	// fallida con nodo_rechazo.
+	IPTV       *iptvArgos `json:"iptv"`
+	CodigoNodo *string    `json:"codigo_nodo"`
+}
+
+// iptvArgos es el bloque iptv de instalacion.aprovisionada y GET /aprovisionamientos/:id (0.17.0
+// §12.2). Argos nunca manda la contraseña; si llegara un campo de más, no se lee.
+type iptvArgos struct {
+	Usuario *string           `json:"usuario"`
+	Estado  *string           `json:"estado"`
+	Equipos []json.RawMessage `json:"equipos"`
+}
+
+// IPTVAprovisionamiento es lo que Iris guarda del bloque iptv (0.17.0 §12.2): el usuario de TV (con el
+// formato de Nodo; otro, null), el estado del abonado en Nodo y cuántos decodificadores o apps reportó.
+type IPTVAprovisionamiento struct {
+	Usuario *string `json:"usuario"`
+	Estado  *string `json:"estado"`
+	Equipos int     `json:"equipos"`
+}
+
+var (
+	reUsuarioIPTV    = regexp.MustCompile(`^[a-z0-9._-]{4,32}$`)
+	estadosAbonadoTV = map[string]bool{"pendiente": true, "activo": true, "corte": true, "baja": true}
+)
+
+// deIPTV normaliza el bloque iptv de Argos (nil sin paso Nodo).
+func deIPTV(p *iptvArgos) *IPTVAprovisionamiento {
+	if p == nil {
+		return nil
+	}
+	r := &IPTVAprovisionamiento{Equipos: len(p.Equipos)}
+	if p.Usuario != nil && reUsuarioIPTV.MatchString(*p.Usuario) {
+		u := *p.Usuario
+		r.Usuario = &u
+	}
+	if p.Estado != nil && estadosAbonadoTV[*p.Estado] {
+		e := *p.Estado
+		r.Estado = &e
+	}
+	return r
+}
+
+// codigoNodo: el code de Nodo, solo con la causa nodo_rechazo (0.17.0 §12.2).
+func codigoNodo(causa, cod *string) *string {
+	if causa == nil || *causa != CausaNodoRechazo {
+		return nil
+	}
+	return codigo(cod)
 }
 
 func clave(s *string) *string {
@@ -319,6 +438,9 @@ func de090(e conector.Entrante, con conectorbd.IntegracionConectore) (*evento090
 			if p.Equipo != nil {
 				d["equipo"] = map[string]any{"tipo": codigo(p.Equipo.Tipo), "unidad_id": p.Equipo.UnidadID.Entero()}
 			}
+			if tv := deIPTV(p.IPTV); tv != nil {
+				d["iptv"] = map[string]any{"usuario": tv.Usuario, "estado": tv.Estado, "equipos": tv.Equipos}
+			}
 		} else {
 			causa := codigo(p.Causa)
 			if causa == nil {
@@ -326,6 +448,9 @@ func de090(e conector.Entrante, con conectorbd.IntegracionConectore) (*evento090
 				causa = &otro
 			}
 			d["causa"], d["reintentable"], d["detalle"] = causa, p.Reintentable, detalleSeguro(p.Detalle)
+			if c := codigoNodo(causa, p.CodigoNodo); c != nil {
+				d["codigo_nodo"] = c
+			}
 		}
 		return &evento090{evento: EventoInstalacionResuelta, empresa: empresa, payload: d}, ""
 	case EventoWifiResuelto:
@@ -472,6 +597,11 @@ type Aprovisionamiento struct {
 	Reintentable   *bool                   `json:"reintentable"`
 	Detalle        *string                 `json:"detalle"`
 	ServicioEstado *string                 `json:"servicio_estado"`
+	// 0.17.0 (paso Nodo): instalacion o iptv (el reintento de solo la TV), el bloque de TV y el code de
+	// Nodo con nodo_rechazo.
+	Tipo       *string                `json:"tipo"`
+	IPTV       *IPTVAprovisionamiento `json:"iptv"`
+	CodigoNodo *string                `json:"codigo_nodo"`
 }
 
 // LeerAprovisionamiento lee el estado de un aprovisionamiento en Argos (si el webhook no llegó en 10
@@ -495,6 +625,9 @@ func (m *Modulo) LeerAprovisionamiento(ctx context.Context, id int64) (Aprovisio
 		Reintentable   *bool                   `json:"reintentable"`
 		Detalle        *string                 `json:"detalle"`
 		ServicioEstado *string                 `json:"servicio_estado"`
+		Tipo           *string                 `json:"tipo"`
+		IPTV           *iptvArgos              `json:"iptv"`
+		CodigoNodo     *string                 `json:"codigo_nodo"`
 	}
 	if err := cli.Pedir(ctx, http.MethodGet, "/aprovisionamientos/"+strconv.FormatInt(id, 10), nil, nil, true,
 		&conector.Recurso{Destino: &crudo}); err != nil {
@@ -522,12 +655,19 @@ func (m *Modulo) LeerAprovisionamiento(ctx context.Context, id int64) (Aprovisio
 		otro := "otro"
 		a.Causa = &otro
 	}
+	if crudo.Tipo != nil && tiposAprovisionamiento[*crudo.Tipo] {
+		t := *crudo.Tipo
+		a.Tipo = &t
+	}
+	a.IPTV, a.CodigoNodo = deIPTV(crudo.IPTV), codigoNodo(a.Causa, crudo.CodigoNodo)
 	return a, nil
 }
 
 var (
-	pasoValido       = map[string]bool{"ip": true, "equipo": true, "wifi": true, "activacion": true}
-	estadoPasoValido = map[string]bool{"pendiente": true, "hecho": true, "fallido": true, "no_aplica": true}
+	pasoValido = map[string]bool{"ip": true, "equipo": true, "wifi": true, "activacion": true, "iptv": true}
+	// tiposAprovisionamiento: tipo de GET /aprovisionamientos/:id (0.17.0).
+	tiposAprovisionamiento = map[string]bool{"instalacion": true, "iptv": true}
+	estadoPasoValido       = map[string]bool{"pendiente": true, "hecho": true, "fallido": true, "no_aplica": true}
 )
 
 // EstadoEquipo es GET /servicios/:id/equipo (§12.3). Nunca la clave Wi-Fi ni credenciales.

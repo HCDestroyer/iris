@@ -356,7 +356,14 @@
             ]
           },
           "causa": {
-            "description": "Con fallido: equipo_no_encontrado, equipo_en_uso, sin_puerto, perfil_sin_mapear, sin_ip_disponible, olt_sin_respuesta, acs_sin_respuesta, servicio_no_pendiente, otro, o el código de Argos que rechazó el pedido (unidad_en_otra_bodega, wifi_no_disponible…)",
+            "description": "Con fallido: equipo_no_encontrado, equipo_en_uso, sin_puerto, perfil_sin_mapear, sin_ip_disponible, olt_sin_respuesta, acs_sin_respuesta, servicio_no_pendiente, nodo_no_disponible y nodo_rechazo (contrato 0.17.0, paso de TV: el servicio ya quedó activo), otro, o el código de Argos que rechazó el pedido (unidad_en_otra_bodega, wifi_no_disponible…)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "causaTexto": {
+            "description": "La causa en palabras de la persona, sin nombres de sistemas; null si Iris no conoce la causa (mostrar detalle)",
             "type": [
               "string",
               "null"
@@ -405,7 +412,7 @@
             "type": "string"
           },
           "pasos": {
-            "description": "ip, equipo, wifi y activacion con su estado (si Argos los informó)",
+            "description": "ip, equipo, wifi, activacion e iptv (0.17.0, paso de TV) con su estado (si Argos los informó)",
             "items": {
               "$ref": "#/components/schemas/PasoAprovisionamiento"
             },
@@ -438,6 +445,7 @@
           "conWifi",
           "aprovisionamientoId",
           "causa",
+          "causaTexto",
           "reintentable",
           "detalle",
           "pasos",
