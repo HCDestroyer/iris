@@ -996,16 +996,37 @@ DELETE FROM campo.orden_claves_omision WHERE orden_id = @orden_id;
 -- Datos de Argos en vivo (migración campo_tiempo_real) ---------------------------------------
 
 -- name: TomarInstantaneasPorAvisar :many
--- Una tanda de la cola de instantáneas cambiadas (las más viejas primero). SKIP LOCKED: dos workers
--- no toman la misma; un cambio que llega mientras tanto vuelve a entrar a la cola al confirmar.
+-- Una tanda de la cola de instantáneas cambiadas (las más viejas primero), sin las apartadas ni las
+-- que esperan su reintento; con @entidad y @entidad_id, solo esa (fila por fila tras una tanda que
+-- falló). SKIP LOCKED: dos workers no toman la misma; un cambio que llega mientras tanto vuelve a
+-- entrar a la cola al confirmar.
 DELETE FROM campo.instantaneas_por_avisar
 WHERE (entidad, entidad_id) IN (
     SELECT c.entidad, c.entidad_id FROM campo.instantaneas_por_avisar c
+    WHERE c.apartada_en IS NULL AND (c.siguiente_en IS NULL OR c.siguiente_en <= now())
+      AND (sqlc.narg(entidad)::text IS NULL OR (c.entidad = sqlc.narg(entidad)::text AND c.entidad_id = sqlc.narg(entidad_id)::bigint))
     ORDER BY c.creado_en, c.entidad, c.entidad_id
     LIMIT @limite
     FOR UPDATE SKIP LOCKED
 )
 RETURNING entidad, entidad_id;
+
+-- name: InstantaneasPorAvisar :many
+-- Las que se pueden tomar ahora (para tomarlas de a una tras una tanda que falló).
+SELECT entidad, entidad_id FROM campo.instantaneas_por_avisar
+WHERE apartada_en IS NULL AND (siguiente_en IS NULL OR siguiente_en <= now())
+ORDER BY creado_en, entidad, entidad_id
+LIMIT @limite;
+
+-- name: FallaInstantanea :one
+-- Una fila que falló sola: un intento más, reintento con espera (1, 2, 4… min, hasta 1 h) y, al
+-- llegar a @max_intentos, apartada (no vuelve a tomarse hasta un cambio nuevo de esa entidad).
+UPDATE campo.instantaneas_por_avisar
+SET intentos = intentos + 1,
+    siguiente_en = now() + least(interval '1 hour', interval '1 minute' * power(2, intentos)),
+    apartada_en = CASE WHEN intentos + 1 >= @max_intentos::int THEN now() END
+WHERE entidad = @entidad AND entidad_id = @entidad_id
+RETURNING intentos, apartada_en;
 
 -- name: OrdenesVivasDeInstantaneas :many
 -- Órdenes abiertas asignadas a un técnico que muestran esos clientes o servicios de Argos.

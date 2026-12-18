@@ -1756,7 +1756,9 @@ export class MotorSync {
                 }
                 if (cambio.orden) {
                     borrar.delete(cambio.ordenId);
-                    if (local && datosDelClienteCambiaron(local.base, cambio.orden)) {
+                    // Una que estaba reasignada (sin red ni ubicación del servicio) no se compara: la
+                    // diferencia es por el recorte, no porque Argos cambiara algo.
+                    if (local && !local.reasignada && datosDelClienteCambiaron(local.base, cambio.orden)) {
                         this.clienteActualizado.add(cambio.ordenId);
                     }
                     poner.set(cambio.ordenId, { id: cambio.ordenId, base: cambio.orden, reasignada: false });
@@ -1796,7 +1798,7 @@ export class MotorSync {
         const ordenes = paquete.ordenes ?? [];
         for (const o of ordenes) {
             const local = this.ordenes.get(o.id);
-            if (local && datosDelClienteCambiaron(local.base, o)) {
+            if (local && !local.reasignada && datosDelClienteCambiaron(local.base, o)) {
                 this.clienteActualizado.add(o.id);
             }
         }

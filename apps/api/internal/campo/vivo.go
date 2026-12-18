@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -50,6 +52,22 @@ const TandaInstantaneas = 500
 // EntradaAvisarDatosArgos es la entrada de campo.avisar_datos_argos (el worker).
 type EntradaAvisarDatosArgos struct {
 	Limite int `json:"limite"`
+	// Entidad y EntidadID: solo esa fila de la cola (fila por fila tras una tanda que falló).
+	Entidad   string `json:"entidad,omitempty"`
+	EntidadID int64  `json:"entidadId,omitempty"`
+}
+
+// MaxIntentosInstantanea: una fila que falla sola esta cantidad de veces queda apartada.
+const MaxIntentosInstantanea = 5
+
+// muestraAuditoria: ids que la auditoría guarda de una tanda (además de los conteos).
+const muestraAuditoria = 20
+
+func muestra(ids []int64) []int64 {
+	if len(ids) > muestraAuditoria {
+		return ids[:muestraAuditoria]
+	}
+	return ids
 }
 
 // ResultadoAvisarDatosArgos: una tanda de la cola.
@@ -77,11 +95,22 @@ func (m *Modulo) nuevoAvisarDatosArgos() *auditoria.Caso[EntradaAvisarDatosArgos
 				limite = TandaInstantaneas
 			}
 			q := campobd.New(t)
-			cola, err := q.TomarInstantaneasPorAvisar(ctx, int32(limite)) //nolint:gosec // ≤ 5000
+			p := campobd.TomarInstantaneasPorAvisarParams{Limite: int32(limite)} //nolint:gosec // ≤ 5000
+			if in.Entidad != "" {
+				p.Entidad, p.EntidadID, p.Limite = &in.Entidad, &in.EntidadID, 1
+			}
+			cola, err := q.TomarInstantaneasPorAvisar(ctx, p)
 			if err != nil {
 				return r, err
 			}
-			r.Instantaneas, r.HayMas = len(cola), len(cola) == limite
+			if m.antesDeAvisar != nil {
+				for _, c := range cola {
+					if err := m.antesDeAvisar(c.Entidad, c.EntidadID); err != nil {
+						return r, err
+					}
+				}
+			}
+			r.Instantaneas, r.HayMas = len(cola), in.Entidad == "" && len(cola) == limite
 			clientes, servicios := []int64{}, []int64{}
 			for _, c := range cola {
 				if c.Entidad == "cliente" {
@@ -131,26 +160,71 @@ func (m *Modulo) nuevoAvisarDatosArgos() *auditoria.Caso[EntradaAvisarDatosArgos
 				}
 			}
 			t.FijarEmpresa(0)
+			// Conteos y una muestra: una sincronización masiva no deja arreglos enormes en la auditoría.
 			t.Anotar(map[string]any{"instantaneas": r.Instantaneas, "clientes": len(clientes), "servicios": len(servicios),
-				"ordenes": r.Ordenes, "tecnicos": r.Tecnicos})
+				"ordenes": len(r.Ordenes), "tecnicos": len(r.Tecnicos),
+				"muestra_ordenes": muestra(r.Ordenes), "muestra_tecnicos": muestra(r.Tecnicos)})
 			return r, nil
 		},
 	})
 }
 
 // AvisarPendientes vacía la cola de instantáneas por tandas (como sistema). maxTandas acota una
-// pasada; lo que quede sale en la siguiente.
+// pasada; lo que quede sale en la siguiente. Si una tanda falla, toma esas filas de a una: la que
+// vuelve a fallar suma un intento, espera su reintento y al quinto queda apartada (con su log), así
+// una fila mala no atasca la cola.
 func (m *Modulo) AvisarPendientes(ctx context.Context, bd nucleo.BD, maxTandas int) (int, error) {
+	return m.avisarPendientes(ctx, bd, maxTandas, slog.Default())
+}
+
+func (m *Modulo) avisarPendientes(ctx context.Context, bd nucleo.BD, maxTandas int, log *slog.Logger) (int, error) {
 	sctx := nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalWorker), bd)
 	ordenes := 0
 	for i := 0; i < maxTandas; i++ {
 		r, err := m.AvisarDatosArgos.Ejecutar(sctx, EntradaAvisarDatosArgos{Limite: TandaInstantaneas})
 		if err != nil {
-			return ordenes, err
+			if ctx.Err() != nil {
+				return ordenes, err
+			}
+			log.WarnContext(ctx, "campo: falló una tanda de datos de Argos; se toman de a una", "err", err)
+			n, err := m.avisarDeAUna(sctx, bd, log)
+			return ordenes + n, err
 		}
 		ordenes += len(r.Ordenes)
 		if !r.HayMas {
 			break
+		}
+	}
+	return ordenes, nil
+}
+
+// avisarDeAUna procesa la cola fila por fila (cada una en su transacción) y aparta las que fallan.
+func (m *Modulo) avisarDeAUna(sctx context.Context, bd nucleo.BD, log *slog.Logger) (int, error) {
+	q := campobd.New(bd)
+	filas, err := q.InstantaneasPorAvisar(sctx, TandaInstantaneas)
+	if err != nil {
+		return 0, err
+	}
+	ordenes := 0
+	for _, f := range filas {
+		r, err := m.AvisarDatosArgos.Ejecutar(sctx, EntradaAvisarDatosArgos{Entidad: f.Entidad, EntidadID: f.EntidadID})
+		if err == nil {
+			ordenes += len(r.Ordenes)
+			continue
+		}
+		if sctx.Err() != nil {
+			return ordenes, err
+		}
+		falla, ferr := q.FallaInstantanea(sctx, campobd.FallaInstantaneaParams{MaxIntentos: MaxIntentosInstantanea, Entidad: f.Entidad, EntidadID: f.EntidadID})
+		if ferr != nil {
+			return ordenes, ferr
+		}
+		if falla.ApartadaEn != nil {
+			log.ErrorContext(sctx, "campo: dato de Argos apartado de la cola tras fallar", "entidad", f.Entidad, "entidad_id", f.EntidadID,
+				"intentos", falla.Intentos, "err", err)
+		} else {
+			log.WarnContext(sctx, "campo: dato de Argos que falló; se reintenta más tarde", "entidad", f.Entidad, "entidad_id", f.EntidadID,
+				"intentos", falla.Intentos, "err", err)
 		}
 	}
 	return ordenes, nil
@@ -175,7 +249,7 @@ func (m *Modulo) EscucharInstantaneas(ctx context.Context, pool *pgxpool.Pool, l
 	tic := time.NewTicker(barrido)
 	defer tic.Stop()
 	for {
-		if _, err := m.AvisarPendientes(ctx, pool, 40); err != nil && ctx.Err() == nil {
+		if _, err := m.avisarPendientes(ctx, pool, 40, log); err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "campo: avisar datos de Argos", "err", err)
 		}
 		select {
@@ -240,10 +314,18 @@ type ConfigVivo struct {
 	// EntreAvisos: un flujo avisa como mucho una vez en este tiempo (2 s); lo que llega en medio
 	// sale junto en el siguiente aviso.
 	EntreAvisos time.Duration
-	// PorUsuario: flujos abiertos por técnico (3; el cuarto, 429 demasiados_flujos).
+	// PorUsuario: flujos abiertos por técnico en este proceso (3; el cuarto, 429 demasiados_flujos).
+	// Es por proceso: con varias réplicas de la API, cada una cuenta los suyos.
 	PorUsuario int
 	// Maximo: flujos abiertos en el proceso (2000; más, 503 flujos_agotados).
 	Maximo int
+	// Lecturas: lecturas de la base a la vez desde los flujos (cabeza del feed y revalidación; 16).
+	// Un NOTIFY "*" (el LISTEN se reconectó) o una sincronización masiva despiertan a muchos flujos
+	// juntos: hacen fila aquí en vez de pedir todos una conexión del pool.
+	Lecturas int
+	// RetrasoTodos: al despertar a todos con "*", cada flujo espera un tiempo al azar hasta este
+	// (5 s) antes de leer, para no llegar todos a la vez.
+	RetrasoTodos time.Duration
 }
 
 func (c ConfigVivo) conDefectos() ConfigVivo {
@@ -262,6 +344,12 @@ func (c ConfigVivo) conDefectos() ConfigVivo {
 	if c.Maximo <= 0 {
 		c.Maximo = 2000
 	}
+	if c.Lecturas <= 0 {
+		c.Lecturas = 16
+	}
+	if c.RetrasoTodos <= 0 {
+		c.RetrasoTodos = 5 * time.Second
+	}
 	return c
 }
 
@@ -275,6 +363,8 @@ type difusorCampo struct {
 type subCampo struct {
 	usuario int64
 	c       chan struct{}
+	// todos: el último aviso fue "*" (se lee con un retraso al azar).
+	todos atomic.Bool
 }
 
 func nuevoDifusorCampo() *difusorCampo {
@@ -323,6 +413,9 @@ func (d *difusorCampo) avisar(payload string) {
 	defer d.mu.Unlock()
 	for s := range d.subs {
 		if todos || s.usuario == usuario {
+			if todos {
+				s.todos.Store(true)
+			}
 			select {
 			case s.c <- struct{}{}:
 			default:
@@ -379,9 +472,32 @@ func sigueValiendo(ctx context.Context, bd nucleo.BD) bool {
 	return err == nil && contexto.PermisosDe(nctx).Tiene(string(nucleo.PermCampoSincronizar))
 }
 
+// conLectura corre fn con un turno del semáforo de lecturas (ConfigVivo.Lecturas). false si ctx
+// terminó esperando.
+func (m *Modulo) conLectura(ctx context.Context, fn func()) bool {
+	select {
+	case m.lecturas <- struct{}{}:
+	case <-ctx.Done():
+		return false
+	}
+	defer func() { <-m.lecturas }()
+	if m.alLeerVivo != nil {
+		m.alLeerVivo(true)
+		defer m.alLeerVivo(false)
+	}
+	fn()
+	return true
+}
+
+// revalidar: sigueValiendo con un turno del semáforo.
+func (m *Modulo) revalidar(ctx context.Context, bd nucleo.BD) bool {
+	vale := false
+	return m.conLectura(ctx, func() { vale = sigueValiendo(ctx, bd) }) && vale
+}
+
 // transmitirEventos escribe el flujo: un evento `cambios` al abrir (la app se pone al día) y otro
-// cada vez que crece el feed del técnico, como mucho uno cada EntreAvisos. Sin datos: el `id` es la
-// cabeza del feed y `data` es `{}`. Cierra si la credencial deja de valer, al pasar DuracionMax o
+// cada vez que crece el feed del técnico, como mucho uno cada EntreAvisos. Sin datos: el `id` es un
+// contador propio del flujo (1, 2, 3…; nunca el id del feed, que es global) y `data` es `{}`. Cierra si la credencial deja de valer, al pasar DuracionMax o
 // cuando el cliente se va.
 func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f flujoCampo, sub *subCampo, quitar func()) {
 	defer quitar()
@@ -410,14 +526,16 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 		return
 	}
 	q := campobd.New(bd)
-	aviso := func(cabeza int64) bool {
+	avisos := 0
+	aviso := func() bool {
 		plazo()
-		_, _ = fmt.Fprintf(bw, "id: %d\nevent: cambios\ndata: {}\n\n", cabeza)
+		avisos++
+		_, _ = fmt.Fprintf(bw, "id: %d\nevent: cambios\ndata: {}\n\n", avisos)
 		return enviar()
 	}
 	_, _ = fmt.Fprintf(bw, "retry: 3000\n\n")
 	enviado := f.cabeza
-	if !aviso(enviado) {
+	if !aviso() {
 		return
 	}
 	latido := time.NewTicker(cfg.Latido)
@@ -432,7 +550,7 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 		case <-fin.C:
 			return
 		case <-latido.C:
-			if !sigueValiendo(ctx, bd) {
+			if !m.revalidar(ctx, bd) {
 				return
 			}
 			plazo()
@@ -441,8 +559,13 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 				return
 			}
 		case <-sub.c:
-			// Junta los avisos que llegan seguidos (una sincronización masiva) en uno.
-			if espera := cfg.EntreAvisos - time.Since(ultimoAviso); espera > 0 {
+			// Junta los avisos que llegan seguidos (una sincronización masiva) en uno. Tras un "*"
+			// (todos a la vez), además, un retraso al azar para no leer todos juntos.
+			espera := cfg.EntreAvisos - time.Since(ultimoAviso)
+			if sub.todos.Swap(false) {
+				espera = max(espera, rand.N(cfg.RetrasoTodos)) //nolint:gosec // reparto en el tiempo, no seguridad
+			}
+			if espera > 0 {
 				select {
 				case <-ctx.Done():
 					return
@@ -451,7 +574,17 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 				case <-time.After(espera):
 				}
 			}
-			cabeza, err := q.UltimoCambio(ctx, f.tecnico)
+			// La cabeza y, si creció, la revalidación, en un mismo turno del semáforo de lecturas.
+			var cabeza int64
+			var err error
+			vale := true
+			if !m.conLectura(ctx, func() {
+				if cabeza, err = q.UltimoCambio(ctx, f.tecnico); err == nil && cabeza > enviado {
+					vale = sigueValiendo(ctx, bd)
+				}
+			}) {
+				return
+			}
 			if err != nil {
 				if ctx.Err() == nil {
 					slog.WarnContext(ctx, "campo: leer la cabeza del feed", "err", err)
@@ -461,11 +594,11 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 			if cabeza <= enviado {
 				continue
 			}
-			if !sigueValiendo(ctx, bd) {
+			if !vale {
 				return
 			}
 			enviado, ultimoAviso = cabeza, time.Now()
-			if !aviso(cabeza) {
+			if !aviso() {
 				return
 			}
 		}

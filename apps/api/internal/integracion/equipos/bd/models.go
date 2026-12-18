@@ -351,9 +351,12 @@ type CampoFirma struct {
 }
 
 type CampoInstantaneasPorAvisar struct {
-	Entidad   string
-	EntidadID int64
-	CreadoEn  time.Time
+	Entidad     string
+	EntidadID   int64
+	CreadoEn    time.Time
+	Intentos    int32
+	SiguienteEn *time.Time
+	ApartadaEn  *time.Time
 }
 
 type CampoOperacionesSync struct {

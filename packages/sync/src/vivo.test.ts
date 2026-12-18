@@ -279,4 +279,26 @@ describe("motor y aviso en vivo", () => {
         expect((uno?.notas ?? []).map((n) => n.texto)).toContain("Portón verde");
         expect(motor.obtenerOrden(2)?.datosClienteActualizados).toBe(true);
     });
+
+    it("una orden que volvió tras estar reasignada no muestra el aviso (el recorte no es un cambio de Argos)", async () => {
+        const { motor, transporte } = await montar();
+        const conServicio = ordenDePrueba(1, {
+            version: 2,
+            servicio: { id: 201, codigo: "S-201", plan: "Fibra 50", estado: "activo", ip: "100.64.1.9", router: "Nodo Norte", direccion: "Lote 9", lat: 14.6, lon: -90.5, sincronizadoEn: "2026-10-28T15:00:00Z" },
+        });
+        transporte.cambios = () => ({ cambios: [{ tipo: "actualizada", ordenId: 1, orden: conServicio }], cursor: "c1b", hayMas: false });
+        await motor.sincronizar();
+        motor.descartarDatosCliente(1);
+        await motor.registrar("nota.agregar", 1, { texto: "pendiente" });
+        transporte.lote = () => ({ resultados: [] });
+        // Se la quitan con algo en la cola: se conserva reasignada, sin la red ni la ubicación.
+        transporte.cambios = () => ({ cambios: [{ tipo: "reasignada", ordenId: 1 }], cursor: "c2", hayMas: false });
+        await motor.sincronizar().catch(() => undefined);
+        expect(motor.obtenerOrden(1)?.reasignada).toBe(true);
+        // Se la devuelven tal como estaba en el servidor.
+        transporte.cambios = () => ({ cambios: [{ tipo: "nueva", ordenId: 1, orden: { ...conServicio, version: 3 } }], cursor: "c3", hayMas: false });
+        await motor.sincronizar().catch(() => undefined);
+        expect(motor.obtenerOrden(1)?.reasignada).toBe(false);
+        expect(motor.obtenerOrden(1)?.datosClienteActualizados).toBe(false);
+    });
 });

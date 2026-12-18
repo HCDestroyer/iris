@@ -2082,6 +2082,35 @@ func (q *Queries) EstadoServicioArgos(ctx context.Context, id int64) (string, er
 	return estado, err
 }
 
+const fallaInstantanea = `-- name: FallaInstantanea :one
+UPDATE campo.instantaneas_por_avisar
+SET intentos = intentos + 1,
+    siguiente_en = now() + least(interval '1 hour', interval '1 minute' * power(2, intentos)),
+    apartada_en = CASE WHEN intentos + 1 >= $1::int THEN now() END
+WHERE entidad = $2 AND entidad_id = $3
+RETURNING intentos, apartada_en
+`
+
+type FallaInstantaneaParams struct {
+	MaxIntentos int32
+	Entidad     string
+	EntidadID   int64
+}
+
+type FallaInstantaneaRow struct {
+	Intentos   int32
+	ApartadaEn *time.Time
+}
+
+// Una fila que falló sola: un intento más, reintento con espera (1, 2, 4… min, hasta 1 h) y, al
+// llegar a @max_intentos, apartada (no vuelve a tomarse hasta un cambio nuevo de esa entidad).
+func (q *Queries) FallaInstantanea(ctx context.Context, arg FallaInstantaneaParams) (FallaInstantaneaRow, error) {
+	row := q.db.QueryRow(ctx, fallaInstantanea, arg.MaxIntentos, arg.Entidad, arg.EntidadID)
+	var i FallaInstantaneaRow
+	err := row.Scan(&i.Intentos, &i.ApartadaEn)
+	return i, err
+}
+
 const fijarResultadoOperacion = `-- name: FijarResultadoOperacion :exec
 UPDATE campo.operaciones_sync SET resultado = $1, updated_at = now() WHERE id = $2
 `
@@ -3068,6 +3097,39 @@ func (q *Queries) InsertarPosiciones(ctx context.Context, arg InsertarPosiciones
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const instantaneasPorAvisar = `-- name: InstantaneasPorAvisar :many
+SELECT entidad, entidad_id FROM campo.instantaneas_por_avisar
+WHERE apartada_en IS NULL AND (siguiente_en IS NULL OR siguiente_en <= now())
+ORDER BY creado_en, entidad, entidad_id
+LIMIT $1
+`
+
+type InstantaneasPorAvisarRow struct {
+	Entidad   string
+	EntidadID int64
+}
+
+// Las que se pueden tomar ahora (para tomarlas de a una tras una tanda que falló).
+func (q *Queries) InstantaneasPorAvisar(ctx context.Context, limite int32) ([]InstantaneasPorAvisarRow, error) {
+	rows, err := q.db.Query(ctx, instantaneasPorAvisar, limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstantaneasPorAvisarRow
+	for rows.Next() {
+		var i InstantaneasPorAvisarRow
+		if err := rows.Scan(&i.Entidad, &i.EntidadID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const intentosDeUnidadEnOrden = `-- name: IntentosDeUnidadEnOrden :one
@@ -5535,12 +5597,20 @@ const tomarInstantaneasPorAvisar = `-- name: TomarInstantaneasPorAvisar :many
 DELETE FROM campo.instantaneas_por_avisar
 WHERE (entidad, entidad_id) IN (
     SELECT c.entidad, c.entidad_id FROM campo.instantaneas_por_avisar c
+    WHERE c.apartada_en IS NULL AND (c.siguiente_en IS NULL OR c.siguiente_en <= now())
+      AND ($1::text IS NULL OR (c.entidad = $1::text AND c.entidad_id = $2::bigint))
     ORDER BY c.creado_en, c.entidad, c.entidad_id
-    LIMIT $1
+    LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
 RETURNING entidad, entidad_id
 `
+
+type TomarInstantaneasPorAvisarParams struct {
+	Entidad   *string
+	EntidadID *int64
+	Limite    int32
+}
 
 type TomarInstantaneasPorAvisarRow struct {
 	Entidad   string
@@ -5548,10 +5618,12 @@ type TomarInstantaneasPorAvisarRow struct {
 }
 
 // Datos de Argos en vivo (migración campo_tiempo_real) ---------------------------------------
-// Una tanda de la cola de instantáneas cambiadas (las más viejas primero). SKIP LOCKED: dos workers
-// no toman la misma; un cambio que llega mientras tanto vuelve a entrar a la cola al confirmar.
-func (q *Queries) TomarInstantaneasPorAvisar(ctx context.Context, limite int32) ([]TomarInstantaneasPorAvisarRow, error) {
-	rows, err := q.db.Query(ctx, tomarInstantaneasPorAvisar, limite)
+// Una tanda de la cola de instantáneas cambiadas (las más viejas primero), sin las apartadas ni las
+// que esperan su reintento; con @entidad y @entidad_id, solo esa (fila por fila tras una tanda que
+// falló). SKIP LOCKED: dos workers no toman la misma; un cambio que llega mientras tanto vuelve a
+// entrar a la cola al confirmar.
+func (q *Queries) TomarInstantaneasPorAvisar(ctx context.Context, arg TomarInstantaneasPorAvisarParams) ([]TomarInstantaneasPorAvisarRow, error) {
+	rows, err := q.db.Query(ctx, tomarInstantaneasPorAvisar, arg.Entidad, arg.EntidadID, arg.Limite)
 	if err != nil {
 		return nil, err
 	}

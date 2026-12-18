@@ -62,7 +62,8 @@ export interface MotorDeSesion {
     /** Operaciones sensibles que se borraron al abrir (más de 7 días o ilegibles): se avisa. */
     borradasPorSeguridad?: number;
     /** El teléfono de la empresa en la API (con la empresa de esta cola). Sin él, solo «desde mi celular». */
-    telefono?: TelefonoApi;    /**
+    telefono?: TelefonoApi;
+    /**
      * Aviso en vivo (`GET /campo/eventos`): con la app al frente, un cambio del servidor (datos de
      * Argos, despacho) despierta al motor al momento. Sin él, el sondeo de cada minuto.
      */

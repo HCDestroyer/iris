@@ -235,6 +235,10 @@ type Modulo struct {
 	abrirEventosCaso *auditoria.Caso[struct{}, flujoCampo]
 	difusor          *difusorCampo
 	vivo             ConfigVivo
+	lecturas         chan struct{}
+	// Ganchos de pruebas (export_test.go).
+	antesDeAvisar func(entidad string, id int64) error
+	alLeerVivo    func(entrar bool)
 	// MoverAlTitular: argos.titular_cambiado pasa las órdenes abiertas al titular nuevo (B17).
 	MoverAlTitular *auditoria.Caso[EntradaTitularArgos, ResultadoTitularArgos]
 	// AplicarDatosArgos / DescartarDatosArgos: despacho atiende «Dato de Argos cambió».
@@ -310,6 +314,7 @@ func Nuevo(cfg Config) *Modulo {
 	}
 	cfg.Posiciones = cfg.Posiciones.conDefectos()
 	m := &Modulo{cfg: cfg, difusor: nuevoDifusorCampo(), vivo: cfg.Vivo.conDefectos()}
+	m.lecturas = make(chan struct{}, m.vivo.Lecturas)
 	m.CrearOrden = &argos.ConInstantanea[EntradaCrearOrden, Orden]{
 		Caso: m.nuevoCrearOrden(), Permiso: nucleo.PermOrdenesCrear, Asegurar: cfg.AsegurarArgos,
 		Ids: func(in EntradaCrearOrden) (*int64, *int64) { return in.ClienteID, in.ServicioID },

@@ -253,12 +253,17 @@ momento, sin recargar.
 
 - **Detección (Postgres):** un disparador en `integracion.argos_clientes` y `argos_servicios` anota
   en `campo.instantaneas_por_avisar` (una fila por entidad) el cliente o servicio que cambió en algo
-  que ve el técnico (nombre, código, teléfono, móvil, dirección, coordenadas, referencia, contacto,
-  plan, router, zona, IP, estado, precio, tipo de servicio, titular o empresa; `sincronizado_en` y lo
-  demás no cuentan), al darse de alta o al borrarse, **solo si tiene una orden abierta asignada**
+  que ve el técnico (lo de `ClienteCampo` y `ServicioCampo`: nombre, código, teléfono, móvil,
+  dirección, coordenadas, estado; plan, zona, router, IP, precio, tipo de servicio y componentes;
+  más el titular y la empresa. Referencia, contacto en sitio, tipo de cliente, NIT, correo y
+  `sincronizado_en` no cuentan), al darse de alta o al borrarse, **solo si tiene una orden abierta asignada**
   (índices `ordenes_*_vivas_idx`). Así cubre todo lo que reescribe la instantánea: webhooks
   `cliente.*` y `servicio.*`, «Refrescar» de la ficha, la relectura de 24 h y la primera
   sincronización, sin tocar el conector. Avisa con `NOTIFY iris_campo_instantanea` (sin datos).
+- **Fila mala:** si una tanda falla, se toman de a una (cada una en su transacción); la que vuelve a
+  fallar suma `intentos`, espera su reintento (1, 2, 4… min, hasta 1 h) y al quinto queda apartada
+  (`apartada_en`, con log de error). Un cambio nuevo de esa entidad la reinicia. La auditoría de
+  cada tanda guarda conteos y una muestra de 20 órdenes y técnicos.
 - **Worker** (`EscucharInstantaneas` en `cmd/worker`): `LISTEN` con una espera de 1 s para juntar
   ráfagas y un barrido cada minuto. Toma la cola por tandas de 500 (`DELETE … FOR UPDATE SKIP
   LOCKED`: dos workers no se pisan; un cambio que llega mientras tanto vuelve a la cola) con el caso
@@ -269,10 +274,13 @@ momento, sin recargar.
 - **Aviso en vivo** (`GET /api/v1/campo/eventos`, SSE, `campo.sincronizar`): cada fila del feed hace
   `NOTIFY iris_campo` con el id del técnico (disparador en `campo.orden_cambios`, así avisa todo lo
   que entra al feed: datos de Argos, reasignar, reprogramar, cancelar…). La API (`EscucharFeed` en
-  `cmd/iris`) despierta los flujos de ese técnico. El flujo manda `event: cambios`, `id` = cabeza
-  del feed y `data: {}` al abrir y cuando la cabeza crece, como mucho uno cada 2 s; nunca datos. Se
+  `cmd/iris`) despierta los flujos de ese técnico. El flujo manda `event: cambios`, `id` = un
+  contador propio del flujo (nunca el id del feed, que es global) y `data: {}` al abrir y cuando la cabeza crece, como mucho uno cada 2 s; nunca datos. Se
   revalida la credencial y el permiso en cada latido (25 s) y antes de avisar; cierra a los 30 min;
-  3 flujos por técnico (429 `demasiados_flujos`) y 2000 por proceso (503 `flujos_agotados`). La app
+  3 flujos por técnico **en cada proceso** de la API (con varias réplicas el tope es por réplica; 429
+  `demasiados_flujos`) y 2000 por proceso (503 `flujos_agotados`). Las lecturas de la base de los
+  flujos (cabeza del feed y revalidación) pasan por un semáforo de 16 a la vez, y un `NOTIFY` `*`
+  (el `LISTEN` se reconectó) despierta a cada flujo con un retraso al azar de hasta 5 s. La app
   pide `GET /campo/cambios`, que filtra por empresa activa y por «es suya».
 - **Masivo:** solo entran entidades con órdenes abiertas, una fila por entidad, el feed junta los
   cambios de una orden en una entrada al leerlos y cada flujo avisa como mucho cada 2 s.

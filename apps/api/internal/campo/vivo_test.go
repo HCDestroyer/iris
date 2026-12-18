@@ -3,12 +3,14 @@ package campo_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,8 +75,20 @@ func TestDatosArgosEnVivo(t *testing.T) {
 		t.Fatalf("paquete: %+v", p1.Ordenes)
 	}
 
+	// La cola vacía antes (otras pruebas del paquete dejan filas): la tanda de abajo es solo esta.
+	avisar()
+	p1 = deber(e.m.Paquete(c1, campo.EntradaPaquete{}))(t)
+	p2 = deber(e.m.Paquete(c2, campo.EntradaPaquete{}))(t)
+
 	// Cambiar solo sincronizado_en (una relectura sin cambios) no avisa.
 	exec("UPDATE integracion.argos_clientes SET sincronizado_en = now() + interval '1 minute', version_datos = 3 WHERE id = 96751")
+	// Lo que el técnico no ve tampoco: referencia, tipo, zona, NIT del cliente; referencia,
+	// contacto, nombre o plan_id del servicio.
+	exec("UPDATE integracion.argos_clientes SET referencia = 'Portón verde', tipo = 'empresa', zona_nombre = 'Zona 9', nit_cui = '123' WHERE id = 96751")
+	exec("UPDATE integracion.argos_servicios SET referencia = 'Casa 2', contacto_nombre = 'Ana', contacto_telefono = '5555', nombre = 'Casa' WHERE id = 967510")
+	if enCola("cliente", 96751)+enCola("servicio", 967510) != 0 {
+		t.Fatal("lo que el técnico no ve no se avisa")
+	}
 	if enCola("cliente", 96751) != 0 {
 		t.Fatal("una relectura sin cambios no se avisa")
 	}
@@ -99,7 +113,7 @@ func TestDatosArgosEnVivo(t *testing.T) {
 		t.Fatalf("cambios del técnico 2: %+v", cc2.Cambios)
 	}
 	// Auditado, y un evento por orden (sin datos del cliente).
-	if n := contar(t, "SELECT count(*) FROM auditoria.acciones WHERE accion = 'campo.avisar_datos_argos' AND entrada -> 'auditoria' -> 'ordenes' @> to_jsonb(ARRAY[$1::bigint])", o1.ID); n != 1 {
+	if n := contar(t, "SELECT count(*) FROM auditoria.acciones WHERE accion = 'campo.avisar_datos_argos' AND entrada -> 'auditoria' -> 'muestra_ordenes' @> to_jsonb(ARRAY[$1::bigint]) AND (entrada -> 'auditoria' ->> 'ordenes')::int >= 2", o1.ID); n != 1 {
 		t.Fatalf("auditoría: %d", n)
 	}
 	ev := ultimo(t, eventosDe(t, o1.ID), "orden.datos_argos_refrescados")
@@ -283,7 +297,10 @@ func TestEventosCampoSSE(t *testing.T) {
 	if status != http.StatusOK || !strings.HasPrefix(tipo, "text/event-stream") {
 		t.Fatalf("abrir: %d %s", status, tipo)
 	}
-	inicial := esperarCambios(lineas)
+	// El id es un contador del flujo (nunca el id del feed, que es global).
+	if inicial := esperarCambios(lineas); inicial != "1" {
+		t.Fatalf("primer id: %q", inicial)
+	}
 	lineasOtro, _, _ := abrir(otro)
 	esperarCambios(lineasOtro)
 
@@ -296,8 +313,8 @@ func TestEventosCampoSSE(t *testing.T) {
 	if r.status != http.StatusOK {
 		t.Fatalf("programar: %d %s", r.status, r.crudo)
 	}
-	if siguiente := esperarCambios(lineas); siguiente == inicial {
-		t.Fatalf("la cabeza debía avanzar: %s", siguiente)
+	if siguiente := esperarCambios(lineas); siguiente != "2" {
+		t.Fatalf("segundo id: %q", siguiente)
 	}
 	// El otro técnico no se entera, y sobrevive al WriteTimeout con latidos.
 	nada(lineasOtro, 1500*time.Millisecond)
@@ -327,3 +344,155 @@ func TestEventosCampoSSE(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Una fila mala no atasca la cola: la tanda falla, se toman de a una, la buena pasa y la mala suma
+// intentos con espera hasta quedar apartada; un cambio nuevo de esa entidad le da otra oportunidad.
+func TestDatosArgosEnVivoFilaMala(t *testing.T) {
+	e := nuevoEntorno()
+	d, t1 := despacho(t), tecnico(t)
+	cd := como(t, d, "despacho")
+	pool := pruebas.Pool(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO integracion.argos_clientes (id, empresa_id, empresas, nombre, codigo, sincronizado_en, version_datos)
+		VALUES (96761, 0, '{}', 'Bueno', 'C-96761', now(), 2), (96762, 0, '{}', 'Malo', 'C-96762', now(), 2)`)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DELETE FROM campo.instantaneas_por_avisar WHERE entidad_id IN (96761, 96762)")
+		_, _ = pool.Exec(ctx, "DELETE FROM integracion.argos_clientes WHERE id IN (96761, 96762)")
+	})
+	asegurarZona(t, 3)
+	ordenDe := func(cliente int64, horas int) campo.Orden {
+		o := deber(e.m.CrearOrden.Ejecutar(cd, campo.EntradaCrearOrden{Tipo: "visita", Direccion: ptr("Zona 3"), ZonaID: ptr(int64(3)), ClienteID: &cliente}))(t)
+		return deber(e.m.ProgramarOrden.Ejecutar(cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, TecnicoID: &t1,
+			Inicio: inicio.Add(time.Duration(horas) * time.Hour)}))(t)
+	}
+	bueno, malo := ordenDe(96761, 1), ordenDe(96762, 3)
+	e.m.FijarAntesDeAvisar(func(entidad string, id int64) error {
+		if id == 96762 {
+			return errors.New("fila mala")
+		}
+		return nil
+	})
+	exec("UPDATE integracion.argos_clientes SET nombre = nombre || ' (nuevo)' WHERE id IN (96761, 96762)")
+	enFeed := func(orden int64) int {
+		return contar(t, "SELECT count(*) FROM campo.orden_cambios WHERE orden_id = $1 AND tipo = 'actualizada'", orden)
+	}
+	fila := func() (intentos int, apartada bool) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, "SELECT intentos, apartada_en IS NOT NULL FROM campo.instantaneas_por_avisar WHERE entidad = 'cliente' AND entidad_id = 96762").
+			Scan(&intentos, &apartada); err != nil {
+			t.Fatal(err)
+		}
+		return intentos, apartada
+	}
+	deber(e.m.AvisarPendientes(pruebas.ContextoSistema(pool), pool, 10))(t)
+	if enFeed(bueno.ID) != 1 || enFeed(malo.ID) != 0 {
+		t.Fatalf("la buena pasa y la mala no: %d %d", enFeed(bueno.ID), enFeed(malo.ID))
+	}
+	if n, apartada := fila(); n != 1 || apartada {
+		t.Fatalf("primer intento: %d %v", n, apartada)
+	}
+	// Espera su reintento: la pasada siguiente no la toma (y la tanda ya no falla).
+	deber(e.m.AvisarPendientes(pruebas.ContextoSistema(pool), pool, 10))(t)
+	if n, _ := fila(); n != 1 {
+		t.Fatalf("no debía reintentarse antes de tiempo: %d", n)
+	}
+	for i := 2; i <= campo.MaxIntentosInstantanea; i++ {
+		exec("UPDATE campo.instantaneas_por_avisar SET siguiente_en = now() - interval '1 second' WHERE entidad_id = 96762")
+		deber(e.m.AvisarPendientes(pruebas.ContextoSistema(pool), pool, 10))(t)
+	}
+	if n, apartada := fila(); n != campo.MaxIntentosInstantanea || !apartada {
+		t.Fatalf("apartada al quinto intento: %d %v", n, apartada)
+	}
+	// Apartada: no se vuelve a tomar aunque venza su espera.
+	exec("UPDATE campo.instantaneas_por_avisar SET siguiente_en = now() - interval '1 second' WHERE entidad_id = 96762")
+	deber(e.m.AvisarPendientes(pruebas.ContextoSistema(pool), pool, 10))(t)
+	if n, _ := fila(); n != campo.MaxIntentosInstantanea {
+		t.Fatalf("apartada no se reintenta: %d", n)
+	}
+	// Un cambio nuevo de ese cliente le da otra oportunidad; arreglada, pasa.
+	e.m.FijarAntesDeAvisar(nil)
+	exec("UPDATE integracion.argos_clientes SET nombre = 'Malo arreglado' WHERE id = 96762")
+	if n, apartada := fila(); n != 0 || apartada {
+		t.Fatalf("un cambio nuevo la reinicia: %d %v", n, apartada)
+	}
+	deber(e.m.AvisarPendientes(pruebas.ContextoSistema(pool), pool, 10))(t)
+	if enFeed(malo.ID) != 1 {
+		t.Fatal("la arreglada debía avisar")
+	}
+}
+
+// Un NOTIFY "*" (el LISTEN se reconectó) despierta a todos los flujos: nunca hay más de
+// ConfigVivo.Lecturas lecturas de la base a la vez.
+func TestEventosCampoSSELecturasConTope(t *testing.T) {
+	const tope, flujos = 2, 10
+	cmp := campo.Nuevo(campo.Config{Vivo: campo.ConfigVivo{Latido: time.Minute, EntreAvisos: time.Millisecond, Lecturas: tope,
+		RetrasoTodos: 100 * time.Millisecond}})
+	var dentro, maximo, total atomic.Int64
+	cmp.FijarAlLeerVivo(func(entrar bool) {
+		if !entrar {
+			dentro.Add(-1)
+			return
+		}
+		n := dentro.Add(1)
+		total.Add(1)
+		for {
+			m := maximo.Load()
+			if n <= m || maximo.CompareAndSwap(m, n) {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond) // que se encimen si el semáforo no los detiene
+	})
+	h, _ := servidor.Nuevo(servidor.Deps{
+		BD: pruebas.Pool(t), Identidad: ident, Version: "prueba", Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Modulos: []func(huma.API){soporte.Nuevo(soporte.Config{}).Registrar, cmp.Registrar, cmp.Agenda().Registrar},
+	})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	ctx, cancelar := context.WithCancel(context.Background())
+	defer cancelar()
+	abiertos := make(chan struct{}, flujos)
+	for i := 0; i < flujos; i++ {
+		tec := entrar(t, srv.URL, "tecnico")
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/v1/campo/eventos", nil)
+		res, err := tec.http.Do(req) //nolint:bodyclose // lo cierra la goroutine que lee el flujo
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("abrir %d: %v", i, err)
+		}
+		go func() {
+			defer func() { _ = res.Body.Close() }()
+			s := bufio.NewScanner(res.Body)
+			primero := true
+			for s.Scan() {
+				if primero && s.Text() == "data: {}" {
+					primero = false
+					abiertos <- struct{}{}
+				}
+			}
+		}()
+	}
+	for i := 0; i < flujos; i++ {
+		select {
+		case <-abiertos:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no abrieron todos los flujos")
+		}
+	}
+	cmp.AvisarTodosLocal()
+	limite := time.Now().Add(10 * time.Second)
+	for total.Load() < flujos {
+		if time.Now().After(limite) {
+			t.Fatalf("lecturas: %d de %d", total.Load(), flujos)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if m := maximo.Load(); m > tope || m < 1 {
+		t.Fatalf("lecturas a la vez: %d (tope %d)", m, tope)
+	}
+}
