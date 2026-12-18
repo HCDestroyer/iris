@@ -500,6 +500,41 @@ func TestCorteManualPlantillaProtegida(t *testing.T) {
 	}
 }
 
+// Sin dirección en la instantánea, la orden de corte nace «por confirmar» sin nombrar sistemas: el
+// técnico la ve en /campo.
+func TestCorteManualDireccionPorConfirmarSinSistemas(t *testing.T) {
+	e := nuevoEntornoCorte(t)
+	pool := pruebas.Pool(t)
+	ctx := context.Background()
+	for _, sql := range []string{
+		`INSERT INTO integracion.argos_clientes (id, empresa_id, empresas, nombre, codigo, telefono, direccion, sincronizado_en)
+			VALUES (882, 1, '{1}', 'Cliente sin dirección', 'C-882', '5512 0000', '', now()) ON CONFLICT (id) DO NOTHING`,
+		`INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, plan_nombre, estado, tipo_servicio, componentes, sincronizado_en)
+			VALUES (8821, 1, 882, 'TV Básica', 'activo', 'cable', '{cable}', now()) ON CONFLICT (id) DO NOTHING`,
+	} {
+		if _, err := pool.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, sql := range []string{"DELETE FROM campo.cortes_manuales", "DELETE FROM integracion.argos_servicios WHERE cliente_id = 882",
+			"DELETE FROM integracion.argos_clientes WHERE id = 882"} {
+			if _, err := pool.Exec(context.Background(), sql); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	r, err := e.m.RegistrarCorte.Ejecutar(sistema(t), campo.EntradaCorteArgos{Evento: "solicitado", SolicitudID: solicitudCorte + 950, Version: 1,
+		ServicioID: 8821, EmpresaID: 1, ClienteID: ptr(int64(882)), Componente: "cable", Accion: "corte", Causa: "sin_onu", ConectorID: e.conector})
+	if err != nil || r.OrdenID == nil {
+		t.Fatalf("solicitado: %+v %v", r, err)
+	}
+	d := deber(e.m.VerOrden.Ejecutar(e.cs, campo.EntradaVerOrden{ID: *r.OrdenID}))(t)
+	if d.Direccion != "Por confirmar (servicio 8821)" {
+		t.Fatalf("dirección: %q", d.Direccion)
+	}
+}
+
 // Contrato 0.16.2 §13.2: las causas del ACS abren la orden de corte o de reconexión. El panel ve la
 // causa con el sistema; la descripción, que lee el técnico, no nombra sistemas.
 func TestCorteManualCausasACS(t *testing.T) {

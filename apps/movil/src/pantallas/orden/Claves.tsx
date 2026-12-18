@@ -342,6 +342,11 @@ function SaltarClaves({ orden }: { orden: OrdenVista }) {
                 titulo="Saltar las claves de los equipos"
                 descripcion="Indica por qué no anotas las claves: queda en la orden."
                 testID="dialogo-saltar-claves"
+                pie={
+                    <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()} testID="confirmar-saltar-claves">
+                        Saltar el paso
+                    </Boton>
+                }
             >
                 <Pila>
                     <Controller
@@ -367,9 +372,6 @@ function SaltarClaves({ orden }: { orden: OrdenVista }) {
                             )}
                         />
                     ) : null}
-                    <Boton cargando={form.formState.isSubmitting} alPresionar={() => void enviar()} testID="confirmar-saltar-claves">
-                        Saltar el paso
-                    </Boton>
                 </Pila>
             </Dialogo>
         </>

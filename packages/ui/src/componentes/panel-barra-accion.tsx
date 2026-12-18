@@ -3,6 +3,14 @@
 import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../utilidades";
 
+/**
+ * La isla de acción de Iris (la de `PanelBarraAccion` y los pasos): sólida, con borde, radio de isla
+ * (22 px), sombra y desenfoque. La reusan el pie de la hoja lateral (`HojaContenido`, `DialogoPie`
+ * dentro de un `PanelProtegido`) y el de `VistaRapida`.
+ */
+export const CLASES_ISLA_ACCION =
+    "rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]";
+
 /** Variable CSS donde la barra publica su alto (0 sin barra o desde 1024 px). */
 export const VARIABLE_BARRA_ACCION = "--iris-barra-accion";
 
@@ -88,7 +96,8 @@ export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", cl
             data-avisos-evitar=""
             className={cn(
                 // Teléfono: isla fija abajo, sólida, con borde y sombra; botones de 48 px.
-                "fixed inset-x-3 bottom-[max(max(0.75rem,env(safe-area-inset-bottom)),calc(var(--iris-barra-navegacion,0px)+0.5rem))] z-30 flex min-w-0 items-center gap-2.5 rounded-[var(--iris-isla-radio)] border border-[var(--iris-isla-borde)] bg-[var(--iris-isla-fondo)] p-2.5 shadow-[var(--iris-isla-sombra)] [backdrop-filter:var(--iris-isla-desenfoque)]",
+                "fixed inset-x-3 bottom-[max(max(0.75rem,env(safe-area-inset-bottom)),calc(var(--iris-barra-navegacion,0px)+0.5rem))] z-30 flex min-w-0 items-center gap-2.5 p-2.5",
+                CLASES_ISLA_ACCION,
                 "[&_.button]:h-12 [&_.button]:text-[0.9375rem]",
                 escritorio === "oculta"
                     ? "lg:hidden"
