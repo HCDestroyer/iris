@@ -796,6 +796,8 @@ type CampoTvOrdene struct {
 	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	DescartadasEn     *time.Time
+	DescarteCodigo    *string
 }
 
 type ComercialActividad struct {
