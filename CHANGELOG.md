@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.55.0](https://github.com/HCDestroyer/iris/compare/v0.54.0...v0.55.0) (2026-12-18)
+
+
+### Funcionalidades
+
+* **campo:** B38, TV en la orden de instalación (paso Nodo, Reintentar TV y credenciales) ([#423](https://github.com/HCDestroyer/iris/issues/423)) ([a8f1e66](https://github.com/HCDestroyer/iris/commit/a8f1e66e227b6dce592e1e7d5bef1af424cf2ce0))
+* **campo:** datos de Argos en vivo en la app de campo ([#418](https://github.com/HCDestroyer/iris/issues/418)) ([d337f96](https://github.com/HCDestroyer/iris/commit/d337f966829ca4f008599ba0f1d361c0673236a1))
+* **integracion:** contrato 0.16.2, causas del ACS en el corte manual ([#419](https://github.com/HCDestroyer/iris/issues/419)) ([27fb6fb](https://github.com/HCDestroyer/iris/commit/27fb6fb58ee6e99f4b38594b4dfe9149049ea9d7))
+* **integracion:** contrato 0.17.0, paso Nodo (IPTV) en la activación ([#422](https://github.com/HCDestroyer/iris/issues/422)) ([fa4c5b0](https://github.com/HCDestroyer/iris/commit/fa4c5b05cba8ce6853cba0bb366e9dcfac110737))
+* **movil:** E4c fase 4 — recibir llamadas de la centralita en la app de Android ([#417](https://github.com/HCDestroyer/iris/issues/417)) ([41424ac](https://github.com/HCDestroyer/iris/commit/41424acb8944fbe6e9ae12e0b887eb7b7146b2c9))
+
+
+### Correcciones
+
+* **campo:** textos del corte manual sin nombres de sistemas y sin repetir el aviso ([#420](https://github.com/HCDestroyer/iris/issues/420)) ([2873ddc](https://github.com/HCDestroyer/iris/commit/2873ddc5abc84d26e98ba5210db9cadf5795de06))
+* **ui:** acciones del panel lateral en la isla flotante, cuerpo con scroll propio ([#416](https://github.com/HCDestroyer/iris/issues/416)) ([ae774d4](https://github.com/HCDestroyer/iris/commit/ae774d4b7ed21364b7c07b8377d32a90547cc795))
+
 ## [0.54.0](https://github.com/HCDestroyer/iris/compare/v0.53.0...v0.54.0) (2026-12-17)
 
 
