@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -805,8 +804,8 @@ func TestActivadoFueraConOtraUnidad(t *testing.T) {
 }
 
 // Contrato 0.17.0 (paso Nodo, §12.2): instalacion.fallida con nodo_no_disponible llega con los campos
-// nuevos (codigo_nodo, iptv) sin romper el consumidor; el intento queda fallido con su causa y un
-// texto sin nombres de sistemas. Una causa que Iris no conoce no tiene texto (se muestra el detalle).
+// nuevos (codigo_nodo, iptv) sin romper el consumidor; Internet ya quedó activo, así que la activación
+// queda lista (B38). Los textos de las causas van sin nombres de sistemas. Una causa que Iris no conoce no tiene texto (se muestra el detalle).
 func TestActivacionCausaDelPasoNodo(t *testing.T) {
 	e := nuevoEntornoActivacion(t, campo.ModoPendienteAgente)
 	tec, ct := e.tecnicoEnEmpresa()
@@ -823,10 +822,11 @@ func TestActivacionCausaDelPasoNodo(t *testing.T) {
 		"idempotency_key": clave, "estado": campo.ActivacionFallida, "causa": "nodo_no_disponible", "reintentable": true,
 		"codigo_nodo": nil, "tipo": "instalacion", "detalle": "Nodo no respondió", "servicio_id": *o.ServicioID, "empresa_id": 1, "entrante_id": nil,
 		"iptv": map[string]any{"usuario": "amorales", "estado": "pendiente", "equipos": 0}})
+	// B38: con una causa del paso Nodo el servicio ya quedó activo: la activación está lista (la TV la
+	// sigue su propio intento, tv_test.go).
 	st = e.activacion(o.ID)
-	if st.Estado != campo.ActivacionFallida || st.Actual.Causa == nil || *st.Actual.Causa != "nodo_no_disponible" ||
-		st.Actual.CausaTexto == nil || !strings.Contains(*st.Actual.CausaTexto, "TV") {
-		t.Fatalf("fallido por el paso Nodo: %+v", st.Actual)
+	if st.Estado != campo.ActivacionLista || st.Actual.Causa != nil {
+		t.Fatalf("lista con la falla del paso Nodo: %+v", st.Actual)
 	}
 	for _, c := range []string{"nodo_no_disponible", "nodo_rechazo", "equipo_no_encontrado"} {
 		txt := campo.TextoCausaActivacion(&c)

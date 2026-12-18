@@ -35,6 +35,8 @@ type EntradaCredencialesTV struct {
 	ClienteID      *int64    `json:"cliente_id"`
 	ServicioID     *int64    `json:"servicio_id"`
 	TransitoID     uuid.UUID `json:"transito_id"`
+	// Usuario: el usuario de TV que confirmó Nodo (si el técnico solo escribió la contraseña).
+	Usuario *string `json:"usuario"`
 	IdempotencyKey string    `json:"idempotency_key"`
 }
 
@@ -81,6 +83,11 @@ func (m *Modulo) AvisarCredencialesTV(ctx context.Context, in EntradaCredenciale
 	vars := map[string]string{}
 	if u, ok := d.Campos["usuario"].(string); ok && u != "" {
 		vars["usuario_tv"] = u
+	} else if in.Usuario != nil && *in.Usuario != "" {
+		vars["usuario_tv"] = *in.Usuario
+	} else {
+		// Sin el usuario no se puede mandar: el técnico las entrega en persona.
+		return pendientes.BorrarTransitoID(ctx, bd, in.TransitoID, "cancelado", m.ahora())
 	}
 	r, err := m.EnviarAviso.Ejecutar(ctx, EntradaAviso{EmpresaID: *in.EmpresaID, ClienteID: *in.ClienteID, ServicioID: in.ServicioID,
 		Plantilla: PlantillaCredencialesTV, Variables: vars, CanalPreferido: CanalWhatsApp, Prioridad: "normal", IdempotencyKey: in.IdempotencyKey,

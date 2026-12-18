@@ -149,7 +149,7 @@ var Catalogo = []Plantilla{
 		Texto: "La falla de red de tu zona se resolvió. Si tu servicio todavía no funciona, responde a este mensaje."},
 	// Credenciales de TV que escribió el técnico (0.17.0 §4.3, B38): la contraseña la pone Iris al
 	// enviar, desde el depósito cifrado (nunca queda en el aviso).
-	{Codigo: PlantillaCredencialesTV, Pide: PideIris, Interna: true, Variables: []Variable{opcional("usuario_tv", formatoTexto)},
+	{Codigo: PlantillaCredencialesTV, Pide: PideIris, Interna: true, Variables: vars("usuario_tv", formatoTexto),
 		DeIris: vars("contrasena_tv", formatoTexto),
 		Texto:  "Tus datos para ver la TV: usuario {{usuario_tv}}, contraseña {{contrasena_tv}}. Guárdalos en un lugar seguro."},
 	{Codigo: "promesa_aceptada", Pide: PideIris, Variables: vars("vence_en", formatoFecha, "monto", formatoMonto), Caducidad: "vence_en",

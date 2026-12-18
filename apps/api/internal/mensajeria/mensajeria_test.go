@@ -646,7 +646,8 @@ func TestValidaciones(t *testing.T) {
 	l := e.pedir(http.MethodGet, "/api/v1/mensajeria/plantillas", e.token, "", nil)
 	for _, p := range l.cuerpo["data"].([]any) {
 		pm := p.(map[string]any)
-		if _, iris := deIris[pm["codigo"].(string)]; (pm["pide"] == "iris") != iris {
+		// credenciales_tv (0.17.0, B38) es interna: la pide solo Iris y nadie la pide por código.
+		if _, iris := deIris[pm["codigo"].(string)]; (pm["pide"] == "iris") != (iris || pm["codigo"] == "credenciales_tv") {
 			t.Fatalf("pide de %s: %v", pm["codigo"], pm["pide"])
 		}
 	}

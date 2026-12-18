@@ -911,7 +911,7 @@ func (m *Modulo) pedirMensajeTV(ctx context.Context, t *auditoria.Tx, f campobd.
 		return err
 	}
 	return t.Emitir(EventoTVCredencialesPorEnviar, map[string]any{"orden_id": f.ID, "empresa_id": f.EmpresaID, "cliente_id": f.ClienteID,
-		"servicio_id": f.ServicioID, "transito_id": *tv.TransitoMensajeID, "idempotency_key": clave})
+		"servicio_id": f.ServicioID, "transito_id": *tv.TransitoMensajeID, "idempotency_key": clave, "usuario": d.Usuario})
 }
 
 // --- Traducir lo que llega ---------------------------------------------------------------------
