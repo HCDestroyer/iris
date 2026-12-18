@@ -26,18 +26,18 @@ import (
 // y se borra cuando el aviso termina (enviado, fallido o bloqueado). Nunca va en eventos ni logs.
 
 // PlantillaCredencialesTV: el aviso con el usuario y la contraseña de TV (interna: solo la pide Iris).
-const PlantillaCredencialesTV = "credenciales_tv"
+const PlantillaCredencialesTV = "credenciales_tv" //nolint:gosec // código de plantilla, no una credencial
 
 // EntradaCredencialesTV es el payload de orden.tv_credenciales_por_enviar.
 type EntradaCredencialesTV struct {
-	OrdenID        int64     `json:"orden_id"`
-	EmpresaID      *int64    `json:"empresa_id"`
-	ClienteID      *int64    `json:"cliente_id"`
-	ServicioID     *int64    `json:"servicio_id"`
-	TransitoID     uuid.UUID `json:"transito_id"`
+	OrdenID    int64     `json:"orden_id"`
+	EmpresaID  *int64    `json:"empresa_id"`
+	ClienteID  *int64    `json:"cliente_id"`
+	ServicioID *int64    `json:"servicio_id"`
+	TransitoID uuid.UUID `json:"transito_id"`
 	// Usuario: el usuario de TV que confirmó Nodo (si el técnico solo escribió la contraseña).
-	Usuario *string `json:"usuario"`
-	IdempotencyKey string    `json:"idempotency_key"`
+	Usuario        *string `json:"usuario"`
+	IdempotencyKey string  `json:"idempotency_key"`
 }
 
 // referenciaTV arma el valor de contrasena_tv guardado en el aviso.

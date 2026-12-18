@@ -251,7 +251,7 @@ func nuevoEnviarAviso(m *Modulo) *EnviarAviso {
 
 func validarAviso(ctx context.Context, in EntradaAviso, ahora time.Time) error {
 	p, ok := PlantillaPorCodigo(in.Plantilla)
-	if !ok || (p.Interna && !(p.Codigo == PlantillaCredencialesTV && in.credencialesTV != "")) {
+	if !ok || (p.Interna && (p.Codigo != PlantillaCredencialesTV || in.credencialesTV == "")) {
 		return nucleo.NuevoProblema(http.StatusUnprocessableEntity, "plantilla_desconocida", "Plantilla desconocida",
 			"plantilla debe ser un código de GET /api/v1/mensajeria/plantillas",
 			nucleo.ErrorCampo{Field: "plantilla", Message: "No es una plantilla de Iris", Rule: "plantilla"})

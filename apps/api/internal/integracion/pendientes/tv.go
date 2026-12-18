@@ -34,7 +34,7 @@ const OpReintentarIPTV = "reintentar_iptv"
 
 // Códigos de Argos del paso Nodo (0.17.0 §12.2).
 const (
-	CodigoCredencialesInvalidas = "credenciales_invalidas"
+	CodigoCredencialesInvalidas = "credenciales_invalidas" //nolint:gosec // código de error de Argos, no una credencial
 	CodigoIPTVUsuarioOcupado    = "iptv_usuario_ocupado"
 	CodigoServicioSinIPTV       = "servicio_sin_iptv"
 	CodigoReintentoIPTVNoAplica = "reintento_iptv_no_aplica"

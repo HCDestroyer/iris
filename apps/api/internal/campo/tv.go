@@ -48,7 +48,7 @@ const (
 	EventoTVAnotada               = "orden.tv_anotada"
 	EventoTVPedida                = "orden.tv_pedida"
 	EventoTVCambiada              = "orden.tv_cambiada"
-	EventoTVCredencialesPorEnviar = "orden.tv_credenciales_por_enviar"
+	EventoTVCredencialesPorEnviar = "orden.tv_credenciales_por_enviar" //nolint:gosec // nombre de un evento, no una credencial
 )
 
 // Estados de un intento de TV.
@@ -1078,7 +1078,7 @@ func (m *Modulo) consultarTV(ctx context.Context) (int, error) {
 			}
 			if in.Estado == TVLista && a.IPTV != nil {
 				in.Usuario, in.AbonadoEstado = a.IPTV.Usuario, a.IPTV.Estado
-				eq := int32(a.IPTV.Equipos)
+				eq := int32(min(a.IPTV.Equipos, 1000)) //nolint:gosec // acotado a 1000
 				in.Equipos = &eq
 			}
 		}
