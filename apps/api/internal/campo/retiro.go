@@ -81,7 +81,7 @@ func (m *Modulo) nuevoRetiroDesdeArgos() *auditoria.Caso[EntradaRetiroArgos, *Or
 			// Sin instantánea con dirección (ni del servicio ni del cliente), la orden nace con una
 			// dirección por confirmar: despacho la completa al programarla.
 			if !tieneDireccion(ctx, q, in.ServicioID, in.ClienteID) {
-				entrada.Direccion = ptr(fmt.Sprintf("Por confirmar (servicio %d de Argos)", in.ServicioID))
+				entrada.Direccion = ptr(fmt.Sprintf("Por confirmar (servicio %d)", in.ServicioID))
 			}
 			if in.ClienteID == nil {
 				// La orden exige el cliente del servicio: sin él, la instantánea lo da.

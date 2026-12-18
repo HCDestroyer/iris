@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenHistorial, OrdenVista } from "@iris/sync";
-import { accionesPantallaOrden, encabezadoOrden, motivoSinFormulario, ESTADOS_TEXTO, fechaHoraCorta, puedeReanudar, siguientePaso, TIPOS_ORDEN, textoProblema } from "@iris/sync/campo";
+import { accionesPantallaOrden, direccionCampo, encabezadoOrden, motivoSinFormulario, ESTADOS_TEXTO, fechaHoraCorta, puedeReanudar, siguientePaso, TIPOS_ORDEN, textoProblema } from "@iris/sync/campo";
 import { ErrorTransporte } from "@iris/sync";
 import { textoContador } from "@iris/sync/chat";
 import {
@@ -52,7 +52,7 @@ export function EncabezadoOrden({ orden, alVolver, alAgregarNota }: { orden: Ord
     const chatOrden = useAbrirChatOrden(orden.id);
     const copiar = async () => {
         try {
-            await navigator.clipboard.writeText(orden.direccion);
+            await navigator.clipboard.writeText(direccionCampo(orden.direccion));
             notificar({ tono: "success", texto: "Dirección copiada" });
         } catch {
             notificar({ tono: "error", texto: "No se pudo copiar la dirección" });

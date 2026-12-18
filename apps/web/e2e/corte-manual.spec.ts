@@ -121,3 +121,40 @@ test.describe("en la app de campo", () => {
             .toMatchObject({ itemId: 901, valor: "Hecho" });
     });
 });
+
+/** Una orden de corte abierta antes de Iris 0.55: su descripción y su dirección nombran sistemas. */
+function ordenesConCorteViejo(): OrdenCampo[] {
+    return ordenesConCorte().map((o) =>
+        o.id === 102
+            ? {
+                  ...o,
+                  direccion: "Por confirmar (servicio 9501 de Argos)",
+                  descripcion:
+                      "Cortar el cable (TV) a mano en campo o en la OLT: Argos no pudo hacerlo por SmartOLT (el servicio no tiene ONU registrada en SmartOLT). Solicitud 7001 de Argos. Es un servicio mixto: solo se toca el cable; el internet sigue igual.\nTocar el timbre de atrás.",
+              }
+            : o,
+    );
+}
+
+test.describe("textos del corte en la app de campo (escritorio y teléfono)", () => {
+    test.beforeEach(async ({ context, baseURL }) => {
+        await conSesionTecnico(context, baseURL ?? "");
+    });
+
+    test("una orden vieja no nombra sistemas y la causa sale una sola vez", async ({ page }) => {
+        await simularApiCampo(page, { ordenes: ordenesConCorteViejo() });
+        await page.goto("/campo");
+        await expect(page.getByText("Por confirmar (servicio 9501)").first()).toBeVisible();
+        await page.getByRole("link", { name: /OT-000102/ }).click();
+        await expect(page.getByRole("heading", { name: "OT-000102" })).toBeVisible();
+        const tarjeta = page.locator('[data-slot="cliente-orden"]');
+        await expect(tarjeta.getByTestId("campo-corte-manual")).toContainText("No se pudo hacer a distancia: el servicio no tiene la ONU registrada.");
+        // Lo que alguien agregó a la descripción se conserva; lo que repetía el aviso, no.
+        await expect(tarjeta.getByTestId("campo-descripcion")).toHaveText("Tocar el timbre de atrás.");
+        await expect(tarjeta).toContainText("Por confirmar (servicio 9501)");
+        await expect(tarjeta).not.toContainText(/Argos|SmartOLT|\bACS\b|GenieACS/);
+        await expect(tarjeta.getByText(/no tiene la ONU registrada/)).toHaveCount(1);
+        await expect(tarjeta.getByText(/solo (se toca )?el cable/i)).toHaveCount(1);
+        await expect.poll(() => buscarDesbordes(page, '[data-slot="cliente-orden"]'), "nada se desborda").toEqual([]);
+    });
+});

@@ -4,6 +4,7 @@ import type { OrdenCampo, TareaVista } from "@iris/sync";
 import {
     citasDelDia,
     citasPorDia,
+    direccionCampo,
     mananaEnGuatemala,
     nombreCliente,
     resumenDia,
@@ -212,7 +213,7 @@ function ListaCitas({ citas }: { citas: CitaAgenda[] }) {
             {citas.map(({ orden, inicio }) => {
                 const tono = tonoCita(orden);
                 const ventana = ventanaCita(orden.cita);
-                const zona = orden.cliente?.direccion || orden.direccion;
+                const zona = orden.cliente?.direccion || direccionCampo(orden.direccion);
                 const contenido = (
                     <>
                         <span className="text-[0.9375rem] font-semibold">
