@@ -166,17 +166,20 @@ type LimiteTelefono struct {
 
 // TelefonoMio es GET /telefono.
 type TelefonoMio struct {
-	Disponible   bool           `json:"disponible"`
-	Motivo       *string        `json:"motivo" nullable:"true" enum:"sin_centralita,sin_extension,extension_escritorio,sin_credencial,registro_sin_probar,telefono_apagado,turn_no_configurado,audio_no_configurado"`
-	Extension    *string        `json:"extension" nullable:"true"`
-	Dispositivos []string       `json:"dispositivos" doc:"Dónde se puede usar: panel (llama y recibe) y app (primera etapa, solo llama)"`
-	Puede        PuedeTelefono  `json:"puede"`
-	Limite       LimiteTelefono `json:"limite"`
+	Disponible   bool            `json:"disponible"`
+	Motivo       *string         `json:"motivo" nullable:"true" enum:"sin_centralita,sin_extension,extension_escritorio,sin_credencial,registro_sin_probar,telefono_apagado,turn_no_configurado,audio_no_configurado"`
+	Extension    *string         `json:"extension" nullable:"true"`
+	Dispositivos []string        `json:"dispositivos" doc:"Dónde se puede usar: panel y app (los dos llaman y reciben; la app recibe por su guardia)"`
+	Puede        PuedeTelefono   `json:"puede"`
+	Limite       LimiteTelefono  `json:"limite"`
+	Guardia      GuardiaTelefono `json:"guardia" doc:"Recibir llamadas en la app (también cerrada): si está encendida y qué hace ahora"`
 }
 
 // EntradaAbrirTelefono es POST /telefono/abrir.
 type EntradaAbrirTelefono struct {
-	Dispositivo string `json:"dispositivo" enum:"panel,app" doc:"panel llama y recibe; app (primera etapa) solo llama"`
+	Dispositivo string `json:"dispositivo" enum:"panel,app" doc:"panel llama y recibe (se registra); app llama y contesta los timbres de su guardia (no se registra)"`
+	// TimbreID: la app va a contestar esa entrante (el ticket hereda la conexión de su guardia).
+	TimbreID *uuid.UUID `json:"timbreId,omitempty" doc:"Solo con dispositivo app: la llamada que suena en la app y se va a contestar. 410 timbre_terminado si ya no suena"`
 }
 
 // SIPTelefono: la identidad SIP de la extensión (sin contraseña).
@@ -400,6 +403,11 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			if !out.Disponible {
 				out.Puede = PuedeTelefono{}
 			}
+			if g, err := q.GuardiaDeUsuario(ctx, contexto.ActorDe(ctx).ID); err == nil {
+				out.Guardia = guardiaDe(&g)
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return TelefonoMio{}, err
+			}
 			return out, nil
 		},
 	})
@@ -412,7 +420,24 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			if in.Dispositivo != "panel" && in.Dispositivo != "app" {
 				return SesionTelefono{}, campoCentralita("dispositivo", "panel o app")
 			}
+			if in.TimbreID != nil && in.Dispositivo != "app" {
+				return SesionTelefono{}, campoCentralita("timbreId", "solo con dispositivo app")
+			}
 			q := mensajeriabd.New(t)
+			if in.TimbreID != nil {
+				// Contestar una entrante de la guardia: el timbre es de esta persona, en esta empresa (si no, 404,
+				// antes que cualquier otra regla) y sigue sonando. Uno solo lo contesta: «contestando» ya no.
+				tb, err := q.TimbreParaCambiar(ctx, *in.TimbreID)
+				if errors.Is(err, pgx.ErrNoRows) || (err == nil && (tb.UsuarioID != contexto.ActorDe(ctx).ID || derefEmpresa(tb.EmpresaID) != empresaDeCtx(ctx))) {
+					return SesionTelefono{}, nucleo.NoEncontrado("timbre")
+				}
+				if err != nil {
+					return SesionTelefono{}, err
+				}
+				if tb.Estado != timbreSonando || !tb.VenceEn.After(m.ahora()) {
+					return SesionTelefono{}, timbreTerminado()
+				}
+			}
 			x, motivo, err := m.telefonoDisponible(ctx, q)
 			if err != nil {
 				return SesionTelefono{}, err
@@ -463,8 +488,19 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			h := sha256.Sum256([]byte(ticket))
 			actor := contexto.ActorDe(ctx)
 			vence := ahora.Add(vidaTicketTelefono)
+			if in.TimbreID != nil {
+				// Ya validado arriba (con la fila bloqueada): pasa a «contestando», que no se contesta dos veces.
+				if ok, err := m.cambiarTimbre(ctx, t, q, *in.TimbreID, timbreContestando); err != nil {
+					return SesionTelefono{}, err
+				} else if !ok {
+					return SesionTelefono{}, timbreTerminado()
+				}
+				t.Anotar(map[string]any{"timbre_id": *in.TimbreID})
+				id := *in.TimbreID
+				t.AlConfirmar(func(context.Context) { m.guardias.avisarTimbre(id) })
+			}
 			if err := q.InsertarTicketTelefono(ctx, mensajeriabd.InsertarTicketTelefonoParams{Hash: h[:], UsuarioID: actor.ID, EmpresaID: ptrEmpresa(empresaDeCtx(ctx)),
-				ExtensionID: x.ID, Dispositivo: in.Dispositivo, SesionID: contexto.SesionDe(ctx).ID, ExpiraEn: vence, TurnoHasta: turno}); err != nil {
+				ExtensionID: x.ID, Dispositivo: in.Dispositivo, SesionID: contexto.SesionDe(ctx).ID, ExpiraEn: vence, TurnoHasta: turno, TimbreID: pgUUID(in.TimbreID)}); err != nil {
 				return SesionTelefono{}, err
 			}
 			t.FijarEntidad("centralita_extension", x.ID)

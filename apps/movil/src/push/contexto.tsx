@@ -14,6 +14,7 @@ import type { AlmacenClaves } from "../entorno";
 import { enlaceComoLlegar } from "../pantallas/orden/DetalleOrden";
 import { ejecutarRespuesta, vaciarPendientes, type DepsAccion, type RespuestaPush } from "./acciones";
 import type { ApiPush, EntradaPreferenciasPush, PreferenciasPush } from "./api";
+import { atenderPushLlamada } from "./llamada";
 import { leerMensajePush, seEstaViendo } from "./mensaje";
 import type { RegistroDispositivo } from "./registro";
 import type { PermisoPush, ServicioPush } from "./servicio";
@@ -178,6 +179,9 @@ export function ProveedorPush({ servicio, api, registro, claves, empresa, baseUr
         const quitarToken = servicio.alCambiarToken((token) => void registrar({ token }));
         const quitarFrente = alVolverAlFrente(() => void revisar());
         const quitarRecibir = servicio.alRecibir((data) => {
+            if (atenderPushLlamada(data, { usuarioId, baseUrl })) {
+                return;
+            }
             const m = leerMensajePush(data);
             if (m && m.usuarioId === usuarioId && !seEstaViendo(m, vistaActual.current)) {
                 void servicio.presentar(m);
@@ -192,7 +196,7 @@ export function ProveedorPush({ servicio, api, registro, claves, empresa, baseUr
             quitarRecibir();
             quitarResponder();
         };
-    }, [servicio, registrar, alVolverAlFrente, usuarioId]);
+    }, [servicio, registrar, alVolverAlFrente, usuarioId, baseUrl]);
 
     const activar = useCallback(async (): Promise<PermisoPush> => {
         if (!servicio) {

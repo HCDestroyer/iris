@@ -286,10 +286,13 @@ type casosTelefono struct {
 	hecho         *auditoria.Caso[entradaHechoPuente, bool]
 	revalidar     *auditoria.Caso[entradaRevalidar, struct{}]
 	cerrarConexio *auditoria.Caso[entradaCerrarConexion, struct{}]
+	tomarConexion *auditoria.Caso[conexionTelefono, struct{}]
 	credenciales  *auditoria.Caso[entradaCredenciales, struct{}]
 	// rechazoPuente: suma el rechazo a la centralita como sistema (no depende de la sesión ni de la
 	// extensión de la persona).
 	rechazoPuente *auditoria.Caso[entradaRechazoPuente, struct{}]
+	// Guardia: recibir llamadas en la app (telefono_guardia.go).
+	Guardia casosGuardia
 }
 
 func nuevosCasosTelefono(m *Modulo) casosTelefono {
@@ -369,6 +372,7 @@ func nuevosCasosTelefono(m *Modulo) casosTelefono {
 	k.Extension = nuevoTelefonoExtension(m)
 	m.nuevosCasosTelefonoPersona(&k)
 	m.nuevosCasosPuente(&k)
+	m.nuevosCasosGuardia(&k)
 	return k
 }
 

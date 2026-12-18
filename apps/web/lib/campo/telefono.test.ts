@@ -9,6 +9,7 @@ const mio = (cambio: Partial<TelefonoMio> = {}): TelefonoMio => ({
     dispositivos: ["panel", "app"],
     puede: { llamar: true, transferir: false, recibir: true },
     limite: { porDia: 60, usadasHoy: 0 },
+    guardia: { activa: false, estado: null, motivo: null, venceEn: null },
     ...cambio,
 });
 

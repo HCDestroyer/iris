@@ -95,3 +95,13 @@ export {
 export { calcularEspera, ESPERA_POR_DEFECTO, relojSistema, type OpcionesEspera, type Reloj } from "./reloj";
 export type { RespuestaApi, Subidor, Transporte } from "./transporte";
 export { crearGeneradorUuid7, msDeUuid7, RE_UUID7, type FuenteAzar, type GeneradorUuid7 } from "./uuid7";
+export {
+    crearVivoCampoFetch,
+    datosDelClienteCambiaron,
+    RUTA_EVENTOS_CAMPO,
+    TiempoRealCampo,
+    type AbrirVivoCampo,
+    type EstadoVivo,
+    type OpcionesTiempoReal,
+    type OyentesVivo,
+} from "./vivo";

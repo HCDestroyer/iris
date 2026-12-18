@@ -181,6 +181,8 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		log.Warn("IRIS_TELEFONO_APAGADO=true: el teléfono de Iris queda apagado en todas las empresas (interruptor del servidor)")
 	}
 	go m.CorrerRelevo(ctx, pool, log)
+	// Llamadas entrantes en la app: la guardia registra la extensión de quien no tiene el teléfono abierto.
+	go m.CorrerGuardias(ctx, pool, log)
 
 	clavesIdem, err := nucleo.ClavesIdempotencia(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
 	if err != nil {

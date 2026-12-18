@@ -14,6 +14,7 @@ import { ProveedorLibres } from "../src/campo/libres";
 import { ProveedorTelefonoCampo } from "../src/campo/telefono";
 import type { TelefonoApi } from "../src/campo/telefono-api";
 import type { NativoTelefono } from "../src/campo/telefono-nativo";
+import type { AlmacenClaves } from "../src/entorno";
 import { Marco } from "../src/pantallas/Marco";
 import { CapaTelefono } from "../src/pantallas/Telefono";
 import { PrimerUsoPush } from "../src/pantallas/Notificaciones";
@@ -184,7 +185,7 @@ export interface OpcionesArnes {
     /** Con `chat.enviar` (por defecto sí). */
     puedeEnviar?: boolean;
     /** «Llamar por la empresa»: la API y lo nativo falsos (`prueba/telefono.test.tsx`). */
-    telefono?: { api: TelefonoApi | null; nativo: NativoTelefono | null };
+    telefono?: { api: TelefonoApi | null; nativo: NativoTelefono | null; claves?: AlmacenClaves; alVolverAlFrente?: (fn: () => void) => () => void };
 }
 
 export async function abrirCampo(m: Montaje, o: OpcionesArnes = {}) {
@@ -193,7 +194,12 @@ export async function abrirCampo(m: Montaje, o: OpcionesArnes = {}) {
     const servicios: ServiciosNativos = { tomarFoto: async () => null, posicion: async () => null, enLinea: o.enLinea ?? (() => true), ...o.servicios };
     const soloMarco = <Marco empresa={null} alSesionVencida={jest.fn()} {...(o.alExigirContrasena ? { alExigirContrasena: o.alExigirContrasena } : {})} />;
     const marco = o.telefono ? (
-        <ProveedorTelefonoCampo api={o.telefono.api} nativo={o.telefono.nativo}>
+        <ProveedorTelefonoCampo
+            api={o.telefono.api}
+            nativo={o.telefono.nativo}
+            {...(o.telefono.claves ? { claves: o.telefono.claves } : {})}
+            {...(o.telefono.alVolverAlFrente ? { alVolverAlFrente: o.telefono.alVolverAlFrente } : {})}
+        >
             {soloMarco}
             <CapaTelefono />
         </ProveedorTelefonoCampo>

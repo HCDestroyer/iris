@@ -95,6 +95,7 @@ export function apiTelefono(o: OpcionesTelefono, centralita: ApiCentralita) {
         dispositivos: ["panel", "app"],
         puede: { llamar: true, transferir: true, recibir: true },
         limite: { porDia: 60, usadasHoy: 3 },
+        guardia: { activa: false, estado: null, motivo: null, venceEn: null },
         ...o.mio,
     };
     if (o.configurado) centralita.telefono({ activo: false, huellaWss: HUELLA_WSS, probadoEn: null, restriccionesConfirmadasEn: new Date().toISOString() });

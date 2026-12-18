@@ -2,12 +2,18 @@
   xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <!-- La llamada entrante a pantalla completa sobre el bloqueo (en Android 14+ el técnico lo permite en Ajustes). -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
   <application>
     <service
       android:name=".LlamadaActivaServicio"
       android:exported="false"
       android:foregroundServiceType="microphone" />
+    <!-- «Rechazar» y «Silenciar» de la notificación de una llamada entrante (solo la propia app). -->
+    <receiver
+      android:name=".TimbreReceptor"
+      android:exported="false" />
     <!-- react-native-webrtc declara un servicio para compartir pantalla que la app no usa. -->
     <service
       android:name="com.oney.WebRTCModule.MediaProjectionService"
