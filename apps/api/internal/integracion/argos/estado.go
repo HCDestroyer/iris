@@ -219,6 +219,9 @@ type CapacidadesIris struct {
 	// 0.15.0 §4.6 (G1): las marcas nuevas van en este mismo objeto.
 	TipoServicio bool `json:"tipo_servicio" doc:"Bloque A de la 0.15.0 (§13.1): Iris guarda y usa tipo_servicio y componentes[]"`
 	CorteManual  bool `json:"corte_manual" doc:"Bloque B de la 0.15.0 (§13.2): Iris atiende servicio.corte_manual_* y devuelve corte_manual.estado_cambiado"`
+	// 0.16.2 (§4.3, §13.2): Iris acepta las causas del ACS; sin la marca, Argos manda catv_no_soportado
+	// y smartolt_fallo en su lugar. Va con corte_manual: sin corte manual, Argos no manda ninguna causa.
+	CorteManualCausasACS bool `json:"corte_manual_causas_acs" doc:"Contrato 0.16.2 (§13.2): Iris acepta las causas acs_sin_parametro y acs_fallo en servicio.corte_manual_*; en false, Argos manda catv_no_soportado y smartolt_fallo en su lugar"`
 	// Mensajeria (0.15.0 §4.6 y §13.3, bloque C): solo en GET …/capacidades y solo a un conector que
 	// informó contrato ≥ 0.15.0; ausente = entrega_auto false para todas las empresas.
 	Mensajeria []CapacidadMensajeria `json:"mensajeria,omitempty" required:"false" doc:"Contrato 0.15.0 §13.3 (solo en GET …/capacidades, a un Argos ≥ 0.15.0): por empresa del alcance del conector, los canales por los que Iris entrega recordatorios y los códigos de §6.3 aprobados en cada uno. Ausente = entrega_auto false para todas"`
@@ -226,11 +229,13 @@ type CapacidadesIris struct {
 
 // CapacidadesDeIris: las marcas de un Iris que habla la versión contrato (Modulo.contratoIris): con
 // el contrato 0.9.0 o posterior, las tres del portal; con la 0.15.0, también tipo_servicio y
-// corte_manual (§4.6: Argos las usa solo si Iris informa ≥ 0.15.0).
+// corte_manual (§4.6: Argos las usa solo si Iris informa ≥ 0.15.0) y, con corte_manual, la marca
+// corte_manual_causas_acs de la 0.16.2 (aditiva: Argos la lee por sí sola, sin mirar la versión).
 func CapacidadesDeIris(contrato string) CapacidadesIris {
 	si := SoportaPortal(&contrato)
+	corte := SoportaCorteManual(&contrato)
 	return CapacidadesIris{PortalArgos: si, SolicitudesServicio: si, AdjuntosTicket: si, TipoServicio: SoportaTipoServicio(&contrato),
-		CorteManual: SoportaCorteManual(&contrato)}
+		CorteManual: corte, CorteManualCausasACS: corte}
 }
 
 // ClavesApagadas: «claves_equipos» si Argos no informa el contrato 0.16.0 (§14). Va aparte de

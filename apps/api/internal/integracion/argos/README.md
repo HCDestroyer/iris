@@ -743,3 +743,7 @@ internos que consume soporte:
 - Campo aplica la solicitud (orden, deduplicación por `solicitud_id` y `version`, cancelaciones) y devuelve
   `corte_manual.estado_cambiado` (README de campo y de mensajería). `capacidades.corte_manual` sigue al contrato de
   Iris (`SoportaCorteManual` sobre `Modulo.contratoIris()`). Pruebas: `contrato0150b_test.go`.
+- **0.16.2 (causas del ACS):** `acs_sin_parametro` y `acs_fallo` (corte por el ACS de Argos) pasan tal cual;
+  `capacidades.corte_manual_causas_acs` va junto con `corte_manual` (sin la marca, Argos manda `catv_no_soportado`
+  y `smartolt_fallo`). El panel muestra la causa con el sistema; la descripción de la orden y la app de campo, un
+  texto sin nombres de sistemas (`TextoCausaTecnico` en campo, `textoCausaCorte` en `packages/sync`).

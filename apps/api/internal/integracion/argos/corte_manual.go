@@ -47,7 +47,16 @@ const (
 )
 
 // Lista cerrada de causas (§13.2). Una causa que Argos agregue después se guarda como «otra».
-var causasCorte = map[string]bool{"sin_onu": true, "instancia_no_operativa": true, "smartolt_fallo": true, "catv_no_soportado": true}
+// acs_sin_parametro y acs_fallo (0.16.2): el corte por el ACS (GenieACS) de Argos; Argos solo las
+// manda porque Iris declara capacidades.corte_manual_causas_acs (§4.3).
+var causasCorte = map[string]bool{"sin_onu": true, "instancia_no_operativa": true, "smartolt_fallo": true, "catv_no_soportado": true,
+	CausaACSSinParametro: true, CausaACSFallo: true}
+
+// Causas del ACS (0.16.2 §13.2).
+const (
+	CausaACSSinParametro = "acs_sin_parametro"
+	CausaACSFallo        = "acs_fallo"
+)
 
 var reCodigoCorte = regexp.MustCompile(`^[a-z][a-z0-9_]{0,19}$`)
 
