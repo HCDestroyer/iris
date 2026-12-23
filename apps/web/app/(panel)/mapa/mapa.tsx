@@ -79,7 +79,7 @@ const FICHA_TONO: Record<"success" | "info" | "warning" | "error" | "neutral", T
 };
 
 /** En escritorio la lista llena su columna; en el teléfono va dentro de la hoja, sin otra tarjeta. */
-const CLASE_LISTA = "min-h-0 flex-1 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none";
+const CLASE_LISTA = "min-h-0 flex-1 max-lg:rounded-none! max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none!";
 
 /** «hace 40 s», «Sin señal reciente · hace 5 h»: «En vivo» se reserva para el flujo abierto. */
 function textoFrescura(segundos: number): string {
@@ -291,7 +291,7 @@ export function PantallaMapa() {
         // Escritorio: llena el área de trabajo. En ninguno se desplaza la página.
         <div
             data-testid="pantalla-mapa"
-            className="-mx-4 mb-[calc(-1*(max(var(--iris-barra-accion,0px),var(--iris-barra-navegacion,0px),var(--iris-isla-dinamica-reserva,0px))+1rem))] flex h-[calc(100dvh-6.375rem)] min-h-[26rem] min-w-0 flex-col gap-3 lg:mx-0 lg:mb-0 lg:h-[calc(100dvh-9.5rem)] lg:gap-4"
+            className="-mx-4 mb-[calc(-1*(max(var(--iris-barra-accion,0px),var(--iris-barra-navegacion,0px),var(--iris-isla-dinamica-reserva,0px))+1rem))] flex h-[calc(100dvh-4rem)] sm:h-[calc(100dvh-5.625rem)] min-h-[26rem] min-w-0 flex-col gap-3 lg:mx-0 lg:mb-0 lg:h-[calc(100dvh-8.625rem)] lg:gap-4"
         >
             <div className="flex flex-none flex-wrap items-center justify-between gap-3 px-4 lg:items-end lg:px-0">
                 <div className="grid gap-1">
@@ -379,12 +379,12 @@ export function PantallaMapa() {
                     alElegirTecnico={enRutas && veRutas ? verRuta : (id) => setElegido((x) => (x === id ? null : id))}
                     tecnicoElegido={enRutas ? rutaDe : elegido}
                     gestosLibres
-                    className="min-h-0 flex-1 rounded-none border-x-0 lg:h-full lg:rounded-2xl lg:border-x"
+                    className="min-h-0 flex-1 rounded-none border-x-0 max-lg:[&_.maplibregl-ctrl-bottom-right]:bottom-5 lg:h-full lg:rounded-2xl lg:border-x"
                 >
                     <ul
                         aria-label="Leyenda"
                         className={cn(
-                            "pointer-events-none absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-1.5 shadow-sm",
+                            "pointer-events-none absolute bottom-8 left-2 flex max-lg:bottom-14 max-w-[calc(100%-1rem)] flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-1.5 shadow-sm",
                             enRutas && "max-lg:hidden",
                         )}
                     >

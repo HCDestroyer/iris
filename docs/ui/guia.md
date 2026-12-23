@@ -227,6 +227,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `Hoja*`, `PanelProtegido` | `Drawer.Backdrop` + `Drawer.Content` + `Drawer.Dialog` + `Drawer.Heading` | Siempre con telón oscurecido: `fondo="transparente"` se acepta pero ya no quita el telón. Se cierra también arrastrando hacia su lado; el contenido se desplaza en vertical (`touch-action: pan-y`). **Encabezado fijo, cuerpo que se desplaza y acciones en la isla (dic. 2026):** el panel nunca se desplaza entero; solo el cuerpo (`data-slot="hoja-cuerpo"`). Las acciones van en la isla de acción de Iris (la de `PanelBarraAccion`: `CLASES_ISLA_ACCION`, radio de isla, borde, sombra y desenfoque), pegada abajo (`sticky`) a 12 px de los bordes del panel (`CLASES_PIE_FLOTANTE`): la ranura `pie`, o el `DialogoPie` de un `<form>` dentro del cuerpo, que sigue en el formulario para enviarlo y se vuelve isla por contexto (sin CSS global: las utilidades del formulario mandan). El contenido pasa por debajo y al final queda encima de la isla; un formulario ocupa todo el alto del cuerpo, así que con contenido corto la isla baja al fondo. El margen lateral es `--hoja-px` (1rem; `claseCuerpo="[--hoja-px:0px]"` si el contenido trae el suyo). **Teclado:** el `Drawer` sigue el viewport visual (`--visual-viewport-height` de React Aria): la hoja se acorta y la isla queda encima del teclado; no hay `interactiveWidget` global (subiría la barra de navegación y la de acción de todo el panel). **Zona segura:** `env(safe-area-inset-bottom)` solo vale algo con `viewport-fit=cover`, que tiene `/campo`; en el resto del panel es 0 (no se puso `cover` en el layout raíz: en horizontal el contenido quedaría bajo la muesca del iPhone). `VistaRapida` usa la misma isla al pie. En la app nativa, el `pie` de `Dialogo` es la misma isla que `IslaAccion`, flotando a 12 px de los bordes |
 | `PanelEmergente` | `Popover`, `Popover.Content`, `Popover.Dialog`, `Popover.Heading` | Diálogo no modal junto al disparador |
 | `PantallaCompleta` | `Modal.Backdrop`, `Modal.Container`, `Modal.Dialog` | Pantalla modal que tapa toda la app y no se cierra tocando fuera ni con Escape (la llamada en curso de `/campo`) |
+| `HojaFija` | — (propio) | Hoja inferior fija sobre un mapa en el teléfono: no es modal (sin telón ni foco atrapado) porque el mapa de atrás se sigue usando; el `Drawer` siempre lo es. Asa de 24 px a todo el ancho (`aria-expanded`), 60 % reducida y 88 % ampliada; desde 1024 px no pinta nada |
 | `PanelLateral` | — sin telón (`<section role="dialog" aria-modal="false">` propio); con `telon`, `Drawer` | Isla flotante a 16 px de los bordes, radio 20 px, 470 px desde `sm`, sombra de lo modal; en el teléfono a pantalla completa. **Sin telón (excepción aprobada por el PM a la regla de `Hoja`):** flota sobre la pantalla, la página no se corre ni cambia de ancho y los clics fuera le llegan a ella; no atrapa el foco (lo lleva a `data-foco-inicial` al abrir y lo devuelve al cerrar); Escape lo cierra con el foco adentro. Lo usan el chat del equipo y `VistaRapida`. **Con `telon`:** el `Drawer` de HeroUI con la misma isla (modal, telón oscurecido) para registrar algo sin perder la lista. En escritorio los avisos emergentes se corren a su izquierda (`globals.css`) |
 | `ListaSugerencias`, `teclasSugerencias`, `idOpcion` | — (combobox de ARIA con foco virtual) | Sugerencias bajo un `AreaTexto` que sigue con el foco: las `@menciones` del chat. El área lleva `role="combobox"`, `aria-controls` y `aria-activedescendant`; flechas, Enter/Tab y Escape. `Autocompletar` no sirve: reemplaza todo el valor de un campo de una línea |
 | `MenuDesplegable*`, `MenuEnLinea` | `Dropdown`, `Dropdown.Popover`, `Dropdown.Menu`, `Dropdown.Section`, `Dropdown.Item`, `Menu` y `Separator` | `onSelect` → `onAction`. Un `Boton` como disparador se conecta solo; otro elemento, por `Pressable` |
@@ -1910,20 +1911,40 @@ día» y «SLA por categoría»; a la derecha «Servidor» y «Equipo hoy».
 
 ## Mapa al estilo Argos (pantallas de operación, dic. 2026)
 
-El Mapa sigue al Inicio en el rediseño. Disposición: título con «?» y subtítulo, «Rutas y despacho» a la derecha;
-debajo, la lista (tarjeta de 16 px con pestañas segmentadas Técnicos · Órdenes · Red y su contador) y el mapa.
+Título con «?» y la fecha; a la derecha «En vivo», «Rutas y despacho» y «Armar las rutas de hoy» (la acción principal).
+Debajo, la lista y el mapa. La página no se desplaza: la pantalla llena el alto y solo se mueve la lista, por dentro.
 
-- **Filas sin caja:** técnicos y órdenes son `ListaFilas` + `FilaLista` (separadas por línea, sin borde ni radio
-  por fila); la lista se desplaza por dentro de su tarjeta (`max-h`), nunca la página. El mapa sale de la lista de
-  deuda `pantallasConFilasEnCaja` de ESLint.
-- **Estado = ícono + texto + color** (`InsigniaEstado` con `ESTADOS_TECNICO`); la distancia a la última posición
-  va en el detalle («hace 9 min») y el estado no se repite en el texto. Una orden sin coordenadas lo dice
-  («Sin ubicación») y no se puede enfocar.
-- **Menú `⋯` por fila:** técnico (Vista rápida, Ver en el mapa, Asignar orden, Ver ruta y despacho; filtrado por
-  permisos) y orden (Ver en el mapa, Abrir la orden).
-- **Vista rápida del técnico** (`VistaRapida`, la orden actual, la siguiente, el avance y la posición, con
-  «Asignar orden» al pie) reemplaza la tarjeta que tapaba el mapa. «Asignar orden» sigue siendo un modal de un campo.
-- **Leyenda** en una sola cápsula (sin cajas por elemento).
+- **Pestañas Técnicos · Rutas · Órdenes** con su contador. «Red» se quitó: Horus todavía no manda la ubicación de
+  routers y nodos y una pestaña siempre vacía no dice nada (el manual lo explica); vuelve cuando haya datos.
+- **Teléfono (390 px):** pestañas arriba, el mapa grande y la lista en `HojaFija` (`@iris/ui`), una hoja inferior que
+  no tapa ni bloquea el mapa y se amplía con su asa. Es propia porque el `Drawer` de HeroUI es modal (telón, foco
+  atrapado, se cierra al tocar fuera). Desde 1024 px es la columna de al lado.
+- **Filas sin caja:** `ListaFilas` + `FilaLista`. Una orden sin coordenadas lo dice («Sin ubicación»).
+- **Rutas:** una fila por técnico con órdenes hoy. Estado con ícono, texto y color: Propuesta, Publicada,
+  **Desactualizada** (manda sobre las otras: es la que pide actuar), más «Recalculada por Iris» si `automatica`; sin
+  ruta, «Sin ruta».
+- **La ruta elegida:** paradas numeradas en la lista y en el mapa (los mismos números), trazo con borde claro para que se
+  lea en claro y oscuro, de dónde sale, llegada estimada, ventana acordada (o los kilómetros del tramo) y «Prioridad
+  alta» con banderita. El mapa la encuadra una vez; una relectura no mueve lo que se está mirando.
+- **Franja de ahorro** (`ahorroDeRuta`), frente al orden de las citas: verde «Ahorra…» solo si no se maneja más ni en
+  kilómetros ni en tiempo; ámbar «Maneja … más para llegar a tiempo» si es al revés; gris con las dos cosas si una
+  sube y la otra baja. Sin medir no aparece. Con `posicionOculta` se dice que no se puede mostrar (los 0, null y
+  `false` de esa ruta no son datos: tampoco se dice si llega a tiempo o si excede el turno).
+- **«Sale de»** (Bodega · Donde está) vuelve a proponer con esa salida y conserva un orden puesto a mano. Cada rechazo
+  de la API tiene su texto y su salida (`errorDeRuta`): sin bodega ofrece ponerla en el mapa (`DialogoPuntoPartida`, también
+  en la ficha del técnico).
+- **«Armar las rutas de hoy»** va de una en una con su avance en la tarjeta de la lista y «Detener»; se salta los
+  órdenes puestos a mano y las publicadas al día, dice qué pasó con cada técnico y nunca publica. No usa la isla dinámica
+  porque se detiene al salir de la pantalla.
+- **Publicar** es siempre un botón aparte. Con la ruta desactualizada, la acción principal es «Volver a proponer».
+- **En vivo:** la insignia «En vivo» solo con el flujo `GET /campo/posiciones/eventos` abierto; si no, «Cada 30 s». Cada
+  técnico lleva la edad de su posición («hace 40 s»). Las relecturas son silenciosas; un 401/403 detiene todo y
+  enseña el error. El marcador se desliza a su posición nueva; con «menos movimiento», o si salta más de 3 km, va directo.
+- **Menú `⋯` por fila:** técnico (Vista rápida, Ver en el mapa, Asignar orden, Ver su ruta de hoy) y orden (Ver en el mapa,
+  Abrir la orden). **Vista rápida del técnico** con «Asignar orden» y «Ver su ruta».
+- **Leyenda** en una sola cápsula; en el teléfono se oculta mientras se ve una ruta.
+- Los textos sobre marcadores de color usan `text-background` (blanco en claro, oscuro en oscuro): el blanco fijo no se
+  leía sobre los tonos claros del modo oscuro.
 - `VistaRapida` en escritorio ancho (`lg`) baja a `top-[11.5rem]` como en `sm`: antes el `lg:top-4` del panel
   tapaba el menú de la cuenta.
 

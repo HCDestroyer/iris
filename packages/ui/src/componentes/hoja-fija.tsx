@@ -29,7 +29,7 @@ export function HojaFija({ etiqueta, expandida, alCambiar, children, className }
             data-expandida={expandida || undefined}
             className={cn(
                 "relative z-10 -mt-5 flex min-h-0 flex-none flex-col overflow-hidden rounded-t-[var(--iris-radio-isla)] border-t border-border bg-[var(--iris-tarjeta)] shadow-[var(--iris-sombra-flotante)]",
-                expandida ? "h-[88%]" : "max-h-[52%]",
+                expandida ? "h-[88%]" : "max-h-[60%]",
                 "pb-[max(var(--iris-barra-navegacion,0px),var(--iris-isla-dinamica-reserva,0px),env(safe-area-inset-bottom))]",
                 "lg:mt-0 lg:h-full lg:max-h-none lg:rounded-none lg:border-0 lg:bg-transparent lg:pb-0 lg:shadow-none lg:overflow-visible",
                 className,

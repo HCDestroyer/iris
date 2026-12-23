@@ -43,6 +43,11 @@ Panel web de Iris (Next.js 15, App Router, React 19, Tailwind 4) con la identida
   `Idempotency-Key`, 429 `demasiados_tickets`), detalle con conversación (tú / soporte / aviso
   automático), responder (429 `demasiados_mensajes`), «Confirmar que quedó resuelto» y 409 →
   «Recargar»; «Salir» (`DELETE /portal/sesion`).
+- **Mapa** (`/mapa`, `lib/despacho`, `componentes/despacho`): Técnicos · Rutas · Órdenes sobre MapLibre. Rutas: la de
+  hoy de cada técnico (`GET /rutas`, `/rutas/{id}`) con su ahorro (`ahorroDeRuta`), «Sale de» (`salida`), reordenar y
+  publicar (`useAccionesRuta`, la misma lógica de `/despacho`) y «Armar las rutas de hoy» (`armar.tsx`: de una en una, sin
+  pisar un orden a mano ni publicar). En vivo con `GET /campo/posiciones/eventos` (`lib/despacho/vivo.ts` sobre
+  `TiempoRealCampo` de `@iris/sync`); sin flujo, sondeo cada 30 s. No emite eventos propios: escucha `posiciones` y `rutas`.
 - **Comercial** (`/comercial`, `/comercial/[id]`, `lib/comercial`, `componentes/comercial`,
   `prospectos.ver`): embudo por estado (una columna por estado con su cursor y conteo «20+» si hay
   más), lista con cursor y mapa (MapLibre: prospectos con coordenadas por estado y cobertura de

@@ -38,14 +38,13 @@ export type TecnicoConOrdenes = { tecnicoId: number; nombre: string; pendientes:
 
 const TONO_FICHA: Record<"warning" | "success" | "neutral", TonoIconoFila> = { warning: "atencion", success: "exito", neutral: "neutro" };
 
-function InsigniasRuta({ ruta }: { ruta: Pick<Ruta, "estado" | "desactualizada" | "automatica"> }) {
+function InsigniaRuta({ ruta }: { ruta: Pick<Ruta, "estado" | "desactualizada"> }) {
     const e = presentacionRuta(ruta);
-    return (
-        <>
-            <InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} />
-            {ruta.automatica && ruta.estado === "borrador" ? <InsigniaEstado tono="info" icono={Bot} texto="Recalculada por Iris" title="Iris la volvió a calcular porque cambió una orden. Falta que alguien la publique." /> : null}
-        </>
-    );
+    return <InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} />;
+}
+
+function InsigniaAutomatica() {
+    return <InsigniaEstado tono="info" icono={Bot} texto="Recalculada por Iris" title="Iris la volvió a calcular porque cambió una orden. Falta que alguien la publique." />;
 }
 
 /** Las rutas de hoy, una por técnico, y al final quienes tienen órdenes y todavía no tienen ruta. */
@@ -100,7 +99,8 @@ export function ListaRutas({
                             extremoTelefono="debajo"
                             extremo={
                                 <span className="flex flex-wrap items-center gap-1.5">
-                                    <InsigniasRuta ruta={r} />
+                                    <InsigniaRuta ruta={r} />
+                                    {r.automatica && r.estado === "borrador" ? <InsigniaAutomatica /> : null}
                                 </span>
                             }
                         />
@@ -181,7 +181,7 @@ export function RutaElegida(p: PropsRutaElegida) {
     );
 
     return (
-        <section aria-label={`Ruta de ${nombre}`} data-testid="ruta-elegida" className="surface-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none">
+        <section aria-label={`Ruta de ${nombre}`} data-testid="ruta-elegida" className="surface-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-lg:rounded-none! max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none!">
             {p.cabecera ? <div className="flex-none border-b border-separador px-3.5 py-3">{p.cabecera}</div> : null}
             {elegida ? (
                 <Detalle
@@ -224,7 +224,7 @@ export function RutaElegida(p: PropsRutaElegida) {
     );
 }
 
-function Encabezado({ nombre, detalle, alVolver, children, menu }: { nombre: string; detalle: string; alVolver: () => void; children?: ReactNode; menu?: ReactNode }) {
+function Encabezado({ nombre, detalle, alVolver, estado, children, menu }: { nombre: string; detalle: string; alVolver: () => void; estado?: ReactNode; children?: ReactNode; menu?: ReactNode }) {
     return (
         <div className="flex min-w-0 items-start gap-1.5">
             <Boton variante="fantasma" tamano="icono" className="-ml-2 flex-none" aria-label="Volver a las rutas" title="Volver a las rutas" onClick={alVolver}>
@@ -235,8 +235,9 @@ function Encabezado({ nombre, detalle, alVolver, children, menu }: { nombre: str
                 <p className="text-xs text-muted-foreground tabular-nums" data-testid="resumen-ruta">
                     {detalle}
                 </p>
-                {children ? <div className="flex flex-wrap items-center gap-1.5 pt-0.5">{children}</div> : null}
+                {children ? <div className="flex flex-wrap items-center gap-1.5 pt-0.5 empty:hidden">{children}</div> : null}
             </div>
+            {estado}
             {menu}
         </div>
     );
@@ -300,8 +301,9 @@ function Detalle({
                 <div className="grid gap-3 px-4 pt-3 pb-3 max-lg:pt-1 [&>*]:min-w-0">
                     <Encabezado
                         nombre={nombre}
-                        detalle={`${textoParadas(d.totalParadas)} · ${textoSalida(d).replace(/^./, (c) => c.toLowerCase())}`}
+                        detalle={`${textoParadas(d.totalParadas)} · ${textoSalida(d, puedeProponer).replace(/^./, (c) => c.toLowerCase())}`}
                         alVolver={alVolver}
+                        estado={<span className="flex-none pt-1.5"><InsigniaRuta ruta={d} /></span>}
                         menu={
                             <MenuAcciones
                                 etiqueta={`Acciones de la ruta de ${nombre}`}
@@ -312,7 +314,7 @@ function Detalle({
                             />
                         }
                     >
-                        <InsigniasRuta ruta={d} />
+                        {d.automatica && d.estado === "borrador" ? <InsigniaAutomatica /> : null}
                         {d.modo === "manual" ? <InsigniaEstado tono="neutral" icono={ArrowUpDown} texto="Orden a mano" /> : null}
                     </Encabezado>
                     {versiones}

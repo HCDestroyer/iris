@@ -322,7 +322,7 @@ export function MapaDespacho({
                     </Aviso>
                 </div>
             ) : (
-                <Boton variante="secundario" tamano="sm" className="absolute top-2 left-2 shadow" onClick={centrar}>
+                <Boton variante="secundario" tamano="sm" className="absolute top-2 left-2 bg-background shadow" onClick={centrar}>
                     <Crosshair />
                     Centrar
                 </Boton>
@@ -401,7 +401,7 @@ function MarcadorOrden({ punto }: { punto: PuntoOrden }) {
 function MarcadorSalida({ punto }: { punto: PuntoSalida }) {
     const Icono = punto.deBase ? House : Navigation;
     return (
-        <span role="img" aria-label={punto.texto} title={punto.texto} data-marcador-salida="" className="grid size-7 place-items-center rounded-lg border-2 border-background bg-foreground text-background shadow-md">
+        <span role="img" aria-label={punto.texto} title={punto.texto} data-marcador-salida="" className="grid size-7 place-items-center rounded-[8px] border-2 border-background bg-foreground text-background shadow-md">
             <Icono aria-hidden className="size-4" />
         </span>
     );

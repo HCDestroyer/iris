@@ -4,6 +4,7 @@ import {
     entradaAusencia,
     entradaCrearTecnico,
     entradaEditarTecnico,
+    entradaPuntoPartida,
     entradaTurnos,
     erroresDe,
     errorTelefono,
@@ -196,6 +197,14 @@ describe("formulario de técnico", () => {
             baseLat: 14.6,
             baseLon: -90.5,
         });
+    });
+
+    it("el punto de partida se cambia sin tocar lo demás de la ficha; quitarlo no manda base", () => {
+        const cuerpo = entradaPuntoPartida(tecnico, { lat: 14.61234567, lon: -90.51234567 });
+        expect(cuerpo).toMatchObject({ version: tecnico.version, cuadrillaId: tecnico.cuadrillaId, habilidades: tecnico.habilidades, baseLat: 14.612346, baseLon: -90.512346 });
+        expect(cuerpo).not.toHaveProperty("bodegaId");
+        expect(entradaPuntoPartida(tecnico, null)).not.toHaveProperty("baseLat");
+        expect(entradaPuntoPartida({ ...tecnico, cuadrillaId: null, telefono: "" }, null)).toEqual({ version: tecnico.version, habilidades: tecnico.habilidades });
     });
 
     it("la bodega la fija el vínculo: a mano solo sin vínculo (ni por pedir) y si cambió", () => {

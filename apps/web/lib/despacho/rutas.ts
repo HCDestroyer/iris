@@ -137,15 +137,15 @@ const SALIDAS: Record<Ruta["origenSalida"], string> = {
     primera_parada: "en la primera parada",
 };
 
-/** «Sale 08:00 de la bodega · termina 14:25». Con la posición oculta, ni la hora de llegada ni la salida son datos. */
-export function textoSalida(r: Pick<Ruta, "saleEn" | "terminaEn" | "origenSalida" | "posicionOculta">): string {
-    const sale = r.origenSalida === "primera_parada" ? `Empieza ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}` : `Sale ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}`;
+/** «Sale 08:00 de la bodega · termina 14:25»; `corto` omite de dónde (ya lo dice «Sale de»). Con la posición oculta, ni la hora de llegada ni la salida son datos. */
+export function textoSalida(r: Pick<Ruta, "saleEn" | "terminaEn" | "origenSalida" | "posicionOculta">, corto = false): string {
+    const sale = r.origenSalida === "primera_parada" ? `Empieza ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}` : corto && r.origenSalida !== "ultima_parada" ? `Sale ${horaDe(r.saleEn)}` : `Sale ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}`;
     return r.posicionOculta || !r.terminaEn ? sale : `${sale} · termina ${horaDe(r.terminaEn)}`;
 }
 
 /** `posicionOculta`: los 0 y null de la ruta no son datos; se dice en vez de enseñarlos. */
 export const TEXTO_POSICION_OCULTA =
-    "Sale de donde está el técnico y no puedes ver ubicaciones: no se muestran las horas, los kilómetros, el trazo ni el ahorro.";
+    "Sale de donde está el técnico y no puedes ver ubicaciones: no se muestran las horas, los kilómetros, el trazo ni el ahorro, y tampoco se puede decir si llega a tiempo o si termina dentro del turno.";
 
 // --- Ahorro ---------------------------------------------------------------------------------------
 

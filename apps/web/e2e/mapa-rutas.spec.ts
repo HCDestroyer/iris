@@ -98,7 +98,7 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
     const ruta = page.getByTestId("ruta-elegida");
     await expect(ruta.getByTestId("ahorro")).toContainText("Ahorra 30,7 km y 40 min de manejo");
     await expect(ruta.getByTestId("ahorro")).toContainText("23,9 km en lugar de 54,6 km por orden de cita");
-    await expect(ruta.getByTestId("resumen-ruta")).toContainText("2 paradas · sale 08:00 de la bodega · termina 15:00");
+    await expect(ruta.getByTestId("resumen-ruta")).toContainText("2 paradas · sale 08:00 · termina 15:00");
     await expect(ruta.getByRole("radio", { name: "Bodega" })).toBeChecked();
     await expect(page.locator("[data-marcador-parada]")).toHaveText(["1", "2"]);
     await expect(page.locator("[data-marcador-salida]")).toHaveAttribute("aria-label", "Sale de la bodega");
@@ -148,7 +148,7 @@ test("si se maneja más se dice; sin medir no hay franja; con la posición ocult
         paradas: (rutaDe(api, JORGE).paradas ?? []).map((p) => ({ ...p, llegadaEstimada: null, salidaEstimada: null, distanciaM: 0, viajeSeg: 0 })),
     });
     await abrirRuta(page, "Jorge Méndez");
-    await expect(ruta.getByTestId("posicion-oculta")).toContainText("no puedes ver ubicaciones");
+    await expect(ruta.getByTestId("posicion-oculta")).toContainText("tampoco se puede decir si llega a tiempo");
     await expect(ruta).not.toContainText("0 m");
     await expect(ruta).not.toContainText("0,0 km");
     await expect(page.locator("[data-marcador-salida]")).toHaveCount(0);
@@ -177,7 +177,6 @@ test("«Sale de»: cambia el punto de partida y cada rechazo de la API se entien
     await error.getByRole("button", { name: "Recargar" }).click();
     await expect(error).toHaveCount(0);
     await ruta.getByRole("radio", { name: "Donde está" }).click();
-    await expect(ruta.getByTestId("resumen-ruta")).toContainText("de donde está");
     await expect(ruta.getByRole("radio", { name: "Donde está" })).toBeChecked();
     expect(propuestas(api).at(-1)).toMatchObject({ tecnicoId: JORGE, salida: "posicion", version });
     // Cada intento distinto lleva su clave.
