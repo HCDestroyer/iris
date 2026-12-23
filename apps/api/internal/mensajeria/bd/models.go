@@ -112,6 +112,7 @@ type AgendaRuta struct {
 	UpdatedAt            time.Time
 	DistanciaOriginalM   *int32
 	ViajeOriginalSeg     *int32
+	SalidaPedida         string
 }
 
 type AgendaRutaParada struct {

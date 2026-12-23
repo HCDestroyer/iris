@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"time"
 
@@ -530,14 +531,24 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 				MotivoMotor: motivo, OrigenSalida: d.entrada.OrigenSalida, SalidaLat: salidaLat, SalidaLon: salidaLon,
 				SaleEn: d.entrada.SaleEn, TerminaEn: p.TerminaEn, FinTurno: d.entrada.FinTurno, DistanciaM: p.Metros,
 				ViajeSeg: p.ViajeSeg, EsperaSeg: p.EsperaSeg, Geometria: geometria, PropuestaPor: actorUsuario(t), PropuestaEn: ahora,
-				DistanciaOriginalM: &p.MetrosOriginal, ViajeOriginalSeg: &p.ViajeSegOriginal}
+				DistanciaOriginalM: p.MetrosOriginal, ViajeOriginalSeg: p.ViajeSegOriginal, SalidaPedida: salidaPedida(in.Salida)}
 			previa, err := q.RutaVigente(ctx, agendabd.RutaVigenteParams{TecnicoID: in.TecnicoID, Fecha: fecha, Estado: "borrador", EmpresaID: empresa})
 			hayPrevia := err == nil
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return RutaDetalle{}, err
 			}
-			if in.automatica && in.Version == nil && hayPrevia {
-				return RutaDetalle{}, nucleo.ConflictoVersion("ruta", previa.ID)
+			if in.automatica && in.Version == nil {
+				// Bajo el candado: sin borrador al listarla, y la publicada sigue desactualizada.
+				if hayPrevia {
+					return RutaDetalle{}, nucleo.ConflictoVersion("ruta", previa.ID)
+				}
+				pub, err := q.RutaVigente(ctx, agendabd.RutaVigenteParams{TecnicoID: in.TecnicoID, Fecha: fecha, Estado: "publicada", EmpresaID: empresa})
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return RutaDetalle{}, err
+				}
+				if err != nil || !pub.Desactualizada {
+					return RutaDetalle{}, nucleo.ConflictoVersion("ruta", pub.ID)
+				}
 			}
 			if in.Version != nil {
 				if !hayPrevia {
@@ -556,7 +567,8 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 					MotivoMotor: datos.MotivoMotor, OrigenSalida: datos.OrigenSalida, SalidaLat: datos.SalidaLat, SalidaLon: datos.SalidaLon,
 					SaleEn: datos.SaleEn, TerminaEn: datos.TerminaEn, FinTurno: datos.FinTurno, DistanciaM: datos.DistanciaM,
 					ViajeSeg: datos.ViajeSeg, EsperaSeg: datos.EsperaSeg, Geometria: datos.Geometria, PropuestaPor: datos.PropuestaPor,
-					PropuestaEn: datos.PropuestaEn, DistanciaOriginalM: datos.DistanciaOriginalM, ViajeOriginalSeg: datos.ViajeOriginalSeg})
+					PropuestaEn: datos.PropuestaEn, DistanciaOriginalM: datos.DistanciaOriginalM, ViajeOriginalSeg: datos.ViajeOriginalSeg,
+					SalidaPedida: datos.SalidaPedida})
 			} else {
 				r, err = q.CrearRuta(ctx, datos)
 			}
@@ -566,6 +578,16 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 			ids, err := guardarParadas(ctx, q, r.ID, p)
 			if err != nil {
 				return RutaDetalle{}, err
+			}
+			// Guardar las paradas esperó a quien estuviera moviendo esas órdenes. Si alguna cambió, el
+			// plan ya es viejo y nadie marcó este borrador: no se guarda.
+			luego, err := m.leerDatosRuta(ctx, q, empresa, in.TecnicoID, dia, ahora, in.OrdenIDs, in.Salida)
+			if err != nil {
+				return RutaDetalle{}, err
+			}
+			if !mismasCitas(d.citas, luego.citas) {
+				return RutaDetalle{}, nucleo.NuevoProblema(http.StatusConflict, "ordenes_cambiaron", "Las órdenes cambiaron",
+					"Una orden de esta ruta cambió mientras se calculaba: vuelve a proponerla")
 			}
 			if hayPrevia {
 				t.RegistrarCambios("ruta", r.ID, resumenCambio(previa), resumenCambio(r))
@@ -581,6 +603,25 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 			}
 			return m.detalleRuta(ctx, q, r, ficha)
 		},
+	})
+}
+
+func salidaPedida(s string) string {
+	if s == "" {
+		return "auto"
+	}
+	return s
+}
+
+func mismaHora(a, b *time.Time) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && a.Equal(*b))
+}
+
+// mismasCitas: las mismas órdenes, con la misma hora, ventana y estado.
+func mismasCitas(a, b []agendabd.CitasParaRutaRow) bool {
+	return slices.EqualFunc(a, b, func(x, y agendabd.CitasParaRutaRow) bool {
+		return x.OrdenID == y.OrdenID && x.Estado == y.Estado && x.Inicio.Equal(y.Inicio) &&
+			mismaHora(x.VentanaInicio, y.VentanaInicio) && mismaHora(x.VentanaFin, y.VentanaFin)
 	})
 }
 
@@ -691,12 +732,17 @@ func (m *Modulo) nuevoPublicarRuta() *auditoria.Caso[EntradaPublicarRuta, RutaDe
 				return RutaDetalle{}, err
 			}
 			actuales, enRuta := []int64{}, []int64{}
+			porOrden := map[int64]agendabd.CitasParaRutaRow{}
 			for _, c := range citas {
 				actuales = append(actuales, c.OrdenID)
+				porOrden[c.OrdenID] = c
 			}
+			cambio := false
 			a := alcanceDe(ctx, nucleo.PermRutasPublicar)
 			for _, p := range paradas {
 				enRuta = append(enRuta, p.OrdenID)
+				c := porOrden[p.OrdenID]
+				cambio = cambio || !mismaHora(p.CitaInicio, &c.Inicio) || !mismaHora(p.VentanaInicio, c.VentanaInicio) || !mismaHora(p.VentanaFin, c.VentanaFin)
 				if !paradaVisible(a, p.ZonaID, p.CuadrillaID, ficha.CuadrillaID) {
 					return RutaDetalle{}, fueraDeAlcance("La ruta tiene órdenes fuera de tu alcance: la publica quien las ve todas")
 				}
@@ -704,7 +750,7 @@ func (m *Modulo) nuevoPublicarRuta() *auditoria.Caso[EntradaPublicarRuta, RutaDe
 			slices.Sort(actuales)
 			ordenadas := slices.Clone(enRuta)
 			slices.Sort(ordenadas)
-			if !slices.Equal(actuales, ordenadas) {
+			if cambio || !slices.Equal(actuales, ordenadas) {
 				return RutaDetalle{}, nucleo.ReglaNegocio("ruta_desactualizada", "Las citas del técnico ese día cambiaron: propón la ruta de nuevo antes de publicar")
 			}
 			anterior, err := q.RutaVigente(ctx, agendabd.RutaVigenteParams{TecnicoID: r.TecnicoID, Fecha: r.Fecha, Estado: "publicada", EmpresaID: r.EmpresaID})
@@ -805,7 +851,7 @@ func (m *Modulo) nuevoListarRutas() *auditoria.Caso[EntradaListarRutas, nucleo.P
 					MotivoDesactualizada: f.MotivoDesactualizada, PropuestaPor: f.PropuestaPor, PropuestaEn: f.PropuestaEn,
 					PublicadaPor: f.PublicadaPor, PublicadaEn: f.PublicadaEn, ReemplazadaEn: f.ReemplazadaEn,
 					ReemplazadaPorID: f.ReemplazadaPorID, Version: f.Version,
-					DistanciaOriginalM: f.DistanciaOriginalM, ViajeOriginalSeg: f.ViajeOriginalSeg}
+					DistanciaOriginalM: f.DistanciaOriginalM, ViajeOriginalSeg: f.ViajeOriginalSeg, SalidaPedida: f.SalidaPedida}
 				ruta := aRuta(r, f.TecnicoNombre, f.Paradas, f.FueraDeVentana)
 				if err := m.ocultarPosicion(ctx, q, &ruta, f.TecnicoCuadrillaID); err != nil {
 					return salida, err
@@ -883,8 +929,18 @@ func (m *Modulo) detalleRuta(ctx context.Context, q *agendabd.Queries, r agendab
 	if err := m.ocultarPosicion(ctx, q, &d.Ruta, ficha.CuadrillaID); err != nil {
 		return RutaDetalle{}, err
 	}
-	if d.SalidaLat == nil && r.OrigenSalida == "posicion" {
-		d.Geometria = nil // empieza en la posición del técnico
+	if d.PosicionOculta {
+		// Empieza en la posición del técnico: el trazo, los viajes y las horas estimadas dirían dónde
+		// está (la primera llegada es un radio; las demás la arrastran).
+		d.Geometria = nil
+		for i := range d.Paradas {
+			p := &d.Paradas[i]
+			if p.Fija {
+				continue
+			}
+			p.LlegadaEstimada, p.SalidaEstimada, p.DesvioSeg = nil, nil, nil
+			p.ViajeSeg, p.DistanciaM, p.EsperaSeg, p.RetrasoSeg = 0, 0, 0, 0
+		}
 	}
 	slices.SortStableFunc(visitadas, func(x, y ParadaRuta) int { return x.LlegadaReal.Compare(*y.LlegadaReal) })
 	for _, v := range visitadas {
@@ -908,7 +964,7 @@ func puedeVerPosiciones(ctx context.Context, q *agendabd.Queries, cuadrilla *int
 }
 
 // ocultarPosicion: si la ruta sale de la última posición del técnico, solo la ve quien puede ver
-// posiciones; a los demás, la salida sin coordenadas.
+// posiciones; a los demás, ni la salida ni lo que la deja deducir (viajes, horas y totales).
 func (m *Modulo) ocultarPosicion(ctx context.Context, q *agendabd.Queries, r *Ruta, cuadrilla *int64) error {
 	if r.OrigenSalida != "posicion" || r.SalidaLat == nil {
 		return nil
@@ -917,7 +973,9 @@ func (m *Modulo) ocultarPosicion(ctx context.Context, q *agendabd.Queries, r *Ru
 	if err != nil || ok {
 		return err
 	}
-	r.SalidaLat, r.SalidaLon = nil, nil
+	r.PosicionOculta = true
+	r.SalidaLat, r.SalidaLon, r.TerminaEn, r.DistanciaOriginalM, r.ViajeOriginalSeg = nil, nil, nil, nil, nil
+	r.DistanciaM, r.ViajeSeg, r.EsperaSeg = 0, 0, 0
 	return nil
 }
 
@@ -977,6 +1035,9 @@ func (m *Modulo) recorridoReal(ctx context.Context, q *agendabd.Queries, r agend
 func (m *Modulo) marcarRutas(ctx context.Context, t *auditoria.Tx, empresa *int64, tecnico int64, inicio time.Time, ordenID int64, motivo string) error {
 	q := agendabd.New(t)
 	fecha := fechaDe(inicio, m.cfg.ZonaHoraria)
+	if err := q.TocarRutasDesactualizadas(ctx, agendabd.TocarRutasDesactualizadasParams{Ahora: ptr(m.ahora()), TecnicoID: tecnico, Fecha: fecha, EmpresaID: empresa}); err != nil {
+		return err
+	}
 	marcadas, err := q.MarcarRutasDesactualizadas(ctx, agendabd.MarcarRutasDesactualizadasParams{Ahora: ptr(m.ahora()), Motivo: &motivo,
 		TecnicoID: tecnico, Fecha: fecha, EmpresaID: empresa})
 	if err != nil {

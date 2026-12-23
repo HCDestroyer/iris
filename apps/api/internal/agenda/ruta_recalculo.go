@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	agendabd "github.com/HCDestroyer/iris/apps/api/internal/agenda/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -49,8 +50,14 @@ func (m *Modulo) RecalcularRutas(ctx context.Context, bd nucleo.BD, log *slog.Lo
 		} else {
 			rctx = contexto.ConEmpresas(rctx, contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: *f.EmpresaID, Disponibles: []int64{*f.EmpresaID}})
 		}
-		_, err := m.ProponerRuta(rctx, EntradaProponerRuta{TecnicoID: f.TecnicoID, Fecha: fechaTexto(f.Fecha), Version: f.BorradorVersion, automatica: true})
+		in := EntradaProponerRuta{TecnicoID: f.TecnicoID, Fecha: fechaTexto(f.Fecha), Version: f.BorradorVersion, Salida: f.SalidaPedida, automatica: true}
+		_, err := m.ProponerRuta(rctx, in)
 		var p *nucleo.Problema
+		if errors.As(err, &p) && (p.Codigo() == "sin_posicion" || p.Codigo() == "sin_base") {
+			// Ya no se puede salir de donde pidió despacho: que decida Iris.
+			in.Salida = "auto"
+			_, err = m.ProponerRuta(rctx, in)
+		}
 		switch {
 		case err == nil:
 			hechas++
@@ -70,9 +77,11 @@ type ArgsRecalcularRutas struct{}
 // Kind implementa river.JobArgs.
 func (ArgsRecalcularRutas) Kind() string { return "agenda.recalcular_rutas" }
 
-// InsertOpts: único por minuto; la siguiente corrida toma lo que falte.
+// InsertOpts: una corrida a la vez (con OSRM lento puede durar más de un minuto); la siguiente toma
+// lo que falte.
 func (ArgsRecalcularRutas) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByPeriod: time.Minute}}
+	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
 }
 
 // TrabajadorRecalcularRutas corre el recálculo como actor sistema (canal cron).

@@ -23073,7 +23073,7 @@ export interface components {
             distanciaM: number;
             /**
              * Format: int32
-             * @description Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo
+             * @description Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo
              */
             distanciaOriginalM: number | null;
             /** Format: int64 */
@@ -23122,6 +23122,8 @@ export interface components {
              * @enum {string}
              */
             origenSalida: "base" | "posicion" | "ultima_parada" | "primera_parada";
+            /** @description Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está */
+            posicionOculta: boolean;
             /** Format: date-time */
             propuestaEn: string;
             /** Format: int64 */
@@ -23139,6 +23141,11 @@ export interface components {
              * @description Hora de salida (inicio del turno o la primera cita)
              */
             saleEn: string;
+            /**
+             * @description El punto de partida que pidió despacho (origenSalida dice cuál se usó)
+             * @enum {string}
+             */
+            salida: "auto" | "base" | "posicion";
             /**
              * Format: double
              * @description null si la salida es la posición del técnico y no puedes ver posiciones (campo.ver_posiciones)
@@ -23203,7 +23210,7 @@ export interface components {
             distanciaM: number;
             /**
              * Format: int32
-             * @description Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo
+             * @description Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo
              */
             distanciaOriginalM: number | null;
             /** Format: int64 */
@@ -23257,6 +23264,8 @@ export interface components {
              */
             origenSalida: "base" | "posicion" | "ultima_parada" | "primera_parada";
             paradas: components["schemas"]["ParadaRuta"][] | null;
+            /** @description Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está */
+            posicionOculta: boolean;
             /** Format: date-time */
             propuestaEn: string;
             /** Format: int64 */
@@ -23275,6 +23284,11 @@ export interface components {
              * @description Hora de salida (inicio del turno o la primera cita)
              */
             saleEn: string;
+            /**
+             * @description El punto de partida que pidió despacho (origenSalida dice cuál se usó)
+             * @enum {string}
+             */
+            salida: "auto" | "base" | "posicion";
             /**
              * Format: double
              * @description null si la salida es la posición del técnico y no puedes ver posiciones (campo.ver_posiciones)

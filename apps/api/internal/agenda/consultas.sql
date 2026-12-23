@@ -426,10 +426,10 @@ WHERE tecnico_id = @tecnico_id AND fecha = @fecha AND estado = 'publicada'
 -- name: CrearRuta :one
 INSERT INTO agenda.rutas (empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida,
     salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria,
-    propuesta_por, propuesta_en, distancia_original_m, viaje_original_seg)
+    propuesta_por, propuesta_en, distancia_original_m, viaje_original_seg, salida_pedida)
 VALUES (@empresa_id, @tecnico_id, @fecha, 'borrador', @modo, @motor, @motivo_motor, @origen_salida,
     @salida_lat, @salida_lon, @sale_en, @termina_en, @fin_turno, @distancia_m, @viaje_seg, @espera_seg, @geometria,
-    @propuesta_por, @propuesta_en, @distancia_original_m, @viaje_original_seg)
+    @propuesta_por, @propuesta_en, @distancia_original_m, @viaje_original_seg, @salida_pedida)
 RETURNING *;
 
 -- name: RehacerBorrador :one
@@ -438,7 +438,7 @@ UPDATE agenda.rutas SET modo = @modo, motor = @motor, motivo_motor = @motivo_mot
     salida_lat = @salida_lat, salida_lon = @salida_lon, sale_en = @sale_en, termina_en = @termina_en,
     fin_turno = @fin_turno, distancia_m = @distancia_m, viaje_seg = @viaje_seg, espera_seg = @espera_seg,
     geometria = @geometria, propuesta_por = @propuesta_por, propuesta_en = @propuesta_en,
-    distancia_original_m = @distancia_original_m, viaje_original_seg = @viaje_original_seg,
+    distancia_original_m = @distancia_original_m, viaje_original_seg = @viaje_original_seg, salida_pedida = @salida_pedida,
     desactualizada = false, desactualizada_en = NULL, motivo_desactualizada = NULL,
     version = version + 1, updated_at = now()
 WHERE id = @id AND estado = 'borrador'
@@ -481,6 +481,13 @@ UPDATE agenda.rutas SET estado = 'reemplazada', reemplazada_en = @reemplazada_en
 WHERE id = @id AND estado = 'publicada'
 RETURNING *;
 
+-- name: TocarRutasDesactualizadas :exec
+-- Las que ya estaban marcadas: la hora del último cambio (el recálculo espera desde ahí).
+UPDATE agenda.rutas SET desactualizada_en = @ahora, updated_at = now()
+WHERE tecnico_id = @tecnico_id AND fecha = @fecha AND estado IN ('borrador', 'publicada')
+  AND empresa_id IS NOT DISTINCT FROM sqlc.narg(empresa_id)::bigint
+  AND desactualizada;
+
 -- name: MarcarRutasDesactualizadas :many
 -- Borrador y publicada del técnico ese día (en la empresa) que todavía no estaban marcados.
 UPDATE agenda.rutas SET desactualizada = true, desactualizada_en = @ahora, motivo_desactualizada = @motivo,
@@ -495,7 +502,8 @@ RETURNING *;
 -- (una por técnico, día y empresa). antes_de deja pasar unos segundos para juntar los cambios
 -- seguidos; no_antes_de acota los reintentos. Nunca sobre un borrador vigente ni sobre uno con el
 -- orden puesto a mano. borrador_version: el borrador que se rehace (null = no hay).
-SELECT DISTINCT r.tecnico_id, r.fecha, r.empresa_id, b.version AS borrador_version
+SELECT DISTINCT ON (r.fecha, r.tecnico_id, r.empresa_id) r.tecnico_id, r.fecha, r.empresa_id, b.version AS borrador_version,
+    r.salida_pedida
 FROM agenda.rutas r
 JOIN agenda.tecnicos t ON t.usuario_id = r.tecnico_id AND t.activo
 LEFT JOIN agenda.rutas b ON b.tecnico_id = r.tecnico_id AND b.fecha = r.fecha AND b.estado = 'borrador'
@@ -503,13 +511,26 @@ LEFT JOIN agenda.rutas b ON b.tecnico_id = r.tecnico_id AND b.fecha = r.fecha AN
 WHERE r.desactualizada AND r.estado IN ('borrador', 'publicada') AND r.fecha >= @hoy
   AND r.desactualizada_en < @antes_de AND r.desactualizada_en > @no_antes_de
   AND (b.id IS NULL OR (b.desactualizada AND b.modo = 'optimizada'))
-  -- Con algo por visitar: sin órdenes pendientes ese día no hay ruta que proponer.
+  -- El técnico sigue en la empresa (o en todas).
+  AND (r.empresa_id IS NULL
+       OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.usuario_id = r.tecnico_id AND ue.empresa_id = r.empresa_id)
+       OR EXISTS (SELECT 1 FROM nucleo.usuarios_roles ur JOIN nucleo.roles ra ON ra.id = ur.rol_id AND ra.activo JOIN nucleo.roles_permisos rp ON rp.rol_id = ur.rol_id
+                  WHERE ur.usuario_id = r.tecnico_id AND rp.permiso = 'empresas.todas'
+                    AND ur.zona_id IS NULL AND ur.cuadrilla_id IS NULL))
+  -- Con algo por visitar y sin pasar de 100 paradas: si no, no hay ruta que proponer.
+  AND (SELECT count(*) FROM agenda.citas c JOIN campo.ordenes o ON o.id = c.orden_id
+       WHERE c.tecnico_id = r.tecnico_id AND o.tecnico_id = r.tecnico_id
+         AND o.estado IN ('programada', 'en_camino', 'en_sitio', 'pausada', 'cerrada', 'fallida')
+         AND c.inicio >= (r.fecha::timestamp AT TIME ZONE @zona::text)
+         AND c.inicio < ((r.fecha + 1)::timestamp AT TIME ZONE @zona::text)
+         AND c.empresa_id IS NOT DISTINCT FROM r.empresa_id AND o.empresa_id IS NOT DISTINCT FROM r.empresa_id) <= 100
   AND EXISTS (SELECT 1 FROM agenda.citas c JOIN campo.ordenes o ON o.id = c.orden_id
               WHERE c.tecnico_id = r.tecnico_id AND o.tecnico_id = r.tecnico_id AND o.estado = 'programada'
                 AND c.inicio >= (r.fecha::timestamp AT TIME ZONE @zona::text)
                 AND c.inicio < ((r.fecha + 1)::timestamp AT TIME ZONE @zona::text)
                 AND c.empresa_id IS NOT DISTINCT FROM r.empresa_id AND o.empresa_id IS NOT DISTINCT FROM r.empresa_id)
-ORDER BY r.fecha, r.tecnico_id
+-- Con borrador y publicada marcados, la salida del borrador (lo último que pidió despacho).
+ORDER BY r.fecha, r.tecnico_id, r.empresa_id, r.estado
 LIMIT 200;
 
 -- name: ListarRutas :many

@@ -84,9 +84,10 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
   Crea o rehace el **borrador** (uno por técnico, día y empresa); la publicada no se toca.
 - **Ahorro:** `distanciaOriginalM` y `viajeOriginalSeg` son la misma ruta (salida, matriz y paradas
   fijas) en el orden de las citas. La diferencia puede ser negativa (se maneja más para llegar a
-  tiempo). null en rutas anteriores.
+  tiempo). null en rutas anteriores y cuando no se sabe de dónde sale (`primera_parada`).
 - **Recálculo** (job `agenda.recalcular_rutas`, cada minuto; `RecalcularRutas`): una ruta de hoy en
-  adelante que quedó desactualizada hace más de 20 s se propone sola, como **borrador**
+  adelante que quedó desactualizada hace más de 20 s (desde el último cambio) se propone sola, con la
+  misma `salida` que pidió despacho, como **borrador**
   (`automatica`, sin `propuestaPor`). Nunca publica, ni pisa un borrador vigente o con orden manual.
   Reintenta hasta 2 h después del cambio. El worker necesita `IRIS_OSRM_URL`, como la API.
 - **OSRM** (`IRIS_OSRM_URL`, `IRIS_OSRM_ESPERA`): solo si el actor puede proponer esa ruta (alcance
@@ -109,8 +110,9 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
   no ve (ni zona, ni cuadrilla de la orden, ni cuadrilla del técnico por alcance de cuadrilla) sale
   `oculta` (solo su posición en la secuencia: sin orden, estado, horas, lugar ni viaje; la
   siguiente sin viaje ni distancia; la ruta sin `geometria`), y con ella no se puede proponer ni
-  publicar (403). Si la ruta sale de la última posición del técnico, la salida y el trazo solo
-  los ve quien tiene `campo.ver_posiciones` sobre él. Una ruta solo lleva órdenes de su empresa.
+  publicar (403). Si la ruta sale de la última posición del técnico, la salida, el trazo, los
+  viajes, las horas estimadas y los totales solo los ve quien tiene `campo.ver_posiciones` sobre él
+  (a los demás, `posicionOculta`). Una ruta solo lleva órdenes de su empresa.
 - **App de campo:** `RutaPublicadaDelTecnico` (campo arma `ruta` del paquete y de los cambios) y
   `TurnoDelDia` (turno del día sin ausencias: `turno` del paquete).
 

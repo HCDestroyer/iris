@@ -129,9 +129,10 @@ type plan struct {
 	EsperaSeg int32
 	Retraso   int32 // segundos de retraso en total
 	Secuencia []Punto
-	// Lo mismo visitando las libres en el orden de sus citas: contra eso se mide el ahorro.
-	MetrosOriginal   int32
-	ViajeSegOriginal int32
+	// Lo mismo visitando las libres en el orden de sus citas: contra eso se mide el ahorro. nil si
+	// no se sabe de dónde sale: cada orden empezaría gratis en su primera parada y no compara igual.
+	MetrosOriginal   *int32
+	ViajeSegOriginal *int32
 }
 
 // reloj de la simulación.
@@ -186,9 +187,10 @@ func paso(m Matriz, indice map[int64]int, s estadoSim, p paradaPlan) (estadoSim,
 	// y, a igual hora, el menor viaje.
 	costo := s.costo + 100*float64(t.Retraso) + 0.1*float64(t.ViajeSeg)
 	if p.Urgente {
-		// Las urgentes primero: cada segundo que esperan pesa como uno de terminar tarde (restar la
+		// Las urgentes primero: cada segundo hasta que se atienden (no hasta llegar: esperar en la
+		// puerta a que abra su ventana no adelanta nada) pesa como uno de terminar tarde (restar la
 		// hora de la cita es una constante, no cambia cuál orden gana). La ventana pesa más.
-		costo += llegada.Sub(p.CitaInicio).Seconds()
+		costo += inicio.Sub(p.CitaInicio).Seconds()
 	}
 	return estadoSim{fila: fila, hora: salida, costo: costo}, t
 }
@@ -229,9 +231,13 @@ func planificar(ctx context.Context, e planEntrada, m Matriz) (plan, error) {
 	hechas := len(tramos)
 	_, tramos = simular(m, indice, s, libres, tramos)
 	p := plan{Tramos: tramos, SaleEn: e.SaleEn}
-	for _, t := range original {
-		p.MetrosOriginal += t.Metros
-		p.ViajeSegOriginal += t.ViajeSeg
+	if s.fila >= 0 {
+		var metros, viaje int32
+		for _, t := range original {
+			metros += t.Metros
+			viaje += t.ViajeSeg
+		}
+		p.MetrosOriginal, p.ViajeSegOriginal = &metros, &viaje
 	}
 	if e.Salida != nil {
 		p.Secuencia = append(p.Secuencia, *e.Salida)

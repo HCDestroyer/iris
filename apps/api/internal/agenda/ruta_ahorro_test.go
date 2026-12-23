@@ -55,6 +55,61 @@ func TestRutaPrioridad(t *testing.T) {
 		r.Paradas[0].Prioridad != "alta" || r.Paradas[1].Prioridad != "normal" {
 		t.Fatalf("la urgente primero: %v %+v", ordenesDe(r), r.Paradas)
 	}
+	// Urgente con ventana por la tarde (D, 14:30): no se va a esperar en la puerta desde la mañana.
+	if _, err := pruebas.Pool(t).Exec(context.Background(), "UPDATE campo.ordenes SET prioridad = CASE WHEN id = $1 THEN 'alta' ELSE 'normal' END WHERE id IN ($1, $2)",
+		s.oD.ID, s.oC.ID); err != nil {
+		t.Fatal(err)
+	}
+	r = deber(s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves}))(t)
+	if fmt.Sprint(ordenesDe(r)) != fmt.Sprint([]int64{s.oA.ID, s.oC.ID, s.oD.ID}) || !r.TerminaEn.Equal(gt(3, 15, 30)) {
+		t.Fatalf("urgente con ventana tardía: %v termina %v", ordenesDe(r), r.TerminaEn)
+	}
+}
+
+// Una cita que cambió de hora sin marcar el borrador (carrera con despacho) no se publica.
+func TestPublicarRutaConHoraVieja(t *testing.T) {
+	s := nuevoEscenarioRuta(t, nil)
+	r := deber(s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves}))(t)
+	if _, err := pruebas.Pool(t).Exec(context.Background(), "UPDATE agenda.citas SET inicio = inicio + interval '30 minutes', fin = fin + interval '30 minutes' WHERE orden_id = $1", s.oC.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.e.ag.Publicar.Ejecutar(s.cd, agenda.EntradaPublicarRuta{ID: r.ID, Version: r.Version})
+	problema(t, err, 422, "ruta_desactualizada")
+}
+
+// La propuesta espera a quien está moviendo una de sus órdenes y no guarda el plan viejo.
+func TestProponerRutaMientrasSeMueveUnaOrden(t *testing.T) {
+	s := nuevoEscenarioRuta(t, nil)
+	ctx, pool := context.Background(), pruebas.Pool(t)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM campo.ordenes WHERE id = $1 FOR UPDATE", s.oC.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE agenda.citas SET inicio = inicio + interval '30 minutes', fin = fin + interval '30 minutes' WHERE orden_id = $1", s.oC.ID); err != nil {
+		t.Fatal(err)
+	}
+	fin := make(chan error, 1)
+	go func() {
+		_, err := s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves})
+		fin <- err
+	}()
+	for limite := time.Now().Add(5 * time.Second); contar(t, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0; {
+		if time.Now().After(limite) {
+			t.Fatal("la propuesta debía esperar el candado de la orden")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	problema(t, <-fin, 409, "ordenes_cambiaron")
+	if n := contar(t, "SELECT count(*) FROM agenda.rutas WHERE tecnico_id = $1", s.tec); n != 0 {
+		t.Fatalf("no debía quedar un borrador viejo: %d", n)
+	}
 }
 
 func TestRutaPuntoDePartida(t *testing.T) {
@@ -161,5 +216,48 @@ func TestRecalcularRutas(t *testing.T) {
 	recalcular()
 	if l = lista(); l[0].ID != m.ID || l[0].Modo != "manual" || !l[0].Desactualizada {
 		t.Fatalf("manual intacta: %+v", l[0])
+	}
+}
+
+// El recálculo respeta el punto de partida que pidió despacho y un cambio tardío también lo despierta.
+func TestRecalcularRutasSalidaYCambioTardio(t *testing.T) {
+	s := nuevoEscenarioRuta(t, nuevoOSRMFalso(t))
+	e, ctx, pool := s.e, context.Background(), pruebas.Pool(t)
+	e.reloj.poner(gt(3, 7, 0))
+	posicionDe(t, s.tec, puntoC, gt(3, 6, 55))
+	r := deber(e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves, Salida: "posicion"}))(t)
+	r = deber(e.ag.Publicar.Ejecutar(s.cd, agenda.EntradaPublicarRuta{ID: r.ID, Version: r.Version}))(t)
+	mover := func(o campo.Orden, a time.Time) campo.Orden {
+		return deber(e.cmp.ReprogramarOrden.Ejecutar(s.cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, Inicio: a, Motivo: ptr("cambio")}))(t)
+	}
+	borradores := func() []agenda.Ruta {
+		t.Helper()
+		return deber(e.ag.ListarRutas.Ejecutar(s.cd, agenda.EntradaListarRutas{Fecha: jueves, TecnicoID: s.tec, Estado: "borrador"}))(t).Data
+	}
+	// Todo a otro día: nada que proponer.
+	oA := mover(s.oA, gt(4, 13, 0))
+	mover(s.oC, gt(4, 10, 0))
+	deber(e.cmp.ReprogramarOrden.Ejecutar(s.cd, campo.EntradaProgramarOrden{ID: s.oD.ID, Version: s.oD.Version, Inicio: gt(4, 15, 0), Motivo: ptr("cambio")}))(t)
+	e.reloj.poner(gt(3, 7, 1))
+	if _, err := e.ag.RecalcularRutas(ctx, pool, nil); err != nil || len(borradores()) != 0 {
+		t.Fatalf("sin órdenes ese día: %v %v", err, borradores())
+	}
+	// Más de 2 h después vuelve una.
+	e.reloj.poner(gt(3, 10, 0))
+	mover(oA, gt(3, 13, 0))
+	posicionDe(t, s.tec, puntoC, gt(3, 10, 0))
+	e.reloj.poner(gt(3, 10, 1))
+	if _, err := e.ag.RecalcularRutas(ctx, pool, nil); err != nil {
+		t.Fatal(err)
+	}
+	b := borradores()
+	if len(b) != 1 || !b[0].Automatica || b[0].Salida != "posicion" || b[0].OrigenSalida != "posicion" || b[0].TotalParadas != 1 {
+		t.Fatalf("cambio tardío: %+v", b)
+	}
+	// Con la publicada recién hecha ya no hay nada que recalcular.
+	deber(e.ag.Publicar.Ejecutar(s.cd, agenda.EntradaPublicarRuta{ID: b[0].ID, Version: b[0].Version}))(t)
+	e.reloj.poner(gt(3, 10, 2))
+	if _, err := e.ag.RecalcularRutas(ctx, pool, nil); err != nil || len(borradores()) != 0 {
+		t.Fatalf("publicada al día: %v %v", err, borradores())
 	}
 }
