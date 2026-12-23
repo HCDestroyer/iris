@@ -89,7 +89,7 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
   adelante que quedó desactualizada hace más de 20 s (desde el último cambio) se propone sola, con la
   misma `salida` que pidió despacho, como **borrador**
   (`automatica`, sin `propuestaPor`). Nunca publica, ni pisa un borrador vigente o con orden manual.
-  Reintenta hasta 2 h después del cambio. El worker necesita `IRIS_OSRM_URL`, como la API.
+  Reintenta hasta 2 h después del cambio. Una corrida a la vez (candado de Postgres). El worker necesita `IRIS_OSRM_URL`, como la API.
 - **OSRM** (`IRIS_OSRM_URL`, `IRIS_OSRM_ESPERA`): solo si el actor puede proponer esa ruta (alcance
   sobre el técnico y todas sus paradas), la matriz (`/table`), el plan y el trazo (`/route`) se
   calculan **una vez, fuera de la transacción**; dentro se vuelve a leer y, si la huella de la
