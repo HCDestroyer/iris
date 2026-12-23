@@ -702,20 +702,28 @@ describe("paquete del día y cambios", () => {
     it("la ruta que publica despacho durante el día llega con los cambios, y el trazo no se vuelve a bajar", async () => {
         const { motor, transporte, almacen } = await montar();
         const trazo: [number, number][] = [[-90.5, 14.6], [-90.51, 14.61]];
-        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, ruta: { id: 9, version: 1, fecha: FECHA, ordenIds: [2, 1], trazo } });
+        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, fecha: FECHA, ruta: { id: 9, version: 1, fecha: FECHA, ordenIds: [2, 1], trazo } });
         await motor.sincronizar();
         expect(motor.obtenerEstado().ordenes.map((o) => o.id)).toEqual([2, 1]);
         expect(almacen.meta.ruta?.trazo).toEqual(trazo);
         // Quedó desactualizada: viene sin trazo y se conserva el guardado.
-        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, ruta: { id: 9, version: 2, fecha: FECHA, ordenIds: [2, 1], desactualizada: true } });
+        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, fecha: FECHA, ruta: { id: 9, version: 2, fecha: FECHA, ordenIds: [2, 1], desactualizada: true } });
         await motor.sincronizar();
         expect(motor.obtenerEstado().ruta).toMatchObject({ version: 2, desactualizada: true, trazo });
         expect(transporte.llamadas.flatMap((l) => (l.tipo === "cambios" ? [l.ruta] : []))).toEqual([0, 9]);
+        // Una parada pasó a otro técnico: se borra el recorrido guardado (pasa por su casa).
+        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, fecha: FECHA, ruta: { id: 9, version: 3, fecha: FECHA, ordenIds: [1], trazoRetirado: true } });
+        await motor.sincronizar();
+        expect(almacen.meta.ruta?.trazo).toBeUndefined();
         // Otra ruta sin trazo no hereda el de la anterior; sin ruta, se quita.
-        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, ruta: { id: 10, version: 1, fecha: FECHA, ordenIds: [1] } });
+        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, fecha: FECHA, ruta: { id: 10, version: 1, fecha: FECHA, ordenIds: [1] } });
         await motor.sincronizar();
         expect(motor.obtenerEstado().ruta?.trazo).toBeUndefined();
-        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false });
+        // La respuesta habla de otro día (medianoche, reloj mal puesto): no toca la del paquete.
+        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, fecha: "2026-10-27" });
+        await motor.sincronizar();
+        expect(motor.obtenerEstado().ruta?.id).toBe(10);
+        transporte.cambios = (cursor) => ({ cambios: [], cursor, hayMas: false, fecha: FECHA });
         await motor.sincronizar();
         expect(motor.obtenerEstado().ruta).toBeNull();
     });

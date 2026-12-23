@@ -2,12 +2,14 @@ package agenda_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
@@ -75,6 +77,35 @@ func TestPublicarRutaConHoraVieja(t *testing.T) {
 	}
 	_, err := s.e.ag.Publicar.Ejecutar(s.cd, agenda.EntradaPublicarRuta{ID: r.ID, Version: r.Version})
 	problema(t, err, 422, "ruta_desactualizada")
+}
+
+// Publicar y mover una orden a la vez no se interbloquean (mismo orden de candados).
+func TestPublicarYMoverALaVez(t *testing.T) {
+	s := nuevoEscenarioRuta(t, nil)
+	r := deber(s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves}))(t)
+	deber(s.e.ag.Publicar.Ejecutar(s.cd, agenda.EntradaPublicarRuta{ID: r.ID, Version: r.Version}))(t)
+	oC := s.oC
+	for i := range 25 {
+		// Deja la publicada desactualizada y un borrador nuevo: el caso normal tras un recálculo.
+		oC = deber(s.e.cmp.ReprogramarOrden.Ejecutar(s.cd, campo.EntradaProgramarOrden{ID: oC.ID, Version: oC.Version, Inicio: gt(3, 10, 2*i%60), Motivo: ptr("antes")}))(t)
+		b := deber(s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves}))(t)
+		errs := make(chan error, 1)
+		go func() {
+			_, err := s.e.ag.Publicar.Ejecutar(s.cd, agenda.EntradaPublicarRuta{ID: b.ID, Version: b.Version})
+			errs <- err
+		}()
+		var err error
+		oC, err = s.e.cmp.ReprogramarOrden.Ejecutar(s.cd, campo.EntradaProgramarOrden{ID: oC.ID, Version: oC.Version, Inicio: gt(3, 10, (2*i+1)%60), Motivo: ptr("a la vez")})
+		if err != nil {
+			t.Fatalf("mover, vuelta %d: %v", i, err)
+		}
+		if err := <-errs; err != nil {
+			var p *nucleo.Problema
+			if !errors.As(err, &p) || p.Codigo() == "concurrencia" {
+				t.Fatalf("publicar, vuelta %d: %v", i, err)
+			}
+		}
+	}
 }
 
 // La propuesta espera a quien está moviendo una de sus órdenes y no guarda el plan viejo.

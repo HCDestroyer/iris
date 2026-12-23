@@ -3612,6 +3612,10 @@
             "description": "Siguiente cursor",
             "type": "string"
           },
+          "fecha": {
+            "description": "Hoy para el servidor (YYYY-MM-DD, America/Guatemala): el día al que se refiere ruta (también si no viene)",
+            "type": "string"
+          },
           "hayMas": {
             "description": "Quedan cambios: pedir otra vez con el cursor",
             "type": "boolean"
@@ -36885,7 +36889,7 @@
             "type": "integer"
           },
           "trazo": {
-            "description": "El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id)",
+            "description": "El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id), salvo con trazoRetirado",
             "items": {
               "items": {
                 "format": "double",
@@ -36902,6 +36906,10 @@
               "array",
               "null"
             ]
+          },
+          "trazoRetirado": {
+            "description": "Una parada pasó a otro técnico: el recorrido pasa por la casa de ese cliente; borrar el guardado y no dibujarlo",
+            "type": "boolean"
           },
           "version": {
             "description": "Versión de la ruta (cambia al publicar otra o al quedar desactualizada)",

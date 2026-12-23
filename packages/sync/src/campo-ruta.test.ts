@@ -18,7 +18,8 @@ const parada = (ordenId: number, posicion: number) => ({
 const ruta: RutaCampo = {
     id: 9,
     version: 2,
-    ordenIds: [2, 3],
+    // Como la manda la API: con la que ya cerró; la 1 de la ruta pasó a otro técnico.
+    ordenIds: [1, 2, 3],
     totalParadas: 4,
     paradas: [parada(1, 2), parada(2, 3), parada(3, 4)],
     trazo: [[-90.5, 14.6], [-90.505, 14.6], [-90.51, 14.6], [-90.52, 14.6], [-90.53, 14.6]],
@@ -41,6 +42,14 @@ describe("mi ruta de hoy en el mapa", () => {
         expect(r.paradas.at(-1)).toMatchObject({ numero: 5, llegadaEstimada: null, distanciaM: null });
         expect(r.total).toBe(5);
         expect(r.faltanM).toBeNull();
+    });
+
+    it("al cerrar una, las demás conservan su número y el total no crece; un tramo de 0 m cuenta", () => {
+        const cero = { ...ruta, paradas: [parada(1, 2), parada(2, 3), { ...parada(3, 4), distanciaM: 0, viajeSeg: 0 }] };
+        const antes = rutaMapa({ ordenes: [vista(1), vista(2), vista(3)], ruta: cero });
+        const despues = rutaMapa({ ordenes: [vista(1, { estado: "cerrada" }), vista(2), vista(3)], ruta: cero });
+        expect(despues.paradas.map((p) => p.numero)).toEqual(antes.paradas.map((p) => p.numero));
+        expect([antes.total, despues.total, antes.faltanM, despues.faltanM]).toEqual([4, 4, 5000, 2500]);
     });
 
     it("sin ruta publicada: las órdenes por cita, sin trazo", () => {
