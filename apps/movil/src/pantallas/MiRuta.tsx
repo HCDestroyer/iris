@@ -20,12 +20,15 @@ import { useAtrasAndroid } from "../campo/atras";
 import { useCampo } from "../campo/contexto";
 import { ATRIBUCION, avisosMapa, encuadre, hechasDe, ZOOM_CERCA, type AvisoMapa } from "../campo/mapa";
 import { Aviso, Boton, BotonIcono, BotonRedondo, Insignia, Texto, Tocable } from "../componentes";
-import type { CamaraMapa, Margenes } from "../componentes/mapa";
+import type { CamaraMapa, default as MapaRuta, Margenes } from "../componentes/mapa";
 import { useMovimiento, useTema } from "../tema/tema";
 import { ESPACIO, MOVIMIENTO, RADIO, TIPO } from "../tema/tokens";
 import { enlaceComoLlegar } from "./orden/DetalleOrden";
 
-const MapaNativo = lazy(() => import("../componentes/mapa"));
+// `require` dentro de la función: si lo nativo no está, falla aquí (y queda la lista), no al abrir la
+// app. Jest no resuelve `import()` y Metro empaqueta los dos igual.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const MapaNativo = lazy(async () => require("../componentes/mapa") as { default: typeof MapaRuta });
 
 type Parada = ParadaMapa<OrdenVista>;
 
@@ -34,7 +37,8 @@ const REFRESCO_POSICION_MS = 20_000;
 /** Lo que hay que arrastrar la hoja (px) para abrirla o cerrarla. */
 const UMBRAL_HOJA = 32;
 /** Alto aproximado de lo que tapa el mapa arriba y abajo, para que ninguna parada quede debajo. */
-const TAPA_ARRIBA = 130;
+const TAPA_ARRIBA = 100;
+const TAPA_AVISO = 44;
 const TAPA_ABAJO = 290;
 const LADOS = 40;
 
@@ -64,7 +68,7 @@ export function MiRuta() {
     const ahora = useAhora(60_000);
     const avisos = avisosMapa(ruta, estado, ahora);
 
-    const margenes = useMemo<Margenes>(() => ({ top: margen.top + TAPA_ARRIBA, right: LADOS, bottom: margen.bottom + TAPA_ABAJO, left: LADOS }), [margen.top, margen.bottom]);
+    const margenes = useMemo<Margenes>(() => ({ top: margen.top + TAPA_ARRIBA + TAPA_AVISO * avisos.length, right: LADOS, bottom: margen.bottom + TAPA_ABAJO, left: LADOS }), [margen.top, margen.bottom, avisos.length]);
     // Solo el encuadre con que abre: después lo mueve el técnico o los botones.
     const [inicial] = useState(() => ({ ...encuadre(cajaRuta(ruta)), padding: margenes }));
 
@@ -432,6 +436,8 @@ function ListaParadas({ ruta, alElegir }: { ruta: ReturnType<typeof rutaMapa<Ord
     // El total de kilómetros solo si todas las paradas traen el suyo.
     const metros = ruta.paradas.every((p) => p.distanciaM !== null) && ruta.paradas.length === ruta.total ? ruta.paradas.reduce((n, p) => n + (p.distanciaM ?? 0), 0) : null;
     const fuera = ruta.total - ruta.paradas.length;
+    // Como en el mapa: por su número, también las hechas (el teléfono las guarda al final).
+    const enOrden = [...ruta.paradas].sort((a, b) => a.numero - b.numero);
     return (
         <View testID="lista-paradas" accessibilityLabel="Todas las paradas">
             <View style={estilos.filaInsignias}>
@@ -441,7 +447,7 @@ function ListaParadas({ ruta, alElegir }: { ruta: ReturnType<typeof rutaMapa<Ord
                 {hechas > 0 ? <Insignia tono="success" icono={Check} texto={`${hechas} ${hechas === 1 ? "hecha" : "hechas"}`} /> : null}
             </View>
             {fuera > 0 ? <Texto suave>{fuera === 1 ? "Una ya hecha no está en el teléfono." : `${fuera} ya hechas no están en el teléfono.`}</Texto> : null}
-            {ruta.paradas.map((p, i) => (
+            {enOrden.map((p, i) => (
                 <FilaParada key={p.orden.id} parada={p} primera={i === 0} conRuta={ruta.conRuta} alElegir={alElegir} />
             ))}
         </View>

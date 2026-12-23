@@ -10,6 +10,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { avisosMapa, desdeCuando, encuadre, linea, TOPE_CACHE_MAPA } from "../src/campo/mapa";
 import { ESPERA_BORRAR_MAPA_MS, vaciarCacheMapa } from "../src/campo/mapa-cache";
+import "../src/componentes/mapa";
 import { abrirCampo, avisoArriba, type OpcionesArnes } from "./arnes";
 import { mapa, reiniciarMapa } from "./mapa-falso";
 
@@ -130,6 +131,8 @@ describe("moverse por la ruta", () => {
         await abrirMapa(await conRuta());
         await fireEvent.press(await screen.findByRole("button", { name: "Ver las 3 paradas" }));
         expect(screen.getByText("3 paradas · 7,8 km")).toBeTruthy();
+        // En el orden de la ruta, la hecha primero.
+        expect(screen.getAllByTestId(/^fila-/).map((f) => f.props.testID)).toEqual(["fila-1", "fila-2", "fila-3"]);
         expect(screen.getByRole("button", { name: /Siguiente · parada 2, Cliente 2, .*llegada estimada 10:51/ })).toBeTruthy();
         await atras();
         expect(screen.queryByTestId("lista-paradas")).toBeNull();
@@ -198,7 +201,7 @@ describe("dónde estoy", () => {
 describe("lo que puede faltar", () => {
     it("sin ruta publicada: por hora de cita, sin recorrido, y lo dice", async () => {
         await abrirMapa(await conRuta(null));
-        expect(await screen.findByLabelText("Despacho no ha publicado tu ruta: van por hora de cita, sin recorrido")).toBeTruthy();
+        expect(await screen.findByLabelText("Despacho no ha publicado tu ruta: van por hora de cita")).toBeTruthy();
         expect(screen.queryByTestId("trazo-por-hacer")).toBeNull();
         expect(screen.queryByText(/llegada estimada/)).toBeNull();
         expect(screen.getByTestId("resumen-ruta")).toHaveTextContent("1 de 3 hecha");
@@ -216,8 +219,8 @@ describe("lo que puede faltar", () => {
 
     it("ruta desactualizada y en línea recta: dos avisos y los tiempos como aproximados", async () => {
         await abrirMapa(await conRuta({ ...RUTA, desactualizada: true, degradada: true, paradas: [parada(1, 1), parada(2, 2, { fueraDeVentana: true }), parada(3, 3)] }));
-        expect(await screen.findByLabelText("Tu ruta cambió: despacho publicará otra, esta es la anterior")).toBeTruthy();
-        expect(screen.getByLabelText("Recorrido en línea recta: tiempos y kilómetros aproximados")).toBeTruthy();
+        expect(await screen.findByLabelText("Tu ruta cambió: despacho publicará otra")).toBeTruthy();
+        expect(screen.getByLabelText("En línea recta: tiempos y km aproximados")).toBeTruthy();
         expect(screen.getByText("Unos 4 min")).toBeTruthy();
         expect(screen.getByText("Llegarías fuera de la hora acordada")).toBeTruthy();
     });
@@ -251,7 +254,6 @@ describe("lo que puede faltar", () => {
 
 describe("calles del mapa", () => {
     it("se identifica solo ante OpenStreetMap, con el nombre de la app y sin datos de nadie", async () => {
-        await import("../src/componentes/mapa");
         const [cabecera] = mapa.cabeceras;
         expect(cabecera).toMatchObject({ name: "User-Agent" });
         expect(cabecera?.value).toMatch(/^IrisCampo\/\S+ \(gt\.horus\.iris\.campo\)$/);

@@ -229,6 +229,25 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   confirma. Linterna (`enableTorch`), «Seguir escaneando» y «Escribir a mano». Al elegir, aviso
   («Serie: ABC123») e insignia «Escaneado»; si ya está en otro equipo de la orden, se avisa antes.
   Lógica en `src/campo/escaner.ts` (`useEscaneo`, `codigoDeExpo`).
+- **Mi ruta de hoy en el mapa** (`src/pantallas/MiRuta.tsx`): el mosaico «Ruta de hoy» de Hoy abre el mapa
+  a pantalla completa con las paradas numeradas (hecha, siguiente, pendiente), la salida, el recorrido
+  hecho y el que falta, dónde está el técnico y «Centrar» (otro toque vuelve a toda la ruta). Abajo, la
+  siguiente parada (o la que se toque) con minutos, km, llegada estimada, «Cómo llegar» y «Ver orden»; la
+  hoja con todas se abre deslizando o con el botón, y «Atrás» la cierra antes de salir. Las cuentas son
+  `rutaMapa()` de `@iris/sync/campo`, sobre lo guardado: funciona sin señal y dice desde cuándo es. Avisa
+  si no hay ruta publicada (van por hora de cita), si cambió o si es en línea recta; una orden sin
+  ubicación sale solo en la lista.
+  - **Librería:** `@maplibre/maplibre-react-native` (con su plugin de Expo), solo en
+    `src/componentes/mapa.tsx` y `src/campo/mapa-cache.ts`, cargada al usarla. Si lo nativo no abre,
+    queda la lista. Su manifiesto pide red y ubicación, que la app ya pedía; no usamos su módulo de
+    ubicación.
+  - **Calles:** imágenes de OpenStreetMap con su atribución siempre a la vista y el User-Agent
+    `IrisCampo/<versión> (gt.horus.iris.campo)`, como pide su política. El teléfono guarda solo las calles
+    ya vistas (tope de 50 MB); **nunca se precargan zonas**, su política lo prohíbe. Las que falten sin
+    señal dejan el fondo liso, con las paradas y el recorrido encima. Dicen por dónde anduvo el técnico: se
+    borran al cerrar sesión, al vencer y en «¿No eres tú?».
+  - **Ubicación propia:** `servicios.posicion` (nunca pregunta el permiso) al abrir, cada 20 s y al
+    centrar, solo con la app al frente. Se dibuja y se olvida: no va a la cola ni al servidor.
 - **GPS en segundo plano:** `expo-location` + `expo-task-manager`, encendido **solo** mientras hay una
   orden en curso (`en_camino` o `en_sitio`; una pausada no cuenta) y con explicación antes de que el
   sistema pida el permiso. Un punto por minuto a la `ColaPosiciones` de `@iris/sync` (misma base) y de
@@ -369,6 +388,9 @@ clave, silenciar, colgaron antes («Llamada perdida»), «Contestar» desde la n
 «Rechazar» desde la notificación, sin entrante en el WebSocket, la guardia en «Yo» (encender, renovar como
 mucho cada 10 min, apagar, «Suena en el navegador», sin notificaciones) y el permiso de pantalla completa; y la
 lógica del push y del estado. Lo falso del teléfono está en `prueba/telefono-falso.ts`.
+`prueba/mi-ruta.test.tsx` (claro y oscuro, con el doble del mapa de `prueba/mapa-falso.tsx`): paradas,
+recorrido, tarjeta, hoja, «Atrás», ubicación, sin señal, sin ruta, sin ubicación, sin mapa y el borrado
+de lo guardado.
 
 ## APK
 
@@ -398,6 +420,7 @@ recuadro, linterna, vibración), el trazo y el PNG de la firma con `toDataURL`, 
 empresa (audio real por WebRTC y el relevo, auricular y altavoz, proximidad, la notificación «Llamada
 en curso» con la pantalla apagada, el permiso del micrófono del sistema), la llamada entrante (el push que
 despierta la app cerrada, la notificación de llamada con su tono, la pantalla completa sobre el bloqueo y el
-permiso de Android 14, «Rechazar» y «Silenciar» sin abrir la app, contestar con la Issabel real), y cómo se
+permiso de Android 14, «Rechazar» y «Silenciar» sin abrir la app, contestar con la Issabel real), el mapa (calles,
+gestos, tocar una parada, lo guardado sin señal y su borrado), y cómo se
 ven los componentes de HeroUI con el tema compilado por Uniwind, en claro y oscuro) se valida en un
 teléfono con un dev build (`npx expo run:android`), que no se hace en CI.

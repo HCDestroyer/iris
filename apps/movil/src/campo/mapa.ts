@@ -104,12 +104,12 @@ export function avisosMapa(
         avisos.push({ tipo: "otro_dia", texto: "Estas paradas son de otro día: falta bajar las de hoy" });
     }
     if (!r.conRuta) {
-        avisos.push({ tipo: "sin_ruta", texto: "Despacho no ha publicado tu ruta: van por hora de cita, sin recorrido" });
+        avisos.push({ tipo: "sin_ruta", texto: "Despacho no ha publicado tu ruta: van por hora de cita" });
     } else if (r.desactualizada) {
-        avisos.push({ tipo: "desactualizada", texto: "Tu ruta cambió: despacho publicará otra, esta es la anterior" });
+        avisos.push({ tipo: "desactualizada", texto: "Tu ruta cambió: despacho publicará otra" });
     }
     if (r.conRuta && r.aproximada) {
-        avisos.push({ tipo: "aproximada", texto: "Recorrido en línea recta: tiempos y kilómetros aproximados" });
+        avisos.push({ tipo: "aproximada", texto: "En línea recta: tiempos y km aproximados" });
     }
     if (r.paradas.length > 0 && r.paradas.every((p) => p.punto === null)) {
         avisos.push({ tipo: "sin_puntos", texto: "Tus órdenes no tienen ubicación: míralas en la lista" });

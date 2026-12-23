@@ -39,7 +39,8 @@ export function ListaOrdenes({ carga, bajarPaquete }: { carga: CargaPaquete; baj
         (o) => (conRuta ? paradaDe(estado.ruta, o.id)?.llegadaEstimada : null) ?? o.cita?.inicio ?? o.programadaInicio,
         tareas,
     );
-    const posicion = (o: OrdenVista) => (conRuta ? (estado.ruta?.ordenIds?.indexOf(o.id) ?? -1) + 1 || null : null);
+    // El número de la ruta publicada, el mismo que en el mapa; sin sus paradas, el lugar entre las que faltan.
+    const posicion = (o: OrdenVista) => (conRuta ? (paradaDe(estado.ruta, o.id)?.posicion ?? ((estado.ruta?.ordenIds?.indexOf(o.id) ?? -1) + 1 || null)) : null);
 
     return (
         <Pila espacio={16}>
