@@ -46,7 +46,7 @@ func limpiar(t *testing.T, pool *pgxpool.Pool) {
 	exec(t, pool, `DELETE FROM demo.registro`)
 	exec(t, pool, `DELETE FROM demo.corridas`)
 	// Los usuarios no se borran (la auditoría los referencia): se les cambia el correo.
-	exec(t, pool, `UPDATE nucleo.usuarios SET correo = 'previo' || id || '@prueba.invalid' WHERE correo LIKE '%@demo.invalid'`)
+	exec(t, pool, `UPDATE nucleo.usuarios SET correo = 'previo' || id || '@prueba.invalid' WHERE correo LIKE '%@iris.argos-demo.invalid'`)
 	exec(t, pool, `DELETE FROM integracion.argos_clientes`)
 	exec(t, pool, `DELETE FROM integracion.argos_sincronizaciones`)
 	exec(t, pool, `UPDATE integracion.conectores SET estado = 'apagado'`)
@@ -133,24 +133,26 @@ func TestUsuariosPorRolUnaSolaVez(t *testing.T) {
 	if r.Clientes != 1200 || len(r.Empresas) < 2 || r.Creados["usuarios"] != totalUsuarios {
 		t.Fatalf("resumen inesperado: %+v", r)
 	}
-	if strings.Count(salida, "@demo.invalid") != totalUsuarios || !strings.Contains(salida, "NO se vuelven a mostrar") {
+	if strings.Count(salida, "@iris.argos-demo.invalid") != totalUsuarios || !strings.Contains(salida, "NO se vuelven a mostrar") {
 		t.Fatalf("debe imprimir cada usuario nuevo con su contraseña una vez:\n%s", salida)
 	}
 	for _, rol := range []string{"admin", "supervisor", "despacho", "tecnico", "soporte", "ventas", "lectura", "caja"} {
 		n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios u JOIN nucleo.usuarios_roles ur ON ur.usuario_id = u.id
-			JOIN nucleo.roles ro ON ro.id = ur.rol_id WHERE ro.codigo = $1 AND u.correo LIKE '%@demo.invalid'`, rol)
+			JOIN nucleo.roles ro ON ro.id = ur.rol_id WHERE ro.codigo = $1 AND u.correo LIKE '%@iris.argos-demo.invalid'`, rol)
 		if n == 0 {
 			t.Fatalf("falta el rol %s entre los usuarios de demo", rol)
 		}
 	}
 	tecnicos, err := demo.Usuarios(context.Background(), pool, "tecnico")
-	if err != nil || len(tecnicos) != 12 || tecnicos[0].Correo != "tecnico01@demo.invalid" {
+	if err != nil || len(tecnicos) != 12 || tecnicos[0].Correo != "tecnico01@iris.argos-demo.invalid" {
 		t.Fatalf("técnicos: %v %+v", err, tecnicos)
 	}
-	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'usuarios.crear' AND entrada::text LIKE '%demo.invalid%'`); n != totalUsuarios {
+	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'usuarios.crear'
+		AND entidad_id::text IN (SELECT id::text FROM nucleo.usuarios WHERE correo LIKE '%@iris.argos-demo.invalid')`); n != totalUsuarios {
 		t.Fatalf("cada usuario debe pasar por el caso de uso auditado; acciones %d", n)
 	}
-	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE entrada::text LIKE '%`+strings.Split(strings.Fields(strings.Split(salida, "\n")[1])[2], " ")[0]+`%'`); n != 0 {
+	contrasena := strings.Fields(strings.Split(salida, "\n")[1])[2]
+	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE strpos(entrada::text, $1) > 0 OR strpos(coalesce(resultado::text, ''), $1) > 0`, contrasena); n != 0 {
 		t.Fatal("la contraseña no debe quedar en la auditoría")
 	}
 
@@ -162,7 +164,7 @@ func TestUsuariosPorRolUnaSolaVez(t *testing.T) {
 	if r2.Creados["usuarios"] != 0 || r2.Previos["usuarios"] != totalUsuarios || strings.Contains(salida2, "contraseñas") {
 		t.Fatalf("la segunda corrida no debe crear usuarios ni mostrar contraseñas: %+v\n%s", r2, salida2)
 	}
-	if n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo LIKE '%@demo.invalid'`); n != totalUsuarios {
+	if n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo LIKE '%@iris.argos-demo.invalid'`); n != totalUsuarios {
 		t.Fatalf("usuarios duplicados: %d", n)
 	}
 }

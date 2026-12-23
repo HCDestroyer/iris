@@ -5,7 +5,8 @@ Una instalación de demostración con datos creíbles: los clientes, servicios y
 `iris demo` llena Iris con meses de atención, campo y ventas sobre esos clientes. Iris **nunca inventa
 clientes**: todo lo que genera cuelga de la instantánea que leyó de Argos.
 
-> Estado: diseño (PR 1). Lo marcado *(pendiente)* se construye en las PR siguientes.
+> Estado: hechos el modo demo (§1) y el esqueleto de `iris demo` con sus comprobaciones y los usuarios.
+> Atención, campo, ventas y `--reiniciar` vienen en las PR siguientes; lo marcado *(pendiente)* también.
 
 ## 1. Garantía: en demo nada sale
 

@@ -18,7 +18,7 @@ const usoDemo = "uso: iris demo [--semilla 20261203] [--hoy AAAA-MM-DD] [--minim
 // sembrarDemo: `iris demo` (docs/runbooks/demo.md). Se niega sin IRIS_DEMO=1 antes de tocar la base.
 func sembrarDemo(ctx context.Context, cfg config.Config, args []string, salida io.Writer) error {
 	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
-	semilla := fs.Uint64("semilla", 20261203, "semilla: misma semilla y misma fecha, mismo demo")
+	semilla := fs.Int64("semilla", 20261203, "semilla: misma semilla y misma fecha, mismo demo")
 	hoy := fs.String("hoy", "", "fecha de referencia AAAA-MM-DD en America/Guatemala (vacía = hoy)")
 	minimo := fs.Int("minimo", demo.MinimoClientes, "mínimo de clientes sincronizados de Argos")
 	if err := fs.Parse(args); err != nil {

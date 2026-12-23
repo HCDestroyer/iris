@@ -34,7 +34,8 @@ var (
 
 // Opciones de una corrida.
 type Opciones struct {
-	Semilla uint64
+	// Semilla (≥ 0): misma semilla y misma fecha, mismo demo.
+	Semilla int64
 	// Hoy es la fecha de referencia (en America/Guatemala); cero = hoy.
 	Hoy time.Time
 	// Minimo de clientes sincronizados de Argos; 0 = MinimoClientes.
@@ -73,6 +74,9 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	if !modo.Activo() {
 		return Resumen{}, ErrSinBandera
 	}
+	if op.Semilla < 0 {
+		return Resumen{}, errors.New("la semilla debe ser 0 o mayor")
+	}
 	if op.Minimo <= 0 {
 		op.Minimo = MinimoClientes
 	}
@@ -87,7 +91,9 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	s := &Sembrador{
 		d: d, op: op,
 		// La semilla decide todo lo generado salvo las contraseñas (crypto/rand, nunca derivables).
-		rng: rand.New(rand.NewPCG(op.Semilla, 0x1e15de30)),
+		// Pseudoaleatorio a propósito: lo generado debe repetirse con la misma semilla.
+		rng: rand.New(rand.NewPCG(uint64(op.Semilla), 0x1e15de30)), //nolint:gosec // G404 y G115: determinista a propósito; semilla ≥ 0 comprobada arriba
+
 		ctx: nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool),
 		res: Resumen{Creados: map[string]int{}, Previos: map[string]int{}},
 	}
@@ -185,11 +191,11 @@ func (s *Sembrador) abrirCorrida(ctx context.Context) error {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return err
-	case uint64(semilla) != s.op.Semilla:
+	case semilla != s.op.Semilla:
 		return fmt.Errorf("el demo ya está sembrado con la semilla %d; para usar otra, primero --reiniciar", semilla)
 	}
 	return s.d.Pool.QueryRow(ctx, `INSERT INTO demo.corridas (semilla, hoy) VALUES ($1, $2) RETURNING id`,
-		int64(s.op.Semilla), s.op.Hoy.Format(time.DateOnly)).Scan(&s.corrida)
+		s.op.Semilla, s.op.Hoy.Format(time.DateOnly)).Scan(&s.corrida)
 }
 
 func (s *Sembrador) cerrarCorrida(ctx context.Context, estado string) {

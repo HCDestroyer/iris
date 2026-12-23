@@ -30,9 +30,7 @@ var bloquesFiccion = []string{
 // bloques son de 1000 números: el prefijo más tres dígitos.
 func TelefonoFicticio(numero string) bool {
 	d := soloDigitos(numero)
-	if strings.HasPrefix(d, "00") {
-		d = d[2:]
-	}
+	d = strings.TrimPrefix(d, "00")
 	for _, b := range bloquesFiccion {
 		if strings.HasPrefix(d, b) && len(d) == len(b)+3 {
 			return true

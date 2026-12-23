@@ -11,8 +11,9 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 )
 
-// DominioCorreo de todo lo que inventa el demo: .invalid nunca recibe correo (RFC 2606).
-const DominioCorreo = "demo.invalid"
+// DominioCorreo de todo lo que inventa Iris en el demo: dentro del rango ficticio acordado con
+// Argos (@argos-demo.invalid; .invalid nunca recibe correo, RFC 2606).
+const DominioCorreo = "iris.argos-demo.invalid"
 
 // plantillaUsuarios: cuántos usuarios de demo hay por rol base (docs/runbooks/demo.md §3).
 var plantillaUsuarios = []struct {
@@ -39,7 +40,7 @@ type UsuarioDemo struct {
 	Nombre string
 }
 
-// CorreoDemo: «<rol>NN@demo.invalid».
+// CorreoDemo: «<rol>NN@iris.argos-demo.invalid».
 func CorreoDemo(rol string, n int) string { return fmt.Sprintf("%s%02d@%s", rol, n, DominioCorreo) }
 
 // usuarios crea (por el caso de uso usuarios.crear) los que falten. Los usuarios sobreviven a
