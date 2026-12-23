@@ -236,6 +236,9 @@ type Modulo struct {
 	difusor          *difusorCampo
 	vivo             ConfigVivo
 	lecturas         chan struct{}
+	// Mapa del despacho en vivo (vivo_despacho.go).
+	abrirDespachoCaso *auditoria.Caso[struct{}, flujoDespacho]
+	despacho          *difusorDespacho
 	// Ganchos de pruebas (export_test.go).
 	antesDeAvisar func(entidad string, id int64) error
 	alLeerVivo    func(entrar bool)
@@ -320,7 +323,7 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.Soporte = soporte.Nuevo(soporte.Config{Reloj: cfg.Reloj})
 	}
 	cfg.Posiciones = cfg.Posiciones.conDefectos()
-	m := &Modulo{cfg: cfg, difusor: nuevoDifusorCampo(), vivo: cfg.Vivo.conDefectos()}
+	m := &Modulo{cfg: cfg, difusor: nuevoDifusorCampo(), despacho: nuevoDifusorDespacho(), vivo: cfg.Vivo.conDefectos()}
 	m.lecturas = make(chan struct{}, m.vivo.Lecturas)
 	m.CrearOrden = &argos.ConInstantanea[EntradaCrearOrden, Orden]{
 		Caso: m.nuevoCrearOrden(), Permiso: nucleo.PermOrdenesCrear, Asegurar: cfg.AsegurarArgos,
@@ -387,6 +390,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.MarcarDatosArgos = m.nuevoMarcarDatosArgos()
 	m.AvisarDatosArgos = m.nuevoAvisarDatosArgos()
 	m.abrirEventosCaso = m.nuevoAbrirEventos()
+	m.abrirDespachoCaso = m.nuevoAbrirDespacho()
 	m.MoverAlTitular = m.nuevoMoverAlTitular()
 	m.AplicarDatosArgos = m.nuevoAplicarDatosArgos()
 	m.DescartarDatosArgos = m.nuevoDescartarDatosArgos()

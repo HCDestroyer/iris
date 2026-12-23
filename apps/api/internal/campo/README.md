@@ -332,6 +332,13 @@ momento, sin recargar.
 - Variables: `IRIS_POSICIONES_MAX_POR_LOTE` (500), `IRIS_POSICIONES_LOTES_POR_MINUTO` (6),
   `IRIS_POSICIONES_INTERVALO_MIN` (5s), `IRIS_POSICIONES_RETENCION_DIAS` (90).
 
+**Mapa del despacho en vivo** (`GET /campo/posiciones/eventos`, SSE, `campo.ver_posiciones`;
+`vivo_despacho.go`): un disparador en `campo.posiciones_ultimas` y otro en `agenda.rutas` hacen
+`NOTIFY iris_despacho` con «empresa:posiciones» o «empresa:rutas», y la API despierta los flujos de
+esa empresa. El evento nunca dice quién ni dónde (`data: {}`): el panel vuelve a leer
+`/campo/posiciones/ultimas` y `/rutas`, que aplican el alcance. `rutas` solo con `rutas.ver`. Hasta 5
+flujos por usuario y 500 por proceso; sin flujo, el sondeo sigue valiendo. Sin auditoría por fila.
+
 ## Enlaces con I1 (conectados)
 
 - **Adjuntos** (`enlaces.go`): `campo.RegistrarAdjuntos()` (en `cmd/iris` y `cmd/worker`) registra
