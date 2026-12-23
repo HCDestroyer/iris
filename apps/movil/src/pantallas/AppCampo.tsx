@@ -89,6 +89,8 @@ export interface DependenciasCampo {
     cerrarSesionApi: (usuarioId: number) => Promise<void>;
     /** Borra fotos temporales de la cámara y del compresor. */
     vaciarCacheFotos: () => void;
+    /** Borra las calles que guardó el mapa (dicen por dónde anduvo el técnico). Nunca lanza. */
+    vaciarCacheMapa?: () => Promise<void>;
     /**
      * Lo sensible de la cola de las demás bases de campo del teléfono (`excepto`: la abierta), con la
      * llave de cada una: al cerrar sesión y al perderla.
@@ -384,6 +386,7 @@ function CampoAbierto({
             // Lo sensible de las demás bases del teléfono (otras personas y empresas), como la PWA.
             await deps.olvidarSensiblesDeTodas?.(abierto.nombre).catch(() => undefined);
             deps.vaciarCacheFotos();
+            await deps.vaciarCacheMapa?.();
             // Push: se borra lo guardado y lo visible, y este teléfono deja de recibir los de esta persona
             // (con tope de 3 s; el servidor también los quita al cerrar la sesión).
             if (deps.push) {

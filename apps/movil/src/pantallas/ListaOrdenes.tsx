@@ -5,7 +5,7 @@
 // «Reintentar» y nunca un total inventado.
 import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
-import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
+import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as MapIcono, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Aviso, Boton, BotonRedondo, EsqueletoFilas, Insignia, Pila, Texto, Tocable } from "../componentes";
@@ -262,11 +262,19 @@ function Mosaicos() {
     const tintaRecibir = aviso ? colores.advertencia : colores.texto;
     return (
         <View accessibilityLabel="Resumen del día" style={estilos.mosaicos}>
-            <View testID="mosaico-ruta" style={[estilos.mosaico, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
-                <Texto suave>Ruta de hoy</Texto>
+            <Tocable
+                etiqueta={`Ruta de hoy: ${ruta.valor}, ${ruta.detalle}. Ver en el mapa`}
+                testID="mosaico-ruta"
+                alPresionar={() => navegar({ tipo: "mapa" })}
+                estilo={[estilos.mosaico, { backgroundColor: campo.panel, borderColor: colores.borde }]}
+            >
+                <View style={estilos.cabezaMosaico}>
+                    <Text style={[estilos.etiquetaMosaico, { color: colores.textoSuave }]}>Ruta de hoy</Text>
+                    <MapIcono size={16} color={colores.primario} />
+                </View>
                 <Text style={[estilos.valorMosaico, { color: colores.texto }]}>{ruta.valor}</Text>
                 <Text style={[estilos.detalleMosaico, { color: colores.textoSuave }]}>{ruta.detalle}</Text>
-            </View>
+            </Tocable>
             <Tocable
                 etiqueta={recibir ? `Por recibir: ${recibir.valor}, ${recibir.detalle}` : "Por recibir: sin leer"}
                 testID="mosaico-recibir"
@@ -337,6 +345,7 @@ const estilos = StyleSheet.create({
     textoAnillo: { position: "absolute", fontSize: 15, fontWeight: "700" },
     mosaicos: { flexDirection: "row", gap: 10 },
     mosaico: { flex: 1, gap: 6, padding: 14, borderRadius: 22, borderWidth: 1, alignItems: "flex-start", justifyContent: "flex-start" },
+    cabezaMosaico: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch" },
     etiquetaMosaico: { fontSize: 13 },
     valorMosaico: { fontSize: 24, fontWeight: "700", letterSpacing: -0.48 },
     detalleMosaico: { fontSize: 12, fontWeight: "500" },

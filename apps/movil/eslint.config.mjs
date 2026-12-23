@@ -38,6 +38,10 @@ export default tseslint.config(
                             group: ["heroui-native", "heroui-native/*"],
                             message: "Las pantallas usan src/componentes (HeroUI Native envuelto con el tema Horus), nunca heroui-native directo.",
                         },
+                        {
+                            group: ["@maplibre/*"],
+                            message: "El mapa se usa por src/componentes/mapa.tsx, cargado con lazy: sin lo nativo la pantalla sigue con la lista.",
+                        },
                     ],
                 },
             ],

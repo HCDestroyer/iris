@@ -13,6 +13,7 @@ import { AvisoEmergente, Cargando, Pila, useAltoTeclado, type ContenidoAvisoEmer
 import type { ServiciosNativos } from "./campo/contexto";
 import { nativoTelefono } from "./campo/telefono-nativo";
 import { tomarFoto, vaciarCacheFotos } from "./campo/foto";
+import { vaciarCacheMapa } from "./campo/mapa-cache";
 import { gpsNativo, posicionSiPermitida, ubicacionPermitida } from "./campo/gps-nativo";
 import { useVolverTrasAusencia } from "./campo/bloqueo";
 import { useAtrasAndroid } from "./campo/atras";
@@ -110,6 +111,7 @@ function dependenciasNativas(): DependenciasCampo {
         alCambiarPlano: escucharPlano,
         cerrarSesionApi,
         vaciarCacheFotos,
+        vaciarCacheMapa,
         olvidarSensiblesDeTodas,
         olvidarSesionGuardada,
         push: pushNativo(),
@@ -127,6 +129,7 @@ export async function cerrarParaOtraCuenta(usuarioId?: number): Promise<void> {
     // Lo mismo que el cierre normal (`cerrarSesion` de AppCampo): las fotos en caché y lo local de
     // push (lo pendiente de esta persona se conserva) y sus dispositivos, con la sesión aún abierta.
     vaciarCacheFotos();
+    await vaciarCacheMapa();
     const id = usuarioId ?? guardada?.usuarioId;
     const push = dependenciasNativas().push;
     if (id !== undefined) {
@@ -246,6 +249,8 @@ function Raiz() {
         if (motivo === "expirada") {
             // Sesión vencida o de otra persona: no se vuelve a abrir sin señal con la guardada.
             olvidarSesionGuardada();
+            // Quien entre después puede ser otra persona: tampoco quedan las calles por donde anduvo.
+            void vaciarCacheMapa();
         }
         setPaso({ tipo: "entrar", motivo });
     }, []);

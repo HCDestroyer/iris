@@ -266,3 +266,42 @@ const TEMA_OSCURO: Tema = { ...TEMA_CLARO, oscuro: true, colores: OSCURO, campo:
 export function crearTema(oscuro: boolean): Tema {
     return oscuro ? TEMA_OSCURO : TEMA_CLARO;
 }
+
+/**
+ * Colores de lo que va encima del mapa («Mi ruta de hoy»). El fondo son calles claras también en
+ * oscuro (solo se atenúan), así que las paradas llevan siempre los tonos del tema claro con borde
+ * blanco; el recorrido sí cambia, y en oscuro lleva un borde claro para separarse de las calles.
+ */
+export interface ColoresMapa {
+    /** Donde falta el dibujo de las calles (sin señal). */
+    fondo: string;
+    porHacer: string;
+    bordePorHacer: string;
+    hecho: string;
+    parada: string;
+    hecha: string;
+    fallida: string;
+    salida: string;
+    yo: string;
+    /** Tinta y borde de las marcas. */
+    tinta: string;
+    haloSiguiente: string;
+    haloYo: string;
+}
+
+export function coloresMapa(oscuro: boolean): ColoresMapa {
+    return {
+        fondo: oscuro ? OSCURO.fondoElevado : CLARO.borde,
+        porHacer: oscuro ? OSCURO.primario : CLARO.primario,
+        bordePorHacer: oscuro ? OSCURO.texto : CLARO.tarjeta,
+        hecho: CLARO.textoSuave,
+        parada: CLARO.primario,
+        hecha: CLARO.exito,
+        fallida: CLARO.error,
+        salida: CLARO.texto,
+        yo: CLARO.info,
+        tinta: CLARO.tarjeta,
+        haloSiguiente: "rgba(79,70,229,0.28)",
+        haloYo: "rgba(3,105,161,0.22)",
+    };
+}
