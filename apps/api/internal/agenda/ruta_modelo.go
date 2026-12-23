@@ -30,8 +30,10 @@ type Ruta struct {
 	ViajeSeg             int32      `json:"viajeSeg"`
 	EsperaSeg            int32      `json:"esperaSeg" doc:"Esperas por llegar antes de la ventana"`
 	TotalParadas         int32      `json:"totalParadas"`
-	DistanciaOriginalM   *int32     `json:"distanciaOriginalM" nullable:"true" doc:"Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo"`
+	DistanciaOriginalM   *int32     `json:"distanciaOriginalM" nullable:"true" doc:"Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo"`
 	ViajeOriginalSeg     *int32     `json:"viajeOriginalSeg" nullable:"true" doc:"Tiempo de manejo en el orden de las citas"`
+	Salida               string     `json:"salida" enum:"auto,base,posicion" doc:"El punto de partida que pidió despacho (origenSalida dice cuál se usó)"`
+	PosicionOculta       bool       `json:"posicionOculta" doc:"Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está"`
 	Automatica           bool       `json:"automatica" doc:"La recalculó Iris sola porque cambió una orden: sigue siendo un borrador hasta que alguien la publique"`
 	FueraDeVentana       int32      `json:"fueraDeVentana" doc:"Paradas a las que se llega después del fin de su ventana"`
 	Desactualizada       bool       `json:"desactualizada" doc:"Una orden cambió de técnico o de hora (o entró una nueva ese día) después de proponerla: hay que volver a proponer. La publicada sigue vigente para el técnico hasta publicar otra"`
@@ -116,7 +118,7 @@ func aRuta(f agendabd.AgendaRuta, nombre string, paradas, fuera int32) Ruta {
 		MotivoDesactualizada: f.MotivoDesactualizada, PropuestaPor: f.PropuestaPor, PropuestaEn: f.PropuestaEn,
 		PublicadaPor: f.PublicadaPor, PublicadaEn: f.PublicadaEn, ReemplazadaEn: f.ReemplazadaEn,
 		ReemplazadaPorID: f.ReemplazadaPorID, Version: f.Version,
-		DistanciaOriginalM: f.DistanciaOriginalM, ViajeOriginalSeg: f.ViajeOriginalSeg, Automatica: f.PropuestaPor == nil}
+		DistanciaOriginalM: f.DistanciaOriginalM, ViajeOriginalSeg: f.ViajeOriginalSeg, Automatica: f.PropuestaPor == nil, Salida: f.SalidaPedida}
 	r.ExcedeTurno = f.TerminaEn != nil && f.FinTurno != nil && f.TerminaEn.After(*f.FinTurno)
 	return r
 }

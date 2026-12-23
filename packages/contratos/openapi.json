@@ -36561,7 +36561,7 @@
             "type": "integer"
           },
           "distanciaOriginalM": {
-            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo",
+            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo",
             "format": "int32",
             "type": [
               "integer",
@@ -36657,6 +36657,10 @@
             ],
             "type": "string"
           },
+          "posicionOculta": {
+            "description": "Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está",
+            "type": "boolean"
+          },
           "propuestaEn": {
             "format": "date-time",
             "type": "string"
@@ -36699,6 +36703,15 @@
           "saleEn": {
             "description": "Hora de salida (inicio del turno o la primera cita)",
             "format": "date-time",
+            "type": "string"
+          },
+          "salida": {
+            "description": "El punto de partida que pidió despacho (origenSalida dice cuál se usó)",
+            "enum": [
+              "auto",
+              "base",
+              "posicion"
+            ],
             "type": "string"
           },
           "salidaLat": {
@@ -36777,6 +36790,8 @@
           "totalParadas",
           "distanciaOriginalM",
           "viajeOriginalSeg",
+          "salida",
+          "posicionOculta",
           "automatica",
           "fueraDeVentana",
           "desactualizada",
@@ -36875,7 +36890,7 @@
             "type": "integer"
           },
           "distanciaOriginalM": {
-            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo",
+            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo",
             "format": "int32",
             "type": [
               "integer",
@@ -36988,6 +37003,10 @@
               "null"
             ]
           },
+          "posicionOculta": {
+            "description": "Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está",
+            "type": "boolean"
+          },
           "propuestaEn": {
             "format": "date-time",
             "type": "string"
@@ -37033,6 +37052,15 @@
           "saleEn": {
             "description": "Hora de salida (inicio del turno o la primera cita)",
             "format": "date-time",
+            "type": "string"
+          },
+          "salida": {
+            "description": "El punto de partida que pidió despacho (origenSalida dice cuál se usó)",
+            "enum": [
+              "auto",
+              "base",
+              "posicion"
+            ],
             "type": "string"
           },
           "salidaLat": {
@@ -37114,6 +37142,8 @@
           "totalParadas",
           "distanciaOriginalM",
           "viajeOriginalSeg",
+          "salida",
+          "posicionOculta",
           "automatica",
           "fueraDeVentana",
           "desactualizada",
