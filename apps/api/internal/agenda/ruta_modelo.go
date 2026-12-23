@@ -2,6 +2,7 @@ package agenda
 
 import (
 	"encoding/json"
+	"math"
 	"time"
 
 	agendabd "github.com/HCDestroyer/iris/apps/api/internal/agenda/bd"
@@ -140,7 +141,14 @@ type RutaDelTecnico struct {
 	PublicadaEn    time.Time
 	Desactualizada bool
 	Motor          string
-	Paradas        []ParadaDelTecnico
+	DistanciaM     int32
+	ViajeSeg       int32
+	TerminaEn      *time.Time
+	SalidaLat      *float64
+	SalidaLon      *float64
+	// Trazo del recorrido completo, [lon, lat] (~1 m de precisión).
+	Trazo   [][2]float64
+	Paradas []ParadaDelTecnico
 }
 
 // ParadaDelTecnico: el orden de visita con la llegada estimada.
@@ -150,4 +158,21 @@ type ParadaDelTecnico struct {
 	LlegadaEstimada time.Time
 	SalidaEstimada  time.Time
 	FueraDeVentana  bool
+	ViajeSeg        int32
+	DistanciaM      int32
+}
+
+// trazoDe: las coordenadas de la geometría guardada, a 5 decimales (el teléfono las recibe con
+// datos móviles). nil si no hay o no se entiende.
+func trazoDe(crudo []byte) [][2]float64 {
+	var g struct {
+		Coordinates [][2]float64 `json:"coordinates"`
+	}
+	if len(crudo) == 0 || json.Unmarshal(crudo, &g) != nil {
+		return nil
+	}
+	for i, c := range g.Coordinates {
+		g.Coordinates[i] = [2]float64{math.Round(c[0]*1e5) / 1e5, math.Round(c[1]*1e5) / 1e5}
+	}
+	return g.Coordinates
 }

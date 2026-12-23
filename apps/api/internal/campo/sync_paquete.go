@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	campobd "github.com/HCDestroyer/iris/apps/api/internal/campo/bd"
@@ -96,10 +98,19 @@ type RutaCampo struct {
 	Fecha    string  `json:"fecha,omitempty" doc:"Día de la ruta (YYYY-MM-DD, America/Guatemala)"`
 	// Desactualizada: una orden cambió de técnico o de hora después de publicarla (despacho debe
 	// publicar otra). Mostrarlo; las órdenes nuevas del día van después de las de la ruta.
-	Desactualizada bool          `json:"desactualizada,omitempty" doc:"Una orden cambió de técnico o de hora después de publicarla: despacho publicará otra"`
-	Degradada      bool          `json:"degradada,omitempty" doc:"Tiempos en línea recta (OSRM no estaba disponible al proponerla)"`
-	PublicadaEn    *time.Time    `json:"publicadaEn,omitempty"`
-	Paradas        []ParadaCampo `json:"paradas,omitempty" doc:"Las de ordenIds, con la llegada estimada"`
+	Desactualizada bool       `json:"desactualizada,omitempty" doc:"Una orden cambió de técnico o de hora después de publicarla: despacho publicará otra"`
+	Degradada      bool       `json:"degradada,omitempty" doc:"Tiempos en línea recta (OSRM no estaba disponible al proponerla)"`
+	PublicadaEn    *time.Time `json:"publicadaEn,omitempty"`
+	TotalParadas   int        `json:"totalParadas,omitempty" doc:"Paradas de la ruta al publicarla, también las que ya salieron del paquete (terminadas o reasignadas)"`
+	DistanciaM     int32      `json:"distanciaM,omitempty" doc:"Recorrido completo, en metros"`
+	ViajeSeg       int32      `json:"viajeSeg,omitempty" doc:"Tiempo de manejo del recorrido completo"`
+	TerminaEn      *time.Time `json:"terminaEn,omitempty" doc:"Salida estimada de la última parada"`
+	SalidaLat      *float64   `json:"salidaLat,omitempty" doc:"De dónde sale la ruta"`
+	SalidaLon      *float64   `json:"salidaLon,omitempty"`
+	// Trazo: nunca cambia en una ruta ya publicada, así que en los cambios solo va si el teléfono
+	// dijo qué ruta tiene (`ruta`) y es otra.
+	Trazo   [][2]float64  `json:"trazo,omitempty" doc:"El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id)"`
+	Paradas []ParadaCampo `json:"paradas,omitempty" doc:"Las de ordenIds, con la llegada estimada"`
 }
 
 // ParadaCampo: una parada de la ruta publicada.
@@ -109,6 +120,8 @@ type ParadaCampo struct {
 	LlegadaEstimada time.Time `json:"llegadaEstimada"`
 	SalidaEstimada  time.Time `json:"salidaEstimada"`
 	FueraDeVentana  bool      `json:"fueraDeVentana" doc:"Se estima llegar después de la ventana acordada con el cliente"`
+	ViajeSeg        int32     `json:"viajeSeg,omitempty" doc:"Manejo desde la parada anterior de la ruta publicada"`
+	DistanciaM      int32     `json:"distanciaM,omitempty"`
 }
 
 // OrdenCampo es una orden con lo que el técnico necesita sin señal.
@@ -161,6 +174,15 @@ type EntradaPaquete struct {
 type EntradaCambios struct {
 	Cursor string `query:"cursor" maxLength:"200" doc:"El del paquete o el de la respuesta anterior; vacío = desde el principio"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"200" default:"100"`
+	Ruta   int64  `query:"ruta" minimum:"0" doc:"Id de la ruta que ya tiene el teléfono (0 = ninguna): si la publicada es otra, viene con su trazo. Ausente: nunca se manda el trazo"`
+
+	conTrazo bool
+}
+
+// Resolve distingue «ruta=0» (no tengo ninguna) de no mandarla (app anterior).
+func (e *EntradaCambios) Resolve(ctx huma.Context) []error {
+	e.conTrazo = ctx.Query("ruta") != ""
+	return nil
 }
 
 // CambioOrden: una orden que cambió desde el cursor. orden = null si ya no es del técnico
@@ -300,7 +322,7 @@ func (m *Modulo) nuevoLeerCambios() *auditoria.Caso[EntradaCambios, Cambios] {
 				filas, salida.HayMas = filas[:limite], true
 			}
 			if len(filas) == 0 {
-				return salida, m.rutaDeHoyEnCambios(ctx, t, q, &salida)
+				return salida, m.rutaDeHoyEnCambios(ctx, t, q, &salida, in)
 			}
 			salida.Cursor = cursorDe(filas[len(filas)-1].ID)
 			// Una entrada por orden: el último cambio, en el orden en que ocurrió.
@@ -351,7 +373,7 @@ func (m *Modulo) nuevoLeerCambios() *auditoria.Caso[EntradaCambios, Cambios] {
 				salida.Cambios = append(salida.Cambios, c)
 			}
 			t.Anotar(map[string]any{"ordenes": ids})
-			return salida, m.rutaDeHoyEnCambios(ctx, t, q, &salida)
+			return salida, m.rutaDeHoyEnCambios(ctx, t, q, &salida, in)
 		},
 	})
 }
@@ -379,7 +401,7 @@ func (m *Modulo) turnoCampo(ctx context.Context, t *auditoria.Tx, tecnico int64,
 
 // rutaDeHoyEnCambios agrega a los cambios la ruta publicada de hoy con las órdenes vivas del
 // técnico en la empresa activa.
-func (m *Modulo) rutaDeHoyEnCambios(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, c *Cambios) error {
+func (m *Modulo) rutaDeHoyEnCambios(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, c *Cambios, in EntradaCambios) error {
 	actor := contexto.ActorDe(ctx)
 	hoy := m.ahora().In(m.cfg.ZonaHoraria)
 	dia := time.Date(hoy.Year(), hoy.Month(), hoy.Day(), 0, 0, 0, 0, m.cfg.ZonaHoraria)
@@ -394,6 +416,9 @@ func (m *Modulo) rutaDeHoyEnCambios(ctx context.Context, t *auditoria.Tx, q *cam
 		ids = append(ids, f.ID)
 	}
 	c.Ruta, err = m.rutaCampo(ctx, t, actor.ID, dia, ids)
+	if c.Ruta != nil && (!in.conTrazo || c.Ruta.ID == in.Ruta) {
+		c.Ruta.Trazo = nil
+	}
 	return err
 }
 
@@ -409,7 +434,8 @@ func (m *Modulo) rutaCampo(ctx context.Context, t *auditoria.Tx, tecnico int64, 
 		return nil, err
 	}
 	salida := &RutaCampo{ID: r.ID, OrdenIDs: []int64{}, Version: r.Version, Fecha: r.Fecha, Desactualizada: r.Desactualizada,
-		Degradada: r.Motor != "osrm", Paradas: []ParadaCampo{}}
+		Degradada: r.Motor != "osrm", Paradas: []ParadaCampo{}, TotalParadas: len(r.Paradas), DistanciaM: r.DistanciaM,
+		ViajeSeg: r.ViajeSeg, TerminaEn: r.TerminaEn, SalidaLat: r.SalidaLat, SalidaLon: r.SalidaLon, Trazo: r.Trazo}
 	if !r.PublicadaEn.IsZero() {
 		salida.PublicadaEn = &r.PublicadaEn
 	}
@@ -419,7 +445,8 @@ func (m *Modulo) rutaCampo(ctx context.Context, t *auditoria.Tx, tecnico int64, 
 		}
 		salida.OrdenIDs = append(salida.OrdenIDs, p.OrdenID)
 		salida.Paradas = append(salida.Paradas, ParadaCampo{OrdenID: p.OrdenID, Posicion: p.Posicion,
-			LlegadaEstimada: p.LlegadaEstimada, SalidaEstimada: p.SalidaEstimada, FueraDeVentana: p.FueraDeVentana})
+			LlegadaEstimada: p.LlegadaEstimada, SalidaEstimada: p.SalidaEstimada, FueraDeVentana: p.FueraDeVentana,
+			ViajeSeg: p.ViajeSeg, DistanciaM: p.DistanciaM})
 	}
 	if len(salida.OrdenIDs) == 0 {
 		return nil, nil

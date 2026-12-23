@@ -3595,6 +3595,19 @@ func (q *Queries) MarcaChecklist(ctx context.Context, arg MarcaChecklistParams) 
 	return i, err
 }
 
+const marcaRutas = `-- name: MarcaRutas :one
+SELECT COALESCE(string_agg(id::text || '.' || version::text, ',' ORDER BY id), '')::text FROM agenda.rutas
+WHERE tecnico_id = $1 AND estado = 'publicada' AND fecha >= current_date - 1
+`
+
+// Cambia cuando se publica, reemplaza o desactualiza una ruta del técnico de ayer en adelante.
+func (q *Queries) MarcaRutas(ctx context.Context, tecnicoID int64) (string, error) {
+	row := q.db.QueryRow(ctx, marcaRutas, tecnicoID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const marcarDatosArgos = `-- name: MarcarDatosArgos :many
 
 UPDATE campo.ordenes o

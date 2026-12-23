@@ -1009,13 +1009,15 @@ func (m *Modulo) RutaPublicadaDelTecnico(ctx context.Context, db agendabd.DBTX, 
 		return nil, err
 	}
 	salida := &RutaDelTecnico{ID: r.ID, Version: r.Version, Fecha: fechaTexto(r.Fecha), Desactualizada: r.Desactualizada,
-		Motor: r.Motor, Paradas: make([]ParadaDelTecnico, 0, len(filas))}
+		Motor: r.Motor, DistanciaM: r.DistanciaM, ViajeSeg: r.ViajeSeg, TerminaEn: r.TerminaEn, SalidaLat: r.SalidaLat,
+		SalidaLon: r.SalidaLon, Trazo: trazoDe(r.Geometria), Paradas: make([]ParadaDelTecnico, 0, len(filas))}
 	if r.PublicadaEn != nil {
 		salida.PublicadaEn = *r.PublicadaEn
 	}
 	for _, f := range filas {
 		salida.Paradas = append(salida.Paradas, ParadaDelTecnico{OrdenID: f.OrdenID, Posicion: f.Posicion,
-			LlegadaEstimada: f.LlegadaEstimada, SalidaEstimada: f.SalidaEstimada, FueraDeVentana: f.RetrasoSeg > 0})
+			LlegadaEstimada: f.LlegadaEstimada, SalidaEstimada: f.SalidaEstimada, FueraDeVentana: f.RetrasoSeg > 0,
+			ViajeSeg: f.ViajeSeg, DistanciaM: f.DistanciaM})
 	}
 	return salida, nil
 }
