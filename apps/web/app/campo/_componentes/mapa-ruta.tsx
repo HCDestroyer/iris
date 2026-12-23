@@ -7,7 +7,7 @@ import { ArrowUp, CalendarX, Check, CircleCheck, ChevronDown, ChevronLeft, Circl
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { horaCorta, ventanaCita } from "@/lib/campo/fechas";
 import { enlaceComoLlegar } from "@/lib/campo/gps";
-import { avisosMapa, manejoParada, resumenRuta, textoEstadoParada, type AvisoMapa } from "@/lib/campo/mapa";
+import { avisosMapa, manejoParada, resumenRuta, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
 import { claveManualCampo } from "@/lib/manual/campo";
 import { urlDeVista, useCampo } from "./contexto";
@@ -93,6 +93,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
 
     // Sin elegir ninguna (o si la elegida ya no está), la tarjeta sigue a la siguiente parada.
     const parada = ruta.paradas.find((p) => p.orden.id === elegidaId) ?? ruta.siguiente;
+    const termina = textoTermina(ruta);
     const avisos = avisosMapa({
         ruta,
         enLinea: estado.conexion !== "sin_conexion",
@@ -129,9 +130,12 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                         <ChevronLeft aria-hidden />
                     </Boton>
                     <div className="grid min-w-0 flex-1">
-                        <h1 id="titulo-mapa" className="text-base leading-snug font-bold">
-                            Mi ruta de hoy
-                        </h1>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                            <h1 id="titulo-mapa" className="text-base leading-snug font-bold">
+                                Mi ruta de hoy
+                            </h1>
+                            {termina ? <p className="text-[0.8125rem] leading-snug text-muted-foreground tabular-nums">{termina}</p> : null}
+                        </div>
                         {estado.fecha !== null ? (
                             <p data-slot="resumen-ruta" className="text-[0.8125rem] leading-snug text-muted-foreground">
                                 {resumenRuta(ruta)}
@@ -238,17 +242,20 @@ function AvisoPildora({ aviso }: { aviso: AvisoMapa }) {
  * de HeroUI. Se sube o baja deslizando y, sin gesto, con sus botones, Escape o «Atrás».
  */
 function Hoja({ ref, abierta, alCambiar, conLista, children }: { ref: RefObject<HTMLElement | null>; abierta: boolean; alCambiar: (abierta: boolean) => void; conLista: boolean; children: ReactNode }) {
-    const desde = useRef<number | null>(null);
+    // El dedo (o el ratón) puede terminar fuera de la hoja: el final del gesto se escucha en la ventana.
     const alBajar = (e: PointerEvent) => {
-        desde.current = conLista ? e.clientY : null;
-    };
-    const alSubir = (e: PointerEvent) => {
-        const inicio = desde.current;
-        desde.current = null;
-        if (inicio === null) return;
-        const delta = e.clientY - inicio;
-        if (!abierta && delta < -DESLIZAR_PX) alCambiar(true);
-        if (abierta && delta > DESLIZAR_PX) alCambiar(false);
+        if (!conLista) return;
+        const inicio = e.clientY;
+        const terminar = (fin: globalThis.PointerEvent) => {
+            window.removeEventListener("pointerup", terminar, true);
+            window.removeEventListener("pointercancel", terminar, true);
+            if (fin.type !== "pointerup") return;
+            const delta = fin.clientY - inicio;
+            if (!abierta && delta < -DESLIZAR_PX) alCambiar(true);
+            if (abierta && delta > DESLIZAR_PX) alCambiar(false);
+        };
+        window.addEventListener("pointerup", terminar, true);
+        window.addEventListener("pointercancel", terminar, true);
     };
     // El foco pasa a lo que quedó a la vista cuando el botón que se tocó ya no está.
     const previa = useRef(abierta);
@@ -257,7 +264,7 @@ function Hoja({ ref, abierta, alCambiar, conLista, children }: { ref: RefObject<
         previa.current = abierta;
         ref.current?.querySelector<HTMLElement>("[data-foco]")?.focus({ preventScroll: true });
     }, [abierta, ref]);
-    const gestos = { onPointerDownCapture: alBajar, onPointerUpCapture: alSubir, onPointerCancelCapture: () => (desde.current = null) };
+    const gestos = { onPointerDownCapture: alBajar };
     return (
         <section
             ref={ref}

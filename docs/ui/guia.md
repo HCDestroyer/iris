@@ -1395,7 +1395,7 @@ de Argos donde se muestra o se elige:
   `?orden=N`, `?orden=N&paso=…`, `?vista=pendientes|recibir|yo|bodega|mapa`, `?traslado=N`.
 - **Mi ruta de hoy en el mapa** (`?vista=mapa`, maqueta mostrada al PM en dic. 2026): el mosaico «Ruta de
   hoy» lo abre («Ver en el mapa»). Pantalla completa, sin encabezado ni isla: arriba una tarjeta con
-  «Volver a Hoy», el avance («2 de 7 hechas · faltan 17,8 km · termina 14:25») y el «?»; debajo, en
+  «Volver a Hoy», el avance («2 de 7 hechas · faltan 17,8 km» y «termina 14:25») y el «?»; debajo, en
   píldoras cortas, lo que hay que saber (sin señal y desde cuándo es la ruta, la ruta cambió, línea
   recta, sin ruta, paradas sin ubicación). Los marcadores son botones de 44 px con número o visto (el
   color nunca va solo), con los mismos colores en claro y oscuro porque van sobre el mapa. La línea

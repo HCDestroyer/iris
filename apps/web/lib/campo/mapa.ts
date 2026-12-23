@@ -9,7 +9,7 @@ import { fechaHoraCorta, horaCorta, hoyEnGuatemala, llego, textoDistancia, texto
 type Ruta = RutaMapa<OrdenVista>;
 type Parada = ParadaMapa<OrdenVista>;
 
-/** «2 de 7 hechas · faltan 17,8 km · termina 14:25», solo con lo que se sabe. */
+/** «2 de 7 hechas · faltan 17,8 km», solo con lo que se sabe. */
 export function resumenRuta(r: Ruta): string {
     if (r.total === 0) {
         return "Sin paradas";
@@ -19,8 +19,13 @@ export function resumenRuta(r: Ruta): string {
     }
     // Con la ruta desactualizada, una que falta pudo pasar a otro técnico: no se cuenta como hecha.
     const avance = r.desactualizada ? `faltan ${r.faltan} de ${r.total}` : `${r.total - r.faltan} de ${r.total} ${r.total === 1 ? "hecha" : "hechas"}`;
-    const termina = r.conRuta ? horaCorta(r.terminaEn) : undefined;
-    return [avance, r.faltanM !== null ? `faltan ${textoDistancia(r.faltanM)}` : null, termina ? `termina ${termina}` : null].filter(Boolean).join(" · ");
+    return r.faltanM !== null ? `${avance} · faltan ${textoDistancia(r.faltanM)}` : avance;
+}
+
+/** «termina 14:25», mientras quede algo de la ruta publicada. */
+export function textoTermina(r: Ruta): string | null {
+    const hora = r.conRuta && r.faltan > 0 ? horaCorta(r.terminaEn) : undefined;
+    return hora ? `termina ${hora}` : null;
 }
 
 /** «ruta guardada a las 07:40»; de otro día, con su fecha. */

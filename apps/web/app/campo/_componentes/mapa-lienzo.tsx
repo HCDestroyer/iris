@@ -275,7 +275,10 @@ export function LienzoRuta({
     };
     return (
         <>
-            <div ref={contenedor} data-testid="mapa-ruta" data-listo={listo ? "si" : "no"} className="absolute inset-0" />
+            {/* La hoja de MapLibre pone `position: relative` a su contenedor: va dentro del que ocupa la pantalla. */}
+            <div className="absolute inset-0">
+                <div ref={contenedor} data-testid="mapa-ruta" data-listo={listo ? "si" : "no"} data-lineas={`${trazoHecho.length > 1 ? "hecho " : ""}${trazoPorHacer.length > 1 ? "por-hacer" : ""}`.trim()} className="h-full w-full" />
+            </div>
             {fallo ? (
                 <div className="absolute inset-x-4 grid place-items-center" style={{ top: arriba + 16, bottom: abajo + 16 }}>
                     <Aviso

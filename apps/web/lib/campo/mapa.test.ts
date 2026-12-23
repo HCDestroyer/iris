@@ -1,7 +1,7 @@
 import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { rutaMapa } from "@iris/sync/campo";
 import { describe, expect, it } from "vitest";
-import { avisosMapa, cercaDe, manejoParada, resumenRuta, textoEstadoParada, textoGuardada } from "./mapa";
+import { avisosMapa, cercaDe, manejoParada, resumenRuta, textoEstadoParada, textoGuardada, textoTermina } from "./mapa";
 
 const AHORA = Date.parse("2026-12-23T16:00:00Z"); // 10:00 en Guatemala
 const orden = (id: number, parcial: Partial<OrdenVista> = {}) => ({ id, estado: "programada", reasignada: false, lat: 14.6, lon: -90.5, finalizadaEn: null, enSitioEn: null, pausadaDesde: null, ...parcial }) as OrdenVista;
@@ -14,7 +14,8 @@ const claves = (r: ReturnType<typeof con>, extra: Partial<Parameters<typeof avis
 describe("textos de «Mi ruta de hoy» en el mapa", () => {
     it("resume el avance solo con lo que se sabe", () => {
         const dia = [orden(1, { estado: "cerrada" }), orden(2), orden(3)];
-        expect(resumenRuta(con(dia))).toBe("1 de 3 hechas · faltan 5,2 km · termina 14:25");
+        expect(resumenRuta(con(dia))).toBe("1 de 3 hechas · faltan 5,2 km");
+        expect([textoTermina(con(dia)), textoTermina(con(dia, null)), textoTermina(con([orden(1, { estado: "cerrada" })]))]).toEqual(["termina 14:25", null, null]);
         // Desactualizada: la que falta pudo pasar a otro técnico, no se cuenta como hecha.
         expect(resumenRuta(con([orden(2), orden(3)], { ...publicada, desactualizada: true }))).toMatch(/^faltan 2 de 3 · /);
         expect(resumenRuta(con(dia, null))).toBe("1 de 3 hechas");
