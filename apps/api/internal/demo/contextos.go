@@ -77,3 +77,8 @@ func campos(err error) string {
 	}
 	return b.String()
 }
+
+// contextoSistema: actor sistema, canal consola, con la base.
+func (s *Sembrador) contextoSistema(ctx context.Context) context.Context {
+	return nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), s.d.Pool)
+}

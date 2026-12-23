@@ -251,4 +251,25 @@ func TestAtencionTickets(t *testing.T) {
 	if r2.Creados["tickets"] != 0 || r2.Previos["tickets"] != 300 || contar(t, pool, `SELECT count(*) FROM soporte.tickets`) != 300 {
 		t.Fatalf("la segunda corrida no debe crear tickets: %+v", r2)
 	}
+
+	// --reiniciar borra solo lo del demo, auditado, y conserva los usuarios.
+	usuarios := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo LIKE '%@iris.argos-demo.invalid'`)
+	acciones := contar(t, pool, `SELECT count(*) FROM auditoria.acciones`)
+	rr, err := demo.Reiniciar(context.Background(), dependencias(t, pool), demo.Opciones{Salida: &bytes.Buffer{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rr.Filas["soporte.tickets"] != 300 || contar(t, pool, `SELECT count(*) FROM soporte.tickets`) != 0 {
+		t.Fatalf("debe borrar los 300 tickets: %+v", rr)
+	}
+	if contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo LIKE '%@iris.argos-demo.invalid'`) != usuarios {
+		t.Fatal("los usuarios del demo se conservan")
+	}
+	if contar(t, pool, `SELECT count(*) FROM auditoria.acciones`) <= acciones || contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'demo.reiniciar'`) != 1 {
+		t.Fatal("la auditoría se conserva y registra demo.reiniciar")
+	}
+	// Tras reiniciar, otra semilla se acepta.
+	if _, err := demo.Correr(context.Background(), dependencias(t, pool), demo.Opciones{Semilla: 8, Minimo: 100, Escala: 0.1, Salida: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("tras reiniciar, otra semilla: %v", err)
+	}
 }
