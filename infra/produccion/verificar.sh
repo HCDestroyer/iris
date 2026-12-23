@@ -136,12 +136,21 @@ bash "$aqui/install.sh" --enlace-web --help > /dev/null 2>&1 && { echo "install.
 ) || exit 1
 echo "install.sh: --enlace validado y upgrade conserva IRIS_*_ENLACE"
 
-# Rutas por calles: la API y el worker (recalcula rutas) reciben la dirección y el plazo de OSRM del .env.
-sed -e 's|^IRIS_OSRM_URL=.*|IRIS_OSRM_URL=http://osrm:5000|' -e 's|^IRIS_OSRM_ESPERA=.*|IRIS_OSRM_ESPERA=7s|' "$tmp/.env" > "$tmp/.env.osrm"
-[ "$(docker compose --env-file "$tmp/.env.osrm" "${base[@]}" config --format json | jq -r '
-    [.services["api", "worker"].environment | "\(.IRIS_OSRM_URL) \(.IRIS_OSRM_ESPERA)"] | unique | join(",")')" = "http://osrm:5000 7s" ] ||
-    { echo "compose de producción: IRIS_OSRM_URL e IRIS_OSRM_ESPERA no llegan a api y worker" >&2; exit 1; }
-echo "compose de producción: api y worker reciben IRIS_OSRM_URL e IRIS_OSRM_ESPERA"
+# Rutas por calles: solo la API y el worker (recalcula rutas) reciben la dirección y el plazo de OSRM del
+# .env, y encenderlas no cambia la configuración de ningún otro servicio (compose no los recrea).
+sed -e 's|^IRIS_OSRM=.*|IRIS_OSRM=true|' -e 's|^IRIS_OSRM_URL=.*|IRIS_OSRM_URL=http://osrm:5000|' \
+    -e 's|^IRIS_OSRM_ESPERA=.*|IRIS_OSRM_ESPERA=7s|' "$tmp/.env" > "$tmp/.env.osrm"
+cp "$tmp/.env" "$tmp/.env.antes"
+huellas() { cp "$1" "$tmp/.env"; docker compose --env-file "$tmp/.env" "${base[@]}" config --hash '*' | sort; } # env_file lee $IRIS_DIR/.env
+huellas "$tmp/.env.osrm" > "$tmp/huellas.si"
+calles="$(docker compose --env-file "$tmp/.env" "${base[@]}" config --format json | jq -r '
+    .services | to_entries[] | select((.value.environment.IRIS_OSRM_URL // "") != "") | "\(.key) \(.value.environment.IRIS_OSRM_URL) \(.value.environment.IRIS_OSRM_ESPERA)"' | sort)"
+huellas "$tmp/.env.antes" > "$tmp/huellas.no"
+[ "$calles" = "api http://osrm:5000 7s
+worker http://osrm:5000 7s" ] || { echo "compose de producción: IRIS_OSRM_URL e IRIS_OSRM_ESPERA deben llegar solo a api y worker: $calles" >&2; exit 1; }
+cambian="$(comm -3 "$tmp/huellas.no" "$tmp/huellas.si" | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
+[ "$cambian" = "api worker " ] || { echo "compose de producción: encender OSRM recrearía: $cambian" >&2; exit 1; }
+echo "compose de producción: IRIS_OSRM_URL e IRIS_OSRM_ESPERA solo en api y worker, y encenderlas no recrea nada más"
 "$aqui/probar-mapas.sh"
 
 "$aqui/package.sh" 0.0.0 "$tmp/dist" > /dev/null

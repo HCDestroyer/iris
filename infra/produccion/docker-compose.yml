@@ -38,9 +38,12 @@ x-api-env: &api-env
   IRIS_S3_ENDPOINT: http://minio:9000
   IRIS_S3_REGION: ${IRIS_S3_REGION:-us-east-1}
   IRIS_S3_PATH_STYLE: 'true'
-  # Empty unless OSRM is enabled (irisctl maps prepare sets http://osrm:5000). api and worker need both.
-  IRIS_OSRM_URL: ${IRIS_OSRM_URL:-}
-  IRIS_OSRM_ESPERA: ${IRIS_OSRM_ESPERA:-3s}
+  # Street routing is only for api and worker (x-api-env-rutas). Fixed empty here, over the env_file, so
+  # that turning it on does not recreate mensajeria nor migrar.
+  IRIS_OSRM: ''
+  IRIS_OSRM_URL: ''
+  IRIS_OSRM_ESPERA: ''
+  IRIS_OSRM_PBF_URL: ''
   # Only the panel's fixed IP is trusted for X-Forwarded-For unless the .env says otherwise
   # (never the whole compose network nor its gateway: see docs/runbooks/install.md).
   IRIS_PROXIES_CONFIABLES: ${IRIS_PROXIES_CONFIABLES:-${IRIS_WEB_IP:-172.28.10.10}/32}
@@ -49,6 +52,13 @@ x-api-env: &api-env
   IRIS_CORREO_CA: ${IRIS_CORREO_CA:-}
   # The API forwards /api/v1/mensajeria to the messaging service (cmd/mensajeria, Argos contract §6).
   IRIS_MENSAJERIA_URL: http://mensajeria:8081
+
+# api and worker: propose and recalculate routes. The URL is empty unless OSRM is enabled (irisctl maps
+# prepare sets http://osrm:5000).
+x-api-env-rutas: &api-env-rutas
+  <<: *api-env
+  IRIS_OSRM_URL: ${IRIS_OSRM_URL:-}
+  IRIS_OSRM_ESPERA: ${IRIS_OSRM_ESPERA:-3s}
 
 x-api-volumes: &api-volumes
   - ${IRIS_DIR:-/opt/iris}/certs:/run/iris/certs:ro
@@ -171,7 +181,7 @@ services:
     restart: unless-stopped
     logging: *logging
     env_file: *api-env-file
-    environment: *api-env
+    environment: *api-env-rutas
     volumes: *api-volumes-push
     depends_on: *api-depende
     healthcheck:
@@ -224,7 +234,7 @@ services:
     restart: unless-stopped
     logging: *logging
     env_file: *api-env-file
-    environment: *api-env
+    environment: *api-env-rutas
     volumes: *api-volumes-push
     depends_on: *api-depende
 
@@ -270,13 +280,20 @@ services:
       - /bin/sh
       - -c
       - |
-        map=/data/iris.osrm
-        if [ -s /data/current ]; then map="/data/maps/$$(cat /data/current)/iris.osrm"; fi
-        if [ ! -f "$$map.mldgr" ]; then
-          echo "OSRM has no data: run 'sudo irisctl maps prepare' on the server." >&2
-          exit 1
-        fi
-        exec osrm-routed --algorithm mld --max-table-size 1000 "$$map"
+        # Without a map: say it once and wait for it, instead of restarting for ever.
+        trap 'exit 0' TERM INT
+        said=""
+        while :; do
+          map=/data/iris.osrm
+          if [ -s /data/current ]; then map="/data/maps/$$(cat /data/current)/iris.osrm"; fi
+          if [ -f "$$map.mldgr" ]; then
+            exec osrm-routed --algorithm mld --max-table-size 1000 "$$map"
+          fi
+          [ -n "$$said" ] || echo "OSRM has no data: run 'sudo irisctl maps prepare' on the server. Waiting for it." >&2
+          said=1
+          sleep 10 &
+          wait "$$!"
+        done
 
   # TURN relay of the Iris phone (contract .claude/integration/contratos/voz.md §3.12, E4c, "El relevo de
   # audio"; docs/runbooks/centralita-issabel.md §9.5). Iris's own relay (cmd/turn, pion/turn), not coturn:
