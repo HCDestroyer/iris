@@ -99,6 +99,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
         enLinea: estado.conexion !== "sin_conexion",
         guardadaEn: estado.ultimaSincronizacion,
         fecha: estado.fecha,
+        trazoRetirado: estado.ruta?.trazoRetirado ?? false,
         faltanTeselas: faltanTeselas && fallo === null,
     });
 
@@ -215,6 +216,7 @@ const ICONO_AVISO: Record<AvisoMapa["clave"], LucideIcon> = {
     sin_senal: WifiOff,
     otro_dia: TriangleAlert,
     cambio: Route,
+    sin_trazo: Route,
     recta: Info,
     sin_ruta: Clock,
     sin_ubicacion: MapPinOff,

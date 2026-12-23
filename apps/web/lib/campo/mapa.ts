@@ -38,7 +38,7 @@ export function textoGuardada(ms: number | null, conRuta: boolean, ahora = Date.
     return hoyEnGuatemala(ms) === hoyEnGuatemala(ahora) ? `${que} a las ${horaCorta(iso)}` : `${que} el ${fechaHoraCorta(iso)}`;
 }
 
-export type AvisoMapa = { clave: "sin_senal" | "otro_dia" | "cambio" | "recta" | "sin_ruta" | "sin_ubicacion" | "teselas"; tono: "warning" | "neutral"; texto: string };
+export type AvisoMapa = { clave: "sin_senal" | "otro_dia" | "cambio" | "sin_trazo" | "recta" | "sin_ruta" | "sin_ubicacion" | "teselas"; tono: "warning" | "neutral"; texto: string };
 
 /** Lo que el técnico debe saber de este mapa, corto y en este orden. */
 export function avisosMapa({
@@ -47,6 +47,7 @@ export function avisosMapa({
     guardadaEn,
     fecha,
     faltanTeselas,
+    trazoRetirado = false,
     ahora = Date.now(),
 }: {
     ruta: Ruta;
@@ -55,6 +56,8 @@ export function avisosMapa({
     /** Día del paquete del teléfono. */
     fecha: string | null;
     faltanTeselas: boolean;
+    /** Una parada pasó a otro técnico: la ruta llega sin su recorrido. */
+    trazoRetirado?: boolean;
     ahora?: number;
 }): AvisoMapa[] {
     const avisos: AvisoMapa[] = [];
@@ -70,7 +73,9 @@ export function avisosMapa({
         } else if (ruta.desactualizada) {
             avisos.push({ clave: "cambio", tono: "warning", texto: "Tu ruta cambió · despacho publicará otra" });
         }
-        if (ruta.conRuta && ruta.aproximada) {
+        if (ruta.conRuta && trazoRetirado) {
+            avisos.push({ clave: "sin_trazo", tono: "neutral", texto: "Sin recorrido · una parada pasó a otro técnico" });
+        } else if (ruta.conRuta && ruta.aproximada) {
             avisos.push({ clave: "recta", tono: "neutral", texto: "Recorrido en línea recta · tiempos aproximados" });
         }
         const sinPunto = ruta.paradas.filter((p) => p.punto === null).length;

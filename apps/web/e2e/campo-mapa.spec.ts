@@ -243,6 +243,15 @@ test("ruta desactualizada y en línea recta: se dice", async ({ page, context })
     await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText(/^faltan 7 de 7 · /);
 });
 
+test("una parada pasó a otro técnico: las paradas siguen, sin recorrido, y se dice", async ({ page, context }) => {
+    await simularTeselas(context);
+    await abrirMapa(page, { ordenes: ordenes().slice(1), ruta: rutaPublicada({ desactualizada: true, trazo: null, trazoRetirado: true, ordenIds: LUGARES.slice(1).map((l) => l.id) }) });
+    await expect(mapa(page)).toHaveAttribute("data-listo", "si");
+    await expect(mapa(page)).toHaveAttribute("data-lineas", "");
+    await expect(page.locator("[data-marcador-parada]")).toHaveCount(6);
+    await expect(avisos(page)).toHaveText(["Tu ruta cambió · despacho publicará otra", "Sin recorrido · una parada pasó a otro técnico"]);
+});
+
 test("sin señal: abre de cero con la ruta, el mapa y las teselas ya vistas; sin teselas, sobre fondo liso", async ({ page, context }) => {
     test.setTimeout(120_000);
     const teselas = await simularTeselas(context);

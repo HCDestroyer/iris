@@ -29,6 +29,7 @@ Avisos arriba del mapa:
 - **Sin señal · ruta guardada a las…:** ves la última ruta que bajó el teléfono, con esa hora.
 - **Aún no hay ruta:** despacho no la ha publicado. Tus paradas van por hora de cita, sin línea ni kilómetros.
 - **Tu ruta cambió:** una orden cambió de técnico o de hora. Despacho publicará otra ruta; mientras tanto ves la anterior.
+- **Sin recorrido:** una parada pasó a otro técnico y la línea ya no sirve. Tus paradas siguen en el mapa hasta que despacho publique otra ruta.
 - **Recorrido en línea recta:** la línea no sigue las calles, y los tiempos y kilómetros son aproximados.
 - **Parada sin ubicación:** no tiene punto en el mapa. Está en la lista con su dirección.
 - **Faltan partes del mapa:** el fondo no cargó completo. Tus paradas y el recorrido sí están.

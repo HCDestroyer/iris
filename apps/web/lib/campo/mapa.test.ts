@@ -32,6 +32,8 @@ describe("textos de «Mi ruta de hoy» en el mapa", () => {
     it("avisa lo que hace falta, y nada de más", () => {
         expect(claves(con([orden(2), orden(3)]))).toEqual([]);
         expect(claves(con([orden(2, { lat: null }), orden(3)], { ...publicada, desactualizada: true, degradada: true }), { enLinea: false, faltanTeselas: true })).toEqual(["sin_senal", "cambio", "recta", "sin_ubicacion", "teselas"]);
+        // Sin recorrido porque una parada pasó a otro técnico: no se habla de línea recta.
+        expect(claves(con([orden(2)], { ...publicada, desactualizada: true, degradada: true }), { trazoRetirado: true })).toEqual(["cambio", "sin_trazo"]);
         expect(claves(con([orden(2)], null))).toEqual(["sin_ruta"]);
         expect(claves(con([orden(2)]), { fecha: "2026-12-22" })).toEqual(["otro_dia"]);
         expect(claves(con([], null))).toEqual([]);
