@@ -13,6 +13,14 @@ next-env.d.ts
 
 # Go
 /apps/api/bin/
+# Binarios de `go build ./cmd/<x>` hechos en apps/api (sin -o)
+/apps/api/iris
+/apps/api/mensajeria
+/apps/api/openapi
+/apps/api/turn
+/apps/api/voz-ollama-falso
+/apps/api/voz-puerta
+/apps/api/worker
 *.test
 *.out
 coverage.txt

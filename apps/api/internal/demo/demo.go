@@ -20,7 +20,12 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
+	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
+
+// TopesPortal son los topes anti spam del portal para la siembra: el demo escribe en segundos la
+// historia de meses de muchos clientes, y los topes cuentan por la hora real de escritura.
+var TopesPortal = soporte.LimitesPortal{TicketsAbiertos: 1 << 20, TicketsPorHora: 1 << 20, MensajesPorMinuto: 1 << 20}
 
 // MinimoClientes es el piso de clientes sincronizados por defecto (el demo es «más de 1000»).
 const MinimoClientes = 1000
@@ -40,14 +45,18 @@ type Opciones struct {
 	Hoy time.Time
 	// Minimo de clientes sincronizados de Argos; 0 = MinimoClientes.
 	Minimo int
+	// Escala multiplica las cantidades (1 = las del runbook; las pruebas usan menos).
+	Escala float64
 	// Salida recibe el resumen y, una sola vez, las contraseñas de los usuarios nuevos.
 	Salida io.Writer
 }
 
-// Dependencias: la base y los módulos cuyos casos de uso escribe el demo.
+// Dependencias: la base y los módulos cuyos casos de uso escribe el demo. Cada módulo se arma
+// con el reloj de la siembra (cmd/iris los arma como el servidor, sin conectores que salgan).
 type Dependencias struct {
 	Pool      *pgxpool.Pool
 	Identidad *identidad.Modulo
+	Soporte   func(reloj func() time.Time) *soporte.Modulo
 }
 
 // Resumen de la corrida: por área, cuántos se crearon y cuántos ya estaban.
@@ -57,6 +66,7 @@ type Resumen struct {
 	Empresas []int64        `json:"empresas"`
 	Creados  map[string]int `json:"creados"`
 	Previos  map[string]int `json:"previos"`
+	Duracion string         `json:"duracion"`
 }
 
 // Sembrador lleva el estado de una corrida.
@@ -67,6 +77,19 @@ type Sembrador struct {
 	ctx     context.Context // actor sistema, canal consola, con la base
 	corrida int64
 	res     Resumen
+
+	zona       *time.Location
+	limite     time.Time // nada de la historia pasa de aquí (ahora, o el fin de --hoy)
+	reloj      *Reloj
+	permisos   contexto.Permisos
+	clientes   []Cliente
+	pendientes []int // índices en clientes con el servicio pendiente de instalación
+	sop        *soporte.Modulo
+}
+
+// escala aplica Opciones.Escala a una cantidad (al menos 1).
+func (s *Sembrador) escala(n int) int {
+	return max(1, int(float64(n)*s.op.Escala))
 }
 
 // Correr siembra (o completa) el demo.
@@ -79,6 +102,9 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	}
 	if op.Minimo <= 0 {
 		op.Minimo = MinimoClientes
+	}
+	if op.Escala <= 0 {
+		op.Escala = 1
 	}
 	if op.Salida == nil {
 		op.Salida = io.Discard
@@ -94,8 +120,20 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 		// Pseudoaleatorio a propósito: lo generado debe repetirse con la misma semilla.
 		rng: rand.New(rand.NewPCG(uint64(op.Semilla), 0x1e15de30)), //nolint:gosec // G404 y G115: determinista a propósito; semilla ≥ 0 comprobada arriba
 
-		ctx: nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool),
-		res: Resumen{Creados: map[string]int{}, Previos: map[string]int{}},
+		ctx:      nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool),
+		res:      Resumen{Creados: map[string]int{}, Previos: map[string]int{}},
+		zona:     zona,
+		reloj:    &Reloj{},
+		permisos: todosLosPermisos(),
+	}
+	// La historia llega hasta ahora (o hasta las 18:00 de --hoy, si es otro día).
+	s.limite = time.Now()
+	if fin := op.Hoy.Add(18 * time.Hour); fin.Before(s.limite) {
+		s.limite = fin
+	}
+	s.reloj.fijar(s.limite)
+	if d.Soporte != nil {
+		s.sop = d.Soporte(s.reloj.Ahora)
 	}
 	if err := s.comprobar(ctx); err != nil {
 		return s.res, err
@@ -103,11 +141,16 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	if err := s.abrirCorrida(ctx); err != nil {
 		return s.res, err
 	}
+	if err := s.cargarClientes(ctx); err != nil {
+		return s.res, err
+	}
+	inicio := time.Now()
 	pasos := []struct {
 		nombre string
 		f      func(context.Context) error
 	}{
 		{"usuarios", s.usuarios},
+		{"tickets", s.tickets},
 	}
 	for _, p := range pasos {
 		if err := p.f(ctx); err != nil {
@@ -115,6 +158,7 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 			return s.res, fmt.Errorf("%s: %w", p.nombre, err)
 		}
 	}
+	s.res.Duracion = time.Since(inicio).Round(time.Second).String()
 	s.cerrarCorrida(ctx, "completa")
 	s.imprimirResumen()
 	return s.res, nil
@@ -224,7 +268,8 @@ func (s *Sembrador) imprimirResumen() {
 	w := s.op.Salida
 	_, _ = fmt.Fprintf(w, "Demo sembrado (corrida %d, semilla %d, hoy %s): %d clientes de Argos en %d empresas.\n",
 		s.res.Corrida, s.op.Semilla, s.op.Hoy.Format(time.DateOnly), s.res.Clientes, len(s.res.Empresas))
-	for _, area := range []string{"usuarios"} {
-		_, _ = fmt.Fprintf(w, "  %-10s %d nuevos, %d ya estaban\n", area, s.res.Creados[area], s.res.Previos[area])
+	for _, area := range []string{"usuarios", "tickets", "tickets_escalados", "tickets_fusionados", "encuestas"} {
+		_, _ = fmt.Fprintf(w, "  %-20s %d nuevos, %d ya estaban\n", area, s.res.Creados[area], s.res.Previos[area])
 	}
+	_, _ = fmt.Fprintf(w, "Duración: %s\n", s.res.Duracion)
 }

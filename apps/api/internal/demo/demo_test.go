@@ -15,6 +15,7 @@ import (
 	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
+	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
 
 func TestMain(m *testing.M) { os.Exit(pruebas.Correr(m)) }
@@ -43,6 +44,8 @@ func contar(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 func limpiar(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	exec(t, pool, `DELETE FROM comercial.prospectos`)
+	exec(t, pool, `TRUNCATE soporte.tickets CASCADE`)
+	exec(t, pool, `DELETE FROM integracion.argos_servicios`)
 	exec(t, pool, `DELETE FROM demo.registro`)
 	exec(t, pool, `DELETE FROM demo.corridas`)
 	// Los usuarios no se borran (la auditoría los referencia): se les cambia el correo.
@@ -184,5 +187,68 @@ func TestOtraSemillaPideReiniciar(t *testing.T) {
 	}
 	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 1}); err != nil {
 		t.Fatalf("la misma semilla completa lo que falte: %v", err)
+	}
+}
+
+const claveCifrado = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+
+// dependencias como las arma cmd/iris, sin conectores.
+func dependencias(t *testing.T, pool *pgxpool.Pool) demo.Dependencias {
+	t.Helper()
+	claves, err := soporte.ClavesEncuestas(claveCifrado, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return demo.Dependencias{Pool: pool, Identidad: ident,
+		Soporte: func(reloj func() time.Time) *soporte.Modulo {
+			return soporte.Nuevo(soporte.Config{Reloj: reloj, Portal: demo.TopesPortal, Encuestas: soporte.ConfigEncuestas{Claves: claves, BaseURL: "https://iris.invalid"}})
+		},
+	}
+}
+
+func TestAtencionTickets(t *testing.T) {
+	pool := pruebas.Pool(t)
+	defer modo.Fijar(true)()
+	argosSincronizado(t, pool, 150, "completa")
+	exec(t, pool, `INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, estado, sincronizado_en)
+		SELECT 10000 + id, empresa_id, id, CASE WHEN id % 10 = 0 THEN 'pendiente_instalacion' ELSE 'activo' END, now() FROM integracion.argos_clientes`)
+	op := demo.Opciones{Semilla: 7, Minimo: 100, Salida: &bytes.Buffer{}}
+	r, err := demo.Correr(context.Background(), dependencias(t, pool), op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Creados["tickets"] != 300 {
+		t.Fatalf("2 tickets por cliente: %+v", r)
+	}
+	estados := map[string]int{}
+	rows, _ := pool.Query(context.Background(), `SELECT estado, count(*) FROM soporte.tickets GROUP BY estado`)
+	for rows.Next() {
+		var e string
+		var n int
+		_ = rows.Scan(&e, &n)
+		estados[e] = n
+	}
+	if estados["cerrado"] == 0 || estados["resuelto"]+estados["cerrado"] < 150 || estados["nuevo"]+estados["abierto"]+estados["en_espera"] == 0 {
+		t.Fatalf("debe haber cerrados y abiertos: %v", estados)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM soporte.tickets WHERE created_at < now() - interval '30 days'`); n == 0 {
+		t.Fatal("la historia debe tener tickets de meses atrás")
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM soporte.encuestas WHERE estado = 'respondida'`); n == 0 {
+		t.Fatal("debe haber encuestas respondidas")
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'tickets.crear'`); n == 0 {
+		t.Fatal("los tickets pasan por el caso de uso auditado")
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'ticket.creado'`); n < 300 {
+		t.Fatalf("cada ticket emite ticket.creado; hay %d", n)
+	}
+	// Repetir con la misma semilla no duplica.
+	r2, err := demo.Correr(context.Background(), dependencias(t, pool), op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r2.Creados["tickets"] != 0 || r2.Previos["tickets"] != 300 || contar(t, pool, `SELECT count(*) FROM soporte.tickets`) != 300 {
+		t.Fatalf("la segunda corrida no debe crear tickets: %+v", r2)
 	}
 }
