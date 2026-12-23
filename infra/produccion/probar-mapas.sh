@@ -20,6 +20,7 @@ sed -e "s|^IRIS_DIR=.*|IRIS_DIR=$dir|" -e 's|^IRIS_VERSION=.*|IRIS_VERSION=0.0.0
     -e 's|^IRIS_S3_SECRET_KEY=.*|IRIS_S3_SECRET_KEY=pruebaprueba|' "$aqui/.env.example" > "$dir/.env"
 cp "$aqui/docker-compose.yml" "$dir/current/"
 # El candado pide root y /run/iris: aquí solo se anota que se tomó.
+# shellcheck disable=SC2016  # lo expande el guion editado
 sed '/^lock() {/,/^}/c\lock() { echo candado >> "$P/llamadas"; }' "$aqui/install.sh" > "$tmp/irisctl"
 # La orden real del servicio osrm, con /data en la carpeta de prueba.
 docker compose --env-file "$dir/.env" -f "$dir/current/docker-compose.yml" --profile osrm config --format json |

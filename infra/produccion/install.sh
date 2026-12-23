@@ -1296,7 +1296,10 @@ maps_check_resources() {
         die "not enough free RAM to prepare the map: $MAPS_RAM_FREE MB free, about $ram MB needed. Nothing changed. Free some memory (or add RAM) and run it again"
     root="$(docker info --format '{{.DockerRootDir}}' 2> /dev/null || true)"
     for dir in "$DIR" "$root"; do
-        [ -n "$dir" ] && [ -d "$dir" ] || { warn "cannot see Docker's data folder ($dir): its free disk was not checked"; continue; }
+        if [ -z "$dir" ] || [ ! -d "$dir" ]; then
+            warn "cannot see Docker's data folder ($dir): its free disk was not checked"
+            continue
+        fi
         free="$(df -Pm "$dir" | awk 'NR == 2 { print $4 }')"
         log "free disk in $dir: $free MB (needs about $disk MB)"
         [ "$free" -ge "$disk" ] ||
