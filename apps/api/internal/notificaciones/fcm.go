@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Cliente mínimo de Firebase Cloud Messaging HTTP v1 con la cuenta de servicio (OAuth 2.0, flujo
@@ -186,6 +188,7 @@ func NuevoClienteFCM(o OpcionesFCM) *ClienteFCM {
 		h = &copia
 	}
 	h.CheckRedirect = sinRedirecciones
+	h = demo.Cliente(h, "push", demo.Todo) // modo demo: ningún push sale
 	if o.Ahora == nil {
 		o.Ahora = time.Now
 	}
@@ -195,6 +198,9 @@ func NuevoClienteFCM(o OpcionesFCM) *ClienteFCM {
 
 // Enviar manda el mensaje. Con 401 renueva el token de acceso una vez.
 func (c *ClienteFCM) Enviar(ctx context.Context, m MensajeFCM) (string, error) {
+	if err := demo.Bloquear("push"); err != nil {
+		return "", err
+	}
 	for intento := 0; ; intento++ {
 		acceso, err := c.tokenAcceso(ctx)
 		if err != nil {

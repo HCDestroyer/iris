@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/netip"
 	"time"
 
@@ -431,3 +432,6 @@ func (m *Modulo) SocketRelevo() string { return m.cfg.TURN.Socket }
 
 // EsperaGuardia: la espera entre intentos de una guardia (telefono_guardia.go).
 var EsperaGuardia = esperaGuardia
+
+// ClientesSalida: los clientes HTTP hacia Meta y hacia Argos tal como quedaron armados (modo demo).
+func (m *Modulo) ClientesSalida() (meta, argos *http.Client) { return m.cfg.HTTPMeta, m.cfg.HTTPArgos }

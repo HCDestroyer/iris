@@ -30,6 +30,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
 
@@ -344,6 +345,10 @@ func Nuevo(cfg Config) *Modulo {
 	if cfg.HTTPArgos == nil {
 		cfg.HTTPArgos = conector.NuevoHTTP(nil)
 	}
+	// Modo demo (IRIS_DEMO=1): nada sale a Meta (mensajes, plantillas, medios, llamadas) ni
+	// webhooks o escrituras a Argos, también con clientes inyectados.
+	cfg.HTTPMeta = demo.Cliente(cfg.HTTPMeta, "meta", demo.Todo)
+	cfg.HTTPArgos = demo.Cliente(cfg.HTTPArgos, "webhooks argos", demo.Escrituras)
 	if cfg.SinConfirmar <= 0 {
 		cfg.SinConfirmar = 72 * time.Hour
 	}

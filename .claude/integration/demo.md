@@ -1,0 +1,27 @@
+# Integración del agente «demo»
+
+Dueño de: `apps/api/internal/nucleo/demo`, `apps/api/cmd/iris` (comando `iris demo`, PRs siguientes),
+`docs/runbooks/demo.md` e `infra/demo/`.
+
+## Ganchos en carpetas de otros frentes (una línea cada uno, PR 1)
+
+La bandera `IRIS_DEMO=1` corta cada salida real antes de abrir la conexión. Se tocaron, sin
+cambiar su comportamiento sin la bandera:
+
+- I1 · `internal/integracion/conector` (`NuevoHTTP`, `Cliente.unaCuerpo`): escrituras con
+  `Idempotency-Key` y webhooks.
+- `internal/mensajeria` (`Nuevo`: `HTTPMeta` y `HTTPArgos`; `servidor_ia*.go`: `Control` del cliente
+  de voz) y `mensajeria/sippuente.Conectar`.
+- `internal/notificaciones` (`NuevoClienteFCM`, `ClienteFCM.Enviar`).
+- I2 · `internal/soporte/correo` (`abrirSMTP`).
+- `cmd/iris`, `cmd/worker`, `cmd/mensajeria`: una línea de log al arrancar.
+
+Regla para quien agregue una salida nueva: pásala por `demo.Bloquear`, `demo.Cliente`/`demo.Transporte`
+o `demo.Control`, con su prueba que cuente cero conexiones con la bandera.
+
+## Pedidos
+
+- **Argos (por el líder):** el rango reservado de teléfonos de su demo, para anotarlo en el
+  runbook; Iris usa +999 para lo suyo.
+- **I3 · panel:** franja «Demo» cuando la instalación tenga `IRIS_DEMO=1` (hace falta exponerlo, p. ej.
+  en `/salud` o en la sesión).

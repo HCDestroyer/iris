@@ -48,6 +48,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/apariencia"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/legal"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
@@ -86,6 +87,7 @@ func correr(args []string) error {
 	cfg.Version = version
 	log := cfg.Logger()
 	slog.SetDefault(log)
+	demo.Anunciar(log)
 
 	orden := "servir"
 	if len(args) > 0 {

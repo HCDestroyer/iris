@@ -13,6 +13,8 @@ import (
 	"net/textproto"
 	"strings"
 	"time"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Saliente es una respuesta a enviar.
@@ -126,6 +128,10 @@ func ProbarSMTP(ctx context.Context, op Opciones, srv Servidor) error {
 }
 
 func abrirSMTP(ctx context.Context, op Opciones, srv Servidor) (*smtp.Client, error) {
+	// Modo demo: ni el envío ni la prueba abren la conexión.
+	if err := demo.Bloquear("correo"); err != nil {
+		return nil, err
+	}
 	var conn net.Conn
 	var err error
 	if srv.TLS == TLSNinguna {

@@ -16,6 +16,7 @@ import (
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/voz"
 )
 
@@ -121,7 +122,7 @@ func (k *ConectarMotor) Ejecutar(ctx context.Context, id int64) (MotorIA, error)
 	}
 	cctx, cancelar := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelar()
-	r, err := voz.Enlazar(cctx, voz.OpcionesEnlace{URL: e.fila.Url, Codigo: e.codigo, Cert: e.cert, Control: controlIA(k.m.cfg.PermitirLoopbackIA)})
+	r, err := voz.Enlazar(cctx, voz.OpcionesEnlace{URL: e.fila.Url, Codigo: e.codigo, Cert: e.cert, Control: demo.Control("servidor de voz", controlIA(k.m.cfg.PermitirLoopbackIA))})
 	if err != nil {
 		// Queda en la auditoría (sin el código): un intento fallido también es un hecho.
 		_, _ = k.k.conectarFallido.Ejecutar(ctx, id)

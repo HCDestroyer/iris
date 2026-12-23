@@ -41,6 +41,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/sistema"
 	"github.com/HCDestroyer/iris/apps/api/internal/periodicos"
@@ -66,6 +67,7 @@ func correr() error {
 		return err
 	}
 	log := cfg.Logger()
+	demo.Anunciar(log)
 	pool, err := pgxpool.New(ctx, cfg.DBURL)
 	if err != nil {
 		return err
