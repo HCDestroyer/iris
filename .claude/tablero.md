@@ -18,7 +18,7 @@
 | Contrato 0.16.0: claves de los equipos | 75 % | 3 | 1 | 0 |
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
-| Mapa y rutas | 13 % | 1 | 7 | 0 |
+| Mapa y rutas | 25 % | 2 | 6 | 0 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -121,7 +121,7 @@
 | 🟡 | Panel: mapa y ruta del día nuevos | — | agente-mapa |
 | 🟡 | App del técnico en `/campo`: su ruta en el mapa, también sin señal | — | agente-mapa |
 | 🟡 | App de Android: su ruta en el mapa | — | agente-mapa |
-| 🔵 | Preparar los datos de calles (OSRM) en producción: `irisctl maps prepare` | #426 | agente-mapa |
+| ✅ | Preparar los datos de calles (OSRM) en producción: `irisctl maps prepare` | #426 | agente-mapa |
 
 ## Pendientes del PM
 
