@@ -481,6 +481,19 @@ UPDATE agenda.rutas SET estado = 'reemplazada', reemplazada_en = @reemplazada_en
 WHERE id = @id AND estado = 'publicada'
 RETURNING *;
 
+-- name: BloquearRutasDelDia :many
+-- El borrador y luego la publicada: el mismo orden que publicar y proponer (sin interbloqueos).
+SELECT id FROM agenda.rutas
+WHERE tecnico_id = @tecnico_id AND fecha = @fecha AND estado IN ('borrador', 'publicada')
+  AND empresa_id IS NOT DISTINCT FROM sqlc.narg(empresa_id)::bigint
+ORDER BY estado, id
+FOR UPDATE;
+
+-- name: BloquearOrdenesDeRuta :many
+-- Antes de tocar la ruta, sus órdenes: mover una orden también toma primero la orden y después la
+-- ruta. KEY SHARE espera a quien la esté moviendo y no estorba a las demás lecturas.
+SELECT id FROM campo.ordenes WHERE id = ANY(@ids::bigint[]) ORDER BY id FOR KEY SHARE;
+
 -- name: TocarRutasDesactualizadas :exec
 -- Las que ya estaban marcadas: la hora del último cambio (el recálculo espera desde ahí).
 UPDATE agenda.rutas SET desactualizada_en = @ahora, updated_at = now()
@@ -496,6 +509,9 @@ WHERE tecnico_id = @tecnico_id AND fecha = @fecha AND estado IN ('borrador', 'pu
   AND empresa_id IS NOT DISTINCT FROM sqlc.narg(empresa_id)::bigint
   AND NOT desactualizada
 RETURNING *;
+
+-- name: CandadoRecalculo :one
+SELECT pg_try_advisory_xact_lock(hashtextextended('agenda.recalcular_rutas', 0));
 
 -- name: RutasPorRecalcular :many
 -- Rutas de hoy en adelante que quedaron desactualizadas y todavía no tienen una propuesta nueva

@@ -532,7 +532,7 @@ func TestRutaPosicionDeSalidaSoloConPermiso(t *testing.T) {
 	}
 	// Ni lo que la deja deducir: viajes, horas estimadas y totales.
 	ocultos := func(x agenda.Ruta) bool {
-		return x.PosicionOculta && x.DistanciaM == 0 && x.ViajeSeg == 0 && x.TerminaEn == nil && x.DistanciaOriginalM == nil && x.ViajeOriginalSeg == nil
+		return x.PosicionOculta && !x.ExcedeTurno && x.FueraDeVentana == 0 && x.DistanciaM == 0 && x.ViajeSeg == 0 && x.TerminaEn == nil && x.DistanciaOriginalM == nil && x.ViajeOriginalSeg == nil
 	}
 	if p := v.Paradas[0]; !ocultos(v.Ruta) || p.OrdenID != o.ID || p.LlegadaEstimada != nil || p.SalidaEstimada != nil || p.ViajeSeg != 0 || p.DistanciaM != 0 {
 		t.Fatalf("lectura deduce la posición: %+v %+v", v.Ruta, v.Paradas[0])

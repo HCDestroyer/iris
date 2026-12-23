@@ -4783,6 +4783,44 @@ func (q *Queries) PaginaPlantillas(ctx context.Context, arg PaginaPlantillasPara
 	return items, nil
 }
 
+const paradasTerminadas = `-- name: ParadasTerminadas :many
+SELECT id, (tecnico_id IS NOT DISTINCT FROM $1::bigint)::boolean AS suya, (estado IN ('cerrada', 'fallida'))::boolean AS terminada
+FROM campo.ordenes WHERE id = ANY($2::bigint[])
+`
+
+type ParadasTerminadasParams struct {
+	TecnicoID int64
+	Ids       []int64
+}
+
+type ParadasTerminadasRow struct {
+	ID        int64
+	Suya      bool
+	Terminada bool
+}
+
+// De esas órdenes, las que el técnico ya terminó (siguen siendo suyas aunque salgan del paquete) y
+// las que hoy son de otra persona.
+func (q *Queries) ParadasTerminadas(ctx context.Context, arg ParadasTerminadasParams) ([]ParadasTerminadasRow, error) {
+	rows, err := q.db.Query(ctx, paradasTerminadas, arg.TecnicoID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParadasTerminadasRow
+	for rows.Next() {
+		var i ParadasTerminadasRow
+		if err := rows.Scan(&i.ID, &i.Suya, &i.Terminada); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pausaAbierta = `-- name: PausaAbierta :one
 SELECT id, orden_id, motivo, nota, desde_estado, inicio, fin, cierre, pausada_por, cerrada_por, canal, canal_cierre, operacion_id, operacion_cierre, created_at, updated_at FROM campo.orden_pausas WHERE orden_id = $1 AND fin IS NULL
 `

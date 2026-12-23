@@ -240,7 +240,7 @@ func (m *Modulo) EscucharInstantaneas(ctx context.Context, pool *pgxpool.Pool, l
 	}
 	const junta, barrido = time.Second, time.Minute
 	despertar := make(chan struct{}, 1)
-	go escucharCanal(ctx, pool, CanalInstantaneas, log, func(string) {
+	go escucharCanales(ctx, pool, []string{CanalInstantaneas}, log, func(string, string) {
 		select {
 		case despertar <- struct{}{}:
 		default:
@@ -266,9 +266,10 @@ func (m *Modulo) EscucharInstantaneas(ctx context.Context, pool *pgxpool.Pool, l
 	}
 }
 
-// escucharCanal hace LISTEN y llama alAviso con el payload de cada NOTIFY, y con "*" al
+// escucharCanales hace LISTEN de esos canales en una sola conexión y llama alAviso con el canal y el
+// payload de cada NOTIFY, y con "*" en cada canal al
 // (re)conectar (lo perdido mientras tanto). Reintenta con espera; termina con ctx.
-func escucharCanal(ctx context.Context, pool *pgxpool.Pool, canal string, log *slog.Logger, alAviso func(string)) {
+func escucharCanales(ctx context.Context, pool *pgxpool.Pool, canales []string, log *slog.Logger, alAviso func(canal, payload string)) {
 	espera := time.Second
 	for ctx.Err() == nil {
 		err := func() error {
@@ -277,23 +278,27 @@ func escucharCanal(ctx context.Context, pool *pgxpool.Pool, canal string, log *s
 				return err
 			}
 			defer conn.Release()
-			if _, err := conn.Exec(ctx, "LISTEN "+canal); err != nil {
-				return err
+			for _, canal := range canales {
+				if _, err := conn.Exec(ctx, "LISTEN "+canal); err != nil {
+					return err
+				}
 			}
 			espera = time.Second
-			alAviso("*")
+			for _, canal := range canales {
+				alAviso(canal, "*")
+			}
 			for {
 				n, err := conn.Conn().WaitForNotification(ctx)
 				if err != nil {
 					return err
 				}
-				alAviso(n.Payload)
+				alAviso(n.Channel, n.Payload)
 			}
 		}()
 		if ctx.Err() != nil {
 			return
 		}
-		log.WarnContext(ctx, "campo: se perdió el LISTEN; reintentando", "canal", canal, "err", err, "espera", espera)
+		log.WarnContext(ctx, "campo: se perdió el LISTEN; reintentando", "canales", canales, "err", err, "espera", espera)
 		select {
 		case <-ctx.Done():
 			return
@@ -424,12 +429,19 @@ func (d *difusorCampo) avisar(payload string) {
 	}
 }
 
-// EscucharFeed (cmd/iris) hace LISTEN iris_campo y despierta los flujos del técnico de cada aviso.
+// EscucharFeed (cmd/iris) hace LISTEN iris_campo e iris_despacho, en una sola conexión del pool, y
+// despierta los flujos del técnico o los mapas de la empresa de cada aviso.
 func (m *Modulo) EscucharFeed(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
 	if log == nil {
 		log = slog.Default()
 	}
-	escucharCanal(ctx, pool, CanalFeed, log, m.difusor.avisar)
+	escucharCanales(ctx, pool, []string{CanalFeed, CanalDespacho}, log, func(canal, payload string) {
+		if canal == CanalDespacho {
+			m.despacho.avisar(payload)
+			return
+		}
+		m.difusor.avisar(payload)
+	})
 }
 
 // AvisarFeedLocal despierta los flujos de un técnico sin pasar por Postgres (pruebas).
