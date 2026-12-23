@@ -136,6 +136,14 @@ bash "$aqui/install.sh" --enlace-web --help > /dev/null 2>&1 && { echo "install.
 ) || exit 1
 echo "install.sh: --enlace validado y upgrade conserva IRIS_*_ENLACE"
 
+# Rutas por calles: la API y el worker (recalcula rutas) reciben la dirección y el plazo de OSRM del .env.
+sed -e 's|^IRIS_OSRM_URL=.*|IRIS_OSRM_URL=http://osrm:5000|' -e 's|^IRIS_OSRM_ESPERA=.*|IRIS_OSRM_ESPERA=7s|' "$tmp/.env" > "$tmp/.env.osrm"
+[ "$(docker compose --env-file "$tmp/.env.osrm" "${base[@]}" config --format json | jq -r '
+    [.services["api", "worker"].environment | "\(.IRIS_OSRM_URL) \(.IRIS_OSRM_ESPERA)"] | unique | join(",")')" = "http://osrm:5000 7s" ] ||
+    { echo "compose de producción: IRIS_OSRM_URL e IRIS_OSRM_ESPERA no llegan a api y worker" >&2; exit 1; }
+echo "compose de producción: api y worker reciben IRIS_OSRM_URL e IRIS_OSRM_ESPERA"
+"$aqui/probar-mapas.sh"
+
 "$aqui/package.sh" 0.0.0 "$tmp/dist" > /dev/null
 (cd "$tmp/dist" && sha256sum -c --quiet iris-0.0.0.tar.gz.sha256 install.sh.sha256)
 for f in docker-compose.yml docker-compose.admin-ports.yml env.example install.sh README.md VERSION MIGRATION backup/respaldar.sh backup/restaurar.sh; do

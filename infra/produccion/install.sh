@@ -24,6 +24,9 @@
 #   start            start everything again and wait until it is healthy
 #   backup           database backup now (encrypted with age; infra/respaldo/respaldar.sh)
 #   create-admin     create an administrator; the password is printed once
+#   maps prepare     download and prepare the streets (OSRM) and turn street routing on; run again with
+#                    --force to update them. Whatever is in service keeps working until the new map is ready
+#   maps status      street routing: on or off, map in service and a test route
 #   compose ARGS     run docker compose on the installation (e.g. irisctl compose ps)
 #   version          print the installed version
 #
@@ -45,7 +48,7 @@
 #                          attachments (auto-detected when the lab containers exist)
 #   --keep-db-password     with a lab: keep the lab database password (default: replace the dev
 #                          default "iris" with a generated one)
-#   --with-osrm            also run the OSRM routing service (needs infra/osrm/preparar.sh data)
+#   --with-osrm            also run the OSRM routing service (then: irisctl maps prepare, which gets its data)
 #   --admin-email EMAIL    create the first administrator with this email
 #   --admin-name NAME      name of that administrator (default "Administrator")
 #   --no-admin             do not offer to create an administrator
@@ -57,11 +60,13 @@
 #   -y, --yes              never ask; fail if something required is missing
 #
 # Upgrade options: --version X.Y.Z, --skip-backup (not recommended), -y/--yes.
+# maps prepare options: --force (download and prepare again even if there is a map).
 #
 # Environment (tests and offline servers): IRIS_DIR, IRIS_REPO (HCDestroyer/iris), IRIS_SOURCE
 # (local folder with iris-<v>.tar.gz, its .sha256 and a `latest` file, instead of GitHub),
 # IRIS_SKIP_PULL=1 (images already loaded), IRIS_WAIT_S (seconds to wait for health, 300),
-# IRIS_AGE_URL (where to download the age binary when apt has no package).
+# IRIS_AGE_URL (where to download the age binary when apt has no package), IRIS_MAPS_RAM_MB and
+# IRIS_MAPS_DISK_MB (free RAM and disk that maps prepare requires, instead of its estimate).
 set -Eeuo pipefail
 
 # Everything runs inside main(), called on the last line, so bash reads the whole file before running
@@ -96,7 +101,7 @@ usage() { sed -n '2,/^set -E/{/^#/p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 # --- arguments -------------------------------------------------------------------------------
 CMD=install
 case "${1:-}" in
-    install | upgrade | status | logs | stop | start | backup | create-admin | compose | version) CMD="$1"; shift ;;
+    install | upgrade | status | logs | stop | start | backup | create-admin | maps | compose | version) CMD="$1"; shift ;;
     help | -h | --help) usage 0 ;;
     '' | -*) ;;
     *) die "unknown command: $1 (see --help)" ;;
@@ -107,6 +112,14 @@ URL="" ARGOS="" HORUS="" WEB_PORT="" API_PORT="" VERSION="" FROM_LAB="" ADMIN_EM
 SET_ARGOS=false SET_HORUS=false YES=false NO_ADMIN=false WITH_OSRM=false SKIP_BACKUP=false
 KEEP_DB_PASSWORD=false
 FCM_CREDENTIALS="" FCM_PROJECT="" NO_FCM=false
+MAPS_CMD="" FORCE=false
+if [ "$CMD" = maps ]; then
+    case "${1:-}" in
+        prepare | status) MAPS_CMD="$1"; shift ;;
+        -h | --help) usage 0 ;;
+        *) die "use: irisctl maps prepare [--force] | irisctl maps status" ;;
+    esac
+fi
 COMPOSE_ARGS=()
 if [ "$CMD" = compose ] || [ "$CMD" = logs ]; then
     COMPOSE_ARGS=("$@")
@@ -143,6 +156,7 @@ while [ $# -gt 0 ]; do
         --fcm-credentials) need_value "$@"; FCM_CREDENTIALS="$2"; shift 2 ;;
         --fcm-project) need_value "$@"; FCM_PROJECT="$2"; shift 2 ;;
         --no-fcm) NO_FCM=true; shift ;;
+        --force) [ "$MAPS_CMD" = prepare ] || die "--force is only for maps prepare"; FORCE=true; shift ;;
         -y | --yes) YES=true; shift ;;
         -h | --help) usage 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
@@ -1194,6 +1208,280 @@ cmd_status() {
     echo "Last backup: ${last:-none}"
 }
 
+# --- street maps (OSRM) ---------------------------------------------------------------------------
+# irisctl maps prepare | status. The osrm volume (iris_osrm) holds one folder per prepared map and a
+# file that says which one is served, so a new map never touches the one in service:
+#   /data/maps/<UTC time>/iris.osrm.*   a prepared map, with `source` (url, md5, date), `previous` (the
+#                                       map it replaces) and `verified` (it answered the test query)
+#   /data/current                       name of the served folder (replaced with one rename)
+#   /data/iris.osrm.*                   map left by infra/osrm/preparar.sh in a lab ("legacy"): served
+#                                       while there is no /data/current; never written nor deleted here
+MAPS_VOLUME=iris_osrm
+MAPS_JOB=iris-osrm-prepare
+MAPS_URL_DEFAULT=https://download.geofabrik.de/central-america/guatemala-latest.osm.pbf
+MAPS_SERVICE_URL=http://osrm:5000
+MAPS_WORK="$DIR/maps-work"
+MAPS_IMAGE="" MAPS_STATE="" MAPS_NEW=""
+
+maps_load_image() {
+    MAPS_IMAGE="$(compose --profile osrm config --images < /dev/null | grep -E '/osrm-backend[:@]' | head -n1 || true)"
+    [ -n "$MAPS_IMAGE" ] || die "could not find the osrm image in $DIR/current/docker-compose.yml"
+}
+# Runs a shell script on the volume with the OSRM image, without network: maps_sh 'script' [args].
+maps_sh() {
+    local script="$1"
+    shift
+    docker run --rm --network none -v "$MAPS_VOLUME:/data" --entrypoint /bin/sh "$MAPS_IMAGE" \
+        -c "$script" sh "$@" < /dev/null
+}
+
+# State of the served map as key=value lines (id empty = no usable map).
+maps_load_state() {
+    # shellcheck disable=SC2016  # runs inside the container
+    MAPS_STATE="$(maps_sh '
+        if [ -s /data/current ]; then
+            id="$(cat /data/current)"; d="/data/maps/$id"
+            [ -f "$d/iris.osrm.mldgr" ] || exit 0
+            echo "id=$id"
+            [ ! -f "$d/verified" ] || echo "verified=yes"
+            [ ! -s "$d/previous" ] || echo "previous=$(cat "$d/previous")"
+            [ ! -f "$d/source" ] || cat "$d/source"
+            echo "size=$(du -sm "$d" | cut -f1)"
+        elif [ -f /data/iris.osrm.mldgr ]; then
+            echo "id=legacy"
+            echo "verified=yes"
+        fi')" || die "could not read the $MAPS_VOLUME volume"
+}
+maps_field() { printf '%s\n' "$MAPS_STATE" | sed -n "s/^$1=//p" | head -n1; }
+
+# Serves map $1 ("legacy" or empty = no /data/current).
+maps_point() {
+    # shellcheck disable=SC2016
+    maps_sh 'set -eu
+        case "$1" in
+            "" | legacy) rm -f /data/current ;;
+            *) printf "%s\n" "$1" > /data/current.new && mv -f /data/current.new /data/current ;;
+        esac' "$1"
+}
+# Deletes every folder of maps prepare (by its name) except the ones given.
+maps_prune() {
+    # shellcheck disable=SC2016
+    maps_sh 'for d in /data/maps/*/; do
+            n="$(basename "$d")"
+            case "$n" in [0-9]*T[0-9]*Z) ;; *) continue ;; esac
+            for keep in "$@"; do [ "$n" != "$keep" ] || continue 2; done
+            rm -rf "/data/maps/$n"
+        done' "$@" || warn "could not delete old maps from the $MAPS_VOLUME volume"
+}
+
+maps_cleanup() {
+    docker rm -f "$MAPS_JOB" > /dev/null 2>&1 < /dev/null || true
+    rm -rf -- "$MAPS_WORK" || true
+    # shellcheck disable=SC2016
+    [ -z "$MAPS_NEW" ] || maps_sh 'rm -rf "/data/maps/$1"' "$MAPS_NEW" > /dev/null 2>&1 || true
+}
+
+# Free RAM and disk for an extract of $1 MB. The minimums are estimates with some room (OSRM needs
+# about 2 GB for Guatemala); IRIS_MAPS_RAM_MB / IRIS_MAPS_DISK_MB replace them.
+MAPS_RAM_FREE=0
+maps_check_resources() {
+    local mb="$1" ram=2048 disk=3072 root dir free
+    [ $((mb * 8)) -le "$ram" ] || ram=$((mb * 8))
+    [ $((mb * 10)) -le "$disk" ] || disk=$((mb * 10))
+    ram="${IRIS_MAPS_RAM_MB:-$ram}" disk="${IRIS_MAPS_DISK_MB:-$disk}"
+    [[ "$ram" =~ ^[0-9]+$ && "$disk" =~ ^[0-9]+$ ]] || die "IRIS_MAPS_RAM_MB and IRIS_MAPS_DISK_MB must be whole numbers (MB)"
+    MAPS_RAM_FREE="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+    log "free RAM: $MAPS_RAM_FREE MB (needs about $ram MB)"
+    [ "$MAPS_RAM_FREE" -ge "$ram" ] ||
+        die "not enough free RAM to prepare the map: $MAPS_RAM_FREE MB free, about $ram MB needed. Nothing changed. Free some memory (or add RAM) and run it again"
+    root="$(docker info --format '{{.DockerRootDir}}' 2> /dev/null || true)"
+    for dir in "$DIR" "$root"; do
+        [ -n "$dir" ] && [ -d "$dir" ] || { warn "cannot see Docker's data folder ($dir): its free disk was not checked"; continue; }
+        free="$(df -Pm "$dir" | awk 'NR == 2 { print $4 }')"
+        log "free disk in $dir: $free MB (needs about $disk MB)"
+        [ "$free" -ge "$disk" ] ||
+            die "not enough free disk in $dir to prepare the map: $free MB free, about $disk MB needed. Nothing changed. Free some space and run it again"
+    done
+}
+
+# Downloads and preprocesses the extract $1 into a new folder; $2 = map to go back to. Sets MAPS_NEW.
+maps_build() {
+    local url="$1" previous="$2" id sum limit rc=0
+    local get=("${CURL[@]}" --speed-limit 1024 --speed-time 60)
+    maps_check_resources 0
+    mkdir -p "$MAPS_WORK"
+    log "downloading $url (a few minutes)"
+    "${get[@]}" -o "$MAPS_WORK/map.md5" "$url.md5" < /dev/null ||
+        die "could not download $url.md5, needed to verify the map. The map in service, if any, did not change"
+    sum="$(awk 'NR == 1 { print tolower($1) }' "$MAPS_WORK/map.md5")"
+    [[ "$sum" =~ ^[0-9a-f]{32}$ ]] || die "$url.md5 is not an md5 sum"
+    "${get[@]}" -o "$MAPS_WORK/map.osm.pbf" "$url" < /dev/null ||
+        die "could not download $url. The map in service, if any, did not change"
+    printf '%s  %s\n' "$sum" "$MAPS_WORK/map.osm.pbf" | md5sum -c --status - ||
+        die "the md5 of the download does not match: it is damaged, or the site was publishing a new one. Run it again in a few minutes. The map in service, if any, did not change"
+    log "download verified (md5 $sum)"
+    maps_check_resources "$(($(stat -c %s "$MAPS_WORK/map.osm.pbf") / 1048576))"
+
+    id="$(date -u +%Y%m%dT%H%M%SZ)"
+    printf 'url=%s\nmd5=%s\nprepared=%s\n' "$url" "$sum" "$id" > "$MAPS_WORK/source"
+    printf '%s\n' "$previous" > "$MAPS_WORK/previous"
+    # The memory limit makes a map that is too big fail on its own, never the rest of the server.
+    limit=$((MAPS_RAM_FREE - 256))
+    [ "$limit" -ge 256 ] || limit=256
+    log "preparing the streets (several minutes; the map in service, if any, keeps working)"
+    MAPS_NEW="$id"
+    # shellcheck disable=SC2016
+    docker run --rm --init --name "$MAPS_JOB" --network none --memory "${limit}m" --cpu-shares 256 \
+        -v "$MAPS_VOLUME:/data" -v "$MAPS_WORK:/in:ro" --entrypoint /bin/sh "$MAPS_IMAGE" -c 'set -eu
+            d="/data/maps/$1"
+            mkdir -p /data/maps
+            mkdir "$d"
+            cp /in/map.osm.pbf "$d/iris.osm.pbf"
+            osrm-extract -p /opt/car.lua "$d/iris.osm.pbf"
+            osrm-partition "$d/iris.osrm"
+            osrm-customize "$d/iris.osrm"
+            test -f "$d/iris.osrm.mldgr"
+            rm -f "$d/iris.osm.pbf"
+            cp /in/source /in/previous "$d/"' sh "$id" < /dev/null >&2 || rc=$?
+    [ "$rc" != 137 ] || die "OSRM was killed while preparing the map, most likely out of memory (limit: $limit MB). The map in service, if any, did not change"
+    [ "$rc" = 0 ] || die "OSRM could not prepare the map (exit code $rc, see above). The map in service, if any, did not change"
+    rm -rf -- "$MAPS_WORK"
+}
+
+maps_serve() { compose --profile osrm up -d --no-deps "$@" osrm < /dev/null; }
+
+# Asks OSRM for a route from the panel's container (same network and address the API uses), for up to
+# $1 seconds. $2 = OSRM address, $3 = URL of the extract: outside Guatemala, only the nearest street.
+maps_test() {
+    local end=$((SECONDS + $1)) query="$2/nearest/v1/driving/0,0" out
+    case "${3##*/}" in guatemala* | '') query="$2/route/v1/driving/-90.5133,14.6349;-90.7295,14.5586?overview=false" ;; esac
+    while :; do
+        # shellcheck disable=SC2016
+        if out="$(compose exec -T web node -e '
+            fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(j => {
+                if (j.code !== "Ok") throw new Error(j.code);
+                if (!j.routes) return console.log("OSRM answers (nearest street found)");
+                const r = j.routes[0];
+                if (!(r.distance > 0)) throw new Error("empty route");
+                console.log(`Guatemala City to Antigua Guatemala: ${(r.distance / 1000).toFixed(1)} km, ${Math.round(r.duration / 60)} min by street`);
+            }).catch(e => { console.error(e.message); process.exit(1); });' "$query" < /dev/null 2> /dev/null)"; then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        [ "$SECONDS" -lt "$end" ] || return 1
+        sleep 2
+    done
+}
+
+cmd_maps_prepare() {
+    [ ! -f "$PENDING" ] || die "the install in $DIR has not finished: run install.sh again to resume it, then irisctl maps prepare"
+    require_install
+    local t url id previous source result before
+    for t in curl md5sum awk df; do command -v "$t" > /dev/null || die "$t is required"; done
+    lock
+    url="$(env_get IRIS_OSRM_PBF_URL)"; url="${url:-$MAPS_URL_DEFAULT}"
+    [[ "$url" =~ ^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?/[A-Za-z0-9._/-]+\.osm\.pbf$ ]] ||
+        die "invalid IRIS_OSRM_PBF_URL in $ENV_FILE: '$url' (https://host/path/name.osm.pbf)"
+    case "$(env_get IRIS_OSRM_URL)" in
+        '' | "$MAPS_SERVICE_URL") ;;
+        *) die "IRIS_OSRM_URL in $ENV_FILE points to another OSRM ($(env_get IRIS_OSRM_URL)). To use the one of this server, leave it empty and run it again" ;;
+    esac
+    for t in api web; do
+        [ -n "$(compose ps -q --status running "$t" 2> /dev/null < /dev/null)" ] || die "Iris is not running ($t is stopped). Start it first: irisctl start"
+    done
+    maps_load_image
+    trap maps_cleanup EXIT
+    # Leftovers of an interrupted run (the container outlives irisctl if the session is cut).
+    maps_cleanup
+    # Created by compose (with its labels) the first time.
+    docker volume inspect "$MAPS_VOLUME" > /dev/null 2>&1 || compose --profile osrm create osrm < /dev/null ||
+        die "could not create the $MAPS_VOLUME volume"
+
+    maps_load_state
+    id="$(maps_field id)"
+    previous="$(maps_field previous)"
+    # The map to go back to is always one that answered.
+    [ "$(maps_field verified)" != yes ] || previous="$id"
+    maps_prune "$id" "$previous"
+    source="$(maps_field url)"
+    if [ -z "$id" ] || $FORCE; then
+        maps_build "$url" "$previous"
+        id="$MAPS_NEW" source="$url"
+        MAPS_NEW="" # from here on it may be the served one: an exit must not delete it
+        maps_point "$id" || die "could not switch to the new map. Run it again"
+    else
+        log "the map is already prepared ($id). To download a newer one: irisctl maps prepare --force"
+        [ -z "$source" ] || [ "$source" = "$url" ] || warn "it comes from $source, not from IRIS_OSRM_PBF_URL ($url): use --force to change it"
+    fi
+
+    if [ "$id" = "$previous" ]; then
+        maps_serve || die "could not start osrm. Look at: irisctl compose --profile osrm logs osrm"
+        result="$(maps_test 60 "$MAPS_SERVICE_URL" "$source")" ||
+            die "OSRM does not answer. Look at: irisctl compose --profile osrm logs osrm. To prepare the map again: irisctl maps prepare --force"
+    else
+        log "starting OSRM with the new map"
+        if ! maps_serve --force-recreate || ! result="$(maps_test 60 "$MAPS_SERVICE_URL" "$source")"; then
+            compose --profile osrm logs --tail 20 osrm >&2 < /dev/null || true
+            maps_point "$previous" || die "OSRM does not answer with the new map, and the previous one could not be put back"
+            maps_prune "$previous"
+            if [ -n "$previous" ]; then
+                maps_serve --force-recreate || true
+                die "OSRM does not answer with the new map (log above): the previous one ($previous) is back in service"
+            fi
+            compose --profile osrm rm -sf osrm > /dev/null 2>&1 < /dev/null || true
+            die "OSRM does not answer with the new map (log above): it was discarded, and routes stay in straight lines"
+        fi
+        # shellcheck disable=SC2016
+        maps_sh ': > "/data/maps/$1/verified"' "$id" || die "could not mark the map as verified: run it again"
+        maps_prune "$id"
+    fi
+
+    # Only now does Iris use it. compose recreates api and worker only when their settings changed, also
+    # after a run that was cut right here.
+    [ "$(env_get IRIS_OSRM)" = true ] || env_set IRIS_OSRM true
+    [ "$(env_get IRIS_OSRM_URL)" = "$MAPS_SERVICE_URL" ] || env_set IRIS_OSRM_URL "$MAPS_SERVICE_URL"
+    before="$(compose ps -q api worker < /dev/null | sort)"
+    if ! compose up -d --no-deps --wait --wait-timeout "$WAIT_S" api worker < /dev/null || ! wait_healthy; then
+        die "the map is ready, but Iris did not become healthy with it on. Look at: irisctl logs"
+    fi
+    if [ "$before" = "$(compose ps -q api worker < /dev/null | sort)" ]; then
+        log "api and worker already had street routing on: not restarted"
+    else
+        log "api and worker restarted with street routing on"
+    fi
+    log "test route: $result"
+    log "done: technicians' routes follow real streets"
+}
+
+cmd_maps_status() {
+    require_install
+    local on url id source result
+    on="$(env_get IRIS_OSRM)"; url="$(env_get IRIS_OSRM_URL)"
+    if [ -n "$url" ]; then echo "Street routing: on ($url)"; else echo "Street routing: off (routes in straight lines). Turn it on with: irisctl maps prepare"; fi
+    maps_load_image
+    if ! docker volume inspect "$MAPS_VOLUME" > /dev/null 2>&1; then
+        echo "Map: none (irisctl maps prepare)"
+    elif ! docker image inspect "$MAPS_IMAGE" > /dev/null 2>&1; then
+        echo "Map: unknown (the osrm image is not on this server yet)"
+    else
+        maps_load_state
+        id="$(maps_field id)"
+        source="$(maps_field url)"
+        case "$id" in
+            '') echo "Map: none (irisctl maps prepare)" ;;
+            legacy) echo "Map: the one prepared in the lab (irisctl maps prepare --force downloads a newer one)" ;;
+            *)
+                echo "Map: $id (UTC), $(maps_field size) MB, from $source"
+                [ "$(maps_field verified)" = yes ] || echo "     not verified yet: run irisctl maps prepare to finish"
+                ;;
+        esac
+    fi
+    [ "$on" != true ] || echo "osrm service: $(compose ps -a --format '{{.Status}}' osrm < /dev/null | grep . || echo 'not created (irisctl start)')"
+    if [ -n "$url" ]; then
+        if result="$(maps_test 0 "$url" "${source:-}")"; then echo "Test route: $result"; else echo "Test route: NOT answering (irisctl compose --profile osrm logs osrm)"; fi
+    fi
+}
+
 case "$CMD" in
     install) cmd_install ;;
     upgrade) cmd_upgrade ;;
@@ -1208,6 +1496,7 @@ case "$CMD" in
         [ -n "$ADMIN_NAME" ] || ADMIN_NAME="$(ask 'Administrator name' Administrator)"
         create_admin "$ADMIN_EMAIL" "$ADMIN_NAME"
         ;;
+    maps) "cmd_maps_$MAPS_CMD" ;;
     compose) require_install; compose "${COMPOSE_ARGS[@]}" ;;
     version) require_install; env_get IRIS_VERSION; echo ;;
 esac
