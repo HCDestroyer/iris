@@ -193,7 +193,7 @@ export function IslaPasos({ id, paso, encogida }: { id: number; paso: PasoOrden;
 /**
  * La isla que toca a la vista abierta: la de la acción al pie si una pantalla con firma la registró
  * (sobre la isla no flota nada); si no, la de pasos en los pasos de la orden (no en el paso final) y
- * la de menú en lo demás (no en la conversación, que ocupa la pantalla).
+ * la de menú en lo demás (no en la conversación ni en el mapa, que ocupan la pantalla).
  */
 export function IslasCampo({ encogida }: { encogida: boolean }) {
     const { vista } = useCampo();
@@ -205,7 +205,7 @@ export function IslasCampo({ encogida }: { encogida: boolean }) {
         if (vista.paso === undefined) return <AccionFijaOrden id={vista.id} />;
         return vista.paso !== "cierre" ? <IslaPasos id={vista.id} paso={vista.paso} encogida={encogida} /> : null;
     }
-    return vista.tipo !== "conversacion" ? <IslaMenu encogida={encogida} /> : null;
+    return vista.tipo !== "conversacion" && vista.tipo !== "mapa" ? <IslaMenu encogida={encogida} /> : null;
 }
 
 const ICONO_ACCION: Record<AccionPie["icono"], LucideIcon> = { cerrar: CircleCheck, recibir: PackageCheck };

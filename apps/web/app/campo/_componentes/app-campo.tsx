@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ErrorApi } from "@/lib/api/errores";
 import { abrirMotor, type MotorAbierto } from "@/lib/campo/motor";
 import { olvidarAlCerrarSesion, vigilarSesionPerdida } from "@/lib/campo/sensibles";
+import { olvidarTeselas } from "@/lib/campo/teselas";
 import { dependenciasNavegador, olvidarTurno, RastreadorUbicacion } from "@/lib/campo/ubicacion";
 import {
     cerrarSesionApi,
@@ -441,6 +442,7 @@ function ConMotor({
             olvidarSesion(sesion.usuarioId);
             // Con o sin señal: lo sensible de todas las bases de campo de este navegador (§3.4.8).
             await olvidarAlCerrarSesion({ todas: () => AlmacenDexie.olvidarSensiblesDeTodas({}) });
+            await olvidarTeselas();
             try {
                 await cerrarSesionApi();
                 alCerrarSesion(false);

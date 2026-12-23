@@ -3,7 +3,7 @@
 import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { accionPrincipal, anilloAvance, direccionCampo, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia } from "@iris/sync/campo";
 import { Aviso, Boton, Cargando, EstadoVacio, Globo, InsigniaEstado, cn } from "@iris/ui";
-import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Navigation, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react";
+import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as Mapa, MapPin, Navigation, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { horaCorta, hoyEnGuatemala, ventanaCita } from "@/lib/campo/fechas";
 import { enlaceComoLlegar } from "@/lib/campo/gps";
@@ -278,7 +278,7 @@ export function AnilloAvance({ fraccion, texto, etiqueta }: { fraccion: number; 
     );
 }
 
-/** «Ruta de hoy» y «Por recibir»: solo con datos leídos (nunca un total inventado). */
+/** «Ruta de hoy» (abre el mapa) y «Por recibir»: solo con datos leídos (nunca un total inventado). */
 function Mosaicos() {
     const { estado, navegar } = useCampo();
     const { traslados, cargarTraslados } = useInventario();
@@ -291,11 +291,23 @@ function Mosaicos() {
     }
     return (
         <section aria-label="Resumen del día" className="grid grid-cols-2 gap-2.5">
-            <div className="grid content-start gap-1.5 rounded-[var(--iris-radio-isla-grande)] border border-border bg-[var(--campo-panel)] p-3.5 shadow-[var(--campo-sombra)]" data-slot="mosaico-ruta">
+            <a
+                href={urlDeVista({ tipo: "mapa" })}
+                onClick={(e) => {
+                    e.preventDefault();
+                    navegar({ tipo: "mapa" });
+                }}
+                className="grid content-start gap-1.5 rounded-[var(--iris-radio-isla-grande)] border border-border bg-[var(--campo-panel)] p-3.5 shadow-[var(--campo-sombra)] focus-visible:outline-2 focus-visible:outline-offset-2"
+                data-slot="mosaico-ruta"
+            >
                 <span className="text-[0.8125rem] text-muted-foreground">Ruta de hoy</span>
                 <span className="text-2xl font-bold tracking-[-0.02em]">{ruta.valor}</span>
                 <span className="text-xs font-medium text-muted-foreground">{ruta.detalle}</span>
-            </div>
+                <span className="flex items-center gap-1 text-[0.8125rem] font-semibold text-primario-texto">
+                    <Mapa aria-hidden className="size-4" />
+                    Ver en el mapa
+                </span>
+            </a>
             <a
                 href={urlDeVista({ tipo: "recibir" })}
                 onClick={(e) => {

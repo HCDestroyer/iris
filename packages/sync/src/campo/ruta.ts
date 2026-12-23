@@ -60,6 +60,24 @@ function masCercano(trazo: readonly PuntoMapa[], p: PuntoMapa): number {
     return mejor;
 }
 
+/** Metros entre dos puntos cercanos (a escala de un tramo basta con corregir la longitud). */
+function metros(a: PuntoMapa, b: PuntoMapa): number {
+    const k = Math.cos((a[1] * Math.PI) / 180);
+    return Math.hypot((b[0] - a[0]) * k, b[1] - a[1]) * 111_320;
+}
+
+/**
+ * Dónde empieza lo que falta cuando las paradas hechas ya no están en el teléfono (el paquete del
+ * día no trae las terminadas): desde la siguiente se retrocede por el recorrido lo que mide su tramo.
+ */
+function inicioDelTramo(trazo: readonly PuntoMapa[], destino: PuntoMapa, tramoM: number): number {
+    let i = masCercano(trazo, destino);
+    for (let falta = tramoM; i > 0 && falta > 0; i -= 1) {
+        falta -= metros(trazo[i - 1] as PuntoMapa, trazo[i] as PuntoMapa);
+    }
+    return i;
+}
+
 function leerTrazo(ruta: RutaCampo | null): PuntoMapa[] {
     return (ruta?.trazo ?? []).flatMap((c): PuntoMapa[] => {
         const [lon, lat] = c ?? [];
@@ -97,7 +115,17 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
     const hechas = paradas
         .filter((p) => p.estado === "hecha" && p.punto && enRuta.has(p.orden.id))
         .sort((a, b) => a.numero - b.numero);
-    const corte = hechas.length > 0 && trazo.length > 0 ? masCercano(trazo, hechas[hechas.length - 1]?.punto ?? [0, 0]) : 0;
+    const ultimaHecha = hechas[hechas.length - 1]?.punto;
+    // La primera parada de la ruta que falta, para ubicar su tramo si las hechas ya no están aquí.
+    const proxima = pendientes.filter((p) => p.punto && p.distanciaM !== null && enRuta.has(p.orden.id)).sort((a, b) => a.numero - b.numero)[0];
+    const corte =
+        trazo.length === 0
+            ? 0
+            : ultimaHecha
+              ? masCercano(trazo, ultimaHecha)
+              : proxima?.punto && proxima.distanciaM !== null && proxima.numero > 1
+                ? inicioDelTramo(trazo, proxima.punto, proxima.distanciaM)
+                : 0;
     const total = conRuta ? Math.max(ultimo, paradas.length) : paradas.length;
     return {
         paradas,

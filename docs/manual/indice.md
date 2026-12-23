@@ -59,6 +59,7 @@ Cada pantalla de Iris tiene un botón **?** que abre su página de este manual. 
 Pensada para leer en el teléfono. Estas páginas se guardan en el teléfono para leerlas sin señal.
 
 - [Hoy](/manual/campo/hoy)
+- [Mi ruta de hoy en el mapa](/manual/campo/mapa)
 - [La orden paso a paso](/manual/campo/orden)
 - [Llegada](/manual/campo/llegada)
 - [Checklist](/manual/campo/checklist)

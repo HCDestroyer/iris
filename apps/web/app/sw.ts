@@ -2,8 +2,10 @@
 // Service worker de la app de campo (Serwist). Alcance: /campo (lo registra
 // app/campo/registrar-sw.tsx). Cachea el shell para abrir sin señal; la API (/api/*) NUNCA pasa
 // por aquí: los datos sin conexión los guarda @iris/sync en IndexedDB y la cola se envía sola.
+// Lo único de otro sitio que guarda son las teselas del mapa ya vistas (nunca se precargan).
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { CacheFirst, ExpirationPlugin, NetworkFirst, Serwist, StaleWhileRevalidate } from "serwist";
+import { CACHE_TESELAS, DIAS_TESELAS, esTesela, MAX_TESELAS } from "../lib/campo/teselas";
 
 declare global {
     interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -38,6 +40,15 @@ const serwist = new Serwist({
             // Manifest e ícono.
             matcher: ({ url, sameOrigin }) => sameOrigin && (url.pathname === "/campo/manifest.webmanifest" || url.pathname === "/icon.svg"),
             handler: new StaleWhileRevalidate({ cacheName: "campo-marca" }),
+        },
+        {
+            // «Mi ruta de hoy»: teselas vistas, con tope de cantidad y de días. Primero la guardada:
+            // funciona sin señal y no se vuelve a pedir a OpenStreetMap lo que ya se tiene.
+            matcher: ({ request, url }) => request.method === "GET" && esTesela(url),
+            handler: new CacheFirst({
+                cacheName: CACHE_TESELAS,
+                plugins: [new ExpirationPlugin({ maxEntries: MAX_TESELAS, maxAgeSeconds: DIAS_TESELAS * 24 * 60 * 60, purgeOnQuotaError: true })],
+            }),
         },
     ],
     fallbacks: {
