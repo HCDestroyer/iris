@@ -245,6 +245,17 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
             await json(route, { desde: iso(desde), hasta: iso(hasta), citas, ausencias, truncado: esc.truncado === true } satisfies Schema<"Calendario">);
             return true;
         }
+        if (ruta === "/api/v1/campo/posiciones/eventos") {
+            if (!puede("campo.ver_posiciones")) return sinPermiso();
+            // Sin lugar para el flujo: el Mapa sondea (el flujo abierto se simula en e2e/vivo.ts).
+            await route.fulfill({
+                status: 503,
+                contentType: "application/problem+json",
+                headers: { "Retry-After": "30" },
+                body: JSON.stringify({ type: "urn:iris:problema:flujos_agotados", title: "Sin lugar para más flujos", status: 503 } satisfies Schema<"Problema">),
+            });
+            return true;
+        }
         if (ruta === "/api/v1/campo/posiciones/ultimas") {
             if (!puede("campo.ver_posiciones")) return sinPermiso();
             const cuadrilla = num("cuadrillaId");

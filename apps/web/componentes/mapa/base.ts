@@ -49,7 +49,8 @@ export function aplicarTemaTeselas(m: MapaLibre, oscuro: boolean): void {
     }
 }
 
-export function encuadrar(m: MapaLibre, ml: typeof MapLibreGL, puntos: [number, number][]) {
+/** Encuadra los puntos; `derecha` deja lugar a las etiquetas que cuelgan de ese lado. */
+export function encuadrar(m: MapaLibre, ml: typeof MapLibreGL, puntos: [number, number][], derecha = 48) {
     if (puntos.length === 0) return;
     if (puntos.length === 1 && puntos[0]) {
         m.jumpTo({ center: puntos[0], zoom: 14 });
@@ -57,7 +58,7 @@ export function encuadrar(m: MapaLibre, ml: typeof MapLibreGL, puntos: [number, 
     }
     const caja = new ml.LngLatBounds(puntos[0], puntos[0]);
     for (const p of puntos) caja.extend(p);
-    m.fitBounds(caja, { padding: 48, maxZoom: 15, duration: 0 });
+    m.fitBounds(caja, { padding: { top: 48, bottom: 48, left: 48, right: derecha }, maxZoom: 15, duration: 0 });
 }
 
 export const FONDO_TONO = {

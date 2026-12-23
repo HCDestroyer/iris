@@ -94,7 +94,7 @@ export function apiRutas(ahora: number, ordenes: EscenarioOrdenes, empresa: numb
     }
 
     /** Arma la ruta como la propondría la API: fijas primero en el orden real; el resto por hora o por `ordenIds`. */
-    function construir(tecnicoId: number, fecha: string, ordenIds: number[] | undefined): RutaDetalle | Problema {
+    function construir(tecnicoId: number, fecha: string, ordenIds: number[] | undefined, salida: RutaDetalle["salida"] = "auto"): RutaDetalle | Problema {
         const nombre = TECNICOS.find((t) => t.usuarioId === tecnicoId)?.nombre ?? `Técnico ${tecnicoId}`;
         const citas = citasDe(tecnicoId, fecha).sort((a, b) => (a.programadaInicio ?? "").localeCompare(b.programadaInicio ?? ""));
         if (citas.length === 0) return { type: "urn:iris:problema:ruta_vacia", title: "Ruta vacía", status: 422, detail: `${nombre} no tiene citas programadas ese día` };
@@ -122,9 +122,9 @@ export function apiRutas(ahora: number, ordenes: EscenarioOrdenes, empresa: numb
             motor: "osrm",
             degradada: false,
             motivoMotor: null,
-            origenSalida: "base",
-            salidaLat: 14.62,
-            salidaLon: -90.52,
+            origenSalida: salida === "posicion" ? "posicion" : "base",
+            salidaLat: salida === "posicion" ? 14.6015 : 14.62,
+            salidaLon: salida === "posicion" ? -90.5108 : -90.52,
             saleEn: lista[0]?.programadaInicio ?? ahoraIso,
             terminaEn: lista.at(-1)?.programadaFin ?? null,
             finTurno: iso(Date.parse(`${fecha}T06:00:00Z`) + 17 * 3_600_000),
@@ -134,7 +134,7 @@ export function apiRutas(ahora: number, ordenes: EscenarioOrdenes, empresa: numb
             distanciaOriginalM: paradas.reduce((n, p) => n + p.distanciaM, 0) + 5000,
             viajeOriginalSeg: paradas.reduce((n, p) => n + p.viajeSeg, 0) + 1200,
             automatica: false,
-            salida: "auto",
+            salida,
             posicionOculta: false,
             esperaSeg: 0,
             totalParadas: paradas.length,
@@ -251,7 +251,8 @@ export function apiRutas(ahora: number, ordenes: EscenarioOrdenes, empresa: numb
                 await problema(route, { type: "urn:iris:problema:conflicto_version", title: "Conflicto de versión", status: 409, detail: "El borrador cambió desde que lo leíste" });
                 return true;
             }
-            const nueva = construir(e.tecnicoId, fecha, e.ordenIds ?? undefined);
+            if (e.salida === "posicion" && !puede("campo.ver_posiciones")) return sinPermiso();
+            const nueva = construir(e.tecnicoId, fecha, e.ordenIds ?? undefined, e.salida ?? "auto");
             if (esProblema(nueva)) {
                 await problema(route, nueva);
                 return true;

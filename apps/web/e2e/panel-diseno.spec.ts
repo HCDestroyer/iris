@@ -260,14 +260,15 @@ test.describe("Agenda", () => {
 });
 
 test.describe("Mapa", () => {
-    test("lista Técnicos · Órdenes · Red, leyenda y tarjeta del técnico con «Asignar orden»", async ({ page }, info) => {
+    test("lista Técnicos · Rutas · Órdenes, leyenda y tarjeta del técnico con «Asignar orden»", async ({ page }, info) => {
         const api = await simularApi(page, { despacho: true });
         await simularTeselas(page);
         await page.goto("/mapa");
         await expect(page.getByRole("heading", { name: "Mapa", level: 1 })).toBeVisible();
         await expect(page.getByTestId("mapa")).toHaveAttribute("data-listo", "si", { timeout: 20_000 });
         const lista = page.getByRole("region", { name: "Técnicos" });
-        await expect(lista.getByRole("tab", { name: /^Técnicos\s*3$/ })).toHaveAttribute("aria-selected", "true");
+        // En escritorio las pestañas van en la tarjeta de la lista; en el teléfono, arriba del mapa.
+        await expect(page.getByRole("tab", { name: /^Técnicos\s*3$/ })).toHaveAttribute("aria-selected", "true");
         // Filas sin caja (rediseño): ninguna fila de la lista lleva su propio borde ni radio.
         const fila = lista.locator(`[data-tecnico-mapa="${JORGE}"]`);
         expect(await fila.evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopWidth, c.borderRadius]; })).toEqual(["0px", "0px"]);
@@ -300,7 +301,6 @@ test.describe("Mapa", () => {
         const envio = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === `/api/v1/ordenes/${valor}/asignar`);
         expect((envio?.cuerpo as { tecnicoId?: number }).tecnicoId).toBe(JORGE);
 
-        // La pestaña Red dice que todavía no hay datos de red (no se inventan).
         await vista.getByRole("button", { name: "Cerrar vista rápida" }).click();
         await expect(vista).toHaveCount(0);
 
@@ -313,8 +313,7 @@ test.describe("Mapa", () => {
         await page.keyboard.press("Escape");
         await sinDesborde(page);
 
-        // La pestaña Red dice que todavía no hay datos de red (no se inventan).
-        await page.getByRole("tab", { name: "Red" }).click();
-        await expect(page.getByRole("region", { name: "Red" })).toContainText("Sin datos de red en el mapa");
+        // Sin ubicación de routers ni nodos no hay pestaña de red (una vacía no dice nada); el manual lo explica.
+        await expect(page.getByRole("tab")).toHaveText([/^Técnicos/, /^Rutas/, /^Órdenes/]);
     });
 });

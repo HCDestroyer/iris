@@ -103,6 +103,9 @@ type Marcadores = Map<string, { marker: Marker; elemento: HTMLDivElement; destin
 /** Un técnico siempre se ve por encima de las paradas, y estas por encima de las órdenes. */
 const CAPA_MARCADOR: Record<string, string> = { o: "1", s: "2", p: "3", t: "4" };
 
+/** Las etiquetas de los técnicos cuelgan a la derecha del círculo: hay que dejarles lugar. */
+const margenDerecho = (tecnicos: readonly PuntoTecnico[]) => (tecnicos.some((t) => t.etiqueta) ? 140 : 48);
+
 const SIN_PARADAS: readonly PuntoParada[] = [];
 
 export function MapaDespacho({
@@ -255,7 +258,7 @@ export function MapaDespacho({
         if (cambio) setElementos(new Map([...actuales].map(([k, v]) => [k, v.elemento])));
         if (!encuadrado.current && deseados.size > 0) {
             encuadrado.current = true;
-            encuadrar(m, ml, [...deseados.values()]);
+            encuadrar(m, ml, [...deseados.values()], margenDerecho(tecnicos));
         }
     }, [ordenes, tecnicos, paradas, salida, listo]);
 
@@ -295,7 +298,7 @@ export function MapaDespacho({
             encuadrar(m, ml, encuadre.puntos);
             return;
         }
-        encuadrar(m, ml, [...ordenes.map((o): [number, number] => [o.lon, o.lat]), ...tecnicos.map((t): [number, number] => [t.lon, t.lat])]);
+        encuadrar(m, ml, [...ordenes.map((o): [number, number] => [o.lon, o.lat]), ...tecnicos.map((t): [number, number] => [t.lon, t.lat])], margenDerecho(tecnicos));
     }
 
     return (
