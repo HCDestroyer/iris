@@ -90,7 +90,8 @@ type ExistenciasBodega struct {
 }
 
 // RutaCampo es la ruta publicada del día (agenda): el orden de visita y la llegada estimada.
-// Solo trae las órdenes del paquete (las del técnico, vivas): las cerradas o reasignadas salen.
+// Trae las órdenes del paquete (las del técnico, vivas) y las que ya terminó, para que la numeración
+// no cambie durante el día; las reasignadas, canceladas o movidas a otro día salen.
 type RutaCampo struct {
 	ID       int64   `json:"id"`
 	OrdenIDs []int64 `json:"ordenIds" doc:"Órdenes en el orden de visita"`
@@ -109,7 +110,8 @@ type RutaCampo struct {
 	SalidaLon      *float64   `json:"salidaLon,omitempty"`
 	// Trazo: nunca cambia en una ruta ya publicada, así que en los cambios solo va si el teléfono
 	// dijo qué ruta tiene (`ruta`) y es otra.
-	Trazo   [][2]float64  `json:"trazo,omitempty" doc:"El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id)"`
+	Trazo   [][2]float64  `json:"trazo,omitempty" doc:"El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id), salvo con trazoRetirado"`
+	TrazoRetirado  bool          `json:"trazoRetirado,omitempty" doc:"Una parada pasó a otro técnico: el recorrido pasa por la casa de ese cliente; borrar el guardado y no dibujarlo"`
 	Paradas []ParadaCampo `json:"paradas,omitempty" doc:"Las de ordenIds, con la llegada estimada"`
 }
 
@@ -120,8 +122,8 @@ type ParadaCampo struct {
 	LlegadaEstimada time.Time `json:"llegadaEstimada"`
 	SalidaEstimada  time.Time `json:"salidaEstimada"`
 	FueraDeVentana  bool      `json:"fueraDeVentana" doc:"Se estima llegar después de la ventana acordada con el cliente"`
-	ViajeSeg        int32     `json:"viajeSeg,omitempty" doc:"Manejo desde la parada anterior de la ruta publicada"`
-	DistanciaM      int32     `json:"distanciaM,omitempty"`
+	ViajeSeg        int32     `json:"viajeSeg" required:"false" doc:"Manejo desde la parada anterior de la ruta publicada"`
+	DistanciaM      int32     `json:"distanciaM" required:"false"`
 }
 
 // OrdenCampo es una orden con lo que el técnico necesita sin señal.
@@ -197,6 +199,7 @@ type CambioOrden struct {
 type Cambios struct {
 	Cambios []CambioOrden `json:"cambios" doc:"Una entrada por orden (el último cambio), en orden"`
 	Cursor  string        `json:"cursor" doc:"Siguiente cursor"`
+	Fecha   string        `json:"fecha" required:"false" doc:"Hoy para el servidor (YYYY-MM-DD, America/Guatemala): el día al que se refiere ruta (también si no viene)"`
 	HayMas  bool          `json:"hayMas" doc:"Quedan cambios: pedir otra vez con el cursor"`
 	Ruta    *RutaCampo    `json:"ruta,omitempty" doc:"Ruta publicada de hoy (America/Guatemala) tal como está ahora; ausente si no hay. Reemplaza la del paquete si es del mismo día"`
 	// Plantillas: el catálogo como está ahora (reemplaza el del paquete).
@@ -415,6 +418,7 @@ func (m *Modulo) rutaDeHoyEnCambios(ctx context.Context, t *auditoria.Tx, q *cam
 	for _, f := range filas {
 		ids = append(ids, f.ID)
 	}
+	c.Fecha = dia.Format(time.DateOnly)
 	c.Ruta, err = m.rutaCampo(ctx, t, actor.ID, dia, ids)
 	if c.Ruta != nil && (!in.conTrazo || c.Ruta.ID == in.Ruta) {
 		c.Ruta.Trazo = nil
@@ -423,7 +427,7 @@ func (m *Modulo) rutaDeHoyEnCambios(ctx context.Context, t *auditoria.Tx, q *cam
 }
 
 // rutaCampo: la ruta publicada del técnico ese día en la empresa activa, solo con las órdenes
-// dadas (las del paquete). nil si no hay ruta o ninguna de sus órdenes sigue en el paquete.
+// dadas (las del paquete) y las que ya terminó. nil si no hay ruta o ninguna sigue siendo suya.
 func (m *Modulo) rutaCampo(ctx context.Context, t *auditoria.Tx, tecnico int64, dia time.Time, ordenes []int64) (*RutaCampo, error) {
 	todas, empresa := filtroEmpresa(ctx)
 	if todas || (empresa != nil && *empresa == 0) {
@@ -439,8 +443,24 @@ func (m *Modulo) rutaCampo(ctx context.Context, t *auditoria.Tx, tecnico int64, 
 	if !r.PublicadaEn.IsZero() {
 		salida.PublicadaEn = &r.PublicadaEn
 	}
+	ids := make([]int64, 0, len(r.Paradas))
 	for _, p := range r.Paradas {
-		if !slices.Contains(ordenes, p.OrdenID) {
+		ids = append(ids, p.OrdenID)
+	}
+	estados, err := campobd.New(t).ParadasTerminadas(ctx, campobd.ParadasTerminadasParams{TecnicoID: tecnico, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	terminadas := []int64{}
+	for _, e := range estados {
+		if !e.Suya {
+			salida.Trazo, salida.TrazoRetirado = nil, true
+		} else if e.Terminada {
+			terminadas = append(terminadas, e.ID)
+		}
+	}
+	for _, p := range r.Paradas {
+		if !slices.Contains(ordenes, p.OrdenID) && !slices.Contains(terminadas, p.OrdenID) {
 			continue
 		}
 		salida.OrdenIDs = append(salida.OrdenIDs, p.OrdenID)

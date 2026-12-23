@@ -557,6 +557,12 @@ INSERT INTO campo.orden_cambios (tecnico_id, orden_id, tipo) VALUES (@tecnico_id
 -- name: UltimoCambio :one
 SELECT coalesce(max(id), 0)::bigint FROM campo.orden_cambios WHERE tecnico_id = @tecnico_id;
 
+-- name: ParadasTerminadas :many
+-- De esas órdenes, las que el técnico ya terminó (siguen siendo suyas aunque salgan del paquete) y
+-- las que hoy son de otra persona.
+SELECT id, (tecnico_id IS NOT DISTINCT FROM @tecnico_id::bigint)::boolean AS suya, (estado IN ('cerrada', 'fallida'))::boolean AS terminada
+FROM campo.ordenes WHERE id = ANY(@ids::bigint[]);
+
 -- name: MarcaRutas :one
 -- Cambia cuando se publica, reemplaza o desactualiza una ruta del técnico de ayer en adelante.
 SELECT COALESCE(string_agg(id::text || '.' || version::text, ',' ORDER BY id), '')::text FROM agenda.rutas

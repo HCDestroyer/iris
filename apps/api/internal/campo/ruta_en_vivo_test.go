@@ -107,4 +107,43 @@ func TestRutaPublicadaEnVivo(t *testing.T) {
 	if _, hay := trazo("?ruta=" + strconv.FormatInt(rutaID, 10)); hay {
 		t.Fatal("la misma ruta no repite el trazo")
 	}
+
+	// Desactualizada también avisa.
+	for len(avisos) > 0 {
+		<-avisos
+	}
+	ejecutar := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ejecutar("UPDATE agenda.rutas SET desactualizada = true, desactualizada_en = now(), version = version + 1 WHERE id = $1", rutaID)
+	esperar("al desactualizarse")
+
+	// Al terminar su única orden, la ruta sigue con esa parada y su recorrido.
+	ejecutar("UPDATE campo.ordenes SET estado = 'fallida', motivo_falla = 'clima', en_sitio_en = now(), finalizada_en = now() WHERE id = $1", ordenID)
+	r := tec.pedir(http.MethodGet, "/api/v1/campo/cambios?ruta=0", nil)
+	ruta, _ := r.cuerpo["ruta"].(map[string]any)
+	if ruta == nil || len(ruta["ordenIds"].([]any)) != 1 || ruta["trazo"] == nil || r.cuerpo["fecha"] == nil {
+		t.Fatalf("con la orden terminada: %s", r.crudo)
+	}
+	if p := ruta["paradas"].([]any)[0].(map[string]any); p["distanciaM"] != 0.0 || p["viajeSeg"] != 0.0 {
+		t.Fatalf("un tramo de 0 viaja como 0: %+v", p)
+	}
+
+	// Una parada pasa a otro técnico: ni la parada ni el recorrido que pasa por su casa.
+	otro := entrar(t, srv.URL, "tecnico")
+	var ajena int64
+	if err := pool.QueryRow(ctx, `INSERT INTO campo.ordenes (tipo_id, tecnico_id, direccion, estado, programada_inicio, programada_fin)
+		SELECT id, $1, 'Zona 2', 'programada', now(), now() + interval '1 hour' FROM campo.tipos_orden WHERE codigo = 'visita' RETURNING id`, otro.id).Scan(&ajena); err != nil {
+		t.Fatal(err)
+	}
+	ejecutar(`INSERT INTO agenda.ruta_paradas (ruta_id, posicion, orden_id, duracion_min, llegada_estimada, salida_estimada)
+		VALUES ($1, 2, $2, 30, now(), now())`, rutaID, ajena)
+	r = tec.pedir(http.MethodGet, "/api/v1/campo/cambios?ruta=0", nil)
+	ruta, _ = r.cuerpo["ruta"].(map[string]any)
+	if ruta == nil || len(ruta["ordenIds"].([]any)) != 1 || ruta["trazo"] != nil || ruta["trazoRetirado"] != true {
+		t.Fatalf("con una parada reasignada: %s", r.crudo)
+	}
 }
