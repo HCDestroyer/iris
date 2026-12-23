@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 16 dic 2026 · `agente-telefono-version` abre #414 (409 de Probar, teléfono en campo, audio)
+Última actualización: 23 dic 2026 · `agente-mapa` toma el frente «Mapa y rutas»
 
 ## Resumen
 
@@ -18,6 +18,7 @@
 | Contrato 0.16.0: claves de los equipos | 75 % | 3 | 1 | 0 |
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
+| Mapa y rutas | 0 % | 0 | 2 | 5 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -108,6 +109,18 @@
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
 | ✅ | La lista de Ajustes no se corre bajo el puntero («Cómo agenda visitas» entraba tarde y el clic en «Argos y Horus» abría «Usuarios»; e2e sso.spec.ts:236) | #397 | agente-ajustes-clic |
+
+## Mapa y rutas (pedido del PM, 23 dic)
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| 🟡 | Diagnóstico y maquetas (mapa del despacho, ruta del día, mapa del técnico) | — | agente-mapa |
+| 🟡 | Autoruta: ahorro frente al orden original, prioridad, punto de partida elegible y recálculo como borrador | — | agente-mapa |
+| ⬜ | Ubicación en vivo por SSE en el mapa del despacho | — | agente-mapa |
+| ⬜ | Panel: mapa y ruta del día nuevos | — | agente-mapa |
+| ⬜ | App del técnico en `/campo`: su ruta en el mapa, también sin señal | — | agente-mapa |
+| ⬜ | App de Android: su ruta en el mapa | — | agente-mapa |
+| ⬜ | Preparar los datos de calles (OSRM) en producción | — | agente-mapa |
 
 ## Pendientes del PM
 
