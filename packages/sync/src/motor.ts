@@ -37,7 +37,6 @@ import {
     type TipoAdjunto,
     type TipoOperacion,
 } from "./contrato";
-import { hoyEnGuatemala } from "./campo/fechas";
 import { codigoProblema, ErrorSync, ErrorTransporte, PREFIJO_PROBLEMA } from "./errores";
 import { grupoTarea, grupoTraslado, tareaDeOperacion, type OperacionTareaLocal, type AdjuntoLocal, type AvisoServidor, type MetaSync, type OperacionLocal, type OperacionTrasladoLocal, type OrdenLocal, type TurnoDelDia } from "./modelo";
 import { datosDelClienteCambiaron } from "./vivo";
@@ -1794,19 +1793,20 @@ export class MotorSync {
 
     /**
      * La ruta publicada de hoy tal como está ahora (publicaron otra, quedó desactualizada o ya no
-     * hay). Solo si el paquete del teléfono es el de hoy. El trazo no cambia en una ruta publicada:
+     * hay). Solo si el día del servidor es el del paquete (el reloj del teléfono no cuenta). El trazo no cambia en una ruta publicada:
      * la API no lo repite y se conserva el guardado.
      */
     private rutaDeCambios(datos: Cambios): { ruta?: RutaCampo | null } {
-        if (this.meta.fecha !== hoyEnGuatemala(this.reloj.ahora())) {
+        const dia = datos.fecha ?? datos.ruta?.fecha;
+        if (!dia || dia !== this.meta.fecha) {
             return {};
         }
         const previa = this.meta.ruta;
         if (!datos.ruta) {
             return previa ? { ruta: null } : {};
         }
-        if (datos.ruta.fecha && datos.ruta.fecha !== this.meta.fecha) {
-            return {};
+        if (datos.ruta.trazoRetirado) {
+            return { ruta: datos.ruta };
         }
         const trazo = datos.ruta.trazo ?? (previa && previa.id === datos.ruta.id ? previa.trazo : undefined);
         return { ruta: trazo ? { ...datos.ruta, trazo } : datos.ruta };

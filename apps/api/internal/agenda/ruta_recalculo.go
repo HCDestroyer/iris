@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/rivertype"
 
 	agendabd "github.com/HCDestroyer/iris/apps/api/internal/agenda/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -30,6 +29,16 @@ const (
 func (m *Modulo) RecalcularRutas(ctx context.Context, bd nucleo.BD, log *slog.Logger) (int, error) {
 	if log == nil {
 		log = slog.Default()
+	}
+	// Una corrida a la vez (con OSRM lento puede durar más de un minuto). El candado vive en una
+	// transacción aparte: si el worker muere, Postgres lo suelta.
+	guarda, err := bd.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = guarda.Rollback(context.WithoutCancel(ctx)) }()
+	if libre, err := agendabd.New(guarda).CandadoRecalculo(ctx); err != nil || !libre {
+		return 0, err
 	}
 	ahora := m.ahora()
 	filas, err := agendabd.New(bd).RutasPorRecalcular(ctx, agendabd.RutasPorRecalcularParams{
@@ -77,11 +86,9 @@ type ArgsRecalcularRutas struct{}
 // Kind implementa river.JobArgs.
 func (ArgsRecalcularRutas) Kind() string { return "agenda.recalcular_rutas" }
 
-// InsertOpts: una corrida a la vez (con OSRM lento puede durar más de un minuto); la siguiente toma
-// lo que falte.
+// InsertOpts: único por minuto; que no se encimen lo cuida RecalcularRutas.
 func (ArgsRecalcularRutas) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
-		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}}
+	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByPeriod: time.Minute}}
 }
 
 // TrabajadorRecalcularRutas corre el recálculo como actor sistema (canal cron).

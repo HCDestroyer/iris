@@ -11940,6 +11940,8 @@ export interface components {
             cambios: components["schemas"]["CambioOrden"][] | null;
             /** @description Siguiente cursor */
             cursor: string;
+            /** @description Hoy para el servidor (YYYY-MM-DD, America/Guatemala): el día al que se refiere ruta (también si no viene) */
+            fecha?: string;
             /** @description Quedan cambios: pedir otra vez con el cursor */
             hayMas: boolean;
             /** @description Catálogo de plantillas activas como está ahora: reemplaza el del paquete (una desactivada ya no se ofrece) */
@@ -23240,8 +23242,10 @@ export interface components {
              * @description Paradas de la ruta al publicarla, también las que ya salieron del paquete (terminadas o reasignadas)
              */
             totalParadas?: number;
-            /** @description El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id) */
+            /** @description El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id), salvo con trazoRetirado */
             trazo?: (number[] | null)[] | null;
+            /** @description Una parada pasó a otro técnico: el recorrido pasa por la casa de ese cliente; borrar el guardado y no dibujarlo */
+            trazoRetirado?: boolean;
             /**
              * Format: int32
              * @description Versión de la ruta (cambia al publicar otra o al quedar desactualizada)
