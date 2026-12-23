@@ -15,6 +15,7 @@ import {
     Esqueleto,
     EstadoVacio,
     FilaLista,
+    HojaFija,
     InsigniaEstado,
     ListaFilas,
     MenuAcciones,
@@ -23,29 +24,38 @@ import {
     VistaRapida,
     type TonoIconoFila,
 } from "@iris/ui";
-import { ClipboardList, Eye, MapPin, MapPinOff, Network, Route, SquareArrowOutUpRight, UserRoundPlus } from "lucide-react";
+import { ClipboardList, Eye, MapPin, MapPinOff, Radio, RefreshCw, Route, Sparkles, SquareArrowOutUpRight, UserRoundPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { useCoincide } from "@/componentes/comercial/comun";
 import { useAhora, usePosiciones } from "@/componentes/despacho/datos";
-import { MapaDespacho, type Enfoque, type PuntoOrden, type PuntoTecnico } from "@/componentes/despacho/mapa";
+import { MapaDespacho, type Enfoque, type LineaRuta, type PuntoOrden, type PuntoTecnico } from "@/componentes/despacho/mapa";
+import { useVivoDespacho } from "@/componentes/despacho/vivo";
+import { DialogoPuntoPartida } from "@/componentes/equipo/punto-partida";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { avisoOrden } from "@/lib/avisos";
 import type { Calendario, Tecnico } from "@/lib/despacho/calendario";
-import { diaDesdeIso, horaDe, hoyGuatemala, rangoUtc, textoAntiguedad } from "@/lib/despacho/fechas";
-import { antiguedadAhora, frescura, iniciales, INTERVALO_POSICIONES_MS, textoPosicion } from "@/lib/despacho/posiciones";
+import { diaDesdeIso, etiquetaDiaLarga, horaDe, hoyGuatemala, rangoUtc, textoAntiguedad } from "@/lib/despacho/fechas";
+import { antiguedadAhora, FRESCURAS, frescura, iniciales } from "@/lib/despacho/posiciones";
+import { conRuta, rutaPorTecnico, tecnicosConOrdenes, type Ruta } from "@/lib/despacho/rutas";
 import { equipoDeHoy, ESTADOS_TECNICO, type TecnicoHoy } from "@/lib/inicio/equipo";
 import { useLectura, type Lectura } from "@/lib/lectura";
 import { TIPOS_ORDEN, type Orden } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
+import { AvanceArmar, useArmarRutas } from "./armar";
+import { ListaRutas, RutaElegida, type DibujoRuta } from "./rutas";
 
-type Lista = "tecnicos" | "ordenes" | "red";
+type Lista = "tecnicos" | "rutas" | "ordenes";
 
 /** Órdenes sin técnico que se leen para el mapa. */
 const LIMITE_SIN_TECNICO = 100;
+
+const SIN_ORDENES: readonly PuntoOrden[] = [];
+const SIN_LINEAS: readonly LineaRuta[] = [];
 
 /** Color del marcador de un técnico según su estado del día (en sitio, en camino, sin señal…). */
 const TONO_MARCADOR = {
@@ -68,15 +78,21 @@ const FICHA_TONO: Record<"success" | "info" | "warning" | "error" | "neutral", T
     neutral: "neutro",
 };
 
-/** La lista flota dentro de su tarjeta y se desplaza por dentro (nunca la página). */
-const CLASE_LISTA = "max-h-[24rem] lg:max-h-[calc(100dvh-12rem)]";
+/** En escritorio la lista llena su columna; en el teléfono va dentro de la hoja, sin otra tarjeta. */
+const CLASE_LISTA = "min-h-0 flex-1 max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none";
+
+/** «hace 40 s», «Sin señal reciente · hace 5 h»: «En vivo» se reserva para el flujo abierto. */
+function textoFrescura(segundos: number): string {
+    const f = frescura(segundos);
+    return f === "en_vivo" ? textoAntiguedad(segundos) : `${FRESCURAS[f].texto} · ${textoAntiguedad(segundos)}`;
+}
 
 /**
- * Mapa (nuevo diseño, estilo Argos): técnicos en vivo y órdenes sin asignar sobre MapLibre (teselas
- * OSM), con la lista al lado (Técnicos · Órdenes · Red, filas sin caja con su menú ⋯) y la leyenda.
- * Tocar un técnico abre su vista rápida: la orden actual, la siguiente y «Asignar orden». Usa lo
- * que ya existe: `GET /campo/posiciones/ultimas`, `GET /agenda` de hoy, `GET /tecnicos` y
- * `GET /ordenes?sinTecnico=true`.
+ * Mapa de operación: técnicos en vivo, la ruta de hoy de cada uno y las órdenes sin asignar sobre
+ * MapLibre (teselas OSM), con la lista al lado (Técnicos · Rutas · Órdenes) o, en el teléfono, en una
+ * hoja inferior fija. Al elegir una ruta se ve su trazo, sus paradas, lo que ahorra y de dónde sale;
+ * publicarla es siempre una acción aparte. Se pone al día con `GET /campo/posiciones/eventos` y, sin
+ * flujo, con un sondeo cada 30 s; las relecturas de fondo son silenciosas.
  */
 export function PantallaMapa() {
     const { puede } = useSesion();
@@ -90,6 +106,13 @@ export function PantallaMapa() {
     const [elegido, setElegido] = useState<number | null>(null);
     const [enfoque, setEnfoque] = useState<Enfoque | null>(null);
     const [asignarA, setAsignarA] = useState<TecnicoHoy | null>(null);
+    const veRutas = puede(["rutas.ver"]);
+    const escritorio = useCoincide("(min-width: 1024px)") !== false;
+    const [rutaDe, setRutaDe] = useState<number | null>(null);
+    const [dibujo, setDibujo] = useState<DibujoRuta | null>(null);
+    const [ampliada, setAmpliada] = useState(false);
+    const [baseDe, setBaseDe] = useState<Tecnico | null>(null);
+    const [pulso, setPulso] = useState(0);
 
     const agenda = useLectura<Calendario | null>((signal) =>
         veAgenda ? resolver(api().GET("/api/v1/agenda", { params: { query: rangoUtc(hoy, 1) }, signal })) : Promise.resolve(null),
@@ -97,7 +120,8 @@ export function PantallaMapa() {
     const tecnicos = useLectura<Tecnico[] | null>(async (signal) =>
         veAgenda ? ((await resolver(api().GET("/api/v1/tecnicos", { params: { query: { activo: "true", limit: 200 } }, signal }))).data ?? []) : null,
     );
-    const posiciones = usePosiciones({ cuadrillaId: null, zonaId: null }, vePosiciones, INTERVALO_POSICIONES_MS);
+    const posiciones = usePosiciones({ cuadrillaId: null, zonaId: null }, vePosiciones, null);
+    const rutas = useLectura<Ruta[] | null>(async (signal) => (veRutas ? ((await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: hoy } }, signal }))).data ?? []) : null));
     const sinTecnico = useLectura<{ ordenes: Orden[]; cortada: boolean } | null>(async (signal) => {
         if (!veOrdenes) return null;
         const p = await resolver(
@@ -105,6 +129,34 @@ export function PantallaMapa() {
         );
         return { ordenes: p.data ?? [], cortada: p.nextCursor !== null };
     });
+
+    const releerRutas = async () => {
+        setPulso((n) => n + 1);
+        await Promise.all([rutas.refrescar({ silencioso: true }), agenda.refrescar({ silencioso: true }), sinTecnico.refrescar({ silencioso: true })]);
+    };
+    const vivo = useVivoDespacho({
+        // Se abre con la pantalla ya leída: un aviso durante la primera lectura no se pierde.
+        conFlujo: vePosiciones && posiciones.estado !== "cargando" && rutas.estado !== "cargando",
+        alPosiciones: () => posiciones.refrescar({ silencioso: true }),
+        alRutas: releerRutas,
+        // Perdió la sesión o el permiso: una lectura a la vista enseña por qué (y quita lo que ya no puede ver).
+        alDetener: () => void posiciones.refrescar(),
+    });
+    const { estado: estadoRutas, reemplazar: reemplazarRutas } = rutas;
+    const datosRutas = rutas.estado === "listo" ? rutas.datos : null;
+    const rutasActuales = useRef<Ruta[] | null>(datosRutas);
+    useEffect(() => {
+        rutasActuales.current = datosRutas;
+    }, [datosRutas]);
+    const ponerRuta = useCallback(
+        (r: Ruta) => {
+            if (estadoRutas !== "listo" || !rutasActuales.current) return;
+            rutasActuales.current = conRuta(rutasActuales.current, r);
+            reemplazarRutas(rutasActuales.current);
+        },
+        [estadoRutas, reemplazarRutas],
+    );
+    const armado = useArmarRutas({ dia: hoy, alRuta: ponerRuta });
 
     const leidas = posiciones.estado === "listo" && posiciones.datos ? posiciones.datos : null;
     const vivas = useMemo(
@@ -141,9 +193,9 @@ export function PantallaMapa() {
             lat: p.lat,
             lon: p.lon,
             frescura: f,
-            texto: estado ? `${estado.texto} · ${textoPosicion(p.antiguedad)}` : textoPosicion(p.antiguedad),
+            texto: estado && !(f === "sin_senal" && fila?.estado === "sin_senal") ? `${estado.texto} · ${textoFrescura(p.antiguedad)}` : textoFrescura(p.antiguedad),
             ...(fila ? { tono: f === "sin_senal" ? "neutral" : TONO_MARCADOR[fila.estado] } : {}),
-            etiqueta: `${p.nombre.split(" ")[0] ?? p.nombre} · ${(f === "sin_senal" ? "sin señal" : (estado?.texto ?? "en vivo")).toLowerCase()}`,
+            etiqueta: `${p.nombre.split(" ")[0] ?? p.nombre} · ${f === "en_vivo" && estado ? estado.texto.toLowerCase() : textoAntiguedad(p.antiguedad)}`,
         };
     });
     const ordenesSinTecnico = sinTecnico.estado === "listo" && sinTecnico.datos ? sinTecnico.datos.ordenes : [];
@@ -168,11 +220,35 @@ export function PantallaMapa() {
         const p = vivas?.find((x) => x.tecnicoId === id);
         if (p) enfocar(p.lat, p.lon);
     };
+    const verRuta = (id: number) => {
+        setElegido(null);
+        setLista("rutas");
+        setRutaDe(id);
+        setAmpliada(false);
+    };
+    const nombreDe = (id: number) =>
+        equipo.find((f) => f.usuarioId === id)?.nombre ?? datosRutas?.find((r) => r.tecnicoId === id)?.tecnicoNombre ?? vivas?.find((p) => p.tecnicoId === id)?.nombre ?? `Técnico ${id}`;
+    const citas = agenda.estado === "listo" && agenda.datos ? (agenda.datos.citas ?? []) : [];
+    const conOrdenes = tecnicosConOrdenes(
+        citas.filter((c) => diaDesdeIso(c.inicio) === hoy),
+        nombreDe,
+    );
+    const puedeArmar = veRutas && veAgenda && puede(["rutas.proponer"]);
+    const armar = (ids?: readonly number[]) => {
+        setLista("rutas");
+        setRutaDe(null);
+        void armado.armar(ids ? conOrdenes.filter((t) => ids.includes(t.tecnicoId)) : conOrdenes);
+    };
+    const editaFichas = puede(["agenda.editar_tecnico"]);
+    const fichaRuta = rutaDe !== null && tecnicos.estado === "listo" ? tecnicos.datos?.find((t) => t.usuarioId === rutaDe) : undefined;
+    const enRutas = lista === "rutas";
     const puedeAsignar = puede(["ordenes.asignar"]) && veOrdenes;
 
     const nTecnicos = vePosiciones ? (vivas ? vivas.length : undefined) : equipo.length || undefined;
     // Con más órdenes de las que se leen, el contador es el de las leídas y el pie de la lista lo dice.
     const nOrdenes = veOrdenes && sinTecnico.estado === "listo" && sinTecnico.datos ? ordenesSinTecnico.length : undefined;
+
+    const nRutas = datosRutas ? rutaPorTecnico(datosRutas).length : undefined;
 
     const pestanas = (
         <PestanasSegmentadas<Lista>
@@ -180,108 +256,150 @@ export function PantallaMapa() {
             ancho
             className="w-full"
             seleccionada={lista}
-            alCambiar={setLista}
+            alCambiar={(l) => {
+                setLista(l);
+                setAmpliada(false);
+            }}
             pestanas={[
                 { id: "tecnicos", etiqueta: "Técnicos", ...(nTecnicos !== undefined ? { contador: nTecnicos } : {}) },
+                { id: "rutas", etiqueta: "Rutas", ...(nRutas !== undefined ? { contador: nRutas } : {}) },
                 { id: "ordenes", etiqueta: "Órdenes", ...(nOrdenes !== undefined ? { contador: nOrdenes } : {}) },
-                { id: "red", etiqueta: "Red" },
             ]}
         />
     );
 
+    const botonArmar = (clase?: string) =>
+        puedeArmar ? (
+            <Boton tamano={escritorio ? "md" : "lg"} className={clase} disabled={armado.armando || conOrdenes.length === 0} onClick={() => armar()}>
+                <Sparkles />
+                {armado.armando ? "Armando…" : "Armar las rutas de hoy"}
+            </Boton>
+        ) : null;
+    const avance = armado.estado ? <AvanceArmar estado={armado.estado} alDetener={armado.detener} alCerrar={armado.cerrar} alReintentar={armar} /> : null;
+    const cabeceraRutas = (
+        <>
+            {escritorio ? pestanas : (avance ?? botonArmar("w-full"))}
+            {escritorio ? avance : null}
+            {agenda.estado === "listo" && agenda.datos?.truncado ? <p className="text-xs text-muted-foreground">Hay más órdenes de las que caben aquí: puede faltar algún técnico.</p> : null}
+        </>
+    );
+    const lineaPropuesta = dibujo?.lineas.some((l) => l.id === "propuesta" && l.coordenadas.length > 1);
+    const lineaReal = dibujo?.lineas.some((l) => l.id === "real" && l.coordenadas.length > 1);
+
     return (
-        <div className="grid gap-4 [&>*]:min-w-0">
-            <div className="flex flex-wrap items-end justify-between gap-3">
+        // Teléfono: la pantalla llega al borde de abajo (la hoja va detrás de la barra de navegación).
+        // Escritorio: llena el área de trabajo. En ninguno se desplaza la página.
+        <div
+            data-testid="pantalla-mapa"
+            className="-mx-4 mb-[calc(-1*(max(var(--iris-barra-accion,0px),var(--iris-barra-navegacion,0px),var(--iris-isla-dinamica-reserva,0px))+1rem))] flex h-[calc(100dvh-6.375rem)] min-h-[26rem] min-w-0 flex-col gap-3 lg:mx-0 lg:mb-0 lg:h-[calc(100dvh-9.5rem)] lg:gap-4"
+        >
+            <div className="flex flex-none flex-wrap items-center justify-between gap-3 px-4 lg:items-end lg:px-0">
                 <div className="grid gap-1">
                     <div className="flex min-w-0 items-center gap-1.5">
                         <h1 className="text-[1.375rem] font-semibold tracking-[-0.015em]">Mapa</h1>
                         <BotonManualPantalla />
                     </div>
-                    <p className="text-sm text-muted-foreground">Técnicos en vivo y órdenes sin asignar.</p>
+                    <p className="hidden text-sm text-muted-foreground first-letter:uppercase lg:block">{etiquetaDiaLarga(hoy)}</p>
                 </div>
-                {veAgenda ? (
-                    <Boton asChild variante="secundario" tamano="sm">
-                        <Link href="/despacho">
-                            <Route />
-                            Rutas y despacho
-                        </Link>
-                    </Boton>
-                ) : null}
+                <div className="flex items-center gap-2">
+                    {vivo === "en_vivo" ? (
+                        <InsigniaEstado tono="success" icono={Radio} texto="En vivo" role="status" data-testid="en-vivo" title="Los cambios llegan solos" />
+                    ) : (
+                        <InsigniaEstado tono="neutral" icono={RefreshCw} texto="Cada 30 s" data-testid="sondeo" title="Sin conexión en vivo: se actualiza cada 30 segundos" />
+                    )}
+                    {veAgenda ? (
+                        <Boton asChild variante="secundario" tamano={escritorio ? "md" : "icono"} aria-label="Rutas y despacho" title="Rutas y despacho">
+                            <Link href="/despacho">
+                                <Route />
+                                <span className="hidden lg:inline">Rutas y despacho</span>
+                            </Link>
+                        </Boton>
+                    ) : null}
+                    {escritorio ? botonArmar() : null}
+                </div>
             </div>
+            {escritorio ? null : <div className="flex-none px-4">{pestanas}</div>}
 
-            <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-[22rem_minmax(0,1fr)]">
-                {lista === "tecnicos" ? (
-                    <ListaTecnicos
-                        cabecera={pestanas}
-                        equipo={equipo}
-                        vivas={vivas}
-                        cargando={agenda.estado === "cargando" || tecnicos.estado === "cargando" || (vePosiciones && posiciones.estado === "cargando")}
-                        errores={[agenda, tecnicos, posiciones].flatMap((l) => (l.estado === "error" ? [{ error: l.error, reintentar: l.reintentar }] : []))}
-                        vePosiciones={vePosiciones}
-                        elegido={elegido}
-                        puedeAsignar={puedeAsignar}
-                        veRutas={veAgenda}
-                        alElegir={elegirTecnico}
-                        alEnfocar={enfocar}
-                        alAsignar={setAsignarA}
-                    />
-                ) : lista === "ordenes" ? (
-                    <ListaOrdenes
-                        cabecera={pestanas}
-                        lectura={sinTecnico}
-                        veOrdenes={veOrdenes}
-                        sinCoordenadas={sinCoordenadas}
-                        alEnfocar={enfocar}
-                        alAbrir={(id) => router.push(`/ordenes/${id}`)}
-                    />
-                ) : (
-                    <ListaFilas
-                        etiqueta="Red"
-                        cabecera={pestanas}
-                        className={CLASE_LISTA}
-                        vacio={
-                            <EstadoVacio
-                                icono={Network}
-                                titulo="Sin datos de red en el mapa"
-                                descripcion="Iris todavía no recibe de Horus la ubicación de routers y nodos. Las caídas de red siguen llegando como tickets de incidente."
-                            />
-                        }
-                    >
-                        {[]}
-                    </ListaFilas>
-                )}
+            <div className="flex min-h-0 flex-1 flex-col-reverse [&>*]:min-w-0 lg:grid lg:grid-cols-[23.5rem_minmax(0,1fr)] lg:gap-4">
+                <HojaFija etiqueta={lista === "tecnicos" ? "los técnicos" : enRutas ? "las rutas" : "las órdenes"} expandida={ampliada} alCambiar={setAmpliada}>
+                    {lista === "tecnicos" ? (
+                        <ListaTecnicos
+                            cabecera={escritorio ? pestanas : null}
+                            equipo={equipo}
+                            vivas={vivas}
+                            cargando={agenda.estado === "cargando" || tecnicos.estado === "cargando" || (vePosiciones && posiciones.estado === "cargando")}
+                            errores={[agenda, tecnicos, posiciones].flatMap((l) => (l.estado === "error" ? [{ error: l.error, reintentar: l.reintentar }] : []))}
+                            vePosiciones={vePosiciones}
+                            elegido={elegido}
+                            puedeAsignar={puedeAsignar}
+                            veRutas={veRutas}
+                            alElegir={elegirTecnico}
+                            alEnfocar={enfocar}
+                            alAsignar={setAsignarA}
+                            alVerRuta={verRuta}
+                        />
+                    ) : lista === "ordenes" ? (
+                        <ListaOrdenes
+                            cabecera={escritorio ? pestanas : null}
+                            lectura={sinTecnico}
+                            veOrdenes={veOrdenes}
+                            sinCoordenadas={sinCoordenadas}
+                            alEnfocar={enfocar}
+                            alAbrir={(id) => router.push(`/ordenes/${id}`)}
+                        />
+                    ) : rutaDe !== null && datosRutas ? (
+                        <RutaElegida
+                            key={rutaDe}
+                            cabecera={escritorio ? pestanas : null}
+                            tecnicoId={rutaDe}
+                            nombre={nombreDe(rutaDe)}
+                            dia={hoy}
+                            rutas={datosRutas}
+                            pulso={pulso}
+                            compacta={!escritorio && !ampliada}
+                            alAmpliar={() => setAmpliada(true)}
+                            alVolver={() => setRutaDe(null)}
+                            alRuta={ponerRuta}
+                            alRecargar={() => void releerRutas()}
+                            alDibujo={setDibujo}
+                            ponerBase={editaFichas && fichaRuta ? () => setBaseDe(fichaRuta) : undefined}
+                        />
+                    ) : (
+                        <ListaRutas cabecera={cabeceraRutas} lectura={rutas} conOrdenes={conOrdenes} veRutas={veRutas} alElegir={verRuta} className={CLASE_LISTA} />
+                    )}
+                </HojaFija>
 
                 <MapaDespacho
-                    etiqueta="Mapa de técnicos y órdenes"
-                    ordenes={puntosOrdenes}
+                    etiqueta="Mapa de técnicos, rutas y órdenes"
+                    ordenes={enRutas ? SIN_ORDENES : puntosOrdenes}
                     tecnicos={puntosTecnicos}
-                    lineas={[]}
+                    lineas={dibujo?.lineas ?? SIN_LINEAS}
+                    {...(dibujo ? { paradas: dibujo.paradas, salida: dibujo.salida, encuadre: dibujo.encuadre } : {})}
                     enfoque={enfoque}
-                    alElegirTecnico={(id) => setElegido((x) => (x === id ? null : id))}
-                    tecnicoElegido={elegido}
-                    className="h-[26rem] rounded-2xl sm:h-[32rem] lg:h-[calc(100dvh-12rem)] lg:min-h-[32rem]"
+                    alElegirTecnico={enRutas && veRutas ? verRuta : (id) => setElegido((x) => (x === id ? null : id))}
+                    tecnicoElegido={enRutas ? rutaDe : elegido}
+                    gestosLibres
+                    className="min-h-0 flex-1 rounded-none border-x-0 lg:h-full lg:rounded-2xl lg:border-x"
                 >
                     <ul
                         aria-label="Leyenda"
-                        className="pointer-events-none absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-1.5 shadow-sm"
+                        className={cn(
+                            "pointer-events-none absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] flex-wrap gap-x-3 gap-y-1 rounded-xl border border-border bg-background px-3 py-1.5 shadow-sm",
+                            enRutas && "max-lg:hidden",
+                        )}
                     >
                         {(
                             [
-                                ["success", "rounded-full", "En sitio"],
-                                ["info", "rounded-full", "En camino"],
-                                ["neutral", "rounded-full", "Sin señal"],
-                                ["warning", "rounded-[2px]", "Orden sin asignar"],
+                                ["success", "size-2 rounded-full bg-success", "En sitio"],
+                                ["info", "size-2 rounded-full bg-info", "En camino"],
+                                ["neutral", "size-2 rounded-full bg-muted-foreground", "Sin señal"],
+                                ...(enRutas ? [] : [["orden", "size-2 rounded-[2px] bg-warning", "Orden sin asignar"] as const]),
+                                ...(lineaPropuesta ? [["ruta", "h-1 w-4 rounded-full bg-primary", dibujo?.estado === "publicada" ? "Ruta publicada" : "Ruta propuesta"] as const] : []),
+                                ...(lineaReal ? [["real", "w-4 border-t-2 border-dashed border-muted-foreground", "Recorrido real"] as const] : []),
                             ] as const
-                        ).map(([tono, forma, texto]) => (
-                            <li key={texto} className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium">
-                                <span
-                                    aria-hidden
-                                    className={cn(
-                                        "size-2",
-                                        forma,
-                                        tono === "success" ? "bg-success" : tono === "info" ? "bg-info" : tono === "warning" ? "bg-warning" : "bg-muted-foreground",
-                                    )}
-                                />
+                        ).map(([clave, clase, texto]) => (
+                            <li key={clave} className="inline-flex items-center gap-1.5 text-[0.6875rem] font-medium">
+                                <span aria-hidden className={clase} />
                                 {texto}
                             </li>
                         ))}
@@ -297,7 +415,19 @@ export function PantallaMapa() {
                 puedeAsignar={puedeAsignar}
                 alCerrar={() => setElegido(null)}
                 alAsignar={() => filaElegida && setAsignarA(filaElegida)}
+                {...(veRutas && elegido !== null ? { alVerRuta: () => verRuta(elegido) } : {})}
             />
+
+            {baseDe ? (
+                <DialogoPuntoPartida
+                    tecnico={baseDe}
+                    alCerrar={() => setBaseDe(null)}
+                    alGuardar={() => {
+                        setBaseDe(null);
+                        void tecnicos.refrescar({ silencioso: true });
+                    }}
+                />
+            ) : null}
 
             {asignarA ? (
                 <DialogoAsignarOrden
@@ -306,8 +436,7 @@ export function PantallaMapa() {
                     alCerrar={() => setAsignarA(null)}
                     alHecho={() => {
                         setAsignarA(null);
-                        void sinTecnico.refrescar();
-                        void agenda.refrescar();
+                        void releerRutas();
                     }}
                 />
             ) : null}
@@ -338,6 +467,7 @@ function ListaTecnicos({
     alElegir,
     alEnfocar,
     alAsignar,
+    alVerRuta,
 }: {
     cabecera: ReactNode;
     equipo: readonly TecnicoHoy[];
@@ -351,8 +481,8 @@ function ListaTecnicos({
     alElegir: (id: number) => void;
     alEnfocar: (lat: number, lon: number) => void;
     alAsignar: (t: TecnicoHoy) => void;
+    alVerRuta: (id: number) => void;
 }) {
-    const router = useRouter();
     const primero = errores[0];
     const vacio = primero ? (
         <ErrorLectura error={primero.error} reintentar={primero.reintentar} que="los técnicos" />
@@ -390,7 +520,7 @@ function ListaTecnicos({
                                     { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => alElegir(f.usuarioId) },
                                     { id: "mapa", texto: "Ver en el mapa", icono: MapPin, permitida: pos !== undefined, alElegir: () => pos && alEnfocar(pos.lat, pos.lon) },
                                     { id: "asignar", texto: "Asignar orden", icono: UserRoundPlus, permitida: puedeAsignar, alElegir: () => alAsignar(f) },
-                                    { id: "ruta", texto: "Ver ruta y despacho", icono: Route, permitida: veRutas, alElegir: () => router.push("/despacho") },
+                                    { id: "ruta", texto: "Ver su ruta de hoy", icono: Route, permitida: veRutas, alElegir: () => alVerRuta(f.usuarioId) },
                                 ]}
                             />
                         }
@@ -480,6 +610,7 @@ function VistaTecnico({
     puedeAsignar,
     alCerrar,
     alAsignar,
+    alVerRuta,
 }: {
     abierta: boolean;
     nombre: string;
@@ -488,6 +619,7 @@ function VistaTecnico({
     puedeAsignar: boolean;
     alCerrar: () => void;
     alAsignar: () => void;
+    alVerRuta?: () => void;
 }) {
     const e = fila ? ESTADOS_TECNICO[fila.estado] : null;
     const datos: [string, string][] = [
@@ -499,7 +631,7 @@ function VistaTecnico({
         ],
         ["Siguiente", fila?.siguiente ? `${fila.siguiente.numero} · ${horaDe(fila.siguiente.inicio)}` : "Nada más programado hoy"],
         ...(fila ? [["Avance", fila.total > 0 ? `${fila.terminadas} de ${fila.total}` : "sin órdenes hoy"] as [string, string]] : []),
-        ["Posición", antiguedad !== undefined ? textoPosicion(antiguedad) : "sin posición"],
+        ["Posición", antiguedad !== undefined ? textoFrescura(antiguedad) : "sin posición"],
     ];
     return (
         <VistaRapida
@@ -515,12 +647,12 @@ function VistaTecnico({
                             Asignar orden
                         </Boton>
                     ) : null}
-                    <Boton asChild variante="secundario">
-                        <Link href="/despacho">
+                    {alVerRuta ? (
+                        <Boton variante="secundario" onClick={alVerRuta}>
                             <Route />
-                            Ruta
-                        </Link>
-                    </Boton>
+                            Ver su ruta
+                        </Boton>
+                    ) : null}
                 </>
             }
         >

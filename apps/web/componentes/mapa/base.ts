@@ -10,6 +10,9 @@ export const TESELAS_OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const URL_WORKER = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
 export const CENTRO_GUATEMALA: [number, number] = [-90.5133, 14.6349];
 
+/** Borde claro del trazo de una ruta: las teselas son claras en los dos temas (en oscuro se atenúan). */
+export const BORDE_TRAZO = "#ffffff";
+
 /** Un token de color de Iris (`packages/ui/src/estilos/iris-tokens.css`). */
 export type TokenIris = `--iris-${string}`;
 

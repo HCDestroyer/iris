@@ -200,6 +200,7 @@ export {
     type TonoIndicador,
 } from "./componentes/encabezado-panel";
 export { FranjaFicha, type ContadorFicha, type PropsFranjaFicha } from "./componentes/franja-ficha";
+export { HojaFija, type PropsHojaFija } from "./componentes/hoja-fija";
 export { FilaLista, ListaFilas, type PropsFilaLista, type PropsListaFilas, type TonoIconoFila } from "./componentes/lista-filas";
 export { gruposMenuAcciones, MenuAcciones, type AccionMenu, type PropsMenuAcciones } from "./componentes/menu-acciones";
 export { AvatarCuenta, CajonPerfil, MenuCuenta, type OpcionCuenta, type PropsCajonPerfil, type PropsMenuCuenta } from "./componentes/menu-cuenta";

@@ -1,7 +1,10 @@
 import type { Schema } from "@iris/contratos";
+import { textoDistancia, textoViaje } from "@iris/sync/campo";
 import type { Tono } from "@iris/ui";
-import { ArrowDownRight, ArrowUpRight, CircleCheck, type LucideIcon } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CircleCheck, Route as IconoRuta, Send, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ErrorApi, mensajeDeError } from "../api/errores";
 import type { CitaAgenda } from "./calendario";
+import { horaDe } from "./fechas";
 
 /*
  * Ruta del día de un técnico (API de rutas de I2): la propuesta (`RutaDetalle.paradas`, con la
@@ -90,4 +93,179 @@ export function llegadasDeCitas(citas: readonly CitaAgenda[], tecnicoId: number)
     return citas
         .filter((c): c is CitaAgenda & { enSitioEn: string } => c.tecnicoId === tecnicoId && typeof c.enSitioEn === "string")
         .sort((a, b) => a.enSitioEn.localeCompare(b.enSitioEn));
+}
+
+// --- La ruta de cada técnico (Mapa) ----------------------------------------------------------------
+
+/** La que se trabaja de cada técnico: su borrador y, sin él, la publicada; por nombre. */
+export function rutaPorTecnico(rutas: readonly Ruta[]): Ruta[] {
+    const porTecnico = new Map<number, Ruta[]>();
+    for (const r of rutas) if (r.estado !== "reemplazada") porTecnico.set(r.tecnicoId, [...(porTecnico.get(r.tecnicoId) ?? []), r]);
+    return [...porTecnico.values()]
+        .flatMap((suyas) => {
+            const { borrador, publicada } = rutasDelDia(suyas);
+            return borrador ?? publicada ?? [];
+        })
+        .sort((a, b) => a.tecnicoNombre.localeCompare(b.tecnicoNombre, "es"));
+}
+
+/**
+ * La lista con lo que devolvió una acción (proponer, publicar): entra al momento, sin esperar otra
+ * lectura. Una publicada quita la publicada anterior del mismo técnico; una versión más vieja que la
+ * que ya está no la pisa.
+ */
+export function conRuta(rutas: readonly Ruta[], r: Ruta): Ruta[] {
+    const actual = rutas.find((x) => x.id === r.id);
+    if (actual && actual.version > r.version) return [...rutas];
+    const resto = rutas.filter((x) => x.id !== r.id && !(x.tecnicoId === r.tecnicoId && x.fecha === r.fecha && x.estado === r.estado));
+    return [...resto, r];
+}
+
+/** Estado de la ruta = ícono + texto + color. «Desactualizada» manda: es lo que pide actuar. */
+export function presentacionRuta(r: Pick<Ruta, "estado" | "desactualizada">): { tono: Tono; icono: LucideIcon; texto: string } {
+    if (r.desactualizada) return { tono: "warning", icono: TriangleAlert, texto: "Desactualizada" };
+    if (r.estado === "publicada") return { tono: "success", icono: Send, texto: "Publicada" };
+    return { tono: "neutral", icono: IconoRuta, texto: r.estado === "borrador" ? "Propuesta" : "Reemplazada" };
+}
+
+export const textoParadas = (n: number) => `${n} ${n === 1 ? "parada" : "paradas"}`;
+
+const SALIDAS: Record<Ruta["origenSalida"], string> = {
+    base: "de la bodega",
+    posicion: "de donde está",
+    ultima_parada: "de la última parada hecha",
+    primera_parada: "en la primera parada",
+};
+
+/** «Sale 08:00 de la bodega · termina 14:25». Con la posición oculta, ni la hora de llegada ni la salida son datos. */
+export function textoSalida(r: Pick<Ruta, "saleEn" | "terminaEn" | "origenSalida" | "posicionOculta">): string {
+    const sale = r.origenSalida === "primera_parada" ? `Empieza ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}` : `Sale ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}`;
+    return r.posicionOculta || !r.terminaEn ? sale : `${sale} · termina ${horaDe(r.terminaEn)}`;
+}
+
+/** `posicionOculta`: los 0 y null de la ruta no son datos; se dice en vez de enseñarlos. */
+export const TEXTO_POSICION_OCULTA =
+    "Sale de donde está el técnico y no puedes ver ubicaciones: no se muestran las horas, los kilómetros, el trazo ni el ahorro.";
+
+// --- Ahorro ---------------------------------------------------------------------------------------
+
+export type AhorroRuta = { tipo: "ahorra" | "mas" | "igual"; titulo: string; detalle: string };
+
+/** Lo que no se ve al redondear (50 m, medio minuto) no es una diferencia. */
+const MINIMO_M = 50;
+const MINIMO_SEG = 30;
+
+/**
+ * Lo que se maneja con esta ruta frente a visitar las paradas en el orden de sus citas. «Ahorra» solo
+ * si de verdad se maneja menos; si es más, se dice llanamente. `null`: no hay con qué comparar (ruta
+ * sin medir, una sola parada, o la salida está oculta y los números no son datos).
+ */
+export function ahorroDeRuta(
+    r: Pick<Ruta, "distanciaM" | "viajeSeg" | "distanciaOriginalM" | "viajeOriginalSeg" | "posicionOculta" | "modo" | "totalParadas">,
+): AhorroRuta | null {
+    if (r.posicionOculta || r.distanciaOriginalM === null || r.viajeOriginalSeg === null || r.totalParadas < 2) return null;
+    const metros = r.distanciaOriginalM - r.distanciaM;
+    const seg = r.viajeOriginalSeg - r.viajeSeg;
+    const m = Math.abs(metros) < MINIMO_M ? 0 : metros;
+    const s = Math.abs(seg) < MINIMO_SEG ? 0 : seg;
+    const detalle = `${textoDistancia(r.distanciaM)} en lugar de ${textoDistancia(r.distanciaOriginalM)} por orden de cita`;
+    const partes = (signo: 1 | -1) => [m * signo > 0 ? textoDistancia(Math.abs(m)) : null, s * signo > 0 ? textoViaje(Math.abs(s)) : null].filter(Boolean).join(" y ");
+    if (m === 0 && s === 0) return { tipo: "igual", titulo: "Se maneja lo mismo que en el orden de las citas", detalle: textoDistancia(r.distanciaM) };
+    if (m >= 0 && s >= 0) return { tipo: "ahorra", titulo: `Ahorra ${partes(1)}${s > 0 ? " de manejo" : ""}`, detalle };
+    if (m <= 0 && s <= 0) {
+        const motivo = r.modo === "manual" ? "con el orden que se puso a mano" : "para llegar a tiempo";
+        return { tipo: "mas", titulo: `Maneja ${partes(-1)} más ${motivo}`, detalle };
+    }
+    // Una cosa por la otra: se dicen las dos.
+    return { tipo: "igual", titulo: `${m > 0 ? `${textoDistancia(m)} menos` : `${textoDistancia(-m)} más`}, pero ${s > 0 ? `${textoViaje(s)} menos` : `${textoViaje(-s)} más`} de manejo`, detalle };
+}
+
+// --- Errores de proponer y publicar ------------------------------------------------------------------
+
+export type ErrorRuta = {
+    tono: "warning" | "error";
+    titulo: string;
+    detalle: string;
+    /** Qué ofrece el aviso: recargar la ruta, volver a pedir lo mismo o poner el punto de partida. */
+    accion: "recargar" | "repetir" | "poner_base" | null;
+};
+
+const unir = (error: unknown) => {
+    const m = mensajeDeError(error);
+    return [m.titulo, m.detalle].filter(Boolean).join(". ");
+};
+
+/** El error de `POST /rutas/proponer` o `/publicar` en palabras de despacho. */
+export function errorDeRuta(error: unknown, salida?: Ruta["salida"]): ErrorRuta {
+    if (error instanceof ErrorApi) {
+        if (error.codigo === "sin_base") {
+            return { tono: "warning", titulo: "Falta su punto de partida", detalle: "La ficha del técnico no dice de qué bodega sale. Ponlo en el mapa o elige «Donde está».", accion: "poner_base" };
+        }
+        if (error.codigo === "sin_posicion") {
+            return { tono: "warning", titulo: "No se sabe dónde está", detalle: "No hay una ubicación suya de las últimas 2 horas. Pídele que abra la app o elige «Bodega».", accion: null };
+        }
+        if (error.estado === 403 && salida === "posicion") {
+            return { tono: "warning", titulo: "No puedes ver dónde está", detalle: "Para salir de donde está el técnico hace falta el permiso «campo.ver_posiciones». Elige «Bodega».", accion: null };
+        }
+        if (error.codigo === "ordenes_cambiaron") {
+            return { tono: "warning", titulo: "Las órdenes cambiaron mientras se calculaba", detalle: "No se guardó nada. Vuelve a proponerla con las órdenes de ahora.", accion: "repetir" };
+        }
+        if (error.codigo === "ruta_desactualizada") {
+            return { tono: "warning", titulo: "La ruta quedó desactualizada", detalle: error.detalle ?? "Una orden cambió: vuelve a proponerla antes de publicar.", accion: "recargar" };
+        }
+        if (error.estado === 409 && error.codigo !== "idempotencia_en_proceso") {
+            return { tono: "warning", titulo: "La ruta cambió mientras la veías", detalle: "Otra persona la volvió a proponer o la publicó. Recarga y vuelve a intentarlo.", accion: "recargar" };
+        }
+    }
+    return { tono: "error", titulo: "No se pudo completar la acción sobre la ruta", detalle: unir(error), accion: null };
+}
+
+// --- Armar las rutas de hoy --------------------------------------------------------------------------
+
+/** Estados de una cita que todavía hay que visitar o que está en curso. */
+const POR_VISITAR: readonly CitaAgenda["estado"][] = ["programada", "en_camino", "en_sitio", "pausada"];
+
+/** Por qué «Armar las rutas de hoy» no toca la de un técnico. */
+export type MotivoOmitida = "orden_manual" | "publicada_al_dia" | "sin_pendientes";
+
+export const MOTIVOS_OMITIDA: Record<MotivoOmitida, string> = {
+    orden_manual: "Tiene un orden puesto a mano: se deja igual",
+    publicada_al_dia: "Ya tiene su ruta publicada y al día",
+    sin_pendientes: "Ya terminó sus órdenes de hoy",
+};
+
+/** Técnicos con órdenes hoy (sin las canceladas), por nombre: los que recorre «Armar las rutas de hoy». */
+export function tecnicosConOrdenes(citas: readonly CitaAgenda[], nombre: (usuarioId: number) => string): { tecnicoId: number; nombre: string; pendientes: number; total: number }[] {
+    const salida = new Map<number, { tecnicoId: number; nombre: string; pendientes: number; total: number }>();
+    for (const c of citas) {
+        if (c.estado === "cancelada") continue;
+        const t = salida.get(c.tecnicoId) ?? { tecnicoId: c.tecnicoId, nombre: nombre(c.tecnicoId), pendientes: 0, total: 0 };
+        t.total++;
+        if (POR_VISITAR.includes(c.estado)) t.pendientes++;
+        salida.set(c.tecnicoId, t);
+    }
+    return [...salida.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+/**
+ * Qué hacer con un técnico al armar todas: nunca se pisa un orden puesto a mano ni se rehace una
+ * publicada que sigue al día. `version` = la del borrador que se rehace (si cambió, la API da 409).
+ */
+export function decisionArmar(rutas: readonly Ruta[], pendientes: number): { proponer: true; version: number | null; salida: Ruta["salida"] } | { proponer: false; motivo: MotivoOmitida } {
+    const { borrador, publicada } = rutasDelDia(rutas);
+    if (borrador?.modo === "manual") return { proponer: false, motivo: "orden_manual" };
+    if (pendientes === 0) return { proponer: false, motivo: "sin_pendientes" };
+    if (!borrador && publicada && !publicada.desactualizada) return { proponer: false, motivo: "publicada_al_dia" };
+    return { proponer: true, version: borrador?.version ?? null, salida: (borrador ?? publicada)?.salida ?? "auto" };
+}
+
+/** Cuerpo de `POST /rutas/proponer`: solo lo que hace falta (`auto` es lo que la API hace por omisión). */
+export function entradaProponer(e: { tecnicoId: number; fecha: string; version?: number | null | undefined; ordenIds?: number[] | undefined; salida?: Ruta["salida"] | undefined }): Schema<"EntradaProponerRuta"> {
+    return {
+        tecnicoId: e.tecnicoId,
+        fecha: e.fecha,
+        ...(e.version ? { version: e.version } : {}),
+        ...(e.ordenIds ? { ordenIds: e.ordenIds } : {}),
+        ...(e.salida && e.salida !== "auto" ? { salida: e.salida } : {}),
+    };
 }

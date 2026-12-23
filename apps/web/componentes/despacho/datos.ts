@@ -125,9 +125,10 @@ export function useAsignables(consulta: ConsultaAsignables | null): EstadoAsigna
 
 /**
  * Últimas posiciones de los técnicos con refresco periódico; `leidaEn` es la hora local de la
- * lectura. Sin `activo` (sin `campo.ver_posiciones`) no se pide nada (`null`).
+ * lectura. Sin `activo` (sin `campo.ver_posiciones`) no se pide nada (`null`). Con `intervaloMs` en
+ * `null` no hay refresco propio: lo pide quien la usa (el Mapa, con su flujo en vivo).
  */
-export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, intervaloMs: number) {
+export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, intervaloMs: number | null) {
     const lectura = useLectura<{ respuesta: UltimasPosiciones; leidaEn: number } | null>(async (signal) => {
         if (!activo) return null;
         const respuesta = await resolver(api().GET("/api/v1/campo/posiciones/ultimas", { params: { query: query(filtros) }, signal }));
@@ -137,7 +138,7 @@ export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, interva
     const enError = lectura.estado === "error";
     useEffect(() => {
         // Tras un error no se insiste solo: el aviso ofrece «Reintentar».
-        if (enError || !activo) return;
+        if (enError || !activo || intervaloMs === null) return;
         const t = setInterval(() => {
             if (typeof document === "undefined" || document.visibilityState !== "hidden") void refrescar();
         }, intervaloMs);

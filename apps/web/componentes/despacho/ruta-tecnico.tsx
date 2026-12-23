@@ -1,17 +1,16 @@
 "use client";
 
 import { Aviso, Boton, CampoSelector, Esqueleto, GrupoSegmentado, InsigniaEstado, cn } from "@iris/ui";
-import { ArrowDown, ArrowUp, CircleAlert, EyeOff, Lock, Pin, RotateCw, Route, Send, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, EyeOff, Flag, Lock, Pin, Route, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, resolver } from "@/lib/api/cliente";
-import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import type { CitaAgenda, FilaTecnico } from "@/lib/despacho/calendario";
 import { horaDe, type Dia } from "@/lib/despacho/fechas";
 import {
-    MOTIVOS_MOTOR,
     MOTIVOS_SIN_RECORRIDO,
+    TEXTO_POSICION_OCULTA,
     coordenadasDeGeometria,
     coordenadasReales,
     llegadasDeCitas,
@@ -23,10 +22,10 @@ import {
     type Ruta,
     type RutaDetalle,
 } from "@/lib/despacho/rutas";
-import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import { ESTADOS_ORDEN, TIPOS_ORDEN } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
+import { AvisoErrorRuta, AvisosRuta, useAccionesRuta, type PeticionRuta } from "./acciones-ruta";
 import type { LineaRuta } from "./mapa";
 
 type Props = {
@@ -79,10 +78,22 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
     const { puede } = useSesion();
     const lista = useLectura<Ruta[]>(async (signal) => (await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: dia, tecnicoId } }, signal }))).data ?? []);
     const [vista, setVista] = useState<Vista | null>(null);
-    const [error, setError] = useState<unknown>(null);
-    const [enviando, setEnviando] = useState(false);
     const [hecho, setHecho] = useState<string | null>(null);
-    const clave = useClaveIdempotencia();
+    const acciones = useAccionesRuta({
+        tecnicoId,
+        nombre,
+        dia,
+        alHecho: async (r, texto) => {
+            setVista(r.estado === "publicada" ? "publicada" : "borrador");
+            setHecho(texto);
+            await lista.refrescar();
+        },
+    });
+    const { enviando } = acciones;
+    const ejecutar = (p: PeticionRuta) => {
+        setHecho(null);
+        return acciones.ejecutar(p);
+    };
     const listo = lista.estado === "listo" ? lista.datos : null;
     const { borrador, publicada } = rutasDelDia(listo ?? []);
     const elegida = vista === "publicada" ? (publicada ?? borrador) : vista === "borrador" ? (borrador ?? publicada) : (borrador ?? publicada);
@@ -93,63 +104,10 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
     }, [sinRuta, lista.estado, alLineas]);
     useEffect(() => () => alLineas([]), [alLineas]);
 
-    async function ejecutar(accion: "proponer" | "publicar", cuerpo: { version?: number; ordenIds?: number[] }, rutaId?: number) {
-        setError(null);
-        setHecho(null);
-        setEnviando(true);
-        try {
-            const params = { header: { "Idempotency-Key": clave.actual() } };
-            const r: RutaDetalle =
-                accion === "publicar" && rutaId !== undefined
-                    ? await resolver(api().POST("/api/v1/rutas/{id}/publicar", { params: { ...params, path: { id: rutaId } }, body: { version: cuerpo.version ?? 0 } }))
-                    : await resolver(
-                          api().POST("/api/v1/rutas/proponer", {
-                              params,
-                              body: { tecnicoId, fecha: dia, ...(cuerpo.version !== undefined ? { version: cuerpo.version } : {}), ...(cuerpo.ordenIds ? { ordenIds: cuerpo.ordenIds } : {}) },
-                          }),
-                      );
-            clave.renovar();
-            setVista(r.estado === "publicada" ? "publicada" : "borrador");
-            setHecho(accion === "publicar" ? `Ruta de ${nombre} publicada: el técnico ya la ve.` : cuerpo.ordenIds ? "Orden de las paradas actualizado." : `Ruta de ${nombre} propuesta.`);
-            await lista.refrescar();
-        } catch (e) {
-            clave.trasError(e);
-            setError(e);
-        } finally {
-            setEnviando(false);
-        }
-    }
-
     if (lista.estado === "error") return <ErrorLectura error={lista.error} reintentar={lista.reintentar} que="las rutas del técnico" />;
     if (lista.estado === "cargando") return <Esqueleto className="h-24" />;
 
-    const conflicto = error instanceof ErrorApi && error.estado === 409 && error.codigo !== "idempotencia_en_proceso";
     const puedeProponer = puede(["rutas.proponer"]);
-    const avisoError = conflicto ? (
-        <Aviso
-            tono="warning"
-            titulo="La ruta cambió mientras la veías"
-            accion={
-                <Boton
-                    variante="secundario"
-                    tamano="sm"
-                    onClick={async () => {
-                        setError(null);
-                        await lista.refrescar();
-                    }}
-                >
-                    <RotateCw />
-                    Recargar
-                </Boton>
-            }
-        >
-            Otra persona la volvió a proponer o la publicó. Recarga y vuelve a intentarlo.
-        </Aviso>
-    ) : error ? (
-        <Aviso tono="error" titulo="No se pudo completar la acción sobre la ruta">
-            {[mensajeDeError(error).titulo, mensajeDeError(error).detalle].filter(Boolean).join(". ")}
-        </Aviso>
-    ) : null;
 
     return (
         <div className="grid gap-3 [&>*]:min-w-0" data-testid="ruta-tecnico">
@@ -158,7 +116,14 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
                     {hecho}
                 </Aviso>
             ) : null}
-            {avisoError}
+            <AvisoErrorRuta
+                error={acciones.error}
+                recargar={async () => {
+                    acciones.limpiarError();
+                    await lista.refrescar();
+                }}
+                repetir={(p) => void ejecutar(p)}
+            />
             {borrador && publicada ? (
                 <GrupoSegmentado
                     etiqueta="Ruta que se muestra"
@@ -175,7 +140,7 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
             ) : (
                 <SinRuta nombre={nombre} citas={citas} tecnicoId={tecnicoId}>
                     {puedeProponer ? (
-                        <Boton onClick={() => ejecutar("proponer", {})} disabled={enviando}>
+                        <Boton onClick={() => ejecutar({ accion: "proponer" })} disabled={enviando}>
                             <Sparkles />
                             {enviando ? "Proponiendo…" : "Proponer ruta"}
                         </Boton>
@@ -217,7 +182,7 @@ function DetalleRuta({
 }: {
     ruta: Ruta;
     enviando: boolean;
-    ejecutar: (accion: "proponer" | "publicar", cuerpo: { version?: number; ordenIds?: number[] }, rutaId?: number) => Promise<void>;
+    ejecutar: (p: PeticionRuta) => Promise<void>;
     alLineas: (l: LineaRuta[]) => void;
 }) {
     const { puede } = useSesion();
@@ -249,39 +214,26 @@ function DetalleRuta({
                 <InsigniaEstado tono={d.estado === "publicada" ? "success" : "neutral"} icono={d.estado === "publicada" ? Send : Route} texto={ESTADOS_RUTA[d.estado]} />
                 <span className="text-muted-foreground tabular-nums">
                     {d.totalParadas} {d.totalParadas === 1 ? "parada" : "paradas"} · sale {horaDe(d.saleEn)}
-                    {d.terminaEn ? ` · termina ${horaDe(d.terminaEn)}` : ""} · {(d.distanciaM / 1000).toFixed(1)} km · {d.modo === "manual" ? "orden manual" : "orden optimizado"}
+                    {d.terminaEn ? ` · termina ${horaDe(d.terminaEn)}` : ""}
+                    {d.posicionOculta ? "" : ` · ${(d.distanciaM / 1000).toFixed(1)} km`} · {d.modo === "manual" ? "orden manual" : "orden optimizado"}
                 </span>
                 <span className="ml-auto flex flex-wrap gap-2">
                     {puedeProponer ? (
-                        <Boton variante="secundario" tamano="sm" disabled={enviando} onClick={() => ejecutar("proponer", d.estado === "borrador" ? { version: d.version } : {})}>
+                        <Boton variante="secundario" tamano="sm" disabled={enviando} onClick={() => ejecutar({ accion: "proponer", salida: d.salida, ...(d.estado === "borrador" ? { version: d.version } : {}) })}>
                             <Sparkles />
                             Volver a proponer
                         </Boton>
                     ) : null}
                     {puedePublicar ? (
-                        <Boton tamano="sm" disabled={enviando || d.desactualizada} onClick={() => ejecutar("publicar", { version: d.version }, d.id)}>
+                        <Boton tamano="sm" disabled={enviando || d.desactualizada} onClick={() => ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
                             <Send />
                             Publicar
                         </Boton>
                     ) : null}
                 </span>
             </div>
-            {d.desactualizada ? (
-                <Aviso tono="warning" titulo="La ruta quedó desactualizada" data-testid="ruta-desactualizada">
-                    {d.motivoDesactualizada ?? "Una orden cambió de técnico o de hora después de proponerla."}{" "}
-                    {d.estado === "borrador" ? "Vuelve a proponerla para poder publicarla." : "El técnico sigue con esta ruta hasta que publiques otra."}
-                </Aviso>
-            ) : null}
-            {d.degradada ? (
-                <Aviso tono="warning" icono={CircleAlert} titulo="Tiempos aproximados" data-testid="ruta-degradada">
-                    Se calculó sin el servicio de rutas{d.motivoMotor ? ` (${MOTIVOS_MOTOR[d.motivoMotor]})` : ""}: distancias en línea recta, el trazo no sigue las calles.
-                </Aviso>
-            ) : null}
-            {d.excedeTurno ? (
-                <Aviso tono="warning" titulo="La ruta termina después del turno">
-                    {d.finTurno ? `El turno termina a las ${horaDe(d.finTurno)}.` : null}
-                </Aviso>
-            ) : null}
+            <AvisosRuta ruta={d} />
+            {d.posicionOculta ? <p className="text-xs text-muted-foreground">{TEXTO_POSICION_OCULTA}</p> : null}
             {paradas.some((p) => p.oculta) ? (
                 <p className="text-xs text-muted-foreground">Hay paradas fuera de tu alcance: se muestra solo su lugar en la secuencia y el mapa no dibuja el trazo.</p>
             ) : null}
@@ -293,7 +245,7 @@ function DetalleRuta({
                         subir={reordenable ? ordenTrasMover(paradas, i, -1) : null}
                         bajar={reordenable ? ordenTrasMover(paradas, i, 1) : null}
                         enviando={enviando}
-                        mover={(ordenIds) => ejecutar("proponer", { version: d.version, ordenIds })}
+                        mover={(ordenIds) => ejecutar({ accion: "proponer", version: d.version, ordenIds, salida: d.salida })}
                     />
                 ))}
             </ol>
@@ -332,6 +284,7 @@ function FilaParada({ p, subir, bajar, enviando, mover }: { p: ParadaRuta; subir
                 </Link>
                 {p.tipo !== "" ? <span className="text-xs text-muted-foreground">{TIPOS_ORDEN[p.tipo].texto}</span> : null}
                 {estado ? <InsigniaEstado tono={estado.tono} icono={estado.icono} texto={estado.texto} /> : null}
+                {p.prioridad === "alta" ? <InsigniaEstado tono="warning" icono={Flag} texto="Prioridad alta" /> : null}
                 {p.fija ? <InsigniaEstado tono="neutral" icono={Pin} texto="Fija" title="Ya en curso o terminada al proponer: va primero, en el orden real" /> : null}
                 {!p.vigente ? <InsigniaEstado tono="warning" texto="Ya no está en esta ruta" /> : null}
                 {p.fueraDeVentana ? <InsigniaEstado tono="warning" texto="Fuera de la ventana" /> : null}
