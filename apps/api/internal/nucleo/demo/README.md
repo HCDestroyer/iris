@@ -10,6 +10,9 @@ la conexión** con `demo.ErrEnvio`.
   (escrituras y webhooks a Argos u Horus), y deja pasar las lecturas.
 - `Control(salida, base)`: envuelve el `Control` de un `net.Dialer`, para clientes que viven fuera
   de Iris (`internal/voz`).
+- `TelefonoFicticio`, `CorreoFicticio`, `NITFicticio`, `CUIFicticio` y `BloquearDestino`: datos
+  ficticios del demo (Ofcom +44, `.invalid`, NIT `99…`, CUI del municipio 99); con la bandera, un
+  envío a uno de ellos se niega con `ErrDestinoFicticio` antes del apagado general.
 - `Anunciar(log)`: línea de log al arrancar `iris`, `worker` y `mensajeria`.
 
 No emite ni consume eventos. Lista de salidas cortadas y diseño del demo:

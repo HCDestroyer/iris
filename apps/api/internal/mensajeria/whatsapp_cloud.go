@@ -21,6 +21,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // WhatsApp Cloud API (Meta). Envío de plantillas con POST /{phone_number_id}/messages y token del
@@ -87,6 +88,10 @@ type metaError struct {
 }
 
 func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resultado, error) {
+	// Modo demo: nunca a un número ficticio (ni a ninguno: el cliente de Meta también corta).
+	if err := demo.BloquearDestino("whatsapp", msg.Destino); err != nil {
+		return Resultado{}, err
+	}
 	pm, ok := w.plantillas[msg.Plantilla.Codigo]
 	if !ok {
 		return Resultado{}, &ErrorCanal{Motivo: MotivoRechazado, Detalle: "plantilla no aprobada en el canal"}
@@ -151,6 +156,9 @@ func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resul
 // EnviarConversacion manda texto (dentro de la ventana de 24 h), un medio (lo sube primero a
 // /{phone_number_id}/media) o una plantilla.
 func (w *whatsappCloud) EnviarConversacion(ctx context.Context, msg MensajeSaliente) (Resultado, error) {
+	if err := demo.BloquearDestino("whatsapp", msg.Destino); err != nil {
+		return Resultado{}, err
+	}
 	if msg.Plantilla != nil {
 		return w.EnviarPlantilla(ctx, Mensaje{AvisoID: msg.ID, Destino: msg.Destino, Plantilla: *msg.Plantilla, Variables: msg.Variables, Datos: msg.Datos})
 	}

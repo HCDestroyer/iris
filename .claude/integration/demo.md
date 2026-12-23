@@ -10,10 +10,10 @@ cambiar su comportamiento sin la bandera:
 
 - I1 · `internal/integracion/conector` (`NuevoHTTP`, `Cliente.unaCuerpo`): escrituras con
   `Idempotency-Key` y webhooks.
-- `internal/mensajeria` (`Nuevo`: `HTTPMeta` y `HTTPArgos`; `servidor_ia*.go`: `Control` del cliente
+- `internal/mensajeria` (`Nuevo`: `HTTPMeta` y `HTTPArgos`; `whatsapp_cloud.go`: destino ficticio; `servidor_ia*.go`: `Control` del cliente
   de voz) y `mensajeria/sippuente.Conectar`.
 - `internal/notificaciones` (`NuevoClienteFCM`, `ClienteFCM.Enviar`).
-- I2 · `internal/soporte/correo` (`abrirSMTP`).
+- I2 · `internal/soporte/correo` (`abrirSMTP`; `Enviar`: destino ficticio).
 - `cmd/iris`, `cmd/worker`, `cmd/mensajeria`: una línea de log al arrancar.
 
 Regla para quien agregue una salida nueva: pásala por `demo.Bloquear`, `demo.Cliente`/`demo.Transporte`
@@ -21,7 +21,8 @@ o `demo.Control`, con su prueba que cuente cero conexiones con la bandera.
 
 ## Pedidos
 
-- **Argos (por el líder):** el rango reservado de teléfonos de su demo, para anotarlo en el
-  runbook; Iris usa +999 para lo suyo.
+- **Argos (cerrado en argos-isp#491):** datos ficticios (+44 de Ofcom para ficción,
+  `@argos-demo.invalid`, NIT `99…`, CUI del municipio 99). Iris los reconoce en `nucleo/demo` y usa
+  los mismos rangos para lo suyo.
 - **I3 · panel:** franja «Demo» cuando la instalación tenga `IRIS_DEMO=1` (hace falta exponerlo, p. ej.
   en `/salud` o en la sesión).

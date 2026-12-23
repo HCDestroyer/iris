@@ -1,0 +1,186 @@
+package demo_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/demo"
+	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
+)
+
+func TestMain(m *testing.M) { os.Exit(pruebas.Correr(m)) }
+
+var ident = identidad.Nuevo(identidad.Config{})
+
+const totalUsuarios = 27
+
+func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func contar(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return n
+}
+
+// limpiar deja la base sin nada de Argos ni del demo (las pruebas comparten la base del paquete).
+func limpiar(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	exec(t, pool, `DELETE FROM comercial.prospectos`)
+	exec(t, pool, `DELETE FROM demo.registro`)
+	exec(t, pool, `DELETE FROM demo.corridas`)
+	// Los usuarios no se borran (la auditoría los referencia): se les cambia el correo.
+	exec(t, pool, `UPDATE nucleo.usuarios SET correo = 'previo' || id || '@prueba.invalid' WHERE correo LIKE '%@demo.invalid'`)
+	exec(t, pool, `DELETE FROM integracion.argos_clientes`)
+	exec(t, pool, `DELETE FROM integracion.argos_sincronizaciones`)
+	exec(t, pool, `UPDATE integracion.conectores SET estado = 'apagado'`)
+}
+
+// argosSincronizado simula el resultado de la primera sincronización con el demo de Argos
+// (iris demo solo lo lee): conector activo, sincronización completa, 2 empresas y n clientes.
+func argosSincronizado(t *testing.T, pool *pgxpool.Pool, n int, estado string) {
+	t.Helper()
+	limpiar(t, pool)
+	var conector int64
+	if err := pool.QueryRow(context.Background(), `INSERT INTO integracion.conectores (sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, estado)
+		VALUES ('argosisp', 'https://argos-demo.invalid', 'enlace_local', '\x00', '\x00', 'activo') RETURNING id`).Scan(&conector); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO integracion.argos_sincronizaciones (id, conector_id, estado) VALUES (gen_random_uuid(), $1, $2)`, conector, estado)
+	exec(t, pool, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (1, 'Kingnet Demo', 'argos'), (2, 'Alta Verapaz Demo', 'argos') ON CONFLICT (id) DO NOTHING`)
+	exec(t, pool, `INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, sincronizado_en)
+		SELECT g, CASE WHEN g % 5 = 0 THEN 2 ELSE 1 END, 'Cliente ' || g, now() FROM generate_series(1, $1) g`, n)
+}
+
+func correr(t *testing.T, pool *pgxpool.Pool, op demo.Opciones) (demo.Resumen, string, error) {
+	t.Helper()
+	var b bytes.Buffer
+	op.Salida = &b
+	if op.Semilla == 0 {
+		op.Semilla = 20261203
+	}
+	op.Hoy = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	r, err := demo.Correr(context.Background(), demo.Dependencias{Pool: pool, Identidad: ident}, op)
+	return r, b.String(), err
+}
+
+func TestSinBanderaNoTocaLaBase(t *testing.T) {
+	pool := pruebas.Pool(t)
+	defer modo.Fijar(false)()
+	argosSincronizado(t, pool, 1200, "completa")
+	if _, _, err := correr(t, pool, demo.Opciones{}); !errors.Is(err, demo.ErrSinBandera) {
+		t.Fatalf("sin IRIS_DEMO=1 debe negarse, vino %v", err)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM demo.corridas`); n != 0 {
+		t.Fatalf("sin la bandera no debe escribir nada; corridas %d", n)
+	}
+}
+
+func TestExigeArgosSincronizado(t *testing.T) {
+	pool := pruebas.Pool(t)
+	defer modo.Fijar(true)()
+	limpiar(t, pool)
+	if _, _, err := correr(t, pool, demo.Opciones{}); err == nil || !strings.Contains(err.Error(), "conector de Argos") {
+		t.Fatalf("sin conector debe pedirlo, vino %v", err)
+	}
+	argosSincronizado(t, pool, 1200, "en_curso")
+	if _, _, err := correr(t, pool, demo.Opciones{}); err == nil || !strings.Contains(err.Error(), "en_curso") {
+		t.Fatalf("con la sincronización en curso debe esperar, vino %v", err)
+	}
+	argosSincronizado(t, pool, 900, "completa")
+	if _, _, err := correr(t, pool, demo.Opciones{}); err == nil || !strings.Contains(err.Error(), "900") {
+		t.Fatalf("con menos de 1000 clientes debe negarse, vino %v", err)
+	}
+	if _, _, err := correr(t, pool, demo.Opciones{Minimo: 900}); err != nil {
+		t.Fatalf("--minimo 900 debe bastar: %v", err)
+	}
+}
+
+func TestSeNiegaConActividadAjena(t *testing.T) {
+	pool := pruebas.Pool(t)
+	defer modo.Fijar(true)()
+	argosSincronizado(t, pool, 1200, "completa")
+	exec(t, pool, `INSERT INTO comercial.prospectos (origen, nombre, direccion) VALUES ('panel', 'Real', 'Zona 1')`)
+	if _, _, err := correr(t, pool, demo.Opciones{}); !errors.Is(err, demo.ErrActividadAjena) {
+		t.Fatalf("con un prospecto ajeno debe negarse, vino %v", err)
+	}
+}
+
+func TestUsuariosPorRolUnaSolaVez(t *testing.T) {
+	pool := pruebas.Pool(t)
+	defer modo.Fijar(true)()
+	argosSincronizado(t, pool, 1200, "completa")
+	r, salida, err := correr(t, pool, demo.Opciones{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Clientes != 1200 || len(r.Empresas) < 2 || r.Creados["usuarios"] != totalUsuarios {
+		t.Fatalf("resumen inesperado: %+v", r)
+	}
+	if strings.Count(salida, "@demo.invalid") != totalUsuarios || !strings.Contains(salida, "NO se vuelven a mostrar") {
+		t.Fatalf("debe imprimir cada usuario nuevo con su contraseña una vez:\n%s", salida)
+	}
+	for _, rol := range []string{"admin", "supervisor", "despacho", "tecnico", "soporte", "ventas", "lectura", "caja"} {
+		n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios u JOIN nucleo.usuarios_roles ur ON ur.usuario_id = u.id
+			JOIN nucleo.roles ro ON ro.id = ur.rol_id WHERE ro.codigo = $1 AND u.correo LIKE '%@demo.invalid'`, rol)
+		if n == 0 {
+			t.Fatalf("falta el rol %s entre los usuarios de demo", rol)
+		}
+	}
+	tecnicos, err := demo.Usuarios(context.Background(), pool, "tecnico")
+	if err != nil || len(tecnicos) != 12 || tecnicos[0].Correo != "tecnico01@demo.invalid" {
+		t.Fatalf("técnicos: %v %+v", err, tecnicos)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'usuarios.crear' AND entrada::text LIKE '%demo.invalid%'`); n != totalUsuarios {
+		t.Fatalf("cada usuario debe pasar por el caso de uso auditado; acciones %d", n)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE entrada::text LIKE '%`+strings.Split(strings.Fields(strings.Split(salida, "\n")[1])[2], " ")[0]+`%'`); n != 0 {
+		t.Fatal("la contraseña no debe quedar en la auditoría")
+	}
+
+	// Segunda corrida: no crea ni imprime contraseñas.
+	r2, salida2, err := correr(t, pool, demo.Opciones{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r2.Creados["usuarios"] != 0 || r2.Previos["usuarios"] != totalUsuarios || strings.Contains(salida2, "contraseñas") {
+		t.Fatalf("la segunda corrida no debe crear usuarios ni mostrar contraseñas: %+v\n%s", r2, salida2)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo LIKE '%@demo.invalid'`); n != totalUsuarios {
+		t.Fatalf("usuarios duplicados: %d", n)
+	}
+}
+
+func TestOtraSemillaPideReiniciar(t *testing.T) {
+	pool := pruebas.Pool(t)
+	defer modo.Fijar(true)()
+	argosSincronizado(t, pool, 1200, "completa")
+	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// Con solo usuarios sembrados no hay actividad: otra semilla todavía se acepta.
+	exec(t, pool, `INSERT INTO demo.registro (clave, entidad, entidad_id, corrida_id)
+		SELECT 'demo:1:ticket:0001', 'ticket', 999999, max(id) FROM demo.corridas`)
+	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 2}); err == nil || !strings.Contains(err.Error(), "--reiniciar") {
+		t.Fatalf("otra semilla sobre un demo sembrado debe pedir --reiniciar, vino %v", err)
+	}
+	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 1}); err != nil {
+		t.Fatalf("la misma semilla completa lo que falte: %v", err)
+	}
+}

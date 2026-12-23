@@ -11,6 +11,8 @@
 //	iris portal acceso --cliente <id> --empresa <id> [--nombre "Ana"]   URL de entrada al portal
 //	iris integracion crear --sistema argosisp|horus --empresa 1,2 [--correo …] [--nombre …]
 //	                        usuario de integración con su rol base y un token iris_pat_ nuevo
+//	iris demo [--semilla N] [--hoy AAAA-MM-DD] [--minimo 1000]   siembra el demo sobre los
+//	                        clientes sincronizados de Argos (solo con IRIS_DEMO=1; docs/runbooks/demo.md)
 package main
 
 import (
@@ -123,6 +125,8 @@ func correr(args []string) error {
 			return errors.New(usoClave)
 		}
 		return rotarClave(ctx, cfg, args[1:], os.Stdout)
+	case "demo":
+		return sembrarDemo(ctx, cfg, args, os.Stdout)
 	case "campo":
 		if len(args) == 0 || args[0] != "semilla" {
 			return errors.New(usoSemillaCampo)
