@@ -23,7 +23,7 @@ export interface ParadaMapa<O> {
 export interface RutaMapa<O> {
     paradas: ParadaMapa<O>[];
     siguiente: ParadaMapa<O> | null;
-    /** Paradas de la ruta (con las que ya salieron del teléfono) y cuántas faltan. */
+    /** Paradas que siguen siendo suyas (con las terminadas que ya no están en el teléfono) y cuántas faltan. */
     total: number;
     faltan: number;
     /** El recorrido, partido en lo ya hecho y lo que falta. Vacíos sin ruta publicada. */
@@ -58,6 +58,43 @@ function masCercano(trazo: readonly PuntoMapa[], p: PuntoMapa): number {
         }
     });
     return mejor;
+}
+
+/** Metros entre dos puntos (a esta escala basta con corregir la longitud). */
+function metros(a: PuntoMapa, b: PuntoMapa): number {
+    const k = Math.cos((a[1] * Math.PI) / 180);
+    return Math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 111_195;
+}
+
+/**
+ * Dónde se parte el recorrido: en la última hecha o, si ya no está en el teléfono (se bajó el paquete
+ * después de cerrarla), retrocediendo desde la primera pendiente lo que mide su tramo.
+ */
+function corteTrazo(trazo: readonly PuntoMapa[], hecha: PuntoMapa | null, primera: { punto: PuntoMapa | null; distanciaM: number | null } | null): number {
+    if (trazo.length === 0) {
+        return 0;
+    }
+    if (hecha) {
+        return masCercano(trazo, hecha);
+    }
+    if (!primera?.punto || primera.distanciaM === null) {
+        return 0;
+    }
+    let i = masCercano(trazo, primera.punto);
+    for (let resta = primera.distanciaM; i > 0; i -= 1) {
+        const [a, b] = [trazo[i - 1], trazo[i]];
+        resta -= a && b ? metros(a, b) : 0;
+        if (resta < 0) {
+            break;
+        }
+    }
+    return i;
+}
+
+/** Número de la orden en la ruta publicada (el mismo en la lista y en el mapa); `null` si no está. */
+export function numeroEnRuta(ruta: Pick<RutaCampo, "paradas" | "ordenIds"> | null, ordenId: number): number | null {
+    const posicion = ruta?.paradas?.find((p) => p.ordenId === ordenId)?.posicion;
+    return posicion ?? ((ruta?.ordenIds?.indexOf(ordenId) ?? -1) + 1 || null);
 }
 
 function leerTrazo(ruta: RutaCampo | null): PuntoMapa[] {
@@ -97,8 +134,10 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
     const hechas = paradas
         .filter((p) => p.estado === "hecha" && p.punto && enRuta.has(p.orden.id))
         .sort((a, b) => a.numero - b.numero);
-    const corte = hechas.length > 0 && trazo.length > 0 ? masCercano(trazo, hechas[hechas.length - 1]?.punto ?? [0, 0]) : 0;
-    const total = conRuta ? Math.max(ultimo, paradas.length) : paradas.length;
+    const primera = pendientes.filter((p) => enRuta.has(p.orden.id)).sort((a, b) => a.numero - b.numero)[0];
+    // Con todo hecho no queda nada por recorrer; si aún no empieza (la primera es la 1), tampoco se parte.
+    const corte = hechas.length === 0 && primera?.numero === 1 ? 0 : corteTrazo(trazo, hechas[hechas.length - 1]?.punto ?? null, primera ?? null);
+    const total = new Set([...(ruta?.ordenIds ?? []), ...suyas.map((o) => o.id)]).size;
     return {
         paradas,
         siguiente: paradas.find((p) => p.estado === "siguiente") ?? null,
