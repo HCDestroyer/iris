@@ -29693,6 +29693,10 @@
       "ParadaCampo": {
         "additionalProperties": false,
         "properties": {
+          "distanciaM": {
+            "format": "int32",
+            "type": "integer"
+          },
           "fueraDeVentana": {
             "description": "Se estima llegar después de la ventana acordada con el cliente",
             "type": "boolean"
@@ -29713,6 +29717,11 @@
           "salidaEstimada": {
             "format": "date-time",
             "type": "string"
+          },
+          "viajeSeg": {
+            "description": "Manejo desde la parada anterior de la ruta publicada",
+            "format": "int32",
+            "type": "integer"
           }
         },
         "required": [
@@ -36561,7 +36570,7 @@
             "type": "integer"
           },
           "distanciaOriginalM": {
-            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo",
+            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo",
             "format": "int32",
             "type": [
               "integer",
@@ -36657,6 +36666,10 @@
             ],
             "type": "string"
           },
+          "posicionOculta": {
+            "description": "Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está",
+            "type": "boolean"
+          },
           "propuestaEn": {
             "format": "date-time",
             "type": "string"
@@ -36699,6 +36712,15 @@
           "saleEn": {
             "description": "Hora de salida (inicio del turno o la primera cita)",
             "format": "date-time",
+            "type": "string"
+          },
+          "salida": {
+            "description": "El punto de partida que pidió despacho (origenSalida dice cuál se usó)",
+            "enum": [
+              "auto",
+              "base",
+              "posicion"
+            ],
             "type": "string"
           },
           "salidaLat": {
@@ -36777,6 +36799,8 @@
           "totalParadas",
           "distanciaOriginalM",
           "viajeOriginalSeg",
+          "salida",
+          "posicionOculta",
           "automatica",
           "fueraDeVentana",
           "desactualizada",
@@ -36802,6 +36826,11 @@
           "desactualizada": {
             "description": "Una orden cambió de técnico o de hora después de publicarla: despacho publicará otra",
             "type": "boolean"
+          },
+          "distanciaM": {
+            "description": "Recorrido completo, en metros",
+            "format": "int32",
+            "type": "integer"
           },
           "fecha": {
             "description": "Día de la ruta (YYYY-MM-DD, America/Guatemala)",
@@ -36836,8 +36865,51 @@
             "format": "date-time",
             "type": "string"
           },
+          "salidaLat": {
+            "description": "De dónde sale la ruta",
+            "format": "double",
+            "type": "number"
+          },
+          "salidaLon": {
+            "format": "double",
+            "type": "number"
+          },
+          "terminaEn": {
+            "description": "Salida estimada de la última parada",
+            "format": "date-time",
+            "type": "string"
+          },
+          "totalParadas": {
+            "description": "Paradas de la ruta al publicarla, también las que ya salieron del paquete (terminadas o reasignadas)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trazo": {
+            "description": "El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id)",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "version": {
             "description": "Versión de la ruta (cambia al publicar otra o al quedar desactualizada)",
+            "format": "int32",
+            "type": "integer"
+          },
+          "viajeSeg": {
+            "description": "Tiempo de manejo del recorrido completo",
             "format": "int32",
             "type": "integer"
           }
@@ -36875,7 +36947,7 @@
             "type": "integer"
           },
           "distanciaOriginalM": {
-            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo",
+            "description": "Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo",
             "format": "int32",
             "type": [
               "integer",
@@ -36988,6 +37060,10 @@
               "null"
             ]
           },
+          "posicionOculta": {
+            "description": "Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está",
+            "type": "boolean"
+          },
           "propuestaEn": {
             "format": "date-time",
             "type": "string"
@@ -37033,6 +37109,15 @@
           "saleEn": {
             "description": "Hora de salida (inicio del turno o la primera cita)",
             "format": "date-time",
+            "type": "string"
+          },
+          "salida": {
+            "description": "El punto de partida que pidió despacho (origenSalida dice cuál se usó)",
+            "enum": [
+              "auto",
+              "base",
+              "posicion"
+            ],
             "type": "string"
           },
           "salidaLat": {
@@ -37114,6 +37199,8 @@
           "totalParadas",
           "distanciaOriginalM",
           "viajeOriginalSeg",
+          "salida",
+          "posicionOculta",
           "automatica",
           "fueraDeVentana",
           "desactualizada",
@@ -46233,6 +46320,18 @@
               "format": "int64",
               "maximum": 200,
               "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Id de la ruta que ya tiene el teléfono (0 = ninguna): si la publicada es otra, viene con su trazo. Ausente: nunca se manda el trazo",
+            "explode": false,
+            "in": "query",
+            "name": "ruta",
+            "schema": {
+              "description": "Id de la ruta que ya tiene el teléfono (0 = ninguna): si la publicada es otra, viene con su trazo. Ausente: nunca se manda el trazo",
+              "format": "int64",
+              "minimum": 0,
               "type": "integer"
             }
           }

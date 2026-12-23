@@ -134,6 +134,8 @@ export function apiRutas(ahora: number, ordenes: EscenarioOrdenes, empresa: numb
             distanciaOriginalM: paradas.reduce((n, p) => n + p.distanciaM, 0) + 5000,
             viajeOriginalSeg: paradas.reduce((n, p) => n + p.viajeSeg, 0) + 1200,
             automatica: false,
+            salida: "auto",
+            posicionOculta: false,
             esperaSeg: 0,
             totalParadas: paradas.length,
             fueraDeVentana: 0,

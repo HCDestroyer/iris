@@ -942,11 +942,11 @@ func (q *Queries) CrearParadas(ctx context.Context, arg CrearParadasParams) erro
 const crearRuta = `-- name: CrearRuta :one
 INSERT INTO agenda.rutas (empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida,
     salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria,
-    propuesta_por, propuesta_en, distancia_original_m, viaje_original_seg)
+    propuesta_por, propuesta_en, distancia_original_m, viaje_original_seg, salida_pedida)
 VALUES ($1, $2, $3, 'borrador', $4, $5, $6, $7,
     $8, $9, $10, $11, $12, $13, $14, $15, $16,
-    $17, $18, $19, $20)
-RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg
+    $17, $18, $19, $20, $21)
+RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida
 `
 
 type CrearRutaParams struct {
@@ -970,6 +970,7 @@ type CrearRutaParams struct {
 	PropuestaEn        time.Time
 	DistanciaOriginalM *int32
 	ViajeOriginalSeg   *int32
+	SalidaPedida       string
 }
 
 func (q *Queries) CrearRuta(ctx context.Context, arg CrearRutaParams) (AgendaRuta, error) {
@@ -994,6 +995,7 @@ func (q *Queries) CrearRuta(ctx context.Context, arg CrearRutaParams) (AgendaRut
 		arg.PropuestaEn,
 		arg.DistanciaOriginalM,
 		arg.ViajeOriginalSeg,
+		arg.SalidaPedida,
 	)
 	var i AgendaRuta
 	err := row.Scan(
@@ -1029,6 +1031,7 @@ func (q *Queries) CrearRuta(ctx context.Context, arg CrearRutaParams) (AgendaRut
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
@@ -1726,7 +1729,7 @@ func (q *Queries) ListarCuadrillas(ctx context.Context, arg ListarCuadrillasPara
 }
 
 const listarRutas = `-- name: ListarRutas :many
-SELECT r.id, r.empresa_id, r.tecnico_id, r.fecha, r.estado, r.modo, r.motor, r.motivo_motor, r.origen_salida, r.salida_lat, r.salida_lon, r.sale_en, r.termina_en, r.fin_turno, r.distancia_m, r.viaje_seg, r.espera_seg, r.geometria, r.desactualizada, r.desactualizada_en, r.motivo_desactualizada, r.propuesta_por, r.propuesta_en, r.publicada_por, r.publicada_en, r.reemplazada_en, r.reemplazada_por_id, r.version, r.created_at, r.updated_at, r.distancia_original_m, r.viaje_original_seg, u.nombre AS tecnico_nombre, t.cuadrilla_id AS tecnico_cuadrilla_id,
+SELECT r.id, r.empresa_id, r.tecnico_id, r.fecha, r.estado, r.modo, r.motor, r.motivo_motor, r.origen_salida, r.salida_lat, r.salida_lon, r.sale_en, r.termina_en, r.fin_turno, r.distancia_m, r.viaje_seg, r.espera_seg, r.geometria, r.desactualizada, r.desactualizada_en, r.motivo_desactualizada, r.propuesta_por, r.propuesta_en, r.publicada_por, r.publicada_en, r.reemplazada_en, r.reemplazada_por_id, r.version, r.created_at, r.updated_at, r.distancia_original_m, r.viaje_original_seg, r.salida_pedida, u.nombre AS tecnico_nombre, t.cuadrilla_id AS tecnico_cuadrilla_id,
        (SELECT count(*) FROM agenda.ruta_paradas p WHERE p.ruta_id = r.id)::integer AS paradas,
        (SELECT count(*) FROM agenda.ruta_paradas p WHERE p.ruta_id = r.id AND p.retraso_seg > 0)::integer AS fuera_de_ventana
 FROM agenda.rutas r
@@ -1785,6 +1788,7 @@ type ListarRutasRow struct {
 	UpdatedAt            time.Time
 	DistanciaOriginalM   *int32
 	ViajeOriginalSeg     *int32
+	SalidaPedida         string
 	TecnicoNombre        string
 	TecnicoCuadrillaID   *int64
 	Paradas              int32
@@ -1842,6 +1846,7 @@ func (q *Queries) ListarRutas(ctx context.Context, arg ListarRutasParams) ([]Lis
 			&i.UpdatedAt,
 			&i.DistanciaOriginalM,
 			&i.ViajeOriginalSeg,
+			&i.SalidaPedida,
 			&i.TecnicoNombre,
 			&i.TecnicoCuadrillaID,
 			&i.Paradas,
@@ -2123,7 +2128,7 @@ UPDATE agenda.rutas SET desactualizada = true, desactualizada_en = $1, motivo_de
 WHERE tecnico_id = $3 AND fecha = $4 AND estado IN ('borrador', 'publicada')
   AND empresa_id IS NOT DISTINCT FROM $5::bigint
   AND NOT desactualizada
-RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg
+RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida
 `
 
 type MarcarRutasDesactualizadasParams struct {
@@ -2183,6 +2188,7 @@ func (q *Queries) MarcarRutasDesactualizadas(ctx context.Context, arg MarcarRuta
 			&i.UpdatedAt,
 			&i.DistanciaOriginalM,
 			&i.ViajeOriginalSeg,
+			&i.SalidaPedida,
 		); err != nil {
 			return nil, err
 		}
@@ -2462,7 +2468,7 @@ const publicarRuta = `-- name: PublicarRuta :one
 UPDATE agenda.rutas SET estado = 'publicada', publicada_por = $1, publicada_en = $2,
     version = version + 1, updated_at = now()
 WHERE id = $3 AND estado = 'borrador'
-RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg
+RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida
 `
 
 type PublicarRutaParams struct {
@@ -2507,6 +2513,7 @@ func (q *Queries) PublicarRuta(ctx context.Context, arg PublicarRutaParams) (Age
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
@@ -2598,7 +2605,7 @@ const reemplazarRuta = `-- name: ReemplazarRuta :one
 UPDATE agenda.rutas SET estado = 'reemplazada', reemplazada_en = $1, reemplazada_por_id = $2,
     version = version + 1, updated_at = now()
 WHERE id = $3 AND estado = 'publicada'
-RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg
+RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida
 `
 
 type ReemplazarRutaParams struct {
@@ -2643,6 +2650,7 @@ func (q *Queries) ReemplazarRuta(ctx context.Context, arg ReemplazarRutaParams) 
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
@@ -2652,11 +2660,11 @@ UPDATE agenda.rutas SET modo = $1, motor = $2, motivo_motor = $3, origen_salida 
     salida_lat = $5, salida_lon = $6, sale_en = $7, termina_en = $8,
     fin_turno = $9, distancia_m = $10, viaje_seg = $11, espera_seg = $12,
     geometria = $13, propuesta_por = $14, propuesta_en = $15,
-    distancia_original_m = $16, viaje_original_seg = $17,
+    distancia_original_m = $16, viaje_original_seg = $17, salida_pedida = $18,
     desactualizada = false, desactualizada_en = NULL, motivo_desactualizada = NULL,
     version = version + 1, updated_at = now()
-WHERE id = $18 AND estado = 'borrador'
-RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg
+WHERE id = $19 AND estado = 'borrador'
+RETURNING id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida
 `
 
 type RehacerBorradorParams struct {
@@ -2677,6 +2685,7 @@ type RehacerBorradorParams struct {
 	PropuestaEn        time.Time
 	DistanciaOriginalM *int32
 	ViajeOriginalSeg   *int32
+	SalidaPedida       string
 	ID                 int64
 }
 
@@ -2700,6 +2709,7 @@ func (q *Queries) RehacerBorrador(ctx context.Context, arg RehacerBorradorParams
 		arg.PropuestaEn,
 		arg.DistanciaOriginalM,
 		arg.ViajeOriginalSeg,
+		arg.SalidaPedida,
 		arg.ID,
 	)
 	var i AgendaRuta
@@ -2736,6 +2746,7 @@ func (q *Queries) RehacerBorrador(ctx context.Context, arg RehacerBorradorParams
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
@@ -2772,7 +2783,7 @@ func (q *Queries) RevisarCuadrilla(ctx context.Context, arg RevisarCuadrillaPara
 }
 
 const rutaPorID = `-- name: RutaPorID :one
-SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg FROM agenda.rutas WHERE id = $1
+SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida FROM agenda.rutas WHERE id = $1
 `
 
 func (q *Queries) RutaPorID(ctx context.Context, id int64) (AgendaRuta, error) {
@@ -2811,12 +2822,13 @@ func (q *Queries) RutaPorID(ctx context.Context, id int64) (AgendaRuta, error) {
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
 
 const rutaPorIDParaActualizar = `-- name: RutaPorIDParaActualizar :one
-SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg FROM agenda.rutas WHERE id = $1 FOR UPDATE
+SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida FROM agenda.rutas WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) RutaPorIDParaActualizar(ctx context.Context, id int64) (AgendaRuta, error) {
@@ -2855,12 +2867,13 @@ func (q *Queries) RutaPorIDParaActualizar(ctx context.Context, id int64) (Agenda
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
 
 const rutaPublicadaDe = `-- name: RutaPublicadaDe :one
-SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg FROM agenda.rutas
+SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida FROM agenda.rutas
 WHERE tecnico_id = $1 AND fecha = $2 AND estado = 'publicada'
   AND empresa_id IS NOT DISTINCT FROM $3::bigint
 `
@@ -2907,12 +2920,13 @@ func (q *Queries) RutaPublicadaDe(ctx context.Context, arg RutaPublicadaDeParams
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
 
 const rutaVigente = `-- name: RutaVigente :one
-SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg FROM agenda.rutas
+SELECT id, empresa_id, tecnico_id, fecha, estado, modo, motor, motivo_motor, origen_salida, salida_lat, salida_lon, sale_en, termina_en, fin_turno, distancia_m, viaje_seg, espera_seg, geometria, desactualizada, desactualizada_en, motivo_desactualizada, propuesta_por, propuesta_en, publicada_por, publicada_en, reemplazada_en, reemplazada_por_id, version, created_at, updated_at, distancia_original_m, viaje_original_seg, salida_pedida FROM agenda.rutas
 WHERE tecnico_id = $1 AND fecha = $2 AND estado = $3
   AND empresa_id IS NOT DISTINCT FROM $4::bigint
 FOR UPDATE
@@ -2967,12 +2981,14 @@ func (q *Queries) RutaVigente(ctx context.Context, arg RutaVigenteParams) (Agend
 		&i.UpdatedAt,
 		&i.DistanciaOriginalM,
 		&i.ViajeOriginalSeg,
+		&i.SalidaPedida,
 	)
 	return i, err
 }
 
 const rutasPorRecalcular = `-- name: RutasPorRecalcular :many
-SELECT DISTINCT r.tecnico_id, r.fecha, r.empresa_id, b.version AS borrador_version
+SELECT DISTINCT ON (r.fecha, r.tecnico_id, r.empresa_id) r.tecnico_id, r.fecha, r.empresa_id, b.version AS borrador_version,
+    r.salida_pedida
 FROM agenda.rutas r
 JOIN agenda.tecnicos t ON t.usuario_id = r.tecnico_id AND t.activo
 LEFT JOIN agenda.rutas b ON b.tecnico_id = r.tecnico_id AND b.fecha = r.fecha AND b.estado = 'borrador'
@@ -2980,13 +2996,25 @@ LEFT JOIN agenda.rutas b ON b.tecnico_id = r.tecnico_id AND b.fecha = r.fecha AN
 WHERE r.desactualizada AND r.estado IN ('borrador', 'publicada') AND r.fecha >= $1
   AND r.desactualizada_en < $2 AND r.desactualizada_en > $3
   AND (b.id IS NULL OR (b.desactualizada AND b.modo = 'optimizada'))
-  -- Con algo por visitar: sin órdenes pendientes ese día no hay ruta que proponer.
+  -- El técnico sigue en la empresa (o en todas).
+  AND (r.empresa_id IS NULL
+       OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.usuario_id = r.tecnico_id AND ue.empresa_id = r.empresa_id)
+       OR EXISTS (SELECT 1 FROM nucleo.usuarios_roles ur JOIN nucleo.roles ra ON ra.id = ur.rol_id AND ra.activo JOIN nucleo.roles_permisos rp ON rp.rol_id = ur.rol_id
+                  WHERE ur.usuario_id = r.tecnico_id AND rp.permiso = 'empresas.todas'
+                    AND ur.zona_id IS NULL AND ur.cuadrilla_id IS NULL))
+  -- Con algo por visitar y sin pasar de 100 paradas: si no, no hay ruta que proponer.
+  AND (SELECT count(*) FROM agenda.citas c JOIN campo.ordenes o ON o.id = c.orden_id
+       WHERE c.tecnico_id = r.tecnico_id AND o.tecnico_id = r.tecnico_id
+         AND o.estado IN ('programada', 'en_camino', 'en_sitio', 'pausada', 'cerrada', 'fallida')
+         AND c.inicio >= (r.fecha::timestamp AT TIME ZONE $4::text)
+         AND c.inicio < ((r.fecha + 1)::timestamp AT TIME ZONE $4::text)
+         AND c.empresa_id IS NOT DISTINCT FROM r.empresa_id AND o.empresa_id IS NOT DISTINCT FROM r.empresa_id) <= 100
   AND EXISTS (SELECT 1 FROM agenda.citas c JOIN campo.ordenes o ON o.id = c.orden_id
               WHERE c.tecnico_id = r.tecnico_id AND o.tecnico_id = r.tecnico_id AND o.estado = 'programada'
                 AND c.inicio >= (r.fecha::timestamp AT TIME ZONE $4::text)
                 AND c.inicio < ((r.fecha + 1)::timestamp AT TIME ZONE $4::text)
                 AND c.empresa_id IS NOT DISTINCT FROM r.empresa_id AND o.empresa_id IS NOT DISTINCT FROM r.empresa_id)
-ORDER BY r.fecha, r.tecnico_id
+ORDER BY r.fecha, r.tecnico_id, r.empresa_id, r.estado
 LIMIT 200
 `
 
@@ -3002,12 +3030,14 @@ type RutasPorRecalcularRow struct {
 	Fecha           time.Time
 	EmpresaID       *int64
 	BorradorVersion *int32
+	SalidaPedida    string
 }
 
 // Rutas de hoy en adelante que quedaron desactualizadas y todavía no tienen una propuesta nueva
 // (una por técnico, día y empresa). antes_de deja pasar unos segundos para juntar los cambios
 // seguidos; no_antes_de acota los reintentos. Nunca sobre un borrador vigente ni sobre uno con el
 // orden puesto a mano. borrador_version: el borrador que se rehace (null = no hay).
+// Con borrador y publicada marcados, la salida del borrador (lo último que pidió despacho).
 func (q *Queries) RutasPorRecalcular(ctx context.Context, arg RutasPorRecalcularParams) ([]RutasPorRecalcularRow, error) {
 	rows, err := q.db.Query(ctx, rutasPorRecalcular,
 		arg.Hoy,
@@ -3027,6 +3057,7 @@ func (q *Queries) RutasPorRecalcular(ctx context.Context, arg RutasPorRecalcular
 			&i.Fecha,
 			&i.EmpresaID,
 			&i.BorradorVersion,
+			&i.SalidaPedida,
 		); err != nil {
 			return nil, err
 		}
@@ -3545,6 +3576,31 @@ func (q *Queries) TocarCuadrilla(ctx context.Context, arg TocarCuadrillaParams) 
 		&i.VersionArgos,
 	)
 	return i, err
+}
+
+const tocarRutasDesactualizadas = `-- name: TocarRutasDesactualizadas :exec
+UPDATE agenda.rutas SET desactualizada_en = $1, updated_at = now()
+WHERE tecnico_id = $2 AND fecha = $3 AND estado IN ('borrador', 'publicada')
+  AND empresa_id IS NOT DISTINCT FROM $4::bigint
+  AND desactualizada
+`
+
+type TocarRutasDesactualizadasParams struct {
+	Ahora     *time.Time
+	TecnicoID int64
+	Fecha     time.Time
+	EmpresaID *int64
+}
+
+// Las que ya estaban marcadas: la hora del último cambio (el recálculo espera desde ahí).
+func (q *Queries) TocarRutasDesactualizadas(ctx context.Context, arg TocarRutasDesactualizadasParams) error {
+	_, err := q.db.Exec(ctx, tocarRutasDesactualizadas,
+		arg.Ahora,
+		arg.TecnicoID,
+		arg.Fecha,
+		arg.EmpresaID,
+	)
+	return err
 }
 
 const tocarTecnico = `-- name: TocarTecnico :one
