@@ -374,6 +374,67 @@ func (q *Queries) AusenciasEnRango(ctx context.Context, arg AusenciasEnRangoPara
 	return items, nil
 }
 
+const bloquearOrdenesDeRuta = `-- name: BloquearOrdenesDeRuta :many
+SELECT id FROM campo.ordenes WHERE id = ANY($1::bigint[]) ORDER BY id FOR KEY SHARE
+`
+
+// Antes de tocar la ruta, sus órdenes: mover una orden también toma primero la orden y después la
+// ruta. KEY SHARE espera a quien la esté moviendo y no estorba a las demás lecturas.
+func (q *Queries) BloquearOrdenesDeRuta(ctx context.Context, ids []int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, bloquearOrdenesDeRuta, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const bloquearRutasDelDia = `-- name: BloquearRutasDelDia :many
+SELECT id FROM agenda.rutas
+WHERE tecnico_id = $1 AND fecha = $2 AND estado IN ('borrador', 'publicada')
+  AND empresa_id IS NOT DISTINCT FROM $3::bigint
+ORDER BY estado, id
+FOR UPDATE
+`
+
+type BloquearRutasDelDiaParams struct {
+	TecnicoID int64
+	Fecha     time.Time
+	EmpresaID *int64
+}
+
+// El borrador y luego la publicada: el mismo orden que publicar y proponer (sin interbloqueos).
+func (q *Queries) BloquearRutasDelDia(ctx context.Context, arg BloquearRutasDelDiaParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, bloquearRutasDelDia, arg.TecnicoID, arg.Fecha, arg.EmpresaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const candadoAgendaCuadrilla = `-- name: CandadoAgendaCuadrilla :exec
 SELECT pg_advisory_xact_lock(hashtextextended(concat('agenda.cuadrilla:', $1::bigint), 0))
 `
@@ -393,6 +454,17 @@ SELECT pg_advisory_xact_lock(hashtextextended(concat('agenda.tecnico:', $1::bigi
 func (q *Queries) CandadoAgendaTecnico(ctx context.Context, usuarioID int64) error {
 	_, err := q.db.Exec(ctx, candadoAgendaTecnico, usuarioID)
 	return err
+}
+
+const candadoRecalculo = `-- name: CandadoRecalculo :one
+SELECT pg_try_advisory_xact_lock(hashtextextended('agenda.recalcular_rutas', 0))
+`
+
+func (q *Queries) CandadoRecalculo(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, candadoRecalculo)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
 }
 
 const candadoRuta = `-- name: CandadoRuta :exec

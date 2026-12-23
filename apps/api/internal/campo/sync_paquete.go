@@ -110,9 +110,9 @@ type RutaCampo struct {
 	SalidaLon      *float64   `json:"salidaLon,omitempty"`
 	// Trazo: nunca cambia en una ruta ya publicada, así que en los cambios solo va si el teléfono
 	// dijo qué ruta tiene (`ruta`) y es otra.
-	Trazo   [][2]float64  `json:"trazo,omitempty" doc:"El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id), salvo con trazoRetirado"`
-	TrazoRetirado  bool          `json:"trazoRetirado,omitempty" doc:"Una parada pasó a otro técnico: el recorrido pasa por la casa de ese cliente; borrar el guardado y no dibujarlo"`
-	Paradas []ParadaCampo `json:"paradas,omitempty" doc:"Las de ordenIds, con la llegada estimada"`
+	Trazo         [][2]float64  `json:"trazo,omitempty" doc:"El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id), salvo con trazoRetirado"`
+	TrazoRetirado bool          `json:"trazoRetirado,omitempty" doc:"Una parada pasó a otro técnico: el recorrido pasa por la casa de ese cliente; borrar el guardado y no dibujarlo"`
+	Paradas       []ParadaCampo `json:"paradas,omitempty" doc:"Las de ordenIds, con la llegada estimada"`
 }
 
 // ParadaCampo: una parada de la ruta publicada.

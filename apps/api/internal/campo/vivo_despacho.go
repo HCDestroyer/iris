@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"strconv"
@@ -12,8 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -123,14 +120,6 @@ func (d *difusorDespacho) avisar(payload string) {
 		default:
 		}
 	}
-}
-
-// EscucharDespacho (cmd/iris) hace LISTEN iris_despacho y despierta los mapas de cada empresa.
-func (m *Modulo) EscucharDespacho(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
-	if log == nil {
-		log = slog.Default()
-	}
-	escucharCanal(ctx, pool, CanalDespacho, log, m.despacho.avisar)
 }
 
 // flujoDespacho: de quién es el flujo y su empresa (0 = sin conector).

@@ -122,7 +122,7 @@ func TestRutaPublicadaEnVivo(t *testing.T) {
 	esperar("al desactualizarse")
 
 	// Al terminar su única orden, la ruta sigue con esa parada y su recorrido.
-	ejecutar("UPDATE campo.ordenes SET estado = 'fallida', motivo_falla = 'clima', en_sitio_en = now(), finalizada_en = now() WHERE id = $1", ordenID)
+	ejecutar("UPDATE campo.ordenes SET estado = 'fallida', resultado = 'fallida', motivo_falla = 'clima', en_sitio_en = now(), finalizada_en = now() WHERE id = $1", ordenID)
 	r := tec.pedir(http.MethodGet, "/api/v1/campo/cambios?ruta=0", nil)
 	ruta, _ := r.cuerpo["ruta"].(map[string]any)
 	if ruta == nil || len(ruta["ordenIds"].([]any)) != 1 || ruta["trazo"] == nil || r.cuerpo["fecha"] == nil {

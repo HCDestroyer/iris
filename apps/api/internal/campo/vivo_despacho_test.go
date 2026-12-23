@@ -32,7 +32,7 @@ func TestEventosPosicionesSSE(t *testing.T) {
 	defer srv.Close()
 	ctx, cancelar := context.WithCancel(context.Background())
 	defer cancelar()
-	go cmp.EscucharDespacho(ctx, pruebas.Pool(t), nil)
+	go cmp.EscucharFeed(ctx, pruebas.Pool(t), nil)
 
 	d, tec := entrar(t, srv.URL, "despacho"), entrar(t, srv.URL, "tecnico")
 	abrir := func(c *clienteHTTP) (<-chan string, int) {
@@ -106,7 +106,8 @@ func TestEventosPosicionesSSE(t *testing.T) {
 		t.Fatalf("cambió una ruta: %v", v)
 	}
 	// Otra empresa: nada.
-	ejecutar("SELECT pg_notify('iris_despacho', '61:posiciones')")
+	ejecutar("INSERT INTO campo.posiciones_ultimas (tecnico_id, empresa_id, lat, lon, registrada_en, recibida_en) VALUES ($1, 61, 14.6, -90.5, now(), now())", tec.id)
+	ejecutar(`INSERT INTO agenda.rutas (empresa_id, tecnico_id, fecha, estado, modo, motor, origen_salida, sale_en) VALUES (61, $1, '2026-10-29', 'borrador', 'optimizada', 'osrm', 'base', now())`, tec.id)
 	if v := juntar(lineas, 500*time.Millisecond); len(v) != 0 {
 		t.Fatalf("de otra empresa: %v", v)
 	}
