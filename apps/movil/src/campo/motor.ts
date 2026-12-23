@@ -88,8 +88,8 @@ export function conConfirmacion(base: Transporte, alConfirmar: () => void): Tran
             alConfirmar();
             return r;
         },
-        async obtenerCambios(cursor) {
-            const r = await base.obtenerCambios(cursor);
+        async obtenerCambios(cursor, ruta) {
+            const r = await base.obtenerCambios(cursor, ruta);
             alConfirmar();
             return r;
         },

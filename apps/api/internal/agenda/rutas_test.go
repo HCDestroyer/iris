@@ -225,6 +225,11 @@ func TestProponerYPublicarRutaConOSRM(t *testing.T) {
 		len(paq.Ruta.Paradas) != 3 || paq.Ruta.Desactualizada || paq.Ruta.Degradada {
 		t.Fatalf("ruta del paquete: %+v", paq.Ruta)
 	}
+	// Con lo que dibuja el mapa del técnico: trazo, salida y tramos.
+	if len(paq.Ruta.Trazo) != 7 || paq.Ruta.TotalParadas != 3 || paq.Ruta.DistanciaM != 30*400 || paq.Ruta.SalidaLat == nil ||
+		*paq.Ruta.SalidaLat != puntoBase[0] || paq.Ruta.Paradas[0].ViajeSeg != 600 || paq.Ruta.TerminaEn == nil {
+		t.Fatalf("mapa del paquete: %+v", paq.Ruta)
+	}
 	if len(paq.Ordenes) != 3 || paq.Ordenes[0].ID != s.oA.ID || paq.Ordenes[1].ID != s.oC.ID || paq.Ordenes[2].ID != s.oD.ID {
 		t.Fatalf("órdenes del paquete en orden de ruta: %d %d %d", paq.Ordenes[0].ID, paq.Ordenes[1].ID, paq.Ordenes[2].ID)
 	}

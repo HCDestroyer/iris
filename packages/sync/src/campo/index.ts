@@ -18,6 +18,7 @@ export * from "./materiales";
 export * from "./pasos";
 export * from "./traslados";
 export * from "./reglas";
+export * from "./ruta";
 export * from "./tareas";
 export * from "./telefono";
 export * from "./textos";

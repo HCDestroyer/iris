@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { cajaRuta, rutaMapa, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
+import type { OrdenVista, RutaCampo } from "./index";
+import { ordenDePrueba } from "./pruebas/fabricas";
+
+function vista(id: number, parcial: Partial<OrdenVista> = {}): OrdenVista {
+    return { ...ordenDePrueba(id), reasignada: false, pendientes: 0, rechazos: 0, bloqueada: false, esperandoAdjuntos: false, subidasPendientes: 0, lat: 14.6, lon: -90.5 - id / 100, ...parcial };
+}
+const parada = (ordenId: number, posicion: number) => ({
+    ordenId,
+    posicion,
+    llegadaEstimada: "2026-10-28T15:00:00Z",
+    salidaEstimada: "2026-10-28T16:00:00Z",
+    fueraDeVentana: false,
+    viajeSeg: 300,
+    distanciaM: 2500,
+});
+const ruta: RutaCampo = {
+    id: 9,
+    version: 2,
+    ordenIds: [2, 3],
+    totalParadas: 4,
+    paradas: [parada(1, 2), parada(2, 3), parada(3, 4)],
+    trazo: [[-90.5, 14.6], [-90.505, 14.6], [-90.51, 14.6], [-90.52, 14.6], [-90.53, 14.6]],
+    salidaLat: 14.6,
+    salidaLon: -90.5,
+};
+
+describe("mi ruta de hoy en el mapa", () => {
+    it("numera como la ruta publicada, marca la siguiente y parte el recorrido en la última hecha", () => {
+        const r = rutaMapa({ ordenes: [vista(1, { estado: "cerrada" }), vista(2), vista(3)], ruta });
+        expect(r.paradas.map((p) => [p.numero, p.estado])).toEqual([[2, "hecha"], [3, "siguiente"], [4, "pendiente"]]);
+        expect(r).toMatchObject({ total: 4, faltan: 2, faltanM: 5000, conRuta: true, salida: [-90.5, 14.6] });
+        expect(r.trazoHecho).toHaveLength(3);
+        expect(r.trazoPorHacer[0]).toEqual([-90.51, 14.6]);
+        expect(cajaRuta(r, [-90.6, 14.7])).toEqual([[-90.6, 14.6], [-90.5, 14.7]]);
+    });
+
+    it("una orden que entró después va al final, y no se inventan kilómetros", () => {
+        const r = rutaMapa({ ordenes: [vista(2), vista(3), vista(8)], ruta });
+        expect(r.paradas.at(-1)).toMatchObject({ numero: 5, llegadaEstimada: null, distanciaM: null });
+        expect(r.total).toBe(5);
+        expect(r.faltanM).toBeNull();
+    });
+
+    it("sin ruta publicada: las órdenes por cita, sin trazo", () => {
+        const r = rutaMapa({ ordenes: [vista(1), vista(2, { lat: null, lon: null }), vista(3, { reasignada: true }), vista(4, { estado: "cancelada" })], ruta: null });
+        expect(r.paradas.map((p) => [p.numero, p.punto])).toEqual([[1, [-90.51, 14.6]], [2, null]]);
+        expect(r).toMatchObject({ conRuta: false, trazoPorHacer: [], faltanM: null, salida: null, total: 2 });
+        expect(cajaRuta(rutaMapa({ ordenes: [], ruta: null }))).toBeNull();
+    });
+
+    it("textos y dirección de la vista", () => {
+        expect([textoDistancia(2640), textoDistancia(452), textoViaje(20), textoViaje(3900)]).toEqual(["2,6 km", "450 m", "1 min", "1 h 05 min"]);
+        expect(vistaDeUrl(urlDeVista({ tipo: "mapa" }).split("?")[1] ?? "")).toEqual({ tipo: "mapa" });
+    });
+});
