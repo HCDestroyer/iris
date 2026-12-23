@@ -35,7 +35,7 @@ func DelWorker() []*river.PeriodicJob {
 		soporte.TrabajoPeriodicoBuzones(time.Minute), pendientes.TrabajoPeriodico(time.Minute), pendientes.TrabajoPurgaTransito(),
 		campo.TrabajoPeriodicoActivaciones(2*time.Minute), inventario.TrabajoPeriodico(5*time.Minute),
 		adjuntos.TrabajoPeriodico(time.Hour), campo.TrabajoPeriodicoPosiciones(6*time.Hour),
-		agenda.TrabajoPeriodicoZonas(10*time.Minute),
+		agenda.TrabajoPeriodicoZonas(10*time.Minute), agenda.TrabajoPeriodicoRutas(time.Minute),
 		// Claves de Idempotency-Key vencidas (y las de SHA-256 plano de antes del HMAC).
 		nucleo.TrabajoPeriodicoPurgaIdempotencia(time.Hour),
 		// Autorizaciones de «Conectar con Argos» vencidas: sin code_verifier y, al día, borradas.

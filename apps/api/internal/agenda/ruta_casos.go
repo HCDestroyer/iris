@@ -31,9 +31,13 @@ type EntradaProponerRuta struct {
 	Fecha     string  `json:"fecha,omitempty" pattern:"^[0-9]{4}-[0-9]{2}-[0-9]{2}$" doc:"Día local (YYYY-MM-DD, America/Guatemala); hoy por defecto"`
 	Version   *int32  `json:"version,omitempty" minimum:"1" doc:"Versión del borrador que se rehace (opcional); si cambió, 409"`
 	OrdenIDs  []int64 `json:"ordenIds,omitempty" maxItems:"100" doc:"Orden manual: todas las órdenes programadas del técnico ese día en el orden de visita (las ya en camino, en sitio o terminadas van primero en el orden real y se pueden omitir). Ausente = optimizada"`
+	Salida    string  `json:"salida,omitempty" enum:"auto,base,posicion" doc:"De dónde sale: base (la de la ficha del técnico; 422 sin_base), posicion (donde está ahora: solo hoy, con campo.ver_posiciones y una posición de menos de 2 h; 422 sin_posicion) o auto (por defecto). Con una orden en curso siempre se sigue desde ella"`
 
 	ahora time.Time
 	pre   *preRuta
+	// automatica: el recálculo del worker (RecalcularRutas); sin Version no pisa un borrador que
+	// haya aparecido mientras tanto.
+	automatica bool
 }
 
 // EntradaPublicarRuta: POST /rutas/{id}/publicar.
@@ -92,7 +96,7 @@ type datosRuta struct {
 var estadosFijos = []string{"en_camino", "en_sitio", "pausada", "cerrada", "fallida"}
 
 // leerDatosRuta arma la entrada del plan (la misma fuera y dentro de la transacción).
-func (m *Modulo) leerDatosRuta(ctx context.Context, q *agendabd.Queries, empresa *int64, tecnico int64, dia, ahora time.Time, manual []int64) (datosRuta, error) {
+func (m *Modulo) leerDatosRuta(ctx context.Context, q *agendabd.Queries, empresa *int64, tecnico int64, dia, ahora time.Time, manual []int64, salida string) (datosRuta, error) {
 	loc := m.cfg.ZonaHoraria
 	d := datosRuta{}
 	f, err := q.TecnicoPorUsuario(ctx, tecnico)
@@ -147,7 +151,7 @@ func (m *Modulo) leerDatosRuta(ctx context.Context, q *agendabd.Queries, empresa
 	}
 	for _, c := range d.citas {
 		p := paradaPlan{OrdenID: c.OrdenID, Duracion: time.Duration(c.DuracionMin) * time.Minute, VentanaIni: c.VentanaInicio,
-			VentanaFin: c.VentanaFin, CitaInicio: c.Inicio}
+			VentanaFin: c.VentanaFin, CitaInicio: c.Inicio, Urgente: c.Urgente}
 		if c.Lat != nil && c.Lon != nil {
 			p.Punto = &Punto{Lat: *c.Lat, Lon: *c.Lon}
 		}
@@ -186,7 +190,7 @@ func (m *Modulo) leerDatosRuta(ctx context.Context, q *agendabd.Queries, empresa
 	if hoy && len(e.Fijas) == 0 && ahora.After(e.SaleEn) {
 		u, err := q.UltimaPosicionEnEmpresa(ctx, agendabd.UltimaPosicionEnEmpresaParams{TecnicoID: tecnico, EmpresaID: empresa})
 		switch {
-		case err == nil && ahora.Sub(u.RegistradaEn) <= 2*time.Hour:
+		case err == nil && ahora.Sub(u.RegistradaEn) <= vigenciaPosicion:
 			e.Salida, e.OrigenSalida = &Punto{Lat: u.Lat, Lon: u.Lon}, "posicion"
 		case err != nil && !errors.Is(err, pgx.ErrNoRows):
 			return d, err
@@ -195,8 +199,69 @@ func (m *Modulo) leerDatosRuta(ctx context.Context, q *agendabd.Queries, empresa
 	if len(e.Fijas) > 0 {
 		e.OrigenSalida = "ultima_parada"
 	}
+	if err := m.fijarSalida(ctx, q, &d, &e, salida, hoy, tecnico, empresa, ahora); err != nil {
+		return d, err
+	}
 	d.entrada = e
 	return d, nil
+}
+
+// vigenciaPosicion: hasta cuándo sirve la última posición como punto de partida.
+const vigenciaPosicion = 2 * time.Hour
+
+// fijarSalida aplica el punto de partida que pidió despacho («auto» deja el de leerDatosRuta).
+func (m *Modulo) fijarSalida(ctx context.Context, q *agendabd.Queries, d *datosRuta, e *planEntrada, salida string, hoy bool, tecnico int64, empresa *int64, ahora time.Time) error {
+	switch salida {
+	case "", "auto":
+		return nil
+	case "base":
+		if d.ficha == nil || d.ficha.BaseLat == nil || d.ficha.BaseLon == nil {
+			return nucleo.ReglaNegocio("sin_base", "El técnico no tiene punto de partida: ponlo en su ficha o elige salir de donde está")
+		}
+		e.Salida = &Punto{Lat: *d.ficha.BaseLat, Lon: *d.ficha.BaseLon}
+		if len(e.Fijas) == 0 {
+			e.OrigenSalida = "base"
+		}
+		return nil
+	case "posicion":
+	default:
+		return campoInvalido("salida", "Usa auto, base o posicion", "enum")
+	}
+	// El permiso va antes de leer: sin él no se dice ni si hay posición.
+	var cuadrilla *int64
+	if d.ficha != nil {
+		cuadrilla = d.ficha.CuadrillaID
+	}
+	ok, err := puedeVerPosiciones(ctx, q, cuadrilla)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nucleo.Prohibido("Para salir de donde está el técnico hace falta ver su ubicación (campo.ver_posiciones)")
+	}
+	sin := nucleo.ReglaNegocio("sin_posicion", "No hay una ubicación reciente del técnico (menos de 2 horas): elige salir de la base")
+	if !hoy {
+		return nucleo.ReglaNegocio("sin_posicion", "Salir de donde está el técnico solo sirve para la ruta de hoy")
+	}
+	u, err := q.UltimaPosicionEnEmpresa(ctx, agendabd.UltimaPosicionEnEmpresaParams{TecnicoID: tecnico, EmpresaID: empresa})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && ahora.Sub(u.RegistradaEn) > vigenciaPosicion) {
+		return sin
+	}
+	if err != nil {
+		return err
+	}
+	p := &Punto{Lat: u.Lat, Lon: u.Lon}
+	if len(e.Fijas) == 0 {
+		e.Salida, e.OrigenSalida = p, "posicion"
+		return nil
+	}
+	for _, f := range e.Fijas {
+		if f.SalidaReal == nil {
+			return nil // una orden en curso: se sigue desde ella
+		}
+	}
+	e.Reanuda, e.OrigenSalida = p, "posicion"
+	return nil
 }
 
 // --- OSRM fuera de la transacción --------------------------------------------------------
@@ -265,7 +330,7 @@ func (m *Modulo) prefase(ctx context.Context, in EntradaProponerRuta) (*preRuta,
 	if err != nil {
 		return nil, false
 	}
-	d, err := m.leerDatosRuta(ctx, q, empresa, in.TecnicoID, dia, in.ahora, in.OrdenIDs)
+	d, err := m.leerDatosRuta(ctx, q, empresa, in.TecnicoID, dia, in.ahora, in.OrdenIDs, in.Salida)
 	if err != nil || len(d.citas) == 0 {
 		return nil, false
 	}
@@ -399,7 +464,7 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 			if err := q.CandadoRuta(ctx, agendabd.CandadoRutaParams{TecnicoID: in.TecnicoID, Fecha: fecha}); err != nil {
 				return RutaDetalle{}, err
 			}
-			d, err := m.leerDatosRuta(ctx, q, empresa, in.TecnicoID, dia, ahora, in.OrdenIDs)
+			d, err := m.leerDatosRuta(ctx, q, empresa, in.TecnicoID, dia, ahora, in.OrdenIDs, in.Salida)
 			if err != nil {
 				return RutaDetalle{}, err
 			}
@@ -464,11 +529,15 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 			datos := agendabd.CrearRutaParams{EmpresaID: empresa, TecnicoID: in.TecnicoID, Fecha: fecha, Modo: modo, Motor: motor,
 				MotivoMotor: motivo, OrigenSalida: d.entrada.OrigenSalida, SalidaLat: salidaLat, SalidaLon: salidaLon,
 				SaleEn: d.entrada.SaleEn, TerminaEn: p.TerminaEn, FinTurno: d.entrada.FinTurno, DistanciaM: p.Metros,
-				ViajeSeg: p.ViajeSeg, EsperaSeg: p.EsperaSeg, Geometria: geometria, PropuestaPor: actorUsuario(t), PropuestaEn: ahora}
+				ViajeSeg: p.ViajeSeg, EsperaSeg: p.EsperaSeg, Geometria: geometria, PropuestaPor: actorUsuario(t), PropuestaEn: ahora,
+				DistanciaOriginalM: &p.MetrosOriginal, ViajeOriginalSeg: &p.ViajeSegOriginal}
 			previa, err := q.RutaVigente(ctx, agendabd.RutaVigenteParams{TecnicoID: in.TecnicoID, Fecha: fecha, Estado: "borrador", EmpresaID: empresa})
 			hayPrevia := err == nil
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return RutaDetalle{}, err
+			}
+			if in.automatica && in.Version == nil && hayPrevia {
+				return RutaDetalle{}, nucleo.ConflictoVersion("ruta", previa.ID)
 			}
 			if in.Version != nil {
 				if !hayPrevia {
@@ -487,7 +556,7 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 					MotivoMotor: datos.MotivoMotor, OrigenSalida: datos.OrigenSalida, SalidaLat: datos.SalidaLat, SalidaLon: datos.SalidaLon,
 					SaleEn: datos.SaleEn, TerminaEn: datos.TerminaEn, FinTurno: datos.FinTurno, DistanciaM: datos.DistanciaM,
 					ViajeSeg: datos.ViajeSeg, EsperaSeg: datos.EsperaSeg, Geometria: datos.Geometria, PropuestaPor: datos.PropuestaPor,
-					PropuestaEn: datos.PropuestaEn})
+					PropuestaEn: datos.PropuestaEn, DistanciaOriginalM: datos.DistanciaOriginalM, ViajeOriginalSeg: datos.ViajeOriginalSeg})
 			} else {
 				r, err = q.CrearRuta(ctx, datos)
 			}
@@ -506,7 +575,7 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 			t.Anotar(map[string]any{"ordenes": ids, "motor": motor})
 			if err := t.Emitir("ruta.propuesta", map[string]any{
 				"ruta_id": r.ID, "tecnico_id": r.TecnicoID, "fecha": fechaTexto(r.Fecha), "ordenes": ids, "modo": modo,
-				"motor": motor, "degradada": motor != "osrm", "motivo_motor": motivo,
+				"motor": motor, "degradada": motor != "osrm", "motivo_motor": motivo, "automatica": in.automatica,
 			}); err != nil {
 				return RutaDetalle{}, err
 			}
@@ -517,6 +586,9 @@ func (m *Modulo) nuevoProponerRuta() *auditoria.Caso[EntradaProponerRuta, RutaDe
 
 // salidaLibre: el punto desde el que arranca la parte que se ordena.
 func salidaLibre(e planEntrada) *Punto {
+	if e.Reanuda != nil {
+		return e.Reanuda
+	}
 	if len(e.Fijas) == 0 {
 		return e.Salida
 	}
@@ -532,7 +604,7 @@ func salidaLibre(e planEntrada) *Punto {
 func resumenCambio(r agendabd.AgendaRuta) map[string]any {
 	return map[string]any{"estado": r.Estado, "modo": r.Modo, "motor": r.Motor, "motivo_motor": r.MotivoMotor,
 		"origen_salida": r.OrigenSalida, "sale_en": r.SaleEn, "termina_en": r.TerminaEn, "distancia_m": r.DistanciaM,
-		"viaje_seg": r.ViajeSeg, "desactualizada": r.Desactualizada, "publicada_en": r.PublicadaEn,
+		"viaje_seg": r.ViajeSeg, "distancia_original_m": r.DistanciaOriginalM, "viaje_original_seg": r.ViajeOriginalSeg, "desactualizada": r.Desactualizada, "publicada_en": r.PublicadaEn,
 		"reemplazada_por_id": r.ReemplazadaPorID}
 }
 
@@ -553,6 +625,7 @@ func guardarParadas(ctx context.Context, q *agendabd.Queries, ruta int64, p plan
 		DistanciaM      int32      `json:"distancia_m"`
 		EsperaSeg       int32      `json:"espera_seg"`
 		RetrasoSeg      int32      `json:"retraso_seg"`
+		Prioridad       string     `json:"prioridad"`
 	}
 	filas := make([]fila, 0, len(p.Tramos))
 	ids := make([]int64, 0, len(p.Tramos))
@@ -560,7 +633,10 @@ func guardarParadas(ctx context.Context, q *agendabd.Queries, ruta int64, p plan
 		pp := tr.Parada
 		f := fila{Posicion: int16(i + 1), OrdenID: pp.OrdenID, DuracionMin: minutosDe(pp.Duracion), VentanaInicio: pp.VentanaIni, //nolint:gosec // ≤ 100 paradas
 			VentanaFin: pp.VentanaFin, CitaInicio: pp.CitaInicio, Fija: pp.Fija, LlegadaEstimada: tr.Llegada,
-			SalidaEstimada: tr.Salida, ViajeSeg: tr.ViajeSeg, DistanciaM: tr.Metros, EsperaSeg: tr.EsperaSeg, RetrasoSeg: tr.Retraso}
+			SalidaEstimada: tr.Salida, ViajeSeg: tr.ViajeSeg, DistanciaM: tr.Metros, EsperaSeg: tr.EsperaSeg, RetrasoSeg: tr.Retraso, Prioridad: "normal"}
+		if pp.Urgente {
+			f.Prioridad = "alta"
+		}
 		if f.DuracionMin <= 0 {
 			f.DuracionMin = 1
 		}
@@ -728,7 +804,8 @@ func (m *Modulo) nuevoListarRutas() *auditoria.Caso[EntradaListarRutas, nucleo.P
 					ViajeSeg: f.ViajeSeg, EsperaSeg: f.EsperaSeg, Desactualizada: f.Desactualizada, DesactualizadaEn: f.DesactualizadaEn,
 					MotivoDesactualizada: f.MotivoDesactualizada, PropuestaPor: f.PropuestaPor, PropuestaEn: f.PropuestaEn,
 					PublicadaPor: f.PublicadaPor, PublicadaEn: f.PublicadaEn, ReemplazadaEn: f.ReemplazadaEn,
-					ReemplazadaPorID: f.ReemplazadaPorID, Version: f.Version}
+					ReemplazadaPorID: f.ReemplazadaPorID, Version: f.Version,
+					DistanciaOriginalM: f.DistanciaOriginalM, ViajeOriginalSeg: f.ViajeOriginalSeg}
 				ruta := aRuta(r, f.TecnicoNombre, f.Paradas, f.FueraDeVentana)
 				if err := m.ocultarPosicion(ctx, q, &ruta, f.TecnicoCuadrillaID); err != nil {
 					return salida, err
@@ -771,7 +848,7 @@ func (m *Modulo) detalleRuta(ctx context.Context, q *agendabd.Queries, r agendab
 	for _, f := range filas {
 		p := ParadaRuta{Posicion: f.Posicion, OrdenID: f.OrdenID, Numero: f.Numero, Tipo: f.TipoCodigo, Estado: f.Estado,
 			Vigente: vigentes[f.OrdenID], Direccion: f.Direccion, Lat: f.Lat, Lon: f.Lon, SinCoordenadas: f.Lat == nil,
-			DuracionMin: f.DuracionMin, VentanaInicio: f.VentanaInicio, VentanaFin: f.VentanaFin, CitaInicio: f.CitaInicio,
+			Prioridad: f.Prioridad, DuracionMin: f.DuracionMin, VentanaInicio: f.VentanaInicio, VentanaFin: f.VentanaFin, CitaInicio: f.CitaInicio,
 			Fija: f.Fija, LlegadaEstimada: &f.LlegadaEstimada, SalidaEstimada: &f.SalidaEstimada, ViajeSeg: f.ViajeSeg,
 			DistanciaM: f.DistanciaM, EsperaSeg: f.EsperaSeg, RetrasoSeg: f.RetrasoSeg, FueraDeVentana: f.RetrasoSeg > 0}
 		// Lo real solo mientras la orden siga en este técnico.

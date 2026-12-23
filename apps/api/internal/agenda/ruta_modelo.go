@@ -30,6 +30,9 @@ type Ruta struct {
 	ViajeSeg             int32      `json:"viajeSeg"`
 	EsperaSeg            int32      `json:"esperaSeg" doc:"Esperas por llegar antes de la ventana"`
 	TotalParadas         int32      `json:"totalParadas"`
+	DistanciaOriginalM   *int32     `json:"distanciaOriginalM" nullable:"true" doc:"Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null en rutas propuestas antes de medirlo"`
+	ViajeOriginalSeg     *int32     `json:"viajeOriginalSeg" nullable:"true" doc:"Tiempo de manejo en el orden de las citas"`
+	Automatica           bool       `json:"automatica" doc:"La recalculó Iris sola porque cambió una orden: sigue siendo un borrador hasta que alguien la publique"`
 	FueraDeVentana       int32      `json:"fueraDeVentana" doc:"Paradas a las que se llega después del fin de su ventana"`
 	Desactualizada       bool       `json:"desactualizada" doc:"Una orden cambió de técnico o de hora (o entró una nueva ese día) después de proponerla: hay que volver a proponer. La publicada sigue vigente para el técnico hasta publicar otra"`
 	DesactualizadaEn     *time.Time `json:"desactualizadaEn" nullable:"true"`
@@ -56,6 +59,7 @@ type ParadaRuta struct {
 	Lat             *float64   `json:"lat" nullable:"true"`
 	Lon             *float64   `json:"lon" nullable:"true"`
 	SinCoordenadas  bool       `json:"sinCoordenadas" doc:"Sin coordenadas: viaje 0 y al final de la ruta optimizada"`
+	Prioridad       string     `json:"prioridad" enum:"normal,alta," doc:"alta: orden de prioridad alta o ticket de prioridad alta o crítica; se visita lo antes posible sin fallar las ventanas. Vacío si oculta"`
 	DuracionMin     int32      `json:"duracionMin" doc:"Duración estimada del tipo de orden"`
 	VentanaInicio   *time.Time `json:"ventanaInicio" nullable:"true" doc:"Ventana de llegada acordada con el cliente"`
 	VentanaFin      *time.Time `json:"ventanaFin" nullable:"true"`
@@ -111,7 +115,8 @@ func aRuta(f agendabd.AgendaRuta, nombre string, paradas, fuera int32) Ruta {
 		FueraDeVentana: fuera, Desactualizada: f.Desactualizada, DesactualizadaEn: f.DesactualizadaEn,
 		MotivoDesactualizada: f.MotivoDesactualizada, PropuestaPor: f.PropuestaPor, PropuestaEn: f.PropuestaEn,
 		PublicadaPor: f.PublicadaPor, PublicadaEn: f.PublicadaEn, ReemplazadaEn: f.ReemplazadaEn,
-		ReemplazadaPorID: f.ReemplazadaPorID, Version: f.Version}
+		ReemplazadaPorID: f.ReemplazadaPorID, Version: f.Version,
+		DistanciaOriginalM: f.DistanciaOriginalM, ViajeOriginalSeg: f.ViajeOriginalSeg, Automatica: f.PropuestaPor == nil}
 	r.ExcedeTurno = f.TerminaEn != nil && f.FinTurno != nil && f.TerminaEn.After(*f.FinTurno)
 	return r
 }

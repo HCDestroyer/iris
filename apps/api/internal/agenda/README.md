@@ -75,7 +75,20 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
   sin coordenadas van al final (viaje 0). Sale de la base de la ficha (hoy sin paradas hechas, de
   la última posición de menos de 2 h; con paradas hechas, de la última); hora de salida = inicio
   del turno (o la primera cita); hoy, lo pendiente no empieza antes de ahora. `ordenIds` = orden
-  manual. Crea o rehace el **borrador** (uno por técnico, día y empresa); la publicada no se toca.
+  manual. `salida`: `base` (422 `sin_base`), `posicion` (donde está el técnico: solo hoy, con
+  `campo.ver_posiciones` y una posición de menos de 2 h, 422 `sin_posicion`; con paradas terminadas
+  se sigue desde ahí) o `auto`. Con una orden en curso siempre se sigue desde ella.
+  Prioridad: una orden `alta`, o con ticket `alta` o `critica`, va lo antes posible (cada segundo
+  que espera pesa como uno de terminar tarde; el retraso en una ventana pesa 100). Una cita **sin
+  ventana** acordada se puede visitar a cualquier hora del día.
+  Crea o rehace el **borrador** (uno por técnico, día y empresa); la publicada no se toca.
+- **Ahorro:** `distanciaOriginalM` y `viajeOriginalSeg` son la misma ruta (salida, matriz y paradas
+  fijas) en el orden de las citas. La diferencia puede ser negativa (se maneja más para llegar a
+  tiempo). null en rutas anteriores.
+- **Recálculo** (job `agenda.recalcular_rutas`, cada minuto; `RecalcularRutas`): una ruta de hoy en
+  adelante que quedó desactualizada hace más de 20 s se propone sola, como **borrador**
+  (`automatica`, sin `propuestaPor`). Nunca publica, ni pisa un borrador vigente o con orden manual.
+  Reintenta hasta 2 h después del cambio. El worker necesita `IRIS_OSRM_URL`, como la API.
 - **OSRM** (`IRIS_OSRM_URL`, `IRIS_OSRM_ESPERA`): solo si el actor puede proponer esa ruta (alcance
   sobre el técnico y todas sus paradas), la matriz (`/table`), el plan y el trazo (`/route`) se
   calculan **una vez, fuera de la transacción**; dentro se vuelve a leer y, si la huella de la

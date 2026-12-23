@@ -27,6 +27,8 @@ type paradaPlan struct {
 	VentanaFin *time.Time
 	CitaInicio time.Time
 	Fija       bool
+	// Urgente: orden o ticket de prioridad alta: cada minuto que espera cuenta (paso).
+	Urgente bool
 	// Hora real de llegada y de salida (paradas fijas).
 	LlegadaReal *time.Time
 	SalidaReal  *time.Time
@@ -42,6 +44,9 @@ type planEntrada struct {
 	Fijas        []paradaPlan // en el orden real
 	Libres       []paradaPlan // en el orden de la cita
 	Manual       []int64      // orden pedido para las libres (modo manual)
+	// Reanuda: con paradas ya terminadas, el punto donde está el técnico y desde donde sigue la
+	// parte libre (salida «posicion»). nil = sigue desde la última parada hecha.
+	Reanuda *Punto
 }
 
 // puntos de la matriz: la salida (si hay) y las paradas con coordenadas. indice[orden] = fila.
@@ -58,6 +63,9 @@ func (e planEntrada) puntos() ([]Punto, map[int64]int, int) {
 			indice[p.OrdenID] = len(ps)
 			ps = append(ps, *p.Punto)
 		}
+	}
+	if e.Reanuda != nil {
+		ps = append(ps, *e.Reanuda) // siempre la última fila (planificar)
 	}
 	return ps, indice, salida
 }
@@ -94,8 +102,8 @@ func (e planEntrada) huellaPlan() string {
 	}
 	fmt.Fprintf(&b, "|%s|%d|%s|%s|%v|", e.OrigenSalida, e.SaleEn.UnixMicro(), tm(e.Ahora), tm(e.FinTurno), e.Manual)
 	for _, p := range slices.Concat(e.Fijas, e.Libres) {
-		fmt.Fprintf(&b, "%d:%d:%s:%s:%d:%v:%s:%s;", p.OrdenID, p.Duracion, tm(p.VentanaIni), tm(p.VentanaFin),
-			p.CitaInicio.UnixMicro(), p.Fija, tm(p.LlegadaReal), tm(p.SalidaReal))
+		fmt.Fprintf(&b, "%d:%d:%s:%s:%d:%v:%v:%s:%s;", p.OrdenID, p.Duracion, tm(p.VentanaIni), tm(p.VentanaFin),
+			p.CitaInicio.UnixMicro(), p.Fija, p.Urgente, tm(p.LlegadaReal), tm(p.SalidaReal))
 	}
 	return b.String()
 }
@@ -121,6 +129,9 @@ type plan struct {
 	EsperaSeg int32
 	Retraso   int32 // segundos de retraso en total
 	Secuencia []Punto
+	// Lo mismo visitando las libres en el orden de sus citas: contra eso se mide el ahorro.
+	MetrosOriginal   int32
+	ViajeSegOriginal int32
 }
 
 // reloj de la simulación.
@@ -174,6 +185,11 @@ func paso(m Matriz, indice map[int64]int, s estadoSim, p paradaPlan) (estadoSim,
 	// Costo: el retraso pesa 100 veces más que el tiempo; luego la hora de terminar (costoFinal)
 	// y, a igual hora, el menor viaje.
 	costo := s.costo + 100*float64(t.Retraso) + 0.1*float64(t.ViajeSeg)
+	if p.Urgente {
+		// Las urgentes primero: cada segundo que esperan pesa como uno de terminar tarde (restar la
+		// hora de la cita es una constante, no cambia cuál orden gana). La ventana pesa más.
+		costo += llegada.Sub(p.CitaInicio).Seconds()
+	}
 	return estadoSim{fila: fila, hora: salida, costo: costo}, t
 }
 
@@ -195,23 +211,35 @@ func costoFinal(s estadoSim, base time.Time) float64 {
 
 // planificar arma la ruta con la matriz de los puntos de e (e.puntos()).
 func planificar(ctx context.Context, e planEntrada, m Matriz) (plan, error) {
-	_, indice, salida := e.puntos()
+	puntos, indice, salida := e.puntos()
 	s := estadoSim{fila: salida, hora: e.SaleEn}
 	tramos := []tramo{}
 	s, tramos = simular(m, indice, s, e.Fijas, tramos)
 	if e.Ahora != nil && s.hora.Before(*e.Ahora) {
 		s.hora = *e.Ahora
 	}
+	if e.Reanuda != nil {
+		s.fila = len(puntos) - 1
+	}
 	libres, err := ordenarLibres(ctx, e, m, indice, s)
 	if err != nil {
 		return plan{}, err
 	}
+	_, original := simular(m, indice, s, e.Libres, slices.Clone(tramos))
+	hechas := len(tramos)
 	_, tramos = simular(m, indice, s, libres, tramos)
 	p := plan{Tramos: tramos, SaleEn: e.SaleEn}
+	for _, t := range original {
+		p.MetrosOriginal += t.Metros
+		p.ViajeSegOriginal += t.ViajeSeg
+	}
 	if e.Salida != nil {
 		p.Secuencia = append(p.Secuencia, *e.Salida)
 	}
-	for _, t := range tramos {
+	for i, t := range tramos {
+		if i == hechas && e.Reanuda != nil {
+			p.Secuencia = append(p.Secuencia, *e.Reanuda)
+		}
 		p.Metros += t.Metros
 		p.ViajeSeg += t.ViajeSeg
 		p.EsperaSeg += t.EsperaSeg

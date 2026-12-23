@@ -110,6 +110,8 @@ type AgendaRuta struct {
 	Version              int32
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	DistanciaOriginalM   *int32
+	ViajeOriginalSeg     *int32
 }
 
 type AgendaRutaParada struct {
@@ -131,6 +133,7 @@ type AgendaRutaParada struct {
 	RetrasoSeg      int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Prioridad       string
 }
 
 type AgendaTarea struct {
