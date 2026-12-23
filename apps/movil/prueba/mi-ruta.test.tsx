@@ -30,7 +30,7 @@ const parada = (ordenId: number, posicion: number, extra = {}) => ({
 const RUTA: RutaCampo = {
     id: 9,
     version: 2,
-    ordenIds: [2, 3],
+    ordenIds: [1, 2, 3],
     totalParadas: 3,
     paradas: [parada(1, 1), parada(2, 2), parada(3, 3)],
     trazo: [[-90.5, 14.6], [-90.51, 14.6], [-90.515, 14.605], [-90.52, 14.61], [-90.53, 14.62]],
@@ -154,6 +154,15 @@ describe("moverse por la ruta", () => {
         expect(screen.getByTestId("mosaico-ruta")).toBeTruthy();
     });
 
+    it("las que ya terminó y salieron del teléfono cuentan como hechas y conservan los números", async () => {
+        await abrirMapa(await conRuta(RUTA, ORDENES.slice(1)));
+        expect(await screen.findByRole("button", { name: "Parada 2, Cliente 2, siguiente" })).toBeTruthy();
+        expect(screen.getByTestId("resumen-ruta")).toHaveTextContent("1 de 3 hecha · faltan 5,2 km · termina 14:25");
+        await fireEvent.press(screen.getByTestId("alternar-lista"));
+        expect(screen.getByText("3 paradas · 7,8 km")).toBeTruthy();
+        expect(screen.getByText("Una ya hecha no está en el teléfono.")).toBeTruthy();
+    });
+
     it("todas hechas: lo dice y no inventa una siguiente", async () => {
         await abrirMapa(await conRuta({ ...RUTA, ordenIds: [1] }, [ORDENES[0] as OrdenCampo]));
         expect(await screen.findByTestId("ruta-terminada")).toBeTruthy();
@@ -225,6 +234,18 @@ describe("lo que puede faltar", () => {
         expect(screen.getByText("Llegarías fuera de la hora acordada")).toBeTruthy();
     });
 
+    it("una parada pasó a otro técnico: las suyas sin recorrido, con su número, y lo dice", async () => {
+        const suyas: RutaCampo = { ...RUTA, trazoRetirado: true, ordenIds: [1, 3], paradas: [parada(1, 1), parada(3, 3)] };
+        delete suyas.trazo;
+        await abrirMapa(await conRuta(suyas, ORDENES.filter((o) => o.id !== 2)));
+        expect(await screen.findByLabelText("Una parada pasó a otro técnico: ves las tuyas sin el recorrido")).toBeTruthy();
+        // La que se fue no cuenta como hecha, aunque deje un hueco en la numeración.
+        expect(screen.getByTestId("resumen-ruta")).toHaveTextContent(/^1 de 2 hecha/);
+        expect(screen.getByRole("button", { name: "Parada 3, Cliente 3, siguiente" })).toBeTruthy();
+        expect(screen.queryByTestId("trazo-por-hacer")).toBeNull();
+        expect(screen.queryByTestId("trazo-hecho")).toBeNull();
+    });
+
     it("sin señal: dice desde cuándo es la ruta, y paradas y recorrido se ven igual aunque falten calles", async () => {
         const m = await conRuta();
         mapa.fallar = "despues";
@@ -293,8 +314,8 @@ describe("cuentas del mapa", () => {
         const ayer = Date.parse("2026-10-27T13:40:00Z");
         expect(desdeCuando(Date.parse("2026-10-28T13:40:00Z"), ahora)).toBe("a las 07:40");
         expect(desdeCuando(ayer, ahora)).toMatch(/^el 27 oct.*07:40$/);
-        const ruta = { conRuta: true, desactualizada: false, aproximada: false, paradas: [] };
-        expect(avisosMapa(ruta, { conexion: "sin_conexion", fecha: "2026-10-27", ultimaSincronizacion: ayer }, ahora).map((a) => a.tipo)).toEqual(["sin_senal", "otro_dia"]);
-        expect(avisosMapa(ruta, { conexion: "en_linea", fecha: "2026-10-28", ultimaSincronizacion: ahora }, ahora)).toEqual([]);
+        const ruta = { conRuta: true, desactualizada: false, aproximada: false, paradas: [], trazoHecho: [], trazoPorHacer: RUTA.trazo as [number, number][] };
+        expect(avisosMapa(ruta, { conexion: "sin_conexion", fecha: "2026-10-27", ultimaSincronizacion: ayer, ruta: RUTA }, ahora).map((a) => a.tipo)).toEqual(["sin_senal", "otro_dia"]);
+        expect(avisosMapa(ruta, { conexion: "en_linea", fecha: "2026-10-28", ultimaSincronizacion: ahora, ruta: RUTA }, ahora)).toEqual([]);
     });
 });

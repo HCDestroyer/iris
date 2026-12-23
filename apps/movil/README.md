@@ -235,7 +235,8 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
   siguiente parada (o la que se toque) con minutos, km, llegada estimada, «Cómo llegar» y «Ver orden»; la
   hoja con todas se abre deslizando o con el botón, y «Atrás» la cierra antes de salir. Las cuentas son
   `rutaMapa()` de `@iris/sync/campo`, sobre lo guardado: funciona sin señal y dice desde cuándo es. Avisa
-  si no hay ruta publicada (van por hora de cita), si cambió o si es en línea recta; una orden sin
+  si no hay ruta publicada (van por hora de cita), si cambió, si es en línea recta o si viene sin recorrido
+  (`trazoRetirado`: una parada pasó a otro técnico); una orden sin
   ubicación sale solo en la lista.
   - **Librería:** `@maplibre/maplibre-react-native` (con su plugin de Expo), solo en
     `src/componentes/mapa.tsx` y `src/campo/mapa-cache.ts`, cargada al usarla. Si lo nativo no abre,

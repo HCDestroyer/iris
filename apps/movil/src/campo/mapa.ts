@@ -2,7 +2,7 @@
 // recorrido como GeoJSON, los márgenes de la cámara y los textos). La vista nativa está en
 // `src/componentes/mapa.tsx` y la pantalla en `src/pantallas/MiRuta.tsx`.
 import type { StyleSpecification } from "@maplibre/maplibre-react-native";
-import type { Conexion } from "@iris/sync";
+import type { Conexion, RutaCampo } from "@iris/sync";
 import { fechaHoraCorta, horaCorta, hoyEnGuatemala, type PuntoMapa, type RutaMapa } from "@iris/sync/campo";
 import { VERSION_APP } from "../api/version";
 import { coloresMapa } from "../tema/tokens";
@@ -69,9 +69,29 @@ export function encuadre(caja: Caja | null): Encuadre {
     return { bounds: [oeste, sur, este, norte] };
 }
 
-/** «2 de 7 hechas»: las que faltan son las del teléfono; el total, las de la ruta. */
-export function hechasDe(r: Pick<RutaMapa<unknown>, "total" | "faltan">): number {
-    return Math.max(0, r.total - r.faltan);
+export interface Conteo {
+    total: number;
+    hechas: number;
+    /** Hechas que ya salieron del teléfono (la ruta las trae, sus órdenes no). */
+    fuera: number;
+    /** Metros de todas las paradas; `null` si alguna no los trae. */
+    metros: number | null;
+}
+
+/**
+ * «2 de 7 hechas»: las del teléfono más las que la ruta trae y el teléfono ya no tiene, que son las
+ * que terminó. No se deduce de la numeración: tiene huecos cuando una parada pasa a otro técnico.
+ */
+export function contar(r: Pick<RutaMapa<unknown>, "paradas">, estado: { ordenes: readonly { id: number }[]; ruta: Pick<RutaCampo, "paradas"> | null }): Conteo {
+    const enTelefono = new Set(estado.ordenes.map((o) => o.id));
+    const fuera = (estado.ruta?.paradas ?? []).filter((p) => !enTelefono.has(p.ordenId));
+    const metros = [...r.paradas, ...fuera].map((p) => p.distanciaM ?? null);
+    return {
+        total: r.paradas.length + fuera.length,
+        hechas: r.paradas.filter((p) => p.estado === "hecha").length + fuera.length,
+        fuera: fuera.length,
+        metros: metros.every((m) => m !== null) ? metros.reduce<number>((n, m) => n + (m ?? 0), 0) : null,
+    };
 }
 
 /** Desde cuándo es lo que se ve: «a las 07:40» si es de hoy, «el 22 dic, 07:40» si no. */
@@ -84,12 +104,12 @@ export function desdeCuando(ms: number | null, ahora: number): string | null {
     return hoyEnGuatemala(ms) === hoyEnGuatemala(ahora) ? (hora ? `a las ${hora}` : null) : `el ${fechaHoraCorta(iso) ?? ""}`;
 }
 
-export type AvisoMapa = "sin_senal" | "otro_dia" | "desactualizada" | "aproximada" | "sin_ruta" | "sin_puntos";
+export type AvisoMapa = "sin_senal" | "otro_dia" | "desactualizada" | "aproximada" | "sin_recorrido" | "sin_ruta" | "sin_puntos";
 
 /** Lo que el técnico tiene que saber de lo que está viendo, en sus palabras. */
 export function avisosMapa(
-    r: Pick<RutaMapa<unknown>, "conRuta" | "desactualizada" | "aproximada" | "paradas">,
-    estado: { conexion: Conexion; fecha: string | null; ultimaSincronizacion: number | null },
+    r: Pick<RutaMapa<unknown>, "conRuta" | "desactualizada" | "aproximada" | "paradas" | "trazoHecho" | "trazoPorHacer">,
+    estado: { conexion: Conexion; fecha: string | null; ultimaSincronizacion: number | null; ruta: Pick<RutaCampo, "trazoRetirado"> | null },
     ahora: number,
 ): { tipo: AvisoMapa; texto: string }[] {
     const avisos: { tipo: AvisoMapa; texto: string }[] = [];
@@ -107,6 +127,11 @@ export function avisosMapa(
         avisos.push({ tipo: "sin_ruta", texto: "Despacho no ha publicado tu ruta: van por hora de cita" });
     } else if (r.desactualizada) {
         avisos.push({ tipo: "desactualizada", texto: "Tu ruta cambió: despacho publicará otra" });
+    }
+    if (estado.ruta?.trazoRetirado) {
+        avisos.push({ tipo: "sin_recorrido", texto: "Una parada pasó a otro técnico: ves las tuyas sin el recorrido" });
+    } else if (r.conRuta && r.trazoHecho.length + r.trazoPorHacer.length < 2) {
+        avisos.push({ tipo: "sin_recorrido", texto: "Esta ruta no trae el recorrido: solo las paradas" });
     }
     if (r.conRuta && r.aproximada) {
         avisos.push({ tipo: "aproximada", texto: "En línea recta: tiempos y km aproximados" });

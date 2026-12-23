@@ -18,7 +18,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useAhora } from "../campo/ahora";
 import { useAtrasAndroid } from "../campo/atras";
 import { useCampo } from "../campo/contexto";
-import { ATRIBUCION, avisosMapa, encuadre, hechasDe, ZOOM_CERCA, type AvisoMapa } from "../campo/mapa";
+import { ATRIBUCION, avisosMapa, contar, encuadre, ZOOM_CERCA, type AvisoMapa, type Conteo } from "../campo/mapa";
 import { Aviso, Boton, BotonIcono, BotonRedondo, Insignia, Texto, Tocable } from "../componentes";
 import type { CamaraMapa, default as MapaRuta, Margenes } from "../componentes/mapa";
 import { useMovimiento, useTema } from "../tema/tema";
@@ -47,6 +47,7 @@ const ICONO_AVISO: Record<AvisoMapa, LucideIcon> = {
     otro_dia: CalendarX,
     desactualizada: TriangleAlert,
     aproximada: Route,
+    sin_recorrido: Route,
     sin_ruta: Clock,
     sin_puntos: MapPinOff,
 };
@@ -109,10 +110,10 @@ export function MiRuta() {
     const fallar = useCallback(() => setSinMapa(true), []);
 
     const vacia = ruta.paradas.length === 0;
-    const hechas = hechasDe(ruta);
+    const conteo = useMemo(() => contar(ruta, estado), [ruta, estado]);
     const resumen = vacia
         ? null
-        : [`${hechas} de ${ruta.total} ${hechas === 1 ? "hecha" : "hechas"}`, ruta.faltanM !== null ? `faltan ${textoDistancia(ruta.faltanM)}` : null, ruta.terminaEn ? `termina ${horaCorta(ruta.terminaEn)}` : null]
+        : [`${conteo.hechas} de ${conteo.total} ${conteo.hechas === 1 ? "hecha" : "hechas"}`, ruta.faltanM !== null ? `faltan ${textoDistancia(ruta.faltanM)}` : null, ruta.terminaEn ? `termina ${horaCorta(ruta.terminaEn)}` : null]
               .filter(Boolean)
               .join(" · ");
     const conMapa = !sinMapa && !vacia;
@@ -159,7 +160,7 @@ export function MiRuta() {
                         </View>
                     ) : null}
                     <View style={[estilos.tarjeta, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
-                        <ListaParadas ruta={ruta} alElegir={verOrden} />
+                        <ListaParadas ruta={ruta} conteo={conteo} alElegir={verOrden} />
                     </View>
                 </ScrollView>
             ) : (
@@ -187,9 +188,9 @@ export function MiRuta() {
                             <Atribucion />
                         </View>
                     ) : null}
-                    <HojaParadas abierta={abierta} alCambiar={setAbierta} total={ruta.paradas.length}>
+                    <HojaParadas abierta={abierta} alCambiar={setAbierta} total={conteo.total}>
                         {abierta ? (
-                            <ListaParadas ruta={ruta} alElegir={elegir} />
+                            <ListaParadas ruta={ruta} conteo={conteo} alElegir={elegir} />
                         ) : enTarjeta ? (
                             <TarjetaParada parada={enTarjeta} conRuta={ruta.conRuta} aproximada={ruta.aproximada} alVerOrden={verOrden} />
                         ) : (
@@ -430,19 +431,16 @@ function Nota({ icono: Icono, texto }: { icono: LucideIcon; texto: string }) {
     );
 }
 
-function ListaParadas({ ruta, alElegir }: { ruta: ReturnType<typeof rutaMapa<OrdenVista>>; alElegir: (id: number) => void }) {
+function ListaParadas({ ruta, conteo, alElegir }: { conteo: Conteo; ruta: ReturnType<typeof rutaMapa<OrdenVista>>; alElegir: (id: number) => void }) {
     const { colores } = useTema();
-    const hechas = hechasDe(ruta);
-    // El total de kilómetros solo si todas las paradas traen el suyo.
-    const metros = ruta.paradas.every((p) => p.distanciaM !== null) && ruta.paradas.length === ruta.total ? ruta.paradas.reduce((n, p) => n + (p.distanciaM ?? 0), 0) : null;
-    const fuera = ruta.total - ruta.paradas.length;
+    const { total, hechas, fuera, metros } = conteo;
     // Como en el mapa: por su número, también las hechas (el teléfono las guarda al final).
     const enOrden = [...ruta.paradas].sort((a, b) => a.numero - b.numero);
     return (
         <View testID="lista-paradas" accessibilityLabel="Todas las paradas">
             <View style={estilos.filaInsignias}>
                 <Text accessibilityRole="header" style={[TIPO.subtitulo, estilos.encoger, { color: colores.texto }]}>
-                    {[`${ruta.total} ${ruta.total === 1 ? "parada" : "paradas"}`, metros !== null ? textoDistancia(metros) : null].filter(Boolean).join(" · ")}
+                    {[`${total} ${total === 1 ? "parada" : "paradas"}`, metros !== null ? textoDistancia(metros) : null].filter(Boolean).join(" · ")}
                 </Text>
                 {hechas > 0 ? <Insignia tono="success" icono={Check} texto={`${hechas} ${hechas === 1 ? "hecha" : "hechas"}`} /> : null}
             </View>
