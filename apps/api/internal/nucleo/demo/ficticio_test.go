@@ -38,8 +38,11 @@ func TestDatosFicticios(t *testing.T) {
 
 func TestBloquearDestino(t *testing.T) {
 	defer demo.Fijar(false)()
-	if err := demo.BloquearDestino("whatsapp", "+447700900123"); err != nil {
-		t.Fatalf("sin la bandera no corta: %v", err)
+	if err := demo.BloquearDestino("whatsapp", "+447700900123"); !errors.Is(err, demo.ErrDestinoFicticio) {
+		t.Fatalf("un destino ficticio se rechaza siempre, también sin marca de demo: %v", err)
+	}
+	if err := demo.BloquearDestino("whatsapp", "+50255123344"); err != nil {
+		t.Fatalf("sin marca, un destino real pasa: %v", err)
 	}
 	demo.Fijar(true)
 	if err := demo.BloquearDestino("whatsapp", "+447700900123"); !errors.Is(err, demo.ErrDestinoFicticio) {

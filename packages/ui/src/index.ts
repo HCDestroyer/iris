@@ -3,6 +3,7 @@
 // Las pantallas importan de aquí, nunca de `@heroui/react` directamente (docs/ui/guia.md).
 export { cn, coincideBusqueda, normalizarBusqueda } from "./utilidades";
 export { Aviso, type PropsAviso } from "./componentes/aviso";
+export { FranjaDemo, type PropsFranjaDemo } from "./componentes/franja-demo";
 export { AvatarUsuario, inicialesDe, type PropsAvatarUsuario } from "./componentes/avatar-usuario";
 export { AreaTexto, CampoArea, type PropsCampoArea } from "./componentes/area-texto";
 export { Autocompletar, type OpcionAutocompletar, type PropsAutocompletar } from "./componentes/autocompletar";

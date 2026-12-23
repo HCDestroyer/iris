@@ -1,100 +1,100 @@
-# Demo de Argos + Iris (más de 1000 clientes)
+# Demo de Argos + Iris: empresa de prueba en el servidor real
 
-Una instalación de demostración con datos creíbles: los clientes, servicios y facturas los genera
-**ArgosISP** con su demo; Iris los trae con su **primera sincronización normal** y después el comando
-`iris demo` llena Iris con meses de atención, campo y ventas sobre esos clientes. Iris **nunca inventa
-clientes**: todo lo que genera cuelga de la instantánea que leyó de Argos.
+El demo vive en la **instalación de producción**, como una **empresa de prueba** más (decisión del PM,
+dic 2026). Sus clientes, servicios y facturas los genera **ArgosISP** en una empresa demo de su
+servidor; Iris los trae por el **conector que ya existe**, con su sincronización normal, y el comando
+`iris demo --empresa N` llena esa empresa con meses de atención, campo y ventas. Iris **nunca inventa
+clientes** y **nunca toca otra empresa**.
 
-> Estado: hechos el modo demo (§1) y el esqueleto de `iris demo` con sus comprobaciones y los usuarios.
-> Atención, campo, ventas y `--reiniciar` vienen en las PR siguientes; lo marcado *(pendiente)* también.
+> Estado: diseño nuevo (empresa demo). La PR #430 trae una primera versión con una bandera global
+> `IRIS_DEMO=1` que este diseño **elimina** (encendida, cortaría producción); se reemplaza en las
+> próximas entregas. Se reutilizan: los datos ficticios, la historia de tickets con su reloj,
+> `--reiniciar` en cascada y la franja «Demo».
 
-## 1. Garantía: en demo nada sale
+## 1. Garantías
 
-Una instalación de demo lleva **`IRIS_DEMO=1`** en el entorno de todos sus procesos (`iris`, `worker`,
-`mensajeria`). Con esa bandera, el código corta **antes de abrir la conexión** cada salida real y
-devuelve `demo.ErrEnvio` («modo demo: Iris no envía nada fuera»):
+### 1.1 La marca es por empresa
 
-| Salida | Dónde se corta | Regla |
+- Columna `nucleo.empresas.demo` con `demo_origen` (`argos` | `admin`), `demo_marcada_en` y
+  `demo_marcada_por`.
+- **Se enciende sola** cuando la sincronización trae la empresa con `es_demo = true` (Argos la
+  expone de solo lectura en su recurso de empresas; el texto exacto llega con su PR y entonces se
+  espeja `contratos/argosisp.md`, no antes). Origen `argos`.
+- **Mientras tanto, y para otras empresas de prueba**, la enciende un administrador con
+  `iris empresa demo --empresa N --confirmar "<nombre exacto de la empresa>"`: sin el nombre exacto no
+  hace nada. Origen `admin`. `--quitar` la apaga **solo si el origen es `admin`**: una empresa que
+  Argos marcó como demo no se puede desmarcar en Iris (422 `demo_de_argos`).
+- Encender o apagar es un caso de uso auditado (`empresas.marcar_demo`) que emite
+  `empresa.actualizada` con `campos: [demo]`.
+- **No hay apagado global** de la instalación: el demo nunca lo necesita.
+
+### 1.2 Qué se corta en una empresa demo (y solo en ella)
+
+Cada salida ya sabe de qué empresa es (todas sus tablas llevan `empresa_id`). Antes de abrir la
+conexión pregunta `demo.EsDemo(ctx, empresa)`: un caché del proceso (15 s, invalidado al marcar) que,
+**si no puede leer la marca, corta** (falla cerrado) y reintenta después.
+
+| Salida | Empresa que decide | En una empresa demo |
 | --- | --- | --- |
-| WhatsApp (mensajes, plantillas, medios, llamadas, registro del número) | cliente `HTTPMeta` de mensajería | todo |
-| Webhooks a Argos | cliente `HTTPArgos` de mensajería | toda petición con `X-Webhook-Id` |
-| Escrituras en Argos y Horus (pendientes: activar, comodato, consumo, alta, Wi-Fi por ACS, Nodo, cortes) | `conector.Cliente` y `conector.NuevoHTTP` | toda petición con `Idempotency-Key` (contrato §0: toda escritura la lleva) |
-| Correo (tickets, sistema) | `soporte/correo.Enviar` y la prueba SMTP | todo |
-| Push (FCM) | `notificaciones.ClienteFCM` | todo |
-| Voz (servidor de voz y su enlace, SIP de la centralita) | el `Control` del marcador que Iris pasa a `voz.NuevoCliente` y `voz.Enlazar` (`internal/voz` no depende de Iris), `sippuente.Conectar` | todo |
+| WhatsApp (mensajes, plantillas, medios, llamadas) | la del aviso o la conversación; con un número prestado, también la dueña | cortado; el mensaje queda «simulado»: se ve enviado en el panel, no sale |
+| Correo (tickets, encuestas, sistema) | la del buzón o del correo encolado | cortado |
+| Push (FCM) | la del dispositivo | cortado |
+| Voz y SIP (llamadas salientes, centralita) | la de la centralita o la conversación | cortado |
+| Escrituras en Argos que llegan a equipos reales: activar o aprovisionar la instalación, Wi-Fi (ACS), TV (Nodo), cortes y reconexiones, cambio de equipo | la del pendiente | cortadas: el pendiente queda `omitido_demo`, visible, sin reintentos |
+| Otras escrituras en Argos (comprobantes, promesas, contactos, alta de prospecto…) y lecturas | | **siguen**: el demo en vivo muestra la integración con Argos |
+| Webhooks a Argos | la del webhook | siguen en vivo; **los de la historia que genera `iris demo` no salen** (§3) |
 
-Las **lecturas** de Argos (GET y las consultas sin `Idempotency-Key`) siguen funcionando: sin ellas no
-hay primera sincronización ni fichas de cliente. El asistente de IA no está en la lista: no le manda
-nada a un cliente (lo que conteste por WhatsApp se corta en la fila de WhatsApp).
+Del lado de Argos (argos-isp#491): la historia de su empresa demo no sale como webhooks hacia Iris y
+RADIUS rechaza sus servicios.
 
-Además, como segunda capa:
+### 1.3 Destinos ficticios: siempre rechazados
 
-- `iris demo` **se niega a correr** sin `IRIS_DEMO=1`, y también contra una base que ya tenga
-  actividad que no sea del demo (tickets, órdenes o conversaciones sin su marca en `demo.registro`).
-- El demo usa un canal de mensajería de tipo **`simulado`** (nunca manda) y no crea correo del
-  sistema, buzones, dispositivos push, centralitas ni servidor de voz.
-- **Datos ficticios** (acordados con Argos, argos-isp#491). Iris los reconoce
-  (`demo.TelefonoFicticio`, `CorreoFicticio`, `NITFicticio`, `CUIFicticio`) y, con `IRIS_DEMO=1`,
-  WhatsApp y correo **niegan el envío a esos destinos** con `demo.ErrDestinoFicticio` antes del
-  apagado general:
-  - teléfonos +44 de los bloques de Ofcom para ficción (`+44 7700 900000–900999`,
-    `+44 20 7946 0000–0999` y los geográficos y no geográficos de dramas: 113/114/115/116/117/118/
-    121/131/141/151/161 496, 191 498, 28 9018, 29 2018, 1632 960, 808 157, 909 879, 3069 990);
-  - correos de dominios que nunca reciben (`@argos-demo.invalid` y todo `.invalid`, `.test`,
-    `.example`, `example.com/.net/.org`);
-  - NIT con cuerpo `99…` y CUI del municipio 99.
+Haya o no marca de demo, en cualquier empresa, WhatsApp, correo, push y voz rechazan un destino
+ficticio (`demo.ErrDestinoFicticio`). Rangos acordados con Argos (argos-isp#491):
+- teléfonos +44 de los bloques de Ofcom para ficción (`+44 7700 900000–900999`,
+  `+44 20 7946 0000–0999` y los geográficos y no geográficos de dramas);
+- correos de dominios que nunca reciben (`@argos-demo.invalid`, todo `.invalid` y
+  `example.com/.net/.org`);
+- NIT con cuerpo `99…` y CUI del municipio 99 (se reconocen; no son destinos).
 
-  Iris genera lo suyo en esos mismos rangos: teléfonos de los contactos de la bandeja y de las
-  llamadas en `+44 20 7946 0xxx`, y correos `@iris.argos-demo.invalid`.
-- El panel lo mostrará con una franja «Demo» *(pendiente, frente del panel)*.
+Iris genera lo suyo en esos rangos: teléfonos `+44 20 7946 0xxx` y correos `@iris.argos-demo.invalid`.
 
-La prueba `internal/nucleo/demo` y una prueba por cada salida de la tabla (`demo_test.go` en
-`conector`, `mensajeria`, `notificaciones`, `soporte/correo` y `sippuente`) levantan un servidor
-falso que cuenta conexiones y comprueban que con la bandera llegan **cero** (y sin ella, una).
-`ficticio_test.go`, `mensajeria/demo_interno_test.go` y `soporte/correo/demo_test.go` prueban que
-un destino ficticio se niega como tal.
+### 1.4 Pruebas
 
-Al arrancar, `iris`, `worker` y `mensajeria` escriben en el log
-`modo demo (IRIS_DEMO=1): no sale ningún envío …`.
+Una prueba por salida con **dos empresas**: la real envía normal (el servidor falso recibe) y la demo
+no (recibe cero), y un destino ficticio se rechaza en las dos. Más una prueba de `iris demo` con una
+empresa real que **no cambia en nada** (mismas filas antes y después, también tras `--reiniciar`).
 
-## 2. Orden de la puesta en marcha
+## 2. Puesta en marcha
 
-1. **Argos demo** (argos-isp#491), en el repositorio de Argos:
-   `pnpm demo:operacion --demo-iris --empresas 2 --resumen demo-iris.json`
-   (2500 clientes y semilla 20261203 por defecto; `--clientes N` y `--semilla N` los cambian). La
-   empresa 2 es pequeña (Alta Verapaz). Trae planes de internet y cable (IPTV solo como adicional),
-   6 meses de facturas, pagos, morosos, promesas y cortes, comprobantes, contactos, routers,
-   sectores inalámbricos y OLT con coordenadas (no hay cajas NAP) y clientes activos, limitados,
-   suspendidos, retirados y **pendientes de instalación**. No envía nada real. Al terminar imprime
-   **una sola vez** la URL y el token del usuario «Iris».
-2. **Esperar a que el relay de Argos publique su outbox** antes de conectar. Si Iris se conecta
-   antes, recibe como webhooks los 6 meses de eventos de la siembra de Argos.
-3. **Instalar Iris con `IRIS_DEMO=1`** en su `.env` (instalador normal o `infra/demo/`).
-4. **Crear el conector de Argos en Iris a mano** con esa URL y ese token (Integraciones → Argos).
-   Al activarlo arranca la **primera sincronización** normal (no se toca).
-5. Esperar a que termine (`argos.sincronizacion_terminada` con resultado `completa`; en el panel,
-   Integraciones → Argos).
-6. **`iris demo`** (ver §4). Imprime las contraseñas de los usuarios de demo **una sola vez**.
+1. **Argos** crea su empresa demo en su servidor (argos-isp#491:
+   `pnpm demo:operacion --demo-iris --empresas 1 …`, sin envíos reales; queda con `es_demo`).
+2. **Esperar a que el relay de Argos publique su outbox.**
+3. **Iris sincroniza esa empresa** por el conector existente (la sincronización normal; Iris solo
+   lee su resultado).
+4. **La empresa queda marcada como demo:** sola, si Argos ya expone `es_demo`; si no, un administrador
+   con `iris empresa demo --empresa N --confirmar "<nombre>"`.
+5. **`iris demo --empresa N`** (ver §4). Imprime las contraseñas de los usuarios **una sola vez**.
 
 ## 3. Qué genera `iris demo`
 
 Todo es determinista para una `--semilla` y una fecha de referencia (`--hoy`, por defecto hoy en
-Guatemala): mismos clientes, mismos textos, mismas proporciones. Cantidades para los 2500 clientes
-por defecto de Argos en 2 empresas (escalan con el número de clientes sincronizados):
+Guatemala): mismos clientes, mismos textos, mismas proporciones. Cantidades para una empresa demo de
+2500 clientes (escalan con los clientes sincronizados de esa empresa):
 
 | Área | Qué | Cuánto |
 | --- | --- | --- |
-| Usuarios | uno o más por rol base: `admin`, `supervisor`, `despacho`, `soporte` (6), `tecnico` (12), `ventas` (3), `lectura`, `caja`; correo `<rol>NN@iris.argos-demo.invalid`, empresas de Argos asignadas | 27 |
+| Usuarios | uno o más por rol base: `admin`, `supervisor`, `despacho`, `soporte` (6), `tecnico` (12), `ventas` (3), `lectura`, `caja`; correo `<rol>NN@iris.argos-demo.invalid`, asignados **solo a la empresa demo** | 27 |
 | **Tickets** | 6 meses; las categorías y SLA de fábrica; prioridades baja 30 %, media 45 %, alta 20 %, crítica 5 %; origen panel, portal, correo, Argos, Horus | ~5 000 |
 | | abiertos hoy: en plazo, **en riesgo** (pasó el 80 %) y **vencidos**; nuevos, abiertos y en espera | ~250 (125 / 70 / 55) |
 | | cerrados con SLA cumplido ~85 %, vencido ~15 %; **escalados** ~8 %; **fusionados** ~3 % | |
 | | mensajes públicos e internos (1–6 por ticket), respuestas del agente y del cliente | ~19 000 |
 | | **encuestas** en ~60 % de los resueltos (calificación sesgada a 4–5; ~6 % ≤ 2 con alerta) | ~2 700 |
-| **Bandeja WhatsApp** | 1 canal `simulado` por empresa; colas Soporte, Cobros y Ventas; 8 etiquetas; respuestas rápidas | |
+| **Bandeja WhatsApp** | conversaciones sobre un número de la empresa demo (nada sale: §1); colas Soporte, Cobros y Ventas; 8 etiquetas; respuestas rápidas | |
 | | conversaciones de 6 meses: ~85 % resueltas, el resto abiertas (sin asignar, asignadas, esperando al cliente); asignaciones y traspasos, notas internas con mención, vínculo al ticket | ~2 000 |
 | | mensajes (3–15 por conversación, del cliente y del agente) | ~16 000 |
 | Llamadas | registradas en la bandeja: contestadas, perdidas con devolución, con nota | ~300 |
-| **Campo** | zonas (las de Argos; si no hay, 4 por empresa), 4 cuadrillas, 12 técnicos con turnos | |
+| **Campo** | zonas (las de Argos de esa empresa; si no hay, 4), 4 cuadrillas, 12 técnicos con turnos | |
 | | órdenes de 6 meses: instalación 35 %, visita 45 %, retiro 10 %, cambio de equipo 10 %, en todos los estados (pendiente, programada, en camino, en sitio, pausada, cerrada, fallida, cancelada), con su checklist; las instalaciones abiertas, sobre los servicios **pendientes de instalación** de Argos | ~1 400 |
 | | agenda: hoy y el resto de la semana programados por técnico | ~40 hoy, ~150 la semana |
 | **Ventas** | prospectos en todo el embudo (nuevo → contrato, y perdidos con motivo), con actividades, factibilidad (distancia al router, sector inalámbrico u OLT más cercano: el demo de Argos no tiene cajas NAP), cotización y contrato; los que van a contrato, sobre clientes pendientes de instalación | ~500 |
@@ -105,8 +105,10 @@ cobros, activaciones ni bienvenidas en Argos (son escrituras en Argos).
 
 ### Por los casos de uso
 
-Todo se escribe por los casos de uso con actor `sistema`, canal `consola` y su `RequestID`, así que
-hay auditoría y eventos por outbox (y los relays los procesan: lo que iría a Argos se corta por §1).
+Todo se escribe por los casos de uso (actor `sistema` o los usuarios de demo), así que hay auditoría
+y eventos por outbox. **La historia no sale a Argos:** cada caso de uso de la siembra lleva un
+`RequestID` con el prefijo `demo-historia:` y el armado de webhooks hacia Argos descarta esos eventos
+(los consumidores internos sí los procesan).
 La historia se consigue con el **reloj** de cada módulo: soporte, campo, agenda, comercial y
 mensajería aceptan `Reloj`/`Ahora`, y el demo lo mueve a la fecha de cada paso (un ticket de hace 4
 meses se crea, se responde y se resuelve con las horas de hace 4 meses, y su SLA se calcula igual que
@@ -124,47 +126,51 @@ Excepciones justificadas (a esta escala, o porque el caso de uso no existe):
 
 ### Idempotente y reiniciable
 
-- Cada cosa generada tiene una **clave estable** (`demo:<semilla>:ticket:0042`) en
-  `demo.registro (clave, entidad, entidad_id, corrida_id)`, en el schema propio `demo` (migración
-  nueva). Volver a correr con la misma semilla completa lo que falte y no duplica: un corte a la
-  mitad se retoma.
-- Otra semilla sobre un demo ya sembrado se rechaza: primero `--reiniciar`.
-- **`--reiniciar`** borra solo las filas listadas en `demo.registro` (y lo que cuelga de ellas) en
+- Cada cosa generada tiene una **clave estable** (`demo:<empresa>:<semilla>:ticket:0042`) en
+  `demo.registro (clave, empresa_id, entidad, entidad_id, corrida_id)`, en el schema propio `demo`.
+  Volver a correr con la misma semilla completa lo que falte y no duplica: un corte a la mitad se
+  retoma. Otra semilla sobre un demo ya sembrado se rechaza: primero `--reiniciar`.
+- **`--reiniciar`** borra solo las filas del registro **de esa empresa** (y lo que cuelga de ellas) en
   `soporte`, `campo`, `agenda`, `comercial` y `mensajeria`, en una transacción auditada
-  (`demo.reiniciado`). Los **usuarios** del demo se conservan (no son actividad y sus contraseñas
-  siguen valiendo). **No toca** la instantánea de Argos, los conectores,
-  `auditoria.*` (solo inserción: queda el rastro de la siembra y del borrado), el outbox ya publicado
-  ni nada que no esté en el registro.
+  (`demo.reiniciar`). Si algo de otra empresa o fuera de esos esquemas referencia una fila del demo,
+  falla sin borrar nada. Conserva los usuarios del demo (sus contraseñas siguen valiendo), la
+  instantánea de Argos, el conector y el outbox ya publicado.
+- **`--reiniciar` nunca toca `auditoria.*`.** Lo que se escribe en la auditoría de Iris es
+  permanente (solo inserción): la siembra, cada caso de uso de la historia y el propio reinicio quedan
+  ahí para siempre. Correr el demo en producción deja ese rastro, a propósito.
 
 ## 4. Cómo se corre
 
 ```sh
 # dentro del contenedor de la API (o con irisctl exec api …)
-iris demo --semilla 20261203            # siembra (o completa) el demo
-iris demo --semilla 20261203 --hoy 2026-12-03   # fecha de referencia fija (capturas iguales)
-iris demo --reiniciar                   # borra solo lo del demo
-iris demo --reiniciar --semilla 7       # borra y vuelve a sembrar con otra semilla
+iris empresa demo --empresa 7 --confirmar "Fibra Demo"   # marca la empresa (si Argos aún no la marcó)
+iris demo --empresa 7                          # siembra (o completa) el demo, semilla 20261203
+iris demo --empresa 7 --hoy 2026-12-03         # fecha de referencia fija (capturas iguales)
+iris demo --empresa 7 --reiniciar              # borra solo lo del demo de esa empresa
+iris demo --empresa 7 --reiniciar --semilla 8  # borra y vuelve a sembrar con otra semilla
 ```
 
-Salida: un resumen por área (cuántos creó, cuántos ya existían) y, **solo cuando crea un usuario**,
-su correo y una contraseña al azar que no se vuelve a mostrar (no se guarda en el repo ni en logs).
-Sale con error si falta `IRIS_DEMO=1`, si no hay conector de Argos activo, si la primera
-sincronización no terminó `completa`, o si hay menos de 1000 clientes sincronizados (`--minimo`
-cambia ese piso).
+Se niega si la empresa no está marcada como demo, si tiene tickets, órdenes, conversaciones o
+prospectos que no son del demo, si su última sincronización no terminó `completa` o si tiene menos de
+1000 clientes sincronizados (`--minimo`). Salida: un resumen por área y, **solo al crear un usuario**,
+su correo y una contraseña al azar que no se vuelve a mostrar (no va al repo ni a los logs; la API
+pide cambiarla al entrar). Los 27 usuarios quedan asignados **solo a la empresa demo**.
 
-Tiempo esperado: unos minutos para 2500 clientes (el grueso son ~45 000 casos de uso).
+Tiempo medido: ~300 tickets con su historia en ~10 s; para 2500 clientes, unos minutos (el grueso son
+~45 000 casos de uso). La cifra real se anota al terminar.
 
 ## 5. Qué necesita de Argos
 
-- El demo de Argos (`--demo-iris`, argos-isp#491), sin envíos reales, con su outbox ya publicado.
+- Su empresa demo (`--demo-iris`, argos-isp#491) con `es_demo` expuesto en el recurso de empresas
+  (texto exacto con su PR), sin envíos reales, con su outbox ya publicado, sin webhooks de la historia
+  y con RADIUS rechazando sus servicios.
 - Coordenadas en clientes y servicios (órdenes) y en routers, sectores y OLT (factibilidad).
 - Servicios pendientes de instalación (órdenes de instalación y prospectos).
-- Zonas con nombre (Iris las usa para sus zonas; si no hay, crea las suyas).
-- Que la primera sincronización termine `completa`: `iris demo` solo **lee** su resultado.
 
-## 6. Preguntas abiertas
+## 6. Decisiones del líder
 
-- **Prospectos ganados:** `ganar` con conector pide el alta a Argos (escritura, cortada en demo).
-  Propuesta: el embudo llega hasta `contrato` firmado y `perdido`; los ganados se muestran solo si
-  el líder acepta pendientes «cortados por demo» en la cola.
-- **Franja «Demo» en el panel:** la pide `IRIS_DEMO=1` por `/salud`; es del frente del panel.
+- **Prospectos:** el embudo llega hasta contrato firmado y perdidos. «Ganado pendiente» solo si el
+  caso de uso `ganar` deja el alta en la cola de pendientes sin enviarla; si no, no se inventa.
+- **Franja «Demo»:** en el panel, `/campo` y la app cuando la **empresa activa** es demo
+  (`empresaActiva.demo` en `GET /yo`), hecha por el agente demo.
+- **Sin bandera global:** `IRIS_DEMO` desaparece; los cortes son por empresa.

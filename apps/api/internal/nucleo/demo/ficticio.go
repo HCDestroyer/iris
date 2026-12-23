@@ -39,8 +39,9 @@ func TelefonoFicticio(numero string) bool {
 	return false
 }
 
-// CorreoFicticio dice si el correo es de un dominio que nunca recibe correo: .invalid, .test,
-// .example y los example.com/.net/.org (RFC 2606); el demo de Argos usa @argos-demo.invalid.
+// CorreoFicticio dice si el correo es de un dominio que nunca recibe correo: el TLD .invalid y
+// example.com/.net/.org (RFC 2606); el demo de Argos usa @argos-demo.invalid. (.test y .example
+// también son reservados, pero las pruebas los usan como servidores de correo falsos.)
 func CorreoFicticio(correo string) bool {
 	if a, err := mail.ParseAddress(correo); err == nil {
 		correo = a.Address
@@ -50,10 +51,8 @@ func CorreoFicticio(correo string) bool {
 		return false
 	}
 	dominio := strings.TrimSuffix(strings.ToLower(correo[i+1:]), ".")
-	for _, tld := range []string{".invalid", ".test", ".example", ".localhost"} {
-		if strings.HasSuffix(dominio, tld) {
-			return true
-		}
+	if strings.HasSuffix(dominio, ".invalid") {
+		return true
 	}
 	for _, d := range []string{"example.com", "example.net", "example.org"} {
 		if dominio == d || strings.HasSuffix(dominio, "."+d) {
@@ -82,12 +81,9 @@ func DestinoFicticio(destino string) bool {
 	return TelefonoFicticio(destino)
 }
 
-// BloquearDestino: con IRIS_DEMO=1, ErrDestinoFicticio si el destino es ficticio y, si no, el
-// apagado general (Bloquear). Sin la bandera, nil.
+// BloquearDestino: un destino ficticio se rechaza SIEMPRE, en cualquier empresa y haya o no marca
+// de demo (ErrDestinoFicticio); los demás pasan por Bloquear.
 func BloquearDestino(salida, destino string) error {
-	if !Activo() {
-		return nil
-	}
 	if DestinoFicticio(destino) {
 		return fmt.Errorf("%w (%s)", ErrDestinoFicticio, salida)
 	}
