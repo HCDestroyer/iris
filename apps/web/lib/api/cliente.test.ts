@@ -178,6 +178,10 @@ describe("cliente: empresa activa", () => {
         // Contrato 0.18.0: escribir en una empresa que Argos retiró.
         respuesta = () => problema({ type: "urn:iris:problema:empresa_retirada", title: "Regla de negocio", status: 422 });
         await resolver(api.POST("/api/v1/tickets", { body: {} as never })).catch(() => undefined);
+        // Un número de otra empresa retirada (seguimiento de la #430): no es la empresa activa, no se olvida.
+        respuesta = () => problema({ type: "urn:iris:problema:canal_empresa_retirada", title: "Regla de negocio", status: 422 });
+        const canal = (await resolver(api.POST("/api/v1/tickets", { body: {} as never })).catch((x: unknown) => x)) as ErrorApi;
+        expect(canal.codigo).toBe("canal_empresa_retirada");
         respuesta = () => problema({ type: "urn:iris:problema:prohibido", title: "Sin permiso", status: 403 });
         await resolver(api.GET("/api/v1/yo")).catch(() => undefined);
         expect(vistos).toEqual(["empresa_requerida", "empresa_no_permitida", "empresa_retirada"]);

@@ -584,6 +584,9 @@ func (m *Modulo) ConfigurarLlamadas(ctx context.Context, in EntradaLlamadasCanal
 		if in.PlantillaPermisoIdioma == "" {
 			in.PlantillaPermisoIdioma = "es"
 		}
+		if err := rechazarCanalRetirado(ctx, p.graph, p.canal.EmpresaID); err != nil {
+			return LlamadasCanal{}, err
+		}
 		info, err := m.graph().Plantilla(ctx, p.graph, *in.PlantillaPermiso, in.PlantillaPermisoIdioma)
 		if err != nil {
 			return LlamadasCanal{}, metaRechazo()
@@ -629,6 +632,10 @@ func (m *Modulo) ComprobarLlamadas(ctx context.Context, id int64, sincronizar bo
 		return LlamadasCanal{}, err
 	}
 	in := entradaComprobado{ID: id, Sincronizar: sincronizar}
+	// Un número de una empresa retirada no se comprueba en Meta (422; nada queda como comprobado).
+	if err := rechazarCanalRetirado(ctx, p.graph, p.canal.EmpresaID); err != nil {
+		return LlamadasCanal{}, err
+	}
 	if p.canal.TipoConexion == ConexionAPI {
 		if in.meta, err = m.graph().Ajustes(ctx, p.graph); err != nil {
 			in.fallo = true

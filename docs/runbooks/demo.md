@@ -153,7 +153,7 @@ envío toca las dos):
 | Mensajes de la bandeja (WhatsApp) | igual: se posponen 5 min y salen al reactivarse |
 | Correo de tickets y encuestas, correo del sistema y push | se posponen 5 min (River snooze); nunca quedan «enviado» ni con id `demo:…`; salen al reactivarse |
 | Pendientes hacia Argos (todas las operaciones, no solo las de equipos) | se posponen con `empresa_retirada`, sin gastar intentos, y la relectura que la reactiva los devuelve a la cola de inmediato |
-| Llamadas salientes, «Probar», reconexión temporal (acciones que se rechazan) | 422 `empresa_retirada` con su propio texto («ya no está activa en Argos»), nunca `empresa_demo` |
+| Llamadas salientes, «Probar», reconexión temporal (acciones que se rechazan) | 422 `empresa_retirada` con su propio texto («ya no está activa en Argos»), nunca `empresa_demo`. Si la retirada es la **dueña del número** y no la empresa activa (un número prestado, o «Probar», comprobar o configurar las llamadas del número de otra empresa), 422 `canal_empresa_retirada` («Este número es de una empresa que ya no está activa en Argos»): el panel no olvida su empresa activa por ese código, como sí lo hace con `empresa_retirada`. La reconexión siempre es de la empresa activa |
 | Acciones de una llamada entrante en Meta, comprobar y escribir los ajustes de llamadas del número | no llaman a Meta y **nada se da por hecho**: responden como si Meta no respondiera y se reintentan (la acción queda fallida o pendiente, la llamada huérfana se reintenta); los ajustes del número siguen `pendiente`, sin gastar intentos, y se revisan cada 5 min; salen al reactivarse (`mensajeria/demo_graph.go`) |
 
 Del lado de Argos (argos-isp#491): la historia de su empresa demo no sale como webhooks hacia Iris y

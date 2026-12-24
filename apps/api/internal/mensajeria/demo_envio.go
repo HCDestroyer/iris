@@ -2,6 +2,7 @@ package mensajeria
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -60,11 +61,40 @@ func rechazarDemo(ctx context.Context, bd demo.Consultor, empresas ...*int64) er
 }
 
 // rechazarDemoMeta: «Probar» un número de una empresa de prueba no consulta a Meta (sus números son
-// de ficción): 422 empresa_demo; en una empresa retirada, 422 empresa_retirada; con la marca
-// ilegible, 503.
-func rechazarDemoMeta(ctx context.Context, bd demo.Consultor, empresas ...*int64) error {
-	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: Iris no consulta a WhatsApp por sus números",
-		"Esta empresa ya no está activa en Argos: Iris no consulta a WhatsApp por sus números mientras no se reactive", empresas...)
+// de ficción): 422 empresa_demo; con la marca ilegible, 503. Un número de una empresa retirada
+// tampoco se consulta: 422 canal_empresa_retirada si es de otra empresa que la activa (el panel no
+// olvida su empresa activa por un recurso ajeno) y empresa_retirada si es de la activa.
+func rechazarDemoMeta(ctx context.Context, bd demo.Consultor, empresaCanal *int64) error {
+	err := rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: Iris no consulta a WhatsApp por sus números",
+		"Esta empresa ya no está activa en Argos: Iris no consulta a WhatsApp por sus números mientras no se reactive", empresaCanal)
+	var p *nucleo.Problema
+	if errors.As(err, &p) && p.Codigo() == demo.MotivoEmpresaRetirada && derefEmpresa(empresaCanal) != empresaActiva(ctx) {
+		return canalEmpresaRetirada()
+	}
+	return err
+}
+
+// CodigoCanalEmpresaRetirada: el recurso (un número o canal) es de una empresa retirada distinta de
+// la empresa activa. Es un código propio, no empresa_retirada: el panel olvida la empresa activa con
+// empresa_retirada, y aquí la retirada es la dueña del recurso, no la activa.
+const CodigoCanalEmpresaRetirada = "canal_empresa_retirada"
+
+// canalEmpresaRetirada: 422 canal_empresa_retirada.
+func canalEmpresaRetirada() *nucleo.Problema {
+	return nucleo.ReglaNegocio(CodigoCanalEmpresaRetirada, "Este número es de una empresa que ya no está activa en Argos")
+}
+
+// rechazarCanalRetirado: una acción sobre un número cuya empresa (o la de la llamada) está retirada y
+// no es demo no llama a Meta: 422 canal_empresa_retirada si la dueña del número no es la empresa
+// activa y empresa_retirada si lo es. nil si el número sale normal (o es demo: simulado).
+func rechazarCanalRetirado(ctx context.Context, cg CanalGraph, empresaCanal *int64) error {
+	if !cg.retirada || cg.corta || cg.ilegible {
+		return nil
+	}
+	if derefEmpresa(empresaCanal) != empresaActiva(ctx) {
+		return canalEmpresaRetirada()
+	}
+	return nucleo.ReglaNegocio(demo.MotivoEmpresaRetirada, "Esta empresa ya no está activa en Argos: Iris no llama a WhatsApp por sus números mientras no se reactive")
 }
 
 func rechazarDemoCon(ctx context.Context, bd demo.Consultor, detalleDemo, detalleRetirada string, empresas ...*int64) error {

@@ -17,6 +17,7 @@ import (
 
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
@@ -239,12 +240,51 @@ func TestDemoGraphEmpresaRetirada(t *testing.T) {
 	_, err = m.graph().Permiso(ctx, cg, "+50222000000")
 	temporal("permiso", err)
 
-	// Llamar o «Probar» el número: 422 empresa_retirada (no empresa_demo).
-	for _, err := range []error{rechazarDemo(ctx, pool, p64(604)), rechazarDemoMeta(ctx, pool, p64(604))} {
+	// Llamar con la empresa activa retirada: 422 empresa_retirada (no empresa_demo).
+	codigo := func(err error) string {
+		t.Helper()
 		var p *nucleo.Problema
-		if !errors.As(err, &p) || p.Codigo() != "empresa_retirada" || p.Status != http.StatusUnprocessableEntity || strings.Contains(p.Detail, "prueba") {
-			t.Fatalf("empresa retirada: 422 empresa_retirada con su texto, vino %v", err)
+		if !errors.As(err, &p) || p.Status != http.StatusUnprocessableEntity || strings.Contains(p.Detail, "prueba") {
+			t.Fatalf("se esperaba un 422 de empresa retirada con su texto, vino %v", err)
 		}
+		return p.Codigo()
+	}
+	if c := codigo(rechazarDemo(ctx, pool, p64(604))); c != "empresa_retirada" {
+		t.Fatalf("llamar con la activa retirada: %s", c)
+	}
+	// El número es de una empresa retirada distinta de la activa: canal_empresa_retirada, que el panel
+	// no toma como «tu empresa activa fue retirada». Si es de la activa, empresa_retirada.
+	var usuario int64
+	if err := pool.QueryRow(ctx, `INSERT INTO nucleo.usuarios (nombre, correo) VALUES ('Admin global', $1) RETURNING id`, pruebas.Correo("retirada-graph")).Scan(&usuario); err != nil {
+		t.Fatal(err)
+	}
+	enActiva := func(empresa int64) context.Context {
+		return contexto.ConEmpresas(pruebas.ContextoUsuario(pool, usuario, nucleo.PermMensajeriaConfigurar, nucleo.PermEmpresasTodas),
+			contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: empresa, Disponibles: []int64{601, 604}, Todas: true})
+	}
+	otra, propia := enActiva(601), enActiva(604)
+	if c := codigo(rechazarDemoMeta(otra, pool, p64(604))); c != CodigoCanalEmpresaRetirada {
+		t.Fatalf("«Probar» un número de otra empresa retirada: %s", c)
+	}
+	if c := codigo(rechazarDemoMeta(propia, pool, p64(604))); c != "empresa_retirada" {
+		t.Fatalf("«Probar» un número de la activa retirada: %s", c)
+	}
+	_, err = m.ProbarCanal.Ejecutar(otra, EntradaProbarCanal{ID: id})
+	if c := codigo(err); c != CodigoCanalEmpresaRetirada {
+		t.Fatalf("«Probar» de punta a punta: %s", c)
+	}
+	// Llamar por el número (prestado) o comprobar y configurar sus llamadas: lo mismo.
+	if c := codigo(rechazarCanalRetirado(otra, cg, p64(604))); c != CodigoCanalEmpresaRetirada {
+		t.Fatalf("acción sobre el número de otra empresa retirada: %s", c)
+	}
+	if c := codigo(rechazarCanalRetirado(propia, cg, p64(604))); c != "empresa_retirada" {
+		t.Fatalf("acción sobre un número de la activa retirada: %s", c)
+	}
+	if err := rechazarCanalRetirado(otra, CanalGraph{}, p64(601)); err != nil {
+		t.Fatalf("un número que sale normal no se rechaza: %v", err)
+	}
+	if n := g.de(pnid); n != 0 {
+		t.Fatalf("«Probar» no llamó a Meta: %d peticiones", n)
 	}
 
 	// Los ajustes pendientes del número: siguen pendientes, sin gastar intentos ni quedar aplicados.
