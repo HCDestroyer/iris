@@ -13,7 +13,7 @@ import { AvisoEmergente, Cargando, Pila, useAltoTeclado, type ContenidoAvisoEmer
 import type { ServiciosNativos } from "./campo/contexto";
 import { nativoTelefono } from "./campo/telefono-nativo";
 import { tomarFoto, vaciarCacheFotos } from "./campo/foto";
-import { vaciarCacheMapa } from "./campo/mapa-cache";
+import { mapaDe, olvidarMapaSinSesion, vaciarCacheMapa } from "./campo/mapa-cache";
 import { gpsNativo, posicionSiPermitida, ubicacionPermitida } from "./campo/gps-nativo";
 import { useVolverTrasAusencia } from "./campo/bloqueo";
 import { useAtrasAndroid } from "./campo/atras";
@@ -249,11 +249,20 @@ function Raiz() {
         if (motivo === "expirada") {
             // Sesión vencida o de otra persona: no se vuelve a abrir sin señal con la guardada.
             olvidarSesionGuardada();
-            // Quien entre después puede ser otra persona: tampoco quedan las calles por donde anduvo.
-            void vaciarCacheMapa();
         }
         setPaso({ tipo: "entrar", motivo });
     }, []);
+
+    // Las calles que guardó el mapa dicen por dónde anduvo: no quedan en el teléfono cuando se pide entrar
+    // sin una sesión que valga (cerrada, vencida con la app abierta o descubierta al abrir, o de más de 7
+    // días), ni pasan a otra persona. Con la huella o sin señal y la sesión guardada, siguen.
+    useEffect(() => {
+        if (paso.tipo === "campo") {
+            void mapaDe(paso.sesion.usuarioId);
+        } else if (paso.tipo === "entrar" && !paso.huella && (paso.motivo !== undefined || sesionGuardada() === null)) {
+            void olvidarMapaSinSesion();
+        }
+    }, [paso]);
 
     let contenido;
     switch (paso.tipo) {
@@ -277,6 +286,7 @@ function Raiz() {
                                 void noEsEl();
                             } else {
                                 olvidarUsuarioRecordado();
+                                void olvidarMapaSinSesion();
                             }
                         }}
                         sinConexion={paso.sinConexion ?? null}

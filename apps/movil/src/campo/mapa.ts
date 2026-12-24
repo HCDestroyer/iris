@@ -92,6 +92,28 @@ export function contar(r: Pick<RutaMapa<{ id: number }>, "paradas" | "total" | "
     };
 }
 
+export type Margenes = { top: number; right: number; bottom: number; left: number };
+
+/** Alto aproximado de lo que tapa el mapa: el encabezado, cada aviso y la tarjeta de abajo. */
+const TAPA = { encabezado: 100, aviso: 44, tarjeta: 290, lados: 40 } as const;
+/** Parte del alto que puede tapar cada lado: en un teléfono bajo o con avisos queda dónde encuadrar. */
+const PARTE_MAXIMA = { arriba: 0.25, abajo: 0.4 } as const;
+
+/** Lo que el encuadre deja libre para que ninguna parada quede debajo de algo (px enteros: lo pide lo nativo). */
+export function margenesMapa(alto: number, seguro: { top: number; bottom: number }, avisos: number): Margenes {
+    return {
+        top: Math.round(Math.min(seguro.top + TAPA.encabezado + TAPA.aviso * avisos, alto * PARTE_MAXIMA.arriba)),
+        right: TAPA.lados,
+        bottom: Math.round(Math.min(seguro.bottom + TAPA.tarjeta, alto * PARTE_MAXIMA.abajo)),
+        left: TAPA.lados,
+    };
+}
+
+/** ¿Es el mismo recorrido? El motor rehace la lista en cada sincronización aunque no cambie. */
+export function mismoTrazo(a: readonly PuntoMapa[], b: readonly PuntoMapa[]): boolean {
+    return a === b || (a.length === b.length && a.every(([lon, lat], i) => lon === b[i]?.[0] && lat === b[i]?.[1]));
+}
+
 /** Desde cuándo es lo que se ve: «a las 07:40» si es de hoy, «el 22 dic, 07:40» si no. */
 export function desdeCuando(ms: number | null, ahora: number): string | null {
     if (ms === null) {

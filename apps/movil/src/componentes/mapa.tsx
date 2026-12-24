@@ -8,22 +8,23 @@
 // - La ubicación propia llega de fuera: el mapa no usa el GPS ni pide permisos.
 import { Camera, GeoJSONSource, Layer, LogManager, Map, Marker, OfflineManager, TransformRequestManager, type CameraRef } from "@maplibre/maplibre-react-native";
 import type { OrdenVista } from "@iris/sync";
-import { nombreCliente, type ParadaMapa, type PuntoMapa, type RutaMapa } from "@iris/sync/campo";
+import { nombreCliente, type PuntoMapa, type RutaMapa } from "@iris/sync/campo";
 import { Check, House, X } from "lucide-react-native";
-import { useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import { memo, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { AGENTE_MAPA, estiloCalles, linea, TOPE_CACHE_MAPA, type Encuadre } from "../campo/mapa";
+import { AGENTE_MAPA, estiloCalles, linea, mismoTrazo, TOPE_CACHE_MAPA, type Encuadre, type Margenes } from "../campo/mapa";
 import { useTema } from "../tema/tema";
 import { coloresMapa } from "../tema/tokens";
 import { Tocable, ZONA_TACTIL } from ".";
 
-// Una vez, antes del primer mapa: cómo se identifica la app, el tope de lo guardado y nada del mapa
-// en la consola del teléfono (los avisos de red llevan la dirección de cada imagen, o sea la zona).
+// Una vez, antes del primer mapa: cómo se identifica la app, el tope de lo guardado y lo mínimo en el
+// registro. Los avisos de red llevan la dirección de cada imagen (la zona): en JS se callan todos y en
+// Android el nivel sube a «error». Un error del motor nativo todavía puede nombrar una imagen en
+// logcat, que solo leen el sistema y quien conecta el teléfono por USB; la librería no deja apagarlo.
 LogManager.onLog(() => true);
+LogManager.setLogLevel("error");
 TransformRequestManager.addHeader({ id: "iris-agente", match: AGENTE_MAPA.patron, name: "User-Agent", value: AGENTE_MAPA.valor });
 OfflineManager.setMaximumAmbientCacheSize(TOPE_CACHE_MAPA).catch(() => undefined);
-
-export type Margenes = { top: number; right: number; bottom: number; left: number };
 
 export interface CamaraMapa {
     mover: (a: Encuadre, margenes: Margenes, duracion: number) => void;
@@ -44,8 +45,8 @@ export default function MapaRuta({ ruta, elegida, yo, inicial, camara, alElegir,
     const { oscuro } = useTema();
     const c = coloresMapa(oscuro);
     const estilo = useMemo(() => estiloCalles(oscuro), [oscuro]);
-    const hecho = useMemo(() => linea(ruta.trazoHecho), [ruta.trazoHecho]);
-    const porHacer = useMemo(() => linea(ruta.trazoPorHacer), [ruta.trazoPorHacer]);
+    const hecho = useLinea(ruta.trazoHecho);
+    const porHacer = useLinea(ruta.trazoPorHacer);
     const nativa = useRef<CameraRef>(null);
     const cargado = useRef(false);
     useImperativeHandle(
@@ -109,52 +110,82 @@ export default function MapaRuta({ ruta, elegida, yo, inicial, camara, alElegir,
             ) : null}
             {ruta.paradas.map((p) =>
                 p.punto ? (
-                    // La elegida y la siguiente, encima si se tapan.
-                    <Marker key={p.orden.id} id={`parada-${p.orden.id}`} lngLat={p.punto} style={{ zIndex: p.orden.id === elegida ? 3 : p.estado === "siguiente" ? 2 : 1 }}>
-                        <MarcaParada parada={p} elegida={p.orden.id === elegida} alElegir={alElegir} />
-                    </Marker>
+                    <ParadaEnMapa
+                        key={p.orden.id}
+                        id={p.orden.id}
+                        lon={p.punto[0]}
+                        lat={p.punto[1]}
+                        numero={p.numero}
+                        nombre={nombreCliente(p.orden)}
+                        estado={p.orden.estado === "fallida" ? "fallida" : p.estado}
+                        elegida={p.orden.id === elegida}
+                        alElegir={alElegir}
+                    />
                 ) : null,
             )}
         </Map>
     );
 }
 
-const DICHO = { hecha: "hecha", siguiente: "siguiente", pendiente: "pendiente" } as const;
+/** La línea de un recorrido, la misma mientras no cambien sus puntos: lo nativo no la vuelve a leer. */
+function useLinea(puntos: PuntoMapa[]) {
+    const [vigentes, setVigentes] = useState(puntos);
+    if (!mismoTrazo(vigentes, puntos)) {
+        setVigentes(puntos);
+    }
+    return useMemo(() => linea(vigentes), [vigentes]);
+}
 
-function MarcaParada({ parada, elegida, alElegir }: { parada: ParadaMapa<OrdenVista>; elegida: boolean; alElegir: (ordenId: number) => void }) {
+const DICHO = { hecha: "hecha", siguiente: "siguiente", pendiente: "pendiente", fallida: "no realizada" } as const;
+
+interface PropsParada {
+    id: number;
+    lon: number;
+    lat: number;
+    numero: number;
+    nombre: string;
+    estado: keyof typeof DICHO;
+    elegida: boolean;
+    alElegir: (ordenId: number) => void;
+}
+
+/** Una parada: solo se vuelve a dibujar si cambia algo suyo (una ruta puede traer 100). */
+const ParadaEnMapa = memo(function ParadaEnMapa({ id, lon, lat, numero, nombre, estado, elegida, alElegir }: PropsParada) {
     const { oscuro } = useTema();
     const c = coloresMapa(oscuro);
-    const fallida = parada.orden.estado === "fallida";
-    const siguiente = parada.estado === "siguiente";
+    const siguiente = estado === "siguiente";
     const lado = siguiente || elegida ? 38 : 28;
     return (
-        <Tocable
-            etiqueta={`Parada ${parada.numero}, ${nombreCliente(parada.orden)}, ${fallida ? "no realizada" : DICHO[parada.estado]}`}
-            seleccionado={elegida}
-            alPresionar={() => alElegir(parada.orden.id)}
-            testID={`marca-${parada.orden.id}`}
-            estilo={[estilos.zona, siguiente ? { backgroundColor: c.haloSiguiente } : null]}
-        >
-            <View
-                style={[
-                    estilos.marca,
-                    { width: lado, height: lado, borderRadius: lado / 2, borderColor: c.tinta, backgroundColor: fallida ? c.fallida : parada.estado === "hecha" ? c.hecha : c.parada },
-                ]}
+        // La elegida y la siguiente, encima si se tapan.
+        <Marker id={`parada-${id}`} lngLat={[lon, lat]} style={{ zIndex: elegida ? 3 : siguiente ? 2 : 1 }}>
+            <Tocable
+                etiqueta={`Parada ${numero}, ${nombre}, ${DICHO[estado]}`}
+                seleccionado={elegida}
+                alPresionar={() => alElegir(id)}
+                testID={`marca-${id}`}
+                estilo={[estilos.zona, siguiente ? { backgroundColor: c.haloSiguiente } : null]}
             >
-                {fallida ? (
-                    <X size={16} color={c.tinta} />
-                ) : parada.estado === "hecha" ? (
-                    <Check size={16} color={c.tinta} />
-                ) : (
-                    // Sin crecer con la letra del teléfono: el número tiene que caber en la marca.
-                    <Text allowFontScaling={false} style={[estilos.numero, { color: c.tinta, fontSize: lado > 30 ? 17 : 14 }]}>
-                        {parada.numero}
-                    </Text>
-                )}
-            </View>
-        </Tocable>
+                <View
+                    style={[
+                        estilos.marca,
+                        { width: lado, height: lado, borderRadius: lado / 2, borderColor: c.tinta, backgroundColor: estado === "fallida" ? c.fallida : estado === "hecha" ? c.hecha : c.parada },
+                    ]}
+                >
+                    {estado === "fallida" ? (
+                        <X size={16} color={c.tinta} />
+                    ) : estado === "hecha" ? (
+                        <Check size={16} color={c.tinta} />
+                    ) : (
+                        // Sin crecer con la letra del teléfono: el número tiene que caber en la marca.
+                        <Text allowFontScaling={false} style={[estilos.numero, { color: c.tinta, fontSize: lado > 30 ? 17 : 14 }]}>
+                            {numero}
+                        </Text>
+                    )}
+                </View>
+            </Tocable>
+        </Marker>
     );
-}
+});
 
 const estilos = StyleSheet.create({
     zona: { width: ZONA_TACTIL + 4, height: ZONA_TACTIL + 4, borderRadius: (ZONA_TACTIL + 4) / 2, alignItems: "center", justifyContent: "center" },

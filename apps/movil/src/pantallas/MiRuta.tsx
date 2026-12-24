@@ -10,17 +10,18 @@ import type { OrdenVista } from "@iris/sync";
 import { cajaRuta, ESTADOS_TEXTO, horaCorta, nombreCliente, rutaMapa, textoDistancia, textoViaje, TIPOS_ORDEN, ventanaCita, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
 import { ArrowUp, CalendarX, Check, ChevronDown, ChevronLeft, CircleX, Clock, LocateFixed, MapPin, MapPinOff, Navigation, Route, TriangleAlert, WifiOff, type LucideIcon } from "lucide-react-native";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppState, Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useAhora } from "../campo/ahora";
 import { useAtrasAndroid } from "../campo/atras";
+import { escucharPlano } from "../campo/plano";
 import { useCampo } from "../campo/contexto";
-import { ATRIBUCION, avisosMapa, contar, encuadre, ZOOM_CERCA, type AvisoMapa, type Conteo } from "../campo/mapa";
+import { ATRIBUCION, avisosMapa, contar, encuadre, margenesMapa, ZOOM_CERCA, type AvisoMapa, type Conteo } from "../campo/mapa";
 import { Aviso, Boton, BotonIcono, BotonRedondo, Insignia, Texto, Tocable } from "../componentes";
-import type { CamaraMapa, default as MapaRuta, Margenes } from "../componentes/mapa";
+import type { CamaraMapa, default as MapaRuta } from "../componentes/mapa";
 import { useMovimiento, useTema } from "../tema/tema";
 import { ESPACIO, MOVIMIENTO, RADIO, TIPO } from "../tema/tokens";
 import { enlaceComoLlegar } from "./orden/DetalleOrden";
@@ -36,12 +37,6 @@ type Parada = ParadaMapa<OrdenVista>;
 const REFRESCO_POSICION_MS = 20_000;
 /** Lo que hay que arrastrar la hoja (px) para abrirla o cerrarla. */
 const UMBRAL_HOJA = 32;
-/** Alto aproximado de lo que tapa el mapa arriba y abajo, para que ninguna parada quede debajo. */
-const TAPA_ARRIBA = 100;
-const TAPA_AVISO = 44;
-const TAPA_ABAJO = 290;
-const LADOS = 40;
-
 const ICONO_AVISO: Record<AvisoMapa, LucideIcon> = {
     sin_senal: WifiOff,
     otro_dia: CalendarX,
@@ -57,19 +52,23 @@ export function MiRuta() {
     const { campo, colores } = useTema();
     const { duracion, d } = useMovimiento();
     const margen = useSafeAreaInsets();
-    const ruta = useMemo(() => rutaMapa(estado), [estado]);
+    const { height } = useWindowDimensions();
+    const { ordenes, ruta: publicada } = estado;
+    const ruta = useMemo(() => rutaMapa({ ordenes, ruta: publicada }), [ordenes, publicada]);
     const [elegidaId, setElegidaId] = useState<number | null>(null);
     const [abierta, setAbierta] = useState(false);
     const [sinMapa, setSinMapa] = useState(false);
     const [centrado, setCentrado] = useState(false);
-    const { yo, leer } = useMiPosicion(servicios.posicion);
+    // Lee solo: con la ubicación del teléfono apagada no saca el cuadro de Android para encenderla.
+    const leerPosicion = useCallback(() => servicios.posicion(undefined, { sinDialogo: true }), [servicios]);
+    const { yo, leer } = useMiPosicion(leerPosicion);
     const camara = useRef<CamaraMapa>(null);
     // La que tocó (si sigue siendo suya) o, si no, la siguiente.
     const enTarjeta = ruta.paradas.find((p) => p.orden.id === elegidaId) ?? ruta.siguiente;
     const ahora = useAhora(60_000);
     const avisos = avisosMapa(ruta, estado, ahora);
 
-    const margenes = useMemo<Margenes>(() => ({ top: margen.top + TAPA_ARRIBA + TAPA_AVISO * avisos.length, right: LADOS, bottom: margen.bottom + TAPA_ABAJO, left: LADOS }), [margen.top, margen.bottom, avisos.length]);
+    const margenes = useMemo(() => margenesMapa(height, { top: margen.top, bottom: margen.bottom }, avisos.length), [height, margen.top, margen.bottom, avisos.length]);
     // Solo el encuadre con que abre: después lo mueve el técnico o los botones.
     const [inicial] = useState(() => ({ ...encuadre(cajaRuta(ruta)), padding: margenes }));
 
@@ -87,6 +86,12 @@ export function MiRuta() {
             irA(punto);
         }
     };
+    // Estable para las marcas (`memo`): una lectura de la ubicación no las vuelve a dibujar todas.
+    const elegirActual = useRef(elegir);
+    useEffect(() => {
+        elegirActual.current = elegir;
+    });
+    const alTocarMarca = useCallback((id: number) => elegirActual.current(id), []);
     const centrar = async () => {
         if (centrado) {
             verTodo();
@@ -123,7 +128,7 @@ export function MiRuta() {
             {conMapa ? (
                 <LimiteMapa alFallar={fallar}>
                     <Suspense fallback={null}>
-                        <MapaNativo ruta={ruta} elegida={enTarjeta?.orden.id ?? null} yo={yo} inicial={inicial} camara={camara} alElegir={elegir} alFallar={fallar} />
+                        <MapaNativo ruta={ruta} elegida={enTarjeta?.orden.id ?? null} yo={yo} inicial={inicial} camara={camara} alElegir={alTocarMarca} alFallar={fallar} />
                     </Suspense>
                 </LimiteMapa>
             ) : null}
@@ -224,32 +229,40 @@ class LimiteMapa extends Component<{ alFallar: () => void; children: ReactNode }
 
 /**
  * Dónde está el técnico, solo para dibujarlo: al abrir, cada 20 s y al centrar, siempre con la app
- * al frente. Sin permiso o sin lectura, `null` (nunca un punto viejo).
+ * al frente. Al ir a otra app el punto se borra (la lectura que venía en camino también se descarta)
+ * y al volver se lee de nuevo. Sin permiso o sin lectura, `null` (nunca un punto viejo).
  */
 function useMiPosicion(posicion: () => Promise<{ lat: number; lon: number } | null>) {
     const [yo, setYo] = useState<PuntoMapa | null>(null);
-    const vivo = useRef(true);
+    const alFrente = useRef(true);
     const leer = useCallback(async (): Promise<PuntoMapa | null> => {
         const p = await posicion().catch(() => null);
-        const punto: PuntoMapa | null = p ? [p.lon, p.lat] : null;
-        if (vivo.current) {
-            setYo(punto);
-        }
+        const punto: PuntoMapa | null = p && alFrente.current ? [p.lon, p.lat] : null;
+        setYo(punto);
         return punto;
     }, [posicion]);
     useEffect(() => {
-        vivo.current = true;
-        const alFrente = () => AppState.currentState !== "background" && AppState.currentState !== "inactive";
-        const revisar = () => {
-            if (alFrente()) {
-                void leer();
-            }
+        let reloj: ReturnType<typeof setInterval> | undefined;
+        const empezar = () => {
+            void leer();
+            reloj = setInterval(() => void leer(), REFRESCO_POSICION_MS);
         };
-        revisar();
-        const t = setInterval(revisar, REFRESCO_POSICION_MS);
+        alFrente.current = true;
+        const quitar = escucharPlano((v) => {
+            alFrente.current = v;
+            if (v) {
+                empezar();
+            } else {
+                clearInterval(reloj);
+                setYo(null);
+            }
+        });
+        if (alFrente.current) {
+            empezar();
+        }
         return () => {
-            vivo.current = false;
-            clearInterval(t);
+            quitar();
+            clearInterval(reloj);
         };
     }, [leer]);
     return { yo, leer };

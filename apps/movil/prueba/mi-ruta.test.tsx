@@ -5,10 +5,10 @@ import type { OrdenCampo, RutaCampo } from "@iris/sync";
 import { hoyEnGuatemala } from "@iris/sync/campo";
 import { montar, ordenDePrueba, paqueteDePrueba, type Montaje } from "@iris/sync/pruebas";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { BackHandler, Linking, StyleSheet } from "react-native";
+import { AppState, BackHandler, Linking, StyleSheet } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
-import { avisosMapa, desdeCuando, encuadre, linea, TOPE_CACHE_MAPA } from "../src/campo/mapa";
+import { avisosMapa, desdeCuando, encuadre, linea, margenesMapa, TOPE_CACHE_MAPA } from "../src/campo/mapa";
 import { ESPERA_BORRAR_MAPA_MS, vaciarCacheMapa } from "../src/campo/mapa-cache";
 import "../src/componentes/mapa";
 import { abrirCampo, avisoArriba, type OpcionesArnes } from "./arnes";
@@ -105,7 +105,7 @@ describe.each(["light", "dark"] as const)("mi ruta en el mapa (%s)", (esquema) =
         // Pantalla completa: sin la isla de menú. La atribución, a la vista.
         expect(screen.queryByRole("tab", { name: /Agenda/ })).toBeNull();
         expect(screen.getByText("© OpenStreetMap")).toBeTruthy();
-        expect(mapa.inicial).toMatchObject({ bounds: [-90.53, 14.6, -90.5, 14.62] });
+        await waitFor(() => expect(mapa.inicial).toMatchObject({ bounds: [-90.53, 14.6, -90.5, 14.62] }));
         expect(mapa.estilo?.layers.find((l) => l.id === "osm")?.paint).toEqual(esquema === "dark" ? expect.objectContaining({ "raster-brightness-max": 0.62 }) : undefined);
         // Botones de 44 px o más.
         expect(StyleSheet.flatten(screen.getByTestId("marca-1").props.style).height).toBeGreaterThanOrEqual(44);
@@ -190,20 +190,86 @@ describe("dónde estoy", () => {
         expect(mapa.movimientos.at(-1)).toHaveProperty("bounds");
     });
 
-    it("deja de leer la ubicación al salir del mapa", async () => {
+    it("lee sin sacar el cuadro de Android para encender la ubicación, también al centrar", async () => {
         const posicion = jest.fn(async () => null);
         await abrirMapa(await conRuta(), { servicios: { posicion } });
-        jest.useFakeTimers();
-        try {
-            await fireEvent.press(screen.getByTestId("volver-mapa"));
-            const antes = posicion.mock.calls.length;
-            await act(async () => {
-                jest.advanceTimersByTime(120_000);
+        await screen.findByTestId("mapa-ruta");
+        await fireEvent.press(screen.getByTestId("centrar"));
+        await waitFor(() => expect(posicion.mock.calls.length).toBeGreaterThan(1));
+        expect(posicion.mock.calls.every((c: unknown[]) => (c[1] as { sinDialogo?: boolean } | undefined)?.sinDialogo === true)).toBe(true);
+    });
+
+    describe("con el reloj falso desde antes de abrir", () => {
+        const avanzar = (ms: number) =>
+            act(async () => {
+                await jest.advanceTimersByTimeAsync(ms);
             });
-            expect(posicion.mock.calls.length).toBe(antes);
-        } finally {
-            jest.useRealTimers();
+        /** Primer y segundo plano de la app: los oyentes de AppState y su estado actual. */
+        function plano() {
+            const oyentes = new Set<(e: "active" | "background") => void>();
+            const real = AppState.addEventListener.bind(AppState);
+            const antes = Object.getOwnPropertyDescriptor(AppState, "currentState");
+            let actual = "active";
+            Object.defineProperty(AppState, "currentState", { configurable: true, get: () => actual });
+            jest.spyOn(AppState, "addEventListener").mockImplementation((tipo, fn) => {
+                if (tipo !== "change") {
+                    return real(tipo, fn);
+                }
+                oyentes.add(fn as (e: "active" | "background") => void);
+                return { remove: () => void oyentes.delete(fn as (e: "active" | "background") => void) } as ReturnType<typeof real>;
+            });
+            restaurar = () => (antes ? Object.defineProperty(AppState, "currentState", antes) : Reflect.deleteProperty(AppState, "currentState"));
+            return (e: "active" | "background") =>
+                act(async () => {
+                    actual = e;
+                    [...oyentes].forEach((fn) => fn(e));
+                });
         }
+        let restaurar: () => unknown = () => undefined;
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => {
+            restaurar();
+            restaurar = () => undefined;
+            jest.useRealTimers();
+        });
+
+        it("lee cada 20 s con el mapa a la vista y deja de leer al salir", async () => {
+            const posicion = jest.fn(async () => ({ lat: 14.605, lon: -90.515, precision: 8 }));
+            await abrirMapa(await conRuta(), { servicios: { posicion } });
+            expect(posicion).toHaveBeenCalledTimes(1);
+            await avanzar(60_000);
+            expect(posicion).toHaveBeenCalledTimes(4);
+            await fireEvent.press(screen.getByTestId("volver-mapa"));
+            expect(screen.queryByTestId("mi-ruta")).toBeNull();
+            await avanzar(120_000);
+            expect(posicion).toHaveBeenCalledTimes(4);
+        });
+
+        it("al ir a otra app borra el punto, no lee (ni acepta una lectura tardía) y al volver lee de nuevo", async () => {
+            const cambiar = plano();
+            let responder: (p: { lat: number; lon: number; precision: number }) => void = () => undefined;
+            const aqui = { lat: 14.605, lon: -90.515, precision: 8 };
+            const posicion = jest.fn(async () => aqui);
+            await abrirMapa(await conRuta(), { servicios: { posicion } });
+            await avanzar(10);
+            expect(screen.getByLabelText("Tu ubicación")).toBeTruthy();
+            // Una lectura queda en camino cuando se va a otra app.
+            posicion.mockImplementationOnce(() => new Promise((listo) => (responder = listo)));
+            await avanzar(20_000);
+            const antes = posicion.mock.calls.length;
+            await cambiar("background");
+            expect(screen.queryByLabelText("Tu ubicación")).toBeNull();
+            await act(async () => responder(aqui));
+            expect(screen.queryByLabelText("Tu ubicación")).toBeNull();
+            await avanzar(120_000);
+            expect(posicion).toHaveBeenCalledTimes(antes);
+
+            await cambiar("active");
+            expect(posicion).toHaveBeenCalledTimes(antes + 1);
+            expect(screen.getByLabelText("Tu ubicación")).toBeTruthy();
+            await avanzar(20_000);
+            expect(posicion).toHaveBeenCalledTimes(antes + 2);
+        });
     });
 });
 
@@ -271,6 +337,34 @@ describe("lo que puede faltar", () => {
         expect(screen.getByTestId("marca-2")).toBeTruthy();
     });
 
+    it("sin calles guardadas: queda el fondo liso debajo y todo lo demás, sin decir que el mapa falló", async () => {
+        mapa.fallar = "despues";
+        await abrirMapa(await conRuta());
+        await screen.findByTestId("marca-2");
+        const [primera, segunda] = mapa.estilo?.layers ?? [];
+        expect(primera).toMatchObject({ type: "background", paint: { "background-color": expect.stringMatching(/^#/) } });
+        expect(segunda).toMatchObject({ id: "osm", type: "raster" });
+        expect(screen.queryByTestId("aviso-sin-mapa")).toBeNull();
+        for (const id of ["marca-1", "marca-2", "marca-3", "marca-salida", "trazo-hecho", "trazo-por-hacer"]) {
+            expect(screen.getByTestId(id)).toBeTruthy();
+        }
+        // Se sigue pudiendo usar: tocar, centrar y la lista.
+        await fireEvent.press(screen.getByTestId("marca-3"));
+        expect(mapa.movimientos.at(-1)).toMatchObject({ center: [-90.53, 14.62] });
+    });
+
+    it("mover la cámara antes de que el mapa termine de abrir no rompe la pantalla", async () => {
+        await abrirMapa(await conRuta());
+        await screen.findByTestId("marca-2");
+        const camara = mapa.camara;
+        await fireEvent.press(screen.getByTestId("volver-mapa"));
+        expect(() => camara?.setStop({})).toThrow(/ref is null/);
+        // La misma llamada desde la pantalla, con el mapa sin medir todavía.
+        await fireEvent.press(await screen.findByTestId("mosaico-ruta"));
+        await fireEvent.press(screen.getByTestId("centrar"));
+        expect(await screen.findByTestId("marca-2")).toBeTruthy();
+    });
+
     it.each(["lanza", "no carga"])("si el mapa nativo %s, queda la lista con la siguiente parada", async (modo) => {
         jest.spyOn(console, "error").mockImplementation(() => undefined);
         mapa.lanzar = modo === "lanza";
@@ -293,6 +387,8 @@ describe("calles del mapa", () => {
         expect(patron.test("https://tile.openstreetmap.org/12/1/2.png")).toBe(true);
         expect(patron.test("https://iris.prueba/tile.openstreetmap.org/")).toBe(false);
         expect(mapa.tope).toBe(TOPE_CACHE_MAPA);
+        // Los avisos de red llevan la dirección de cada imagen: no van al registro del teléfono.
+        expect(mapa.nivel).toBe("error");
     });
 
     it("al cerrar sesión se borran las guardadas; si lo nativo falla o tarda, no detiene el cierre", async () => {
@@ -312,7 +408,46 @@ describe("calles del mapa", () => {
     });
 });
 
+describe("con 100 paradas", () => {
+    it("otra sincronización o una lectura de la ubicación no vuelven a dibujar las marcas ni el recorrido", async () => {
+        const n = Array.from({ length: 100 }, (_, i) => i + 1);
+        const muchas: RutaCampo = { ...RUTA, ordenIds: n, totalParadas: 100, paradas: n.map((i) => parada(i, i, { llegadaEstimada: "2026-10-28T15:00:00Z" })), trazo: n.map((i): [number, number] => [-90.5 - i / 1000, 14.6]) };
+        let paso = 0;
+        const posicion = jest.fn(async () => ({ lat: 14.6 + (paso += 1) / 1000, lon: -90.5, precision: 5 }));
+        const m = await conRuta(muchas, n.map((i) => ordenDePrueba(i, { lat: 14.6, lon: -90.5 - i / 1000 })));
+        await abrirMapa(m, { servicios: { posicion } });
+        await screen.findByTestId("marca-100");
+        await screen.findByLabelText("Tu ubicación");
+        const antes = { ...mapa.dibujos };
+        const antesDelRecorrido = mapa.datos["trazo-por-hacer"]?.length;
+        const ordenes = m.motor.obtenerEstado().ordenes;
+        await act(() => m.motor.cargarPaquete(hoyEnGuatemala()));
+        expect(m.motor.obtenerEstado().ordenes).not.toBe(ordenes);
+        await fireEvent.press(screen.getByTestId("centrar"));
+        await screen.findByRole("button", { name: "Ver toda la ruta" });
+        expect(mapa.dibujos["yo"]).toBeGreaterThan(antes["yo"] ?? 0);
+        for (const i of n) {
+            expect(mapa.dibujos[`parada-${i}`]).toBe(antes[`parada-${i}`]);
+        }
+        expect(mapa.datos["trazo-por-hacer"]).toHaveLength(antesDelRecorrido ?? -1);
+        // Elegir una solo dibuja la que deja y la que toma el lugar.
+        await fireEvent.press(screen.getByTestId("marca-50"));
+        expect(n.filter((i) => mapa.dibujos[`parada-${i}`] !== antes[`parada-${i}`])).toEqual([1, 50]);
+        expect(StyleSheet.flatten(screen.getByTestId("marker-parada-50").props.style).zIndex).toBe(3);
+        expect(StyleSheet.flatten(screen.getByTestId("marker-parada-1").props.style).zIndex).toBe(2);
+    });
+});
+
 describe("cuentas del mapa", () => {
+    it.each([480, 640, 844])("márgenes del encuadre en %i px de alto: enteros y con al menos un tercio libre", (alto) => {
+        for (const avisos of [0, 2, 5]) {
+            const m = margenesMapa(alto, { top: 47, bottom: 34 }, avisos);
+            expect(Object.values(m).every(Number.isInteger)).toBe(true);
+            expect(alto - m.top - m.bottom).toBeGreaterThanOrEqual(alto * 0.34);
+        }
+        expect(margenesMapa(844, { top: 24, bottom: 16 }, 0)).toEqual({ top: 124, right: 40, bottom: 306, left: 40 });
+    });
+
     it("encuadre: una zona, un punto si todo está junto y Guatemala sin nada", () => {
         expect(encuadre([[-90.6, 14.5], [-90.5, 14.7]])).toEqual({ bounds: [-90.6, 14.5, -90.5, 14.7] });
         expect(encuadre([[-90.5, 14.6], [-90.5, 14.6]])).toEqual({ center: [-90.5, 14.6], zoom: 15 });
