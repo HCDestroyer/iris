@@ -7,6 +7,7 @@ import { api, resolver } from "@/lib/api/cliente";
 import { mensajeDeError } from "@/lib/api/errores";
 import { horaDe, type Dia } from "@/lib/despacho/fechas";
 import { entradaProponer, errorDeRuta, MOTIVOS_MOTOR, rutasDelDia, type Ruta, type RutaDetalle } from "@/lib/despacho/rutas";
+import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 
 /** Lo que se pide sobre la ruta de un técnico: proponerla (o reordenarla) o publicar el borrador. */
@@ -50,6 +51,8 @@ type Opciones = {
  * Proponer siempre rehace el borrador del día, se esté viendo o no. Por eso se vuelven a leer las rutas
  * justo antes: va la `version` del que haya (si cambia después, 409) y, si alguien ordenó sus paradas a
  * mano, se confirma antes de borrarlo.
+ *
+ * Nada se escribe ni se muestra si la empresa elegida ya no es la de la pantalla.
  */
 export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, alEncontrar }: Opciones) {
     const [error, setError] = useState<ErrorAccion | null>(null);
@@ -58,6 +61,7 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, a
     const [recienPropuesta, setRecienPropuesta] = useState(false);
     const clave = useClaveIdempotencia();
     const anterior = useRef("");
+    const empresa = useEmpresaPantalla();
     const montado = useRef(true);
     useEffect(() => {
         montado.current = true;
@@ -81,8 +85,11 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, a
         let borrador: Ruta | null;
         try {
             const suyas = await leerSuyas();
-            // Salió de la ruta (o cambió de empresa) mientras se leía: ya no se propone.
-            if (!montado.current) return;
+            // Salió de la ruta o cambió de empresa mientras se leía: ni se propone ni se pregunta.
+            if (!montado.current || !empresa.vigente()) {
+                setEnviando(false);
+                return;
+            }
             borrador = rutasDelDia(suyas).borrador;
             // Con otra versión que la que se ve, la API responde 409 y no se pierde nada: no hace falta preguntar.
             const loBorraria = borrador?.modo === "manual" && (p.version === undefined || p.version === borrador.version) && !(p.ordenIds && p.desde === borrador.id);
@@ -101,6 +108,11 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, a
     }
 
     async function enviar(p: PeticionRuta): Promise<void> {
+        // También al publicar o al confirmar el modal: pudo cambiar desde que se abrió.
+        if (!empresa.vigente()) {
+            setEnviando(false);
+            return;
+        }
         // La misma clave solo repite lo mismo: otra petición (otra salida, otro orden) lleva la suya.
         const huella = JSON.stringify(p);
         if (anterior.current !== huella) clave.renovar();
@@ -111,8 +123,8 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, a
             const params = { header: { "Idempotency-Key": clave.actual() } };
             const r: RutaDetalle =
                 p.accion === "publicar"
-                    ? await resolver(api().POST("/api/v1/rutas/{id}/publicar", { params: { ...params, path: { id: p.rutaId } }, body: { version: p.version } }))
-                    : await resolver(api().POST("/api/v1/rutas/proponer", { params, body: entradaProponer({ tecnicoId, fecha: dia, ...p }) }));
+                    ? await resolver(api().POST("/api/v1/rutas/{id}/publicar", { params: { ...params, path: { id: p.rutaId } }, body: { version: p.version }, headers: empresa.cabeceras }))
+                    : await resolver(api().POST("/api/v1/rutas/proponer", { params, body: entradaProponer({ tecnicoId, fecha: dia, ...p }), headers: empresa.cabeceras }));
             clave.renovar();
             if (p.accion === "proponer") setRecienPropuesta(true);
             await alHecho(r, p.accion === "publicar" ? `Ruta de ${nombre} publicada: el técnico ya la ve.` : p.ordenIds ? "Orden de las paradas actualizado." : `Ruta de ${nombre} propuesta.`);
@@ -132,6 +144,7 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, a
             const { borrador: b, publicada } = rutasDelDia(suyas);
             const ruta = b ?? publicada;
             const detalle = ruta ? await resolver(api().GET("/api/v1/rutas/{id}", { params: { path: { id: ruta.id } } })) : null;
+            if (!montado.current || !empresa.vigente()) return;
             await alRecargar(suyas, detalle);
             setError(null);
         } catch (e) {

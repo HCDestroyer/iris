@@ -593,26 +593,83 @@ test("B5 · «Detener» mientras lee las rutas de un técnico: ya no propone", a
     expect(propuestas(api)).toHaveLength(0);
 });
 
-test("B5 · cambiar de empresa a mitad de «Armar»: ninguna propuesta", async ({ page }) => {
+/**
+ * Abre el Mapa en Cable Norte y retiene la relectura de las rutas del técnico y, al cambiar de empresa,
+ * `GET /yo`: el rato en que la cabecera ya es la nueva y la pantalla todavía es la vieja.
+ */
+async function conRelecturaRetenida(page: Page) {
     const api = await simularApi(page, { despacho: true, empresas: EMPRESAS });
     sanear(api);
     await simularTeselas(page);
     await page.goto("/mapa");
     await page.getByRole("list", { name: "Empresas" }).getByRole("button", { name: "Cable Norte" }).click();
     await verRutas(page);
-    let soltar: (() => void) | undefined;
+    const espera: { rutas?: () => void; yo?: () => void } = {};
     await page.route(/\/api\/v1\/rutas\?.*tecnicoId=/, async (route) => {
-        await new Promise<void>((resolver) => (soltar = resolver));
+        await new Promise<void>((resolver) => (espera.rutas = resolver));
         await route.fallback();
     });
+    return {
+        api,
+        relecturaPedida: () => expect.poll(() => espera.rutas !== undefined).toBe(true),
+        /** Elige Fibra Sur con `/yo` retenido y suelta la relectura antes que él. */
+        async cambiarDeEmpresa() {
+            await page.route("**/api/v1/yo", async (route) => {
+                await new Promise<void>((resolver) => (espera.yo = resolver));
+                await route.fallback();
+            });
+            await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
+            await expect.poll(() => espera.yo !== undefined).toBe(true);
+            const leida = page.waitForResponse((r) => /\/rutas\?.*tecnicoId=/.test(r.url()));
+            espera.rutas?.();
+            await leida;
+            await page.waitForTimeout(500);
+        },
+        soltarYo: async () => {
+            espera.yo?.();
+            await expect.poll(() => api.peticiones.filter((p) => p.ruta === RUTAS).at(-1)?.empresa).toBe("20");
+        },
+    };
+}
+
+test("B5 · cambiar de empresa a mitad de «Armar»: ninguna propuesta, aunque la pantalla siga montada", async ({ page }) => {
+    const e = await conRelecturaRetenida(page);
     await page.getByRole("button", { name: "Armar las rutas de hoy" }).click();
-    await expect.poll(() => soltar !== undefined).toBe(true);
-    await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
+    await e.relecturaPedida();
+    await e.cambiarDeEmpresa();
+    await expect(page.getByTestId("avance-armar").getByRole("status")).toContainText("se detuvo en 0 de 2");
+    expect(propuestas(e.api)).toHaveLength(0);
+    await e.soltarYo();
+    expect(propuestas(e.api)).toHaveLength(0);
+});
+
+test("cambiar de empresa mientras se relee antes de proponer: nada se escribe en la otra", async ({ page }) => {
+    const e = await conRelecturaRetenida(page);
+    await abrirRuta(page, "Jorge Méndez");
+    const ruta = page.getByTestId("ruta-elegida");
+    await ruta.getByRole("radio", { name: "Bodega" }).click();
+    await e.relecturaPedida();
+    await e.cambiarDeEmpresa();
+    expect(propuestas(e.api)).toHaveLength(0);
+    // La pantalla vieja sigue a la vista hasta que responda /yo: publicar desde ella tampoco sale.
     await cerrarMenu(page);
-    await expect.poll(() => api.peticiones.filter((p) => p.ruta === RUTAS).at(-1)?.empresa).toBe("20");
-    soltar?.();
-    await page.waitForTimeout(1_500);
-    expect(propuestas(api)).toHaveLength(0);
+    await ruta.getByRole("button", { name: "Publicar al técnico" }).click();
+    await page.waitForTimeout(500);
+    expect(e.api.peticiones.filter((p) => p.metodo === "POST" && p.ruta.startsWith(RUTAS))).toHaveLength(0);
+    await e.soltarYo();
+    expect(e.api.peticiones.filter((p) => p.metodo === "POST" && p.ruta.startsWith(RUTAS))).toHaveLength(0);
+});
+
+test("cambiar de empresa con un borrador ordenado a mano: ni siquiera pregunta", async ({ page }) => {
+    const e = await conRelecturaRetenida(page);
+    Object.assign(rutaDe(e.api, JORGE), { modo: "manual" });
+    await abrirRuta(page, "Jorge Méndez");
+    await page.getByTestId("ruta-elegida").getByRole("button", { name: /^Acciones de la ruta/ }).click();
+    await page.getByRole("menuitem", { name: "Que la ordene Iris" }).click();
+    await e.relecturaPedida();
+    await e.cambiarDeEmpresa();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(propuestas(e.api)).toHaveLength(0);
 });
 
 test("B7 · quitar y guardar el punto de partida llevan claves distintas, y siempre hay «Cancelar»", async ({ page }) => {

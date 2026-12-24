@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi } from "@/lib/api/errores";
 import type { Dia } from "@/lib/despacho/fechas";
-import { empresaGuardada } from "@/lib/empresa";
+import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
 import { decisionArmar, entradaProponer, errorDeRuta, esRechazoDeSalida, MOTIVOS_OMITIDA, textoParadas, type RutaDetalle } from "@/lib/despacho/rutas";
 
 export type TecnicoPorArmar = { tecnicoId: number; nombre: string; pendientes: number };
@@ -23,6 +23,7 @@ export function useArmarRutas({ dia, alRuta }: { dia: Dia; alRuta: (r: RutaDetal
     const [estado, setEstado] = useState<EstadoArmar | null>(null);
     const parar = useRef(false);
     const enCurso = useRef(false);
+    const empresa = useEmpresaPantalla();
     useEffect(() => {
         parar.current = false;
         return () => {
@@ -46,6 +47,7 @@ export function useArmarRutas({ dia, alRuta }: { dia: Dia; alRuta: (r: RutaDetal
                     api().POST("/api/v1/rutas/proponer", {
                         params: { header: { "Idempotency-Key": nuevaClaveIdempotencia() } },
                         body: entradaProponer({ tecnicoId: t.tecnicoId, fecha: dia, version: decision.version, salida: de }),
+                        headers: empresa.cabeceras,
                     }),
                 );
             let decidio = false;
@@ -69,8 +71,7 @@ export function useArmarRutas({ dia, alRuta }: { dia: Dia; alRuta: (r: RutaDetal
         parar.current = false;
         const resultados: ResultadoArmar[] = [];
         let seguir = true;
-        const empresa = empresaGuardada();
-        const detenida = () => parar.current || empresaGuardada() !== empresa;
+        const detenida = () => parar.current || !empresa.vigente();
         for (const t of tecnicos) {
             if (detenida() || !seguir) break;
             setEstado({ total: tecnicos.length, hechas: resultados.length, actual: t.nombre, resultados: [...resultados], terminado: false, detenido: false });
