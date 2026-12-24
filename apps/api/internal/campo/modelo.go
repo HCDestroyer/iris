@@ -71,6 +71,7 @@ type Orden struct {
 	Estado           string        `json:"estado" enum:"pendiente,programada,en_camino,en_sitio,pausada,cerrada,fallida,cancelada"`
 	ProgramadaInicio *time.Time    `json:"programadaInicio" nullable:"true"`
 	ProgramadaFin    *time.Time    `json:"programadaFin" nullable:"true"`
+	Situacion        *string       `json:"situacion,omitempty" required:"false" enum:"sin_tecnico,asignada_sin_fecha" doc:"Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos"`
 	EnCaminoEn       *time.Time    `json:"enCaminoEn" nullable:"true"`
 	EnSitioEn        *time.Time    `json:"enSitioEn" nullable:"true"`
 	FinalizadaEn     *time.Time    `json:"finalizadaEn" nullable:"true" doc:"Cierre, falla o cancelación"`
@@ -102,8 +103,26 @@ func aOrden(f campobd.CampoOrden, tipo string) Orden {
 		Resultado: f.Resultado, MotivoFalla: f.MotivoFalla, Motivo: f.Motivo, Version: f.Version,
 		CreadoEn: f.CreatedAt, ActualizadoEn: f.UpdatedAt, Origen: f.Origen,
 		PausadaDesde: f.PausadaDesde, PausadaEn: f.PausadaEn, TiempoPausadoSeg: f.PausadaSeg,
-		DatosArgosCambiados: datosArgosDe(f), Prioridad: f.Prioridad,
+		DatosArgosCambiados: datosArgosDe(f), Prioridad: f.Prioridad, Situacion: situacionDe(f),
 	}
+}
+
+// Situaciones de una orden pendiente: qué falta para que alguien vaya (filtro situacion de GET
+// /ordenes, la misma regla en SQL).
+const (
+	SituacionSinTecnico       = "sin_tecnico"        // pendiente sin técnico
+	SituacionAsignadaSinFecha = "asignada_sin_fecha" // pendiente con técnico y sin cita
+)
+
+// situacionDe: sin_tecnico, asignada_sin_fecha o nil.
+func situacionDe(f campobd.CampoOrden) *string {
+	if f.Estado != EstadoPendiente {
+		return nil
+	}
+	if f.TecnicoID == nil {
+		return ptr(SituacionSinTecnico)
+	}
+	return ptr(SituacionAsignadaSinFecha)
 }
 
 // ItemChecklist es un ítem de un formulario de la orden con la marca vigente (si la hay).

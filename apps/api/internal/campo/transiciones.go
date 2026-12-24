@@ -192,6 +192,9 @@ func (m *Modulo) nuevoCancelarOrden() *auditoria.Caso[EntradaMotivo, Orden] {
 				}
 			}
 			despues.Estado, despues.FinalizadaEn, despues.Resultado, despues.Motivo = EstadoCancelada, &ahora, ptr("cancelada"), &motivo
+			// Sin cita no queda hora: la ficha y la lista no muestran una visita que no existe (el
+			// historial conserva la que tuvo).
+			despues.ProgramadaInicio, despues.ProgramadaFin = nil, nil
 			if _, err := pendientes.DetenerPasos(ctx, t, antes.ID, pendientes.ComoCancelada, actorUsuario(t), ahora); err != nil {
 				return antes, "", err
 			}
@@ -250,6 +253,7 @@ func (m *Modulo) nuevoReabrirOrden() *auditoria.Caso[EntradaMotivo, Orden] {
 			despues := antes
 			despues.Estado, despues.FinalizadaEn, despues.Resultado, despues.MotivoFalla = EstadoPendiente, nil, nil, nil
 			despues.EnCaminoEn, despues.EnSitioEn, despues.Motivo = nil, nil, &motivo
+			despues.ProgramadaInicio, despues.ProgramadaFin = nil, nil
 			// Vuelve a pendiente: hay que programarla de nuevo (otra cita).
 			if err := m.cfg.Agenda.QuitarCita(ctx, t, antes.ID, fmt.Sprintf("La orden %s se reabrió (vuelve a pendiente)", antes.Numero)); err != nil {
 				return antes, "", err

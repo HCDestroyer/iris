@@ -610,6 +610,11 @@ func TestRutaNombreDelCliente(t *testing.T) {
 	}
 	otra := deber(s.e.ag.CrearZona.Ejecutar(s.cs, agenda.EntradaCrearZona{Nombre: "Otra zona " + pruebas.Unico()}))(t)
 	otraCuadrilla := deber(s.e.ag.CrearCuadrilla.Ejecutar(s.cs, agenda.EntradaCrearCuadrilla{Nombre: "Otra cuadrilla " + pruebas.Unico()}))(t)
+	// Al programarlas, las órdenes tomaron la cuadrilla del técnico: aquí se le quita para probar
+	// que la cuadrilla del técnico deja ver la ruta sin dejar ver las órdenes.
+	if _, err := pool.Exec(t.Context(), `UPDATE campo.ordenes SET cuadrilla_id = NULL WHERE cuadrilla_id = $1`, s.cuadrilla); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(t.Context(), `UPDATE campo.ordenes SET cuadrilla_id = $1 WHERE id = $2`, otraCuadrilla.ID, s.oC.ID); err != nil {
 		t.Fatal(err)
 	}

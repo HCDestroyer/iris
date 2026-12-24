@@ -301,3 +301,43 @@ func TestTareaPropiaIDDeOtraEmpresa(t *testing.T) {
 		t.Fatalf("devolvió la tarea de la otra empresa: %+v", got.Tarea)
 	}
 }
+
+// GET /agenda trae las tareas del rango de los técnicos visibles (los mismos filtros que las
+// ausencias), sin las anuladas: el panel las pinta y los huecos que ofrece cuadran con ellas.
+func TestCalendarioConTareas(t *testing.T) {
+	e := nuevoEntorno()
+	sup := usuarioCon(t, rol("supervisor"))
+	cs := como(t, sup, "supervisor")
+	cu := deber(e.ag.CrearCuadrilla.Ejecutar(cs, agenda.EntradaCrearCuadrilla{Nombre: "Calendario tareas " + pruebas.Unico()}))(t)
+	otra := deber(e.ag.CrearCuadrilla.Ejecutar(cs, agenda.EntradaCrearCuadrilla{Nombre: "Otra cuadrilla " + pruebas.Unico()}))(t)
+	tec := usuarioCon(t, rol("tecnico"))
+	fichaCon(t, e, cs, tec, &cu.ID)
+	ajeno := usuarioCon(t, rol("tecnico"))
+	fichaCon(t, e, cs, ajeno, &otra.ID)
+	ct := como(t, tec, "tecnico")
+
+	viva := deber(e.ag.CrearTarea.Ejecutar(ct, agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Recoger material", gt(2, 9, 0), 60)}))(t)
+	anulada := deber(e.ag.CrearTarea.Ejecutar(ct, agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Ya no", gt(2, 13, 0), 30)}))(t)
+	deber(e.ag.AnularTarea.Ejecutar(cs, agenda.EntradaAnularTarea{ID: anulada.Tarea.ID, Version: 1}))(t)
+	fuera := deber(e.ag.CrearTarea.Ejecutar(ct, agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Otro día", gt(3, 9, 0), 30)}))(t)
+	deber(e.ag.CrearTarea.Ejecutar(como(t, ajeno, "tecnico"), agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("De otro", gt(2, 10, 0), 30)}))(t)
+
+	desp := usuarioCon(t, rol("despacho"))
+	cd := como(t, desp, "despacho")
+	rango := agenda.EntradaCalendario{Desde: gt(2, 0, 0).Format(time.RFC3339), Hasta: gt(3, 0, 0).Format(time.RFC3339), TecnicoID: tec}
+	cal := deber(e.ag.Calendario.Ejecutar(cd, rango))(t)
+	if len(cal.Tareas) != 1 || cal.Tareas[0].ID != viva.Tarea.ID || cal.Tareas[0].TecnicoID != tec || cal.Tareas[0].Que != "Recoger material" ||
+		!cal.Tareas[0].Fin.Equal(gt(2, 10, 0)) {
+		t.Fatalf("tareas del técnico en el día (sin la anulada ni la de mañana %s): %+v", fuera.Tarea.ID, cal.Tareas)
+	}
+	// Por cuadrilla: solo los técnicos de esa cuadrilla.
+	porCuadrilla := agenda.EntradaCalendario{Desde: rango.Desde, Hasta: rango.Hasta, CuadrillaID: otra.ID}
+	if cal := deber(e.ag.Calendario.Ejecutar(cd, porCuadrilla))(t); len(cal.Tareas) != 1 || cal.Tareas[0].TecnicoID != ajeno {
+		t.Fatalf("filtro por cuadrilla: %+v", cal.Tareas)
+	}
+	// Con alcance sobre la otra cuadrilla, las del técnico no se ven.
+	limitado := conAlcance(t, desp, map[string][]contexto.Alcance{"agenda.ver": {{CuadrillaID: otra.ID}}})
+	if cal := deber(e.ag.Calendario.Ejecutar(limitado, rango))(t); len(cal.Tareas) != 0 {
+		t.Fatalf("con alcance ajeno: %+v", cal.Tareas)
+	}
+}
