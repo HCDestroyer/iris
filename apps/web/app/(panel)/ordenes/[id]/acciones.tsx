@@ -128,7 +128,7 @@ export function useAccionesOrden({ orden, usuarios, tecnico, alHecho, recargar }
         ) : abierta === "quitar" ? (
             <DialogoQuitarTecnico orden={orden} nombre={tecnico} alCerrar={() => setAbierta(null)} alHecho={hecho} />
         ) : abierta ? (
-            <DialogoAccionOrden key={abierta} accion={abierta} orden={orden} usuarios={usuarios} alCerrar={() => setAbierta(null)} alHecho={hecho} recargar={recargar} />
+            <DialogoAccionOrden key={abierta} accion={abierta} orden={orden} alCerrar={() => setAbierta(null)} alHecho={hecho} recargar={recargar} />
         ) : null;
     return {
         accion: botonPrincipal("hidden lg:inline-flex"),
@@ -144,14 +144,12 @@ type PropsFormulario = { orden: Orden; enviar: Envio; pie: (etiqueta: string, en
 function DialogoAccionOrden({
     accion,
     orden,
-    usuarios,
     alCerrar,
     alHecho,
     recargar,
 }: {
     accion: AccionOrden;
     orden: Orden;
-    usuarios: readonly Usuario[] | null | undefined;
     alCerrar: () => void;
     alHecho: (o: Orden) => void;
     recargar: () => Promise<void>;
@@ -166,7 +164,7 @@ function DialogoAccionOrden({
         try {
             const o = await peticion(clave.current);
             clave.current = nuevaClaveIdempotencia();
-            avisar({ titulo: avisoOrden(accion, o, usuarios) });
+            avisar({ titulo: avisoOrden(accion, o) });
             alHecho(o);
         } catch (e) {
             clave.current = claveTrasError(e, clave.current);

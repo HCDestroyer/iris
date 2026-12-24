@@ -41,19 +41,12 @@ export function avisoTicket(accion: AccionTicketAviso, t: Pick<Schema<"Ticket">,
     }
 }
 
-export type AccionOrdenAviso = "asignar" | "programar" | "reprogramar" | "pausar" | "reanudar" | "cancelar" | "reabrir";
+/** Programar, reprogramar, asignar y quitar el técnico: `avisoProgramar` (lib/ordenes/programar.ts), igual en todas las pantallas. */
+export type AccionOrdenAviso = "pausar" | "reanudar" | "cancelar" | "reabrir";
 
-export function avisoOrden(accion: AccionOrdenAviso, o: Pick<Schema<"Orden">, "numero" | "tecnicoId">, usuarios?: readonly ConNombre[] | null): string {
+export function avisoOrden(accion: AccionOrdenAviso, o: Pick<Schema<"Orden">, "numero">): string {
     const n = `Orden ${o.numero}`;
     switch (accion) {
-        case "asignar": {
-            const t = nombreDe(usuarios, o.tecnicoId);
-            return o.tecnicoId == null ? `${n} sin técnico` : `${n} asignada${t ? ` a ${t}` : ""}`;
-        }
-        case "programar":
-            return `${n} programada`;
-        case "reprogramar":
-            return `${n} reprogramada`;
         case "pausar":
             return `${n} pausada`;
         case "reanudar":
