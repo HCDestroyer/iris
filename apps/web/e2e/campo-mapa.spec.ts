@@ -386,7 +386,7 @@ test("«Cómo llegar» de una orden sin ubicación va directo a Google Maps con 
     await simularTeselas(context);
     await simularApiCampo(page, { ordenes: ordenes({ 101: { lat: null, lon: null } }).slice(0, 1) });
     await page.goto("/campo");
-    await expect(page.locator('[data-slot="acciones-siguiente"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&destination=\D/);
+    await expect(page.locator('[data-slot="acciones-siguiente"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&destination=20%20Calle/);
 });
 
 test("letra grande en un teléfono chico: los avisos y la hoja no tapan la parada ni cortan la tarjeta", async ({ page, context }) => {
