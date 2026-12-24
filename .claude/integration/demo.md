@@ -25,8 +25,10 @@ de dos empresas.
 
 ## Pedidos
 
-- **Argos:** `es_demo` en el recurso de empresas (texto con su PR): al llegar, la sincronización
-  llama `demo.AplicarMarcaArgos` y se espeja `contratos/argosisp.md`.
+- **Argos §15 (acordado, espejado en `contratos/argosisp.md`):** `es_demo` del canje y del enlace ya
+  enciende la marca. Pendiente en Iris (I1): leer las empresas en la etapa §2.5, «Releer empresas»
+  (revisión periódica, activar o reactivar, botón y webhook de una empresa desconocida) y el retiro de
+  una empresa desactivada sin borrar.
 - **Argos (cerrado en argos-isp#491):** datos ficticios (+44 de Ofcom para ficción,
   `@argos-demo.invalid`, NIT `99…`, CUI del municipio 99). Iris los reconoce en `nucleo/demo` y usa
   los mismos rangos para lo suyo.

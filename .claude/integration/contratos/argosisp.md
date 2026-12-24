@@ -2894,3 +2894,14 @@ Todos son de negocio y no se reintentan, salvo `409 idempotencia_en_curso` y los
 - **Permiso:** `equipos_cliente.fijar_clave` está en los alcances de Iris (§1.1) desde esta versión; Argos lo suma a los tokens vigentes (migración `1796349773998_permisos_iris_0160`, idempotente y con su diff en `audit.cambios`). `equipos_cliente.ver_clave` **nunca** está en los alcances de Iris.
 - **Webhook:** ninguno nuevo para Iris. Argos emite internamente `servicio.equipos_cliente_cambiado` (`clave_cambiada`, `origen: iris | inventario | null`, nunca la clave) y no lo reenvía a Iris.
 - **Compatibilidad:** con Iris < 0.16.0, el técnico no anota claves desde Iris; se anotan en el panel de Argos.
+
+## 15. Empresas demo (`es_demo`)
+
+**Estado: acordado con Iris (24 dic 2026; espejo en iris#430), sin cambio de versión** (`es_demo` es un campo nuevo de solo lectura que un cliente anterior ignora).
+
+- **Recurso de empresas.** Cada empresa suma `es_demo: boolean`. Es de solo lectura: se fija al crearla y nunca cambia. Viene en `empresas[]` del canje (§1.3), en la etapa `empresas` de la primera sincronización (§2.5) y en la aprobación del enlace (§1.4). Iris la guarda en su instantánea y la muestra rotulada «Demo».
+- **Qué hace Argos con una empresa demo.** Nada sale a personas ni a equipos reales: notify, FEL, RouterOS, CoA, RADIUS, OLT, ACS, Nodo y pasarelas quedan `omitido` con motivo `empresa_demo`. Argos no pide avisos de WhatsApp a Iris para esos clientes.
+- **Pedido a Iris.** Con `es_demo: true`, Iris no manda WhatsApp, llamadas ni correos a los clientes o contactos de esa empresa, ni avisa de SLA o de campo a personas reales.
+- **Alcance.** La empresa entra al conector que ya existe (`usuarios.asignar_empresas`). No hay token nuevo. Respuesta de Iris: sin webhook nuevo; Iris relee las empresas (§2.5) en la revisión periódica de versión, al activar o reactivar el conector, con «Releer empresas» en Integraciones y al recibir un webhook de una empresa que no conoce (relee y, si sigue fuera de su alcance, lo descarta con motivo).
+- **Webhooks de la historia.** Argos marca el fin de la carga (`core.empresas.demo_cargada_en`) y no manda como webhook nada de esa empresa anterior a la marca: queda `descartado` en su lado. Iris toma la foto inicial con la primera sincronización (§2.5).
+- **Para siempre.** El libro y la auditoría de Argos no se borran. La empresa solo se desactiva. Respuesta de Iris: al leerla inactiva la deja inactiva (fuera de los selectores, sin crons, colas ni avisos, datos solo de lectura); no borra nada y `es_demo` nunca se apaga.

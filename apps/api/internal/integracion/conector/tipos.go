@@ -214,6 +214,9 @@ type EmpresaCanje struct {
 	ID     int64  `json:"id"`
 	Nombre string `json:"nombre,omitempty"`
 	NIT    string `json:"nit,omitempty"`
+	// EsDemo: empresa de prueba de Argos (contrato §15, solo lectura). Enciende la marca demo de
+	// Iris, que nunca se apaga desde Argos.
+	EsDemo bool `json:"es_demo,omitempty"`
 }
 
 var (

@@ -17,9 +17,10 @@ clientes** y **nunca toca otra empresa**.
 
 - Columna `nucleo.empresas.demo` con `demo_origen` (`argos` | `admin`), `demo_marcada_en` y
   `demo_marcada_por`.
-- **Se enciende sola** cuando la sincronización trae la empresa con `es_demo = true` (Argos la
-  expone de solo lectura en su recurso de empresas; el texto exacto llega con su PR y entonces se
-  espeja `contratos/argosisp.md`, no antes). Origen `argos`.
+- **Se enciende sola** cuando Argos trae la empresa con `es_demo: true` (contrato §15, acordado): en
+  `empresas[]` del canje y de la aprobación del enlace (hecho, `conector.registrarEmpresaCanje`) y en
+  la etapa `empresas` de §2.5 (pendiente: hoy esa etapa no relee las empresas). Origen `argos`;
+  nunca se apaga desde Argos.
 - **Mientras tanto, y para otras empresas de prueba**, la enciende un administrador con
   `iris empresa demo --empresa N --confirmar "<nombre exacto de la empresa>"`: sin el nombre exacto no
   hace nada. Origen `admin`. `--quitar` la apaga **solo si el origen es `admin`**: una empresa que
