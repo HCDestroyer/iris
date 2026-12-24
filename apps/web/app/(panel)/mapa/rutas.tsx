@@ -38,6 +38,9 @@ export type TecnicoConOrdenes = { tecnicoId: number; nombre: string; pendientes:
 
 const TONO_FICHA: Record<"warning" | "success" | "neutral", TonoIconoFila> = { warning: "atencion", success: "exito", neutral: "neutro" };
 
+/** La lista es angosta también en escritorio: los estados van bajo el nombre, alineados con él, para no recortarlo. */
+const ESTADOS_DEBAJO = "flex-wrap sm:flex-wrap [&>[data-slot=extremo-fila]]:order-last [&>[data-slot=extremo-fila]]:-mt-1.5 [&>[data-slot=extremo-fila]]:w-full [&>[data-slot=extremo-fila]]:pl-[3.125rem]";
+
 function InsigniaRuta({ ruta }: { ruta: Pick<Ruta, "estado" | "desactualizada"> }) {
     const e = presentacionRuta(ruta);
     return <InsigniaEstado tono={e.tono} icono={e.icono} texto={e.texto} />;
@@ -95,7 +98,7 @@ export function ListaRutas({
                             detalle={[textoParadas(r.totalParadas), r.posicionOculta ? null : textoDistancia(r.distanciaM), otra ? "sigue con la publicada" : `sale ${horaDe(r.saleEn)}`].filter(Boolean).join(" · ")}
                             etiqueta={`Ver la ruta de ${r.tecnicoNombre}`}
                             alAbrir={() => alElegir(r.tecnicoId)}
-                            className="flex-wrap sm:flex-wrap"
+                            className={ESTADOS_DEBAJO}
                             extremoTelefono="debajo"
                             extremo={
                                 <span className="flex flex-wrap items-center gap-1.5">
@@ -116,6 +119,7 @@ export function ListaRutas({
                         detalle={`${t.total} ${t.total === 1 ? "orden" : "órdenes"} hoy`}
                         etiqueta={`Ver a ${t.nombre}, sin ruta`}
                         alAbrir={() => alElegir(t.tecnicoId)}
+                        className={ESTADOS_DEBAJO}
                         extremoTelefono="debajo"
                         extremo={<InsigniaEstado tono="neutral" icono={Clock} texto="Sin ruta" />}
                     />

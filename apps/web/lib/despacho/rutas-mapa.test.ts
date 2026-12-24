@@ -54,7 +54,7 @@ describe("la ruta de cada técnico", () => {
     });
     it("con la posición oculta no se dice a qué hora termina", () => {
         expect(textoSalida(ruta())).toBe("Sale 08:00 de la bodega · termina 14:25");
-        expect(textoSalida(ruta(), true)).toBe("Sale 08:00 · termina 14:25");
+        expect(textoSalida(ruta(), true)).toBe("08:00–14:25");
         expect(textoSalida(ruta({ posicionOculta: true, origenSalida: "posicion" }))).toBe("Sale 08:00 de donde está");
     });
 });

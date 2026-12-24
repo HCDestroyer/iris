@@ -6,7 +6,7 @@ import { Crosshair, Flag, House, MapPin, Navigation } from "lucide-react";
 import type * as MapLibreGL from "maplibre-gl";
 import type { GeoJSONSource, Map as MapaLibre, Marker, StyleSpecification } from "maplibre-gl";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { metrosEntre, mover, type Punto } from "@/lib/despacho/movimiento";
 import { FRESCURAS, type Frescura } from "@/lib/despacho/posiciones";
@@ -103,8 +103,8 @@ type Marcadores = Map<string, { marker: Marker; elemento: HTMLDivElement; destin
 /** Un técnico siempre se ve por encima de las paradas, y estas por encima de las órdenes. */
 const CAPA_MARCADOR: Record<string, string> = { o: "1", s: "2", p: "3", t: "4" };
 
-/** Las etiquetas de los técnicos cuelgan a la derecha del círculo: hay que dejarles lugar. */
-const margenDerecho = (tecnicos: readonly PuntoTecnico[]) => (tecnicos.some((t) => t.etiqueta) ? 140 : 48);
+/** Lugar para las etiquetas (cuelgan a la derecha del círculo) y, en el Mapa, para la leyenda y el crédito de abajo. */
+const margenes = (tecnicos: readonly PuntoTecnico[], conPie: boolean) => ({ derecha: tecnicos.some((t) => t.etiqueta) ? 140 : 48, abajo: conPie ? 88 : 48 });
 
 const SIN_PARADAS: readonly PuntoParada[] = [];
 
@@ -151,6 +151,12 @@ export function MapaDespacho({
     const [sinTeselas, setSinTeselas] = useState(false);
     const [elementos, setElementos] = useState<ReadonlyMap<string, HTMLDivElement>>(new Map());
     const encuadrado = useRef(false);
+    const encuadreVivo = useRef<{ puntos: Punto[]; margen: ReturnType<typeof margenes> | { abajo: number } } | null>(null);
+    const ajustar = useCallback((puntos: Punto[], margen: ReturnType<typeof margenes> | { abajo: number }) => {
+        if (!mapa.current || !libreria.current || puntos.length === 0) return;
+        encuadreVivo.current = { puntos, margen };
+        encuadrar(mapa.current, libreria.current, puntos, margen);
+    }, []);
     const { resolvedTheme } = useTheme();
     const oscuro = resolvedTheme === "dark";
     const oscuroInicial = useRef(oscuro);
@@ -177,6 +183,14 @@ export function MapaDespacho({
                         cooperativeGestures: !gestosIniciales.current,
                     });
                     m.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
+                    // Si cambia el alto (la hoja del teléfono crece), se vuelve a encuadrar… hasta que la persona mueva el mapa.
+                    m.on("resize", () => {
+                        const e = encuadreVivo.current;
+                        if (e) encuadrar(m, ml, e.puntos, e.margen);
+                    });
+                    m.on("movestart", (e) => {
+                        if (e.originalEvent) encuadreVivo.current = null;
+                    });
                     m.on("load", () => !cancelado && setListo(true));
                     m.on("error", (e) => {
                         if ("sourceId" in e && e.sourceId === "osm") setSinTeselas(true);
@@ -258,20 +272,19 @@ export function MapaDespacho({
         if (cambio) setElementos(new Map([...actuales].map(([k, v]) => [k, v.elemento])));
         if (!encuadrado.current && deseados.size > 0) {
             encuadrado.current = true;
-            encuadrar(m, ml, [...deseados.values()], margenDerecho(tecnicos));
+            ajustar([...deseados.values()], margenes(tecnicos, gestosLibres));
         }
-    }, [ordenes, tecnicos, paradas, salida, listo]);
+    }, [ordenes, tecnicos, paradas, salida, listo, ajustar, gestosLibres]);
 
     // Al elegir una ruta se encuadra entera, una sola vez: una relectura no mueve lo que se está mirando.
     const encuadreHecho = useRef<string | null>(null);
     useEffect(() => {
         const m = mapa.current;
-        const ml = libreria.current;
         if (!encuadre) encuadreHecho.current = null;
-        if (!m || !ml || !listo || !encuadre || encuadre.puntos.length === 0 || encuadreHecho.current === encuadre.clave) return;
+        if (!m || !listo || !encuadre || encuadre.puntos.length === 0 || encuadreHecho.current === encuadre.clave) return;
         encuadreHecho.current = encuadre.clave;
-        encuadrar(m, ml, encuadre.puntos);
-    }, [encuadre, listo]);
+        ajustar(encuadre.puntos, { abajo: gestosLibres ? 88 : 48 });
+    }, [encuadre, listo, ajustar, gestosLibres]);
 
     // Rutas (real y propuesta) como líneas.
     useEffect(() => {
@@ -287,18 +300,16 @@ export function MapaDespacho({
     }, [lineas, listo]);
 
     useEffect(() => {
+        if (enfoque) encuadreVivo.current = null;
         if (enfoque && mapa.current) mapa.current.flyTo({ center: [enfoque.lon, enfoque.lat], zoom: Math.max(mapa.current.getZoom(), 14) });
     }, [enfoque]);
 
     function centrar() {
-        const m = mapa.current;
-        const ml = libreria.current;
-        if (!m || !ml) return;
         if (encuadre && encuadre.puntos.length > 0) {
-            encuadrar(m, ml, encuadre.puntos);
+            ajustar(encuadre.puntos, { abajo: gestosLibres ? 88 : 48 });
             return;
         }
-        encuadrar(m, ml, [...ordenes.map((o): [number, number] => [o.lon, o.lat]), ...tecnicos.map((t): [number, number] => [t.lon, t.lat])], margenDerecho(tecnicos));
+        ajustar([...ordenes.map((o): [number, number] => [o.lon, o.lat]), ...tecnicos.map((t): [number, number] => [t.lon, t.lat])], margenes(tecnicos, gestosLibres));
     }
 
     return (

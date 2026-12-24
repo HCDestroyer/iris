@@ -98,7 +98,7 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
     const ruta = page.getByTestId("ruta-elegida");
     await expect(ruta.getByTestId("ahorro")).toContainText("Ahorra 30,7 km y 40 min de manejo");
     await expect(ruta.getByTestId("ahorro")).toContainText("23,9 km en lugar de 54,6 km por orden de cita");
-    await expect(ruta.getByTestId("resumen-ruta")).toContainText("2 paradas · sale 08:00 · termina 15:00");
+    await expect(ruta.getByTestId("resumen-ruta")).toContainText("2 paradas · 08:00–15:00");
     await expect(ruta.getByRole("radio", { name: "Bodega" })).toBeChecked();
     await expect(page.locator("[data-marcador-parada]")).toHaveText(["1", "2"]);
     await expect(page.locator("[data-marcador-salida]")).toHaveAttribute("aria-label", "Sale de la bodega");
@@ -112,6 +112,11 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
         const mapa = await page.getByTestId("mapa").boundingBox();
         expect(mapa?.height).toBeGreaterThan(200);
         await expect(ruta.locator("[data-parada]")).toHaveCount(0);
+        // El encuadre sigue el alto que le deja la hoja: ninguna parada queda debajo de ella.
+        const hoja = await page.locator('[data-slot="hoja-fija"]').boundingBox();
+        for (const m of await page.locator("[data-marcador-parada]").all()) {
+            await expect.poll(async () => { const c = await m.boundingBox(); return c !== null && c.y + c.height <= (hoja?.y ?? 0); }).toBe(true);
+        }
     }
     await ampliar(page, info);
     const primera = ruta.locator('[data-parada="OT-000041"]');

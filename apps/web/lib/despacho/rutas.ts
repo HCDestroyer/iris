@@ -137,9 +137,10 @@ const SALIDAS: Record<Ruta["origenSalida"], string> = {
     primera_parada: "en la primera parada",
 };
 
-/** «Sale 08:00 de la bodega · termina 14:25»; `corto` omite de dónde (ya lo dice «Sale de»). Con la posición oculta, ni la hora de llegada ni la salida son datos. */
+/** «Sale 08:00 de la bodega · termina 14:25»; `corto`, «08:00–14:25» (de dónde ya lo dice «Sale de»). Con la posición oculta, ni la hora de llegada ni la salida son datos. */
 export function textoSalida(r: Pick<Ruta, "saleEn" | "terminaEn" | "origenSalida" | "posicionOculta">, corto = false): string {
-    const sale = r.origenSalida === "primera_parada" ? `Empieza ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}` : corto && r.origenSalida !== "ultima_parada" ? `Sale ${horaDe(r.saleEn)}` : `Sale ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}`;
+    if (corto && !r.posicionOculta && r.terminaEn && (r.origenSalida === "base" || r.origenSalida === "posicion")) return `${horaDe(r.saleEn)}–${horaDe(r.terminaEn)}`;
+    const sale = r.origenSalida === "primera_parada" ? `Empieza ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}` : `Sale ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}`;
     return r.posicionOculta || !r.terminaEn ? sale : `${sale} · termina ${horaDe(r.terminaEn)}`;
 }
 

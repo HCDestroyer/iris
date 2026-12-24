@@ -379,7 +379,7 @@ export function PantallaMapa() {
                     alElegirTecnico={enRutas && veRutas ? verRuta : (id) => setElegido((x) => (x === id ? null : id))}
                     tecnicoElegido={enRutas ? rutaDe : elegido}
                     gestosLibres
-                    className="min-h-0 flex-1 rounded-none border-x-0 max-lg:[&_.maplibregl-ctrl-bottom-right]:bottom-5 lg:h-full lg:rounded-2xl lg:border-x"
+                    className="min-h-0 flex-1 rounded-none border-x-0 max-lg:[&_.maplibregl-ctrl-bottom-right]:bottom-5! lg:h-full lg:rounded-2xl lg:border-x"
                 >
                     <ul
                         aria-label="Leyenda"
