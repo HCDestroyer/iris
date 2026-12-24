@@ -256,7 +256,7 @@ test("con ruta: paradas numeradas, recorrido, la siguiente con su manejo y la li
     await expect(tarjeta(page)).toContainText("Cita 10:00–12:00");
     await expect(tarjeta(page)).toContainText("Cambio de equipo · Avenida Reforma 9-55");
     await expect(tarjeta(page).locator('[data-slot="manejo"]')).toContainText("2,6 km · llegada estimada 09:51");
-    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /destination=14\.6115,-90\.515/);
+    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar con Google Maps" })).toHaveAttribute("href", /destination=14\.6115,-90\.515/);
     await captura(page, "mapa-con-senal");
 
     // Los créditos siguen a la vista después de mover el mapa (sin deslizar la hoja).
@@ -314,7 +314,7 @@ test("la lista: con teclado, con «Atrás» y deslizando la hoja", async ({ page
     const asa = hoja.locator("> div[aria-hidden]");
     await deslizarDedo(page, page.getByRole("heading", { name: "Colegio San Marcos" }), 60); // hacia abajo, nada
     await expect(lista).toHaveCount(0);
-    for (const desde of [page.getByRole("heading", { name: "Colegio San Marcos" }), page.getByRole("link", { name: "Cómo llegar" }), ver, asa]) {
+    for (const desde of [page.getByRole("heading", { name: "Colegio San Marcos" }), page.getByRole("link", { name: "Cómo llegar con Google Maps" }), ver, asa]) {
         await deslizarDedo(page, desde, -160);
         await expect(lista).toBeVisible();
         await deslizarDedo(page, asa, 160);
@@ -359,20 +359,58 @@ test("hizo las primeras y las demás se movieron a otro día: no queda nada como
     await expect(page.getByRole("heading", { name: "2 paradas", exact: true })).toBeVisible();
 });
 
-test("«Cómo llegar» va al mismo lugar en «Hoy», en el mapa y en la orden", async ({ page, context }) => {
+test("«Cómo llegar» en «Hoy» y en la orden abre el mapa de Iris con esa parada; de ahí, a Google Maps", async ({ page, context }) => {
     await simularTeselas(context);
     // La orden trae solo la latitud: vale la ubicación del cliente completa, no la mezcla de las dos.
     const cliente = { ...(ordenesDelDia()[0]?.cliente as NonNullable<OrdenCampo["cliente"]>), lat: 14.6268, lon: -90.5035 };
-    const api = await simularApiCampo(page, { ordenes: ordenes({ 101: { lat: 14.5925, lon: null, cliente } }).slice(0, 1) });
-    expect(api.ordenes.get(101)?.lon).toBeNull();
-    const destino = /destination=14\.6268,-90\.5035$/;
+    await simularApiCampo(page, { ordenes: ordenes({ 101: { lat: 14.5925, lon: null, cliente } }), ruta: rutaPublicada() });
+    const google = page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar con Google Maps" });
     await page.goto("/campo");
-    await expect(page.locator('[data-slot="acciones-siguiente"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", destino);
-    await page.goto("/campo?vista=mapa");
+    await page.locator('[data-slot="acciones-siguiente"]').getByRole("link", { name: "Cómo llegar" }).click();
+    await expect(page).toHaveURL(/\/campo\?vista=mapa&parada=101$/);
     await expect(marcador(page, 1)).toBeVisible();
-    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", destino);
-    await page.goto("/campo?orden=101");
-    await expect(page.locator('[data-slot="cliente-orden"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", destino);
+    await expect(google).toHaveAttribute("href", /destination=14\.6268,-90\.5035$/);
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page.locator('[data-slot="siguiente-orden"]')).toBeVisible();
+    // Desde una orden que no es la siguiente: esa parada en la tarjeta, y «Volver» regresa a la orden.
+    await page.goto("/campo?orden=106");
+    await page.locator('[data-slot="cliente-orden"]').getByRole("link", { name: "Cómo llegar" }).click();
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
+    const colegio = LUGARES.find((l) => l.id === 106);
+    await expect(google).toHaveAttribute("href", `https://www.google.com/maps/dir/?api=1&destination=${colegio?.lat},${colegio?.lon}`);
+    // También después de recargar en el mapa.
+    await page.reload();
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page).toHaveURL(/\/campo\?orden=106$/);
+    expect(context.pages()).toHaveLength(1);
+});
+
+test("«Volver» desde un enlace al mapa va a Hoy: ni se traba ni sale de Iris; una parada que no está se avisa", async ({ page, context }) => {
+    await simularTeselas(context);
+    await simularApiCampo(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    // Enlace abierto tal cual, con otra página antes en la misma pestaña.
+    await page.goto("/campo/manual/mapa");
+    await page.goto("/campo?vista=mapa&parada=106");
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
+    // La orden y «Atrás» dejan una entrada por delante: no cuenta como pantalla de detrás.
+    await page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Ver orden" }).click();
+    await expect(page).toHaveURL(/orden=106$/);
+    await page.goBack();
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page).toHaveURL(/\/campo$/);
+    await expect(page.locator('[data-slot="siguiente-orden"]')).toBeVisible();
+
+    await page.goto("/campo?vista=mapa&parada=999");
+    await expect(page.locator('[data-aviso="no_esta"]')).toHaveText("Esa orden ya no está en tu ruta");
+});
+
+test("«Cómo llegar» de una orden sin ubicación va directo a Google Maps con la dirección", async ({ page, context }) => {
+    await simularTeselas(context);
+    await simularApiCampo(page, { ordenes: ordenes({ 101: { lat: null, lon: null } }).slice(0, 1) });
+    await page.goto("/campo");
+    await expect(page.locator('[data-slot="acciones-siguiente"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&destination=20%20Calle/);
 });
 
 test("letra grande en un teléfono chico: los avisos y la hoja no tapan la parada ni cortan la tarjeta", async ({ page, context }) => {
@@ -681,7 +719,7 @@ test("se pierde el contexto del mapa: lo dice y «Reintentar» lo dibuja otra ve
     await expect.poll(() => pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
 });
 
-test("sin WebGL: lo dice y la lista, «Cómo llegar» y «Ver orden» siguen", async ({ page, context }) => {
+test("sin WebGL: lo dice y la lista, «Google Maps» y «Ver orden» siguen", async ({ page, context }) => {
     await simularTeselas(context);
     await page.addInitScript(() => {
         const original = HTMLCanvasElement.prototype.getContext;
@@ -692,7 +730,7 @@ test("sin WebGL: lo dice y la lista, «Cómo llegar» y «Ver orden» siguen", a
     await abrirMapa(page, { ordenes: ordenes(), ruta: rutaPublicada() });
     await expect(page.getByText("Este teléfono no puede dibujar el mapa.")).toBeVisible();
     await expect(page.locator('[data-slot="centrar-mapa"]')).toHaveCount(0);
-    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar" })).toBeVisible();
+    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar con Google Maps" })).toBeVisible();
     await page.getByRole("button", { name: "Ver las 7 paradas" }).click();
     await page.getByRole("button", { name: /^Parada 2, Óscar Pineda/ }).click();
     await expect(tarjeta(page)).toContainText("Óscar Pineda");

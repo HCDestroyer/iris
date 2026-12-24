@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista } from "@iris/sync";
-import { direccionCampo, nombreCliente, rutaMapa, textoDistancia, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
+import { direccionCampo, nombreCliente, rutaMapa, textoDistancia, yaNoEsSuya, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
 import { Boton, BotonManual, Cargando, cn, EstadoVacio, InsigniaEstado } from "@iris/ui";
 import { ArrowUp, CalendarX, Check, CircleCheck, ChevronDown, ChevronLeft, CircleX, Clock, Info, LocateFixed, MapPin, MapPinOff, Maximize, Navigation, Route, TriangleAlert, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
@@ -10,7 +10,7 @@ import { comoLlegarA } from "@/lib/campo/gps";
 import { avisosMapa, manejoParada, resumenRuta, sinTramos, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
 import { claveManualCampo } from "@/lib/manual/campo";
-import { urlDeVista, useCampo } from "./contexto";
+import { hayPantallaDetras, urlDeVista, useCampo } from "./contexto";
 import { useAtrasCierraHoja } from "./hoja";
 import { LienzoRuta, type EnfoqueMapa, type FalloMapa } from "./mapa-lienzo";
 import { useUbicacion } from "./ubicacion";
@@ -92,7 +92,8 @@ function useAlto(ref: RefObject<HTMLElement | null>): number {
     return alto;
 }
 
-export function MiRutaMapa({ cargando }: { cargando: boolean }) {
+/** `inicial`: la parada con que abre («Cómo llegar»); sin ella, la siguiente. */
+export function MiRutaMapa({ cargando, inicial }: { cargando: boolean; inicial: number | null }) {
     const { estado, sesion, navegar } = useCampo();
     const trazoRetirado = estado.ruta?.trazoRetirado ?? false;
     const ruta = useMemo(() => {
@@ -100,7 +101,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
         return estado.ruta?.trazoRetirado ? sinTramos(r) : r;
     }, [estado.ordenes, estado.ruta]);
     const { yo, permitida, leer } = useMiUbicacion();
-    const [elegidaId, setElegidaId] = useState<number | null>(paradaDelHistorial);
+    const [elegidaId, setElegidaId] = useState<number | null>(() => paradaDelHistorial() ?? inicial);
     const [enLista, setEnLista] = useState(false);
     const [enfoque, setEnfoque] = useState<EnfoqueMapa>({ n: 0, en: "ruta" });
     const [faltanTeselas, setFaltanTeselas] = useState(false);
@@ -121,6 +122,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
         fecha: estado.fecha,
         trazoRetirado,
         faltanTeselas: faltanTeselas && fallo === null,
+        faltaLaPedida: yaNoEsSuya(elegidaId, ruta.paradas, estado.ruta),
     });
 
     useAtrasCierraHoja(enLista, () => setEnLista(false));
@@ -132,6 +134,13 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
         const { punto } = p;
         if (punto) setEnfoque((e) => ({ n: e.n + 1, en: "parada", punto }));
     };
+    // Desde «Cómo llegar» vuelve a donde estaba (Hoy o la orden); un enlace abierto desde fuera, a Hoy.
+    const conRegreso = inicial !== null;
+    const volver = () => {
+        if (conRegreso && hayPantallaDetras()) window.history.back();
+        else navegar({ tipo: "lista" });
+    };
+    const textoVolver = conRegreso ? "Volver" : "Volver a Hoy";
     const verRuta = () => setEnfoque((e) => ({ n: e.n + 1, en: "ruta" }));
     // Un botón: a mi ubicación y, ya en ella (o sin permiso de ubicación), a toda la ruta.
     const irAMi = permitida && enfoque.en !== "yo";
@@ -147,7 +156,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
         <section aria-labelledby="titulo-mapa" data-slot="mapa-campo" className="campo-mapa absolute inset-0 overflow-hidden bg-[var(--campo-panel-2)]" style={{ ["--alto-hoja" as string]: `${altoHoja}px` }}>
             <div ref={superior} className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)] gap-[8px] px-[14px] pt-[calc(env(safe-area-inset-top)+14px)]">
                 <header className="pointer-events-auto flex items-center gap-[4px] rounded-[var(--iris-radio-isla-grande)] border border-border bg-[var(--campo-panel)] p-[6px] shadow-[var(--campo-sombra-isla)]">
-                    <Boton variante="fantasma" aria-label="Volver a Hoy" title="Volver a Hoy" className="size-[44px] shrink-0 rounded-full p-0 md:size-[44px] [&_svg]:size-[24px]" onClick={() => navegar({ tipo: "lista" })}>
+                    <Boton variante="fantasma" aria-label={textoVolver} title={textoVolver} className="size-[44px] shrink-0 rounded-full p-0 md:size-[44px] [&_svg]:size-[24px]" onClick={volver}>
                         <ChevronLeft aria-hidden />
                     </Boton>
                     <div className="grid min-w-0 flex-1">
@@ -266,6 +275,7 @@ const ICONO_AVISO: Record<AvisoMapa["clave"], LucideIcon> = {
     sin_ruta: Clock,
     sin_ubicacion: MapPinOff,
     teselas: Info,
+    no_esta: MapPinOff,
 };
 
 function AvisoPildora({ aviso }: { aviso: AvisoMapa }) {
@@ -414,7 +424,7 @@ function TarjetaParada({ parada, fueraDeVentana }: { parada: Parada; fueraDeVent
  * Medidas en px (aquí, en el encabezado y en el asa): con letra grande crece el texto, no el aire, y
  * queda sitio para el mapa. Los botones van juntos mientras quepan.
  *
- * «Cómo llegar» (principal) y «Ver orden», siempre a la vista al pie de la hoja.
+ * «Google Maps» (principal: la guía hasta la parada) y «Ver orden», siempre a la vista al pie de la hoja.
  */
 function AccionesParada({ parada, recordar }: { parada: Parada; recordar: boolean }) {
     const { navegar } = useCampo();
@@ -424,9 +434,9 @@ function AccionesParada({ parada, recordar }: { parada: Parada; recordar: boolea
         <div className="flex flex-wrap gap-[10px]" data-slot="acciones-parada">
             {comoLlegar ? (
                 <Boton asChild tamano="lg" className="h-auto min-h-[48px] min-w-fit flex-[2_1_150px] rounded-2xl px-[12px] py-[4px] text-base font-semibold">
-                    <a href={comoLlegar} target="_blank" rel="noopener noreferrer">
+                    <a href={comoLlegar} target="_blank" rel="noopener noreferrer" aria-label="Cómo llegar con Google Maps">
                         <Navigation aria-hidden />
-                        Cómo llegar
+                        Google Maps
                     </a>
                 </Boton>
             ) : null}

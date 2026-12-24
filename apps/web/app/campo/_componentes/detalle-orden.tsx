@@ -22,7 +22,6 @@ import { lineaDeServicioCampo } from "@/lib/datos/servicio";
 import { ListaTelefonos } from "@/componentes/clientes/telefonos";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { horaCorta } from "@/lib/campo/fechas";
-import { comoLlegarA } from "@/lib/campo/gps";
 import { accionesDe } from "@/lib/campo/reglas";
 import { AVISOS_SERVIDOR, OPERACIONES } from "@/lib/campo/textos";
 import { haceTiempo } from "@/lib/datos/presentacion";
@@ -32,6 +31,7 @@ import { Checklist } from "./checklist";
 import { ClavesEquipos } from "./claves";
 import { PasoCierre } from "./cierre";
 import { AbrirChatOrden } from "./chat";
+import { useComoLlegar } from "./como-llegar";
 import { useCampo, useOrden } from "./contexto";
 import { Equipos } from "./equipos";
 import { FotosOrden } from "./fotos";
@@ -430,7 +430,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
     const lista = [...telefonos("telefono", orden.contacto.telefono), ...deArgos].filter((t, i, todos) => todos.findIndex((x) => (x.e164 ?? x.original) === (t.e164 ?? t.original)) === i);
     const ahora = useAhora(60_000);
     const telefono = useTelefonoCampo();
-    const comoLlegar = comoLlegarA(orden);
+    const comoLlegar = useComoLlegar(orden);
     // Sin nombres de sistemas y, en un corte manual, sin repetir lo que dice su aviso.
     const direccion = direccionCampo(orden.direccion);
     const descripcion = descripcionCampo(orden.descripcion, Boolean(orden.corteManual));
@@ -454,7 +454,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
                     <div className="flex shrink-0 gap-2">
                         {comoLlegar ? (
                             <Boton asChild variante="secundario" className="size-12 rounded-full bg-[var(--campo-panel-2)] p-0 shadow-none md:size-12 [&_svg]:size-5">
-                                <a href={comoLlegar} target="_blank" rel="noopener noreferrer" aria-label="Cómo llegar" title="Cómo llegar">
+                                <a {...comoLlegar} aria-label="Cómo llegar" title="Cómo llegar">
                                     <Route aria-hidden />
                                 </a>
                             </Boton>

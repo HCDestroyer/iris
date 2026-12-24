@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cajaRuta, numeroEnRuta, rutaMapa, ubicacionOrden, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
+import { cajaRuta, numeroEnRuta, rutaMapa, saleEnMapa, yaNoEsSuya, ubicacionOrden, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
 import type { OrdenVista, RutaCampo } from "./index";
 import { ordenDePrueba } from "./pruebas/fabricas";
 
@@ -114,6 +114,22 @@ describe("mi ruta de hoy en el mapa", () => {
 
     it("textos y dirección de la vista", () => {
         expect([textoDistancia(2640), textoDistancia(452), textoViaje(20), textoViaje(3900)]).toEqual(["2,6 km", "450 m", "1 min", "1 h 05 min"]);
-        expect(vistaDeUrl(urlDeVista({ tipo: "mapa" }).split("?")[1] ?? "")).toEqual({ tipo: "mapa" });
+        for (const v of [{ tipo: "mapa" }, { tipo: "mapa", parada: 7 }] as const) {
+            expect(vistaDeUrl(urlDeVista(v).split("?")[1] ?? "")).toEqual(v);
+        }
+        expect(vistaDeUrl("vista=mapa&parada=x")).toEqual({ tipo: "mapa" });
+    });
+
+    it("la parada pedida: suya, terminada (en la ruta pero no en el teléfono) o ya de otro", () => {
+        const { paradas } = rutaMapa({ ordenes: [vista(2), vista(3)], ruta });
+        expect([2, 1, 99, null].map((id) => yaNoEsSuya(id, paradas, ruta))).toEqual([false, false, true, false]);
+        expect(yaNoEsSuya(99, paradas, null)).toBe(true);
+    });
+
+    it("«Cómo llegar» abre el mapa solo con una orden por hacer que tiene punto en él", () => {
+        expect(saleEnMapa(vista(1))).toBe(true);
+        for (const o of [{ lon: null }, { reasignada: true }, { estado: "cancelada" }, { estado: "cerrada" }, { estado: "fallida" }] as const) {
+            expect(saleEnMapa(vista(1, o))).toBe(false);
+        }
     });
 });

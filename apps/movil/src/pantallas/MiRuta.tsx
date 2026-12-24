@@ -7,7 +7,7 @@
 // nunca pregunta): se dibuja y se olvida, no se guarda ni se envía. Compartirla con despacho sigue
 // siendo cosa del rastreo (`src/campo/ubicacion.ts`).
 import type { OrdenVista } from "@iris/sync";
-import { cajaRuta, ESTADOS_TEXTO, horaCorta, nombreCliente, rutaMapa, textoDistancia, textoViaje, TIPOS_ORDEN, ventanaCita, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
+import { cajaRuta, ESTADOS_TEXTO, horaCorta, nombreCliente, rutaMapa, textoDistancia, textoViaje, TIPOS_ORDEN, ventanaCita, yaNoEsSuya, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
 import { ArrowUp, CalendarX, Check, ChevronDown, ChevronLeft, CircleX, Clock, LocateFixed, MapPin, MapPinOff, Navigation, Route, TriangleAlert, WifiOff, type LucideIcon } from "lucide-react-native";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -47,7 +47,8 @@ const ICONO_AVISO: Record<AvisoMapa, LucideIcon> = {
     sin_puntos: MapPinOff,
 };
 
-export function MiRuta() {
+/** `inicial`: la parada con que abre («Cómo llegar»); sin ella, la siguiente. */
+export function MiRuta({ inicial: paradaInicial }: { inicial: number | null }) {
     const { estado, navegar, atras, servicios, notificar } = useCampo();
     const { campo, colores } = useTema();
     const { duracion, d } = useMovimiento();
@@ -55,7 +56,7 @@ export function MiRuta() {
     const { height } = useWindowDimensions();
     const { ordenes, ruta: publicada } = estado;
     const ruta = useMemo(() => rutaMapa({ ordenes, ruta: publicada }), [ordenes, publicada]);
-    const [elegidaId, setElegidaId] = useState<number | null>(null);
+    const [elegidaId, setElegidaId] = useState<number | null>(paradaInicial);
     const [abierta, setAbierta] = useState(false);
     const [sinMapa, setSinMapa] = useState(false);
     const [centrado, setCentrado] = useState(false);
@@ -149,6 +150,7 @@ export function MiRuta() {
                 {avisos.map((a) => (
                     <Pildora key={a.tipo} icono={ICONO_AVISO[a.tipo]} texto={a.texto} testID={`aviso-${a.tipo}`} />
                 ))}
+                {!vacia && yaNoEsSuya(elegidaId, ruta.paradas, estado.ruta) ? <Pildora icono={CalendarX} texto="Esa orden ya no está en tu ruta" testID="aviso-no-esta" /> : null}
                 {sinMapa ? <Pildora icono={MapPinOff} texto="El mapa no abrió: aquí están tus paradas" testID="aviso-sin-mapa" /> : null}
             </View>
             {vacia ? (
@@ -159,9 +161,9 @@ export function MiRuta() {
                 </View>
             ) : sinMapa ? (
                 <ScrollView contentContainerStyle={[estilos.sinMapa, { paddingBottom: margen.bottom + ESPACIO.xl }]} testID="lista-sin-mapa">
-                    {ruta.siguiente ? (
+                    {enTarjeta ? (
                         <View style={[estilos.tarjeta, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
-                            <TarjetaParada parada={ruta.siguiente} conRuta={ruta.conRuta} aproximada={ruta.aproximada} alVerOrden={verOrden} />
+                            <TarjetaParada parada={enTarjeta} conRuta={ruta.conRuta} aproximada={ruta.aproximada} alVerOrden={verOrden} />
                         </View>
                     ) : null}
                     <View style={[estilos.tarjeta, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
@@ -419,8 +421,8 @@ function TarjetaParada({ parada, conRuta, aproximada, alVerOrden }: { parada: Pa
             <View style={estilos.botones}>
                 {comoLlegar ? (
                     <View style={estilos.crecer}>
-                        <Boton variante="tinta" icono={Navigation} alPresionar={() => void Linking.openURL(comoLlegar)} testID="como-llegar">
-                            Cómo llegar
+                        <Boton variante="tinta" icono={Navigation} alPresionar={() => void Linking.openURL(comoLlegar)} etiqueta="Cómo llegar con Google Maps" testID="google-maps">
+                            Google Maps
                         </Boton>
                     </View>
                 ) : null}

@@ -171,7 +171,7 @@ export function LienzoRuta({
                         transformRequest: (url) => ({ url: teselaDe(url, usuarioId) }),
                     });
                 } catch {
-                    avisar.current.alFallar({ texto: "Este teléfono no puede dibujar el mapa. Tus paradas están en la lista y «Cómo llegar» funciona igual.", reintentar: false });
+                    avisar.current.alFallar({ texto: "Este teléfono no puede dibujar el mapa. Tus paradas están en la lista y «Google Maps» funciona igual.", reintentar: false });
                     return;
                 }
                 m.touchZoomRotate.disableRotation();

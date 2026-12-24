@@ -38,6 +38,7 @@ describe("textos de «Mi ruta de hoy» en el mapa", () => {
         expect(claves(con([orden(2)], { ...publicada, desactualizada: true, degradada: true }), { trazoRetirado: true })).toEqual(["cambio", "sin_trazo"]);
         expect(claves(con([orden(2)], null))).toEqual(["sin_ruta"]);
         expect(claves(con([orden(2)]), { fecha: "2026-12-22" })).toEqual(["otro_dia"]);
+        expect(claves(con([orden(2), orden(3)]), { faltaLaPedida: true })).toEqual(["no_esta"]);
         expect(claves(con([], null))).toEqual([]);
     });
 

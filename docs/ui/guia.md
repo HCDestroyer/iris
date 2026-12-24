@@ -1404,8 +1404,10 @@ de Argos donde se muestra o se elige:
   color nunca va solo), con los mismos colores en claro y oscuro porque van sobre el mapa. La línea
   índigo sólida es lo que falta; la gris punteada, lo hecho. Los créditos de OpenStreetMap van siempre
   a la vista, sobre la hoja y con su enlace (`CREDITOS_OSM`).
-  - **Hoja fija abajo, control propio:** muestra la parada (con «Cómo llegar» como acción principal) o la
-    lista de todas. No usa el `Drawer` ni el `Modal` de HeroUI porque no es un diálogo: el mapa de
+  - **Hoja fija abajo, control propio:** muestra la parada (con «Google Maps» como acción principal) o la
+    lista de todas. «Cómo llegar» en «Hoy», en la orden y en la notificación abre primero este mapa con esa
+    parada (`?vista=mapa&parada=ID`, decisión del PM) y «Volver» regresa a donde estaba; una orden sin
+    ubicación o ya terminada va directo a Google Maps. No usa el `Drawer` ni el `Modal` de HeroUI porque no es un diálogo: el mapa de
     detrás se sigue usando con la hoja abierta. Se sube y baja deslizando y también con «Ver las N
     paradas», «Bajar la lista», Escape y «Atrás»; el foco pasa a su título. Los botones van fijos al pie; el
     texto solo se desplaza si no cabe (letra grande), y los avisos de arriba tienen alto máximo.

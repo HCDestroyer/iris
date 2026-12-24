@@ -54,6 +54,23 @@ export function ubicacionOrden(o: Pick<OrdenRuta, "lat" | "lon" | "cliente">): {
     return null;
 }
 
+/**
+ * «Cómo llegar» en «Hoy», en la orden y en la notificación abre primero el mapa de Iris con esa parada
+ * (de ahí se sale a la app de mapas). Solo si la orden tiene punto en él y le falta hacerse; si no, a
+ * la app de mapas directo (con la dirección).
+ */
+export function saleEnMapa(o: Pick<OrdenRuta, "estado" | "reasignada" | "lat" | "lon" | "cliente">): boolean {
+    return !o.reasignada && o.estado !== "cancelada" && o.estado !== "cerrada" && o.estado !== "fallida" && ubicacionOrden(o) !== null;
+}
+
+/**
+ * La parada que se pidió ver ya no es suya. Una de la ruta que no está en el teléfono no cuenta: la API
+ * solo deja ahí las suyas, así que esa ya la terminó.
+ */
+export function yaNoEsSuya(id: number | null, paradas: readonly { orden: { id: number } }[], ruta: Pick<RutaCampo, "ordenIds"> | null): boolean {
+    return id !== null && !paradas.some((p) => p.orden.id === id) && !(ruta?.ordenIds ?? []).includes(id);
+}
+
 function puntoDe(o: Pick<OrdenRuta, "lat" | "lon" | "cliente">): PuntoMapa | null {
     const u = ubicacionOrden(o);
     return u ? [u.lon, u.lat] : null;
