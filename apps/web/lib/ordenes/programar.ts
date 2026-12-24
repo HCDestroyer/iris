@@ -80,6 +80,11 @@ export type Programable = {
     tipo: TipoOrden;
     estado: EstadoOrden;
     version: number;
+    /**
+     * Empresa de la orden (`null` sin conector): la lista de respaldo de técnicos se filtra por ella.
+     * Ausente en una cita de la Agenda (`GET /agenda` ya es de la empresa activa): la empresa activa.
+     */
+    empresaId?: number | null;
     tecnicoId: number | null;
     zonaId: number | null;
     direccion: string;
@@ -96,6 +101,7 @@ export function programableDeOrden(o: Orden & { cita?: { ventanaInicio?: string 
         tipo: o.tipo,
         estado: o.estado,
         version: o.version,
+        empresaId: o.empresaId,
         tecnicoId: o.tecnicoId,
         zonaId: o.zonaId,
         direccion: o.direccion,
@@ -331,4 +337,9 @@ export function avisoProgramar(accion: AccionProgramar | "quitar", o: Pick<Orden
     const dia = o.programadaInicio ? diaDesdeIso(o.programadaInicio) : undefined;
     const cuando = dia && o.programadaInicio ? `${etiquetaDia(dia)} ${horaDe(o.programadaInicio)}` : "sin hora";
     return `${n} ${accion === "programar" ? "programada" : "reprogramada"}: ${quien}, ${cuando}`;
+}
+
+/** Técnicos de respaldo (sin la lista del día) que operan en la empresa de la orden; sin empresa, todos. */
+export function tecnicosDeEmpresa<T extends { empresas?: number[] | null }>(tecnicos: readonly T[], empresaId: number | null): T[] {
+    return empresaId === null ? [...tecnicos] : tecnicos.filter((u) => (u.empresas ?? []).includes(empresaId));
 }

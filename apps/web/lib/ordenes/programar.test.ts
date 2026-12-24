@@ -13,6 +13,7 @@ import {
     puedeQuitarTecnico,
     textoAccionProgramar,
     textoContadorSituacion,
+    tecnicosDeEmpresa,
     textoLibre,
     valoresProgramar,
     type Asignable,
@@ -167,6 +168,16 @@ describe("programar visita: un solo acto", () => {
         expect(avisoProgramar("reprogramar", o, "Ana López")).toBe("Orden OT-000012 reprogramada: Ana López, lun 26/10 10:00");
         expect(avisoProgramar("asignar", { numero: "OT-000012", programadaInicio: null }, "Ana López")).toBe("Orden OT-000012 asignada: Ana López, sin fecha");
         expect(avisoProgramar("quitar", o, undefined)).toBe("Orden OT-000012 sin técnico");
+    });
+
+    it("lista de respaldo: solo los técnicos que operan en la empresa de la orden", () => {
+        const tecnicos = [
+            { id: 1, empresas: [10] },
+            { id: 2, empresas: [20] },
+            { id: 3, empresas: null },
+        ];
+        expect(tecnicosDeEmpresa(tecnicos, 10).map((t) => t.id)).toEqual([1]);
+        expect(tecnicosDeEmpresa(tecnicos, null).map((t) => t.id)).toEqual([1, 2, 3]);
     });
 
     it("contadores con sus nombres de siempre", () => {

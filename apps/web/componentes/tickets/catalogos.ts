@@ -1,6 +1,7 @@
 "use client";
 
 import type { Schema } from "@iris/contratos";
+import { useEffect, useRef } from "react";
 import { api, resolver } from "@/lib/api/cliente";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
@@ -21,16 +22,27 @@ export function useCategorias() {
  * Sin `usuarios.ver` no se pide: los asignados se muestran por número. Falta un endpoint de
  * «asignables» (pedido en .claude/integration/i3.md); la API valida al asignar.
  */
-export function useUsuarios() {
+/**
+ * Usuarios activos (con `usuarios.ver`; si no, `null`). Con `habilitado: false` no se pide nada
+ * (`null`) hasta que pase a `true`: entonces se lee (p. ej. la lista de respaldo de «Programar visita»).
+ */
+export function useUsuarios(habilitado = true) {
     const { puede } = useSesion();
-    const permitido = puede(["usuarios.ver"]);
-    return useLectura<Usuario[] | null>(async (signal) => {
+    const permitido = puede(["usuarios.ver"]) && habilitado;
+    const lectura = useLectura<Usuario[] | null>(async (signal) => {
         if (!permitido) {
             return null;
         }
         const pagina = await resolver(api().GET("/api/v1/usuarios", { params: { query: { limit: 200, activo: "true" } }, signal }));
         return pagina.data ?? [];
     });
+    const { reintentar } = lectura;
+    const antes = useRef(permitido);
+    useEffect(() => {
+        if (permitido && !antes.current) reintentar();
+        antes.current = permitido;
+    }, [permitido, reintentar]);
+    return lectura;
 }
 
 export function nombreCategoria(categorias: readonly Categoria[] | undefined, id: number | null): string | undefined {

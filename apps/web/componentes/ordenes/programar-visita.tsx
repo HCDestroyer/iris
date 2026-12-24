@@ -43,6 +43,7 @@ import {
     opcionesTecnicos,
     PERMISO_PROGRAMAR,
     programableDeOrden,
+    tecnicosDeEmpresa,
     SITUACIONES,
     valoresProgramar,
     type DatosProgramar,
@@ -96,7 +97,7 @@ function useCandidatas(activo: boolean) {
 }
 
 function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar }: Props) {
-    const { puede } = useSesion();
+    const { puede, yo } = useSesion();
     const hoy = hoyGuatemala();
     const [error, setError] = useState<unknown>(null);
     const [recargando, setRecargando] = useState(false);
@@ -129,8 +130,10 @@ function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar 
     const asignables = useAsignables(elegida && veAgenda ? { fecha: dia, tipo: elegida.tipo, zonaId: elegida.zonaId, ordenId: modo === "reprogramar" ? elegida.id : null } : null);
     const datosAsignables = asignables.estado === "listo" ? asignables.datos : null;
     const sinLista = !veAgenda || asignables.estado === "error";
-    const usuarios = useUsuarios();
-    const respaldo = sinLista && usuarios.estado === "listo" && usuarios.datos ? tecnicosDe(usuarios.datos) : null;
+    // Solo se pide cuando hace falta (sin lista del día), y solo con los de la empresa de la orden.
+    const usuarios = useUsuarios(sinLista && elegida !== null);
+    const empresa = elegida?.empresaId === undefined ? (yo.empresaActiva?.id ?? null) : elegida.empresaId;
+    const respaldo = sinLista && usuarios.estado === "listo" && usuarios.datos ? tecnicosDeEmpresa(tecnicosDe(usuarios.datos), empresa) : null;
     const opciones: OpcionTecnico[] = datosAsignables
         ? opcionesTecnicos(datosAsignables.data ?? [])
         : (respaldo ?? []).map((u) => ({ usuarioId: u.id, nombre: u.nombre, disponible: true, texto: u.nombre }));

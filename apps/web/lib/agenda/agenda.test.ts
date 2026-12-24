@@ -248,7 +248,18 @@ describe("turnos y ausencias", () => {
         // El CampoHora no tiene 24:00: como fin, 00:00 es la medianoche del final del día.
         expect(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "13:00", fin: "00:00" }] }).success).toBe(true);
         // De 00:00 a 00:00 no es un turno: se rechaza con un mensaje claro.
-        expect(erroresDe(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "00:00", fin: "00:00" }] }))["turnos.0.fin"]).toMatch(/De 00:00 a 00:00 no es un turno/);
+        expect(erroresDe(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "00:00", fin: "00:00" }] }))["turnos.0.fin"]).toMatch(/De 00:00 a 00:00 no es un turno.*Para 24 h, usa dos turnos/);
+        // Un turno de 24 h ya guardado (00:00–24:00) se carga en dos filas que se tocan y se puede volver a guardar.
+        const veinticuatro = valoresTurnos([{ dia: 3, inicio: "00:00", fin: "24:00" }]);
+        expect(veinticuatro.turnos).toEqual([
+            { dia: "3", inicio: "00:00", fin: "12:00" },
+            { dia: "3", inicio: "12:00", fin: "00:00" },
+        ]);
+        expect(esquemaTurnos.safeParse(veinticuatro).success).toBe(true);
+        expect(entradaTurnos(veinticuatro, 4).turnos).toEqual([
+            { dia: 3, inicio: "00:00", fin: "12:00" },
+            { dia: 3, inicio: "12:00", fin: "24:00" },
+        ]);
         expect(valoresTurnos([{ dia: 1, inicio: "18:00", fin: "24:00" }]).turnos[0]?.fin).toBe("00:00");
         expect(entradaTurnos({ turnos: [{ dia: "1", inicio: "18:00", fin: "00:00" }] }, 1).turnos?.[0]?.fin).toBe("24:00");
     });
