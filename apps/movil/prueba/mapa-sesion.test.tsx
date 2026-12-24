@@ -6,7 +6,7 @@ import { MotorChat } from "@iris/sync/chat";
 import { AlmacenChatMemoria, montar, ServidorChatFalso, TransportePosicionesFalso } from "@iris/sync/pruebas";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import App from "../src/App";
-import { CLAVE_MAPA_DE, mapaDe, vaciarCacheMapa } from "../src/campo/mapa-cache";
+import { CLAVE_MAPA_DE, mapaDe, olvidarMapaSinSesion, vaciarCacheMapa } from "../src/campo/mapa-cache";
 import { abrirMotor } from "../src/campo/motor";
 import { configurarEntorno, entorno } from "../src/entorno";
 import { CLAVE_CSRF, guardarSesion, recordarUsuario, sesionDesdeYo } from "../src/sesion/sesion";
@@ -99,6 +99,17 @@ describe("las calles guardadas y la sesión", () => {
         expect(dueno()).toBe("5");
     });
 
+    it("el servidor falla al abrir (500): la sesión puede seguir valiendo, siguen", async () => {
+        guardar(1);
+        await mapaDe(5);
+        api(() => problema(500, "interno"));
+        await render(<App />);
+        await pideEntrar();
+        await act(async () => undefined);
+        expect(mapa.borrados).toBe(0);
+        expect(dueno()).toBe("5");
+    });
+
     it("«¿No eres tú?» sin sesión en el teléfono: si no se pudieron borrar antes, lo vuelve a intentar", async () => {
         recordarUsuario({ nombre: "Ana", correo: "ana@isp.gt" });
         await mapaDe(5);
@@ -122,6 +133,19 @@ describe("las calles guardadas y la sesión", () => {
         await screen.findByTestId("mosaico-ruta");
         await waitFor(() => expect(dueno()).toBe("5"));
         expect(mapa.borrados).toBe(1);
+    });
+
+    it.each(["escribir", "leer"] as const)("si el teléfono falla una vez al %s, no lanza y el siguiente cierre sí borra", async (que) => {
+        const { claves } = entorno();
+        jest.spyOn(claves, que).mockImplementationOnce(() => {
+            throw new Error("database is locked");
+        });
+        await expect(que === "escribir" ? mapaDe(5) : olvidarMapaSinSesion()).resolves.toBeUndefined();
+        await expect(vaciarCacheMapa()).resolves.toBeUndefined();
+        expect(mapa.borrados).toBe(1);
+        // Y la marca vuelve a funcionar para quien entre.
+        await mapaDe(5);
+        expect(dueno()).toBe("5");
     });
 
     it("sin poder borrar, la marca sigue siendo de la otra persona; y un borrado lento no quita la del que entra", async () => {

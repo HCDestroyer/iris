@@ -255,11 +255,12 @@ function Raiz() {
 
     // Las calles que guardó el mapa dicen por dónde anduvo: no quedan en el teléfono cuando se pide entrar
     // sin una sesión que valga (cerrada, vencida con la app abierta o descubierta al abrir, o de más de 7
-    // días), ni pasan a otra persona. Con la huella o sin señal y la sesión guardada, siguen.
+    // días), ni pasan a otra persona. Mientras la sesión guardada siga ahí
+    // (la huella, sin señal, un error del servidor al abrir), siguen; un 401 ya la olvidó.
     useEffect(() => {
         if (paso.tipo === "campo") {
             void mapaDe(paso.sesion.usuarioId);
-        } else if (paso.tipo === "entrar" && !paso.huella && (paso.motivo !== undefined || sesionGuardada() === null)) {
+        } else if (paso.tipo === "entrar" && !paso.huella && sesionGuardada() === null) {
             void olvidarMapaSinSesion();
         }
     }, [paso]);

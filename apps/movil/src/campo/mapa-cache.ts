@@ -11,9 +11,11 @@ export const ESPERA_BORRAR_MAPA_MS = 3000;
 export const CLAVE_MAPA_DE = "iris-campo-mapa-de";
 
 // De una en una: un borrado que termina tarde no quita la marca de quien acaba de entrar.
+// Un fallo (el almacén del teléfono puede lanzar) se queda en su tarea: ni traba las siguientes ni
+// llega al cierre de sesión. Nadie usa un resultado: la marca que queda es la que hace reintentar.
 let cola: Promise<void> = Promise.resolve();
 function enCola(tarea: () => Promise<void>): Promise<void> {
-    cola = cola.then(tarea);
+    cola = cola.then(tarea).catch(() => undefined);
     return cola;
 }
 
