@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ErrorApi } from "@/lib/api/errores";
 import { abrirMotor, type MotorAbierto } from "@/lib/campo/motor";
 import { olvidarAlCerrarSesion, vigilarSesionPerdida } from "@/lib/campo/sensibles";
-import { olvidarTeselas } from "@/lib/campo/teselas";
+import { olvidarTeselas, prepararTeselas } from "@/lib/campo/teselas";
 import { dependenciasNavegador, olvidarTurno, RastreadorUbicacion } from "@/lib/campo/ubicacion";
 import {
     cerrarSesionApi,
@@ -149,6 +149,12 @@ export function AppCampo() {
         const olvidar = sensiblesAOlvidar(arranque.fase, usuarioLista, arranque.fase === "conectate" ? arranque.motivo : undefined);
         if (olvidar) {
             void AlmacenDexie.olvidarSensiblesDeTodas(olvidar).catch(() => undefined);
+        }
+        // Lo visto del mapa, igual: sin sesión se borra; si entró otra persona, también.
+        if (usuarioLista !== undefined) {
+            void prepararTeselas(usuarioLista);
+        } else if (olvidar) {
+            void olvidarTeselas();
         }
     }, [arranque, usuarioLista]);
 
@@ -409,7 +415,7 @@ function ConMotor({
         }
         return vigilarSesionPerdida(abierto.motor, {
             propias: () => abierto.almacen.olvidarSensibles(),
-            todas: () => AlmacenDexie.olvidarSensiblesDeTodas({}),
+            todas: () => Promise.all([AlmacenDexie.olvidarSensiblesDeTodas({}), olvidarTeselas()]),
         });
     }, [abierto]);
 

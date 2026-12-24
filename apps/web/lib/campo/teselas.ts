@@ -31,11 +31,82 @@ export function teselaALaVista({ z, x, y }: Tesela, zoom: number, vista: Zona): 
     return lon(x) < vista.este && lon(x + 1) > vista.oeste && lat(y + 1) < vista.norte && lat(y) > vista.sur;
 }
 
-/** Al cerrar sesión: lo que se vio del mapa dice por dónde anduvo el técnico; no queda en el teléfono. */
-export async function olvidarTeselas(caches: Pick<CacheStorage, "delete"> | undefined = globalThis.caches): Promise<void> {
-    try {
-        await caches?.delete(CACHE_TESELAS);
-    } catch {
-        // Sin acceso a la caché (modo privado): no hay nada guardado.
-    }
+/*
+ * Lo que se vio del mapa dice por dónde anduvo el técnico: es de una sola persona. `campo-mapa-de`
+ * guarda de quién es y, a la vez, da permiso de guardar: sin esa marca (sin sesión) el service worker
+ * no guarda ninguna, aunque el mapa siga abierto.
+ */
+const CACHE_DUENO = "campo-mapa-de";
+const URL_DUENO = "/campo/mapa-de";
+/** Base donde Serwist anota la URL y la fecha de cada tesela (para el tope de cantidad y de días). */
+const BASE_CADUCIDAD = "serwist-expiration";
+const TABLA_CADUCIDAD = "cache-entries";
+
+/** ¿Se pueden guardar teselas? (lo pregunta el service worker antes de guardar cada una). */
+export function hayDuenoDelMapa(): Promise<boolean> {
+    return caches.has(CACHE_DUENO);
+}
+
+/** Borra las anotaciones de `campo-mapa` sin crear la base si no existe. */
+function borrarAnotaciones(): Promise<void> {
+    return new Promise((resolver, rechazar) => {
+        const abrir = indexedDB.open(BASE_CADUCIDAD);
+        // No existía: no se crea (Serwist la crea con sus tablas).
+        abrir.onupgradeneeded = () => abrir.transaction?.abort();
+        abrir.onerror = () => resolver();
+        abrir.onsuccess = () => {
+            const base = abrir.result;
+            if (!base.objectStoreNames.contains(TABLA_CADUCIDAD)) {
+                base.close();
+                resolver();
+                return;
+            }
+            const t = base.transaction(TABLA_CADUCIDAD, "readwrite");
+            const cursor = t.objectStore(TABLA_CADUCIDAD).index("cacheName").openCursor(IDBKeyRange.only(CACHE_TESELAS));
+            cursor.onsuccess = () => {
+                cursor.result?.delete();
+                cursor.result?.continue();
+            };
+            t.oncomplete = () => {
+                base.close();
+                resolver();
+            };
+            t.onabort = () => {
+                base.close();
+                rechazar(t.error ?? new Error("no se borraron las anotaciones del mapa"));
+            };
+        };
+    });
+}
+
+async function borrarTodo(): Promise<void> {
+    // Primero la marca: desde aquí no se guarda ninguna más.
+    await caches.delete(CACHE_DUENO);
+    await caches.delete(CACHE_TESELAS);
+    await borrarAnotaciones();
+}
+
+/** De una en una: marcar al que entra no se cruza con borrar lo del que salió. */
+let enCurso: Promise<void> = Promise.resolve();
+function enFila(tarea: () => Promise<void>): Promise<void> {
+    // Sin acceso a la caché (modo privado) no hay nada guardado; lo que falle se borra al arrancar sin sesión.
+    enCurso = enCurso.then(() => (typeof caches === "undefined" || typeof indexedDB === "undefined" ? undefined : tarea())).catch(() => undefined);
+    return enCurso;
+}
+
+/** Sin sesión (cerrada, vencida, revocada o «¿No eres tú?»): ni las teselas ni su lista de direcciones quedan en el teléfono. */
+export function olvidarTeselas(): Promise<void> {
+    return enFila(borrarTodo);
+}
+
+/** Entró un técnico: si lo guardado era de otro, se borra; lo suyo se conserva entre aperturas. */
+export function prepararTeselas(usuarioId: number): Promise<void> {
+    return enFila(async () => {
+        const dueno = await (await caches.match(URL_DUENO, { cacheName: CACHE_DUENO }))?.text();
+        if (dueno === String(usuarioId)) {
+            return;
+        }
+        await borrarTodo();
+        await (await caches.open(CACHE_DUENO)).put(URL_DUENO, new Response(String(usuarioId)));
+    });
 }

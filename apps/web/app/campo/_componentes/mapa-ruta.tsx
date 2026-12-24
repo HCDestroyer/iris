@@ -6,8 +6,8 @@ import { Boton, BotonManual, Cargando, cn, EstadoVacio, InsigniaEstado } from "@
 import { ArrowUp, CalendarX, Check, CircleCheck, ChevronDown, ChevronLeft, CircleX, Clock, Info, LocateFixed, MapPin, MapPinOff, Maximize, Navigation, Route, TriangleAlert, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { horaCorta, ventanaCita } from "@/lib/campo/fechas";
-import { enlaceComoLlegar } from "@/lib/campo/gps";
-import { avisosMapa, manejoParada, resumenRuta, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
+import { comoLlegarA } from "@/lib/campo/gps";
+import { avisosMapa, manejoParada, resumenRuta, sinTramos, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
 import { claveManualCampo } from "@/lib/manual/campo";
 import { urlDeVista, useCampo } from "./contexto";
@@ -29,37 +29,53 @@ const UBICACION_VIGENTE_MS = 15 * 60_000;
 const DESLIZAR_PX = 32;
 
 /**
- * Dónde está el técnico, solo para dibujarlo: el último punto del turno y, si el permiso ya está
- * dado, una lectura al abrir y al centrar. Nunca pide el permiso, y aquí nada se guarda ni se envía.
+ * Dónde está el técnico, solo para dibujarlo: el último punto del turno y una lectura al abrir, al
+ * volver a la app y al centrar. Solo con el permiso dado y la explicación aceptada; nunca pide nada, y
+ * aquí nada se guarda ni se envía. A los 15 min el punto se quita: ya no dice dónde está.
  */
 function useMiUbicacion() {
-    const { estado, envio, posicionSiPermitida } = useUbicacion();
-    const [leida, setLeida] = useState<PuntoMapa | null>(null);
-    const permitida = estado.permiso === "concedido";
+    const { estado, envio, posicionSiPermitida, ubicacionAceptada } = useUbicacion();
+    const [leida, setLeida] = useState<{ punto: PuntoMapa; ms: number } | null>(null);
+    const permitida = estado.permiso === "concedido" && ubicacionAceptada();
+    const poner = useCallback((lon: number, lat: number, ms: number) => setLeida((previa) => (previa && previa.ms > ms ? previa : { punto: [lon, lat], ms })), []);
     const leer = useCallback(async () => {
         const p = await posicionSiPermitida();
-        if (p) setLeida([p.lon, p.lat]);
+        if (p) poner(p.lon, p.lat, Date.now());
         return p !== null;
-    }, [posicionSiPermitida]);
+    }, [posicionSiPermitida, poner]);
     useEffect(() => {
         if (!permitida) return;
-        let vigente = true;
-        void posicionSiPermitida().then((p) => {
-            if (vigente && p) setLeida([p.lon, p.lat]);
-        });
-        return () => {
-            vigente = false;
+        const alVer = () => {
+            if (document.visibilityState === "visible") void leer();
         };
-    }, [permitida, posicionSiPermitida]);
+        alVer();
+        document.addEventListener("visibilitychange", alVer);
+        return () => document.removeEventListener("visibilitychange", alVer);
+    }, [permitida, leer]);
     // En turno llega un punto por minuto: el marcador lo sigue.
     const punto = envio.ultimaPosicion;
     useEffect(() => {
         if (permitida && punto && Date.now() - punto.ms < UBICACION_VIGENTE_MS) {
-            const { lat, lon } = punto;
-            queueMicrotask(() => setLeida([lon, lat]));
+            const { lat, lon, ms } = punto;
+            queueMicrotask(() => poner(lon, lat, ms));
         }
-    }, [permitida, punto]);
-    return { yo: permitida ? leida : null, permitida, leer };
+    }, [permitida, punto, poner]);
+    useEffect(() => {
+        if (!leida) return;
+        const vence = setTimeout(() => setLeida((actual) => (actual === leida ? null : actual)), Math.max(0, leida.ms + UBICACION_VIGENTE_MS - Date.now()));
+        return () => clearTimeout(vence);
+    }, [leida]);
+    return { yo: permitida ? (leida?.punto ?? null) : null, permitida, leer };
+}
+
+/** La parada elegida viaja en la entrada del historial: «Atrás» desde la orden la encuentra igual. */
+const EN_HISTORIAL = "campoParada";
+function paradaDelHistorial(): number | null {
+    const id: unknown = typeof window === "undefined" ? null : (window.history.state as Record<string, unknown> | null)?.[EN_HISTORIAL];
+    return typeof id === "number" ? id : null;
+}
+function recordarParada(id: number): void {
+    window.history.replaceState({ ...(window.history.state as object | null), [EN_HISTORIAL]: id }, "");
 }
 
 /** Alto de un elemento que cambia con su contenido (lo que la hoja y el encabezado tapan del mapa). */
@@ -78,9 +94,13 @@ function useAlto(ref: RefObject<HTMLElement | null>): number {
 
 export function MiRutaMapa({ cargando }: { cargando: boolean }) {
     const { estado, navegar } = useCampo();
-    const ruta = useMemo(() => rutaMapa({ ordenes: estado.ordenes, ruta: estado.ruta }), [estado.ordenes, estado.ruta]);
+    const trazoRetirado = estado.ruta?.trazoRetirado ?? false;
+    const ruta = useMemo(() => {
+        const r = rutaMapa({ ordenes: estado.ordenes, ruta: estado.ruta });
+        return estado.ruta?.trazoRetirado ? sinTramos(r) : r;
+    }, [estado.ordenes, estado.ruta]);
     const { yo, permitida, leer } = useMiUbicacion();
-    const [elegidaId, setElegidaId] = useState<number | null>(null);
+    const [elegidaId, setElegidaId] = useState<number | null>(paradaDelHistorial);
     const [enLista, setEnLista] = useState(false);
     const [enfoque, setEnfoque] = useState<EnfoqueMapa>({ n: 0, en: "ruta" });
     const [faltanTeselas, setFaltanTeselas] = useState(false);
@@ -99,7 +119,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
         enLinea: estado.conexion !== "sin_conexion",
         guardadaEn: estado.ultimaSincronizacion,
         fecha: estado.fecha,
-        trazoRetirado: estado.ruta?.trazoRetirado ?? false,
+        trazoRetirado,
         faltanTeselas: faltanTeselas && fallo === null,
     });
 
@@ -125,7 +145,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
 
     return (
         <section aria-labelledby="titulo-mapa" data-slot="mapa-campo" className="campo-mapa absolute inset-0 overflow-hidden bg-[var(--campo-panel-2)]" style={{ ["--alto-hoja" as string]: `${altoHoja}px` }}>
-            <div ref={superior} className="pointer-events-none absolute inset-x-0 top-0 z-20 grid gap-2 px-3.5 pt-[calc(env(safe-area-inset-top)+0.875rem)]">
+            <div ref={superior} className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)] gap-2 px-3.5 pt-[calc(env(safe-area-inset-top)+0.875rem)]">
                 <header className="pointer-events-auto flex items-center gap-1 rounded-[var(--iris-radio-isla-grande)] border border-border bg-[var(--campo-panel)] p-1.5 shadow-[var(--campo-sombra-isla)]">
                     <Boton variante="fantasma" aria-label="Volver a Hoy" title="Volver a Hoy" className="size-11 shrink-0 rounded-full p-0 md:size-11 [&_svg]:size-6" onClick={() => navegar({ tipo: "lista" })}>
                         <ChevronLeft aria-hidden />
@@ -145,11 +165,16 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                     </div>
                     <BotonManual clave={claveManualCampo({ tipo: "mapa" })} base="/campo/manual" tamano="md" className="size-11 shrink-0 rounded-full p-0 md:size-11" />
                 </header>
-                <ul role="status" aria-label="Avisos de la ruta" className="flex flex-wrap gap-1.5">
-                    {avisos.map((a) => (
-                        <AvisoPildora key={a.clave} aviso={a} />
-                    ))}
-                </ul>
+                {/* Con muchos avisos o letra grande se desplazan por dentro: nunca tapan el mapa. */}
+                <div role="status" aria-label="Avisos de la ruta" data-slot="avisos-mapa" className="max-h-[min(6.75rem,16dvh)] overflow-y-auto overscroll-contain rounded-[1.125rem] [&:not(:empty)]:pointer-events-auto">
+                    {avisos.length > 0 ? (
+                        <ul className="flex flex-wrap gap-1.5">
+                            {avisos.map((a) => (
+                                <AvisoPildora key={a.clave} aviso={a} />
+                            ))}
+                        </ul>
+                    ) : null}
+                </div>
             </div>
 
             <LienzoRuta
@@ -177,7 +202,23 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                 </Boton>
             ) : null}
 
-            <Hoja ref={hoja} abierta={enLista} alCambiar={setEnLista} conLista={ruta.paradas.length > 0}>
+            <Hoja
+                ref={hoja}
+                abierta={enLista}
+                alCambiar={setEnLista}
+                conLista={ruta.paradas.length > 0}
+                pie={
+                    enLista || ruta.paradas.length === 0 ? null : (
+                        <>
+                            {parada ? <AccionesParada parada={parada} recordar={elegidaId !== null} /> : null}
+                            <Boton variante="fantasma" tamano="lg" aria-expanded={false} data-slot="ver-paradas" className="h-auto min-h-11 w-full rounded-full text-sm font-medium whitespace-normal text-muted-foreground" onClick={() => setEnLista(true)}>
+                                <ArrowUp aria-hidden />
+                                {ruta.paradas.length === 1 ? "Ver la lista" : `Ver las ${ruta.paradas.length} paradas`}
+                            </Boton>
+                        </>
+                    )
+                }
+            >
                 {ruta.paradas.length === 0 ? (
                     cargando ? (
                         <Cargando visible texto="Cargando tus órdenes…" />
@@ -187,7 +228,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                         <EstadoVacio icono={CalendarX} titulo="No tienes paradas para hoy" descripcion="Si despacho te asigna una orden, aparecerá aquí." />
                     )
                 ) : enLista ? (
-                    <ListaParadas ruta={ruta} distanciaM={estado.ruta?.distanciaM ?? null} elegida={parada?.orden.id ?? null} alElegir={elegir} alCerrar={() => setEnLista(false)} />
+                    <ListaParadas ruta={ruta} distanciaM={trazoRetirado ? null : (estado.ruta?.distanciaM ?? null)} elegida={parada?.orden.id ?? null} alElegir={elegir} alCerrar={() => setEnLista(false)} />
                 ) : (
                     <>
                         {parada ? (
@@ -201,10 +242,6 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                                 </p>
                             </div>
                         )}
-                        <Boton variante="fantasma" tamano="lg" aria-expanded={false} data-slot="ver-paradas" className="w-full rounded-full text-sm font-medium text-muted-foreground" onClick={() => setEnLista(true)}>
-                            <ArrowUp aria-hidden />
-                            {ruta.paradas.length === 1 ? "Ver la lista" : `Ver las ${ruta.paradas.length} paradas`}
-                        </Boton>
                     </>
                 )}
             </Hoja>
@@ -243,7 +280,7 @@ function AvisoPildora({ aviso }: { aviso: AvisoMapa }) {
  * Hoja fija abajo: no es un diálogo (el mapa de detrás se sigue usando), por eso no usa el `Dialogo`
  * de HeroUI. Se sube o baja deslizando y, sin gesto, con sus botones, Escape o «Atrás».
  */
-function Hoja({ ref, abierta, alCambiar, conLista, children }: { ref: RefObject<HTMLElement | null>; abierta: boolean; alCambiar: (abierta: boolean) => void; conLista: boolean; children: ReactNode }) {
+function Hoja({ ref, abierta, alCambiar, conLista, pie, children }: { ref: RefObject<HTMLElement | null>; abierta: boolean; alCambiar: (abierta: boolean) => void; conLista: boolean; pie: ReactNode; children: ReactNode }) {
     // El dedo (o el ratón) puede terminar fuera de la hoja: el final del gesto se escucha en la ventana.
     const alBajar = (e: PointerEvent) => {
         if (!conLista) return;
@@ -266,6 +303,18 @@ function Hoja({ ref, abierta, alCambiar, conLista, children }: { ref: RefObject<
         previa.current = abierta;
         ref.current?.querySelector<HTMLElement>("[data-foco]")?.focus({ preventScroll: true });
     }, [abierta, ref]);
+    // El texto solo se desplaza si no cabe: si cabe, todo el dedo es para subir la hoja (el navegador
+    // no se queda con el gesto). Con letra muy grande se sube desde el asa o los botones.
+    const caja = useRef<HTMLDivElement>(null);
+    const contenido = useRef<HTMLDivElement>(null);
+    const [desborda, setDesborda] = useState(false);
+    useEffect(() => {
+        if (abierta || !caja.current || !contenido.current) return;
+        const observador = new ResizeObserver(() => setDesborda((contenido.current?.offsetHeight ?? 0) > (caja.current?.clientHeight ?? 0) + 1));
+        observador.observe(caja.current);
+        observador.observe(contenido.current);
+        return () => observador.disconnect();
+    }, [abierta]);
     const gestos = { onPointerDownCapture: alBajar };
     return (
         <section
@@ -279,13 +328,22 @@ function Hoja({ ref, abierta, alCambiar, conLista, children }: { ref: RefObject<
             {...(abierta ? {} : gestos)}
             className={cn(
                 "absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-[1.75rem] border border-b-0 border-border bg-[var(--campo-panel)] shadow-[var(--campo-sombra-isla)]",
-                abierta ? "h-[62%]" : "max-h-[62%] touch-none select-none",
+                abierta ? "h-[62%]" : "max-h-[58%] touch-none select-none",
             )}
         >
             <div aria-hidden className={cn("grid shrink-0 place-content-center pt-2.5 pb-3", abierta && "touch-none select-none")} {...(abierta ? gestos : {})}>
                 <span className="h-1 w-10 rounded-full bg-border" />
             </div>
-            <div className={cn("grid min-h-0 content-start gap-3 px-[1.125rem]", abierta ? "flex-1 grid-rows-[auto_minmax(0,1fr)]" : "overflow-y-auto pb-[calc(0.5rem+env(safe-area-inset-bottom))]")}>{children}</div>
+            {abierta ? (
+                <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] content-start gap-3 px-[1.125rem]">{children}</div>
+            ) : (
+                <>
+                    <div ref={caja} data-desborda={desborda} className={cn("min-h-0 px-[1.125rem]", desborda ? "touch-pan-y overflow-y-auto overscroll-contain" : "touch-none")}>
+                        <div ref={contenido}>{children}</div>
+                    </div>
+                    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-[1.125rem] pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">{pie}</div>
+                </>
+            )}
         </section>
     );
 }
@@ -297,14 +355,12 @@ function textoCita(orden: OrdenVista): string | null {
 }
 
 function TarjetaParada({ parada, fueraDeVentana }: { parada: Parada; fueraDeVentana: boolean }) {
-    const { navegar } = useCampo();
     const { orden, estado } = parada;
     const manejo = manejoParada(parada);
     const cita = textoCita(orden);
-    const comoLlegar = estado === "hecha" ? null : enlaceComoLlegar(orden.lat ?? orden.cliente?.lat ?? null, orden.lon ?? orden.cliente?.lon ?? null, orden.direccion);
     const tarde = fueraDeVentana && manejo !== null;
     return (
-        <div className="grid gap-3" data-slot="tarjeta-parada">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3" data-slot="tarjeta-parada">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <InsigniaEstado
                     tono={estado === "hecha" ? (orden.estado === "fallida" ? "neutral" : "success") : "info"}
@@ -342,27 +398,38 @@ function TarjetaParada({ parada, fueraDeVentana }: { parada: Parada; fueraDeVent
                     Sin ubicación en el mapa: guíate por la dirección
                 </p>
             ) : null}
-            <div className="flex gap-2.5">
-                {comoLlegar ? (
-                    <Boton asChild tamano="lg" className="h-12 min-w-0 flex-[2] rounded-2xl text-base font-semibold">
-                        <a href={comoLlegar} target="_blank" rel="noopener noreferrer">
-                            <Navigation aria-hidden />
-                            Cómo llegar
-                        </a>
-                    </Boton>
-                ) : null}
-                <Boton asChild variante="contorno" tamano="lg" className="h-12 min-w-0 flex-1 rounded-2xl text-[0.9375rem] font-semibold">
-                    <a
-                        href={urlDeVista({ tipo: "orden", id: orden.id })}
-                        onClick={(e) => {
-                            e.preventDefault();
-                            navegar({ tipo: "orden", id: orden.id });
-                        }}
-                    >
-                        Ver orden
+        </div>
+    );
+}
+
+/** «Cómo llegar» (principal) y «Ver orden», siempre a la vista al pie de la hoja. */
+function AccionesParada({ parada, recordar }: { parada: Parada; recordar: boolean }) {
+    const { navegar } = useCampo();
+    const { orden, estado } = parada;
+    const comoLlegar = estado === "hecha" ? null : comoLlegarA(orden);
+    return (
+        <div className="flex flex-wrap gap-2.5" data-slot="acciones-parada">
+            {comoLlegar ? (
+                <Boton asChild tamano="lg" className="h-auto min-h-12 min-w-0 flex-[2_1_9.5rem] rounded-2xl text-base font-semibold">
+                    <a href={comoLlegar} target="_blank" rel="noopener noreferrer">
+                        <Navigation aria-hidden />
+                        Cómo llegar
                     </a>
                 </Boton>
-            </div>
+            ) : null}
+            <Boton asChild variante="contorno" tamano="lg" className="h-auto min-h-12 min-w-0 flex-[1_1_6.5rem] rounded-2xl text-[0.9375rem] font-semibold">
+                <a
+                    href={urlDeVista({ tipo: "orden", id: orden.id })}
+                    onClick={(e) => {
+                        e.preventDefault();
+                        // Sin elegir ninguna, al volver la tarjeta sigue a la siguiente.
+                        if (recordar) recordarParada(orden.id);
+                        navegar({ tipo: "orden", id: orden.id });
+                    }}
+                >
+                    Ver orden
+                </a>
+            </Boton>
         </div>
     );
 }

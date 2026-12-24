@@ -1,7 +1,8 @@
 import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { rutaMapa } from "@iris/sync/campo";
 import { describe, expect, it } from "vitest";
-import { avisosMapa, cercaDe, manejoParada, resumenRuta, textoEstadoParada, textoGuardada, textoTermina } from "./mapa";
+import { comoLlegarA } from "./gps";
+import { avisosMapa, cercaDe, manejoParada, rellenoEncuadre, resumenRuta, sinTramos, textoEstadoParada, textoGuardada, textoTermina } from "./mapa";
 
 const AHORA = Date.parse("2026-12-23T16:00:00Z"); // 10:00 en Guatemala
 const orden = (id: number, parcial: Partial<OrdenVista> = {}) => ({ id, estado: "programada", reasignada: false, lat: 14.6, lon: -90.5, finalizadaEn: null, enSitioEn: null, pausadaDesde: null, ...parcial }) as OrdenVista;
@@ -47,6 +48,29 @@ describe("textos de «Mi ruta de hoy» en el mapa", () => {
         const enSitio = con([orden(2, { estado: "en_sitio" })]).siguiente;
         expect(enSitio && [textoEstadoParada(enSitio), manejoParada(enSitio)]).toEqual(["Estás aquí · parada 2", null]);
         expect(con([orden(9)], null).paradas.map(manejoParada)).toEqual([null]);
+    });
+
+    it("sin recorrido no quedan kilómetros, minutos ni hora de terminar", () => {
+        const r = sinTramos(con([orden(2), orden(3)]));
+        expect(resumenRuta(r)).toBe("1 de 3 hechas");
+        expect(textoTermina(r)).toBeNull();
+        expect([...r.paradas, r.siguiente].map((p) => p && manejoParada(p))).toEqual([null, null, null]);
+    });
+
+    it("el encuadre siempre deja sitio para dibujar, también en una pantalla baja con letra grande", () => {
+        expect(rellenoEncuadre(844, 80, 300)).toEqual({ top: 112, bottom: 356 });
+        const { top, bottom } = rellenoEncuadre(640, 200, 390);
+        expect(640 - top - bottom).toBeGreaterThanOrEqual(40);
+    });
+
+    it("«Cómo llegar» lleva al mismo lugar que la parada del mapa", () => {
+        const cliente = { lat: 14.7, lon: -90.6 } as OrdenVista["cliente"];
+        const casos = [orden(2), orden(2, { cliente }), orden(2, { lat: null, lon: null, cliente }), orden(2, { lat: 14.9, lon: null, cliente })];
+        for (const o of casos) {
+            const [lon, lat] = con([o]).paradas[0]?.punto ?? [];
+            expect(comoLlegarA({ ...o, direccion: "Zona 1" })).toContain(`destination=${lat},${lon}`);
+        }
+        expect(comoLlegarA({ ...orden(2, { lat: 14.9, lon: null }), direccion: "Zona 1" })).toContain("destination=Zona%201");
     });
 
     it("una ubicación lejana no abre el mapa a todo el país", () => {

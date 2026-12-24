@@ -9,8 +9,8 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type * as LibreriaMapa from "./mapa-libreria";
-import { aplicarTemaTeselas, CENTRO_GUATEMALA, pinturaTeselas, TESELAS_OSM, token, URL_WORKER } from "@/componentes/mapa/base";
-import { cercaDe, textoEstadoParada } from "@/lib/campo/mapa";
+import { aplicarTemaTeselas, CENTRO_GUATEMALA, CREDITOS_OSM, pinturaTeselas, TESELAS_OSM, token, URL_WORKER } from "@/componentes/mapa/base";
+import { cercaDe, rellenoEncuadre, textoEstadoParada } from "@/lib/campo/mapa";
 import { teselaALaVista, type Tesela } from "@/lib/campo/teselas";
 
 /*
@@ -28,7 +28,7 @@ export type EnfoqueMapa = { n: number; en: "ruta" | "yo" } | { n: number; en: "p
 export type MargenesMapa = { arriba: number; abajo: number };
 export type FalloMapa = { texto: string; reintentar: boolean };
 
-const TEXTOS_MAPA = { "Map.Title": "Mapa de tu ruta", "AttributionControl.ToggleAttribution": "Créditos del mapa" };
+const TEXTOS_MAPA = { "Map.Title": "Mapa de tu ruta" };
 
 let urlTrabajador: Promise<string> | null = null;
 
@@ -66,7 +66,7 @@ function estilo(oscuro: boolean): StyleSpecification {
     return {
         version: 8,
         sources: {
-            osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: "© Colaboradores de OpenStreetMap" },
+            osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: CREDITOS_OSM },
             recorrido: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [
@@ -80,8 +80,14 @@ function estilo(oscuro: boolean): StyleSpecification {
     };
 }
 
-/** La tesela del mapa que no cargó, si el error es de una (MapLibre la adjunta sin tipo). */
-function teselaDelError(e: object): Tesela | null {
+/** Espera para volver a pedir las teselas que faltan con señal; se duplica hasta 5 min. */
+const ESPERA_TESELAS_MS = 10_000;
+const ESPERA_TESELAS_MAX_MS = 5 * 60_000;
+
+const claveTesela = (t: Tesela) => `${t.z}/${t.x}/${t.y}`;
+
+/** La tesela del mapa de la que habla un evento, si es de una (MapLibre la adjunta sin tipo). */
+function teselaDelEvento(e: object): Tesela | null {
     if (!("sourceId" in e) || e.sourceId !== "osm" || !("tile" in e)) return null;
     return (e.tile as { tileID?: { canonical?: Tesela } } | undefined)?.tileID?.canonical ?? null;
 }
@@ -135,6 +141,11 @@ export function LienzoRuta({
     useEffect(() => {
         let cancelado = false;
         const fallidas = new Map<string, Tesela>();
+        let reintento: ReturnType<typeof setTimeout> | null = null;
+        let espera = ESPERA_TESELAS_MS;
+        const volverAPedir = () => {
+            if (mapa.current?.getSource("osm") && fallidas.size > 0) mapa.current.refreshTiles("osm", [...fallidas.values()].map(({ x, y, z }) => ({ x, y, z })));
+        };
         const actuales = marcadores.current;
         Promise.all([import("./mapa-libreria"), trabajador()])
             .then(([ml, urlDelTrabajador]) => {
@@ -160,18 +171,35 @@ export function LienzoRuta({
                 }
                 m.touchZoomRotate.disableRotation();
                 m.keyboard.disableRotation();
-                m.addControl(new ml.AttributionControl({ compact: true }), "bottom-left");
+                m.addControl(new ml.AttributionControl({ compact: false }), "bottom-left");
                 // `style.load`, no `load`: con mala señal las teselas tardan y el recorrido no las espera.
                 m.on("style.load", () => !cancelado && setListo(true));
                 m.on("error", (e) => {
-                    const t = teselaDelError(e);
-                    if (t) fallidas.set(`${t.z}/${t.x}/${t.y}`, t);
+                    const t = teselaDelEvento(e);
+                    if (t) fallidas.set(claveTesela(t), t);
                 });
-                m.on("idle", () => {
+                // Una que faltaba y ya cargó (volvió a pasar por ahí o se volvió a pedir).
+                m.on("sourcedata", (e) => {
+                    const t = teselaDelEvento(e);
+                    if (t && fallidas.delete(claveTesela(t))) revisarFaltantes();
+                });
+                m.on("webglcontextlost", () => avisar.current.alFallar({ texto: "El teléfono cerró el mapa para liberar memoria. Tus paradas están en la lista.", reintentar: true }));
+                m.on("webglcontextrestored", () => avisar.current.alFallar(null));
+                const revisarFaltantes = () => {
                     const b = m.getBounds();
                     const vista = { oeste: b.getWest(), sur: b.getSouth(), este: b.getEast(), norte: b.getNorth() };
-                    avisar.current.alFaltarTeselas([...fallidas.values()].some((t) => teselaALaVista(t, m.getZoom(), vista)));
-                });
+                    const faltan = [...fallidas.values()].filter((t) => teselaALaVista(t, m.getZoom(), vista));
+                    avisar.current.alFaltarTeselas(faltan.length > 0);
+                    // Con señal se piden otra vez solo esas, cada vez con más espera.
+                    if (faltan.length > 0 && navigator.onLine && reintento === null) {
+                        reintento = setTimeout(() => {
+                            reintento = null;
+                            espera = Math.min(espera * 2, ESPERA_TESELAS_MAX_MS);
+                            volverAPedir();
+                        }, espera);
+                    }
+                };
+                m.on("idle", revisarFaltantes);
                 m.on("movestart", (e) => {
                     if ("originalEvent" in e && e.originalEvent) movido.current = true;
                 });
@@ -184,14 +212,14 @@ export function LienzoRuta({
             });
         // Con señal otra vez, se piden las teselas que faltaron.
         const alVolver = () => {
-            fallidas.clear();
-            avisar.current.alFaltarTeselas(false);
-            if (mapa.current?.getSource("osm")) mapa.current.refreshTiles("osm");
+            espera = ESPERA_TESELAS_MS;
+            volverAPedir();
         };
         window.addEventListener("online", alVolver);
         return () => {
             cancelado = true;
             window.removeEventListener("online", alVolver);
+            if (reintento !== null) clearTimeout(reintento);
             for (const { marker } of actuales.values()) marker.remove();
             actuales.clear();
             mapa.current?.remove();
@@ -282,7 +310,7 @@ export function LienzoRuta({
         const soloRuta = cajaRuta(ruta);
         const caja = yo && cercaDe(soloRuta, yo) ? cajaRuta(ruta, yo) : soloRuta;
         if (caja) {
-            m.fitBounds(caja, { padding: { top: arriba + 32, bottom: abajo + 56, left: 40, right: 40 }, maxZoom: 15, duration: primero ? 0 : 400 });
+            m.fitBounds(caja, { padding: { ...rellenoEncuadre(m.getContainer().clientHeight, arriba, abajo), left: 40, right: 40 }, maxZoom: 15, duration: primero ? 0 : 400 });
         }
     }, [enfoque, ruta, yo, arriba, abajo, creado]);
 
@@ -297,7 +325,7 @@ export function LienzoRuta({
                 <div ref={contenedor} data-testid="mapa-ruta" data-listo={listo ? "si" : "no"} data-lineas={`${trazoHecho.length > 1 ? "hecho " : ""}${trazoPorHacer.length > 1 ? "por-hacer" : ""}`.trim()} className="h-full w-full" />
             </div>
             {fallo ? (
-                <div className="absolute inset-x-4 grid place-items-center" style={{ top: arriba + 16, bottom: abajo + 16 }}>
+                <div className="absolute inset-x-4 z-[8] grid place-items-center" style={{ top: arriba + 16, bottom: abajo + 16 }}>
                     <Aviso
                         tono="warning"
                         titulo="Mapa no disponible"
@@ -307,7 +335,11 @@ export function LienzoRuta({
                                     variante="secundario"
                                     tamano="lg"
                                     onClick={() => {
+                                        // El mapa nuevo empieza de cero: también sus capas, marcadores y encuadre.
                                         alFallar(null);
+                                        setCreado(false);
+                                        setListo(false);
+                                        enfoqueVisto.current = -1;
                                         setIntento((n) => n + 1);
                                     }}
                                 >

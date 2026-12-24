@@ -6,7 +6,7 @@ import { Aviso, Boton, Cargando, EstadoVacio, Globo, InsigniaEstado, cn } from "
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as Mapa, MapPin, Navigation, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { horaCorta, hoyEnGuatemala, ventanaCita } from "@/lib/campo/fechas";
-import { enlaceComoLlegar } from "@/lib/campo/gps";
+import { comoLlegarA } from "@/lib/campo/gps";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
 import { urlDeVista, useCampo } from "./contexto";
 import { InsigniaOrden } from "./insignias";
@@ -180,7 +180,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
     const hora = horaCorta(orden.cita?.inicio ?? orden.programadaInicio);
     const anillo = anilloAvance(orden);
     const principalAccion = accionPrincipal(orden);
-    const comoLlegar = enlaceComoLlegar(orden.lat ?? orden.cliente?.lat ?? null, orden.lon ?? orden.cliente?.lon ?? null, orden.direccion);
+    const comoLlegar = comoLlegarA(orden);
     const IconoAccion = principalAccion.texto === "Empezar trabajo" ? Play : principalAccion.texto === "Continuar trabajo" ? ListChecks : ChevronRight;
     return (
         <section

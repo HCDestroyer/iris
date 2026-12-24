@@ -5,7 +5,7 @@
 // Lo único de otro sitio que guarda son las teselas del mapa ya vistas (nunca se precargan).
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { CacheFirst, ExpirationPlugin, NetworkFirst, Serwist, StaleWhileRevalidate } from "serwist";
-import { CACHE_TESELAS, DIAS_TESELAS, esTesela, MAX_TESELAS } from "../lib/campo/teselas";
+import { CACHE_TESELAS, DIAS_TESELAS, esTesela, hayDuenoDelMapa, MAX_TESELAS } from "../lib/campo/teselas";
 
 declare global {
     interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -47,7 +47,11 @@ const serwist = new Serwist({
             matcher: ({ request, url }) => request.method === "GET" && esTesela(url),
             handler: new CacheFirst({
                 cacheName: CACHE_TESELAS,
-                plugins: [new ExpirationPlugin({ maxEntries: MAX_TESELAS, maxAgeSeconds: DIAS_TESELAS * 24 * 60 * 60, purgeOnQuotaError: true })],
+                plugins: [
+                    // Solo con la sesión de un técnico abierta (`lib/campo/teselas.ts`).
+                    { cacheWillUpdate: async ({ response }) => (response.status === 200 && (await hayDuenoDelMapa()) ? response : null) },
+                    new ExpirationPlugin({ maxEntries: MAX_TESELAS, maxAgeSeconds: DIAS_TESELAS * 24 * 60 * 60, purgeOnQuotaError: true }),
+                ],
             }),
         },
     ],

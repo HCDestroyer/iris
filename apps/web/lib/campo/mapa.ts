@@ -9,6 +9,25 @@ import { fechaHoraCorta, horaCorta, hoyEnGuatemala, llego, textoDistancia, texto
 type Ruta = RutaMapa<OrdenVista>;
 type Parada = ParadaMapa<OrdenVista>;
 
+/**
+ * Sin recorrido porque una parada pasó a otro técnico: los tramos y la hora de terminar se calcularon
+ * pasando por ella, así que no se muestran kilómetros, minutos ni «termina».
+ */
+export function sinTramos(r: Ruta): Ruta {
+    const quitar = (p: Parada): Parada => ({ ...p, distanciaM: null, viajeSeg: null, llegadaEstimada: null });
+    return { ...r, faltanM: null, terminaEn: null, paradas: r.paradas.map(quitar), siguiente: r.siguiente && quitar(r.siguiente) };
+}
+
+/**
+ * Aire alrededor de la ruta al encuadrarla, además de lo que tapan los avisos y la hoja. En una
+ * pantalla baja o con letra grande se reduce, para que siempre quede sitio donde dibujar.
+ */
+export function rellenoEncuadre(alto: number, arriba: number, abajo: number): { top: number; bottom: number } {
+    const libre = Math.max(0, alto - arriba - abajo);
+    const aire = Math.min(88, Math.max(0, libre - 40));
+    return { top: arriba + Math.round((aire * 32) / 88), bottom: abajo + Math.round((aire * 56) / 88) };
+}
+
 /** «2 de 7 hechas · faltan 17,8 km», solo con lo que se sabe. */
 export function resumenRuta(r: Ruta): string {
     if (r.total === 0) {

@@ -1,3 +1,6 @@
+import type { OrdenVista } from "@iris/sync";
+import { ubicacionOrden } from "@iris/sync/campo";
+
 export interface Posicion {
     lat: number;
     lon: number;
@@ -30,6 +33,12 @@ export function obtenerPosicion(esperaMs = 8000): Promise<Posicion | null> {
             { enableHighAccuracy: true, timeout: esperaMs, maximumAge: 60_000 },
         );
     });
+}
+
+/** «Cómo llegar» de una orden: al mismo lugar que su parada en el mapa (`ubicacionOrden`). */
+export function comoLlegarA(orden: Pick<OrdenVista, "lat" | "lon" | "cliente" | "direccion">): string | null {
+    const u = ubicacionOrden(orden);
+    return enlaceComoLlegar(u?.lat ?? null, u?.lon ?? null, orden.direccion);
 }
 
 /** Enlace a la app de mapas del teléfono con destino en esas coordenadas (o la dirección). */

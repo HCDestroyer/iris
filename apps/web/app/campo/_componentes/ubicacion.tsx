@@ -45,6 +45,8 @@ type ContextoUbicacion = {
     posicionParaAccion: (esperaMs?: number) => Promise<Posicion | null>;
     /** Posición solo si el permiso ya está dado (fotos y cierre, dentro de otros diálogos): nunca pregunta. */
     posicionSiPermitida: (esperaMs?: number) => Promise<Posicion | null>;
+    /** ¿Aceptó la explicación y no dijo «Ahora no» en esta visita? Sin eso, ni leer el GPS para dibujarlo. */
+    ubicacionAceptada: () => boolean;
     abrirPanel: () => void;
 };
 
@@ -208,6 +210,8 @@ export function ProveedorUbicacion({
         [rastreador],
     );
 
+    const ubicacionAceptada = useCallback(() => rastreador.explicacionAceptada() && !rastreador.declinadoEnVisita(), [rastreador]);
+
     const valor = useMemo<ContextoUbicacion>(
         () => ({
             estado,
@@ -218,9 +222,10 @@ export function ProveedorUbicacion({
             terminarTurno,
             posicionParaAccion,
             posicionSiPermitida,
+            ubicacionAceptada,
             abrirPanel: () => setPanel(true),
         }),
-        [estado, envio, iniciarTurno, turnoEmpezariaSolo, iniciarTurnoSolo, terminarTurno, posicionParaAccion, posicionSiPermitida],
+        [estado, envio, iniciarTurno, turnoEmpezariaSolo, iniciarTurnoSolo, terminarTurno, posicionParaAccion, posicionSiPermitida, ubicacionAceptada],
     );
 
     // «Atrás» del navegador cierra la explicación como «Ahora no» (no navega debajo).

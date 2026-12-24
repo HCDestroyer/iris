@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { TESELAS_OSM } from "@/componentes/mapa/base";
-import { CACHE_TESELAS, esTesela, olvidarTeselas, teselaALaVista } from "./teselas";
+import { CACHE_TESELAS, esTesela, olvidarTeselas, prepararTeselas, teselaALaVista } from "./teselas";
 
 describe("teselas guardadas en el teléfono", () => {
     it("reconoce las del mapa y nada más de ese sitio ni de otro", () => {
@@ -16,10 +16,9 @@ describe("teselas guardadas en el teléfono", () => {
         expect(teselaALaVista({ z: 13, x: 2050, y: 3759 }, 12.1, vista)).toBe(false); // fuera de lo que se ve
     });
 
-    it("al cerrar sesión se borran; sin acceso a la caché no falla", async () => {
-        const borrar = vi.fn().mockResolvedValue(true);
-        await olvidarTeselas({ delete: borrar });
-        expect(borrar).toHaveBeenCalledWith(CACHE_TESELAS);
-        await expect(olvidarTeselas({ delete: () => Promise.reject(new Error("no")) })).resolves.toBeUndefined();
+    // El borrado de verdad (caché, anotaciones y marca) se prueba en el navegador: e2e/campo-mapa.spec.ts.
+    it("sin caché en el navegador (modo privado) no falla", async () => {
+        await expect(prepararTeselas(51)).resolves.toBeUndefined();
+        await expect(olvidarTeselas()).resolves.toBeUndefined();
     });
 });
