@@ -90,10 +90,6 @@ export function entradaCrearOrden(d: DatosCrearOrden): Schema<"EntradaCrearOrden
     };
 }
 
-export const esquemaAsignarOrden = z.object({
-    tecnicoId: idOpcional,
-}) satisfies z.ZodType<Pick<Schema<"EntradaAsignarOrden">, "tecnicoId">, { tecnicoId: string }>;
-
 const PATRON_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PATRON_HORA = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -109,54 +105,7 @@ export function inicioDesdeGuatemala(fecha: string, hora: string): string | unde
     return new Date(ms).toISOString().replace(".000", "");
 }
 
-/** ISO UTC → `{ fecha: AAAA-MM-DD, hora: HH:MM }` en America/Guatemala (para precargar). */
-export function guatemalaDesdeIso(iso: string | null | undefined): { fecha: string; hora: string } {
-    const ms = iso ? Date.parse(iso) : Number.NaN;
-    if (Number.isNaN(ms)) return { fecha: "", hora: "" };
-    const local = new Date(ms - 6 * 3_600_000).toISOString();
-    return { fecha: local.slice(0, 10), hora: local.slice(11, 16) };
-}
-
-/**
- * Programar (pendiente → programada) y reprogramar. El técnico es obligatorio si la orden no
- * tiene; el motivo, al reprogramar. La hora se escribe en America/Guatemala.
- */
-export function esquemaProgramarOrden({ requiereTecnico, reprogramar }: { requiereTecnico: boolean; reprogramar: boolean }) {
-    return z
-        .object({
-            tecnicoId: idOpcional,
-            fecha: z.string().trim().min(1, "Elige la fecha"),
-            hora: z.string().trim().min(1, "Elige la hora").regex(PATRON_HORA, "Escribe la hora como 14:30"),
-            motivo: reprogramar ? motivo : textoOpcional(500),
-        })
-        .superRefine((d, ctx) => {
-            if (requiereTecnico && d.tecnicoId === undefined) {
-                ctx.addIssue({ code: "custom", path: ["tecnicoId"], message: "Elige el técnico" });
-            }
-            if (d.fecha && !PATRON_FECHA.test(d.fecha)) {
-                ctx.addIssue({ code: "custom", path: ["fecha"], message: "Escribe la fecha como 2026-10-28" });
-            } else if (d.fecha && PATRON_HORA.test(d.hora) && inicioDesdeGuatemala(d.fecha, d.hora) === undefined) {
-                ctx.addIssue({ code: "custom", path: ["fecha"], message: "Esa fecha no existe" });
-            }
-        })
-        .transform((d) => ({
-            tecnicoId: d.tecnicoId,
-            inicio: inicioDesdeGuatemala(d.fecha, d.hora) ?? "",
-            motivo: d.motivo,
-        }));
-}
-
-export type DatosProgramarOrden = z.output<ReturnType<typeof esquemaProgramarOrden>>;
-
-/** Cuerpo de `POST /ordenes/{id}/programar|reprogramar`. */
-export function entradaProgramarOrden(d: DatosProgramarOrden, version: number): Schema<"EntradaProgramarOrden"> {
-    return {
-        version,
-        inicio: d.inicio,
-        ...(d.tecnicoId !== undefined ? { tecnicoId: d.tecnicoId } : {}),
-        ...(d.motivo !== undefined ? { motivo: d.motivo } : {}),
-    };
-}
+// Programar, reprogramar y asignar: lib/ordenes/programar.ts («Programar visita»).
 
 export const esquemaMotivoOrden = z.object({ motivo }) satisfies z.ZodType<Omit<Schema<"EntradaMotivo">, "version">>;
 

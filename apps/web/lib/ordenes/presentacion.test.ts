@@ -1,6 +1,6 @@
 import type { Schema } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
-import { consultaDeFiltrosOrdenes, FILTROS_ORDENES_INICIALES, hayFiltrosOrdenes, rangoDiaGuatemala } from "./filtros";
+import { consultaDeFiltrosOrdenes, FILTROS_ORDENES_INICIALES, filtrosDeUrl, hayFiltrosOrdenes, rangoDiaGuatemala } from "./filtros";
 import { describirEventoOrden, puntosGps, type EventoOrden } from "./historial";
 import {
     COLUMNAS,
@@ -130,6 +130,10 @@ describe("filtros del tablero", () => {
             q: "OT-1",
         });
         expect(consultaDeFiltrosOrdenes({ ...FILTROS_ORDENES_INICIALES, tecnico: "sin", zona: "0", estado: "fallida" })).toEqual({ sinTecnico: true, estado: ["fallida"] });
+        // Las dos situaciones de una pendiente van por `situacion=`, el mismo criterio de Inicio, Mapa y Agenda.
+        expect(consultaDeFiltrosOrdenes({ ...FILTROS_ORDENES_INICIALES, estado: "asignada_sin_fecha" })).toEqual({ situacion: "asignada_sin_fecha" });
+        expect(filtrosDeUrl("sin_tecnico").estado).toBe("sin_tecnico");
+        expect(filtrosDeUrl("otra")).toEqual(FILTROS_ORDENES_INICIALES);
     });
 });
 

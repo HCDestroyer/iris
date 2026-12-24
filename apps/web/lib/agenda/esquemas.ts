@@ -172,9 +172,12 @@ export const DIAS_SEMANA: readonly { dia: number; texto: string; corto: string }
 export type FilaTurno = { dia: string; inicio: string; fin: string };
 export type ValoresTurnos = { turnos: FilaTurno[] };
 
-/** `HH:MM` → minutos; «24:00» = 1440 (solo como fin). */
+/**
+ * `HH:MM` → minutos; como fin, «00:00» (lo que muestra el `CampoHora`, que no tiene 24:00) y «24:00»
+ * son la medianoche del final del día = 1440. Un turno de 00:00 a 00:00 se rechaza (`esquemaTurnos`).
+ */
 function minutosFin(hora: string): number | undefined {
-    return hora === "24:00" ? 1440 : minutosDeTexto(hora);
+    return hora === "24:00" || hora === "00:00" ? 1440 : minutosDeTexto(hora);
 }
 
 export const esquemaTurnos = z
@@ -186,9 +189,12 @@ export const esquemaTurnos = z
             if (!(dia >= 1 && dia <= 7)) ctx.addIssue({ code: "custom", path: ["turnos", i, "dia"], message: "Elige el día" });
             const a = minutosDeTexto(t.inicio);
             const b = minutosFin(t.fin);
-            if (a === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "inicio"], message: "Hora de inicio (HH:MM)" });
-            if (b === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "Hora de fin (HH:MM)" });
-            if (a !== undefined && b !== undefined) {
+            if (a === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "inicio"], message: "Elige la hora de inicio" });
+            if (b === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "Elige la hora de fin" });
+            if (a === 0 && t.fin === "00:00") {
+                // «Hasta» 00:00 solo es la medianoche si el turno empieza después de las 00:00.
+                ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "De 00:00 a 00:00 no es un turno: «Hasta» 00:00 es la medianoche solo si «Desde» es más tarde. Para 24 h, usa dos turnos: de 00:00 a 12:00 y de 12:00 a 00:00" });
+            } else if (a !== undefined && b !== undefined) {
                 if (b <= a) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "El fin debe ser posterior al inicio (un turno nocturno se parte en dos)" });
                 else if (dia >= 1 && dia <= 7) validos.push({ i, dia, a, b });
             }
@@ -203,15 +209,32 @@ export const esquemaTurnos = z
         }
     });
 
+/**
+ * Turnos de la API para el formulario. El `CampoHora` no tiene 24:00: un fin «24:00» se muestra
+ * como «00:00» (medianoche). Un turno de 24 h ya guardado (00:00–24:00) se carga como dos filas
+ * que se tocan (00:00–12:00 y 12:00–00:00): el mismo tiempo, y se puede volver a guardar.
+ */
 export function valoresTurnos(turnos: readonly Turno[] | null): ValoresTurnos {
-    return { turnos: [...(turnos ?? [])].sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio)).map((t) => ({ dia: String(t.dia), inicio: t.inicio, fin: t.fin })) };
+    const filas = [...(turnos ?? [])]
+        .sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio))
+        .flatMap((t): FilaTurno[] => {
+            const dia = String(t.dia);
+            if (t.inicio === "00:00" && t.fin === "24:00") {
+                return [
+                    { dia, inicio: "00:00", fin: "12:00" },
+                    { dia, inicio: "12:00", fin: "00:00" },
+                ];
+            }
+            return [{ dia, inicio: t.inicio, fin: t.fin === "24:00" ? "00:00" : t.fin }];
+        });
+    return { turnos: filas };
 }
 
 /** Lunes a viernes de 08:00 a 17:00 (atajo del formulario). */
 export const TURNOS_HABILES: readonly FilaTurno[] = [1, 2, 3, 4, 5].map((d) => ({ dia: String(d), inicio: "08:00", fin: "17:00" }));
 
 export function entradaTurnos(v: ValoresTurnos, version: number): Schema<"EntradaFijarTurnos"> {
-    return { version, turnos: v.turnos.map((t) => ({ dia: Number(t.dia), inicio: t.inicio, fin: t.fin })) };
+    return { version, turnos: v.turnos.map((t) => ({ dia: Number(t.dia), inicio: t.inicio, fin: t.fin === "00:00" ? "24:00" : t.fin })) };
 }
 
 /** «Lun 08:00–17:00 · Mar …» (resumen de la lista). */

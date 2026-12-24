@@ -233,7 +233,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `MenuDesplegable*`, `MenuEnLinea` | `Dropdown`, `Dropdown.Popover`, `Dropdown.Menu`, `Dropdown.Section`, `Dropdown.Item`, `Menu` y `Separator` | `onSelect` → `onAction`. Un `Boton` como disparador se conecta solo; otro elemento, por `Pressable` |
 | `Globo` | `Tooltip`, `Tooltip.Content` | Un `Boton` se conecta solo; otro elemento, por `Focusable` |
 | `GrupoSegmentado` | `ToggleButtonGroup` + `ToggleButton` (selección única) | `role="radiogroup"` y `role="radio"`; como un grupo de radios, las flechas mueven y eligen |
-| `GrupoOpciones` | `RadioGroup`, `Label`, `Radio`, `Radio.Content`, `Radio.Indicator` | Radios reales; tarjetas grandes con la marca `CircleCheck` de Lucide |
+| `GrupoOpciones` | `RadioGroup`, `Label`, `Radio`, `Radio.Content`, `Radio.Indicator` | Radios reales; tarjetas grandes con la marca `CircleCheck` de Lucide. `compactas`: opciones cortas («08:00», «Otra hora») varias por fila también en el teléfono (las franjas de «Programar visita») |
 | `Casilla` | `Checkbox`, `Checkbox.Content`, `Checkbox.Control`, `Checkbox.Indicator` | Sirve con `register` y controlada: el `ref` llega al `<input>` (`inputRef`), `onChange` recibe un evento con `target` = ese input, y la marca (`Check` de Lucide) se dibuja desde `:checked`, porque react-hook-form escribe `checked` directo en el input (valores iniciales, `reset`, `setValue`) |
 | `Tabla*` | `Table` (variante `secondary`) + `Table.ScrollContainer`, con una `<table>` semántica y las piezas `table__row`, `table__cell`… | Ver «Lo que no se usa» (`Table.Content`) |
 | `Esqueleto` | `Skeleton` (pulso) | |
@@ -248,7 +248,7 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `Migas` | `Breadcrumbs` | |
 | `Selector`, `CampoSelector` | `Select`, `Select.Trigger`, `Select.Value`, `Select.Indicator`, `Select.Popover`, `ListBox`, `ListBox.Item`, `Label` | Se escriben con `<option>` como antes. `register`, `reset` y `setValue` siguen sirviendo: el `ref` va a un input oculto con el `name` y cada escritura de `value` mueve la opción (`control-nativo.tsx`); `onChange(e)` recibe `e.target.value`. El botón lleva `data-valor`. Chevron de Lucide. En el teléfono la lista es un popover del ancho del campo que no se sale de la pantalla |
 | `SelectorFecha`, `SelectorRangoFechas` | `DatePicker`, `DateRangePicker` | |
-| `CampoFecha`, `CampoHora` | `DatePicker` (con `DateField` y `Calendar`), `TimeField` | Reemplazan a `<Campo type="date">` y `type="time"` con la misma forma (`register` o `value` + `onChange`). Valores `AAAA-MM-DD` y `HH:MM` (24 h): hora local de Guatemala, a UTC al enviar |
+| `CampoFecha`, `CampoHora` | `DatePicker` (con `DateField` y `Calendar`), `TimeField` | Reemplazan a `<Campo type="date">` y `type="time"` con la misma forma (`register` o `value` + `onChange`). Valores `AAAA-MM-DD` y `HH:MM` (24 h): hora local de Guatemala, a UTC al enviar. Se ven como `Campo`: la misma `Etiqueta`, 40 px de alto, contorno índigo al enfocar y borde de error (`iris-grupo-segmentos` en `tema-heroui.css`); `CampoHora` lleva el reloj de Lucide. ESLint rechaza un `Campo`/`Entrada` con `type` de fecha u hora o con un ejemplo «08:00» / «AAAA-MM-DD», y las pistas «Escribe la hora como…» ya no existen |
 | `Autocompletar` | `ComboBox` | Con `alBuscar` busca en el servidor: `cargando`, `sinResultados`, `cabeceraLista` («Recientes») y opciones con `contenido` propio; la primera queda resaltada al llegar los resultados y Enter la elige. Enter nunca envía el formulario desde el campo. Salir del campo o Escape no borran lo escrito. `SelectorCliente` avisa con `alBuscarSinElegir` si hay una búsqueda sin elegir o «Cambiar cliente» abierto, y el formulario no se envía hasta elegir, borrar o «Dejar el cliente elegido» |
 | `ListaEleccion` | `RadioGroup`, `Label`, `Radio`, `Radio.Content`, `Radio.Indicator` | Una entre varias filas con contenido propio (avatar, detalle, estado a la derecha); `deshabilitada` no se elige, `atenuada` sí; `pegadas` para una lista de búsqueda |
 | `ListaOpciones` | `ListBox` (`onAction`) | Elegir una tarjeta entre pocas (servicio del cliente): flechas, Enter y clic |
@@ -404,12 +404,14 @@ Reemplaza lo que dicen las fases 1 y 3 donde no coincida.
   salir con un mensaje sin enviar). A la derecha, solo «Detalle» (responsable, categoría, SLA…) y el
   cliente. `?accion=asignar` abre el diálogo al entrar (desde Inicio).
 - **Agenda:** pestañas Día por técnico · Semana · Mes. El mes marca hoy, dice por día cuántas
-  órdenes hay, conflictos, ausencias y órdenes sin técnico; al elegir un día su resumen aparece al
-  lado (en el teléfono, arriba) con «Abrir el día» y «Programar». Día y semana no cambian
-  (arrastrar para programar, «Mover a…»).
+  órdenes hay, conflictos y ausencias, y arriba los contadores «Sin técnico» y «Asignada sin
+  fecha» (no tienen día); al elegir un día su resumen aparece al
+  lado (en el teléfono, arriba) con «Abrir el día» y «Programar» (abre «Programar visita» con el
+  día puesto). Día y semana: tocar, arrastrar o un hueco abren el mismo «Programar visita»
+  (`docs/ui/programar-visita.md`); las tareas del técnico son bloques grises.
 - **Mapa** (`/mapa`, `agenda.ver` o `campo.ver_posiciones`): MapLibre con teselas OSM, lista con
-  Técnicos · Órdenes · Red, leyenda (en sitio, en camino, sin señal, orden sin asignar) y tarjeta
-  del técnico (orden actual, siguiente, «Asignar orden» y «Ruta»). «Red» queda vacía hasta que haya
+  Técnicos · Órdenes · Red, leyenda (en sitio, en camino, sin señal, orden sin técnico) y tarjeta
+  del técnico (orden actual, siguiente, «Programar visita» y «Ruta»). «Red» queda vacía hasta que haya
   una lectura de la red de Horus (`.claude/integration/i3.md`).
 
 ## Bandeja de conversaciones (nov. 2026)
@@ -1345,7 +1347,7 @@ de Argos donde se muestra o se elige:
 - **Buzón:** si al guardar hay un error en el otro paso, se pasa a ese paso (`lib/buzones/pasos.ts`).
 - **Teléfono:** mientras hay un formulario en pantalla, la barra inferior de navegación se oculta
   para no tapar «Guardar».
-- **Siguen en diálogo:** confirmaciones, cambiar contraseña, reautenticar, «Mover a…», cuadrilla y
+- **Siguen en diálogo:** confirmaciones, cambiar contraseña, reautenticar, cuadrilla y
   zona, guardar vista, turnos, firmar contrato y las acciones del ticket y de la orden (pasan a un
   panel lateral en la fase 3).
 

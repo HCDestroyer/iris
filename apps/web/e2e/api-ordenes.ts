@@ -1,6 +1,6 @@
 import type { Schema } from "@iris/contratos";
 import type { Route } from "@playwright/test";
-import { escenarioOrdenes, PNG, soloOrden, TIPOS_ORDEN, type EscenarioOrdenes } from "./datos-ordenes";
+import { escenarioOrdenes, PNG, situacionDe, soloOrden, TIPOS_ORDEN, type EscenarioOrdenes } from "./datos-ordenes";
 
 /*
  * Órdenes, adjuntos y pendientes hacia Argos en la API falsa (e2e/api-falsa.ts). Reproduce las
@@ -110,6 +110,7 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
                 .filter((o) => !tipos || tipos.includes(o.tipo))
                 .filter((o) => !query.get("tecnicoId") || o.tecnicoId === Number(query.get("tecnicoId")))
                 .filter((o) => query.get("sinTecnico") !== "true" || o.tecnicoId === null)
+                .filter((o) => !query.get("situacion") || situacionDe(o) === query.get("situacion"))
                 .filter((o) => !query.get("ticketId") || o.ticketId === Number(query.get("ticketId")))
                 .filter((o) => !query.get("zonaId") || o.zonaId === Number(query.get("zonaId")))
                 .filter((o) => !desde || (o.programadaInicio !== null && o.programadaInicio >= desde))
@@ -354,7 +355,8 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
             const sub = deOrden[2];
             if (metodo === "GET" && !sub) {
                 const aviso = esc.datosArgos.get(o.id);
-                await json(route, aviso ? { ...o, datosArgosCambiados: aviso } : o);
+                const situacion = situacionDe(o);
+                await json(route, { ...o, ...(aviso ? { datosArgosCambiados: aviso } : {}), ...(situacion ? { situacion } : {}) });
                 return true;
             }
             if (metodo === "GET" && sub === "eventos") {
@@ -504,7 +506,12 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
                     await problema(route, { type: "urn:iris:problema:validacion", title: "Falta Idempotency-Key", status: 422 });
                     return true;
                 }
-                const e = (cuerpo ?? {}) as { version?: number; tecnicoId?: number; inicio?: string; fin?: string; motivo?: string };
+                const e = (cuerpo ?? {}) as { version?: number; tecnicoId?: number; cuadrillaId?: number | null; inicio?: string; fin?: string; motivo?: string };
+                // El panel nunca manda la cuadrilla: la pone la API (la del técnico destino o la que tenía).
+                if ("cuadrillaId" in e) {
+                    await problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, detail: "El panel no manda cuadrillaId", errors: [{ field: "body.cuadrillaId", message: "No se manda" }] });
+                    return true;
+                }
                 if (e.version !== o.version) {
                     await problema(route, { type: "urn:iris:problema:conflicto_version", title: "Conflicto de versión", status: 409, detail: "La orden cambió desde que la leíste" });
                     return true;
@@ -530,7 +537,13 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
                 const antes = o.estado;
                 if (sub === "asignar") {
                     o.tecnicoId = e.tecnicoId ?? null;
-                    if (o.tecnicoId === null) o.estado = "pendiente";
+                    // Sin técnico no queda cita ni hora (PR 1: sin horas fantasma).
+                    if (o.tecnicoId === null) {
+                        o.estado = "pendiente";
+                        o.programadaInicio = null;
+                        o.programadaFin = null;
+                        delete o.cita;
+                    }
                 } else if (sub === "programar" || sub === "reprogramar") {
                     if (e.tecnicoId === undefined && o.tecnicoId === null) {
                         await problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, errors: [{ field: "body.tecnicoId", message: "Obligatorio" }] });
@@ -549,11 +562,15 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
                 } else if (sub === "cancelar") {
                     cerrarPausa(o, "cancelada", actual.id, ahora);
                     o.estado = "cancelada";
+                    o.programadaInicio = null;
+                    o.programadaFin = null;
                     o.resultado = "cancelada";
                     o.motivo = e.motivo ?? null;
                     o.finalizadaEn = ahora;
                 } else if (sub === "reabrir") {
                     o.estado = "pendiente";
+                    o.programadaInicio = null;
+                    o.programadaFin = null;
                     o.resultado = null;
                     o.motivo = e.motivo ?? null;
                     o.finalizadaEn = null;

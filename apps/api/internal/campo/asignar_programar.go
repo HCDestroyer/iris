@@ -250,10 +250,14 @@ func (m *Modulo) nuevoProgramarOrden(re bool) *auditoria.Caso[EntradaProgramarOr
 			if in.BodegaID != nil {
 				despues.BodegaID = in.BodegaID
 			}
-			if !mismoID(antes.TecnicoID, tecnico) {
+			// Otro técnico u otra cuadrilla: el técnico debe ver la orden con su nueva cuadrilla
+			// (el alcance de ordenes.ver puede ser por cuadrilla).
+			if !mismoID(antes.TecnicoID, tecnico) || !mismoID(antes.CuadrillaID, despues.CuadrillaID) {
 				if err := validarTecnico(ctx, t, q, *tecnico, despues); err != nil {
 					return antes, "", err
 				}
+			}
+			if !mismoID(antes.TecnicoID, tecnico) {
 				despues.AsignadaEn = &ahora
 				if in.BodegaID == nil {
 					// La bodega de la ficha de agenda del nuevo técnico (si la tiene).
@@ -292,11 +296,15 @@ func (m *Modulo) nuevoProgramarOrden(re bool) *auditoria.Caso[EntradaProgramarOr
 			if err != nil {
 				return f, "", err
 			}
-			if err := historial(ctx, t, q, f.ID, "programada", nil, nil, motivo, map[string]any{
+			datos := map[string]any{
 				"tecnico_id": f.TecnicoID, "inicio": inicio, "fin": fin, "reprogramada": re,
 				"ventana_inicio": cita.VentanaInicio, "ventana_fin": cita.VentanaFin,
 				"inicio_anterior": antes.ProgramadaInicio, "tecnico_anterior": antes.TecnicoID,
-			}, ahora); err != nil {
+			}
+			if !mismoID(antes.CuadrillaID, f.CuadrillaID) {
+				datos["cuadrilla_id"], datos["cuadrilla_anterior"] = f.CuadrillaID, antes.CuadrillaID
+			}
+			if err := historial(ctx, t, q, f.ID, "programada", nil, nil, motivo, datos, ahora); err != nil {
 				return f, "", err
 			}
 			if !mismoID(antes.TecnicoID, f.TecnicoID) || !mismoID(antes.CuadrillaID, f.CuadrillaID) {

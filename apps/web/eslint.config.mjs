@@ -59,6 +59,15 @@ const pantallasConFilasEnCaja = [
     "componentes/conversaciones/boletas.tsx",
 ];
 
+// Campo de texto de @iris/ui (`<Campo>`, `<Entrada>` o `<UI.Campo>`) y el valor de un atributo
+// como texto, expresión o plantilla sin huecos.
+const CAMPO_TEXTO = "JSXOpeningElement:matches([name.name=/^(Campo|Entrada)$/], [name.property.name=/^(Campo|Entrada)$/])";
+const TIPOS_FECHA = "/^(date|time|datetime-local|month|week)$/";
+const EJEMPLO_FECHA_HORA =
+    "/^([HhAaDdMm]{2}:[Mm]{2}|[Aa]{4}-[Mm]{2}-[Dd]{2}|[Dd]{2}\\/[Mm]{2}\\/[Aa]{4}|[0-9]{1,2}:[0-9]{2}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\\/[0-9]{2}\\/[0-9]{4})$/";
+const valorAtributo = (patron) =>
+    `[value.value=${patron}], [value.expression.value=${patron}], [value.expression.type='TemplateLiteral'][value.expression.expressions.length=0][value.expression.quasis.0.value.raw=${patron}]`;
+
 const elementosCrudos = [
     ...Object.entries(EQUIVALENTE).map(([nombre, envoltorio]) => ({
         selector: `JSXOpeningElement[name.name='${nombre}']`,
@@ -78,6 +87,17 @@ const elementosCrudos = [
         selector: `JSXAttribute[name.name='role']:matches([value.value='${rol}'], [value.expression.value='${rol}'])`,
         message: `Nada de role="${rol}" hecho a mano fuera de packages/ui: usa ${envoltorio} de @iris/ui.`,
     })),
+    // Fecha y hora con sus campos del sistema visual (HeroUI `DatePicker` y `TimeField`), nunca con un
+    // campo de texto: ni `type="date|time"` ni un texto de ejemplo que pida escribir la forma (como
+    // texto, expresión o plantilla, y también `UI.Campo`).
+    {
+        selector: `${CAMPO_TEXTO} > JSXAttribute[name.name='type']:matches(${valorAtributo(TIPOS_FECHA)})`,
+        message: "Fecha u hora con un campo de texto: usa CampoFecha o CampoHora de @iris/ui (docs/ui/guia.md, «Campos de HeroUI»).",
+    },
+    {
+        selector: `${CAMPO_TEXTO} > JSXAttribute[name.name='placeholder']:matches(${valorAtributo(EJEMPLO_FECHA_HORA)})`,
+        message: "Un campo de texto que pide escribir una hora o una fecha («08:00», «AAAA-MM-DD»): usa CampoHora o CampoFecha de @iris/ui.",
+    },
     {
         selector: "ImportExpression[source.value=/^(@heroui\\/|react-aria|@react-aria\\/|@react-stately\\/)/]",
         message: "Nada de import() de HeroUI o React Aria fuera de packages/ui: usa el envoltorio de @iris/ui (docs/ui/guia.md).",

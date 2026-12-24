@@ -58,6 +58,24 @@ test.describe("vista rápida desde el menú ⋯", () => {
         await ofreceAccionFila(page, "OT-000002", "Abrir el ticket", true);
     });
 
+    test("orden: «Programar visita» en el menú ⋯ y en la vista rápida abre el mismo panel", async ({ page, context, baseURL }) => {
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/ordenes");
+        await expect(fila(page, "data-orden", "OT-000002").locator('[data-situacion="sin_tecnico"]').first()).toBeVisible();
+        await accionFila(page, "OT-000002", "Programar visita");
+        const panel = page.getByRole("dialog", { name: "Programar visita" });
+        await expect(panel).toHaveAccessibleDescription(/OT-000002/);
+        await panel.getByRole("button", { name: "Volver" }).click();
+        await expect(panel).toHaveCount(0);
+        // Una orden con cita ofrece «Reprogramar».
+        await ofreceAccionFila(page, "OT-000003", "Reprogramar", true);
+        await accionFila(page, "OT-000002", "Vista rápida");
+        const vista = vistaRapida(page, "Km 18 carretera a El Salvador");
+        await vista.getByRole("button", { name: "Programar visita" }).click();
+        await expect(panel).toBeVisible();
+    });
+
     test("orden sin tickets.ver: ni el menú ni la vista rápida ofrecen «Abrir el ticket»", async ({ page, context, baseURL }) => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", ASIGNADOR.correo);

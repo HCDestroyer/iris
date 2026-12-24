@@ -4,6 +4,7 @@ import { diaDesdeIso, minutosEnDia, type Dia } from "./fechas";
 export type Calendario = Schema<"Calendario">;
 export type CitaAgenda = Schema<"CitaAgenda">;
 export type AusenciaAgenda = Schema<"AusenciaAgenda">;
+export type TareaAgenda = Schema<"Tarea">;
 export type Tecnico = Schema<"Tecnico">;
 export type Zona = Schema<"Zona">;
 export type Cuadrilla = Schema<"Cuadrilla">;
@@ -44,6 +45,13 @@ export function citasDelDia(citas: readonly CitaAgenda[], usuarioId: number, dia
 /** Ausencias del técnico que tocan el día. */
 export function ausenciasDelDia(ausencias: readonly AusenciaAgenda[], usuarioId: number, dia: Dia): AusenciaAgenda[] {
     return ausencias.filter((a) => a.tecnicoId === usuarioId && minutosEnDia(a.inicio, dia) < 1440 && minutosEnDia(a.fin, dia) > 0);
+}
+
+/** Tareas propias del técnico (no anuladas) que tocan el día, por hora. */
+export function tareasDelDia(tareas: readonly TareaAgenda[], usuarioId: number, dia: Dia): TareaAgenda[] {
+    return tareas
+        .filter((t) => t.tecnicoId === usuarioId && t.estado !== "anulada" && minutosEnDia(t.inicio, dia) < 1440 && minutosEnDia(t.fin, dia) > 0)
+        .sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
 
 /** Horas visibles de la vista de día, en minutos de Guatemala. */

@@ -6,100 +6,130 @@ import {
     Aviso,
     Boton,
     BotonEnviar,
-    Campo,
     CampoArea,
-    CampoFecha,
-    CampoHora,
     CampoSelector,
     DialogoCerrar,
     DialogoPie,
+    MenuAcciones,
     PanelProtegido,
     useCambiosSinGuardar,
+    type AccionMenu,
 } from "@iris/ui";
-import { Ban, CalendarClock, CalendarSync, CirclePause, CirclePlay, RotateCcw, RotateCw, UserRoundPlus, type LucideIcon } from "lucide-react";
+import { Ban, CalendarClock, CalendarSync, ChevronDown, CirclePause, CirclePlay, RotateCcw, RotateCw, UserRoundMinus, type LucideIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { useForm, useWatch, type FieldValues, type Path, type UseFormRegisterReturn, type UseFormSetError } from "react-hook-form";
-import { tecnicosDe } from "@/componentes/ordenes/catalogos";
+import { useForm, useWatch, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
+import { DialogoQuitarTecnico, PanelProgramarVisita } from "@/componentes/ordenes/programar-visita";
 import type { Usuario } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { erroresACampos } from "@/lib/formularios";
 import type { Permiso } from "@/lib/menu";
-import { entradaPausar, entradaProgramarOrden, esquemaAsignarOrden, esquemaMotivoOrden, esquemaPausar, esquemaProgramarOrden, guatemalaDesdeIso, type DatosPausar } from "@/lib/ordenes/esquemas";
-import { MOTIVOS_PAUSA, type EstadoOrden, type MotivoPausa, type Orden } from "@/lib/ordenes/presentacion";
+import { entradaPausar, esquemaMotivoOrden, esquemaPausar, type DatosPausar } from "@/lib/ordenes/esquemas";
+import { MOTIVOS_PAUSA, type EstadoOrden, type MotivoPausa, type Orden, type OrdenDetalle } from "@/lib/ordenes/presentacion";
+import { modoProgramar, programableDeOrden, puedeProgramarVisita, puedeQuitarTecnico, textoAccionProgramar } from "@/lib/ordenes/programar";
 import { useSesion } from "@/lib/sesion";
 import { avisoOrden } from "@/lib/avisos";
 
-export type AccionOrden = "asignar" | "programar" | "reprogramar" | "pausar" | "reanudar" | "cancelar" | "reabrir";
+/** Acciones de la ficha que no son «Programar visita» (esa va en su propio panel). */
+export type AccionOrden = "pausar" | "reanudar" | "cancelar" | "reabrir";
 
 type DefAccion = { etiqueta: string; icono: LucideIcon; permiso: Permiso; estados: readonly EstadoOrden[]; titulo: string };
 
 /**
  * Acciones del panel (nunca PATCH de estado): permiso del mismo nombre y estados en que la API
  * las acepta (README de campo). Salir, llegar, cerrar y fallar son del técnico en la app de campo
- * (con la orden pausada la API los rechaza: 422 `orden_pausada`). Una pausada se reanuda,
- * reprograma o cancela; no se reasigna sin reprogramar.
+ * (con la orden pausada la API los rechaza: 422 `orden_pausada`). Quién va y cuándo es «Programar
+ * visita» (`PanelProgramarVisita`); quitar el técnico, «Quitar técnico» al final del «Más».
  */
 export const ACCIONES_ORDEN: Record<AccionOrden, DefAccion> = {
-    asignar: { etiqueta: "Asignar", icono: UserRoundPlus, permiso: "ordenes.asignar", estados: ["pendiente", "programada", "en_camino"], titulo: "Asignar técnico" },
-    programar: { etiqueta: "Programar", icono: CalendarClock, permiso: "ordenes.programar", estados: ["pendiente"], titulo: "Programar visita" },
-    reprogramar: { etiqueta: "Reprogramar", icono: CalendarSync, permiso: "ordenes.reprogramar", estados: ["programada", "en_camino", "pausada", "fallida"], titulo: "Reprogramar visita" },
     pausar: { etiqueta: "Pausar", icono: CirclePause, permiso: "ordenes.pausar", estados: ["en_camino", "en_sitio"], titulo: "Pausar la orden" },
     reanudar: { etiqueta: "Reanudar", icono: CirclePlay, permiso: "ordenes.reanudar", estados: ["pausada"], titulo: "Reanudar la orden" },
     reabrir: { etiqueta: "Reabrir", icono: RotateCcw, permiso: "ordenes.reabrir", estados: ["fallida", "cancelada"], titulo: "Reabrir orden" },
     cancelar: { etiqueta: "Cancelar orden", icono: Ban, permiso: "ordenes.cancelar", estados: ["pendiente", "programada", "en_camino", "en_sitio", "pausada"], titulo: "Cancelar orden" },
 };
 
-const ORDEN: readonly AccionOrden[] = ["reanudar", "programar", "asignar", "reprogramar", "pausar", "reabrir", "cancelar"];
+const ORDEN: readonly AccionOrden[] = ["reanudar", "pausar", "reabrir", "cancelar"];
 
 export function accionesOrdenDisponibles(orden: Pick<Orden, "estado">, puede: (p: readonly Permiso[]) => boolean): AccionOrden[] {
     return ORDEN.filter((a) => puede([ACCIONES_ORDEN[a].permiso]) && ACCIONES_ORDEN[a].estados.includes(orden.estado));
 }
 
+type Abierta = AccionOrden | "programar" | "quitar";
+
 type Props = {
-    orden: Orden;
+    orden: OrdenDetalle;
     usuarios: readonly Usuario[] | null | undefined;
+    /** Nombre del técnico asignado (para «Quitar técnico»). */
+    tecnico: string | undefined;
     alHecho: (orden: Orden) => void;
     recargar: () => Promise<void>;
 };
 
-export function BarraAccionesOrden({ orden, usuarios, alHecho, recargar }: Props) {
+/**
+ * Acciones de la ficha (regla de fichas): una sola acción principal y «Más». La principal es
+ * «Reanudar» en una pausada y, si no, «Programar visita» (o «Reprogramar» con cita). El resto va en
+ * «Más»; «Cancelar orden» y «Quitar técnico» al final, separadas y en rojo. En el teléfono van en
+ * la franja, a lo ancho (la isla del menú ocupa el pie de la pantalla).
+ */
+export function useAccionesOrden({ orden, usuarios, tecnico, alHecho, recargar }: Props): { accion: ReactNode; mas: ReactNode; dialogos: ReactNode } {
     const { puede } = useSesion();
-    const [abierta, setAbierta] = useState<AccionOrden | null>(null);
+    const [abierta, setAbierta] = useState<Abierta | null>(null);
     const disponibles = accionesOrdenDisponibles(orden, puede);
-    if (disponibles.length === 0) {
-        return null;
-    }
-    return (
-        <>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Acciones de la orden">
-                {disponibles.map((a, i) => {
-                    const def = ACCIONES_ORDEN[a];
-                    const Icono = def.icono;
-                    return (
-                        <Boton key={a} variante={i === 0 && a === "programar" ? "primario" : "secundario"} tamano="sm" onClick={() => setAbierta(a)}>
-                            <Icono />
-                            {def.etiqueta}
-                        </Boton>
-                    );
-                })}
-            </div>
-            {abierta ? (
-                <DialogoAccionOrden
-                    key={abierta}
-                    accion={abierta}
-                    orden={orden}
-                    usuarios={usuarios}
-                    alCerrar={() => setAbierta(null)}
-                    alHecho={(o) => {
-                        setAbierta(null);
-                        alHecho(o);
-                    }}
-                    recargar={recargar}
-                />
-            ) : null}
-        </>
-    );
+    const conProgramar = puedeProgramarVisita(orden.estado, puede);
+    const quitar = puedeQuitarTecnico(orden, puede);
+    const reprogramar = modoProgramar(orden.estado) === "reprogramar";
+    const principal: Abierta | null = disponibles.includes("reanudar") ? "reanudar" : conProgramar ? "programar" : (disponibles.find((a) => a !== "cancelar") ?? null);
+    const def = (a: Abierta): { etiqueta: string; icono: LucideIcon } =>
+        a === "programar"
+            ? { etiqueta: textoAccionProgramar(orden.estado), icono: reprogramar ? CalendarSync : CalendarClock }
+            : a === "quitar"
+              ? { etiqueta: "Quitar técnico", icono: UserRoundMinus }
+              : ACCIONES_ORDEN[a];
+    const botonPrincipal = (clase?: string) => {
+        if (principal === null) return null;
+        const d = def(principal);
+        const Icono = d.icono;
+        return (
+            <Boton className={clase} onClick={() => setAbierta(principal)} data-accion-principal={principal}>
+                <Icono />
+                {d.etiqueta}
+            </Boton>
+        );
+    };
+    const resto: AccionMenu[] = [
+        ...(conProgramar && principal !== "programar" ? [{ id: "programar", ...def("programar"), texto: def("programar").etiqueta, alElegir: () => setAbierta("programar") }] : []),
+        ...disponibles
+            .filter((a) => a !== principal)
+            .map((a) => ({ id: a, texto: ACCIONES_ORDEN[a].etiqueta, icono: ACCIONES_ORDEN[a].icono, peligro: a === "cancelar", alElegir: () => setAbierta(a) })),
+        ...(quitar ? [{ id: "quitar", texto: "Quitar técnico", icono: UserRoundMinus, peligro: true, alElegir: () => setAbierta("quitar") }] : []),
+    ];
+    const mas =
+        resto.length > 0 ? (
+            <MenuAcciones
+                etiqueta="Más acciones de la orden"
+                acciones={resto}
+                alineacion="end"
+                disparador={
+                    <Boton variante="secundario">
+                        Más
+                        <ChevronDown />
+                    </Boton>
+                }
+            />
+        ) : null;
+    const hecho = (o: Orden) => {
+        setAbierta(null);
+        alHecho(o);
+    };
+    const dialogos =
+        abierta === "programar" ? (
+            <PanelProgramarVisita orden={programableDeOrden(orden)} nombres={new Map((usuarios ?? []).map((u) => [u.id, u.nombre]))} alCerrar={() => setAbierta(null)} alHecho={hecho} recargar={recargar} />
+        ) : abierta === "quitar" ? (
+            <DialogoQuitarTecnico orden={orden} nombre={tecnico} alCerrar={() => setAbierta(null)} alHecho={hecho} />
+        ) : abierta ? (
+            <DialogoAccionOrden key={abierta} accion={abierta} orden={orden} alCerrar={() => setAbierta(null)} alHecho={hecho} recargar={recargar} />
+        ) : null;
+    return { accion: botonPrincipal(), mas, dialogos };
 }
 
 type Envio = <T extends FieldValues>(peticion: (clave: string) => Promise<Orden>, campos: readonly Path<T>[], setError: UseFormSetError<T>) => Promise<void>;
@@ -108,14 +138,12 @@ type PropsFormulario = { orden: Orden; enviar: Envio; pie: (etiqueta: string, en
 function DialogoAccionOrden({
     accion,
     orden,
-    usuarios,
     alCerrar,
     alHecho,
     recargar,
 }: {
     accion: AccionOrden;
     orden: Orden;
-    usuarios: readonly Usuario[] | null | undefined;
     alCerrar: () => void;
     alHecho: (o: Orden) => void;
     recargar: () => Promise<void>;
@@ -130,7 +158,7 @@ function DialogoAccionOrden({
         try {
             const o = await peticion(clave.current);
             clave.current = nuevaClaveIdempotencia();
-            avisar({ titulo: avisoOrden(accion, o, usuarios) });
+            avisar({ titulo: avisoOrden(accion, o) });
             alHecho(o);
         } catch (e) {
             clave.current = claveTrasError(e, clave.current);
@@ -188,9 +216,6 @@ function DialogoAccionOrden({
     const props: PropsFormulario = { orden, enviar, pie };
     return (
         <PanelProtegido open onOpenChange={(a) => !a && alCerrar()} titulo={def.titulo} descripcion={`${orden.numero} · ${orden.direccion || "Sin dirección"}`}>
-            {accion === "asignar" ? <FormAsignar {...props} usuarios={usuarios} /> : null}
-            {accion === "programar" ? <FormProgramar {...props} usuarios={usuarios} reprogramar={false} /> : null}
-            {accion === "reprogramar" ? <FormProgramar {...props} usuarios={usuarios} reprogramar /> : null}
             {accion === "cancelar" ? <FormMotivo {...props} accion="cancelar" /> : null}
             {accion === "reabrir" ? <FormMotivo {...props} accion="reabrir" /> : null}
             {accion === "pausar" ? <FormPausar {...props} /> : null}
@@ -200,136 +225,6 @@ function DialogoAccionOrden({
 }
 
 const ruta = (o: Orden, clave: string) => ({ path: { id: o.id }, header: { "Idempotency-Key": clave } });
-
-/**
- * Técnico: lista de usuarios con rol `tecnico` (con `usuarios.ver`); sin la lista, el id a mano.
- * La API valida que vea la orden y opere en la empresa (422 `tecnico_fuera_de_empresa`).
- */
-function CampoTecnico({
-    usuarios,
-    actual,
-    vacio,
-    error,
-    registro,
-}: {
-    usuarios: readonly Usuario[] | null | undefined;
-    actual: number | null;
-    vacio: string;
-    error: string | undefined;
-    registro: UseFormRegisterReturn;
-}) {
-    if (usuarios === null) {
-        return (
-            <Campo
-                etiqueta="Técnico (id de usuario)"
-                inputMode="numeric"
-                maxLength={15}
-                ayuda="No tienes acceso a la lista de usuarios: escribe el número del técnico."
-                error={error}
-                {...registro}
-            />
-        );
-    }
-    const tecnicos = tecnicosDe(usuarios);
-    const desconocido = actual !== null && !tecnicos.some((t) => t.id === actual);
-    return (
-        <CampoSelector etiqueta="Técnico" ayuda="Debe ver la orden y operar en esta empresa." error={error} {...registro}>
-            <option value="">{vacio}</option>
-            {desconocido ? <option value={actual}>{usuarios?.find((u) => u.id === actual)?.nombre ?? `Usuario ${actual}`}</option> : null}
-            {tecnicos.map((t) => (
-                <option key={t.id} value={t.id}>
-                    {t.nombre}
-                </option>
-            ))}
-        </CampoSelector>
-    );
-}
-
-function FormAsignar({ orden, enviar, pie, usuarios }: PropsFormulario & { usuarios: readonly Usuario[] | null | undefined }) {
-    const form = useForm({ resolver: zodResolver(esquemaAsignarOrden), defaultValues: { tecnicoId: orden.tecnicoId === null ? "" : String(orden.tecnicoId) } });
-    useCambiosSinGuardar(form.formState.isDirty, form.formState.isSubmitting);
-    const tecnicoAsignar = useWatch({ control: form.control, name: "tecnicoId" });
-    return (
-        <form
-            noValidate
-            className="flex flex-col gap-4"
-            onSubmit={form.handleSubmit((d) =>
-                enviar(
-                    (clave) =>
-                        resolver(
-                            api().POST("/api/v1/ordenes/{id}/asignar", {
-                                params: ruta(orden, clave),
-                                body: {
-                                    version: orden.version,
-                                    ...(d.tecnicoId !== undefined ? { tecnicoId: d.tecnicoId } : {}),
-                                    ...(orden.cuadrillaId !== null ? { cuadrillaId: orden.cuadrillaId } : {}),
-                                },
-                            }),
-                        ),
-                    ["tecnicoId"],
-                    form.setError,
-                ),
-            )}
-        >
-            <CampoTecnico usuarios={usuarios} actual={orden.tecnicoId} vacio="Sin técnico" error={form.formState.errors.tecnicoId?.message} registro={form.register("tecnicoId")} />
-            {orden.estado === "programada" || orden.estado === "en_camino" ? (
-                <p className="text-sm text-muted-foreground">Sin técnico la orden vuelve a pendiente; con otro técnico queda programada para él.</p>
-            ) : null}
-            {pie("Asignar", form.formState.isSubmitting, orden.tecnicoId === null && !tecnicoAsignar ? ["el técnico"] : [])}
-        </form>
-    );
-}
-
-function FormProgramar({ orden, enviar, pie, usuarios, reprogramar }: PropsFormulario & { usuarios: readonly Usuario[] | null | undefined; reprogramar: boolean }) {
-    const previo = guatemalaDesdeIso(orden.programadaInicio);
-    const form = useForm({
-        resolver: zodResolver(esquemaProgramarOrden({ requiereTecnico: orden.tecnicoId === null, reprogramar })),
-        defaultValues: { tecnicoId: orden.tecnicoId === null ? "" : String(orden.tecnicoId), fecha: previo.fecha, hora: previo.hora, motivo: "" },
-    });
-    useCambiosSinGuardar(form.formState.isDirty, form.formState.isSubmitting);
-    const errores = form.formState.errors;
-    const [tecnicoElegido, fecha, hora] = useWatch({ control: form.control, name: ["tecnicoId", "fecha", "hora"] });
-    const faltan = [
-        ...(orden.tecnicoId === null && !tecnicoElegido ? ["el técnico"] : []),
-        ...(!fecha ? ["la fecha"] : []),
-        ...(!hora ? ["la hora"] : []),
-    ];
-    return (
-        <form
-            noValidate
-            className="flex flex-col gap-4"
-            onSubmit={form.handleSubmit((d) =>
-                enviar(
-                    (clave) => {
-                        const opciones = { params: ruta(orden, clave), body: entradaProgramarOrden(d, orden.version) };
-                        return reprogramar
-                            ? resolver(api().POST("/api/v1/ordenes/{id}/reprogramar", opciones))
-                            : resolver(api().POST("/api/v1/ordenes/{id}/programar", opciones));
-                    },
-                    ["tecnicoId", "fecha", "hora", "motivo"],
-                    form.setError,
-                ),
-            )}
-        >
-            <CampoTecnico
-                usuarios={usuarios}
-                actual={orden.tecnicoId}
-                vacio={orden.tecnicoId === null ? "Elige el técnico" : "Mantener el técnico"}
-                error={errores.tecnicoId?.message}
-                registro={form.register("tecnicoId")}
-            />
-            <div className="grid grid-cols-2 gap-3">
-                <CampoFecha etiqueta="Fecha" error={errores.fecha?.message} {...form.register("fecha")} />
-                <CampoHora etiqueta="Hora" error={errores.hora?.message} {...form.register("hora")} />
-            </div>
-            <p className="-mt-2 text-sm text-muted-foreground">Hora de Guatemala. El fin se calcula con la duración del tipo de orden.</p>
-            {reprogramar ? (
-                <CampoArea etiqueta="Motivo" rows={2} maxLength={500} error={errores.motivo?.message} {...form.register("motivo")} />
-            ) : null}
-            {pie(reprogramar ? "Reprogramar" : "Programar", form.formState.isSubmitting, faltan)}
-        </form>
-    );
-}
 
 function FormMotivo({ orden, enviar, pie, accion }: PropsFormulario & { accion: "cancelar" | "reabrir" }) {
     const form = useForm({ resolver: zodResolver(esquemaMotivoOrden), defaultValues: { motivo: "" } });

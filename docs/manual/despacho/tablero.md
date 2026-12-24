@@ -7,7 +7,7 @@ Reúne en una pantalla lo que necesita quien reparte el trabajo del día: el cal
 ## Cómo se usa
 
 1. Abre **Despacho** desde el [Mapa](/manual/mapa/tecnicos) o con el buscador global.
-2. En **Calendario del día**, arrastra una cita a otra hora o a otro técnico. En el teléfono, usa **Mover a…** y escribe el motivo.
+2. En **Calendario del día**, toca una cita o arrástrala a otra hora o a otro técnico: se abre **Programar visita** con el destino puesto; escribe el motivo. En el teléfono, usa **Reprogramar**.
 3. Arrastra una orden de **Órdenes sin programar** a la línea de un técnico para darle hora, o a su nombre para solo asignarla.
 4. En **Técnicos en vivo** ves la última posición enviada por la app de campo.
 5. En **Ruta propuesta frente a la real**, elige el **Técnico de la ruta** y pulsa **Proponer ruta**. Iris calcula el orden de las paradas.

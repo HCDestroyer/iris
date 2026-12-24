@@ -61,6 +61,8 @@ export type EscenarioAgenda = {
     /** Ventana acordada por orden (la API la guarda en la cita). */
     ventanas: Map<number, { inicio: string; fin: string }>;
     posiciones: Schema<"PosicionTecnico">[];
+    /** Tareas propias de los técnicos (bloques grises «Tarea del técnico»; ocupan su tiempo). */
+    tareas: Schema<"Tarea">[];
     /** `GET /agenda` responde `truncado` (como la API con más de 2000 citas). */
     truncado?: boolean;
 };
@@ -76,6 +78,28 @@ export function escenarioAgenda(ahora: number, ordenes: EscenarioOrdenes, empres
     return {
         ausencias: [{ id: 501, tecnicoId: ROSA, fichaId: 23, motivo: "vacaciones", inicio: t(0), fin: t(24) }],
         ventanas: new Map([[40, { inicio: t(13), fin: t(16) }]]),
+        // Jorge recoge material en bodega de 16:00 a 16:30 (la ve el despacho; la cuentan los huecos).
+        tareas: [
+            {
+                id: "0190d1a8-0000-7000-8000-000000000001",
+                empresaId: empresa,
+                tecnicoId: JORGE,
+                creadaPor: JORGE,
+                que: "Recoger material en bodega",
+                inicio: t(16),
+                fin: t(16.5),
+                duracionMin: 30,
+                ordenId: null,
+                clienteId: null,
+                origen: "campo",
+                estado: "pendiente",
+                completadaEn: null,
+                anuladaEn: null,
+                motivo: null,
+                version: 1,
+                creadoEn: t(7),
+            },
+        ],
         posiciones: [
             posicion(LUCIA, 21, "Lucía Ramírez", 1, 14.6015, -90.5108, 40, ahora),
             posicion(JORGE, 22, "Jorge Méndez", 1, 14.6201, -90.5501, 9 * 60, ahora),

@@ -1995,7 +1995,7 @@
             ]
           },
           "libres": {
-            "description": "Huecos dentro del turno sin citas vivas ni ausencias",
+            "description": "Huecos dentro del turno sin citas vivas, ausencias ni tareas propias pendientes",
             "items": {
               "$ref": "#/components/schemas/Franja"
             },
@@ -3447,7 +3447,7 @@
             "type": "string"
           },
           "tareas": {
-            "description": "Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: los huecos de /tecnicos/asignables ya las descuentan",
+            "description": "Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: GET /tecnicos/asignables (libres, minutosLibres y sin_espacio) y los huecos ofrecidos las descuentan",
             "items": {
               "$ref": "#/components/schemas/Tarea"
             },

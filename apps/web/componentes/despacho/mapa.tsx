@@ -31,6 +31,8 @@ export type PuntoOrden = {
     detalle: string;
     /** Orden sin técnico (Mapa): marcador cuadrado en tono de aviso. */
     sinAsignar?: boolean;
+    /** Texto del estado en lugar del de la orden («Asignada sin fecha»). */
+    textoEstado?: string;
 };
 export type PuntoTecnico = {
     tecnicoId: number;
@@ -374,7 +376,7 @@ export function MapaDespacho({
 function MarcadorOrden({ punto }: { punto: PuntoOrden }) {
     const e = ESTADOS_ORDEN[punto.estado];
     const Icono = e.icono;
-    const texto = punto.sinAsignar ? "Sin asignar" : e.texto;
+    const texto = punto.sinAsignar ? "Sin técnico" : (punto.textoEstado ?? e.texto);
     if (punto.sinAsignar) {
         return (
             <div

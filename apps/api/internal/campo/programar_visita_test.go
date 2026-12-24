@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
 
@@ -257,5 +258,45 @@ func TestMigracionHorasFantasma(t *testing.T) {
 	if err := tx.QueryRow(ctx, "SELECT count(*) FROM campo.orden_cambios WHERE orden_id = $1 AND tecnico_id = $2 AND tipo = 'reprogramada'",
 		sinCita.ID, tec).Scan(&feed); err != nil || feed != 1 {
 		t.Fatalf("el teléfono del técnico se entera: %d %v", feed, err)
+	}
+}
+
+// Programar cambiando solo la cuadrilla revalida al técnico: si ve las órdenes por cuadrilla, no
+// puede quedarse con una de otra cuadrilla. El historial registra la cuadrilla nueva y la anterior.
+func TestProgramarOtraCuadrillaRevalidaAlTecnico(t *testing.T) {
+	e := nuevoEntorno()
+	d := despacho(t)
+	cd := como(t, d, "despacho")
+	c1, c2 := nuevaCuadrilla(t), nuevaCuadrilla(t)
+	tec := usuarioCon(t, identidad.AsignacionRol{Rol: "lectura", CuadrillaID: &c1})
+	conAgenda(t, tec)
+	enCuadrilla(t, tec, &c1)
+
+	o := crearOrden(t, e, cd, "visita")
+	o = deber(e.m.ProgramarOrden.Ejecutar(cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, TecnicoID: &tec, Inicio: inicio.Add(time.Hour)}))(t)
+	if o.CuadrillaID == nil || *o.CuadrillaID != c1 {
+		t.Fatalf("toma la cuadrilla del técnico: %+v", o.CuadrillaID)
+	}
+	_, err := e.m.ReprogramarOrden.Ejecutar(cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, CuadrillaID: &c2,
+		Inicio: inicio.Add(2 * time.Hour), Motivo: ptr("Otra cuadrilla")})
+	if campos := problema(t, err, 422, "validacion"); len(campos) == 0 || campos[0].Field != "tecnicoId" {
+		t.Fatalf("el técnico ya no vería la orden: %+v", campos)
+	}
+
+	// Con un técnico que ve todo, el cambio de cuadrilla pasa y queda en el historial.
+	otro := tecnico(t)
+	o = deber(e.m.ReprogramarOrden.Ejecutar(cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, TecnicoID: &otro,
+		Inicio: inicio.Add(2 * time.Hour), Motivo: ptr("Cambio de técnico")}))(t)
+	o = deber(e.m.ReprogramarOrden.Ejecutar(cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, CuadrillaID: &c2,
+		Inicio: inicio.Add(3 * time.Hour), Motivo: ptr("Otra cuadrilla")}))(t)
+	hist := deber(e.m.ListarEventos.Ejecutar(cd, campo.EntradaListarEventos{ID: o.ID}))(t)
+	var ultima map[string]any
+	for _, h := range hist.Data {
+		if h.Tipo == "programada" {
+			ultima = h.Datos
+		}
+	}
+	if ultima["cuadrilla_id"] != float64(c2) || ultima["cuadrilla_anterior"] != float64(c1) {
+		t.Fatalf("historial de programada con la cuadrilla: %v", ultima)
 	}
 }

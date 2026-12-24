@@ -20,7 +20,7 @@ import {
     bodegaAMano,
     valoresTurnos,
 } from "./esquemas";
-import { conflictosDe, cuadriculaMes, etiquetaMes, inicioMes, resumenPorDia, sinTecnicoPorDia, sumarMeses, textoConflicto, trozos, unirCalendarios, vistaDeUrl } from "./mes";
+import { conflictosDe, cuadriculaMes, etiquetaMes, inicioMes, resumenPorDia, sumarMeses, textoConflicto, trozos, unirCalendarios, vistaDeUrl } from "./mes";
 import { MENU, menuVisible } from "@/lib/menu";
 import { esDia } from "@/lib/despacho/fechas";
 
@@ -245,6 +245,23 @@ describe("turnos y ausencias", () => {
         expect(e["turnos.1.fin"]).toContain("posterior al inicio");
         expect(e["turnos.3.inicio"]).toBe("Se cruza con otro turno del martes");
         expect(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "13:00", fin: "24:00" }] }).success).toBe(true);
+        // El CampoHora no tiene 24:00: como fin, 00:00 es la medianoche del final del día.
+        expect(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "13:00", fin: "00:00" }] }).success).toBe(true);
+        // De 00:00 a 00:00 no es un turno: se rechaza con un mensaje claro.
+        expect(erroresDe(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "00:00", fin: "00:00" }] }))["turnos.0.fin"]).toMatch(/De 00:00 a 00:00 no es un turno.*Para 24 h, usa dos turnos/);
+        // Un turno de 24 h ya guardado (00:00–24:00) se carga en dos filas que se tocan y se puede volver a guardar.
+        const veinticuatro = valoresTurnos([{ dia: 3, inicio: "00:00", fin: "24:00" }]);
+        expect(veinticuatro.turnos).toEqual([
+            { dia: "3", inicio: "00:00", fin: "12:00" },
+            { dia: "3", inicio: "12:00", fin: "00:00" },
+        ]);
+        expect(esquemaTurnos.safeParse(veinticuatro).success).toBe(true);
+        expect(entradaTurnos(veinticuatro, 4).turnos).toEqual([
+            { dia: 3, inicio: "00:00", fin: "12:00" },
+            { dia: 3, inicio: "12:00", fin: "24:00" },
+        ]);
+        expect(valoresTurnos([{ dia: 1, inicio: "18:00", fin: "24:00" }]).turnos[0]?.fin).toBe("00:00");
+        expect(entradaTurnos({ turnos: [{ dia: "1", inicio: "18:00", fin: "00:00" }] }, 1).turnos?.[0]?.fin).toBe("24:00");
     });
 
     it("turnos: lectura ordenada, cuerpo y resumen", () => {
@@ -287,21 +304,5 @@ describe("menú de técnicos", () => {
         expect(menuVisible(["agenda.crear_cuadrilla"], GLOBAL).map((e) => e.href)).toContain("/administracion");
         expect(menuVisible(["agenda.crear_zona"], GLOBAL).map((e) => e.href)).toContain("/administracion");
         expect(MENU.find((e) => e.href === "/tecnicos")?.etiqueta).toBe("Técnicos");
-    });
-});
-
-describe("órdenes sin técnico por día", () => {
-    it("cuenta por el día de Guatemala de programadaInicio; las que tienen técnico o no tienen fecha no cuentan", () => {
-        const r = sinTecnicoPorDia(
-            [
-                { programadaInicio: "2026-11-05T20:00:00Z", tecnicoId: null },
-                { programadaInicio: "2026-11-06T03:00:00Z", tecnicoId: null }, // 21:00 del 5 en Guatemala
-                { programadaInicio: "2026-11-05T20:00:00Z", tecnicoId: 3 },
-                { programadaInicio: null, tecnicoId: null },
-                { programadaInicio: "2026-12-01T20:00:00Z", tecnicoId: null },
-            ],
-            ["2026-11-05", "2026-11-06"],
-        );
-        expect([...r]).toEqual([["2026-11-05", 2]]);
     });
 });

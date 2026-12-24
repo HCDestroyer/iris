@@ -34,6 +34,7 @@ export type ContextoAgenda = {
     query: URLSearchParams;
     puede: (p: Permiso) => boolean;
     empresaId: number | null;
+    cuerpo?: unknown;
 };
 
 export type ApiAgenda = {
@@ -72,6 +73,8 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
                 Date.parse(o.programadaFin ?? o.programadaInicio) > desde,
         );
     const ausenciasDe = (tecnicoId: number, desde: number, hasta: number) => esc.ausencias.filter((a) => a.tecnicoId === tecnicoId && Date.parse(a.inicio) < hasta && Date.parse(a.fin) > desde);
+    const tareasDe = (tecnicoId: number, desde: number, hasta: number) =>
+        esc.tareas.filter((x) => x.tecnicoId === tecnicoId && x.estado === "pendiente" && Date.parse(x.inicio) < hasta && Date.parse(x.fin) > desde);
 
     function asignable(t: Schema<"Tecnico">, dia: number, duracion: number, ordenId: number | undefined): Schema<"Asignable"> {
         const turno: Franja = { inicio: iso(dia + TURNO.desde * MS_MIN), fin: iso(dia + TURNO.hasta * MS_MIN) };
@@ -80,7 +83,12 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
         const ausencias = ausenciasDe(t.usuarioId, dia, fin);
         const libres = restar(
             [turno],
-            [...citas.map((c) => ({ inicio: Date.parse(c.programadaInicio ?? ""), fin: Date.parse(c.programadaFin ?? "") })), ...ausencias.map((a) => ({ inicio: Date.parse(a.inicio), fin: Date.parse(a.fin) }))],
+            [
+                ...citas.map((c) => ({ inicio: Date.parse(c.programadaInicio ?? ""), fin: Date.parse(c.programadaFin ?? "") })),
+                ...ausencias.map((a) => ({ inicio: Date.parse(a.inicio), fin: Date.parse(a.fin) })),
+                // Como la API (huecos.go): las tareas pendientes ocupan al técnico.
+                ...tareasDe(t.usuarioId, dia, fin).map((x) => ({ inicio: Date.parse(x.inicio), fin: Date.parse(x.fin) })),
+            ],
         );
         const minutosLibres = libres.reduce((n, l) => n + (Date.parse(l.fin) - Date.parse(l.inicio)) / MS_MIN, 0);
         const ausenteTodo = ausencias.some((a) => Date.parse(a.inicio) <= Date.parse(turno.inicio) && Date.parse(a.fin) >= Date.parse(turno.fin));
@@ -157,6 +165,38 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
 
     async function manejar(c: ContextoAgenda): Promise<boolean> {
         const { route, metodo, ruta, query, puede } = c;
+        if (metodo === "POST" && ruta === "/api/v1/agenda/tareas") {
+            if (!puede("agenda.crear_tarea")) return problema(route, { type: "urn:iris:problema:prohibido", title: "Sin permiso", status: 403 }).then(() => true);
+            const e = (c.cuerpo ?? {}) as Schema<"EntradaCrearTarea">;
+            const ya = esc.tareas.find((x) => x.id === e.id);
+            if (ya) {
+                await json(route, { tarea: ya, solapaCon: [], duplicada: true } satisfies Schema<"RespuestaTarea">);
+                return true;
+            }
+            const inicio = Date.parse(e.inicio);
+            const tarea: Schema<"Tarea"> = {
+                id: e.id,
+                empresaId: c.empresaId,
+                tecnicoId: e.tecnicoId ?? 0,
+                creadaPor: null,
+                que: e.que,
+                inicio: iso(inicio),
+                fin: iso(inicio + e.duracionMin * MS_MIN),
+                duracionMin: e.duracionMin,
+                ordenId: null,
+                clienteId: null,
+                origen: "panel",
+                estado: "pendiente",
+                completadaEn: null,
+                anuladaEn: null,
+                motivo: null,
+                version: 1,
+                creadoEn: new Date().toISOString(),
+            };
+            esc.tareas.push(tarea);
+            await json(route, { tarea, solapaCon: [] } satisfies Schema<"RespuestaTarea">, 201);
+            return true;
+        }
         if (metodo !== "GET") return false;
         const sinPermiso = () => problema(route, { type: "urn:iris:problema:prohibido", title: "Sin permiso", status: 403 }).then(() => true);
         const num = (k: string) => (query.get(k) ? Number(query.get(k)) : undefined);
@@ -210,7 +250,7 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
             const zona = num("zonaId");
             const tecnico = num("tecnicoId");
             const citas: Schema<"CitaAgenda">[] = ordenes.ordenes
-                .filter((o) => o.empresaId === c.empresaId && o.tecnicoId !== null && o.programadaInicio !== null)
+                .filter((o) => o.empresaId === c.empresaId && o.tecnicoId !== null && o.programadaInicio !== null && o.estado !== "pendiente" && o.estado !== "cancelada")
                 .filter((o) => Date.parse(o.programadaInicio ?? "") >= desde && Date.parse(o.programadaInicio ?? "") < hasta)
                 .filter((o) => cuadrilla === undefined || (o.cuadrillaId ?? cuadrillaDe(o.tecnicoId ?? 0)) === cuadrilla)
                 .filter((o) => zona === undefined || o.zonaId === zona)
@@ -242,7 +282,10 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
                 });
             const visibles = new Set(TECNICOS.filter((t) => cuadrilla === undefined || t.cuadrillaId === cuadrilla).map((t) => t.usuarioId));
             const ausencias = esc.ausencias.filter((a) => visibles.has(a.tecnicoId) && Date.parse(a.inicio) < hasta && Date.parse(a.fin) > desde);
-            await json(route, { desde: iso(desde), hasta: iso(hasta), citas, ausencias, tareas: [], truncado: esc.truncado === true } satisfies Schema<"Calendario">);
+            const tareas = esc.tareas.filter(
+                (x) => visibles.has(x.tecnicoId) && (tecnico === undefined || x.tecnicoId === tecnico) && x.estado !== "anulada" && Date.parse(x.inicio) >= desde && Date.parse(x.inicio) < hasta,
+            );
+            await json(route, { desde: iso(desde), hasta: iso(hasta), citas, ausencias, tareas, truncado: esc.truncado === true } satisfies Schema<"Calendario">);
             return true;
         }
         if (ruta === "/api/v1/campo/posiciones/eventos") {

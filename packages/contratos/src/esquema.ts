@@ -11455,7 +11455,7 @@ export interface components {
             /** @description Tiene turno, no está ausente todo el día, le queda capacidad y un hueco del largo del tipo */
             disponible: boolean;
             habilidades: string[] | null;
-            /** @description Huecos dentro del turno sin citas vivas ni ausencias */
+            /** @description Huecos dentro del turno sin citas vivas, ausencias ni tareas propias pendientes */
             libres: components["schemas"]["Franja"][] | null;
             /** Format: int32 */
             minutosLibres: number;
@@ -11918,7 +11918,7 @@ export interface components {
             desde: string;
             /** Format: date-time */
             hasta: string;
-            /** @description Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: los huecos de /tecnicos/asignables ya las descuentan */
+            /** @description Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: GET /tecnicos/asignables (libres, minutosLibres y sin_espacio) y los huecos ofrecidos las descuentan */
             tareas: components["schemas"]["Tarea"][] | null;
             /** @description Hay más citas, tareas o técnicos de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico */
             truncado: boolean;

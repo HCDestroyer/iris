@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ausenciasDelDia, citasDelDia, filasDeTecnicos, horarioDelDia, minutosEnFraccion, nombreDe, tramoEnHorario, type CitaAgenda, type Tecnico } from "./calendario";
 import { diaDesdeIso, esDia, etiquetaDia, horaDe, hoyGuatemala, inicioSemana, isoDesdeDia, minutosEnDia, rangoUtc, sumarDias, textoAntiguedad } from "./fechas";
-import { accionMover, arrastrePermitido, comprobarDestino, entradaAsignar, entradaProgramar, esquemaMover, movibleDeCita, sePuedeMover, valoresIniciales, type Asignable } from "./mover";
 import { antiguedadAhora, frescura, iniciales, textoPosicion } from "./posiciones";
 import { coordenadasDeGeometria, coordenadasReales, llegadasDeCitas, ordenTrasMover, presentacionDesvio, rutasDelDia, sePuedeReordenar, type ParadaRuta, type Ruta, type RutaDetalle } from "./rutas";
 
@@ -120,118 +119,6 @@ describe("calendario", () => {
         expect(nombreDe([{ id: 4, nombre: "Centro" }], 4, "Zona")).toBe("Centro");
         expect(nombreDe([], 9, "Zona")).toBe("Zona 9");
         expect(nombreDe(undefined, null, "Zona")).toBeUndefined();
-    });
-});
-
-describe("mover una orden", () => {
-    it("elige la acción explícita por estado y por si lleva hora", () => {
-        expect(accionMover("pendiente", true)).toBe("programar");
-        expect(accionMover("programada", true)).toBe("reprogramar");
-        expect(accionMover("en_camino", true)).toBe("reprogramar");
-        expect(accionMover("fallida", true)).toBe("reprogramar");
-        // Pausada: arrastrarla es reprogramarla; no se reasigna sin hora.
-        expect(accionMover("pausada", true)).toBe("reprogramar");
-        expect(accionMover("pausada", false)).toBeNull();
-        expect(accionMover("pendiente", false)).toBe("asignar");
-        expect(accionMover("fallida", false)).toBeNull();
-        expect(accionMover("en_sitio", true)).toBeNull();
-        expect(accionMover("cerrada", true)).toBeNull();
-        expect(sePuedeMover("fallida", (p) => p.includes("ordenes.asignar"))).toBe(false);
-        expect(sePuedeMover("fallida", (p) => p.includes("ordenes.reprogramar"))).toBe(true);
-        expect(sePuedeMover("en_camino", (p) => p.includes("ordenes.asignar"))).toBe(true);
-        expect(sePuedeMover("en_sitio", () => true)).toBe(false);
-    });
-
-    it("las franjas con hora solo aceptan el arrastre con el permiso de programar o reprogramar", () => {
-        const soloAsignar = (p: readonly string[]) => p.includes("ordenes.asignar");
-        const programada = movibleDeCita(cita({}));
-        const pendiente = { ...programada, estado: "pendiente" as const, inicio: null, fin: null };
-        const fallida = { ...programada, estado: "fallida" as const };
-        // Solo `ordenes.asignar`: ninguna franja con hora acepta; el nombre del técnico sí.
-        expect(arrastrePermitido(programada, true, soloAsignar)).toBeNull();
-        expect(arrastrePermitido(pendiente, true, soloAsignar)).toBeNull();
-        expect(arrastrePermitido(programada, false, soloAsignar)).toBe(programada);
-        expect(arrastrePermitido(pendiente, false, soloAsignar)).toBe(pendiente);
-        // Cada acción con su permiso exacto.
-        expect(arrastrePermitido(programada, true, (p) => p.includes("ordenes.reprogramar"))).toBe(programada);
-        expect(arrastrePermitido(pendiente, true, (p) => p.includes("ordenes.reprogramar"))).toBeNull();
-        expect(arrastrePermitido(pendiente, true, (p) => p.includes("ordenes.programar"))).toBe(pendiente);
-        // Una fallida no se asigna sin hora; y sin arrastre, nada.
-        expect(arrastrePermitido(fallida, false, () => true)).toBeNull();
-        expect(arrastrePermitido(null, true, () => true)).toBeNull();
-    });
-
-    it("reprogramar exige motivo y conserva la duración de la cita", () => {
-        const m = movibleDeCita(cita({ inicio: "2026-10-28T16:00:00Z", fin: "2026-10-28T17:30:00Z" }));
-        const esquema = esquemaMover(m);
-        const sinMotivo = esquema.safeParse({ tecnicoId: "11", soloAsignar: false, fecha: "2026-10-29", hora: "09:00", motivo: "" });
-        expect(sinMotivo.success).toBe(false);
-        expect(sinMotivo.error?.issues.map((i) => i.path.join("."))).toEqual(["motivo"]);
-        const ok = esquema.parse({ tecnicoId: "11", soloAsignar: false, fecha: "2026-10-29", hora: "09:00", motivo: " Cliente pidió mañana " });
-        expect(ok).toEqual({ accion: "reprogramar", tecnicoId: 11, inicio: "2026-10-29T15:00:00Z", fin: "2026-10-29T16:30:00Z", motivo: "Cliente pidió mañana" });
-        if (ok.accion !== "asignar") {
-            expect(entradaProgramar(ok, 3)).toEqual({ version: 3, inicio: "2026-10-29T15:00:00Z", fin: "2026-10-29T16:30:00Z", tecnicoId: 11, motivo: "Cliente pidió mañana" });
-        }
-    });
-
-    it("programar una pendiente sin fin (lo calcula la API) y validar día, hora y técnico", () => {
-        const m = { ...movibleDeCita(cita({})), estado: "pendiente" as const, inicio: null, fin: null };
-        const esquema = esquemaMover(m);
-        expect(esquema.parse({ tecnicoId: "3", soloAsignar: false, fecha: "2026-10-28", hora: "14:15", motivo: "" })).toEqual({
-            accion: "programar",
-            tecnicoId: 3,
-            inicio: "2026-10-28T20:15:00Z",
-            fin: undefined,
-            motivo: undefined,
-        });
-        const mal = esquema.safeParse({ tecnicoId: "", soloAsignar: false, fecha: "2026-13-01", hora: "25:00", motivo: "" });
-        expect(mal.error?.issues.map((i) => i.path.join(".")).sort()).toEqual(["fecha", "hora", "tecnicoId"]);
-        expect(esquema.parse({ tecnicoId: "3", soloAsignar: true, fecha: "", hora: "", motivo: "" })).toEqual({ accion: "asignar", tecnicoId: 3 });
-        expect(entradaAsignar(3, 7, null)).toEqual({ version: 7, tecnicoId: 3 });
-        expect(entradaAsignar(3, 7, 2)).toEqual({ version: 7, tecnicoId: 3, cuadrillaId: 2 });
-    });
-
-    it("valores iniciales: del destino del arrastre o de la cita actual", () => {
-        const m = movibleDeCita(cita({}));
-        expect(valoresIniciales(m, undefined, "2026-10-30")).toEqual({ tecnicoId: "3", soloAsignar: false, fecha: "2026-10-28", hora: "10:00", motivo: "" });
-        expect(valoresIniciales(m, { tecnicoId: 11, dia: "2026-10-29", minutos: 13 * 60 + 45 }, "2026-10-30")).toMatchObject({ tecnicoId: "11", fecha: "2026-10-29", hora: "13:45" });
-        expect(valoresIniciales(m, { tecnicoId: 11, dia: null, minutos: null }, "2026-10-30")).toMatchObject({ tecnicoId: "11", soloAsignar: true });
-        // Quien solo puede asignar empieza en «solo asignar» (nunca en una acción que no puede hacer).
-        expect(valoresIniciales(m, undefined, "2026-10-30", (conHora) => !conHora)).toMatchObject({ soloAsignar: true });
-    });
-
-    const asignable = (p: Partial<Asignable>): Asignable => ({
-        tecnicoId: 1,
-        usuarioId: 11,
-        nombre: "Jorge Méndez",
-        cuadrillaId: 1,
-        habilidades: [],
-        disponible: true,
-        motivo: null,
-        minutosLibres: 240,
-        turnos: [{ inicio: "2026-10-28T14:00:00Z", fin: "2026-10-29T00:00:00Z" }],
-        ausencias: [],
-        ocupado: [],
-        libres: [
-            { inicio: "2026-10-28T14:00:00Z", fin: "2026-10-28T16:00:00Z" },
-            { inicio: "2026-10-28T20:00:00Z", fin: "2026-10-29T00:00:00Z" },
-        ],
-        capacidad: [],
-        ...p,
-    });
-
-    it("comprueba el destino contra asignables: fuera de lista, no disponible, hueco y ventana", () => {
-        const m = movibleDeCita(cita({ inicio: "2026-10-28T16:00:00Z", fin: "2026-10-28T17:00:00Z", ventanaInicio: "2026-10-28T14:00:00Z", ventanaFin: "2026-10-28T16:00:00Z" }));
-        expect(comprobarDestino(m, undefined, { inicio: "2026-10-28T14:00:00Z", duracionTipo: 60 })[0]?.tono).toBe("error");
-        const ausente = comprobarDestino(m, asignable({ disponible: false, motivo: "ausente" }), { inicio: "2026-10-28T14:00:00Z", duracionTipo: 60 });
-        expect(ausente).toEqual([{ tono: "error", texto: "Jorge Méndez: Está ausente ese día." }]);
-        expect(comprobarDestino(m, asignable({}), { inicio: "2026-10-28T14:30:00Z", duracionTipo: 60 })).toEqual([{ tono: "success", texto: "Jorge Méndez tiene libre ese horario (60 min)." }]);
-        const choca = comprobarDestino(m, asignable({}), { inicio: "2026-10-28T15:30:00Z", duracionTipo: 60 });
-        expect(choca[0]).toEqual({ tono: "error", texto: "Ese horario no está libre para Jorge Méndez (60 min). Libre: 08:00–10:00 y 14:00–18:00." });
-        const fueraVentana = comprobarDestino(m, asignable({}), { inicio: "2026-10-28T20:30:00Z", duracionTipo: 60 });
-        expect(fueraVentana.map((c) => c.tono)).toEqual(["success", "warning"]);
-        expect(fueraVentana[1]?.texto).toContain("08:00–10:00");
-        expect(comprobarDestino(m, asignable({ disponible: false, motivo: "ausente" }), { inicio: null, duracionTipo: 60 })[0]?.tono).toBe("success");
     });
 });
 

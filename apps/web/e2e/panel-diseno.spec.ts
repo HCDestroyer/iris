@@ -4,7 +4,7 @@ import { ADMIN, CONSULTA, conSesion, simularApi } from "./api-falsa";
 import { abrirMenu, barraInferior, esTelefono, hojaMas, menu } from "./ayudas";
 import { JORGE, LUCIA } from "./datos-agenda";
 import { simularTeselas } from "./teselas";
-import { abrirOpciones, cerrarOpciones, elegirOpcion, esperarOpcion } from "./controles";
+import { elegirOpcion, esperarOpcion, esperarValorCampo } from "./controles";
 
 /*
  * Nuevo diseño del panel (nov. 2026): una sola estructura (barra lateral con contadores y «Mis
@@ -92,13 +92,14 @@ test.describe("Inicio", () => {
         // La tendencia se dibuja desde 640 px (en el teléfono, dos indicadores por fila sin la línea).
         if (!esTelefono(page)) await expect(indicadores.locator('[data-indicador="abiertos"] svg[role="img"]')).toHaveAccessibleName(/Tickets nuevos por día en 7 días/);
         await expect(indicadores.locator('[data-indicador="ordenes"]')).toHaveAttribute("href", "/agenda?vista=dia");
-        await expect(indicadores.locator('[data-indicador="ordenes"]')).toContainText(/sin técnico asignado/);
+        // Los dos contadores de siempre, con el mismo criterio que el Mapa y la Agenda (`situacion=`).
+        await expect(indicadores.locator('[data-indicador="ordenes"]')).toContainText(/\d+ sin técnico · \d+ asignadas? sin fecha/);
 
         // TK-000102 tiene el SLA vencido: aparece con «Abrir» (ya tiene responsable).
         const atencion = page.getByRole("region", { name: "Necesita tu atención" });
         await expect(atencion.locator('[data-pendiente="ticket-2"]')).toContainText("TK-000102 · Intermitencia por las tardes");
         await expect(atencion.locator('[data-pendiente="ticket-2"]').getByRole("link", { name: /^Abrir/ })).toHaveAttribute("href", "/tickets/2");
-        await expect(atencion.locator('[data-pendiente="sin-tecnico"]').getByRole("link", { name: /^Programar/ })).toHaveAttribute("href", "/agenda?vista=dia");
+        await expect(atencion.locator('[data-pendiente="sin-tecnico"]').getByRole("link", { name: /^Programar visita/ })).toHaveAttribute("href", "/ordenes?situacion=sin_tecnico");
 
         // Equipo hoy: avance y estado de cada técnico (Rosa está de vacaciones).
         const equipo = page.getByRole("region", { name: "Equipo hoy" });
@@ -251,16 +252,18 @@ test.describe("Agenda", () => {
         await sinDesborde(page);
         await captura(page, info, "06-agenda-mes");
 
+        // «Programar» del mes abre «Programar visita» con ese día puesto (y pide la orden).
         await (esTelefono(page) ? dia.locator("button").first() : dia).click();
         await vista.getByRole("button", { name: "Programar" }).click();
-        await expect(page).toHaveURL(/vista=dia/);
-        await expect(page.getByRole("radio", { name: "Día por técnico" })).toBeChecked();
-        await expect(page.getByTestId("sin-programar")).toBeVisible();
+        const panel = page.getByRole("dialog", { name: "Programar visita" });
+        await expect(panel.getByLabel("Orden")).toBeVisible();
+        await esperarValorCampo(panel, "Día", hoy);
+        await sinDesborde(page);
     });
 });
 
 test.describe("Mapa", () => {
-    test("lista Técnicos · Rutas · Órdenes, leyenda y tarjeta del técnico con «Asignar orden»", async ({ page }, info) => {
+    test("lista Técnicos · Rutas · Órdenes, leyenda y tarjeta del técnico con «Programar visita»", async ({ page }, info) => {
         const api = await simularApi(page, { despacho: true });
         await simularTeselas(page);
         await page.goto("/mapa");
@@ -274,13 +277,13 @@ test.describe("Mapa", () => {
         expect(await fila.evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopWidth, c.borderRadius]; })).toEqual(["0px", "0px"]);
         await expect(fila.getByRole("button", { name: `Acciones de Jorge Méndez` })).toBeVisible();
         await expect(fila.getByText(/En sitio|En camino|En pausa|Sin señal|Terminó|Sin iniciar|Sin órdenes hoy|Ausente/)).toBeVisible();
-        await expect(page.getByRole("list", { name: "Leyenda" }).getByRole("listitem")).toHaveText(["En sitio", "En camino", "Sin señal", "Orden sin asignar"]);
+        await expect(page.getByRole("list", { name: "Leyenda" }).getByRole("listitem")).toHaveText(["En sitio", "En camino", "Sin señal", "Orden sin técnico"]);
         await expect(page.locator(`[data-marcador-tecnico="${LUCIA}"]`)).toBeAttached();
 
         await sinDesborde(page);
         await captura(page, info, "07a-mapa-lista");
 
-        // Tocar un técnico (en la lista o en el mapa) abre su tarjeta: orden actual, siguiente y «Asignar orden».
+        // Tocar un técnico (en la lista o en el mapa) abre su tarjeta: orden actual, siguiente y «Programar visita».
         await fila.getByRole("button", { name: "Ver a Jorge Méndez" }).click();
         const vista = page.getByRole("dialog", { name: "Vista rápida: Jorge Méndez" });
         await expect(vista).toBeVisible();
@@ -289,24 +292,27 @@ test.describe("Mapa", () => {
         await sinDesborde(page);
         await captura(page, info, "07-mapa");
 
-        await vista.getByRole("button", { name: "Asignar orden" }).click();
-        const dialogo = page.getByRole("dialog", { name: "Asignar a Jorge Méndez" });
-        await expect(dialogo.getByRole("button", { name: "Asignar" })).toBeDisabled();
-        const ordenes = await abrirOpciones(dialogo.getByLabel("Orden"));
-        const valor = await ordenes.getByRole("option").nth(1).getAttribute("data-valor");
-        await cerrarOpciones(page);
-        await elegirOpcion(dialogo.getByLabel("Orden"), { value: valor ?? "" });
-        await dialogo.getByRole("button", { name: "Asignar" }).click();
-        await expect(dialogo).toHaveCount(0);
-        const envio = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === `/api/v1/ordenes/${valor}/asignar`);
-        expect((envio?.cuerpo as { tecnicoId?: number }).tecnicoId).toBe(JORGE);
+        // «Programar visita» abre el mismo panel con el técnico puesto; la orden se elige ahí.
+        await vista.getByRole("button", { name: "Programar visita" }).click();
+        const panel = page.getByRole("dialog", { name: "Programar visita" });
+        await expect(panel.getByRole("button", { name: "Programar", exact: true })).toBeDisabled();
+        await elegirOpcion(panel.getByLabel("Orden"), /^OT-000002 /);
+        await esperarOpcion(panel.getByLabel("Técnico", { exact: true }), String(JORGE));
+        await panel.getByLabel("Dejar para el técnico, sin fecha todavía").check({ force: true });
+        await panel.getByRole("button", { name: "Asignar sin fecha" }).click();
+        await expect(panel).toHaveCount(0);
+        await expect(page.getByText("Orden OT-000002 asignada: Jorge Méndez, sin fecha").first()).toBeVisible();
+        const envio = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/2/asignar");
+        expect(envio?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE });
 
         await vista.getByRole("button", { name: "Cerrar vista rápida" }).click();
         await expect(vista).toHaveCount(0);
 
-        // Órdenes sin asignar: filas con su menú ⋯ («Ver en el mapa», «Abrir la orden»).
+        // Órdenes por programar: los dos contadores de siempre y filas con su menú ⋯ («Ver en el mapa», «Abrir la orden»).
         await page.getByRole("tab", { name: /^Órdenes/ }).click();
-        const sinAsignar = page.getByRole("region", { name: "Órdenes sin asignar" });
+        const sinAsignar = page.getByRole("region", { name: "Órdenes por programar" });
+        await expect(sinAsignar.locator('[data-contador-situacion="sin_tecnico"]')).toBeVisible();
+        await expect(sinAsignar.locator('[data-contador-situacion="asignada_sin_fecha"]')).toContainText(/asignadas? sin fecha/);
         await expect(sinAsignar.locator("[data-orden-mapa]").first()).toBeVisible();
         await sinAsignar.getByRole("button", { name: /^Acciones de OT-/ }).first().click();
         await expect(page.getByRole("menuitem", { name: "Abrir la orden" })).toBeVisible();

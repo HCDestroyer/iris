@@ -2,7 +2,7 @@
 
 import type { Schema } from "@iris/contratos";
 import { AvatarUsuario, BarraProgreso, Boton, BotonManualPantalla, cn, Esqueleto, InsigniaEstado, Medidor, Tarjeta } from "@iris/ui";
-import { CalendarCheck, ChevronRight, ClipboardList, Gauge, Inbox, TimerReset, Ticket as IconoTicket, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ChevronRight, Gauge, Inbox, TimerReset, Ticket as IconoTicket, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Bloque, claseEnlaceBloque } from "@/componentes/bloque";
@@ -11,6 +11,8 @@ import { ActividadInicio } from "@/componentes/inicio/actividad";
 import { ServidorInicio } from "@/componentes/inicio/servidor";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
+import { useSituaciones, type Situaciones } from "@/componentes/ordenes/situaciones";
+import { ORDEN_SITUACIONES, SITUACIONES, textoContadorSituacion } from "@/lib/ordenes/programar";
 import type { Calendario, Tecnico } from "@/lib/despacho/calendario";
 import { diaDesdeIso, diasDesde, etiquetaDiaLarga, hoyGuatemala, rangoUtc, sumarDias, type Dia } from "@/lib/despacho/fechas";
 import { antiguedadAhora, type UltimasPosiciones } from "@/lib/despacho/posiciones";
@@ -19,13 +21,10 @@ import { citasPorDia, equipoDeHoy, ESTADOS_TECNICO, puntosTendencia } from "@/li
 import { useLectura, type Lectura } from "@/lib/lectura";
 import { leerSLA } from "@/lib/reportes/api";
 import { alcanceDe, menuVisible } from "@/lib/menu";
-import type { Orden } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { slaCumplido, useResumenTickets, type DiaTickets } from "@/lib/tickets/resumen";
 import { describirSla, type Ticket } from "@/lib/tickets/sla";
 
-/** Órdenes sin técnico que se leen para «Necesita tu atención» (si hay más, «50 o más»). */
-const LIMITE_SIN_TECNICO = 50;
 
 const sinLectura = <T,>(): Lectura<T | null> => ({
     estado: "listo",
@@ -62,13 +61,8 @@ export function Inicio() {
     const posiciones = useLectura<UltimasPosiciones | null>((signal) =>
         vePosiciones ? resolver(api().GET("/api/v1/campo/posiciones/ultimas", { signal })) : Promise.resolve(null),
     );
-    const sinTecnico = useLectura<{ ordenes: Orden[]; cortada: boolean } | null>(async (signal) => {
-        if (!veOrdenes) return null;
-        const p = await resolver(
-            api().GET("/api/v1/ordenes", { params: { query: { sinTecnico: true, estado: ["pendiente", "programada"], limit: LIMITE_SIN_TECNICO } }, signal }),
-        );
-        return { ordenes: p.data ?? [], cortada: p.nextCursor !== null };
-    });
+    // Lo que falta hacer, con el mismo criterio que el Mapa y la Agenda (`GET /ordenes?situacion=`).
+    const sinTecnico = useSituaciones(veOrdenes);
     const sla = useLectura<Schema<"ReporteSLA"> | null>((signal) => (veReportes ? leerSLA({ desde, hasta: hoy }, signal) : Promise.resolve(null)));
 
     const nombre = yo.usuario.nombre.split(" ")[0] ?? yo.usuario.nombre;
@@ -172,7 +166,7 @@ function Indicadores({
 }: {
     resumen: ReturnType<typeof useResumenTickets>;
     agenda: Lectura<Calendario | null> | null;
-    sinTecnico: Lectura<{ ordenes: Orden[]; cortada: boolean } | null> | null;
+    sinTecnico: Lectura<Situaciones | null> | null;
     dias: readonly Dia[];
     hoy: Dia;
     reportes: boolean;
@@ -238,7 +232,11 @@ function Indicadores({
                 ? {
                       valor: String(porDia.at(-1) ?? 0),
                       nota: { texto: cerradas === 1 ? "1 cerrada" : `${cerradas} cerradas`, tono: "bien" },
-                      ...(st ? { detalle: `${st.cortada ? `${st.ordenes.length} o más` : st.ordenes.length} sin técnico asignado` } : {}),
+                      ...(st
+                          ? {
+                                detalle: `${textoContadorSituacion("sin_tecnico", st.sin_tecnico.ordenes.length, st.sin_tecnico.cortada)} · ${textoContadorSituacion("asignada_sin_fecha", st.asignada_sin_fecha.ordenes.length, st.asignada_sin_fecha.cortada)}`,
+                            }
+                          : {}),
                       tendencia: porDia,
                       textoTendencia: `Órdenes por día en 7 días: ${porDia.join(", ")}`,
                   }
@@ -355,7 +353,7 @@ function Atencion({
     ahora,
 }: {
     resumen: ReturnType<typeof useResumenTickets>;
-    sinTecnico: Lectura<{ ordenes: Orden[]; cortada: boolean } | null> | null;
+    sinTecnico: Lectura<Situaciones | null> | null;
     ahora: number;
 }) {
     const { puede } = useSesion();
@@ -364,28 +362,34 @@ function Atencion({
     const cargando = resumen?.estado === "cargando" || sinTecnico?.estado === "cargando";
     if (resumen?.estado === "error") errores.push(<ErrorLectura key="r" error={resumen.error} reintentar={resumen.reintentar} que="los tickets urgentes" />);
     if (sinTecnico?.estado === "error")
-        errores.push(<ErrorLectura key="o" error={sinTecnico.error} reintentar={sinTecnico.reintentar} que="las órdenes sin técnico" />);
+        errores.push(<ErrorLectura key="o" error={sinTecnico.error} reintentar={sinTecnico.reintentar} que="las órdenes por programar" />);
 
     const pendientes: Pendiente[] = [];
     if (resumen?.estado === "listo") {
         for (const t of resumen.datos.urgentes ?? []) pendientes.push(pendienteDeTicket(t, ahora, puede(["tickets.asignar"])));
     }
-    if (sinTecnico?.estado === "listo" && sinTecnico.datos && sinTecnico.datos.ordenes.length > 0) {
-        const { ordenes, cortada } = sinTecnico.datos;
-        const n = cortada ? `${ordenes.length} o más` : String(ordenes.length);
-        pendientes.push({
-            id: "sin-tecnico",
-            letra: <ClipboardList aria-hidden className="size-4" />,
-            tono: "warning",
-            titulo: ordenes.length === 1 && !cortada ? "1 orden sin técnico" : `${n} órdenes sin técnico`,
-            detalle: ordenes
-                .slice(0, 3)
-                .map((o) => o.numero)
-                .join(" · "),
-            accion: "Programar",
-            href: "/agenda?vista=dia",
-            primaria: false,
-        });
+    if (sinTecnico?.estado === "listo" && sinTecnico.datos) {
+        // Los dos contadores de siempre, cada uno con su lista de órdenes.
+        for (const situacion of ORDEN_SITUACIONES) {
+            const { ordenes, cortada } = sinTecnico.datos[situacion];
+            if (ordenes.length === 0) continue;
+            const p = SITUACIONES[situacion];
+            const Icono = p.icono;
+            const titulo = textoContadorSituacion(situacion, ordenes.length, cortada);
+            pendientes.push({
+                id: situacion === "sin_tecnico" ? "sin-tecnico" : "sin-fecha",
+                letra: <Icono aria-hidden className="size-4" />,
+                tono: p.tono === "warning" ? "warning" : "info",
+                titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1),
+                detalle: ordenes
+                    .slice(0, 3)
+                    .map((o) => o.numero)
+                    .join(" · "),
+                accion: "Programar visita",
+                href: `/ordenes?situacion=${situacion}`,
+                primaria: false,
+            });
+        }
     }
     const vacio = !cargando && errores.length === 0 && pendientes.length === 0;
     return (

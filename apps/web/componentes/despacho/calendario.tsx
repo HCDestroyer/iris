@@ -1,7 +1,7 @@
 "use client";
 
 import { Aviso, Boton, EstadoVacio, InsigniaEstado, Tarjeta, cn, type Tono } from "@iris/ui";
-import { CalendarOff, CalendarX2, GripVertical, MoveRight, TriangleAlert, UserRound } from "lucide-react";
+import { CalendarClock, CalendarOff, CalendarSync, CalendarX2, GripVertical, ListTodo, Plus, TriangleAlert, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState, type DragEvent, type ReactNode } from "react";
 import {
@@ -18,14 +18,28 @@ import {
     type Cuadrilla,
     type FilaTecnico,
     type Horario,
+    type TareaAgenda,
     type Zona,
+    tareasDelDia,
 } from "@/lib/despacho/calendario";
 import { diasDesde, etiquetaDia, etiquetaDiaLarga, horaDe, minutosDeTexto, minutosEnDia, textoMinutos, type Dia } from "@/lib/despacho/fechas";
 import { textoConflicto, type Conflicto } from "@/lib/agenda/mes";
-import { arrastrePermitido, movibleDeCita, movibleDeOrden, sePuedeMover, type Movible } from "@/lib/despacho/mover";
+import type { Permiso } from "@/lib/menu";
 import { ESTADOS_ORDEN, TIPOS_ORDEN, type Orden } from "@/lib/ordenes/presentacion";
+import { programableDeCita, programableDeOrden, puedeProgramarVisita, type DestinoProgramar, type Programable } from "@/lib/ordenes/programar";
 import { useSesion } from "@/lib/sesion";
-import type { Destino } from "./mover-orden";
+import { InsigniaSituacion } from "@/componentes/ordenes/insignias";
+
+/** Lo que se arrastra en el calendario: una cita o una pendiente («Programar visita» con el destino puesto). */
+type Movible = Programable;
+
+/** Lo que se arrastra, si quien arrastra puede programar esa orden; si no, nada acepta ni se resalta. */
+function arrastrePermitido(m: Movible | null, puede: (p: readonly Permiso[]) => boolean): Movible | null {
+    return m !== null && puedeProgramarVisita(m.estado, puede) ? m : null;
+}
+
+/** Un hueco del calendario: técnico, día y minuto de Guatemala (`null` = sin hora: la celda de la semana). */
+export type Hueco = { fila: FilaTecnico; dia: Dia; minutos: number | null };
 
 export type Vista = "dia" | "semana";
 
@@ -34,8 +48,10 @@ type Comun = {
     calendario: Calendario;
     zonas: readonly Zona[] | undefined;
     cuadrillas: readonly Cuadrilla[] | undefined;
-    /** Abre «Mover a…» (con el destino del arrastre, si lo hay). */
-    alMover: (m: Movible, destino?: Destino) => void;
+    /** Abre «Programar visita» (con el destino del arrastre, si lo hay). */
+    alMover: (m: Movible, destino?: DestinoProgramar) => void;
+    /** Tocar un hueco vacío: menú «Programar una orden aquí» / «Agendar tarea para el técnico». */
+    alHueco?: (h: Hueco) => void;
     /** Lo que se está arrastrando (cita o pendiente). */
     arrastre: Movible | null;
     setArrastre: (m: Movible | null) => void;
@@ -72,7 +88,7 @@ function propsArrastre(m: Movible, movible: boolean, setArrastre: (m: Movible | 
         draggable: true,
         onDragStart: (e: DragEvent<HTMLElement>) => {
             e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData(TIPO_ARRASTRE, String(m.ordenId));
+            e.dataTransfer.setData(TIPO_ARRASTRE, String(m.id));
             e.dataTransfer.setData("text/plain", m.numero);
             setArrastre(m);
         },
@@ -103,11 +119,31 @@ function useSoltar(arrastre: Movible | null, alSoltar: (m: Movible, e: DragEvent
     };
 }
 
-/** Bloque de una cita: botón «Mover a…» si se puede mover; si no, enlace a la orden. */
+/** Bloque de una tarea propia del técnico: gris, solo se ve (no es una orden). */
+function BloqueTarea({ t, style, className }: { t: TareaAgenda; style?: React.CSSProperties; className?: string }) {
+    const texto = `Tarea del técnico · ${t.que} · ${horaDe(t.inicio)}–${horaDe(t.fin)}${t.estado === "completada" ? " · hecha" : ""}`;
+    return (
+        <div
+            data-tarea={t.id}
+            style={style}
+            title={texto}
+            aria-label={texto}
+            role="note"
+            className={cn("flex min-w-0 items-center gap-1 overflow-hidden rounded-md border border-border bg-[var(--iris-relleno)] px-1.5 text-xs text-muted-foreground", className)}
+        >
+            <ListTodo aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">
+                <span className="font-medium">Tarea del técnico</span> · {t.que}
+            </span>
+        </div>
+    );
+}
+
+/** Bloque de una cita: botón «Reprogramar» si se puede; si no, enlace a la orden. */
 function BloqueCita({ cita, comun, className, style, children }: { cita: CitaAgenda; comun: Comun; className?: string; style?: React.CSSProperties; children: ReactNode }) {
     const { puede } = useSesion();
-    const movible = sePuedeMover(cita.estado, puede);
-    const m = movibleDeCita(cita);
+    const movible = puedeProgramarVisita(cita.estado, puede);
+    const m = programableDeCita(cita);
     const conflictos = comun.conflictos?.get(cita.ordenId) ?? [];
     const tono = conflictos.length > 0 ? "error" : ESTADOS_ORDEN[cita.estado].tono;
     const texto = textoCita(cita, conflictos);
@@ -115,7 +151,7 @@ function BloqueCita({ cita, comun, className, style, children }: { cita: CitaAge
         "flex min-w-0 items-center gap-1 overflow-hidden rounded-md border border-l-4 border-border bg-elevated px-1.5 text-left text-xs text-foreground shadow-sm",
         "hover:bg-background-secondary focus-visible:outline-2 focus-visible:outline-offset-1",
         BORDE_TONO[tono],
-        comun.arrastre?.ordenId === cita.ordenId && "opacity-50",
+        comun.arrastre?.id === cita.ordenId && "opacity-50",
         movible && "cursor-grab active:cursor-grabbing",
         className,
     );
@@ -144,8 +180,8 @@ function BloqueCita({ cita, comun, className, style, children }: { cita: CitaAge
             data-cita={cita.numero}
             data-estado={cita.estado}
             data-conflicto={conflictos.length > 0 ? "" : undefined}
-            title={`${texto}. Arrastra para mover o pulsa para «Mover a…»`}
-            aria-label={`${texto}. Mover a…`}
+            title={`${texto}. Arrastra para moverla o pulsa para reprogramarla`}
+            aria-label={`${texto}. Reprogramar`}
             aria-haspopup="dialog"
             onClick={() => comun.alMover(m)}
             {...propsArrastre(m, movible, comun.setArrastre)}
@@ -200,10 +236,10 @@ function BloqueAusencia({ a, style, className }: { a: AusenciaAgenda; style?: Re
     );
 }
 
-/** Nombre del técnico: también se puede soltar ahí una orden para asignarla sin cambiar la hora. */
+/** Nombre del técnico: soltar ahí una orden la deja para él (una pendiente, sin fecha; una con cita, a la misma hora). */
 function CabeceraFila({ fila, comun, detalle }: { fila: FilaTecnico; comun: Comun; detalle: string }) {
     const { puede } = useSesion();
-    const soltar = useSoltar(arrastrePermitido(comun.arrastre, false, puede), (m) => comun.alMover(m, { tecnicoId: fila.usuarioId, dia: null, minutos: null }));
+    const soltar = useSoltar(arrastrePermitido(comun.arrastre, puede), (m) => comun.alMover(m, { tecnicoId: fila.usuarioId, sinFecha: true }));
     return (
         <div
             {...soltar.props}
@@ -244,12 +280,13 @@ const ALTO_CARRIL = 44;
 function PistaDia({ fila, dia, horario, comun }: { fila: FilaTecnico; dia: Dia; horario: Horario; comun: Comun }) {
     const citas = citasDelDia(comun.calendario.citas ?? [], fila.usuarioId, dia);
     const ausencias = ausenciasDelDia(comun.calendario.ausencias ?? [], fila.usuarioId, dia);
+    const tareas = tareasDelDia(comun.calendario.tareas ?? [], fila.usuarioId, dia);
     const { puede } = useSesion();
-    const soltar = useSoltar(arrastrePermitido(comun.arrastre, true, puede), (m, e) => {
+    const minutosDe = (e: { clientX: number; currentTarget: HTMLElement }) => {
         const caja = e.currentTarget.getBoundingClientRect();
-        const minutos = minutosEnFraccion((e.clientX - caja.left) / Math.max(1, caja.width), horario);
-        comun.alMover(m, { tecnicoId: fila.usuarioId, dia, minutos });
-    });
+        return minutosEnFraccion((e.clientX - caja.left) / Math.max(1, caja.width), horario);
+    };
+    const soltar = useSoltar(arrastrePermitido(comun.arrastre, puede), (m, e) => comun.alMover(m, { tecnicoId: fila.usuarioId, dia, minutos: minutosDe(e) }));
     const horas = Array.from({ length: (horario.hasta - horario.desde) / 60 }, (_, i) => horario.desde + i * 60);
     const total = horario.hasta - horario.desde;
     const ahoraMin = minutosEnDia(new Date(comun.ahora).toISOString(), dia);
@@ -264,8 +301,10 @@ function PistaDia({ fila, dia, horario, comun }: { fila: FilaTecnico; dia: Dia; 
                 aria-label={`Línea de ${fila.nombre}`}
                 data-pista={fila.usuarioId}
                 {...soltar.props}
+                // Tocar el fondo (un hueco, no un bloque) abre el menú del hueco con esa hora.
+                onClick={comun.alHueco ? (e) => e.target === e.currentTarget && comun.alHueco?.({ fila, dia, minutos: minutosDe(e) }) : undefined}
                 style={{ height: lineas * ALTO_CARRIL + 12 }}
-                className={cn("relative", soltar.encima && "bg-primary/10 outline-2 -outline-offset-2 outline-primary")}
+                className={cn("relative", comun.alHueco && "cursor-copy", soltar.encima && "bg-primary/10 outline-2 -outline-offset-2 outline-primary")}
             >
                 {horas.map((h) => (
                     <span key={h} aria-hidden className="pointer-events-none absolute inset-y-0 border-l border-border/60" style={{ left: `${((h - horario.desde) / total) * 100}%` }} />
@@ -276,6 +315,10 @@ function PistaDia({ fila, dia, horario, comun }: { fila: FilaTecnico; dia: Dia; 
                 {ausencias.map((a) => {
                     const t = tramoEnHorario(a.inicio, a.fin, dia, horario);
                     return t ? <BloqueAusencia key={a.id} a={a} className="absolute inset-y-1 items-start pt-1" style={{ left: `${t.izquierda}%`, width: `${t.ancho}%` }} /> : null;
+                })}
+                {tareas.map((t) => {
+                    const tr = tramoEnHorario(t.inicio, t.fin, dia, horario);
+                    return tr ? <BloqueTarea key={t.id} t={t} className="pointer-events-auto absolute bottom-1 h-5" style={{ left: `${tr.izquierda}%`, width: `${tr.ancho}%` }} /> : null;
                 })}
                 {citas.map((c) => {
                     const v = c.ventanaInicio && c.ventanaFin ? tramoEnHorario(c.ventanaInicio, c.ventanaFin, dia, horario) : null;
@@ -333,6 +376,7 @@ function RejillaDia({ dia, comun }: { dia: Dia; comun: Comun }) {
             {comun.filas.map((f) => (
                 <PistaDia key={f.usuarioId} fila={f} dia={dia} horario={horario} comun={comun} />
             ))}
+            {comun.alHueco ? <p className="px-2 pt-2 text-xs text-muted-foreground">Toca un hueco libre de la línea de un técnico para programar una orden o agendarle una tarea.</p> : null}
         </div>
     );
 }
@@ -341,8 +385,9 @@ function RejillaDia({ dia, comun }: { dia: Dia; comun: Comun }) {
 function CeldaSemana({ fila, dia, comun }: { fila: FilaTecnico; dia: Dia; comun: Comun }) {
     const citas = citasDelDia(comun.calendario.citas ?? [], fila.usuarioId, dia);
     const ausencias = ausenciasDelDia(comun.calendario.ausencias ?? [], fila.usuarioId, dia);
+    const tareas = tareasDelDia(comun.calendario.tareas ?? [], fila.usuarioId, dia);
     const { puede } = useSesion();
-    const soltar = useSoltar(arrastrePermitido(comun.arrastre, true, puede), (m) => {
+    const soltar = useSoltar(arrastrePermitido(comun.arrastre, puede), (m) => {
         const minutos = (m.inicio ? minutosDeTexto(horaDe(m.inicio)) : undefined) ?? HORA_POR_DEFECTO;
         comun.alMover(m, { tecnicoId: fila.usuarioId, dia, minutos });
     });
@@ -352,10 +397,14 @@ function CeldaSemana({ fila, dia, comun }: { fila: FilaTecnico; dia: Dia; comun:
             aria-label={`${fila.nombre}, ${etiquetaDia(dia)}`}
             data-celda={`${fila.usuarioId}:${dia}`}
             {...soltar.props}
-            className={cn("grid min-h-14 content-start gap-1 border-l border-border p-1", soltar.encima && "bg-primary/10 outline-2 -outline-offset-2 outline-primary")}
+            onClick={comun.alHueco ? (e) => e.target === e.currentTarget && comun.alHueco?.({ fila, dia, minutos: null }) : undefined}
+            className={cn("grid min-h-14 content-start gap-1 border-l border-border p-1", comun.alHueco && "cursor-copy", soltar.encima && "bg-primary/10 outline-2 -outline-offset-2 outline-primary")}
         >
             {ausencias.map((a) => (
                 <BloqueAusencia key={a.id} a={a} className="h-6" />
+            ))}
+            {tareas.map((t) => (
+                <BloqueTarea key={t.id} t={t} className="h-6" />
             ))}
             {citas.map((c) => (
                 <BloqueCita key={c.ordenId} cita={c} comun={comun} className="h-7">
@@ -396,7 +445,7 @@ function RejillaSemana({ dias, comun }: { dias: Dia[]; comun: Comun }) {
     );
 }
 
-/** En el teléfono: lista por día y técnico; «Mover a…» reemplaza el arrastre. */
+/** En el teléfono: lista por día y técnico; «Reprogramar» y «Agendar aquí…» reemplazan el arrastre y el hueco. */
 function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
     const { puede } = useSesion();
     return (
@@ -407,6 +456,7 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
                     {comun.filas.map((f) => {
                         const citas = citasDelDia(comun.calendario.citas ?? [], f.usuarioId, d);
                         const ausencias = ausenciasDelDia(comun.calendario.ausencias ?? [], f.usuarioId, d);
+                        const tareas = tareasDelDia(comun.calendario.tareas ?? [], f.usuarioId, d);
                         return (
                             <div key={f.usuarioId} className="grid gap-1.5 py-3 [&>*]:min-w-0" data-fila-tecnico={f.usuarioId}>
                                 <div className="flex flex-wrap items-center gap-x-2">
@@ -417,7 +467,10 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
                                 {ausencias.map((a) => (
                                     <BloqueAusencia key={a.id} a={a} className="h-7" />
                                 ))}
-                                {citas.length === 0 && ausencias.length === 0 ? <p className="text-xs text-muted-foreground">Sin citas</p> : null}
+                                {tareas.map((t) => (
+                                    <BloqueTarea key={t.id} t={t} className="h-7" />
+                                ))}
+                                {citas.length === 0 && ausencias.length === 0 && tareas.length === 0 ? <p className="text-xs text-muted-foreground">Sin citas</p> : null}
                                 <ul className="divide-y divide-separador [&>*]:min-w-0">
                                     {citas.map((c) => {
                                         const p = ESTADOS_ORDEN[c.estado];
@@ -449,22 +502,28 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
                                                     {c.ventanaInicio && c.ventanaFin ? ` · ventana ${horaDe(c.ventanaInicio)}–${horaDe(c.ventanaFin)}` : ""}
                                                     {c.enSitioEn ? ` · llegó ${horaDe(c.enSitioEn)}` : ""}
                                                 </span>
-                                                {sePuedeMover(c.estado, puede) ? (
+                                                {puedeProgramarVisita(c.estado, puede) ? (
                                                     <Boton
                                                         variante="secundario"
                                                         tamano="sm"
                                                         className="ml-auto"
-                                                        aria-label={`Mover a… ${c.numero}`}
-                                                        onClick={() => comun.alMover(movibleDeCita(c))}
+                                                        aria-label={`Reprogramar ${c.numero}`}
+                                                        onClick={() => comun.alMover(programableDeCita(c))}
                                                     >
-                                                        <MoveRight />
-                                                        Mover a…
+                                                        <CalendarSync />
+                                                        Reprogramar
                                                     </Boton>
                                                 ) : null}
                                             </li>
                                         );
                                     })}
                                 </ul>
+                                {comun.alHueco ? (
+                                    <Boton variante="contorno" tamano="sm" className="justify-self-start" aria-label={`Agendar con ${f.nombre}, ${etiquetaDia(d)}`} onClick={() => comun.alHueco?.({ fila: f, dia: d, minutos: null })}>
+                                        <Plus />
+                                        Agendar aquí…
+                                    </Boton>
+                                ) : null}
                             </div>
                         );
                     })}
@@ -476,7 +535,7 @@ function ListaTelefono({ dias, comun }: { dias: Dia[]; comun: Comun }) {
 
 export type PropsCalendario = Comun & { vista: Vista; desde: Dia };
 
-/** Calendario por técnico: día (línea de tiempo) o semana; en el teléfono, lista con «Mover a…». */
+/** Calendario por técnico: día (línea de tiempo) o semana; en el teléfono, lista con «Reprogramar». */
 export function CalendarioTecnicos({ vista, desde, ...comun }: PropsCalendario) {
     const dias = vista === "dia" ? [desde] : diasDesde(desde, 7);
     if (comun.filas.length === 0) {
@@ -496,7 +555,7 @@ export function CalendarioTecnicos({ vista, desde, ...comun }: PropsCalendario) 
     );
 }
 
-/** Órdenes pendientes sin programar: se arrastran al calendario o se programan con «Mover a…». */
+/** Órdenes pendientes («Sin técnico» y «Asignada sin fecha»): se arrastran al calendario o se programan con «Programar…». */
 export function BandejaSinProgramar({
     ordenes,
     cortada,
@@ -515,15 +574,15 @@ export function BandejaSinProgramar({
     const { puede } = useSesion();
     const [todas, setTodas] = useState(false);
     if (ordenes.length === 0) {
-        return <p className="text-sm text-muted-foreground">No hay órdenes pendientes sin programar.</p>;
+        return <p className="text-sm text-muted-foreground">No hay órdenes sin técnico ni asignadas sin fecha.</p>;
     }
     const visibles = todas ? ordenes : ordenes.slice(0, VISIBLES_BANDEJA);
     return (
         <>
-            <ul className="divide-y divide-separador [&>*]:min-w-0" aria-label="Órdenes sin programar">
+            <ul className="divide-y divide-separador [&>*]:min-w-0" aria-label="Órdenes por programar">
                 {visibles.map((o) => {
-                    const m = movibleDeOrden(o);
-                    const movible = sePuedeMover(o.estado, puede);
+                    const m = programableDeOrden(o);
+                    const movible = puedeProgramarVisita(o.estado, puede);
                     const Tipo = TIPOS_ORDEN[o.tipo].icono;
                     return (
                         <li
@@ -533,7 +592,7 @@ export function BandejaSinProgramar({
                             className={cn(
                                 "flex items-center gap-2 py-2.5 text-sm",
                                 movible && "cursor-grab active:cursor-grabbing",
-                                arrastre?.ordenId === o.id && "opacity-50",
+                                arrastre?.id === o.id && "opacity-50",
                             )}
                         >
                             {movible ? <GripVertical aria-hidden className="hidden size-4 shrink-0 text-muted-foreground md:block" /> : null}
@@ -546,9 +605,10 @@ export function BandejaSinProgramar({
                                     {TIPOS_ORDEN[o.tipo].texto} · {nombreDe(zonas, o.zonaId, "Zona") ?? "Sin zona"} · {o.direccion || "Sin dirección"}
                                 </span>
                             </div>
+                            {o.situacion ? <InsigniaSituacion situacion={o.situacion} /> : null}
                             {movible ? (
                                 <Boton variante="secundario" tamano="sm" aria-label={`Programar ${o.numero}`} onClick={() => alMover(m)}>
-                                    <MoveRight />
+                                    <CalendarClock />
                                     Programar…
                                 </Boton>
                             ) : null}

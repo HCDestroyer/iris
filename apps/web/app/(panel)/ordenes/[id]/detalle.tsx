@@ -5,7 +5,7 @@ import { Aviso, Boton, BotonManualPantalla, cn, Esqueleto, EstadoVacio, FranjaFi
 import { ClipboardList, LifeBuoy, MessageCircle, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Contacto, FichaArgos } from "@/componentes/clientes/ficha-cliente";
 import { useEnlacesExternos } from "@/componentes/enlaces-externos";
 import { TarjetaEncuesta } from "@/componentes/encuestas/tarjeta-encuesta";
@@ -18,6 +18,8 @@ import { PieLista } from "@/componentes/pie-lista";
 import { nombreUsuario, useUsuarios, type Usuario } from "@/componentes/tickets/catalogos";
 import { InsigniaEstadoTicket, useAhora } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
+import { useCatalogosAgenda } from "@/componentes/despacho/datos";
+import { nombreDe } from "@/lib/despacho/calendario";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { useChatEquipo } from "@/componentes/chat/proveedor";
 import { ChatDeOrden, useNoLeidosOrden } from "@/componentes/chat/pestana-orden";
@@ -32,7 +34,7 @@ import { RESULTADOS, resumirPendientes, textoMotivoFalla, type OrdenDetalle, typ
 import { usePaginado, type Paginado } from "@/lib/paginado";
 import { usePestanaUrl } from "@/lib/pestanas";
 import { useSesion } from "@/lib/sesion";
-import { BarraAccionesOrden } from "./acciones";
+import { useAccionesOrden } from "./acciones";
 import { ClavesEquipoOrden } from "./claves-equipo";
 import { TVOrdenPanel } from "./tv";
 import { Firma, Fotos, Gps, MaterialesYEquipos, Notas } from "./evidencias";
@@ -101,6 +103,7 @@ function Detalle({ id }: { id: number }) {
         return pagina.data ?? [];
     });
     const usuarios = useUsuarios();
+    const catalogos = useCatalogosAgenda();
     const enlaces = useEnlacesExternos();
     const [pestana, setPestana] = usePestanaUrl(PESTANAS_ORDEN, "resumen");
     // «Chat del equipo» (con `chat.ver` y el chat ya arrancado): el mismo hilo que el panel lateral.
@@ -158,22 +161,16 @@ function Detalle({ id }: { id: number }) {
     return (
         <>
             <header className="mb-4 grid gap-3">
-                <FranjaFicha
-                    icono={ClipboardList}
-                    titulo={o.direccion || "Orden sin dirección"}
-                    detalle={[o.numero, o.contacto.nombre, tecnico ?? "Sin técnico"].filter(Boolean).join(" · ")}
-                    manual={<BotonManualPantalla />}
-                    insignias={
-                        <>
-                            <InsigniaEstadoOrden estado={o.estado} />
-                            <InsigniaTipoOrden tipo={o.tipo} />
-                            <InsigniaPrioridad prioridad={o.prioridad} />
-                            <InsigniaOrigenOrden origen={o.origen} />
-                            {resumen ? <MarcaPendienteArgos resumen={resumen} /> : null}
-                            {datosArgos ? <MarcaDatosArgos cambios={datosArgos} /> : null}
-                        </>
-                    }
-                />
+                <FranjaOrden orden={o} usuarios={listaUsuarios} tecnico={tecnico} recargar={recargar}>
+                    <>
+                        <InsigniaEstadoOrden estado={o.estado} situacion={o.situacion} />
+                        <InsigniaTipoOrden tipo={o.tipo} />
+                        <InsigniaPrioridad prioridad={o.prioridad} />
+                        <InsigniaOrigenOrden origen={o.origen} />
+                        {resumen ? <MarcaPendienteArgos resumen={resumen} /> : null}
+                        {datosArgos ? <MarcaDatosArgos cambios={datosArgos} /> : null}
+                    </>
+                </FranjaOrden>
                 {o.estado === "fallida" ? (
                     <Aviso tono="error" titulo={`Fallida: ${textoMotivoFalla(o.motivoFalla) ?? "sin motivo"}`}>
                         {o.motivo ?? "El técnico no dejó detalle."}
@@ -183,14 +180,6 @@ function Detalle({ id }: { id: number }) {
                         {o.motivo}
                     </Aviso>
                 ) : null}
-                <BarraAccionesOrden
-                    orden={o}
-                    usuarios={listaUsuarios}
-                    alHecho={() => {
-                        void recargar();
-                    }}
-                    recargar={recargar}
-                />
             </header>
 
             {/* En «Chat del equipo» el hilo usa todo el ancho (su propia columna «En este chat»). */}
@@ -211,22 +200,33 @@ function Detalle({ id }: { id: number }) {
                                             <TarjetaContenido className="grid gap-4 pt-5">
                                                 {o.descripcion ? <p className="text-sm break-words whitespace-pre-wrap">{o.descripcion}</p> : null}
                                                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm" data-testid="datos-orden">
-                                                    <dt className="text-muted-foreground">Técnico</dt>
-                                                    <dd data-testid="tecnico">{tecnico ?? "Sin técnico"}</dd>
-                                                    <dt className="text-muted-foreground">Cita</dt>
-                                                    <dd className="tabular-nums" data-testid="cita">
-                                                        {o.programadaInicio ? `${formatearFecha(o.programadaInicio)}${o.programadaFin ? ` – ${formatearFecha(o.programadaFin)?.slice(-5) ?? ""}` : ""}` : "Sin programar"}
-                                                    </dd>
+                                                    {/* «Sin técnico» y «Asignada sin fecha» ya los dice la insignia de la franja. */}
+                                                    {o.tecnicoId !== null ? (
+                                                        <>
+                                                            <dt className="text-muted-foreground">Técnico</dt>
+                                                            <dd data-testid="tecnico">{tecnico ?? `Técnico ${o.tecnicoId}`}</dd>
+                                                        </>
+                                                    ) : null}
+                                                    {o.programadaInicio || !o.situacion ? (
+                                                        <>
+                                                            <dt className="text-muted-foreground">Cita</dt>
+                                                            <dd className="tabular-nums" data-testid="cita">
+                                                                {o.programadaInicio
+                                                                    ? `${formatearFecha(o.programadaInicio)}${o.programadaFin ? ` – ${formatearFecha(o.programadaFin)?.slice(-5) ?? ""}` : ""}`
+                                                                    : "Sin programar"}
+                                                            </dd>
+                                                        </>
+                                                    ) : null}
                                                     {o.cuadrillaId !== null ? (
                                                         <>
                                                             <dt className="text-muted-foreground">Cuadrilla</dt>
-                                                            <dd>Cuadrilla {o.cuadrillaId}</dd>
+                                                            <dd>{nombreDe(catalogos.cuadrillas.estado === "listo" ? catalogos.cuadrillas.datos : undefined, o.cuadrillaId, "Cuadrilla")}</dd>
                                                         </>
                                                     ) : null}
                                                     {o.zonaId !== null ? (
                                                         <>
                                                             <dt className="text-muted-foreground">Zona</dt>
-                                                            <dd>Zona {o.zonaId}</dd>
+                                                            <dd>{nombreDe(catalogos.zonas.estado === "listo" ? catalogos.zonas.datos : undefined, o.zonaId, "Zona")}</dd>
                                                         </>
                                                     ) : null}
                                                     {o.resultado ? (
@@ -332,6 +332,40 @@ function Detalle({ id }: { id: number }) {
                     {puede(["encuestas.ver"]) ? <TarjetaEncuesta key={o.estado} filtro={{ ordenId: o.id }} /> : null}
                 </aside>
             </div>
+        </>
+    );
+}
+
+/**
+ * Franja de la orden: identidad (dirección, número y contacto; el técnico va una sola vez, en el
+ * resumen), estado y una sola acción principal con «Más» (`useAccionesOrden`).
+ */
+function FranjaOrden({
+    orden: o,
+    usuarios,
+    tecnico,
+    recargar,
+    children,
+}: {
+    orden: OrdenDetalle;
+    usuarios: readonly Usuario[] | null | undefined;
+    tecnico: string | undefined;
+    recargar: () => Promise<void>;
+    children: ReactNode;
+}) {
+    const acciones = useAccionesOrden({ orden: o, usuarios, tecnico, alHecho: () => void recargar(), recargar });
+    return (
+        <>
+            <FranjaFicha
+                icono={ClipboardList}
+                titulo={o.direccion || "Orden sin dirección"}
+                detalle={[o.numero, o.contacto.nombre].filter(Boolean).join(" · ")}
+                manual={<BotonManualPantalla />}
+                insignias={children}
+                accion={acciones.accion}
+                mas={acciones.mas}
+            />
+            {acciones.dialogos}
         </>
     );
 }

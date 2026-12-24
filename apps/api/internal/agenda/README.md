@@ -42,7 +42,9 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
 - **Asignables** (`GET /tecnicos/asignables?zonaId=&fecha=&tipo=`): fichas activas que atienden la
   zona (cuadrilla) y pueden ver sus órdenes (la misma regla con que campo valida al técnico), con
   turnos, ausencias, citas, huecos libres y capacidad usada del día; `disponible` o `motivo`
-  (`sin_turno`, `ausente`, `capacidad_completa`, `sin_espacio`). Los disponibles primero.
+  (`sin_turno`, `ausente`, `capacidad_completa`, `sin_espacio`). Los disponibles primero. Las
+  tareas propias pendientes ocupan al técnico: `libres`, `minutosLibres` y `sin_espacio` ya las
+  descuentan (como los huecos ofrecidos de `huecos.go`).
 - **Calendario** (`GET /agenda?desde=&hasta=&tecnicoId=&cuadrillaId=&zonaId=`, hasta 31 días): citas
   con su orden, ausencias y `tareas` (propias del técnico, pendientes o hechas, sin las anuladas,
   de la empresa activa) de los técnicos visibles: el panel las pinta, así un hueco que se ve libre
@@ -129,7 +131,9 @@ ligado o no a una orden que ve o a un cliente de la instantánea de Argos. Id = 
 - `POST /agenda/tareas` (`agenda.crear_tarea`: técnico, supervisor, despacho y admin): para uno
   mismo o, con `tecnicoId`, para un técnico cuya cuadrilla cubre `agenda.ver`. Idempotente por `id`
   (reintento → la misma tarea con `duplicada`; id de otra → 409 `tarea_ajena`). Si choca con una cita
-  viva del técnico no se bloquea: `solapaCon[]`.
+  viva del técnico no se bloquea: `solapaCon[]`. Al revés tampoco: `ReservarCita` no rechaza una
+  cita que cae sobre una tarea (la tarea es tiempo apartado, no un compromiso con el cliente). El
+  panel no la ofrece entre las franjas libres y, con «Otra hora», advierte antes de guardar.
 - `POST /agenda/tareas/{id}/completar` y `/anular` (`agenda.completar_tarea`, `agenda.anular_tarea`):
   el dueño o quien lo supervisa (`agenda.ver` y el permiso sobre su cuadrilla); si no la ve, 404.
   Ya hecha / ya anulada → sin cambios con `aviso`; anular una hecha o completar una anulada → 409.

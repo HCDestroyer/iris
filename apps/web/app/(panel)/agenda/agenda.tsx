@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { VistaMes } from "@/componentes/agenda/vista-mes";
 import { Bloque } from "@/componentes/bloque";
+import { PanelProgramarVisita } from "@/componentes/ordenes/programar-visita";
 import { AgendaTecnicos } from "@/componentes/despacho/agenda-tecnicos";
 import { AvisoCatalogos } from "@/componentes/despacho/catalogos";
 import { FiltrosAgenda, NavegacionDias } from "@/componentes/despacho/controles";
@@ -86,9 +87,10 @@ function useTecnicosFiltro(cuadrillaId: number | null, zonaId: number | null) {
 
 /**
  * Agenda (nuevo diseño): pestañas «Día por técnico», «Semana» y «Mes». El mes muestra por día
- * cuántas órdenes hay, conflictos, ausencias y órdenes sin técnico; al elegir un día, su resumen
- * aparece al lado con «Abrir el día» y «Programar». Día y semana conservan el calendario por
- * técnico con arrastrar para programar o reasignar, y «Mover a…» en el teléfono.
+ * cuántas órdenes hay, conflictos y ausencias, y arriba los contadores «Sin técnico» y «Asignada
+ * sin fecha» (esas órdenes no tienen día); al elegir un día, su resumen
+ * aparece al lado con «Abrir el día» y «Programar» (el panel «Programar visita» con ese día). Día y
+ * semana conservan el calendario por técnico: tocar, arrastrar o un hueco abren «Programar visita».
  */
 export function PantallaAgenda() {
     const { vista, dia, filtros, ir } = useEstadoAgenda();
@@ -104,6 +106,9 @@ export function PantallaAgenda() {
     const claveFiltros = `${filtros.tecnicoId}|${filtros.cuadrillaId}|${filtros.zonaId}`;
     // Vista rápida del día elegido en el mes: se cierra al cambiar de vista, de mes o de filtros.
     const [resumenAbierto, setResumenAbierto] = useState(false);
+    // «Programar» del mes: el panel con ese día puesto; la orden se elige ahí.
+    const [programarDia, setProgramarDia] = useState<Dia | null>(null);
+    const [releer, setReleer] = useState(0);
     const cambiar = (cambios: Parameters<typeof ir>[0]) => {
         setResumenAbierto(false);
         ir(cambios);
@@ -146,17 +151,20 @@ export function PantallaAgenda() {
             <AvisoCatalogos {...catalogos} />
             {vista === "mes" ? (
                 <VistaMes
-                    key={`${cuadriculaMes(dia).desde}|${claveFiltros}`}
+                    key={`${cuadriculaMes(dia).desde}|${claveFiltros}|${releer}`}
                     dia={dia}
                     filtros={filtros}
                     tecnicos={tecnicos}
                     resumenAbierto={resumenAbierto}
                     alCambiarResumen={setResumenAbierto}
                     alElegirDia={(d) => ir({ dia: d })}
-                    alAbrirDia={(d, programar) => {
+                    alAbrirDia={(d) => {
                         setResumenAbierto(false);
                         ir({ vista: "dia", dia: d }, true);
-                        if (programar) requestAnimationFrame(() => document.querySelector('[data-testid="sin-programar"]')?.scrollIntoView({ block: "start" }));
+                    }}
+                    alProgramar={(d) => {
+                        setResumenAbierto(false);
+                        setProgramarDia(d);
                     }}
                 />
             ) : (
@@ -164,6 +172,17 @@ export function PantallaAgenda() {
                     <Calendario key={`${vista}|${desde}|${claveFiltros}`} vista={vista} desde={desde} filtros={filtros} catalogos={catalogos} />
                 </Bloque>
             )}
+            {programarDia ? (
+                <PanelProgramarVisita
+                    orden={null}
+                    destino={{ dia: programarDia }}
+                    alCerrar={() => setProgramarDia(null)}
+                    alHecho={() => {
+                        setProgramarDia(null);
+                        setReleer((n) => n + 1);
+                    }}
+                />
+            ) : null}
         </div>
     );
 }

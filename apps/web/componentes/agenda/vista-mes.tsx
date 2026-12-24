@@ -1,7 +1,7 @@
 "use client";
 
 import { Aviso, Boton, cn, Esqueleto, FilaLista, InsigniaEstado, ListaFilas, MenuAcciones, VistaRapida } from "@iris/ui";
-import { CalendarDays, CalendarOff, CalendarPlus, ClipboardList, Eye, TriangleAlert, UserRoundX } from "lucide-react";
+import { CalendarDays, CalendarOff, CalendarPlus, ClipboardList, Eye, TriangleAlert } from "lucide-react";
 import { Bloque } from "@/componentes/bloque";
 import type { FiltrosDespacho } from "@/componentes/despacho/datos";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -10,7 +10,6 @@ import {
     cuadriculaMes,
     mismoMes,
     resumenPorDia,
-    sinTecnicoPorDia,
     textoOrdenes,
     trozos,
     unirCalendarios,
@@ -20,13 +19,11 @@ import { api, resolver } from "@/lib/api/cliente";
 import { ausenciasDelDia, textoAusencia, type AusenciaAgenda, type CitaAgenda, type Tecnico } from "@/lib/despacho/calendario";
 import { diaDesdeIso, etiquetaDiaLarga, horaDe, hoyGuatemala, rangoUtc, type Dia } from "@/lib/despacho/fechas";
 import { useLectura, type Lectura } from "@/lib/lectura";
-import { ESTADOS_ORDEN, TIPOS_ORDEN, type Orden } from "@/lib/ordenes/presentacion";
+import { ContadoresSituacion, useSituaciones } from "@/componentes/ordenes/situaciones";
+import { ESTADOS_ORDEN, TIPOS_ORDEN } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
 
 const SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-
-/** Órdenes sin técnico del mes que se leen (con más, no se cuentan por día). */
-const LIMITE_SIN_TECNICO = 200;
 
 type DatosMes = { citas: CitaAgenda[]; ausencias: AusenciaAgenda[]; truncado: boolean };
 
@@ -57,42 +54,16 @@ function useDatosMes(desde: Dia, dias: number, filtros: FiltrosDespacho) {
     });
 }
 
-/**
- * Órdenes programadas sin técnico en el rango (`GET /ordenes?sinTecnico=true&desde&hasta`), con
- * `ordenes.ver`. `null` sin permiso; con más de las que caben, `cortada` (no se cuentan por día).
- */
-function useSinTecnico(desde: Dia, dias: number, filtros: FiltrosDespacho, activo: boolean) {
-    return useLectura<{ ordenes: Orden[]; cortada: boolean } | null>(async (signal) => {
-        if (!activo) return null;
-        const p = await resolver(
-            api().GET("/api/v1/ordenes", {
-                params: {
-                    query: {
-                        sinTecnico: true,
-                        ...rangoUtc(desde, dias),
-                        limit: LIMITE_SIN_TECNICO,
-                        ...(filtros.cuadrillaId !== null ? { cuadrillaId: filtros.cuadrillaId } : {}),
-                        ...(filtros.zonaId !== null ? { zonaId: filtros.zonaId } : {}),
-                    },
-                },
-                signal,
-            }),
-        );
-        return { ordenes: p.data ?? [], cortada: p.nextCursor !== null };
-    });
-}
-
-function textoResumen(dia: Dia, r: ResumenDia | undefined, sinTecnico: number | undefined): string {
+function textoResumen(dia: Dia, r: ResumenDia | undefined): string {
     const partes: string[] = [];
     if (r && r.total > 0) partes.push(textoOrdenes(r.total), ...r.porEstado.map((e) => `${e.cuantas} ${ESTADOS_ORDEN[e.estado].texto.toLowerCase()}`));
     if (r && r.conflictos > 0) partes.push(r.conflictos === 1 ? "1 con conflicto" : `${r.conflictos} con conflicto`);
     if (r && r.ausentes > 0) partes.push(r.ausentes === 1 ? "1 técnico ausente" : `${r.ausentes} técnicos ausentes`);
-    if (sinTecnico) partes.push(`${sinTecnico} sin técnico`);
     return partes.length === 0 ? `${etiquetaDiaLarga(dia)}: sin órdenes` : `${etiquetaDiaLarga(dia)}: ${partes.join(", ")}`;
 }
 
-/** Lo que dice cada día de la cuadrícula: total de órdenes, conflictos, ausencias y órdenes sin técnico. */
-function Marcas({ r, sinTecnico, ausentes }: { r: ResumenDia | undefined; sinTecnico: number | undefined; ausentes: string[] }) {
+/** Lo que dice cada día de la cuadrícula: total de órdenes, conflictos y ausencias. */
+function Marcas({ r, ausentes }: { r: ResumenDia | undefined; ausentes: string[] }) {
     return (
         <>
             {r && r.total > 0 ? <InsigniaEstado tono="info" icono={ClipboardList} texto={textoOrdenes(r.total)} data-ordenes-dia={r.total} /> : null}
@@ -112,7 +83,6 @@ function Marcas({ r, sinTecnico, ausentes }: { r: ResumenDia | undefined; sinTec
                     data-ausencias={ausentes.length}
                 />
             ) : null}
-            {sinTecnico ? <InsigniaEstado tono="warning" icono={UserRoundX} texto={`${sinTecnico} sin técnico`} data-sin-tecnico={sinTecnico} /> : null}
         </>
     );
 }
@@ -125,23 +95,26 @@ type Props = {
     /** Vista rápida del día elegido (el estado vive en la pantalla: sobrevive al cambio de mes por un día de otro mes). */
     resumenAbierto: boolean;
     alCambiarResumen: (abierto: boolean) => void;
-    /** «Abrir el día» / «Programar»: la vista de día por técnico. */
-    alAbrirDia: (d: Dia, programar: boolean) => void;
+    /** «Abrir el día»: la vista de día por técnico. */
+    alAbrirDia: (d: Dia) => void;
+    /** «Programar»: el panel «Programar visita» con ese día puesto (pide la orden). */
+    alProgramar: (d: Dia) => void;
     /** Para los nombres de técnicos en el resumen (los del filtro); sin ellos, «Técnico N». */
     tecnicos: Lectura<{ lista: Tecnico[]; cortada: boolean }> | undefined;
 };
 
 /**
  * Agenda del mes (nuevo diseño): cuadrícula de lunes a domingo (5 o 6 semanas) donde cada día dice
- * cuántas órdenes tiene, sus conflictos, las ausencias y las órdenes sin técnico; hoy va marcado.
+ * cuántas órdenes tiene, sus conflictos y las ausencias; arriba, las órdenes «Sin técnico» y
+ * «Asignada sin fecha» (no tienen día). Hoy va marcado.
  * Al elegir un día se abre su vista rápida con «Abrir el día» y «Programar». En el teléfono, una
  * lista de filas por día (sin caja) con su menú ⋯.
  */
-export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarResumen, alAbrirDia, tecnicos }: Props) {
+export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarResumen, alAbrirDia, alProgramar, tecnicos }: Props) {
     const { puede } = useSesion();
     const { desde, dias, semanas } = cuadriculaMes(dia);
     const datos = useDatosMes(desde, dias.length, filtros);
-    const sinTecnico = useSinTecnico(desde, dias.length, filtros, puede(["ordenes.ver"]));
+    const situaciones = useSituaciones(puede(["ordenes.ver"]), filtros);
     const hoy = hoyGuatemala();
     const elegir = (d: Dia) => {
         alElegirDia(d);
@@ -166,7 +139,6 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
     }
     const conflictos = conflictosDe(datos.datos.citas, datos.datos.ausencias);
     const resumen = resumenPorDia(dias, datos.datos.citas, datos.datos.ausencias, conflictos);
-    const sinTec = sinTecnico.estado === "listo" && sinTecnico.datos && !sinTecnico.datos.cortada ? sinTecnicoPorDia(sinTecnico.datos.ordenes, dias) : null;
     const delMes = dias.filter((d) => mismoMes(d, dia));
     const totalMes = delMes.reduce((n, d) => n + (resumen.get(d)?.total ?? 0), 0);
     const conflictosMes = delMes.reduce((n, d) => n + (resumen.get(d)?.conflictos ?? 0), 0);
@@ -186,11 +158,11 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
             citas={datos.datos.citas}
             ausencias={datos.datos.ausencias}
             r={resumen.get(dia)}
-            sinTecnico={sinTec?.get(dia)}
             ausentes={ausentesDe(dia)}
             nombreTecnico={nombreTecnico}
             conflictos={conflictos}
             alAbrir={alAbrirDia}
+            alProgramar={alProgramar}
         />
     );
 
@@ -205,11 +177,9 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
                         texto={conflictosMes === 1 ? "1 orden con conflicto" : `${conflictosMes} órdenes con conflicto`}
                     />
                 ) : null}
-                {sinTecnico.estado === "listo" && sinTecnico.datos?.cortada ? (
-                    <span>Más de {LIMITE_SIN_TECNICO} órdenes sin técnico: filtra para verlas por día.</span>
-                ) : null}
+                {situaciones.estado === "listo" && situaciones.datos ? <ContadoresSituacion situaciones={situaciones.datos} enlazar /> : null}
             </p>
-            {sinTecnico.estado === "error" ? <ErrorLectura error={sinTecnico.error} que="las órdenes sin técnico" reintentar={sinTecnico.reintentar} /> : null}
+            {situaciones.estado === "error" ? <ErrorLectura error={situaciones.error} que="las órdenes por programar" reintentar={situaciones.reintentar} /> : null}
             {/* Escritorio: cuadrícula del mes. */}
             <Bloque aria-label="Calendario del mes" className="hidden overflow-hidden md:block" data-testid="cuadricula-mes">
                 <div role="grid" aria-label="Calendario del mes" className="grid grid-cols-7">
@@ -225,7 +195,6 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
                             {semana.map((d) => {
                                 const r = resumen.get(d);
                                 const fuera = !mismoMes(d, dia);
-                                const st = sinTec?.get(d);
                                 return (
                                     <div role="gridcell" key={d} aria-selected={d === dia} className="min-w-0 border-b border-l border-border/70 first:border-l-0">
                                         <Boton
@@ -239,7 +208,7 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
                                             data-dia={d}
                                             data-total={r?.total ?? 0}
                                             aria-pressed={d === dia}
-                                            aria-label={`${textoResumen(d, r, st)}. Ver el resumen del día`}
+                                            aria-label={`${textoResumen(d, r)}. Ver el resumen del día`}
                                             onClick={() => elegir(d)}
                                         >
                                             <span
@@ -251,7 +220,7 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
                                             >
                                                 {Number(d.slice(8))}
                                             </span>
-                                            <Marcas r={r} sinTecnico={st} ausentes={ausentesDe(d)} />
+                                            <Marcas r={r} ausentes={ausentesDe(d)} />
                                         </Boton>
                                     </div>
                                 );
@@ -264,9 +233,8 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
             <ListaFilas etiqueta="Días del mes" className="max-h-[calc(100dvh-16rem)] min-h-64 md:hidden" data-testid="lista-mes">
                 {delMes.map((d) => {
                     const r = resumen.get(d);
-                    const st = sinTec?.get(d);
                     const ausentes = ausentesDe(d);
-                    const vacio = (!r || r.total === 0) && ausentes.length === 0 && !st;
+                    const vacio = (!r || r.total === 0) && ausentes.length === 0;
                     return (
                         <FilaLista
                             key={d}
@@ -276,19 +244,19 @@ export function VistaMes({ dia, filtros, alElegirDia, resumenAbierto, alCambiarR
                             tonoIcono={r && r.conflictos > 0 ? "peligro" : d === hoy ? "marca" : "neutro"}
                             titulo={<span className="block first-letter:uppercase">{etiquetaDiaLarga(d)}</span>}
                             detalle={d === hoy ? "Hoy" : vacio ? "Sin órdenes" : undefined}
-                            etiqueta={`${textoResumen(d, r, st)}. Ver el resumen del día`}
+                            etiqueta={`${textoResumen(d, r)}. Ver el resumen del día`}
                             activa={d === dia}
                             alAbrir={() => elegir(d)}
                             className={vacio ? "min-h-12 py-2" : undefined}
                             extremoTelefono="debajo"
-                            extremo={vacio ? undefined : <Marcas r={r} sinTecnico={st} ausentes={ausentes} />}
+                            extremo={vacio ? undefined : <Marcas r={r} ausentes={ausentes} />}
                             menu={
                                 <MenuAcciones
                                     etiqueta={`Acciones de ${etiquetaDiaLarga(d)}`}
                                     acciones={[
                                         { id: "resumen", texto: "Resumen del día", icono: Eye, alElegir: () => elegir(d) },
-                                        { id: "abrir", texto: "Abrir el día", icono: CalendarDays, alElegir: () => alAbrirDia(d, false) },
-                                        { id: "programar", texto: "Programar", icono: CalendarPlus, permitida: puede(["ordenes.programar"]), alElegir: () => alAbrirDia(d, true) },
+                                        { id: "programar", texto: "Programar", icono: CalendarPlus, permitida: puede(["ordenes.programar"]), alElegir: () => alProgramar(d) },
+                                        { id: "abrir", texto: "Abrir el día", icono: CalendarDays, alElegir: () => alAbrirDia(d) },
                                     ]}
                                 />
                             }
@@ -311,11 +279,11 @@ function VistaDia({
     citas,
     ausencias,
     r,
-    sinTecnico,
     ausentes: nombresAusentes,
     nombreTecnico,
     conflictos,
     alAbrir,
+    alProgramar,
 }: {
     abierta: boolean;
     alCerrar: () => void;
@@ -323,11 +291,11 @@ function VistaDia({
     citas: readonly CitaAgenda[];
     ausencias: readonly AusenciaAgenda[];
     r: ResumenDia | undefined;
-    sinTecnico: number | undefined;
     ausentes: string[];
     nombreTecnico: (usuarioId: number) => string;
     conflictos: ReturnType<typeof conflictosDe>;
-    alAbrir: (d: Dia, programar: boolean) => void;
+    alAbrir: (d: Dia) => void;
+    alProgramar: (d: Dia) => void;
 }) {
     const { puede } = useSesion();
     const delDia = citas.filter((c) => diaDesdeIso(c.inicio) === dia).sort((a, b) => a.inicio.localeCompare(b.inicio));
@@ -337,11 +305,11 @@ function VistaDia({
             abierto={abierta}
             alCerrar={alCerrar}
             titulo={cap(etiquetaDiaLarga(dia))}
-            insignias={<Marcas r={r} sinTecnico={sinTecnico} ausentes={nombresAusentes} />}
+            insignias={<Marcas r={r} ausentes={nombresAusentes} />}
             pie={
                 <>
-                    {puede(["ordenes.programar"]) ? <Boton onClick={() => alAbrir(dia, true)}>Programar</Boton> : null}
-                    <Boton variante="secundario" onClick={() => alAbrir(dia, false)}>
+                    {puede(["ordenes.programar"]) ? <Boton onClick={() => alProgramar(dia)}>Programar</Boton> : null}
+                    <Boton variante="secundario" onClick={() => alAbrir(dia)}>
                         Abrir el día
                     </Boton>
                 </>

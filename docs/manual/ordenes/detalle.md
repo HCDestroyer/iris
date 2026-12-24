@@ -2,7 +2,7 @@
 
 ## Para qué sirve
 
-Ver todo de una orden: el cliente, la cita, el técnico, lo que hizo en el sitio (fotos, firma, materiales, equipos y GPS), los formularios, lo pendiente con Argos y el chat del equipo. Desde aquí se asigna, se programa, se pausa, se reabre o se cancela.
+Ver todo de una orden: el cliente, la cita, el técnico, lo que hizo en el sitio (fotos, firma, materiales, equipos y GPS), los formularios, lo pendiente con Argos y el chat del equipo. Desde aquí se programa la visita (quién va y cuándo), se pausa, se reabre o se cancela.
 
 ## Cómo se usa
 
@@ -13,17 +13,18 @@ Ver todo de una orden: el cliente, la cita, el técnico, lo que hizo en el sitio
     - **Formularios:** los checklists que llenará el técnico. Puedes **Agregar formulario** o quitar uno mientras no tenga respuestas.
     - **Argos:** lo que esta orden tiene pendiente en Argos.
     - **Chat del equipo:** el chat interno de la orden con el técnico.
-3. Usa las acciones del panel:
-    - **Asignar técnico:** elige quién va.
-    - **Programar visita** o **Reprogramar visita:** día y hora de Guatemala. El fin se calcula con la duración del tipo de orden.
+3. Arriba está la acción principal y, al lado, **Más** con el resto:
+    - **Programar visita** (o **Reprogramar** si ya tiene cita): en un panel eliges, en este orden, el **Día**, el **Técnico** (primero los que tienen tiempo ese día, con «libre 3 h»; al final los que no, con el motivo) y la **Hora** (sus horas libres, u **Otra hora**). Si se acordó con el cliente, abre **Ventana con el cliente**. Al reprogramar, escribe el **Motivo**. La cuadrilla sale del técnico.
+    - **Dejar para el técnico, sin fecha todavía:** casilla del mismo panel. Solo asigna: la orden queda **Asignada sin fecha**.
     - **Pausar la orden** y **Reanudar la orden**.
-    - **Reabrir orden:** vuelve a pendiente para asignarla y programarla de nuevo. Pide el motivo.
-    - **Cancelar orden:** pide el motivo. La orden deja de estar en la ruta del técnico.
+    - **Reabrir orden:** vuelve a pendiente para programarla de nuevo. Pide el motivo.
+    - **Cancelar orden:** al final de **Más**, en rojo. Pide el motivo. La orden deja de estar en la ruta del técnico.
+    - **Quitar técnico:** al final de **Más**, en rojo. La orden vuelve a **Sin técnico** y pierde la cita.
 4. Si el ticket y la orden tienen responsables distintos, Iris ofrece **Asignar la orden como el ticket** o **Asignar el ticket como la orden**.
 
 ## Qué significa cada estado
 
-Estados de la orden: **Pendiente**, **Programada**, **En camino**, **En sitio**, **Pausada**, **Cerrada**, **Fallida** y **Cancelada** (ver [Órdenes de trabajo](/manual/ordenes/lista)).
+Estados de la orden: **Sin técnico** y **Asignada sin fecha** (las dos formas de estar pendiente), **Programada**, **En camino**, **En sitio**, **Pausada**, **Cerrada**, **Fallida** y **Cancelada** (ver [Órdenes de trabajo](/manual/ordenes/lista)).
 
 Pendientes en Argos (pestaña **Argos**):
 
@@ -50,6 +51,9 @@ Argos avisó un cambio (dirección, coordenadas, referencia o contacto). Usa **A
 
 **La orden pide firma y no la tiene.**
 La firma la captura el técnico en la app de campo, en el paso final. Hasta tenerla, la orden no se cierra.
+
+**¿Por qué un técnico sale como «No disponible»?**
+Ese día no tiene turno, está ausente, ya llenó su capacidad o no le queda un hueco del largo de la visita. Elige otro técnico u otro día.
 
 **Me sale «Alguien más cambió esta orden».**
 Otra persona la modificó. Iris la recarga; revisa y vuelve a intentarlo.

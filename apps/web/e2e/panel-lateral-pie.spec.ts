@@ -121,10 +121,10 @@ test("orden: el panel «Programar visita» deja «Programar» a la vista en una 
     await simularApi(page);
     await conSesion(context, baseURL ?? "", ADMIN.correo);
     await page.goto("/ordenes/2");
-    await page.getByRole("group", { name: "Acciones de la orden" }).getByRole("button", { name: "Programar" }).click();
+    await page.getByRole("button", { name: "Programar visita", exact: true }).filter({ visible: true }).first().click();
     const panel = page.getByRole("dialog", { name: "Programar visita" });
     await entro(page, panel);
-    await enLaVentana(page, panel.getByRole("button", { name: "Programar" }));
+    await enLaVentana(page, panel.getByRole("button", { name: "Programar", exact: true }));
     await enLaVentana(page, panel.getByRole("button", { name: "Volver" }));
     // En el teléfono el formulario no cabe y se desplaza; en escritorio puede caber entero.
     const telefono = test.info().project.name.startsWith("telefono");

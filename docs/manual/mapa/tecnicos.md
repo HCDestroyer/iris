@@ -7,7 +7,7 @@ Ver en un mapa dónde están los técnicos, la ruta de hoy de cada uno y las ór
 ## Cómo se usa
 
 1. Entra a **Mapa** en el menú. Elige **Técnicos**, **Rutas** u **Órdenes**. En el teléfono, la lista está en la hoja de abajo: toca su borde para ampliarla.
-2. En **Técnicos**, toca uno para ver qué hace **Ahora**, cuál es la **Siguiente** orden, su **Avance** y su **Posición**. Con **Asignar orden** le das una orden sin técnico.
+2. En **Técnicos**, toca uno para ver qué hace **Ahora**, cuál es la **Siguiente** orden, su **Avance** y su **Posición**. Con **Programar visita** eliges, en el mismo panel, la orden y cuándo va (o la dejas para él sin fecha).
 3. En **Rutas**, pulsa **Armar las rutas de hoy**. Iris propone la de cada técnico con órdenes, de una en una. No publica ninguna y no toca las que alguien ordenó a mano.
 4. Toca un técnico para ver su ruta: paradas numeradas, hora estimada de llegada, ventana acordada con el cliente y cuánto se ahorra frente a ir en el orden de las citas.
 5. En **Sale de**, elige **Bodega**, **Donde está** o **Que decida Iris**. Iris vuelve a calcular la ruta. Si alguien puso el orden a mano y lo vas a perder, te pregunta antes.
@@ -56,6 +56,6 @@ Iris todavía no recibe de Horus la ubicación de la red. Las caídas siguen lle
 ## Permisos necesarios
 
 - `agenda.ver` o `campo.ver_posiciones` para entrar.
-- Técnicos en vivo y «Donde está»: `campo.ver_posiciones`. Órdenes sin asignar y nombre en las paradas: `ordenes.ver` (el contacto de la orden; con `clientes.ver`, el nombre del cliente en Argos). Asignar: `ordenes.asignar`.
+- Técnicos en vivo y «Donde está»: `campo.ver_posiciones`. Órdenes por programar (**Sin técnico** y **Asignada sin fecha**) y nombre en las paradas: `ordenes.ver` (el contacto de la orden; con `clientes.ver`, el nombre del cliente en Argos). Programar visita: `ordenes.programar` (o `ordenes.asignar` para dejarla sin fecha).
 - Ver rutas: `rutas.ver`. Armarlas y ordenarlas: `rutas.proponer`. Publicarlas: `rutas.publicar`.
 - Poner la bodega: `agenda.editar_tecnico`.

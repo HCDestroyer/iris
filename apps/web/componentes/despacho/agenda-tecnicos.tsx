@@ -1,24 +1,28 @@
 "use client";
 
-import { Aviso, Esqueleto } from "@iris/ui";
-import { CircleCheck, TriangleAlert } from "lucide-react";
+import { Aviso, Boton, Dialogo, DialogoContenido, Esqueleto } from "@iris/ui";
+import { CalendarClock, ListTodo, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { AvisoDemasiadas } from "@/componentes/agenda/vista-mes";
+import { PanelProgramarVisita } from "@/componentes/ordenes/programar-visita";
+import { ContadoresSituacion, pendientesDe } from "@/componentes/ordenes/situaciones";
 import { conflictosDe, textoConflicto } from "@/lib/agenda/mes";
 import { filasDeTecnicos, type Cuadrilla, type Zona } from "@/lib/despacho/calendario";
-import { diaDesdeIso, etiquetaDia, horaDe, hoyGuatemala, type Dia } from "@/lib/despacho/fechas";
-import { movibleDeCita, movibleDeOrden, type DatosMover, type Movible } from "@/lib/despacho/mover";
-import type { Orden } from "@/lib/ordenes/presentacion";
-import { BandejaSinProgramar, CalendarioTecnicos, Seccion, type Vista } from "./calendario";
+import { diaDesdeIso, etiquetaDia, horaDe, textoMinutos, type Dia } from "@/lib/despacho/fechas";
+import { programableDeCita, programableDeOrden, type DestinoProgramar, type Programable } from "@/lib/ordenes/programar";
+import { useSesion } from "@/lib/sesion";
+import { BandejaSinProgramar, CalendarioTecnicos, Seccion, type Hueco, type Vista } from "./calendario";
 import { useAhora, type DatosAgenda } from "./datos";
-import { DialogoMoverOrden, type Destino } from "./mover-orden";
+import { DialogoAgendarTarea } from "./agendar-tarea";
 
-type Abierto = { ordenId: number; destino: Destino | undefined; foto: Movible };
+/** El panel abierto: una orden (o ninguna, desde un hueco: se elige ahí) y lo que ya viene puesto. */
+type Abierto = { ordenId: number | null; destino: DestinoProgramar | undefined; foto: Programable | null };
 
 /**
  * Calendario por técnico con sus lecturas: si los técnicos o la agenda no se pudieron leer, se
  * muestra el error con «Reintentar» y no se dibuja nada (un hueco vacío parecería tiempo libre).
+ * Tocar una cita, la bandeja, arrastrar o un hueco abren el mismo «Programar visita».
  */
 export function AgendaTecnicos({
     datos,
@@ -35,11 +39,15 @@ export function AgendaTecnicos({
     cuadrillas: readonly Cuadrilla[] | undefined;
     bandeja?: boolean;
 }) {
-    const [arrastre, setArrastre] = useState<Movible | null>(null);
+    const { puede } = useSesion();
+    const [arrastre, setArrastre] = useState<Programable | null>(null);
     const [abierto, setAbierto] = useState<Abierto | null>(null);
-    const [hecho, setHecho] = useState<string | null>(null);
+    const [hueco, setHueco] = useState<Hueco | null>(null);
+    const [tarea, setTarea] = useState<Hueco | null>(null);
     const ahora = useAhora(60_000);
-    const { tecnicos, agenda, sinProgramar } = datos;
+    const { tecnicos, agenda, situaciones } = datos;
+    const puedeProgramar = puede(["ordenes.programar"]);
+    const puedeTarea = puede(["agenda.crear_tarea"]);
 
     if (tecnicos.estado === "error" || agenda.estado === "error") {
         const fallo = tecnicos.estado === "error" ? tecnicos : agenda.estado === "error" ? agenda : null;
@@ -69,43 +77,31 @@ export function AgendaTecnicos({
     // incompletos): se reemplaza la rejilla por el aviso. La bandeja es otra lectura y sigue.
     const truncado = calendario.truncado;
     const filas = filasDeTecnicos(tecnicos.datos.lista, calendario.citas ?? [], calendario.ausencias ?? []);
-    const pendientes = sinProgramar.estado === "listo" ? (sinProgramar.datos?.ordenes ?? []) : [];
+    const pendientes = situaciones.estado === "listo" && situaciones.datos ? pendientesDe(situaciones.datos) : [];
+    const nombres = new Map(filas.map((f) => [f.usuarioId, f.nombre]));
 
-    function abrir(m: Movible, destino?: Destino) {
-        setHecho(null);
+    function abrir(m: Programable | null, destino?: DestinoProgramar) {
         setArrastre(null);
-        setAbierto({ ordenId: m.ordenId, destino, foto: m });
+        setHueco(null);
+        setAbierto({ ordenId: m?.id ?? null, destino, foto: m });
     }
 
-    // La orden del diálogo, con la versión de la última lectura (tras «Recargar» por un 409).
-    const actual = abierto
+    // La orden del panel, con la versión de la última lectura (tras «Recargar» por un 409).
+    const actual = abierto?.ordenId != null
         ? (() => {
               const cita = (calendario.citas ?? []).find((c) => c.ordenId === abierto.ordenId);
-              if (cita) return movibleDeCita(cita);
+              if (cita) return programableDeCita(cita);
               const o = pendientes.find((x) => x.id === abierto.ordenId);
-              return o ? movibleDeOrden(o) : undefined;
+              return o ? programableDeOrden(o) : undefined;
           })()
         : undefined;
 
-    function alHecho(o: Orden, d: DatosMover) {
-        const nombre = filas.find((f) => f.usuarioId === o.tecnicoId)?.nombre ?? (o.tecnicoId !== null ? `Técnico ${o.tecnicoId}` : "sin técnico");
-        const cuando = o.programadaInicio ? `${etiquetaDia(diaDesdeIso(o.programadaInicio) ?? desde)} ${horaDe(o.programadaInicio)}` : null;
-        const verbo = d.accion === "asignar" ? "asignada" : d.accion === "programar" ? "programada" : "reprogramada";
-        setHecho(`${o.numero} ${verbo}: ${[nombre, cuando].filter(Boolean).join(", ")}.`);
-        setAbierto(null);
-        void datos.refrescar();
-    }
-
     const conflictos = conflictosDe(calendario.citas ?? [], calendario.ausencias ?? []);
     const conConflicto = (calendario.citas ?? []).filter((c) => conflictos.has(c.ordenId)).sort((a, b) => a.inicio.localeCompare(b.inicio));
-    const comun = { filas, calendario, zonas, cuadrillas, alMover: abrir, arrastre, setArrastre, ahora, conflictos };
+    const alHueco = puedeProgramar || puedeTarea ? setHueco : undefined;
+    const comun = { filas, calendario, zonas, cuadrillas, alMover: abrir, alHueco, arrastre, setArrastre, ahora, conflictos };
     return (
         <div className="grid gap-4 [&>*]:min-w-0">
-            {hecho ? (
-                <Aviso tono="success" titulo="Listo" icono={CircleCheck} data-testid="movida">
-                    {hecho}
-                </Aviso>
-            ) : null}
             {tecnicos.datos.cortada ? (
                 <Aviso tono="info" titulo="Hay más técnicos">
                     Se muestran los primeros {tecnicos.datos.lista.length}. Filtra por cuadrilla o zona para ver el resto.
@@ -126,46 +122,118 @@ export function AgendaTecnicos({
                             </li>
                         ))}
                     </ul>
-                    <p className="mt-1 text-muted-foreground">Reprográmalas con «Mover a…» o asígnalas a otro técnico.</p>
+                    <p className="mt-1 text-muted-foreground">Tócalas para reprogramarlas con otra hora u otro técnico.</p>
                 </Aviso>
             ) : null}
             {truncado ? <AvisoDemasiadas /> : <CalendarioTecnicos vista={vista} desde={desde} {...comun} />}
-            {bandeja && sinProgramar.estado !== "listo" ? (
-                sinProgramar.estado === "error" ? (
-                    <ErrorLectura error={sinProgramar.error} reintentar={sinProgramar.reintentar} que="las órdenes sin programar" />
+            {bandeja && situaciones.estado !== "listo" ? (
+                situaciones.estado === "error" ? (
+                    <ErrorLectura error={situaciones.error} reintentar={situaciones.reintentar} que="las órdenes por programar" />
                 ) : (
                     <Esqueleto className="h-16" />
                 )
             ) : null}
-            {bandeja && sinProgramar.estado === "listo" && sinProgramar.datos !== null ? (
+            {bandeja && situaciones.estado === "listo" && situaciones.datos !== null ? (
                 <Seccion
-                    titulo="Sin programar"
-                    descripcion="Arrastra una orden a la línea de un técnico para darle hora, o a su nombre para solo asignarla."
+                    titulo="Por programar"
+                    descripcion="Arrastra una orden a la línea de un técnico para darle hora, o a su nombre para dejársela sin fecha."
+                    acciones={<ContadoresSituacion situaciones={situaciones.datos} enlazar />}
                     data-testid="sin-programar"
                 >
                     <BandejaSinProgramar
-                        ordenes={sinProgramar.datos.ordenes}
-                        cortada={sinProgramar.datos.cortada}
+                        ordenes={pendientes}
+                        cortada={situaciones.datos.sin_tecnico.cortada || situaciones.datos.asignada_sin_fecha.cortada}
                         zonas={zonas}
-                        alMover={(m) => abrir(m, vista === "dia" ? { tecnicoId: null, dia: desde, minutos: null } : undefined)}
+                        alMover={(m) => abrir(m, vista === "dia" ? { dia: desde } : undefined)}
                         arrastre={arrastre}
                         setArrastre={setArrastre}
                     />
                 </Seccion>
             ) : null}
+            {hueco ? (
+                <MenuHueco
+                    hueco={hueco}
+                    puedeProgramar={puedeProgramar}
+                    puedeTarea={puedeTarea}
+                    alCerrar={() => setHueco(null)}
+                    alProgramar={() => abrir(null, { tecnicoId: hueco.fila.usuarioId, dia: hueco.dia, minutos: hueco.minutos })}
+                    alTarea={() => {
+                        setTarea(hueco);
+                        setHueco(null);
+                    }}
+                />
+            ) : null}
+            {tarea ? (
+                <DialogoAgendarTarea
+                    tecnico={tarea.fila}
+                    dia={tarea.dia}
+                    minutos={tarea.minutos}
+                    alCerrar={() => setTarea(null)}
+                    alHecho={() => {
+                        setTarea(null);
+                        void datos.refrescar();
+                    }}
+                />
+            ) : null}
             {abierto ? (
-                <DialogoMoverOrden
-                    key={`${abierto.ordenId}:${abierto.destino ? `${abierto.destino.tecnicoId}:${abierto.destino.dia}:${abierto.destino.minutos}` : ""}`}
-                    movible={actual ?? abierto.foto}
-                    desaparecida={actual === undefined}
+                <PanelProgramarVisita
+                    key={`${abierto.ordenId}:${JSON.stringify(abierto.destino ?? {})}`}
+                    orden={abierto.ordenId === null ? null : (actual ?? abierto.foto)}
                     destino={abierto.destino}
-                    filas={filas}
-                    hoy={hoyGuatemala(ahora)}
+                    nombres={nombres}
                     alCerrar={() => setAbierto(null)}
-                    alHecho={alHecho}
+                    alHecho={() => {
+                        setAbierto(null);
+                        void datos.refrescar();
+                    }}
                     recargar={datos.refrescar}
                 />
             ) : null}
         </div>
+    );
+}
+
+/**
+ * Menú corto de un hueco vacío del calendario: «Programar una orden aquí» y, con
+ * `agenda.crear_tarea`, «Agendar tarea para el técnico». Sin permisos, no se abre.
+ */
+function MenuHueco({
+    hueco,
+    puedeProgramar,
+    puedeTarea,
+    alCerrar,
+    alProgramar,
+    alTarea,
+}: {
+    hueco: Hueco;
+    puedeProgramar: boolean;
+    puedeTarea: boolean;
+    alCerrar: () => void;
+    alProgramar: () => void;
+    alTarea: () => void;
+}) {
+    const cuando = `${etiquetaDia(hueco.dia)}${hueco.minutos !== null ? ` ${textoMinutos(hueco.minutos)}` : ""}`;
+    return (
+        <Dialogo open onOpenChange={(a) => !a && alCerrar()}>
+            <DialogoContenido titulo={`${hueco.fila.nombre} · ${cuando}`} descripcion="¿Qué quieres agendar en este hueco?" data-testid="menu-hueco">
+                <div className="grid gap-2">
+                    {puedeProgramar ? (
+                        <Boton onClick={alProgramar}>
+                            <CalendarClock />
+                            Programar una orden aquí
+                        </Boton>
+                    ) : null}
+                    {puedeTarea ? (
+                        <Boton variante="secundario" onClick={alTarea}>
+                            <ListTodo />
+                            Agendar tarea para el técnico
+                        </Boton>
+                    ) : null}
+                    <Boton variante="contorno" onClick={alCerrar}>
+                        Volver
+                    </Boton>
+                </div>
+            </DialogoContenido>
+        </Dialogo>
     );
 }

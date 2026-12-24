@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
     entradaCrearOrden,
-    entradaProgramarOrden,
-    esquemaAsignarOrden,
     esquemaCrearOrden,
     esquemaMotivoOrden,
-    esquemaProgramarOrden,
-    guatemalaDesdeIso,
     inicioDesdeGuatemala,
     type EntradaFormCrearOrden,
 } from "./esquemas";
@@ -63,38 +59,16 @@ describe("crear orden", () => {
     });
 });
 
-describe("programar y reprogramar", () => {
+describe("hora de Guatemala", () => {
     it("convierte la hora de Guatemala (UTC−6) a UTC", () => {
         expect(inicioDesdeGuatemala("2026-10-28", "14:30")).toBe("2026-10-28T20:30:00Z");
         expect(inicioDesdeGuatemala("2026-10-28", "19:15")).toBe("2026-10-29T01:15:00Z");
         expect(inicioDesdeGuatemala("2026-02-30", "10:00")).toBeUndefined();
-        expect(guatemalaDesdeIso("2026-10-29T01:15:00Z")).toEqual({ fecha: "2026-10-28", hora: "19:15" });
-        expect(guatemalaDesdeIso(null)).toEqual({ fecha: "", hora: "" });
     });
 
-    it("exige técnico si la orden no tiene", () => {
-        const e = esquemaProgramarOrden({ requiereTecnico: true, reprogramar: false });
-        expect(errores(e.safeParse({ tecnicoId: "", fecha: "2026-10-28", hora: "09:00", motivo: "" })).tecnicoId).toBe("Elige el técnico");
-        const d = e.parse({ tecnicoId: "3", fecha: "2026-10-28", hora: "09:00", motivo: "" });
-        expect(entradaProgramarOrden(d, 4)).toEqual({ version: 4, inicio: "2026-10-28T15:00:00Z", tecnicoId: 3 });
-    });
-
-    it("reprogramar exige motivo; fecha y hora válidas", () => {
-        const e = esquemaProgramarOrden({ requiereTecnico: false, reprogramar: true });
-        expect(errores(e.safeParse({ tecnicoId: "", fecha: "2026-10-28", hora: "09:00", motivo: "" })).motivo).toBe("Escribe el motivo");
-        expect(errores(e.safeParse({ tecnicoId: "", fecha: "2026-10-28", hora: "25:00", motivo: "Lluvia" })).hora).toMatch(/14:30/);
-        expect(errores(e.safeParse({ tecnicoId: "", fecha: "2026-02-30", hora: "09:00", motivo: "Lluvia" })).fecha).toBe("Esa fecha no existe");
-        const d = e.parse({ tecnicoId: "", fecha: "2026-10-30", hora: "08:00", motivo: "Lluvia" });
-        expect(entradaProgramarOrden(d, 2)).toEqual({ version: 2, inicio: "2026-10-30T14:00:00Z", motivo: "Lluvia" });
-    });
 });
 
-describe("asignar, cancelar y reabrir", () => {
-    it("asignar: vacío = sin técnico", () => {
-        expect(esquemaAsignarOrden.parse({ tecnicoId: "" })).toEqual({ tecnicoId: undefined });
-        expect(esquemaAsignarOrden.parse({ tecnicoId: "3" })).toEqual({ tecnicoId: 3 });
-    });
-
+describe("cancelar y reabrir", () => {
     it("motivo de 3 a 500 caracteres (EntradaMotivo)", () => {
         expect(errores(esquemaMotivoOrden.safeParse({ motivo: " " })).motivo).toBe("Escribe el motivo");
         expect(errores(esquemaMotivoOrden.safeParse({ motivo: "no" })).motivo).toMatch(/al menos 3/);
