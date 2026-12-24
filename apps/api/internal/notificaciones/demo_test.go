@@ -38,3 +38,43 @@ func TestDemoCorreoYPushPorEmpresa(t *testing.T) {
 		t.Fatal("sin base no decide: error para posponer")
 	}
 }
+
+// Con filas reales: la empresa sale del correo encolado y del dispositivo registrado (las mismas
+// consultas que usan el envío de correo y el push). La real envía; la demo no.
+func TestDemoCorteConFilasReales(t *testing.T) {
+	e := nuevoEntorno(t, true)
+	ctx := nucleo.ConBD(context.Background(), e.bd)
+	if _, err := e.bd.Exec(ctx, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (803, 'Real', 'argos'), (804, 'Prueba', 'argos') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.bd.Exec(ctx, `UPDATE nucleo.empresas SET demo = (id = 804), demo_origen = CASE WHEN id = 804 THEN 'admin' END WHERE id IN (803, 804)`); err != nil {
+		t.Fatal(err)
+	}
+	demo.Invalidar()
+	m := notificaciones.Nuevo(notificaciones.Config{})
+	for _, c := range []struct {
+		empresa int64
+		corta   bool
+	}{{803, false}, {804, true}} {
+		p := e.persona([]int64{c.empresa}, "tecnico")
+		var correo int64
+		if err := e.bd.QueryRow(ctx, `INSERT INTO notificaciones.correos (usuario_id, empresa_id, tipo, clave, para, asunto, estado)
+			VALUES ($1, $2, 'asistente_tope', $3, 'alguien@example.com', 'Aviso', 'pendiente') RETURNING id`, p.id, c.empresa, pruebas.Unico()).Scan(&correo); err != nil {
+			t.Fatal(err)
+		}
+		if corta, err := m.CortaDemo(ctx, notificaciones.ConsultaEmpresaCorreo, correo); err != nil || corta != c.corta {
+			t.Fatalf("correo de la empresa %d: corta=%v err=%v", c.empresa, corta, err)
+		}
+		r := e.esperar(e.api(p, "POST", "/api/v1/dispositivos", map[string]any{"token": tokenFCM() + pruebas.Unico()[:6], "plataforma": "android", "appVersion": "1.0.0"}), 201)
+		dispositivo := int64(r.cuerpo["id"].(float64))
+		if e.contar(`SELECT count(*) FROM notificaciones.dispositivos WHERE id = $1 AND empresa_id = $2`, dispositivo, c.empresa) != 1 {
+			t.Fatalf("el dispositivo queda en la empresa activa %d", c.empresa)
+		}
+		if corta, err := m.CortaDemo(ctx, notificaciones.ConsultaEmpresaDispositivo, dispositivo); err != nil || corta != c.corta {
+			t.Fatalf("push de la empresa %d: corta=%v err=%v", c.empresa, corta, err)
+		}
+	}
+	if _, err := m.CortaDemo(ctx, notificaciones.ConsultaEmpresaCorreo, -1); err == nil {
+		t.Fatal("un correo que no existe no se decide (error)")
+	}
+}

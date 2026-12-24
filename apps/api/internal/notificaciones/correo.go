@@ -264,7 +264,7 @@ func (m *Modulo) EnviarCorreo(ctx context.Context, id int64, ultimo bool) error 
 	default:
 		// Empresa de prueba (docs/runbooks/demo.md §1.2): no sale y queda como enviado. Sin poder
 		// leer la marca, se pospone (nunca se descarta).
-		corta, err := m.cortaDemo(ctx, `SELECT empresa_id FROM notificaciones.correos WHERE id = $1`, id)
+		corta, err := m.cortaDemo(ctx, consultaEmpresaCorreo, id)
 		if err != nil {
 			return river.JobSnooze(demoEspera)
 		}

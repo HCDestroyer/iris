@@ -247,7 +247,7 @@ func (m *Modulo) Enviar(ctx context.Context, envioID int64, ultimo bool) error {
 	r := ResultadoEnvio{EnvioID: listo.EnvioID, DispositivoID: listo.DispositivoID, Ultimo: ultimo}
 	// Empresa de prueba (docs/runbooks/demo.md §1.2): el push no sale y queda como enviado. Sin poder
 	// leer la marca, se pospone (nunca se descarta).
-	corta, err := m.cortaDemo(ctx, `SELECT empresa_id FROM notificaciones.dispositivos WHERE id = $1`, listo.DispositivoID)
+	corta, err := m.cortaDemo(ctx, consultaEmpresaDispositivo, listo.DispositivoID)
 	if err != nil {
 		return river.JobSnooze(demoEspera)
 	}
