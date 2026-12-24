@@ -1512,18 +1512,6 @@ func (q *Queries) EmpresasPorIDs(ctx context.Context, ids []int64) ([]EmpresasPo
 	return items, nil
 }
 
-const empresasReleidasOK = `-- name: EmpresasReleidasOK :one
-SELECT empresas_releidas_ok_en FROM integracion.conectores WHERE id = $1
-`
-
-// La última relectura de empresas aplicada (cuándo empezó a leer de Argos), o null.
-func (q *Queries) EmpresasReleidasOK(ctx context.Context, id int64) (*time.Time, error) {
-	row := q.db.QueryRow(ctx, empresasReleidasOK, id)
-	var empresas_releidas_ok_en *time.Time
-	err := row.Scan(&empresas_releidas_ok_en)
-	return empresas_releidas_ok_en, err
-}
-
 const empresasRetiradas = `-- name: EmpresasRetiradas :many
 SELECT id, nombre, nit, retirada_en, retirada_motivo FROM nucleo.empresas WHERE NOT activa ORDER BY id
 `

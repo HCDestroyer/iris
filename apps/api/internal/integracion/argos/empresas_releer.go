@@ -250,7 +250,11 @@ func (r *ReleerEmpresas) ejecutar(ctx context.Context, conectorID int64, origen 
 	if err != nil {
 		return ResultadoEmpresas{}, err
 	}
-	in := entradaAplicarEmpresas{ConectorID: conectorID, Origen: origen, LeidaEn: time.Now()}
+	in := entradaAplicarEmpresas{ConectorID: conectorID, Origen: origen}
+	// La hora de la base (como recibido_en de los webhooks), antes de llamar a Argos.
+	if err := bd.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&in.LeidaEn); err != nil {
+		return ResultadoEmpresas{}, err
+	}
 	if confirmados != nil && origen == RelecturaBoton {
 		in.Confirmar, in.Confirmados = true, confirmados
 	}
@@ -696,24 +700,23 @@ func (e *ErrEsperaEmpresaRetirada) Error() string {
 // releer, la marca de la espera se devuelve (con el error anotado: la siguiente relectura por webhook
 // espera EsperaTrasErrorWebhook) y el webhook de una empresa desconocida sigue como antes de la 0.18.0.
 func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DBTX, conectorID, empresa int64, recibido time.Time) (string, error) {
-	conocida, retirada, err := p.empresaConocida(ctx, bd, conectorID, empresa)
-	if err != nil || conocida {
+	l, err := p.leerEmpresaWebhook(ctx, bd, conectorID, empresa)
+	if err != nil || l.conocida {
 		return "", err
 	}
+	retirada := l.retirada
 	q := argosbd.New(bd)
 	if retirada {
 		// Una relectura aplicada que empezó a leer después de que llegó el webhook ya contestó: Argos
 		// la sigue dando retirada (si no, la habría reactivado). Se descarta sin volver a releer, así
-		// todos los webhooks de esa ventana salen con una sola lectura.
-		ok, err := q.EmpresasReleidasOK(ctx, conectorID)
-		if err != nil {
-			return "", err
-		}
-		if ok != nil && ok.After(recibido) {
+		// todos los webhooks de esa ventana salen con una sola lectura. activa y la marca de la
+		// relectura salen de la misma lectura (leerEmpresaWebhook): una relectura que la reactiva
+		// después no puede hacer que se descarte.
+		if l.releidaOK != nil && l.releidaOK.After(recibido) {
 			return omitidoEmpresaRetirada, nil
 		}
-		// Tope: nunca se pospone sin fin.
-		if time.Since(recibido) > TopeWebhookEmpresaRetirada {
+		// Tope: nunca se pospone sin fin (con la hora de la base, como recibido_en).
+		if l.ahora.Sub(recibido) > TopeWebhookEmpresaRetirada {
 			return omitidoEmpresaRetiradaSinConfirmar, nil
 		}
 	}
@@ -749,7 +752,7 @@ func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DB
 		}
 		return "", nil
 	}
-	conocida, retirada, err = p.empresaConocida(ctx, bd, conectorID, empresa)
+	conocida, retirada, err := p.empresaConocida(ctx, bd, conectorID, empresa)
 	switch {
 	case err != nil || conocida:
 		return "", err
@@ -759,25 +762,51 @@ func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DB
 	return omitidoEmpresaFueraDeAlcance, nil
 }
 
+// empresaWebhook es lo que se lee de la empresa de un webhook, en una sola sentencia.
+type empresaWebhook struct {
+	// conocida: registrada, activa y en el alcance del conector; retirada: registrada e inactiva.
+	conocida, retirada bool
+	// releidaOK: empresas_releidas_ok_en del conector (la última relectura aplicada); ahora: la hora
+	// de la base en esa misma lectura.
+	releidaOK *time.Time
+	ahora     time.Time
+}
+
+// trasLeerEmpresaWebhook: solo para pruebas (export_test.go); corre justo después de la lectura.
+var trasLeerEmpresaWebhook func()
+
+// leerEmpresaWebhook lee activa de la empresa y la marca de la última relectura del conector en un
+// mismo SELECT (la misma instantánea): se decide sobre esa sola lectura.
+func (p *ProcesarEntrante) leerEmpresaWebhook(ctx context.Context, bd conector.DBTX, conectorID, empresa int64) (empresaWebhook, error) {
+	con, err := conectorbd.New(bd).ConectorPorID(ctx, conectorID)
+	if err != nil {
+		return empresaWebhook{}, err
+	}
+	var l empresaWebhook
+	var activa *bool
+	err = bd.QueryRow(ctx, `SELECT e.activa, c.empresas_releidas_ok_en, clock_timestamp()
+		FROM integracion.conectores c LEFT JOIN nucleo.empresas e ON e.id = $2 WHERE c.id = $1`, conectorID, empresa).Scan(&activa, &l.releidaOK, &l.ahora)
+	if err != nil {
+		return empresaWebhook{}, err
+	}
+	if trasLeerEmpresaWebhook != nil {
+		trasLeerEmpresaWebhook()
+	}
+	switch {
+	case activa == nil:
+	case !*activa:
+		l.retirada = true
+	default:
+		l.conocida = empresaEnAlcance(con, empresa)
+	}
+	return l, nil
+}
+
 // empresaConocida: la empresa está registrada, activa y en el alcance del conector; retirada: está
 // registrada e inactiva.
 func (p *ProcesarEntrante) empresaConocida(ctx context.Context, bd conector.DBTX, conectorID, empresa int64) (conocida, retirada bool, err error) {
-	con, err := conectorbd.New(bd).ConectorPorID(ctx, conectorID)
-	if err != nil {
-		return false, false, err
-	}
-	var activa bool
-	err = bd.QueryRow(ctx, `SELECT activa FROM nucleo.empresas WHERE id = $1`, empresa).Scan(&activa)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, false, nil
-	}
-	if err != nil {
-		return false, false, err
-	}
-	if !activa {
-		return false, true, nil
-	}
-	return empresaEnAlcance(con, empresa), false, nil
+	l, err := p.leerEmpresaWebhook(ctx, bd, conectorID, empresa)
+	return l.conocida, l.retirada, err
 }
 
 // Botón «Releer empresas» ------------------------------------------------------------------------

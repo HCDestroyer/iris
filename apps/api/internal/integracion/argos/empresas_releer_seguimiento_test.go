@@ -187,3 +187,43 @@ func TestWebhooksEmpresaRetiradaUnaLectura(t *testing.T) {
 		t.Fatalf("pasado el tope no se lee de Argos: %d", n-antes)
 	}
 }
+
+// Re-revisión de la #436 (I2): una relectura que reactiva la empresa y fija empresas_releidas_ok_en
+// justo después de que el webhook leyó la empresa no hace que se descarte: activa y la marca salen de
+// la misma lectura (retirada, sin relectura posterior), así que se pospone y, al volver, se aplica.
+func TestWebhookEmpresaRetiradaReactivadaEntreLecturas(t *testing.T) {
+	e := nuevoEntorno(t)
+	_, id, secreto := e.conectado()
+	e.exec(`INSERT INTO nucleo.empresas (id, nombre, nit, origen, activa, retirada_en, retirada_motivo)
+		VALUES (7, 'Cable Nuevo', '', 'argos', false, now(), 'inactiva_en_argos')`)
+	e.exec(`UPDATE integracion.conectores SET alcance_global = false, empresas = '{1}', empresas_releidas_en = now(),
+		empresas_releidas_ok_en = NULL WHERE id = $1`, id)
+	promesa := int64(897000) + int64(e.contar(`SELECT count(*)::int FROM integracion.outbox`))
+	ent := e.entranteDe(e.enviar(id, secreto, "wh-436b-"+pruebas.Unico(), argos.EventoPromesaCreada, map[string]any{"promesa_id": promesa,
+		"empresa_id": 7, "cliente_id": 1201, "servicio_id": 4410, "tipo": "promesa", "canal": "ia", "vence": "2026-12-29T06:00:00.000Z"}, time.Now()))
+
+	// Una relectura concurrente la reactiva y fija la marca justo después de la lectura del webhook.
+	una := true
+	quitar := argos.FijarTrasLeerEmpresaWebhook(func() {
+		if !una {
+			return
+		}
+		una = false
+		e.exec(`UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 7`)
+		e.exec(`UPDATE integracion.conectores SET empresas = '{1,7}', empresas_releidas_ok_en = clock_timestamp() WHERE id = $1`, id)
+	})
+	defer quitar()
+	_, err := e.mod.ProcesarEntrante.Ejecutar(pruebas.ContextoSistema(e.pool), ent)
+	var espera *argos.ErrEsperaEmpresaRetirada
+	if !errors.As(err, &espera) {
+		t.Fatalf("con la lectura de retirada sin relectura posterior se pospone, no se descarta: %v", err)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.entrantes WHERE id = $1 AND procesado_en IS NULL`, ent); n != 1 {
+		t.Fatal("el entrante sigue sin procesar")
+	}
+	// Al volver, la empresa está activa: el webhook se aplica.
+	r, err := e.mod.ProcesarEntrante.Ejecutar(pruebas.ContextoSistema(e.pool), ent)
+	if err != nil || r.Resultado != "aplicado" {
+		t.Fatalf("reactivada, el webhook se aplica: %+v %v %s", r, err, e.omitidoDe(ent))
+	}
+}

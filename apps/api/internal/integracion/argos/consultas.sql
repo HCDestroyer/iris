@@ -937,9 +937,6 @@ WHERE id = @id;
 UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releer_error_en = NULL,
     empresas_releidas_ok_en = GREATEST(empresas_releidas_ok_en, @leida_en::timestamptz) WHERE id = @id;
 
--- name: EmpresasReleidasOK :one
--- La última relectura de empresas aplicada (cuándo empezó a leer de Argos), o null.
-SELECT empresas_releidas_ok_en FROM integracion.conectores WHERE id = @id;
 
 -- name: FijarRetiroPendiente :one
 -- La relectura automática nunca retira ni saca empresas del alcance: lo que saldría queda pendiente
