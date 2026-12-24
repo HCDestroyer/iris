@@ -53,7 +53,18 @@ Campo **no llama a Argos**: al cerrar emite `orden.cerrada` y el núcleo (I1) en
   reprogramar **delegan en agenda** (`agenda.ReservarCita`: turno, ausencia, solape, capacidad y
   ventana; 422 con el motivo) y es agenda quien emite `orden.programada`; la bodega por defecto
   del técnico nuevo sale de su ficha de agenda. Cancelar, reabrir o quitar el técnico liberan la
-  cita.
+  cita **y borran `programada_inicio`/`programada_fin`** (la ventana vive en la cita): una orden
+  sin cita nunca muestra hora (la migración `campo_horas_fantasma` limpió las que ya quedaron). Una
+  fallida conserva la hora de la visita que sí ocurrió.
+- **Cuadrilla al asignar o programar** (`cuadrillaId` en `asignar`, `programar` y `reprogramar`): un
+  número la fija (activa y de la empresa); `null` explícito la quita; **ausente** toma la de la
+  ficha del técnico destino si el técnico cambia y esa cuadrilla está activa y sirve a la empresa,
+  y si no, conserva la actual (también al quitar el técnico). `EntradaAsignarOrden.UnmarshalJSON`
+  distingue ausente de `null` (`QuitarCuadrilla`); en Go, `QuitarCuadrilla: true`. Si la cuadrilla
+  cambia al programar, también se emite `orden.asignada` (origen `programar`/`reprogramar`).
+- **Situación: lo que falta hacer** (un solo criterio para Inicio, Mapa y Agenda): `sin_tecnico` =
+  pendiente sin técnico; `asignada_sin_fecha` = pendiente con técnico (sin cita). Cada orden la
+  trae en `situacion` (ausente en los demás casos) y `GET /ordenes?situacion=` filtra por ella.
   `iniciar-camino`, `llegar` (programada o en_camino → en_sitio), `cerrar` (en_sitio), `fallar`
   (programada/en_camino/en_sitio, con `motivoFalla`), `cancelar` (no final, con motivo), `reabrir`
   (fallida o cancelada → pendiente; una cerrada no se reabre: ya tuvo efectos en Argos).

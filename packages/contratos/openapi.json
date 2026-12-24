@@ -3446,8 +3446,18 @@
             "format": "date-time",
             "type": "string"
           },
+          "tareas": {
+            "description": "Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: los huecos de /tecnicos/asignables ya las descuentan",
+            "items": {
+              "$ref": "#/components/schemas/Tarea"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "truncado": {
-            "description": "Hay más citas (o técnicos) de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico",
+            "description": "Hay más citas, tareas o técnicos de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico",
             "type": "boolean"
           }
         },
@@ -3456,6 +3466,7 @@
           "hasta",
           "citas",
           "ausencias",
+          "tareas",
           "truncado"
         ],
         "type": "object"
@@ -12091,13 +12102,16 @@
             "type": "integer"
           },
           "cuadrillaId": {
-            "description": "Cuadrilla (catálogo de agenda: activa y de la empresa de la orden); ausente = ninguna",
+            "description": "Cuadrilla (catálogo de agenda: activa y de la empresa de la orden). Ausente = la de la ficha del técnico destino si el técnico cambia (y sirve a la empresa), si no se conserva la actual; null = ninguna",
             "format": "int64",
             "minimum": 1,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "tecnicoId": {
-            "description": "Usuario técnico; ausente = ninguno",
+            "description": "Usuario técnico; ausente = ninguno (la orden vuelve a pendiente y pierde la hora y la ventana)",
             "format": "int64",
             "minimum": 1,
             "type": "integer"
@@ -17295,6 +17309,15 @@
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "cuadrillaId": {
+            "description": "Cuadrilla, como en ordenes.asignar: ausente = la de la ficha del técnico destino si el técnico cambia (y sirve a la empresa), si no se conserva; null = ninguna",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "fin": {
             "description": "Fin estimado; por defecto, inicio + la duración del tipo",
@@ -26975,6 +26998,14 @@
               "null"
             ]
           },
+          "situacion": {
+            "description": "Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos",
+            "enum": [
+              "sin_tecnico",
+              "asignada_sin_fecha"
+            ],
+            "type": "string"
+          },
           "tecnicoId": {
             "description": "Usuario técnico asignado",
             "format": "int64",
@@ -27396,6 +27427,14 @@
               "null"
             ]
           },
+          "situacion": {
+            "description": "Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos",
+            "enum": [
+              "sin_tecnico",
+              "asignada_sin_fecha"
+            ],
+            "type": "string"
+          },
           "tecnicoId": {
             "description": "Usuario técnico asignado",
             "format": "int64",
@@ -27813,6 +27852,14 @@
               "null"
             ]
           },
+          "situacion": {
+            "description": "Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos",
+            "enum": [
+              "sin_tecnico",
+              "asignada_sin_fecha"
+            ],
+            "type": "string"
+          },
           "tecnicoId": {
             "description": "Usuario técnico asignado",
             "format": "int64",
@@ -28153,6 +28200,14 @@
               "integer",
               "null"
             ]
+          },
+          "situacion": {
+            "description": "Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos",
+            "enum": [
+              "sin_tecnico",
+              "asignada_sin_fecha"
+            ],
+            "type": "string"
           },
           "tecnicoId": {
             "description": "Usuario técnico asignado",
@@ -44110,7 +44165,7 @@
     },
     "/api/v1/agenda": {
       "get": {
-        "description": "Permiso: `agenda.ver`. Citas (con su orden, ventana y estado) de la empresa activa según el alcance (zona o cuadrilla de la orden, o cuadrilla del técnico), y ausencias de los técnicos visibles. Hasta 31 días.",
+        "description": "Permiso: `agenda.ver`. Citas (con su orden, ventana y estado) de la empresa activa según el alcance (zona o cuadrilla de la orden, o cuadrilla del técnico), ausencias y tareas propias (no anuladas) de los técnicos visibles. Hasta 31 días.",
         "operationId": "calendarioAgenda",
         "parameters": [
           {
@@ -44234,7 +44289,7 @@
             "bearer": []
           }
         ],
-        "summary": "Calendario de despacho: citas y ausencias en un rango",
+        "summary": "Calendario de despacho: citas, ausencias y tareas en un rango",
         "tags": [
           "agenda"
         ],
@@ -86714,6 +86769,20 @@
             "schema": {
               "description": "Solo órdenes sin técnico",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Lo que falta hacer, el mismo criterio en todo el panel: sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita (falta el día y la hora)",
+            "explode": false,
+            "in": "query",
+            "name": "situacion",
+            "schema": {
+              "description": "Lo que falta hacer, el mismo criterio en todo el panel: sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita (falta el día y la hora)",
+              "enum": [
+                "sin_tecnico",
+                "asignada_sin_fecha"
+              ],
+              "type": "string"
             }
           },
           {

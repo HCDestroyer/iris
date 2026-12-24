@@ -140,8 +140,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Calendario de despacho: citas y ausencias en un rango
-         * @description Permiso: `agenda.ver`. Citas (con su orden, ventana y estado) de la empresa activa según el alcance (zona o cuadrilla de la orden, o cuadrilla del técnico), y ausencias de los técnicos visibles. Hasta 31 días.
+         * Calendario de despacho: citas, ausencias y tareas en un rango
+         * @description Permiso: `agenda.ver`. Citas (con su orden, ventana y estado) de la empresa activa según el alcance (zona o cuadrilla de la orden, o cuadrilla del técnico), ausencias y tareas propias (no anuladas) de los técnicos visibles. Hasta 31 días.
          */
         get: operations["calendarioAgenda"];
         put?: never;
@@ -11918,7 +11918,9 @@ export interface components {
             desde: string;
             /** Format: date-time */
             hasta: string;
-            /** @description Hay más citas (o técnicos) de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico */
+            /** @description Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: los huecos de /tecnicos/asignables ya las descuentan */
+            tareas: components["schemas"]["Tarea"][] | null;
+            /** @description Hay más citas, tareas o técnicos de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico */
             truncado: boolean;
         };
         CambioCuentaPWA: {
@@ -14851,12 +14853,12 @@ export interface components {
             bodegaId?: number;
             /**
              * Format: int64
-             * @description Cuadrilla (catálogo de agenda: activa y de la empresa de la orden); ausente = ninguna
+             * @description Cuadrilla (catálogo de agenda: activa y de la empresa de la orden). Ausente = la de la ficha del técnico destino si el técnico cambia (y sirve a la empresa), si no se conserva la actual; null = ninguna
              */
-            cuadrillaId?: number;
+            cuadrillaId?: number | null;
             /**
              * Format: int64
-             * @description Usuario técnico; ausente = ninguno
+             * @description Usuario técnico; ausente = ninguno (la orden vuelve a pendiente y pierde la hora y la ventana)
              */
             tecnicoId?: number;
             /**
@@ -16801,6 +16803,11 @@ export interface components {
              * @description Bodega del técnico en Argos; ausente = la de su ficha de agenda o se conserva
              */
             bodegaId?: number;
+            /**
+             * Format: int64
+             * @description Cuadrilla, como en ordenes.asignar: ausente = la de la ficha del técnico destino si el técnico cambia (y sirve a la empresa), si no se conserva; null = ninguna
+             */
+            cuadrillaId?: number | null;
             /**
              * Format: date-time
              * @description Fin estimado; por defecto, inicio + la duración del tipo
@@ -20122,6 +20129,11 @@ export interface components {
              */
             servicioId: number | null;
             /**
+             * @description Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos
+             * @enum {string}
+             */
+            situacion?: "sin_tecnico" | "asignada_sin_fecha";
+            /**
              * Format: int64
              * @description Usuario técnico asignado
              */
@@ -20281,6 +20293,11 @@ export interface components {
              */
             servicioId: number | null;
             /**
+             * @description Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos
+             * @enum {string}
+             */
+            situacion?: "sin_tecnico" | "asignada_sin_fecha";
+            /**
              * Format: int64
              * @description Usuario técnico asignado
              */
@@ -20435,6 +20452,11 @@ export interface components {
              */
             servicioId: number | null;
             /**
+             * @description Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos
+             * @enum {string}
+             */
+            situacion?: "sin_tecnico" | "asignada_sin_fecha";
+            /**
              * Format: int64
              * @description Usuario técnico asignado
              */
@@ -20573,6 +20595,11 @@ export interface components {
              * @description Servicio en Argos
              */
             servicioId: number | null;
+            /**
+             * @description Lo que falta hacer (el mismo criterio que el filtro situacion de GET /ordenes): sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita. Ausente en los demás casos
+             * @enum {string}
+             */
+            situacion?: "sin_tecnico" | "asignada_sin_fecha";
             /**
              * Format: int64
              * @description Usuario técnico asignado
@@ -54885,6 +54912,8 @@ export interface operations {
                 tecnicoId?: number;
                 /** @description Solo órdenes sin técnico */
                 sinTecnico?: boolean;
+                /** @description Lo que falta hacer, el mismo criterio en todo el panel: sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita (falta el día y la hora) */
+                situacion?: "sin_tecnico" | "asignada_sin_fecha";
                 ticketId?: number;
                 /** @description Cliente de Argos (historial del cliente) */
                 clienteId?: number;

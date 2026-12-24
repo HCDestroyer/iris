@@ -44,7 +44,9 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
   turnos, ausencias, citas, huecos libres y capacidad usada del día; `disponible` o `motivo`
   (`sin_turno`, `ausente`, `capacidad_completa`, `sin_espacio`). Los disponibles primero.
 - **Calendario** (`GET /agenda?desde=&hasta=&tecnicoId=&cuadrillaId=&zonaId=`, hasta 31 días): citas
-  con su orden y ausencias de los técnicos visibles. Hasta 2000 citas (`Config.LimiteCalendario`)
+  con su orden, ausencias y `tareas` (propias del técnico, pendientes o hechas, sin las anuladas,
+  de la empresa activa) de los técnicos visibles: el panel las pinta, así un hueco que se ve libre
+  es el mismo que ofrece `/tecnicos/asignables`. Hasta 2000 citas y 2000 tareas (`Config.LimiteCalendario`)
   y 1000 técnicos: si hay más, `truncado: true` (el panel no calcula totales sobre esa respuesta).
   Cada cita viva trae `conflictos` (`ausencia`, `solape`) calculados sobre **toda** la agenda de
   su técnico (cualquier empresa, sin filtro ni alcance), solo con el tipo.

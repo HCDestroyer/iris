@@ -355,7 +355,8 @@ type Calendario struct {
 	Hasta     time.Time        `json:"hasta"`
 	Citas     []CitaAgenda     `json:"citas"`
 	Ausencias []AusenciaAgenda `json:"ausencias"`
-	Truncado  bool             `json:"truncado" doc:"Hay más citas (o técnicos) de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico"`
+	Tareas    []Tarea          `json:"tareas" doc:"Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: los huecos de /tecnicos/asignables ya las descuentan"`
+	Truncado  bool             `json:"truncado" doc:"Hay más citas, tareas o técnicos de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico"`
 }
 
 func (m *Modulo) nuevoCalendario() *auditoria.Caso[EntradaCalendario, Calendario] {
@@ -382,7 +383,7 @@ func (m *Modulo) nuevoCalendario() *auditoria.Caso[EntradaCalendario, Calendario
 			if err != nil {
 				return Calendario{}, err
 			}
-			salida := Calendario{Desde: desde, Hasta: hasta, Citas: []CitaAgenda{}, Ausencias: []AusenciaAgenda{}}
+			salida := Calendario{Desde: desde, Hasta: hasta, Citas: []CitaAgenda{}, Ausencias: []AusenciaAgenda{}, Tareas: []Tarea{}}
 			if len(filas) > m.cfg.LimiteCalendario {
 				filas, salida.Truncado = filas[:m.cfg.LimiteCalendario], true
 			}
@@ -419,6 +420,22 @@ func (m *Modulo) nuevoCalendario() *auditoria.Caso[EntradaCalendario, Calendario
 			for _, x := range aus {
 				salida.Ausencias = append(salida.Ausencias, AusenciaAgenda{ID: x.ID, TecnicoID: usuario[x.TecnicoID], FichaID: x.TecnicoID,
 					Inicio: x.Inicio, Fin: x.Fin, Motivo: x.Motivo})
+			}
+			// Tareas de esos mismos técnicos (por usuario), en la empresa activa.
+			usuarios := make([]int64, 0, len(tecs))
+			for _, tc := range tecs {
+				usuarios = append(usuarios, tc.UsuarioID)
+			}
+			tareas, err := q.ListarTareas(ctx, agendabd.ListarTareasParams{TodasEmpresas: todas, EmpresaID: empresa, Desde: desde,
+				Hasta: hasta, Tecnicos: usuarios, Limite: int32(m.cfg.LimiteCalendario + 1)}) //nolint:gosec // límite de configuración, pequeño
+			if err != nil {
+				return Calendario{}, err
+			}
+			if len(tareas) > m.cfg.LimiteCalendario {
+				tareas, salida.Truncado = tareas[:m.cfg.LimiteCalendario], true
+			}
+			for _, x := range tareas {
+				salida.Tareas = append(salida.Tareas, aTarea(x))
 			}
 			return salida, nil
 		},

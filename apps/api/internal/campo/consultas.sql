@@ -216,6 +216,11 @@ WHERE (sqlc.narg(antes_de)::bigint IS NULL OR id < sqlc.narg(antes_de))
   AND (cardinality(@tipos::bigint[]) = 0 OR tipo_id = ANY(@tipos::bigint[]))
   AND (sqlc.narg(tecnico_id)::bigint IS NULL OR tecnico_id = sqlc.narg(tecnico_id))
   AND (NOT @sin_tecnico::boolean OR tecnico_id IS NULL)
+  -- Situación (lo que falta hacer, situacionDe en Go): sin_tecnico = pendiente sin técnico;
+  -- asignada_sin_fecha = pendiente con técnico (sin cita).
+  AND (sqlc.narg(situacion)::text IS NULL
+       OR (sqlc.narg(situacion)::text = 'sin_tecnico' AND estado = 'pendiente' AND tecnico_id IS NULL)
+       OR (sqlc.narg(situacion)::text = 'asignada_sin_fecha' AND estado = 'pendiente' AND tecnico_id IS NOT NULL))
   AND (sqlc.narg(ticket_id)::bigint IS NULL OR ticket_id = sqlc.narg(ticket_id))
   AND (sqlc.narg(cliente_id)::bigint IS NULL OR cliente_id = sqlc.narg(cliente_id))
   AND (sqlc.narg(servicio_id)::bigint IS NULL OR servicio_id = sqlc.narg(servicio_id))

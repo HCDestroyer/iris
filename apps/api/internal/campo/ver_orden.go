@@ -40,6 +40,7 @@ type EntradaListarOrdenes struct {
 	Tipo        []string  `query:"tipo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv" doc:"Uno o varios tipos"`
 	TecnicoID   int64     `query:"tecnicoId" minimum:"0"`
 	SinTecnico  bool      `query:"sinTecnico" doc:"Solo órdenes sin técnico"`
+	Situacion   string    `query:"situacion" enum:"sin_tecnico,asignada_sin_fecha" doc:"Lo que falta hacer, el mismo criterio en todo el panel: sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita (falta el día y la hora)"`
 	TicketID    int64     `query:"ticketId" minimum:"0"`
 	ClienteID   int64     `query:"clienteId" minimum:"0" doc:"Cliente de Argos (historial del cliente)"`
 	ServicioID  int64     `query:"servicioId" minimum:"0"`
@@ -188,6 +189,9 @@ func (m *Modulo) nuevoListarOrdenes(permiso nucleo.Permiso) *auditoria.Caso[Entr
 			}
 			if qq := strings.TrimSpace(in.Q); qq != "" {
 				p.Q = &qq
+			}
+			if in.Situacion != "" {
+				p.Situacion = &in.Situacion
 			}
 			if actor := contexto.ActorDe(ctx); actor.EsUsuario() {
 				p.ActorID = &actor.ID
