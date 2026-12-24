@@ -125,19 +125,24 @@ export function useAsignables(consulta: ConsultaAsignables | null): EstadoAsigna
 
 /**
  * Últimas posiciones de los técnicos con refresco periódico; `leidaEn` es la hora local de la
- * lectura. Sin `activo` (sin `campo.ver_posiciones`) no se pide nada (`null`).
+ * lectura. Sin `activo` (sin `campo.ver_posiciones`) no se pide nada (`null`). Con `intervaloMs` en
+ * `null` no hay refresco propio: lo pide quien la usa (el Mapa, con su flujo en vivo). `alError` se
+ * entera también de los fallos de las relecturas silenciosas.
  */
-export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, intervaloMs: number) {
+export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, intervaloMs: number | null, alError?: (error: unknown) => void) {
     const lectura = useLectura<{ respuesta: UltimasPosiciones; leidaEn: number } | null>(async (signal) => {
         if (!activo) return null;
-        const respuesta = await resolver(api().GET("/api/v1/campo/posiciones/ultimas", { params: { query: query(filtros) }, signal }));
+        const respuesta = await resolver(api().GET("/api/v1/campo/posiciones/ultimas", { params: { query: query(filtros) }, signal })).catch((e: unknown) => {
+            if (!signal.aborted) alError?.(e);
+            throw e;
+        });
         return { respuesta, leidaEn: Date.now() };
     });
     const { refrescar } = lectura;
     const enError = lectura.estado === "error";
     useEffect(() => {
         // Tras un error no se insiste solo: el aviso ofrece «Reintentar».
-        if (enError || !activo) return;
+        if (enError || !activo || intervaloMs === null) return;
         const t = setInterval(() => {
             if (typeof document === "undefined" || document.visibilityState !== "hidden") void refrescar();
         }, intervaloMs);

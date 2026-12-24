@@ -1,7 +1,7 @@
 "use client";
 
 import { avisar, Aviso, Boton, BotonManualPantalla, Dialogo, DialogoCerrar, DialogoContenido, DialogoPie, Esqueleto, FranjaFicha, InsigniaEstado, PestanasSegmentadas } from "@iris/ui";
-import { CalendarDays, CalendarOff, CalendarPlus, Clock, HardHat, Pencil, Phone, CircleX } from "lucide-react";
+import { CalendarDays, CalendarOff, CalendarPlus, Clock, HardHat, MapPin, Pencil, Phone, CircleX } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import { CambiarEstado } from "@/componentes/equipo/cambiar-estado";
 import { textoZonas } from "@/componentes/equipo/formulario-tecnico";
 import { FormularioTurnos } from "@/componentes/equipo/formulario-turnos";
 import { InsigniaActivo } from "@/componentes/equipo/insignias";
+import { DialogoPuntoPartida } from "@/componentes/equipo/punto-partida";
 import { Seccion } from "@/componentes/equipo/seccion-ficha";
 import { VinculoArgos } from "@/componentes/equipo/vinculo-argos";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -24,7 +25,7 @@ import { useLectura } from "@/lib/lectura";
 import { usePestanaUrl } from "@/lib/pestanas";
 import { useSesion } from "@/lib/sesion";
 
-type Abierto = "turnos" | null;
+type Abierto = "turnos" | "partida" | null;
 
 /** Pestañas de la ficha del técnico (`?pestana=`). */
 const PESTANAS_TECNICO = ["datos", "agenda", "ausencias"] as const;
@@ -148,6 +149,18 @@ export function FichaTecnico() {
                                         <Dato etiqueta="Correo">{t.correo}</Dato>
                                         <Dato etiqueta="Habilidades">{(t.habilidades ?? []).length > 0 ? (t.habilidades ?? []).join(", ") : <span className="text-muted-foreground">Ninguna</span>}</Dato>
                                         <Dato etiqueta="Bodega en Argos">{t.bodegaId ?? <span className="text-muted-foreground">Sin bodega</span>}</Dato>
+                                        <Dato etiqueta="Punto de partida">
+                                            <span className="flex flex-wrap items-center gap-2">
+                                                {t.baseLat !== null && t.baseLon !== null ? "Puesto en el mapa" : <span className="text-muted-foreground">Sin poner</span>}
+                                                {puede(["agenda.editar_tecnico"]) ? (
+                                                    <Boton variante="contorno" tamano="sm" onClick={() => setAbierto("partida")}>
+                                                        <MapPin />
+                                                        {t.baseLat !== null ? "Cambiar" : "Poner en el mapa"}
+                                                    </Boton>
+                                                ) : null}
+                                            </span>
+                                            <span className="block text-xs text-muted-foreground">La bodega de donde sale su ruta del día.</span>
+                                        </Dato>
                                     </dl>
                                 </Seccion>
                                 <VinculoArgos tecnico={t} alCambiar={(nueva) => ficha.reemplazar(nueva)} />
@@ -231,6 +244,7 @@ export function FichaTecnico() {
                     },
                 ]}
             />
+            {abierto === "partida" ? <DialogoPuntoPartida tecnico={t} alCerrar={() => setAbierto(null)} alGuardar={tras} /> : null}
             {abierto === "turnos" ? <FormularioTurnos tecnico={t} alCerrar={() => setAbierto(null)} alGuardar={tras} /> : null}
         </>
     );

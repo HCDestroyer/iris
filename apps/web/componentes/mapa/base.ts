@@ -12,6 +12,9 @@ export const CREDITOS_OSM = '© <a href="https://www.openstreetmap.org/copyright
 export const URL_WORKER = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
 export const CENTRO_GUATEMALA: [number, number] = [-90.5133, 14.6349];
 
+/** Borde claro del trazo de una ruta: las teselas son claras en los dos temas (en oscuro se atenúan). */
+export const BORDE_TRAZO = "#ffffff";
+
 /** Un token de color de Iris (`packages/ui/src/estilos/iris-tokens.css`). */
 export type TokenIris = `--iris-${string}`;
 
@@ -48,7 +51,8 @@ export function aplicarTemaTeselas(m: MapaLibre, oscuro: boolean): void {
     }
 }
 
-export function encuadrar(m: MapaLibre, ml: typeof MapLibreGL, puntos: [number, number][]) {
+/** Encuadra los puntos; `margen` deja lugar a lo que va encima del mapa. */
+export function encuadrar(m: MapaLibre, ml: typeof MapLibreGL, puntos: [number, number][], margen: { derecha?: number; abajo?: number } = {}) {
     if (puntos.length === 0) return;
     if (puntos.length === 1 && puntos[0]) {
         m.jumpTo({ center: puntos[0], zoom: 14 });
@@ -56,7 +60,7 @@ export function encuadrar(m: MapaLibre, ml: typeof MapLibreGL, puntos: [number, 
     }
     const caja = new ml.LngLatBounds(puntos[0], puntos[0]);
     for (const p of puntos) caja.extend(p);
-    m.fitBounds(caja, { padding: 48, maxZoom: 15, duration: 0 });
+    m.fitBounds(caja, { padding: { top: 48, bottom: margen.abajo ?? 48, left: 48, right: margen.derecha ?? 48 }, maxZoom: 15, duration: 0 });
 }
 
 export const FONDO_TONO = {
