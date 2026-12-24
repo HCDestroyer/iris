@@ -250,7 +250,9 @@ func (r RespuestaCanje) ConectorIDValido() (*string, error) {
 	return &texto, nil
 }
 
-// EmpresasCanje acepta [1, 2] o [{ id: 1, nombre, nit }, …] (Argos 0.3.1; nit puede ser null).
+// EmpresasCanje acepta [1, 2] o [{ id: 1, nombre, nit, es_demo }, …] (Argos 0.3.1; nit puede ser
+// null; es_demo, contrato §15: un tipo que no es boolean descarta la empresa como cualquier dato
+// ilegible).
 // Ids no positivos se descartan; nombre y nit se recortan (200 y 30 caracteres, como
 // nucleo.empresas).
 func (r RespuestaCanje) EmpresasCanje() []EmpresaCanje {
@@ -267,11 +269,12 @@ func (r RespuestaCanje) EmpresasCanje() []EmpresaCanje {
 			ID     *int64  `json:"id"`
 			Nombre *string `json:"nombre"`
 			NIT    *string `json:"nit"`
+			EsDemo bool    `json:"es_demo"`
 		}
 		if json.Unmarshal(c, &ref) != nil || ref.ID == nil || *ref.ID <= 0 {
 			continue
 		}
-		e := EmpresaCanje{ID: *ref.ID}
+		e := EmpresaCanje{ID: *ref.ID, EsDemo: ref.EsDemo}
 		if ref.Nombre != nil {
 			e.Nombre = recortar(strings.TrimSpace(*ref.Nombre), 200)
 		}

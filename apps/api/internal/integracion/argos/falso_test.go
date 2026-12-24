@@ -358,14 +358,15 @@ func (a *argosFalso) canjear(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Como Argos 1.3.0: su token, su receptor (reservado) y el id del conector allá. Las empresas no
-	// las manda Argos; el falso las agrega para registrar la empresa 1 (campo opcional).
+	// las manda Argos; el falso las agrega para registrar la empresa 1 (campo opcional), con es_demo
+	// (contrato §15).
 	// El receptor en el mismo host que la API de Argos (contrato 0.6.0 §6.6); webhookURL lo cambia.
 	receptor := a.srv.URL + "/api/v1/integraciones/iris/webhook"
 	if a.webhookURL != "" {
 		receptor = a.webhookURL
 	}
 	resp := map[string]any{"token": token, "webhook": map[string]any{"url": receptor, "secreto": "secreto-de-argos-para-iris"},
-		"conector_id": a.idDelCanje(), "empresas": []any{map[string]any{"id": 1}}}
+		"conector_id": a.idDelCanje(), "empresas": []any{map[string]any{"id": 1, "es_demo": false}}}
 	if a.sinWebhook {
 		delete(resp, "webhook")
 	}
