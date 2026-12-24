@@ -3595,6 +3595,19 @@ func (q *Queries) MarcaChecklist(ctx context.Context, arg MarcaChecklistParams) 
 	return i, err
 }
 
+const marcaRutas = `-- name: MarcaRutas :one
+SELECT COALESCE(string_agg(id::text || '.' || version::text, ',' ORDER BY id), '')::text FROM agenda.rutas
+WHERE tecnico_id = $1 AND estado = 'publicada' AND fecha >= current_date - 1
+`
+
+// Cambia cuando se publica, reemplaza o desactualiza una ruta del técnico de ayer en adelante.
+func (q *Queries) MarcaRutas(ctx context.Context, tecnicoID int64) (string, error) {
+	row := q.db.QueryRow(ctx, marcaRutas, tecnicoID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const marcarDatosArgos = `-- name: MarcarDatosArgos :many
 
 UPDATE campo.ordenes o
@@ -4760,6 +4773,44 @@ func (q *Queries) PaginaPlantillas(ctx context.Context, arg PaginaPlantillasPara
 			&i.CobroPrecio,
 			&i.CargoConceptoID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const paradasTerminadas = `-- name: ParadasTerminadas :many
+SELECT id, (tecnico_id IS NOT DISTINCT FROM $1::bigint)::boolean AS suya, (estado IN ('cerrada', 'fallida'))::boolean AS terminada
+FROM campo.ordenes WHERE id = ANY($2::bigint[])
+`
+
+type ParadasTerminadasParams struct {
+	TecnicoID int64
+	Ids       []int64
+}
+
+type ParadasTerminadasRow struct {
+	ID        int64
+	Suya      bool
+	Terminada bool
+}
+
+// De esas órdenes, las que el técnico ya terminó (siguen siendo suyas aunque salgan del paquete) y
+// las que hoy son de otra persona.
+func (q *Queries) ParadasTerminadas(ctx context.Context, arg ParadasTerminadasParams) ([]ParadasTerminadasRow, error) {
+	rows, err := q.db.Query(ctx, paradasTerminadas, arg.TecnicoID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParadasTerminadasRow
+	for rows.Next() {
+		var i ParadasTerminadasRow
+		if err := rows.Scan(&i.ID, &i.Suya, &i.Terminada); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

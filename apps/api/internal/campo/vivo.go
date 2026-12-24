@@ -451,6 +451,8 @@ func (m *Modulo) AvisarFeedLocal(tecnico int64) { m.difusor.avisar(strconv.Forma
 type flujoCampo struct {
 	tecnico int64
 	cabeza  int64
+	// rutas: sus rutas publicadas al abrir (MarcaRutas).
+	rutas string
 }
 
 func (m *Modulo) nuevoAbrirEventos() *auditoria.Caso[struct{}, flujoCampo] {
@@ -461,8 +463,13 @@ func (m *Modulo) nuevoAbrirEventos() *auditoria.Caso[struct{}, flujoCampo] {
 			if !actor.EsUsuario() {
 				return flujoCampo{}, nucleo.Prohibido("Los eventos de campo son de un técnico")
 			}
-			cabeza, err := campobd.New(t).UltimoCambio(ctx, actor.ID)
-			return flujoCampo{tecnico: actor.ID, cabeza: cabeza}, err
+			q := campobd.New(t)
+			cabeza, err := q.UltimoCambio(ctx, actor.ID)
+			if err != nil {
+				return flujoCampo{}, err
+			}
+			rutas, err := q.MarcaRutas(ctx, actor.ID)
+			return flujoCampo{tecnico: actor.ID, cabeza: cabeza, rutas: rutas}, err
 		},
 	})
 }
@@ -546,7 +553,7 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 		return enviar()
 	}
 	_, _ = fmt.Fprintf(bw, "retry: 3000\n\n")
-	enviado := f.cabeza
+	enviado, rutasEnviadas := f.cabeza, f.rutas
 	if !aviso() {
 		return
 	}
@@ -588,10 +595,14 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 			}
 			// La cabeza y, si creció, la revalidación, en un mismo turno del semáforo de lecturas.
 			var cabeza int64
+			var rutas string
 			var err error
 			vale := true
 			if !m.conLectura(ctx, func() {
-				if cabeza, err = q.UltimoCambio(ctx, f.tecnico); err == nil && cabeza > enviado {
+				if cabeza, err = q.UltimoCambio(ctx, f.tecnico); err != nil {
+					return
+				}
+				if rutas, err = q.MarcaRutas(ctx, f.tecnico); err == nil && (cabeza > enviado || rutas != rutasEnviadas) {
 					vale = sigueValiendo(ctx, bd)
 				}
 			}) {
@@ -603,13 +614,13 @@ func (m *Modulo) transmitirEventos(ctx context.Context, w http.ResponseWriter, f
 				}
 				return
 			}
-			if cabeza <= enviado {
+			if cabeza <= enviado && rutas == rutasEnviadas {
 				continue
 			}
 			if !vale {
 				return
 			}
-			enviado, ultimoAviso = cabeza, time.Now()
+			enviado, rutasEnviadas, ultimoAviso = max(enviado, cabeza), rutas, time.Now()
 			if !aviso() {
 				return
 			}
