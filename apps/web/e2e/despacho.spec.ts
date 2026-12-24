@@ -5,6 +5,7 @@ import { avisoError, enlaceMenu } from "./ayudas";
 import { JORGE, LUCIA, ROSA } from "./datos-agenda";
 import { simularTeselas } from "./teselas";
 import { abrirOpciones, cerrarOpciones, elegirOpcion, escribirHora, esperarOpcion, esperarValorCampo } from "./controles";
+import { elegirHora, elegirTecnico, panelProgramar } from "./programar";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 const captura = (page: Page, info: TestInfo, que: string) => page.screenshot({ path: path.join(carpeta, `${que}-${info.project.name}.png`), fullPage: true });
@@ -35,15 +36,25 @@ async function soltarEn(page: Page, origen: ReturnType<typeof cita>, usuarioId: 
     await origen.dragTo(pista, { targetPosition: { x, y: 10 } });
 }
 
-/** Abre «Mover a…» de una cita: en escritorio el bloque, en teléfono el botón de la lista. */
+/** Abre «Reprogramar visita» de una cita: en escritorio el bloque, en teléfono el botón de la lista. */
 async function abrirMover(page: Page, info: TestInfo, numero: string) {
     if (enTelefono(info)) {
-        await page.getByRole("button", { name: `Mover a… ${numero}` }).click();
+        await page.getByRole("button", { name: `Reprogramar ${numero}` }).click();
     } else {
         await cita(page, numero).click();
     }
-    await expect(dialogo(page)).toBeVisible();
+    await expect(panelProgramar(page)).toBeVisible();
 }
+
+/** La hora elegida en el panel: la franja marcada o la escrita en «Otra hora». */
+async function esperarHora(panel: ReturnType<typeof panelProgramar>, hora: string) {
+    const franja = panel.getByRole("radiogroup", { name: "Hora" }).getByRole("radio", { name: hora, exact: true });
+    if ((await franja.count()) > 0 && (await franja.isChecked())) return;
+    await esperarValorCampo(panel, /^(Otra hora|Hora)$/, hora);
+}
+
+/** El aviso emergente tras guardar (el mismo texto en todas las pantallas). */
+const aviso = (page: Page, texto: string | RegExp) => page.getByText(texto).first();
 
 /**
  * Fija la hora de la página (Guatemala) en el día de hoy: la agenda no depende de cuándo corra la
@@ -114,7 +125,14 @@ test.describe("agenda", () => {
         await expect(bandeja.locator("[data-sin-programar]")).toHaveCount(9);
         await bandeja.getByRole("button", { name: /^Ver las \d+$/ }).click();
         await expect(bandeja.locator("[data-sin-programar]")).not.toHaveCount(9);
-        expect(ultima(api, "/api/v1/ordenes")?.query.get("estado")).toBe("pendiente");
+        // La bandeja lee las dos situaciones con el mismo filtro que Inicio y el Mapa, y las cuenta.
+        const situaciones = api.peticiones.filter((p) => p.ruta === "/api/v1/ordenes").map((p) => p.query.get("situacion"));
+        expect(situaciones).toEqual(expect.arrayContaining(["sin_tecnico", "asignada_sin_fecha"]));
+        await expect(bandeja.locator('[data-contador-situacion="sin_tecnico"]')).toBeVisible();
+        await expect(bandeja.locator('[data-contador-situacion="asignada_sin_fecha"]')).toBeVisible();
+        await expect(bandeja.locator('[data-sin-programar="OT-000002"] [data-situacion="sin_tecnico"]')).toBeVisible();
+        // La tarea de Jorge se ve como un bloque gris «Tarea del técnico».
+        await expect(fila(page, JORGE).locator("[data-tarea]").filter({ visible: true })).toContainText("Tarea del técnico");
         await sinDesborde(page);
         await captura(page, info, "40-agenda-dia");
     });
@@ -165,96 +183,95 @@ test.describe("agenda", () => {
         expect(cajaLinea.x).toBeGreaterThan(cajaCita.x);
         expect(cajaLinea.x).toBeLessThan(cajaCita.x + cajaCita.width);
         await expect(linea).toHaveCSS("pointer-events", "none");
-        // Clic justo sobre la línea: abre la cita.
+        // Clic justo sobre la línea: abre la cita en «Reprogramar visita».
         await page.mouse.click(cajaLinea.x + cajaLinea.width / 2, cajaCita.y + cajaCita.height / 2);
-        await expect(dialogo(page).getByRole("heading", { name: "Mover a… · OT-000003" })).toBeVisible();
+        await expect(page.getByRole("dialog", { name: "Reprogramar visita" })).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(dialogo(page)).toHaveCount(0);
-        // Arrastrar desde la línea: se mueve la cita.
+        // Arrastrar desde la línea: se mueve la cita (el panel abre con el destino puesto).
         const pista = page.locator(`[data-pista="${JORGE}"]`).filter({ visible: true });
         await cita(page, "OT-000003").dragTo(pista, {
             sourcePosition: { x: cajaLinea.x + cajaLinea.width / 2 - cajaCita.x, y: cajaCita.height / 2 },
-            targetPosition: { x: ((15.5 * 60 - 360) / 840) * ((await pista.boundingBox())?.width ?? 0), y: 10 },
+            targetPosition: { x: ((15 * 60 - 360) / 840) * ((await pista.boundingBox())?.width ?? 0), y: 10 },
         });
-        await expect(dialogo(page)).toBeVisible();
-        await esperarValorCampo(dialogo(page), "Hora", "15:30");
+        await expect(panelProgramar(page)).toBeVisible();
+        await esperarHora(panelProgramar(page), "15:00");
     });
 
-    test("arrastrar (o «Mover a…» en el teléfono) reprograma con otro técnico y hora, con version", async ({ page, baseURL }, info) => {
+    test("arrastrar (o «Reprogramar» en el teléfono) abre el mismo panel con otro técnico y hora, con version", async ({ page, baseURL }, info) => {
         const api = await simularApi(page, { despacho: true });
         await entrarAgenda(page, baseURL);
         const hoy = hoyGt();
+        const d = panelProgramar(page);
         if (enTelefono(info)) {
             await abrirMover(page, info, "OT-000003");
-            await elegirOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(JORGE));
-            await escribirHora(dialogo(page), "Hora", "15:30");
+            await elegirTecnico(d, "Jorge Méndez");
+            await elegirHora(d, "15:00");
         } else {
-            await soltarEn(page, cita(page, "OT-000003"), JORGE, "15:30");
-            await expect(dialogo(page)).toBeVisible();
-            await esperarOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(JORGE));
-            await esperarValorCampo(dialogo(page), "Hora", "15:30");
-            await esperarValorCampo(dialogo(page), "Día", hoy);
+            await soltarEn(page, cita(page, "OT-000003"), JORGE, "15:00");
+            await expect(d).toBeVisible();
+            await esperarOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
+            await esperarHora(d, "15:00");
+            await esperarValorCampo(d, "Día", hoy);
         }
-        await expect(dialogo(page).getByRole("heading", { name: "Mover a… · OT-000003" })).toBeVisible();
-        await expect(dialogo(page).getByTestId("disponibilidad")).toContainText("Jorge Méndez tiene libre ese horario (60 min).");
+        await expect(page.getByRole("dialog", { name: "Reprogramar visita" })).toBeVisible();
+        // Las horas que se ofrecen son los huecos libres de Jorge (su tarea de 16:00 los acorta).
+        await expect(d.getByRole("radiogroup", { name: "Hora" }).getByRole("radio", { name: "15:00", exact: true })).toBeVisible();
+        await expect(d.getByRole("radiogroup", { name: "Hora" }).getByRole("radio", { name: "15:30", exact: true })).toHaveCount(0);
         const asignables = ultima(api, "/api/v1/tecnicos/asignables")?.query;
         expect(asignables?.get("fecha")).toBe(hoy);
         expect(asignables?.get("tipo")).toBe("retiro");
         expect(asignables?.get("zonaId")).toBe("4");
         expect(asignables?.get("ordenId")).toBe("3");
 
-        await dialogo(page).getByRole("button", { name: "Reprogramar" }).click();
-        await expect(dialogo(page).getByText("Escribe el motivo")).toBeVisible();
-        await dialogo(page).getByLabel("Motivo", { exact: true }).fill("Lucía no llega a tiempo");
-        await captura(page, info, "42-mover-a");
-        await dialogo(page).getByRole("button", { name: "Reprogramar" }).click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000003 reprogramada: Jorge Méndez");
+        await d.getByRole("button", { name: "Reprogramar", exact: true }).click();
+        await expect(d.getByText("Escribe el motivo")).toBeVisible();
+        await d.getByLabel("Motivo", { exact: true }).fill("Lucía no llega a tiempo");
+        await captura(page, info, "42-programar-visita");
+        await d.getByRole("button", { name: "Reprogramar", exact: true }).click();
+        await expect(aviso(page, /^Orden OT-000003 reprogramada: Jorge Méndez, .* 15:00$/)).toBeVisible();
+        await expect(page.getByTestId("movida")).toHaveCount(0);
         const post = ultima(api, "/api/v1/ordenes/3/reprogramar", "POST");
-        expect(post?.cuerpo).toEqual({ version: 3, inicio: utc(hoy, "15:30"), fin: utc(hoy, "16:30"), tecnicoId: JORGE, motivo: "Lucía no llega a tiempo" });
+        expect(post?.cuerpo).toEqual({ version: 3, tecnicoId: JORGE, inicio: utc(hoy, "15:00"), fin: utc(hoy, "16:00"), motivo: "Lucía no llega a tiempo" });
         expect(post?.idempotencia).toBeTruthy();
         await expect(fila(page, JORGE).locator('[data-cita="OT-000003"]').filter({ visible: true })).toBeVisible();
         await expect(fila(page, LUCIA).locator('[data-cita="OT-000003"]').filter({ visible: true })).toHaveCount(0);
     });
 
-    test("comprueba contra asignables y muestra el 422 de la API sin perder lo elegido", async ({ page, baseURL }, info) => {
+    test("técnicos de asignables (los no disponibles al final, con su motivo) y el 422 de la API sin perder lo elegido", async ({ page, baseURL }, info) => {
         const api = await simularApi(page, { despacho: true });
         await entrarAgenda(page, baseURL);
         await abrirMover(page, info, "OT-000003");
-        const d = dialogo(page);
-        const enviar = d.getByRole("button", { name: "Reprogramar" });
+        const d = panelProgramar(page);
+        const enviar = d.getByRole("button", { name: "Reprogramar", exact: true });
         await d.getByLabel("Motivo", { exact: true }).fill("Pedido del cliente");
 
-        await elegirOpcion(d.getByLabel("Técnico", { exact: true }), String(ROSA));
-        await expect(d.getByTestId("disponibilidad")).toContainText("Rosa Ajú: Está ausente ese día.");
         const tecnicos = await abrirOpciones(d.getByLabel("Técnico", { exact: true }));
-        await expect(tecnicos.locator(`[role="option"][data-valor="${ROSA}"]`)).toContainText("Está ausente ese día");
+        await expect(tecnicos.getByRole("option").last()).toContainText("Rosa Ajú · Está ausente ese día");
+        await expect(tecnicos.locator(`[role="option"][data-valor="${JORGE}"]`)).toContainText(/Jorge Méndez · libre \d+ h/);
         await cerrarOpciones(page);
-        await expect(enviar).toBeDisabled();
+        await elegirOpcion(d.getByLabel("Técnico", { exact: true }), String(ROSA));
+        await expect(d.getByText("No está disponible ese día: elige otro técnico u otro día")).toBeVisible();
 
-        await elegirOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
-        await escribirHora(d, "Hora", "14:30");
-        await expect(d.getByTestId("disponibilidad")).toContainText("Ese horario no está libre para Jorge Méndez (60 min). Libre: 07:00–08:00, 09:00–14:00 y 15:00–17:00.");
-        await expect(enviar).toBeDisabled();
-        await captura(page, info, "43-mover-no-disponible");
-
-        await escribirHora(d, "Hora", "15:00");
-        await expect(enviar).toBeEnabled();
+        await elegirTecnico(d, "Jorge Méndez");
+        await elegirHora(d, "15:00");
+        await captura(page, info, "43-programar-franjas");
         api.responderProblema(
             "/api/v1/ordenes/3/reprogramar",
             { type: "urn:iris:problema:capacidad_excedida", title: "Capacidad excedida", status: 422, detail: "Jorge Méndez ya tiene 6 retiros ese día (máximo 6)" },
             1,
         );
         await enviar.click();
-        await expect(d.getByRole("alert")).toContainText("No se pudo reprogramar la orden");
+        await expect(d.getByRole("alert")).toContainText("No se pudo guardar");
         await expect(d.getByRole("alert")).toContainText("Jorge Méndez ya tiene 6 retiros ese día (máximo 6)");
         await esperarOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
-        await esperarValorCampo(d, "Hora", "15:00");
+        await esperarHora(d, "15:00");
         await expect(d.getByLabel("Motivo", { exact: true })).toHaveValue("Pedido del cliente");
-        await captura(page, info, "44-mover-422");
+        await captura(page, info, "44-programar-422");
         const primera = ultima(api, "/api/v1/ordenes/3/reprogramar", "POST")?.idempotencia;
 
         await enviar.click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000003 reprogramada");
+        await expect(aviso(page, /^Orden OT-000003 reprogramada/)).toBeVisible();
         const segunda = ultima(api, "/api/v1/ordenes/3/reprogramar", "POST")?.idempotencia;
         expect(segunda).toBeTruthy();
         expect(segunda).not.toBe(primera);
@@ -263,99 +280,137 @@ test.describe("agenda", () => {
     test("un 422 de la agenda (fuera de turno) y un 409 se explican; «Recargar» trae la versión nueva", async ({ page, baseURL }, info) => {
         const api = await simularApi(page, { despacho: true });
         await entrarAgenda(page, baseURL);
-        // La disponibilidad no se pudo leer: se puede enviar igual y la API decide.
+        // La disponibilidad no se pudo leer: se escribe la hora y la API decide.
         api.responderProblema("/api/v1/tecnicos/asignables", { type: "urn:iris:problema:error_interno", title: "Error interno", status: 500 }, 1);
         await abrirMover(page, info, "OT-000003");
-        const d = dialogo(page);
+        const d = panelProgramar(page);
         await expect(d.getByText("No se pudo comprobar la disponibilidad")).toBeVisible();
         await d.getByLabel("Motivo", { exact: true }).fill("Reacomodo de ruta");
         await escribirHora(d, "Hora", "18:00");
-        await d.getByRole("button", { name: "Reprogramar" }).click();
+        await d.getByRole("button", { name: "Reprogramar", exact: true }).click();
         await expect(d.getByRole("alert")).toContainText("La visita (18:00–19:00) queda fuera del turno de Lucía Ramírez (07:00–17:00)");
-        await esperarValorCampo(d, "Hora", "18:00");
+        await esperarHora(d, "18:00");
         await d.getByRole("button", { name: "Reintentar" }).click();
-        await expect(d.getByTestId("disponibilidad")).toContainText("Ese horario no está libre para Lucía Ramírez");
+        await expect(d.getByRole("radiogroup", { name: "Hora" })).toBeVisible();
 
-        await escribirHora(d, "Hora", "15:00");
-        await expect(d.getByTestId("disponibilidad")).toContainText("tiene libre ese horario");
+        await elegirHora(d, "15:00");
         api.cambiarVersionOrden(3);
-        await d.getByRole("button", { name: "Reprogramar" }).click();
+        await d.getByRole("button", { name: "Reprogramar", exact: true }).click();
         await expect(d.getByText("Alguien más cambió esta orden")).toBeVisible();
-        await expect(d.getByRole("button", { name: "Reprogramar" })).toBeDisabled();
-        await captura(page, info, "45-mover-409");
+        await expect(d.getByRole("button", { name: "Reprogramar", exact: true })).toBeDisabled();
+        await captura(page, info, "45-programar-409");
         await d.getByRole("button", { name: "Recargar" }).click();
         await expect(d.getByText("Alguien más cambió esta orden")).toHaveCount(0);
         await expect(d.getByLabel("Motivo", { exact: true })).toHaveValue("Reacomodo de ruta");
-        await d.getByRole("button", { name: "Reprogramar" }).click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000003 reprogramada");
+        await d.getByRole("button", { name: "Reprogramar", exact: true }).click();
+        await expect(aviso(page, /^Orden OT-000003 reprogramada/)).toBeVisible();
         const posts = api.peticiones.filter((p) => p.ruta === "/api/v1/ordenes/3/reprogramar" && p.metodo === "POST");
         expect((posts.at(-2)?.cuerpo as { version: number }).version).toBe(3);
         expect((posts.at(-1)?.cuerpo as { version: number }).version).toBe(4);
     });
 
-    test("programar una pendiente de la bandeja y asignar otra sin hora", async ({ page, baseURL }, info) => {
+    test("programar una pendiente de la bandeja y dejar otra para el técnico, sin fecha", async ({ page, baseURL }, info) => {
         const api = await simularApi(page, { despacho: true });
         await entrarAgenda(page, baseURL);
         const hoy = hoyGt();
         const bandeja = page.getByTestId("sin-programar");
+        const d = panelProgramar(page);
         if (enTelefono(info)) {
             await bandeja.getByRole("button", { name: "Programar OT-000002" }).click();
-            await elegirOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(LUCIA));
-            await escribirHora(dialogo(page), "Hora", "15:00");
+            await elegirTecnico(d, "Lucía Ramírez");
+            await elegirHora(d, "15:00");
         } else {
             await soltarEn(page, bandeja.locator('[data-sin-programar="OT-000002"]'), LUCIA, "15:00");
-            await esperarOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(LUCIA));
-            await esperarValorCampo(dialogo(page), "Hora", "15:00");
+            await esperarOpcion(d.getByLabel("Técnico", { exact: true }), String(LUCIA));
+            await esperarHora(d, "15:00");
         }
-        await expect(dialogo(page).getByLabel("Motivo", { exact: true })).toHaveCount(0);
-        await expect(dialogo(page).getByTestId("disponibilidad")).toContainText("Lucía Ramírez tiene libre ese horario");
-        await dialogo(page).getByRole("button", { name: "Programar" }).click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000002 programada: Lucía Ramírez");
-        expect(ultima(api, "/api/v1/ordenes/2/programar", "POST")?.cuerpo).toEqual({ version: 1, inicio: utc(hoy, "15:00"), tecnicoId: LUCIA });
+        await expect(page.getByRole("dialog", { name: "Programar visita" })).toBeVisible();
+        await expect(d.getByLabel("Motivo", { exact: true })).toHaveCount(0);
+        await d.getByRole("button", { name: "Programar", exact: true }).click();
+        await expect(aviso(page, /^Orden OT-000002 programada: Lucía Ramírez, .* 15:00$/)).toBeVisible();
+        expect(ultima(api, "/api/v1/ordenes/2/programar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: LUCIA, inicio: utc(hoy, "15:00") });
         await expect(fila(page, LUCIA).locator('[data-cita="OT-000002"]').filter({ visible: true })).toBeVisible();
         await expect(bandeja.locator('[data-sin-programar="OT-000002"]')).toHaveCount(0);
 
         if (enTelefono(info)) {
             await bandeja.getByRole("button", { name: "Programar OT-000010" }).click();
-            await dialogo(page).getByLabel("Asignar el técnico sin programar la visita").check();
-            await elegirOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(JORGE));
+            await d.getByLabel("Dejar para el técnico, sin fecha todavía").check({ force: true });
+            await elegirTecnico(d, "Jorge Méndez");
         } else {
-            // Soltar en el nombre del técnico: solo asignar.
+            // Soltar en el nombre del técnico: «Dejar para el técnico, sin fecha todavía».
             await bandeja.locator('[data-sin-programar="OT-000010"]').dragTo(page.locator(`[data-cabecera-tecnico="${JORGE}"]`).filter({ visible: true }));
-            await expect(dialogo(page).getByLabel("Asignar el técnico sin programar la visita")).toBeChecked();
-            await esperarOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(JORGE));
+            await expect(d.getByLabel("Dejar para el técnico, sin fecha todavía")).toBeChecked();
+            await esperarOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
         }
-        await expect(dialogo(page).getByLabel("Hora", { exact: true })).toHaveCount(0);
-        await dialogo(page).getByRole("button", { name: "Asignar" }).click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000010 asignada: Jorge Méndez");
-        expect(ultima(api, "/api/v1/ordenes/10/asignar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE, cuadrillaId: 1 });
+        await expect(d.getByRole("radiogroup", { name: "Hora" })).toHaveCount(0);
+        await d.getByRole("button", { name: "Asignar sin fecha" }).click();
+        await expect(aviso(page, "Orden OT-000010 asignada: Jorge Méndez, sin fecha")).toBeVisible();
+        // Nunca se manda la cuadrilla: la pone la API (la del técnico).
+        expect(ultima(api, "/api/v1/ordenes/10/asignar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE });
+        await expect(bandeja.locator('[data-sin-programar="OT-000010"] [data-situacion="asignada_sin_fecha"]')).toBeVisible();
     });
 
-    test("con solo ordenes.asignar: las franjas con hora no aceptan el arrastre y «Mover a…» solo asigna", async ({ page, baseURL }, info) => {
+    test("un hueco del calendario: agendar una tarea para el técnico o programar una orden ahí", async ({ page, baseURL }, info) => {
+        const api = await simularApi(page, { despacho: true });
+        await entrarAgenda(page, baseURL);
+        const hoy = hoyGt();
+        if (enTelefono(info)) {
+            await page.getByRole("button", { name: new RegExp(`^Agendar con Lucía Ramírez`) }).click();
+        } else {
+            const pista = page.locator(`[data-pista="${LUCIA}"]`).filter({ visible: true });
+            const caja = await pista.boundingBox();
+            if (!caja) throw new Error("sin línea de Lucía");
+            await pista.click({ position: { x: ((16 * 60 - 360) / 840) * caja.width, y: caja.height - 3 } });
+        }
+        const menu = page.getByTestId("menu-hueco");
+        await expect(menu).toContainText("Lucía Ramírez");
+        await menu.getByRole("button", { name: "Agendar tarea para el técnico" }).click();
+        const tarea = page.getByTestId("agendar-tarea");
+        await tarea.getByLabel("Qué hará").fill("Revisar herramienta");
+        if (enTelefono(info)) await escribirHora(tarea, "Hora", "16:00");
+        else await esperarValorCampo(tarea, "Hora", "16:00");
+        await tarea.getByRole("button", { name: "Agendar tarea" }).click();
+        await expect(aviso(page, /^Tarea agendada: Lucía Ramírez, .* 16:00$/)).toBeVisible();
+        const post = ultima(api, "/api/v1/agenda/tareas", "POST");
+        expect(post?.cuerpo).toMatchObject({ tecnicoId: LUCIA, que: "Revisar herramienta", inicio: utc(hoy, "16:00"), duracionMin: 30 });
+        await expect(fila(page, LUCIA).locator("[data-tarea]").filter({ visible: true })).toContainText("Revisar herramienta");
+
+        // «Programar una orden aquí»: el mismo panel, con el técnico y el día puestos; la orden se elige ahí.
+        if (enTelefono(info)) {
+            await page.getByRole("button", { name: new RegExp(`^Agendar con Jorge Méndez`) }).click();
+        } else {
+            const pista = page.locator(`[data-pista="${JORGE}"]`).filter({ visible: true });
+            const caja = await pista.boundingBox();
+            if (!caja) throw new Error("sin línea de Jorge");
+            await pista.click({ position: { x: ((9 * 60 - 360) / 840) * caja.width, y: 3 } });
+        }
+        await page.getByTestId("menu-hueco").getByRole("button", { name: "Programar una orden aquí" }).click();
+        const d = panelProgramar(page);
+        await esperarOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
+        await elegirOpcion(d.getByLabel("Orden"), /^OT-000002 /);
+        await elegirHora(d, "09:00");
+        await d.getByRole("button", { name: "Programar", exact: true }).click();
+        await expect(aviso(page, /^Orden OT-000002 programada: Jorge Méndez, .* 09:00$/)).toBeVisible();
+        expect(ultima(api, "/api/v1/ordenes/2/programar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE, inicio: utc(hoy, "09:00") });
+        await sinDesborde(page);
+    });
+
+    test("con solo ordenes.asignar: las citas no se mueven y una pendiente solo se deja para el técnico", async ({ page, baseURL }, info) => {
         const api = await simularApi(page, { despacho: true });
         await entrarAgenda(page, baseURL, ASIGNADOR.correo);
-        if (enTelefono(info)) {
-            await abrirMover(page, info, "OT-000003");
-        } else {
-            // Soltar en la línea de Jorge (acción con hora) no hace nada: ni resalta ni abre un diálogo bloqueado.
-            await soltarEn(page, cita(page, "OT-000003"), JORGE, "15:30");
-            await expect(dialogo(page)).toHaveCount(0);
-            await expect(page.locator(`[data-pista="${JORGE}"]`).filter({ visible: true })).not.toHaveClass(/outline-primary/);
-            // El `dragend` del arrastre rechazado llega tarde (el navegador anima su regreso) y pondría a cero el siguiente: se espera a que termine.
-            await page.waitForTimeout(400);
-            // Soltar en su nombre sí: asignar.
-            await cita(page, "OT-000003").dragTo(page.locator(`[data-cabecera-tecnico="${JORGE}"]`).filter({ visible: true }));
-            await expect(dialogo(page)).toBeVisible();
-            await esperarOpcion(dialogo(page).getByLabel("Técnico", { exact: true }), String(JORGE));
-        }
-        const d = dialogo(page);
-        await expect(d.getByLabel("Hora", { exact: true })).toHaveCount(0);
+        // Sin reprogramar, la cita no se arrastra ni ofrece «Reprogramar».
+        await expect(page.getByRole("button", { name: "Reprogramar OT-000003" })).toHaveCount(0);
+        if (!enTelefono(info)) await expect(cita(page, "OT-000003")).toHaveAttribute("href", "/ordenes/3");
+        await page.getByTestId("sin-programar").getByRole("button", { name: "Programar OT-000010" }).click();
+        const d = panelProgramar(page);
+        await expect(d.getByLabel("Día")).toHaveCount(0);
+        await expect(d.getByRole("radiogroup", { name: "Hora" })).toHaveCount(0);
         await expect(d.getByRole("checkbox")).toHaveCount(0);
-        await expect(d.getByText("No tienes permiso para esta acción")).toHaveCount(0);
-        await elegirOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
-        await d.getByRole("button", { name: "Asignar" }).click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000003 asignada: Jorge Méndez");
-        expect(ultima(api, "/api/v1/ordenes/3/asignar", "POST")?.cuerpo).toEqual({ version: 3, tecnicoId: JORGE, cuadrillaId: 1 });
+        await expect(d.getByText("Puedes asignar el técnico; para darle día y hora hace falta el permiso «ordenes.programar».")).toBeVisible();
+        await elegirTecnico(d, "Jorge Méndez");
+        await d.getByRole("button", { name: "Asignar sin fecha" }).click();
+        await expect(aviso(page, "Orden OT-000010 asignada: Jorge Méndez, sin fecha")).toBeVisible();
+        expect(ultima(api, "/api/v1/ordenes/10/asignar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE });
         expect(api.peticiones.some((p) => p.ruta.endsWith("/programar") || p.ruta.endsWith("/reprogramar"))).toBe(false);
     });
 
@@ -376,7 +431,7 @@ test.describe("agenda", () => {
         await conSesion(context, baseURL ?? "", CONSULTA.correo);
         await page.goto("/agenda?vista=dia");
         await expect(cita(page, "OT-000003")).toBeVisible();
-        await expect(page.getByRole("button", { name: /Mover a…/ })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: /^Reprogramar/ })).toHaveCount(0);
         if (!enTelefono(info)) await expect(cita(page, "OT-000003")).toHaveAttribute("href", "/ordenes/3");
         await expect(page.getByTestId("sin-programar")).toHaveCount(0);
 

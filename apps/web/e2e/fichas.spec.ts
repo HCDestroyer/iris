@@ -108,11 +108,11 @@ test.describe("acciones de la ficha", () => {
         await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/ordenes/2");
-        await page.getByRole("group", { name: "Acciones de la orden" }).getByRole("button", { name: "Programar" }).click();
+        await page.getByRole("button", { name: "Programar visita", exact: true }).filter({ visible: true }).first().click();
         const panel = page.getByRole("dialog", { name: "Programar visita" });
         await expect(panel).toBeVisible();
-        await expect(panel.getByRole("button", { name: "Programar" })).toBeDisabled();
-        await expect(panel.getByRole("button", { name: "Programar" })).toHaveAccessibleDescription(/Falta elegir el técnico, la fecha/);
+        await expect(panel.getByRole("button", { name: "Programar", exact: true })).toBeDisabled();
+        await expect(panel.getByRole("button", { name: "Programar", exact: true })).toHaveAccessibleDescription(/Falta elegir el técnico/);
         await panel.getByRole("button", { name: "Volver" }).click();
         await expect(panel).toHaveCount(0);
     });

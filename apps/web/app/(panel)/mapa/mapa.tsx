@@ -491,7 +491,7 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
                                 ["success", "size-2 rounded-full bg-success", "En sitio"],
                                 ["info", "size-2 rounded-full bg-info", "En camino"],
                                 ["neutral", "size-2 rounded-full bg-muted-foreground", "Sin señal"],
-                                ...(enRutas ? [] : [["orden", "size-2 rounded-[2px] bg-warning", "Orden sin asignar"] as const]),
+                                ...(enRutas ? [] : [["orden", "size-2 rounded-[2px] bg-warning", "Orden sin técnico"] as const]),
                                 ...(lineaPropuesta ? [["ruta", "h-1 w-4 rounded-full bg-primary", dibujo?.estado === "publicada" ? "Ruta publicada" : "Ruta propuesta"] as const] : []),
                                 ...(lineaReal ? [["real", "w-4 border-t-2 border-dashed border-muted-foreground", "Recorrido real"] as const] : []),
                             ] as const

@@ -3,7 +3,8 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
 import { botonIsla, confirmacion, enlaceMenu, guardarIsla, irA, islaDinamica, listaAjustes, pestana, salidaBloqueada, sinEntradas } from "./ayudas";
 import { JORGE, LUCIA } from "./datos-agenda";
-import { elegirOpcion, escribirHora, esperarValorCampo, textosOpciones } from "./controles";
+import { elegirOpcion, esperarValorCampo, textosOpciones } from "./controles";
+import { elegirHora, elegirTecnico, panelProgramar } from "./programar";
 
 /*
  * Agenda de mes (conteos por estado, conflictos, filtros y detalle del día) y la administración de
@@ -92,33 +93,37 @@ test.describe("agenda de mes", () => {
 
         // Programar una pendiente desde el día: el día viene puesto; sin técnico ni hora no se puede.
         await page.getByTestId("sin-programar").getByRole("button", { name: "Programar OT-000002" }).click();
-        const d = dialogo(page);
+        const d = panelProgramar(page);
         await esperarValorCampo(d, "Día", hoy);
-        const programar = d.getByRole("button", { name: "Programar" });
+        const programar = d.getByRole("button", { name: "Programar", exact: true });
         await expect(programar).toBeDisabled();
-        await expect(d.locator("p").getByText("Elige el técnico")).toBeVisible();
-        await expect(d.locator("p").getByText("Elige la hora")).toBeVisible();
-        await elegirOpcion(d.getByLabel("Técnico", { exact: true }), String(JORGE));
-        await escribirHora(d, "Hora", "10:00");
-        await expect(d.getByTestId("disponibilidad")).toContainText("Jorge Méndez tiene libre ese horario");
+        await expect(programar).toHaveAccessibleDescription(/Falta elegir el técnico/);
+        await elegirTecnico(d, "Jorge Méndez");
+        await elegirHora(d, "10:00");
         await expect(programar).toBeEnabled();
         await captura(page, info, "52-agenda-programar-dia");
 
         // Cerrar con cambios pide confirmación; «Seguir editando» conserva lo elegido.
         await page.keyboard.press("Escape");
-        const confirmar = page.getByTestId("confirmar-descartar");
+        const confirmar = confirmacion(page);
         await expect(confirmar).toBeVisible();
-        await expect(confirmar).toContainText("¿Descartar los cambios?");
         await confirmar.getByRole("button", { name: "Seguir editando" }).click();
-        await esperarValorCampo(d, "Hora", "10:00");
+        await expect(d.getByRole("radio", { name: "10:00", exact: true })).toBeChecked();
 
         await programar.click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000002 programada: Jorge Méndez");
-        expect(ultima(api, "/api/v1/ordenes/2/programar", "POST")?.cuerpo).toEqual({ version: 1, inicio: utc(hoy, "10:00"), tecnicoId: JORGE });
+        await expect(page.getByText(/^Orden OT-000002 programada: Jorge Méndez, .* 10:00$/).first()).toBeVisible();
+        expect(ultima(api, "/api/v1/ordenes/2/programar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE, inicio: utc(hoy, "10:00") });
 
-        // Volver atrás regresa al mes.
+        // «Programar» del mes abre el mismo panel con el día puesto: la orden se elige ahí.
         await page.goBack();
         await expect(page.getByRole("radio", { name: "Mes" })).toBeChecked();
+        await principalDia(visible(page, `[data-dia="${hoy}"]`), info).click();
+        await vistaDia(page).getByRole("button", { name: "Programar", exact: true }).click();
+        const delMes = panelProgramar(page);
+        await esperarValorCampo(delMes, "Día", hoy);
+        await expect(delMes.getByLabel("Orden")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(delMes).toHaveCount(0);
     });
 
     test("si la API corta la respuesta: aviso y ningún total ni día «Sin órdenes»", async ({ page, context, baseURL }, info) => {
@@ -141,7 +146,7 @@ test.describe("agenda de mes", () => {
         const bandeja = page.getByTestId("sin-programar");
         await expect(bandeja.locator('[data-sin-programar="OT-000002"]')).toBeVisible();
         await bandeja.getByRole("button", { name: "Programar OT-000002" }).click();
-        await esperarValorCampo(dialogo(page), "Día", hoyGt());
+        await esperarValorCampo(panelProgramar(page), "Día", hoyGt());
         await captura(page, info, "61-agenda-dia-truncada");
     });
 

@@ -176,6 +176,8 @@ export const PERMISOS_ADMIN: Permiso[] = [
     ...PERMISOS_BUZONES,
     "adjuntos.ver",
     "agenda.ver",
+    // Tareas propias de los técnicos desde un hueco de la Agenda (e2e/api-agenda.ts).
+    "agenda.crear_tarea",
     "campo.ver_posiciones",
     "integraciones.activar",
     "integraciones.conectar",
@@ -1157,7 +1159,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         if (await equipo.manejar({ route, metodo, ruta, query: url.searchParams, cuerpo, puede })) {
             return;
         }
-        if (await agenda.manejar({ route, metodo, ruta, query: url.searchParams, puede, empresaId })) {
+        if (await agenda.manejar({ route, metodo, ruta, query: url.searchParams, puede, empresaId, cuerpo })) {
             return;
         }
         if (await rutas.manejar({ route, metodo, ruta, query: url.searchParams, cuerpo, idempotencia: cabeceras["idempotency-key"], puede, empresaId })) {

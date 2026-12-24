@@ -237,7 +237,7 @@ function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar 
                 )
             ) : null}
 
-            {!sinFecha ? <CampoFecha etiqueta="Día" min={modo === "programar" ? hoy : undefined} error={errores.fecha?.message} {...form.register("fecha")} /> : null}
+            {!sinFecha ? <CampoFecha etiqueta="Día" error={errores.fecha?.message} {...form.register("fecha")} /> : null}
 
             <div className="grid gap-1.5">
                 <CampoSelector

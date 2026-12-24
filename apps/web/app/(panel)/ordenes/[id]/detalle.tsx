@@ -365,7 +365,6 @@ function FranjaOrden({
                 accion={acciones.accion}
                 mas={acciones.mas}
             />
-            {acciones.fija}
             {acciones.dialogos}
         </>
     );

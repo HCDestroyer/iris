@@ -2,7 +2,8 @@ import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, CSRF, DESPACHO, LECTOR, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
 import { irAAjuste } from "./ayudas";
-import { boton, elegirOpcion, escribirHora, textosOpciones } from "./controles";
+import { boton, elegirOpcion, textosOpciones } from "./controles";
+import { accionPrincipal, elegirHora, masFicha } from "./programar";
 
 /*
  * Plantillas de formulario, varios formularios por orden y pausa (PR #29): editor con versiones,
@@ -258,12 +259,11 @@ test.describe("formularios de la orden", () => {
 });
 
 test.describe("pausa", () => {
-    test("pausar con motivo y nota; pausada ofrece reanudar, reprogramar y cancelar (no asignar); reanudar vuelve a en sitio", async ({ page, context, baseURL }, info) => {
+    test("pausar con motivo y nota; pausada ofrece reanudar, reprogramar y cancelar (no quitar el técnico); reanudar vuelve a en sitio", async ({ page, context, baseURL }, info) => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", DESPACHO.correo);
         await page.goto("/ordenes/5");
-        const acciones = page.getByRole("group", { name: "Acciones de la orden" });
-        await acciones.getByRole("button", { name: "Pausar" }).click();
+        await accionPrincipal(page, "Pausar").click();
         const dialogo = page.getByRole("dialog", { name: "Pausar la orden" });
         await elegirOpcion(dialogo.getByLabel("Motivo"), "otro");
         await dialogo.getByRole("button", { name: "Pausar" }).click();
@@ -276,14 +276,17 @@ test.describe("pausa", () => {
         const pausas = page.getByTestId("pausas");
         await expect(pausas.getByText(/Pausada: Otro/)).toBeVisible();
         await expect(pausas.getByRole("list", { name: "Historial de pausas" })).toContainText("en curso");
-        await expect(acciones.getByRole("button", { name: "Reanudar" })).toBeVisible();
-        await expect(acciones.getByRole("button", { name: "Reprogramar" })).toBeVisible();
-        await expect(acciones.getByRole("button", { name: "Cancelar orden" })).toBeVisible();
-        await expect(acciones.getByRole("button", { name: "Asignar" })).toHaveCount(0);
-        await expect(acciones.getByRole("button", { name: "Pausar" })).toHaveCount(0);
+        // Una sola acción principal (Reanudar); el resto en «Más», con «Cancelar orden» en rojo.
+        await expect(accionPrincipal(page, "Reanudar")).toBeVisible();
+        await masFicha(page).click();
+        await expect(page.getByRole("menuitem", { name: "Reprogramar" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Cancelar orden" })).toHaveAttribute("data-peligro", "true");
+        await expect(page.getByRole("menuitem", { name: "Quitar técnico" })).toHaveCount(0);
+        await expect(page.getByRole("menuitem", { name: "Pausar" })).toHaveCount(0);
         await captura(page, info, "05-pausada");
+        await page.keyboard.press("Escape");
 
-        await acciones.getByRole("button", { name: "Reanudar" }).click();
+        await accionPrincipal(page, "Reanudar").click();
         await expect(page.getByRole("dialog", { name: "Reanudar la orden" })).toContainText("«En sitio»");
         await page.getByRole("dialog").getByRole("button", { name: "Reanudar" }).click();
         await expect(page.locator("header").getByText("En sitio", { exact: true })).toBeVisible();
@@ -315,17 +318,17 @@ test.describe("pausa", () => {
         await expect(cita).toHaveAttribute("data-estado", "pausada");
         if (enTelefono(info)) {
             await expect(page.getByText("Pausada", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-            await page.getByRole("button", { name: "Mover a… OT-000003" }).click();
+            await page.getByRole("button", { name: "Reprogramar OT-000003" }).click();
         } else {
             await cita.click();
         }
-        const d = page.getByRole("dialog");
-        await expect(d.getByRole("button", { name: "Reprogramar" })).toBeVisible();
-        await expect(d.getByLabel("Solo cambiar el técnico, a la misma hora")).toHaveCount(0);
+        const d = page.getByRole("dialog", { name: "Reprogramar visita" });
+        await expect(d.getByRole("button", { name: "Reprogramar", exact: true })).toBeVisible();
+        await expect(d.getByLabel("Dejar para el técnico, sin fecha todavía")).toHaveCount(0);
         await d.getByLabel("Motivo", { exact: true }).fill("Lluvia fuerte, se mueve a la tarde");
-        await escribirHora(d, "Hora", "15:30");
-        await d.getByRole("button", { name: "Reprogramar" }).click();
-        await expect(page.getByTestId("movida")).toContainText("OT-000003 reprogramada");
+        await elegirHora(d, "15:30");
+        await d.getByRole("button", { name: "Reprogramar", exact: true }).click();
+        await expect(page.getByText(/^Orden OT-000003 reprogramada: Lucía Ramírez, .* 15:30$/).first()).toBeVisible();
         expect(posts(api, "/ordenes/3/reprogramar")[0]?.cuerpo).toMatchObject({ version: 3, motivo: "Lluvia fuerte, se mueve a la tarde" });
         expect(api.ordenes.ordenes.find((x) => x.id === 3)?.pausas?.[0]?.cierre).toBe("reprogramada");
     });

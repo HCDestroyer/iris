@@ -432,8 +432,17 @@ export function escenarioOrdenes(ahora: number, empresas: readonly number[], { a
 }
 
 /** `Orden` (respuesta de las acciones) a partir del detalle. */
+/** `situacion` como la deriva la API (README de campo): pendiente sin técnico o con técnico y sin cita. */
+export function situacionDe(o: Pick<Orden, "estado" | "tecnicoId">): Orden["situacion"] {
+    if (o.estado !== "pendiente") return undefined;
+    return o.tecnicoId === null ? "sin_tecnico" : "asignada_sin_fecha";
+}
+
 export function soloOrden(d: OrdenDetalle): Orden {
     const o: Partial<OrdenDetalle> = { ...d };
+    const situacion = situacionDe(d);
+    if (situacion) o.situacion = situacion;
+    else delete o.situacion;
     delete o.checklist;
     delete o.notas;
     delete o.materiales;

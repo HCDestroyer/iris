@@ -3,7 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADJ } from "./datos-ordenes";
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi } from "./api-falsa";
 import { botonIsla, guardarIsla, irA, islaDinamica, pestana } from "./ayudas";
-import { elegirOpcion, escribirFecha, escribirHora } from "./controles";
+import { elegirOpcion, escribirFecha } from "./controles";
+import { accionPrincipal, elegirTecnico, masFicha, panelProgramar, programarEn } from "./programar";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 
@@ -243,28 +244,56 @@ test.describe("acciones del panel", () => {
         expect(post?.cuerpo).toEqual({ tipo: "instalacion", direccion: "Lote 5, aldea El Carmen", lat: 14.5, lon: -90.4, contacto: { nombre: "Pedro Ixcot" } });
     });
 
-    test("programar con técnico, fecha y hora de Guatemala", async ({ page, context, baseURL }, info) => {
+    test("programar visita: día, técnico de asignables y una franja libre, sin cuadrilla", async ({ page, context, baseURL }, info) => {
         const api = await simularApi(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/ordenes/2");
-        await page.getByRole("group", { name: "Acciones de la orden" }).getByRole("button", { name: "Programar" }).click();
-        const dialogo = page.getByRole("dialog", { name: "Programar visita" });
-        // Sin técnico ni fecha no se puede programar: botón deshabilitado con el motivo.
-        await expect(dialogo.getByRole("button", { name: "Programar" })).toBeDisabled();
-        await expect(dialogo.getByRole("button", { name: "Programar" })).toHaveAccessibleDescription(/Falta elegir el técnico, la fecha/);
-        await elegirOpcion(dialogo.getByLabel("Técnico"), { label: "Lucía Ramírez" });
-        await escribirFecha(dialogo, "Fecha", "2026-11-03");
-        await escribirHora(dialogo, "Hora", "14:30");
+        // Pendiente sin técnico: la ficha lo dice (una vez) y su única acción principal es «Programar visita».
+        await expect(page.locator('[data-situacion="sin_tecnico"]').first()).toBeVisible();
+        await expect(page.getByTestId("tecnico")).toHaveCount(0);
+        await accionPrincipal(page, "Programar visita").click();
+        const dialogo = panelProgramar(page);
+        // Sin técnico ni hora no se puede programar: botón deshabilitado con el motivo.
+        await expect(dialogo.getByRole("button", { name: "Programar", exact: true })).toBeDisabled();
+        await expect(dialogo.getByRole("button", { name: "Programar", exact: true })).toHaveAccessibleDescription(/Falta elegir el técnico/);
+        await programarEn(dialogo, { dia: "2026-11-03", tecnico: "Lucía Ramírez", hora: "09:00" });
         await page.screenshot({ path: path.join(carpeta, `26-orden-programar-${info.project.name}.png`) });
-        await dialogo.getByRole("button", { name: "Programar" }).click();
+        await dialogo.getByRole("button", { name: "Programar", exact: true }).click();
         await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.getByText("Orden OT-000002 programada: Lucía Ramírez, mar 03/11 09:00")).toBeVisible();
         await expect(page.locator('[data-estado-orden="programada"]')).toBeVisible();
-        await expect(page.getByTestId("cita")).toHaveText("03/11/2026 14:30 – 15:30");
+        await expect(page.getByTestId("cita")).toHaveText("03/11/2026 09:00 – 10:00");
         await expect(page.getByTestId("tecnico")).toHaveText("Lucía Ramírez");
         const post = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/2/programar");
-        expect(post?.cuerpo).toEqual({ version: 1, inicio: "2026-11-03T20:30:00Z", tecnicoId: 3 });
+        expect(post?.cuerpo).toEqual({ version: 1, tecnicoId: 3, inicio: "2026-11-03T15:00:00Z" });
         expect(post?.idempotencia).toBeTruthy();
-        await expect(page.getByRole("list", { name: "Historial" })).toContainText("Programó para el 03/11/2026 14:30");
+        await expect(page.getByRole("list", { name: "Historial" })).toContainText("Programó para el 03/11/2026 09:00");
+    });
+
+    test("«Dejar para el técnico, sin fecha todavía» solo asigna; «Quitar técnico» va en «Más», en rojo", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/ordenes/2");
+        await accionPrincipal(page, "Programar visita").click();
+        const dialogo = panelProgramar(page);
+        await dialogo.getByLabel("Dejar para el técnico, sin fecha todavía").check({ force: true });
+        await expect(dialogo.getByLabel("Día")).toHaveCount(0);
+        await elegirTecnico(dialogo, "Lucía Ramírez");
+        await dialogo.getByRole("button", { name: "Asignar sin fecha" }).click();
+        await expect(page.getByText("Orden OT-000002 asignada: Lucía Ramírez, sin fecha")).toBeVisible();
+        await expect(page.locator('[data-situacion="asignada_sin_fecha"]').first()).toBeVisible();
+        const asignar = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/2/asignar");
+        expect(asignar?.cuerpo).toEqual({ version: 1, tecnicoId: 3 });
+
+        await masFicha(page).click();
+        const quitar = page.getByRole("menuitem", { name: "Quitar técnico" });
+        await expect(quitar).toHaveAttribute("data-peligro", "true");
+        await quitar.click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Quitar técnico" }).click();
+        await expect(page.getByText("Orden OT-000002 sin técnico")).toBeVisible();
+        await expect(page.locator('[data-situacion="sin_tecnico"]').first()).toBeVisible();
+        const quitado = api.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/2/asignar").at(-1);
+        expect(quitado?.cuerpo).toEqual({ version: 2 });
     });
 
     test("409 al cancelar → «Recargar» conserva lo escrito y luego cancela", async ({ page, context, baseURL }, info) => {
@@ -273,7 +302,8 @@ test.describe("acciones del panel", () => {
         await page.goto("/ordenes/3");
         await expect(page.locator('[data-estado-orden="programada"]')).toBeVisible();
         api.cambiarVersionOrden(3);
-        await page.getByRole("group", { name: "Acciones de la orden" }).getByRole("button", { name: "Cancelar orden" }).click();
+        await masFicha(page).click();
+        await page.getByRole("menuitem", { name: "Cancelar orden" }).click();
         const dialogo = page.getByRole("dialog", { name: "Cancelar orden" });
         await dialogo.getByLabel("Por qué se cancela").fill("El cliente se mudó");
         await dialogo.getByRole("button", { name: "Cancelar orden" }).click();
@@ -287,10 +317,9 @@ test.describe("acciones del panel", () => {
         await expect(page.locator('[data-estado-orden="cancelada"]')).toBeVisible();
         const posts = api.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/3/cancelar");
         expect(posts.map((p) => (p.cuerpo as { version: number }).version)).toEqual([3, 4]);
-        // Cancelada: ahora se puede reabrir; reprogramar no aplica.
-        const acciones = page.getByRole("group", { name: "Acciones de la orden" });
-        await expect(acciones.getByRole("button", { name: "Reabrir" })).toBeVisible();
-        await expect(acciones.getByRole("button", { name: "Reprogramar" })).toHaveCount(0);
+        // Cancelada: ahora se puede reabrir (la acción principal); reprogramar no aplica.
+        await expect(accionPrincipal(page, "Reabrir")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Reprogramar", exact: true })).toHaveCount(0);
     });
 
     test("reprogramar una fallida exige motivo", async ({ page, context, baseURL }) => {
@@ -298,17 +327,17 @@ test.describe("acciones del panel", () => {
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/ordenes/6");
         await expect(page.getByText("Fallida: Cliente ausente")).toBeVisible();
-        await page.getByRole("group", { name: "Acciones de la orden" }).getByRole("button", { name: "Reprogramar" }).click();
+        await accionPrincipal(page, "Reprogramar").click();
         const dialogo = page.getByRole("dialog", { name: "Reprogramar visita" });
-        await escribirFecha(dialogo, "Fecha", "2026-11-04");
-        await escribirHora(dialogo, "Hora", "09:00");
-        await dialogo.getByRole("button", { name: "Reprogramar" }).click();
+        await programarEn(dialogo, { dia: "2026-11-04", hora: "09:00" });
+        await dialogo.getByRole("button", { name: "Reprogramar", exact: true }).click();
         await expect(dialogo.getByText("Escribe el motivo")).toBeVisible();
         await dialogo.getByLabel("Motivo").fill("El cliente estará el martes");
-        await dialogo.getByRole("button", { name: "Reprogramar" }).click();
+        await dialogo.getByRole("button", { name: "Reprogramar", exact: true }).click();
         await expect(page.locator('[data-estado-orden="programada"]')).toBeVisible();
+        await expect(page.getByText(/Orden OT-000006 reprogramada: Lucía Ramírez, mié 04\/11 09:00/)).toBeVisible();
         const post = api.peticiones.find((p) => p.ruta === "/api/v1/ordenes/6/reprogramar");
-        // Se manda el técnico que ya tenía (la API solo reasigna si es otro).
-        expect(post?.cuerpo).toEqual({ version: 6, inicio: "2026-11-04T15:00:00Z", tecnicoId: 3, motivo: "El cliente estará el martes" });
+        // Se manda el técnico que ya tenía (la API solo reasigna si es otro) y la duración de la cita; nunca la cuadrilla.
+        expect(post?.cuerpo).toEqual({ version: 6, tecnicoId: 3, inicio: "2026-11-04T15:00:00Z", fin: "2026-11-04T17:00:00Z", motivo: "El cliente estará el martes" });
     });
 });

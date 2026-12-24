@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-    AccionFija,
     avisar,
     Aviso,
     Boton,
@@ -69,10 +68,10 @@ type Props = {
 /**
  * Acciones de la ficha (regla de fichas): una sola acción principal y «Más». La principal es
  * «Reanudar» en una pausada y, si no, «Programar visita» (o «Reprogramar» con cita). El resto va en
- * «Más»; «Cancelar orden» y «Quitar técnico» al final, separadas y en rojo. En el teléfono la
- * principal queda fija abajo (`AccionFija`).
+ * «Más»; «Cancelar orden» y «Quitar técnico» al final, separadas y en rojo. En el teléfono van en
+ * la franja, a lo ancho (la isla del menú ocupa el pie de la pantalla).
  */
-export function useAccionesOrden({ orden, usuarios, tecnico, alHecho, recargar }: Props): { accion: ReactNode; mas: ReactNode; fija: ReactNode; dialogos: ReactNode } {
+export function useAccionesOrden({ orden, usuarios, tecnico, alHecho, recargar }: Props): { accion: ReactNode; mas: ReactNode; dialogos: ReactNode } {
     const { puede } = useSesion();
     const [abierta, setAbierta] = useState<Abierta | null>(null);
     const disponibles = accionesOrdenDisponibles(orden, puede);
@@ -130,12 +129,7 @@ export function useAccionesOrden({ orden, usuarios, tecnico, alHecho, recargar }
         ) : abierta ? (
             <DialogoAccionOrden key={abierta} accion={abierta} orden={orden} alCerrar={() => setAbierta(null)} alHecho={hecho} recargar={recargar} />
         ) : null;
-    return {
-        accion: botonPrincipal("hidden lg:inline-flex"),
-        mas,
-        fija: principal !== null ? <AccionFija etiqueta="Acciones de la orden" className="lg:hidden">{botonPrincipal("flex-1")}</AccionFija> : null,
-        dialogos,
-    };
+    return { accion: botonPrincipal(), mas, dialogos };
 }
 
 type Envio = <T extends FieldValues>(peticion: (clave: string) => Promise<Orden>, campos: readonly Path<T>[], setError: UseFormSetError<T>) => Promise<void>;
