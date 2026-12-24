@@ -13,7 +13,19 @@ Cortes por empresa de prueba (docs/runbooks/demo.md §1.2); sin la marca, nada c
   `integracion/argos/atencion_asistente.go` (reconexión temporal). Migración del schema `demo` y las
   columnas `nucleo.empresas.demo*` e `integracion.outbox.historia_demo`; sqlc y OpenAPI regenerados.
 - `mensajeria`: `demo_envio.go`, `conv_envio.go`, `envio.go`, `voz_salientes.go`,
-  `telefono_llamar.go`, `webhooks.go`, `whatsapp_cloud.go` (destino ficticio).
+  `telefono_llamar.go`, `webhooks.go`, `whatsapp_cloud.go` (destino ficticio); `demo_graph.go` (la
+  Graph API de llamadas envuelta: aceptar, rechazar, colgar, comprobar y escribir ajustes se simulan en
+  una empresa demo), `voz_entrante.go` (`canalGraphDe` recibe la base y anota el corte de la dueña
+  del número y de la llamada), `voz_modelo.go` y `probar_canal.go` («Probar»: 422 `empresa_demo`).
+- Relectura de empresas (contrato 0.18.0 §2.5): `integracion/argos/empresas_releer.go` (caso
+  `integraciones.releer_empresas`, botón y webhook de empresa desconocida), `sincronizacion.go` (etapa
+  `empresas`), `contrato.go` (job del contrato), `webhook.go`, `estado.go` (retiradas en el estado);
+  `nucleo/permisos.go` (`integraciones.releer_empresas`, solo admin), `nucleo/identidad`
+  (`EmpresasAccesibles` sin retiradas, 422 `empresa_retirada` al escribir en una), `nucleo/contexto`
+  (`Empresas.Retirada`), `nucleo/demo` (`Cortar` también corta una retirada), `soporte` (cron de SLA y
+  buzones sin retiradas) y `apps/web` (Integraciones → Argos: «Releer empresas» y las retiradas).
+  Migración `empresas_retiro` (`nucleo.empresas.activa`, `retirada_en`, `retirada_motivo` e
+  `integracion.conectores.empresas_releidas_en`).
 - `mensajeria/en_linea.go` (siembra de la bandeja): `ProcesarEntrante` (el job
   `mensajeria.procesar_entrante`, antes solo en `export_test.go`), `EnviarMensajeConv` (un intento del
   job `mensajeria.enviar_mensaje`) y `FijarRecibirLlamadas` (lo que hace POST
@@ -30,15 +42,12 @@ de dos empresas.
 
 ## Pedidos
 
-- **Argos §15 (acordado, espejado en `contratos/argosisp.md`):** `es_demo` del canje y del enlace ya
-  enciende la marca (también con el Argos falso de las pruebas). **Bloqueado por el contrato:** §15
-  pide que Iris relea las empresas (revisión periódica, activar o reactivar, «Releer empresas» y
-  webhook de una empresa desconocida) y retire sin borrar una que Argos desactivó, pero §2.5 solo
-  define las empresas del canje y no hay ruta de Argos para leerlas (ni `empresas[]` en
-  `GET /integraciones/iris/estado`). **Pedido a Argos (PR enlazada en los dos repos):** una lectura
-  de las empresas del alcance del token con `{ id, nombre, nit, activa, es_demo }` (por ejemplo
-  `empresas[]` en `GET /integraciones/iris/estado`). Con ella, en Iris: la etapa `empresas` relee,
-  la acción «Releer empresas» con su permiso, el webhook de una empresa desconocida y el retiro.
+- **Argos §15 y §2.5 (0.18.0, espejado en `contratos/argosisp.md`):** `es_demo` del canje y del
+  enlace enciende la marca, y la lectura nueva `GET /api/v1/integraciones/iris/empresas` está
+  implementada en Iris (etapa `empresas`, job del contrato, «Releer empresas», webhook de una empresa
+  desconocida, retiro sin borrar y reactivación). Iris la usa con cualquier Argos (404 = sin la ruta) y
+  sigue informando 0.15.0 en `PUT /integraciones/iris/contrato`. **Pendiente en Argos:** `es_demo` en
+  `empresas[]` del canje (§1.3); mientras tanto Iris lo toma de la relectura.
 - **Argos (cerrado en argos-isp#491):** datos ficticios (+44 de Ofcom para ficción,
   `@argos-demo.invalid`, NIT `99…`, CUI del municipio 99). Iris los reconoce en `nucleo/demo` y usa
   los mismos rangos para lo suyo.

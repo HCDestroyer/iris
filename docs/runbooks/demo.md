@@ -9,7 +9,9 @@ clientes** y **nunca toca otra empresa**.
 > Estado: hechos la marca por empresa, los cortes por salida, los destinos ficticios, el filtro de
 > la historia hacia Argos, `iris empresa demo`, `iris demo --empresa N` con usuarios, tickets, campo,
 > agenda y ventas, `--reiniciar` por empresa y la franja «Demo». La bandera global `IRIS_DEMO` ya no
-> existe. Hecha también la siembra de la bandeja de WhatsApp y de las llamadas.
+> existe. Hecha también la siembra de la bandeja de WhatsApp y de las llamadas, la relectura de las
+> empresas de Argos (contrato 0.18.0) con su retiro sin borrar, y el corte de la Graph API de
+> llamadas en los números de una empresa demo.
 
 ## 1. Garantías
 
@@ -17,16 +19,36 @@ clientes** y **nunca toca otra empresa**.
 
 - Columna `nucleo.empresas.demo` con `demo_origen` (`argos` | `admin`), `demo_marcada_en` y
   `demo_marcada_por`.
-- **Se enciende sola** cuando Argos trae la empresa con `es_demo: true` (contrato §15, acordado): en
-  `empresas[]` del canje y de la aprobación del enlace (hecho: `conector.EmpresasCanje` lee `es_demo`
-  y `conector.registrarEmpresaCanje` la aplica; prueba con el Argos falso en
-  `integracion/argos/es_demo_test.go`). Origen `argos`; nunca se apaga desde Argos.
-- **Releer las empresas (§15, «Alcance» y «Para siempre»): bloqueado por el contrato.** §2.5 dice que
-  la etapa `empresas` sale de la respuesta del canje y ninguna sección define una lectura de empresas
-  en Argos (`GET /integraciones/iris/estado` no trae `empresas[]`). Sin esa ruta Iris no puede
-  releerlas en la revisión periódica, con «Releer empresas», ante un webhook de una empresa
-  desconocida ni ver que Argos desactivó una. Se pide a Argos por PR enlazada (ver
-  `.claude/integration/demo.md`); hasta entonces la etapa `empresas` sigue contando las del canje.
+- **Se enciende sola** cuando Argos trae la empresa con `es_demo: true` (contrato §15, 0.18.0): en
+  `empresas[]` del canje y de la aprobación del enlace (`conector.EmpresasCanje` lee `es_demo` y
+  `conector.registrarEmpresaCanje` la aplica; `integracion/argos/es_demo_test.go`) y en la relectura
+  de empresas (abajo). Mientras Argos no mande `es_demo` en el canje, la relectura la trae. Origen
+  `argos`; nunca se apaga desde Argos.
+- **Releer las empresas (contrato 0.18.0 §2.5 y §15).** Iris lee `GET /api/v1/integraciones/iris/empresas`
+  (token del conector, sin cabeceras `X-Iris-*`; `{ data: [{ id, nombre, nit, activa, es_demo }] }`, sin
+  paginar) con cualquier versión de Argos: un `404` es «Argos sin la ruta» y Iris sigue con las
+  empresas del canje, sin error. Lo que Iris informa en `PUT /integraciones/iris/contrato` no cambia.
+  Se relee en la etapa `empresas` de la primera sincronización, en el job del contrato (revisión de
+  cada hora, activar o reactivar el conector, «Revisar ahora»), con **«Releer empresas»** en
+  Integraciones → Argos (`POST /integraciones/conectores/{id}/releer-empresas`, permiso
+  `integraciones.releer_empresas`, solo admin) y al recibir un webhook de una `empresa_id` que Iris no
+  conoce (una relectura cada 5 min por conector como mucho; si sigue fuera del alcance, el webhook se
+  descarta con `empresa_fuera_de_alcance`, y el de una empresa retirada con `empresa_retirada`). El
+  caso de uso `integraciones.releer_empresas` (`integracion/argos/empresas_releer.go`) es idempotente,
+  audita y emite `empresa.creada` y `empresa.actualizada` con los campos que cambian (`nombre`, `nit`,
+  `demo`, `activa`):
+  - registra las empresas nuevas del alcance y actualiza nombre y NIT (solo las de origen `argos`; una
+    registrada a mano no se toca);
+  - con `es_demo: true` enciende la marca (`demo.AplicarMarcaArgos`);
+  - **retira** las que llegan con `activa: false` (`inactiva_en_argos`) y las de origen `argos` que
+    dejan de venir (`fuera_de_alcance`): `nucleo.empresas.activa = false`, nunca se borran. Una lista
+    vacía no retira nada (un Argos con un error no apaga todas las empresas);
+  - una retirada que vuelve activa se reactiva;
+  - las activas pasan a ser el alcance del conector.
+- **Empresa retirada.** Sale de los selectores y de la empresa activa (`identidad.EmpresasAccesibles`);
+  quien la tenía puede pedirla con `X-Iris-Empresa` para leer (GET y HEAD) y cualquier otra petición
+  responde 422 `empresa_retirada`. `demo.Cortar` la corta como a una demo (no sale WhatsApp, correo,
+  push, voz ni escrituras a equipos), el cron de SLA no la alerta y sus buzones no se leen.
 - **Mientras tanto, y para otras empresas de prueba**, la enciende un administrador con
   `iris empresa demo --empresa N --confirmar "<nombre exacto de la empresa>"`: sin el nombre exacto no
   hace nada. Origen `admin`. `--quitar` la apaga **solo si el origen es `admin`**: una empresa que
@@ -35,7 +57,7 @@ clientes** y **nunca toca otra empresa**.
   `empresa.actualizada` con `campos: [demo]`.
 - **No hay apagado global** de la instalación: el demo nunca lo necesita.
 
-### 1.2 Qué se corta en una empresa demo (y solo en ella)
+### 1.2 Qué se corta en una empresa demo (y solo en ella o en una retirada)
 
 Cada salida ya sabe de qué empresa es (todas sus tablas llevan `empresa_id`). Antes de abrir la
 conexión pregunta `demo.Cortar(ctx, bd, empresas…)`: un caché del proceso (15 s, invalidado al
@@ -50,16 +72,15 @@ mensaje de un cliente real.
 | Correo del sistema | la del correo encolado | no sale; queda como enviado (`notificaciones/correo.go`) |
 | Push (FCM) | la del dispositivo | no sale; queda enviado con id `demo:…` (`notificaciones/enviar.go`) |
 | Llamadas salientes por Meta y por la centralita (SIP) | la empresa activa de quien llama | 422 `empresa_demo` |
+| Acciones de una llamada entrante en Meta (aceptar, rechazar, colgar) | la dueña del número y la de la llamada | no salen: se dan por hechas (respuesta simulada, `mensajeria/demo_graph.go`) |
+| Comprobar y escribir los ajustes de llamadas del número en Meta | la dueña del número | no salen: el número «cumple» (`AjustesDemo`) y los ajustes quedan aplicados (respuesta simulada) |
+| «Probar» el número de WhatsApp | la dueña del número | 422 `empresa_demo` |
 | Escrituras en Argos que llegan a equipos o personas: activar o aprovisionar la instalación, Wi-Fi (ACS), TV (Nodo), retiro, cambio de equipo, reenviar la bienvenida | la del pendiente | no salen: el pendiente queda `fallido_negocio` con código `empresa_demo`, visible y sin reintentos (`pendientes.OperacionesEquipos`) |
 | Reconexión temporal desde la bandeja | la empresa activa | 422 `empresa_demo` |
 | Otras escrituras en Argos (comprobantes, promesas, contactos, alta de prospecto…) y lecturas | | **siguen**: el demo en vivo muestra la integración con Argos |
 | Webhooks a Argos | la del webhook | siguen en vivo; **los de la historia que genera `iris demo` no salen** (§3) |
 
-**Pendiente (sin corte todavía):** en los números de WhatsApp de una empresa demo, «Probar» el número,
-comprobar o cambiar los ajustes de llamadas y las acciones de una llamada entrante (aceptar, rechazar,
-colgar) llaman a la Graph API sin preguntar `demo.Cortar`. En los números de ficción que crea
-`iris demo` fallan (credenciales inventadas, número que Meta no conoce), pero la petición sale: no se
-tocan en el demo en vivo hasta que tengan su corte. La siembra no deja nada de eso pendiente (§3).
+Una empresa **retirada** (§1.1) se corta igual que una demo en todas estas salidas.
 
 Del lado de Argos (argos-isp#491): la historia de su empresa demo no sale como webhooks hacia Iris y
 RADIUS rechaza sus servicios.
@@ -81,7 +102,12 @@ Iris genera lo suyo en esos rangos: teléfonos `+44 20 7946 0xxx` y correos `@ir
 Con **dos empresas**, la real envía normal y la demo no: `nucleo/demo` (decisión, préstamo de número,
 marca ilegible), `mensajeria/demo_interno_test.go` (WhatsApp, llamadas y webhooks de la historia
 con el relay real), `notificaciones/demo_test.go` (correo del sistema y push) y
-`pendientes/demo_interno_test.go` (escrituras a equipos). Destinos ficticios rechazados en cualquier
+`pendientes/demo_interno_test.go` (escrituras a equipos) y `mensajeria/demo_graph_interno_test.go` (la
+Graph API falsa recibe cero peticiones de los números de la empresa demo y las de la real sí: aceptar,
+rechazar, colgar, comprobar y escribir ajustes, «Probar»). La relectura de empresas:
+`integracion/argos/empresas_releer_test.go` (el 404, una empresa nueva, `es_demo`, el retiro y la
+reactivación, la empresa manual que no cambia, el webhook de una empresa desconocida y el límite de
+relecturas). Destinos ficticios rechazados en cualquier
 empresa sin abrir conexión: `soporte/correo/demo_test.go` y `TestWhatsAppNiegaDestinosFicticios`.
 `internal/demo` siembra una empresa de prueba junto a una real que **no cambia en nada** (mismas
 filas antes y después, también tras `--reiniciar`).
@@ -93,8 +119,9 @@ filas antes y después, también tras `--reiniciar`).
 2. **Esperar a que el relay de Argos publique su outbox.**
 3. **Iris sincroniza esa empresa** por el conector existente (la sincronización normal; Iris solo
    lee su resultado).
-4. **La empresa queda marcada como demo:** sola, si Argos ya expone `es_demo`; si no, un administrador
-   con `iris empresa demo --empresa N --confirmar "<nombre>"`.
+4. **La empresa queda marcada como demo:** sola, con `es_demo` del canje o de la relectura de empresas
+   (con un Argos que aún no la expone, **Releer empresas** en Integraciones → Argos la trae); si no, un
+   administrador con `iris empresa demo --empresa N --confirmar "<nombre>"`.
 5. **`iris demo --empresa N`** (ver §4). Imprime las contraseñas de los usuarios **una sola vez**.
 
 ## 3. Qué genera `iris demo`

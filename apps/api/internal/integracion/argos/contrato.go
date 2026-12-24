@@ -630,7 +630,13 @@ func (w *trabajadorContrato) Work(ctx context.Context, job *river.Job[ArgsInform
 		// Se apagó o lo reemplazó otro (que tiene su propio job): nada que hacer.
 		return river.JobCancel(err)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// 0.18.0 §2.5: el mismo job es la revisión periódica, la activación (o reactivación) y «Revisar
+	// ahora»: también relee las empresas. Un error no corta el job (la próxima revisión lo intenta).
+	w.m.releerEnSegundoPlano(ctx, job.Args.ConectorID, RelecturaRevision)
+	return nil
 }
 
 type trabajadorRevisarContrato struct {

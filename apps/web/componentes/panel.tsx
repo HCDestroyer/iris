@@ -64,8 +64,8 @@ export function Panel({ children }: { children: ReactNode }) {
     useEffect(
         () =>
             suscribirProblemasEmpresa((problema) => {
-                if (problema === "empresa_no_permitida") {
-                    // La guardada ya no es suya (o no hay conector): se olvida y se vuelve a preguntar.
+                if (problema === "empresa_no_permitida" || problema === "empresa_retirada") {
+                    // La guardada ya no es suya, no hay conector o Argos la retiró: se olvida y se vuelve a preguntar.
                     limpiarEmpresa();
                     setNoPermitida(true);
                 } else if (problema === "empresa_requerida") {

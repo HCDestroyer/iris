@@ -47,6 +47,16 @@ func cortarDemo(ctx context.Context, empresas ...*int64) (res Resultado, corta b
 // rechazarDemo: una acción que llamaría a una persona (voz, SIP) en una empresa de prueba responde
 // 422 empresa_demo; con la marca ilegible, 503 (se puede reintentar).
 func rechazarDemo(ctx context.Context, bd demo.Consultor, empresas ...*int64) error {
+	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: las llamadas no salen", empresas...)
+}
+
+// rechazarDemoMeta: «Probar» un número de una empresa de prueba no consulta a Meta (sus números son
+// de ficción): 422 empresa_demo; con la marca ilegible, 503.
+func rechazarDemoMeta(ctx context.Context, bd demo.Consultor, empresas ...*int64) error {
+	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: Iris no consulta a WhatsApp por sus números", empresas...)
+}
+
+func rechazarDemoCon(ctx context.Context, bd demo.Consultor, detalle string, empresas ...*int64) error {
 	if bd == nil {
 		return nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
 	}
@@ -55,7 +65,7 @@ func rechazarDemo(ctx context.Context, bd demo.Consultor, empresas ...*int64) er
 		return nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
 	}
 	if corta {
-		return nucleo.ReglaNegocio("empresa_demo", "Esta es una empresa de prueba: las llamadas no salen")
+		return nucleo.ReglaNegocio("empresa_demo", detalle)
 	}
 	return nil
 }

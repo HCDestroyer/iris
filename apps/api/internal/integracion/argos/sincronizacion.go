@@ -675,7 +675,15 @@ func sumar32(a int32, b int) int32 {
 func (k *corrida) recorrer(ctx context.Context, e *argosbd.IntegracionArgosSincronizacionEtapa) error {
 	switch e.Recurso {
 	case RecursoEmpresas:
+		// 0.18.0 §2.5 paso 1: se releen de Argos; sin la ruta (404), las del canje.
+		r, err := k.p.m.ReleerEmpresas.Ejecutar(ctx, k.conector.ID, RelecturaSincronizacion)
+		if err != nil {
+			return err
+		}
 		n := sumar32(0, len(k.conector.Empresas))
+		if !r.SinRuta {
+			n = sumar32(0, r.Leidas)
+		}
 		e.Procesados, e.Total = n, &n
 		return nil
 	case RecursoZonas:

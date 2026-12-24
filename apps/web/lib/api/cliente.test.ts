@@ -175,9 +175,12 @@ describe("cliente: empresa activa", () => {
         expect(e.codigo).toBe("empresa_requerida");
         respuesta = () => problema({ type: "urn:iris:problema:empresa_no_permitida", title: "Empresa no permitida", status: 403 });
         await resolver(api.GET("/api/v1/yo")).catch(() => undefined);
+        // Contrato 0.18.0: escribir en una empresa que Argos retiró.
+        respuesta = () => problema({ type: "urn:iris:problema:empresa_retirada", title: "Regla de negocio", status: 422 });
+        await resolver(api.POST("/api/v1/tickets", { body: {} as never })).catch(() => undefined);
         respuesta = () => problema({ type: "urn:iris:problema:prohibido", title: "Sin permiso", status: 403 });
         await resolver(api.GET("/api/v1/yo")).catch(() => undefined);
-        expect(vistos).toEqual(["empresa_requerida", "empresa_no_permitida"]);
+        expect(vistos).toEqual(["empresa_requerida", "empresa_no_permitida", "empresa_retirada"]);
     });
 
     it("avisa del 403 cambio_contrasena_requerido (contraseña temporal), no de otros 403", async () => {

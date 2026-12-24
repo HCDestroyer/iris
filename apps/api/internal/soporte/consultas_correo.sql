@@ -54,7 +54,10 @@ ORDER BY id
 LIMIT @limite;
 
 -- name: BuzonesActivos :many
-SELECT id FROM soporte.buzones WHERE activo ORDER BY id;
+-- Los de una empresa retirada (contrato con Argos 0.18.0 §2.5) no se leen.
+SELECT b.id FROM soporte.buzones b
+WHERE b.activo AND COALESCE((SELECT e.activa FROM nucleo.empresas e WHERE e.id = b.empresa_id), true)
+ORDER BY b.id;
 
 -- name: AvanzarCursorBuzon :exec
 -- Tras guardar un correo: el UID ya no se vuelve a pedir (reanudación tras una caída).

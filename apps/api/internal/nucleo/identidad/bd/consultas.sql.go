@@ -500,7 +500,7 @@ func (q *Queries) CrearAccesoPortal(ctx context.Context, arg CrearAccesoPortalPa
 
 const crearEmpresa = `-- name: CrearEmpresa :one
 INSERT INTO nucleo.empresas (id, nombre, nit, origen) VALUES ($1, $2, $3, 'manual')
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo
 `
 
 type CrearEmpresaParams struct {
@@ -525,6 +525,9 @@ func (q *Queries) CrearEmpresa(ctx context.Context, arg CrearEmpresaParams) (Nuc
 		&i.DemoOrigen,
 		&i.DemoMarcadaEn,
 		&i.DemoMarcadaPor,
+		&i.Activa,
+		&i.RetiradaEn,
+		&i.RetiradaMotivo,
 	)
 	return i, err
 }
@@ -911,7 +914,7 @@ const editarEmpresa = `-- name: EditarEmpresa :one
 UPDATE nucleo.empresas
 SET nombre = $1, nit = $2, version = version + 1, updated_at = now()
 WHERE id = $3 AND version = $4
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo
 `
 
 type EditarEmpresaParams struct {
@@ -942,6 +945,9 @@ func (q *Queries) EditarEmpresa(ctx context.Context, arg EditarEmpresaParams) (N
 		&i.DemoOrigen,
 		&i.DemoMarcadaEn,
 		&i.DemoMarcadaPor,
+		&i.Activa,
+		&i.RetiradaEn,
+		&i.RetiradaMotivo,
 	)
 	return i, err
 }
@@ -984,7 +990,7 @@ func (q *Queries) EliminarToken(ctx context.Context, arg EliminarTokenParams) (N
 }
 
 const empresaPorID = `-- name: EmpresaPorID :one
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = $1
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo FROM nucleo.empresas WHERE id = $1
 `
 
 func (q *Queries) EmpresaPorID(ctx context.Context, id int64) (NucleoEmpresa, error) {
@@ -1003,12 +1009,15 @@ func (q *Queries) EmpresaPorID(ctx context.Context, id int64) (NucleoEmpresa, er
 		&i.DemoOrigen,
 		&i.DemoMarcadaEn,
 		&i.DemoMarcadaPor,
+		&i.Activa,
+		&i.RetiradaEn,
+		&i.RetiradaMotivo,
 	)
 	return i, err
 }
 
 const empresaPorIDParaActualizar = `-- name: EmpresaPorIDParaActualizar :one
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = $1 FOR UPDATE
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo FROM nucleo.empresas WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) EmpresaPorIDParaActualizar(ctx context.Context, id int64) (NucleoEmpresa, error) {
@@ -1027,15 +1036,43 @@ func (q *Queries) EmpresaPorIDParaActualizar(ctx context.Context, id int64) (Nuc
 		&i.DemoOrigen,
 		&i.DemoMarcadaEn,
 		&i.DemoMarcadaPor,
+		&i.Activa,
+		&i.RetiradaEn,
+		&i.RetiradaMotivo,
 	)
 	return i, err
+}
+
+const empresaRetiradaAccesible = `-- name: EmpresaRetiradaAccesible :one
+SELECT EXISTS (
+    SELECT 1 FROM nucleo.empresas e
+    WHERE e.id = $1 AND NOT e.activa
+      AND ($2::boolean
+       OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.empresa_id = e.id AND ue.usuario_id = $3))
+)
+`
+
+type EmpresaRetiradaAccesibleParams struct {
+	EmpresaID int64
+	Todas     bool
+	UsuarioID int64
+}
+
+// La empresa está retirada y el usuario la tenía (empresas.todas o membresía): con X-Iris-Empresa
+// se puede leer, nunca escribir (empresa_activa.go).
+func (q *Queries) EmpresaRetiradaAccesible(ctx context.Context, arg EmpresaRetiradaAccesibleParams) (bool, error) {
+	row := q.db.QueryRow(ctx, empresaRetiradaAccesible, arg.EmpresaID, arg.Todas, arg.UsuarioID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const empresasAccesibles = `-- name: EmpresasAccesibles :many
 
 SELECT e.id FROM nucleo.empresas e
-WHERE $1::boolean
-   OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.empresa_id = e.id AND ue.usuario_id = $2)
+WHERE e.activa
+  AND ($1::boolean
+   OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.empresa_id = e.id AND ue.usuario_id = $2))
 ORDER BY e.id
 `
 
@@ -1046,7 +1083,8 @@ type EmpresasAccesiblesParams struct {
 
 // Empresas y empresa activa ---------------------------------------------------
 // Ids de las empresas en que el usuario puede operar: todas con @todas (empresas.todas), si no
-// las de su membresía.
+// las de su membresía. Una empresa retirada (contrato con Argos 0.18.0 §2.5) no está: sale de los
+// selectores y no puede ser la empresa activa.
 func (q *Queries) EmpresasAccesibles(ctx context.Context, arg EmpresasAccesiblesParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, empresasAccesibles, arg.Todas, arg.UsuarioID)
 	if err != nil {
@@ -1121,7 +1159,7 @@ func (q *Queries) EmpresasDeUsuarios(ctx context.Context, usuarios []int64) ([]E
 }
 
 const empresasPorIDs = `-- name: EmpresasPorIDs :many
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = ANY($1::bigint[]) ORDER BY nombre, id
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo FROM nucleo.empresas WHERE id = ANY($1::bigint[]) ORDER BY nombre, id
 `
 
 func (q *Queries) EmpresasPorIDs(ctx context.Context, ids []int64) ([]NucleoEmpresa, error) {
@@ -1146,6 +1184,9 @@ func (q *Queries) EmpresasPorIDs(ctx context.Context, ids []int64) ([]NucleoEmpr
 			&i.DemoOrigen,
 			&i.DemoMarcadaEn,
 			&i.DemoMarcadaPor,
+			&i.Activa,
+			&i.RetiradaEn,
+			&i.RetiradaMotivo,
 		); err != nil {
 			return nil, err
 		}
@@ -1409,7 +1450,7 @@ func (q *Queries) ListarAccesos(ctx context.Context, arg ListarAccesosParams) ([
 }
 
 const listarEmpresas = `-- name: ListarEmpresas :many
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo FROM nucleo.empresas
 WHERE id > $1 AND ($2::boolean OR id = ANY($3::bigint[]))
 ORDER BY id LIMIT $4
 `
@@ -1449,6 +1490,9 @@ func (q *Queries) ListarEmpresas(ctx context.Context, arg ListarEmpresasParams) 
 			&i.DemoOrigen,
 			&i.DemoMarcadaEn,
 			&i.DemoMarcadaPor,
+			&i.Activa,
+			&i.RetiradaEn,
+			&i.RetiradaMotivo,
 		); err != nil {
 			return nil, err
 		}

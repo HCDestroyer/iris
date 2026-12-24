@@ -23,7 +23,9 @@ const CabeceraEmpresa = "X-Iris-Empresa"
 //     nucleo.empresas; si no, las asignadas en nucleo.usuarios_empresas. Un token o una
 //     integración usa las de su usuario dueño (y empresas.todas solo si el token lo conserva).
 //   - Con X-Iris-Empresa: debe ser una de las disponibles; si no (o no es un id), 403
-//     empresa_no_permitida en cualquier ruta.
+//     empresa_no_permitida en cualquier ruta. Una empresa retirada (contrato con Argos 0.18.0
+//     §2.5) no es disponible ni sale en el selector, pero quien la tenía puede pedirla con la
+//     cabecera para leer sus datos: solo GET y HEAD; lo demás responde 422 empresa_retirada.
 //   - Sin cabecera: con una sola disponible, esa es la activa; con varias, la petición sigue
 //     «por elegir» y las acciones operativas responden 422 empresa_requerida; sin ninguna (y
 //     con empresas registradas), las operativas responden 403 sin_empresa.
@@ -70,6 +72,10 @@ func MiddlewareEmpresa(log *slog.Logger) func(http.Handler) http.Handler {
 				nucleo.EscribirProblema(w, nucleo.ErrorInterno())
 				return
 			}
+			if e.Retirada && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+				nucleo.EscribirProblema(w, EmpresaRetirada())
+				return
+			}
 			next.ServeHTTP(w, r.WithContext(contexto.ConEmpresas(ctx, e)))
 		})
 	}
@@ -87,8 +93,18 @@ func ResolverEmpresa(ctx context.Context, q *identidadbd.Queries, cabecera strin
 	e := contexto.Empresas{Disponibles: disponibles, Todas: todas}
 	if cabecera = strings.TrimSpace(cabecera); cabecera != "" {
 		id, err := strconv.ParseInt(cabecera, 10, 64)
-		if err != nil || id <= 0 || !slices.Contains(disponibles, id) {
+		if err != nil || id <= 0 {
 			return contexto.Empresas{}, nucleo.EmpresaNoPermitida()
+		}
+		if !slices.Contains(disponibles, id) {
+			retirada, err := q.EmpresaRetiradaAccesible(ctx, identidadbd.EmpresaRetiradaAccesibleParams{EmpresaID: id, Todas: todas, UsuarioID: actor.ID})
+			if err != nil {
+				return contexto.Empresas{}, err
+			}
+			if !retirada {
+				return contexto.Empresas{}, nucleo.EmpresaNoPermitida()
+			}
+			e.Retirada = true
 		}
 		e.Estado, e.Activa = contexto.EmpresaActiva, id
 		return e, nil
@@ -110,4 +126,10 @@ func ResolverEmpresa(ctx context.Context, q *identidadbd.Queries, cabecera strin
 	}
 	e.Estado = contexto.EmpresaPorElegir
 	return e, nil
+}
+
+// EmpresaRetirada: 422 empresa_retirada. La empresa activa salió del alcance de Argos o Argos la
+// desactivó (contrato 0.18.0 §2.5): sus datos solo se leen.
+func EmpresaRetirada() *nucleo.Problema {
+	return nucleo.ReglaNegocio("empresa_retirada", "Esta empresa ya no está activa en Argos: sus datos solo se pueden consultar")
 }

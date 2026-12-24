@@ -351,6 +351,8 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
                     instantaneas: [],
                     fallos: { webhooksConError: 0, ultimoWebhookErrorEn: null, webhooksRechazados: 0, pendientes: [] },
                     empresas: c ? [{ id: 10, nombre: "Cable Norte", nit: "123" }] : null,
+                    empresasRetiradas: [],
+                    empresasReleidasEn: null,
                     alcanceGlobal: c ? false : null,
                     ...(c?.estado === "activo"
                         ? {

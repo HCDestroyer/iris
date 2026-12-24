@@ -81,6 +81,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) ya ON true
 WHERE r.aplica AND ya.hay IS NULL
+  AND COALESCE((SELECT e.activa FROM nucleo.empresas e WHERE e.id = t.empresa_id), true)
 ORDER BY t.id, r.sla, r.umbral
 LIMIT $2
 `
@@ -107,7 +108,9 @@ type AlertasSLAPendientesRow struct {
 // (BitmapOr; MATERIALIZED para que el ORDER BY … LIMIT no lo cambie por un recorrido de
 // tickets_pkey), así se leen solo los tickets vivos con un reloj en riesgo y no toda la historia.
 // Las alertas ya emitidas se miran por ticket con la llave primaria de ticket_sla_alertas (LATERAL
-// con LIMIT 1: nunca un anti join que lea todas las alertas, que crecen sin purga).
+// con LIMIT 1: nunca un anti join que lea todas las alertas, que crecen sin purga). Los tickets de
+// una empresa retirada (contrato con Argos 0.18.0 §2.5) no alertan: subconsulta escalar por la llave
+// de nucleo.empresas, tampoco un anti join.
 func (q *Queries) AlertasSLAPendientes(ctx context.Context, arg AlertasSLAPendientesParams) ([]AlertasSLAPendientesRow, error) {
 	rows, err := q.db.Query(ctx, alertasSLAPendientes, arg.Ahora, arg.Limite)
 	if err != nil {

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { corteEnCurso, detalleEtapa, huellaLegible, porRevisar, textoBotonSincronizar, textoInforme, type EtapaSincronizacion, type SincronizacionArgos } from "./estado-argos";
+import {
+    avisoRelectura,
+    corteEnCurso,
+    detalleEtapa,
+    huellaLegible,
+    porRevisar,
+    textoBotonSincronizar,
+    textoInforme,
+    type EtapaSincronizacion,
+    type RelecturaEmpresas,
+    type SincronizacionArgos,
+} from "./estado-argos";
 
 const etapa = (e: Partial<EtapaSincronizacion> & Pick<EtapaSincronizacion, "recurso" | "estado">): EtapaSincronizacion => ({
     procesados: 0,
@@ -61,5 +72,43 @@ describe("estado de la conexión con Argos", () => {
         expect(porRevisar({ webhooksConError: 1, ultimoWebhookErrorEn: null, webhooksRechazados: 2, pendientes: [{ estado: "agotado", cuantos: 3 }] })).toBe(6);
         expect(porRevisar({ webhooksConError: 0, ultimoWebhookErrorEn: null, webhooksRechazados: 0, pendientes: null })).toBe(0);
         expect(huellaLegible("5f2a9c")).toBe("5F:2A:9C");
+    });
+});
+
+describe("releer empresas (contrato 0.18.0 §2.5)", () => {
+    const base: RelecturaEmpresas = {
+        conectorId: 1,
+        origen: "boton",
+        sinRuta: false,
+        leidas: 2,
+        activas: [10, 11],
+        nuevas: [],
+        actualizadas: [],
+        retiradas: [],
+        reactivadas: [],
+        demo: [],
+        listaVacia: false,
+    };
+
+    it("sin la ruta en Argos dice que sigue con las del enlace", () => {
+        expect(avisoRelectura({ ...base, sinRuta: true, activas: [] })).toEqual({
+            titulo: "Argos todavía no tiene la lectura de empresas",
+            descripcion: "Iris sigue con las empresas que trajo el enlace. No cambió nada.",
+        });
+    });
+
+    it("sin cambios cuenta las activas", () => {
+        expect(avisoRelectura(base)).toEqual({ titulo: "Empresas al día", descripcion: "Sin cambios: 2 empresas activas." });
+    });
+
+    it("resume lo que cambió", () => {
+        expect(avisoRelectura({ ...base, nuevas: [12], retiradas: [13, 14], demo: [12], activas: [10, 11, 12] })).toEqual({
+            titulo: "Empresas releídas",
+            descripcion: "1 nueva · 2 retiradas · 1 marcada como demo. Quedan 3 empresas activas.",
+        });
+    });
+
+    it("con la lista vacía avisa que no retiró ninguna", () => {
+        expect(avisoRelectura({ ...base, leidas: 0, activas: [], listaVacia: true }).descripcion).toBe("Argos no devolvió empresas; por seguridad Iris no retiró ninguna.");
     });
 });

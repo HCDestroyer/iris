@@ -137,7 +137,8 @@ comunes de conectores); aquí queda lo propio de Argos.
   (contrato 0.3.1, confirmados con el 404), `argos.servicio_restaurado` y `argos.router_restaurado`;
   `argos.comprobante_resuelto` y `usuario.argos_abierto` (contrato 0.7.0);
   `argos.sincronizacion_iniciada`, `argos.sincronizacion_terminada` y `argos.certificado_cambiado`
-  (contrato 0.8.0, abajo).
+  (contrato 0.8.0, abajo); `empresa.creada`, `empresa.actualizada` (`nombre`, `nit`, `demo`, `activa`)
+  y `conector.actualizado` (`empresas`) al releer las empresas (contrato 0.18.0, abajo).
   Detalle en
   `.claude/integration/contratos/eventos.md`.
 - **Consume (webhooks de Argos, §2.3):** `cliente.actualizado`, `servicio.creado`,
@@ -755,3 +756,27 @@ internos que consume soporte:
   `capacidades.corte_manual_causas_acs` va junto con `corte_manual` (sin la marca, Argos manda `catv_no_soportado`
   y `smartolt_fallo`). El panel muestra la causa con el sistema; la descripción de la orden y la app de campo, un
   texto sin nombres de sistemas (`TextoCausaTecnico` en campo, `textoCausaCorte` en `packages/sync`).
+
+## Contrato 0.18.0: releer las empresas (§2.5 y §15; `empresas_releer.go`)
+
+- **Lectura:** `Cliente.Empresas` lee `GET /api/v1/integraciones/iris/empresas` con el token del conector y
+  sin cabeceras `X-Iris-*` (`{ data: [{ id, nombre, nit, activa, es_demo }] }`, sin paginar). Se usa con
+  cualquier Argos: un 404 o 405 es «Argos sin la ruta» y Iris sigue con las empresas del canje, sin error.
+  Lo que Iris informa en `PUT /integraciones/iris/contrato` no cambia.
+- **Caso de uso `integraciones.releer_empresas`** (idempotente, auditado; lo automático solo si cambió algo):
+  registra las nuevas del alcance (`empresa.creada`), actualiza nombre y NIT de las de origen `argos`
+  (una registrada a mano no se toca), enciende la marca demo con `es_demo` (`demo.AplicarMarcaArgos`, nunca
+  la apaga), **retira** las que llegan con `activa: false` (`inactiva_en_argos`) y las de origen `argos` que
+  dejan de venir (`fuera_de_alcance`) y reactiva las que vuelven (`empresa.actualizada` con `activa`). Nunca
+  borra; una lista vacía no retira nada. Las activas pasan a ser `integracion.conectores.empresas`.
+- **Cuándo:** etapa `empresas` de la primera sincronización; job `integracion.argos_informar_contrato`
+  (revisión de cada hora, activar o reactivar el conector, «Revisar ahora»; un error de la relectura queda
+  en el log y no corta el job); «Releer empresas» (`POST /integraciones/conectores/{id}/releer-empresas`,
+  `integraciones.releer_empresas`, solo admin, `Idempotency-Key`); y un webhook con una `empresa_id` que
+  Iris no conoce o retirada: relee una vez (`EsperaRelecturaWebhook`, 5 min por conector, con
+  `integracion.conectores.empresas_releidas_en`) y, si sigue fuera del alcance, lo descarta con
+  `empresa_fuera_de_alcance` o `empresa_retirada`. Sin la ruta o con Argos caído, el webhook sigue como antes.
+- **Empresa retirada** (`nucleo.empresas.activa = false`): fuera de los selectores y de la empresa activa,
+  solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Cortar`), sin cron de SLA ni lectura
+  de buzones. El estado de la conexión la muestra en `empresasRetiradas`.
+- Pruebas: `empresas_releer_test.go` (Argos falso con la ruta: `argosFalso.empresasLectura`).

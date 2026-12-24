@@ -366,11 +366,23 @@ RETURNING mfa_fallos;
 
 -- name: EmpresasAccesibles :many
 -- Ids de las empresas en que el usuario puede operar: todas con @todas (empresas.todas), si no
--- las de su membresía.
+-- las de su membresía. Una empresa retirada (contrato con Argos 0.18.0 §2.5) no está: sale de los
+-- selectores y no puede ser la empresa activa.
 SELECT e.id FROM nucleo.empresas e
-WHERE @todas::boolean
-   OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.empresa_id = e.id AND ue.usuario_id = @usuario_id)
+WHERE e.activa
+  AND (@todas::boolean
+   OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.empresa_id = e.id AND ue.usuario_id = @usuario_id))
 ORDER BY e.id;
+
+-- name: EmpresaRetiradaAccesible :one
+-- La empresa está retirada y el usuario la tenía (empresas.todas o membresía): con X-Iris-Empresa
+-- se puede leer, nunca escribir (empresa_activa.go).
+SELECT EXISTS (
+    SELECT 1 FROM nucleo.empresas e
+    WHERE e.id = @empresa_id AND NOT e.activa
+      AND (@todas::boolean
+       OR EXISTS (SELECT 1 FROM nucleo.usuarios_empresas ue WHERE ue.empresa_id = e.id AND ue.usuario_id = @usuario_id))
+);
 
 -- name: HayEmpresas :one
 SELECT EXISTS (SELECT 1 FROM nucleo.empresas);

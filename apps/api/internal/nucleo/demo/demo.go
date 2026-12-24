@@ -1,7 +1,8 @@
 // Package demo: empresas de prueba (docs/runbooks/demo.md). El demo vive en la instalación real
 // como una empresa marcada `demo` (nucleo.empresas.demo). Cada salida real (WhatsApp, correo,
 // push, voz, escrituras de Argos que llegan a equipos) pregunta Cortar con la empresa del envío:
-// en una empresa demo no sale. Además, los destinos ficticios se rechazan siempre (ficticio.go).
+// en una empresa demo no sale. Tampoco en una empresa retirada (Argos la desactivó o salió de su
+// alcance: contrato 0.18.0 §2.5). Además, los destinos ficticios se rechazan siempre (ficticio.go).
 // No hay apagado global de la instalación.
 package demo
 
@@ -33,12 +34,13 @@ const Vigencia = 15 * time.Second
 
 var cache struct {
 	sync.Mutex
-	vence time.Time
-	demo  map[int64]bool
+	vence     time.Time
+	demo      map[int64]bool
+	retiradas map[int64]bool
 }
 
-// Invalidar olvida el caché (al marcar o desmarcar una empresa en este proceso; los demás lo
-// renuevan a los 15 s).
+// Invalidar olvida el caché (al marcar o desmarcar una empresa, o al retirarla o reactivarla, en
+// este proceso; los demás lo renuevan a los 15 s).
 func Invalidar() {
 	cache.Lock()
 	cache.vence = time.Time{}
@@ -47,38 +49,58 @@ func Invalidar() {
 
 // EsDemo dice si la empresa está marcada como demo.
 func EsDemo(ctx context.Context, bd Consultor, empresa int64) (bool, error) {
+	es, _, err := marcas(ctx, bd, empresa)
+	return es, err
+}
+
+// EsRetirada dice si la empresa está retirada (contrato con Argos 0.18.0 §2.5).
+func EsRetirada(ctx context.Context, bd Consultor, empresa int64) (bool, error) {
+	_, retirada, err := marcas(ctx, bd, empresa)
+	return retirada, err
+}
+
+// marcas lee del caché si la empresa es demo y si está retirada.
+func marcas(ctx context.Context, bd Consultor, empresa int64) (esDemo, retirada bool, err error) {
 	cache.Lock()
 	defer cache.Unlock()
 	if time.Now().After(cache.vence) {
-		rows, err := bd.Query(ctx, `SELECT id FROM nucleo.empresas WHERE demo`)
+		rows, err := bd.Query(ctx, `SELECT id, demo, NOT activa FROM nucleo.empresas WHERE demo OR NOT activa`)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
-		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		type fila struct {
+			ID       int64
+			Demo     bool
+			Retirada bool
+		}
+		filas, err := pgx.CollectRows(rows, pgx.RowToStructByPos[fila])
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
-		cache.demo = make(map[int64]bool, len(ids))
-		for _, id := range ids {
-			cache.demo[id] = true
+		cache.demo = make(map[int64]bool, len(filas))
+		cache.retiradas = make(map[int64]bool, len(filas))
+		for _, f := range filas {
+			cache.demo[f.ID] = f.Demo
+			cache.retiradas[f.ID] = f.Retirada
 		}
 		cache.vence = time.Now().Add(Vigencia)
 	}
-	return cache.demo[empresa], nil
+	return cache.demo[empresa], cache.retiradas[empresa], nil
 }
 
-// Cortar dice si un envío de alguna de las empresas dadas (las nil se ignoran) no debe salir. Con
-// la marca ilegible devuelve ErrMarcaIlegible: el que llama reintenta después.
+// Cortar dice si un envío de alguna de las empresas dadas (las nil se ignoran) no debe salir: es
+// demo o está retirada. Con la marca ilegible devuelve ErrMarcaIlegible: el que llama reintenta
+// después.
 func Cortar(ctx context.Context, bd Consultor, empresas ...*int64) (bool, error) {
 	for _, e := range empresas {
 		if e == nil {
 			continue
 		}
-		es, err := EsDemo(ctx, bd, *e)
+		es, retirada, err := marcas(ctx, bd, *e)
 		if err != nil {
 			return false, fmt.Errorf("%w: %w", ErrMarcaIlegible, err)
 		}
-		if es {
+		if es || retirada {
 			return true, nil
 		}
 	}

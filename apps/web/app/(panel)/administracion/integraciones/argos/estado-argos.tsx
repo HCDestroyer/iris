@@ -1,16 +1,18 @@
 "use client";
 
 import { Aviso, avisar, Boton, cn, ConfirmacionModal, Esqueleto, EstadoVacio, InsigniaEstado, Tarjeta, Cargando, Tabla, TablaCelda, TablaCuerpo, TablaFila } from "@iris/ui";
-import { AlertTriangle, CheckCircle2, Circle, CircleCheck, CirclePower, Info, Plug, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Archive, CheckCircle2, Circle, CircleCheck, CirclePower, Info, Plug, RefreshCw, ShieldAlert } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { mensajeDeError } from "@/lib/api/errores";
 import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { haceCuanto } from "@/lib/fechas";
 import {
+    avisoRelectura,
     corteEnCurso,
     detalleEtapa,
     huellaLegible,
@@ -20,6 +22,7 @@ import {
     TEXTO_SINCRONIZACION,
     textoBotonSincronizar,
     textoInforme,
+    TEXTO_RETIRO,
     TONO_SINCRONIZACION,
     type EstadoConexionArgos,
     type EtapaSincronizacion,
@@ -62,13 +65,28 @@ export function EstadoArgos() {
                     <EstadoVacio icono={Plug} titulo="Iris no está conectado con Argos" descripcion="Conéctalo desde Integraciones con «Conectar con Argos». Mientras tanto, Iris trabaja con sus propios datos." />
                 </Tarjeta>
             ) : (
-                <Contenido datos={lectura.datos} conector={lectura.datos.conector} alCambiar={(s) => lectura.reemplazar({ ...lectura.datos, sincronizacion: s })} />
+                <Contenido
+                    datos={lectura.datos}
+                    conector={lectura.datos.conector}
+                    alCambiar={(s) => lectura.reemplazar({ ...lectura.datos, sincronizacion: s })}
+                    refrescar={() => void refrescar({ silencioso: true })}
+                />
             )}
         </>
     );
 }
 
-function Contenido({ datos: d, conector: c, alCambiar }: { datos: EstadoConexionArgos; conector: Conector; alCambiar: (s: SincronizacionArgos) => void }) {
+function Contenido({
+    datos: d,
+    conector: c,
+    alCambiar,
+    refrescar,
+}: {
+    datos: EstadoConexionArgos;
+    conector: Conector;
+    alCambiar: (s: SincronizacionArgos) => void;
+    refrescar: () => void;
+}) {
     return (
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
             <TarjetaSincronizacion sinc={d.sincronizacion} conectorId={c.id} activo={c.estado === "activo"} alCambiar={alCambiar} />
@@ -77,7 +95,7 @@ function Contenido({ datos: d, conector: c, alCambiar }: { datos: EstadoConexion
                 <TarjetaDatos datos={d} />
             </div>
             <TarjetaFallos datos={d} />
-            <TarjetaEmpresas datos={d} />
+            <TarjetaEmpresas datos={d} conector={c} refrescar={refrescar} />
             <TarjetaCertificado datos={d} />
         </div>
     );
@@ -308,12 +326,44 @@ function TarjetaFallos({ datos: d }: { datos: EstadoConexionArgos }) {
     );
 }
 
-function TarjetaEmpresas({ datos: d }: { datos: EstadoConexionArgos }) {
+/** Permiso de «Releer empresas» (contrato 0.18.0 §2.5). */
+const PERMISO_RELEER_EMPRESAS = "integraciones.releer_empresas" as const;
+
+/**
+ * Las empresas del alcance y las retiradas (Argos las desactivó o las sacó del alcance: Iris las
+ * conserva solo de lectura y fuera de los selectores). «Releer empresas» las vuelve a leer de Argos
+ * (`POST …/releer-empresas`), avisa qué cambió y refresca la pantalla.
+ */
+function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoConexionArgos; conector: Conector; refrescar: () => void }) {
+    const { puede } = useSesion();
+    const [clave, setClave] = useState(nuevaClaveIdempotencia);
+    useRenovarClaveAlCambiar(c.id, () => setClave(nuevaClaveIdempotencia()));
+    const [releyendo, setReleyendo] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const empresas = d.empresas ?? [];
+    const retiradas = d.empresasRetiradas ?? [];
+
+    async function releer() {
+        setReleyendo(true);
+        setError(null);
+        try {
+            const r = await resolver(api().POST("/api/v1/integraciones/conectores/{id}/releer-empresas", { params: { path: { id: c.id }, header: { "Idempotency-Key": clave } } }));
+            setClave(nuevaClaveIdempotencia());
+            avisar(avisoRelectura(r));
+            refrescar();
+        } catch (e) {
+            setClave(claveTrasError(e, clave));
+            const m = mensajeDeError(e);
+            setError(m.detalle ?? m.titulo);
+        } finally {
+            setReleyendo(false);
+        }
+    }
+
     return (
         <Seccion titulo="Empresas que ve Iris" testid="empresas">
             {empresas.length > 0 ? (
-                <ul className="flex flex-wrap gap-1.5">
+                <ul className="flex flex-wrap gap-1.5" aria-label="Empresas activas">
                     {empresas.map((e) => (
                         <li key={e.id} className="rounded-full border bg-elevated px-2.5 py-0.5 text-xs">
                             {e.nombre || `Empresa ${e.id}`}
@@ -324,7 +374,38 @@ function TarjetaEmpresas({ datos: d }: { datos: EstadoConexionArgos }) {
                 <p className="text-sm text-muted-foreground">Argos no informó las empresas.</p>
             )}
             {d.alcanceGlobal === true ? <p className="text-xs text-muted-foreground">También las que se creen después en Argos.</p> : null}
-            {d.alcanceGlobal === false ? <p className="text-xs text-muted-foreground">Solo estas: una empresa nueva en Argos no se ve hasta reconectar.</p> : null}
+            {d.alcanceGlobal === false ? <p className="text-xs text-muted-foreground">Solo estas: una empresa nueva en Argos se ve al releer las empresas.</p> : null}
+            {retiradas.length > 0 ? (
+                <div className="grid gap-1.5" data-testid="empresas-retiradas">
+                    <h3 className="text-sm font-medium">Retiradas</h3>
+                    <ul className="grid gap-1.5">
+                        {retiradas.map((e) => (
+                            <li key={e.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
+                                <span className="min-w-0 break-words">{e.nombre || `Empresa ${e.id}`}</span>
+                                <InsigniaEstado tono="neutral" icono={Archive} texto={TEXTO_RETIRO[e.motivo]} />
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="text-xs text-muted-foreground">Iris no borra nada: sus datos quedan solo de lectura, fuera de los selectores y sin avisos ni envíos.</p>
+                </div>
+            ) : null}
+            <p className="text-xs text-muted-foreground" data-testid="empresas-releidas">
+                {d.empresasReleidasEn ? `Releídas en Argos ${textoFechaHora(d.empresasReleidasEn)}` : "Todavía no se releen en Argos."}
+            </p>
+            {error ? (
+                <p role="alert" className="text-sm text-error">
+                    No se pudieron releer: {error}
+                </p>
+            ) : null}
+            {c.estado === "activo" && puede([PERMISO_RELEER_EMPRESAS]) ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Boton variante="secundario" tamano="sm" onClick={() => void releer()} disabled={releyendo}>
+                        <RefreshCw className={cn(releyendo && "animate-spin")} />
+                        {releyendo ? "Releyendo…" : "Releer empresas"}
+                    </Boton>
+                    <span className="text-xs text-muted-foreground">Solo lee de Argos; no cambia nada allá.</span>
+                </div>
+            ) : null}
         </Seccion>
     );
 }

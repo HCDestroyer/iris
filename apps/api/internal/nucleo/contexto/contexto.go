@@ -330,6 +330,9 @@ type Empresas struct {
 	Disponibles []int64
 	// Todas: el actor tiene empresas.todas (opera en cualquier empresa registrada).
 	Todas bool
+	// Retirada: la activa es una empresa retirada (contrato con Argos 0.18.0 §2.5), elegida con
+	// X-Iris-Empresa: sus datos solo se leen (el middleware de empresa rechaza lo demás).
+	Retirada bool
 }
 
 // ConEmpresas fija el resultado del middleware de empresa y la empresa activa (ConEmpresa).

@@ -11,7 +11,7 @@ const conector = (extra: Partial<Conector> = {}): Conector => ({
 
 const estado = (sinc: "completa" | "en_curso" | "con_errores" | null, empresas = [{ id: 10, nombre: "Cable Norte", nit: "1" }]): EstadoArgos =>
     ({
-        contratoIris: "0.15.1", contratoArgos: "0.15.1", versionArgos: null, funcionesApagadas: [], instantaneas: [], empresas, alcanceGlobal: false,
+        contratoIris: "0.15.1", contratoArgos: "0.15.1", versionArgos: null, funcionesApagadas: [], instantaneas: [], empresas, empresasRetiradas: [], empresasReleidasEn: null, alcanceGlobal: false,
         fallos: { webhooksConError: 0, ultimoWebhookErrorEn: null, webhooksRechazados: 0, pendientes: [] },
         capacidades: { portal_argos: false, solicitudes_servicio: false, adjuntos_ticket: false, tipo_servicio: false, corte_manual: false, corte_manual_causas_acs: false },
         ...(sinc ? { sincronizacion: { id: "s", conectorId: 1, estado: sinc, origen: "activacion", excluirRetirados: true, contratoArgos: null, iniciadaEn: "", actualizadaEn: "", terminadaEn: null, informeEstado: "informado", informadoEn: null, informeDetalle: null, etapas: [] } } : {}),

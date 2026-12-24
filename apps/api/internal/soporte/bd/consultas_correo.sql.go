@@ -106,9 +106,12 @@ func (q *Queries) BuzonPorIDParaActualizar(ctx context.Context, id int64) (Sopor
 }
 
 const buzonesActivos = `-- name: BuzonesActivos :many
-SELECT id FROM soporte.buzones WHERE activo ORDER BY id
+SELECT b.id FROM soporte.buzones b
+WHERE b.activo AND COALESCE((SELECT e.activa FROM nucleo.empresas e WHERE e.id = b.empresa_id), true)
+ORDER BY b.id
 `
 
+// Los de una empresa retirada (contrato con Argos 0.18.0 §2.5) no se leen.
 func (q *Queries) BuzonesActivos(ctx context.Context) ([]int64, error) {
 	rows, err := q.db.Query(ctx, buzonesActivos)
 	if err != nil {

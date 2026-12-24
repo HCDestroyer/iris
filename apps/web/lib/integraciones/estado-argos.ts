@@ -116,3 +116,40 @@ export function porRevisar(f: EstadoConexionArgos["fallos"]): number {
 export function huellaLegible(hex: string): string {
     return (hex.match(/.{1,2}/g) ?? []).join(":").toUpperCase();
 }
+
+/** Resultado de «Releer empresas» (contrato 0.18.0 §2.5). */
+export type RelecturaEmpresas = components["schemas"]["ResultadoEmpresas"];
+export type EmpresaRetirada = components["schemas"]["EmpresaRetirada"];
+
+/** Por qué Iris retiró una empresa, en palabras del PM. */
+export const TEXTO_RETIRO: Record<EmpresaRetirada["motivo"], string> = {
+    inactiva_en_argos: "Argos la desactivó",
+    fuera_de_alcance: "Salió del alcance de Iris en Argos",
+};
+
+function contar(n: number, uno: string, varios: string): string | null {
+    return n > 0 ? `${numero.format(n)} ${n === 1 ? uno : varios}` : null;
+}
+
+/**
+ * El aviso después de «Releer empresas»: qué cambió (nuevas, actualizadas, retiradas, reactivadas,
+ * demo) o que no hubo cambios. Con un Argos sin la lectura (`sinRuta`), lo dice: Iris sigue con las
+ * empresas del enlace.
+ */
+export function avisoRelectura(r: RelecturaEmpresas): { titulo: string; descripcion: string } {
+    if (r.sinRuta) {
+        return { titulo: "Argos todavía no tiene la lectura de empresas", descripcion: "Iris sigue con las empresas que trajo el enlace. No cambió nada." };
+    }
+    const partes = [
+        contar(r.nuevas?.length ?? 0, "nueva", "nuevas"),
+        contar(r.actualizadas?.length ?? 0, "con datos nuevos", "con datos nuevos"),
+        contar(r.retiradas?.length ?? 0, "retirada", "retiradas"),
+        contar(r.reactivadas?.length ?? 0, "reactivada", "reactivadas"),
+        contar(r.demo?.length ?? 0, "marcada como demo", "marcadas como demo"),
+    ].filter((p): p is string => p !== null);
+    const activas = contar(r.activas?.length ?? 0, "empresa activa", "empresas activas") ?? "ninguna empresa activa";
+    if (partes.length === 0) {
+        return { titulo: "Empresas al día", descripcion: r.listaVacia ? "Argos no devolvió empresas; por seguridad Iris no retiró ninguna." : `Sin cambios: ${activas}.` };
+    }
+    return { titulo: "Empresas releídas", descripcion: `${partes.join(" · ")}. Quedan ${activas}.` };
+}

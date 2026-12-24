@@ -171,6 +171,14 @@ type EmpresaAlcance struct {
 	Nit    string `json:"nit"`
 }
 
+// EmpresaRetirada es una empresa que Argos desactivó o sacó del alcance (contrato 0.18.0 §2.5).
+type EmpresaRetirada struct {
+	ID         int64      `json:"id"`
+	Nombre     string     `json:"nombre"`
+	RetiradaEn *time.Time `json:"retiradaEn" nullable:"true"`
+	Motivo     string     `json:"motivo" enum:"inactiva_en_argos,fuera_de_alcance" doc:"inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir"`
+}
+
 // CertificadoArgos es el certificado TLS de la API de Argos que vio Iris (§1.5, solo informa).
 type CertificadoArgos struct {
 	HuellaSHA256  string               `json:"huellaSha256"`
@@ -197,16 +205,18 @@ type EstadoConexionArgos struct {
 	Conector   *Conector           `json:"conector,omitempty" required:"false" doc:"El conector de Argos activo o, si no hay, el más reciente. ausente = Iris nunca se conectó"`
 	Activacion *ActivacionConector `json:"activacion,omitempty" required:"false" doc:"Última activación (de la auditoría); ausente si nunca se activó"`
 	// Versiones de cada lado.
-	ContratoIris      string             `json:"contratoIris"`
-	ContratoArgos     *string            `json:"contratoArgos" nullable:"true"`
-	VersionArgos      *string            `json:"versionArgos" nullable:"true"`
-	FuncionesApagadas []FuncionApagada   `json:"funcionesApagadas" doc:"Lo que Iris no hace por la versión de Argos (§4.1); vacío si Argos tiene todo"`
-	Sincronizacion    *Sincronizacion    `json:"sincronizacion,omitempty" required:"false" doc:"La última primera sincronización del conector; ausente = no ha empezado"`
-	Instantaneas      []InstantaneaArgos `json:"instantaneas"`
-	Fallos            FallosArgos        `json:"fallos"`
-	Empresas          []EmpresaAlcance   `json:"empresas" doc:"Empresas del alcance del token (lo que informó el canje)"`
-	AlcanceGlobal     *bool              `json:"alcanceGlobal" nullable:"true" doc:"true: también las empresas que se creen después en Argos; null = Argos no lo informó"`
-	Certificado       *CertificadoArgos  `json:"certificado,omitempty" required:"false" doc:"Certificado TLS de la API de Argos; ausente = no se ha visto (sin llamadas por HTTPS todavía)"`
+	ContratoIris       string             `json:"contratoIris"`
+	ContratoArgos      *string            `json:"contratoArgos" nullable:"true"`
+	VersionArgos       *string            `json:"versionArgos" nullable:"true"`
+	FuncionesApagadas  []FuncionApagada   `json:"funcionesApagadas" doc:"Lo que Iris no hace por la versión de Argos (§4.1); vacío si Argos tiene todo"`
+	Sincronizacion     *Sincronizacion    `json:"sincronizacion,omitempty" required:"false" doc:"La última primera sincronización del conector; ausente = no ha empezado"`
+	Instantaneas       []InstantaneaArgos `json:"instantaneas"`
+	Fallos             FallosArgos        `json:"fallos"`
+	Empresas           []EmpresaAlcance   `json:"empresas" doc:"Empresas del alcance del token (las del canje o, desde la 0.18.0, las activas de la última relectura)"`
+	EmpresasRetiradas  []EmpresaRetirada  `json:"empresasRetiradas" doc:"Contrato 0.18.0 §2.5: las que Argos desactivó o sacó del alcance; Iris las conserva solo de lectura"`
+	EmpresasReleidasEn *time.Time         `json:"empresasReleidasEn" nullable:"true" doc:"Última relectura de las empresas en Argos (null = nunca)"`
+	AlcanceGlobal      *bool              `json:"alcanceGlobal" nullable:"true" doc:"true: también las empresas que se creen después en Argos; null = Argos no lo informó"`
+	Certificado        *CertificadoArgos  `json:"certificado,omitempty" required:"false" doc:"Certificado TLS de la API de Argos; ausente = no se ha visto (sin llamadas por HTTPS todavía)"`
 	// Capacidades (contrato 0.9.0 §4.3): lo que Iris ofrece al portal de Argos.
 	Capacidades CapacidadesIris `json:"capacidades" doc:"Contrato 0.9.0 §4.3: las secciones del portal de Argos que Iris atiende (Argos muestra cada una solo con su marca en true)"`
 }
@@ -292,7 +302,7 @@ func nuevoEstadoConexion(m *Modulo) *auditoria.Caso[struct{}, EstadoConexionArgo
 		Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (EstadoConexionArgos, error) {
 			t.FijarEmpresa(0)
 			r := EstadoConexionArgos{ContratoIris: m.contratoIris(), Capacidades: CapacidadesDeIris(m.contratoIris()), FuncionesApagadas: []FuncionApagada{}, Instantaneas: []InstantaneaArgos{},
-				Empresas: []EmpresaAlcance{}, Fallos: FallosArgos{Pendientes: []PendientesPorEstado{}, WebhooksRechazados: m.RechazosSinAuditar()}}
+				Empresas: []EmpresaAlcance{}, EmpresasRetiradas: []EmpresaRetirada{}, Fallos: FallosArgos{Pendientes: []PendientesPorEstado{}, WebhooksRechazados: m.RechazosSinAuditar()}}
 			q := argosbd.New(t)
 			var f conectorbd.IntegracionConectore
 			err := t.QueryRow(ctx, `SELECT id FROM integracion.conectores WHERE sistema = $1 ORDER BY (estado = 'activo') DESC, id DESC LIMIT 1`, Sistema).Scan(&f.ID)
@@ -342,6 +352,18 @@ func nuevoEstadoConexion(m *Modulo) *auditoria.Caso[struct{}, EstadoConexionArgo
 					e := nombres[id]
 					r.Empresas = append(r.Empresas, EmpresaAlcance{ID: id, Nombre: e.Nombre, Nit: e.Nit})
 				}
+			}
+			r.EmpresasReleidasEn = f.EmpresasReleidasEn
+			retiradas, err := q.EmpresasRetiradas(ctx)
+			if err != nil {
+				return r, err
+			}
+			for _, e := range retiradas {
+				motivo := ""
+				if e.RetiradaMotivo != nil {
+					motivo = *e.RetiradaMotivo
+				}
+				r.EmpresasRetiradas = append(r.EmpresasRetiradas, EmpresaRetirada{ID: e.ID, Nombre: e.Nombre, RetiradaEn: e.RetiradaEn, Motivo: motivo})
 			}
 			if s, err := q.UltimaSincronizacion(ctx, f.ID); err == nil {
 				etapas, err := q.EtapasDeSincronizacion(ctx, s.ID)

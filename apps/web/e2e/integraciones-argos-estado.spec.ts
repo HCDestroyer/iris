@@ -91,6 +91,8 @@ function estado(s: Sincronizacion | undefined, certificadoCambiado: boolean): Es
             { id: 10, nombre: "Fibra Norte", nit: "123" },
             { id: 11, nombre: "Fibra Sur", nit: "456" },
         ],
+        empresasRetiradas: [],
+        empresasReleidasEn: null,
         alcanceGlobal: true,
         certificado: {
             huellaSha256: "5f2a9c".padEnd(64, "0"),
@@ -170,6 +172,61 @@ test.describe("Estado de la conexión con Argos", () => {
         await expect(confirmar).toBeHidden();
         await expect(sinc.getByText("En curso").first()).toBeVisible();
         expect(idempotencia).toBeTruthy();
+        await sinDesbordar(page);
+    });
+
+    test("«Releer empresas» avisa qué cambió y muestra las retiradas (contrato 0.18.0)", async ({ page, context, baseURL }, info) => {
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        let datos = estado(CON_ERRORES, false);
+        await page.route(RUTA_ESTADO, (r) => r.fulfill({ json: datos }));
+        let idempotencia: string | null = null;
+        await page.route("**/api/v1/integraciones/conectores/1/releer-empresas", async (r) => {
+            idempotencia = r.request().headers()["idempotency-key"] ?? null;
+            datos = {
+                ...datos,
+                empresas: [{ id: 10, nombre: "Fibra Norte", nit: "123" }, { id: 12, nombre: "Fibra Demo", nit: "" }],
+                empresasRetiradas: [{ id: 11, nombre: "Fibra Sur", retiradaEn: "2026-12-24T04:00:00Z", motivo: "inactiva_en_argos" }],
+                empresasReleidasEn: "2026-12-24T04:00:00Z",
+            };
+            const resultado: Schema<"ResultadoEmpresas"> = {
+                conectorId: 1, origen: "boton", sinRuta: false, leidas: 3, activas: [10, 12], nuevas: [12], actualizadas: [], retiradas: [11], reactivadas: [], demo: [12], listaVacia: false,
+            };
+            await r.fulfill({ json: resultado });
+        });
+        await page.goto("/administracion/integraciones/argos");
+        const empresas = page.getByTestId("empresas");
+        await expect(empresas.getByTestId("empresas-releidas")).toHaveText("Todavía no se releen en Argos.");
+        await expect(empresas.getByTestId("empresas-retiradas")).toHaveCount(0);
+        await empresas.getByRole("button", { name: "Releer empresas" }).click();
+        await expect(page.getByText("Empresas releídas")).toBeVisible();
+        await expect(page.getByText("1 nueva · 1 retirada · 1 marcada como demo. Quedan 2 empresas activas.")).toBeVisible();
+        expect(idempotencia).toBeTruthy();
+        const retiradas = empresas.getByTestId("empresas-retiradas");
+        await expect(retiradas).toContainText("Fibra Sur");
+        await expect(retiradas).toContainText("Argos la desactivó");
+        await expect(empresas.getByRole("list", { name: "Empresas activas" })).toContainText("Fibra Demo");
+        await expect(empresas.getByTestId("empresas-releidas")).toContainText("Releídas en Argos");
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `argos-estado-04-releer-empresas-${info.project.name}.png`), fullPage: true });
+    });
+
+    test("«Releer empresas» con un error lo dice y no cambia la lista", async ({ page, context, baseURL }) => {
+        await simularApi(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.route(RUTA_ESTADO, (r) => r.fulfill({ json: estado(CON_ERRORES, false) }));
+        await page.route("**/api/v1/integraciones/conectores/1/releer-empresas", (r) =>
+            r.fulfill({
+                status: 503,
+                contentType: "application/problem+json",
+                body: JSON.stringify({ type: "urn:iris:problema:argos_no_disponible", title: "Argos no disponible", status: 503, detail: "Argos no respondió; vuelve a intentar en unos minutos" }),
+            }),
+        );
+        await page.goto("/administracion/integraciones/argos");
+        const empresas = page.getByTestId("empresas");
+        await empresas.getByRole("button", { name: "Releer empresas" }).click();
+        await expect(empresas.getByRole("alert")).toContainText("No se pudieron releer: Argos no respondió");
+        await expect(empresas.getByRole("list", { name: "Empresas activas" })).toContainText("Fibra Sur");
         await sinDesbordar(page);
     });
 
