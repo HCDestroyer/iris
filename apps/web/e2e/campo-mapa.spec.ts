@@ -88,9 +88,10 @@ function tesela(url: string): Buffer {
 }
 
 async function simularTeselas(context: BrowserContext) {
-    const teselas = { pedidas: 0, caidas: false };
-    await context.route("https://tile.openstreetmap.org/**", (route) => {
+    const teselas: { pedidas: number; caidas: boolean; enEspera: Promise<void> | null } = { pedidas: 0, caidas: false, enEspera: null };
+    await context.route("https://tile.openstreetmap.org/**", async (route) => {
         teselas.pedidas += 1;
+        await teselas.enEspera;
         if (teselas.caidas) return route.abort("internetdisconnected");
         return route.fulfill({ status: 200, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: tesela(route.request().url()) });
     });
@@ -585,6 +586,82 @@ test("arranque sin sesión, «¿No eres tú?» y otro técnico: no queda nada de
     expect((await guardado(page)).teselas).toBe(1);
     await page.getByRole("button", { name: "¿No eres tú?" }).click();
     await expect.poll(() => guardado(page)).toEqual(NADA);
+});
+
+/** De quién son las teselas del teléfono (la marca que pone la app al entrar). */
+const duenoDelMapa = (page: Page) => page.evaluate(async () => (await (await caches.match("/campo/mapa-de"))?.text()) ?? null);
+
+/** Cierra la sesión desde «Yo» y comprueba que se cerró de verdad: en el servidor y al recargar. */
+async function salirDeVerdad(page: Page, api: ApiCampo) {
+    await pestanaCampo(page, "Yo");
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect.poll(() => api.peticiones.some((p) => p.metodo === "DELETE" && p.ruta === "/api/v1/sesion"), { timeout: 12_000 }).toBe(true);
+    await expect(page).toHaveURL(/entrar=1$/);
+    await page.goto("/campo");
+    await expect(page.getByRole("button", { name: "¿No eres tú?" })).toBeVisible();
+}
+
+test("cerrar sesión no se traba si la base de las anotaciones no contesta, y lo demás se borra", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const { api } = await conTeselasGuardadas(page, context);
+    // Desde aquí, en la página, esa base se abre y nunca contesta (el service worker sigue igual).
+    await page.addInitScript(() => {
+        const abrir = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (nombre: string, version?: number) {
+            if (nombre === "serwist-expiration") return new EventTarget() as unknown as IDBOpenDBRequest;
+            return version === undefined ? abrir.call(this, nombre) : abrir.call(this, nombre, version);
+        };
+    });
+    await page.goto("/campo");
+    await expect(page.getByRole("heading", { name: "Mis órdenes de hoy" })).toBeVisible();
+    await salirDeVerdad(page, api);
+    expect(await page.evaluate(async () => [await caches.has("campo-mapa"), await caches.has("campo-mapa-de")])).toEqual([false, false]);
+});
+
+test("cerrar sesión no se traba si la base de las anotaciones está dañada (sin su índice)", async ({ page, context }) => {
+    test.setTimeout(60_000);
+    await simularTeselas(context);
+    const api = await simularApiCampo(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    await page.goto("/icon.svg");
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolver, rechazar) => {
+                const abrir = indexedDB.open("serwist-expiration", 1);
+                abrir.onupgradeneeded = () => abrir.result.createObjectStore("cache-entries", { keyPath: "id" });
+                abrir.onerror = () => rechazar(abrir.error);
+                abrir.onsuccess = () => {
+                    abrir.result.close();
+                    resolver();
+                };
+            }),
+    );
+    await page.goto("/campo");
+    await expect(page.getByRole("heading", { name: "Mis órdenes de hoy" })).toBeVisible();
+    await salirDeVerdad(page, api);
+});
+
+test("una tesela que pidió un técnico y llega cuando ya entró otro no queda en el teléfono", async ({ page, context, baseURL }) => {
+    test.setTimeout(120_000);
+    const { teselas } = await conTeselasGuardadas(page, context);
+    // El primero acerca el mapa y la red tarda.
+    let soltar = () => {};
+    teselas.enEspera = new Promise((resolver) => (soltar = resolver));
+    const antes = teselas.pedidas;
+    const c = await mapa(page).boundingBox();
+    await page.mouse.move(195, (c?.y ?? 0) + 250);
+    await page.mouse.wheel(0, -600);
+    await expect.poll(() => teselas.pedidas).toBeGreaterThan(antes);
+    // Mientras tanto entra otro en el mismo navegador.
+    await conSesionTecnico(context, baseURL ?? "", TECNICO_B);
+    const otra = await context.newPage();
+    await simularApiCampo(otra);
+    await otra.goto("/campo");
+    await expect.poll(() => duenoDelMapa(otra)).toBe(String(TECNICO_B.id));
+    expect(await guardado(otra)).toEqual(NADA);
+    soltar();
+    await otra.waitForTimeout(2500);
+    expect(await guardado(otra)).toEqual(NADA);
+    expect(await duenoDelMapa(otra)).toBe(String(TECNICO_B.id));
 });
 
 test("se pierde el contexto del mapa: lo dice y «Reintentar» lo dibuja otra vez", async ({ page, context }) => {

@@ -7,7 +7,7 @@ import { ArrowUp, CalendarX, Check, CircleCheck, ChevronDown, ChevronLeft, Circl
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { horaCorta, ventanaCita } from "@/lib/campo/fechas";
 import { comoLlegarA } from "@/lib/campo/gps";
-import { avisosMapa, manejoParada, resumenRuta, sinSobrante, sinTramos, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
+import { avisosMapa, manejoParada, resumenRuta, sinTramos, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
 import { claveManualCampo } from "@/lib/manual/campo";
 import { urlDeVista, useCampo } from "./contexto";
@@ -96,7 +96,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
     const { estado, navegar } = useCampo();
     const trazoRetirado = estado.ruta?.trazoRetirado ?? false;
     const ruta = useMemo(() => {
-        const r = sinSobrante(rutaMapa({ ordenes: estado.ordenes, ruta: estado.ruta }));
+        const r = rutaMapa({ ordenes: estado.ordenes, ruta: estado.ruta });
         return estado.ruta?.trazoRetirado ? sinTramos(r) : r;
     }, [estado.ordenes, estado.ruta]);
     const { yo, permitida, leer } = useMiUbicacion();

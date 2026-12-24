@@ -3,9 +3,9 @@
 // app/campo/registrar-sw.tsx). Cachea el shell para abrir sin señal; la API (/api/*) NUNCA pasa
 // por aquí: los datos sin conexión los guarda @iris/sync en IndexedDB y la cola se envía sola.
 // Lo único de otro sitio que guarda son las teselas del mapa ya vistas (nunca se precargan).
-import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
+import type { PrecacheEntry, SerwistGlobalConfig, SerwistPlugin } from "serwist";
 import { CacheFirst, ExpirationPlugin, NetworkFirst, Serwist, StaleWhileRevalidate } from "serwist";
-import { CACHE_TESELAS, DIAS_TESELAS, esTesela, hayDuenoDelMapa, MAX_TESELAS } from "../lib/campo/teselas";
+import { CACHE_TESELAS, DIAS_TESELAS, duenoDelMapa, esTesela, MAX_TESELAS, quitarTesela } from "../lib/campo/teselas";
 
 declare global {
     interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -16,6 +16,23 @@ declare global {
 declare const self: ServiceWorkerGlobalScope;
 
 const SHELL = "/campo";
+
+/**
+ * Una tesela solo se guarda para el técnico que la pidió: el dueño se lee al empezar la petición, se
+ * compara antes de guardar y otra vez después. Si cambió (salió, o entró otro mientras la red tardaba),
+ * no queda ni ella ni su anotación (`lib/campo/teselas.ts`).
+ */
+function soloDeQuienLaPidio(): SerwistPlugin {
+    return {
+        handlerWillStart: async ({ state }) => {
+            if (state) state.dueno = await duenoDelMapa();
+        },
+        cacheWillUpdate: async ({ response, state }) => (response.status === 200 && state?.dueno && (await duenoDelMapa()) === state.dueno ? response : null),
+        cacheDidUpdate: async ({ request, state }) => {
+            if (!state?.dueno || (await duenoDelMapa()) !== state.dueno) await quitarTesela(request.url);
+        },
+    };
+}
 
 const serwist = new Serwist({
     precacheEntries: self.__SW_MANIFEST,
@@ -48,9 +65,10 @@ const serwist = new Serwist({
             handler: new CacheFirst({
                 cacheName: CACHE_TESELAS,
                 plugins: [
-                    // Solo con la sesión de un técnico abierta (`lib/campo/teselas.ts`).
-                    { cacheWillUpdate: async ({ response }) => (response.status === 200 && (await hayDuenoDelMapa()) ? response : null) },
+                    soloDeQuienLaPidio(),
                     new ExpirationPlugin({ maxEntries: MAX_TESELAS, maxAgeSeconds: DIAS_TESELAS * 24 * 60 * 60, purgeOnQuotaError: true }),
+                    // Otra vez, ya con la anotación de `ExpirationPlugin` escrita.
+                    soloDeQuienLaPidio(),
                 ],
             }),
         },
