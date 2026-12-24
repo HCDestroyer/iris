@@ -525,8 +525,18 @@ func TestRutaPosicionDeSalidaSoloConPermiso(t *testing.T) {
 	if v.OrigenSalida != "posicion" || v.SalidaLat != nil || v.SalidaLon != nil || v.Geometria != nil {
 		t.Fatalf("lectura no ve la posición: %+v %v", v.Ruta, v.Geometria)
 	}
+	// Ni lo que la deja deducir: viajes, horas estimadas y totales.
+	ocultos := func(x agenda.Ruta) bool {
+		return x.PosicionOculta && !x.ExcedeTurno && x.FueraDeVentana == 0 && x.DistanciaM == 0 && x.ViajeSeg == 0 && x.TerminaEn == nil && x.DistanciaOriginalM == nil && x.ViajeOriginalSeg == nil
+	}
+	if p := v.Paradas[0]; !ocultos(v.Ruta) || p.OrdenID != o.ID || p.LlegadaEstimada != nil || p.SalidaEstimada != nil || p.ViajeSeg != 0 || p.DistanciaM != 0 {
+		t.Fatalf("lectura deduce la posición: %+v %+v", v.Ruta, v.Paradas[0])
+	}
+	if r.PosicionOculta || r.DistanciaM == 0 || r.Paradas[0].LlegadaEstimada == nil {
+		t.Fatalf("despacho sí ve los tiempos: %+v", r.Ruta)
+	}
 	for _, l := range deber(e.ag.ListarRutas.Ejecutar(lec, agenda.EntradaListarRutas{Fecha: "2026-10-28", TecnicoID: s.tec}))(t).Data {
-		if l.SalidaLat != nil || l.SalidaLon != nil {
+		if l.SalidaLat != nil || l.SalidaLon != nil || !ocultos(l) {
 			t.Fatalf("lista para lectura: %+v", l)
 		}
 	}

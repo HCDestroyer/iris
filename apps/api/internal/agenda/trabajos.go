@@ -50,5 +50,6 @@ func TrabajoPeriodicoZonas(intervalo time.Duration) *river.PeriodicJob {
 func (m *Modulo) RegistrarTrabajos(bd nucleo.BD) func(*river.Workers) {
 	return func(w *river.Workers) {
 		river.AddWorker(w, &TrabajadorEspejoZonas{BD: bd, Modulo: m})
+		river.AddWorker(w, &TrabajadorRecalcularRutas{BD: bd, Modulo: m})
 	}
 }

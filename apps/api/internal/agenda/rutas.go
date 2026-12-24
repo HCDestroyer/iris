@@ -248,6 +248,8 @@ func (m *Modulo) Registrar(api huma.API) {
 	proponer.Description += " Ordena las citas del técnico ese día (las ya en camino, en sitio o terminadas van primero, en el orden real)" +
 		" para llegar dentro de la ventana acordada con el cliente con el menor viaje (OSRM /table; trazo con /route), con la duración" +
 		" estimada por tipo de orden. Si OSRM no responde, ordena por ventana y distancia en línea recta y lo dice (`degradada`, `motivoMotor`)." +
+		" `salida` elige de dónde sale (422 `sin_base`, `sin_posicion`; `posicion` exige `campo.ver_posiciones`). `distanciaOriginalM` y" +
+		" `viajeOriginalSeg` dicen lo que se manejaría en el orden de las citas (el ahorro)." +
 		" Crea o rehace el borrador (una publicada no se toca hasta publicar otra). 422 `ruta_vacia`, `demasiadas_paradas`," +
 		" `validacion` (ordenIds). Emite `ruta.propuesta`."
 	huma.Register(api, proponer, func(ctx context.Context, in *conClave[EntradaProponerRuta]) (*cuerpo[RutaDetalle], error) {

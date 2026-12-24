@@ -27,6 +27,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/comercial"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
@@ -165,7 +166,12 @@ func correr() error {
 	if err != nil {
 		return err
 	}
-	cmp := campo.Nuevo(campo.Config{Equipos: pend, AsegurarArgos: conectorArgos.AsegurarInstantanea, Inventario: campo.InventarioDeArgos(conectorArgos), Planes: conectorArgos, Posiciones: lpos,
+	// Rutas desactualizadas: el worker las vuelve a proponer con las mismas calles que la API.
+	osrm, err := agenda.OSRMDesdeEntorno()
+	if err != nil {
+		return err
+	}
+	cmp := campo.Nuevo(campo.Config{Agenda: agenda.Nuevo(agenda.Config{Enrutador: osrm}), Equipos: pend, AsegurarArgos: conectorArgos.AsegurarInstantanea, Inventario: campo.InventarioDeArgos(conectorArgos), Planes: conectorArgos, Posiciones: lpos,
 		Encuestas: sop.GenerarEncuestaOrden, Soporte: sop, ArgosEquipos: campo.EquiposDeArgos(conectorArgos)})
 	cmp.SuscribirRetiros(bus, pool, log)
 	// Corte manual del cable pedido por Argos (contrato 0.15.0 §13.2, B34).

@@ -62,7 +62,7 @@ Postgres 16 con un schema por módulo. Los ids son `bigint` (identity), salvo lo
 - `cuadrillas`, `zonas` (espejo de Argos más polígono propio opcional)
 - `turnos` (técnico, día de la semana, inicio, fin), `ausencias`
 - `citas` (orden_id, técnico, inicio, fin, ventana acordada con el cliente)
-- `rutas` (técnico, fecha, estado `borrador` | `publicada`, distancia y duración estimadas), `ruta_paradas` (orden_id, posición, llegada estimada)
+- `rutas` (técnico, fecha, estado `borrador` | `publicada`, distancia y duración estimadas, y las que tendría en el orden de las citas: el ahorro), `ruta_paradas` (orden_id, posición, llegada estimada, prioridad)
 
 ## comercial
 
