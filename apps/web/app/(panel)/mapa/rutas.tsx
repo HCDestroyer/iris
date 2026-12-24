@@ -1,24 +1,28 @@
 "use client";
 
 import { avisar, Aviso, Boton, cn, Esqueleto, EstadoVacio, FilaLista, GrupoSegmentado, InsigniaEstado, ListaFilas, MenuAcciones, type TonoIconoFila } from "@iris/ui";
-import { ArrowDown, ArrowUp, ArrowUpDown, Bot, ChevronLeft, Clock, EyeOff, Flag, House, Leaf, ListOrdered, MapPin, Route as IconoRuta, Send, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Bot, ChevronLeft, Clock, EyeOff, Flag, Leaf, ListOrdered, MapPin, Route as IconoRuta, Send, Sparkles, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { textoDistancia } from "@iris/sync/campo";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AvisoErrorRuta, AvisosRuta, useAccionesRuta, type PeticionRuta } from "@/componentes/despacho/acciones-ruta";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AvisoErrorRuta, BOTONES_DEBAJO, AvisosRuta, useAccionesRuta, type PeticionRuta } from "@/componentes/despacho/acciones-ruta";
+import { SaleDe } from "@/componentes/despacho/sale-de";
 import type { Encuadre, LineaRuta, PuntoParada, PuntoSalida } from "@/componentes/despacho/mapa";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, resolver } from "@/lib/api/cliente";
 import { horaDe, type Dia } from "@/lib/despacho/fechas";
+import { crearRelectura } from "@/lib/despacho/vivo";
 import {
     ahorroDeRuta,
     coordenadasDeGeometria,
     coordenadasReales,
+    detalleSinUbicacion,
     ordenTrasMover,
     presentacionRuta,
     rutaPorTecnico,
     rutasDelDia,
+    sePuedeProponer,
     sePuedeReordenar,
     TEXTO_POSICION_OCULTA,
     textoParadas,
@@ -54,78 +58,102 @@ function InsigniaAutomatica() {
 export function ListaRutas({
     cabecera,
     lectura,
+    agenda,
     conOrdenes,
     veRutas,
     alElegir,
+    enfocar,
     className,
 }: {
     cabecera: ReactNode;
     lectura: Lectura<Ruta[] | null>;
+    /** Lectura de las órdenes de hoy: sin ella no se sabe quién falta, y se dice. */
+    agenda: { estado: "sin_permiso" | "cargando" | "listo" } | { estado: "error"; error: unknown; reintentar: () => void };
     conOrdenes: readonly TecnicoConOrdenes[];
     veRutas: boolean;
     alElegir: (tecnicoId: number) => void;
+    /** Al volver de una ruta, el foco regresa a su fila. */
+    enfocar: number | null;
     className?: string;
 }) {
     const todas = lectura.estado === "listo" ? (lectura.datos ?? []) : [];
     const rutas = rutaPorTecnico(todas);
+    const caja = useRef<HTMLDivElement>(null);
+    const [alVolverA] = useState(enfocar);
+    useEffect(() => {
+        if (alVolverA !== null) caja.current?.querySelector<HTMLElement>(`[data-ruta-tecnico="${alVolverA}"] button, [data-sin-ruta="${alVolverA}"] button`)?.focus();
+    }, [alVolverA]);
     const sinRuta = lectura.estado === "listo" && lectura.datos ? conOrdenes.filter((t) => !rutas.some((r) => r.tecnicoId === t.tecnicoId)) : [];
     const vacio = !veRutas ? (
         <EstadoVacio icono={IconoRuta} titulo="Falta un permiso" descripcion="Hace falta el permiso «rutas.ver» para ver las rutas de los técnicos." />
     ) : lectura.estado === "error" ? (
         <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las rutas de hoy" />
-    ) : lectura.estado === "cargando" ? (
+    ) : agenda.estado === "error" ? (
+        <ErrorLectura error={agenda.error} reintentar={agenda.reintentar} que="las órdenes de hoy" />
+    ) : lectura.estado === "cargando" || agenda.estado === "cargando" ? (
         <div className="grid w-full gap-2" aria-busy="true" aria-label="Cargando rutas">
             <Esqueleto className="h-12" />
             <Esqueleto className="h-12" />
             <Esqueleto className="h-12" />
         </div>
+    ) : agenda.estado === "sin_permiso" ? (
+        <EstadoVacio icono={IconoRuta} titulo="Todavía no hay rutas para hoy" descripcion="Para ver quién tiene órdenes y le falta la ruta hace falta el permiso «agenda.ver»." />
     ) : (
         <EstadoVacio icono={IconoRuta} titulo="Nadie tiene órdenes hoy" descripcion="Cuando programes órdenes para hoy, aquí se arma la ruta de cada técnico." />
     );
+    // Con rutas a la vista, lo que falte de la agenda se dice arriba (no se da por hecho que no falta nadie).
+    const falta =
+        rutas.length === 0 ? null : agenda.estado === "error" ? (
+            <ErrorLectura error={agenda.error} reintentar={agenda.reintentar} que="las órdenes de hoy" />
+        ) : agenda.estado === "sin_permiso" ? (
+            <p className="text-xs text-muted-foreground">Sin el permiso «agenda.ver» no se ve a quién le falta la ruta.</p>
+        ) : null;
     return (
-        <ListaFilas etiqueta="Rutas de hoy" cabecera={cabecera} className={className} vacio={vacio}>
-            {[
-                ...rutas.map((r) => {
-                    const e = presentacionRuta(r);
-                    const otra = r.estado === "borrador" && rutasDelDia(todas.filter((x) => x.tecnicoId === r.tecnicoId)).publicada !== null;
-                    return (
+        <div ref={caja} className="flex min-h-0 flex-1 flex-col lg:h-full">
+            <ListaFilas etiqueta="Rutas de hoy" cabecera={cabecera || falta ? <>{cabecera}{falta}</> : undefined} className={className} vacio={vacio}>
+                {[
+                    ...rutas.map((r) => {
+                        const e = presentacionRuta(r);
+                        const otra = r.estado === "borrador" && rutasDelDia(todas.filter((x) => x.tecnicoId === r.tecnicoId)).publicada !== null;
+                        return (
+                            <FilaLista
+                                key={r.tecnicoId}
+                                data-ruta-tecnico={r.tecnicoId}
+                                icono={IconoRuta}
+                                tonoIcono={TONO_FICHA[e.tono as keyof typeof TONO_FICHA] ?? "neutro"}
+                                titulo={r.tecnicoNombre}
+                                detalle={[textoParadas(r.totalParadas), r.posicionOculta ? null : textoDistancia(r.distanciaM), otra ? "sigue con la publicada" : `sale ${horaDe(r.saleEn)}`].filter(Boolean).join(" · ")}
+                                etiqueta={`Ver la ruta de ${r.tecnicoNombre}`}
+                                alAbrir={() => alElegir(r.tecnicoId)}
+                                className={ESTADOS_DEBAJO}
+                                extremoTelefono="debajo"
+                                extremo={
+                                    <span className="flex flex-wrap items-center gap-1.5">
+                                        <InsigniaRuta ruta={r} />
+                                        {r.automatica && r.estado === "borrador" ? <InsigniaAutomatica /> : null}
+                                    </span>
+                                }
+                            />
+                        );
+                    }),
+                    ...sinRuta.map((t) => (
                         <FilaLista
-                            key={r.tecnicoId}
-                            data-ruta-tecnico={r.tecnicoId}
+                            key={t.tecnicoId}
+                            data-sin-ruta={t.tecnicoId}
                             icono={IconoRuta}
-                            tonoIcono={TONO_FICHA[e.tono as keyof typeof TONO_FICHA] ?? "neutro"}
-                            titulo={r.tecnicoNombre}
-                            detalle={[textoParadas(r.totalParadas), r.posicionOculta ? null : textoDistancia(r.distanciaM), otra ? "sigue con la publicada" : `sale ${horaDe(r.saleEn)}`].filter(Boolean).join(" · ")}
-                            etiqueta={`Ver la ruta de ${r.tecnicoNombre}`}
-                            alAbrir={() => alElegir(r.tecnicoId)}
+                            tonoIcono="neutro"
+                            titulo={t.nombre}
+                            detalle={`${t.total} ${t.total === 1 ? "orden" : "órdenes"} hoy`}
+                            etiqueta={`Ver a ${t.nombre}, sin ruta`}
+                            alAbrir={() => alElegir(t.tecnicoId)}
                             className={ESTADOS_DEBAJO}
                             extremoTelefono="debajo"
-                            extremo={
-                                <span className="flex flex-wrap items-center gap-1.5">
-                                    <InsigniaRuta ruta={r} />
-                                    {r.automatica && r.estado === "borrador" ? <InsigniaAutomatica /> : null}
-                                </span>
-                            }
+                            extremo={<InsigniaEstado tono="neutral" icono={Clock} texto="Sin ruta" />}
                         />
-                    );
-                }),
-                ...sinRuta.map((t) => (
-                    <FilaLista
-                        key={t.tecnicoId}
-                        data-sin-ruta={t.tecnicoId}
-                        icono={IconoRuta}
-                        tonoIcono="neutro"
-                        titulo={t.nombre}
-                        detalle={`${t.total} ${t.total === 1 ? "orden" : "órdenes"} hoy`}
-                        etiqueta={`Ver a ${t.nombre}, sin ruta`}
-                        alAbrir={() => alElegir(t.tecnicoId)}
-                        className={ESTADOS_DEBAJO}
-                        extremoTelefono="debajo"
-                        extremo={<InsigniaEstado tono="neutral" icono={Clock} texto="Sin ruta" />}
-                    />
-                )),
-            ]}
-        </ListaFilas>
+                    )),
+                ]}
+            </ListaFilas>
+        </div>
     );
 }
 
@@ -144,7 +172,10 @@ type PropsRutaElegida = {
     alVolver: () => void;
     /** Lo que devolvió una acción entra a la lista al momento. */
     alRuta: (r: RutaDetalle) => void;
-    alRecargar: () => void;
+    /** Lo leído al pulsar «Recargar»: reemplaza las de este técnico en la lista. */
+    alRecargar: (suyas: Ruta[]) => void;
+    /** Ve ubicaciones ahora mismo (puede perderlo con la pantalla abierta). */
+    vePosiciones: boolean;
     /** Estable (`useState`): recibe el dibujo de la ruta, o `null` al salir. */
     alDibujo: (d: DibujoRuta | null) => void;
     /** Abre «Poner la bodega»; sin él, la persona no puede editar fichas. */
@@ -158,34 +189,56 @@ export function RutaElegida(p: PropsRutaElegida) {
     const { borrador, publicada } = rutasDelDia(rutas.filter((r) => r.tecnicoId === tecnicoId));
     const [vista, setVista] = useState<"borrador" | "publicada">("borrador");
     const [reciente, setReciente] = useState<RutaDetalle | null>(null);
+    const [propuestaNueva, setPropuestaNueva] = useState(false);
+    const elegida = vista === "publicada" ? (publicada ?? borrador) : (borrador ?? publicada);
     const acciones = useAccionesRuta({
         tecnicoId,
         nombre,
         dia,
+        borrador,
         alHecho: (r, texto) => {
-            setVista("borrador");
+            // Mirando la publicada, la pantalla se queda ahí y avisa: «Publicar» no aparece de golpe bajo el dedo.
+            const seQueda = r.estado === "borrador" && elegida?.estado === "publicada";
+            setVista(seQueda ? "publicada" : "borrador");
+            setPropuestaNueva(seQueda);
             setReciente(r);
             alRuta(r);
             avisar({ titulo: texto });
         },
+        alRecargar: (suyas, detalle) => {
+            setReciente(detalle);
+            p.alRecargar(suyas);
+        },
     });
-    const elegida = vista === "publicada" ? (publicada ?? borrador) : (borrador ?? publicada);
     useEffect(() => () => alDibujo(null), [alDibujo]);
+    // Al abrir una ruta el foco entra a ella; el contenedor no cambia mientras carga.
+    const seccion = useRef<HTMLElement>(null);
+    useEffect(() => seccion.current?.focus({ preventScroll: true }), []);
 
     const error = (
-        <AvisoErrorRuta
-            error={acciones.error}
-            recargar={() => {
-                acciones.limpiarError();
-                p.alRecargar();
-            }}
-            repetir={(x) => void acciones.ejecutar(x)}
-            ponerBase={p.ponerBase}
-        />
+        <>
+            {propuestaNueva && borrador && elegida?.estado === "publicada" ? (
+                <Aviso
+                    tono="info"
+                    titulo="Hay una propuesta nueva"
+                    data-testid="propuesta-nueva"
+                    className={BOTONES_DEBAJO}
+                    accion={
+                        <Boton variante="secundario" tamano="sm" onClick={() => setVista("borrador")}>
+                            Verla
+                        </Boton>
+                    }
+                >
+                    Sigues viendo la publicada, que es la que tiene el técnico.
+                </Aviso>
+            ) : null}
+            <AvisoErrorRuta error={acciones.error} ocupado={acciones.enviando} recargar={acciones.recargar} ejecutar={acciones.ejecutar} ponerBase={p.ponerBase} />
+        </>
     );
 
     return (
-        <section aria-label={`Ruta de ${nombre}`} data-testid="ruta-elegida" className="surface-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-lg:rounded-none! max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none!">
+        <section ref={seccion} tabIndex={-1} aria-label={`Ruta de ${nombre}`} data-testid="ruta-elegida" className="surface-card outline-none flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-lg:rounded-none! max-lg:border-0! max-lg:bg-transparent! max-lg:shadow-none!">
+            {acciones.confirmacion}
             {p.cabecera ? <div className="flex-none border-b border-separador px-3.5 py-3">{p.cabecera}</div> : null}
             {elegida ? (
                 <Detalle
@@ -194,6 +247,7 @@ export function RutaElegida(p: PropsRutaElegida) {
                     ruta={elegida}
                     reciente={reciente}
                     enviando={acciones.enviando}
+                    recienPropuesta={acciones.recienPropuesta}
                     ejecutar={acciones.ejecutar}
                     error={error}
                     versiones={
@@ -251,31 +305,54 @@ function Detalle({
     ruta,
     reciente,
     enviando,
+    recienPropuesta,
     ejecutar,
     error,
     versiones,
     nombre,
     pulso,
+    vePosiciones,
     compacta,
     alAmpliar,
     alVolver,
     alDibujo,
     ponerBase,
-}: PropsRutaElegida & { ruta: Ruta; reciente: RutaDetalle | null; enviando: boolean; ejecutar: (p: PeticionRuta) => Promise<void>; error: ReactNode; versiones: ReactNode }) {
+}: PropsRutaElegida & { ruta: Ruta; reciente: RutaDetalle | null; enviando: boolean; recienPropuesta: boolean; ejecutar: (p: PeticionRuta) => Promise<void>; error: ReactNode; versiones: ReactNode }) {
     const { puede } = useSesion();
     const router = useRouter();
     const [ordenando, setOrdenando] = useState(false);
     const lectura = useLectura<RutaDetalle>((signal) => resolver(api().GET("/api/v1/rutas/{id}", { params: { path: { id: ruta.id } }, signal })));
-    const { refrescar } = lectura;
-    // Al entrar ya se lee: solo lo que cambia después (aviso en vivo, otra versión en la lista) relee.
-    const [alEntrar] = useState({ pulso, version: ruta.version });
+    const { refrescar, reemplazar } = lectura;
+    const leido = lectura.estado === "listo";
+    // Un aviso durante una lectura no se pierde: se lee otra vez al terminar (también durante la primera).
+    const releer = useRef<(() => Promise<void>) | null>(null);
     useEffect(() => {
-        if (pulso !== alEntrar.pulso || ruta.version !== alEntrar.version) void refrescar({ silencioso: true });
-    }, [pulso, ruta.version, alEntrar, refrescar]);
+        releer.current = crearRelectura(() => refrescar({ silencioso: true }));
+    }, [refrescar]);
+    const atendido = useRef({ pulso, version: ruta.version });
+    useEffect(() => {
+        if (!leido || (atendido.current.pulso === pulso && atendido.current.version === ruta.version)) return;
+        atendido.current = { pulso, version: ruta.version };
+        void releer.current?.();
+    }, [pulso, ruta.version, leido]);
 
+    // Lo que devolvió una acción (o «Recargar») se ve al momento; una lectura más nueva lo reemplaza.
+    const suya = reciente?.id === ruta.id ? reciente : null;
+    useEffect(() => {
+        if (suya) reemplazar(suya);
+    }, [suya, reemplazar]);
     const leida = lectura.estado === "listo" ? lectura.datos : null;
-    // La respuesta de la acción se ve al momento; una lectura igual o más nueva la reemplaza.
-    const d = reciente?.id === ruta.id && (!leida || reciente.version > leida.version) ? reciente : leida;
+    const entera = suya && (!leida || suya.version > leida.version) ? suya : leida;
+    const d = useMemo(() => (entera && !vePosiciones ? detalleSinUbicacion(entera) : entera), [entera, vePosiciones]);
+
+    const listaParadas = useRef<HTMLOListElement>(null);
+    /** «Paradas» desaparece al ampliar: el foco pasa a la lista. */
+    const irAParadas = useRef(false);
+    useEffect(() => {
+        if (!irAParadas.current || compacta) return;
+        irAParadas.current = false;
+        listaParadas.current?.focus({ preventScroll: true });
+    }, [compacta]);
 
     const dibujo = useMemo(() => (d ? dibujoDeRuta(d) : null), [d]);
     useEffect(() => alDibujo(dibujo), [dibujo, alDibujo]);
@@ -290,9 +367,10 @@ function Detalle({
     }
 
     const paradas = d.paradas ?? [];
-    const puedeProponer = puede(["rutas.proponer"]) && d.estado !== "reemplazada";
+    const puedeProponer = puede(["rutas.proponer"]) && sePuedeProponer(d);
     const reordenable = puedeProponer && sePuedeReordenar(d);
-    const publicable = d.estado === "borrador" && !d.desactualizada && puede(["rutas.publicar"]);
+    const publicable = d.estado === "borrador" && puede(["rutas.publicar"]);
+    // La versión del borrador que se ve; mirando la publicada, `useAccionesRuta` pone la del borrador que haya.
     const version = d.estado === "borrador" ? { version: d.version } : {};
     const proponer = () => void ejecutar({ accion: "proponer", salida: d.salida, ...version });
     const textoProponer = d.modo === "manual" ? "Que la ordene Iris" : "Volver a proponer";
@@ -323,14 +401,25 @@ function Detalle({
                     </Encabezado>
                     {versiones}
                     {error}
-                    <AvisosRuta ruta={d} />
+                    <AvisosRuta
+                        ruta={d}
+                        proponer={
+                            puedeProponer ? (
+                                <Boton variante="secundario" tamano="sm" disabled={enviando} onClick={proponer}>
+                                    <Sparkles />
+                                    {textoProponer}
+                                </Boton>
+                            ) : null
+                        }
+                    />
                     <Ahorro ruta={d} />
                     {puedeProponer ? (
                         <SaleDe
                             ruta={d}
                             enviando={enviando}
-                            vePosiciones={puede(["campo.ver_posiciones"])}
-                            alCambiar={(salida) => void ejecutar({ accion: "proponer", salida, ...version, ...(ordenManual ? { ordenIds: ordenManual } : {}) })}
+                            vePosiciones={vePosiciones}
+                            esHoy
+                            alCambiar={(salida) => void ejecutar({ accion: "proponer", salida, ...version, ...(ordenManual ? { ordenIds: ordenManual, desde: d.id } : {}) })}
                             ponerBase={ponerBase}
                         />
                     ) : null}
@@ -338,7 +427,7 @@ function Detalle({
                 {conParadas ? (
                     <>
                         {paradas.some((x) => x.oculta) ? <p className="px-4 pb-2 text-xs text-muted-foreground">Hay paradas fuera de tu alcance: se ve solo su lugar y el mapa no dibuja el trazo.</p> : null}
-                        <ol aria-label="Paradas" className="divide-y divide-separador border-t border-separador">
+                        <ol ref={listaParadas} tabIndex={-1} aria-label="Paradas" className="outline-none divide-y divide-separador border-t border-separador">
                             {paradas.map((x, i) => (
                                 <FilaParada
                                     key={`${x.posicion}:${x.ordenId}`}
@@ -347,7 +436,7 @@ function Detalle({
                                     subir={reordenable ? ordenTrasMover(paradas, i, -1) : null}
                                     bajar={reordenable ? ordenTrasMover(paradas, i, 1) : null}
                                     enviando={enviando}
-                                    mover={(ordenIds) => void ejecutar({ accion: "proponer", version: d.version, ordenIds, salida: d.salida })}
+                                    mover={(ordenIds) => void ejecutar({ accion: "proponer", version: d.version, ordenIds, desde: d.id, salida: d.salida })}
                                 />
                             ))}
                         </ol>
@@ -356,18 +445,23 @@ function Detalle({
             </div>
             <div className="flex flex-none gap-2.5 border-t border-separador p-3.5 max-lg:border-0 max-lg:px-4 max-lg:py-2">
                 {publicable ? (
-                    <Boton className="flex-1 max-lg:h-12" disabled={enviando} onClick={() => void ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
+                    <Boton className="flex-1 max-lg:h-12" disabled={enviando || recienPropuesta || d.desactualizada} onClick={() => void ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
                         <Send />
                         Publicar al técnico
                     </Boton>
-                ) : puedeProponer && (d.desactualizada || !reordenable) ? (
-                    <Boton className="flex-1 max-lg:h-12" variante={d.desactualizada ? "primario" : "secundario"} disabled={enviando} onClick={proponer}>
+                ) : puedeProponer && !d.desactualizada && !reordenable ? (
+                    <Boton className="flex-1 max-lg:h-12" variante="secundario" disabled={enviando} onClick={proponer}>
                         <Sparkles />
                         {textoProponer}
                     </Boton>
                 ) : null}
                 {compacta ? (
-                    <Boton variante="contorno" className={cn("max-lg:h-12", !puedeProponer && !publicable && "flex-1")} onClick={alAmpliar}>
+                    <Boton variante="contorno" className={cn("max-lg:h-12", !puedeProponer && !publicable && "flex-1")}
+                        onClick={() => {
+                            irAParadas.current = true;
+                            alAmpliar();
+                        }}
+                    >
                         <ListOrdered />
                         Paradas
                     </Boton>
@@ -407,45 +501,6 @@ function Ahorro({ ruta }: { ruta: RutaDetalle }) {
                 <p className="text-sm font-bold">{a.titulo}</p>
                 <p className="text-xs">{a.detalle}</p>
             </div>
-        </div>
-    );
-}
-
-function SaleDe({ ruta, enviando, vePosiciones, alCambiar, ponerBase }: { ruta: RutaDetalle; enviando: boolean; vePosiciones: boolean; alCambiar: (s: "base" | "posicion") => void; ponerBase?: (() => void) | undefined }) {
-    const nota =
-        ruta.origenSalida === "ultima_parada"
-            ? "Ya empezó: la ruta sigue desde la última parada hecha."
-            : ruta.origenSalida === "primera_parada"
-              ? "No tiene bodega puesta: la ruta empieza en la primera parada."
-              : !vePosiciones
-                ? "Para «Donde está» hace falta ver ubicaciones (campo.ver_posiciones)."
-                : null;
-    const valor = ruta.origenSalida === "base" || ruta.origenSalida === "posicion" ? ruta.origenSalida : undefined;
-    return (
-        <div className="grid gap-1.5" data-testid="sale-de">
-            <div className="flex items-center gap-3">
-                <span className="flex-none text-sm text-muted-foreground">Sale de</span>
-                <GrupoSegmentado<"base" | "posicion">
-                    etiqueta="Sale de"
-                    className="flex-1 flex-nowrap rounded-xl bg-relleno p-1 [&>*]:flex-1"
-                    claseOpcion="h-9 text-[0.8125rem] rounded-lg"
-                    deshabilitado={enviando}
-                    valor={valor}
-                    alCambiar={alCambiar}
-                    opciones={[{ valor: "base", etiqueta: "Bodega" }, ...(vePosiciones || valor === "posicion" ? [{ valor: "posicion" as const, etiqueta: "Donde está" }] : [])]}
-                />
-            </div>
-            {nota ? (
-                <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    {nota}
-                    {ruta.origenSalida === "primera_parada" && ponerBase ? (
-                        <Boton variante="enlace" tamano="sm" className="h-auto p-0 text-xs" onClick={ponerBase}>
-                            <House />
-                            Poner la bodega
-                        </Boton>
-                    ) : null}
-                </p>
-            ) : null}
         </div>
     );
 }

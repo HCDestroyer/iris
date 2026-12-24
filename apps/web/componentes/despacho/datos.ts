@@ -126,12 +126,16 @@ export function useAsignables(consulta: ConsultaAsignables | null): EstadoAsigna
 /**
  * Últimas posiciones de los técnicos con refresco periódico; `leidaEn` es la hora local de la
  * lectura. Sin `activo` (sin `campo.ver_posiciones`) no se pide nada (`null`). Con `intervaloMs` en
- * `null` no hay refresco propio: lo pide quien la usa (el Mapa, con su flujo en vivo).
+ * `null` no hay refresco propio: lo pide quien la usa (el Mapa, con su flujo en vivo). `alError` se
+ * entera también de los fallos de las relecturas silenciosas.
  */
-export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, intervaloMs: number | null) {
+export function usePosiciones(filtros: FiltrosDespacho, activo: boolean, intervaloMs: number | null, alError?: (error: unknown) => void) {
     const lectura = useLectura<{ respuesta: UltimasPosiciones; leidaEn: number } | null>(async (signal) => {
         if (!activo) return null;
-        const respuesta = await resolver(api().GET("/api/v1/campo/posiciones/ultimas", { params: { query: query(filtros) }, signal }));
+        const respuesta = await resolver(api().GET("/api/v1/campo/posiciones/ultimas", { params: { query: query(filtros) }, signal })).catch((e: unknown) => {
+            if (!signal.aborted) alError?.(e);
+            throw e;
+        });
         return { respuesta, leidaEn: Date.now() };
     });
     const { refrescar } = lectura;

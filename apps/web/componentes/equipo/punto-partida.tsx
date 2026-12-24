@@ -20,9 +20,12 @@ export function DialogoPuntoPartida({ tecnico: abierta, alCerrar, alGuardar }: {
     const [punto, setPunto] = useState<{ lat: number; lon: number } | null>(null);
     const [enviando, setEnviando] = useState(false);
     const [error, setError] = useState<unknown>(null);
-    const clave = useClaveIdempotencia(punto ? `${punto.lat},${punto.lon}` : "");
+    // Guardar y quitar son acciones distintas: cada una con su clave (la misma con otro cuerpo daría 422).
+    const claveGuardar = useClaveIdempotencia(punto ? `${tecnico.version}:${punto.lat},${punto.lon}` : "");
+    const claveQuitar = useClaveIdempotencia(tecnico.version);
 
     async function guardar(base: { lat: number; lon: number } | null) {
+        const clave = base ? claveGuardar : claveQuitar;
         setError(null);
         setEnviando(true);
         try {
@@ -91,13 +94,12 @@ export function DialogoPuntoPartida({ tecnico: abierta, alCerrar, alGuardar }: {
                         <Boton variante="contorno" disabled={enviando} onClick={() => void guardar(null)}>
                             Quitarlo
                         </Boton>
-                    ) : (
-                        <DialogoCerrar asChild>
-                            <Boton variante="contorno" disabled={enviando}>
-                                Cancelar
-                            </Boton>
-                        </DialogoCerrar>
-                    )}
+                    ) : null}
+                    <DialogoCerrar asChild>
+                        <Boton variante="contorno" disabled={enviando}>
+                            Cancelar
+                        </Boton>
+                    </DialogoCerrar>
                     <BotonEnviar enviando={enviando} textoEnviando="Guardando…" faltan={punto ? [] : ["el lugar"]} motivo="Mueve el mapa para elegir el lugar">
                         Guardar aquí
                     </BotonEnviar>

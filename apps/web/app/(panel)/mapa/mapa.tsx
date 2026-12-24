@@ -24,7 +24,7 @@ import {
     VistaRapida,
     type TonoIconoFila,
 } from "@iris/ui";
-import { ClipboardList, Eye, MapPin, MapPinOff, Radio, RefreshCw, Route, Sparkles, SquareArrowOutUpRight, UserRoundPlus } from "lucide-react";
+import { ClipboardList, Eye, MapPin, MapPinOff, Radio, RefreshCw, Route, Sparkles, SquareArrowOutUpRight, UserRoundPlus, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -36,12 +36,12 @@ import { useVivoDespacho } from "@/componentes/despacho/vivo";
 import { DialogoPuntoPartida } from "@/componentes/equipo/punto-partida";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { mensajeDeError } from "@/lib/api/errores";
+import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { avisoOrden } from "@/lib/avisos";
 import type { Calendario, Tecnico } from "@/lib/despacho/calendario";
-import { diaDesdeIso, etiquetaDiaLarga, horaDe, hoyGuatemala, rangoUtc, textoAntiguedad } from "@/lib/despacho/fechas";
+import { diaDesdeIso, etiquetaDiaLarga, horaDe, hoyGuatemala, rangoUtc, textoAntiguedad, type Dia } from "@/lib/despacho/fechas";
 import { antiguedadAhora, FRESCURAS, frescura, iniciales } from "@/lib/despacho/posiciones";
-import { conRuta, rutaPorTecnico, tecnicosConOrdenes, type Ruta } from "@/lib/despacho/rutas";
+import { conRuta, conRutasDe, rutaPorTecnico, rutaSinUbicacion, tecnicosConOrdenes, type Ruta } from "@/lib/despacho/rutas";
 import { equipoDeHoy, ESTADOS_TECNICO, type TecnicoHoy } from "@/lib/inicio/equipo";
 import { useLectura, type Lectura } from "@/lib/lectura";
 import { TIPOS_ORDEN, type Orden } from "@/lib/ordenes/presentacion";
@@ -95,12 +95,34 @@ function textoFrescura(segundos: number): string {
  * flujo, con un sondeo cada 30 s; las relecturas de fondo son silenciosas.
  */
 export function PantallaMapa() {
+    // Al pasar la medianoche de Guatemala la pantalla empieza de nuevo: lo de ayer nunca se ve como de hoy.
+    const hoy = hoyGuatemala(useAhora(15_000));
+    return <MapaDelDia key={hoy} hoy={hoy} />;
+}
+
+/** Aviso de por qué el Mapa dejó de ponerse al día. */
+type Detenido = "sesion" | "ubicaciones" | null;
+
+function MapaDelDia({ hoy }: { hoy: Dia }) {
     const { puede } = useSesion();
     const router = useRouter();
     const veAgenda = puede(["agenda.ver"]);
-    const vePosiciones = puede(["campo.ver_posiciones"]);
+    // Puede perder la sesión o el permiso con la pantalla abierta: se entera por el flujo o por una lectura.
+    const [detenido, setDetenido] = useState<Detenido>(null);
+    const [reintentos, setReintentos] = useState(0);
+    const vePosiciones = puede(["campo.ver_posiciones"]) && detenido !== "ubicaciones";
+    const alFallar = (e: unknown) => {
+        if (e instanceof ErrorApi && e.estado === 401) setDetenido("sesion");
+    };
+    const vigilar = async <T,>(lectura: Promise<T>): Promise<T> => {
+        try {
+            return await lectura;
+        } catch (e) {
+            alFallar(e);
+            throw e;
+        }
+    };
     const veOrdenes = puede(["ordenes.ver"]);
-    const hoy = hoyGuatemala();
     const ahora = useAhora(5_000);
     const [lista, setLista] = useState<Lista>(vePosiciones || veAgenda ? "tecnicos" : "ordenes");
     const [elegido, setElegido] = useState<number | null>(null);
@@ -115,13 +137,16 @@ export function PantallaMapa() {
     const [pulso, setPulso] = useState(0);
 
     const agenda = useLectura<Calendario | null>((signal) =>
-        veAgenda ? resolver(api().GET("/api/v1/agenda", { params: { query: rangoUtc(hoy, 1) }, signal })) : Promise.resolve(null),
+        veAgenda ? vigilar(resolver(api().GET("/api/v1/agenda", { params: { query: rangoUtc(hoy, 1) }, signal }))) : Promise.resolve(null),
     );
     const tecnicos = useLectura<Tecnico[] | null>(async (signal) =>
         veAgenda ? ((await resolver(api().GET("/api/v1/tecnicos", { params: { query: { activo: "true", limit: 200 } }, signal }))).data ?? []) : null,
     );
-    const posiciones = usePosiciones({ cuadrillaId: null, zonaId: null }, vePosiciones, null);
-    const rutas = useLectura<Ruta[] | null>(async (signal) => (veRutas ? ((await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: hoy } }, signal }))).data ?? []) : null));
+    const posiciones = usePosiciones({ cuadrillaId: null, zonaId: null }, vePosiciones, null, (e) => {
+        if (e instanceof ErrorApi && e.estado === 403 && e.codigo === "prohibido") setDetenido("ubicaciones");
+        else alFallar(e);
+    });
+    const rutas = useLectura<Ruta[] | null>(async (signal) => (veRutas ? ((await vigilar(resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: hoy } }, signal })))).data ?? []) : null));
     const sinTecnico = useLectura<{ ordenes: Orden[]; cortada: boolean } | null>(async (signal) => {
         if (!veOrdenes) return null;
         const p = await resolver(
@@ -137,17 +162,34 @@ export function PantallaMapa() {
     const vivo = useVivoDespacho({
         // Se abre con la pantalla ya leída: un aviso durante la primera lectura no se pierde.
         conFlujo: vePosiciones && posiciones.estado !== "cargando" && rutas.estado !== "cargando",
+        detenido: detenido === "sesion",
         alPosiciones: () => posiciones.refrescar({ silencioso: true }),
         alRutas: releerRutas,
-        // Perdió la sesión o el permiso: una lectura a la vista enseña por qué (y quita lo que ya no puede ver).
-        alDetener: () => void posiciones.refrescar(),
+        alRechazo: (estado) => setDetenido(estado === 401 ? "sesion" : "ubicaciones"),
     });
-    const { estado: estadoRutas, reemplazar: reemplazarRutas } = rutas;
-    const datosRutas = rutas.estado === "listo" ? rutas.datos : null;
-    const rutasActuales = useRef<Ruta[] | null>(datosRutas);
+    const alDia = useRef({ releerRutas, posiciones, rutas, agenda });
     useEffect(() => {
-        rutasActuales.current = datosRutas;
-    }, [datosRutas]);
+        alDia.current = { releerRutas, posiciones, rutas, agenda };
+    });
+    useEffect(() => {
+        if (detenido === null) return;
+        // Una lectura a la vista quita del mapa las posiciones que ya no puede ver; sin sesión, enseña por qué.
+        void alDia.current.posiciones.refrescar();
+        if (detenido === "ubicaciones") void alDia.current.releerRutas();
+    }, [detenido]);
+    useEffect(() => {
+        if (reintentos === 0) return;
+        const a = alDia.current;
+        void Promise.all([a.posiciones.refrescar(), a.rutas.refrescar(), a.agenda.refrescar(), a.releerRutas()]);
+    }, [reintentos]);
+    const veAhora = vePosiciones && detenido === null;
+    const { estado: estadoRutas, reemplazar: reemplazarRutas } = rutas;
+    const rutasLeidas = rutas.estado === "listo" ? rutas.datos : null;
+    const datosRutas = useMemo(() => (rutasLeidas && !veAhora ? rutasLeidas.map(rutaSinUbicacion) : rutasLeidas), [rutasLeidas, veAhora]);
+    const rutasActuales = useRef<Ruta[] | null>(rutasLeidas);
+    useEffect(() => {
+        rutasActuales.current = rutasLeidas;
+    }, [rutasLeidas]);
     const ponerRuta = useCallback(
         (r: Ruta) => {
             if (estadoRutas !== "listo" || !rutasActuales.current) return;
@@ -156,9 +198,13 @@ export function PantallaMapa() {
         },
         [estadoRutas, reemplazarRutas],
     );
+    const ponerRutasDe = (tecnicoId: number, suyas: Ruta[]) => {
+        rutasActuales.current = conRutasDe(rutasActuales.current ?? [], tecnicoId, suyas);
+        reemplazarRutas(rutasActuales.current);
+    };
     const armado = useArmarRutas({ dia: hoy, alRuta: ponerRuta });
 
-    const leidas = posiciones.estado === "listo" && posiciones.datos ? posiciones.datos : null;
+    const leidas = veAhora && posiciones.estado === "listo" && posiciones.datos ? posiciones.datos : null;
     const vivas = useMemo(
         () => (leidas ? (leidas.respuesta.data ?? []).map((p) => ({ ...p, antiguedad: antiguedadAhora(p, leidas.leidaEn, ahora) })) : null),
         [leidas, ahora],
@@ -233,7 +279,20 @@ export function PantallaMapa() {
         citas.filter((c) => diaDesdeIso(c.inicio) === hoy),
         nombreDe,
     );
-    const puedeArmar = veRutas && veAgenda && puede(["rutas.proponer"]);
+    const puedeArmar = veRutas && puede(["rutas.proponer"]);
+    const lecturaOrdenes = !veAgenda
+        ? ({ estado: "sin_permiso" } as const)
+        : agenda.estado === "error"
+          ? ({ estado: "error", error: agenda.error, reintentar: agenda.reintentar } as const)
+          : ({ estado: agenda.estado } as const);
+    /** Por qué no se pueden armar; `null` si se puede. */
+    const sinArmar: string | null = {
+        sin_permiso: "Para armarlas hace falta ver la agenda (agenda.ver).",
+        cargando: "Leyendo las órdenes de hoy…",
+        error: "No se pudieron leer las órdenes de hoy.",
+        listo: conOrdenes.length === 0 ? "Nadie tiene órdenes hoy." : null,
+    }[lecturaOrdenes.estado];
+    const [volverA, setVolverA] = useState<number | null>(null);
     const armar = (ids?: readonly number[]) => {
         setLista("rutas");
         setRutaDe(null);
@@ -258,6 +317,7 @@ export function PantallaMapa() {
             seleccionada={lista}
             alCambiar={(l) => {
                 setLista(l);
+                setVolverA(null);
                 setAmpliada(false);
             }}
             pestanas={[
@@ -270,10 +330,22 @@ export function PantallaMapa() {
 
     const botonArmar = (clase?: string) =>
         puedeArmar ? (
-            <Boton tamano={escritorio ? "md" : "lg"} className={clase} disabled={armado.armando || conOrdenes.length === 0} onClick={() => armar()}>
-                <Sparkles />
-                {armado.armando ? "Armando…" : "Armar las rutas de hoy"}
-            </Boton>
+            <span className={cn("grid gap-1", clase)}>
+                <Boton
+                    tamano={escritorio ? "md" : "lg"}
+                    disabled={armado.armando || sinArmar !== null}
+                    onClick={() => armar()}
+                    {...(sinArmar ? { "aria-describedby": "motivo-armar" } : {})}
+                >
+                    <Sparkles />
+                    {armado.armando ? "Armando…" : "Armar las rutas de hoy"}
+                </Boton>
+                {sinArmar ? (
+                    <span id="motivo-armar" className="text-xs text-muted-foreground">
+                        {sinArmar}
+                    </span>
+                ) : null}
+            </span>
         ) : null;
     const avance = armado.estado ? <AvanceArmar estado={armado.estado} alDetener={armado.detener} alCerrar={armado.cerrar} alReintentar={armar} /> : null;
     const cabeceraRutas = (
@@ -304,10 +376,32 @@ export function PantallaMapa() {
                 <div className="flex items-center gap-2">
                     {vivo === "en_vivo" ? (
                         <InsigniaEstado tono="success" icono={Radio} texto="En vivo" role="status" data-testid="en-vivo" title="Los cambios llegan solos" />
+                    ) : detenido ? (
+                        <>
+                            <InsigniaEstado
+                                tono="warning"
+                                icono={WifiOff}
+                                texto="Sin actualizar"
+                                role="status"
+                                data-testid="sin-actualizar"
+                                title={detenido === "sesion" ? "Tu sesión se cerró: el mapa ya no se pone al día" : "Ya no puedes ver ubicaciones: solo se ponen al día las rutas y las órdenes"}
+                            />
+                            <Boton
+                                variante="secundario"
+                                tamano="sm"
+                                onClick={() => {
+                                    setDetenido(null);
+                                    setReintentos((n) => n + 1);
+                                }}
+                            >
+                                Reintentar
+                            </Boton>
+                        </>
                     ) : (
                         <InsigniaEstado tono="neutral" icono={RefreshCw} texto="Cada 30 s" data-testid="sondeo" title="Sin conexión en vivo: se actualiza cada 30 segundos" />
                     )}
-                    {veAgenda ? (
+                    {/* En el teléfono «Reintentar» toma su lugar: el encabezado no crece. */}
+                    {veAgenda && (escritorio || detenido === null) ? (
                         <Boton asChild variante="secundario" tamano={escritorio ? "md" : "icono"} aria-label="Rutas y despacho" title="Rutas y despacho">
                             <Link href="/despacho">
                                 <Route />
@@ -324,7 +418,16 @@ export function PantallaMapa() {
                 <HojaFija etiqueta={lista === "tecnicos" ? "los técnicos" : enRutas ? "las rutas" : "las órdenes"} expandida={ampliada} alCambiar={setAmpliada}>
                     {lista === "tecnicos" ? (
                         <ListaTecnicos
-                            cabecera={escritorio ? pestanas : null}
+                            cabecera={
+                                !escritorio && detenido !== "ubicaciones" ? null : <>
+                                    {escritorio ? pestanas : null}
+                                    {detenido === "ubicaciones" ? (
+                                        <Aviso tono="warning" titulo="Ya no puedes ver ubicaciones" className="w-full">
+                                            Las rutas y las órdenes se siguen poniendo al día.
+                                        </Aviso>
+                                    ) : null}
+                                </>
+                            }
                             equipo={equipo}
                             vivas={vivas}
                             cargando={agenda.estado === "cargando" || tecnicos.estado === "cargando" || (vePosiciones && posiciones.estado === "cargando")}
@@ -358,14 +461,18 @@ export function PantallaMapa() {
                             pulso={pulso}
                             compacta={!escritorio && !ampliada}
                             alAmpliar={() => setAmpliada(true)}
-                            alVolver={() => setRutaDe(null)}
+                            alVolver={() => {
+                                setVolverA(rutaDe);
+                                setRutaDe(null);
+                            }}
                             alRuta={ponerRuta}
-                            alRecargar={() => void releerRutas()}
+                            alRecargar={(suyas) => ponerRutasDe(rutaDe, suyas)}
+                            vePosiciones={veAhora}
                             alDibujo={setDibujo}
                             ponerBase={editaFichas && fichaRuta ? () => setBaseDe(fichaRuta) : undefined}
                         />
                     ) : (
-                        <ListaRutas cabecera={cabeceraRutas} lectura={rutas} conOrdenes={conOrdenes} veRutas={veRutas} alElegir={verRuta} className={CLASE_LISTA} />
+                        <ListaRutas cabecera={cabeceraRutas} lectura={datosRutas && rutas.estado === "listo" ? { ...rutas, datos: datosRutas } : rutas} agenda={lecturaOrdenes} enfocar={volverA} conOrdenes={conOrdenes} veRutas={veRutas} alElegir={verRuta} className={CLASE_LISTA} />
                     )}
                 </HojaFija>
 

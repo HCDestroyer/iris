@@ -57,6 +57,11 @@ export function ordenTrasMover(paradas: readonly ParadaRuta[], indice: number, d
     return copia.map((p) => p.ordenId);
 }
 
+/** Con paradas fuera del alcance la API rechaza rehacerla (`fuera_de_alcance`): no se ofrece. */
+export function sePuedeProponer(ruta: Pick<RutaDetalle, "estado" | "paradas">): boolean {
+    return ruta.estado !== "reemplazada" && !(ruta.paradas ?? []).some((p) => p.oculta);
+}
+
 /** Coordenadas de un GeoJSON LineString ([lon, lat]); `null` si no viene o no tiene esa forma. */
 export function coordenadasDeGeometria(geometria: unknown): [number, number][] | null {
     if (typeof geometria !== "object" || geometria === null) return null;
@@ -121,6 +126,29 @@ export function conRuta(rutas: readonly Ruta[], r: Ruta): Ruta[] {
     return [...resto, r];
 }
 
+/** Cambia las rutas de un técnico por las que se acaban de leer (las que ya no están, salen). */
+export function conRutasDe(rutas: readonly Ruta[], tecnicoId: number, suyas: readonly Ruta[]): Ruta[] {
+    return [...rutas.filter((r) => r.tecnicoId !== tecnicoId), ...suyas];
+}
+
+const OCULTA = { posicionOculta: true, salidaLat: null, salidaLon: null, terminaEn: null, distanciaM: 0, viajeSeg: 0, distanciaOriginalM: null, viajeOriginalSeg: null, excedeTurno: false, fueraDeVentana: 0 } as const;
+
+/** La ruta en la lista para quien acaba de perder las ubicaciones, igual que la daría la API. */
+export function rutaSinUbicacion<R extends Ruta>(r: R): R {
+    return r.origenSalida === "posicion" ? { ...r, ...OCULTA } : r;
+}
+
+/**
+ * El detalle para quien acaba de perder el permiso de ver ubicaciones, sin esperar a la API: sin el
+ * recorrido GPS y, si sale de donde está el técnico, sin nada que diga dónde es.
+ */
+export function detalleSinUbicacion(d: RutaDetalle): RutaDetalle {
+    const real: RutaDetalle["real"] = { ...d.real, disponible: false, motivo: "sin_permiso", puntos: [], totalPuntos: 0, distanciaM: 0, primeraEn: null, ultimaEn: null, ordenVisitado: [] };
+    if (d.origenSalida !== "posicion") return { ...d, real };
+    const paradas = (d.paradas ?? []).map((p) => ({ ...p, llegadaEstimada: null, salidaEstimada: null, desvioSeg: null, viajeSeg: 0, distanciaM: 0, esperaSeg: 0, retrasoSeg: 0, fueraDeVentana: false }));
+    return { ...rutaSinUbicacion(d), real, geometria: null, paradas };
+}
+
 /** Estado de la ruta = ícono + texto + color. «Desactualizada» manda: es lo que pide actuar. */
 export function presentacionRuta(r: Pick<Ruta, "estado" | "desactualizada">): { tono: Tono; icono: LucideIcon; texto: string } {
     if (r.desactualizada) return { tono: "warning", icono: TriangleAlert, texto: "Desactualizada" };
@@ -137,9 +165,9 @@ const SALIDAS: Record<Ruta["origenSalida"], string> = {
     primera_parada: "en la primera parada",
 };
 
-/** «Sale 08:00 de la bodega · termina 14:25»; `corto`, «08:00–14:25» (de dónde ya lo dice «Sale de»). Con la posición oculta, ni la hora de llegada ni la salida son datos. */
-export function textoSalida(r: Pick<Ruta, "saleEn" | "terminaEn" | "origenSalida" | "posicionOculta">, corto = false): string {
-    if (corto && !r.posicionOculta && r.terminaEn && (r.origenSalida === "base" || r.origenSalida === "posicion")) return `${horaDe(r.saleEn)}–${horaDe(r.terminaEn)}`;
+/** «Sale 08:00 de la bodega · termina 14:25»; `corto`, «08:00–14:25» (de dónde lo dice «Sale de», salvo si lo decidió Iris). Con la posición oculta, ni la hora de llegada ni la salida son datos. */
+export function textoSalida(r: Pick<Ruta, "saleEn" | "terminaEn" | "origenSalida" | "posicionOculta" | "salida">, corto = false): string {
+    if (corto && !r.posicionOculta && r.terminaEn && (r.origenSalida === "base" || r.origenSalida === "posicion")) return `${horaDe(r.saleEn)}–${horaDe(r.terminaEn)}${r.salida === "auto" ? ` · ${SALIDAS[r.origenSalida]}` : ""}`;
     const sale = r.origenSalida === "primera_parada" ? `Empieza ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}` : `Sale ${horaDe(r.saleEn)} ${SALIDAS[r.origenSalida]}`;
     return r.posicionOculta || !r.terminaEn ? sale : `${sale} · termina ${horaDe(r.terminaEn)}`;
 }
@@ -187,8 +215,11 @@ export type ErrorRuta = {
     tono: "warning" | "error";
     titulo: string;
     detalle: string;
-    /** Qué ofrece el aviso: recargar la ruta, volver a pedir lo mismo o poner el punto de partida. */
-    accion: "recargar" | "repetir" | "poner_base" | null;
+    /**
+     * Qué ofrece el aviso: recargar la ruta, volver a pedir lo mismo, dejar que Iris decida de dónde
+     * sale (`auto`, que siempre se puede) o, además, poner el punto de partida.
+     */
+    accion: "recargar" | "repetir" | "decidir" | "decidir_o_poner_base" | null;
 };
 
 const unir = (error: unknown) => {
@@ -196,17 +227,24 @@ const unir = (error: unknown) => {
     return [m.titulo, m.detalle].filter(Boolean).join(". ");
 };
 
+/** Rechazos que solo dependen de dónde se pidió salir: con `auto` la ruta sí se puede armar. */
+export function esRechazoDeSalida(error: unknown, salida: Ruta["salida"] | undefined): boolean {
+    if (!(error instanceof ErrorApi) || !salida || salida === "auto") return false;
+    return error.codigo === "sin_base" || error.codigo === "sin_posicion" || (error.codigo === "prohibido" && salida === "posicion");
+}
+
 /** El error de `POST /rutas/proponer` o `/publicar` en palabras de despacho. */
 export function errorDeRuta(error: unknown, salida?: Ruta["salida"]): ErrorRuta {
     if (error instanceof ErrorApi) {
         if (error.codigo === "sin_base") {
-            return { tono: "warning", titulo: "Falta su punto de partida", detalle: "La ficha del técnico no dice de qué bodega sale. Ponlo en el mapa o elige «Donde está».", accion: "poner_base" };
+            return { tono: "warning", titulo: "Falta su punto de partida", detalle: "La ficha del técnico no dice de qué bodega sale. Ponlo en el mapa o deja que Iris decida.", accion: "decidir_o_poner_base" };
         }
         if (error.codigo === "sin_posicion") {
-            return { tono: "warning", titulo: "No se sabe dónde está", detalle: "No hay una ubicación suya de las últimas 2 horas. Pídele que abra la app o elige «Bodega».", accion: null };
+            return { tono: "warning", titulo: "No se sabe dónde está", detalle: "No hay una ubicación suya de las últimas 2 horas. Pídele que abra la app o deja que Iris decida de dónde sale.", accion: "decidir" };
         }
-        if (error.estado === 403 && salida === "posicion") {
-            return { tono: "warning", titulo: "No puedes ver dónde está", detalle: "Para salir de donde está el técnico hace falta el permiso «campo.ver_posiciones». Elige «Bodega».", accion: null };
+        // Solo `prohibido` con esa salida habla de ubicaciones; otro 403 (`fuera_de_alcance`…) dice lo suyo.
+        if (error.codigo === "prohibido" && salida === "posicion") {
+            return { tono: "warning", titulo: "No puedes ver dónde está", detalle: "Para salir de donde está el técnico hace falta el permiso «campo.ver_posiciones». Deja que Iris decida de dónde sale.", accion: "decidir" };
         }
         if (error.codigo === "ordenes_cambiaron") {
             return { tono: "warning", titulo: "Las órdenes cambiaron mientras se calculaba", detalle: "No se guardó nada. Vuelve a proponerla con las órdenes de ahora.", accion: "repetir" };
@@ -214,9 +252,11 @@ export function errorDeRuta(error: unknown, salida?: Ruta["salida"]): ErrorRuta 
         if (error.codigo === "ruta_desactualizada") {
             return { tono: "warning", titulo: "La ruta quedó desactualizada", detalle: error.detalle ?? "Una orden cambió: vuelve a proponerla antes de publicar.", accion: "recargar" };
         }
-        if (error.estado === 409 && error.codigo !== "idempotencia_en_proceso") {
+        // Los 409 `idempotencia_*` no son de otra persona: su texto lo pone `mensajeDeError`.
+        if (error.codigo === "conflicto_version") {
             return { tono: "warning", titulo: "La ruta cambió mientras la veías", detalle: "Otra persona la volvió a proponer o la publicó. Recarga y vuelve a intentarlo.", accion: "recargar" };
         }
+        if (error.estado === 409 && error.codigo !== "idempotencia_en_proceso") return { tono: "warning", titulo: "No se pudo completar la acción sobre la ruta", detalle: unir(error), accion: "recargar" };
     }
     return { tono: "error", titulo: "No se pudo completar la acción sobre la ruta", detalle: unir(error), accion: null };
 }
@@ -261,12 +301,12 @@ export function decisionArmar(rutas: readonly Ruta[], pendientes: number): { pro
 }
 
 /** Cuerpo de `POST /rutas/proponer`: solo lo que hace falta (`auto` es lo que la API hace por omisión). */
-export function entradaProponer(e: { tecnicoId: number; fecha: string; version?: number | null | undefined; ordenIds?: number[] | undefined; salida?: Ruta["salida"] | undefined }): Schema<"EntradaProponerRuta"> {
+export function entradaProponer(e: { tecnicoId: number; fecha: string; version?: number | null | undefined; ordenIds?: readonly number[] | undefined; salida?: Ruta["salida"] | undefined }): Schema<"EntradaProponerRuta"> {
     return {
         tecnicoId: e.tecnicoId,
         fecha: e.fecha,
         ...(e.version ? { version: e.version } : {}),
-        ...(e.ordenIds ? { ordenIds: e.ordenIds } : {}),
+        ...(e.ordenIds ? { ordenIds: [...e.ordenIds] } : {}),
         ...(e.salida && e.salida !== "auto" ? { salida: e.salida } : {}),
     };
 }

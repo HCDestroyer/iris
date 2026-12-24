@@ -507,8 +507,15 @@ test.describe("despacho", () => {
         await expect(ruta.getByTestId("recorrido-real")).toContainText("La app de campo no envió ubicación ese día");
         await expect(page.getByTestId("mapa")).toHaveAttribute("data-listo", "si", { timeout: 20_000 });
         await expect(page.getByTestId("mapa")).toHaveAttribute("data-lineas", "");
+        // Con paradas fuera del alcance la API no deja rehacerla: no se ofrece.
+        await expect(ruta.getByRole("button", { name: "Volver a proponer" })).toHaveCount(0);
         await captura(page, info, "48-ruta-desactualizada");
 
+        const borrador = api.rutas.find((r) => r.id === 702);
+        if (!borrador) throw new Error("sin borrador");
+        borrador.paradas = (borrador.paradas ?? []).filter((p) => !p.oculta).map((p, i) => ({ ...p, posicion: i + 1 }));
+        await elegirOpcion(ruta.getByLabel("Técnico de la ruta"), { label: "Rosa Ajú" });
+        await elegirOpcion(ruta.getByLabel("Técnico de la ruta"), { label: "Jorge Méndez" });
         const hoy = hoyGt();
         await ruta.getByRole("button", { name: "Volver a proponer" }).click();
         await expect(ruta.getByTestId("ruta-hecha")).toContainText("Ruta de Jorge Méndez propuesta.");
@@ -535,6 +542,42 @@ test.describe("despacho", () => {
         expect(ultima(api, "/api/v1/rutas/702/publicar", "POST")?.cuerpo).toEqual({ version: 3 });
         await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
         await captura(page, info, "49-ruta-publicada");
+    });
+
+    test("desde la publicada: el borrador ordenado a mano se confirma y va con su versión; la salida tiene cómo destrabarse", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page, { despacho: true });
+        await simularTeselas(page);
+        const publicada = api.rutas.find((r) => r.tecnicoId === LUCIA);
+        if (!publicada) throw new Error("sin publicada");
+        publicada.salida = "posicion";
+        api.rutas.push({ ...structuredClone(publicada), id: 790, estado: "borrador", modo: "manual", version: 6 });
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/despacho");
+        const ruta = page.getByTestId("seccion-ruta");
+        await elegirOpcion(ruta.getByLabel("Técnico de la ruta"), { label: "Lucía Ramírez" });
+        await ruta.getByRole("radio", { name: "Publicada" }).click();
+        await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+        const cuantas = () => api.peticiones.filter((p) => p.ruta === "/api/v1/rutas/proponer").length;
+
+        await ruta.getByRole("button", { name: "Volver a proponer" }).click();
+        const pregunta = page.getByRole("alertdialog", { name: "¿Reemplazar el orden puesto a mano?" });
+        await pregunta.getByRole("button", { name: "Volver" }).click();
+        await expect(pregunta).toHaveCount(0);
+        expect(cuantas()).toBe(0);
+
+        api.responderProblema("/api/v1/rutas/proponer", { type: "urn:iris:problema:sin_posicion", title: "Sin posición", status: 422 }, 1);
+        await ruta.getByRole("button", { name: "Volver a proponer" }).click();
+        await pregunta.getByRole("button", { name: "Reemplazar el orden" }).click();
+        await expect(ruta.getByTestId("error-ruta")).toContainText("No se sabe dónde está");
+        expect(ultima(api, "/api/v1/rutas/proponer", "POST")?.cuerpo).toMatchObject({ version: 6, salida: "posicion" });
+        await ruta.getByTestId("error-ruta").getByRole("button", { name: "Que decida Iris" }).click();
+        await expect(ruta.getByTestId("ruta-hecha")).toContainText("Sigues viendo la publicada");
+        expect(ultima(api, "/api/v1/rutas/proponer", "POST")?.cuerpo).toEqual({ tecnicoId: LUCIA, fecha: hoyGt(), version: 6 });
+        // No salta al borrador: «Publicar» no aparece donde estaba «Volver a proponer».
+        await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+        await expect(ruta.getByRole("button", { name: "Publicar", exact: true })).toHaveCount(0);
+        // Y el control para elegir de dónde sale también está aquí.
+        await expect(ruta.getByTestId("sale-de").getByRole("radio")).toHaveText(["Bodega", "Donde está", "Que decida Iris"]);
     });
 
     test("sin ruta: proponer muestra el 422 de la API; con solo rutas.ver no hay botones", async ({ page, context, baseURL }) => {

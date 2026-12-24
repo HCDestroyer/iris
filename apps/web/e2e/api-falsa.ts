@@ -411,6 +411,8 @@ export type ApiFalsa = {
      * `exacta`, solo las de esa ruta: `/api/v1/tickets` no toca `/api/v1/tickets/resumen`).
      */
     responderProblema: (prefijo: string, p: Problema, n: number, opciones?: { exacta?: boolean }) => void;
+    /** Quita lo que quede de `responderProblema` para ese prefijo. */
+    dejarDeResponder: (prefijo: string) => void;
     /** Otra persona cambió el buzón: sube su versión (la próxima acción con la vieja da 409). */
     cambiarVersionBuzon: (buzonId: number) => void;
     /** Otra persona cambió el ticket: sube su versión (la próxima acción con la vieja da 409). */
@@ -1292,6 +1294,9 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         avisosPanel,
         orden,
         tickets: esc.tickets,
+        dejarDeResponder: (prefijo) => {
+            for (const x of problemas) if (x.prefijo === prefijo) x.n = 0;
+        },
         responderProblema: (prefijo, p, n, opciones) => {
             problemas.push({ prefijo, p, n, exacta: opciones?.exacta === true });
         },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ErrorApi } from "../api/errores";
 import type { CitaAgenda } from "./calendario";
-import { ahorroDeRuta, conRuta, decisionArmar, entradaProponer, errorDeRuta, presentacionRuta, rutaPorTecnico, tecnicosConOrdenes, textoSalida, type Ruta } from "./rutas";
+import { ahorroDeRuta, conRuta, conRutasDe, decisionArmar, detalleSinUbicacion, entradaProponer, errorDeRuta, esRechazoDeSalida, sePuedeProponer, presentacionRuta, rutaPorTecnico, tecnicosConOrdenes, textoSalida, type ParadaRuta, type Ruta, type RutaDetalle } from "./rutas";
 
 const ruta = (cambios: Partial<Ruta> = {}): Ruta => ({
     id: 1, empresaId: 7, tecnicoId: 3, tecnicoNombre: "Lucía", fecha: "2026-12-23", estado: "borrador", modo: "optimizada", motor: "osrm", degradada: false, motivoMotor: null,
@@ -54,20 +54,63 @@ describe("la ruta de cada técnico", () => {
     });
     it("con la posición oculta no se dice a qué hora termina", () => {
         expect(textoSalida(ruta())).toBe("Sale 08:00 de la bodega · termina 14:25");
-        expect(textoSalida(ruta(), true)).toBe("08:00–14:25");
+        expect(textoSalida(ruta(), true)).toBe("08:00–14:25 · de la bodega");
+        expect(textoSalida(ruta({ salida: "base" }), true)).toBe("08:00–14:25");
         expect(textoSalida(ruta({ posicionOculta: true, origenSalida: "posicion" }))).toBe("Sale 08:00 de donde está");
     });
 });
 
 describe("errorDeRuta", () => {
     it("cada código tiene su mensaje y su salida", () => {
-        expect(errorDeRuta(api("sin_base", 422))).toMatchObject({ titulo: "Falta su punto de partida", accion: "poner_base" });
-        expect(errorDeRuta(api("sin_posicion", 422))).toMatchObject({ titulo: "No se sabe dónde está", accion: null });
+        expect(errorDeRuta(api("sin_base", 422))).toMatchObject({ titulo: "Falta su punto de partida", accion: "decidir_o_poner_base" });
+        expect(errorDeRuta(api("sin_posicion", 422))).toMatchObject({ titulo: "No se sabe dónde está", accion: "decidir" });
         expect(errorDeRuta(api("prohibido", 403), "posicion").detalle).toContain("campo.ver_posiciones");
         expect(errorDeRuta(api("ordenes_cambiaron", 409))).toMatchObject({ accion: "repetir" });
         expect(errorDeRuta(api("conflicto_version", 409))).toMatchObject({ titulo: "La ruta cambió mientras la veías", accion: "recargar" });
         expect(errorDeRuta(api("prohibido", 403, "No puedes"))).toMatchObject({ tono: "error", detalle: "Título. No puedes" });
         expect(errorDeRuta(api("idempotencia_en_proceso", 409)).tono).toBe("error");
+    });
+    it("un 409 de idempotencia no culpa a otra persona, y otro 403 no habla de ubicaciones", () => {
+        for (const codigo of ["idempotencia_resultado_incierto", "idempotencia_no_repetible"]) {
+            const e = errorDeRuta(api(codigo, 409));
+            expect(e.detalle).not.toContain("Otra persona");
+            expect(e.accion).toBe("recargar");
+        }
+        const alcance = errorDeRuta(api("fuera_de_alcance", 403, "Tiene órdenes fuera de tu alcance"), "posicion");
+        expect(alcance.detalle).toContain("fuera de tu alcance");
+        expect(alcance.detalle).not.toContain("ver_posiciones");
+    });
+    it("solo lo que depende de la salida se arregla con «auto»", () => {
+        expect(esRechazoDeSalida(api("sin_base", 422), "base")).toBe(true);
+        expect(esRechazoDeSalida(api("sin_posicion", 422), "posicion")).toBe(true);
+        expect(esRechazoDeSalida(api("prohibido", 403), "posicion")).toBe(true);
+        expect(esRechazoDeSalida(api("prohibido", 403), "auto")).toBe(false);
+        expect(esRechazoDeSalida(api("fuera_de_alcance", 403), "posicion")).toBe(false);
+        expect(esRechazoDeSalida(api("conflicto_version", 409), "base")).toBe(false);
+    });
+});
+
+describe("perder el permiso con la pantalla abierta", () => {
+    const parada = { posicion: 1, lat: 14.6, lon: -90.5, oculta: false, llegadaEstimada: "2026-12-23T15:00:00Z", viajeSeg: 300, distanciaM: 900 } as ParadaRuta;
+    const detalle = (cambios: Partial<RutaDetalle>): RutaDetalle => ({
+        ...ruta(), geometria: { type: "LineString", coordinates: [[-90.5, 14.6], [-90.6, 14.7]] }, paradas: [parada],
+        real: { disponible: true, motivo: null, puntos: [{ lat: 14.6, lon: -90.5, registradaEn: "2026-12-23T15:00:00Z" }], totalPuntos: 1, distanciaM: 50, primeraEn: null, ultimaEn: null, ordenVisitado: [1] },
+        ...cambios,
+    });
+    it("se va el recorrido GPS siempre, y la salida, el trazo y las horas si sale de donde está", () => {
+        const base = detalleSinUbicacion(detalle({}));
+        expect(base.real).toMatchObject({ disponible: false, motivo: "sin_permiso", puntos: [] });
+        expect(base.geometria).not.toBeNull();
+        expect(base.distanciaM).toBe(23_900);
+        const suya = detalleSinUbicacion(detalle({ origenSalida: "posicion" }));
+        expect(suya).toMatchObject({ posicionOculta: true, salidaLat: null, salidaLon: null, geometria: null, terminaEn: null, distanciaM: 0 });
+        expect(suya.paradas?.[0]).toMatchObject({ llegadaEstimada: null, viajeSeg: 0, distanciaM: 0, lat: 14.6 });
+    });
+    it("con paradas ocultas no se ofrece proponer; «Recargar» cambia solo las de ese técnico", () => {
+        expect(sePuedeProponer(detalle({}))).toBe(true);
+        expect(sePuedeProponer(detalle({ paradas: [{ ...parada, oculta: true }] }))).toBe(false);
+        expect(sePuedeProponer(detalle({ estado: "reemplazada" }))).toBe(false);
+        expect(conRutasDe([ruta({ id: 1 }), ruta({ id: 2, tecnicoId: 9 })], 3, [ruta({ id: 4 })]).map((r) => r.id)).toEqual([2, 4]);
     });
 });
 

@@ -11,12 +11,14 @@ const RELECTURA_LENTA_MS = 60_000;
 type Opciones = {
     /** Ya se leyó la pantalla y la persona puede ver posiciones: se abre el flujo. */
     conFlujo: boolean;
+    /** Con la sesión perdida no se lee nada más. */
+    detenido: boolean;
     /** Relectura silenciosa de las posiciones. */
     alPosiciones: () => Promise<void>;
     /** Relectura silenciosa de las rutas (y de la agenda, de donde salen). */
     alRutas: () => Promise<void>;
-    /** 401 o 403: se dejó de escuchar y de sondear; la pantalla vuelve a leer a la vista y enseña el error. */
-    alDetener: () => void;
+    /** El flujo respondió 401 (sin sesión) o 403 (ya no puede ver ubicaciones): no se vuelve a abrir. */
+    alRechazo: (estado: 401 | 403) => void;
 };
 
 /**
@@ -35,11 +37,19 @@ export function useVivoDespacho(o: Opciones): EstadoVivo {
         relecturas.current = { posiciones: crearRelectura(() => opciones.current.alPosiciones()), rutas: crearRelectura(() => opciones.current.alRutas()) };
     }, []);
 
-    const { conFlujo } = o;
+    const { conFlujo, detenido } = o;
     useEffect(() => {
-        if (!conFlujo || typeof ReadableStream === "undefined") return;
+        if (!conFlujo || detenido || typeof ReadableStream === "undefined") return;
+        const abrir = abrirVivoDespacho({ alAviso: (que) => void relecturas.current?.[que]() });
         const vivo = new TiempoRealCampo({
-            abrir: abrirVivoDespacho({ alAviso: (que) => void relecturas.current?.[que]() }),
+            abrir: (oyentes) =>
+                abrir({
+                    ...oyentes,
+                    alCerrar: (error) => {
+                        oyentes.alCerrar(error);
+                        if (error?.status === 401 || error?.status === 403) opciones.current.alRechazo(error.status);
+                    },
+                }),
             // Al abrir, el servidor manda un aviso de cada tipo: con eso basta.
             alAviso: () => undefined,
             alCambiarEstado: setEstado,
@@ -60,12 +70,7 @@ export function useVivoDespacho(o: Opciones): EstadoVivo {
             vivo.detener();
             setEstado("apagado");
         };
-    }, [conFlujo]);
-
-    const detenido = conFlujo && estado === "detenido";
-    useEffect(() => {
-        if (detenido) opciones.current.alDetener();
-    }, [detenido]);
+    }, [conFlujo, detenido]);
 
     // Con el flujo abierto queda una relectura lenta de las rutas: el flujo no avisa de las llegadas
     // ni de los cambios de una orden que no tocan su ruta.

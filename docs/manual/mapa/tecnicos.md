@@ -10,7 +10,7 @@ Ver en un mapa dónde están los técnicos, la ruta de hoy de cada uno y las ór
 2. En **Técnicos**, toca uno para ver qué hace **Ahora**, cuál es la **Siguiente** orden, su **Avance** y su **Posición**. Con **Asignar orden** le das una orden sin técnico.
 3. En **Rutas**, pulsa **Armar las rutas de hoy**. Iris propone la de cada técnico con órdenes, de una en una. No publica ninguna y no toca las que alguien ordenó a mano.
 4. Toca un técnico para ver su ruta: paradas numeradas, hora estimada de llegada, ventana acordada con el cliente y cuánto se ahorra frente a ir en el orden de las citas.
-5. En **Sale de**, elige **Bodega** o **Donde está**. Iris vuelve a calcular la ruta.
+5. En **Sale de**, elige **Bodega**, **Donde está** o **Que decida Iris**. Iris vuelve a calcular la ruta. Si alguien puso el orden a mano y lo vas a perder, te pregunta antes.
 6. Para cambiar el orden, pulsa **Cambiar orden** y usa las flechas (en el teléfono, primero **Paradas**).
 7. Cuando esté lista, pulsa **Publicar al técnico**. Hasta entonces, el técnico no la ve.
 8. Para trabajar con el calendario u otro día, abre [Rutas y despacho](/manual/despacho/tablero).
@@ -25,6 +25,7 @@ Ver en un mapa dónde están los técnicos, la ruta de hoy de cada uno y las ór
 - **Recalculada por Iris:** Iris la volvió a calcular sola porque cambió una orden. Falta que alguien la publique.
 - **Orden a mano:** alguien puso el orden de las paradas.
 - **En vivo:** los cambios llegan solos. Si dice **Cada 30 s**, no hay conexión en vivo y el mapa se actualiza cada medio minuto.
+- **Sin actualizar:** tu sesión se cerró o ya no puedes ver ubicaciones. Pulsa **Reintentar**; si sigue igual, vuelve a entrar.
 
 ## Preguntas frecuentes
 
@@ -32,10 +33,16 @@ Ver en un mapa dónde están los técnicos, la ruta de hoy de cada uno y las ór
 Para llegar dentro de la hora acordada con cada cliente a veces hay que dar más vuelta que siguiendo el orden de las citas. Iris lo dice tal cual.
 
 **Dice «Falta su punto de partida».**
-Pulsa **Poner la bodega**, mueve el mapa hasta que la casita quede encima y guarda. También se pone desde la [ficha del técnico](/manual/tecnicos/ficha).
+Pulsa **Poner la bodega**, mueve el mapa hasta que la casita quede encima y guarda. O pulsa **Que decida Iris**. También se pone desde la [ficha del técnico](/manual/tecnicos/ficha).
 
 **Dice «No se sabe dónde está».**
-Hace más de 2 horas que no llega su ubicación. Pídele que abra la app o elige **Bodega**.
+Hace más de 2 horas que no llega su ubicación. Pídele que abra la app o pulsa **Que decida Iris**.
+
+**Volví a proponer y sigo viendo la publicada.**
+El técnico todavía sigue esa. Pulsa **Verla** para revisar la propuesta nueva y publicarla.
+
+**No puedo volver a proponer una ruta.**
+Tiene paradas fuera de tu alcance. Pídeselo a quien ve todas las órdenes de ese técnico.
 
 **No veo horas, kilómetros ni ahorro en una ruta.**
 Sale de donde está el técnico y tú no puedes ver ubicaciones: esos datos dirían dónde está.

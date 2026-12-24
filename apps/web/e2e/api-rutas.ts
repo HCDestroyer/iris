@@ -252,6 +252,11 @@ export function apiRutas(ahora: number, ordenes: EscenarioOrdenes, empresa: numb
                 return true;
             }
             if (e.salida === "posicion" && !puede("campo.ver_posiciones")) return sinPermiso();
+            // Como la API: con órdenes suyas fuera del alcance no se rehace la ruta.
+            if ((previo?.paradas ?? []).some((x) => x.oculta)) {
+                await problema(route, { type: "urn:iris:problema:fuera_de_alcance", title: "Fuera de tu alcance", status: 403, detail: "El técnico tiene órdenes fuera de tu alcance ese día" });
+                return true;
+            }
             const nueva = construir(e.tecnicoId, fecha, e.ordenIds ?? undefined, e.salida ?? "auto");
             if (esProblema(nueva)) {
                 await problema(route, nueva);

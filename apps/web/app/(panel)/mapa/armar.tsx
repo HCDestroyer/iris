@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { ErrorApi } from "@/lib/api/errores";
 import type { Dia } from "@/lib/despacho/fechas";
-import { decisionArmar, entradaProponer, errorDeRuta, MOTIVOS_OMITIDA, textoParadas, type RutaDetalle } from "@/lib/despacho/rutas";
+import { empresaGuardada } from "@/lib/empresa";
+import { decisionArmar, entradaProponer, errorDeRuta, esRechazoDeSalida, MOTIVOS_OMITIDA, textoParadas, type RutaDetalle } from "@/lib/despacho/rutas";
 
 export type TecnicoPorArmar = { tecnicoId: number; nombre: string; pendientes: number };
 export type ResultadoArmar = { tecnicoId: number; nombre: string; tipo: "lista" | "omitida" | "error"; texto: string };
@@ -15,7 +16,8 @@ export type EstadoArmar = { total: number; hechas: number; actual: string | null
 /**
  * «Armar las rutas de hoy»: propone la ruta de cada técnico con órdenes, de una en una y con el avance
  * a la vista. Antes de cada una vuelve a leer las suyas: nunca pisa un orden puesto a mano ni rehace
- * una publicada al día, y nunca publica nada. Si se sale de la pantalla, termina la que va y se detiene.
+ * una publicada al día, y nunca publica nada. Si ya no se puede salir de donde se pidió, decide Iris (como
+ * el recálculo automático). Salir de la pantalla, cambiar de empresa o «Detener» la paran antes de la siguiente propuesta.
  */
 export function useArmarRutas({ dia, alRuta }: { dia: Dia; alRuta: (r: RutaDetalle) => void }) {
     const [estado, setEstado] = useState<EstadoArmar | null>(null);
@@ -28,22 +30,32 @@ export function useArmarRutas({ dia, alRuta }: { dia: Dia; alRuta: (r: RutaDetal
         };
     }, []);
 
-    async function una(t: TecnicoPorArmar): Promise<{ resultado: ResultadoArmar; seguir: boolean }> {
+    /** `null`: se detuvo antes de proponer nada. */
+    async function una(t: TecnicoPorArmar, detenida: () => boolean): Promise<{ resultado: ResultadoArmar; seguir: boolean } | null> {
         const con = (tipo: ResultadoArmar["tipo"], texto: string, seguir = true) => ({ resultado: { tecnicoId: t.tecnicoId, nombre: t.nombre, tipo, texto }, seguir });
         let salida: RutaDetalle["salida"] = "auto";
         try {
             const suyas = (await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: dia, tecnicoId: t.tecnicoId } } }))).data ?? [];
             const decision = decisionArmar(suyas, t.pendientes);
             if (!decision.proponer) return con("omitida", MOTIVOS_OMITIDA[decision.motivo]);
+            // Se pudo detener, salir o cambiar de empresa mientras se leía: ya no se propone.
+            if (detenida()) return null;
             salida = decision.salida;
-            const r = await resolver(
-                api().POST("/api/v1/rutas/proponer", {
-                    params: { header: { "Idempotency-Key": nuevaClaveIdempotencia() } },
-                    body: entradaProponer({ tecnicoId: t.tecnicoId, fecha: dia, version: decision.version, salida }),
-                }),
-            );
+            const proponer = (de: RutaDetalle["salida"]) =>
+                resolver(
+                    api().POST("/api/v1/rutas/proponer", {
+                        params: { header: { "Idempotency-Key": nuevaClaveIdempotencia() } },
+                        body: entradaProponer({ tecnicoId: t.tecnicoId, fecha: dia, version: decision.version, salida: de }),
+                    }),
+                );
+            let decidio = false;
+            const r = await proponer(salida).catch((e: unknown) => {
+                if (!esRechazoDeSalida(e, salida) || detenida()) throw e;
+                decidio = true;
+                return proponer("auto");
+            });
             alRuta(r);
-            return con("lista", `${textoParadas(r.totalParadas)}, lista para revisar`);
+            return con("lista", `${textoParadas(r.totalParadas)}, lista para revisar${decidio ? ". Iris decidió de dónde sale" : ""}`);
         } catch (e) {
             const m = errorDeRuta(e, salida);
             // Sin sesión no hay nada más que intentar.
@@ -57,10 +69,13 @@ export function useArmarRutas({ dia, alRuta }: { dia: Dia; alRuta: (r: RutaDetal
         parar.current = false;
         const resultados: ResultadoArmar[] = [];
         let seguir = true;
+        const empresa = empresaGuardada();
+        const detenida = () => parar.current || empresaGuardada() !== empresa;
         for (const t of tecnicos) {
-            if (parar.current || !seguir) break;
+            if (detenida() || !seguir) break;
             setEstado({ total: tecnicos.length, hechas: resultados.length, actual: t.nombre, resultados: [...resultados], terminado: false, detenido: false });
-            const r = await una(t);
+            const r = await una(t, detenida);
+            if (!r) break;
             resultados.push(r.resultado);
             seguir = r.seguir;
         }

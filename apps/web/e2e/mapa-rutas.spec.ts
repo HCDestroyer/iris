@@ -98,8 +98,8 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
     const ruta = page.getByTestId("ruta-elegida");
     await expect(ruta.getByTestId("ahorro")).toContainText("Ahorra 30,7 km y 40 min de manejo");
     await expect(ruta.getByTestId("ahorro")).toContainText("23,9 km en lugar de 54,6 km por orden de cita");
-    await expect(ruta.getByTestId("resumen-ruta")).toContainText("2 paradas · 08:00–15:00");
-    await expect(ruta.getByRole("radio", { name: "Bodega" })).toBeChecked();
+    await expect(ruta.getByTestId("resumen-ruta")).toContainText("2 paradas · 08:00–15:00 · de la bodega");
+    await expect(ruta.getByRole("radio", { name: "Que decida Iris" })).toBeChecked();
     await expect(page.locator("[data-marcador-parada]")).toHaveText(["1", "2"]);
     await expect(page.locator("[data-marcador-salida]")).toHaveAttribute("aria-label", "Sale de la bodega");
     await expect(page.locator('[data-marcador-parada="1"]')).toHaveAttribute("aria-label", "Parada 1 · OT-000041 · llega 08:00 · prioridad alta");
@@ -169,6 +169,7 @@ test("«Sale de»: cambia el punto de partida y cada rechazo de la API se entien
     const casos = [
         ["sin_posicion", 422, "No se sabe dónde está"],
         ["prohibido", 403, "No puedes ver dónde está"],
+        ["fuera_de_alcance", 403, "No se pudo completar la acción sobre la ruta"],
         ["ordenes_cambiaron", 409, "Las órdenes cambiaron mientras se calculaba"],
         ["conflicto_version", 409, "La ruta cambió mientras la veías"],
     ] as const;
@@ -176,8 +177,8 @@ test("«Sale de»: cambia el punto de partida y cada rechazo de la API se entien
         api.responderProblema(PROPONER, { type: `urn:iris:problema:${codigo}`, title: "x", status }, 1);
         await ruta.getByRole("radio", { name: "Donde está" }).click();
         await expect(error).toContainText(texto);
-        // Un rechazo no mueve la elección: la ruta sigue saliendo de la bodega.
-        await expect(ruta.getByRole("radio", { name: "Bodega" })).toBeChecked();
+        // Un rechazo no mueve la elección.
+        await expect(ruta.getByRole("radio", { name: "Que decida Iris" })).toBeChecked();
     }
     await error.getByRole("button", { name: "Recargar" }).click();
     await expect(error).toHaveCount(0);
@@ -316,7 +317,7 @@ test("en vivo: solo con el flujo abierto; los avisos releen en silencio y un fal
     await expect(page.getByTestId("en-vivo")).toBeVisible({ timeout: 15_000 });
 });
 
-test("sin flujo se sondea cada 30 s; un 403 lo detiene y enseña el error", async ({ page }) => {
+test("sin flujo se sondea cada 30 s", async ({ page }) => {
     await page.clock.install();
     const api = await abrir(page);
     await expect(page.getByTestId("sondeo")).toBeVisible();
@@ -327,17 +328,273 @@ test("sin flujo se sondea cada 30 s; un 403 lo detiene y enseña el error", asyn
     await page.clock.fastForward("00:10");
     await expect.poll(() => cuantas(api, ULTIMAS)).toBeGreaterThan(antes);
 
-    const vivo = await simularVivo(page, 403);
-    api.responderProblema(ULTIMAS, { type: "urn:iris:problema:prohibido", title: "Sin permiso", status: 403 }, 50);
-    const alRecargar = cuantas(api, ULTIMAS);
-    await page.reload();
-    await expect(page.locator("#contenido").getByRole("alert")).toContainText("Sin permiso");
-    // La lectura de entrar y la que enseña el error al detenerse; ni una más.
-    await expect.poll(() => cuantas(api, ULTIMAS)).toBe(alRecargar + 2);
-    const paradas = cuantas(api, ULTIMAS);
-    await page.clock.fastForward("02:00");
-    expect(cuantas(api, ULTIMAS)).toBe(paradas);
-    expect(await vivo.empresas()).toHaveLength(1);
+});
+
+const DETALLE = (id: number) => `/api/v1/rutas/${id}`;
+const problema = (codigo: string, status: number) => ({ type: `urn:iris:problema:${codigo}`, title: "Título", status });
+
+test("M3 · 403 de ubicaciones: «Sin actualizar», fuera del mapa lo que ya no puede ver, y rutas y agenda siguen", async ({ page }) => {
+    await page.clock.install();
+    const vivo = await simularVivo(page);
+    const api = await abrir(page, {}, (a) => {
+        Object.assign(rutaDe(a, LUCIA), { origenSalida: "posicion", salida: "posicion" });
+    });
+    await expect(page.getByTestId("en-vivo")).toBeVisible();
+    await verRutas(page);
+    await abrirRuta(page, "Lucía Ramírez");
+    await expect(page.getByTestId("mapa")).toHaveAttribute("data-lineas", "propuesta real");
+    await expect(page.locator("[data-marcador-salida]")).toHaveCount(1);
+
+    await vivo.responder(403);
+    api.responderProblema(ULTIMAS, problema("prohibido", 403), 50);
+    await vivo.cerrar();
+    await page.clock.runFor(4_000);
+    await expect(page.getByTestId("sin-actualizar")).toHaveText("Sin actualizar");
+    await expect(page.getByTestId("sondeo")).toHaveCount(0);
+    await sinScroll(page);
+    await expect(page.locator("[data-marcador-tecnico]")).toHaveCount(0);
+    await expect(page.locator("[data-marcador-salida]")).toHaveCount(0);
+    await expect(page.getByTestId("mapa")).toHaveAttribute("data-lineas", "");
+    await expect(page.getByTestId("posicion-oculta")).toBeVisible();
+    const [u, r] = [cuantas(api, ULTIMAS), cuantas(api, RUTAS)];
+    await page.clock.runFor(31_000);
+    await expect.poll(() => cuantas(api, RUTAS)).toBeGreaterThan(r);
+    expect(cuantas(api, ULTIMAS)).toBe(u);
+
+    // «Reintentar» con el permiso de vuelta: todo vuelve, flujo incluido.
+    await vivo.responder(200);
+    api.dejarDeResponder(ULTIMAS);
+    await page.getByRole("button", { name: "Reintentar" }).click();
+    await expect(page.getByTestId("en-vivo")).toBeVisible();
+    await expect(page.locator(`[data-marcador-tecnico="${LUCIA}"]`)).toBeVisible();
+});
+
+test("M3 · 401: se detiene todo y lo dice; ninguna lectura más", async ({ page }) => {
+    await page.clock.install();
+    const vivo = await simularVivo(page);
+    const api = await abrir(page);
+    await expect(page.getByTestId("en-vivo")).toBeVisible();
+    await vivo.responder(401);
+    api.responderProblema(ULTIMAS, problema("no_autenticado", 401), 50);
+    await vivo.cerrar();
+    await page.clock.runFor(4_000);
+    await expect(page.getByTestId("sin-actualizar")).toBeVisible();
+    await expect(page.locator("[data-marcador-tecnico]")).toHaveCount(0);
+    await expect(page.locator("#contenido").getByRole("alert")).toBeVisible();
+    const antes = [cuantas(api, ULTIMAS), cuantas(api, RUTAS)];
+    await page.clock.runFor(125_000);
+    expect([cuantas(api, ULTIMAS), cuantas(api, RUTAS)]).toEqual(antes);
+});
+
+test("M1 · B6 · desde la publicada: confirma antes de borrar un orden a mano, manda la versión del borrador y no salta a «Publicar»", async ({ page }, info) => {
+    const api = await abrir(page, {}, (a) => {
+        const publicada = rutaDe(a, LUCIA);
+        a.rutas.push({ ...structuredClone(publicada), id: 790, estado: "borrador", modo: "manual", version: 6 });
+    });
+    await verRutas(page);
+    await abrirRuta(page, "Lucía Ramírez");
+    const ruta = page.getByTestId("ruta-elegida");
+    await ruta.getByRole("radio", { name: "Publicada" }).click();
+    await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+    await ampliar(page, info);
+    const pregunta = page.getByRole("alertdialog", { name: "¿Reemplazar el orden puesto a mano?" });
+    for (const pedir of [() => ruta.getByRole("button", { name: "Volver a proponer" }).click(), () => ruta.getByRole("radio", { name: "Donde está" }).click()]) {
+        await pedir();
+        await pregunta.getByRole("button", { name: "Volver" }).click();
+        await expect(pregunta).toHaveCount(0);
+    }
+    expect(propuestas(api)).toHaveLength(0);
+    await ruta.getByRole("button", { name: "Volver a proponer" }).click();
+    await pregunta.getByRole("button", { name: "Reemplazar el orden" }).click();
+    await expect(ruta.getByTestId("propuesta-nueva")).toBeVisible();
+    await esperarSinDesbordes(page, '[data-slot="hoja-fija"]');
+    expect(propuestas(api)).toEqual([expect.objectContaining({ tecnicoId: LUCIA, version: 6 })]);
+    await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+    await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toHaveCount(0);
+    await ruta.getByRole("button", { name: "Verla" }).click();
+    await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toBeEnabled();
+});
+
+test("M2 · sin señal y sin bodega: «Que decida Iris» destraba la ruta y «Armar» recurre a eso sola", async ({ page }) => {
+    const api = await abrir(page, {}, (a) => {
+        Object.assign(sanear(a), { salida: "posicion", origenSalida: "posicion" });
+    });
+    await verRutas(page);
+    const sinPosicion = problema("sin_posicion", 422);
+    api.responderProblema(PROPONER, sinPosicion, 1);
+    await page.getByRole("button", { name: "Armar las rutas de hoy" }).click();
+    const avance = page.getByTestId("avance-armar");
+    await expect(avance.getByRole("status")).toHaveText("1 ruta lista para revisar. Ninguna se publicó.");
+    expect(propuestas(api)).toEqual([expect.objectContaining({ salida: "posicion" }), expect.not.objectContaining({ salida: expect.anything() })]);
+    await avance.getByRole("button", { name: "Cerrar el resumen" }).click();
+
+    await abrirRuta(page, "Jorge Méndez");
+    const ruta = page.getByTestId("ruta-elegida");
+    api.responderProblema(PROPONER, problema("sin_base", 422), 1);
+    await ruta.getByRole("radio", { name: "Bodega" }).click();
+    // Los botones van debajo del texto: el aviso no se aplasta en la columna.
+    expect((await ruta.getByTestId("error-ruta").boundingBox())?.height).toBeLessThan(220);
+    await ruta.getByTestId("error-ruta").getByRole("button", { name: "Que decida Iris" }).click();
+    await expect(ruta.getByTestId("error-ruta")).toHaveCount(0);
+    await expect(ruta.getByRole("radio", { name: "Que decida Iris" })).toBeChecked();
+});
+
+test("M4 · la agenda falla: se dice con «Reintentar», nunca «Nadie tiene órdenes hoy», y «Armar» explica por qué no", async ({ page }) => {
+    const api = await abrir(page, {}, (a) => {
+        a.rutas.length = 0;
+        a.responderProblema("/api/v1/agenda", problema("error_interno", 500), 1);
+    });
+    await pestana(page, /^Rutas/).click();
+    const lista = page.getByRole("region", { name: "Rutas de hoy" });
+    await expect(lista.getByRole("alert")).toContainText("No se pudo cargar las órdenes de hoy");
+    await expect(lista).not.toContainText("Nadie tiene órdenes hoy");
+    const armar = page.getByRole("button", { name: "Armar las rutas de hoy" });
+    await expect(armar).toBeDisabled();
+    await expect(armar).toHaveAccessibleDescription("No se pudieron leer las órdenes de hoy.");
+    await sinScroll(page);
+    await lista.getByRole("button", { name: "Reintentar" }).click();
+    await expect(lista.locator(`[data-sin-ruta="${JORGE}"]`)).toBeVisible();
+    await expect(armar).toBeEnabled();
+    expect(api.rutas).toHaveLength(0);
+});
+
+test("M4 · sin «agenda.ver» no se afirma que nadie tiene órdenes", async ({ page }) => {
+    await abrir(page, { sinPermisos: ["agenda.ver"] }, (a) => {
+        a.rutas.length = 0;
+    });
+    await pestana(page, /^Rutas/).click();
+    await expect(page.getByRole("region", { name: "Rutas de hoy" })).toContainText("hace falta el permiso «agenda.ver»");
+    await expect(page.getByRole("button", { name: "Armar las rutas de hoy" })).toBeDisabled();
+    await expect(page.getByText("Nadie tiene órdenes hoy")).toHaveCount(0);
+});
+
+test("B1 · con paradas fuera del alcance no se ofrece proponer ni cambiar la salida", async ({ page }) => {
+    await abrir(page);
+    await verRutas(page);
+    await abrirRuta(page, "Jorge Méndez");
+    const ruta = page.getByTestId("ruta-elegida");
+    await expect(ruta.getByTestId("ruta-desactualizada")).toBeVisible();
+    await expect(ruta.getByRole("button", { name: /proponer/i })).toHaveCount(0);
+    await expect(ruta.getByTestId("sale-de")).toHaveCount(0);
+    await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toBeDisabled();
+});
+
+test("B3 · un aviso durante la lectura del detalle no se pierde", async ({ page }) => {
+    const vivo = await simularVivo(page);
+    const api = await abrir(page, {}, sanear);
+    const r = rutaDe(api, JORGE);
+    let soltar: (() => void) | undefined;
+    let n = 0;
+    await page.route(`**${DETALLE(r.id)}`, async (route) => {
+        if (n++ > 0) return route.fallback();
+        // La primera lectura sale con lo de antes y llega después del aviso.
+        const vieja = structuredClone(r);
+        await new Promise<void>((resolver) => (soltar = resolver));
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(vieja) });
+    });
+    await verRutas(page);
+    await abrirRuta(page, "Jorge Méndez");
+    await expect.poll(() => n).toBe(1);
+    const antes = cuantas(api, RUTAS);
+    Object.assign(r.paradas?.[0] ?? {}, { llegadaReal: r.saleEn, direccion: "Dirección nueva" });
+    Object.assign(r, { distanciaOriginalM: r.distanciaM + 9_000, version: r.version + 1 });
+    await vivo.avisar("rutas");
+    await expect.poll(() => cuantas(api, RUTAS)).toBeGreaterThan(antes);
+    soltar?.();
+    await expect(page.getByTestId("ahorro")).toContainText("Ahorra 9,0 km");
+});
+
+test("B4 · si «Recargar» falla, se dice y se puede reintentar", async ({ page }) => {
+    const api = await abrir(page, {}, sanear);
+    await verRutas(page);
+    await abrirRuta(page, "Jorge Méndez");
+    const ruta = page.getByTestId("ruta-elegida");
+    api.responderProblema(PROPONER, problema("conflicto_version", 409), 1);
+    await ruta.getByRole("radio", { name: "Bodega" }).click();
+    const error = ruta.getByTestId("error-ruta");
+    api.responderProblema(RUTAS, problema("error_interno", 500), 1, { exacta: true });
+    Object.assign(rutaDe(api, JORGE), { distanciaOriginalM: rutaDe(api, JORGE).distanciaM + 9_000, version: 8 });
+    await error.getByRole("button", { name: "Recargar" }).click();
+    await expect(error).toContainText("No se pudo recargar la ruta");
+    await error.getByRole("button", { name: "Reintentar" }).click();
+    await expect(error).toHaveCount(0);
+    await expect(ruta.getByTestId("ahorro")).toContainText("Ahorra 9,0 km");
+    await ruta.getByRole("radio", { name: "Bodega" }).click();
+    await expect.poll(() => propuestas(api).at(-1)).toMatchObject({ version: 8, salida: "base" });
+});
+
+test("B5 · «Detener» mientras lee las rutas de un técnico: ya no propone", async ({ page }) => {
+    const api = await abrir(page, {}, sanear);
+    await verRutas(page);
+    let soltar: (() => void) | undefined;
+    await page.route(/\/api\/v1\/rutas\?.*tecnicoId=/, async (route) => {
+        await new Promise<void>((resolver) => (soltar = resolver));
+        await route.fallback();
+    });
+    await page.getByRole("button", { name: "Armar las rutas de hoy" }).click();
+    const avance = page.getByTestId("avance-armar");
+    await expect.poll(() => soltar !== undefined).toBe(true);
+    await avance.getByRole("button", { name: "Detener" }).click();
+    soltar?.();
+    await expect(avance.getByRole("status")).toContainText("No se armó ninguna ruta, se detuvo en 0 de 2");
+    expect(propuestas(api)).toHaveLength(0);
+});
+
+test("B7 · quitar y guardar el punto de partida llevan claves distintas, y siempre hay «Cancelar»", async ({ page }) => {
+    const api = await abrir(page, {}, (a) => {
+        const t = a.equipo.tecnicos.find((x) => x.usuarioId === JORGE);
+        Object.assign(t ?? {}, { baseLat: 14.61, baseLon: -90.52 });
+    });
+    await page.goto("/tecnicos/22");
+    await page.getByRole("button", { name: "Cambiar", exact: true }).click();
+    const dialogo = page.getByRole("dialog", { name: "De dónde sale Jorge Méndez" });
+    await expect(dialogo.getByRole("button", { name: "Cancelar" })).toBeVisible();
+    const EDITAR = "/api/v1/tecnicos/22/editar";
+    // El primer intento de quitarlo no tiene respuesta clara (503): su clave se conserva…
+    api.responderProblema(EDITAR, problema("no_disponible", 503), 2);
+    await dialogo.getByRole("button", { name: "Quitarlo" }).click();
+    await expect(dialogo.getByRole("alert")).toBeVisible();
+    await expect(dialogo.getByTestId("elegir-punto")).toHaveAttribute("data-listo", "si", { timeout: 20_000 });
+    await dialogo.getByTestId("elegir-punto").click({ position: { x: 60, y: 60 } });
+    await dialogo.getByRole("button", { name: "Guardar aquí" }).click();
+    await expect.poll(() => cuantas(api, EDITAR, "POST")).toBe(2);
+    await dialogo.getByRole("button", { name: "Quitarlo" }).click();
+    await expect(dialogo).toHaveCount(0);
+    const [a, b, c] = api.peticiones.filter((p) => p.ruta === EDITAR).map((p) => p.idempotencia);
+    // …y guardar, que manda otro cuerpo, no la usa.
+    expect(b).not.toBe(a);
+    expect(c).toBe(a);
+});
+
+test("B8 · el foco entra a la ruta, pasa a las paradas al ampliar y vuelve a la fila", async ({ page }, info) => {
+    await abrir(page, {}, sanear);
+    await verRutas(page);
+    await abrirRuta(page, "Jorge Méndez");
+    const ruta = page.getByTestId("ruta-elegida");
+    await expect(ruta).toBeFocused();
+    await expect(ruta.getByTestId("ahorro")).toBeVisible();
+    await expect(ruta).toBeFocused();
+    if (esTelefono(info)) {
+        await ruta.getByRole("button", { name: "Paradas" }).click();
+        await expect(ruta.getByRole("list", { name: "Paradas" })).toBeFocused();
+    }
+    await ruta.getByRole("button", { name: "Volver a las rutas" }).click();
+    await expect(page.getByRole("button", { name: "Ver la ruta de Jorge Méndez" })).toBeFocused();
+});
+
+test("B9 · al pasar la medianoche de Guatemala no quedan rutas de ayer", async ({ page }) => {
+    const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guatemala" }).format(new Date());
+    await page.clock.install({ time: new Date(`${hoy}T23:58:30-06:00`) });
+    const api = await abrir(page, {}, sanear);
+    await verRutas(page);
+    await expect(page.locator(`[data-ruta-tecnico="${JORGE}"]`)).toBeVisible();
+    // La lectura del día nuevo tarda: mientras tanto tampoco se ve lo de ayer.
+    await page.route(`**${RUTAS}?**`, () => undefined);
+    await page.clock.runFor(120_000);
+    await expect(page.locator("[data-ruta-tecnico]")).toHaveCount(0);
+    await pestana(page, /^Rutas/).click();
+    await expect(page.locator("[data-ruta-tecnico]")).toHaveCount(0);
+    expect(api.rutas.length).toBeGreaterThan(0);
 });
 
 test("con menos movimiento el técnico se coloca directo", async ({ page }) => {

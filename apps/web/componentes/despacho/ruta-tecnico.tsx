@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, resolver } from "@/lib/api/cliente";
 import type { CitaAgenda, FilaTecnico } from "@/lib/despacho/calendario";
-import { horaDe, type Dia } from "@/lib/despacho/fechas";
+import { horaDe, hoyGuatemala, type Dia } from "@/lib/despacho/fechas";
 import {
     MOTIVOS_SIN_RECORRIDO,
     TEXTO_POSICION_OCULTA,
@@ -17,6 +17,7 @@ import {
     ordenTrasMover,
     presentacionDesvio,
     rutasDelDia,
+    sePuedeProponer,
     sePuedeReordenar,
     type ParadaRuta,
     type Ruta,
@@ -27,6 +28,7 @@ import { ESTADOS_ORDEN, TIPOS_ORDEN } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { AvisoErrorRuta, AvisosRuta, useAccionesRuta, type PeticionRuta } from "./acciones-ruta";
 import type { LineaRuta } from "./mapa";
+import { SaleDe } from "./sale-de";
 
 type Props = {
     filas: readonly FilaTecnico[];
@@ -79,24 +81,28 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
     const lista = useLectura<Ruta[]>(async (signal) => (await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: dia, tecnicoId } }, signal }))).data ?? []);
     const [vista, setVista] = useState<Vista | null>(null);
     const [hecho, setHecho] = useState<string | null>(null);
+    const listo = lista.estado === "listo" ? lista.datos : null;
+    const { borrador, publicada } = rutasDelDia(listo ?? []);
+    const elegida = vista === "publicada" ? (publicada ?? borrador) : vista === "borrador" ? (borrador ?? publicada) : (borrador ?? publicada);
     const acciones = useAccionesRuta({
         tecnicoId,
         nombre,
         dia,
+        borrador,
         alHecho: async (r, texto) => {
-            setVista(r.estado === "publicada" ? "publicada" : "borrador");
-            setHecho(texto);
+            // Mirando la publicada se queda ahí: «Publicar» no aparece de golpe donde estaba «Volver a proponer».
+            const seQueda = r.estado === "borrador" && elegida?.estado === "publicada";
+            setVista(r.estado === "publicada" || seQueda ? "publicada" : "borrador");
+            setHecho(seQueda ? `${texto} Sigues viendo la publicada: la propuesta nueva está en «Borrador».` : texto);
             await lista.refrescar();
         },
+        alRecargar: (suyas) => lista.reemplazar(suyas),
     });
     const { enviando } = acciones;
     const ejecutar = (p: PeticionRuta) => {
         setHecho(null);
         return acciones.ejecutar(p);
     };
-    const listo = lista.estado === "listo" ? lista.datos : null;
-    const { borrador, publicada } = rutasDelDia(listo ?? []);
-    const elegida = vista === "publicada" ? (publicada ?? borrador) : vista === "borrador" ? (borrador ?? publicada) : (borrador ?? publicada);
     const sinRuta = listo !== null && elegida === null;
 
     useEffect(() => {
@@ -116,14 +122,8 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
                     {hecho}
                 </Aviso>
             ) : null}
-            <AvisoErrorRuta
-                error={acciones.error}
-                recargar={async () => {
-                    acciones.limpiarError();
-                    await lista.refrescar();
-                }}
-                repetir={(p) => void ejecutar(p)}
-            />
+            {acciones.confirmacion}
+            <AvisoErrorRuta error={acciones.error} ocupado={enviando} recargar={acciones.recargar} ejecutar={ejecutar} />
             {borrador && publicada ? (
                 <GrupoSegmentado
                     etiqueta="Ruta que se muestra"
@@ -136,7 +136,7 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
                 />
             ) : null}
             {elegida ? (
-                <DetalleRuta key={`${elegida.id}:${elegida.version}`} ruta={elegida} enviando={enviando} ejecutar={ejecutar} alLineas={alLineas} />
+                <DetalleRuta key={`${elegida.id}:${elegida.version}`} ruta={elegida} esHoy={dia === hoyGuatemala()} enviando={enviando} recienPropuesta={acciones.recienPropuesta} ejecutar={ejecutar} alLineas={alLineas} />
             ) : (
                 <SinRuta nombre={nombre} citas={citas} tecnicoId={tecnicoId}>
                     {puedeProponer ? (
@@ -176,12 +176,16 @@ const ESTADOS_RUTA: Record<Ruta["estado"], string> = { borrador: "Borrador", pub
 
 function DetalleRuta({
     ruta,
+    esHoy,
     enviando,
+    recienPropuesta,
     ejecutar,
     alLineas,
 }: {
     ruta: Ruta;
+    esHoy: boolean;
     enviando: boolean;
+    recienPropuesta: boolean;
     ejecutar: (p: PeticionRuta) => Promise<void>;
     alLineas: (l: LineaRuta[]) => void;
 }) {
@@ -206,7 +210,9 @@ function DetalleRuta({
     const paradas = d.paradas ?? [];
     const reordenable = sePuedeReordenar(d) && puede(["rutas.proponer"]);
     const puedePublicar = d.estado === "borrador" && puede(["rutas.publicar"]);
-    const puedeProponer = puede(["rutas.proponer"]) && d.estado !== "reemplazada";
+    const puedeProponer = puede(["rutas.proponer"]) && sePuedeProponer(d);
+    const version = d.estado === "borrador" ? { version: d.version } : {};
+    const ordenManual = d.modo === "manual" && !paradas.some((p) => p.oculta) ? { ordenIds: paradas.map((p) => p.ordenId), desde: d.id } : {};
 
     return (
         <div className="grid gap-3 [&>*]:min-w-0" data-ruta={d.id} data-estado-ruta={d.estado}>
@@ -219,13 +225,13 @@ function DetalleRuta({
                 </span>
                 <span className="ml-auto flex flex-wrap gap-2">
                     {puedeProponer ? (
-                        <Boton variante="secundario" tamano="sm" disabled={enviando} onClick={() => ejecutar({ accion: "proponer", salida: d.salida, ...(d.estado === "borrador" ? { version: d.version } : {}) })}>
+                        <Boton variante="secundario" tamano="sm" disabled={enviando} onClick={() => ejecutar({ accion: "proponer", salida: d.salida, ...version })}>
                             <Sparkles />
                             Volver a proponer
                         </Boton>
                     ) : null}
                     {puedePublicar ? (
-                        <Boton tamano="sm" disabled={enviando || d.desactualizada} onClick={() => ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
+                        <Boton tamano="sm" disabled={enviando || recienPropuesta || d.desactualizada} onClick={() => ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
                             <Send />
                             Publicar
                         </Boton>
@@ -233,6 +239,11 @@ function DetalleRuta({
                 </span>
             </div>
             <AvisosRuta ruta={d} />
+            {puedeProponer ? (
+                <div className="sm:max-w-md">
+                    <SaleDe ruta={d} enviando={enviando} vePosiciones={puede(["campo.ver_posiciones"])} esHoy={esHoy} alCambiar={(salida) => void ejecutar({ accion: "proponer", salida, ...version, ...ordenManual })} />
+                </div>
+            ) : null}
             {d.posicionOculta ? <p className="text-xs text-muted-foreground">{TEXTO_POSICION_OCULTA}</p> : null}
             {paradas.some((p) => p.oculta) ? (
                 <p className="text-xs text-muted-foreground">Hay paradas fuera de tu alcance: se muestra solo su lugar en la secuencia y el mapa no dibuja el trazo.</p>
@@ -245,7 +256,7 @@ function DetalleRuta({
                         subir={reordenable ? ordenTrasMover(paradas, i, -1) : null}
                         bajar={reordenable ? ordenTrasMover(paradas, i, 1) : null}
                         enviando={enviando}
-                        mover={(ordenIds) => ejecutar({ accion: "proponer", version: d.version, ordenIds, salida: d.salida })}
+                        mover={(ordenIds) => ejecutar({ accion: "proponer", version: d.version, ordenIds, desde: d.id, salida: d.salida })}
                     />
                 ))}
             </ol>
