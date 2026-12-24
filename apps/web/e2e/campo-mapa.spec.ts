@@ -240,16 +240,21 @@ test("ruta desactualizada y en línea recta: se dice", async ({ page, context })
     await simularTeselas(context);
     await abrirMapa(page, { ordenes: ordenes(), ruta: rutaPublicada({ desactualizada: true, degradada: true }) });
     await expect(avisos(page)).toHaveText(["Tu ruta cambió · despacho publicará otra", "Recorrido en línea recta · tiempos aproximados"]);
-    await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText(/^faltan 7 de 7 · /);
+    await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText(/^0 de 7 hechas · /);
 });
 
 test("una parada pasó a otro técnico: las paradas siguen, sin recorrido, y se dice", async ({ page, context }) => {
     await simularTeselas(context);
-    await abrirMapa(page, { ordenes: ordenes().slice(1), ruta: rutaPublicada({ desactualizada: true, trazo: null, trazoRetirado: true, ordenIds: LUGARES.slice(1).map((l) => l.id) }) });
+    await abrirMapa(page, { ordenes: ordenes().slice(1), ruta: rutaPublicada({ desactualizada: true, trazo: null, trazoRetirado: true, ordenIds: LUGARES.slice(1).map((l) => l.id), paradas: (rutaPublicada().paradas ?? []).slice(1) }) });
     await expect(mapa(page)).toHaveAttribute("data-listo", "si");
     await expect(mapa(page)).toHaveAttribute("data-lineas", "");
     await expect(page.locator("[data-marcador-parada]")).toHaveCount(6);
     await expect(avisos(page)).toHaveText(["Tu ruta cambió · despacho publicará otra", "Sin recorrido · una parada pasó a otro técnico"]);
+    // La segunda sigue siendo la 2 en el mapa, en la tarjeta y en «Hoy».
+    await expect(page.locator("[data-marcador-parada]").first()).toHaveAccessibleName("Siguiente · parada 2 · Óscar Pineda");
+    await page.getByRole("button", { name: "Volver a Hoy" }).click();
+    await expect(page.getByRole("region", { name: "Siguiente orden" }).getByLabel("Parada 2")).toHaveText("2");
+    await expect(page.getByRole("list", { name: "Después" }).getByLabel(/^Parada /)).toHaveText(["3", "4", "5", "6", "7"]);
 });
 
 test("sin señal: abre de cero con la ruta, el mapa y las teselas ya vistas; sin teselas, sobre fondo liso", async ({ page, context }) => {

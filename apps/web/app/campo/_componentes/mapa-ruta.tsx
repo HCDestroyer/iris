@@ -314,7 +314,7 @@ function TarjetaParada({ parada, fueraDeVentana }: { parada: Parada; fueraDeVent
                 {cita ? <InsigniaEstado tono={estado === "hecha" ? "neutral" : tarde ? "error" : "warning"} icono={Clock} texto={cita} /> : null}
             </div>
             <div className="grid gap-0.5">
-                <h2 data-foco tabIndex={-1} className="text-xl leading-tight font-bold outline-none">
+                <h2 data-foco tabIndex={-1} className="text-xl leading-tight font-bold outline-none focus-visible:outline-none!">
                     {nombreCliente(orden)}
                 </h2>
                 <p className="line-clamp-2 text-sm text-muted-foreground">{[TIPOS_ORDEN[orden.tipo], direccionCampo(orden.direccion)].filter(Boolean).join(" · ")}</p>
@@ -380,13 +380,13 @@ function ListaParadas({
     alElegir: (p: Parada) => void;
     alCerrar: () => void;
 }) {
-    const hechas = ruta.paradas.filter((p) => p.estado === "hecha").length;
+    const hechas = ruta.total - ruta.faltan;
     // Terminadas que ya no están en el teléfono (el paquete del día no las trae).
     const fuera = ruta.total - ruta.paradas.length;
     return (
         <>
             <div className="flex items-center justify-between gap-2">
-                <h2 data-foco tabIndex={-1} className="text-lg font-bold outline-none">
+                <h2 data-foco tabIndex={-1} className="text-lg font-bold outline-none focus-visible:outline-none!">
                     {ruta.total} {ruta.total === 1 ? "parada" : "paradas"}
                     {ruta.conRuta ? (distanciaM !== null ? ` · ${textoDistancia(distanciaM)}` : "") : " por hora de cita"}
                 </h2>
@@ -400,7 +400,7 @@ function ListaParadas({
             <div className="-mx-2 min-h-0 overflow-y-auto overscroll-contain px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 {fuera > 0 ? (
                     <p className="pb-2 text-sm text-muted-foreground">
-                        {fuera === 1 ? "Una parada que ya hiciste o cambió no sale aquí." : `${fuera} paradas que ya hiciste o cambiaron no salen aquí.`}
+                        {fuera === 1 ? "Una parada que ya hiciste no sale en la lista." : `${fuera} paradas que ya hiciste no salen en la lista.`}
                     </p>
                 ) : null}
                 <ol className="grid divide-y divide-border" aria-label="Paradas en orden">

@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import type * as LibreriaMapa from "./mapa-libreria";
 import { aplicarTemaTeselas, CENTRO_GUATEMALA, pinturaTeselas, TESELAS_OSM, token, URL_WORKER } from "@/componentes/mapa/base";
 import { cercaDe, textoEstadoParada } from "@/lib/campo/mapa";
+import { teselaALaVista, type Tesela } from "@/lib/campo/teselas";
 
 /*
  * Lienzo de «Mi ruta de hoy»: MapLibre GL con las teselas de OpenStreetMap, el recorrido y las
@@ -79,6 +80,12 @@ function estilo(oscuro: boolean): StyleSpecification {
     };
 }
 
+/** La tesela del mapa que no cargó, si el error es de una (MapLibre la adjunta sin tipo). */
+function teselaDelError(e: object): Tesela | null {
+    if (!("sourceId" in e) || e.sourceId !== "osm" || !("tile" in e)) return null;
+    return (e.tile as { tileID?: { canonical?: Tesela } } | undefined)?.tileID?.canonical ?? null;
+}
+
 type Marcador = { marker: Marker; elemento: HTMLDivElement };
 
 export function LienzoRuta({
@@ -116,15 +123,18 @@ export function LienzoRuta({
     const { resolvedTheme } = useTheme();
     const oscuro = resolvedTheme === "dark";
     const oscuroInicial = useRef(oscuro);
+    const cajaInicial = useRef(cajaRuta(ruta));
     const avisar = useRef({ alFaltarTeselas, alFallar });
     useEffect(() => {
         avisar.current = { alFaltarTeselas, alFallar };
         oscuroInicial.current = oscuro;
+        cajaInicial.current = cajaRuta(ruta);
     });
 
     // El mapa se crea una vez (y en cada «Reintentar» si no se pudo cargar).
     useEffect(() => {
         let cancelado = false;
+        const fallidas = new Map<string, Tesela>();
         const actuales = marcadores.current;
         Promise.all([import("./mapa-libreria"), trabajador()])
             .then(([ml, urlDelTrabajador]) => {
@@ -136,8 +146,8 @@ export function LienzoRuta({
                     m = new ml.Map({
                         container: contenedor.current,
                         style: estilo(oscuroInicial.current),
-                        center: CENTRO_GUATEMALA,
-                        zoom: 11,
+                        // Ya encuadrado: sin pedir antes teselas de otra zona.
+                        ...(cajaInicial.current ? { bounds: cajaInicial.current, fitBoundsOptions: { padding: 40, maxZoom: 15 } } : { center: CENTRO_GUATEMALA, zoom: 11 }),
                         attributionControl: false,
                         dragRotate: false,
                         pitchWithRotate: false,
@@ -154,7 +164,13 @@ export function LienzoRuta({
                 // `style.load`, no `load`: con mala señal las teselas tardan y el recorrido no las espera.
                 m.on("style.load", () => !cancelado && setListo(true));
                 m.on("error", (e) => {
-                    if ("sourceId" in e && e.sourceId === "osm") avisar.current.alFaltarTeselas(true);
+                    const t = teselaDelError(e);
+                    if (t) fallidas.set(`${t.z}/${t.x}/${t.y}`, t);
+                });
+                m.on("idle", () => {
+                    const b = m.getBounds();
+                    const vista = { oeste: b.getWest(), sur: b.getSouth(), este: b.getEast(), norte: b.getNorth() };
+                    avisar.current.alFaltarTeselas([...fallidas.values()].some((t) => teselaALaVista(t, m.getZoom(), vista)));
                 });
                 m.on("movestart", (e) => {
                     if ("originalEvent" in e && e.originalEvent) movido.current = true;
@@ -168,6 +184,7 @@ export function LienzoRuta({
             });
         // Con señal otra vez, se piden las teselas que faltaron.
         const alVolver = () => {
+            fallidas.clear();
             avisar.current.alFaltarTeselas(false);
             if (mapa.current?.getSource("osm")) mapa.current.refreshTiles("osm");
         };
@@ -265,7 +282,7 @@ export function LienzoRuta({
         const soloRuta = cajaRuta(ruta);
         const caja = yo && cercaDe(soloRuta, yo) ? cajaRuta(ruta, yo) : soloRuta;
         if (caja) {
-            m.fitBounds(caja, { padding: { top: arriba + 32, bottom: abajo + 32, left: 40, right: 40 }, maxZoom: 15, duration: primero ? 0 : 400 });
+            m.fitBounds(caja, { padding: { top: arriba + 32, bottom: abajo + 56, left: 40, right: 40 }, maxZoom: 15, duration: primero ? 0 : 400 });
         }
     }, [enfoque, ruta, yo, arriba, abajo, creado]);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista, RutaCampo } from "@iris/sync";
-import { accionPrincipal, anilloAvance, direccionCampo, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia } from "@iris/sync/campo";
+import { accionPrincipal, anilloAvance, direccionCampo, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, numeroEnRuta, resumenHoy, tareasDelDia } from "@iris/sync/campo";
 import { Aviso, Boton, Cargando, EstadoVacio, Globo, InsigniaEstado, cn } from "@iris/ui";
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as Mapa, MapPin, Navigation, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
@@ -35,7 +35,7 @@ export function ListaOrdenes({ carga, bajarPaquete }: { carga: CargaPaquete; baj
         (o) => (conRuta ? paradaDe(estado.ruta, o.id)?.llegadaEstimada : null) ?? o.cita?.inicio ?? o.programadaInicio,
         tareas,
     );
-    const posicion = (o: OrdenVista) => (conRuta ? (estado.ruta?.ordenIds?.indexOf(o.id) ?? -1) + 1 || null : null);
+    const posicion = (o: OrdenVista) => numeroEnRuta(estado.ruta, o.id);
 
     return (
         <section aria-labelledby="titulo-dia" className="grid gap-4">

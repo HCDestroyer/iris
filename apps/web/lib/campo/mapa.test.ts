@@ -6,7 +6,7 @@ import { avisosMapa, cercaDe, manejoParada, resumenRuta, textoEstadoParada, text
 const AHORA = Date.parse("2026-12-23T16:00:00Z"); // 10:00 en Guatemala
 const orden = (id: number, parcial: Partial<OrdenVista> = {}) => ({ id, estado: "programada", reasignada: false, lat: 14.6, lon: -90.5, finalizadaEn: null, enSitioEn: null, pausadaDesde: null, ...parcial }) as OrdenVista;
 const parada = (ordenId: number, posicion: number) => ({ ordenId, posicion, llegadaEstimada: "2026-12-23T15:51:00Z", salidaEstimada: "2026-12-23T16:30:00Z", fueraDeVentana: false, viajeSeg: 240, distanciaM: 2600 });
-const publicada: RutaCampo = { id: 1, ordenIds: [2, 3], totalParadas: 3, paradas: [parada(1, 1), parada(2, 2), parada(3, 3)], terminaEn: "2026-12-23T20:25:00Z" };
+const publicada: RutaCampo = { id: 1, ordenIds: [1, 2, 3], totalParadas: 3, paradas: [parada(1, 1), parada(2, 2), parada(3, 3)], terminaEn: "2026-12-23T20:25:00Z" };
 const con = (ordenes: OrdenVista[], ruta: RutaCampo | null = publicada) => rutaMapa({ ordenes, ruta });
 const claves = (r: ReturnType<typeof con>, extra: Partial<Parameters<typeof avisosMapa>[0]> = {}) =>
     avisosMapa({ ruta: r, enLinea: true, guardadaEn: AHORA, fecha: "2026-12-23", faltanTeselas: false, ahora: AHORA, ...extra }).map((a) => a.clave);
@@ -16,8 +16,9 @@ describe("textos de «Mi ruta de hoy» en el mapa", () => {
         const dia = [orden(1, { estado: "cerrada" }), orden(2), orden(3)];
         expect(resumenRuta(con(dia))).toBe("1 de 3 hechas · faltan 5,2 km");
         expect([textoTermina(con(dia)), textoTermina(con(dia, null)), textoTermina(con([orden(1, { estado: "cerrada" })]))]).toEqual(["termina 14:25", null, null]);
-        // Desactualizada: la que falta pudo pasar a otro técnico, no se cuenta como hecha.
-        expect(resumenRuta(con([orden(2), orden(3)], { ...publicada, desactualizada: true }))).toMatch(/^faltan 2 de 3 · /);
+        // La 1 ya no está en el teléfono: si la ruta la trae, está hecha; si no, pasó a otro técnico.
+        expect(resumenRuta(con([orden(2), orden(3)]))).toMatch(/^1 de 3 hechas · /);
+        expect(resumenRuta(con([orden(2), orden(3)], { ...publicada, ordenIds: [2, 3], paradas: [parada(2, 2), parada(3, 3)] }))).toMatch(/^0 de 2 hechas · /);
         expect(resumenRuta(con(dia, null))).toBe("1 de 3 hechas");
         expect(resumenRuta(con([orden(1, { estado: "cerrada" })], null))).toBe("1 parada hecha");
         expect(resumenRuta(con([], null))).toBe("Sin paradas");

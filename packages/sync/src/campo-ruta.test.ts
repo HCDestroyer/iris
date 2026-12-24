@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cajaRuta, rutaMapa, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
+import { cajaRuta, numeroEnRuta, rutaMapa, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
 import type { OrdenVista, RutaCampo } from "./index";
 import { ordenDePrueba } from "./pruebas/fabricas";
 
@@ -31,15 +31,15 @@ describe("mi ruta de hoy en el mapa", () => {
     it("numera como la ruta publicada, marca la siguiente y parte el recorrido en la última hecha", () => {
         const r = rutaMapa({ ordenes: [vista(1, { estado: "cerrada" }), vista(2), vista(3)], ruta });
         expect(r.paradas.map((p) => [p.numero, p.estado])).toEqual([[2, "hecha"], [3, "siguiente"], [4, "pendiente"]]);
-        expect(r).toMatchObject({ total: 4, faltan: 2, faltanM: 5000, conRuta: true, salida: [-90.5, 14.6] });
+        expect(r).toMatchObject({ total: 3, faltan: 2, faltanM: 5000, conRuta: true, salida: [-90.5, 14.6] });
         expect(r.trazoHecho).toHaveLength(3);
         expect(r.trazoPorHacer[0]).toEqual([-90.51, 14.6]);
         expect(cajaRuta(r, [-90.6, 14.7])).toEqual([[-90.6, 14.6], [-90.5, 14.7]]);
     });
 
     it("sin las paradas hechas en el teléfono, lo que falta empieza en el tramo de la siguiente", () => {
-        // La 2 (posición 3) está en -90.52; su tramo mide unos 1.070 m: empieza en -90.51.
-        const conTramo: RutaCampo = { ...ruta, paradas: (ruta.paradas ?? []).map((p) => (p.ordenId === 2 ? { ...p, distanciaM: 1070 } : p)) };
+        // La 2 (posición 3) está en -90.52; su tramo mide unos 1.080 m: empieza en -90.51.
+        const conTramo: RutaCampo = { ...ruta, paradas: (ruta.paradas ?? []).map((p) => (p.ordenId === 2 ? { ...p, distanciaM: 1100 } : p)) };
         const r = rutaMapa({ ordenes: [vista(2), vista(3)], ruta: conTramo });
         expect(r.trazoHecho.at(-1)).toEqual([-90.51, 14.6]);
         expect(r.trazoPorHacer[0]).toEqual([-90.51, 14.6]);
@@ -51,7 +51,7 @@ describe("mi ruta de hoy en el mapa", () => {
     it("una orden que entró después va al final, y no se inventan kilómetros", () => {
         const r = rutaMapa({ ordenes: [vista(2), vista(3), vista(8)], ruta });
         expect(r.paradas.at(-1)).toMatchObject({ numero: 5, llegadaEstimada: null, distanciaM: null });
-        expect(r.total).toBe(5);
+        expect(r.total).toBe(4);
         expect(r.faltanM).toBeNull();
     });
 
@@ -60,7 +60,18 @@ describe("mi ruta de hoy en el mapa", () => {
         const antes = rutaMapa({ ordenes: [vista(1), vista(2), vista(3)], ruta: cero });
         const despues = rutaMapa({ ordenes: [vista(1, { estado: "cerrada" }), vista(2), vista(3)], ruta: cero });
         expect(despues.paradas.map((p) => p.numero)).toEqual(antes.paradas.map((p) => p.numero));
-        expect([antes.total, despues.total, antes.faltanM, despues.faltanM]).toEqual([4, 4, 5000, 2500]);
+        expect([antes.total, despues.total, antes.faltanM, despues.faltanM]).toEqual([3, 3, 5000, 2500]);
+    });
+
+    it("si la cerrada ya no está en el teléfono, el recorrido se parte igual y sigue contando", () => {
+        // De la 1 (−90.51) a la 2 (−90.52) hay ~1,08 km.
+        const r = rutaMapa({ ordenes: [vista(2), vista(3)], ruta: { ...ruta, paradas: [parada(1, 2), { ...parada(2, 3), distanciaM: 1090 }, parada(3, 4)] } });
+        expect(r).toMatchObject({ total: 3, faltan: 2 });
+        expect(r.trazoPorHacer[0]).toEqual([-90.51, 14.6]);
+        expect(r.trazoHecho).toHaveLength(3);
+        // El número de la lista es el del mapa, aunque la primera parada ya no sea suya.
+        expect(r.paradas.map((p) => p.numero)).toEqual([2, 3].map((id) => numeroEnRuta(ruta, id)));
+        expect([numeroEnRuta(ruta, 99), numeroEnRuta(null, 1), numeroEnRuta({ ordenIds: [7, 8] }, 8)]).toEqual([null, null, 2]);
     });
 
     it("sin ruta publicada: las órdenes por cita, sin trazo", () => {

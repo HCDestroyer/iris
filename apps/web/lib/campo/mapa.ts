@@ -17,8 +17,7 @@ export function resumenRuta(r: Ruta): string {
     if (r.faltan === 0) {
         return `${r.total} ${r.total === 1 ? "parada hecha" : "paradas hechas"}`;
     }
-    // Con la ruta desactualizada, una que falta pudo pasar a otro técnico: no se cuenta como hecha.
-    const avance = r.desactualizada ? `faltan ${r.faltan} de ${r.total}` : `${r.total - r.faltan} de ${r.total} ${r.total === 1 ? "hecha" : "hechas"}`;
+    const avance = `${r.total - r.faltan} de ${r.total} ${r.total === 1 ? "hecha" : "hechas"}`;
     return r.faltanM !== null ? `${avance} · faltan ${textoDistancia(r.faltanM)}` : avance;
 }
 

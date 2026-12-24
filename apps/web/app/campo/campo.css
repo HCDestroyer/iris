@@ -182,5 +182,5 @@ html:has(.campo-app) {
     color: inherit;
 }
 .dark .campo-mapa .maplibregl-ctrl-attrib-button {
-    background-color: var(--iris-texto-tenue);
+    filter: invert(1);
 }
