@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 23 dic 2026 · mapa y rutas: #429 integrada; siguen #432, #433 y #434
+Última actualización: 23 dic 2026 · mapa y rutas: #432 integrada; siguen #433 y #434
 
 ## Resumen
 
@@ -18,7 +18,7 @@
 | Contrato 0.16.0: claves de los equipos | 75 % | 3 | 1 | 0 |
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
-| Mapa y rutas | 63 % | 5 | 3 | 0 |
+| Mapa y rutas | 75 % | 6 | 2 | 0 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -120,7 +120,7 @@
 | ✅ | La ruta del día llega al teléfono con su recorrido (y las republicadas durante el día) | #429 | agente-mapa |
 | 🔵 | Panel: mapa y ruta del día nuevos | #433 | agente-mapa |
 | 🔵 | App del técnico en `/campo`: su ruta en el mapa, también sin señal | #434 | agente-mapa |
-| 🔵 | App de Android: su ruta en el mapa | #432 | agente-mapa |
+| ✅ | App de Android: su ruta en el mapa | #432 | agente-mapa |
 | ✅ | Preparar los datos de calles (OSRM) en producción: `irisctl maps prepare` | #426 | agente-mapa |
 
 ## Pendientes del PM
