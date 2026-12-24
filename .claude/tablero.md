@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 23 dic 2026 · `agente-mapa` toma el frente «Mapa y rutas»
+Última actualización: 23 dic 2026 · mapa y rutas: #429 integrada; siguen #432, #433 y #434
 
 ## Resumen
 
@@ -18,7 +18,7 @@
 | Contrato 0.16.0: claves de los equipos | 75 % | 3 | 1 | 0 |
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
-| Mapa y rutas | 50 % | 4 | 4 | 0 |
+| Mapa y rutas | 63 % | 5 | 3 | 0 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -117,7 +117,7 @@
 | ✅ | Diagnóstico y maquetas (mapa del despacho, ruta del día, mapa del técnico) | — | agente-mapa |
 | ✅ | Autoruta: ahorro frente al orden original, prioridad, punto de partida elegible y recálculo como borrador | #427 | agente-mapa |
 | ✅ | Ubicación en vivo por SSE en el mapa del despacho (servidor) | #428 | agente-mapa |
-| 🔵 | La ruta del día llega al teléfono con su recorrido (y las republicadas durante el día) | #429 | agente-mapa |
+| ✅ | La ruta del día llega al teléfono con su recorrido (y las republicadas durante el día) | #429 | agente-mapa |
 | 🔵 | Panel: mapa y ruta del día nuevos | #433 | agente-mapa |
 | 🔵 | App del técnico en `/campo`: su ruta en el mapa, también sin señal | #434 | agente-mapa |
 | 🔵 | App de Android: su ruta en el mapa | #432 | agente-mapa |
