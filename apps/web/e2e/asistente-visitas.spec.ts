@@ -184,7 +184,7 @@ test.describe("Asistente › agenda visitas: cómo agenda", () => {
         await guardarIsla(page).click();
         await expect(f.getByText("Elige al menos un tipo de visita")).toBeVisible();
         await expect(f.getByText("Entre 1 y 30 días")).toBeVisible();
-        await expect(f.locator('[data-bloque="2"]').getByText("Hora inválida (HH:MM)").first()).toBeVisible();
+        await expect(f.locator('[data-bloque="2"]').getByText("Completa la hora y los minutos").first()).toBeVisible();
         await esperarSinDesbordes(page);
         expect(api.conversaciones.asistente.guardados).toHaveLength(0);
         // Con un solo horario no se puede quitar: siempre queda al menos uno.

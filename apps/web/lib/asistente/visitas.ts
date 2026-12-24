@@ -53,8 +53,8 @@ export const esquemaVisitas = z
     .superRefine((v, ctx) => {
         if (!v.tipos.visita && !v.tipos.mantenimiento) ctx.addIssue({ code: "custom", path: ["tipos"], message: "Elige al menos un tipo de visita" });
         v.bloques.forEach((b, i) => {
-            if (!HORA.test(b.inicio)) ctx.addIssue({ code: "custom", path: ["bloques", i, "inicio"], message: "Hora inválida (HH:MM)" });
-            if (!HORA_FIN.test(b.fin)) ctx.addIssue({ code: "custom", path: ["bloques", i, "fin"], message: "Hora inválida (HH:MM)" });
+            if (!HORA.test(b.inicio)) ctx.addIssue({ code: "custom", path: ["bloques", i, "inicio"], message: "Completa la hora y los minutos" });
+            if (!HORA_FIN.test(b.fin)) ctx.addIssue({ code: "custom", path: ["bloques", i, "fin"], message: "Completa la hora y los minutos" });
             else if (HORA.test(b.inicio) && b.inicio >= b.fin) ctx.addIssue({ code: "custom", path: ["bloques", i, "fin"], message: "Debe terminar después de empezar" });
             const anterior = v.bloques[i - 1];
             if (anterior && HORA_FIN.test(anterior.fin) && HORA.test(b.inicio) && b.inicio < anterior.fin) {

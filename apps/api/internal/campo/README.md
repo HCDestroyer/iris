@@ -53,9 +53,16 @@ Campo **no llama a Argos**: al cerrar emite `orden.cerrada` y el núcleo (I1) en
   reprogramar **delegan en agenda** (`agenda.ReservarCita`: turno, ausencia, solape, capacidad y
   ventana; 422 con el motivo) y es agenda quien emite `orden.programada`; la bodega por defecto
   del técnico nuevo sale de su ficha de agenda. Cancelar, reabrir o quitar el técnico liberan la
-  cita **y borran `programada_inicio`/`programada_fin`** (la ventana vive en la cita): una orden
-  sin cita nunca muestra hora (la migración `campo_horas_fantasma` limpió las que ya quedaron). Una
-  fallida conserva la hora de la visita que sí ocurrió.
+  cita **y borran `programada_inicio`/`programada_fin`** (la ventana vive en la cita). Una orden
+  pendiente sin cita no muestra hora: la migración `campo_horas_fantasma` limpió las pendientes que
+  ya la tenían. Excepciones: una **fallida** conserva a propósito la hora de la visita que sí
+  ocurrió, y las **canceladas antes de la migración** pueden conservar la suya (la migración solo
+  toca pendientes); el panel no las muestra como cita.
+  - **Riesgo aceptado:** la migración escribe en `campo.orden_cambios` sin tomar el candado por
+    técnico (`CandadoCambiosTecnico`) que usa `alimentarFeed`. Solo importa en un despliegue gradual
+    (una versión vieja escribiendo en el feed mientras corre la migración): una fila podría tomar id
+    fuera del orden de COMMIT y un teléfono podría saltarse ese aviso hasta el siguiente cambio de la
+    orden. Sin instancias de versiones distintas a la vez, no pasa.
 - **Cuadrilla al asignar o programar** (`cuadrillaId` en `asignar`, `programar` y `reprogramar`): un
   número la fija (activa y de la empresa); `null` explícito la quita; **ausente** toma la de la
   ficha del técnico destino si el técnico cambia y esa cuadrilla está activa y sirve a la empresa,

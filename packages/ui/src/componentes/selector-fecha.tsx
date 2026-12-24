@@ -1,12 +1,13 @@
 "use client";
 
-import { Calendar, DateField, DatePicker, DateRangePicker, Description, FieldError, Label, RangeCalendar, TimeField } from "@heroui/react";
+import { Calendar, DateField, DatePicker, DateRangePicker, Description, FieldError, RangeCalendar, TimeField } from "@heroui/react";
 import { parseDate, Time, today, type CalendarDate } from "@internationalized/date";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, Clock } from "lucide-react";
 import { useRef, type FocusEvent, type ReactNode } from "react";
 import { I18nProvider } from "react-aria-components";
 import { cn } from "../utilidades";
 import { PieCampo, useIdsCampo } from "./campo";
+import { Etiqueta } from "./etiqueta";
 import { useControlNativo, type PropsControlNativo } from "./control-nativo";
 import { useErrorEstable } from "./error-estable";
 
@@ -116,8 +117,8 @@ export function SelectorFecha({ etiqueta, ayuda, error, min, max, disabled, obli
                 isInvalid={Boolean(error)}
                 {...(id ? { id } : {})}
             >
-                <Label className="text-sm font-medium">{etiqueta}</Label>
-                <DateField.Group fullWidth>
+                <Etiqueta>{etiqueta}</Etiqueta>
+                <DateField.Group fullWidth className={CLASE_GRUPO}>
                     <DateField.Input>{(segmento) => <DateField.Segment segment={segmento} />}</DateField.Input>
                     <DateField.Suffix>
                         <DatePicker.Trigger aria-label="Abrir calendario">
@@ -170,8 +171,8 @@ export function SelectorRangoFechas({ etiqueta, ayuda, error, min, max, disabled
                 isInvalid={Boolean(error)}
                 {...(id ? { id } : {})}
             >
-                <Label className="text-sm font-medium">{etiqueta}</Label>
-                <DateField.Group fullWidth>
+                <Etiqueta>{etiqueta}</Etiqueta>
+                <DateField.Group fullWidth className={CLASE_GRUPO}>
                     <DateField.Input slot="start">{(segmento) => <DateField.Segment segment={segmento} />}</DateField.Input>
                     <DateRangePicker.RangeSeparator />
                     <DateField.Input slot="end">{(segmento) => <DateField.Segment segment={segmento} />}</DateField.Input>
@@ -205,6 +206,13 @@ export function SelectorRangoFechas({ etiqueta, ayuda, error, min, max, disabled
  * con el `DatePicker` y el `TimeField` de HeroUI por dentro. Los valores son los del input nativo:
  * `AAAA-MM-DD` y `HH:MM` (24 h), hora local de Guatemala; la pantalla los pasa a UTC al enviar.
  */
+
+/**
+ * El grupo de segmentos con el aspecto de `Campo` (`Entrada`): 40 px de alto, sin sombra, borde de
+ * error cuando el campo es inválido. El foco (contorno índigo, como el de `.input`) y el modo oscuro
+ * van en `tema-heroui.css` (`.date-input-group`), con los mismos tokens que `.input`.
+ */
+const CLASE_GRUPO = "iris-grupo-segmentos h-10 shadow-none data-[invalid=true]:border-error";
 
 type PropsCampoFechaHora = PropsControlNativo & {
     etiqueta: ReactNode;
@@ -263,8 +271,8 @@ export function CampoFecha(props: PropsCampoFecha) {
                     validationBehavior="aria"
                     {...(ids.control["aria-describedby"] ? { "aria-describedby": ids.control["aria-describedby"] } : {})}
                 >
-                    <Label className="text-sm font-medium">{etiqueta}</Label>
-                    <DateField.Group fullWidth className="h-10 shadow-none">
+                    <Etiqueta>{etiqueta}</Etiqueta>
+                    <DateField.Group fullWidth className={CLASE_GRUPO} data-slot="grupo-fecha">
                         <DateField.Input>{(segmento) => <DateField.Segment segment={segmento} />}</DateField.Input>
                         <DateField.Suffix>
                             <DatePicker.Trigger aria-label="Abrir calendario">
@@ -316,9 +324,12 @@ export function CampoHora(props: PropsCampoHora) {
                     validationBehavior="aria"
                     {...(ids.control["aria-describedby"] ? { "aria-describedby": ids.control["aria-describedby"] } : {})}
                 >
-                    <Label className="text-sm font-medium">{etiqueta}</Label>
-                    <TimeField.Group fullWidth className="h-10 shadow-none">
+                    <Etiqueta>{etiqueta}</Etiqueta>
+                    <TimeField.Group fullWidth className={CLASE_GRUPO} data-slot="grupo-hora">
                         <TimeField.Input>{(segmento) => <TimeField.Segment segment={segmento} />}</TimeField.Input>
+                        <TimeField.Suffix className="pe-3 text-muted-foreground">
+                            <Clock aria-hidden className="size-4" />
+                        </TimeField.Suffix>
                     </TimeField.Group>
                 </TimeField>
             </I18nProvider>

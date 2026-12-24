@@ -51,12 +51,12 @@ export const esquemaCrearOrdenDeTicket = z
         if (d.fecha === "") {
             ctx.addIssue({ code: "custom", path: ["fecha"], message: "Elige la fecha (o borra la hora)" });
         } else if (!PATRON_FECHA.test(d.fecha)) {
-            ctx.addIssue({ code: "custom", path: ["fecha"], message: "Escribe la fecha como 2026-10-28" });
+            ctx.addIssue({ code: "custom", path: ["fecha"], message: "Completa el día, el mes y el año" });
         }
         if (d.hora === "") {
             ctx.addIssue({ code: "custom", path: ["hora"], message: "Elige la hora (o borra la fecha)" });
         } else if (!PATRON_HORA.test(d.hora)) {
-            ctx.addIssue({ code: "custom", path: ["hora"], message: "Escribe la hora como 14:30" });
+            ctx.addIssue({ code: "custom", path: ["hora"], message: "Completa la hora y los minutos" });
         }
         if (PATRON_FECHA.test(d.fecha) && PATRON_HORA.test(d.hora) && inicioDesdeGuatemala(d.fecha, d.hora) === undefined) {
             ctx.addIssue({ code: "custom", path: ["fecha"], message: "Esa fecha no existe" });

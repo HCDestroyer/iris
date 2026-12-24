@@ -172,9 +172,12 @@ export const DIAS_SEMANA: readonly { dia: number; texto: string; corto: string }
 export type FilaTurno = { dia: string; inicio: string; fin: string };
 export type ValoresTurnos = { turnos: FilaTurno[] };
 
-/** `HH:MM` → minutos; «24:00» = 1440 (solo como fin). */
+/**
+ * `HH:MM` → minutos; como fin, «00:00» (lo que muestra el `CampoHora`, que no tiene 24:00) y «24:00»
+ * son la medianoche del final del día = 1440.
+ */
 function minutosFin(hora: string): number | undefined {
-    return hora === "24:00" ? 1440 : minutosDeTexto(hora);
+    return hora === "24:00" || hora === "00:00" ? 1440 : minutosDeTexto(hora);
 }
 
 export const esquemaTurnos = z
@@ -186,8 +189,8 @@ export const esquemaTurnos = z
             if (!(dia >= 1 && dia <= 7)) ctx.addIssue({ code: "custom", path: ["turnos", i, "dia"], message: "Elige el día" });
             const a = minutosDeTexto(t.inicio);
             const b = minutosFin(t.fin);
-            if (a === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "inicio"], message: "Hora de inicio (HH:MM)" });
-            if (b === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "Hora de fin (HH:MM)" });
+            if (a === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "inicio"], message: "Elige la hora de inicio" });
+            if (b === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "Elige la hora de fin" });
             if (a !== undefined && b !== undefined) {
                 if (b <= a) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "El fin debe ser posterior al inicio (un turno nocturno se parte en dos)" });
                 else if (dia >= 1 && dia <= 7) validos.push({ i, dia, a, b });
@@ -204,14 +207,14 @@ export const esquemaTurnos = z
     });
 
 export function valoresTurnos(turnos: readonly Turno[] | null): ValoresTurnos {
-    return { turnos: [...(turnos ?? [])].sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio)).map((t) => ({ dia: String(t.dia), inicio: t.inicio, fin: t.fin })) };
+    return { turnos: [...(turnos ?? [])].sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio)).map((t) => ({ dia: String(t.dia), inicio: t.inicio, fin: t.fin === "24:00" ? "00:00" : t.fin })) };
 }
 
 /** Lunes a viernes de 08:00 a 17:00 (atajo del formulario). */
 export const TURNOS_HABILES: readonly FilaTurno[] = [1, 2, 3, 4, 5].map((d) => ({ dia: String(d), inicio: "08:00", fin: "17:00" }));
 
 export function entradaTurnos(v: ValoresTurnos, version: number): Schema<"EntradaFijarTurnos"> {
-    return { version, turnos: v.turnos.map((t) => ({ dia: Number(t.dia), inicio: t.inicio, fin: t.fin })) };
+    return { version, turnos: v.turnos.map((t) => ({ dia: Number(t.dia), inicio: t.inicio, fin: t.fin === "00:00" ? "24:00" : t.fin })) };
 }
 
 /** «Lun 08:00–17:00 · Mar …» (resumen de la lista). */

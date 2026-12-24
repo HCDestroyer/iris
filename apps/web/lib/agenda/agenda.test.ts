@@ -245,6 +245,10 @@ describe("turnos y ausencias", () => {
         expect(e["turnos.1.fin"]).toContain("posterior al inicio");
         expect(e["turnos.3.inicio"]).toBe("Se cruza con otro turno del martes");
         expect(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "13:00", fin: "24:00" }] }).success).toBe(true);
+        // El CampoHora no tiene 24:00: como fin, 00:00 es la medianoche del final del día.
+        expect(esquemaTurnos.safeParse({ turnos: [{ dia: "1", inicio: "13:00", fin: "00:00" }] }).success).toBe(true);
+        expect(valoresTurnos([{ dia: 1, inicio: "18:00", fin: "24:00" }]).turnos[0]?.fin).toBe("00:00");
+        expect(entradaTurnos({ turnos: [{ dia: "1", inicio: "18:00", fin: "00:00" }] }, 1).turnos?.[0]?.fin).toBe("24:00");
     });
 
     it("turnos: lectura ordenada, cuerpo y resumen", () => {

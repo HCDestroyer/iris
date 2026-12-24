@@ -10,6 +10,7 @@ import { Desplegable } from "./componentes/desplegable";
 import { Interruptor } from "./componentes/interruptor";
 import { ListaOpciones } from "./componentes/lista-opciones";
 import { CampoSelector, leerOpciones, Selector } from "./componentes/selector";
+import { Campo } from "./componentes/campo";
 import { aHora, CampoFecha, CampoHora, deHora } from "./componentes/selector-fecha";
 
 /*
@@ -145,6 +146,24 @@ describe("CampoFecha y CampoHora (DatePicker y TimeField)", () => {
         expect(html).toContain(">15</span>");
         const vacia = renderToStaticMarkup(<CampoHora etiqueta="Hora" name="hora" />);
         expect(vacia).toMatch(/name="hora" value=""/);
+    });
+
+    it("se ven como `Campo`: la misma etiqueta, 40 px de alto, borde de error y el reloj en la hora", () => {
+        const campo = renderToStaticMarkup(<Campo etiqueta="Texto" />);
+        const etiquetaCampo = /<label class="([^"]*)"[^>]*data-slot="etiqueta"/.exec(campo)?.[1];
+        for (const html of [
+            renderToStaticMarkup(<CampoFecha etiqueta="Día" name="dia" error="Elige el día" />),
+            renderToStaticMarkup(<CampoHora etiqueta="Hora" name="hora" error="Elige la hora" />),
+        ]) {
+            const etiqueta = /<(?:label|span) class="([^"]*)"[^>]*data-slot="etiqueta"/.exec(html)?.[1];
+            expect(etiqueta).toBeDefined();
+            expect(etiqueta).toBe(etiquetaCampo);
+            expect(html).toMatch(/class="[^"]*iris-grupo-segmentos[^"]*h-10[^"]*shadow-none[^"]*data-\[invalid=true\]:border-error/);
+            expect(html).toMatch(/data-invalid="true"/);
+        }
+        const hora = renderToStaticMarkup(<CampoHora etiqueta="Hora" name="hora" />);
+        expect(hora).toMatch(/<svg(?=[^>]*lucide-clock)(?=[^>]*aria-hidden="true")/);
+        expect(hora).not.toContain('data-invalid="true"');
     });
 });
 

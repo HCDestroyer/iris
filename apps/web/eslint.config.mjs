@@ -78,6 +78,17 @@ const elementosCrudos = [
         selector: `JSXAttribute[name.name='role']:matches([value.value='${rol}'], [value.expression.value='${rol}'])`,
         message: `Nada de role="${rol}" hecho a mano fuera de packages/ui: usa ${envoltorio} de @iris/ui.`,
     })),
+    // Fecha y hora con sus campos del sistema visual (HeroUI `DatePicker` y `TimeField`), nunca con un
+    // campo de texto: ni `type="date|time"` ni un texto de ejemplo que pida escribir la forma.
+    {
+        selector: "JSXOpeningElement[name.name=/^(Campo|Entrada)$/] > JSXAttribute[name.name='type']:matches([value.value=/^(date|time|datetime-local|month|week)$/], [value.expression.value=/^(date|time|datetime-local|month|week)$/])",
+        message: "Fecha u hora con un campo de texto: usa CampoFecha o CampoHora de @iris/ui (docs/ui/guia.md, «Campos de HeroUI»).",
+    },
+    {
+        selector:
+            "JSXOpeningElement[name.name=/^(Campo|Entrada)$/] > JSXAttribute[name.name='placeholder']:matches([value.value=/^([HhAaDdMm]{2}:[Mm]{2}|[Aa]{4}-[Mm]{2}-[Dd]{2}|[Dd]{2}\\/[Mm]{2}\\/[Aa]{4}|[0-9]{1,2}:[0-9]{2}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\\/[0-9]{2}\\/[0-9]{4})$/], [value.expression.value=/^([HhAaDdMm]{2}:[Mm]{2}|[Aa]{4}-[Mm]{2}-[Dd]{2}|[0-9]{1,2}:[0-9]{2}|[0-9]{4}-[0-9]{2}-[0-9]{2})$/])",
+        message: "Un campo de texto que pide escribir una hora o una fecha («08:00», «AAAA-MM-DD»): usa CampoHora o CampoFecha de @iris/ui.",
+    },
     {
         selector: "ImportExpression[source.value=/^(@heroui\\/|react-aria|@react-aria\\/|@react-stately\\/)/]",
         message: "Nada de import() de HeroUI o React Aria fuera de packages/ui: usa el envoltorio de @iris/ui (docs/ui/guia.md).",

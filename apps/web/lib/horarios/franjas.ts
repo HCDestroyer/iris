@@ -46,8 +46,8 @@ export function validarFranjas(franjas: readonly FranjaEditable[]): ErrorFranja[
     const errores: ErrorFranja[] = [];
     franjas.forEach((f, i) => {
         if (f.dias.length === 0) errores.push({ indice: i, campo: "dias", mensaje: "Elige al menos un día" });
-        if (!HORA.test(f.inicio)) errores.push({ indice: i, campo: "inicio", mensaje: "Hora inválida (HH:MM)" });
-        if (!HORA.test(f.fin)) errores.push({ indice: i, campo: "fin", mensaje: "Hora inválida (HH:MM)" });
+        if (!HORA.test(f.inicio)) errores.push({ indice: i, campo: "inicio", mensaje: "Completa la hora y los minutos" });
+        if (!HORA.test(f.fin)) errores.push({ indice: i, campo: "fin", mensaje: "Completa la hora y los minutos" });
         else if (HORA.test(f.inicio) && f.inicio >= f.fin) errores.push({ indice: i, campo: "fin", mensaje: "Debe terminar después de empezar (si cruza la medianoche, usa dos franjas)" });
     });
     for (let a = 0; a < franjas.length; a++) {

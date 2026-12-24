@@ -258,3 +258,20 @@
     --tw-ring-shadow: 0 0 transparent;
     --tw-ring-offset-shadow: 0 0 transparent;
 }
+
+/*
+ * Campos de fecha y hora (`CampoFecha`, `CampoHora`, `SelectorFecha`): el grupo de segmentos de
+ * HeroUI (`.date-input-group`) con el mismo aspecto que `.input` (`Campo`): el contorno índigo del
+ * foco en lugar del anillo de HeroUI, y el borde de error de `Entrada` (`border-error`). Los tokens
+ * de campo (`--field-*`) ya cambian con el modo oscuro.
+ */
+.iris-grupo-segmentos:focus-within:not(:has([data-slot="date-picker-trigger"]:focus-visible, [data-slot="date-range-picker-trigger"]:focus-visible)) {
+    outline: 2px solid var(--iris-primario);
+    outline-offset: 0;
+    --tw-ring-shadow: 0 0 transparent;
+    --tw-ring-offset-shadow: 0 0 transparent;
+}
+
+.iris-grupo-segmentos[data-invalid="true"] {
+    border-color: var(--color-error);
+}

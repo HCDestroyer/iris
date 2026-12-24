@@ -34,6 +34,8 @@ export type PropsGrupoOpciones<V extends string | number> = {
     className?: string;
     /** Una tarjeta por fila, alineada a la izquierda (opciones con contenido largo). */
     apiladas?: boolean;
+    /** Opciones cortas («08:00», «Otra hora»): varias por fila también en el teléfono. */
+    compactas?: boolean;
 };
 
 /**
@@ -43,7 +45,7 @@ export type PropsGrupoOpciones<V extends string | number> = {
  * (p. ej. la calificación 1–5 de la encuesta), con área táctil ≥ 44 px. La elegida se marca con
  * borde, peso y una marca (nunca solo color).
  */
-export function GrupoOpciones<V extends string | number>({ leyenda, nombre, opciones, valor, alCambiar, error, ayuda, disabled, className, apiladas }: PropsGrupoOpciones<V>) {
+export function GrupoOpciones<V extends string | number>({ leyenda, nombre, opciones, valor, alCambiar, error, ayuda, disabled, className, apiladas, compactas }: PropsGrupoOpciones<V>) {
     const id = useId();
     const idAyuda = `${id}-ayuda`;
     const idError = `${id}-error`;
@@ -63,7 +65,12 @@ export function GrupoOpciones<V extends string | number>({ leyenda, nombre, opci
             className={cn("grid gap-2", className)}
         >
             <Label className="mb-1 text-sm font-medium">{leyenda}</Label>
-            <div className={cn("grid grid-cols-1 gap-2", !apiladas && "sm:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]")}>
+            <div
+                className={cn(
+                    "grid grid-cols-1 gap-2",
+                    compactas ? "grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]" : !apiladas && "sm:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))]",
+                )}
+            >
                 {opciones.map((o) => {
                     const Icono = o.icono;
                     const marcado = valor === o.valor;
@@ -75,7 +82,7 @@ export function GrupoOpciones<V extends string | number>({ leyenda, nombre, opci
                                     "transition-[border-color,box-shadow,background-color] duration-150 hover:bg-elevated",
                                     "data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-focus-visible:outline-primary",
                                     "data-disabled:cursor-not-allowed data-disabled:opacity-55",
-                                    !apiladas && "sm:flex-col sm:justify-center sm:gap-1.5 sm:py-3 sm:text-center",
+                                    compactas ? "justify-center text-center tabular-nums" : !apiladas && "sm:flex-col sm:justify-center sm:gap-1.5 sm:py-3 sm:text-center",
                                     apiladas && "items-start",
                                     marcado && "border-primary bg-primary/5 font-semibold shadow-[0_0_0_1px_var(--hx-primary)]",
                                     error && !marcado && "border-error",

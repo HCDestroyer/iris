@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Boton, Campo, CampoSelector, DialogoCerrar, DialogoPie } from "@iris/ui";
+import { avisar, Aviso, Boton, CampoHora, CampoSelector, DialogoCerrar, DialogoPie } from "@iris/ui";
 import { CalendarCheck, Plus, RotateCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -57,7 +57,7 @@ export function FormularioTurnos({ tecnico, alCerrar, alGuardar }: { tecnico: Te
     }
 
     return (
-        <DialogoFormulario titulo={`Turnos de ${antes.nombre}`} descripcion="Hora de Guatemala. Un turno nocturno se parte en dos (hasta 24:00 y desde 00:00)." sucio={isDirty} alCerrar={alCerrar} data-testid="formulario-turnos">
+        <DialogoFormulario titulo={`Turnos de ${antes.nombre}`} descripcion="Hora de Guatemala. Un turno nocturno se parte en dos (hasta las 00:00, la medianoche, y desde las 00:00)." sucio={isDirty} alCerrar={alCerrar} data-testid="formulario-turnos">
             <form noValidate className="grid gap-4" aria-label="Turnos semanales" onSubmit={form.handleSubmit(guardar)}>
                 {filas.fields.length === 0 ? (
                     <Aviso tono="warning" titulo="Sin turnos">
@@ -75,8 +75,8 @@ export function FormularioTurnos({ tecnico, alCerrar, alGuardar }: { tecnico: Te
                                     </option>
                                 ))}
                             </CampoSelector>
-                            <Campo etiqueta="Desde" inputMode="numeric" placeholder="08:00" maxLength={5} error={mensaje(i, "inicio")} {...form.register(`turnos.${i}.inicio`)} />
-                            <Campo etiqueta="Hasta" inputMode="numeric" placeholder="17:00" maxLength={5} error={mensaje(i, "fin")} {...form.register(`turnos.${i}.fin`)} />
+                            <CampoHora etiqueta="Desde" error={mensaje(i, "inicio")} {...form.register(`turnos.${i}.inicio`)} />
+                            <CampoHora etiqueta="Hasta" ayuda={i === 0 ? "00:00 = medianoche" : undefined} error={mensaje(i, "fin")} {...form.register(`turnos.${i}.fin`)} />
                             <Boton type="button" variante="fantasma" tamano="icono" className="mt-6" aria-label={`Quitar el turno ${i + 1}`} title="Quitar" onClick={() => filas.remove(i)}>
                                 <Trash2 />
                             </Boton>
