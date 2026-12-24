@@ -47,6 +47,8 @@ func dependenciasDemo(ctx context.Context, cfg config.Config) (demo.Dependencias
 			return soporte.Nuevo(soporte.Config{Reloj: reloj, Portal: demo.TopesPortal,
 				Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}})
 		},
+		Campo:     demo.ModulosCampo,
+		Comercial: demo.ModuloComercial(pool),
 	}, pool, nil
 }
 

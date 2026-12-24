@@ -3,7 +3,10 @@ package demo
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Fechas de la historia. Los casos de uso toman su hora del reloj del módulo (SLA, vencimientos,
@@ -35,7 +38,11 @@ func (s *Sembrador) corregirFechas(ctx context.Context, f *fechas, tablas []tabl
 		return nil
 	}
 	for _, t := range tablas {
-		for _, col := range []string{"created_at", "updated_at"} {
+		cols, err := s.columnasFecha(ctx, t.tabla)
+		if err != nil {
+			return err
+		}
+		for _, col := range cols {
 			sql := fmt.Sprintf(`UPDATE %s x SET %s = v.falso
 				FROM unnest($2::timestamptz[], $3::timestamptz[], $4::timestamptz[]) v(ini, fin, falso)
 				WHERE x.%s = ANY($1) AND x.%s BETWEEN v.ini AND v.fin`, t.tabla, col, t.columna, col)
@@ -45,6 +52,28 @@ func (s *Sembrador) corregirFechas(ctx context.Context, f *fechas, tablas []tabl
 		}
 	}
 	return nil
+}
+
+// columnasFecha: cuáles de created_at y updated_at tiene la tabla (una vez por corrida).
+func (s *Sembrador) columnasFecha(ctx context.Context, tabla string) ([]string, error) {
+	if cols, ok := s.columnas[tabla]; ok {
+		return cols, nil
+	}
+	esquema, nombre, _ := strings.Cut(tabla, ".")
+	rows, err := s.d.Pool.Query(ctx, `SELECT column_name::text FROM information_schema.columns
+		WHERE table_schema = $1 AND table_name = $2 AND column_name IN ('created_at', 'updated_at') ORDER BY 1`, esquema, nombre)
+	if err != nil {
+		return nil, err
+	}
+	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	if s.columnas == nil {
+		s.columnas = map[string][]string{}
+	}
+	s.columnas[tabla] = cols
+	return cols, nil
 }
 
 var tablasTicket = []tablaFechas{

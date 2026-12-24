@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -62,7 +63,7 @@ var reiniciar = auditoria.Nuevo(auditoria.Caso[EntradaReiniciar, ResultadoReinic
 			if err != nil {
 				return r, err
 			}
-			if err := borrarEnCascada(ctx, t, in.EmpresaID, tablasEntidad[entidad], ids, r.Filas, 0); err != nil {
+			if err := borrarEnCascada(ctx, t, in.EmpresaID, tablasEntidad[entidad], textos(ids), r.Filas, 0); err != nil {
 				return r, err
 			}
 			if _, err := t.Exec(ctx, `DELETE FROM demo.registro WHERE entidad = $1 AND empresa_id = $2`, entidad, in.EmpresaID); err != nil {
@@ -87,7 +88,7 @@ var reiniciar = auditoria.Nuevo(auditoria.Caso[EntradaReiniciar, ResultadoReinic
 			if err != nil {
 				return r, err
 			}
-			if err := borrarEnCascada(ctx, t, in.EmpresaID, tabla, ids, r.Filas, 0); err != nil {
+			if err := borrarEnCascada(ctx, t, in.EmpresaID, tabla, textos(ids), r.Filas, 0); err != nil {
 				return r, err
 			}
 			if _, err := t.Exec(ctx, `DELETE FROM demo.registro WHERE entidad = $1 AND empresa_id = $2`, "catalogo:"+tabla, in.EmpresaID); err != nil {
@@ -105,16 +106,38 @@ type referencia struct {
 	ConID          bool
 }
 
+// textos pasa ids enteros a texto (borrarEnCascada trabaja con ids de cualquier tipo).
+func textos(ids []int64) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = strconv.FormatInt(id, 10)
+	}
+	return out
+}
+
+// tipoID: el tipo de la columna id de la tabla (bigint, uuid…), para comparar los ids en texto.
+func tipoID(ctx context.Context, t *auditoria.Tx, tabla string) (string, error) {
+	var tipo string
+	err := t.QueryRow(ctx, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'id' AND NOT attisdropped`, tabla).Scan(&tipo)
+	return tipo, err
+}
+
 // borrarEnCascada borra ids de tabla y, antes, lo que la referencia por clave foránea. Las
 // autorreferencias y las referencias desde fuera de esquemasBorrables se ponen en null (si la
-// columna no admite null, falla: el demo no borra nada que no sea suyo).
-func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla string, ids []int64, filas map[string]int64, prof int) error {
+// columna no admite null, falla: el demo no borra nada que no sea suyo). Los ids van en texto y se
+// comparan con el tipo de la columna id de la tabla (bigint o uuid).
+func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla string, ids []string, filas map[string]int64, prof int) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	if prof > 8 {
 		return fmt.Errorf("demo: referencias demasiado profundas desde %s", tabla)
 	}
+	tipo, err := tipoID(ctx, t, tabla)
+	if err != nil {
+		return fmt.Errorf("demo: id de %s: %w", tabla, err)
+	}
+	lista := "$1::text[]::" + tipo + "[]"
 	rows, err := t.Query(ctx, `SELECT c.conrelid::regclass::text, a.attname, NOT a.attnotnull,
 			EXISTS (SELECT 1 FROM pg_attribute i WHERE i.attrelid = c.conrelid AND i.attname = 'id' AND NOT i.attisdropped)
 		FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
@@ -129,10 +152,11 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla 
 	}
 	for _, ref := range refs {
 		esquema, _, _ := strings.Cut(ref.Tabla, ".")
+		col := pgx.Identifier{ref.Columna}.Sanitize()
 		if ref.Tabla == tabla || !slices.Contains(esquemasBorrables, esquema) {
 			if !ref.Nula {
 				var n int
-				if err := t.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = ANY($1)`, ref.Tabla, pgx.Identifier{ref.Columna}.Sanitize()), ids).Scan(&n); err != nil {
+				if err := t.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = ANY(%s)`, ref.Tabla, col, lista), ids).Scan(&n); err != nil {
 					return err
 				}
 				if n > 0 && ref.Tabla != tabla {
@@ -142,19 +166,17 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla 
 					continue
 				}
 			}
-			if _, err := t.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s = ANY($1)`, ref.Tabla,
-				pgx.Identifier{ref.Columna}.Sanitize(), pgx.Identifier{ref.Columna}.Sanitize()), ids); err != nil {
+			if _, err := t.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s = ANY(%s)`, ref.Tabla, col, col, lista), ids); err != nil {
 				return err
 			}
 			continue
 		}
-		col := pgx.Identifier{ref.Columna}.Sanitize()
 		if ref.ConID {
-			hr, err := t.Query(ctx, fmt.Sprintf(`SELECT id FROM %s WHERE %s = ANY($1)`, ref.Tabla, col), ids)
+			hr, err := t.Query(ctx, fmt.Sprintf(`SELECT id::text FROM %s WHERE %s = ANY(%s)`, ref.Tabla, col, lista), ids)
 			if err != nil {
 				return err
 			}
-			hijos, err := pgx.CollectRows(hr, pgx.RowTo[int64])
+			hijos, err := pgx.CollectRows(hr, pgx.RowTo[string])
 			if err != nil {
 				return err
 			}
@@ -163,7 +185,7 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla 
 			}
 			continue
 		}
-		tag, err := t.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE %s = ANY($1)`, ref.Tabla, col), ids)
+		tag, err := t.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE %s = ANY(%s)`, ref.Tabla, col, lista), ids)
 		if err != nil {
 			return err
 		}
@@ -176,14 +198,14 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla 
 	}
 	if conEmpresa {
 		var otras int
-		if err := t.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE id = ANY($1) AND empresa_id IS DISTINCT FROM $2`, tabla), ids, empresa).Scan(&otras); err != nil {
+		if err := t.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE id = ANY(%s) AND empresa_id IS DISTINCT FROM $2`, tabla, lista), ids, empresa).Scan(&otras); err != nil {
 			return err
 		}
 		if otras > 0 {
 			return fmt.Errorf("demo: %d filas de %s que cuelgan del demo son de otra empresa; no se borra nada", otras, tabla)
 		}
 	}
-	tag, err := t.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ANY($1)`, tabla), ids)
+	tag, err := t.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ANY(%s)`, tabla, lista), ids)
 	if err != nil {
 		return err
 	}

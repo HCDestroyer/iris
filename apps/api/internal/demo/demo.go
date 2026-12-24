@@ -16,6 +16,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
+	"github.com/HCDestroyer/iris/apps/api/internal/campo"
+	"github.com/HCDestroyer/iris/apps/api/internal/comercial"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
@@ -58,6 +61,11 @@ type Dependencias struct {
 	Pool      *pgxpool.Pool
 	Identidad *identidad.Modulo
 	Soporte   func(reloj func() time.Time) *soporte.Modulo
+	// Campo arma agenda y campo con el reloj de la siembra (campo con la agenda).
+	Campo func(reloj func() time.Time) (*agenda.Modulo, *campo.Modulo)
+	// Comercial arma comercial con el reloj y el campo de la siembra (lector de planes:
+	// PlanesInstantanea; sin Documentos, los PDF se generan al pedirlos).
+	Comercial func(reloj func() time.Time, cmp *campo.Modulo) *comercial.Modulo
 }
 
 // Resumen de la corrida: por área, cuántos se crearon y cuántos ya estaban.
@@ -86,6 +94,10 @@ type Sembrador struct {
 	clientes   []Cliente
 	pendientes []int // índices en clientes con el servicio pendiente de instalación
 	sop        *soporte.Modulo
+	ag         *agenda.Modulo
+	cmp        *campo.Modulo
+	com        *comercial.Modulo
+	columnas   map[string][]string // columnas de fecha por tabla (fechas.go)
 }
 
 // escala aplica Opciones.Escala a una cantidad (al menos 1).
@@ -136,6 +148,12 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	if d.Soporte != nil {
 		s.sop = d.Soporte(s.reloj.Ahora)
 	}
+	if d.Campo != nil {
+		s.ag, s.cmp = d.Campo(s.reloj.Ahora)
+	}
+	if d.Comercial != nil {
+		s.com = d.Comercial(s.reloj.Ahora, s.cmp)
+	}
 	if err := s.comprobar(ctx); err != nil {
 		return s.res, err
 	}
@@ -152,6 +170,8 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	}{
 		{"usuarios", s.usuarios},
 		{"tickets", s.tickets},
+		{"campo", s.campoYAgenda},
+		{"ventas", s.ventas},
 	}
 	for _, p := range pasos {
 		if err := p.f(ctx); err != nil {
@@ -267,7 +287,7 @@ func (s *Sembrador) imprimirResumen() {
 	w := s.op.Salida
 	_, _ = fmt.Fprintf(w, "Demo sembrado en la empresa %d (corrida %d, semilla %d, hoy %s): %d clientes de Argos.\n",
 		s.op.Empresa, s.res.Corrida, s.op.Semilla, s.op.Hoy.Format(time.DateOnly), s.res.Clientes)
-	for _, area := range []string{"usuarios", "tickets", "tickets_escalados", "tickets_fusionados", "encuestas"} {
+	for _, area := range []string{"usuarios", "tickets", "tickets_escalados", "tickets_fusionados", "encuestas", "ordenes", "prospectos"} {
 		_, _ = fmt.Fprintf(w, "  %-20s %d nuevos, %d ya estaban\n", area, s.res.Creados[area], s.res.Previos[area])
 	}
 	_, _ = fmt.Fprintf(w, "Duración: %s\n", s.res.Duracion)

@@ -55,6 +55,8 @@ func dependencias(t *testing.T, pool *pgxpool.Pool) demo.Dependencias {
 		Soporte: func(reloj func() time.Time) *soporte.Modulo {
 			return soporte.Nuevo(soporte.Config{Reloj: reloj, Portal: demo.TopesPortal, Encuestas: soporte.ConfigEncuestas{Claves: claves, BaseURL: "https://iris.invalid"}})
 		},
+		Campo:     demo.ModulosCampo,
+		Comercial: demo.ModuloComercial(pool),
 	}
 }
 
@@ -65,7 +67,10 @@ func preparar(t *testing.T, pool *pgxpool.Pool, n int, marcar bool) {
 	t.Helper()
 	exec(t, pool, `DELETE FROM demo.registro`)
 	exec(t, pool, `DELETE FROM demo.corridas`)
-	exec(t, pool, `TRUNCATE soporte.tickets, comercial.prospectos CASCADE`)
+	exec(t, pool, `TRUNCATE soporte.tickets, comercial.prospectos, campo.ordenes, agenda.tecnicos, agenda.cuadrillas CASCADE`)
+	exec(t, pool, `DELETE FROM agenda.zonas WHERE origen = 'local'`)
+	exec(t, pool, `INSERT INTO integracion.argos_planes (id, nombre, activo, sincronizado_en) VALUES (501, 'Fibra 50', true, now()), (502, 'Fibra 100', true, now())
+		ON CONFLICT (id) DO NOTHING`)
 	exec(t, pool, `DELETE FROM integracion.argos_servicios`)
 	exec(t, pool, `DELETE FROM integracion.argos_clientes`)
 	exec(t, pool, `DELETE FROM integracion.argos_sincronizaciones`)
@@ -102,6 +107,8 @@ func fotoReal(t *testing.T, pool *pgxpool.Pool) string {
 	if err := pool.QueryRow(context.Background(), `SELECT concat_ws('|',
 		(SELECT count(*) FROM soporte.tickets WHERE empresa_id = $1),
 		(SELECT count(*) FROM comercial.prospectos WHERE empresa_id = $1),
+		(SELECT count(*) FROM campo.ordenes WHERE empresa_id = $1),
+		(SELECT count(*) FROM agenda.cuadrillas WHERE empresa_id = $1),
 		(SELECT count(*) FROM nucleo.usuarios_empresas WHERE empresa_id = $1),
 		(SELECT md5(string_agg(id || nombre, ',' ORDER BY id)) FROM integracion.argos_clientes WHERE empresa_id = $1),
 		(SELECT demo FROM nucleo.empresas WHERE id = $1))`, real).Scan(&s); err != nil {
@@ -239,12 +246,52 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 	if contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'tickets.crear' AND request_id LIKE 'demo-historia:%'`) == 0 {
 		t.Fatal("la auditoría de la historia lleva el RequestID demo-historia:")
 	}
+	// Campo y agenda: catálogo, órdenes en varios estados (cerradas solo visitas y mantenimientos)
+	// con su cita, la agenda de hoy y de la semana, y la historia marcada.
+	if contar(t, pool, `SELECT count(*) FROM agenda.cuadrillas WHERE empresa_id = $1`, prueba) != 4 ||
+		contar(t, pool, `SELECT count(*) FROM agenda.tecnicos k JOIN nucleo.usuarios u ON u.id = k.usuario_id WHERE u.correo LIKE 'tecnico%@iris.argos-demo.invalid'`) != 12 {
+		t.Fatal("4 cuadrillas y 12 fichas de técnicos")
+	}
+	ordenes := contar(t, pool, `SELECT count(*) FROM campo.ordenes WHERE empresa_id = $1`, prueba)
+	if ordenes != r.Creados["ordenes"] || ordenes < 100 {
+		t.Fatalf("órdenes: %d (resumen %d)", ordenes, r.Creados["ordenes"])
+	}
+	if n := contar(t, pool, `SELECT count(DISTINCT estado) FROM campo.ordenes WHERE empresa_id = $1`, prueba); n < 5 {
+		t.Fatalf("órdenes en varios estados: %d", n)
+	}
+	if contar(t, pool, `SELECT count(*) FROM campo.ordenes o JOIN campo.tipos_orden k ON k.id = o.tipo_id WHERE o.empresa_id = $1 AND o.estado = 'cerrada'
+		AND k.codigo NOT IN ('visita', 'mantenimiento')`, prueba) != 0 ||
+		contar(t, pool, `SELECT count(*) FROM campo.ordenes WHERE empresa_id = $1 AND estado = 'cerrada'`, prueba) == 0 {
+		t.Fatal("se cierran visitas y mantenimientos, y solo esos")
+	}
+	if contar(t, pool, `SELECT count(*) FROM agenda.citas c JOIN campo.ordenes o ON o.id = c.orden_id WHERE o.empresa_id = $1
+		AND (c.inicio AT TIME ZONE 'America/Guatemala')::date = '2026-12-03'`, prueba) == 0 {
+		t.Fatal("agenda de hoy")
+	}
+	if contar(t, pool, `SELECT count(*) FROM campo.ordenes WHERE empresa_id = $1 AND created_at < now() - interval '30 days'`, prueba) == 0 {
+		t.Fatal("órdenes de meses atrás")
+	}
+	if contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE empresa_id = $1 AND NOT historia_demo AND (evento LIKE 'orden.%' OR evento LIKE 'prospecto.%')`, prueba) != 0 {
+		t.Fatal("los eventos de campo y ventas de la historia van marcados")
+	}
+	// Ventas: embudo con perdidos, cotizaciones y contratos en borrador.
+	prospectos := contar(t, pool, `SELECT count(*) FROM comercial.prospectos WHERE empresa_id = $1`, prueba)
+	if prospectos != r.Creados["prospectos"] || prospectos < 20 {
+		t.Fatalf("prospectos: %d (resumen %d)", prospectos, r.Creados["prospectos"])
+	}
+	if n := contar(t, pool, `SELECT count(DISTINCT estado) FROM comercial.prospectos WHERE empresa_id = $1`, prueba); n < 5 {
+		t.Fatalf("prospectos en todo el embudo: %d estados", n)
+	}
+	if contar(t, pool, `SELECT count(*) FROM comercial.contratos c JOIN comercial.prospectos p ON p.id = c.prospecto_id WHERE p.empresa_id = $1`, prueba) == 0 ||
+		contar(t, pool, `SELECT count(*) FROM comercial.prospectos WHERE empresa_id = $1 AND estado = 'ganado'`, prueba) != 0 {
+		t.Fatal("hay contratos y ningún prospecto ganado (ganar escribe en Argos)")
+	}
 	// Repetir no duplica.
 	r2, salida2, err := correr(t, pool, demo.Opciones{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r2.Creados["tickets"] != 0 || r2.Creados["usuarios"] != 0 || strings.Contains(salida2, "contraseñas") {
+	if r2.Creados["tickets"] != 0 || r2.Creados["usuarios"] != 0 || r2.Creados["ordenes"] != 0 || r2.Creados["prospectos"] != 0 || strings.Contains(salida2, "contraseñas") {
 		t.Fatalf("la segunda corrida no crea nada: %+v", r2)
 	}
 	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 99}); err == nil || !strings.Contains(err.Error(), "--reiniciar") {
@@ -261,6 +308,10 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 	}
 	if fotoReal(t, pool) != antes {
 		t.Fatal("reiniciar no toca la empresa real")
+	}
+	if contar(t, pool, `SELECT count(*) FROM campo.ordenes WHERE empresa_id = $1`, prueba)+contar(t, pool, `SELECT count(*) FROM comercial.prospectos WHERE empresa_id = $1`, prueba)+
+		contar(t, pool, `SELECT count(*) FROM agenda.cuadrillas WHERE empresa_id = $1`, prueba) != 0 {
+		t.Fatal("reiniciar borra órdenes, prospectos y el catálogo de agenda del demo")
 	}
 	if contar(t, pool, `SELECT count(*) FROM auditoria.acciones`) <= acciones || contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'demo.reiniciar'`) != 1 {
 		t.Fatal("la auditoría se conserva y registra demo.reiniciar")
