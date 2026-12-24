@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cajaRuta, numeroEnRuta, rutaMapa, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
+import { cajaRuta, numeroEnRuta, rutaMapa, ubicacionOrden, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
 import type { OrdenVista, RutaCampo } from "./index";
 import { ordenDePrueba } from "./pruebas/fabricas";
 
@@ -61,6 +61,18 @@ describe("mi ruta de hoy en el mapa", () => {
         // El número de la lista es el del mapa, aunque la primera parada ya no sea suya.
         expect(r.paradas.map((p) => p.numero)).toEqual([2, 3].map((id) => numeroEnRuta(ruta, id)));
         expect([numeroEnRuta(ruta, 99), numeroEnRuta(null, 1), numeroEnRuta({ ordenIds: [7, 8] }, 8)]).toEqual([null, null, 2]);
+    });
+
+    it("un paquete viejo sin el detalle de paradas numera igual que la lista; sin ubicación usa la del cliente", () => {
+        const vieja: RutaCampo = { id: 9, ordenIds: [1, 2, 3] };
+        const cliente = { ...ordenDePrueba(3).cliente, id: 1, nombre: "Ana", lat: 14.7, lon: -90.6 } as NonNullable<OrdenVista["cliente"]>;
+        const r = rutaMapa({ ordenes: [vista(2), vista(3, { lat: null, lon: null, cliente }), vista(8)], ruta: vieja });
+        expect(r.paradas.map((p) => p.numero)).toEqual([2, 3, 4]);
+        expect(numeroEnRuta(vieja, 3)).toBe(3);
+        expect(r.paradas[1]?.punto).toEqual([-90.6, 14.7]);
+        // A medias no vale: nunca mezcla la latitud de la orden con la longitud del cliente.
+        expect(ubicacionOrden({ lat: 14.6, lon: null, cliente })).toEqual({ lat: 14.7, lon: -90.6 });
+        expect(ubicacionOrden({ lat: 14.6, lon: null })).toBeNull();
     });
 
     it("sin ruta publicada: las órdenes por cita, sin trazo", () => {

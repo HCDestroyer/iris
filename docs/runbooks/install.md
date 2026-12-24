@@ -57,7 +57,7 @@ whose attestation does not verify is refused, and `gh`'s own error is shown (a n
 or login problem also stops it). Without `gh` it says so, checks the sha256 only and prints the
 command to verify the package by hand from any machine that has `gh`.
 
-`install`, `upgrade`, `start` and `backup` change the install, so they run as root and share one
+`install`, `upgrade`, `start`, `backup` and `maps prepare` change the install, so they run as root and share one
 lock per server (`/run/iris/install.lock`); `status`, `logs`, `stop` and `compose` only need Docker.
 
 It asks for what it needs. The same answers can be passed as flags (`--yes` never asks):
@@ -82,7 +82,7 @@ sudo bash install.sh --yes \
 | `--enlace-api` | `IRIS_API_ENLACE` | Same, only the API |
 | `--version` | `IRIS_VERSION` | Default: the latest release |
 | `--dir` | `IRIS_DIR` | Default `/opt/iris` |
-| `--with-osrm` | `IRIS_OSRM` | Also run OSRM (needs `infra/osrm/preparar.sh` data in the `iris_osrm` volume) |
+| `--with-osrm` | `IRIS_OSRM` | Also run OSRM. It has no data until `irisctl maps prepare`, which also turns it on by itself (section 5, "Street routing") |
 | `--from-lab` | | Migrate a `make dev-app` install (section 6) |
 | `--skip-backup` | | Lab migration without a backup first (not recommended) |
 
@@ -313,6 +313,8 @@ irisctl upgrade --version X.Y.Z
 irisctl stop                   # stop everything (data is kept)
 irisctl start                  # start again and wait until healthy
 irisctl create-admin --email a@b.c --name "Name"
+irisctl maps prepare           # street routing: get the streets and turn it on (--force updates them)
+irisctl maps status            # street routing: on or off, map in service, test route
 irisctl compose ps             # any docker compose command on the install
 ```
 
@@ -330,6 +332,57 @@ Daily backup (host cron, UTC):
 
 Backups cover the database. Attachments live in the `iris_minio` volume: copy it (or replicate the
 bucket) separately. Copy `/opt/iris/backups` to another machine.
+
+### Street routing (OSRM)
+
+Technicians' routes follow real streets only when OSRM runs with a prepared map; without it they are
+proposed in straight lines and say so. One command does everything, with Iris running:
+
+```sh
+sudo irisctl maps prepare            # first time, or to finish an interrupted run
+sudo irisctl maps prepare --force    # download newer streets (e.g. every few months)
+irisctl maps status
+```
+
+`maps prepare`, step by step:
+
+1. Checks free RAM and disk and says what it found. It asks for about 2 GB of free RAM and 3 GB of
+   disk (in the install folder and in Docker's); more for an extract over 250 MB. These are estimates
+   with some room: `sudo IRIS_MAPS_RAM_MB=1500 irisctl maps prepare` (or `IRIS_MAPS_DISK_MB`) replaces them.
+   It also checks `IRIS_OSRM_ESPERA` and, with `IRIS_PUERTOS_ADMIN=true`, that the port of osrm is free.
+2. Downloads the extract `IRIS_OSRM_PBF_URL` of the `.env` (Guatemala, from Geofabrik; it must be
+   `https://….osm.pbf`) and checks it against `<url>.md5`. Without a valid md5 it stops.
+   The download can never fill the disk (at most a tenth of the free space, or what `IRIS_MAPS_DISK_MB`
+   allows leaving 1 GB free) and must finish within 30 minutes.
+3. Prepares it in a new folder of the `iris_osrm` volume, with a memory limit so it cannot starve the
+   rest of the server. The map in service keeps answering.
+4. Switches osrm to the new map and asks it for a route (Guatemala City to Antigua). If it does not
+   answer, the map is discarded and the previous one goes back into service; if there was none, street
+   routing stays off. If the problem is not the map (osrm cannot start, the panel stopped), the map is
+   kept and the next `maps prepare` tests it without downloading again.
+5. Sets `IRIS_OSRM=true` and `IRIS_OSRM_URL=http://osrm:5000` in the `.env`, and recreates api and worker
+   only if their settings changed (a few seconds without API the first time; none in an update).
+   If Iris does not become healthy with it, the `.env` goes back as it was and Iris starts again without it.
+
+It can be run again at any time: after an interruption it cleans up its own leftovers and goes on, and
+if everything is ready it only checks it. It holds the server lock while it works, so do not schedule it
+at the time of the daily backup (`irisctl backup` would refuse to run). Only the map in service is kept.
+A map made with `infra/osrm/preparar.sh` in a lab (`/data/iris.osrm*` in the volume) is used as is and
+is never deleted.
+
+If `IRIS_OSRM_URL` points to an OSRM on another server, the command stops without changing it. To turn
+street routing off: `IRIS_OSRM=false` and `IRIS_OSRM_URL=` in the `.env`, then `irisctl start`.
+
+| Message | What to do |
+| --- | --- |
+| `not enough free RAM` / `free disk` | Free some or add more; nothing changed |
+| `the md5 of the download does not match` | Geofabrik was probably publishing a new file: run it again in a few minutes |
+| `OSRM was killed while preparing the map` | Out of memory: free some RAM or use a smaller extract |
+| `is bigger than the … MB that the free disk allows` | Free some disk, or use a smaller extract |
+| `port … is already in use` | Another program uses it: change `IRIS_OSRM_PUERTO` in the `.env` |
+| `the new map was not tested. It is kept` | Fix what the message above says and run `sudo irisctl maps prepare` again |
+| `Iris did not become healthy with street routing on` | It was turned off again: look at the log it printed, fix it and run it again |
+| `OSRM has no data` (logs of osrm) | `sudo irisctl maps prepare`; osrm waits for it and does not restart |
 
 ## 6. Migrating a `make dev-app` lab install
 

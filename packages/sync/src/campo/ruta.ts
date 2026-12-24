@@ -39,10 +39,24 @@ export interface RutaMapa<O> {
     aproximada: boolean;
 }
 
-type OrdenRuta = Pick<OrdenVista, "id" | "estado" | "reasignada" | "lat" | "lon" | "finalizadaEn">;
+type OrdenRuta = Pick<OrdenVista, "id" | "estado" | "reasignada" | "lat" | "lon" | "finalizadaEn" | "cliente">;
 
-function puntoDe(o: { lat: number | null; lon: number | null }): PuntoMapa | null {
-    return o.lat !== null && o.lon !== null ? [o.lon, o.lat] : null;
+/**
+ * Dónde es la orden: su ubicación o, si no la trae completa, la del cliente (nunca la latitud de una
+ * y la longitud de la otra). La usan el mapa y «Cómo llegar», para que lleven al mismo lugar.
+ */
+export function ubicacionOrden(o: Pick<OrdenRuta, "lat" | "lon" | "cliente">): { lat: number; lon: number } | null {
+    for (const p of [o, o.cliente]) {
+        if (p && p.lat !== null && p.lon !== null) {
+            return { lat: p.lat, lon: p.lon };
+        }
+    }
+    return null;
+}
+
+function puntoDe(o: Pick<OrdenRuta, "lat" | "lon" | "cliente">): PuntoMapa | null {
+    const u = ubicacionOrden(o);
+    return u ? [u.lon, u.lat] : null;
 }
 
 /** Índice del vértice del trazo más cercano al punto (a esta escala basta con corregir la longitud). */
@@ -115,13 +129,13 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
     const { siguiente, activas } = resumenHoy(suyas);
     const enRuta = new Map((ruta?.paradas ?? []).map((p) => [p.ordenId, p]));
     // Las que no están en la ruta (entraron después de publicarla) se numeran al final.
-    let ultimo = Math.max(ruta?.totalParadas ?? 0, ...[...enRuta.values()].map((p) => p.posicion));
+    let ultimo = Math.max(ruta?.totalParadas ?? 0, ruta?.ordenIds?.length ?? 0, ...[...enRuta.values()].map((p) => p.posicion));
     const paradas = suyas.map((orden, i): ParadaMapa<O> => {
         const p = enRuta.get(orden.id);
         const hecha = orden.estado === "cerrada" || orden.estado === "fallida";
         return {
             orden,
-            numero: p?.posicion ?? (conRuta ? (ultimo += 1) : i + 1),
+            numero: numeroEnRuta(ruta, orden.id) ?? (conRuta ? (ultimo += 1) : i + 1),
             punto: puntoDe(orden),
             estado: hecha ? "hecha" : orden.id === siguiente?.id ? "siguiente" : "pendiente",
             llegadaEstimada: p?.llegadaEstimada ?? null,
