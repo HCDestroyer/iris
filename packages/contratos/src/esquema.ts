@@ -11940,6 +11940,8 @@ export interface components {
             cambios: components["schemas"]["CambioOrden"][] | null;
             /** @description Siguiente cursor */
             cursor: string;
+            /** @description Hoy para el servidor (YYYY-MM-DD, America/Guatemala): el día al que se refiere ruta (también si no viene) */
+            fecha?: string;
             /** @description Quedan cambios: pedir otra vez con el cursor */
             hayMas: boolean;
             /** @description Catálogo de plantillas activas como está ahora: reemplaza el del paquete (una desactivada ya no se ofrece) */
@@ -20869,6 +20871,8 @@ export interface components {
             versionDisponible: string | null;
         };
         ParadaCampo: {
+            /** Format: int32 */
+            distanciaM?: number;
             /** @description Se estima llegar después de la ventana acordada con el cliente */
             fueraDeVentana: boolean;
             /** Format: date-time */
@@ -20882,6 +20886,11 @@ export interface components {
             posicion: number;
             /** Format: date-time */
             salidaEstimada: string;
+            /**
+             * Format: int32
+             * @description Manejo desde la parada anterior de la ruta publicada
+             */
+            viajeSeg?: number;
         };
         ParadaRuta: {
             /**
@@ -23203,6 +23212,11 @@ export interface components {
             degradada?: boolean;
             /** @description Una orden cambió de técnico o de hora después de publicarla: despacho publicará otra */
             desactualizada?: boolean;
+            /**
+             * Format: int32
+             * @description Recorrido completo, en metros
+             */
+            distanciaM?: number;
             /** @description Día de la ruta (YYYY-MM-DD, America/Guatemala) */
             fecha?: string;
             /** Format: int64 */
@@ -23214,10 +23228,36 @@ export interface components {
             /** Format: date-time */
             publicadaEn?: string;
             /**
+             * Format: double
+             * @description De dónde sale la ruta
+             */
+            salidaLat?: number;
+            /** Format: double */
+            salidaLon?: number;
+            /**
+             * Format: date-time
+             * @description Salida estimada de la última parada
+             */
+            terminaEn?: string;
+            /**
+             * Format: int64
+             * @description Paradas de la ruta al publicarla, también las que ya salieron del paquete (terminadas o reasignadas)
+             */
+            totalParadas?: number;
+            /** @description El recorrido como puntos [lon, lat]: por calles, o rectas si degradada. En GET /campo/cambios solo va si se manda ruta y la publicada es otra; si falta, conservar el de la misma ruta (id), salvo con trazoRetirado */
+            trazo?: (number[] | null)[] | null;
+            /** @description Una parada pasó a otro técnico: el recorrido pasa por la casa de ese cliente; borrar el guardado y no dibujarlo */
+            trazoRetirado?: boolean;
+            /**
              * Format: int32
              * @description Versión de la ruta (cambia al publicar otra o al quedar desactualizada)
              */
             version?: number;
+            /**
+             * Format: int32
+             * @description Tiempo de manejo del recorrido completo
+             */
+            viajeSeg?: number;
         };
         RutaDetalle: {
             /** @description La recalculó Iris sola porque cambió una orden: sigue siendo un borrador hasta que alguien la publique */
@@ -27693,6 +27733,8 @@ export interface operations {
                 /** @description El del paquete o el de la respuesta anterior; vacío = desde el principio */
                 cursor?: string;
                 limit?: number;
+                /** @description Id de la ruta que ya tiene el teléfono (0 = ninguna): si la publicada es otra, viene con su trazo. Ausente: nunca se manda el trazo */
+                ruta?: number;
             };
             header?: never;
             path?: never;

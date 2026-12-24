@@ -12,7 +12,7 @@ const ESTADO_TRAS: Partial<Record<string, EstadoOrden>> = {
 export type Llamada =
     | { tipo: "lote"; peticion: EntradaLote }
     | { tipo: "paquete"; fecha: string }
-    | { tipo: "cambios"; cursor: string };
+    | { tipo: "cambios"; cursor: string; ruta?: number };
 
 type Respondedor<E, S> = (entrada: E) => S | Promise<S>;
 
@@ -97,7 +97,7 @@ export class TransporteFalso implements Transporte {
         return this.responder({ tipo: "paquete", fecha }, this.paquete, fecha);
     }
 
-    obtenerCambios(cursor: string): Promise<RespuestaApi<Cambios>> {
-        return this.responder({ tipo: "cambios", cursor }, this.cambios, cursor);
+    obtenerCambios(cursor: string, ruta?: number): Promise<RespuestaApi<Cambios>> {
+        return this.responder({ tipo: "cambios", cursor, ...(ruta !== undefined ? { ruta } : {}) }, this.cambios, cursor);
     }
 }

@@ -99,9 +99,9 @@ export function crearTransporteApi(cliente: ClienteIris, app?: IdentidadApp): Tr
             );
             return conHora(datos, respuesta, datos.servidorEn);
         },
-        async obtenerCambios(cursor) {
+        async obtenerCambios(cursor, ruta) {
             const { datos, respuesta } = await resolver(
-                cliente.GET("/api/v1/campo/cambios", { params: { query: { cursor } }, headers: conApp(app) }),
+                cliente.GET("/api/v1/campo/cambios", { params: { query: { cursor, ...(ruta !== undefined ? { ruta } : {}) } }, headers: conApp(app) }),
             );
             return conHora(datos, respuesta);
         },

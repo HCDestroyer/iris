@@ -18,6 +18,7 @@ import {
 } from "./aplicar";
 import {
     operacionRecibirTraslado,
+    type Cambios,
     type CambiosConTurno,
     type DatosPorTipo,
     type DatosPorTipoTarea,
@@ -1738,7 +1739,7 @@ export class MotorSync {
         }
         for (let pagina = 0; cursor !== null && pagina < 50; pagina += 1) {
             const actual: string = cursor;
-            const { datos } = await this.llamar(() => this.transporte.obtenerCambios(actual));
+            const { datos } = await this.llamar(() => this.transporte.obtenerCambios(actual, this.meta.ruta?.trazo ? this.meta.ruta.id : 0));
             const conOps = this.ordenesConOps();
             const poner = new Map<number, OrdenLocal>();
             const borrar = new Set<number>();
@@ -1779,6 +1780,7 @@ export class MotorSync {
                     // Las tareas de cambios reemplazan a las guardadas (así llegan las del supervisor).
                     ...(datos.tareas !== undefined ? { tareas: datos.tareas ?? [] } : {}),
                     ...(datos.tomarLibres !== undefined ? { tomarLibres: datos.tomarLibres } : {}),
+                    ...this.rutaDeCambios(datos),
                 },
             });
             this.emitir();
@@ -1787,6 +1789,27 @@ export class MotorSync {
             }
             cursor = datos.cursor;
         }
+    }
+
+    /**
+     * La ruta publicada de hoy tal como está ahora (publicaron otra, quedó desactualizada o ya no
+     * hay). Solo si el día del servidor es el del paquete (el reloj del teléfono no cuenta). El trazo no cambia en una ruta publicada:
+     * la API no lo repite y se conserva el guardado.
+     */
+    private rutaDeCambios(datos: Cambios): { ruta?: RutaCampo | null } {
+        const dia = datos.fecha ?? datos.ruta?.fecha;
+        if (!dia || dia !== this.meta.fecha) {
+            return {};
+        }
+        const previa = this.meta.ruta;
+        if (!datos.ruta) {
+            return previa ? { ruta: null } : {};
+        }
+        if (datos.ruta.trazoRetirado) {
+            return { ruta: datos.ruta };
+        }
+        const trazo = datos.ruta.trazo ?? (previa && previa.id === datos.ruta.id ? previa.trazo : undefined);
+        return { ruta: trazo ? { ...datos.ruta, trazo } : datos.ruta };
     }
 
     // --- Internos: paquete y caché anterior --------------------------------------------------

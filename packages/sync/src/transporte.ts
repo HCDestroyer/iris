@@ -18,8 +18,11 @@ export interface Transporte {
     enviarLote(peticion: EntradaLote): Promise<RespuestaApi<RespuestaLote>>;
     /** `GET /api/v1/campo/paquete?fecha=` */
     obtenerPaquete(fecha: string): Promise<RespuestaApi<Paquete>>;
-    /** `GET /api/v1/campo/cambios?cursor=` */
-    obtenerCambios(cursor: string): Promise<RespuestaApi<Cambios>>;
+    /**
+     * `GET /api/v1/campo/cambios?cursor=&ruta=`. `ruta`: id de la ruta que el teléfono ya tiene con su
+     * trazo (0 = ninguna); si la publicada es otra, viene con el suyo.
+     */
+    obtenerCambios(cursor: string, ruta?: number): Promise<RespuestaApi<Cambios>>;
 }
 
 /** Subida reanudable tus 1.0 de adjuntos (I1). Toda falla se lanza como `ErrorTransporte`. */

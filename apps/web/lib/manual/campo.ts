@@ -19,6 +19,7 @@ export const CLAVES_CAMPO: Readonly<Record<Vista["tipo"], string>> = {
     conversacion: "campo/chat",
     nueva_tarea: "campo/acciones-rapidas",
     libres: "campo/acciones-rapidas",
+    mapa: "campo/hoy",
 };
 
 /** Cada paso de la orden tiene su página (la firma, con el cierre). */

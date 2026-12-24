@@ -16,6 +16,15 @@ Este contrato lo comparten la API (I1 e I2) y `packages/sync` (I4). La PWA y la 
     - si puede tomar órdenes libres (`tomarLibres`: el ajuste de la empresa está encendido y tiene `ordenes.tomar`).
 - **Cambios desde el servidor:** `GET /api/v1/campo/cambios?cursor=` devuelve lo que cambió desde el cursor: órdenes nuevas, reasignadas, canceladas o reprogramadas, el catálogo de plantillas como está ahora (reemplaza el del paquete), sus tareas propias de hoy a 7 días como están ahora (`tareas`, reemplazan las del paquete: así llegan las que creó o anuló el supervisor) y `tomarLibres`.
 
+**La ruta del día.** El paquete y los cambios traen `ruta`: la publicada de hoy tal como está ahora
+(ausente = no hay). El teléfono la reemplaza en cada respuesta si `fecha` es la de su paquete. El recorrido
+(`trazo`, puntos [lon, lat]) no cambia en una ruta publicada: va en el paquete, y en los cambios solo si
+el teléfono manda `?ruta=<id que ya tiene con trazo, o 0>` y la publicada es otra. Publicar,
+reemplazar o desactualizar una ruta avisa por `GET /campo/eventos`; un borrador no. Trae también las paradas
+que el técnico ya terminó, para que la numeración no cambie; salen las reasignadas, canceladas o movidas a
+otro día. Si una pasó a otro técnico va `trazoRetirado` y el teléfono borra el recorrido guardado.
+`fecha` de los cambios es el día al que se refiere la ruta: si no es el del paquete, no se toca.
+
 - **Aviso en vivo:** `GET /api/v1/campo/eventos` (Server-Sent Events, permiso `campo.sincronizar`) dice «hay cambios» al abrir y cada vez que entra algo al feed del técnico, como mucho uno cada 2 s: `id` = contador del flujo, `event: cambios`, `data: {}` (**nunca** datos de la orden ni del cliente). Al recibirlo, la app despierta el motor, que pide `GET /campo/cambios` con su cursor (la misma pasada del sondeo: respeta la empresa activa, el alcance y la cola local). Solo con la app al frente; en segundo plano se cierra y al volver se reabre (el motor ya sincroniza al volver). Latido `: latido` cada 25 s, cierre a los 30 min, hasta 3 flujos por técnico en cada proceso de la API (429 `demasiados_flujos`; con varias réplicas, por réplica), 503 `flujos_agotados` con `Retry-After`. Sin el flujo, el sondeo de cada minuto sigue valiendo.
 - **Datos de Argos en vivo:** cuando cambia la instantánea de un cliente o servicio de Argos en algo que ve el técnico (nombre, teléfonos, dirección, coordenadas, plan, zona, router, IP, estado, precio, tipo de servicio, titular o empresa), sea por webhook, por «Refrescar», por una relectura o por la primera sincronización, cada orden abierta asignada que lo muestra entra al feed como `actualizada` (`orden.datos_argos_refrescados`). La app reemplaza la orden del servidor (la cola local se sigue aplicando encima; lo copiado en la orden no cambia hasta que despacho aplica el aviso «Dato de Argos cambió») y, si cambió algo de lo que muestra, la pantalla de la orden dice «Datos del cliente actualizados» hasta que el técnico lo cierra. Una sincronización masiva no satura: solo entran clientes y servicios con órdenes abiertas, una vez por entidad y tanda, y el flujo junta los avisos seguidos.
 

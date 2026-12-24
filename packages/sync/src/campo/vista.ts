@@ -48,7 +48,9 @@ export type Vista =
     /** «Nueva tarea» (tarea propia, desde el «+»): pantalla propia, también sin señal. */
     | { tipo: "nueva_tarea" }
     /** «Órdenes libres» (desde el «+»): requiere señal. */
-    | { tipo: "libres" };
+    | { tipo: "libres" }
+    /** «Mi ruta de hoy» en el mapa (desde «Ruta de hoy»): también sin señal. */
+    | { tipo: "mapa" };
 
 /** Botones de la isla en orden (el «+» va al centro, entre «Chat» y «Agenda»). */
 export const PESTANAS: readonly { id: Pestana; texto: string; vista: Vista }[] = [
@@ -121,6 +123,8 @@ export function vistaDeUrl(busqueda: string): Vista {
             return { tipo: "nueva_tarea" };
         case "libres":
             return { tipo: "libres" };
+        case "mapa":
+            return { tipo: "mapa" };
         default:
             return { tipo: "lista" };
     }
@@ -157,6 +161,7 @@ export function pestanaDe(v: Vista): Pestana | null {
         case "orden":
         case "nueva_tarea":
         case "libres":
+        case "mapa":
             return "hoy";
         case "recibir":
         case "traslado":
