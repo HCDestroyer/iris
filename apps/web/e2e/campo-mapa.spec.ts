@@ -662,6 +662,16 @@ test("una tesela que pidió un técnico y llega cuando ya entró otro no queda e
     await otra.waitForTimeout(2500);
     expect(await guardado(otra)).toEqual(NADA);
     expect(await duenoDelMapa(otra)).toBe(String(TECNICO_B.id));
+    // Y lo que el mapa del primero siga pidiendo en su pestaña, tampoco; lo del segundo, sí.
+    teselas.enEspera = null;
+    await page.bringToFront();
+    const otras = teselas.pedidas;
+    await page.mouse.wheel(0, 900);
+    await expect.poll(() => teselas.pedidas).toBeGreaterThan(otras);
+    await page.waitForTimeout(1500);
+    expect(await guardado(otra)).toEqual(NADA);
+    await otra.goto("/campo?vista=mapa");
+    await expect.poll(async () => (await guardado(otra)).anotadas, { timeout: 15_000 }).toBeGreaterThan(3);
 });
 
 test("se pierde el contexto del mapa: lo dice y «Reintentar» lo dibuja otra vez", async ({ page, context }) => {

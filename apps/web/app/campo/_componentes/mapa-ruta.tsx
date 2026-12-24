@@ -93,7 +93,7 @@ function useAlto(ref: RefObject<HTMLElement | null>): number {
 }
 
 export function MiRutaMapa({ cargando }: { cargando: boolean }) {
-    const { estado, navegar } = useCampo();
+    const { estado, sesion, navegar } = useCampo();
     const trazoRetirado = estado.ruta?.trazoRetirado ?? false;
     const ruta = useMemo(() => {
         const r = rutaMapa({ ordenes: estado.ordenes, ruta: estado.ruta });
@@ -178,6 +178,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
             </div>
 
             <LienzoRuta
+                usuarioId={sesion.usuarioId}
                 ruta={ruta}
                 yo={yo}
                 elegida={parada?.orden.id ?? null}

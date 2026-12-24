@@ -47,6 +47,18 @@ export async function duenoDelMapa(): Promise<string | null> {
     return (await (await caches.match(URL_DUENO, { cacheName: CACHE_DUENO }))?.text()) ?? null;
 }
 
+/**
+ * La dirección de una tesela con quién la pide, para el service worker. Va en el fragmento (`#51`): el
+ * navegador nunca lo manda por la red, así que OpenStreetMap no lo ve, y la caché no lo distingue.
+ */
+export function teselaDe(url: string, usuarioId: number): string {
+    return esTesela(new URL(url)) ? `${url}#${usuarioId}` : url;
+}
+
+export function quienPidio(url: string): string | null {
+    return new URL(url).hash.slice(1) || null;
+}
+
 /** ¿La tarea sigue en su tiempo? Una vencida que contesta tarde no debe tocar lo del siguiente. */
 type Vigente = () => boolean;
 
@@ -106,7 +118,7 @@ function borrarAnotaciones(vigente: Vigente): Promise<void> {
 export async function quitarTesela(url: string): Promise<void> {
     await Promise.allSettled([
         caches.has(CACHE_TESELAS).then(async (hay) => hay && (await caches.open(CACHE_TESELAS)).delete(url)),
-        enAnotaciones((tabla) => tabla.delete(`${CACHE_TESELAS}|${url}`), () => true),
+        enAnotaciones((tabla) => tabla.delete(`${CACHE_TESELAS}|${url.split("#")[0]}`), () => true),
     ]);
 }
 

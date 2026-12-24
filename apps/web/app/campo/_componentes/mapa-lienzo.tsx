@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import type * as LibreriaMapa from "./mapa-libreria";
 import { aplicarTemaTeselas, CENTRO_GUATEMALA, CREDITOS_OSM, pinturaTeselas, TESELAS_OSM, token, URL_WORKER } from "@/componentes/mapa/base";
 import { cercaDe, rellenoEncuadre, textoEstadoParada } from "@/lib/campo/mapa";
-import { teselaALaVista, type Tesela } from "@/lib/campo/teselas";
+import { teselaALaVista, teselaDe, type Tesela } from "@/lib/campo/teselas";
 
 /*
  * Lienzo de «Mi ruta de hoy»: MapLibre GL con las teselas de OpenStreetMap, el recorrido y las
@@ -95,6 +95,7 @@ function teselaDelEvento(e: object): Tesela | null {
 type Marcador = { marker: Marker; elemento: HTMLDivElement };
 
 export function LienzoRuta({
+    usuarioId,
     ruta,
     yo,
     elegida,
@@ -105,6 +106,8 @@ export function LienzoRuta({
     alFallar,
     fallo,
 }: {
+    /** El técnico de la sesión: de quién son las teselas que pide este mapa. */
+    usuarioId: number;
     ruta: Ruta;
     yo: PuntoMapa | null;
     elegida: number | null;
@@ -164,6 +167,8 @@ export function LienzoRuta({
                         pitchWithRotate: false,
                         touchPitch: false,
                         locale: TEXTOS_MAPA,
+                        // El service worker solo guarda cada tesela para quien la pidió.
+                        transformRequest: (url) => ({ url: teselaDe(url, usuarioId) }),
                     });
                 } catch {
                     avisar.current.alFallar({ texto: "Este teléfono no puede dibujar el mapa. Tus paradas están en la lista y «Cómo llegar» funciona igual.", reintentar: false });
@@ -225,7 +230,7 @@ export function LienzoRuta({
             mapa.current?.remove();
             mapa.current = null;
         };
-    }, [intento]);
+    }, [intento, usuarioId]);
 
     // Tema: sin recrear el mapa. Los tokens cambian con la clase `.dark`, que next-themes ya puso.
     useEffect(() => {

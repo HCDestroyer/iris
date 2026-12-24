@@ -1,12 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TESELAS_OSM } from "@/componentes/mapa/base";
-import { duenoDelMapa, esTesela, LIMITE_TAREA_MS, olvidarTeselas, prepararTeselas, teselaALaVista } from "./teselas";
+import { duenoDelMapa, esTesela, LIMITE_TAREA_MS, olvidarTeselas, prepararTeselas, quienPidio, teselaDe, teselaALaVista } from "./teselas";
 
 describe("teselas guardadas en el teléfono", () => {
     it("reconoce las del mapa y nada más de ese sitio ni de otro", () => {
         expect(esTesela(new URL(TESELAS_OSM.replace("{z}/{x}/{y}", "12/1018/1889")))).toBe(true);
         expect(esTesela(new URL("https://tile.openstreetmap.org/copyright"))).toBe(false);
         expect(esTesela(new URL("https://iris.test/12/1/1.png"))).toBe(false);
+    });
+
+    it("la petición dice de quién es sin cambiar lo que sale por la red", () => {
+        const url = TESELAS_OSM.replace("{z}/{x}/{y}", "12/1018/1889");
+        const pedida = new URL(teselaDe(url, 51));
+        expect(quienPidio(pedida.href)).toBe("51");
+        expect(esTesela(pedida)).toBe(true);
+        pedida.hash = "";
+        expect(pedida.href).toBe(url);
+        expect(quienPidio(url)).toBeNull();
+        expect(teselaDe("https://iris.test/a.png", 51)).toBe("https://iris.test/a.png");
     });
 
     it("solo falta en el mapa la que se está viendo", () => {

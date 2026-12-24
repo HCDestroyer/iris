@@ -126,7 +126,7 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
     ninguna. Al cerrar sesión, con un 401 (app abierta o al arrancar), con «¿No eres tú?» o si entra otra
     persona se borran con su lista de direcciones (`serwist-expiration`). Cada borrado tiene un
     límite de 2,5 s y se intenta aunque otro falle, así «Cerrar sesión» nunca se traba; si algo quedó, el
-    siguiente técnico no se marca como dueño hasta borrarlo. Una tesela que llega cuando ya cambió el
+    siguiente técnico no se marca como dueño hasta borrarlo. Cada petición dice de quién es en el fragmento (`#51`, no sale por la red): la que llega cuando ya cambió el
     dueño no se queda. Las que falten dejan ver un
     fondo liso con las paradas y el recorrido, y con señal se vuelven a pedir solas.
   - **Ubicación:** solo se dibuja, con el permiso ya dado y la explicación aceptada (el último punto del

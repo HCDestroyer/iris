@@ -5,7 +5,7 @@
 // Lo único de otro sitio que guarda son las teselas del mapa ya vistas (nunca se precargan).
 import type { PrecacheEntry, SerwistGlobalConfig, SerwistPlugin } from "serwist";
 import { CacheFirst, ExpirationPlugin, NetworkFirst, Serwist, StaleWhileRevalidate } from "serwist";
-import { CACHE_TESELAS, DIAS_TESELAS, duenoDelMapa, esTesela, MAX_TESELAS, quitarTesela } from "../lib/campo/teselas";
+import { CACHE_TESELAS, DIAS_TESELAS, duenoDelMapa, esTesela, MAX_TESELAS, quienPidio, quitarTesela } from "../lib/campo/teselas";
 
 declare global {
     interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -18,21 +18,21 @@ declare const self: ServiceWorkerGlobalScope;
 const SHELL = "/campo";
 
 /**
- * Una tesela solo se guarda para el técnico que la pidió: el dueño se lee al empezar la petición, se
- * compara antes de guardar y otra vez después. Si cambió (salió, o entró otro mientras la red tardaba),
- * no queda ni ella ni su anotación (`lib/campo/teselas.ts`).
+ * Una tesela solo se guarda para el técnico que la pidió: la petición dice de quién es
+ * (`teselaDe`), y se compara con el dueño antes de guardar y otra vez después. Si salió, o entró otro
+ * mientras la red tardaba (aunque el mapa del primero siga abierto en otra pestaña), no queda ni ella ni
+ * su anotación.
  */
-function soloDeQuienLaPidio(): SerwistPlugin {
-    return {
-        handlerWillStart: async ({ state }) => {
-            if (state) state.dueno = await duenoDelMapa();
-        },
-        cacheWillUpdate: async ({ response, state }) => (response.status === 200 && state?.dueno && (await duenoDelMapa()) === state.dueno ? response : null),
-        cacheDidUpdate: async ({ request, state }) => {
-            if (!state?.dueno || (await duenoDelMapa()) !== state.dueno) await quitarTesela(request.url);
-        },
-    };
-}
+const esDeQuienLaPidio = async (url: string): Promise<boolean> => {
+    const pidio = quienPidio(url);
+    return pidio !== null && (await duenoDelMapa()) === pidio;
+};
+const soloDeQuienLaPidio: SerwistPlugin = {
+    cacheWillUpdate: async ({ request, response }) => (response.status === 200 && (await esDeQuienLaPidio(request.url)) ? response : null),
+    cacheDidUpdate: async ({ request }) => {
+        if (!(await esDeQuienLaPidio(request.url))) await quitarTesela(request.url);
+    },
+};
 
 const serwist = new Serwist({
     precacheEntries: self.__SW_MANIFEST,
@@ -65,10 +65,10 @@ const serwist = new Serwist({
             handler: new CacheFirst({
                 cacheName: CACHE_TESELAS,
                 plugins: [
-                    soloDeQuienLaPidio(),
+                    soloDeQuienLaPidio,
                     new ExpirationPlugin({ maxEntries: MAX_TESELAS, maxAgeSeconds: DIAS_TESELAS * 24 * 60 * 60, purgeOnQuotaError: true }),
                     // Otra vez, ya con la anotación de `ExpirationPlugin` escrita.
-                    soloDeQuienLaPidio(),
+                    soloDeQuienLaPidio,
                 ],
             }),
         },
