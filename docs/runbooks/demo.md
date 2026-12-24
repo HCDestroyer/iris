@@ -7,9 +7,9 @@ servidor; Iris los trae por el **conector que ya existe**, con su sincronizació
 clientes** y **nunca toca otra empresa**.
 
 > Estado: hechos la marca por empresa, los cortes por salida, los destinos ficticios, el filtro de
-> la historia hacia Argos, `iris empresa demo`, `iris demo --empresa N` con usuarios y tickets,
-> `--reiniciar` por empresa y la franja «Demo». La bandera global `IRIS_DEMO` ya no existe.
-> Bandeja, llamadas, campo y ventas de la siembra: siguientes entregas.
+> la historia hacia Argos, `iris empresa demo`, `iris demo --empresa N` con usuarios, tickets, campo,
+> agenda y ventas, `--reiniciar` por empresa y la franja «Demo». La bandera global `IRIS_DEMO` ya no
+> existe. Bandeja y llamadas de la siembra: siguiente entrega.
 
 ## 1. Garantías
 
@@ -18,9 +18,15 @@ clientes** y **nunca toca otra empresa**.
 - Columna `nucleo.empresas.demo` con `demo_origen` (`argos` | `admin`), `demo_marcada_en` y
   `demo_marcada_por`.
 - **Se enciende sola** cuando Argos trae la empresa con `es_demo: true` (contrato §15, acordado): en
-  `empresas[]` del canje y de la aprobación del enlace (hecho, `conector.registrarEmpresaCanje`) y en
-  la etapa `empresas` de §2.5 (pendiente: hoy esa etapa no relee las empresas). Origen `argos`;
-  nunca se apaga desde Argos.
+  `empresas[]` del canje y de la aprobación del enlace (hecho: `conector.EmpresasCanje` lee `es_demo`
+  y `conector.registrarEmpresaCanje` la aplica; prueba con el Argos falso en
+  `integracion/argos/es_demo_test.go`). Origen `argos`; nunca se apaga desde Argos.
+- **Releer las empresas (§15, «Alcance» y «Para siempre»): bloqueado por el contrato.** §2.5 dice que
+  la etapa `empresas` sale de la respuesta del canje y ninguna sección define una lectura de empresas
+  en Argos (`GET /integraciones/iris/estado` no trae `empresas[]`). Sin esa ruta Iris no puede
+  releerlas en la revisión periódica, con «Releer empresas», ante un webhook de una empresa
+  desconocida ni ver que Argos desactivó una. Se pide a Argos por PR enlazada (ver
+  `.claude/integration/demo.md`); hasta entonces la etapa `empresas` sigue contando las del canje.
 - **Mientras tanto, y para otras empresas de prueba**, la enciende un administrador con
   `iris empresa demo --empresa N --confirmar "<nombre exacto de la empresa>"`: sin el nombre exacto no
   hace nada. Origen `admin`. `--quitar` la apaga **solo si el origen es `admin`**: una empresa que
@@ -103,13 +109,14 @@ Guatemala): mismos clientes, mismos textos, mismas proporciones. Cantidades para
 | | conversaciones de 6 meses: ~85 % resueltas, el resto abiertas (sin asignar, asignadas, esperando al cliente); asignaciones y traspasos, notas internas con mención, vínculo al ticket | ~2 000 |
 | | mensajes (3–15 por conversación, del cliente y del agente) | ~16 000 |
 | Llamadas | registradas en la bandeja: contestadas, perdidas con devolución, con nota | ~300 |
-| **Campo** | zonas (las de Argos de esa empresa; si no hay, 4), 4 cuadrillas, 12 técnicos con turnos | |
-| | órdenes de 6 meses: instalación 35 %, visita 45 %, retiro 10 %, cambio de equipo 10 %, en todos los estados (pendiente, programada, en camino, en sitio, pausada, cerrada, fallida, cancelada), con su checklist; las instalaciones abiertas, sobre los servicios **pendientes de instalación** de Argos | ~1 400 |
-| | agenda: hoy y el resto de la semana programados por técnico | ~40 hoy, ~150 la semana |
-| **Ventas** | prospectos en todo el embudo (nuevo → contrato, y perdidos con motivo), con actividades, factibilidad (distancia al router, sector inalámbrico u OLT más cercano: el demo de Argos no tiene cajas NAP), cotización y contrato; los que van a contrato, sobre clientes pendientes de instalación | ~500 |
+| **Campo** | zonas (las de Argos de esa empresa; si no hay, 4 locales), 4 cuadrillas, 12 fichas de técnico con turnos de 07:00 a 19:00 | |
+| | órdenes de 6 meses (hoy y la semana: instalación 35 %, visita 40 %, mantenimiento 5 %, retiro 10 %, cambio de equipo 10 %; la historia, con más visitas y mantenimientos: 70 % y 10 %), en todos los estados (pendiente, programada, en camino, en sitio, pausada, cerrada, fallida, cancelada), cada una con su cita sin solapes (hueco único por técnico); las instalaciones, sobre los servicios **pendientes de instalación** de Argos | ~1 400 |
+| | **cerradas solo visitas y mantenimientos**: checklist sin fotos (las de esas plantillas son opcionales) y firma como trazo SVG inventado (sin PNG). Las instalaciones, retiros y cambios de la historia terminan fallidas o canceladas: cerrarlas exige fotos y equipos y manda escrituras a Argos (activación, comodato, inventario) | |
+| | agenda: hoy y los 6 días siguientes programados por técnico | ~40 hoy, ~150 la semana |
+| **Ventas** | prospectos en todo el embudo (nuevo → contrato en borrador, y perdidos con motivo), con actividades, factibilidad (distancia al router de la instantánea; si queda indeterminada, una visita la da por viable a mano), cotización (planes de la instantánea, precio en la línea) y contrato; los que van a contrato, sobre clientes pendientes de instalación. Ninguno se gana (ganar da de alta en Argos) y los PDF se generan al abrirlos | ~500 |
 
-No genera: adjuntos binarios (fotos y firmas: el checklist queda sin el ítem de foto obligatorio o
-con la orden sin cerrar), rutas del día ni posiciones GPS (frente de mapa y rutas, otra sesión),
+No genera: adjuntos binarios (fotos y PNG de firmas: los ítems de foto quedan sin marcar y solo se
+cierran órdenes cuyas fotos son opcionales), rutas del día ni posiciones GPS (frente de mapa y rutas, otra sesión),
 cobros, activaciones ni bienvenidas en Argos (son escrituras en Argos).
 
 ### Por los casos de uso
@@ -135,6 +142,11 @@ Excepciones justificadas (a esta escala, o porque el caso de uso no existe):
   `enviar` y responde con el `responder` público (sin correo: el canal es `enlace`).
 - **Mensajes del cliente en la bandeja:** entran por el mismo caso de uso que un webhook de Meta
   (mensaje entrante) sobre el canal `simulado`, sin pasar por HTTP.
+- **Cierre de órdenes sin binarios:** campo se arma para la siembra con
+  `campo.SinAdjuntosObligatorios` (`demo.ModulosCampo`): la firma de una visita queda como trazo SVG
+  sin su PNG. Por eso solo se cierran visitas y mantenimientos, cuyas plantillas no exigen fotos.
+- **Planes de las cotizaciones:** de la instantánea de Argos (`demo.PlanesInstantanea`), sin pedir
+  `GET /planes` por cada cotización; la instantánea no trae precio y va en la línea.
 - Si alguna pieza no tiene caso de uso con reloj, se anota aquí con su motivo antes de escribirla por
   SQL (*pendiente de confirmar al programarla*).
 
@@ -170,11 +182,14 @@ prospectos que no son del demo, si su última sincronización no terminó `compl
 su correo y una contraseña al azar que no se vuelve a mostrar (no va al repo ni a los logs; la API
 pide cambiarla al entrar). Los 27 usuarios quedan asignados **solo a la empresa demo**.
 
-Medido (24 dic 2026, Postgres local, empresa de prueba con 2500 clientes): **3 min 3 s**. 27 usuarios;
-5000 tickets (4423 cerrados, 254 resueltos, 205 abiertos, 95 nuevos, 23 en espera), 30 975 mensajes,
-366 escalados, 7 fusionados (solo con un ticket abierto del mismo cliente), 2755 encuestas
-respondidas y 1915 pendientes; 48 037 acciones auditadas y 52 390 eventos en el outbox, todos
-marcados como historia (no salen a Argos). Bandeja, llamadas, campo y ventas se suman después.
+Medido (24 dic 2026, Postgres local, empresa de prueba con 2500 clientes, `--hoy 2026-12-03`):
+**4 min 58 s**. 27 usuarios; 5000 tickets (4423 cerrados, 254 resueltos, 205 abiertos, 95 nuevos, 23
+en espera), 30 975 mensajes, 366 escalados, 7 fusionados (solo con un ticket abierto del mismo
+cliente), 2755 encuestas respondidas y 1915 pendientes; 1400 órdenes (874 cerradas, 230 canceladas,
+169 fallidas, 90 programadas, 20 en sitio, 17 pendientes) con 38 citas el día de referencia y 128 en
+su semana; 500 prospectos (93 nuevos, 91 contactados, 86 en factibilidad, 77 cotizados, 48 con
+contrato en borrador, 105 perdidos); 64 845 acciones auditadas y 70 373 eventos en el outbox, todos
+marcados como historia (no salen a Argos). Bandeja y llamadas se suman después.
 
 ## 5. Qué necesita de Argos
 

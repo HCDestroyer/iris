@@ -26,9 +26,14 @@ de dos empresas.
 ## Pedidos
 
 - **Argos §15 (acordado, espejado en `contratos/argosisp.md`):** `es_demo` del canje y del enlace ya
-  enciende la marca. Pendiente en Iris (I1): leer las empresas en la etapa §2.5, «Releer empresas»
-  (revisión periódica, activar o reactivar, botón y webhook de una empresa desconocida) y el retiro de
-  una empresa desactivada sin borrar.
+  enciende la marca (también con el Argos falso de las pruebas). **Bloqueado por el contrato:** §15
+  pide que Iris relea las empresas (revisión periódica, activar o reactivar, «Releer empresas» y
+  webhook de una empresa desconocida) y retire sin borrar una que Argos desactivó, pero §2.5 solo
+  define las empresas del canje y no hay ruta de Argos para leerlas (ni `empresas[]` en
+  `GET /integraciones/iris/estado`). **Pedido a Argos (PR enlazada en los dos repos):** una lectura
+  de las empresas del alcance del token con `{ id, nombre, nit, activa, es_demo }` (por ejemplo
+  `empresas[]` en `GET /integraciones/iris/estado`). Con ella, en Iris: la etapa `empresas` relee,
+  la acción «Releer empresas» con su permiso, el webhook de una empresa desconocida y el retiro.
 - **Argos (cerrado en argos-isp#491):** datos ficticios (+44 de Ofcom para ficción,
   `@argos-demo.invalid`, NIT `99…`, CUI del municipio 99). Iris los reconoce en `nucleo/demo` y usa
   los mismos rangos para lo suyo.
