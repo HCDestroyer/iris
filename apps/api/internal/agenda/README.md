@@ -105,7 +105,8 @@ OSRM, publicación y ruta propuesta frente a la real). Schema `agenda`.
 - **Leer** (`GET /rutas?fecha=`, `GET /rutas/{id}`, `rutas.ver`): paradas con llegada estimada y
   real (`en_sitio`), `desvioSeg`, `vigente`, y el recorrido real del día (`campo.posiciones`,
   muestreado a 1000 puntos; exige `campo.ver_posiciones`, si no `disponible: false`). El nombre del
-  cliente (`clienteNombre`) exige además que el alcance de `ordenes.ver` cubra la orden; si no, null.
+  cliente (`clienteNombre`) exige que el alcance de `ordenes.ver` cubra la orden (si no, null): el de
+  Argos solo con `clientes.ver` y si la instantánea es de la empresa de la orden; si no, el contacto.
 - **Alcance (falla cerrado):** la ruta se ve si el alcance de `rutas.ver` cubre la cuadrilla del
   técnico (como las fichas) y es de la empresa activa; si no, 404. Una parada cuya orden el alcance
   no ve (ni zona, ni cuadrilla de la orden, ni cuadrilla del técnico por alcance de cuadrilla) sale

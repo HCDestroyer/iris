@@ -893,6 +893,7 @@ func (m *Modulo) detalleRuta(ctx context.Context, q *agendabd.Queries, r agendab
 		return RutaDetalle{}, err
 	}
 	a, verOrden := alcanceDe(ctx, nucleo.PermRutasVer), alcanceDe(ctx, nucleo.PermOrdenesVer)
+	verCliente := contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesVer))
 	d := RutaDetalle{Geometria: geometriaDe(r.Geometria), Paradas: make([]ParadaRuta, 0, len(filas)),
 		Real: RecorridoReal{Puntos: []PuntoReal{}, OrdenVisitado: []int64{}}}
 	var fuera int32
@@ -904,9 +905,16 @@ func (m *Modulo) detalleRuta(ctx context.Context, q *agendabd.Queries, r agendab
 			Prioridad: f.Prioridad, DuracionMin: f.DuracionMin, VentanaInicio: f.VentanaInicio, VentanaFin: f.VentanaFin, CitaInicio: f.CitaInicio,
 			Fija: f.Fija, LlegadaEstimada: &f.LlegadaEstimada, SalidaEstimada: &f.SalidaEstimada, ViajeSeg: f.ViajeSeg,
 			DistanciaM: f.DistanciaM, EsperaSeg: f.EsperaSeg, RetrasoSeg: f.RetrasoSeg, FueraDeVentana: f.RetrasoSeg > 0}
-		// El nombre del cliente es dato de la orden: con el alcance de ordenes.ver, como en su ficha.
-		if f.ClienteNombre != "" && paradaVisible(verOrden, f.ZonaID, f.CuadrillaID, nil) {
-			p.ClienteNombre = &f.ClienteNombre
+		// Como en la ficha de la orden: con el alcance de ordenes.ver, el contacto; lo de Argos, además
+		// con clientes.ver.
+		if paradaVisible(verOrden, f.ZonaID, f.CuadrillaID, nil) {
+			nombre := f.ContactoNombre
+			if verCliente && f.ArgosNombre != "" {
+				nombre = f.ArgosNombre
+			}
+			if nombre != "" {
+				p.ClienteNombre = &nombre
+			}
 		}
 		// Lo real solo mientras la orden siga en este técnico.
 		if f.OrdenTecnicoID != nil && *f.OrdenTecnicoID == r.TecnicoID {

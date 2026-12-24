@@ -56,6 +56,6 @@ Iris todavía no recibe de Horus la ubicación de la red. Las caídas siguen lle
 ## Permisos necesarios
 
 - `agenda.ver` o `campo.ver_posiciones` para entrar.
-- Técnicos en vivo y «Donde está»: `campo.ver_posiciones`. Órdenes sin asignar y nombre del cliente en las paradas: `ordenes.ver`. Asignar: `ordenes.asignar`.
+- Técnicos en vivo y «Donde está»: `campo.ver_posiciones`. Órdenes sin asignar y nombre en las paradas: `ordenes.ver` (el contacto de la orden; con `clientes.ver`, el nombre del cliente en Argos). Asignar: `ordenes.asignar`.
 - Ver rutas: `rutas.ver`. Armarlas y ordenarlas: `rutas.proponer`. Publicarlas: `rutas.publicar`.
 - Poner la bodega: `agenda.editar_tecnico`.

@@ -20896,7 +20896,7 @@ export interface components {
              * @description Inicio de la cita al proponer
              */
             citaInicio: string | null;
-            /** @description Cliente de la orden (instantánea de Argos o, sin ella, su contacto). Solo con ordenes.ver sobre la orden; null si no la puedes ver o no hay nombre */
+            /** @description Cliente de la orden, solo con ordenes.ver sobre ella: el nombre en Argos si además tienes clientes.ver y, si no, el contacto de la orden. null si no la puedes ver o no hay nombre */
             clienteNombre: string | null;
             /**
              * Format: int32

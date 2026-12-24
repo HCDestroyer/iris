@@ -1937,8 +1937,8 @@ Debajo, la lista y el mapa. La página no se desplaza: la pantalla llena el alto
   **Desactualizada** (manda sobre las otras: es la que pide actuar), más «Recalculada por Iris» si `automatica`; sin
   ruta, «Sin ruta».
 - **La ruta elegida:** paradas numeradas en la lista y en el mapa (los mismos números). El título de cada parada es el
-  cliente y debajo van la orden, su tipo y la dirección; sin `clienteNombre` (la API solo lo manda a quien alcanza la
-  orden con `ordenes.ver`) el título es la orden. Trazo con borde claro para que se
+  cliente y debajo van la orden, su tipo y la dirección; sin `clienteNombre` (la API lo manda a quien alcanza la
+  orden con `ordenes.ver`: el nombre en Argos con `clientes.ver`, si no el contacto) el título es la orden. Trazo con borde claro para que se
   lea en claro y oscuro, de dónde sale, llegada estimada, ventana acordada (o los kilómetros del tramo) y «Prioridad
   alta» con banderita. El mapa la encuadra una vez; una relectura no mueve lo que se está mirando.
 - **Franja de ahorro** (`ahorroDeRuta`), frente al orden de las citas: verde «Ahorra…» solo si no se maneja más ni en

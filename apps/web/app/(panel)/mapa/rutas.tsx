@@ -533,7 +533,7 @@ function FilaParada({ p, ordenando, subir, bajar, enviando, mover }: { p: Parada
         <li data-parada={p.numero} className={cn("flex items-start gap-3 px-4 py-3 text-sm", !p.vigente && "opacity-70")}>
             <Numero n={p.posicion} hecha={hecha} />
             <div className="grid min-w-0 flex-1 gap-1">
-                <Link href={`/ordenes/${p.ordenId}`} className="truncate font-semibold underline-offset-4 hover:underline">
+                <Link href={`/ordenes/${p.ordenId}`} title={p.clienteNombre ?? undefined} className="truncate font-semibold underline-offset-4 hover:underline">
                     {p.clienteNombre ?? orden}
                 </Link>
                 <span className="line-clamp-2 text-xs text-muted-foreground">{[p.clienteNombre ? orden : null, p.direccion].filter(Boolean).join(" · ")}</span>
