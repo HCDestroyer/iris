@@ -49,8 +49,8 @@ export type Vista =
     | { tipo: "nueva_tarea" }
     /** «Órdenes libres» (desde el «+»): requiere señal. */
     | { tipo: "libres" }
-    /** «Mi ruta de hoy» en el mapa (desde «Ruta de hoy»): también sin señal. */
-    | { tipo: "mapa" };
+    /** «Mi ruta de hoy» en el mapa, también sin señal; con `parada` («Cómo llegar»), esa orden en la tarjeta. */
+    | { tipo: "mapa"; parada?: number };
 
 /** Botones de la isla en orden (el «+» va al centro, entre «Chat» y «Agenda»). */
 export const PESTANAS: readonly { id: Pestana; texto: string; vista: Vista }[] = [
@@ -123,8 +123,10 @@ export function vistaDeUrl(busqueda: string): Vista {
             return { tipo: "nueva_tarea" };
         case "libres":
             return { tipo: "libres" };
-        case "mapa":
-            return { tipo: "mapa" };
+        case "mapa": {
+            const parada = idDe(p.get("parada"));
+            return parada !== null ? { tipo: "mapa", parada } : { tipo: "mapa" };
+        }
         default:
             return { tipo: "lista" };
     }
@@ -144,6 +146,8 @@ export function urlDeVista(v: Vista): string {
             return "/campo";
         case "yo":
             return v.seccion ? `/campo?vista=yo&seccion=${v.seccion}` : "/campo?vista=yo";
+        case "mapa":
+            return v.parada ? `/campo?vista=mapa&parada=${v.parada}` : "/campo?vista=mapa";
         case "agenda":
             return v.dia ? `/campo?vista=agenda&dia=${v.dia}` : "/campo?vista=agenda";
         default:

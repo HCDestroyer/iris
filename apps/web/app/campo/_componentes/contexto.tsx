@@ -63,6 +63,15 @@ function mensajeError(e: unknown): string {
     return "No se pudo guardar en el teléfono. Vuelve a intentarlo.";
 }
 
+/**
+ * Marca de las entradas del historial que abrió Iris: detrás hay otra pantalla suya. `history.length` no
+ * lo dice (cuenta lo de otras páginas y lo que quedó por delante).
+ */
+const DESDE_IRIS = "campoDesdeIris";
+export function hayPantallaDetras(): boolean {
+    return Boolean((window.history.state as Record<string, unknown> | null)?.[DESDE_IRIS]);
+}
+
 export function ProveedorCampo({
     motor,
     sesion,
@@ -103,7 +112,7 @@ export function ProveedorCampo({
         // vista no se repite en el historial (así «Atrás» vuelve a la anterior de verdad).
         const url = urlDeVista(v);
         if (url !== window.location.pathname + window.location.search) {
-            window.history.pushState(null, "", url);
+            window.history.pushState({ [DESDE_IRIS]: true }, "", url);
         }
         setVista(v);
         window.scrollTo({ top: 0 });

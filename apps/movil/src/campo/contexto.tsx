@@ -41,6 +41,8 @@ interface ContextoCampo {
     servicios: ServiciosNativos;
     vista: Vista;
     navegar: (v: Vista) => void;
+    /** Sube con cada «Cómo llegar»: el mapa ya abierto vuelve a elegir la parada que se pidió. */
+    pedidoMapa: number;
     /** «Atrás» de Android o de la pantalla: `false` si no hay a dónde volver (sale de la app). */
     atras: () => boolean;
     notificacion: Notificacion | null;
@@ -116,7 +118,13 @@ export function ProveedorCampo({
     const estado = useEstadoMotor(motor);
     const [pila, setPila] = useState(() => pilaInicial(vistaInicial));
     const vista = pila.actual;
-    const navegar = useCallback((v: Vista) => setPila((p) => irA(p, v)), []);
+    const [pedidoMapa, setPedidoMapa] = useState(0);
+    const navegar = useCallback((v: Vista) => {
+        setPila((p) => irA(p, v));
+        if (v.tipo === "mapa" && v.parada) {
+            setPedidoMapa((n) => n + 1);
+        }
+    }, []);
     // «Atrás» lee la pila de un ref (actualizado al confirmar cada render) para que el oyente de
     // Android se registre una sola vez y nunca use una pila vieja.
     const pilaConfirmada = useRef(pila);
@@ -198,6 +206,7 @@ export function ProveedorCampo({
             servicios,
             vista,
             navegar,
+            pedidoMapa,
             atras,
             notificacion,
             notificar,
@@ -207,7 +216,7 @@ export function ProveedorCampo({
             agregarMiniatura,
             cerrarSesion,
         }),
-        [motor, estado, posiciones, rastreo, estadoRastreo, sesion, servicios, vista, navegar, atras, notificacion, notificar, cerrarNotificacion, ejecutar, miniaturas, agregarMiniatura, cerrarSesion],
+        [motor, estado, posiciones, rastreo, estadoRastreo, sesion, servicios, vista, navegar, pedidoMapa, atras, notificacion, notificar, cerrarNotificacion, ejecutar, miniaturas, agregarMiniatura, cerrarSesion],
     );
     return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

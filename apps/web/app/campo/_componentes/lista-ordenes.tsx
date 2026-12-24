@@ -6,8 +6,8 @@ import { Aviso, Boton, Cargando, EstadoVacio, Globo, InsigniaEstado, cn } from "
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as Mapa, MapPin, Navigation, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { horaCorta, hoyEnGuatemala, ventanaCita } from "@/lib/campo/fechas";
-import { comoLlegarA } from "@/lib/campo/gps";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
+import { useComoLlegar } from "./como-llegar";
 import { urlDeVista, useCampo } from "./contexto";
 import { InsigniaOrden } from "./insignias";
 import { useCargarAlAbrir } from "./inventario";
@@ -180,7 +180,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
     const hora = horaCorta(orden.cita?.inicio ?? orden.programadaInicio);
     const anillo = anilloAvance(orden);
     const principalAccion = accionPrincipal(orden);
-    const comoLlegar = comoLlegarA(orden);
+    const comoLlegar = useComoLlegar(orden);
     const IconoAccion = principalAccion.texto === "Empezar trabajo" ? Play : principalAccion.texto === "Continuar trabajo" ? ListChecks : ChevronRight;
     return (
         <section
@@ -230,7 +230,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
             <div className="flex min-w-0 items-center gap-2" data-slot="acciones-siguiente">
                 {comoLlegar ? (
                     <BotonRedondo etiqueta="Cómo llegar">
-                        <a href={comoLlegar} target="_blank" rel="noopener noreferrer">
+                        <a {...comoLlegar}>
                             <Navigation aria-hidden />
                         </a>
                     </BotonRedondo>

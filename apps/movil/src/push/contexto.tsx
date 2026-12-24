@@ -5,7 +5,7 @@
 // abre el destino al tocar una (también la que abrió la app cerrada: tras entrar, si era para esta
 // persona). Sin `servicio` (pruebas, otra plataforma) no hace nada.
 import type { MotorChat } from "@iris/sync/chat";
-import type { Vista } from "@iris/sync/campo";
+import { saleEnMapa, type Vista } from "@iris/sync/campo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking } from "react-native";
 import { ErrorApi } from "../api/errores";
@@ -127,10 +127,15 @@ export function ProveedorPush({ servicio, api, registro, claves, empresa, baseUr
                 // Sin chat en esta sesión (sin `chat.ver`): no hay a dónde ir.
                 return;
             }
+            const o = res.comoLlegar && destino.tipo === "orden" ? motor.obtenerOrden(destino.id) : null;
+            if (o && saleEnMapa(o)) {
+                // Como en «Hoy» y en la orden: primero el mapa de Iris con esa parada.
+                navegar({ tipo: "mapa", parada: o.id });
+                return;
+            }
             navegar(destino);
-            if (res.comoLlegar && destino.tipo === "orden") {
-                const o = motor.obtenerOrden(destino.id);
-                const url = o ? enlaceComoLlegar(o) : null;
+            if (o) {
+                const url = enlaceComoLlegar(o);
                 if (url) {
                     await Linking.openURL(url);
                 }

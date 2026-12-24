@@ -113,7 +113,7 @@ test("en sitio: «Continuar trabajo» fija abajo en índigo y [Pausar | No se pu
         expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
     }
     const cliente = page.locator('[data-slot="cliente-orden"]');
-    await expect(cliente.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /14\.6407/);
+    await expect(cliente.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /^\/campo\?vista=mapa&parada=\d+$/);
     await expect(cliente.getByRole("link", { name: "Llamar" })).toHaveAttribute("href", /^tel:/);
 
     // «Pausar» abre su hoja; «Atrás» la cierra sin salir de la orden.

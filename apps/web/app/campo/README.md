@@ -131,7 +131,7 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
     queda. Las que falten dejan ver un fondo liso con las paradas y el recorrido, y con señal se vuelven a pedir solas.
   - **Ubicación:** solo se dibuja, con el permiso ya dado y la explicación aceptada (el último punto del
     turno o una lectura al abrir, al volver a la app y al centrar); a los 15 min se quita. No pide permiso, no guarda ni envía nada.
-- **Detalle:** cliente, llamar, «Cómo llegar» (app de mapas con las coordenadas), servicio,
+- **Detalle:** cliente, llamar, «Cómo llegar» (el mapa de Iris con esa parada; de ahí, Google Maps), servicio,
   comodato, notas; «En camino» / «Llegué» con GPS si se permite; en sitio: checklist (sí/no,
   texto, número, medición, foto), fotos (≤ 1600 px, ~300 KB, hora y GPS del EXIF), materiales
   de la bodega de la orden (`_componentes/materiales.tsx`: `Autocompletar` que busca por nombre o

@@ -6,7 +6,7 @@
 import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, numeroEnRuta, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as MapIcono, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Aviso, Boton, BotonRedondo, EsqueletoFilas, Insignia, Pila, Texto, Tocable } from "../componentes";
 import { useCampo } from "../campo/contexto";
@@ -14,7 +14,7 @@ import { ICONOS_ESTADO } from "../campo/iconos";
 import { useCargarAlAbrir, useInventario } from "../campo/inventario";
 import { useTema } from "../tema/tema";
 import { RADIO } from "../tema/tokens";
-import { enlaceComoLlegar } from "./orden/DetalleOrden";
+import { useComoLlegar } from "./orden/DetalleOrden";
 import { BotonLlamarOrden } from "./Telefono";
 import { TarjetaTarea } from "./Tareas";
 
@@ -162,7 +162,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
     const hora = horaCorta(orden.cita?.inicio ?? orden.programadaInicio);
     const anillo = anilloAvance(orden);
     const principal = accionPrincipal(orden);
-    const comoLlegar = enlaceComoLlegar(orden);
+    const comoLlegar = useComoLlegar(orden);
     return (
         <View accessibilityLabel="Siguiente orden" testID="siguiente-orden" style={[estilos.heroe, { backgroundColor: campo.heroe, borderColor: campo.heroeBorde, shadowColor: campo.sombra }]}>
             <Tocable etiqueta={`${orden.numero}, ${nombre}`} alPresionar={() => navegar({ tipo: "orden", id: orden.id })} estilo={estilos.cuerpoHeroe}>
@@ -213,7 +213,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
                     </Boton>
                 </View>
                 {comoLlegar ? (
-                    <BotonRedondo icono={Route} etiqueta="Cómo llegar" tamano={52} fondo={campo.panel2} tinta={colores.texto} borde={colores.borde} alPresionar={() => void Linking.openURL(comoLlegar)} />
+                    <BotonRedondo icono={Route} etiqueta="Cómo llegar" tamano={52} fondo={campo.panel2} tinta={colores.texto} borde={colores.borde} alPresionar={comoLlegar} />
                 ) : null}
                 <BotonLlamarOrden orden={orden} etiqueta="Llamar al cliente" tamano={52} fondo={campo.panel2} tinta={colores.texto} borde={colores.borde} />
             </View>

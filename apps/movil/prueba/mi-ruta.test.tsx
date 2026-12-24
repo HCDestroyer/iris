@@ -118,13 +118,13 @@ describe.each(["light", "dark"] as const)("mi ruta en el mapa (%s)", (esquema) =
 });
 
 describe("moverse por la ruta", () => {
-    it("tocar una parada la muestra en la tarjeta; «Cómo llegar» y «Ver orden» son de esa parada", async () => {
+    it("tocar una parada la muestra en la tarjeta; «Google Maps» y «Ver orden» son de esa parada", async () => {
         const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
         await abrirMapa(await conRuta());
         await fireEvent.press(await screen.findByTestId("marca-3"));
         expect(within(screen.getByTestId("tarjeta-parada")).getByText("Cliente 3")).toBeTruthy();
         expect(mapa.movimientos.at(-1)).toMatchObject({ center: [-90.53, 14.62], duration: 0 });
-        await fireEvent.press(screen.getByTestId("como-llegar"));
+        await fireEvent.press(screen.getByTestId("google-maps"));
         expect(abrir).toHaveBeenCalledWith("https://www.google.com/maps/dir/?api=1&destination=14.62,-90.53");
         await fireEvent.press(screen.getByTestId("ver-orden"));
         expect(await screen.findByText(/OT-000003/)).toBeTruthy();
@@ -175,22 +175,54 @@ describe("moverse por la ruta", () => {
     });
 });
 
-describe("«Cómo llegar» lleva al punto del mapa", () => {
+describe("«Cómo llegar» abre primero el mapa de Iris", () => {
     const cliente = { id: 102, nombre: "Lucía", lat: 14.7, lon: -90.6 } as NonNullable<OrdenCampo["cliente"]>;
     const URL = "https://www.google.com/maps/dir/?api=1&destination=";
 
-    it("orden con la ubicación a medias: la del cliente completa en Hoy, en la orden y en el mapa", async () => {
+    it("desde Hoy y desde la orden, con esa parada; de ahí a Google Maps y «Atrás» regresa", async () => {
         const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-        const m = await conRuta(RUTA, [ORDENES[0] as OrdenCampo, { ...(ORDENES[1] as OrdenCampo), lat: 14.61, lon: null, cliente }]);
+        const atras = espiarAtras();
+        // Con la ubicación a medias vale la del cliente completa, en el mapa y en Google Maps.
+        const m = await conRuta(RUTA, [ORDENES[0] as OrdenCampo, { ...(ORDENES[1] as OrdenCampo), lat: 14.61, lon: null, cliente }, ORDENES[2] as OrdenCampo]);
         await abrirCampo(m);
-        const hoy = within(await screen.findByTestId("siguiente-orden"));
-        await fireEvent.press(hoy.getByRole("button", { name: "Cómo llegar" }));
-        await fireEvent.press(screen.getByTestId("mosaico-ruta"));
+        await fireEvent.press(within(await screen.findByTestId("siguiente-orden")).getByRole("button", { name: "Cómo llegar" }));
         expect(await screen.findByTestId("marker-parada-2")).toHaveProp("accessibilityHint", "-90.6,14.7");
-        await fireEvent.press(screen.getByTestId("como-llegar"));
+        expect(abrir).not.toHaveBeenCalled();
+        await fireEvent.press(screen.getByRole("button", { name: "Cómo llegar con Google Maps" }));
+        expect(abrir.mock.calls).toEqual([[`${URL}14.7,-90.6`]]);
+        await atras();
+        expect(await screen.findByTestId("siguiente-orden")).toBeTruthy();
+
+        // Desde la orden 3, que no es la siguiente.
+        await fireEvent.press(screen.getByTestId("mosaico-ruta"));
+        await fireEvent.press(await screen.findByTestId("marca-3"));
         await fireEvent.press(screen.getByTestId("ver-orden"));
         await fireEvent.press(await within(await screen.findByTestId("cliente-orden")).findByTestId("como-llegar"));
-        expect(abrir.mock.calls).toEqual([[`${URL}14.7,-90.6`], [`${URL}14.7,-90.6`], [`${URL}14.7,-90.6`]]);
+        expect(within(await screen.findByTestId("tarjeta-parada")).getByText("Cliente 3")).toBeTruthy();
+        await fireEvent.press(screen.getByTestId("google-maps"));
+        expect(abrir).toHaveBeenLastCalledWith(`${URL}14.62,-90.53`);
+        await fireEvent.press(screen.getByTestId("volver-mapa"));
+        expect(await screen.findByTestId("cliente-orden")).toBeTruthy();
+    });
+
+    it("una parada que ya no está en su ruta se avisa: la tarjeta es la siguiente", async () => {
+        await abrirCampo(await conRuta(), { vista: { tipo: "mapa", parada: 99 } });
+        expect(await screen.findByTestId("aviso-no-esta")).toBeTruthy();
+        expect(within(screen.getByTestId("tarjeta-parada")).getByText("Cliente 2")).toBeTruthy();
+    });
+
+    it("si la que pidió ya la terminó y salió del teléfono, no dice que no es suya", async () => {
+        await abrirCampo(await conRuta(RUTA, ORDENES.slice(1)), { vista: { tipo: "mapa", parada: 1 } });
+        expect(await screen.findByTestId("resumen-ruta")).toHaveTextContent(/^1 de 3 hecha/);
+        expect(screen.queryByTestId("aviso-no-esta")).toBeNull();
+    });
+
+    it("sin ubicación no sale en el mapa: directo a Google Maps con la dirección", async () => {
+        const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+        await abrirCampo(await conRuta(RUTA, [ORDENES[0] as OrdenCampo, { ...(ORDENES[1] as OrdenCampo), lat: null, lon: null }]));
+        await fireEvent.press(within(await screen.findByTestId("siguiente-orden")).getByRole("button", { name: "Cómo llegar" }));
+        expect(abrir).toHaveBeenCalledWith(expect.stringMatching(/destination=Calle%202/));
+        expect(screen.queryByTestId("mi-ruta")).toBeNull();
     });
 
     it("sin ninguna completa, la dirección escrita; sin nada, no hay enlace", () => {
