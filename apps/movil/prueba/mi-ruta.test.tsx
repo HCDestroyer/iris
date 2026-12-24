@@ -211,6 +211,12 @@ describe("«Cómo llegar» abre primero el mapa de Iris", () => {
         expect(within(screen.getByTestId("tarjeta-parada")).getByText("Cliente 2")).toBeTruthy();
     });
 
+    it("si la que pidió ya la terminó y salió del teléfono, no dice que no es suya", async () => {
+        await abrirCampo(await conRuta(RUTA, ORDENES.slice(1)), { vista: { tipo: "mapa", parada: 1 } });
+        expect(await screen.findByTestId("resumen-ruta")).toHaveTextContent(/^1 de 3 hecha/);
+        expect(screen.queryByTestId("aviso-no-esta")).toBeNull();
+    });
+
     it("sin ubicación no sale en el mapa: directo a Google Maps con la dirección", async () => {
         const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
         await abrirCampo(await conRuta(RUTA, [ORDENES[0] as OrdenCampo, { ...(ORDENES[1] as OrdenCampo), lat: null, lon: null }]));

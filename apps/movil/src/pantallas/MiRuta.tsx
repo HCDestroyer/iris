@@ -7,7 +7,7 @@
 // nunca pregunta): se dibuja y se olvida, no se guarda ni se envía. Compartirla con despacho sigue
 // siendo cosa del rastreo (`src/campo/ubicacion.ts`).
 import type { OrdenVista } from "@iris/sync";
-import { cajaRuta, ESTADOS_TEXTO, horaCorta, nombreCliente, rutaMapa, textoDistancia, textoViaje, TIPOS_ORDEN, ventanaCita, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
+import { cajaRuta, ESTADOS_TEXTO, horaCorta, nombreCliente, rutaMapa, textoDistancia, textoViaje, TIPOS_ORDEN, ventanaCita, yaNoEsSuya, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
 import { ArrowUp, CalendarX, Check, ChevronDown, ChevronLeft, CircleX, Clock, LocateFixed, MapPin, MapPinOff, Navigation, Route, TriangleAlert, WifiOff, type LucideIcon } from "lucide-react-native";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -150,7 +150,7 @@ export function MiRuta({ inicial: paradaInicial }: { inicial: number | null }) {
                 {avisos.map((a) => (
                     <Pildora key={a.tipo} icono={ICONO_AVISO[a.tipo]} texto={a.texto} testID={`aviso-${a.tipo}`} />
                 ))}
-                {elegidaId !== null && !vacia && enTarjeta?.orden.id !== elegidaId ? <Pildora icono={CalendarX} texto="Esa orden ya no está en tu ruta" testID="aviso-no-esta" /> : null}
+                {!vacia && yaNoEsSuya(elegidaId, ruta.paradas, estado.ruta) ? <Pildora icono={CalendarX} texto="Esa orden ya no está en tu ruta" testID="aviso-no-esta" /> : null}
                 {sinMapa ? <Pildora icono={MapPinOff} texto="El mapa no abrió: aquí están tus paradas" testID="aviso-sin-mapa" /> : null}
             </View>
             {vacia ? (

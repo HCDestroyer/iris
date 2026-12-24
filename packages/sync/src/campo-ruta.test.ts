@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cajaRuta, numeroEnRuta, rutaMapa, saleEnMapa, ubicacionOrden, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
+import { cajaRuta, numeroEnRuta, rutaMapa, saleEnMapa, yaNoEsSuya, ubicacionOrden, textoDistancia, textoViaje, urlDeVista, vistaDeUrl } from "./campo";
 import type { OrdenVista, RutaCampo } from "./index";
 import { ordenDePrueba } from "./pruebas/fabricas";
 
@@ -118,6 +118,12 @@ describe("mi ruta de hoy en el mapa", () => {
             expect(vistaDeUrl(urlDeVista(v).split("?")[1] ?? "")).toEqual(v);
         }
         expect(vistaDeUrl("vista=mapa&parada=x")).toEqual({ tipo: "mapa" });
+    });
+
+    it("la parada pedida: suya, terminada (en la ruta pero no en el teléfono) o ya de otro", () => {
+        const { paradas } = rutaMapa({ ordenes: [vista(2), vista(3)], ruta });
+        expect([2, 1, 99, null].map((id) => yaNoEsSuya(id, paradas, ruta))).toEqual([false, false, true, false]);
+        expect(yaNoEsSuya(99, paradas, null)).toBe(true);
     });
 
     it("«Cómo llegar» abre el mapa solo con una orden por hacer que tiene punto en él", () => {

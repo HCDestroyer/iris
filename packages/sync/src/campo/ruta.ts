@@ -63,6 +63,14 @@ export function saleEnMapa(o: Pick<OrdenRuta, "estado" | "reasignada" | "lat" | 
     return !o.reasignada && o.estado !== "cancelada" && o.estado !== "cerrada" && o.estado !== "fallida" && ubicacionOrden(o) !== null;
 }
 
+/**
+ * La parada que se pidió ver ya no es suya. Una de la ruta que no está en el teléfono no cuenta: la API
+ * solo deja ahí las suyas, así que esa ya la terminó.
+ */
+export function yaNoEsSuya(id: number | null, paradas: readonly { orden: { id: number } }[], ruta: Pick<RutaCampo, "ordenIds"> | null): boolean {
+    return id !== null && !paradas.some((p) => p.orden.id === id) && !(ruta?.ordenIds ?? []).includes(id);
+}
+
 function puntoDe(o: Pick<OrdenRuta, "lat" | "lon" | "cliente">): PuntoMapa | null {
     const u = ubicacionOrden(o);
     return u ? [u.lon, u.lat] : null;

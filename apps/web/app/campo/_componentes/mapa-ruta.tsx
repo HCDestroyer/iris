@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrdenVista } from "@iris/sync";
-import { direccionCampo, nombreCliente, rutaMapa, textoDistancia, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
+import { direccionCampo, nombreCliente, rutaMapa, textoDistancia, yaNoEsSuya, type ParadaMapa, type PuntoMapa } from "@iris/sync/campo";
 import { Boton, BotonManual, Cargando, cn, EstadoVacio, InsigniaEstado } from "@iris/ui";
 import { ArrowUp, CalendarX, Check, CircleCheck, ChevronDown, ChevronLeft, CircleX, Clock, Info, LocateFixed, MapPin, MapPinOff, Maximize, Navigation, Route, TriangleAlert, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
@@ -122,7 +122,7 @@ export function MiRutaMapa({ cargando, inicial }: { cargando: boolean; inicial: 
         fecha: estado.fecha,
         trazoRetirado,
         faltanTeselas: faltanTeselas && fallo === null,
-        faltaLaPedida: elegidaId !== null && parada?.orden.id !== elegidaId,
+        faltaLaPedida: yaNoEsSuya(elegidaId, ruta.paradas, estado.ruta),
     });
 
     useAtrasCierraHoja(enLista, () => setEnLista(false));
