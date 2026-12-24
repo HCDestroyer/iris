@@ -54,7 +54,7 @@ function trabajador(): Promise<string> {
 function pinturas() {
     return {
         fondo: token("--iris-relleno"),
-        hecho: token("--iris-neutro-punto"),
+        hecho: token("--iris-neutro"),
         porHacer: token("--iris-primario"),
         borde: "#ffffff",
     };

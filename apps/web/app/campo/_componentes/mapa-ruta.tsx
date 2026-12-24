@@ -279,10 +279,10 @@ function Hoja({ ref, abierta, alCambiar, conLista, children }: { ref: RefObject<
             {...(abierta ? {} : gestos)}
             className={cn(
                 "absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-[1.75rem] border border-b-0 border-border bg-[var(--campo-panel)] shadow-[var(--campo-sombra-isla)]",
-                abierta ? "h-[62%]" : "max-h-[62%] touch-none",
+                abierta ? "h-[62%]" : "max-h-[62%] touch-none select-none",
             )}
         >
-            <div aria-hidden className={cn("grid shrink-0 place-content-center pt-2.5 pb-3", abierta && "touch-none")} {...(abierta ? gestos : {})}>
+            <div aria-hidden className={cn("grid shrink-0 place-content-center pt-2.5 pb-3", abierta && "touch-none select-none")} {...(abierta ? gestos : {})}>
                 <span className="h-1 w-10 rounded-full bg-border" />
             </div>
             <div className={cn("grid min-h-0 content-start gap-3 px-[1.125rem]", abierta ? "flex-1 grid-rows-[auto_minmax(0,1fr)]" : "overflow-y-auto pb-[calc(0.5rem+env(safe-area-inset-bottom))]")}>{children}</div>
