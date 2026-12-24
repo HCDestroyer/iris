@@ -26,7 +26,7 @@ function pngLiso(lado: number, [r, g, b]: [number, number, number]): Buffer {
     return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), trozo("IHDR", cabecera), trozo("IDAT", deflateSync(crudo)), trozo("IEND", Buffer.alloc(0))]);
 }
 
-const TESELA = pngLiso(256, [226, 232, 225]);
+export const TESELA = pngLiso(256, [226, 232, 225]);
 
 /** Intercepta las teselas de OSM; devuelve cuántas se pidieron. */
 export async function simularTeselas(page: Page): Promise<{ pedidas: () => number }> {

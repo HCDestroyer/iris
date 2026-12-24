@@ -53,6 +53,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/campo (Hoy)` | `campo/hoy` | `docs/manual/campo/hoy.md` |
 | `/campo?orden=N (Llamar al cliente)` | `campo/llamar` | `docs/manual/campo/llamar.md` |
 | `/campo?orden=N&paso=llegada` | `campo/llegada` | `docs/manual/campo/llegada.md` |
+| `/campo?vista=mapa` | `campo/mapa` | `docs/manual/campo/mapa.md` |
 | `/campo?orden=N&paso=materiales` | `campo/materiales` | `docs/manual/campo/materiales.md` |
 | `/campo?orden=N` | `campo/orden` | `docs/manual/campo/orden.md` |
 | `/campo?orden=N (Pausar y No se pudo)` | `campo/pausa` | `docs/manual/campo/pausa.md` |

@@ -1390,9 +1390,22 @@ de Argos donde se muestra o se elige:
 ## App de campo en el navegador (fase 4, hecha)
 
 - **Barra inferior** Hoy · Por recibir · Pendientes · Yo (zonas de 56 px, con contador de lo que
-  falta por enviar y por recibir). «Mapa» no entra: la app no tiene vista de mapa y «Cómo llegar»
-  ya abre la app de mapas del teléfono. Cada vista tiene su URL (`@iris/sync/campo`, `vista.ts`, compartido con la app nativa):
-  `?orden=N`, `?orden=N&paso=…`, `?vista=pendientes|recibir|yo|bodega`, `?traslado=N`.
+  falta por enviar y por recibir). «Mapa» no entra en la barra: se abre desde «Ruta de hoy» (ver
+  «Mi ruta de hoy en el mapa»). Cada vista tiene su URL (`@iris/sync/campo`, `vista.ts`, compartido con la app nativa):
+  `?orden=N`, `?orden=N&paso=…`, `?vista=pendientes|recibir|yo|bodega|mapa`, `?traslado=N`.
+- **Mi ruta de hoy en el mapa** (`?vista=mapa`, maqueta mostrada al PM en dic. 2026): el mosaico «Ruta de
+  hoy» lo abre («Ver en el mapa»). Pantalla completa, sin encabezado ni isla: arriba una tarjeta con
+  «Volver a Hoy», el avance («2 de 7 hechas · faltan 17,8 km» y «termina 14:25») y el «?»; debajo, en
+  píldoras cortas, lo que hay que saber (sin señal y desde cuándo es la ruta, la ruta cambió, línea
+  recta, sin ruta, paradas sin ubicación). Los marcadores son botones de 44 px con número o visto (el
+  color nunca va solo), con los mismos colores en claro y oscuro porque van sobre el mapa. La línea
+  índigo sólida es lo que falta; la gris punteada, lo hecho. Los créditos de OpenStreetMap van siempre
+  a la vista, sobre la hoja y con su enlace (`CREDITOS_OSM`).
+  - **Hoja fija abajo, control propio:** muestra la parada (con «Cómo llegar» como acción principal) o la
+    lista de todas. No usa el `Drawer` ni el `Modal` de HeroUI porque no es un diálogo: el mapa de
+    detrás se sigue usando con la hoja abierta. Se sube y baja deslizando y también con «Ver las N
+    paradas», «Bajar la lista», Escape y «Atrás»; el foco pasa a su título. Los botones van fijos al pie; el
+    texto solo se desplaza si no cabe (letra grande), y los avisos de arriba tienen alto máximo.
 - **La orden paso a paso** (`@iris/sync/campo` `estadoPasos`): resumen (cliente, avisos, pausa,
   avance, notas, «No se pudo») → «Empezar trabajo» → **Llegada · Checklist · Materiales y equipos ·
   Fotos**. Cada paso es su propia vista, se guarda solo en el teléfono al tocar, se puede volver a
