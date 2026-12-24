@@ -87,7 +87,8 @@ function useTecnicosFiltro(cuadrillaId: number | null, zonaId: number | null) {
 
 /**
  * Agenda (nuevo diseño): pestañas «Día por técnico», «Semana» y «Mes». El mes muestra por día
- * cuántas órdenes hay, conflictos, ausencias y órdenes sin técnico; al elegir un día, su resumen
+ * cuántas órdenes hay, conflictos y ausencias, y arriba los contadores «Sin técnico» y «Asignada
+ * sin fecha» (esas órdenes no tienen día); al elegir un día, su resumen
  * aparece al lado con «Abrir el día» y «Programar» (el panel «Programar visita» con ese día). Día y
  * semana conservan el calendario por técnico: tocar, arrastrar o un hueco abren «Programar visita».
  */

@@ -4,7 +4,7 @@ import { ADJ } from "./datos-ordenes";
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi } from "./api-falsa";
 import { botonIsla, guardarIsla, irA, islaDinamica, pestana } from "./ayudas";
 import { elegirOpcion, escribirFecha } from "./controles";
-import { accionPrincipal, elegirTecnico, masFicha, panelProgramar, programarEn } from "./programar";
+import { accionPrincipal, masFicha, panelProgramar, programarEn } from "./programar";
 
 const carpeta = process.env.IRIS_CAPTURAS ?? path.join("test-results", "capturas");
 
@@ -276,14 +276,23 @@ test.describe("acciones del panel", () => {
         await page.goto("/ordenes/2");
         await accionPrincipal(page, "Programar visita").click();
         const dialogo = panelProgramar(page);
+        // Programar falla sin respuesta (500: la clave se conserva para reintentar lo mismo)…
+        api.responderProblema("/api/v1/ordenes/2/programar", { type: "urn:iris:problema:error_interno", title: "Error interno", status: 500 }, 1);
+        await programarEn(dialogo, { dia: "2026-11-03", tecnico: "Lucía Ramírez", hora: "09:00" });
+        await dialogo.getByRole("button", { name: "Programar", exact: true }).click();
+        await expect(dialogo.getByRole("alert")).toContainText("No se pudo guardar");
+        const clavePrograma = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/2/programar")?.idempotencia;
+        expect(clavePrograma).toBeTruthy();
+        // …y pasar a otra acción («sin fecha») es otro intento: clave nueva.
         await dialogo.getByLabel("Dejar para el técnico, sin fecha todavía").check({ force: true });
         await expect(dialogo.getByLabel("Día")).toHaveCount(0);
-        await elegirTecnico(dialogo, "Lucía Ramírez");
         await dialogo.getByRole("button", { name: "Asignar sin fecha" }).click();
         await expect(page.getByText("Orden OT-000002 asignada: Lucía Ramírez, sin fecha")).toBeVisible();
         await expect(page.locator('[data-situacion="asignada_sin_fecha"]').first()).toBeVisible();
         const asignar = api.peticiones.find((p) => p.metodo === "POST" && p.ruta === "/api/v1/ordenes/2/asignar");
         expect(asignar?.cuerpo).toEqual({ version: 1, tecnicoId: 3 });
+        expect(asignar?.idempotencia).toBeTruthy();
+        expect(asignar?.idempotencia).not.toBe(clavePrograma);
 
         await masFicha(page).click();
         const quitar = page.getByRole("menuitem", { name: "Quitar técnico" });

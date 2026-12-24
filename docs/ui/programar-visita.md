@@ -30,6 +30,21 @@ Casilla secundaria, solo en una pendiente y con `ordenes.asignar`: **«Dejar par
 
 El único campo destacado es el que tiene el foco. El botón principal dice lo que hará: «Programar», «Reprogramar» o «Asignar sin fecha», y si falta algo lo dice («Falta elegir el técnico…»).
 
+**Permisos.** Programar una pendiente pide `ordenes.programar`; reprogramar una con cita,
+`ordenes.reprogramar`. Con solo `ordenes.asignar`, el panel deja la pendiente «sin fecha todavía»
+(sin día ni hora) y permite quitar el técnico. A propósito, quien solo tiene `ordenes.asignar` **ya
+no puede cambiar el técnico de una orden con cita**: cambiar quién va a una visita ya acordada es
+reprogramarla (antes «Asignar» lo hacía conservando la hora).
+
+**Otra hora.** Si la hora elegida no está entre las franjas libres y el técnico está disponible ese
+día, el panel advierte antes de guardar con sus tramos libres («Libre: 07:00–08:00 y 09:00–14:00»).
+No bloquea: la API decide (turno, ausencia, solape y capacidad). Las tareas del técnico ya están
+descontadas de esos tramos; una cita encima de una tarea se permite (la tarea es tiempo apartado).
+
+**Sin la lista del día.** Sin `agenda.ver` o si `GET /tecnicos/asignables` falla, el técnico se elige
+de la lista de usuarios con rol técnico (con `usuarios.ver`), sin disponibilidad; la API valida al
+guardar.
+
 **Quitar técnico** no está en el panel: es la última opción del «Más» de la ficha, separada y en rojo, con confirmación (la orden vuelve a «Sin técnico» y pierde la cita).
 
 ## Teléfono (390 px)

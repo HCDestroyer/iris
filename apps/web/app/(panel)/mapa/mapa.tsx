@@ -291,7 +291,8 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
     const editaFichas = puede(["agenda.editar_tecnico"]);
     const fichaRuta = rutaDe !== null && tecnicos.estado === "listo" ? tecnicos.datos?.find((t) => t.usuarioId === rutaDe) : undefined;
     const enRutas = lista === "rutas";
-    const puedeAsignar = puede(["ordenes.asignar"]) && veOrdenes;
+    // «Programar visita» desde un técnico: con programar, o con asignar (solo «sin fecha todavía»).
+    const puedeAsignar = (puede(["ordenes.programar"]) || puede(["ordenes.asignar"])) && veOrdenes;
 
     const nTecnicos = vePosiciones ? (vivas ? vivas.length : undefined) : equipo.length || undefined;
     // Con más órdenes de las que se leen, el contador es el de las leídas y el pie de la lista lo dice.

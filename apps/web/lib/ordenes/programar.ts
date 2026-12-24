@@ -182,6 +182,24 @@ export function franjasLibres(libres: readonly { inicio: string; fin: string }[]
     return salida;
 }
 
+const lista = (textos: string[]) => (textos.length <= 1 ? (textos[0] ?? "") : `${textos.slice(0, -1).join(", ")} y ${textos.at(-1)}`);
+
+/**
+ * Advertencia antes de guardar con «Otra hora»: si el técnico está disponible ese día pero la visita
+ * (con su duración) no cabe en un tramo libre, dice cuáles tiene. No bloquea: la API decide.
+ */
+export function advertenciaHora(a: Asignable | undefined, dia: Dia, hora: string, duracionMin: number): string | null {
+    const m = minutosDeTexto(hora);
+    if (!a || !a.disponible || m === undefined) return null;
+    const dur = duracionMin > 0 ? duracionMin : 60;
+    const ini = Date.parse(isoDesdeDia(dia, m));
+    const fin = ini + dur * 60_000;
+    const libres = a.libres ?? [];
+    if (libres.some((f) => Date.parse(f.inicio) <= ini && fin <= Date.parse(f.fin))) return null;
+    if (libres.length === 0) return `${a.nombre} no tiene tiempo libre ese día.`;
+    return `Esa hora no está libre para ${a.nombre} (${dur} min). Libre: ${lista(libres.map((f) => `${horaDe(f.inicio)}–${horaDe(f.fin)}`))}.`;
+}
+
 // --- Formulario ------------------------------------------------------------------------------------
 
 export type ValoresProgramar = {

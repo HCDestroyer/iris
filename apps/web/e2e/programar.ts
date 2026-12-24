@@ -12,7 +12,7 @@ export function panelProgramar(page: Page): Locator {
     return page.getByRole("dialog", { name: /^(Programar|Reprogramar) visita$/ });
 }
 
-/** La acción visible de la ficha: en escritorio en la franja, en el teléfono fija abajo. */
+/** La acción principal de la ficha: va en su franja (en escritorio y en el teléfono). */
 export function accionPrincipal(page: Page, nombre: string | RegExp): Locator {
     return page.getByRole("button", { name: nombre, exact: typeof nombre === "string" }).filter({ visible: true }).first();
 }

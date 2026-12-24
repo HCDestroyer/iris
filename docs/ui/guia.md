@@ -404,7 +404,8 @@ Reemplaza lo que dicen las fases 1 y 3 donde no coincida.
   salir con un mensaje sin enviar). A la derecha, solo «Detalle» (responsable, categoría, SLA…) y el
   cliente. `?accion=asignar` abre el diálogo al entrar (desde Inicio).
 - **Agenda:** pestañas Día por técnico · Semana · Mes. El mes marca hoy, dice por día cuántas
-  órdenes hay, conflictos, ausencias y órdenes sin técnico; al elegir un día su resumen aparece al
+  órdenes hay, conflictos y ausencias, y arriba los contadores «Sin técnico» y «Asignada sin
+  fecha» (no tienen día); al elegir un día su resumen aparece al
   lado (en el teléfono, arriba) con «Abrir el día» y «Programar» (abre «Programar visita» con el
   día puesto). Día y semana: tocar, arrastrar o un hueco abren el mismo «Programar visita»
   (`docs/ui/programar-visita.md`); las tareas del técnico son bloques grises.

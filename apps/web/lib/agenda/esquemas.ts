@@ -174,7 +174,7 @@ export type ValoresTurnos = { turnos: FilaTurno[] };
 
 /**
  * `HH:MM` → minutos; como fin, «00:00» (lo que muestra el `CampoHora`, que no tiene 24:00) y «24:00»
- * son la medianoche del final del día = 1440.
+ * son la medianoche del final del día = 1440. Un turno de 00:00 a 00:00 se rechaza (`esquemaTurnos`).
  */
 function minutosFin(hora: string): number | undefined {
     return hora === "24:00" || hora === "00:00" ? 1440 : minutosDeTexto(hora);
@@ -191,7 +191,10 @@ export const esquemaTurnos = z
             const b = minutosFin(t.fin);
             if (a === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "inicio"], message: "Elige la hora de inicio" });
             if (b === undefined) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "Elige la hora de fin" });
-            if (a !== undefined && b !== undefined) {
+            if (a === 0 && t.fin === "00:00") {
+                // «Hasta» 00:00 solo es la medianoche si el turno empieza después de las 00:00.
+                ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "De 00:00 a 00:00 no es un turno: «Hasta» 00:00 es la medianoche solo si «Desde» es más tarde" });
+            } else if (a !== undefined && b !== undefined) {
                 if (b <= a) ctx.addIssue({ code: "custom", path: ["turnos", i, "fin"], message: "El fin debe ser posterior al inicio (un turno nocturno se parte en dos)" });
                 else if (dia >= 1 && dia <= 7) validos.push({ i, dia, a, b });
             }

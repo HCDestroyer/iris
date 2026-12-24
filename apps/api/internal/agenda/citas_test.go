@@ -171,6 +171,16 @@ func TestAsignablesConTurnoAusenciaYCapacidad(t *testing.T) {
 	o := orden(t, e, cd, "mantenimiento", z.ID)
 	deber(e.cmp.ProgramarOrden.Ejecutar(cd, campo.EntradaProgramarOrden{ID: o.ID, Version: o.Version, TecnicoID: &ocupado, Inicio: gt(2, 8, 0), Fin: ptr(gt(2, 16, 30))}))(t)
 	fichaCon(t, e, cs, deLejos, &lejos.ID)
+	// Tareas propias pendientes: ocupan al técnico como una cita (08:00–16:30 lo deja sin espacio;
+	// una de 10:00 a 11:00 le quita esa hora y parte su hueco en dos). Una anulada no cuenta.
+	conTarea, tareaCorta := usuarioCon(t, rol("tecnico")), usuarioCon(t, rol("tecnico"))
+	fichaCon(t, e, cs, conTarea, &c.ID)
+	fichaCon(t, e, cs, tareaCorta, &c.ID)
+	deber(e.ag.CrearTarea.Ejecutar(como(t, conTarea, "tecnico"), agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Inventario de bodega", gt(2, 8, 0), 480)}))(t)
+	deber(e.ag.CrearTarea.Ejecutar(como(t, conTarea, "tecnico"), agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Cierre", gt(2, 16, 0), 30)}))(t)
+	corta := deber(e.ag.CrearTarea.Ejecutar(como(t, tareaCorta, "tecnico"), agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Capacitación", gt(2, 10, 0), 60)}))(t)
+	anulada := deber(e.ag.CrearTarea.Ejecutar(como(t, tareaCorta, "tecnico"), agenda.EntradaCrearTarea{ID: nuevoID(), DatosTarea: datosTarea("Ya no", gt(2, 14, 0), 60)}))(t)
+	deber(e.ag.AnularTarea.Ejecutar(cs, agenda.EntradaAnularTarea{ID: anulada.Tarea.ID, Version: 1}))(t)
 
 	r := deber(e.ag.Asignables.Ejecutar(cd, agenda.EntradaAsignables{ZonaID: z.ID, Fecha: "2026-10-28", Tipo: "visita"}))(t)
 	if r.DuracionMin != 60 || r.Fecha != "2026-10-28" {
@@ -184,7 +194,8 @@ func TestAsignablesConTurnoAusenciaYCapacidad(t *testing.T) {
 		}
 		motivos[a.UsuarioID] = m
 	}
-	esperado := map[int64]string{libre: "disponible", ausente: "ausente", sinTurno: "sin_turno", lleno: "capacidad_completa", ocupado: "sin_espacio"}
+	esperado := map[int64]string{libre: "disponible", ausente: "ausente", sinTurno: "sin_turno", lleno: "capacidad_completa", ocupado: "sin_espacio",
+		conTarea: "sin_espacio", tareaCorta: "disponible"}
 	for u, m := range esperado {
 		if motivos[u] != m {
 			t.Fatalf("técnico %d: %q (esperaba %q) en %+v", u, motivos[u], m, motivos)
@@ -204,6 +215,12 @@ func TestAsignablesConTurnoAusenciaYCapacidad(t *testing.T) {
 		}
 		if a.UsuarioID == libre && (a.MinutosLibres != 9*60 || len(a.Turnos) != 1 || len(a.Libres) != 1) {
 			t.Fatalf("libre: %+v", a)
+		}
+		if a.UsuarioID == conTarea && a.MinutosLibres != 30 {
+			t.Fatalf("con tareas de 08:00 a 16:30 le queda media hora: %+v", a)
+		}
+		if a.UsuarioID == tareaCorta && (a.MinutosLibres != 8*60 || len(a.Libres) != 2 || !a.Libres[0].Fin.Equal(corta.Tarea.Inicio) || !a.Libres[1].Inicio.Equal(corta.Tarea.Fin)) {
+			t.Fatalf("la tarea de 10:00 a 11:00 parte su hueco: %+v", a)
 		}
 	}
 	for _, a := range r.Data {

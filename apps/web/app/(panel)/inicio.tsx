@@ -25,7 +25,6 @@ import { useSesion } from "@/lib/sesion";
 import { slaCumplido, useResumenTickets, type DiaTickets } from "@/lib/tickets/resumen";
 import { describirSla, type Ticket } from "@/lib/tickets/sla";
 
-/** Órdenes sin técnico que se leen para «Necesita tu atención» (si hay más, «50 o más»). */
 
 const sinLectura = <T,>(): Lectura<T | null> => ({
     estado: "listo",

@@ -24,12 +24,15 @@ import { RotateCw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useAsignables } from "@/componentes/despacho/datos";
+import { tecnicosDe } from "@/componentes/ordenes/catalogos";
+import { useUsuarios } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { esDia, hoyGuatemala, type Dia } from "@/lib/despacho/fechas";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useLectura } from "@/lib/lectura";
 import {
+    advertenciaHora,
     avisoProgramar,
     duracionCita,
     entradaAsignar,
@@ -44,6 +47,7 @@ import {
     valoresProgramar,
     type DatosProgramar,
     type DestinoProgramar,
+    type OpcionTecnico,
     type Programable,
     type ValoresProgramar,
 } from "@/lib/ordenes/programar";
@@ -93,7 +97,6 @@ function useCandidatas(activo: boolean) {
 
 function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar }: Props) {
     const { puede } = useSesion();
-    const clave = useClaveIdempotencia();
     const hoy = hoyGuatemala();
     const [error, setError] = useState<unknown>(null);
     const [recargando, setRecargando] = useState(false);
@@ -121,17 +124,27 @@ function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar 
     useCambiosSinGuardar(form.formState.isDirty, form.formState.isSubmitting);
 
     const dia: Dia = esDia(fecha) ? fecha : hoy;
-    const asignables = useAsignables(elegida ? { fecha: dia, tipo: elegida.tipo, zonaId: elegida.zonaId, ordenId: modo === "reprogramar" ? elegida.id : null } : null);
+    // La lista del día pide `agenda.ver`; sin él (o si falla), los usuarios con rol técnico, sin disponibilidad.
+    const veAgenda = puede(["agenda.ver"]);
+    const asignables = useAsignables(elegida && veAgenda ? { fecha: dia, tipo: elegida.tipo, zonaId: elegida.zonaId, ordenId: modo === "reprogramar" ? elegida.id : null } : null);
     const datosAsignables = asignables.estado === "listo" ? asignables.datos : null;
-    const opciones = datosAsignables ? opcionesTecnicos(datosAsignables.data ?? []) : [];
+    const sinLista = !veAgenda || asignables.estado === "error";
+    const usuarios = useUsuarios();
+    const respaldo = sinLista && usuarios.estado === "listo" && usuarios.datos ? tecnicosDe(usuarios.datos) : null;
+    const opciones: OpcionTecnico[] = datosAsignables
+        ? opcionesTecnicos(datosAsignables.data ?? [])
+        : (respaldo ?? []).map((u) => ({ usuarioId: u.id, nombre: u.nombre, disponible: true, texto: u.nombre }));
     const tecnicoId = /^\d+$/.test(tecnicoTexto) ? Number(tecnicoTexto) : null;
     const elegido = datosAsignables?.data?.find((a) => a.usuarioId === tecnicoId);
     const duracionVisita = duracion ?? datosAsignables?.duracionMin ?? 60;
     const franjas = elegido && elegido.disponible ? franjasLibres(elegido.libres ?? [], dia, duracionVisita) : [];
     const enFranja = franjas.includes(hora);
-    const mostrarOtra = otraHora || (hora !== "" && !enFranja) || (elegido !== undefined && franjas.length === 0) || asignables.estado === "error";
+    const mostrarOtra = otraHora || (hora !== "" && !enFranja) || (elegido !== undefined && franjas.length === 0) || sinLista;
+    const advertencia = !sinFecha && !enFranja ? advertenciaHora(elegido, dia, hora, duracionVisita) : null;
 
     const accionFinal = sinFecha ? "asignar" : modo;
+    // Otra orden u otra acción es otro intento lógico: clave nueva (un 5xx la conserva para reintentar lo mismo).
+    const clave = useClaveIdempotencia(`${ordenTexto}:${accionFinal}`);
     const permitido = puede([PERMISO_PROGRAMAR[accionFinal]]);
     const vivo = esquema.safeParse(form.getValues());
     const faltan = vivo.success
@@ -243,7 +256,15 @@ function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar 
                 <CampoSelector
                     etiqueta="Técnico"
                     disabled={elegida === null}
-                    ayuda={elegida === null ? "Elige primero la orden." : sinFecha ? undefined : "Los disponibles ese día primero, con el tiempo que les queda libre."}
+                    ayuda={
+                        elegida === null
+                            ? "Elige primero la orden."
+                            : sinLista
+                              ? "Técnicos de la empresa, sin su disponibilidad: Iris la valida al guardar."
+                              : sinFecha
+                                ? undefined
+                                : "Los disponibles ese día primero, con el tiempo que les queda libre."
+                    }
                     error={errores.tecnicoId?.message}
                     {...form.register("tecnicoId", { onChange: () => setOtraHora(false) })}
                 >
@@ -266,7 +287,14 @@ function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar 
                             </Boton>
                         }
                     >
-                        Puedes guardar igual: Iris valida el turno, las ausencias y la capacidad.
+                        {respaldo
+                            ? "Elige al técnico de la lista y guarda igual: Iris valida el turno, las ausencias y la capacidad."
+                            : "Tampoco se pudo leer la lista de técnicos. Reintenta para poder elegir uno."}
+                    </Aviso>
+                ) : null}
+                {!veAgenda && elegida !== null && !respaldo ? (
+                    <Aviso tono="warning" titulo="No puedes ver la lista de técnicos">
+                        {usuarios.estado === "cargando" ? "Cargando los técnicos…" : "Hace falta el permiso «agenda.ver» o «usuarios.ver» para elegir al técnico."}
                     </Aviso>
                 ) : null}
             </div>
@@ -298,6 +326,11 @@ function FormularioProgramar({ orden: fija, destino, nombres, alHecho, recargar 
                     ) : null}
                     {mostrarOtra || franjas.length === 0 ? (
                         <CampoHora etiqueta={franjas.length > 0 ? "Otra hora" : "Hora"} ayuda={franjas.length > 0 ? undefined : "Hora de Guatemala."} error={errores.hora?.message} {...form.register("hora")} />
+                    ) : null}
+                    {advertencia ? (
+                        <Aviso tono="warning" titulo="Fuera de sus horas libres" data-testid="advertencia-hora">
+                            {advertencia} Puedes guardar igual: Iris lo valida.
+                        </Aviso>
                     ) : null}
                 </div>
             ) : null}

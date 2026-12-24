@@ -254,7 +254,13 @@ test.describe("agenda", () => {
         await expect(d.getByText("No está disponible ese día: elige otro técnico u otro día")).toBeVisible();
 
         await elegirTecnico(d, "Jorge Méndez");
+        // «Otra hora» encima de su tarea (16:00–16:30): advierte con sus tramos libres, sin bloquear.
+        await elegirHora(d, "15:30");
+        await expect(d.getByTestId("advertencia-hora")).toContainText("Esa hora no está libre para Jorge Méndez (60 min). Libre: ");
+        await expect(d.getByTestId("advertencia-hora")).toContainText("15:00–16:00");
+        await expect(enviar).toBeEnabled();
         await elegirHora(d, "15:00");
+        await expect(d.getByTestId("advertencia-hora")).toHaveCount(0);
         await captura(page, info, "43-programar-franjas");
         api.responderProblema(
             "/api/v1/ordenes/3/reprogramar",
@@ -285,6 +291,10 @@ test.describe("agenda", () => {
         await abrirMover(page, info, "OT-000003");
         const d = panelProgramar(page);
         await expect(d.getByText("No se pudo comprobar la disponibilidad")).toBeVisible();
+        // Sin la lista del día, el técnico se elige de los usuarios con rol técnico.
+        const respaldo = await abrirOpciones(d.getByLabel("Técnico", { exact: true }));
+        await expect(respaldo.locator(`[role="option"][data-valor="${LUCIA}"]`)).toHaveText("Lucía Ramírez");
+        await cerrarOpciones(page);
         await d.getByLabel("Motivo", { exact: true }).fill("Reacomodo de ruta");
         await escribirHora(d, "Hora", "18:00");
         await d.getByRole("button", { name: "Reprogramar", exact: true }).click();

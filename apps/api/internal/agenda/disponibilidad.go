@@ -57,7 +57,7 @@ type Asignable struct {
 	Turnos        []Franja       `json:"turnos"`
 	Ausencias     []Franja       `json:"ausencias"`
 	Ocupado       []Ocupacion    `json:"ocupado" doc:"Citas del día (también las cerradas, que cuentan para la capacidad)"`
-	Libres        []Franja       `json:"libres" doc:"Huecos dentro del turno sin citas vivas ni ausencias"`
+	Libres        []Franja       `json:"libres" doc:"Huecos dentro del turno sin citas vivas, ausencias ni tareas propias pendientes"`
 	MinutosLibres int32          `json:"minutosLibres"`
 	Capacidad     []UsoCapacidad `json:"capacidad"`
 }
@@ -163,6 +163,11 @@ func (m *Modulo) nuevoAsignables() *auditoria.Caso[EntradaAsignables, RespuestaA
 			if err != nil {
 				return salida, err
 			}
+			// Las tareas propias pendientes también ocupan al técnico (como en huecos.go).
+			tareas, err := q.TareasDeTecnicosEnRango(ctx, agendabd.TareasDeTecnicosEnRangoParams{Tecnicos: usuarios, Desde: dia, Hasta: finDia})
+			if err != nil {
+				return salida, err
+			}
 			caps, err := q.CapacidadesDeTecnicos(ctx, agendabd.CapacidadesDeTecnicosParams{Tecnicos: fichas, Cuadrillas: cuadrillas})
 			if err != nil {
 				return salida, err
@@ -213,6 +218,11 @@ func (m *Modulo) nuevoAsignables() *auditoria.Caso[EntradaAsignables, RespuestaA
 					a.Ocupado = append(a.Ocupado, oc)
 					if o.Estado != "cerrada" {
 						ocupado = append(ocupado, intervalo{o.Inicio, o.Fin})
+					}
+				}
+				for _, x := range tareas {
+					if x.TecnicoID == f.UsuarioID {
+						ocupado = append(ocupado, intervalo{maxT(x.Inicio, dia), minT(x.Fin, finDia)})
 					}
 				}
 				libres := restar(restar(tramos, ausentes), ocupado)
@@ -355,7 +365,7 @@ type Calendario struct {
 	Hasta     time.Time        `json:"hasta"`
 	Citas     []CitaAgenda     `json:"citas"`
 	Ausencias []AusenciaAgenda `json:"ausencias"`
-	Tareas    []Tarea          `json:"tareas" doc:"Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: los huecos de /tecnicos/asignables ya las descuentan"`
+	Tareas    []Tarea          `json:"tareas" doc:"Tareas propias de los técnicos visibles (mismos filtros de técnico, cuadrilla y zona, y la empresa activa) que empiezan en el rango, pendientes o hechas (no las anuladas). Las pendientes ocupan al técnico: GET /tecnicos/asignables (libres, minutosLibres y sin_espacio) y los huecos ofrecidos las descuentan"`
 	Truncado  bool             `json:"truncado" doc:"Hay más citas, tareas o técnicos de los que caben en la respuesta: no calcules totales; acota con cuadrilla, zona o técnico"`
 }
 

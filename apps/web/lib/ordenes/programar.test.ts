@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Permiso } from "@/lib/menu";
 import {
+    advertenciaHora,
     avisoProgramar,
     entradaAsignar,
     entradaProgramar,
@@ -85,6 +86,22 @@ describe("programar visita: un solo acto", () => {
         ];
         expect(franjasLibres(libres, "2026-10-28", 60)).toEqual(["08:15", "08:45", "13:00", "13:30", "14:00"]);
         expect(franjasLibres([], "2026-10-28", 60)).toEqual([]);
+    });
+
+    it("«Otra hora» fuera de sus tramos libres: advierte con los tramos (no bloquea)", () => {
+        const ana = asignable({
+            nombre: "Ana",
+            libres: [
+                { inicio: utc("2026-10-28", "07:00"), fin: utc("2026-10-28", "08:00") },
+                { inicio: utc("2026-10-28", "09:00"), fin: utc("2026-10-28", "14:00") },
+            ],
+        });
+        expect(advertenciaHora(ana, "2026-10-28", "10:00", 60)).toBeNull();
+        expect(advertenciaHora(ana, "2026-10-28", "13:30", 60)).toBe("Esa hora no está libre para Ana (60 min). Libre: 07:00–08:00 y 09:00–14:00.");
+        expect(advertenciaHora({ ...ana, libres: [] }, "2026-10-28", "10:00", 60)).toBe("Ana no tiene tiempo libre ese día.");
+        // No disponible (lo dice su motivo) o sin hora: nada.
+        expect(advertenciaHora({ ...ana, disponible: false }, "2026-10-28", "13:30", 60)).toBeNull();
+        expect(advertenciaHora(ana, "2026-10-28", "", 60)).toBeNull();
     });
 
     it("valida como la API: técnico, día y hora; ventana con las dos horas y la visita dentro", () => {
