@@ -5024,6 +5024,34 @@ func (q *Queries) PorResolverListosSinCandado(ctx context.Context, limite int32)
 	return items, nil
 }
 
+const posponerPendiente = `-- name: PosponerPendiente :execrows
+UPDATE integracion.pendientes SET estado = 'pendiente', proximo_intento = $1, tomado_en = NULL,
+    ultimo_error = $2, codigo_error = $3, updated_at = now()
+WHERE id = $4 AND estado = 'en_curso'
+`
+
+type PosponerPendienteParams struct {
+	ProximoIntento time.Time
+	UltimoError    *string
+	CodigoError    *string
+	ID             int64
+}
+
+// Vuelve a pendiente sin gastar un intento (marca de empresa de prueba ilegible, empresa retirada):
+// no es un fallo de Argos; se reintenta en @proximo_intento con su código a la vista.
+func (q *Queries) PosponerPendiente(ctx context.Context, arg PosponerPendienteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, posponerPendiente,
+		arg.ProximoIntento,
+		arg.UltimoError,
+		arg.CodigoError,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const postergarPendiente = `-- name: PostergarPendiente :one
 UPDATE integracion.pendientes SET estado = 'pendiente', proximo_intento = $1, tomado_en = NULL,
     ultimo_error = $2, codigo_error = $3, updated_at = now(),

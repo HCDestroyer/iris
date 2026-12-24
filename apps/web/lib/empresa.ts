@@ -9,9 +9,13 @@ import { borrarLocal, escribirLocal, leerLocal } from "./almacen";
 export const CABECERA_EMPRESA = "X-Iris-Empresa";
 const CLAVE = "iris-empresa";
 
-/** Problemas de empresa que la API devuelve en cualquier ruta operativa. */
-export type ProblemaEmpresa = "empresa_requerida" | "empresa_no_permitida" | "sin_empresa";
-const CODIGOS: ReadonlySet<string> = new Set<ProblemaEmpresa>(["empresa_requerida", "empresa_no_permitida", "sin_empresa"]);
+/**
+ * Problemas de empresa que la API devuelve en cualquier ruta operativa. `empresa_retirada`: la guardada
+ * es una empresa que Argos desactivó o sacó del alcance (contrato 0.18.0): solo se lee y ya no sale en
+ * el selector, así que el panel la olvida como a una no permitida.
+ */
+export type ProblemaEmpresa = "empresa_requerida" | "empresa_no_permitida" | "sin_empresa" | "empresa_retirada";
+const CODIGOS: ReadonlySet<string> = new Set<ProblemaEmpresa>(["empresa_requerida", "empresa_no_permitida", "sin_empresa", "empresa_retirada"]);
 
 export function esProblemaEmpresa(codigo: string): codigo is ProblemaEmpresa {
     return CODIGOS.has(codigo);

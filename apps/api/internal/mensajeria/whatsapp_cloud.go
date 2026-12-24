@@ -21,6 +21,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // WhatsApp Cloud API (Meta). Envío de plantillas con POST /{phone_number_id}/messages y token del
@@ -87,6 +88,11 @@ type metaError struct {
 }
 
 func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resultado, error) {
+	// Nunca a un número ficticio (bloques de Ofcom para ficción), en ninguna empresa: número inválido,
+	// falla de una vez (reintentar no lo arregla).
+	if err := rechazarFicticioWhatsApp(msg.Destino); err != nil {
+		return Resultado{}, err
+	}
 	pm, ok := w.plantillas[msg.Plantilla.Codigo]
 	if !ok {
 		return Resultado{}, &ErrorCanal{Motivo: MotivoRechazado, Detalle: "plantilla no aprobada en el canal"}
@@ -151,6 +157,9 @@ func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resul
 // EnviarConversacion manda texto (dentro de la ventana de 24 h), un medio (lo sube primero a
 // /{phone_number_id}/media) o una plantilla.
 func (w *whatsappCloud) EnviarConversacion(ctx context.Context, msg MensajeSaliente) (Resultado, error) {
+	if err := rechazarFicticioWhatsApp(msg.Destino); err != nil {
+		return Resultado{}, err
+	}
 	if msg.Plantilla != nil {
 		return w.EnviarPlantilla(ctx, Mensaje{AvisoID: msg.ID, Destino: msg.Destino, Plantilla: *msg.Plantilla, Variables: msg.Variables, Datos: msg.Datos})
 	}
@@ -559,4 +568,13 @@ func recortar(s string, n int) string {
 		return s
 	}
 	return string(r[:n])
+}
+
+// rechazarFicticioWhatsApp: un destino ficticio (docs/runbooks/demo.md) es un número inválido para el
+// canal: ErrorCanal no temporal, sin reintentos.
+func rechazarFicticioWhatsApp(destino string) error {
+	if err := demo.RechazarFicticio("whatsapp", destino); err != nil {
+		return &ErrorCanal{Motivo: MotivoNumeroInvalido, Detalle: "destino ficticio: no sale"}
+	}
+	return nil
 }

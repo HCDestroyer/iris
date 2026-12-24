@@ -14,6 +14,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Envío de un aviso en cola (job mensajeria.enviar_aviso), en dos casos de uso del actor sistema
@@ -48,6 +49,8 @@ type preparado struct {
 	Final   bool          `json:"final,omitempty"`
 	mensaje Mensaje
 	r       *resuelto
+	// empresas que deciden si el aviso sale (la del aviso y la dueña del número).
+	empresas []*int64
 }
 
 type entradaRegistrar struct {
@@ -163,6 +166,12 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 			if r.fila != nil && r.fila.PausadoHasta != nil && r.fila.PausadoHasta.After(ahora) {
 				return preparado{Accion: accionEsperar, Espera: r.fila.PausadoHasta.Sub(ahora)}, nil
 			}
+			// Empresa retirada (contrato 0.18.0 §2.5): no sale ni se reserva; se pospone sin gastar
+			// intentos y sale cuando Argos la reactive. Nunca queda enviado ni entregado. (Con la marca
+			// ilegible sigue: cortarDemo lo pospone antes de llamar al canal.)
+			if corte, err := demo.Decidir(ctx, t, &a.EmpresaID, r.empresa()); err == nil && corte == demo.CorteRetirada {
+				return preparado{Accion: accionEsperar, Espera: demo.EsperaRetirada}, nil
+			}
 			if err := q.BloquearRemitente(ctx, r.remitente); err != nil {
 				return preparado{}, err
 			}
@@ -206,7 +215,8 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 				delete(datos, "cliente_codigo")
 				delete(datos, "plan")
 			}
-			return preparado{Accion: accionEnviar, r: r, mensaje: Mensaje{AvisoID: a.ID, Destino: *a.Destino, Plantilla: p, Variables: variables, Datos: datos}}, nil
+			return preparado{Accion: accionEnviar, r: r, mensaje: Mensaje{AvisoID: a.ID, Destino: *a.Destino, Plantilla: p, Variables: variables, Datos: datos},
+				empresas: []*int64{&a.EmpresaID, r.empresa()}}, nil
 		},
 	})
 }
@@ -392,7 +402,14 @@ func (m *Modulo) procesarEnvio(ctx context.Context, id uuid.UUID, ultimo bool) (
 	case accionEsperar:
 		return p.Espera, nil
 	}
-	res, errEnvio := p.r.a.EnviarPlantilla(ctx, p.mensaje)
+	res, demoCorta, espera := cortarDemo(ctx, p.empresas...)
+	if espera > 0 {
+		return espera, nil
+	}
+	var errEnvio error
+	if !demoCorta {
+		res, errEnvio = p.r.a.EnviarPlantilla(ctx, p.mensaje)
+	}
 	in := entradaRegistrar{AvisoID: id, Ultimo: ultimo}
 	var ec *ErrorCanal
 	switch {

@@ -82,6 +82,10 @@ func nuevoProbarCanal(m *Modulo) *ProbarCanal {
 			if err != nil {
 				return canalAProbar{}, err
 			}
+			// docs/runbooks/demo.md §1.2: el número de una empresa de prueba no se consulta en Meta.
+			if err := rechazarDemoMeta(ctx, t, f.EmpresaID); err != nil {
+				return canalAProbar{}, err
+			}
 			cr, err := m.credencialesDe(f)
 			if err != nil {
 				return canalAProbar{}, err

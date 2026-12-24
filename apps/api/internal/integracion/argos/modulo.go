@@ -136,6 +136,8 @@ type Modulo struct {
 	InformarContrato *InformarContrato
 	// RevisarVersion encola ya InformarContrato (POST /integraciones/conectores/{id}/revisar-version).
 	RevisarVersion *auditoria.Caso[EntradaRevisarVersion, Conector]
+	// ReleerEmpresas: GET /integraciones/iris/empresas y su aplicación (contrato 0.18.0 §2.5).
+	ReleerEmpresas *ReleerEmpresas
 	// Selector de técnicos de Argos para el vínculo de agenda.
 	ListarTecnicosArgos *ListarTecnicosArgos
 	// AbrirArgos: autologin Iris → Argos (contrato 0.7.0 §1.3).
@@ -239,6 +241,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.RefrescarPreciosPlan = nuevoRefrescarPreciosPlan(m)
 	m.InformarContrato = nuevoInformarContrato(m)
 	m.RevisarVersion = nuevoRevisarVersion(m)
+	m.ReleerEmpresas = nuevoReleerEmpresas(m)
 	m.ListarTecnicosArgos = nuevoListarTecnicosArgos(m)
 	m.AbrirArgos = nuevoAbrirArgos(m)
 	// 0.8.0 §2.5 paso 5: la primera sincronización llena la instantánea de cuentas (B5); los bancos solo

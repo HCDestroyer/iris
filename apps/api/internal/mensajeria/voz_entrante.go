@@ -116,9 +116,10 @@ func taparSDPDeLlamada(ctx context.Context, q *mensajeriabd.Queries, canalID int
 	return nil
 }
 
-// canalGraphDe: el número y su token para llamar a Meta.
-func (m *Modulo) canalGraphDe(ctx context.Context, q *mensajeriabd.Queries, canalID int64) (CanalGraph, error) {
-	c, err := q.CanalPorID(ctx, canalID)
+// canalGraphDe: el número y su token para llamar a Meta, con el corte de su empresa (la dueña del
+// número): en una empresa demo o retirada m.graph() no llama a Meta (graphCortado).
+func (m *Modulo) canalGraphDe(ctx context.Context, bd mensajeriabd.DBTX, canalID int64) (CanalGraph, error) {
+	c, err := mensajeriabd.New(bd).CanalPorID(ctx, canalID)
 	if err != nil {
 		return CanalGraph{}, err
 	}
@@ -126,7 +127,9 @@ func (m *Modulo) canalGraphDe(ctx context.Context, q *mensajeriabd.Queries, cana
 	if err != nil {
 		return CanalGraph{}, err
 	}
-	return CanalGraph{PhoneNumberID: c.PhoneNumberID, Token: cr.Token, WabaID: c.WabaID}, nil
+	cg := CanalGraph{PhoneNumberID: c.PhoneNumberID, Token: cr.Token, WabaID: c.WabaID}
+	cortarGraph(ctx, bd, &cg, c.EmpresaID)
+	return cg, nil
 }
 
 // ajustesVoz: los de la empresa (sin fila, los de fábrica).
@@ -392,7 +395,7 @@ func (m *Modulo) rechazarSinRegistro(ctx context.Context, t *auditoria.Tx, canal
 // rechazarEnMeta pide a Meta rechazar una llamada que no queda registrada como fila propia. Va después
 // del COMMIT: la transacción no llama a nadie por red.
 func (m *Modulo) rechazarEnMeta(ctx context.Context, t *auditoria.Tx, canalID int64, callID string) {
-	cg, err := m.canalGraphDe(ctx, mensajeriabd.New(t), canalID)
+	cg, err := m.canalGraphDe(ctx, t, canalID)
 	if err != nil {
 		return
 	}
@@ -748,10 +751,12 @@ func (m *Modulo) cumplirMetaCon(ctx context.Context, bd nucleo.BD, id uuid.UUID,
 	if err != nil || l.AccionMeta == nil || l.AccionMetaEstado == nil || *l.AccionMetaEstado != "pendiente" || l.CanalID == nil {
 		return err
 	}
-	cg, err := m.canalGraphDe(ctx, q, *l.CanalID)
+	cg, err := m.canalGraphDe(ctx, bd, *l.CanalID)
 	if err != nil {
 		return err
 	}
+	// La empresa de la llamada también decide (con un número prestado es otra que la dueña).
+	cortarGraph(ctx, bd, &cg, l.EmpresaID)
 	errMeta := m.graph().Accion(ctx, cg, l.IDExterno, *l.AccionMeta, sdp, l.Grabada)
 	// «No aplica» es solo un 400 o un 404 de Meta. 401, 403, 429, 5xx o la red reintentan la misma acción.
 	var em *ErrMetaLlamada

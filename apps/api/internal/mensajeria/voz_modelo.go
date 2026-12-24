@@ -110,6 +110,9 @@ type CanalGraph struct {
 	Token         string
 	// WabaID: la cuenta de WhatsApp Business del número (para consultar sus plantillas).
 	WabaID string
+	// corta: el número o la llamada son de una empresa demo o retirada (docs/runbooks/demo.md §1.2):
+	// m.graph() no llama a Meta. ilegible: no se pudo leer la marca; nada sale y se reintenta.
+	corta, ilegible bool
 }
 
 // AjustesMetaLlamadas son los ajustes de llamadas del número en Meta (lo que E1 lee y escribe).
@@ -391,9 +394,9 @@ func (g graphHTTP) FijarAjustes(ctx context.Context, canal CanalGraph, a Ajustes
 
 func (m *Modulo) graph() GraphLlamadas {
 	if m.cfg.Llamadas != nil {
-		return m.cfg.Llamadas
+		return graphCortado{m.cfg.Llamadas}
 	}
-	return graphHTTP{m: m}
+	return graphCortado{graphHTTP{m: m}}
 }
 
 // metaLlamada es un elemento de calls[] del webhook de Meta (campo calls; supuesto §10.1-2).

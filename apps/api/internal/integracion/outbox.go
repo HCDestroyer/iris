@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	integracionbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // CanalNotificacion es el canal de LISTEN/NOTIFY que despierta al relay. El NOTIFY sale con el
@@ -30,6 +31,9 @@ type Evento struct {
 	RequestID string `json:"-"`
 	// Intentos de entrega previos (0 en la primera).
 	Intentos int32 `json:"-"`
+	// HistoriaDemo: lo emitió la siembra de `iris demo` (demo.ConHistoria en el contexto del
+	// comando, nunca por HTTP). No sale como webhook a Argos si su empresa es demo.
+	HistoriaDemo bool `json:"-"`
 }
 
 // Insertar escribe el evento en integracion.outbox dentro de tx. Úsalo solo desde la base de
@@ -48,13 +52,18 @@ func Insertar(ctx context.Context, tx pgx.Tx, evento string, empresaID *int64, r
 	}
 	e := Evento{
 		ID: id, Evento: evento, OcurridoEn: time.Now().UTC().Truncate(time.Microsecond),
-		EmpresaID: empresaID, Payload: cuerpo, RequestID: requestID,
+		EmpresaID: empresaID, Payload: cuerpo, RequestID: requestID, HistoriaDemo: demo.EsHistoria(ctx),
 	}
 	if err := integracionbd.New(tx).InsertarEvento(ctx, integracionbd.InsertarEventoParams{
 		ID: e.ID, Evento: e.Evento, EmpresaID: e.EmpresaID, Payload: e.Payload,
 		OcurridoEn: e.OcurridoEn, RequestID: e.RequestID,
 	}); err != nil {
 		return Evento{}, fmt.Errorf("outbox: insertar %s: %w", evento, err)
+	}
+	if e.HistoriaDemo {
+		if _, err := tx.Exec(ctx, `UPDATE integracion.outbox SET historia_demo = true WHERE id = $1`, e.ID); err != nil {
+			return Evento{}, fmt.Errorf("outbox: marcar historia del demo: %w", err)
+		}
 	}
 	if _, err := tx.Exec(ctx, "SELECT pg_notify($1, '')", CanalNotificacion); err != nil {
 		return Evento{}, fmt.Errorf("outbox: notificar: %w", err)
@@ -65,6 +74,6 @@ func Insertar(ctx context.Context, tx pgx.Tx, evento string, empresaID *int64, r
 func desdeFila(f integracionbd.IntegracionOutbox) Evento {
 	return Evento{
 		ID: f.ID, Evento: f.Evento, OcurridoEn: f.OcurridoEn, EmpresaID: f.EmpresaID,
-		Payload: f.Payload, RequestID: f.RequestID, Intentos: f.Intentos,
+		Payload: f.Payload, RequestID: f.RequestID, Intentos: f.Intentos, HistoriaDemo: f.HistoriaDemo,
 	}
 }

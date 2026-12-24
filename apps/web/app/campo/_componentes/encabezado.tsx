@@ -1,7 +1,7 @@
 "use client";
 
 import { buscarOrdenes, CHIPS_DIA, chipDe, ESPERA_BUSQUEDA_MS, citasDelDia, esVistaDeDia, fechaEncabezado, mananaEnGuatemala, nombreCliente, primerNombre, resumenHoy, type ChipDia } from "@iris/sync/campo";
-import { Boton, BotonManual, Campo, GrupoSegmentado, cn } from "@iris/ui";
+import { Boton, BotonManual, Campo, FranjaDemo, GrupoSegmentado, cn } from "@iris/ui";
 import { ChevronRight, MessageCircle, Search } from "lucide-react";
 import { forwardRef, useMemo, useState } from "react";
 import { fechaEncabezadoCorta } from "@/lib/campo/fechas";
@@ -34,10 +34,13 @@ export const EncabezadoCampo = forwardRef<HTMLElement, { empresa?: string | unde
         <header ref={ref} data-slot="encabezado-campo" className="grid grid-cols-[minmax(0,1fr)] gap-3 px-[1.125rem] pt-[calc(env(safe-area-inset-top)+1rem)] pb-1">
             <div className="flex items-center justify-between gap-2">
                 {/* En el teléfono (menos de 640 px), siempre «Sáb 21 nov»: cabe con cualquier fuente. La larga, en pantallas anchas. */}
-                <p data-slot="fecha-encabezado" className="min-w-0 truncate text-[0.8125rem] font-medium text-[var(--iris-texto-apagado)]">
-                    <span className="sm:hidden">{fechaEncabezadoCorta()}</span>
-                    <span className="hidden sm:inline">{fechaEncabezado()}</span>
-                </p>
+                <div className="flex min-w-0 items-center gap-2">
+                    <p data-slot="fecha-encabezado" className="min-w-0 truncate text-[0.8125rem] font-medium text-[var(--iris-texto-apagado)]">
+                        <span className="sm:hidden">{fechaEncabezadoCorta()}</span>
+                        <span className="hidden sm:inline">{fechaEncabezado()}</span>
+                    </p>
+                    {sesion.demo ? <FranjaDemo forma="chip" /> : null}
+                </div>
                 <BotonesCuenta pedirEmpresa={pedirEmpresa} />
             </div>
             {deDia ? <h1 className="-mt-1 text-[1.625rem] leading-[1.1] font-bold tracking-[-0.02em]">Hola, {primerNombre(sesion.nombre)}</h1> : null}

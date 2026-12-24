@@ -128,6 +128,19 @@ type argosFalso struct {
 	incidentes map[string][]int64
 	// cursorFijo: el incidente devuelve siempre el mismo nextCursor (Argos con un error de paginación).
 	cursorFijo map[string]string
+	// empresasLectura: lo que responde GET /integraciones/iris/empresas (0.18.0 §2.5; nil = Argos sin
+	// la ruta: 404). cabecerasEmpresas: las cabeceras X-Iris-* que llegaron a esa lectura.
+	empresasLectura   []map[string]any
+	cabecerasEmpresas []string
+	// empresasCursor: la lectura trae este nextCursor (una respuesta paginada, incompleta).
+	// empresasFalla: la lectura responde 503 (Argos caído).
+	empresasCursor string
+	empresasFalla  bool
+}
+
+// empresaLeida es una fila de GET /integraciones/iris/empresas: { id, nombre, nit, activa, es_demo }.
+func empresaLeida(id int64, nombre string, nit any, activa, esDemo bool) map[string]any {
+	return map[string]any{"id": id, "nombre": nombre, "nit": nit, "activa": activa, "es_demo": esDemo}
 }
 
 type usoToken struct {
@@ -191,6 +204,27 @@ func nuevoArgosFalso(t *testing.T) *argosFalso {
 	a.rutas070(mux)
 	a.rutas080(mux)
 	mux.HandleFunc("GET /api/v1/incidentes-red/{id}/servicios", a.conToken(a.serviciosIncidente))
+	// 0.18.0 §2.5: las empresas del alcance, inactivas incluidas, sin paginar.
+	mux.HandleFunc("GET /api/v1/integraciones/iris/empresas", a.conToken(func(w http.ResponseWriter, r *http.Request) {
+		for nombre := range r.Header {
+			if strings.HasPrefix(strings.ToLower(nombre), "x-iris-") {
+				a.cabecerasEmpresas = append(a.cabecerasEmpresas, nombre)
+			}
+		}
+		if a.empresasFalla {
+			http.Error(w, "no disponible", http.StatusServiceUnavailable)
+			return
+		}
+		if a.empresasLectura == nil {
+			http.NotFound(w, r)
+			return
+		}
+		cuerpo := map[string]any{"data": a.empresasLectura}
+		if a.empresasCursor != "" {
+			cuerpo["nextCursor"] = a.empresasCursor
+		}
+		escribir(w, cuerpo)
+	}))
 	a.srv = httptest.NewServer(mux)
 	t.Cleanup(a.srv.Close)
 	return a
@@ -358,14 +392,15 @@ func (a *argosFalso) canjear(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Como Argos 1.3.0: su token, su receptor (reservado) y el id del conector allá. Las empresas no
-	// las manda Argos; el falso las agrega para registrar la empresa 1 (campo opcional).
+	// las manda Argos; el falso las agrega para registrar la empresa 1 (campo opcional), con es_demo
+	// (contrato §15).
 	// El receptor en el mismo host que la API de Argos (contrato 0.6.0 §6.6); webhookURL lo cambia.
 	receptor := a.srv.URL + "/api/v1/integraciones/iris/webhook"
 	if a.webhookURL != "" {
 		receptor = a.webhookURL
 	}
 	resp := map[string]any{"token": token, "webhook": map[string]any{"url": receptor, "secreto": "secreto-de-argos-para-iris"},
-		"conector_id": a.idDelCanje(), "empresas": []any{map[string]any{"id": 1}}}
+		"conector_id": a.idDelCanje(), "empresas": []any{map[string]any{"id": 1, "es_demo": false}}}
 	if a.sinWebhook {
 		delete(resp, "webhook")
 	}

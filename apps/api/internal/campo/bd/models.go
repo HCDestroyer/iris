@@ -1012,6 +1012,29 @@ type ComercialUmbralesFactibilidad struct {
 	UpdatedAt time.Time
 }
 
+type DemoCorrida struct {
+	ID          int64
+	EmpresaID   int64
+	Semilla     int64
+	Hoy         pgtype.Date
+	Estado      string
+	Resumen     []byte
+	IniciadaEn  time.Time
+	TerminadaEn *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type DemoRegistro struct {
+	Clave     string
+	EmpresaID int64
+	Entidad   string
+	EntidadID int64
+	CorridaID *int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type IntegracionAbrirArgosCuota struct {
 	UsuarioID int64
 	Inicio    time.Time
@@ -1424,6 +1447,10 @@ type IntegracionConectore struct {
 	CapacidadesAprovisionamiento []byte
 	CapacidadesEquipos           []byte
 	CapacidadesIptv              []byte
+	EmpresasReleidasEn           *time.Time
+	EmpresasRetiroPendiente      []int64
+	EmpresasRetiroPendienteEn    *time.Time
+	EmpresasReleerErrorEn        *time.Time
 }
 
 type IntegracionDatosTransito struct {
@@ -1472,6 +1499,7 @@ type IntegracionOutbox struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	FallidoEn      *time.Time
+	HistoriaDemo   bool
 }
 
 type IntegracionPendiente struct {
@@ -3243,6 +3271,14 @@ type NucleoEmpresa struct {
 	Version        int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Demo           bool
+	DemoOrigen     *string
+	DemoMarcadaEn  *time.Time
+	DemoMarcadaPor *int64
+	Activa         bool
+	RetiradaEn     *time.Time
+	RetiradaMotivo *string
+	DemoQuitadaEn  *time.Time
 }
 
 type NucleoIdempotencium struct {

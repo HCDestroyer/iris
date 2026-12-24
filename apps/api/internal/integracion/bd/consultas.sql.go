@@ -13,7 +13,7 @@ import (
 )
 
 const eventoPorID = `-- name: EventoPorID :one
-SELECT id, evento, empresa_id, payload, ocurrido_en, request_id, publicado_en, intentos, proximo_intento, ultimo_error, created_at, updated_at, fallido_en FROM integracion.outbox WHERE id = $1
+SELECT id, evento, empresa_id, payload, ocurrido_en, request_id, publicado_en, intentos, proximo_intento, ultimo_error, created_at, updated_at, fallido_en, historia_demo FROM integracion.outbox WHERE id = $1
 `
 
 func (q *Queries) EventoPorID(ctx context.Context, id uuid.UUID) (IntegracionOutbox, error) {
@@ -33,12 +33,13 @@ func (q *Queries) EventoPorID(ctx context.Context, id uuid.UUID) (IntegracionOut
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FallidoEn,
+		&i.HistoriaDemo,
 	)
 	return i, err
 }
 
 const eventosPorRequest = `-- name: EventosPorRequest :many
-SELECT id, evento, empresa_id, payload, ocurrido_en, request_id, publicado_en, intentos, proximo_intento, ultimo_error, created_at, updated_at, fallido_en FROM integracion.outbox WHERE request_id = $1 ORDER BY id
+SELECT id, evento, empresa_id, payload, ocurrido_en, request_id, publicado_en, intentos, proximo_intento, ultimo_error, created_at, updated_at, fallido_en, historia_demo FROM integracion.outbox WHERE request_id = $1 ORDER BY id
 `
 
 func (q *Queries) EventosPorRequest(ctx context.Context, requestID string) ([]IntegracionOutbox, error) {
@@ -64,6 +65,7 @@ func (q *Queries) EventosPorRequest(ctx context.Context, requestID string) ([]In
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.FallidoEn,
+			&i.HistoriaDemo,
 		); err != nil {
 			return nil, err
 		}
@@ -176,7 +178,7 @@ func (q *Queries) TomarCandadoRelay(ctx context.Context, clave int64) (bool, err
 }
 
 const tomarEventoPendiente = `-- name: TomarEventoPendiente :one
-SELECT id, evento, empresa_id, payload, ocurrido_en, request_id, publicado_en, intentos, proximo_intento, ultimo_error, created_at, updated_at, fallido_en FROM integracion.outbox
+SELECT id, evento, empresa_id, payload, ocurrido_en, request_id, publicado_en, intentos, proximo_intento, ultimo_error, created_at, updated_at, fallido_en, historia_demo FROM integracion.outbox
 WHERE publicado_en IS NULL AND fallido_en IS NULL AND proximo_intento <= now()
 ORDER BY id
 LIMIT 1
@@ -201,6 +203,7 @@ func (q *Queries) TomarEventoPendiente(ctx context.Context) (IntegracionOutbox, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FallidoEn,
+		&i.HistoriaDemo,
 	)
 	return i, err
 }

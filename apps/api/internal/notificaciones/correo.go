@@ -18,6 +18,7 @@ import (
 	notificacionesbd "github.com/HCDestroyer/iris/apps/api/internal/notificaciones/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte/correo"
 )
 
@@ -262,7 +263,19 @@ func (m *Modulo) EnviarCorreo(ctx context.Context, id int64, ultimo bool) error 
 	case c.Emisor == nil:
 		errEnvio, ultimo = fmt.Errorf("no hay correo saliente del sistema configurado"), true
 	default:
-		errEnvio = c.Emisor.Enviar(ctx, c.Para, c.Asunto, c.Texto, c.MessageID)
+		// Empresa de prueba (docs/runbooks/demo.md §1.2): no sale y queda como enviado. Empresa
+		// retirada: no sale ni queda como enviado; se pospone hasta que se reactive. Sin poder leer
+		// la marca, se pospone (nunca se descarta).
+		corte, err := m.cortaDemo(ctx, consultaEmpresaCorreo, id)
+		if err != nil {
+			return river.JobSnooze(demoEspera)
+		}
+		if corte == demo.CorteRetirada {
+			return river.JobSnooze(demo.EsperaRetirada)
+		}
+		if corte == demo.Sale {
+			errEnvio = c.Emisor.Enviar(ctx, c.Para, c.Asunto, c.Texto, c.MessageID)
+		}
 	}
 	in := ResultadoCorreo{CorreoID: id, Ultimo: ultimo}
 	if errEnvio != nil {

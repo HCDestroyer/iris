@@ -51,8 +51,19 @@ type Problema struct {
 	// SolicitudID (extensión, nombre del contrato con Argos 0.9.0 §11.7): en solicitud_abierta, la
 	// solicitud de servicio abierta del mismo tipo y servicio.
 	SolicitudID *int64 `json:"solicitud_id,omitempty" doc:"solicitud_abierta: la solicitud abierta (contrato con Argos §11.7)"`
+	// PorConfirmar (extensión): en plan_cambiado de «Releer empresas», el plan de retiro nuevo (lo que
+	// hay que volver a mostrar y confirmar).
+	PorConfirmar []EmpresaPorRetirar `json:"porConfirmar,omitempty" doc:"plan_cambiado: las empresas que saldrían ahora del alcance del conector (confirma esta lista)"`
 
 	cabeceras http.Header
+}
+
+// EmpresaPorRetirar es una empresa que «Releer empresas» sacaría del alcance del conector de Argos (y
+// retiraría si es de origen argos). Vive aquí porque también va en el problema plan_cambiado.
+type EmpresaPorRetirar struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+	Motivo string `json:"motivo" enum:"inactiva_en_argos,fuera_de_alcance" doc:"inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir"`
 }
 
 // PersonaProblema identifica a un usuario en un problema (id y nombre para mostrar).

@@ -575,6 +575,8 @@ type mensajePreparado struct {
 	Espera  time.Duration `json:"espera,omitempty"`
 	salida  MensajeSaliente
 	adaptad Adaptador
+	// empresas que deciden si el envío sale (la de la conversación y la dueña del número).
+	empresas []*int64
 }
 
 type entradaRegistrarMensaje struct {
@@ -707,7 +709,7 @@ func nuevoPrepararMensaje(m *Modulo) *auditoria.Caso[uuid.UUID, mensajePreparado
 				}
 				s.Medio = &MedioSaliente{Tipo: f.Tipo, Mime: adj.Mime, Nombre: "archivo", Datos: datos}
 			}
-			return mensajePreparado{Accion: accionEnviar, salida: s, adaptad: r.a}, nil
+			return mensajePreparado{Accion: accionEnviar, salida: s, adaptad: r.a, empresas: []*int64{c.EmpresaID, r.empresa()}}, nil
 		},
 	})
 }
@@ -828,7 +830,14 @@ func (m *Modulo) procesarMensaje(ctx context.Context, id uuid.UUID, ultimo bool)
 	case accionEsperar:
 		return p.Espera, nil
 	}
-	res, errEnvio := p.adaptad.EnviarConversacion(ctx, p.salida)
+	res, demoCorta, espera := cortarDemo(ctx, p.empresas...)
+	if espera > 0 {
+		return espera, nil
+	}
+	var errEnvio error
+	if !demoCorta {
+		res, errEnvio = p.adaptad.EnviarConversacion(ctx, p.salida)
+	}
 	in := entradaRegistrarMensaje{MensajeID: id, Ultimo: ultimo}
 	var ec *ErrorCanal
 	switch {

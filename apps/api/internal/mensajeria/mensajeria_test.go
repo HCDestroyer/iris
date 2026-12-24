@@ -946,6 +946,29 @@ func TestWhatsAppCloud(t *testing.T) {
 	e.exigir(e.pedir(http.MethodGet, "/api/v1/mensajeria/avisos/"+r3.cuerpo["aviso_id"].(string), e.otro, "", nil), http.StatusOK,
 		"estado", "fallido", "motivo", "numero_invalido")
 
+	// Un número ficticio (bloques de Ofcom para ficción, docs/runbooks/demo.md): no llega a Meta y falla
+	// de una vez con numero_invalido, sin reintentos (en el primer intento, no en el último).
+	cf := e.cliente(2, "+44 7700 900123")
+	e.pedir(http.MethodPost, "/api/v1/mensajeria/consentimientos", e.otro, fmt.Sprintf("argos:consentimiento:2:%d:whatsapp:a", cf),
+		map[string]any{"empresa_id": 2, "cliente_id": cf, "canal": "whatsapp", "estado": "acepta", "origen": "argos_panel", "ocurrido_en": cuando})
+	cuerpoF := avisoPorVencer(cf, "2026-11-10")
+	cuerpoF["empresa_id"] = 2
+	rf := e.pedir(http.MethodPost, "/api/v1/mensajeria/avisos", e.otro, fmt.Sprintf("argos:aviso:factura_por_vencer:%d", cf), cuerpoF)
+	e.meta.mu.Lock()
+	enviosAntes := len(e.meta.envios)
+	e.meta.mu.Unlock()
+	if espera, err := e.m.ProcesarEnvio(e.ctx, uuid.MustParse(rf.cuerpo["aviso_id"].(string)), false); err != nil || espera != 0 {
+		t.Fatalf("un destino ficticio no se reintenta: espera %v, err %v", espera, err)
+	}
+	e.exigir(e.pedir(http.MethodGet, "/api/v1/mensajeria/avisos/"+rf.cuerpo["aviso_id"].(string), e.otro, "", nil), http.StatusOK,
+		"estado", "fallido", "motivo", "numero_invalido")
+	e.meta.mu.Lock()
+	enviosDespues := len(e.meta.envios)
+	e.meta.mu.Unlock()
+	if enviosDespues != enviosAntes {
+		t.Fatalf("a Meta no llega nada para un destino ficticio: %d envíos", enviosDespues-enviosAntes)
+	}
+
 	// Un error temporal de Meta se reintenta; en el último intento, agotado.
 	c3 := e.cliente(2, "5512-7790")
 	e.pedir(http.MethodPost, "/api/v1/mensajeria/consentimientos", e.otro, fmt.Sprintf("argos:consentimiento:2:%d:whatsapp:a", c3),

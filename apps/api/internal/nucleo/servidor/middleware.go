@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // CabeceraRequestID viaja de entrada (si el cliente la manda) y de salida.
@@ -22,7 +24,8 @@ var requestIDValido = regexp.MustCompile(`^[A-Za-z0-9._:-]{8,128}$`)
 func middlewareRequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get(CabeceraRequestID)
-		if !requestIDValido.MatchString(id) {
+		// El prefijo de la historia del demo solo lo pone `iris demo`: nunca llega por HTTP.
+		if !requestIDValido.MatchString(id) || strings.HasPrefix(strings.ToLower(id), demo.PrefijoHistoria) {
 			id = contexto.NuevoRequestID()
 		}
 		w.Header().Set(CabeceraRequestID, id)

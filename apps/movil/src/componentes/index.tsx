@@ -28,7 +28,7 @@ import { Spinner } from "heroui-native/spinner";
 import { Switch } from "heroui-native/switch";
 import { TextField } from "heroui-native/text-field";
 import { Toast, useToast } from "heroui-native/toast";
-import { CircleAlert, CircleCheck, Eye, EyeOff, Info, TriangleAlert, X, type LucideIcon } from "lucide-react-native";
+import { CircleAlert, CircleCheck, Eye, EyeOff, FlaskConical, Info, TriangleAlert, X, type LucideIcon } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
@@ -380,6 +380,19 @@ export function Insignia({ tono, icono: Icono, texto, testID }: { tono: TonoEsta
                 {texto}
             </Chip.Label>
         </Chip>
+    );
+}
+
+/**
+ * «Demo» cuando la empresa activa es de prueba (`empresaActiva.demo` de `GET /yo`): la insignia de
+ * atención con su ícono, en el encabezado, para que nadie la confunda con la operación real. Su
+ * nombre accesible dice que los datos son ficticios y que no sale nada.
+ */
+export function InsigniaDemo() {
+    return (
+        <View accessible accessibilityRole="text" accessibilityLabel="Instalación de demostración. Datos ficticios: no sale ningún mensaje, correo ni aviso." testID="insignia-demo">
+            <Insignia tono="warning" icono={FlaskConical} texto="Demo" testID="insignia-demo-chip" />
+        </View>
     );
 }
 

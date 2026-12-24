@@ -13,6 +13,8 @@ import (
 	"net/textproto"
 	"strings"
 	"time"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Saliente es una respuesta a enviar.
@@ -79,6 +81,10 @@ func limpiarID(id string) string {
 // Enviar entrega el mensaje por SMTP con TLS implícito o STARTTLS obligatorio (si el servidor
 // no lo ofrece, se corta antes de AUTH y de enviar nada). Con usuario, AUTH PLAIN (ya sobre TLS).
 func Enviar(ctx context.Context, op Opciones, srv Servidor, s Saliente) error {
+	// Nunca a un correo ficticio (@argos-demo.invalid, .invalid, example.com), en ninguna empresa.
+	if err := demo.RechazarFicticio("correo", s.Para.Address); err != nil {
+		return err
+	}
 	c, err := abrirSMTP(ctx, op, srv)
 	if err != nil {
 		return err

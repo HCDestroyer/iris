@@ -2116,6 +2116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integraciones/conectores/{id}/releer-empresas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Releer ya las empresas de Argos (contrato 0.18.0 §2.5)
+         * @description Permiso: `integraciones.releer_empresas`. Lee `GET /integraciones/iris/empresas` de Argos y aplica lo leído: registra las nuevas activas y las agrega al alcance del conector, actualiza nombre y NIT, enciende la marca demo con `es_demo` y reactiva las retiradas que vuelven activas. Sin confirmar nunca saca una empresa del alcance ni retira ninguna: lo que saldría (llega con `activa: false` o deja de venir) vuelve en `porConfirmar` y queda como retiro pendiente. Para confirmar se mandan los ids de `porConfirmar` en `confirmar_retiro` (query `1,4` o cuerpo `{"confirmar_retiro": [1, 4]}`): salen del alcance y las de origen argos quedan **retiradas** (nunca borradas; una manual solo sale del alcance). Confirmar exige alcance global (403). 409 `plan_cambiado` (con el plan nuevo en `porConfirmar`) si el plan ya no es esa lista y 409 `ultima_empresa_real` si dejaría al conector sin ninguna empresa real (no demo); en los dos no cambia nada. Nunca saca ninguna con una lectura paginada (`paginada`), y con una lectura sin empresas activas (`sinActivas`) no toca nada. Una empresa retirada sale de los selectores y de la empresa activa, sus crons y envíos se detienen y sus datos quedan solo de lectura. Con un Argos sin la ruta responde 200 con `sinRuta: true` y no cambia nada. Acepta `Idempotency-Key`. 422 `conector_apagado` si no está activo y `sistema_sin_empresas` si no es de ArgosISP; 404 si no existe; 502/503 si Argos rechaza o no responde.
+         */
+        post: operations["releerEmpresasConector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integraciones/conectores/{id}/revisar-version": {
         parameters: {
             query?: never;
@@ -13904,6 +13924,10 @@ export interface components {
              */
             version: number;
         };
+        CuerpoReleerEmpresas: {
+            /** @description Confirma el retiro: los ids de porConfirmar que se mostraron (igual que la query confirmar_retiro) */
+            confirmar_retiro: number[] | null;
+        };
         CuerpoResponderArgos: {
             cuerpo: string;
             /**
@@ -14293,15 +14317,39 @@ export interface components {
             id: number;
             nombre: string;
         };
+        EmpresaPorRetirar: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir
+             * @enum {string}
+             */
+            motivo: "inactiva_en_argos" | "fuera_de_alcance";
+            nombre: string;
+        };
         EmpresaRef: {
             /** Format: int64 */
             empresaId: number;
             nombre: string;
         };
         EmpresaResumen: {
+            /** @description Solo presente (true) si es una empresa de prueba: datos ficticios, ningún mensaje, correo, push ni llamada sale */
+            demo?: boolean;
             /** Format: int64 */
             id: number;
             nombre: string;
+        };
+        EmpresaRetirada: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir
+             * @enum {string}
+             */
+            motivo: "inactiva_en_argos" | "fuera_de_alcance";
+            nombre: string;
+            /** Format: date-time */
+            retiradaEn: string | null;
         };
         EncabezadoPWA: {
             /** @description Archivo de ejemplo (imagen, video o documento), subido antes como adjunto */
@@ -17702,12 +17750,21 @@ export interface components {
             conector?: components["schemas"]["Conector"];
             contratoArgos: string | null;
             contratoIris: string;
-            /** @description Empresas del alcance del token (lo que informó el canje) */
+            /** @description Empresas del alcance del token (las del canje más, desde la 0.18.0, las activas que agregan las relecturas; solo salen con el retiro confirmado) */
             empresas: components["schemas"]["EmpresaAlcance"][] | null;
+            /**
+             * Format: date-time
+             * @description Última relectura de las empresas en Argos (null = nunca)
+             */
+            empresasReleidasEn: string | null;
+            /** @description Contrato 0.18.0 §2.5: las que Argos desactivó o sacó del alcance; Iris las conserva solo de lectura */
+            empresasRetiradas: components["schemas"]["EmpresaRetirada"][] | null;
             fallos: components["schemas"]["FallosArgos"];
             /** @description Lo que Iris no hace por la versión de Argos (§4.1); vacío si Argos tiene todo */
             funcionesApagadas: components["schemas"]["FuncionApagada"][] | null;
             instantaneas: components["schemas"]["InstantaneaArgos"][] | null;
+            /** @description Retiro pendiente de confirmar: empresas que saldrían del alcance (la relectura automática nunca saca ni retira ninguna); ausente = nada pendiente */
+            retiroPendiente?: components["schemas"]["RetiroPendienteEmpresas"];
             /** @description La última primera sincronización del conector; ausente = no ha empezado */
             sincronizacion?: components["schemas"]["Sincronizacion"];
             versionArgos: string | null;
@@ -21300,7 +21357,7 @@ export interface components {
          * @description Permiso del ACL: nombre de la acción (`modulo.verbo`). Catálogo en internal/nucleo/permisos.go.
          * @enum {string}
          */
-        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.anotar_tv" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reintentar_tv" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
+        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.releer_empresas" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.anotar_tv" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reintentar_tv" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
         PermisoInfo: {
             /** @description Se puede poner en un rol a medida. portal_argos.* no: solo los lleva integracion_argos y solo se ejercen con el token_portal */
             asignable: boolean;
@@ -22046,6 +22103,8 @@ export interface components {
             errors?: components["schemas"]["ErrorCampo"][] | null;
             /** @description monto_cambio: el monto actual (decimal con dos decimales) */
             montoActual?: string;
+            /** @description plan_cambiado: las empresas que saldrían ahora del alcance del conector (confirma esta lista) */
+            porConfirmar?: components["schemas"]["EmpresaPorRetirar"][] | null;
             /**
              * Format: int64
              * @description solicitud_abierta: la solicitud abierta (contrato con Argos §11.7)
@@ -22870,6 +22929,43 @@ export interface components {
             /** @description true: Argos no respondió y los resultados salen de las instantáneas locales (solo clientes ya abiertos) */
             stale: boolean;
         };
+        ResultadoEmpresas: {
+            /** @description Las activas que trajo Argos (se agregan al alcance del conector) */
+            activas: number[] | null;
+            /** @description Con nombre o NIT nuevos */
+            actualizadas: number[] | null;
+            /** Format: int64 */
+            conectorId: number;
+            /** @description Marcadas como demo en esta relectura (es_demo) */
+            demo: number[] | null;
+            /** @description Solo con el retiro confirmado: las que salieron del alcance del conector (las retiradas y las manuales, que solo salen del alcance) */
+            fueraDeAlcance: number[] | null;
+            /**
+             * Format: int64
+             * @description Empresas que devolvió Argos (activas e inactivas)
+             */
+            leidas: number;
+            /** @description Argos devolvió la lista vacía: por seguridad no se tocó nada */
+            listaVacia: boolean;
+            /** @description Registradas en esta relectura */
+            nuevas: number[] | null;
+            /** @enum {string} */
+            origen: "sincronizacion" | "revision" | "boton" | "webhook";
+            /** @description La respuesta de Argos traía cursor o nextCursor (puede estar incompleta): no salió ninguna empresa del alcance, tampoco confirmando */
+            paginada: boolean;
+            /** @description Solo el botón sin confirmar: las que saldrían del alcance (y se retirarían si son de origen argos). No salió ninguna: para confirmar, vuelve a llamar con confirmar_retiro y estos ids */
+            porConfirmar: components["schemas"]["EmpresaPorRetirar"][] | null;
+            /** @description Retiradas que volvieron activas */
+            reactivadas: number[] | null;
+            /** @description Solo con el retiro confirmado: las de origen argos retiradas (activa: false o dejaron de venir); solo lectura, nunca se borran */
+            retiradas: number[] | null;
+            /** @description Lo que saldría del alcance y quedó pendiente de confirmar con «Releer empresas» (la relectura automática nunca saca ni retira ninguna) */
+            retiroPendiente: components["schemas"]["EmpresaPorRetirar"][] | null;
+            /** @description Argos no trajo ninguna empresa activa (o la lista vacía): por seguridad no se tocó nada, tampoco confirmando */
+            sinActivas: boolean;
+            /** @description Argos no tiene la lectura de empresas (anterior a la 0.18.0): Iris sigue con las empresas del canje y nada cambió */
+            sinRuta: boolean;
+        };
         ResultadoFusion: {
             destino: components["schemas"]["Ticket"];
             /** @description El duplicado, ya cerrado */
@@ -23023,6 +23119,15 @@ export interface components {
             slaVencidos: number;
             /** @description Hasta 5 tickets nuevos o abiertos con el SLA de resolución en riesgo o vencido; el que vence antes primero */
             urgentes: components["schemas"]["Ticket"][] | null;
+        };
+        RetiroPendienteEmpresas: {
+            /**
+             * Format: date-time
+             * @description Desde cuándo está pendiente (el mismo conjunto de empresas)
+             */
+            desde: string;
+            /** @description Las que saldrían del alcance (y se retirarían si son de origen argos) */
+            empresas: components["schemas"]["EmpresaAlcance"][] | null;
         };
         RevisionCuentas: {
             data: components["schemas"]["TextoConCuenta"][] | null;
@@ -34352,6 +34457,110 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    releerEmpresasConector: {
+        parameters: {
+            query?: {
+                /** @description Confirma el retiro: los ids de porConfirmar que se mostraron, separados por comas (1,4). Sin él no sale ninguna empresa del alcance */
+                confirmar_retiro?: string;
+            };
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CuerpoReleerEmpresas"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoEmpresas"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

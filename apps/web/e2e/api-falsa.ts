@@ -180,6 +180,7 @@ export const PERMISOS_ADMIN: Permiso[] = [
     "integraciones.activar",
     "integraciones.conectar",
     "integraciones.revisar_version",
+    "integraciones.releer_empresas",
     "integraciones.sincronizar",
     "integraciones.desactivar",
     "integraciones.eliminar",

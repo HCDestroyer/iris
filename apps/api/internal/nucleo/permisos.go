@@ -301,6 +301,9 @@ const (
 	// PermIntegracionesRevisarVersion: releer ya la versión del otro sistema (diagnóstico del
 	// conector; POST /integraciones/conectores/{id}/revisar-version).
 	PermIntegracionesRevisarVersion Permiso = "integraciones.revisar_version"
+	// PermIntegracionesReleerEmpresas: releer ya las empresas de Argos («Releer empresas»,
+	// POST /integraciones/conectores/{id}/releer-empresas; contrato 0.18.0 §2.5). Solo admin.
+	PermIntegracionesReleerEmpresas Permiso = "integraciones.releer_empresas"
 	// PermIntegracionesSincronizar: reanudar o volver a lanzar la primera sincronización con Argos
 	// (contrato 0.8.0 §2.5).
 	PermIntegracionesSincronizar Permiso = "integraciones.sincronizar"
@@ -580,7 +583,7 @@ var PermisosSensibles = map[Permiso]bool{
 	PermUsuariosAsignarRol: true, PermUsuariosQuitarRol: true, PermUsuariosCerrarSesiones: true,
 	PermEmpresasCrear: true, PermEmpresasEditar: true, PermEmpresasAdoptar: true,
 	PermBuzonesCrear: true, PermBuzonesEditar: true, PermBuzonesActivar: true, PermBuzonesDesactivar: true,
-	PermIntegracionesConectar: true, PermIntegracionesActivar: true, PermIntegracionesDesactivar: true, PermIntegracionesEliminar: true, PermIntegracionesReintentar: true, PermIntegracionesRevisarVersion: true, PermIntegracionesSincronizar: true, PermIntegracionesReenviarWebhook: true,
+	PermIntegracionesConectar: true, PermIntegracionesActivar: true, PermIntegracionesDesactivar: true, PermIntegracionesEliminar: true, PermIntegracionesReintentar: true, PermIntegracionesRevisarVersion: true, PermIntegracionesReleerEmpresas: true, PermIntegracionesSincronizar: true, PermIntegracionesReenviarWebhook: true,
 	PermIntegracionesResolverPendiente: true, PermIntegracionesConfirmarCuentaBancaria: true, PermIntegracionesConfirmarCobro: true, PermPlantillasCrear: true, PermPlantillasEditar: true, PermPlantillasActivar: true, PermPlantillasDesactivar: true,
 	PermFactibilidadConfigurar: true, PermProspectosConfigurarSolicitudes: true, PermPortalEmitir: true, PermSSOEmitir: true,
 	PermPlantillasWhatsAppCrear: true, PermPlantillasWhatsAppEditar: true, PermPlantillasWhatsAppBorrar: true,
@@ -733,6 +736,7 @@ var Catalogo = []DefPermiso{
 	{PermIntegracionesEliminar, "Eliminar un conector apagado que ya no se usa (queda en la auditoría; sus credenciales se borran)"},
 	{PermIntegracionesReenviarWebhook, "Volver a mandar a Argos un aviso de Iris (webhook) que agotó sus reintentos, p. ej. el vínculo de un técnico"},
 	{PermIntegracionesReintentar, "Reintentar a mano una acción pendiente hacia Argos (fallida o agotada)"},
+	{PermIntegracionesReleerEmpresas, "Releer ya las empresas de Argos en un conector: registra las nuevas, actualiza nombres y retira (sin borrar) las que Argos desactivó o sacó del alcance"},
 	{PermIntegracionesResolverPendiente, "Dar por resuelta a mano una acción hacia Argos que Argos rechazó o que nació incompleta (ya corregida en Argos): no vuelve a salir y lo que esperaba por ella sale"},
 	{PermIntegracionesRevisarVersion, "Releer ya la versión de Argos en un conector (diagnóstico: la URL base y el status de la última lectura)"},
 	{PermIntegracionesSincronizar, "Reanudar o volver a lanzar la primera sincronización con Argos (solo lee de Argos: zonas, planes, routers, cuentas, clientes y servicios)"},

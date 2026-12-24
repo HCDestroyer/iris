@@ -335,7 +335,7 @@ func (m *Modulo) AplicarLlamadasEnWhatsApp(ctx context.Context, bd nucleo.BD, ca
 	if err != nil || f.MetaEstado != "pendiente" {
 		return err
 	}
-	cg, err := m.canalGraphDe(ctx, q, canalID)
+	cg, err := m.canalGraphDe(ctx, bd, canalID)
 	if err != nil {
 		return err
 	}
@@ -465,7 +465,7 @@ func nuevoPrepararComprobacion(m *Modulo) *auditoria.Caso[EntradaIDConv, canalPo
 			}
 			r := canalPorComprobar{canal: c}
 			if c.TipoConexion == ConexionAPI {
-				if r.graph, err = m.canalGraphDe(ctx, q, c.ID); err != nil {
+				if r.graph, err = m.canalGraphDe(ctx, t, c.ID); err != nil {
 					return canalPorComprobar{}, err
 				}
 			}

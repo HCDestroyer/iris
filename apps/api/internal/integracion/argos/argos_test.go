@@ -25,6 +25,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
@@ -73,11 +74,14 @@ func nuevoEntornoCon(t *testing.T, ajustar func(*argos.Config)) *entorno {
 		// Multiempresa: solo la empresa 1 (la que el Argos falso informa en el canje).
 		"DELETE FROM nucleo.usuarios_empresas WHERE empresa_id <> 1", "DELETE FROM nucleo.empresas WHERE id <> 1",
 		"INSERT INTO nucleo.empresas (id, nombre) VALUES (1, 'Empresa 1') ON CONFLICT (id) DO NOTHING",
+		// 0.18.0 §2.5: una prueba anterior pudo retirar la empresa 1.
+		"UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 1 AND NOT activa",
 	} {
 		if _, err := pool.Exec(context.Background(), sql); err != nil {
 			t.Fatal(err)
 		}
 	}
+	demo.Invalidar()
 	fa := nuevoArgosFalso(t)
 	cif := nuevoCifrador(t)
 	cola, err := integracion.NuevoClienteInsercion(pool, migraciones.EsquemaRiver, nil)

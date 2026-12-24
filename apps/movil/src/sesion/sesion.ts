@@ -27,6 +27,8 @@ export interface SesionCampo {
      * hasta el próximo GET /yo con señal).
      */
     permisos?: string[];
+    /** La empresa activa es de prueba (`empresaActiva.demo`): el encabezado muestra «Demo». */
+    demo?: boolean;
 }
 
 const HORA_MS = 60 * 60 * 1000;
@@ -112,6 +114,7 @@ export function sesionDesdeYo(yo: Schema<"Yo">, ahora = Date.now()): SesionCampo
         empresaActiva: yo.empresaActiva?.id ?? null,
         verificadoEn: ahora,
         permisos: yo.permisos ?? [],
+        ...(yo.empresaActiva?.demo ? { demo: true } : {}),
     };
 }
 

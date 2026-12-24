@@ -465,7 +465,7 @@ func nuevoPrevioLlamar(m *Modulo) *auditoria.Caso[EntradaLlamar, previoLlamar] {
 			if !activas {
 				return previoLlamar{}, llamadasInactivas()
 			}
-			cg, err := m.canalGraphDe(ctx, q, canal.ID)
+			cg, err := m.canalGraphDe(ctx, t, canal.ID)
 			if err != nil {
 				return previoLlamar{}, err
 			}
@@ -782,6 +782,10 @@ func (m *Modulo) Llamar(ctx context.Context, in EntradaLlamar) (Llamada, error) 
 		}
 	} else {
 		slog.WarnContext(ctx, "voz: la oferta SDP del navegador no pasa la validación; no se llama", "conversacion_id", in.ID, "motivo", err.Error())
+	}
+	// Empresa de prueba: ninguna llamada sale a Meta (docs/runbooks/demo.md §1.2).
+	if err := rechazarDemo(ctx, nucleo.BDDe(ctx), ptrEmpresa(empresaDeCtx(ctx))); err != nil {
+		return Llamada{}, err
 	}
 	pre, err := m.Voz.previoLlamar.Ejecutar(ctx, in)
 	if err != nil {
@@ -1221,7 +1225,7 @@ func (m *Modulo) despacharHuerfanas(ctx context.Context, bd nucleo.BD) error {
 	}
 	for _, h := range filas {
 		estado := "hecha"
-		cg, err := m.canalGraphDe(ctx, q, h.CanalID)
+		cg, err := m.canalGraphDe(ctx, bd, h.CanalID)
 		if err == nil {
 			err = m.graph().Accion(ctx, cg, h.CallID, MetaTerminar, "", false)
 		}
@@ -1348,7 +1352,7 @@ func (m *Modulo) resolverSolicitudes(ctx context.Context, bd nucleo.BD) error {
 		if ahora.Sub(ultima) >= 24*time.Hour {
 			r.Resultado = "vencida"
 		} else {
-			cg, err := m.canalGraphDe(ctx, q, p.CanalID)
+			cg, err := m.canalGraphDe(ctx, bd, p.CanalID)
 			if err != nil {
 				continue
 			}

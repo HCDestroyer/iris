@@ -1,6 +1,6 @@
 "use client";
 
-import { AvatarCuenta, Aviso, Boton, cn, EncabezadoPanel, FilaCuentaMenu, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
+import { AvatarCuenta, Aviso, Boton, cn, EncabezadoPanel, FilaCuentaMenu, FranjaDemo, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -64,8 +64,8 @@ export function Panel({ children }: { children: ReactNode }) {
     useEffect(
         () =>
             suscribirProblemasEmpresa((problema) => {
-                if (problema === "empresa_no_permitida") {
-                    // La guardada ya no es suya (o no hay conector): se olvida y se vuelve a preguntar.
+                if (problema === "empresa_no_permitida" || problema === "empresa_retirada") {
+                    // La guardada ya no es suya, no hay conector o Argos la retiró: se olvida y se vuelve a preguntar.
                     limpiarEmpresa();
                     setNoPermitida(true);
                 } else if (problema === "empresa_requerida") {
@@ -477,6 +477,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                                 }
                                 derecha={
                                     <>
+                                        {yo.empresaActiva?.demo ? <FranjaDemo forma="chip" /> : null}
                                         <BotonTelefono />
                                         <BotonRecibir />
                                         <BotonChatEquipo />

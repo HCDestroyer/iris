@@ -25,6 +25,7 @@ func (m *Modulo) Registrar(api huma.API) {
 	m.conexion.Registrar(api)
 	m.registrarCapacidades(api)
 	m.registrarRevisarVersion(api)
+	m.registrarReleerEmpresas(api)
 	m.registrarAbrirArgos(api)
 	m.registrarEstado(api)
 	// Cuentas recién cambiadas para la bienvenida (0.9.0 §12.5).

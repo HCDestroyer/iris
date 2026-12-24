@@ -6,10 +6,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Route } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
-import { Aviso, Boton, Campo, Dialogo, EsqueletoFilas, Insignia, LogoIris, Opciones, Seccion, Texto, UMBRAL_CERRAR_HOJA } from "../src/componentes";
+import { Aviso, Boton, Campo, Dialogo, EsqueletoFilas, Insignia, InsigniaDemo, LogoIris, Opciones, Seccion, Texto, UMBRAL_CERRAR_HOJA } from "../src/componentes";
 import { tonoVisible } from "../src/pantallas/Estado";
 import { fijarMovimientoReducido } from "../src/tema/movimiento";
 import { CLARO, crearTema, MOVIMIENTO, OSCURO, RADIO } from "../src/tema/tokens";
+import { sesionDesdeYo } from "../src/sesion/sesion";
+import { yo } from "./api-falsa";
 import { TemaDePrueba } from "./raiz";
 
 const plano = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, unknown>;
@@ -34,6 +36,13 @@ describe.each(["light", "dark"] as const)("identidad de la app (%s)", (esquema) 
         await montar(<Insignia tono="success" icono={Route} texto="En sitio" testID="ins" />);
         expect(plano("ins")).toMatchObject({ backgroundColor: c.fondoTono.success, borderRadius: RADIO.pildora });
         expect(StyleSheet.flatten(screen.getByText("En sitio").props.style)).toMatchObject({ color: c.insignia.success });
+    });
+
+    it("InsigniaDemo: «Demo» con el fondo y el texto de atención, y nombre accesible con lo que significa", async () => {
+        await montar(<InsigniaDemo />);
+        expect(plano("insignia-demo-chip")).toMatchObject({ backgroundColor: c.fondoTono.warning });
+        expect(StyleSheet.flatten(screen.getByText("Demo").props.style)).toMatchObject({ color: c.insignia.warning });
+        expect(screen.getByLabelText(/Instalación de demostración/)).toBeTruthy();
     });
 
     it("Campo: borde 3:1, foco índigo de 2 px, error debajo con ícono y deshabilitado legible (sin opacidad)", async () => {
@@ -230,4 +239,12 @@ it("el logo lleva el degradado índigo → cian de la marca (con texto blanco en
     const degradado = JSON.stringify([0, argb("#4f46e5"), 0.55, argb("#4338ca"), 1, argb("#0e7490")]);
     expect(dibujo).toContain(`"gradient":${degradado}`);
     expect(dibujo).toContain('"brushRef":"iris-degradado"');
+});
+
+
+describe("empresa de prueba", () => {
+    it("sesionDesdeYo marca demo solo si la empresa activa es de prueba", () => {
+        expect(sesionDesdeYo(yo(5, [{ id: 7, nombre: "Fibra Demo", demo: true }])).demo).toBe(true);
+        expect(sesionDesdeYo(yo()).demo).toBeUndefined();
+    });
 });

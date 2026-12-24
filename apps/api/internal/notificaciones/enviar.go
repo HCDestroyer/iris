@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	notificacionesbd "github.com/HCDestroyer/iris/apps/api/internal/notificaciones/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 )
 
@@ -243,7 +246,20 @@ func (m *Modulo) Enviar(ctx context.Context, envioID int64, ultimo bool) error {
 		})
 	}
 	r := ResultadoEnvio{EnvioID: listo.EnvioID, DispositivoID: listo.DispositivoID, Ultimo: ultimo}
-	nombre, err := m.cfg.FCM.Enviar(ctx, listo.Mensaje)
+	// Empresa de prueba (docs/runbooks/demo.md §1.2): el push no sale y queda como enviado. Empresa
+	// retirada: no sale ni queda como enviado; se pospone hasta que se reactive. Sin poder leer la
+	// marca, se pospone (nunca se descarta).
+	corte, err := m.cortaDemo(ctx, consultaEmpresaDispositivo, listo.DispositivoID)
+	if err != nil {
+		return river.JobSnooze(demoEspera)
+	}
+	if corte == demo.CorteRetirada {
+		return river.JobSnooze(demo.EsperaRetirada)
+	}
+	nombre := "demo:" + strconv.FormatInt(listo.EnvioID, 10)
+	if corte == demo.Sale {
+		nombre, err = m.cfg.FCM.Enviar(ctx, listo.Mensaje)
+	}
 	if err != nil {
 		var e *ErrorFCM
 		if !errors.As(err, &e) {

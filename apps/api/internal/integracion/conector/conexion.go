@@ -17,6 +17,7 @@ import (
 	conectorbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/conector/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Enlace de conexión (contrato Argos ↔ Horus §1.4, reutilizado con Argos y Horus):
@@ -206,6 +207,19 @@ type empresaAuditable struct {
 // «Empresa <id>» y el NIT si está vacío. Lo de un administrador (origen manual, o un nombre ya
 // puesto) no se toca.
 func registrarEmpresaCanje(ctx context.Context, t *auditoria.Tx, q *conectorbd.Queries, e EmpresaCanje) error {
+	if err := registrarDatosEmpresaCanje(ctx, t, q, e); err != nil {
+		return err
+	}
+	// Contrato §15: es_demo enciende la marca demo (docs/runbooks/demo.md); nunca la apaga.
+	cambio, err := demo.AplicarMarcaArgos(ctx, t, e.ID, e.EsDemo)
+	if err != nil || !cambio {
+		return err
+	}
+	return t.EmitirEnEmpresa("empresa.actualizada", &e.ID, map[string]any{"empresa_id": e.ID, "campos": []string{"demo"}})
+}
+
+// registrarDatosEmpresaCanje registra o completa el nombre y el NIT de la empresa.
+func registrarDatosEmpresaCanje(ctx context.Context, t *auditoria.Tx, q *conectorbd.Queries, e EmpresaCanje) error {
 	marcador := "Empresa " + itoa(e.ID)
 	nombre := e.Nombre
 	if nombre == "" {

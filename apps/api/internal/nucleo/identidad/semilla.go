@@ -3,6 +3,7 @@ package identidad
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -13,7 +14,7 @@ import (
 const candadoSemilla int64 = 0x1715_0002
 
 // SincronizarCatalogo deja nucleo.permisos igual a nucleo.Catalogo y los roles base
-// (nucleo.RolesBase) con exactamente sus permisos. Es idempotente y la corre `iris migrar`
+// (nucleo.RolesBase y nucleo.RolesDemo) con exactamente sus permisos. Es idempotente y la corre `iris migrar`
 // (y las pruebas). Usa un advisory lock para que dos instancias no choquen.
 //
 // No es un caso de uso: es la semilla del sistema, igual que una migración.
@@ -38,7 +39,8 @@ func SincronizarCatalogo(ctx context.Context, bd nucleo.BD) error {
 		if quitados > 0 {
 			slog.InfoContext(ctx, "semilla: permisos fuera del catálogo eliminados", "cantidad", quitados)
 		}
-		for _, r := range nucleo.RolesBase {
+		// Los roles base y sus variantes de demo (nucleo.RolesDemo, docs/runbooks/demo.md §3).
+		for _, r := range append(slices.Clone(nucleo.RolesBase), nucleo.RolesDemo()...) {
 			id, err := q.GuardarRolSistema(ctx, identidadbd.GuardarRolSistemaParams{Codigo: r.Codigo, Nombre: r.Nombre, Descripcion: r.Descripcion})
 			if err != nil {
 				return err
