@@ -9064,7 +9064,7 @@ export interface paths {
         put?: never;
         /**
          * Proponer la ruta del día de un técnico
-         * @description Permiso: `rutas.proponer`. Ordena las citas del técnico ese día (las ya en camino, en sitio o terminadas van primero, en el orden real) para llegar dentro de la ventana acordada con el cliente con el menor viaje (OSRM /table; trazo con /route), con la duración estimada por tipo de orden. Si OSRM no responde, ordena por ventana y distancia en línea recta y lo dice (`degradada`, `motivoMotor`). Crea o rehace el borrador (una publicada no se toca hasta publicar otra). 422 `ruta_vacia`, `demasiadas_paradas`, `validacion` (ordenIds). Emite `ruta.propuesta`.
+         * @description Permiso: `rutas.proponer`. Ordena las citas del técnico ese día (las ya en camino, en sitio o terminadas van primero, en el orden real) para llegar dentro de la ventana acordada con el cliente con el menor viaje (OSRM /table; trazo con /route), con la duración estimada por tipo de orden. Si OSRM no responde, ordena por ventana y distancia en línea recta y lo dice (`degradada`, `motivoMotor`). `salida` elige de dónde sale (422 `sin_base`, `sin_posicion`; `posicion` exige `campo.ver_posiciones`). `distanciaOriginalM` y `viajeOriginalSeg` dicen lo que se manejaría en el orden de las citas (el ahorro). Crea o rehace el borrador (una publicada no se toca hasta publicar otra). 422 `ruta_vacia`, `demasiadas_paradas`, `validacion` (ordenIds). Emite `ruta.propuesta`.
          */
         post: operations["proponerRuta"];
         delete?: never;
@@ -16781,6 +16781,11 @@ export interface components {
             /** @description Orden manual: todas las órdenes programadas del técnico ese día en el orden de visita (las ya en camino, en sitio o terminadas van primero en el orden real y se pueden omitir). Ausente = optimizada */
             ordenIds?: number[] | null;
             /**
+             * @description De dónde sale: base (la de la ficha del técnico; 422 sin_base), posicion (donde está ahora: solo hoy, con campo.ver_posiciones y una posición de menos de 2 h; 422 sin_posicion) o auto (por defecto). Con una orden en curso siempre se sigue desde ella
+             * @enum {string}
+             */
+            salida?: "auto" | "base" | "posicion";
+            /**
              * Format: int64
              * @description Usuario técnico (el tecnicoId de las órdenes)
              */
@@ -20925,6 +20930,11 @@ export interface components {
              */
             posicion: number;
             /**
+             * @description alta: orden de prioridad alta o ticket de prioridad alta o crítica; se visita lo antes posible sin fallar las ventanas. Vacío si oculta
+             * @enum {string}
+             */
+            prioridad: "normal" | "alta" | "";
+            /**
              * Format: int32
              * @description Llegada estimada después del fin de la ventana
              */
@@ -23053,6 +23063,8 @@ export interface components {
             zonaId: number | null;
         };
         Ruta: {
+            /** @description La recalculó Iris sola porque cambió una orden: sigue siendo un borrador hasta que alguien la publique */
+            automatica: boolean;
             /** @description true = sin OSRM: orden por ventana y distancia en línea recta (haversine × 1,3 a 30 km/h); tiempos aproximados */
             degradada: boolean;
             /** @description Una orden cambió de técnico o de hora (o entró una nueva ese día) después de proponerla: hay que volver a proponer. La publicada sigue vigente para el técnico hasta publicar otra */
@@ -23061,6 +23073,11 @@ export interface components {
             desactualizadaEn: string | null;
             /** Format: int32 */
             distanciaM: number;
+            /**
+             * Format: int32
+             * @description Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo
+             */
+            distanciaOriginalM: number | null;
             /** Format: int64 */
             empresaId: number | null;
             /**
@@ -23107,6 +23124,8 @@ export interface components {
              * @enum {string}
              */
             origenSalida: "base" | "posicion" | "ultima_parada" | "primera_parada";
+            /** @description Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está */
+            posicionOculta: boolean;
             /** Format: date-time */
             propuestaEn: string;
             /** Format: int64 */
@@ -23124,6 +23143,11 @@ export interface components {
              * @description Hora de salida (inicio del turno o la primera cita)
              */
             saleEn: string;
+            /**
+             * @description El punto de partida que pidió despacho (origenSalida dice cuál se usó)
+             * @enum {string}
+             */
+            salida: "auto" | "base" | "posicion";
             /**
              * Format: double
              * @description null si la salida es la posición del técnico y no puedes ver posiciones (campo.ver_posiciones)
@@ -23146,6 +23170,11 @@ export interface components {
             totalParadas: number;
             /** Format: int32 */
             version: number;
+            /**
+             * Format: int32
+             * @description Tiempo de manejo en el orden de las citas
+             */
+            viajeOriginalSeg: number | null;
             /** Format: int32 */
             viajeSeg: number;
         };
@@ -23171,6 +23200,8 @@ export interface components {
             version?: number;
         };
         RutaDetalle: {
+            /** @description La recalculó Iris sola porque cambió una orden: sigue siendo un borrador hasta que alguien la publique */
+            automatica: boolean;
             /** @description true = sin OSRM: orden por ventana y distancia en línea recta (haversine × 1,3 a 30 km/h); tiempos aproximados */
             degradada: boolean;
             /** @description Una orden cambió de técnico o de hora (o entró una nueva ese día) después de proponerla: hay que volver a proponer. La publicada sigue vigente para el técnico hasta publicar otra */
@@ -23179,6 +23210,11 @@ export interface components {
             desactualizadaEn: string | null;
             /** Format: int32 */
             distanciaM: number;
+            /**
+             * Format: int32
+             * @description Lo mismo visitando las paradas en el orden de sus citas; el ahorro es la diferencia con distanciaM (puede ser negativo: se maneja más para llegar dentro de las ventanas). null si no se sabe de dónde sale o en rutas propuestas antes de medirlo
+             */
+            distanciaOriginalM: number | null;
             /** Format: int64 */
             empresaId: number | null;
             /**
@@ -23230,6 +23266,8 @@ export interface components {
              */
             origenSalida: "base" | "posicion" | "ultima_parada" | "primera_parada";
             paradas: components["schemas"]["ParadaRuta"][] | null;
+            /** @description Sale de donde está el técnico y no puedes ver posiciones: sin salida, trazo, horas estimadas, viajes ni totales (0 o null no es un dato), porque dirían dónde está */
+            posicionOculta: boolean;
             /** Format: date-time */
             propuestaEn: string;
             /** Format: int64 */
@@ -23248,6 +23286,11 @@ export interface components {
              * @description Hora de salida (inicio del turno o la primera cita)
              */
             saleEn: string;
+            /**
+             * @description El punto de partida que pidió despacho (origenSalida dice cuál se usó)
+             * @enum {string}
+             */
+            salida: "auto" | "base" | "posicion";
             /**
              * Format: double
              * @description null si la salida es la posición del técnico y no puedes ver posiciones (campo.ver_posiciones)
@@ -23270,6 +23313,11 @@ export interface components {
             totalParadas: number;
             /** Format: int32 */
             version: number;
+            /**
+             * Format: int32
+             * @description Tiempo de manejo en el orden de las citas
+             */
+            viajeOriginalSeg: number | null;
             /** Format: int32 */
             viajeSeg: number;
         };

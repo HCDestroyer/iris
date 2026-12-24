@@ -267,6 +267,7 @@ describe("ruta propuesta frente a la real", () => {
         fija: false,
         llegadaEstimada: null,
         salidaEstimada: null,
+        prioridad: "normal",
         viajeSeg: 0,
         distanciaM: 0,
         esperaSeg: 0,
