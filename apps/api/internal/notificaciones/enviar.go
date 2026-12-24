@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	notificacionesbd "github.com/HCDestroyer/iris/apps/api/internal/notificaciones/bd"
@@ -243,7 +245,16 @@ func (m *Modulo) Enviar(ctx context.Context, envioID int64, ultimo bool) error {
 		})
 	}
 	r := ResultadoEnvio{EnvioID: listo.EnvioID, DispositivoID: listo.DispositivoID, Ultimo: ultimo}
-	nombre, err := m.cfg.FCM.Enviar(ctx, listo.Mensaje)
+	// Empresa de prueba (docs/runbooks/demo.md §1.2): el push no sale y queda como enviado. Sin poder
+	// leer la marca, se pospone (nunca se descarta).
+	corta, err := m.cortaDemo(ctx, `SELECT empresa_id FROM notificaciones.dispositivos WHERE id = $1`, listo.DispositivoID)
+	if err != nil {
+		return river.JobSnooze(demoEspera)
+	}
+	nombre := "demo:" + strconv.FormatInt(listo.EnvioID, 10)
+	if !corta {
+		nombre, err = m.cfg.FCM.Enviar(ctx, listo.Mensaje)
+	}
 	if err != nil {
 		var e *ErrorFCM
 		if !errors.As(err, &e) {

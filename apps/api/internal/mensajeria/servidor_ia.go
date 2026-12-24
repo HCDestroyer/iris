@@ -17,7 +17,6 @@ import (
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
-	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/voz"
 )
 
@@ -323,7 +322,7 @@ func (m *Modulo) clienteMotor(c conexionMotor, token []byte) (*voz.Cliente, erro
 
 func (m *Modulo) clienteCon(c conexionMotor, cert tls.Certificate, token []byte) (*voz.Cliente, error) {
 	return voz.NuevoCliente(voz.OpcionesCliente{URL: c.fila.Url, Huellas: c.huellas(), Cert: cert, Token: token,
-		VersionIris: m.versionIris(), Control: demo.Control("servidor de voz", controlIA(m.cfg.PermitirLoopbackIA)), Ahora: m.cfg.Ahora})
+		VersionIris: m.versionIris(), Control: controlIA(m.cfg.PermitirLoopbackIA), Ahora: m.cfg.Ahora})
 }
 
 // motorUtilizable: activado, compatible y contestando.

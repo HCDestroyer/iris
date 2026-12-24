@@ -81,8 +81,8 @@ func limpiarID(id string) string {
 // Enviar entrega el mensaje por SMTP con TLS implícito o STARTTLS obligatorio (si el servidor
 // no lo ofrece, se corta antes de AUTH y de enviar nada). Con usuario, AUTH PLAIN (ya sobre TLS).
 func Enviar(ctx context.Context, op Opciones, srv Servidor, s Saliente) error {
-	// Modo demo: nunca a un correo ficticio (y abrirSMTP corta el resto).
-	if err := demo.BloquearDestino("correo", s.Para.Address); err != nil {
+	// Nunca a un correo ficticio (@argos-demo.invalid, .invalid, example.com), en ninguna empresa.
+	if err := demo.RechazarFicticio("correo", s.Para.Address); err != nil {
 		return err
 	}
 	c, err := abrirSMTP(ctx, op, srv)
@@ -132,10 +132,6 @@ func ProbarSMTP(ctx context.Context, op Opciones, srv Servidor) error {
 }
 
 func abrirSMTP(ctx context.Context, op Opciones, srv Servidor) (*smtp.Client, error) {
-	// Modo demo: ni el envío ni la prueba abren la conexión.
-	if err := demo.Bloquear("correo"); err != nil {
-		return nil, err
-	}
 	var conn net.Conn
 	var err error
 	if srv.TLS == TLSNinguna {

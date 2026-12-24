@@ -48,6 +48,8 @@ type preparado struct {
 	Final   bool          `json:"final,omitempty"`
 	mensaje Mensaje
 	r       *resuelto
+	// empresas que deciden si el aviso sale (la del aviso y la dueña del número).
+	empresas []*int64
 }
 
 type entradaRegistrar struct {
@@ -206,7 +208,8 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 				delete(datos, "cliente_codigo")
 				delete(datos, "plan")
 			}
-			return preparado{Accion: accionEnviar, r: r, mensaje: Mensaje{AvisoID: a.ID, Destino: *a.Destino, Plantilla: p, Variables: variables, Datos: datos}}, nil
+			return preparado{Accion: accionEnviar, r: r, mensaje: Mensaje{AvisoID: a.ID, Destino: *a.Destino, Plantilla: p, Variables: variables, Datos: datos},
+				empresas: []*int64{&a.EmpresaID, r.empresa()}}, nil
 		},
 	})
 }
@@ -392,7 +395,14 @@ func (m *Modulo) procesarEnvio(ctx context.Context, id uuid.UUID, ultimo bool) (
 	case accionEsperar:
 		return p.Espera, nil
 	}
-	res, errEnvio := p.r.a.EnviarPlantilla(ctx, p.mensaje)
+	res, demoCorta, espera := cortarDemo(ctx, p.empresas...)
+	if espera > 0 {
+		return espera, nil
+	}
+	var errEnvio error
+	if !demoCorta {
+		res, errEnvio = p.r.a.EnviarPlantilla(ctx, p.mensaje)
+	}
 	in := entradaRegistrar{AvisoID: id, Ultimo: ultimo}
 	var ec *ErrorCanal
 	switch {

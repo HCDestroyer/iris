@@ -23,7 +23,6 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
-	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Cliente HTTP genérico hacia la API REST de un conector (Argos, Horus): base + /api/v1,
@@ -439,12 +438,6 @@ func (c *Cliente) una(ctx context.Context, metodo, ruta string, consulta url.Val
 }
 
 func (c *Cliente) unaCuerpo(ctx context.Context, metodo, ruta string, consulta url.Values, lector io.Reader, tipo string, destino any, clave string) error {
-	// Modo demo: una escritura (lleva Idempotency-Key) no sale, también con un *http.Client propio.
-	if clave != "" {
-		if err := demo.Bloquear("escritura " + metodo + " " + ruta); err != nil {
-			return err
-		}
-	}
 	ctx, cancelar := context.WithTimeout(ctx, c.timeout)
 	defer cancelar()
 	u := c.base + "/api/v1" + ruta

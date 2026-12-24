@@ -17,8 +17,6 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/emiago/sipgo/sip"
-
-	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Límites de los mensajes.
@@ -108,10 +106,6 @@ type OpcionesWSS struct {
 
 // Conectar abre wss://host:puerto/ruta con el subprotocolo sip y el certificado fijado.
 func Conectar(ctx context.Context, o OpcionesWSS) (*websocket.Conn, string, error) {
-	// Modo demo: no se abre la conexión SIP con la centralita (ni llamadas ni registro).
-	if err := demo.Bloquear("centralita sip"); err != nil {
-		return nil, "", err
-	}
 	if o.Plazo <= 0 {
 		o.Plazo = 10 * time.Second
 	}

@@ -40,8 +40,11 @@ type UsuarioDemo struct {
 	Nombre string
 }
 
-// CorreoDemo: «<rol>NN@iris.argos-demo.invalid».
-func CorreoDemo(rol string, n int) string { return fmt.Sprintf("%s%02d@%s", rol, n, DominioCorreo) }
+// CorreoDemo: «<rol>NN.e<empresa>@iris.argos-demo.invalid» (la empresa en el correo: cada empresa de
+// prueba tiene sus propios usuarios).
+func CorreoDemo(rol string, n int, empresa int64) string {
+	return fmt.Sprintf("%s%02d.e%d@%s", rol, n, empresa, DominioCorreo)
+}
 
 // usuarios crea (por el caso de uso usuarios.crear) los que falten. Los usuarios sobreviven a
 // --reiniciar: no son actividad, y así sus contraseñas siguen valiendo. La contraseña de uno nuevo
@@ -50,10 +53,10 @@ func (s *Sembrador) usuarios(ctx context.Context) error {
 	var nuevos []string
 	for _, p := range plantillaUsuarios {
 		for n := 1; n <= p.Cantidad; n++ {
-			correo := CorreoDemo(p.Rol, n)
+			correo := CorreoDemo(p.Rol, n, s.op.Empresa)
 			// El nombre se sortea siempre, exista o no, para que lo que sigue no dependa de eso.
 			nombre := nombres[s.rng.IntN(len(nombres))] + " " + apellidos[s.rng.IntN(len(apellidos))]
-			clave := "demo:usuario:" + correo
+			clave := fmt.Sprintf("demo:%d:usuario:%s", s.op.Empresa, correo)
 			if _, ok, err := s.registrado(ctx, clave); err != nil {
 				return err
 			} else if ok {
@@ -72,7 +75,7 @@ func (s *Sembrador) usuarios(ctx context.Context) error {
 				}
 				u, err := s.d.Identidad.CrearUsuario.Ejecutar(s.ctx, identidad.EntradaCrearUsuario{
 					Nombre: nombre, Correo: correo, Contrasena: secreto[:24], Tipo: "persona",
-					Roles: []identidad.AsignacionRol{{Rol: p.Rol}}, Empresas: s.res.Empresas,
+					Roles: []identidad.AsignacionRol{{Rol: p.Rol}}, Empresas: []int64{s.op.Empresa},
 				})
 				if err != nil {
 					return fmt.Errorf("crear %s: %w", correo, err)
@@ -95,13 +98,13 @@ func (s *Sembrador) usuarios(ctx context.Context) error {
 	return nil
 }
 
-// Usuarios devuelve los usuarios de demo registrados de un rol, en orden.
+// Usuarios devuelve los usuarios de demo de la empresa con un rol, en orden.
 func Usuarios(ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, rol string) ([]UsuarioDemo, error) {
-	rows, err := db.Query(ctx, `SELECT u.id, $1::text, u.correo, u.nombre FROM demo.registro r
+}, empresa int64, rol string) ([]UsuarioDemo, error) {
+	rows, err := db.Query(ctx, `SELECT u.id, $2::text, u.correo, u.nombre FROM demo.registro r
 		JOIN nucleo.usuarios u ON u.id = r.entidad_id
-		WHERE r.entidad = 'usuario' AND u.correo LIKE $1 || '%@`+DominioCorreo+`' ORDER BY u.correo`, rol)
+		WHERE r.entidad = 'usuario' AND r.empresa_id = $1 AND u.correo LIKE $2 || '%@`+DominioCorreo+`' ORDER BY u.correo`, empresa, rol)
 	if err != nil {
 		return nil, err
 	}

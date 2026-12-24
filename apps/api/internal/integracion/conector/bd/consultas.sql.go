@@ -221,7 +221,7 @@ const completarEmpresaCanje = `-- name: CompletarEmpresaCanje :one
 UPDATE nucleo.empresas
 SET nombre = $1, nit = $2, version = version + 1, sincronizado_en = now(), updated_at = now()
 WHERE id = $3 AND origen = 'argos'
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por
 `
 
 type CompletarEmpresaCanjeParams struct {
@@ -244,6 +244,10 @@ func (q *Queries) CompletarEmpresaCanje(ctx context.Context, arg CompletarEmpres
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }
@@ -627,7 +631,7 @@ const crearEmpresaCanje = `-- name: CrearEmpresaCanje :one
 INSERT INTO nucleo.empresas (id, nombre, nit, origen, sincronizado_en)
 VALUES ($1, $2, $3, 'argos', now())
 ON CONFLICT (id) DO NOTHING
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por
 `
 
 type CrearEmpresaCanjeParams struct {
@@ -649,6 +653,10 @@ func (q *Queries) CrearEmpresaCanje(ctx context.Context, arg CrearEmpresaCanjePa
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }
@@ -716,7 +724,7 @@ func (q *Queries) EliminarConector(ctx context.Context, arg EliminarConectorPara
 
 const empresaCanjeParaActualizar = `-- name: EmpresaCanjeParaActualizar :one
 
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at FROM nucleo.empresas WHERE id = $1 FOR UPDATE
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = $1 FOR UPDATE
 `
 
 // Empresas ------------------------------------------------------------------
@@ -733,6 +741,10 @@ func (q *Queries) EmpresaCanjeParaActualizar(ctx context.Context, id int64) (Nuc
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }

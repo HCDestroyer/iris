@@ -32,7 +32,8 @@ func (s *Sembrador) cargarClientes(ctx context.Context) error {
 		FROM integracion.argos_clientes c
 		LEFT JOIN LATERAL (SELECT id, lat, lon, zona_id, estado FROM integracion.argos_servicios s
 			WHERE s.cliente_id = c.id ORDER BY (s.estado = 'retirado'), s.id LIMIT 1) sv ON true
-		ORDER BY c.id`)
+		WHERE c.empresa_id = $1
+		ORDER BY c.id`, s.op.Empresa)
 	if err != nil {
 		return err
 	}
@@ -48,7 +49,7 @@ func (s *Sembrador) cargarClientes(ctx context.Context) error {
 	return nil
 }
 
-// clienteAl elige un cliente de la empresa dada (0 = cualquiera) con el generador del elemento.
+// clienteAl elige un cliente de la empresa demo con el generador del elemento.
 func (s *Sembrador) clienteAl(r interface{ IntN(int) int }) Cliente {
 	return s.clientes[r.IntN(len(s.clientes))]
 }

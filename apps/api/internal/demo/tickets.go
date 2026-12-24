@@ -83,11 +83,11 @@ func (s *Sembrador) tickets(ctx context.Context) error {
 	if len(cats) == 0 {
 		return errors.New("no hay categorías de tickets (¿corriste iris migrar?)")
 	}
-	agentes, err := Usuarios(ctx, s.d.Pool, "soporte")
+	agentes, err := Usuarios(ctx, s.d.Pool, s.op.Empresa, "soporte")
 	if err != nil || len(agentes) == 0 {
 		return fmt.Errorf("sin usuarios de soporte del demo: %w", err)
 	}
-	sup, err := Usuarios(ctx, s.d.Pool, "supervisor")
+	sup, err := Usuarios(ctx, s.d.Pool, s.op.Empresa, "supervisor")
 	if err != nil || len(sup) == 0 {
 		return fmt.Errorf("sin supervisor del demo: %w", err)
 	}
@@ -95,7 +95,7 @@ func (s *Sembrador) tickets(ctx context.Context) error {
 	// Tickets ya sembrados por cliente: un duplicado se fusiona en uno del mismo cliente.
 	porCliente := map[int64][]int64{}
 	prev, err := s.d.Pool.Query(ctx, `SELECT t.cliente_id, t.id FROM soporte.tickets t
-		JOIN demo.registro r ON r.entidad = 'ticket' AND r.entidad_id = t.id WHERE t.cliente_id IS NOT NULL ORDER BY t.id`)
+		JOIN demo.registro r ON r.entidad = 'ticket' AND r.entidad_id = t.id AND r.empresa_id = $1 WHERE t.cliente_id IS NOT NULL ORDER BY t.id`, s.op.Empresa)
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Sembrador) tickets(ctx context.Context) error {
 		return err
 	}
 	for i := 1; i <= total; i++ {
-		clave := fmt.Sprintf("demo:%d:ticket:%05d", s.op.Semilla, i)
+		clave := fmt.Sprintf("demo:%d:%d:ticket:%05d", s.op.Empresa, s.op.Semilla, i)
 		if id, ok, err := s.registrado(ctx, clave); err != nil {
 			return err
 		} else if ok {

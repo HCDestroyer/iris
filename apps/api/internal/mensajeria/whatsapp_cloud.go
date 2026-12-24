@@ -88,8 +88,8 @@ type metaError struct {
 }
 
 func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resultado, error) {
-	// Modo demo: nunca a un número ficticio (ni a ninguno: el cliente de Meta también corta).
-	if err := demo.BloquearDestino("whatsapp", msg.Destino); err != nil {
+	// Nunca a un número ficticio (bloques de Ofcom para ficción), en ninguna empresa.
+	if err := demo.RechazarFicticio("whatsapp", msg.Destino); err != nil {
 		return Resultado{}, err
 	}
 	pm, ok := w.plantillas[msg.Plantilla.Codigo]
@@ -156,7 +156,7 @@ func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resul
 // EnviarConversacion manda texto (dentro de la ventana de 24 h), un medio (lo sube primero a
 // /{phone_number_id}/media) o una plantilla.
 func (w *whatsappCloud) EnviarConversacion(ctx context.Context, msg MensajeSaliente) (Resultado, error) {
-	if err := demo.BloquearDestino("whatsapp", msg.Destino); err != nil {
+	if err := demo.RechazarFicticio("whatsapp", msg.Destino); err != nil {
 		return Resultado{}, err
 	}
 	if msg.Plantilla != nil {

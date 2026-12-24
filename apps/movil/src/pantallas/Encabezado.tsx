@@ -8,7 +8,7 @@ import { buscarOrdenes, CHIPS_DIA, ESPERA_BUSQUEDA_MS, chipDe, citasDelDia, esVi
 import { ChevronRight, Search } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
-import { BotonRedondo, Campo, Dialogo, Pila, Texto, Tocable } from "../componentes";
+import { BotonRedondo, Campo, Dialogo, InsigniaDemo, Pila, Texto, Tocable } from "../componentes";
 import { IndicadorTelefono } from "./Telefono";
 import { useAgenda } from "../campo/agenda";
 import { useDemorado } from "../campo/demora";
@@ -31,7 +31,10 @@ export function Encabezado({ alEntrar, alElegirEmpresa }: SalidasEstado) {
         <View testID="encabezado-campo" style={estilos.encabezado}>
             <View style={estilos.fila}>
                 <View style={[estilos.flex, estilos.titulos]}>
-                    <Text style={[estilos.textoFecha, { color: colores.textoSuave }]}>{fechaEncabezado()}</Text>
+                    <View style={estilos.filaFecha}>
+                        <Text style={[estilos.textoFecha, { color: colores.textoSuave }]}>{fechaEncabezado()}</Text>
+                        {sesion.demo ? <InsigniaDemo /> : null}
+                    </View>
                     {deDia ? (
                         <Text accessibilityRole="header" style={[estilos.saludo, { color: colores.texto }]}>
                             Hola, {primerNombre(sesion.nombre)}
@@ -204,6 +207,7 @@ const estilos = StyleSheet.create({
     encabezado: { gap: 12, paddingTop: 8 },
     fila: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
     titulos: { gap: 6 },
+    filaFecha: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
     fecha: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
     textoFecha: { fontSize: 13, fontWeight: "500" },
     saludo: { fontSize: 32, lineHeight: 34, fontWeight: "700", letterSpacing: -0.96 },

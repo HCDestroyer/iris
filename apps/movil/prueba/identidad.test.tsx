@@ -10,6 +10,8 @@ import { Aviso, Boton, Campo, Dialogo, EsqueletoFilas, Insignia, InsigniaDemo, L
 import { tonoVisible } from "../src/pantallas/Estado";
 import { fijarMovimientoReducido } from "../src/tema/movimiento";
 import { CLARO, crearTema, MOVIMIENTO, OSCURO, RADIO } from "../src/tema/tokens";
+import { sesionDesdeYo } from "../src/sesion/sesion";
+import { yo } from "./api-falsa";
 import { TemaDePrueba } from "./raiz";
 
 const plano = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, unknown>;
@@ -239,3 +241,10 @@ it("el logo lleva el degradado índigo → cian de la marca (con texto blanco en
     expect(dibujo).toContain('"brushRef":"iris-degradado"');
 });
 
+
+describe("empresa de prueba", () => {
+    it("sesionDesdeYo marca demo solo si la empresa activa es de prueba", () => {
+        expect(sesionDesdeYo(yo(5, [{ id: 7, nombre: "Fibra Demo", demo: true }])).demo).toBe(true);
+        expect(sesionDesdeYo(yo()).demo).toBeUndefined();
+    });
+});

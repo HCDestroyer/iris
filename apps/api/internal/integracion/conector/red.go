@@ -8,8 +8,6 @@ import (
 	"net/netip"
 	"syscall"
 	"time"
-
-	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Protección contra SSRF. La URL del otro sistema (Argos, Horus) la escribe un administrador
@@ -86,9 +84,8 @@ func NuevoHTTP(permitidas []netip.Prefix) *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	t.DialContext = d.DialContext
-	// Modo demo (IRIS_DEMO=1): ninguna escritura ni webhook sale hacia Argos u Horus.
 	return &http.Client{
-		Transport:     demo.Transporte(t, "conector", demo.Escrituras),
+		Transport:     t,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }

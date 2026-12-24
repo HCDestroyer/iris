@@ -22,6 +22,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Webhooks Iris → Argos (contrato 0.6.0 §6.6, forma de 0.6.1). Siguen la regla del outbox: el
@@ -200,6 +201,18 @@ func (m *Modulo) SuscribirWebhooks(bus *integracion.Bus, bd nucleo.BD) {
 		AuditarExito: func(struct{}) bool { return false },
 		Logica: func(ctx context.Context, t *auditoria.Tx, in entradaProgramarWebhook) (struct{}, error) {
 			e := in.Evento
+			// La historia que siembra `iris demo` en una empresa de prueba no sale a Argos: exige las dos
+			// cosas (la marca del comando en el outbox y la empresa demo). Sin poder leer la marca, se
+			// reintenta (el error vuelve al relay).
+			if e.HistoriaDemo && e.EmpresaID != nil {
+				es, err := demo.EsDemo(ctx, t, *e.EmpresaID)
+				if err != nil {
+					return struct{}{}, fmt.Errorf("%w: %w", demo.ErrMarcaIlegible, err)
+				}
+				if es {
+					return struct{}{}, nil
+				}
+			}
 			payload, ok := payloadArgos(e.Evento, e.Payload)
 			if !ok {
 				return struct{}{}, nil

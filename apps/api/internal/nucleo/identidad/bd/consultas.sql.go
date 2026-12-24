@@ -500,7 +500,7 @@ func (q *Queries) CrearAccesoPortal(ctx context.Context, arg CrearAccesoPortalPa
 
 const crearEmpresa = `-- name: CrearEmpresa :one
 INSERT INTO nucleo.empresas (id, nombre, nit, origen) VALUES ($1, $2, $3, 'manual')
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por
 `
 
 type CrearEmpresaParams struct {
@@ -521,6 +521,10 @@ func (q *Queries) CrearEmpresa(ctx context.Context, arg CrearEmpresaParams) (Nuc
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }
@@ -907,7 +911,7 @@ const editarEmpresa = `-- name: EditarEmpresa :one
 UPDATE nucleo.empresas
 SET nombre = $1, nit = $2, version = version + 1, updated_at = now()
 WHERE id = $3 AND version = $4
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por
 `
 
 type EditarEmpresaParams struct {
@@ -934,6 +938,10 @@ func (q *Queries) EditarEmpresa(ctx context.Context, arg EditarEmpresaParams) (N
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }
@@ -976,7 +984,7 @@ func (q *Queries) EliminarToken(ctx context.Context, arg EliminarTokenParams) (N
 }
 
 const empresaPorID = `-- name: EmpresaPorID :one
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at FROM nucleo.empresas WHERE id = $1
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = $1
 `
 
 func (q *Queries) EmpresaPorID(ctx context.Context, id int64) (NucleoEmpresa, error) {
@@ -991,12 +999,16 @@ func (q *Queries) EmpresaPorID(ctx context.Context, id int64) (NucleoEmpresa, er
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }
 
 const empresaPorIDParaActualizar = `-- name: EmpresaPorIDParaActualizar :one
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at FROM nucleo.empresas WHERE id = $1 FOR UPDATE
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) EmpresaPorIDParaActualizar(ctx context.Context, id int64) (NucleoEmpresa, error) {
@@ -1011,6 +1023,10 @@ func (q *Queries) EmpresaPorIDParaActualizar(ctx context.Context, id int64) (Nuc
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Demo,
+		&i.DemoOrigen,
+		&i.DemoMarcadaEn,
+		&i.DemoMarcadaPor,
 	)
 	return i, err
 }
@@ -1105,7 +1121,7 @@ func (q *Queries) EmpresasDeUsuarios(ctx context.Context, usuarios []int64) ([]E
 }
 
 const empresasPorIDs = `-- name: EmpresasPorIDs :many
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at FROM nucleo.empresas WHERE id = ANY($1::bigint[]) ORDER BY nombre, id
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas WHERE id = ANY($1::bigint[]) ORDER BY nombre, id
 `
 
 func (q *Queries) EmpresasPorIDs(ctx context.Context, ids []int64) ([]NucleoEmpresa, error) {
@@ -1126,6 +1142,10 @@ func (q *Queries) EmpresasPorIDs(ctx context.Context, ids []int64) ([]NucleoEmpr
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Demo,
+			&i.DemoOrigen,
+			&i.DemoMarcadaEn,
+			&i.DemoMarcadaPor,
 		); err != nil {
 			return nil, err
 		}
@@ -1389,7 +1409,7 @@ func (q *Queries) ListarAccesos(ctx context.Context, arg ListarAccesosParams) ([
 }
 
 const listarEmpresas = `-- name: ListarEmpresas :many
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at FROM nucleo.empresas
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por FROM nucleo.empresas
 WHERE id > $1 AND ($2::boolean OR id = ANY($3::bigint[]))
 ORDER BY id LIMIT $4
 `
@@ -1425,6 +1445,10 @@ func (q *Queries) ListarEmpresas(ctx context.Context, arg ListarEmpresasParams) 
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Demo,
+			&i.DemoOrigen,
+			&i.DemoMarcadaEn,
+			&i.DemoMarcadaPor,
 		); err != nil {
 			return nil, err
 		}

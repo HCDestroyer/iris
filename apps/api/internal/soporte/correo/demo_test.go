@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/mail"
+	"net/netip"
 	"sync/atomic"
 	"testing"
 
@@ -12,9 +13,9 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte/correo"
 )
 
-// Modo demo: ni el envío ni la prueba SMTP abren la conexión.
-func TestDemoNoAbreSMTP(t *testing.T) {
-	defer demo.Fijar(true)()
+// Un correo ficticio (@argos-demo.invalid, .invalid, example.com) se rechaza siempre, en cualquier
+// empresa, sin abrir la conexión; uno real sí la abre.
+func TestCorreoFicticioSeRechazaSiempre(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -31,26 +32,21 @@ func TestDemoNoAbreSMTP(t *testing.T) {
 			_ = c.Close()
 		}
 	}()
-	puerto := l.Addr().(*net.TCPAddr).Port
+	srv := correo.Servidor{Host: "127.0.0.1", Puerto: l.Addr().(*net.TCPAddr).Port, TLS: "starttls"}
 	op := correo.Opciones{RedesPermitidas: nil}
-	srv := correo.Servidor{Host: "127.0.0.1", Puerto: puerto, TLS: "starttls"}
-	s := correo.Saliente{De: mail.Address{Address: "iris@kns.gt"}, Para: mail.Address{Address: "ana@kns.gt"}, Asunto: "x", Texto: "x"}
-	if err := correo.Enviar(context.Background(), op, srv, s); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("el envío debe cortarse, vino %v", err)
+	salida := func(para string) correo.Saliente {
+		return correo.Saliente{De: mail.Address{Address: "iris@kns.gt"}, Para: mail.Address{Address: para}, Asunto: "x", Texto: "x"}
 	}
-	if err := correo.ProbarSMTP(context.Background(), op, srv); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("la prueba SMTP debe cortarse, vino %v", err)
+	for _, para := range []string{"ana@argos-demo.invalid", "tecnico01.e12@iris.argos-demo.invalid", "x@example.com"} {
+		if err := correo.Enviar(context.Background(), op, srv, salida(para)); !errors.Is(err, demo.ErrDestinoFicticio) {
+			t.Fatalf("%s: un correo ficticio se rechaza, vino %v", para, err)
+		}
 	}
 	if conexiones.Load() != 0 {
-		t.Fatalf("con IRIS_DEMO=1 hubo %d conexiones; deben ser 0", conexiones.Load())
+		t.Fatalf("a un destino ficticio no se abre la conexión; hubo %d", conexiones.Load())
 	}
-}
-
-// Modo demo: un correo ficticio (@argos-demo.invalid, .invalid, example.com) se niega como tal.
-func TestDemoNiegaCorreosFicticios(t *testing.T) {
-	defer demo.Fijar(true)()
-	s := correo.Saliente{De: mail.Address{Address: "iris@kns.gt"}, Para: mail.Address{Address: "ana@argos-demo.invalid"}, Asunto: "x", Texto: "x"}
-	if err := correo.Enviar(context.Background(), correo.Opciones{}, correo.Servidor{Host: "127.0.0.1", Puerto: 1, TLS: "tls"}, s); !errors.Is(err, demo.ErrDestinoFicticio) {
-		t.Fatalf("un correo ficticio debe negarse como tal, vino %v", err)
+	_ = correo.Enviar(context.Background(), correo.Opciones{RedesPermitidas: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, srv, salida("ana@kns.gt"))
+	if conexiones.Load() == 0 {
+		t.Fatal("a un destino real sí se abre la conexión")
 	}
 }

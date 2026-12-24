@@ -1008,6 +1008,29 @@ type ComercialUmbralesFactibilidad struct {
 	UpdatedAt time.Time
 }
 
+type DemoCorrida struct {
+	ID          int64
+	EmpresaID   int64
+	Semilla     int64
+	Hoy         time.Time
+	Estado      string
+	Resumen     []byte
+	IniciadaEn  time.Time
+	TerminadaEn *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type DemoRegistro struct {
+	Clave     string
+	EmpresaID int64
+	Entidad   string
+	EntidadID int64
+	CorridaID *int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type IntegracionAbrirArgosCuota struct {
 	UsuarioID int64
 	Inicio    time.Time
@@ -1468,6 +1491,7 @@ type IntegracionOutbox struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	FallidoEn      *time.Time
+	HistoriaDemo   bool
 }
 
 type IntegracionPendiente struct {
@@ -3239,6 +3263,10 @@ type NucleoEmpresa struct {
 	Version        int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Demo           bool
+	DemoOrigen     *string
+	DemoMarcadaEn  *time.Time
+	DemoMarcadaPor *int64
 }
 
 type NucleoIdempotencium struct {

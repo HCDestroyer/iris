@@ -262,7 +262,15 @@ func (m *Modulo) EnviarCorreo(ctx context.Context, id int64, ultimo bool) error 
 	case c.Emisor == nil:
 		errEnvio, ultimo = fmt.Errorf("no hay correo saliente del sistema configurado"), true
 	default:
-		errEnvio = c.Emisor.Enviar(ctx, c.Para, c.Asunto, c.Texto, c.MessageID)
+		// Empresa de prueba (docs/runbooks/demo.md §1.2): no sale y queda como enviado. Sin poder
+		// leer la marca, se pospone (nunca se descarta).
+		corta, err := m.cortaDemo(ctx, `SELECT empresa_id FROM notificaciones.correos WHERE id = $1`, id)
+		if err != nil {
+			return river.JobSnooze(demoEspera)
+		}
+		if !corta {
+			errEnvio = c.Emisor.Enviar(ctx, c.Para, c.Asunto, c.Texto, c.MessageID)
+		}
 	}
 	in := ResultadoCorreo{CorreoID: id, Ultimo: ultimo}
 	if errEnvio != nil {

@@ -783,6 +783,10 @@ func (m *Modulo) Llamar(ctx context.Context, in EntradaLlamar) (Llamada, error) 
 	} else {
 		slog.WarnContext(ctx, "voz: la oferta SDP del navegador no pasa la validación; no se llama", "conversacion_id", in.ID, "motivo", err.Error())
 	}
+	// Empresa de prueba: ninguna llamada sale a Meta (docs/runbooks/demo.md §1.2).
+	if err := rechazarDemo(ctx, nucleo.BDDe(ctx), ptrEmpresa(empresaDeCtx(ctx))); err != nil {
+		return Llamada{}, err
+	}
 	pre, err := m.Voz.previoLlamar.Ejecutar(ctx, in)
 	if err != nil {
 		return Llamada{}, err

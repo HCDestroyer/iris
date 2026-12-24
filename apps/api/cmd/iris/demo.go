@@ -2,37 +2,70 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
-	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
 
-const usoDemo = "uso: iris demo [--semilla 20261203] [--hoy AAAA-MM-DD] [--minimo 1000] [--reiniciar]"
+const (
+	usoDemo        = "uso: iris demo --empresa <id de Argos> [--semilla 20261203] [--hoy AAAA-MM-DD] [--minimo 1000] [--reiniciar]"
+	usoEmpresaDemo = `uso: iris empresa demo --empresa <id de Argos> --confirmar "<nombre exacto>" [--quitar]`
+)
 
-// sembrarDemo: `iris demo` (docs/runbooks/demo.md). Se niega sin IRIS_DEMO=1 antes de tocar la base.
+// dependenciasDemo arma lo que usa el demo como lo arma el servidor (mismas claves de encuestas),
+// sin conectores ni colas: el demo solo escribe en la base de Iris.
+func dependenciasDemo(ctx context.Context, cfg config.Config) (demo.Dependencias, *pgxpool.Pool, error) {
+	pool, err := conectar(ctx, cfg)
+	if err != nil {
+		return demo.Dependencias{}, nil, err
+	}
+	if err := identidad.SincronizarCatalogo(ctx, pool); err != nil {
+		pool.Close()
+		return demo.Dependencias{}, nil, err
+	}
+	id, err := modulo(cfg)
+	if err != nil {
+		pool.Close()
+		return demo.Dependencias{}, nil, err
+	}
+	clavesEnc, err := soporte.ClavesEncuestas(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
+	if err != nil {
+		pool.Close()
+		return demo.Dependencias{}, nil, err
+	}
+	return demo.Dependencias{Pool: pool, Identidad: id,
+		Soporte: func(reloj func() time.Time) *soporte.Modulo {
+			return soporte.Nuevo(soporte.Config{Reloj: reloj, Portal: demo.TopesPortal,
+				Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}})
+		},
+	}, pool, nil
+}
+
+// sembrarDemo: `iris demo --empresa N` (docs/runbooks/demo.md). Solo en una empresa marcada demo;
+// nunca toca otra.
 func sembrarDemo(ctx context.Context, cfg config.Config, args []string, salida io.Writer) error {
 	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
+	empresa := fs.Int64("empresa", 0, "empresa de prueba (id de Argos)")
 	semilla := fs.Int64("semilla", 20261203, "semilla: misma semilla y misma fecha, mismo demo")
 	hoy := fs.String("hoy", "", "fecha de referencia AAAA-MM-DD en America/Guatemala (vacía = hoy)")
-	minimo := fs.Int("minimo", demo.MinimoClientes, "mínimo de clientes sincronizados de Argos")
-	reiniciar := fs.Bool("reiniciar", false, "borra solo lo del demo; con --semilla, vuelve a sembrar")
+	minimo := fs.Int("minimo", demo.MinimoClientes, "mínimo de clientes sincronizados de Argos en la empresa")
+	reiniciar := fs.Bool("reiniciar", false, "borra solo lo del demo de esa empresa; con --semilla, vuelve a sembrar")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w\n%s", err, usoDemo)
 	}
-	if fs.NArg() > 0 {
-		return fmt.Errorf("argumento de más %q\n%s", fs.Arg(0), usoDemo)
+	if fs.NArg() > 0 || *empresa <= 0 {
+		return errors.New(usoDemo)
 	}
-	if !modo.Activo() {
-		return demo.ErrSinBandera
-	}
-	op := demo.Opciones{Semilla: *semilla, Minimo: *minimo, Salida: salida}
+	op := demo.Opciones{Empresa: *empresa, Semilla: *semilla, Minimo: *minimo, Salida: salida}
 	if *hoy != "" {
 		t, err := time.Parse(time.DateOnly, *hoy)
 		if err != nil {
@@ -40,30 +73,11 @@ func sembrarDemo(ctx context.Context, cfg config.Config, args []string, salida i
 		}
 		op.Hoy = t
 	}
-	pool, err := conectar(ctx, cfg)
+	dep, pool, err := dependenciasDemo(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	if err := identidad.SincronizarCatalogo(ctx, pool); err != nil {
-		return err
-	}
-	id, err := modulo(cfg)
-	if err != nil {
-		return err
-	}
-	// Encuestas: mismas claves y URL que el servidor, para que el panel pueda volver a mostrar sus
-	// enlaces. Sin conectores ni colas: el demo solo escribe en la base de Iris.
-	clavesEnc, err := soporte.ClavesEncuestas(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
-	if err != nil {
-		return err
-	}
-	dep := demo.Dependencias{Pool: pool, Identidad: id,
-		Soporte: func(reloj func() time.Time) *soporte.Modulo {
-			return soporte.Nuevo(soporte.Config{Reloj: reloj, Portal: demo.TopesPortal,
-				Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}})
-		},
-	}
 	if *reiniciar {
 		if _, err := demo.Reiniciar(ctx, dep, op); err != nil {
 			return err
@@ -75,5 +89,26 @@ func sembrarDemo(ctx context.Context, cfg config.Config, args []string, salida i
 		}
 	}
 	_, err = demo.Correr(ctx, dep, op)
+	return err
+}
+
+// marcarEmpresaDemo: `iris empresa demo --empresa N --confirmar "<nombre>" [--quitar]`.
+func marcarEmpresaDemo(ctx context.Context, cfg config.Config, args []string, salida io.Writer) error {
+	fs := flag.NewFlagSet("empresa demo", flag.ContinueOnError)
+	empresa := fs.Int64("empresa", 0, "empresa (id de Argos)")
+	confirmar := fs.String("confirmar", "", "nombre exacto de la empresa, para confirmar")
+	quitar := fs.Bool("quitar", false, "quita la marca (solo si la puso un administrador, no Argos)")
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("%w\n%s", err, usoEmpresaDemo)
+	}
+	if fs.NArg() > 0 || *empresa <= 0 || *confirmar == "" {
+		return errors.New(usoEmpresaDemo)
+	}
+	dep, pool, err := dependenciasDemo(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	_, err = demo.MarcarEmpresa(ctx, dep, demo.EntradaMarcarEmpresa{EmpresaID: *empresa, Confirmar: *confirmar, Quitar: *quitar}, salida)
 	return err
 }

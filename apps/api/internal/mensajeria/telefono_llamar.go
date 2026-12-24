@@ -655,6 +655,10 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			if vivas >= x.LlamadasSimultaneas {
 				return MarcacionTelefono{}, nucleo.Conflicto("llamadas_simultaneas", "Tu empresa tiene todas sus líneas ocupadas: intenta en un momento")
 			}
+			// Empresa de prueba: ninguna llamada sale por la centralita (docs/runbooks/demo.md §1.2).
+			if err := rechazarDemo(ctx, t, ptrEmpresa(empresaDeCtx(ctx))); err != nil {
+				return MarcacionTelefono{}, err
+			}
 			id, err := uuid.NewV7()
 			if err != nil {
 				return MarcacionTelefono{}, err

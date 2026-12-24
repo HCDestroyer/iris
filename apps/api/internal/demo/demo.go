@@ -1,6 +1,6 @@
-// Package demo es la siembra del demo de Argos + Iris (`iris demo`, docs/runbooks/demo.md): sobre
-// los clientes que trajo la primera sincronización con Argos, llena Iris con actividad creíble.
-// Solo corre en una instalación con IRIS_DEMO=1 (nucleo/demo), que además corta todo envío real.
+// Package demo es la siembra del demo de Argos + Iris (`iris demo --empresa N`,
+// docs/runbooks/demo.md): sobre los clientes que trajo la sincronización con Argos, llena una
+// empresa de prueba (nucleo.empresas.demo) con actividad creíble. Nunca toca otra empresa.
 // Es determinista por semilla e idempotente: cada cosa generada queda en demo.registro con una
 // clave estable y, al volver a correr, se completa lo que falte sin duplicar.
 package demo
@@ -18,7 +18,6 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
-	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
@@ -31,14 +30,16 @@ var TopesPortal = soporte.LimitesPortal{TicketsAbiertos: 1 << 20, TicketsPorHora
 const MinimoClientes = 1000
 
 var (
-	// ErrSinBandera: la instalación no tiene IRIS_DEMO=1.
-	ErrSinBandera = errors.New("iris demo solo corre en una instalación de demostración (IRIS_DEMO=1 en el entorno de api, worker y mensajeria)")
+	// ErrNoEsDemo: la empresa no está marcada como empresa de prueba.
+	ErrNoEsDemo = errors.New("la empresa no está marcada como empresa de prueba (iris empresa demo, o es_demo desde Argos)")
 	// ErrActividadAjena: la base tiene actividad que no generó el demo.
 	ErrActividadAjena = errors.New("la base tiene actividad que no es del demo; iris demo solo corre en una instalación dedicada")
 )
 
 // Opciones de una corrida.
 type Opciones struct {
+	// Empresa de prueba (id de Argos). El demo nunca toca otra.
+	Empresa int64
 	// Semilla (≥ 0): misma semilla y misma fecha, mismo demo.
 	Semilla int64
 	// Hoy es la fecha de referencia (en America/Guatemala); cero = hoy.
@@ -63,7 +64,7 @@ type Dependencias struct {
 type Resumen struct {
 	Corrida  int64          `json:"corrida"`
 	Clientes int            `json:"clientes"`
-	Empresas []int64        `json:"empresas"`
+	Empresa  int64          `json:"empresa"`
 	Creados  map[string]int `json:"creados"`
 	Previos  map[string]int `json:"previos"`
 	Duracion string         `json:"duracion"`
@@ -94,8 +95,8 @@ func (s *Sembrador) escala(n int) int {
 
 // Correr siembra (o completa) el demo.
 func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
-	if !modo.Activo() {
-		return Resumen{}, ErrSinBandera
+	if op.Empresa <= 0 {
+		return Resumen{}, errors.New("falta --empresa (el id de Argos de la empresa de prueba)")
 	}
 	if op.Semilla < 0 {
 		return Resumen{}, errors.New("la semilla debe ser 0 o mayor")
@@ -120,7 +121,7 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 		// Pseudoaleatorio a propósito: lo generado debe repetirse con la misma semilla.
 		rng: rand.New(rand.NewPCG(uint64(op.Semilla), 0x1e15de30)), //nolint:gosec // G404 y G115: determinista a propósito; semilla ≥ 0 comprobada arriba
 
-		ctx:      nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool),
+		ctx:      historia(nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool)),
 		res:      Resumen{Creados: map[string]int{}, Previos: map[string]int{}},
 		zona:     zona,
 		reloj:    &Reloj{},
@@ -172,23 +173,29 @@ func zonaGuatemala() *time.Location {
 	return z
 }
 
-// comprobar: conector de Argos activo, primera sincronización completa, suficientes clientes y
-// ninguna actividad ajena al demo.
+// comprobar: la empresa existe y está marcada demo, la última sincronización con Argos terminó
+// completa, tiene suficientes clientes y no tiene actividad ajena al demo. Nunca mira otra empresa.
 func (s *Sembrador) comprobar(ctx context.Context) error {
 	db := s.d.Pool
-	var conector int64
-	err := db.QueryRow(ctx, `SELECT id FROM integracion.conectores WHERE sistema = 'argosisp' AND estado = 'activo'`).Scan(&conector)
+	e := s.op.Empresa
+	s.res.Empresa = e
+	var demo bool
+	err := db.QueryRow(ctx, `SELECT demo FROM nucleo.empresas WHERE id = $1`, e).Scan(&demo)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("no hay conector de Argos activo: crea el conector con el token del demo de Argos y espera la primera sincronización (docs/runbooks/demo.md §2)")
+		return fmt.Errorf("la empresa %d no existe en Iris: sincroniza primero la empresa demo de Argos", e)
 	}
 	if err != nil {
 		return err
 	}
+	if !demo {
+		return fmt.Errorf("%w: empresa %d", ErrNoEsDemo, e)
+	}
 	var estado string
-	err = db.QueryRow(ctx, `SELECT estado FROM integracion.argos_sincronizaciones WHERE conector_id = $1
-		ORDER BY iniciada_en DESC, id DESC LIMIT 1`, conector).Scan(&estado)
+	err = db.QueryRow(ctx, `SELECT s.estado FROM integracion.argos_sincronizaciones s
+		JOIN integracion.conectores c ON c.id = s.conector_id AND c.sistema = 'argosisp' AND c.estado = 'activo'
+		ORDER BY s.iniciada_en DESC, s.id DESC LIMIT 1`).Scan(&estado)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("la primera sincronización con Argos no ha empezado")
+		return errors.New("la sincronización con Argos no ha empezado (conector activo)")
 	}
 	if err != nil {
 		return err
@@ -196,31 +203,23 @@ func (s *Sembrador) comprobar(ctx context.Context) error {
 	if estado != "completa" {
 		return fmt.Errorf("la última sincronización con Argos está %q; espera a que termine completa", estado)
 	}
-	if err := db.QueryRow(ctx, `SELECT count(*) FROM integracion.argos_clientes`).Scan(&s.res.Clientes); err != nil {
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM integracion.argos_clientes WHERE empresa_id = $1`, e).Scan(&s.res.Clientes); err != nil {
 		return err
 	}
 	if s.res.Clientes < s.op.Minimo {
-		return fmt.Errorf("hay %d clientes sincronizados de Argos y el demo pide al menos %d (--minimo)", s.res.Clientes, s.op.Minimo)
-	}
-	rows, err := db.Query(ctx, `SELECT id FROM nucleo.empresas ORDER BY id`)
-	if err != nil {
-		return err
-	}
-	s.res.Empresas, err = pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil {
-		return err
+		return fmt.Errorf("la empresa %d tiene %d clientes sincronizados de Argos y el demo pide al menos %d (--minimo)", e, s.res.Clientes, s.op.Minimo)
 	}
 	var ajenos int64
 	err = db.QueryRow(ctx, `SELECT
-		  (SELECT count(*) FROM soporte.tickets x WHERE NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'ticket' AND r.entidad_id = x.id))
-		+ (SELECT count(*) FROM campo.ordenes x WHERE NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'orden' AND r.entidad_id = x.id))
-		+ (SELECT count(*) FROM mensajeria.conversaciones x WHERE NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'conversacion' AND r.entidad_id = x.id))
-		+ (SELECT count(*) FROM comercial.prospectos x WHERE NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'prospecto' AND r.entidad_id = x.id))`).Scan(&ajenos)
+		  (SELECT count(*) FROM soporte.tickets x WHERE x.empresa_id = $1 AND NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'ticket' AND r.entidad_id = x.id))
+		+ (SELECT count(*) FROM campo.ordenes x WHERE x.empresa_id = $1 AND NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'orden' AND r.entidad_id = x.id))
+		+ (SELECT count(*) FROM mensajeria.conversaciones x WHERE x.empresa_id = $1 AND NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'conversacion' AND r.entidad_id = x.id))
+		+ (SELECT count(*) FROM comercial.prospectos x WHERE x.empresa_id = $1 AND NOT EXISTS (SELECT 1 FROM demo.registro r WHERE r.entidad = 'prospecto' AND r.entidad_id = x.id))`, e).Scan(&ajenos)
 	if err != nil {
 		return err
 	}
 	if ajenos > 0 {
-		return fmt.Errorf("%w (%d tickets, órdenes, conversaciones o prospectos)", ErrActividadAjena, ajenos)
+		return fmt.Errorf("%w (%d tickets, órdenes, conversaciones o prospectos de la empresa %d)", ErrActividadAjena, ajenos, e)
 	}
 	return nil
 }
@@ -228,9 +227,9 @@ func (s *Sembrador) comprobar(ctx context.Context) error {
 // abrirCorrida registra la corrida. Otra semilla sobre un demo ya sembrado se rechaza.
 func (s *Sembrador) abrirCorrida(ctx context.Context) error {
 	var semilla int64
-	err := s.d.Pool.QueryRow(ctx, `SELECT semilla FROM demo.corridas c
-		WHERE EXISTS (SELECT 1 FROM demo.registro r WHERE r.corrida_id = c.id AND r.entidad <> 'usuario')
-		ORDER BY id DESC LIMIT 1`).Scan(&semilla)
+	err := s.d.Pool.QueryRow(ctx, `SELECT semilla FROM demo.corridas c WHERE c.empresa_id = $1
+		AND EXISTS (SELECT 1 FROM demo.registro r WHERE r.corrida_id = c.id AND r.entidad <> 'usuario')
+		ORDER BY id DESC LIMIT 1`, s.op.Empresa).Scan(&semilla)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
@@ -238,8 +237,8 @@ func (s *Sembrador) abrirCorrida(ctx context.Context) error {
 	case semilla != s.op.Semilla:
 		return fmt.Errorf("el demo ya está sembrado con la semilla %d; para usar otra, primero --reiniciar", semilla)
 	}
-	return s.d.Pool.QueryRow(ctx, `INSERT INTO demo.corridas (semilla, hoy) VALUES ($1, $2) RETURNING id`,
-		s.op.Semilla, s.op.Hoy.Format(time.DateOnly)).Scan(&s.corrida)
+	return s.d.Pool.QueryRow(ctx, `INSERT INTO demo.corridas (empresa_id, semilla, hoy) VALUES ($1, $2, $3) RETURNING id`,
+		s.op.Empresa, s.op.Semilla, s.op.Hoy.Format(time.DateOnly)).Scan(&s.corrida)
 }
 
 func (s *Sembrador) cerrarCorrida(ctx context.Context, estado string) {
@@ -259,15 +258,15 @@ func (s *Sembrador) registrado(ctx context.Context, clave string) (int64, bool, 
 }
 
 func (s *Sembrador) registrar(ctx context.Context, clave, entidad string, id int64) error {
-	_, err := s.d.Pool.Exec(ctx, `INSERT INTO demo.registro (clave, entidad, entidad_id, corrida_id) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (clave) DO NOTHING`, clave, entidad, id, s.corrida)
+	_, err := s.d.Pool.Exec(ctx, `INSERT INTO demo.registro (clave, empresa_id, entidad, entidad_id, corrida_id) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (clave) DO NOTHING`, clave, s.op.Empresa, entidad, id, s.corrida)
 	return err
 }
 
 func (s *Sembrador) imprimirResumen() {
 	w := s.op.Salida
-	_, _ = fmt.Fprintf(w, "Demo sembrado (corrida %d, semilla %d, hoy %s): %d clientes de Argos en %d empresas.\n",
-		s.res.Corrida, s.op.Semilla, s.op.Hoy.Format(time.DateOnly), s.res.Clientes, len(s.res.Empresas))
+	_, _ = fmt.Fprintf(w, "Demo sembrado en la empresa %d (corrida %d, semilla %d, hoy %s): %d clientes de Argos.\n",
+		s.op.Empresa, s.res.Corrida, s.op.Semilla, s.op.Hoy.Format(time.DateOnly), s.res.Clientes)
 	for _, area := range []string{"usuarios", "tickets", "tickets_escalados", "tickets_fusionados", "encuestas"} {
 		_, _ = fmt.Fprintf(w, "  %-20s %d nuevos, %d ya estaban\n", area, s.res.Creados[area], s.res.Previos[area])
 	}

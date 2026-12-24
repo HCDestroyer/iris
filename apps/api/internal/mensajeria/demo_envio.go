@@ -1,0 +1,61 @@
+package mensajeria
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
+)
+
+// EsperaMarcaDemo: si no se pudo leer la marca de empresa de prueba, el envío se pospone (snooze,
+// sin gastar intentos) y nunca se descarta.
+const EsperaMarcaDemo = 30 * time.Second
+
+// empresa del número (la dueña; con un préstamo, distinta de la del mensaje).
+func (r *resuelto) empresa() *int64 {
+	if r == nil || r.fila == nil {
+		return nil
+	}
+	return r.fila.EmpresaID
+}
+
+// cortarDemo decide, antes de llamar al canal, si un envío es de una empresa de prueba
+// (docs/runbooks/demo.md §1.2): entonces no sale y queda como enviado y entregado con un id
+// «demo:…» (el panel lo muestra enviado). espera > 0: la marca no se pudo leer; se reintenta.
+func cortarDemo(ctx context.Context, empresas ...*int64) (res Resultado, corta bool, espera time.Duration) {
+	bd := nucleo.BDDe(ctx)
+	if bd == nil {
+		slog.ErrorContext(ctx, "mensajería: sin base para leer la marca de empresa de prueba; se pospone el envío")
+		return Resultado{}, false, EsperaMarcaDemo
+	}
+	corta, err := demo.Cortar(ctx, bd, empresas...)
+	if err != nil {
+		slog.WarnContext(ctx, "mensajería: marca de empresa de prueba ilegible; se pospone el envío", "error", err)
+		return Resultado{}, false, EsperaMarcaDemo
+	}
+	if !corta {
+		return Resultado{}, false, 0
+	}
+	return Resultado{ProveedorID: "demo:" + uuid.NewString(), Entregado: true}, true, 0
+}
+
+// rechazarDemo: una acción que llamaría a una persona (voz, SIP) en una empresa de prueba responde
+// 422 empresa_demo; con la marca ilegible, 503 (se puede reintentar).
+func rechazarDemo(ctx context.Context, bd demo.Consultor, empresas ...*int64) error {
+	if bd == nil {
+		return nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
+	}
+	corta, err := demo.Cortar(ctx, bd, empresas...)
+	if err != nil {
+		return nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
+	}
+	if corta {
+		return nucleo.ReglaNegocio("empresa_demo", "Esta es una empresa de prueba: las llamadas no salen")
+	}
+	return nil
+}

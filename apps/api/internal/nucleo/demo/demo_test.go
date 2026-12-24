@@ -1,129 +1,81 @@
 package demo_test
 
 import (
+	"context"
 	"errors"
-	"net"
-	"net/http"
-	"net/http/httptest"
-	"strings"
-	"sync/atomic"
+	"os"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
 
-// servidor cuenta las peticiones que de verdad llegan.
-func servidor(t *testing.T) (*httptest.Server, *atomic.Int64) {
+func TestMain(m *testing.M) { os.Exit(pruebas.Correr(m)) }
+
+func ptr(v int64) *int64 { return &v }
+
+// Dos empresas: 501 real y 502 de prueba.
+func empresas(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	var n atomic.Int64
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		n.Add(1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(s.Close)
-	return s, &n
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (501, 'Real', 'argos'), (502, 'Prueba', 'argos')
+		ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.empresas SET demo = (id = 502), demo_origen = CASE WHEN id = 502 THEN 'admin' END WHERE id IN (501, 502)`); err != nil {
+		t.Fatal(err)
+	}
+	demo.Invalidar()
 }
 
-func pedir(t *testing.T, c *http.Client, metodo, url string, cabeceras map[string]string) error {
-	t.Helper()
-	req, err := http.NewRequest(metodo, url, strings.NewReader("{}"))
+func TestCortarSoloLaEmpresaDemo(t *testing.T) {
+	pool := pruebas.Pool(t)
+	empresas(t, pool)
+	ctx := context.Background()
+	if corta, err := demo.Cortar(ctx, pool, ptr(501)); err != nil || corta {
+		t.Fatalf("la empresa real envía normal: corta=%v err=%v", corta, err)
+	}
+	if corta, err := demo.Cortar(ctx, pool, ptr(502)); err != nil || !corta {
+		t.Fatalf("la empresa demo no envía: corta=%v err=%v", corta, err)
+	}
+	// Número prestado: basta que una de las empresas sea demo.
+	if corta, _ := demo.Cortar(ctx, pool, ptr(501), ptr(502)); !corta {
+		t.Fatal("con una empresa demo entre las del envío, se corta")
+	}
+	if corta, err := demo.Cortar(ctx, pool, nil); err != nil || corta {
+		t.Fatal("sin empresa (instalación sin conector) envía normal")
+	}
+}
+
+// Con la marca ilegible (falla de base) no se decide «enviar» ni «descartar»: ErrMarcaIlegible, y el
+// que llama reintenta.
+func TestMarcaIlegibleSeReintenta(t *testing.T) {
+	pool := pruebas.Pool(t)
+	empresas(t, pool)
+	demo.Invalidar()
+	url, err := pruebas.URL()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range cabeceras {
-		req.Header.Set(k, v)
-	}
-	res, err := c.Do(req)
-	if err == nil {
-		_ = res.Body.Close()
-	}
-	return err
-}
-
-func TestBloquear(t *testing.T) {
-	defer demo.Fijar(false)()
-	if err := demo.Bloquear("correo"); err != nil {
-		t.Fatalf("sin demo no debe cortar: %v", err)
-	}
-	demo.Fijar(true)
-	if err := demo.Bloquear("correo"); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("con demo debe cortar con ErrEnvio, vino %v", err)
-	}
-}
-
-func TestTransporteTodoNoLlegaNada(t *testing.T) {
-	defer demo.Fijar(true)()
-	s, n := servidor(t)
-	c := demo.Cliente(s.Client(), "meta", demo.Todo)
-	for _, m := range []string{http.MethodGet, http.MethodPost} {
-		if err := pedir(t, c, m, s.URL, nil); !errors.Is(err, demo.ErrEnvio) {
-			t.Fatalf("%s: esperaba ErrEnvio, vino %v", m, err)
-		}
-	}
-	if n.Load() != 0 {
-		t.Fatalf("con IRIS_DEMO=1 llegaron %d peticiones; deben ser 0", n.Load())
-	}
-	demo.Fijar(false)
-	if err := pedir(t, c, http.MethodPost, s.URL, nil); err != nil || n.Load() != 1 {
-		t.Fatalf("sin demo debe llegar una: err %v, llegaron %d", err, n.Load())
-	}
-}
-
-func TestTransporteEscriturasDejaLeer(t *testing.T) {
-	defer demo.Fijar(true)()
-	s, n := servidor(t)
-	c := demo.Cliente(nil, "argos", demo.Escrituras)
-	if err := pedir(t, c, http.MethodGet, s.URL, nil); err != nil {
-		t.Fatalf("una lectura debe pasar: %v", err)
-	}
-	if err := pedir(t, c, http.MethodPost, s.URL, map[string]string{"Idempotency-Key": "k"}); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("una escritura debe cortarse, vino %v", err)
-	}
-	if err := pedir(t, c, http.MethodPost, s.URL, map[string]string{"X-Webhook-Id": "w"}); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("un webhook debe cortarse, vino %v", err)
-	}
-	if n.Load() != 1 {
-		t.Fatalf("debió llegar solo la lectura; llegaron %d", n.Load())
-	}
-}
-
-func TestClienteNoCambiaElOriginal(t *testing.T) {
-	orig := &http.Client{}
-	_ = demo.Cliente(orig, "x", demo.Todo)
-	if orig.Transport != nil {
-		t.Fatal("Cliente no debe tocar el cliente original")
-	}
-}
-
-func TestControlNoAbreLaConexion(t *testing.T) {
-	defer demo.Fijar(true)()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	cerrado, err := pgxpool.New(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = l.Close() }()
-	var conexiones atomic.Int64
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			conexiones.Add(1)
-			_ = c.Close()
-		}
-	}()
-	d := &net.Dialer{Control: demo.Control("servidor de voz", nil)}
-	if _, err := d.Dial("tcp", l.Addr().String()); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("con demo la conexión debe cortarse, vino %v", err)
+	cerrado.Close()
+	_, err = demo.Cortar(context.Background(), cerrado, ptr(501))
+	if !errors.Is(err, demo.ErrMarcaIlegible) {
+		t.Fatalf("sin poder leer la marca debe pedir reintento, vino %v", err)
 	}
-	if conexiones.Load() != 0 {
-		t.Fatalf("hubo %d conexiones; deben ser 0", conexiones.Load())
+	demo.Invalidar()
+}
+
+func TestHistoriaSoloDelContexto(t *testing.T) {
+	if demo.EsHistoria(context.Background()) {
+		t.Fatal("un contexto cualquiera no es historia del demo")
 	}
-	demo.Fijar(false)
-	c, err := d.Dial("tcp", l.Addr().String())
-	if err != nil {
-		t.Fatalf("sin demo debe conectar: %v", err)
+	if !demo.EsHistoria(demo.ConHistoria(context.Background())) {
+		t.Fatal("ConHistoria marca el contexto")
 	}
-	_ = c.Close()
 }

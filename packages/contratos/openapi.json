@@ -10563,6 +10563,10 @@
       "EmpresaResumen": {
         "additionalProperties": false,
         "properties": {
+          "demo": {
+            "description": "Solo presente (true) si es una empresa de prueba: datos ficticios, ningún mensaje, correo, push ni llamada sale",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"

@@ -24,6 +24,7 @@ import (
 	pendientesbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // maxPorCorrida acota una corrida (lo que quede, lo toma la siguiente).
@@ -131,6 +132,19 @@ type resultadoIntento struct {
 // intentar hace la llamada a Argos y clasifica el resultado.
 func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendiente) resultadoIntento {
 	r := resultadoIntento{ID: f.ID}
+	// Empresa de prueba (docs/runbooks/demo.md §1.2): lo que llega a equipos reales o a personas no
+	// sale; queda como error de negocio empresa_demo, visible y sin reintentos.
+	if OperacionesEquipos[f.Operacion] {
+		corta, err := demo.Cortar(ctx, nucleo.BDDe(ctx), f.EmpresaID)
+		if err != nil {
+			r.Error = "no se pudo leer la marca de empresa de prueba; se reintenta"
+			return r
+		}
+		if corta {
+			r.Negocio, r.Codigo, r.Error = true, "empresa_demo", "Empresa de prueba: no se manda a los equipos ni a las personas"
+			return r
+		}
+	}
 	// Un paso del titular de una orden ya cancelada o fallida no sale (lo detiene el resolver).
 	if como, err := ordenTerminada(ctx, pendientesbd.New(nucleo.BDDe(ctx)), f); err != nil {
 		r.Error = "no se pudo leer la orden: " + err.Error()
@@ -818,4 +832,12 @@ func claveEquipoRechazada(er *conector.ErrorRemoto, r *resultadoIntento) {
 			r.respuesta = b
 		}
 	}
+}
+
+// OperacionesEquipos: las escrituras en Argos que llegan a equipos reales (activación y
+// aprovisionamiento, Wi-Fi por ACS, TV por Nodo, retiro y cambio de equipo) o a personas (bienvenida).
+// En una empresa de prueba no salen.
+var OperacionesEquipos = map[string]bool{
+	OpActivarInstalacion: true, OpAprovisionar: true, OpCambiarWifi: true, OpReintentarIPTV: true,
+	OpRetiro: true, OpCambio: true, OpReenviarBienvenida: true,
 }

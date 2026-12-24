@@ -14277,6 +14277,8 @@ export interface components {
             nombre: string;
         };
         EmpresaResumen: {
+            /** @description Solo presente (true) si es una empresa de prueba: datos ficticios, ningún mensaje, correo, push ni llamada sale */
+            demo?: boolean;
             /** Format: int64 */
             id: number;
             nombre: string;

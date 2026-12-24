@@ -36,22 +36,14 @@ func TestDatosFicticios(t *testing.T) {
 	}
 }
 
-func TestBloquearDestino(t *testing.T) {
-	defer demo.Fijar(false)()
-	if err := demo.BloquearDestino("whatsapp", "+447700900123"); !errors.Is(err, demo.ErrDestinoFicticio) {
-		t.Fatalf("un destino ficticio se rechaza siempre, también sin marca de demo: %v", err)
+func TestRechazarFicticioSiempre(t *testing.T) {
+	if err := demo.RechazarFicticio("whatsapp", "+447700900123"); !errors.Is(err, demo.ErrDestinoFicticio) {
+		t.Fatalf("un teléfono ficticio se rechaza siempre, vino %v", err)
 	}
-	if err := demo.BloquearDestino("whatsapp", "+50255123344"); err != nil {
-		t.Fatalf("sin marca, un destino real pasa: %v", err)
+	if err := demo.RechazarFicticio("correo", "ana@argos-demo.invalid"); !errors.Is(err, demo.ErrDestinoFicticio) {
+		t.Fatalf("un correo ficticio se rechaza siempre, vino %v", err)
 	}
-	demo.Fijar(true)
-	if err := demo.BloquearDestino("whatsapp", "+447700900123"); !errors.Is(err, demo.ErrDestinoFicticio) {
-		t.Fatalf("un teléfono ficticio se niega como tal, vino %v", err)
-	}
-	if err := demo.BloquearDestino("correo", "ana@argos-demo.invalid"); !errors.Is(err, demo.ErrDestinoFicticio) {
-		t.Fatalf("un correo ficticio se niega como tal, vino %v", err)
-	}
-	if err := demo.BloquearDestino("whatsapp", "+50255123344"); !errors.Is(err, demo.ErrEnvio) {
-		t.Fatalf("un destino real se corta por el apagado general, vino %v", err)
+	if err := demo.RechazarFicticio("whatsapp", "+50255123344"); err != nil {
+		t.Fatalf("un destino real pasa: %v", err)
 	}
 }

@@ -2,8 +2,12 @@ package argos
 
 import (
 	"context"
+	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Llamadas de §7 del contrato con Argos que usa el asistente de IA de mensajería cuando atiende solo
@@ -34,6 +38,16 @@ func (m *Modulo) VerificarIdentidad(ctx context.Context, a AtencionIris, cliente
 // reconexion_temporal ligada al comprobante pendiente: Argos decide con su política. Un 422
 // (reconexion_no_permitida) o un 409 vuelven como *conector.ErrorRemoto y no se reintentan.
 func (m *Modulo) PedirReconexionTemporal(ctx context.Context, a AtencionIris, comprobanteID int64, servicioID *int64, motivo, clave string) (int64, time.Time, error) {
+	// Empresa de prueba (docs/runbooks/demo.md §1.2): una reconexión llega a equipos reales; no sale.
+	if a.EmpresaID != 0 {
+		corta, err := demo.Cortar(ctx, nucleo.BDDe(ctx), &a.EmpresaID)
+		if err != nil {
+			return 0, time.Time{}, nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
+		}
+		if corta {
+			return 0, time.Time{}, nucleo.ReglaNegocio("empresa_demo", "Esta es una empresa de prueba: la reconexión no se manda a los equipos")
+		}
+	}
 	cli, err := m.clienteAtencion(ctx, a)
 	if err != nil {
 		return 0, time.Time{}, err

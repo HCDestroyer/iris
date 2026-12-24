@@ -7,12 +7,11 @@ import (
 	"strings"
 )
 
-// Datos ficticios del demo (acordados con Argos, argos-isp#491): Iris los reconoce y, con
-// IRIS_DEMO=1, se niega a enviarles nada aunque otra salida quedara abierta. Iris genera los suyos
-// en los mismos rangos.
+// Datos ficticios del demo (acordados con Argos, argos-isp#491): Iris los reconoce y se niega
+// SIEMPRE a enviarles nada, en cualquier empresa. Iris genera los suyos en los mismos rangos.
 
 // ErrDestinoFicticio: el destino es un dato ficticio del demo.
-var ErrDestinoFicticio = errors.New("modo demo: destino ficticio, nunca se contacta")
+var ErrDestinoFicticio = errors.New("destino ficticio: nunca se contacta")
 
 // bloquesFiccion son los bloques de Ofcom reservados para ficción (Reino Unido, +44), como
 // prefijo E.164 sin el «+» y su largo total: 07700 900000–900999 (móvil), 020 7946 0000–0999
@@ -81,13 +80,13 @@ func DestinoFicticio(destino string) bool {
 	return TelefonoFicticio(destino)
 }
 
-// BloquearDestino: un destino ficticio se rechaza SIEMPRE, en cualquier empresa y haya o no marca
-// de demo (ErrDestinoFicticio); los demás pasan por Bloquear.
-func BloquearDestino(salida, destino string) error {
+// RechazarFicticio: un destino ficticio se rechaza SIEMPRE, en cualquier empresa y haya o no marca
+// de demo (ErrDestinoFicticio).
+func RechazarFicticio(salida, destino string) error {
 	if DestinoFicticio(destino) {
 		return fmt.Errorf("%w (%s)", ErrDestinoFicticio, salida)
 	}
-	return Bloquear(salida)
+	return nil
 }
 
 func soloDigitos(s string) string {

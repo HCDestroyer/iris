@@ -33,6 +33,8 @@ type Empresa struct {
 type EmpresaResumen struct {
 	ID     int64  `json:"id"`
 	Nombre string `json:"nombre"`
+	// Demo: empresa de prueba (docs/runbooks/demo.md): el panel, /campo y la app muestran «Demo».
+	Demo bool `json:"demo,omitempty" doc:"Solo presente (true) si es una empresa de prueba: datos ficticios, ningún mensaje, correo, push ni llamada sale"`
 }
 
 func aEmpresa(e identidadbd.NucleoEmpresa) Empresa {
@@ -272,7 +274,7 @@ func empresasResumen(ctx context.Context, q *identidadbd.Queries, ids []int64) (
 		return nil, err
 	}
 	for _, f := range filas {
-		salida = append(salida, EmpresaResumen{ID: f.ID, Nombre: f.Nombre})
+		salida = append(salida, EmpresaResumen{ID: f.ID, Nombre: f.Nombre, Demo: f.Demo})
 	}
 	return salida, nil
 }

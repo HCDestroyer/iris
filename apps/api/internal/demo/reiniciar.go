@@ -2,6 +2,7 @@ package demo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,7 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
-	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 )
 
 // tablasEntidad: dónde vive cada entidad que registra el demo.
@@ -27,17 +29,32 @@ type ResultadoReiniciar struct {
 	Filas map[string]int64 `json:"filas"`
 }
 
-// reiniciar (demo.reiniciar) borra lo que generó el demo según demo.registro, con lo que cuelga
-// de cada fila en los esquemas operativos, en una transacción auditada. Conserva los usuarios.
-var reiniciar = auditoria.Nuevo(auditoria.Caso[struct{}, ResultadoReiniciar]{
+// EntradaReiniciar: la empresa de prueba cuyo demo se borra.
+type EntradaReiniciar struct {
+	EmpresaID int64 `json:"empresa_id"`
+}
+
+// reiniciar (demo.reiniciar) borra lo que generó el demo EN ESA EMPRESA según demo.registro, con lo
+// que cuelga de cada fila en los esquemas operativos, en una transacción auditada. Solo desde la
+// consola y solo en una empresa demo. Conserva los usuarios y nunca toca auditoria.*.
+var reiniciar = auditoria.Nuevo(auditoria.Caso[EntradaReiniciar, ResultadoReiniciar]{
 	Accion: "demo.reiniciar", Acceso: auditoria.Autenticado, SinEmpresa: true,
-	Logica: func(ctx context.Context, t *auditoria.Tx, _ struct{}) (ResultadoReiniciar, error) {
-		if !modo.Activo() {
-			return ResultadoReiniciar{}, ErrSinBandera
+	Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaReiniciar) (ResultadoReiniciar, error) {
+		if contexto.ActorDe(ctx).Tipo != contexto.ActorSistema || contexto.CanalDe(ctx) != contexto.CanalConsola {
+			return ResultadoReiniciar{}, nucleo.Prohibido("Solo un administrador del servidor reinicia el demo (iris demo --reiniciar)")
 		}
+		var demo bool
+		if err := t.QueryRow(ctx, `SELECT demo FROM nucleo.empresas WHERE id = $1`, in.EmpresaID).Scan(&demo); err != nil {
+			return ResultadoReiniciar{}, fmt.Errorf("empresa %d: %w", in.EmpresaID, err)
+		}
+		if !demo {
+			return ResultadoReiniciar{}, fmt.Errorf("%w: empresa %d", ErrNoEsDemo, in.EmpresaID)
+		}
+		t.FijarEntidad("empresa", in.EmpresaID)
+		t.FijarEmpresa(in.EmpresaID)
 		r := ResultadoReiniciar{Filas: map[string]int64{}}
 		for _, entidad := range []string{"conversacion", "prospecto", "orden", "ticket"} {
-			rows, err := t.Query(ctx, `SELECT entidad_id FROM demo.registro WHERE entidad = $1`, entidad)
+			rows, err := t.Query(ctx, `SELECT entidad_id FROM demo.registro WHERE entidad = $1 AND empresa_id = $2`, entidad, in.EmpresaID)
 			if err != nil {
 				return r, err
 			}
@@ -45,15 +62,15 @@ var reiniciar = auditoria.Nuevo(auditoria.Caso[struct{}, ResultadoReiniciar]{
 			if err != nil {
 				return r, err
 			}
-			if err := borrarEnCascada(ctx, t, tablasEntidad[entidad], ids, r.Filas, 0); err != nil {
+			if err := borrarEnCascada(ctx, t, in.EmpresaID, tablasEntidad[entidad], ids, r.Filas, 0); err != nil {
 				return r, err
 			}
-			if _, err := t.Exec(ctx, `DELETE FROM demo.registro WHERE entidad = $1`, entidad); err != nil {
+			if _, err := t.Exec(ctx, `DELETE FROM demo.registro WHERE entidad = $1 AND empresa_id = $2`, entidad, in.EmpresaID); err != nil {
 				return r, err
 			}
 		}
 		// Catálogos del demo (zonas, cuadrillas, colas, etiquetas…) registrados con entidad «catalogo:<tabla>».
-		rows, err := t.Query(ctx, `SELECT DISTINCT substr(entidad, 10) FROM demo.registro WHERE entidad LIKE 'catalogo:%'`)
+		rows, err := t.Query(ctx, `SELECT DISTINCT substr(entidad, 10) FROM demo.registro WHERE entidad LIKE 'catalogo:%' AND empresa_id = $1`, in.EmpresaID)
 		if err != nil {
 			return r, err
 		}
@@ -62,7 +79,7 @@ var reiniciar = auditoria.Nuevo(auditoria.Caso[struct{}, ResultadoReiniciar]{
 			return r, err
 		}
 		for _, tabla := range tablas {
-			rows, err := t.Query(ctx, `SELECT entidad_id FROM demo.registro WHERE entidad = $1`, "catalogo:"+tabla)
+			rows, err := t.Query(ctx, `SELECT entidad_id FROM demo.registro WHERE entidad = $1 AND empresa_id = $2`, "catalogo:"+tabla, in.EmpresaID)
 			if err != nil {
 				return r, err
 			}
@@ -70,10 +87,10 @@ var reiniciar = auditoria.Nuevo(auditoria.Caso[struct{}, ResultadoReiniciar]{
 			if err != nil {
 				return r, err
 			}
-			if err := borrarEnCascada(ctx, t, tabla, ids, r.Filas, 0); err != nil {
+			if err := borrarEnCascada(ctx, t, in.EmpresaID, tabla, ids, r.Filas, 0); err != nil {
 				return r, err
 			}
-			if _, err := t.Exec(ctx, `DELETE FROM demo.registro WHERE entidad = $1`, "catalogo:"+tabla); err != nil {
+			if _, err := t.Exec(ctx, `DELETE FROM demo.registro WHERE entidad = $1 AND empresa_id = $2`, "catalogo:"+tabla, in.EmpresaID); err != nil {
 				return r, err
 			}
 		}
@@ -91,7 +108,7 @@ type referencia struct {
 // borrarEnCascada borra ids de tabla y, antes, lo que la referencia por clave foránea. Las
 // autorreferencias y las referencias desde fuera de esquemasBorrables se ponen en null (si la
 // columna no admite null, falla: el demo no borra nada que no sea suyo).
-func borrarEnCascada(ctx context.Context, t *auditoria.Tx, tabla string, ids []int64, filas map[string]int64, prof int) error {
+func borrarEnCascada(ctx context.Context, t *auditoria.Tx, empresa int64, tabla string, ids []int64, filas map[string]int64, prof int) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -141,7 +158,7 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, tabla string, ids []i
 			if err != nil {
 				return err
 			}
-			if err := borrarEnCascada(ctx, t, ref.Tabla, hijos, filas, prof+1); err != nil {
+			if err := borrarEnCascada(ctx, t, empresa, ref.Tabla, hijos, filas, prof+1); err != nil {
 				return err
 			}
 			continue
@@ -151,6 +168,20 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, tabla string, ids []i
 			return err
 		}
 		filas[ref.Tabla] += tag.RowsAffected()
+	}
+	// Nunca otra empresa: si la tabla tiene empresa_id, todas las filas a borrar deben ser de esta.
+	var conEmpresa bool
+	if err := t.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'empresa_id' AND NOT attisdropped)`, tabla).Scan(&conEmpresa); err != nil {
+		return err
+	}
+	if conEmpresa {
+		var otras int
+		if err := t.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE id = ANY($1) AND empresa_id IS DISTINCT FROM $2`, tabla), ids, empresa).Scan(&otras); err != nil {
+			return err
+		}
+		if otras > 0 {
+			return fmt.Errorf("demo: %d filas de %s que cuelgan del demo son de otra empresa; no se borra nada", otras, tabla)
+		}
 	}
 	tag, err := t.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ANY($1)`, tabla), ids)
 	if err != nil {
@@ -162,11 +193,11 @@ func borrarEnCascada(ctx context.Context, t *auditoria.Tx, tabla string, ids []i
 
 // Reiniciar borra solo lo del demo (docs/runbooks/demo.md §3) e imprime cuánto.
 func Reiniciar(ctx context.Context, d Dependencias, op Opciones) (ResultadoReiniciar, error) {
-	if !modo.Activo() {
-		return ResultadoReiniciar{}, ErrSinBandera
+	if op.Empresa <= 0 {
+		return ResultadoReiniciar{}, errors.New("falta --empresa (el id de Argos de la empresa de prueba)")
 	}
 	s := &Sembrador{d: d, op: op}
-	r, err := reiniciar.Ejecutar(s.contextoSistema(ctx), struct{}{})
+	r, err := reiniciar.Ejecutar(s.contextoSistema(ctx), EntradaReiniciar{EmpresaID: op.Empresa})
 	if err != nil {
 		return r, err
 	}
@@ -175,7 +206,7 @@ func Reiniciar(ctx context.Context, d Dependencias, op Opciones) (ResultadoReini
 		for _, n := range r.Filas {
 			total += n
 		}
-		_, _ = fmt.Fprintf(op.Salida, "Demo reiniciado: %d filas borradas en %d tablas (usuarios, auditoría e instantánea de Argos intactos).\n", total, len(r.Filas))
+		_, _ = fmt.Fprintf(op.Salida, "Demo de la empresa %d reiniciado: %d filas borradas en %d tablas (usuarios, auditoría e instantánea de Argos intactos).\n", op.Empresa, total, len(r.Filas))
 	}
 	return r, nil
 }

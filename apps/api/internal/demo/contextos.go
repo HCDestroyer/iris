@@ -11,6 +11,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Reloj de la siembra: los módulos lo leen en cada caso de uso, y el demo lo mueve a la hora de
@@ -44,9 +45,8 @@ func todosLosPermisos() contexto.Permisos {
 func (s *Sembrador) comoUsuario(u UsuarioDemo, empresa int64, canal contexto.Canal) context.Context {
 	ctx := contexto.ConActor(context.Background(), contexto.Actor{Tipo: contexto.ActorUsuario, ID: u.ID, Nombre: u.Nombre}, s.permisos)
 	ctx = contexto.ConCanal(ctx, canal)
-	ctx = contexto.ConRequestID(ctx, contexto.NuevoRequestID())
-	ctx = contexto.ConEmpresas(ctx, contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: empresa, Disponibles: s.res.Empresas})
-	return nucleo.ConBD(ctx, s.d.Pool)
+	ctx = contexto.ConEmpresas(ctx, contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: empresa, Disponibles: []int64{s.op.Empresa}})
+	return historia(nucleo.ConBD(ctx, s.d.Pool))
 }
 
 // comoCliente: el cliente de Argos en el portal de soporte.
@@ -54,15 +54,14 @@ func (s *Sembrador) comoCliente(c Cliente) context.Context {
 	ctx := contexto.ComoCliente(context.Background(), contexto.Actor{
 		Tipo: contexto.ActorCliente, ClienteID: c.ID, EmpresaID: c.EmpresaID, Nombre: c.Nombre,
 	})
-	ctx = contexto.ConRequestID(ctx, contexto.NuevoRequestID())
-	return nucleo.ConBD(ctx, s.d.Pool)
+	return historia(nucleo.ConBD(ctx, s.d.Pool))
 }
 
 // comoSistema: actor sistema por el canal dado (correo, Argos, Horus, crons), en la empresa.
 func (s *Sembrador) comoSistema(empresa int64) context.Context {
 	ctx := contexto.Sistema(context.Background(), contexto.CanalConsola)
-	ctx = contexto.ConEmpresas(ctx, contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: empresa, Disponibles: s.res.Empresas})
-	return nucleo.ConBD(ctx, s.d.Pool)
+	ctx = contexto.ConEmpresas(ctx, contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: empresa, Disponibles: []int64{s.op.Empresa}})
+	return historia(nucleo.ConBD(ctx, s.d.Pool))
 }
 
 // campos describe los errores por campo de un problema (para que un fallo de la siembra se entienda).
@@ -81,4 +80,11 @@ func campos(err error) string {
 // contextoSistema: actor sistema, canal consola, con la base.
 func (s *Sembrador) contextoSistema(ctx context.Context) context.Context {
 	return nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), s.d.Pool)
+}
+
+// historia marca el contexto como parte de la siembra (demo.ConHistoria: lo que emita no sale como
+// webhook a Argos en una empresa demo) y le da un RequestID «demo-historia:…» para leer la
+// auditoría. El filtro depende de la marca del contexto, no del prefijo.
+func historia(ctx context.Context) context.Context {
+	return modo.ConHistoria(contexto.ConRequestID(ctx, modo.PrefijoHistoria+contexto.NuevoRequestID()))
 }

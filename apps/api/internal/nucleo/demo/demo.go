@@ -1,123 +1,125 @@
-// Package demo es la bandera de instalación IRIS_DEMO=1 (docs/runbooks/demo.md): en una
-// instalación de demostración Iris no manda nada fuera. Cada salida real (WhatsApp, correo,
-// push, webhooks y escrituras en Argos u Horus, voz) pasa por Bloquear o por Transporte, que con
-// la bandera la cortan antes de abrir la conexión y devuelven ErrEnvio.
+// Package demo: empresas de prueba (docs/runbooks/demo.md). El demo vive en la instalación real
+// como una empresa marcada `demo` (nucleo.empresas.demo). Cada salida real (WhatsApp, correo,
+// push, voz, escrituras de Argos que llegan a equipos) pregunta Cortar con la empresa del envío:
+// en una empresa demo no sale. Además, los destinos ficticios se rechazan siempre (ficticio.go).
+// No hay apagado global de la instalación.
 package demo
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net/http"
-	"os"
-	"sync/atomic"
-	"syscall"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
-// Variable es la variable de entorno de la bandera. Solo el valor exacto "1" la enciende.
-const Variable = "IRIS_DEMO"
-
-// ErrEnvio: en modo demo no sale nada.
-var ErrEnvio = errors.New("modo demo: Iris no envía nada fuera (IRIS_DEMO=1)")
-
-var activo atomic.Bool
-
-func init() { activo.Store(os.Getenv(Variable) == "1") }
-
-// Activo dice si la instalación está en modo demo.
-func Activo() bool { return activo.Load() }
-
-// Fijar cambia la bandera y devuelve cómo restaurarla. Solo para pruebas.
-func Fijar(v bool) (restaurar func()) {
-	antes := activo.Swap(v)
-	return func() { activo.Store(antes) }
-}
-
-// Bloquear devuelve ErrEnvio (envuelto con el nombre de la salida) en modo demo y nil fuera de él.
-func Bloquear(salida string) error {
-	if !Activo() {
-		return nil
-	}
-	slog.Info("modo demo: envío cortado", "salida", salida)
-	return fmt.Errorf("%w: %s", ErrEnvio, salida)
-}
-
-// Regla dice qué peticiones de un cliente HTTP se cortan en modo demo.
-type Regla int
-
-const (
-	// Todo: se corta toda petición (Meta, FCM, servidor de voz).
-	Todo Regla = iota
-	// Escrituras: solo las que cambian datos del otro sistema: las que llevan Idempotency-Key
-	// (contrato con Argos §0: toda escritura la lleva) y los webhooks (X-Webhook-Id). Las
-	// lecturas siguen: sin ellas no hay sincronización con Argos.
-	Escrituras
+var (
+	// ErrEmpresaDemo: el envío es de una empresa de prueba; no sale.
+	ErrEmpresaDemo = errors.New("empresa de prueba: no sale ningún envío")
+	// ErrMarcaIlegible: no se pudo leer si la empresa es demo. El envío se REINTENTA después; nunca
+	// se descarta (una falla de base no puede perder el mensaje de un cliente real).
+	ErrMarcaIlegible = errors.New("no se pudo leer la marca de empresa de prueba; se reintenta")
 )
 
-// Corta dice si la regla corta la petición (sin mirar la bandera).
-func (r Regla) Corta(req *http.Request) bool {
-	if r == Todo {
-		return true
-	}
-	return req.Header.Get("Idempotency-Key") != "" || req.Header.Get("X-Webhook-Id") != ""
+// Consultor es lo que el demo necesita de la base (pool o transacción).
+type Consultor interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-type transporte struct {
-	base   http.RoundTripper
-	salida string
-	regla  Regla
+// Vigencia del caché de empresas demo en cada proceso.
+const Vigencia = 15 * time.Second
+
+var cache struct {
+	sync.Mutex
+	vence time.Time
+	demo  map[int64]bool
 }
 
-func (t transporte) RoundTrip(req *http.Request) (*http.Response, error) {
-	if Activo() && t.regla.Corta(req) {
-		if req.Body != nil {
-			_ = req.Body.Close()
+// Invalidar olvida el caché (al marcar o desmarcar una empresa en este proceso; los demás lo
+// renuevan a los 15 s).
+func Invalidar() {
+	cache.Lock()
+	cache.vence = time.Time{}
+	cache.Unlock()
+}
+
+// EsDemo dice si la empresa está marcada como demo.
+func EsDemo(ctx context.Context, bd Consultor, empresa int64) (bool, error) {
+	cache.Lock()
+	defer cache.Unlock()
+	if time.Now().After(cache.vence) {
+		rows, err := bd.Query(ctx, `SELECT id FROM nucleo.empresas WHERE demo`)
+		if err != nil {
+			return false, err
 		}
-		return nil, Bloquear(t.salida + " " + req.Method + " " + req.URL.Host)
-	}
-	return t.base.RoundTrip(req)
-}
-
-// Transporte envuelve base (nil = http.DefaultTransport) con la regla. La bandera se mira en cada
-// petición, no al envolver.
-func Transporte(base http.RoundTripper, salida string, regla Regla) http.RoundTripper {
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	if t, ok := base.(transporte); ok && t.regla == regla {
-		return t
-	}
-	return transporte{base: base, salida: salida, regla: regla}
-}
-
-// Cliente devuelve una copia de c (nil = uno nuevo) con su transporte envuelto por Transporte.
-func Cliente(c *http.Client, salida string, regla Regla) *http.Client {
-	copia := &http.Client{}
-	if c != nil {
-		*copia = *c
-	}
-	copia.Transport = Transporte(copia.Transport, salida, regla)
-	return copia
-}
-
-// Anunciar escribe en el log, al arrancar un proceso, que está en modo demo.
-func Anunciar(log *slog.Logger) {
-	if Activo() {
-		log.Warn("modo demo (IRIS_DEMO=1): no sale ningún envío (WhatsApp, correo, push, webhooks ni escrituras en Argos u Horus, voz)")
-	}
-}
-
-// Control envuelve el Control de un net.Dialer (nil = ninguno): en modo demo corta la conexión
-// antes de abrirla. Para los clientes que viven fuera de Iris (internal/voz no depende de Iris):
-// Iris les pasa su Control envuelto.
-func Control(salida string, base func(red, direccion string, c syscall.RawConn) error) func(red, direccion string, c syscall.RawConn) error {
-	return func(red, direccion string, c syscall.RawConn) error {
-		if err := Bloquear(salida); err != nil {
-			return err
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return false, err
 		}
-		if base == nil {
-			return nil
+		cache.demo = make(map[int64]bool, len(ids))
+		for _, id := range ids {
+			cache.demo[id] = true
 		}
-		return base(red, direccion, c)
+		cache.vence = time.Now().Add(Vigencia)
 	}
+	return cache.demo[empresa], nil
+}
+
+// Cortar dice si un envío de alguna de las empresas dadas (las nil se ignoran) no debe salir. Con
+// la marca ilegible devuelve ErrMarcaIlegible: el que llama reintenta después.
+func Cortar(ctx context.Context, bd Consultor, empresas ...*int64) (bool, error) {
+	for _, e := range empresas {
+		if e == nil {
+			continue
+		}
+		es, err := EsDemo(ctx, bd, *e)
+		if err != nil {
+			return false, fmt.Errorf("%w: %w", ErrMarcaIlegible, err)
+		}
+		if es {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// Historia de la siembra ------------------------------------------------------------------------
+
+type claveHistoria struct{}
+
+// ConHistoria marca el contexto como parte de la historia que genera `iris demo`. Solo lo pone el
+// comando (la clave no es exportable): ninguna petición HTTP puede traerla. Los eventos emitidos con
+// ella quedan marcados en el outbox y no salen como webhooks a Argos si su empresa es demo.
+func ConHistoria(ctx context.Context) context.Context {
+	return context.WithValue(ctx, claveHistoria{}, true)
+}
+
+// EsHistoria dice si el contexto es de la siembra del demo.
+func EsHistoria(ctx context.Context) bool { v, _ := ctx.Value(claveHistoria{}).(bool); return v }
+
+// PrefijoHistoria del RequestID de la siembra (solo para leer la auditoría; el filtro no depende de
+// él). La cabecera X-Request-ID nunca puede traerlo.
+const PrefijoHistoria = "demo-historia:"
+
+// Marca desde Argos -------------------------------------------------------------------------------
+
+// AplicarMarcaArgos: la sincronización trajo la empresa con es_demo (contrato con Argos, recurso de
+// empresas; se cablea cuando Argos publique el texto). true la marca con origen argos; false no la
+// desmarca nunca (una empresa demo de Argos no deja de serlo en Iris). Devuelve si cambió.
+func AplicarMarcaArgos(ctx context.Context, tx pgx.Tx, empresa int64, esDemo bool) (bool, error) {
+	if !esDemo {
+		return false, nil
+	}
+	tag, err := tx.Exec(ctx, `UPDATE nucleo.empresas SET demo = true, demo_origen = 'argos', demo_marcada_en = now(),
+		demo_marcada_por = NULL, version = version + 1, updated_at = now()
+		WHERE id = $1 AND (NOT demo OR demo_origen <> 'argos')`, empresa)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() > 0 {
+		Invalidar()
+	}
+	return tag.RowsAffected() > 0, nil
 }

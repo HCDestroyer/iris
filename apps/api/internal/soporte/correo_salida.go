@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	soportebd "github.com/HCDestroyer/iris/apps/api/internal/soporte/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte/correo"
 )
@@ -230,8 +233,16 @@ func (m *Modulo) EnviarCorreo(ctx context.Context, salienteID int64) error {
 	if s.InReplyTo != nil {
 		saliente.InReplyTo, saliente.Referencias = *s.InReplyTo, []string{*s.InReplyTo}
 	}
-	if err := correo.Enviar(ctx, m.cfg.Correo.Red, *srv, saliente); err != nil {
-		return fallar(err)
+	// Empresa de prueba (docs/runbooks/demo.md §1.2): no sale y queda como enviado. Sin poder leer la
+	// marca, se pospone (nunca se descarta).
+	corta, err := demo.Cortar(ctx, nucleo.BDDe(ctx), tk.EmpresaID, b.EmpresaID)
+	if err != nil {
+		return river.JobSnooze(demoEspera)
+	}
+	if !corta {
+		if err := correo.Enviar(ctx, m.cfg.Correo.Red, *srv, saliente); err != nil {
+			return fallar(err)
+		}
 	}
 	_, err = m.RegistrarEnvio.Ejecutar(ctx, EntradaRegistrarEnvio{SalienteID: s.ID})
 	return err
@@ -249,3 +260,6 @@ func (m *Modulo) AlResponderTicket(ctx context.Context, e integracion.Evento) er
 	_, err := m.EncolarRespuesta.Ejecutar(ctx, EntradaEncolarRespuesta{TicketID: p.TicketID, MensajeID: p.MensajeID})
 	return err
 }
+
+// demoEspera: con la marca de empresa de prueba ilegible, el correo se pospone este tiempo.
+const demoEspera = 30 * time.Second

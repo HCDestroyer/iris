@@ -6,10 +6,10 @@ servidor; Iris los trae por el **conector que ya existe**, con su sincronizació
 `iris demo --empresa N` llena esa empresa con meses de atención, campo y ventas. Iris **nunca inventa
 clientes** y **nunca toca otra empresa**.
 
-> Estado: diseño nuevo (empresa demo). La PR #430 trae una primera versión con una bandera global
-> `IRIS_DEMO=1` que este diseño **elimina** (encendida, cortaría producción); se reemplaza en las
-> próximas entregas. Se reutilizan: los datos ficticios, la historia de tickets con su reloj,
-> `--reiniciar` en cascada y la franja «Demo».
+> Estado: hechos la marca por empresa, los cortes por salida, los destinos ficticios, el filtro de
+> la historia hacia Argos, `iris empresa demo`, `iris demo --empresa N` con usuarios y tickets,
+> `--reiniciar` por empresa y la franja «Demo». La bandera global `IRIS_DEMO` ya no existe.
+> Bandeja, llamadas, campo y ventas de la siembra: siguientes entregas.
 
 ## 1. Garantías
 
@@ -31,16 +31,20 @@ clientes** y **nunca toca otra empresa**.
 ### 1.2 Qué se corta en una empresa demo (y solo en ella)
 
 Cada salida ya sabe de qué empresa es (todas sus tablas llevan `empresa_id`). Antes de abrir la
-conexión pregunta `demo.EsDemo(ctx, empresa)`: un caché del proceso (15 s, invalidado al marcar) que,
-**si no puede leer la marca, corta** (falla cerrado) y reintenta después.
+conexión pregunta `demo.Cortar(ctx, bd, empresas…)`: un caché del proceso (15 s, invalidado al
+marcar). **Si no puede leer la marca, no envía y lo reintenta después** (`ErrMarcaIlegible`: el
+trabajo se pospone sin gastar intentos); nunca lo descarta, para que una falla de base no pierda el
+mensaje de un cliente real.
 
 | Salida | Empresa que decide | En una empresa demo |
 | --- | --- | --- |
-| WhatsApp (mensajes, plantillas, medios, llamadas) | la del aviso o la conversación; con un número prestado, también la dueña | cortado; el mensaje queda «simulado»: se ve enviado en el panel, no sale |
-| Correo (tickets, encuestas, sistema) | la del buzón o del correo encolado | cortado |
-| Push (FCM) | la del dispositivo | cortado |
-| Voz y SIP (llamadas salientes, centralita) | la de la centralita o la conversación | cortado |
-| Escrituras en Argos que llegan a equipos reales: activar o aprovisionar la instalación, Wi-Fi (ACS), TV (Nodo), cortes y reconexiones, cambio de equipo | la del pendiente | cortadas: el pendiente queda `omitido_demo`, visible, sin reintentos |
+| WhatsApp (avisos y mensajes de la bandeja) | la del aviso o la conversación y la dueña del número (préstamo) | no sale; queda enviado y entregado con id `demo:…` (`mensajeria/demo_envio.go`) |
+| Correo de tickets y encuestas | la del ticket y la del buzón | no sale; queda como enviado (`soporte/correo_salida.go`) |
+| Correo del sistema | la del correo encolado | no sale; queda como enviado (`notificaciones/correo.go`) |
+| Push (FCM) | la del dispositivo | no sale; queda enviado con id `demo:…` (`notificaciones/enviar.go`) |
+| Llamadas salientes por Meta y por la centralita (SIP) | la empresa activa de quien llama | 422 `empresa_demo` |
+| Escrituras en Argos que llegan a equipos o personas: activar o aprovisionar la instalación, Wi-Fi (ACS), TV (Nodo), retiro, cambio de equipo, reenviar la bienvenida | la del pendiente | no salen: el pendiente queda `fallido_negocio` con código `empresa_demo`, visible y sin reintentos (`pendientes.OperacionesEquipos`) |
+| Reconexión temporal desde la bandeja | la empresa activa | 422 `empresa_demo` |
 | Otras escrituras en Argos (comprobantes, promesas, contactos, alta de prospecto…) y lecturas | | **siguen**: el demo en vivo muestra la integración con Argos |
 | Webhooks a Argos | la del webhook | siguen en vivo; **los de la historia que genera `iris demo` no salen** (§3) |
 
@@ -61,9 +65,13 @@ Iris genera lo suyo en esos rangos: teléfonos `+44 20 7946 0xxx` y correos `@ir
 
 ### 1.4 Pruebas
 
-Una prueba por salida con **dos empresas**: la real envía normal (el servidor falso recibe) y la demo
-no (recibe cero), y un destino ficticio se rechaza en las dos. Más una prueba de `iris demo` con una
-empresa real que **no cambia en nada** (mismas filas antes y después, también tras `--reiniciar`).
+Con **dos empresas**, la real envía normal y la demo no: `nucleo/demo` (decisión, préstamo de número,
+marca ilegible), `mensajeria/demo_interno_test.go` (WhatsApp, llamadas y webhooks de la historia
+con el relay real), `notificaciones/demo_test.go` (correo del sistema y push) y
+`pendientes/demo_interno_test.go` (escrituras a equipos). Destinos ficticios rechazados en cualquier
+empresa sin abrir conexión: `soporte/correo/demo_test.go` y `TestWhatsAppNiegaDestinosFicticios`.
+`internal/demo` siembra una empresa de prueba junto a una real que **no cambia en nada** (mismas
+filas antes y después, también tras `--reiniciar`).
 
 ## 2. Puesta en marcha
 
@@ -106,9 +114,14 @@ cobros, activaciones ni bienvenidas en Argos (son escrituras en Argos).
 ### Por los casos de uso
 
 Todo se escribe por los casos de uso (actor `sistema` o los usuarios de demo), así que hay auditoría
-y eventos por outbox. **La historia no sale a Argos:** cada caso de uso de la siembra lleva un
-`RequestID` con el prefijo `demo-historia:` y el armado de webhooks hacia Argos descarta esos eventos
-(los consumidores internos sí los procesan).
+y eventos por outbox. **La historia no sale a Argos.** El descarte exige las dos cosas: que la
+empresa sea demo y que el hecho venga de la siembra. Esa marca la pone el comando en el contexto
+(`demo.ConHistoria`, con una clave que ninguna petición HTTP puede traer); `integracion.Insertar` la
+guarda en `integracion.outbox.historia_demo` y el armado de webhooks hacia Argos descarta esos
+eventos (los consumidores internos sí los procesan). El `RequestID` de la siembra lleva además el
+prefijo `demo-historia:` para leer la auditoría, y la cabecera `X-Request-Id` nunca puede traer ese
+prefijo (se reemplaza por uno nuevo). Una petición HTTP en una empresa real manda su webhook aunque
+traiga ese RequestID (prueba `TestWebhooksHistoriaDemo`).
 La historia se consigue con el **reloj** de cada módulo: soporte, campo, agenda, comercial y
 mensajería aceptan `Reloj`/`Ahora`, y el demo lo mueve a la fecha de cada paso (un ticket de hace 4
 meses se crea, se responde y se resuelve con las horas de hace 4 meses, y su SLA se calcula igual que

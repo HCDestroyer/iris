@@ -1,6 +1,6 @@
 "use client";
 
-import { AvatarCuenta, Aviso, Boton, cn, EncabezadoPanel, FilaCuentaMenu, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
+import { AvatarCuenta, Aviso, Boton, cn, EncabezadoPanel, FilaCuentaMenu, FranjaDemo, ProveedorIslaDinamica, Esqueleto, LogoIris, MarcaIris, MenuIsla, ProveedorAvisosEmergentes, ProveedorManual, ProveedorRutas, type GrupoIsla } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -477,6 +477,7 @@ function EstructuraPanel({ children }: { children: ReactNode }) {
                                 }
                                 derecha={
                                     <>
+                                        {yo.empresaActiva?.demo ? <FranjaDemo forma="chip" /> : null}
                                         <BotonTelefono />
                                         <BotonRecibir />
                                         <BotonChatEquipo />
