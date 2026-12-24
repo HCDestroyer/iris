@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { ADMIN, CONSULTA, DESPACHO, conSesion, simularApi, type ApiFalsa } from "./api-falsa";
 import { botonIsla, confirmacion, enlaceMenu, guardarIsla, irA, islaDinamica, listaAjustes, pestana, salidaBloqueada, sinEntradas } from "./ayudas";
 import { JORGE, LUCIA } from "./datos-agenda";
-import { elegirOpcion, esperarValorCampo, textosOpciones } from "./controles";
+import { elegirOpcion, escribirHora, esperarValorCampo, textosOpciones } from "./controles";
 import { elegirHora, elegirTecnico, panelProgramar } from "./programar";
 
 /*
@@ -291,7 +291,8 @@ test.describe("técnicos", () => {
         await expect(t.getByText("Se cruza con otro turno del lunes")).toBeVisible();
         await expect(guardarTurnos).toBeDisabled();
         await elegirOpcion(t.locator('[data-turno="5"]').getByLabel("Día"), { label: "Sábado" });
-        await t.locator('[data-turno="5"]').getByLabel("Hasta").fill("12:00");
+        // Las horas de los turnos son `CampoHora` (TimeField), no un texto «08:00».
+        await escribirHora(t.locator('[data-turno="5"]'), "Hasta", "12:00");
         await expect(guardarTurnos).toBeEnabled();
         await captura(page, info, "56-turnos");
         await guardarTurnos.click();

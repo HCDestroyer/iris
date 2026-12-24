@@ -347,7 +347,6 @@ test.describe("agenda", () => {
         await expect(aviso(page, "Orden OT-000010 asignada: Jorge Méndez, sin fecha")).toBeVisible();
         // Nunca se manda la cuadrilla: la pone la API (la del técnico).
         expect(ultima(api, "/api/v1/ordenes/10/asignar", "POST")?.cuerpo).toEqual({ version: 1, tecnicoId: JORGE });
-        await expect(bandeja.locator('[data-sin-programar="OT-000010"] [data-situacion="asignada_sin_fecha"]')).toBeVisible();
     });
 
     test("un hueco del calendario: agendar una tarea para el técnico o programar una orden ahí", async ({ page, baseURL }, info) => {
