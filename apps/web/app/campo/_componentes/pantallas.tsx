@@ -2,7 +2,7 @@
 
 import { ErrorTransporte } from "@iris/sync";
 import { DESPLAZAMIENTO_INICIAL, desplazar } from "@iris/sync/campo";
-import { avisar, Aviso, Boton, cerrarAviso, ProveedorAvisosEmergentes } from "@iris/ui";
+import { avisar, Aviso, Boton, cerrarAviso, cn, ProveedorAvisosEmergentes } from "@iris/ui";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { hoyEnGuatemala } from "@/lib/campo/fechas";
 import { irACambiarContrasena, pideCambioContrasena } from "@/lib/campo/sesion";
@@ -16,6 +16,7 @@ import { ProveedorBorradores } from "./borradores";
 import { ProveedorAccionPie } from "./accion-pie";
 import { IslasCampo } from "./isla";
 import { ListaOrdenes } from "./lista-ordenes";
+import { MiRutaMapa } from "./mapa-ruta";
 import { OrdenesLibresPantalla } from "./libres";
 import { NuevaTarea } from "./tareas";
 import { Pendientes } from "./pendientes";
@@ -226,17 +227,28 @@ export function Pantallas({ empresa, pedirEmpresa }: { empresa: number | null; p
         }
     }, [pideContrasena]);
 
+    // El mapa ocupa la pantalla: sin encabezado, sin isla y sin desplazamiento de la página.
+    const enMapa = vista.tipo === "mapa";
     const nombreEmpresa = sesion.empresas.find((e) => e.id === empresa)?.nombre;
 
     return (
         <ProveedorBorradores>
         <ProveedorAccionPie>
-        <div className="campo-app relative mx-auto flex min-h-dvh w-full max-w-[30rem] flex-col pb-[calc(11rem+env(safe-area-inset-bottom))] min-[30rem]:border-x min-[30rem]:border-border">
-            <FranjaSuperior />
-            <EncabezadoCampo ref={encabezado} empresa={nombreEmpresa} pedirEmpresa={pedirEmpresa} />
-            <BarraCompacta visible={desplazamiento.compacto} pedirEmpresa={pedirEmpresa} />
+        <div
+            className={cn(
+                "campo-app relative mx-auto flex w-full max-w-[30rem] flex-col min-[30rem]:border-x min-[30rem]:border-border",
+                enMapa ? "h-dvh overflow-hidden" : "min-h-dvh pb-[calc(11rem+env(safe-area-inset-bottom))]",
+            )}
+        >
+            {enMapa ? null : (
+                <>
+                    <FranjaSuperior />
+                    <EncabezadoCampo ref={encabezado} empresa={nombreEmpresa} pedirEmpresa={pedirEmpresa} />
+                    <BarraCompacta visible={desplazamiento.compacto} pedirEmpresa={pedirEmpresa} />
+                </>
+            )}
             {estado.conexion === "sin_sesion" ? (
-                <div className="px-4 pt-3">
+                <div className={cn("px-4 pt-3", enMapa && "pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3")}>
                     <Aviso
                         tono="error"
                         titulo="Tu sesión terminó"
@@ -251,7 +263,7 @@ export function Pantallas({ empresa, pedirEmpresa }: { empresa: number | null; p
                 </div>
             ) : null}
             {estado.conexion === "sin_empresa" ? (
-                <div className="px-4 pt-3">
+                <div className={cn("px-4 pt-3", enMapa && "pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3")}>
                     <Aviso
                         tono="error"
                         titulo="Ya no puedes trabajar en esta empresa"
@@ -265,7 +277,7 @@ export function Pantallas({ empresa, pedirEmpresa }: { empresa: number | null; p
                     </Aviso>
                 </div>
             ) : null}
-            <main className="min-w-0 flex-1 px-[1.125rem] pt-4">
+            <main className={cn("min-w-0 flex-1", enMapa ? "relative min-h-0" : "px-[1.125rem] pt-4")}>
                 {vista.tipo === "orden" ? (
                     <DetalleOrden id={vista.id} paso={vista.paso} />
                 ) : vista.tipo === "pendientes" ? (
@@ -292,6 +304,8 @@ export function Pantallas({ empresa, pedirEmpresa }: { empresa: number | null; p
                     <NuevaTarea />
                 ) : vista.tipo === "libres" ? (
                     <OrdenesLibresPantalla />
+                ) : vista.tipo === "mapa" ? (
+                    <MiRutaMapa cargando={carga.estado === "cargando" || carga.estado === "inactiva"} />
                 ) : (
                     <ListaOrdenes carga={carga} bajarPaquete={bajarPaquete} />
                 )}

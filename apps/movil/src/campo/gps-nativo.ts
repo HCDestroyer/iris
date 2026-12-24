@@ -54,11 +54,18 @@ export interface Posicion {
     precision: number;
 }
 
+export interface OpcionesPosicion {
+    sinDialogo?: boolean;
+}
+
 /**
  * Posición para una acción si el permiso ya está dado (nunca pregunta aquí) y llega a tiempo; si
  * no, `null` y la acción se registra igual. Acepta una lectura de hasta 1 min.
+ *
+ * `sinDialogo`: con la ubicación del teléfono apagada, Android tampoco muestra su cuadro para
+ * encenderla. Lo usa el mapa, que lee solo; una acción que tocó el técnico sí puede mostrarlo.
  */
-export async function posicionSiPermitida(esperaMs = 8000): Promise<Posicion | null> {
+export async function posicionSiPermitida(esperaMs = 8000, { sinDialogo = false }: OpcionesPosicion = {}): Promise<Posicion | null> {
     try {
         if (!(await Location.getForegroundPermissionsAsync()).granted) {
             return null;
@@ -67,7 +74,7 @@ export async function posicionSiPermitida(esperaMs = 8000): Promise<Posicion | n
         const lectura =
             reciente ??
             (await Promise.race([
-                Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+                Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: !sinDialogo }),
                 new Promise<null>((resolver) => setTimeout(() => resolver(null), esperaMs)),
             ]));
         if (!lectura) {

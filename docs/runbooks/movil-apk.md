@@ -81,6 +81,10 @@ se actualicen unos sobre otros hace falta una llave fija:
 4. Al abrir, Iris pide el permiso de ubicación solo después de explicarlo, cuando hay una orden en
    curso (para el GPS en segundo plano: «Permitir todo el tiempo»).
 
+El APK lleva solo `arm64-v8a` y `armeabi-v7a` (los teléfonos Android). No se instala en un emulador x86
+sin traducción de ARM ni en equipos con procesador Intel: para un emulador, `npx expo run:android`
+compila la suya.
+
 ## ¿Es de prueba?
 
 - El nombre termina en `-prueba.apk` (`iris-campo-0.3.7-dev+abc1234-prueba.apk`). Una versión

@@ -165,3 +165,23 @@ html:has(.campo-app) {
     color: var(--iris-primario-texto);
     box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
 }
+
+/*
+ * «Mi ruta de hoy» en el mapa: los créditos de OpenStreetMap (obligatorios) quedan encima de la hoja
+ * y con los colores del tema.
+ */
+.campo-mapa .maplibregl-ctrl-bottom-left {
+    bottom: var(--alto-hoja, 0px);
+    z-index: 5;
+}
+.campo-mapa .maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib {
+    margin: 0 0 0.375rem 0.625rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    background-color: var(--iris-tarjeta);
+    color: var(--iris-texto-tenue);
+}
+.campo-mapa .maplibregl-ctrl-attrib a {
+    color: inherit;
+    text-decoration: underline;
+}

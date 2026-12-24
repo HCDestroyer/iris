@@ -27,6 +27,7 @@ import { BarraCompacta, Encabezado } from "./Encabezado";
 import { IslaAccion, IslaMenu, IslaPasos } from "./Isla";
 import { ListaOrdenes, type CargaPaquete } from "./ListaOrdenes";
 import { MiBodega } from "./MiBodega";
+import { MiRuta } from "./MiRuta";
 import { DetalleOrden } from "./orden/DetalleOrden";
 import { Pendientes } from "./Pendientes";
 import { DetalleTraslado, PorRecibir } from "./PorRecibir";
@@ -74,8 +75,8 @@ export function Marco({
     // Los pasos de la orden llevan su propia isla («Anterior» · «Siguiente» o «Guardar y seguir»); la
     // firma y el cierre, la de su acción.
     const paso = vista.tipo === "orden" ? vista.paso : undefined;
-    // La conversación ocupa la pantalla (encabezado propio y compositor sobre el teclado): sin isla.
-    const conIsla = accionPie === null && paso === undefined && vista.tipo !== "conversacion";
+    // La conversación y el mapa ocupan la pantalla (con su propio encabezado y lo suyo abajo): sin isla.
+    const conIsla = accionPie === null && paso === undefined && vista.tipo !== "conversacion" && vista.tipo !== "mapa";
     // El chat lleva su propio desplazamiento (deslizar para actualizar, el hilo).
     const pantallaChat = vista.tipo === "chat" || vista.tipo === "chat_nuevo" || vista.tipo === "conversacion";
     const conIslaPasos = accionPie === null && vista.tipo === "orden" && paso !== undefined && paso !== "cierre";
@@ -139,7 +140,9 @@ export function Marco({
         <ProveedorBorradores>
         <ProveedorAccionPie registro={registroPie} bloquearDesplazamiento={setFirmando}>
         <View className="flex-1 bg-background" style={[estilos.pantalla, { backgroundColor: campo.lienzo }]}>
-            {pantallaChat ? (
+            {vista.tipo === "mapa" ? (
+                <MiRuta />
+            ) : pantallaChat ? (
                 vista.tipo === "conversacion" ? (
                     <ConversacionChat id={vista.id} />
                 ) : vista.tipo === "chat_nuevo" ? (
