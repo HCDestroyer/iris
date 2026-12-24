@@ -198,8 +198,8 @@ func (m *Modulo) Registrar(api huma.API) {
 		})
 
 	// Calendario de despacho.
-	cal := operacion("calendarioAgenda", http.MethodGet, "/api/v1/agenda", "Calendario de despacho: citas y ausencias en un rango", nucleo.PermAgendaVer, http.StatusOK)
-	cal.Description += " Citas (con su orden, ventana y estado) de la empresa activa según el alcance (zona o cuadrilla de la orden, o cuadrilla del técnico), y ausencias de los técnicos visibles. Hasta 31 días."
+	cal := operacion("calendarioAgenda", http.MethodGet, "/api/v1/agenda", "Calendario de despacho: citas, ausencias y tareas en un rango", nucleo.PermAgendaVer, http.StatusOK)
+	cal.Description += " Citas (con su orden, ventana y estado) de la empresa activa según el alcance (zona o cuadrilla de la orden, o cuadrilla del técnico), ausencias y tareas propias (no anuladas) de los técnicos visibles. Hasta 31 días."
 	huma.Register(api, cal, func(ctx context.Context, in *EntradaCalendario) (*cuerpo[Calendario], error) {
 		return responder(m.Calendario.Ejecutar(ctx, *in))
 	})

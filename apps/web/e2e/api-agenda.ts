@@ -242,7 +242,7 @@ export function apiAgenda(ahora: number, ordenes: EscenarioOrdenes, empresa: num
                 });
             const visibles = new Set(TECNICOS.filter((t) => cuadrilla === undefined || t.cuadrillaId === cuadrilla).map((t) => t.usuarioId));
             const ausencias = esc.ausencias.filter((a) => visibles.has(a.tecnicoId) && Date.parse(a.inicio) < hasta && Date.parse(a.fin) > desde);
-            await json(route, { desde: iso(desde), hasta: iso(hasta), citas, ausencias, truncado: esc.truncado === true } satisfies Schema<"Calendario">);
+            await json(route, { desde: iso(desde), hasta: iso(hasta), citas, ausencias, tareas: [], truncado: esc.truncado === true } satisfies Schema<"Calendario">);
             return true;
         }
         if (ruta === "/api/v1/campo/posiciones/eventos") {

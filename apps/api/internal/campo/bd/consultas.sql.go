@@ -3366,22 +3366,27 @@ WHERE ($1::bigint IS NULL OR id < $1)
   AND (cardinality($5::bigint[]) = 0 OR tipo_id = ANY($5::bigint[]))
   AND ($6::bigint IS NULL OR tecnico_id = $6)
   AND (NOT $7::boolean OR tecnico_id IS NULL)
-  AND ($8::bigint IS NULL OR ticket_id = $8)
-  AND ($9::bigint IS NULL OR cliente_id = $9)
-  AND ($10::bigint IS NULL OR servicio_id = $10)
-  AND ($11::bigint IS NULL OR zona_id = $11)
-  AND ($12::bigint IS NULL OR cuadrilla_id = $12)
-  AND ($13::timestamptz IS NULL OR programada_inicio >= $13)
-  AND ($14::timestamptz IS NULL OR programada_inicio < $14)
-  AND ($15::text IS NULL OR numero ILIKE '%' || $15 || '%' OR direccion ILIKE '%' || $15 || '%'
-       OR contacto_nombre ILIKE '%' || $15 || '%')
-  AND (CASE WHEN $16::boolean THEN tecnico_id = $17
-       ELSE ($18::boolean
-             OR zona_id = ANY($19::bigint[])
-             OR cuadrilla_id = ANY($20::bigint[])
-             OR ($17::bigint IS NOT NULL AND tecnico_id = $17)) END)
+  -- Situación (lo que falta hacer, situacionDe en Go): sin_tecnico = pendiente sin técnico;
+  -- asignada_sin_fecha = pendiente con técnico (sin cita).
+  AND ($8::text IS NULL
+       OR ($8::text = 'sin_tecnico' AND estado = 'pendiente' AND tecnico_id IS NULL)
+       OR ($8::text = 'asignada_sin_fecha' AND estado = 'pendiente' AND tecnico_id IS NOT NULL))
+  AND ($9::bigint IS NULL OR ticket_id = $9)
+  AND ($10::bigint IS NULL OR cliente_id = $10)
+  AND ($11::bigint IS NULL OR servicio_id = $11)
+  AND ($12::bigint IS NULL OR zona_id = $12)
+  AND ($13::bigint IS NULL OR cuadrilla_id = $13)
+  AND ($14::timestamptz IS NULL OR programada_inicio >= $14)
+  AND ($15::timestamptz IS NULL OR programada_inicio < $15)
+  AND ($16::text IS NULL OR numero ILIKE '%' || $16 || '%' OR direccion ILIKE '%' || $16 || '%'
+       OR contacto_nombre ILIKE '%' || $16 || '%')
+  AND (CASE WHEN $17::boolean THEN tecnico_id = $18
+       ELSE ($19::boolean
+             OR zona_id = ANY($20::bigint[])
+             OR cuadrilla_id = ANY($21::bigint[])
+             OR ($18::bigint IS NOT NULL AND tecnico_id = $18)) END)
 ORDER BY id DESC
-LIMIT $21
+LIMIT $22
 `
 
 type ListarOrdenesParams struct {
@@ -3392,6 +3397,7 @@ type ListarOrdenesParams struct {
 	Tipos         []int64
 	TecnicoID     *int64
 	SinTecnico    bool
+	Situacion     *string
 	TicketID      *int64
 	ClienteID     *int64
 	ServicioID    *int64
@@ -3419,6 +3425,7 @@ func (q *Queries) ListarOrdenes(ctx context.Context, arg ListarOrdenesParams) ([
 		arg.Tipos,
 		arg.TecnicoID,
 		arg.SinTecnico,
+		arg.Situacion,
 		arg.TicketID,
 		arg.ClienteID,
 		arg.ServicioID,

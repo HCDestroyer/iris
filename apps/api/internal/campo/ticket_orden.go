@@ -128,6 +128,7 @@ func (m *Modulo) nuevoCrearOrdenDeTicket() *auditoria.Caso[EntradaCrearOrdenDeTi
 				// ordenes.asignar de siempre: valida al técnico y emite orden.asignada.
 				if o, err = m.AsignarOrden.Ejecutar(ctx, EntradaAsignarOrden{
 					ID: o.ID, Version: o.Version, TecnicoID: in.TecnicoID, CuadrillaID: o.CuadrillaID,
+					QuitarCuadrilla: o.CuadrillaID == nil, // la pedida al crear, nunca la del técnico
 				}); err != nil {
 					return Orden{}, err
 				}
@@ -261,6 +262,7 @@ func (m *Modulo) igualar(ctx context.Context, t *auditoria.Tx, in EntradaIgualar
 		}
 		if r.Orden, err = m.AsignarOrden.Ejecutar(ctx, EntradaAsignarOrden{
 			ID: f.ID, Version: f.Version, TecnicoID: tk.AsignadoA, CuadrillaID: tk.CuadrillaID,
+			QuitarCuadrilla: tk.CuadrillaID == nil, // igual que el ticket
 		}); err != nil {
 			return r, err
 		}
