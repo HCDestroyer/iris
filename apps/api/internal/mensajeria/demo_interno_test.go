@@ -51,6 +51,33 @@ func TestDemoWhatsAppPorEmpresa(t *testing.T) {
 	}
 }
 
+// Revisión 2 de la PR #430 (punto 5): una empresa retirada no es demo. Su WhatsApp no sale ni queda
+// entregado con «demo:…»: se pospone demo.EsperaRetirada. La real envía y la demo gana sobre la retirada.
+func TestWhatsAppEmpresaRetiradaSePospone(t *testing.T) {
+	empresasDemo(t)
+	pool := pruebas.Pool(t)
+	ctx := nucleo.ConBD(context.Background(), pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO nucleo.empresas (id, nombre, origen, activa, retirada_en, retirada_motivo)
+		VALUES (603, 'Retirada', 'argos', false, now(), 'inactiva_en_argos') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 603`)
+		demo.Invalidar()
+	})
+	demo.Invalidar()
+	res, corta, espera := cortarDemo(ctx, p64(603), p64(601))
+	if corta || espera != demo.EsperaRetirada || res.Entregado || res.ProveedorID != "" {
+		t.Fatalf("la retirada se pospone sin quedar entregada: %+v corta=%v espera=%v", res, corta, espera)
+	}
+	if _, corta, espera := cortarDemo(ctx, p64(601), p64(601)); corta || espera != 0 {
+		t.Fatalf("la real envía: corta=%v espera=%v", corta, espera)
+	}
+	if res, corta, _ := cortarDemo(ctx, p64(603), p64(602)); !corta || !strings.HasPrefix(res.ProveedorID, "demo:") {
+		t.Fatal("con una empresa demo entre las del envío, gana la demo")
+	}
+}
+
 // Las llamadas (Meta y centralita) de la empresa demo se rechazan con empresa_demo; las de la real no.
 func TestDemoLlamadasPorEmpresa(t *testing.T) {
 	empresasDemo(t)

@@ -233,13 +233,17 @@ func (m *Modulo) EnviarCorreo(ctx context.Context, salienteID int64) error {
 	if s.InReplyTo != nil {
 		saliente.InReplyTo, saliente.Referencias = *s.InReplyTo, []string{*s.InReplyTo}
 	}
-	// Empresa de prueba (docs/runbooks/demo.md §1.2): no sale y queda como enviado. Sin poder leer la
-	// marca, se pospone (nunca se descarta).
-	corta, err := demo.Cortar(ctx, nucleo.BDDe(ctx), tk.EmpresaID, b.EmpresaID)
+	// Empresa de prueba (docs/runbooks/demo.md §1.2): no sale y queda como enviado. Empresa retirada:
+	// no sale ni queda como enviado; se pospone hasta que se reactive. Sin poder leer la marca, se
+	// pospone (nunca se descarta).
+	corte, err := demo.Decidir(ctx, nucleo.BDDe(ctx), tk.EmpresaID, b.EmpresaID)
 	if err != nil {
 		return river.JobSnooze(demoEspera)
 	}
-	if !corta {
+	if corte == demo.CorteRetirada {
+		return river.JobSnooze(demo.EsperaRetirada)
+	}
+	if corte == demo.Sale {
 		if err := correo.Enviar(ctx, m.cfg.Correo.Red, *srv, saliente); err != nil {
 			return fallar(err)
 		}

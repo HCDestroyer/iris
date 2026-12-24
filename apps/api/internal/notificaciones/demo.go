@@ -17,15 +17,16 @@ const (
 	consultaEmpresaDispositivo = `SELECT empresa_id FROM notificaciones.dispositivos WHERE id = $1`
 )
 
-// cortaDemo lee la empresa del envío (consulta con un parámetro, el id) y dice si es de prueba.
-func (m *Modulo) cortaDemo(ctx context.Context, consulta string, id int64) (bool, error) {
+// cortaDemo lee la empresa del envío (consulta con un parámetro, el id) y dice qué hace: sale, demo
+// (no sale y queda como enviado) o retirada (no sale ni queda como enviado: se pospone).
+func (m *Modulo) cortaDemo(ctx context.Context, consulta string, id int64) (demo.Corte, error) {
 	bd := nucleo.BDDe(ctx)
 	if bd == nil {
-		return false, demo.ErrMarcaIlegible
+		return demo.Sale, demo.ErrMarcaIlegible
 	}
 	var empresa *int64
 	if err := bd.QueryRow(ctx, consulta, id).Scan(&empresa); err != nil {
-		return false, err
+		return demo.Sale, err
 	}
-	return demo.Cortar(ctx, bd, empresa)
+	return demo.Decidir(ctx, bd, empresa)
 }

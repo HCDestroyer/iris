@@ -14,6 +14,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Envío de un aviso en cola (job mensajeria.enviar_aviso), en dos casos de uso del actor sistema
@@ -164,6 +165,12 @@ func nuevoPrepararEnvio(m *Modulo) *auditoria.Caso[entradaPreparar, preparado] {
 			}
 			if r.fila != nil && r.fila.PausadoHasta != nil && r.fila.PausadoHasta.After(ahora) {
 				return preparado{Accion: accionEsperar, Espera: r.fila.PausadoHasta.Sub(ahora)}, nil
+			}
+			// Empresa retirada (contrato 0.18.0 §2.5): no sale ni se reserva; se pospone sin gastar
+			// intentos y sale cuando Argos la reactive. Nunca queda enviado ni entregado. (Con la marca
+			// ilegible sigue: cortarDemo lo pospone antes de llamar al canal.)
+			if corte, err := demo.Decidir(ctx, t, &a.EmpresaID, r.empresa()); err == nil && corte == demo.CorteRetirada {
+				return preparado{Accion: accionEsperar, Espera: demo.EsperaRetirada}, nil
 			}
 			if err := q.BloquearRemitente(ctx, r.remitente); err != nil {
 				return preparado{}, err

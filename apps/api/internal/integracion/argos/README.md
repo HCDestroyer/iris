@@ -763,20 +763,24 @@ internos que consume soporte:
   sin cabeceras `X-Iris-*` (`{ data: [{ id, nombre, nit, activa, es_demo }] }`, sin paginar). Se usa con
   cualquier Argos: un 404 o 405 es «Argos sin la ruta» y Iris sigue con las empresas del canje, sin error.
   Lo que Iris informa en `PUT /integraciones/iris/contrato` no cambia.
-- **Caso de uso `integraciones.releer_empresas`** (idempotente, auditado; lo automático solo si cambió algo):
-  registra las nuevas del alcance (`empresa.creada`), actualiza nombre y NIT de las de origen `argos`
-  (una registrada a mano no se toca; sin `nit` se conserva el de Iris), enciende la marca demo con `es_demo`
-  (`demo.AplicarMarcaArgos`, nunca la apaga), **retira** las de origen `argos` que llegan con `activa: false`
-  (`inactiva_en_argos`) o dejan de venir (`fuera_de_alcance`) y reactiva las que vuelven (`empresa.actualizada`
-  con `activa`; sus pendientes `empresa_retirada` vuelven a la cola). Nunca borra. Las activas pasan a ser
-  `integracion.conectores.empresas`.
-- **Frenos del retiro:** sin ninguna activa (o la lista vacía) no retira nada ni toca el alcance
-  (`sinActivas`); una respuesta con `cursor` o `nextCursor` no retira nada (`paginada`); lo automático retira
-  como mucho `MaxRetirosAutomaticos` (1) y nunca la última activa del conector: si tocaría más, no retira
-  ninguna y lo anota en `integracion.conectores.empresas_retiro_pendiente` (`retiroPendiente` en el estado de
-  la conexión, «Retiro pendiente de confirmar» en el panel). El botón dice cuáles retiraría (`porConfirmar`) y
-  solo retira con `?confirmar_retiro=true` (el panel lo confirma en un modal). Con el retiro frenado, el
-  alcance no pierde ninguna.
+- **Caso de uso `integraciones.releer_empresas`** (idempotente, auditado; lo automático solo si cambió algo).
+  **La relectura automática y el botón sin confirmar solo agregan y actualizan; nunca sacan una empresa del
+  alcance del conector ni retiran ninguna** (manual o de Argos, real o demo): registran las nuevas activas
+  (`empresa.creada`) y las agregan a `integracion.conectores.empresas`, actualizan nombre y NIT de las de
+  origen `argos` (una registrada a mano no se toca; sin `nit`, `null` o `""` se conserva el de Iris),
+  encienden la marca demo con `es_demo` (`demo.AplicarMarcaArgos`, nunca la apagan) y reactivan las
+  retiradas que vuelven activas (`empresa.actualizada` con `activa`; sus pendientes `empresa_retirada`
+  vuelven a la cola). Lo que saldría (llega con `activa: false`, `inactiva_en_argos`, o deja de venir,
+  `fuera_de_alcance`) queda en `integracion.conectores.empresas_retiro_pendiente` (`retiroPendiente` en el
+  estado de la conexión, «Retiro pendiente de confirmar» en el panel) y nada más. Nunca borra.
+- **Retiro confirmado (solo el botón):** sin confirmar responde el plan (`porConfirmar`). Se confirma con los
+  ids mostrados (`?confirmar_retiro=1,4` o el cuerpo `{"confirmar_retiro": [1, 4]}`); si el plan nuevo no es
+  esa lista, 409 `plan_cambiado` con el plan nuevo (extensión `porConfirmar` del problema) y no cambia nada.
+  Confirmar exige alcance global (`empresas.todas` y el permiso sin límite; si no, 403). 409
+  `ultima_empresa_real` si dejaría al conector sin ninguna empresa real (no demo). Confirmado, las del plan
+  salen del alcance (`fueraDeAlcance`) y `RetirarEmpresa` retira solo las de origen `argos` (`retiradas`);
+  una manual solo sale del alcance. Nunca toca nada con la lista vacía o sin activas (`sinActivas`), tampoco
+  confirmando, ni saca ninguna con una respuesta con `cursor` o `nextCursor` (`paginada`).
 - **Cuándo:** etapa `empresas` de la primera sincronización; job `integracion.argos_informar_contrato`
   (revisión de cada hora, activar o reactivar el conector, «Revisar ahora»; un error de la relectura queda
   en el log y no corta el job); «Releer empresas» (`POST /integraciones/conectores/{id}/releer-empresas`,
@@ -786,6 +790,6 @@ internos que consume soporte:
   `empresas_releer_error_en`) y, si sigue fuera del alcance, lo descarta con `empresa_fuera_de_alcance` o
   `empresa_retirada`. Sin la ruta o con Argos caído, el webhook sigue como antes.
 - **Empresa retirada** (`nucleo.empresas.activa = false`): fuera de los selectores y de la empresa activa,
-  solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Cortar`), sin cron de SLA ni lectura
-  de buzones. El estado de la conexión la muestra en `empresasRetiradas`.
+  solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Decidir`: lo que está en cola se
+  pospone y sale al reactivarse; nunca queda enviado ni entregado), sin cron de SLA ni lectura de buzones. El estado de la conexión la muestra en `empresasRetiradas`.
 - Pruebas: `empresas_releer_test.go` (Argos falso con la ruta: `argosFalso.empresasLectura`).

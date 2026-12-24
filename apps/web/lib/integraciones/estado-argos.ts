@@ -127,11 +127,31 @@ export function tituloRetiro(n: number): string {
     return n === 1 ? "¿Retirar 1 empresa?" : `¿Retirar ${numero.format(n)} empresas?`;
 }
 
-/** El aviso del retiro pendiente de confirmar (la relectura automática no retiró sola). */
+/** El aviso del retiro pendiente de confirmar (la relectura automática nunca saca ni retira empresas). */
 export function textoRetiroPendiente(n: number): string {
     return n === 1
-        ? "Argos ya no trae activa la última empresa de la conexión, así que Iris no la retiró sola:"
-        : `Argos ya no trae activas ${numero.format(n)} empresas y Iris no retira más de una a la vez sin confirmar:`;
+        ? "Argos ya no trae activa 1 empresa de la conexión. Iris no la saca ni la retira sola:"
+        : `Argos ya no trae activas ${numero.format(n)} empresas de la conexión. Iris no las saca ni las retira solas:`;
+}
+
+/** Los ids de un plan de retiro, como los pide `confirmar_retiro` («1,4»). */
+export function idsConfirmarRetiro(plan: readonly EmpresaPorRetirar[]): string {
+    return plan.map((e) => e.id).join(",");
+}
+
+/**
+ * El plan nuevo que trae el 409 `plan_cambiado` de «Releer empresas» (extensión `porConfirmar` del
+ * problema). Sin una lista válida devuelve `[]`: no se confirma nada que no se haya mostrado.
+ */
+export function planDelProblema(problema: unknown): EmpresaPorRetirar[] {
+    if (typeof problema !== "object" || problema === null) return [];
+    const lista = (problema as { porConfirmar?: unknown }).porConfirmar;
+    if (!Array.isArray(lista)) return [];
+    return lista.filter(
+        (e): e is EmpresaPorRetirar =>
+            typeof e === "object" && e !== null && typeof (e as EmpresaPorRetirar).id === "number" && typeof (e as EmpresaPorRetirar).nombre === "string" &&
+            ((e as EmpresaPorRetirar).motivo === "inactiva_en_argos" || (e as EmpresaPorRetirar).motivo === "fuera_de_alcance"),
+    );
 }
 
 /** Por qué Iris retiró una empresa, en palabras del PM. */
@@ -157,6 +177,7 @@ export function avisoRelectura(r: RelecturaEmpresas): { titulo: string; descripc
         contar(r.nuevas?.length ?? 0, "nueva", "nuevas"),
         contar(r.actualizadas?.length ?? 0, "con datos nuevos", "con datos nuevos"),
         contar(r.retiradas?.length ?? 0, "retirada", "retiradas"),
+        contar((r.fueraDeAlcance ?? []).filter((id) => !(r.retiradas ?? []).includes(id)).length, "fuera de la conexión", "fuera de la conexión"),
         contar(r.reactivadas?.length ?? 0, "reactivada", "reactivadas"),
         contar(r.demo?.length ?? 0, "marcada como demo", "marcadas como demo"),
     ].filter((p): p is string => p !== null);
@@ -164,16 +185,19 @@ export function avisoRelectura(r: RelecturaEmpresas): { titulo: string; descripc
     if (r.sinActivas) {
         return {
             titulo: "Argos no trajo empresas activas",
-            descripcion: r.listaVacia ? "Argos no devolvió empresas; por seguridad Iris no retiró ninguna ni cambió nada." : "Por seguridad Iris no retiró ninguna ni cambió la conexión.",
+            descripcion: r.listaVacia ? "Argos no devolvió empresas; por seguridad Iris no cambió nada." : "Por seguridad Iris no retiró ninguna ni cambió la conexión.",
         };
     }
     if (r.paginada) {
-        return { titulo: "Lectura incompleta", descripcion: `Argos mandó la lista por partes; por seguridad Iris no retiró ninguna empresa.${partes.length > 0 ? ` ${partes.join(" · ")}.` : ""}` };
+        return { titulo: "Lectura incompleta", descripcion: `Argos mandó la lista por partes; por seguridad Iris no sacó ni retiró ninguna empresa.${partes.length > 0 ? ` ${partes.join(" · ")}.` : ""}` };
     }
     const porConfirmar = r.porConfirmar?.length ?? 0;
     if (porConfirmar > 0) {
         const resto = partes.length > 0 ? ` ${partes.join(" · ")}.` : "";
-        return { titulo: "Confirma el retiro", descripcion: `${porConfirmar === 1 ? "1 empresa se retiraría" : `${numero.format(porConfirmar)} empresas se retirarían`}: confírmalo para retirarlas.${resto}` };
+        return {
+            titulo: "Confirma el retiro",
+            descripcion: `${porConfirmar === 1 ? "1 empresa saldría de la conexión" : `${numero.format(porConfirmar)} empresas saldrían de la conexión`}: Iris no saca ninguna sin que lo confirmes.${resto}`,
+        };
     }
     if (partes.length === 0) {
         return { titulo: "Empresas al día", descripcion: `Sin cambios: ${activas}.` };

@@ -122,7 +122,8 @@ type asignacionDemo struct {
 // `iris demo --empresa N`, también con --reiniciar: arregla las instalaciones sembradas antes de los
 // roles de demo (sus usuarios tenían el rol base, admin incluido). Por los casos de uso de identidad
 // (usuarios.asignar_rol y usuarios.quitar_rol): auditado y con usuario.rol_asignado y
-// usuario.rol_quitado. Devuelve cuántos roles quitó.
+// usuario.rol_quitado. También les quita cualquier empresa distinta de la demo
+// (usuarios.quitar_empresa, usuario.empresa_quitada). Devuelve cuántos roles quitó.
 func sanearUsuarios(ctx context.Context, d Dependencias, empresa int64, salida io.Writer) (int, error) {
 	if d.Identidad == nil {
 		return 0, errors.New("demo: falta el módulo de identidad")
@@ -141,7 +142,7 @@ func sanearUsuarios(ctx context.Context, d Dependencias, empresa int64, salida i
 	if err != nil {
 		return 0, err
 	}
-	quitados := 0
+	quitados, empresasQuitadas := 0, 0
 	for _, u := range usuarios {
 		asignados, err := asignacionesDe(ctx, d.Pool, u.ID)
 		if err != nil {
@@ -167,11 +168,37 @@ func sanearUsuarios(ctx context.Context, d Dependencias, empresa int64, salida i
 			}
 			quitados++
 		}
+		// Ninguna empresa distinta de la demo (un usuario de demo con acceso a una empresa real la
+		// vería con datos reales): usuarios.quitar_empresa, auditado y con usuario.empresa_quitada.
+		otras, err := empresasAjenas(ctx, d.Pool, u.ID, empresa)
+		if err != nil {
+			return quitados, err
+		}
+		for _, otra := range otras {
+			if _, err := d.Identidad.QuitarEmpresaUsuario.Ejecutar(cx, identidad.EntradaEmpresaUsuario{UsuarioID: u.ID, EmpresaID: otra}); err != nil {
+				return quitados, fmt.Errorf("quitar la empresa %d a %s: %w", otra, u.Correo, err)
+			}
+			empresasQuitadas++
+		}
 	}
 	if quitados > 0 && salida != nil {
 		_, _ = fmt.Fprintf(salida, "Usuarios de demo de la empresa %d: %d roles con permisos que el demo no admite quitados (quedan con su rol de demo).\n", empresa, quitados)
 	}
+	if empresasQuitadas > 0 && salida != nil {
+		_, _ = fmt.Fprintf(salida, "Usuarios de demo de la empresa %d: %d accesos a otras empresas quitados (solo quedan en la empresa demo).\n", empresa, empresasQuitadas)
+	}
 	return quitados, nil
+}
+
+// empresasAjenas: las empresas del usuario distintas de la demo.
+func empresasAjenas(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, usuario, empresa int64) ([]int64, error) {
+	rows, err := db.Query(ctx, `SELECT empresa_id FROM nucleo.usuarios_empresas WHERE usuario_id = $1 AND empresa_id <> $2 ORDER BY empresa_id`, usuario, empresa)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
 // asignacionesDe: los roles del usuario con sus permisos.

@@ -38,36 +38,50 @@ clientes** y **nunca toca otra empresa**.
   empresa retirada con `empresa_retirada`). El
   caso de uso `integraciones.releer_empresas` (`integracion/argos/empresas_releer.go`) es idempotente,
   audita y emite `empresa.creada` y `empresa.actualizada` con los campos que cambian (`nombre`, `nit`,
-  `demo`, `activa`):
-  - registra las empresas nuevas del alcance y actualiza nombre y NIT (solo las de origen `argos`; una
-    registrada a mano no se toca; sin `nit` en la lectura se conserva el que tiene Iris);
-  - con `es_demo: true` enciende la marca (`demo.AplicarMarcaArgos`);
-  - **retira** las de origen `argos` que llegan con `activa: false` (`inactiva_en_argos`) o dejan de
-    venir (`fuera_de_alcance`): `nucleo.empresas.activa = false`, nunca se borran. Una empresa de
-    origen `manual` nunca la retira Argos;
+  `demo`, `activa`).
+
+  **La relectura automática (sincronización, revisión del contrato, webhook) y el botón sin confirmar
+  solo agregan y actualizan. Nunca sacan una empresa del alcance del conector ni retiran ninguna**,
+  sea manual o de Argos, real o demo:
+  - registran las empresas nuevas activas y las **agregan** al alcance del conector
+    (`integracion.conectores.empresas`);
+  - actualizan nombre y NIT (solo las de origen `argos`; una registrada a mano no se toca; sin `nit`,
+    con `null` o con `"nit": ""` se conserva el que tiene Iris);
+  - con `es_demo: true` encienden la marca (`demo.AplicarMarcaArgos`);
   - una retirada que vuelve activa se reactiva, y lo suyo que esperaba en la cola de pendientes
     (`empresa_retirada`) vuelve a salir de inmediato;
-  - las activas pasan a ser el alcance del conector.
+  - todo lo que **saldría** del alcance (las que llegan con `activa: false`, `inactiva_en_argos`, y
+    las que dejan de venir, `fuera_de_alcance`) queda en `integracion.conectores.empresas_retiro_pendiente`
+    (con la fecha en `empresas_retiro_pendiente_en`) y el panel lo muestra como **«Retiro pendiente de
+    confirmar»** con los nombres. Ahí no se toca nada más: siguen en el alcance y sus webhooks se
+    procesan.
 
-  **Frenos del retiro** (un Argos con un error no puede apagar las empresas reales):
-  - **sin ninguna activa** (lista vacía o todas con `activa: false`): no retira nada **ni toca el
-    alcance del conector** (`sinActivas`); solo anota la fecha de relectura y deja un aviso en el log;
-  - **respuesta paginada** (trae `cursor` o `nextCursor`): puede estar incompleta; no retira nada
-    (`paginada`) y el alcance no pierde ninguna;
-  - **lo automático** (sincronización, revisión del contrato, webhook) retira como mucho **una**
-    empresa por vez y **nunca la última activa** del conector. Si tocaría más, no retira ninguna: lo
-    anota en el log y en `integracion.conectores.empresas_retiro_pendiente` (con la fecha en
-    `empresas_retiro_pendiente_en`), y el panel lo muestra como **«Retiro pendiente de confirmar»**
-    con los nombres. El alcance no pierde ninguna mientras tanto;
-  - **el botón** primero dice cuántas y cuáles retiraría (`porConfirmar`) y el panel lo confirma en un
-    modal (`ConfirmacionModal` de `@iris/ui`); solo con `confirmar_retiro=true` las retira todas y
-    limpia el retiro pendiente.
+  **Solo «Releer empresas», confirmado por un administrador, saca empresas del alcance o las retira:**
+  - sin confirmar responde el plan en `porConfirmar` (ids, nombres y motivo); el panel lo muestra en
+    un modal (`ConfirmacionModal` de `@iris/ui`);
+  - para confirmar se mandan los ids que se mostraron: `?confirmar_retiro=1,4` o el cuerpo
+    `{"confirmar_retiro": [1, 4]}`. Si el plan nuevo no es exactamente esa lista responde 409
+    `plan_cambiado` con el plan nuevo en `porConfirmar` y no toca nada (el panel muestra la lista nueva
+    para confirmarla otra vez);
+  - confirmar exige el **alcance global** (`empresas.todas` e `integraciones.releer_empresas` sin
+    límite de zona ni cuadrilla); si no, 403 antes de llamar a Argos;
+  - si dejaría al conector sin ninguna empresa **real** (no demo), 409 `ultima_empresa_real` y no toca
+    nada;
+  - confirmado, las del plan salen del alcance; `RetirarEmpresa` solo marca como **retiradas** las de
+    origen `argos` (`nucleo.empresas.activa = false`, nunca se borran). Una empresa manual solo sale
+    del alcance. El retiro pendiente se limpia.
+
+  **Lo que nunca toca nada**, tampoco confirmando: la lista vacía o sin ninguna activa (`sinActivas`,
+  `listaVacia`: solo anota la fecha de relectura y deja un aviso en el log) y una respuesta paginada
+  (trae `cursor` o `nextCursor`: puede estar incompleta, `paginada`; agrega y actualiza, pero no saca
+  ninguna del alcance).
 - **Empresa retirada.** Sale de los selectores y de la empresa activa (`identidad.EmpresasAccesibles`);
   quien la tenía puede pedirla con `X-Iris-Empresa` para leer (GET y HEAD) y cualquier otra petición
-  responde 422 `empresa_retirada`. `demo.Cortar` la corta como a una demo (no sale WhatsApp, correo,
-  push, voz ni escrituras a equipos), el cron de SLA no la alerta y sus buzones no se leen. Sus
-  pendientes hacia Argos **no quedan en un estado terminal**: se posponen sin gastar intentos con el
-  código `empresa_retirada` (cada hora) y salen en cuanto Argos la reactiva.
+  responde 422 `empresa_retirada`. Nada suyo sale (WhatsApp, correo, push, voz ni escrituras a
+  equipos), pero **nunca se da por enviado o entregado** (§1.2): lo que estaba en cola se pospone y
+  sale al reactivarse. El cron de SLA no la alerta y sus buzones no se leen. Sus pendientes hacia
+  Argos **no quedan en un estado terminal**: se posponen sin gastar intentos con el código
+  `empresa_retirada` (cada hora) y salen en cuanto Argos la reactiva.
 - **Mientras tanto, y para otras empresas de prueba**, la enciende un administrador con
   `iris empresa demo --empresa N --confirmar "<nombre exacto de la empresa>"`: sin el nombre exacto no
   hace nada. Origen `admin`. `--quitar` la apaga si el origen es `admin`. Una empresa que Argos marcó
@@ -106,9 +120,18 @@ mensaje de un cliente real.
 | Otras escrituras en Argos (comprobantes, promesas, contactos, alta de prospecto…) y lecturas | | **siguen**: el demo en vivo muestra la integración con Argos |
 | Webhooks a Argos | la del webhook | siguen en vivo; **los de la historia que genera `iris demo` no salen** (§3) |
 
-Una empresa **retirada** (§1.1) se corta igual que una demo en todas estas salidas, salvo los
-pendientes hacia Argos: esos (todas las operaciones, no solo las de equipos) se posponen con
-`empresa_retirada`, sin gastar intentos, y salen si se reactiva.
+Una empresa **retirada** (§1.1) no es una demo: es una empresa real que Argos sacó, así que lo
+suyo **nunca queda como enviado o entregado** ni se emite un `aviso.entregado` falso hacia Argos.
+Los envíos en cola preguntan `demo.Decidir` (sale, `CorteDemo` o `CorteRetirada`; la demo gana si el
+envío toca las dos):
+
+| Salida | En una empresa retirada |
+| --- | --- |
+| Avisos de WhatsApp | no salen ni se reservan: el envío se pospone `demo.EsperaRetirada` (5 min, River snooze, sin gastar intentos) y sigue `en_cola`; sale en el primer intento después de reactivarse. Si vence mientras tanto, queda `fallido` con el vencimiento de siempre (nunca entregado) |
+| Mensajes de la bandeja (WhatsApp) | igual: se posponen 5 min y salen al reactivarse |
+| Correo de tickets y encuestas, correo del sistema y push | se posponen 5 min (River snooze); nunca quedan «enviado» ni con id `demo:…`; salen al reactivarse |
+| Pendientes hacia Argos (todas las operaciones, no solo las de equipos) | se posponen con `empresa_retirada`, sin gastar intentos, y la relectura que la reactiva los devuelve a la cola de inmediato |
+| Llamadas, «Probar», reconexión temporal (acciones que se rechazan) | igual que en una demo (`demo.Cortar`: 422) |
 
 Del lado de Argos (argos-isp#491): la historia de su empresa demo no sale como webhooks hacia Iris y
 RADIUS rechaza sus servicios.
@@ -135,11 +158,16 @@ con el relay real), `notificaciones/demo_test.go` (correo del sistema y push) y
 Graph API falsa recibe cero peticiones de los números de la empresa demo y las de la real sí: aceptar,
 rechazar, colgar, comprobar y escribir ajustes, «Probar»). La relectura de empresas:
 `integracion/argos/empresas_releer_test.go` (el 404, una empresa nueva, `es_demo`, el retiro confirmado
-y la reactivación, la empresa manual que no cambia ni se retira, el webhook de una empresa desconocida,
-el límite de relecturas y la espera tras un error; sin activas el alcance no cambia; los frenos:
-paginada, más de una, la última, el retiro pendiente en el estado, el NIT que no se borra y los
-pendientes que vuelven a salir al reactivar). Pendientes de una empresa retirada o con la marca
-ilegible: `pendientes/pospuestos_test.go`. Roles de los usuarios de demo: `permisosSeguros` en
+con los ids del plan y la reactivación, la empresa manual que no cambia ni se retira, el webhook de una
+empresa desconocida, el límite de relecturas y la espera tras un error; sin activas no se toca nada,
+tampoco confirmando; la relectura automática que no saca del alcance dos empresas manuales ni retira
+la real por una demo; `plan_cambiado`, `ultima_empresa_real` y el 403 sin alcance global; paginada, el
+retiro pendiente en el estado, el NIT que no se borra y los pendientes que vuelven a salir al
+reactivar). Pendientes de una empresa retirada o con la marca ilegible: `pendientes/pospuestos_test.go`.
+Envíos en cola de una empresa retirada (con dos empresas: la real envía, la retirada se pospone y sale
+al reactivarse): `mensajeria/retirada_test.go` (aviso, sin `aviso.entregado`),
+`mensajeria/demo_interno_test.go` (bandeja), `soporte/correo_retirada_test.go`,
+`notificaciones/demo_test.go` (correo del sistema y push) y `nucleo/demo` (`Decidir`). Roles de los usuarios de demo: `permisosSeguros` en
 `internal/demo/demo_test.go` recorre los usuarios sembrados y sus permisos efectivos. Destinos ficticios rechazados en cualquier
 empresa sin abrir conexión: `soporte/correo/demo_test.go` y `TestWhatsAppNiegaDestinosFicticios`.
 `internal/demo` siembra una empresa de prueba junto a una real que **no cambia en nada** (mismas
@@ -248,8 +276,14 @@ administrador del demo es `admin_demo`: todo lo operativo, nada de administraci�
 `iris demo --empresa N`, también con `--reiniciar`, deja a los usuarios demo de esa empresa con su rol
 de demo y les **quita cualquier rol con un permiso prohibido**, por los casos de uso de identidad
 (`usuarios.asignar_rol` y `usuarios.quitar_rol`: auditados, con `usuario.rol_asignado` y
-`usuario.rol_quitado`). Si el único administrador de la instalación fuera un usuario de demo, el
-guardia de «último administrador» lo impide: primero crea un administrador real.
+`usuario.rol_quitado`). También les **quita cualquier empresa distinta de la demo** en
+`nucleo.usuarios_empresas` (`usuarios.quitar_empresa`: auditado, con `usuario.empresa_quitada`): un
+usuario de demo nunca ve una empresa real. Si el único administrador de la instalación fuera un
+usuario de demo, el guardia de «último administrador» lo impide: primero crea un administrador real.
+
+> **Laboratorios sembrados antes del saneo:** vuelve a correr `iris demo --empresa N` (con la misma
+> semilla; no crea nada nuevo) en cada empresa demo para que sus usuarios queden con su rol de demo y
+> solo en la empresa demo. Hasta entonces pueden conservar el rol base o el acceso a otra empresa.
 
 ### Idempotente y reiniciable
 

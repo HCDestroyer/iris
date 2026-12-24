@@ -2127,7 +2127,7 @@ export interface paths {
         put?: never;
         /**
          * Releer ya las empresas de Argos (contrato 0.18.0 §2.5)
-         * @description Permiso: `integraciones.releer_empresas`. Lee `GET /integraciones/iris/empresas` de Argos y aplica lo leído: registra las nuevas del alcance, actualiza nombre y NIT, enciende la marca demo con `es_demo` y **retira** (nunca borra) las de origen argos que llegan con `activa: false` o dejan de venir; una retirada que vuelve activa se reactiva. El retiro se confirma: sin `confirmar_retiro=true` no retira ninguna y responde en `porConfirmar` cuáles retiraría; con él, las retira todas. Nunca retira con una lectura sin empresas activas (`sinActivas`, tampoco cambia el alcance) ni con una respuesta paginada (`paginada`). Una empresa retirada sale de los selectores y de la empresa activa, sus crons y envíos se detienen y sus datos quedan solo de lectura. Con un Argos sin la ruta responde 200 con `sinRuta: true` y no cambia nada. Acepta `Idempotency-Key`. 422 `conector_apagado` si no está activo y `sistema_sin_empresas` si no es de ArgosISP; 404 si no existe; 502/503 si Argos rechaza o no responde.
+         * @description Permiso: `integraciones.releer_empresas`. Lee `GET /integraciones/iris/empresas` de Argos y aplica lo leído: registra las nuevas activas y las agrega al alcance del conector, actualiza nombre y NIT, enciende la marca demo con `es_demo` y reactiva las retiradas que vuelven activas. Sin confirmar nunca saca una empresa del alcance ni retira ninguna: lo que saldría (llega con `activa: false` o deja de venir) vuelve en `porConfirmar` y queda como retiro pendiente. Para confirmar se mandan los ids de `porConfirmar` en `confirmar_retiro` (query `1,4` o cuerpo `{"confirmar_retiro": [1, 4]}`): salen del alcance y las de origen argos quedan **retiradas** (nunca borradas; una manual solo sale del alcance). Confirmar exige alcance global (403). 409 `plan_cambiado` (con el plan nuevo en `porConfirmar`) si el plan ya no es esa lista y 409 `ultima_empresa_real` si dejaría al conector sin ninguna empresa real (no demo); en los dos no cambia nada. Nunca saca ninguna con una lectura paginada (`paginada`), y con una lectura sin empresas activas (`sinActivas`) no toca nada. Una empresa retirada sale de los selectores y de la empresa activa, sus crons y envíos se detienen y sus datos quedan solo de lectura. Con un Argos sin la ruta responde 200 con `sinRuta: true` y no cambia nada. Acepta `Idempotency-Key`. 422 `conector_apagado` si no está activo y `sistema_sin_empresas` si no es de ArgosISP; 404 si no existe; 502/503 si Argos rechaza o no responde.
          */
         post: operations["releerEmpresasConector"];
         delete?: never;
@@ -13924,6 +13924,10 @@ export interface components {
              */
             version: number;
         };
+        CuerpoReleerEmpresas: {
+            /** @description Confirma el retiro: los ids de porConfirmar que se mostraron (igual que la query confirmar_retiro) */
+            confirmar_retiro: number[] | null;
+        };
         CuerpoResponderArgos: {
             cuerpo: string;
             /**
@@ -17746,7 +17750,7 @@ export interface components {
             conector?: components["schemas"]["Conector"];
             contratoArgos: string | null;
             contratoIris: string;
-            /** @description Empresas del alcance del token (las del canje o, desde la 0.18.0, las activas de la última relectura) */
+            /** @description Empresas del alcance del token (las del canje más, desde la 0.18.0, las activas que agregan las relecturas; solo salen con el retiro confirmado) */
             empresas: components["schemas"]["EmpresaAlcance"][] | null;
             /**
              * Format: date-time
@@ -17759,7 +17763,7 @@ export interface components {
             /** @description Lo que Iris no hace por la versión de Argos (§4.1); vacío si Argos tiene todo */
             funcionesApagadas: components["schemas"]["FuncionApagada"][] | null;
             instantaneas: components["schemas"]["InstantaneaArgos"][] | null;
-            /** @description Retiro pendiente de confirmar: la relectura automática no retiró porque tocaría más de una empresa o la última activa; ausente = nada pendiente */
+            /** @description Retiro pendiente de confirmar: empresas que saldrían del alcance (la relectura automática nunca saca ni retira ninguna); ausente = nada pendiente */
             retiroPendiente?: components["schemas"]["RetiroPendienteEmpresas"];
             /** @description La última primera sincronización del conector; ausente = no ha empezado */
             sincronizacion?: components["schemas"]["Sincronizacion"];
@@ -22099,6 +22103,8 @@ export interface components {
             errors?: components["schemas"]["ErrorCampo"][] | null;
             /** @description monto_cambio: el monto actual (decimal con dos decimales) */
             montoActual?: string;
+            /** @description plan_cambiado: las empresas que saldrían ahora del alcance del conector (confirma esta lista) */
+            porConfirmar?: components["schemas"]["EmpresaPorRetirar"][] | null;
             /**
              * Format: int64
              * @description solicitud_abierta: la solicitud abierta (contrato con Argos §11.7)
@@ -22924,7 +22930,7 @@ export interface components {
             stale: boolean;
         };
         ResultadoEmpresas: {
-            /** @description Las activas: el alcance del conector desde ahora */
+            /** @description Las activas que trajo Argos (se agregan al alcance del conector) */
             activas: number[] | null;
             /** @description Con nombre o NIT nuevos */
             actualizadas: number[] | null;
@@ -22932,28 +22938,30 @@ export interface components {
             conectorId: number;
             /** @description Marcadas como demo en esta relectura (es_demo) */
             demo: number[] | null;
+            /** @description Solo con el retiro confirmado: las que salieron del alcance del conector (las retiradas y las manuales, que solo salen del alcance) */
+            fueraDeAlcance: number[] | null;
             /**
              * Format: int64
              * @description Empresas que devolvió Argos (activas e inactivas)
              */
             leidas: number;
-            /** @description Argos devolvió la lista vacía: por seguridad no se retiró ninguna empresa ni cambió el alcance */
+            /** @description Argos devolvió la lista vacía: por seguridad no se tocó nada */
             listaVacia: boolean;
             /** @description Registradas en esta relectura */
             nuevas: number[] | null;
             /** @enum {string} */
             origen: "sincronizacion" | "revision" | "boton" | "webhook";
-            /** @description La respuesta de Argos traía cursor o nextCursor (puede estar incompleta): no se retiró ninguna empresa */
+            /** @description La respuesta de Argos traía cursor o nextCursor (puede estar incompleta): no salió ninguna empresa del alcance, tampoco confirmando */
             paginada: boolean;
-            /** @description Solo el botón sin confirmar_retiro: las que se retirarían. No se retiró ninguna: vuelve a llamar con confirmar_retiro=true para retirarlas */
+            /** @description Solo el botón sin confirmar: las que saldrían del alcance (y se retirarían si son de origen argos). No salió ninguna: para confirmar, vuelve a llamar con confirmar_retiro y estos ids */
             porConfirmar: components["schemas"]["EmpresaPorRetirar"][] | null;
             /** @description Retiradas que volvieron activas */
             reactivadas: number[] | null;
-            /** @description Retiradas en esta relectura (activa: false o dejaron de venir): solo lectura, nunca se borran */
+            /** @description Solo con el retiro confirmado: las de origen argos retiradas (activa: false o dejaron de venir); solo lectura, nunca se borran */
             retiradas: number[] | null;
-            /** @description Relectura automática: se retirarían más de una o la última activa del conector, así que no se retiró ninguna; queda pendiente de confirmar con «Releer empresas» */
+            /** @description Lo que saldría del alcance y quedó pendiente de confirmar con «Releer empresas» (la relectura automática nunca saca ni retira ninguna) */
             retiroPendiente: components["schemas"]["EmpresaPorRetirar"][] | null;
-            /** @description Argos no trajo ninguna empresa activa (o la lista vacía): por seguridad no se retiró ninguna ni cambió el alcance del conector */
+            /** @description Argos no trajo ninguna empresa activa (o la lista vacía): por seguridad no se tocó nada, tampoco confirmando */
             sinActivas: boolean;
             /** @description Argos no tiene la lectura de empresas (anterior a la 0.18.0): Iris sigue con las empresas del canje y nada cambió */
             sinRuta: boolean;
@@ -23118,7 +23126,7 @@ export interface components {
              * @description Desde cuándo está pendiente (el mismo conjunto de empresas)
              */
             desde: string;
-            /** @description Las que se retirarían */
+            /** @description Las que saldrían del alcance (y se retirarían si son de origen argos) */
             empresas: components["schemas"]["EmpresaAlcance"][] | null;
         };
         RevisionCuentas: {
@@ -34461,8 +34469,8 @@ export interface operations {
     releerEmpresasConector: {
         parameters: {
             query?: {
-                /** @description true: retira las empresas que toque (lo que antes devolvió porConfirmar). Sin él no se retira ninguna */
-                confirmar_retiro?: boolean;
+                /** @description Confirma el retiro: los ids de porConfirmar que se mostraron, separados por comas (1,4). Sin él no sale ninguna empresa del alcance */
+                confirmar_retiro?: string;
             };
             header?: {
                 /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
@@ -34473,7 +34481,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CuerpoReleerEmpresas"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -34504,6 +34516,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

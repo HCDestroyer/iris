@@ -8,12 +8,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { mensajeDeError } from "@/lib/api/errores";
+import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
 import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { haceCuanto } from "@/lib/fechas";
 import {
     avisoRelectura,
     corteEnCurso,
+    idsConfirmarRetiro,
+    planDelProblema,
     textoRetiroPendiente,
     tituloRetiro,
     detalleEtapa,
@@ -344,19 +346,19 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
     useRenovarClaveAlCambiar(c.id, () => setClave(nuevaClaveIdempotencia()));
     const [releyendo, setReleyendo] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    // Lo que retiraría la relectura: se confirma en el modal (el botón nunca retira sin preguntar).
+    // Lo que saldría de la conexión: se confirma en el modal (sin confirmar, Iris no saca ninguna).
     const [porConfirmar, setPorConfirmar] = useState<EmpresaPorRetirar[]>([]);
     const empresas = d.empresas ?? [];
     const retiradas = d.empresasRetiradas ?? [];
     const pendiente = d.retiroPendiente;
     const pendientes = pendiente?.empresas ?? [];
 
-    /** POST …/releer-empresas; con `confirmarRetiro`, retira lo que toque. */
-    async function pedir(confirmarRetiro: boolean): Promise<RelecturaEmpresas> {
+    /** POST …/releer-empresas; con `confirmar`, el plan que se mostró (ids en `confirmar_retiro`). */
+    async function pedir(confirmar: readonly EmpresaPorRetirar[] | null): Promise<RelecturaEmpresas> {
         try {
             const r = await resolver(
                 api().POST("/api/v1/integraciones/conectores/{id}/releer-empresas", {
-                    params: { path: { id: c.id }, header: { "Idempotency-Key": clave }, query: confirmarRetiro ? { confirmar_retiro: true } : {} },
+                    params: { path: { id: c.id }, header: { "Idempotency-Key": clave }, query: confirmar ? { confirmar_retiro: idsConfirmarRetiro(confirmar) } : {} },
                 }),
             );
             setClave(nuevaClaveIdempotencia());
@@ -371,7 +373,7 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
         setReleyendo(true);
         setError(null);
         try {
-            const r = await pedir(false);
+            const r = await pedir(null);
             const retiro = r.porConfirmar ?? [];
             if (retiro.length > 0) setPorConfirmar(retiro);
             avisar(avisoRelectura(r));
@@ -385,9 +387,18 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
     }
 
     async function confirmarRetiro() {
-        const r = await pedir(true);
-        avisar(avisoRelectura(r));
-        refrescar();
+        try {
+            const r = await pedir(porConfirmar);
+            avisar(avisoRelectura(r));
+            refrescar();
+        } catch (e) {
+            // El plan cambió desde que se mostró: el modal muestra el nuevo para confirmarlo otra vez.
+            if (e instanceof ErrorApi && e.codigo === "plan_cambiado") {
+                setPorConfirmar(planDelProblema(e.problema));
+                refrescar();
+            }
+            throw e;
+        }
     }
 
     return (
@@ -449,7 +460,7 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
                 peligro
                 titulo={tituloRetiro(porConfirmar.length)}
                 resumen={porConfirmar.map((e) => ({ etiqueta: e.nombre || `Empresa ${e.id}`, valor: TEXTO_RETIRO[e.motivo] }))}
-                efecto="Quedan solo de lectura, fuera de los selectores y sin avisos ni envíos. Iris no borra nada y las reactiva si Argos las vuelve a traer activas."
+                efecto="Salen de la conexión. Las que vinieron de Argos quedan retiradas: solo de lectura, fuera de los selectores y sin avisos ni envíos (Iris no borra nada y las reactiva si Argos las vuelve a traer activas). Las registradas a mano solo salen de la conexión."
                 confirmar={tituloRetiro(porConfirmar.length).replace("¿", "").replace("?", "")}
                 textoOcupado="Retirando…"
                 ejecutar={confirmarRetiro}

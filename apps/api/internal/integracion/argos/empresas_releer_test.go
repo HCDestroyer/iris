@@ -1,11 +1,14 @@
 package argos_test
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
@@ -17,9 +20,10 @@ func (e *entorno) filaEmpresa(id int64) string {
 }
 
 // Contrato 0.18.0 §2.5 y §15: «Releer empresas» con un Argos sin la ruta no cambia nada; con la ruta
-// registra las nuevas, actualiza nombre y NIT, enciende la marca demo, retira sin borrar las inactivas
-// y las que dejan de venir (fuera de los selectores, solo lectura, sin envíos), no toca una empresa
-// manual, es idempotente y reactiva la que vuelve activa.
+// registra las nuevas, actualiza nombre y NIT, enciende la marca demo y, solo confirmando con los ids
+// del plan, retira sin borrar las inactivas y las que dejan de venir (fuera de los selectores, solo
+// lectura, sin envíos); no toca una empresa manual fuera del alcance, es idempotente y reactiva la que
+// vuelve activa.
 func TestReleerEmpresas(t *testing.T) {
 	e := nuevoEntorno(t)
 	for _, sql := range []string{
@@ -69,7 +73,8 @@ func TestReleerEmpresas(t *testing.T) {
 		}
 	})
 	eventosAntes := e.contar(`SELECT count(*) FROM integracion.outbox WHERE evento IN ('empresa.creada', 'empresa.actualizada')`)
-	// Sin confirmar_retiro el botón no retira: dice cuáles retiraría (el panel lo confirma en un modal).
+	// Sin confirmar_retiro el botón no retira ni saca nada del alcance: dice cuáles saldrían (el panel
+	// lo confirma en un modal).
 	r = admin.pedir(http.MethodPost, ruta, nil)
 	if r.status != 200 || r.cuerpo["sinRuta"] != false {
 		t.Fatalf("releer: %d %s", r.status, r.crudo)
@@ -82,12 +87,18 @@ func TestReleerEmpresas(t *testing.T) {
 	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE NOT activa`); n != 0 {
 		t.Fatalf("sin confirmar_retiro no se retira ninguna: %d", n)
 	}
-	r = admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=true", nil)
+	if got := e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id); got != "{1,5}" {
+		t.Fatalf("sin confirmar, el alcance solo suma la nueva activa: %s", got)
+	}
+	r = admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=2,4", nil)
 	if r.status != 200 {
 		t.Fatalf("releer confirmando: %d %s", r.status, r.crudo)
 	}
 	if retiradas, _ := r.cuerpo["retiradas"].([]any); len(retiradas) != 2 {
 		t.Fatalf("con confirmar_retiro se retiran las dos: %s", r.crudo)
+	}
+	if n := e.contar(`SELECT count(*) FROM integracion.conectores WHERE id = $1 AND empresas_retiro_pendiente IS NULL`, id); n != 1 {
+		t.Fatal("confirmado, el retiro pendiente se limpia")
 	}
 	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id = 1 AND nombre = 'Cable Norte' AND nit = '1234567' AND activa`); n != 1 {
 		t.Fatal("nombre y NIT de la instantánea")
@@ -192,11 +203,18 @@ func TestReleerEmpresas(t *testing.T) {
 		t.Fatal("la empresa manual sigue sin cambios")
 	}
 
-	// La lista vacía no retira nada.
+	// La lista vacía no toca nada, tampoco confirmando.
 	e.argos.con(func() { e.argos.empresasLectura = []map[string]any{} })
 	res, err = e.mod.ReleerEmpresas.Ejecutar(pruebas.ContextoSistema(e.pool), id, argos.RelecturaRevision)
 	if err != nil || !res.ListaVacia || len(res.Retiradas) != 0 {
 		t.Fatalf("lista vacía: %+v %v", res, err)
+	}
+	alcance := e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id)
+	if r := admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=1,2,5", nil); r.status != 200 || r.cuerpo["listaVacia"] != true {
+		t.Fatalf("lista vacía confirmando: %d %s", r.status, r.crudo)
+	}
+	if got := e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id); got != alcance || e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id IN (1, 2, 5) AND activa`) != 3 {
+		t.Fatalf("la lista vacía confirmando no toca nada: %s", got)
 	}
 }
 
@@ -244,10 +262,165 @@ func TestReleerEmpresasSinActivasNoTocaElAlcance(t *testing.T) {
 	}
 }
 
-// M1, M2 y N2: frenos del retiro. Una lista paginada no retira nada; lo automático retira como mucho
-// una empresa y nunca la última activa del conector (si no, queda «retiro pendiente de confirmar»,
-// visible en el estado); el botón retira todo solo con confirmar_retiro; lo de una empresa retirada
-// que esperaba en la cola vuelve a salir al reactivarse; el NIT no se borra si Argos no lo manda.
+// Revisión 2 de la PR #430: la relectura automática solo agrega y actualiza. Alcance {1, 2} con las
+// dos empresas manuales y sin alcance global; Argos devuelve solo la 77 (activa y demo). Las 1 y 2
+// siguen en el alcance (quedan en retiro pendiente), la 77 se agrega y un webhook de la 2 se procesa.
+func TestReleerEmpresasAutomaticaNoSacaManuales(t *testing.T) {
+	e := nuevoEntorno(t)
+	admin, id, secreto := e.conectado()
+	for _, sql := range []string{
+		`UPDATE nucleo.empresas SET origen = 'manual' WHERE id = 1`,
+		`INSERT INTO nucleo.empresas (id, nombre, nit, origen) VALUES (2, 'Manual Dos', '', 'manual') ON CONFLICT (id) DO UPDATE SET origen = 'manual', activa = true`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE integracion.conectores SET alcance_global = false, empresas = '{1,2}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	e.argos.con(func() { e.argos.empresasLectura = []map[string]any{empresaLeida(77, "Fibra Demo", nil, true, true)} })
+	for _, origen := range []string{argos.RelecturaRevision, argos.RelecturaSincronizacion, argos.RelecturaWebhook} {
+		res, err := e.mod.ReleerEmpresas.Ejecutar(pruebas.ContextoSistema(e.pool), id, origen)
+		if err != nil || len(res.Retiradas)+len(res.FueraDeAlcance) != 0 || len(res.RetiroPendiente) != 2 {
+			t.Fatalf("%s: %+v %v", origen, res, err)
+		}
+	}
+	if got := e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id); got != "{1,2,77}" {
+		t.Fatalf("el alcance suma la 77 y conserva las manuales: %s", got)
+	}
+	if got := e.consultarTexto(`SELECT empresas_retiro_pendiente::text FROM integracion.conectores WHERE id = $1`, id); got != "{1,2}" {
+		t.Fatalf("1 y 2 quedan en retiro pendiente: %s", got)
+	}
+	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id IN (1, 2) AND activa`) + e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id = 77 AND activa AND demo`); n != 3 {
+		t.Fatalf("ninguna se retira y la 77 queda registrada como demo: %d", n)
+	}
+	est := admin.pedir(http.MethodGet, "/api/v1/integraciones/argosisp/estado", nil)
+	if pend, _ := est.cuerpo["retiroPendiente"].(map[string]any); est.status != 200 || pend == nil || len(pend["empresas"].([]any)) != 2 {
+		t.Fatalf("el estado muestra el retiro pendiente: %d %s", est.status, est.crudo)
+	}
+	promesa := int64(870000) + int64(e.contar(`SELECT count(*)::int FROM integracion.outbox`))
+	r := e.procesarWebhook(id, secreto, argos.EventoPromesaCreada, map[string]any{"promesa_id": promesa, "empresa_id": 2, "cliente_id": 1201,
+		"servicio_id": 4410, "tipo": "promesa", "canal": "ia", "vence": "2026-12-29T06:00:00.000Z"})
+	if r.Resultado != "aplicado" {
+		t.Fatalf("un webhook de la empresa 2 se procesa: %+v %s", r, e.omitidoDe(r.EntranteID))
+	}
+
+	// Confirmando (administrador con alcance global y los ids del plan) las manuales salen del
+	// alcance, pero no se retiran: RetirarEmpresa solo marca las de origen argos.
+	ruta := fmt.Sprintf("/api/v1/integraciones/conectores/%d/releer-empresas", id)
+	if r := admin.pedir(http.MethodPost, ruta, map[string]any{"confirmar_retiro": []int64{2, 1}}); r.status != 409 || r.cuerpo["type"] != "urn:iris:problema:ultima_empresa_real" {
+		t.Fatalf("dejaría solo la demo: %d %s", r.status, r.crudo)
+	}
+	e.argos.con(func() {
+		e.argos.empresasLectura = append(e.argos.empresasLectura, empresaLeida(5, "Cable Real", "99", true, false))
+	})
+	r2 := admin.pedir(http.MethodPost, ruta, map[string]any{"confirmar_retiro": []int64{2, 1}})
+	if r2.status != 200 {
+		t.Fatalf("confirmar con el cuerpo: %d %s", r2.status, r2.crudo)
+	}
+	if fuera, _ := r2.cuerpo["fueraDeAlcance"].([]any); len(fuera) != 2 {
+		t.Fatalf("las dos salen del alcance: %s", r2.crudo)
+	}
+	if retiradas, _ := r2.cuerpo["retiradas"].([]any); len(retiradas) != 0 {
+		t.Fatalf("una manual solo sale del alcance: %s", r2.crudo)
+	}
+	if got := e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id); got != "{5,77}" {
+		t.Fatalf("alcance tras confirmar: %s", got)
+	}
+	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id IN (1, 2) AND activa AND retirada_en IS NULL`); n != 2 {
+		t.Fatal("las manuales siguen activas en Iris")
+	}
+}
+
+// Alcance {1 real, 77 demo}; Argos devuelve solo la 77. La relectura automática no retira la 1 (ni
+// cuenta la demo como si sostuviera al conector) y el alcance sigue con la 1. Confirmar con una lista
+// distinta del plan da 409 plan_cambiado (con el plan nuevo) y no cambia nada; sin alcance global, 403.
+func TestReleerEmpresasNoRetiraLaRealPorLaDemo(t *testing.T) {
+	e := nuevoEntorno(t)
+	admin, id, _ := e.conectado()
+	for _, sql := range []string{
+		`UPDATE nucleo.empresas SET origen = 'argos', nit = '111', demo = false WHERE id = 1`,
+		`INSERT INTO nucleo.empresas (id, nombre, nit, origen, demo, demo_origen) VALUES (77, 'Fibra Demo', '', 'argos', true, 'argos')
+			ON CONFLICT (id) DO UPDATE SET demo = true, demo_origen = 'argos', activa = true`,
+	} {
+		if _, err := e.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE integracion.conectores SET alcance_global = false, empresas = '{1,77}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	demo.Invalidar()
+	alcance := func() string {
+		return e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id)
+	}
+	fila := e.filaEmpresa(1)
+	e.argos.con(func() { e.argos.empresasLectura = []map[string]any{empresaLeida(77, "Fibra Demo", "", true, true)} })
+	for _, origen := range []string{argos.RelecturaRevision, argos.RelecturaSincronizacion, argos.RelecturaWebhook} {
+		res, err := e.mod.ReleerEmpresas.Ejecutar(pruebas.ContextoSistema(e.pool), id, origen)
+		if err != nil || len(res.Retiradas) != 0 || len(res.RetiroPendiente) != 1 || res.RetiroPendiente[0].ID != 1 {
+			t.Fatalf("%s: %+v %v", origen, res, err)
+		}
+	}
+	if alcance() != "{1,77}" || e.filaEmpresa(1) != fila {
+		t.Fatalf("la 1 sigue en el alcance y sin cambios: %s", alcance())
+	}
+
+	ruta := fmt.Sprintf("/api/v1/integraciones/conectores/%d/releer-empresas", id)
+	// Sin confirmar: el plan.
+	r := admin.pedir(http.MethodPost, ruta, nil)
+	if por, _ := r.cuerpo["porConfirmar"].([]any); r.status != 200 || len(por) != 1 || por[0].(map[string]any)["id"] != float64(1) ||
+		por[0].(map[string]any)["motivo"] != "fuera_de_alcance" {
+		t.Fatalf("el plan: %d %s", r.status, r.crudo)
+	}
+	// Una lista distinta del plan: 409 con el plan nuevo; nada cambia.
+	for _, lista := range []string{"1,4", "4", "77"} {
+		r = admin.pedir(http.MethodPost, ruta+"?confirmar_retiro="+lista, nil)
+		por, _ := r.cuerpo["porConfirmar"].([]any)
+		if r.status != 409 || r.cuerpo["type"] != "urn:iris:problema:plan_cambiado" || len(por) != 1 || por[0].(map[string]any)["id"] != float64(1) {
+			t.Fatalf("lista %s distinta del plan: %d %s", lista, r.status, r.crudo)
+		}
+	}
+	if r := admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=uno", nil); r.status != 422 {
+		t.Fatalf("una lista que no son ids: %d %s", r.status, r.crudo)
+	}
+	// La lista exacta, pero dejaría al conector solo con la demo: 409 ultima_empresa_real.
+	if r := admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=1", nil); r.status != 409 || r.cuerpo["type"] != "urn:iris:problema:ultima_empresa_real" {
+		t.Fatalf("la última real: %d %s", r.status, r.crudo)
+	}
+	if alcance() != "{1,77}" || e.filaEmpresa(1) != fila {
+		t.Fatalf("los 409 no cambian nada: %s", alcance())
+	}
+	// Sin alcance global (el permiso limitado a una zona): 403, antes de llamar a Argos.
+	var usuario int64
+	if err := e.pool.QueryRow(t.Context(), `SELECT min(id) FROM nucleo.usuarios`).Scan(&usuario); err != nil {
+		t.Fatal(err)
+	}
+	antes := e.argos.llamadasA("/api/v1/integraciones/iris/empresas")
+	zona := map[nucleo.Permiso][]contexto.Alcance{nucleo.PermIntegracionesReleerEmpresas: {{ZonaID: 3}}, nucleo.PermEmpresasTodas: {{ZonaID: 3}}}
+	_, err := e.mod.ReleerEmpresasBoton(conAlcances(e.pool, usuario, zona), argos.EntradaReleerEmpresas{ID: id, Confirmar: true, ConfirmarRetiro: []int64{1}})
+	var p *nucleo.Problema
+	if !errors.As(err, &p) || p.Status != 403 {
+		t.Fatalf("confirmar sin alcance global: %v", err)
+	}
+	if e.argos.llamadasA("/api/v1/integraciones/iris/empresas") != antes || alcance() != "{1,77}" {
+		t.Fatal("el 403 no llama a Argos ni cambia nada")
+	}
+	// Con el permiso global pero sin empresas.todas global, tampoco.
+	sinTodas := map[nucleo.Permiso][]contexto.Alcance{nucleo.PermIntegracionesReleerEmpresas: nil, nucleo.PermEmpresasTodas: {{ZonaID: 3}}}
+	if _, err := e.mod.ReleerEmpresasBoton(conAlcances(e.pool, usuario, sinTodas), argos.EntradaReleerEmpresas{ID: id, Confirmar: true, ConfirmarRetiro: []int64{1}}); !errors.As(err, &p) || p.Status != 403 {
+		t.Fatalf("confirmar sin empresas.todas global: %v", err)
+	}
+	// Sin confirmar, el mismo usuario sí relee (solo agrega y actualiza).
+	if _, err := e.mod.ReleerEmpresasBoton(conAlcances(e.pool, usuario, zona), argos.EntradaReleerEmpresas{ID: id}); err != nil {
+		t.Fatalf("releer sin confirmar con el permiso por zona: %v", err)
+	}
+}
+
+// Frenos del retiro: una lectura paginada no saca nada del alcance, ni confirmando; el NIT no se borra
+// si Argos no lo manda o lo manda vacío; una empresa de Argos se retira solo confirmando y lo suyo
+// que esperaba en la cola vuelve a salir al reactivarse.
 func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 	e := nuevoEntorno(t)
 	for _, sql := range []string{
@@ -276,10 +449,11 @@ func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 	alcance := func() string {
 		return e.consultarTexto(`SELECT empresas::text FROM integracion.conectores WHERE id = $1`, id)
 	}
+	ruta := fmt.Sprintf("/api/v1/integraciones/conectores/%d/releer-empresas", id)
 
 	// Paginada (trae nextCursor): puede estar incompleta, no retira nada ni saca nada del alcance.
 	e.argos.con(func() {
-		e.argos.empresasLectura = []map[string]any{empresaLeida(1, "Empresa 1", nil, true, false), empresaLeida(2, "Cable Sur", nil, false, false)}
+		e.argos.empresasLectura = []map[string]any{empresaLeida(1, "Empresa 1", nil, true, false), empresaLeida(2, "Cable Sur", "", false, false)}
 		e.argos.empresasCursor = "pagina-2"
 	})
 	if res := releer(argos.RelecturaRevision); !res.Paginada || len(res.Retiradas) != 0 {
@@ -288,26 +462,25 @@ func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 	if retiradas() != 0 || alcance() != "{1,2,3,4}" {
 		t.Fatalf("paginada no retira nada: %d %s", retiradas(), alcance())
 	}
-	// N2: sin NIT en la lectura, el que tenía Iris se conserva.
+	// N2 y nit 6: sin NIT o con "nit": "" en la lectura, el que tenía Iris se conserva.
 	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE (id, nit) IN ((1, '111'), (2, '222'))`); n != 2 {
-		t.Fatal("el NIT no se borra cuando Argos no lo manda")
+		t.Fatal("el NIT no se borra cuando Argos no lo manda o lo manda vacío")
 	}
 	// El botón tampoco retira con una paginada, ni confirmando.
-	if r := admin.pedir(http.MethodPost, fmt.Sprintf("/api/v1/integraciones/conectores/%d/releer-empresas?confirmar_retiro=true", id), nil); r.status != 200 ||
-		r.cuerpo["paginada"] != true || retiradas() != 0 {
+	if r := admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=2,3,4", nil); r.status != 200 || r.cuerpo["paginada"] != true || retiradas() != 0 || alcance() != "{1,2,3,4}" {
 		t.Fatalf("botón con paginada: %d %s", r.status, r.crudo)
 	}
 	e.argos.con(func() { e.argos.empresasCursor = "" })
 
-	// Automática con tres por retirar (2 inactiva; 3 y 4 dejan de venir): no retira ninguna y queda
-	// pendiente de confirmar, visible en el estado.
+	// Automática con tres por salir (2 inactiva; 3 y 4 dejan de venir): no saca ninguna y quedan
+	// pendientes de confirmar (auditado una vez; el mismo conjunto conserva su fecha).
 	auditadas := func() int {
 		return e.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'integraciones.releer_empresas' AND entrada->>'origen' = 'revision'`)
 	}
 	antesAudit := auditadas()
 	res := releer(argos.RelecturaRevision)
 	if len(res.RetiroPendiente) != 3 || len(res.Retiradas) != 0 || retiradas() != 0 || alcance() != "{1,2,3,4}" {
-		t.Fatalf("más de una: %+v %d %s", res, retiradas(), alcance())
+		t.Fatalf("automática: %+v %d %s", res, retiradas(), alcance())
 	}
 	if got := e.consultarTexto(`SELECT empresas_retiro_pendiente::text FROM integracion.conectores WHERE id = $1`, id); got != "{2,3,4}" {
 		t.Fatalf("retiro pendiente anotado: %s", got)
@@ -320,34 +493,21 @@ func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 	if got := e.consultarTexto(`SELECT empresas_retiro_pendiente_en::text FROM integracion.conectores WHERE id = $1`, id); got != desde || auditadas() != antesAudit+1 {
 		t.Fatal("el mismo retiro pendiente conserva su fecha y no se vuelve a auditar")
 	}
-	est := admin.pedir(http.MethodGet, "/api/v1/integraciones/argosisp/estado", nil)
-	pend, _ := est.cuerpo["retiroPendiente"].(map[string]any)
-	if est.status != 200 || pend == nil || len(pend["empresas"].([]any)) != 3 || pend["desde"] == nil {
-		t.Fatalf("el estado muestra el retiro pendiente: %d %s", est.status, est.crudo)
-	}
 
-	// La última activa del conector: tampoco (alcance {1}; Argos trae la 1 inactiva y las otras activas).
-	if _, err := e.pool.Exec(t.Context(), `UPDATE integracion.conectores SET empresas = '{1}' WHERE id = $1`, id); err != nil {
-		t.Fatal(err)
-	}
-	e.argos.con(func() {
-		e.argos.empresasLectura = []map[string]any{empresaLeida(1, "Empresa 1", nil, false, false), empresaLeida(2, "Cable Sur", nil, true, false),
-			empresaLeida(3, "Cable Este", nil, true, false), empresaLeida(4, "Cable Oeste", nil, true, false)}
-	})
-	if res := releer(argos.RelecturaSincronizacion); len(res.RetiroPendiente) != 1 || res.RetiroPendiente[0].ID != 1 || retiradas() != 0 {
-		t.Fatalf("la última activa del conector no se retira sola: %+v", res)
-	}
-	if got := alcance(); got != "{1,2,3,4}" {
-		t.Fatalf("con el retiro frenado el alcance no pierde ninguna: %s", got)
-	}
-
-	// Exactamente una y no la última: se retira y el pendiente se limpia.
+	// Una sola por salir tampoco sale sola (ya no hay «una por vez» automática).
 	e.argos.con(func() {
 		e.argos.empresasLectura = []map[string]any{empresaLeida(1, "Empresa 1", nil, true, false), empresaLeida(2, "Cable Sur", nil, true, false),
 			empresaLeida(3, "Cable Este", nil, true, false), empresaLeida(4, "Cable Oeste", nil, false, false)}
 	})
-	if res := releer(argos.RelecturaRevision); len(res.Retiradas) != 1 || res.Retiradas[0] != 4 || len(res.RetiroPendiente) != 0 {
-		t.Fatalf("una sola se retira: %+v", res)
+	if res := releer(argos.RelecturaRevision); len(res.Retiradas) != 0 || len(res.RetiroPendiente) != 1 || retiradas() != 0 {
+		t.Fatalf("una sola: %+v", res)
+	}
+	// Confirmada en el botón: se retira, sale del alcance y el pendiente se limpia.
+	if r := admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=4", nil); r.status != 200 || retiradas() != 1 {
+		t.Fatalf("confirmar la 4: %d %s", r.status, r.crudo)
+	}
+	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id = 4 AND NOT activa AND retirada_motivo = 'inactiva_en_argos'`); n != 1 {
+		t.Fatal("la 4 queda retirada")
 	}
 	if n := e.contar(`SELECT count(*) FROM integracion.conectores WHERE id = $1 AND empresas_retiro_pendiente IS NULL AND empresas_retiro_pendiente_en IS NULL`, id); n != 1 {
 		t.Fatal("el retiro pendiente se limpia")
@@ -356,7 +516,8 @@ func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 		t.Fatalf("alcance sin la retirada: %s", got)
 	}
 
-	// Lo de la empresa retirada que esperaba en la cola (empresa_retirada) vuelve a salir al reactivarse.
+	// Lo de la empresa retirada que esperaba en la cola (empresa_retirada) vuelve a salir al reactivarse,
+	// también en la relectura automática.
 	var pendiente int64
 	if err := e.pool.QueryRow(t.Context(), `INSERT INTO integracion.pendientes (empresa_id, sistema, operacion, idempotency_key, entidad, entidad_id, metodo,
 		ruta, payload, depende_de, datos_incompletos, estado, proximo_intento, codigo_error, ultimo_error)
@@ -365,27 +526,25 @@ func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.argos.con(func() { e.argos.empresasLectura[3] = empresaLeida(4, "Cable Oeste", nil, true, false) })
-	if res := releer(argos.RelecturaRevision); len(res.Reactivadas) != 1 {
-		t.Fatalf("reactivar la 4: %+v", res)
+	if res := releer(argos.RelecturaRevision); len(res.Reactivadas) != 1 || alcance() != "{1,2,3,4}" {
+		t.Fatalf("reactivar la 4: %+v %s", res, alcance())
 	}
 	if n := e.contar(`SELECT count(*) FROM integracion.pendientes WHERE id = $1 AND estado = 'pendiente' AND proximo_intento <= now() AND intentos = 0`, pendiente); n != 1 {
 		t.Fatal("lo que esperaba por empresa_retirada vuelve a la cola al reactivarse")
 	}
 
-	// El botón: dice cuántas retiraría y solo con confirmar_retiro las retira todas (aunque sean varias).
+	// El botón confirma varias a la vez con la lista exacta; la manual 9 (fuera del alcance) no se toca.
 	e.argos.con(func() {
 		e.argos.empresasLectura = []map[string]any{empresaLeida(1, "Empresa 1", nil, true, false), empresaLeida(9, "Manual", nil, false, false)}
 	})
-	ruta := fmt.Sprintf("/api/v1/integraciones/conectores/%d/releer-empresas", id)
 	r := admin.pedir(http.MethodPost, ruta, nil)
 	if por, _ := r.cuerpo["porConfirmar"].([]any); r.status != 200 || len(por) != 3 || retiradas() != 0 {
 		t.Fatalf("el botón sin confirmar: %d %s", r.status, r.crudo)
 	}
-	r = admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=true", nil)
-	if got, _ := r.cuerpo["retiradas"].([]any); r.status != 200 || len(got) != 3 || retiradas() != 3 {
+	r = admin.pedir(http.MethodPost, ruta+"?confirmar_retiro=4,3,2", nil)
+	if got, _ := r.cuerpo["retiradas"].([]any); r.status != 200 || len(got) != 3 || retiradas() != 3 || alcance() != "{1}" {
 		t.Fatalf("el botón confirmando retira las tres: %d %s", r.status, r.crudo)
 	}
-	// M1: la manual (activa: false en Argos) no se retira.
 	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id = 9 AND activa`); n != 1 {
 		t.Fatal("activa: false no retira una empresa de origen manual")
 	}
@@ -396,7 +555,7 @@ func TestReleerEmpresasFrenosDelRetiro(t *testing.T) {
 // Una empresa retirada se descarta.
 func TestReleerEmpresasPorWebhook(t *testing.T) {
 	e := nuevoEntorno(t)
-	_, id, secreto := e.conectado()
+	admin, id, secreto := e.conectado()
 	if _, err := e.pool.Exec(t.Context(), `UPDATE integracion.conectores SET alcance_global = false, empresas = '{1}' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -477,10 +636,17 @@ func TestReleerEmpresasPorWebhook(t *testing.T) {
 	}
 	e.argos.con(func() { e.argos.empresasFalla = false })
 
-	// Argos la desactiva: la relectura la retira y el webhook se descarta.
+	// Argos la desactiva: la relectura automática no la retira (sus webhooks se siguen procesando);
+	// confirmada en el botón, se retira y el webhook se descarta.
 	e.argos.con(func() { e.argos.empresasLectura[1] = empresaLeida(7, "Cable Nuevo", "55", false, false) })
-	if res, err := e.mod.ReleerEmpresas.Ejecutar(pruebas.ContextoSistema(e.pool), id, argos.RelecturaRevision); err != nil || len(res.Retiradas) != 1 {
-		t.Fatalf("retirar la 7: %+v %v", res, err)
+	if res, err := e.mod.ReleerEmpresas.Ejecutar(pruebas.ContextoSistema(e.pool), id, argos.RelecturaRevision); err != nil || len(res.Retiradas) != 0 || len(res.RetiroPendiente) != 1 {
+		t.Fatalf("la automática no retira la 7: %+v %v", res, err)
+	}
+	if r := webhook(7); r.Resultado != "aplicado" {
+		t.Fatalf("pendiente de confirmar, la 7 sigue: %+v %s", r, e.omitidoDe(r.EntranteID))
+	}
+	if r := admin.pedir(http.MethodPost, fmt.Sprintf("/api/v1/integraciones/conectores/%d/releer-empresas?confirmar_retiro=7", id), nil); r.status != 200 {
+		t.Fatalf("confirmar la 7: %d %s", r.status, r.crudo)
 	}
 	pasarEspera()
 	r = webhook(7)

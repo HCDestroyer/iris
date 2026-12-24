@@ -1440,7 +1440,7 @@ func (q *Queries) EmpresasDeEliminadosDeCliente(ctx context.Context, clienteID *
 
 const empresasParaReleer = `-- name: EmpresasParaReleer :many
 
-SELECT id, nombre, nit, origen, activa FROM nucleo.empresas ORDER BY id FOR UPDATE
+SELECT id, nombre, nit, origen, activa, demo FROM nucleo.empresas ORDER BY id FOR UPDATE
 `
 
 type EmpresasParaReleerRow struct {
@@ -1449,11 +1449,12 @@ type EmpresasParaReleerRow struct {
 	Nit    string
 	Origen string
 	Activa bool
+	Demo   bool
 }
 
 // Relectura de empresas (contrato 0.18.0 §2.5 y §15) -----------------------------------------
 // Todas las empresas registradas, bloqueadas: la relectura decide altas, cambios, retiros y
-// reactivaciones sobre la foto completa.
+// reactivaciones sobre la foto completa (demo: el freno de la última empresa real).
 func (q *Queries) EmpresasParaReleer(ctx context.Context) ([]EmpresasParaReleerRow, error) {
 	rows, err := q.db.Query(ctx, empresasParaReleer)
 	if err != nil {
@@ -1469,6 +1470,7 @@ func (q *Queries) EmpresasParaReleer(ctx context.Context) ([]EmpresasParaReleerR
 			&i.Nit,
 			&i.Origen,
 			&i.Activa,
+			&i.Demo,
 		); err != nil {
 			return nil, err
 		}
@@ -1660,8 +1662,8 @@ type FijarRetiroPendienteParams struct {
 	ID       int64
 }
 
-// La relectura automática no retiró (tocaría más de una o la última activa): queda pendiente de
-// confirmar con «Releer empresas». La fecha se conserva mientras el conjunto sea el mismo. Devuelve
+// La relectura automática nunca retira ni saca empresas del alcance: lo que saldría queda pendiente
+// de confirmar con «Releer empresas». La fecha se conserva mientras el conjunto sea el mismo. Devuelve
 // si el conjunto cambió.
 func (q *Queries) FijarRetiroPendiente(ctx context.Context, arg FijarRetiroPendienteParams) (bool, error) {
 	row := q.db.QueryRow(ctx, fijarRetiroPendiente, arg.Empresas, arg.ID)

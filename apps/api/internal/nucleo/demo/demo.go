@@ -1,8 +1,9 @@
 // Package demo: empresas de prueba (docs/runbooks/demo.md). El demo vive en la instalación real
 // como una empresa marcada `demo` (nucleo.empresas.demo). Cada salida real (WhatsApp, correo,
-// push, voz, escrituras de Argos que llegan a equipos) pregunta Cortar con la empresa del envío:
-// en una empresa demo no sale. Tampoco en una empresa retirada (Argos la desactivó o salió de su
-// alcance: contrato 0.18.0 §2.5). Además, los destinos ficticios se rechazan siempre (ficticio.go).
+// push, voz, escrituras de Argos que llegan a equipos) pregunta Cortar o Decidir con la empresa del
+// envío: en una empresa demo no sale. Tampoco en una empresa retirada (Argos la desactivó o salió de
+// su alcance: contrato 0.18.0 §2.5), pero lo de una retirada se pospone y nunca se da por enviado.
+// Además, los destinos ficticios se rechazan siempre (ficticio.go).
 // No hay apagado global de la instalación.
 package demo
 
@@ -100,21 +101,54 @@ func marcas(ctx context.Context, bd Consultor, empresa int64) (esDemo, retirada 
 
 // Cortar dice si un envío de alguna de las empresas dadas (las nil se ignoran) no debe salir: es
 // demo o está retirada. Con la marca ilegible devuelve ErrMarcaIlegible: el que llama reintenta
-// después.
+// después. Lo usan las acciones que se rechazan (llamadas, reconexión); los envíos en cola usan
+// Decidir, que separa la empresa retirada (se pospone, nunca se da por entregado).
 func Cortar(ctx context.Context, bd Consultor, empresas ...*int64) (bool, error) {
+	c, err := Decidir(ctx, bd, empresas...)
+	return c != Sale, err
+}
+
+// Corte es lo que hace un envío en cola según sus empresas.
+type Corte int
+
+const (
+	// Sale: ninguna empresa es demo ni está retirada; el envío sale normal.
+	Sale Corte = iota
+	// CorteDemo: alguna empresa es de prueba; no sale y queda como enviado («demo:…»).
+	CorteDemo
+	// CorteRetirada: alguna empresa está retirada (y ninguna es demo). No sale y NUNCA queda como
+	// enviado o entregado: se pospone (EsperaRetirada) hasta que la empresa se reactive.
+	CorteRetirada
+)
+
+// EsperaRetirada: un envío en cola de una empresa retirada se pospone este tiempo (sin gastar
+// intentos) y vuelve a mirar; al reactivarse la empresa sale en el siguiente intento.
+const EsperaRetirada = 5 * time.Minute
+
+// MotivoEmpresaRetirada: el motivo con que se pospone (o se descarta) lo de una empresa retirada.
+const MotivoEmpresaRetirada = "empresa_retirada"
+
+// Decidir dice qué hace un envío en cola de alguna de las empresas dadas (las nil se ignoran): demo
+// gana sobre retirada (lo de prueba nunca es real). Con la marca ilegible devuelve ErrMarcaIlegible:
+// el que llama reintenta después.
+func Decidir(ctx context.Context, bd Consultor, empresas ...*int64) (Corte, error) {
+	corte := Sale
 	for _, e := range empresas {
 		if e == nil {
 			continue
 		}
 		es, retirada, err := marcas(ctx, bd, *e)
 		if err != nil {
-			return false, fmt.Errorf("%w: %w", ErrMarcaIlegible, err)
+			return Sale, fmt.Errorf("%w: %w", ErrMarcaIlegible, err)
 		}
-		if es || retirada {
-			return true, nil
+		if es {
+			return CorteDemo, nil
+		}
+		if retirada {
+			corte = CorteRetirada
 		}
 	}
-	return false, nil
+	return corte, nil
 }
 
 // Historia de la siembra ------------------------------------------------------------------------

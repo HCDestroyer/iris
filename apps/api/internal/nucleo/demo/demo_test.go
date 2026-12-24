@@ -49,6 +49,36 @@ func TestCortarSoloLaEmpresaDemo(t *testing.T) {
 	}
 }
 
+// Decidir separa la empresa retirada de la demo: lo de una retirada se pospone, nunca se da por
+// entregado; la demo gana sobre la retirada; la real sale.
+func TestDecidirSeparaRetiradaDeDemo(t *testing.T) {
+	pool := pruebas.Pool(t)
+	empresas(t, pool)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO nucleo.empresas (id, nombre, origen, activa, retirada_en, retirada_motivo)
+		VALUES (503, 'Retirada', 'argos', false, now(), 'fuera_de_alcance') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	demo.Invalidar()
+	for _, c := range []struct {
+		empresas []*int64
+		corte    demo.Corte
+	}{
+		{[]*int64{ptr(501)}, demo.Sale},
+		{[]*int64{ptr(503)}, demo.CorteRetirada},
+		{[]*int64{ptr(501), ptr(503)}, demo.CorteRetirada},
+		{[]*int64{ptr(503), ptr(502)}, demo.CorteDemo},
+		{[]*int64{nil}, demo.Sale},
+	} {
+		if got, err := demo.Decidir(ctx, pool, c.empresas...); err != nil || got != c.corte {
+			t.Fatalf("%v: %v (esperaba %v) %v", c.empresas, got, c.corte, err)
+		}
+	}
+	if corta, err := demo.Cortar(ctx, pool, ptr(503)); err != nil || !corta {
+		t.Fatal("Cortar (las acciones que se rechazan) sigue cortando la retirada")
+	}
+}
+
 // Con la marca ilegible (falla de base) no se decide «enviar» ni «descartar»: ErrMarcaIlegible, y el
 // que llama reintenta.
 func TestMarcaIlegibleSeReintenta(t *testing.T) {

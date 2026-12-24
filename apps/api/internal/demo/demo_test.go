@@ -390,6 +390,21 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 			exec(t, pool, `INSERT INTO nucleo.usuarios_roles (usuario_id, rol_id) SELECT u.id, ro.id FROM nucleo.usuarios u, nucleo.roles ro
 				WHERE u.correo = $1 AND ro.codigo = $2`, demo.CorreoDemo(rol, 1, prueba), rol)
 		}
+		// Una instalación sembrada antes del saneo: un usuario de demo con acceso a la empresa real.
+		exec(t, pool, `INSERT INTO nucleo.usuarios_empresas (usuario_id, empresa_id) SELECT u.id, $2 FROM nucleo.usuarios u WHERE u.correo = $1
+			ON CONFLICT DO NOTHING`, demo.CorreoDemo("tecnico", 1, prueba), real)
+	}
+	empresasAjenas := func() {
+		t.Helper()
+		if n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios_empresas ue JOIN nucleo.usuarios u ON u.id = ue.usuario_id
+			WHERE u.correo LIKE '%@iris.argos-demo.invalid' AND ue.empresa_id <> $1`, prueba); n != 0 {
+			t.Fatalf("los usuarios de demo solo quedan en la empresa demo: %d accesos a otras", n)
+		}
+		eventos := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'usuario.empresa_quitada' AND (payload->>'empresa_id')::bigint = $1`, real)
+		auditadas := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'usuarios.quitar_empresa' AND error IS NULL AND (entrada->>'empresaId')::bigint = $1`, real)
+		if eventos == 0 || eventos != auditadas {
+			t.Fatalf("quitar la empresa real se audita y emite usuario.empresa_quitada: %d eventos, %d acciones", eventos, auditadas)
+		}
 	}
 	quitados := func() int {
 		t.Helper()
@@ -406,6 +421,7 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	permisosSeguros(t, pool)
+	empresasAjenas()
 	if n := quitados(); n != 3 {
 		t.Fatalf("iris demo quita los roles base heredados, auditado y con usuario.rol_quitado: %d", n)
 	}
@@ -445,6 +461,7 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	permisosSeguros(t, pool)
+	empresasAjenas()
 	if n := quitados(); n != 6 {
 		t.Fatalf("--reiniciar quita los roles base heredados: %d", n)
 	}

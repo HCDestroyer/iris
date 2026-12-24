@@ -17,7 +17,9 @@ Argos: Iris nunca inventa clientes y nunca toca otra empresa. También `iris emp
     cada uno con la variante de demo de su rol (`admin_demo`, `supervisor_demo`…; `nucleo.RolesDemo`):
     ninguno tiene `empresas.todas`, un permiso sensible ni administración. Cada corrida, también con
     `--reiniciar`, les quita cualquier rol con un permiso prohibido (instalaciones sembradas antes con
-    los roles base) por `usuarios.quitar_rol` (`sanearUsuarios`).
+    los roles base) por `usuarios.quitar_rol` y cualquier empresa distinta de la demo por
+    `usuarios.quitar_empresa` (`sanearUsuarios`). Los laboratorios sembrados antes del saneo vuelven a
+    correr `iris demo --empresa N`.
   - Tickets de 6 meses con su historia y encuestas (`tickets.go`).
   - Campo y agenda: zonas, cuadrillas, técnicos con turnos, órdenes en todos los estados y la agenda
     de hoy y de la semana (`campo.go`).
@@ -44,7 +46,7 @@ Emite los de los casos de uso que llama, **todos marcados como historia** (`demo
 `integracion.outbox.historia_demo`, RequestID `demo-historia:…`): no salen como webhooks a Argos y los
 consumidores internos sí los procesan:
 
-- usuarios: `usuario.creado`, `usuario.rol_asignado`, `usuario.empresa_asignada`;
+- usuarios: `usuario.creado`, `usuario.rol_asignado`, `usuario.empresa_asignada`; el saneo, `usuario.rol_quitado` y `usuario.empresa_quitada`;
 - soporte: `ticket.creado`, `ticket.asignado`, `ticket.respondido`, `ticket.mensaje_cliente`,
   `ticket.escalado`, `ticket.fusionado`, `ticket.estado_cambiado`, `encuesta.enviada`,
   `encuesta.respondida`;

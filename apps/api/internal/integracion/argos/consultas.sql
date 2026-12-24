@@ -895,8 +895,8 @@ ORDER BY h.unidad_id, h.id DESC;
 
 -- name: EmpresasParaReleer :many
 -- Todas las empresas registradas, bloqueadas: la relectura decide altas, cambios, retiros y
--- reactivaciones sobre la foto completa.
-SELECT id, nombre, nit, origen, activa FROM nucleo.empresas ORDER BY id FOR UPDATE;
+-- reactivaciones sobre la foto completa (demo: el freno de la última empresa real).
+SELECT id, nombre, nit, origen, activa, demo FROM nucleo.empresas ORDER BY id FOR UPDATE;
 
 -- name: CrearEmpresaReleida :one
 -- Una empresa nueva del alcance (activa). ON CONFLICT: otra transacción la creó entretanto.
@@ -935,8 +935,8 @@ WHERE id = @id;
 UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releer_error_en = NULL WHERE id = @id;
 
 -- name: FijarRetiroPendiente :one
--- La relectura automática no retiró (tocaría más de una o la última activa): queda pendiente de
--- confirmar con «Releer empresas». La fecha se conserva mientras el conjunto sea el mismo. Devuelve
+-- La relectura automática nunca retira ni saca empresas del alcance: lo que saldría queda pendiente
+-- de confirmar con «Releer empresas». La fecha se conserva mientras el conjunto sea el mismo. Devuelve
 -- si el conjunto cambió.
 UPDATE integracion.conectores c
 SET empresas_retiro_pendiente = @empresas::bigint[],

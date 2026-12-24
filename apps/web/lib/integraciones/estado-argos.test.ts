@@ -3,6 +3,8 @@ import {
     avisoRelectura,
     textoRetiroPendiente,
     tituloRetiro,
+    idsConfirmarRetiro,
+    planDelProblema,
     corteEnCurso,
     detalleEtapa,
     huellaLegible,
@@ -87,6 +89,7 @@ describe("releer empresas (contrato 0.18.0 §2.5)", () => {
         nuevas: [],
         actualizadas: [],
         retiradas: [],
+        fueraDeAlcance: [],
         reactivadas: [],
         demo: [],
         listaVacia: false,
@@ -116,7 +119,7 @@ describe("releer empresas (contrato 0.18.0 §2.5)", () => {
 
     it("con la lista vacía avisa que no retiró ninguna", () => {
         expect(avisoRelectura({ ...base, leidas: 0, activas: [], listaVacia: true, sinActivas: true }).descripcion).toBe(
-            "Argos no devolvió empresas; por seguridad Iris no retiró ninguna ni cambió nada.",
+            "Argos no devolvió empresas; por seguridad Iris no cambió nada.",
         );
     });
 
@@ -133,13 +136,31 @@ describe("releer empresas (contrato 0.18.0 §2.5)", () => {
 
     it("pide confirmar lo que retiraría", () => {
         const r = avisoRelectura({ ...base, porConfirmar: [{ id: 13, nombre: "Cable Sur", motivo: "inactiva_en_argos" }, { id: 14, nombre: "Cable Este", motivo: "fuera_de_alcance" }] });
-        expect(r).toEqual({ titulo: "Confirma el retiro", descripcion: "2 empresas se retirarían: confírmalo para retirarlas." });
+        expect(r).toEqual({ titulo: "Confirma el retiro", descripcion: "2 empresas saldrían de la conexión: Iris no saca ninguna sin que lo confirmes." });
+    });
+
+    it("cuenta aparte las manuales que solo salieron de la conexión", () => {
+        expect(avisoRelectura({ ...base, retiradas: [13], fueraDeAlcance: [13, 14] }).descripcion).toBe("1 retirada · 1 fuera de la conexión. Quedan 2 empresas activas.");
+    });
+
+    it("confirma con los ids que se mostraron y lee el plan nuevo de plan_cambiado", () => {
+        expect(idsConfirmarRetiro([{ id: 1, nombre: "A", motivo: "fuera_de_alcance" }, { id: 4, nombre: "B", motivo: "inactiva_en_argos" }])).toBe("1,4");
+        const problema = {
+            type: "urn:iris:problema:plan_cambiado",
+            title: "Conflicto",
+            status: 409,
+            porConfirmar: [{ id: 2, nombre: "Cable Sur", motivo: "fuera_de_alcance" }, { id: "x", nombre: "Mala", motivo: "fuera_de_alcance" }, { id: 3, nombre: "Otra", motivo: "borrada" }],
+        };
+        expect(planDelProblema(problema)).toEqual([{ id: 2, nombre: "Cable Sur", motivo: "fuera_de_alcance" }]);
+        expect(planDelProblema(null)).toEqual([]);
+        expect(planDelProblema({ porConfirmar: "1,2" })).toEqual([]);
     });
 
     it("título del modal de retiro y aviso del pendiente", () => {
         expect(tituloRetiro(1)).toBe("¿Retirar 1 empresa?");
         expect(tituloRetiro(3)).toBe("¿Retirar 3 empresas?");
-        expect(textoRetiroPendiente(1)).toContain("última empresa");
+        expect(textoRetiroPendiente(1)).toContain("1 empresa");
+        expect(textoRetiroPendiente(1)).toContain("no la saca ni la retira sola");
         expect(textoRetiroPendiente(2)).toContain("2 empresas");
     });
 });

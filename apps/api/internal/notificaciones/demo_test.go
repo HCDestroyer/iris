@@ -39,6 +39,39 @@ func TestDemoCorreoYPushPorEmpresa(t *testing.T) {
 	}
 }
 
+// Revisión 2 de la PR #430 (punto 5): una empresa retirada no es demo. Su correo y su push no salen
+// ni quedan como enviados («demo:…»): el envío se pospone (CorteRetirada) y sale al reactivarse. La
+// empresa real sigue enviando.
+func TestCorreoYPushDeEmpresaRetirada(t *testing.T) {
+	pool := pruebas.Pool(t)
+	ctx := nucleo.ConBD(context.Background(), pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (805, 'Real', 'argos'), (806, 'Retirada', 'argos') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	retirar := func(retirada bool) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE nucleo.empresas SET activa = $1, retirada_en = CASE WHEN $1 THEN NULL ELSE now() END,
+			retirada_motivo = CASE WHEN $1 THEN NULL ELSE 'fuera_de_alcance' END WHERE id = 806`, !retirada); err != nil {
+			t.Fatal(err)
+		}
+		demo.Invalidar()
+	}
+	retirar(true)
+	t.Cleanup(func() { retirar(false) })
+	m := notificaciones.Nuevo(notificaciones.Config{})
+	const empresa = `SELECT $1::bigint`
+	if c, err := m.DecidirDemo(ctx, empresa, 805); err != nil || c != demo.Sale {
+		t.Fatalf("la empresa real envía: %v %v", c, err)
+	}
+	if c, err := m.DecidirDemo(ctx, empresa, 806); err != nil || c != demo.CorteRetirada {
+		t.Fatalf("la retirada se pospone (no es demo): %v %v", c, err)
+	}
+	retirar(false)
+	if c, err := m.DecidirDemo(ctx, empresa, 806); err != nil || c != demo.Sale {
+		t.Fatalf("reactivada, envía: %v %v", c, err)
+	}
+}
+
 // Con filas reales: la empresa sale del correo encolado y del dispositivo registrado (las mismas
 // consultas que usan el envío de correo y el push). La real envía; la demo no.
 func TestDemoCorteConFilasReales(t *testing.T) {
