@@ -295,6 +295,7 @@ function FilaParada({ p, subir, bajar, enviando, mover }: { p: ParadaRuta; subir
                 <Link href={`/ordenes/${p.ordenId}`} className="font-medium text-primary underline-offset-4 hover:underline">
                     {p.numero}
                 </Link>
+                {p.clienteNombre ? <span className="min-w-0 truncate">{p.clienteNombre}</span> : null}
                 {p.tipo !== "" ? <span className="text-xs text-muted-foreground">{TIPOS_ORDEN[p.tipo].texto}</span> : null}
                 {estado ? <InsigniaEstado tono={estado.tono} icono={estado.icono} texto={estado.texto} /> : null}
                 {p.prioridad === "alta" ? <InsigniaEstado tono="warning" icono={Flag} texto="Prioridad alta" /> : null}

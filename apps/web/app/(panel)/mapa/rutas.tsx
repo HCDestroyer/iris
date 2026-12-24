@@ -527,16 +527,16 @@ function FilaParada({ p, ordenando, subir, bajar, enviando, mover }: { p: Parada
     }
     const estado = p.estado === "" || p.estado === "programada" ? null : ESTADOS_ORDEN[p.estado];
     const hecha = p.finalizadaEn !== null;
+    const orden = p.tipo === "" ? p.numero : `${p.numero} · ${TIPOS_ORDEN[p.tipo].texto}`;
     const ventana = p.ventanaInicio && p.ventanaFin ? `${horaDe(p.ventanaInicio)}–${horaDe(p.ventanaFin)}` : null;
     return (
         <li data-parada={p.numero} className={cn("flex items-start gap-3 px-4 py-3 text-sm", !p.vigente && "opacity-70")}>
             <Numero n={p.posicion} hecha={hecha} />
             <div className="grid min-w-0 flex-1 gap-1">
                 <Link href={`/ordenes/${p.ordenId}`} className="truncate font-semibold underline-offset-4 hover:underline">
-                    {p.numero}
-                    {p.tipo === "" ? "" : ` · ${TIPOS_ORDEN[p.tipo].texto}`}
+                    {p.clienteNombre ?? orden}
                 </Link>
-                <span className="line-clamp-2 text-xs text-muted-foreground">{p.direccion}</span>
+                <span className="line-clamp-2 text-xs text-muted-foreground">{[p.clienteNombre ? orden : null, p.direccion].filter(Boolean).join(" · ")}</span>
                 <span className="flex flex-wrap gap-1.5 empty:hidden">
                     {p.prioridad === "alta" ? <InsigniaEstado tono="warning" icono={Flag} texto="Prioridad alta" /> : null}
                     {estado ? <InsigniaEstado tono={estado.tono} icono={estado.icono} texto={estado.texto} /> : null}
@@ -596,6 +596,7 @@ export function dibujoDeRuta(d: RutaDetalle): DibujoRuta {
         if (p.oculta || p.lat === null || p.lon === null) return [];
         const partes = [
             `Parada ${p.posicion}`,
+            p.clienteNombre,
             p.numero,
             p.llegadaReal ? `llegó ${horaDe(p.llegadaReal)}` : p.llegadaEstimada ? `llega ${horaDe(p.llegadaEstimada)}` : null,
             p.prioridad === "alta" ? "prioridad alta" : null,

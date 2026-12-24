@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -568,5 +569,58 @@ func TestPaqueteConTurnoDelDia(t *testing.T) {
 	}
 	if paq = deber(e.cmp.LeerPaquete.Ejecutar(ct, campo.EntradaPaquete{Fecha: "2026-10-31"}))(t); paq.Turno != nil {
 		t.Fatalf("el sábado no trabaja: %+v", paq.Turno)
+	}
+}
+
+// El nombre del cliente en las paradas es dato de la orden: el de la instantánea de Argos o, sin
+// ella, el contacto; solo para quien alcanza la orden con ordenes.ver, no por ver la ruta.
+func TestRutaNombreDelCliente(t *testing.T) {
+	s := nuevoEscenarioRuta(t, nil)
+	cliente := int64(880_001)
+	pool := pruebas.Pool(t)
+	for _, sql := range []struct {
+		texto string
+		args  []any
+	}{
+		{`INSERT INTO integracion.argos_clientes (id, empresa_id, empresas, nombre, sincronizado_en) VALUES ($1, 1, '{1}', 'Hotel Arboleda', now())
+		  ON CONFLICT (id) DO UPDATE SET nombre = excluded.nombre`, []any{cliente}},
+		{`UPDATE campo.ordenes SET cliente_id = $1, contacto_nombre = 'Recepción' WHERE id = $2`, []any{cliente, s.oA.ID}},
+		{`UPDATE campo.ordenes SET contacto_nombre = 'Óscar Pineda' WHERE id = $1`, []any{s.oC.ID}},
+	} {
+		if _, err := pool.Exec(t.Context(), sql.texto, sql.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := deber(s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves}))(t)
+	nombres := func(ctx context.Context) map[int64]string {
+		t.Helper()
+		res := map[int64]string{}
+		for _, p := range deber(s.e.ag.VerRuta.Ejecutar(ctx, agenda.EntradaVerRuta{ID: r.ID}))(t).Paradas {
+			if p.Oculta {
+				t.Fatalf("parada oculta: %+v", p)
+			}
+			if p.ClienteNombre != nil {
+				res[p.OrdenID] = *p.ClienteNombre
+			}
+		}
+		return res
+	}
+	ven := map[int64]string{s.oA.ID: "Hotel Arboleda", s.oC.ID: "Óscar Pineda"} // la D no tiene nombre: null
+	otra := deber(s.e.ag.CrearZona.Ejecutar(s.cs, agenda.EntradaCrearZona{Nombre: "Otra zona " + pruebas.Unico()}))(t)
+	global := []contexto.Alcance{{}}
+	for caso, c := range map[string]struct {
+		permisos map[string][]contexto.Alcance
+		espera   map[int64]string
+	}{
+		"global":               {map[string][]contexto.Alcance{"rutas.ver": global, "ordenes.ver": global}, ven},
+		"su zona":              {map[string][]contexto.Alcance{"rutas.ver": global, "ordenes.ver": {{ZonaID: s.zona}}}, ven},
+		"solo rutas.ver":       {map[string][]contexto.Alcance{"rutas.ver": global}, map[int64]string{}},
+		"órdenes de otra zona": {map[string][]contexto.Alcance{"rutas.ver": global, "ordenes.ver": {{ZonaID: otra.ID}}}, map[int64]string{}},
+		// La cuadrilla del técnico deja ver la ruta; la orden no es de esa cuadrilla ni de su zona.
+		"cuadrilla del técnico": {map[string][]contexto.Alcance{"rutas.ver": {{CuadrillaID: s.cuadrilla}}, "ordenes.ver": {{CuadrillaID: s.cuadrilla}}}, map[int64]string{}},
+	} {
+		if n := nombres(conAlcance(t, s.desp, c.permisos)); !maps.Equal(n, c.espera) {
+			t.Errorf("%s: %v, se esperaba %v", caso, n, c.espera)
+		}
 	}
 }

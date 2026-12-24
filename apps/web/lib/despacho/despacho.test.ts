@@ -256,6 +256,7 @@ describe("ruta propuesta frente a la real", () => {
         estado: "programada",
         oculta: false,
         vigente: true,
+        clienteNombre: null,
         direccion: "",
         lat: null,
         lon: null,

@@ -83,7 +83,9 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
         const r = sanear(api);
         Object.assign(r, { automatica: true, distanciaM: 23_900, distanciaOriginalM: 54_600, viajeSeg: 4_000, viajeOriginalSeg: 6_400 });
         const primera = r.paradas?.[0];
-        if (primera) Object.assign(primera, { prioridad: "alta", ventanaInicio: primera.llegadaEstimada, ventanaFin: primera.salidaEstimada });
+        if (primera) Object.assign(primera, { clienteNombre: "Hotel Arboleda", prioridad: "alta", ventanaInicio: primera.llegadaEstimada, ventanaFin: primera.salidaEstimada });
+        const segunda = r.paradas?.[1];
+        if (segunda) segunda.clienteNombre = null;
     });
     await expect(pestana(page, /^Rutas\s*2$/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Colaboradores de OpenStreetMap" })).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
@@ -105,7 +107,7 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
     await expect(ruta.getByRole("radio", { name: "Que decida Iris" })).toBeChecked();
     await expect(page.locator("[data-marcador-parada]")).toHaveText(["1", "2"]);
     await expect(page.locator("[data-marcador-salida]")).toHaveAttribute("aria-label", "Sale de la bodega");
-    await expect(page.locator('[data-marcador-parada="1"]')).toHaveAttribute("aria-label", "Parada 1 · OT-000041 · llega 08:00 · prioridad alta");
+    await expect(page.locator('[data-marcador-parada="1"]')).toHaveAttribute("aria-label", "Parada 1 · Hotel Arboleda · OT-000041 · llega 08:00 · prioridad alta");
     await expect(page.getByTestId("mapa")).toHaveAttribute("data-lineas", "propuesta");
     // Las órdenes sin asignar no estorban mientras se ve una ruta.
     await expect(page.locator("[data-sin-asignar]")).toHaveCount(0);
@@ -125,6 +127,11 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
     const primera = ruta.locator('[data-parada="OT-000041"]');
     await expect(primera).toContainText("Prioridad alta");
     await expect(primera).toContainText("08:00–09:00");
+    // Con el cliente a la vista, él es el título y la orden baja a la segunda línea; sin él (no hay o
+    // no se puede ver), la orden sigue de título.
+    await expect(primera.getByRole("link")).toHaveText("Hotel Arboleda");
+    await expect(primera).toContainText(/OT-000041 · /);
+    await expect(ruta.locator('[data-parada="OT-000040"]').getByRole("link")).toHaveText(/^OT-000040 · /);
     await expect(ruta.locator('[data-parada="OT-000040"]')).toContainText("4,2 km");
     await sinScroll(page);
     await esperarSinDesbordes(page, '[data-slot="hoja-fija"]');

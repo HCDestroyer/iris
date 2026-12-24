@@ -44,6 +44,9 @@ El técnico todavía sigue esa. Pulsa **Verla** para revisar la propuesta nueva 
 **No puedo volver a proponer una ruta.**
 Tiene paradas fuera de tu alcance. Pídeselo a quien ve todas las órdenes de ese técnico.
 
+**No veo el nombre del cliente en una parada.**
+Tu permiso de ver órdenes no cubre esa orden, o la orden no tiene cliente ni contacto anotado.
+
 **No veo horas, kilómetros ni ahorro en una ruta.**
 Sale de donde está el técnico y tú no puedes ver ubicaciones: esos datos dirían dónde está.
 
@@ -53,6 +56,6 @@ Iris todavía no recibe de Horus la ubicación de la red. Las caídas siguen lle
 ## Permisos necesarios
 
 - `agenda.ver` o `campo.ver_posiciones` para entrar.
-- Técnicos en vivo y «Donde está»: `campo.ver_posiciones`. Órdenes sin asignar: `ordenes.ver`. Asignar: `ordenes.asignar`.
+- Técnicos en vivo y «Donde está»: `campo.ver_posiciones`. Órdenes sin asignar y nombre del cliente en las paradas: `ordenes.ver`. Asignar: `ordenes.asignar`.
 - Ver rutas: `rutas.ver`. Armarlas y ordenarlas: `rutas.proponer`. Publicarlas: `rutas.publicar`.
 - Poner la bodega: `agenda.editar_tecnico`.
