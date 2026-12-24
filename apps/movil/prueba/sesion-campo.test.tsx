@@ -99,6 +99,7 @@ async function preparar(fallaDeSesion = false, sinRed = false, borradasPorSeguri
         alVolverAlFrente: () => () => undefined,
         cerrarSesionApi: async () => undefined,
         vaciarCacheFotos: jest.fn(),
+        vaciarCacheMapa: jest.fn(async () => undefined),
         olvidarSensiblesDeTodas,
         olvidarSesionGuardada: jest.fn(),
     };
@@ -300,7 +301,7 @@ describe("lo sensible de la cola (clave de un equipo, datos del titular)", () =>
     });
 
     it("«Salir y conservarlos» detiene el motor y después borra lo sensible y su llave (también de las demás bases); lo demás de la cola se queda", async () => {
-        const { m, olvidarSensibles, olvidarSensiblesDeTodas, salidas, posiciones } = await preparar(false, true);
+        const { m, deps, olvidarSensibles, olvidarSensiblesDeTodas, salidas, posiciones } = await preparar(false, true);
         const detener = jest.spyOn(m.motor, "detener");
         const detenerPosiciones = jest.spyOn(posiciones, "detener");
         olvidarSensibles.mockImplementation(async () => {
@@ -314,6 +315,8 @@ describe("lo sensible de la cola (clave de un equipo, datos del titular)", () =>
         await fireEvent.press(await screen.findByRole("button", { name: "Salir y conservarlos" }));
         await waitFor(() => expect(salidas).toEqual(["salida"]));
         expect(olvidarSensibles).toHaveBeenCalledTimes(1);
+        // Las calles que guardó el mapa dicen por dónde anduvo: se van con la sesión.
+        expect(deps.vaciarCacheMapa).toHaveBeenCalledTimes(1);
         expect(olvidarSensiblesDeTodas).toHaveBeenCalledWith("iris-campo-5-1.db");
         expect(m.motor.obtenerEstado().cola.map((o) => o.tipo)).toEqual(["nota.agregar"]);
     });

@@ -34,6 +34,7 @@ la sombra cambian un poco en el teléfono.
 | Grupo | Nombres | Notas |
 | --- | --- | --- |
 | Color | `CLARO`, `OSCURO` (`Colores`) y `coloresCampo()` | Todos opacos; los de estado: `tono`, `fondoTono`, `bordeTono`, `insignia` |
+| Mapa | `coloresMapa()` | Lo que va encima de las calles: las paradas, siempre con los tonos claros y borde blanco; el recorrido, índigo del tema |
 | Espacios | `ESPACIO` xxs 2 · xs 4 · s 8 · m 12 · l 16 · xl 24 · xxl 32 | Margen lateral 16; entre bloques 16; dentro de una tarjeta 12 |
 | Radios | `RADIO` control 10 · aviso 14 · tarjeta / hoja / isla 22 · píldora 999 | |
 | Letra | `TIPO` título 24/700 · subtítulo 18/600 · cuerpo 15 · etiqueta 14/600 · pequeño 13 · sección 12/700 | Crece con la letra del teléfono hasta 1,6× |
