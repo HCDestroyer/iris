@@ -4,7 +4,7 @@
 // da `@iris/sync` (ruta publicada o hora de la cita). Con error al bajar el paquete se ve
 // «Reintentar» y nunca un total inventado.
 import type { OrdenVista, RutaCampo } from "@iris/sync";
-import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
+import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, numeroEnRuta, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
 import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as MapIcono, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
@@ -39,8 +39,8 @@ export function ListaOrdenes({ carga, bajarPaquete }: { carga: CargaPaquete; baj
         (o) => (conRuta ? paradaDe(estado.ruta, o.id)?.llegadaEstimada : null) ?? o.cita?.inicio ?? o.programadaInicio,
         tareas,
     );
-    // El número de la ruta publicada, el mismo que en el mapa; sin sus paradas, el lugar entre las que faltan.
-    const posicion = (o: OrdenVista) => (conRuta ? (paradaDe(estado.ruta, o.id)?.posicion ?? ((estado.ruta?.ordenIds?.indexOf(o.id) ?? -1) + 1 || null)) : null);
+    // El número de la ruta publicada, el mismo que en el mapa.
+    const posicion = (o: OrdenVista) => numeroEnRuta(estado.ruta, o.id);
 
     return (
         <Pila espacio={16}>

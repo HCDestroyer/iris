@@ -78,19 +78,17 @@ export interface Conteo {
     metros: number | null;
 }
 
-/**
- * «2 de 7 hechas»: las del teléfono más las que la ruta trae y el teléfono ya no tiene, que son las
- * que terminó. No se deduce de la numeración: tiene huecos cuando una parada pasa a otro técnico.
- */
-export function contar(r: Pick<RutaMapa<unknown>, "paradas">, estado: { ordenes: readonly { id: number }[]; ruta: Pick<RutaCampo, "paradas"> | null }): Conteo {
-    const enTelefono = new Set(estado.ordenes.map((o) => o.id));
-    const fuera = (estado.ruta?.paradas ?? []).filter((p) => !enTelefono.has(p.ordenId));
-    const metros = [...r.paradas, ...fuera].map((p) => p.distanciaM ?? null);
+/** «2 de 7 hechas», con las que terminó y ya salieron del teléfono (la ruta las trae, sus órdenes no). */
+export function contar(r: Pick<RutaMapa<{ id: number }>, "paradas" | "total" | "faltan">, ruta: Pick<RutaCampo, "paradas"> | null): Conteo {
+    const enTelefono = new Set(r.paradas.map((p) => p.orden.id));
+    const fuera = r.total - r.paradas.length;
+    const deFuera = (ruta?.paradas ?? []).filter((p) => !enTelefono.has(p.ordenId));
+    const metros = [...r.paradas, ...deFuera].map((p) => p.distanciaM ?? null);
     return {
-        total: r.paradas.length + fuera.length,
-        hechas: r.paradas.filter((p) => p.estado === "hecha").length + fuera.length,
-        fuera: fuera.length,
-        metros: metros.every((m) => m !== null) ? metros.reduce<number>((n, m) => n + (m ?? 0), 0) : null,
+        total: r.total,
+        hechas: Math.max(0, r.total - r.faltan),
+        fuera,
+        metros: deFuera.length === fuera && metros.every((m) => m !== null) ? metros.reduce<number>((n, m) => n + (m ?? 0), 0) : null,
     };
 }
 

@@ -246,6 +246,17 @@ describe("lo que puede faltar", () => {
         expect(screen.queryByTestId("trazo-hecho")).toBeNull();
     });
 
+    it("con la primera parada reasignada, la segunda sigue siendo la 2 en Hoy y en el mapa", async () => {
+        const m = await conRuta({ ...RUTA, ordenIds: [2, 3], paradas: [parada(2, 2), parada(3, 3)] }, ORDENES.slice(1));
+        await abrirCampo(m);
+        expect(within(await screen.findByTestId("siguiente-orden")).getByLabelText("Parada 2")).toBeTruthy();
+        expect(screen.getByLabelText("Parada 3")).toBeTruthy();
+        await fireEvent.press(screen.getByTestId("mosaico-ruta"));
+        expect(await screen.findByRole("button", { name: "Parada 2, Cliente 2, siguiente" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Parada 3, Cliente 3, pendiente" })).toBeTruthy();
+        expect(screen.getByTestId("resumen-ruta")).toHaveTextContent(/^0 de 2 hechas/);
+    });
+
     it("sin señal: dice desde cuándo es la ruta, y paradas y recorrido se ven igual aunque falten calles", async () => {
         const m = await conRuta();
         mapa.fallar = "despues";

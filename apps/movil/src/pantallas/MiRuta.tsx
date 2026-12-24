@@ -110,7 +110,7 @@ export function MiRuta() {
     const fallar = useCallback(() => setSinMapa(true), []);
 
     const vacia = ruta.paradas.length === 0;
-    const conteo = useMemo(() => contar(ruta, estado), [ruta, estado]);
+    const conteo = useMemo(() => contar(ruta, estado.ruta), [ruta, estado.ruta]);
     const resumen = vacia
         ? null
         : [`${conteo.hechas} de ${conteo.total} ${conteo.hechas === 1 ? "hecha" : "hechas"}`, ruta.faltanM !== null ? `faltan ${textoDistancia(ruta.faltanM)}` : null, ruta.terminaEn ? `termina ${horaCorta(ruta.terminaEn)}` : null]
