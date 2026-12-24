@@ -26,7 +26,11 @@ clientes** y **nunca toca otra empresa**.
   argos-isp#498) no se toma como real definitiva: `EmpresaCanje.EsDemo` queda `nil` y la relectura de
   empresas que corre al activar el conector (job `integracion.argos_informar_contrato`, encolado en la
   misma transacción de la activación) lo fija; si esa relectura falla (404 o Argos caído) la conexión
-  no se bloquea y la revisión de cada hora lo vuelve a intentar. Origen
+  no se bloquea y la revisión de cada hora lo vuelve a intentar. **Ventana aceptada:** entre el canje
+  y esa primera relectura (segundos tras activar, porque el job se encola en la misma transacción que la
+  activación) una empresa nueva sin `es_demo` cuenta como real; es aceptable porque recién creada aún
+  no tiene número propio por el que enviar y Argos tiene su propia guarda demo, que no deja salir nada
+  de su empresa demo. Origen
   `argos`; nunca se apaga desde Argos (`es_demo: false` no cambia nada: el contrato dice que la marca
   no cambia).
 - **Releer las empresas (contrato 0.18.0 §2.5 y §15).** Iris lee `GET /api/v1/integraciones/iris/empresas`
