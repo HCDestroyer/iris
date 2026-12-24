@@ -550,6 +550,9 @@ test("B3 · un aviso durante la lectura del detalle no se pierde", async ({ page
     Object.assign(r, { distanciaOriginalM: r.distanciaM + 9_000 });
     await vivo.avisar("rutas");
     await expect.poll(() => cuantas(api, RUTAS)).toBeGreaterThan(antes);
+    // Tiempo de sobra para una relectura que no esperara a la primera: llegaría antes y se perdería.
+    await page.waitForTimeout(1_000);
+    expect(n).toBe(1);
     soltar?.();
     await expect(page.getByTestId("ahorro")).toContainText("Ahorra 9,0 km");
 });

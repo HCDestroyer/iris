@@ -1934,21 +1934,22 @@ Debajo, la lista y el mapa. La página no se desplaza: la pantalla llena el alto
   con esa salida y conserva un orden puesto a mano. «Que decida Iris» (`auto`) siempre se puede. «Donde está» solo sale hoy
   y viendo ubicaciones. Cada rechazo de la API tiene su texto y su salida (`errorDeRuta`): los de la salida ofrecen
   «Que decida Iris» y, sin bodega, ponerla en el mapa (`DialogoPuntoPartida`, también en la ficha del técnico).
-- **Nunca se borra en silencio un orden puesto a mano:** proponer manda siempre la `version` del borrador, aunque se esté
-  mirando la publicada, y si ese borrador es manual se confirma antes (`ConfirmacionModal` en rojo; no es
+- **Nunca se borra en silencio un orden puesto a mano:** justo antes de proponer se vuelven a leer las rutas del técnico:
+  va la `version` del borrador que haya, aunque se esté mirando la publicada, y si es manual se confirma antes (`ConfirmacionModal` en rojo; no es
   `AccionMotivoModal` porque la API no guarda motivo al proponer).
 - **«Armar las rutas de hoy»** va de una en una con su avance en la tarjeta de la lista y «Detener»; se salta los
   órdenes puestos a mano y las publicadas al día, recurre a `auto` si ya no se puede salir de donde se pidió, dice qué pasó
   con cada técnico y nunca publica. Deshabilitado, dice por qué (agenda sin leer, sin permiso o sin órdenes). No usa la isla
   dinámica porque se detiene al salir de la pantalla o cambiar de empresa.
 - **Publicar** es siempre un botón aparte y nunca aparece donde estaba «Volver a proponer»: mirando la publicada, la
-  pantalla se queda ahí y avisa «Hay una propuesta nueva · Verla»; con la ruta desactualizada, «Volver a proponer» va en el
+  pantalla se queda ahí y avisa «Hay una propuesta nueva · Verla», también si la propuso Iris u otra persona; con la ruta desactualizada, «Volver a proponer» va en el
   aviso y «Publicar» queda deshabilitado; y tras proponer espera un segundo.
 - **Con paradas fuera del alcance** no se ofrece proponer (la API responde `fuera_de_alcance`).
 - **En vivo:** la insignia «En vivo» solo con el flujo `GET /campo/posiciones/eventos` abierto; si no, «Cada 30 s». Cada
   técnico lleva la edad de su posición («hace 40 s»). Las relecturas son silenciosas y un aviso que llega durante una
   lectura pide otra. Con 401 se detiene todo; con 403 de ubicaciones, solo ellas (rutas y agenda siguen). En los dos casos
-  dice **«Sin actualizar»** con «Reintentar» y quita del mapa los técnicos, el recorrido GPS y la salida desde donde están.
+  dice **«Sin actualizar»** con «Reintentar» y quita del mapa los técnicos, el recorrido GPS y la salida desde donde están; no vuelven
+  hasta que una lectura salga bien.
   El marcador se desliza a su posición nueva; con «menos movimiento», o si salta más de 3 km, va directo.
 - **«Nadie tiene órdenes hoy»** solo con la agenda leída: cargando, con error («Reintentar») o sin `agenda.ver` se dice eso.
 - **Foco:** al abrir una ruta entra a ella, «Paradas» lo lleva a la lista y «Volver» lo regresa a su fila.
