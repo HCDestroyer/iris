@@ -323,6 +323,38 @@ test("la lista: con teclado, con «Atrás» y deslizando la hoja", async ({ page
     await expect(page).toHaveURL(/vista=mapa/);
 });
 
+test("todo hecho: solo queda el recorrido hecho y la tarjeta lo dice", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await simularTeselas(context);
+    const api = await abrirMapa(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    await expect(mapa(page)).toHaveAttribute("data-lineas", "por-hacer");
+    terminar(api, LUGARES.map((l) => l.id));
+    await page.evaluate(() => ["offline", "online"].forEach((e) => window.dispatchEvent(new Event(e))));
+    await expect(page.locator('[data-slot="ruta-terminada"]')).toBeVisible({ timeout: 75_000 });
+    await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText("7 paradas hechas");
+    await expect(mapa(page)).toHaveAttribute("data-lineas", "hecho");
+    await expect.poll(() => pixeles(page, colores().hecho)).toBeGreaterThan(500);
+    expect(await pixeles(page, colores().porHacer)).toBeLessThan(50);
+    await expect(page.locator('[data-marcador-parada][data-estado="hecha"]')).toHaveCount(7);
+    await expect(page.locator('[data-slot="acciones-parada"]')).toHaveCount(0);
+});
+
+test("«Cómo llegar» va al mismo lugar en «Hoy», en el mapa y en la orden", async ({ page, context }) => {
+    await simularTeselas(context);
+    // La orden trae solo la latitud: vale la ubicación del cliente completa, no la mezcla de las dos.
+    const cliente = { ...(ordenesDelDia()[0]?.cliente as NonNullable<OrdenCampo["cliente"]>), lat: 14.6268, lon: -90.5035 };
+    const api = await simularApiCampo(page, { ordenes: ordenes({ 101: { lat: 14.5925, lon: null, cliente } }).slice(0, 1) });
+    expect(api.ordenes.get(101)?.lon).toBeNull();
+    const destino = /destination=14\.6268,-90\.5035$/;
+    await page.goto("/campo");
+    await expect(page.locator('[data-slot="acciones-siguiente"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", destino);
+    await page.goto("/campo?vista=mapa");
+    await expect(marcador(page, 1)).toBeVisible();
+    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", destino);
+    await page.goto("/campo?orden=101");
+    await expect(page.locator('[data-slot="cliente-orden"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", destino);
+});
+
 test("letra grande en un teléfono chico: los avisos y la hoja no tapan la parada ni cortan la tarjeta", async ({ page, context }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 360, height: 640 });
