@@ -13,10 +13,22 @@ import {
     type ResumenPendientes,
     type TipoOrden,
 } from "@/lib/ordenes/presentacion";
+import { SITUACIONES, type Situacion } from "@/lib/ordenes/programar";
 
-export function InsigniaEstadoOrden({ estado }: { estado: EstadoOrden }) {
+/**
+ * Estado de la orden. Una pendiente que trae `situacion` dice qué le falta en lugar de «Pendiente»:
+ * «Sin técnico» o «Asignada sin fecha» (el mismo criterio que `GET /ordenes?situacion=`).
+ */
+export function InsigniaEstadoOrden({ estado, situacion }: { estado: EstadoOrden; situacion?: Situacion | null | undefined }) {
+    if (estado === "pendiente" && situacion) return <InsigniaSituacion situacion={situacion} />;
     const p = ESTADOS_ORDEN[estado];
     return <InsigniaEstado tono={p.tono} icono={p.icono} texto={p.texto} data-estado-orden={estado} />;
+}
+
+/** Lo que le falta a una pendiente: «Sin técnico» (ámbar) o «Asignada sin fecha» (azul). */
+export function InsigniaSituacion({ situacion }: { situacion: Situacion }) {
+    const p = SITUACIONES[situacion];
+    return <InsigniaEstado tono={p.tono} icono={p.icono} texto={p.texto} data-estado-orden="pendiente" data-situacion={situacion} />;
 }
 
 /** Tipo de orden: clasifica, no urge (neutral). */

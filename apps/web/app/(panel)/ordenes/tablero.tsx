@@ -3,13 +3,15 @@
 import { Boton, CampoBusqueda, CampoFecha, CampoSelector, Entrada, Etiqueta, GrupoSegmentado, Tarjeta } from "@iris/ui";
 import { Columns3, List, Plus } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { tecnicosDe, usePendientesAbiertos } from "@/componentes/ordenes/catalogos";
 import { useUsuarios } from "@/componentes/tickets/catalogos";
 import { escribirLocal, leerLocal } from "@/lib/almacen";
 import { useDiferido } from "@/lib/diferido";
-import { consultaDeFiltrosOrdenes, FILTROS_ORDENES_INICIALES, hayFiltrosOrdenes, type FiltrosOrdenes } from "@/lib/ordenes/filtros";
+import { consultaDeFiltrosOrdenes, filtrosDeUrl, hayFiltrosOrdenes, type FiltrosOrdenes } from "@/lib/ordenes/filtros";
+import { ORDEN_SITUACIONES, SITUACIONES } from "@/lib/ordenes/programar";
 import { ESTADOS_ORDEN, ORDEN_ESTADOS_ORDEN, ORDEN_TIPOS_TODOS, TIPOS_ORDEN } from "@/lib/ordenes/presentacion";
 import { useSesion } from "@/lib/sesion";
 import { ListaOrdenes, type Vista } from "./lista-ordenes";
@@ -20,7 +22,8 @@ export function Tablero() {
     const { yo, puede } = useSesion();
     const usuarios = useUsuarios();
     const pendientes = usePendientesAbiertos();
-    const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_INICIALES);
+    const params = useSearchParams();
+    const [filtros, setFiltros] = useState<FiltrosOrdenes>(() => filtrosDeUrl(params.get("situacion")));
     const [vista, setVista] = useState<Vista>(() => (leerLocal(CLAVE_VISTA) === "columnas" ? "columnas" : "lista"));
     const idZona = useId();
     const q = useDiferido(filtros.q, 350);
@@ -62,6 +65,11 @@ export function Tablero() {
                 <CampoSelector etiqueta="Estado" value={filtros.estado} onChange={(e) => cambiar({ estado: e.target.value as FiltrosOrdenes["estado"] })}>
                     <option value="todos">Todos</option>
                     <option value="activas">Activas</option>
+                    {ORDEN_SITUACIONES.map((s) => (
+                        <option key={s} value={s}>
+                            {SITUACIONES[s].texto}
+                        </option>
+                    ))}
                     {ORDEN_ESTADOS_ORDEN.map((e) => (
                         <option key={e} value={e}>
                             {ESTADOS_ORDEN[e].texto}

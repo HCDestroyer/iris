@@ -1,17 +1,10 @@
 "use client";
 
 import {
-    avisar,
     Aviso,
     Boton,
-    BotonEnviar,
     BotonManualPantalla,
-    CampoSelector,
     cn,
-    DialogoCerrar,
-    DialogoContenido,
-    DialogoPie,
-    DialogoProtegido,
     Esqueleto,
     EstadoVacio,
     FilaLista,
@@ -20,24 +13,25 @@ import {
     ListaFilas,
     MenuAcciones,
     PestanasSegmentadas,
-    useCambiosSinGuardar,
     VistaRapida,
     type TonoIconoFila,
 } from "@iris/ui";
-import { ClipboardList, Eye, MapPin, MapPinOff, Radio, RefreshCw, Route, Sparkles, SquareArrowOutUpRight, UserRoundPlus, WifiOff } from "lucide-react";
+import { CalendarClock, ClipboardList, Eye, MapPin, MapPinOff, Radio, RefreshCw, Route, Sparkles, SquareArrowOutUpRight, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useForm, useWatch } from "react-hook-form";
 import { useCoincide } from "@/componentes/comercial/comun";
 import { useAhora, usePosiciones } from "@/componentes/despacho/datos";
 import { MapaDespacho, type Enfoque, type LineaRuta, type PuntoOrden, type PuntoTecnico } from "@/componentes/despacho/mapa";
 import { useVivoDespacho } from "@/componentes/despacho/vivo";
 import { DialogoPuntoPartida } from "@/componentes/equipo/punto-partida";
 import { ErrorLectura } from "@/componentes/error-lectura";
-import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { avisoOrden } from "@/lib/avisos";
+import { api, resolver } from "@/lib/api/cliente";
+import { ErrorApi } from "@/lib/api/errores";
+import { InsigniaSituacion } from "@/componentes/ordenes/insignias";
+import { PanelProgramarVisita } from "@/componentes/ordenes/programar-visita";
+import { ContadoresSituacion, pendientesDe, useSituaciones, type Situaciones } from "@/componentes/ordenes/situaciones";
+import { SITUACIONES } from "@/lib/ordenes/programar";
 import type { Calendario, Tecnico } from "@/lib/despacho/calendario";
 import { diaDesdeIso, etiquetaDiaLarga, horaDe, hoyGuatemala, rangoUtc, textoAntiguedad, type Dia } from "@/lib/despacho/fechas";
 import { antiguedadAhora, FRESCURAS, frescura, iniciales } from "@/lib/despacho/posiciones";
@@ -50,9 +44,6 @@ import { AvanceArmar, useArmarRutas } from "./armar";
 import { ListaRutas, RutaElegida, type DibujoRuta } from "./rutas";
 
 type Lista = "tecnicos" | "rutas" | "ordenes";
-
-/** Órdenes sin técnico que se leen para el mapa. */
-const LIMITE_SIN_TECNICO = 100;
 
 const SIN_ORDENES: readonly PuntoOrden[] = [];
 const SIN_LINEAS: readonly LineaRuta[] = [];
@@ -149,13 +140,8 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
         else alFallar(e);
     });
     const rutas = useLectura<Ruta[] | null>(async (signal) => (veRutas ? ((await vigilar(resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: hoy } }, signal })))).data ?? []) : null));
-    const sinTecnico = useLectura<{ ordenes: Orden[]; cortada: boolean } | null>(async (signal) => {
-        if (!veOrdenes) return null;
-        const p = await resolver(
-            api().GET("/api/v1/ordenes", { params: { query: { sinTecnico: true, estado: ["pendiente", "programada"], limit: LIMITE_SIN_TECNICO } }, signal }),
-        );
-        return { ordenes: p.data ?? [], cortada: p.nextCursor !== null };
-    });
+    // Lo que falta hacer, con el mismo criterio que Inicio y la Agenda (`GET /ordenes?situacion=`).
+    const sinTecnico = useSituaciones(veOrdenes);
 
     const releerRutas = async () => {
         setPulso((n) => n + 1);
@@ -247,7 +233,7 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
             etiqueta: `${p.nombre.split(" ")[0] ?? p.nombre} · ${f === "en_vivo" && estado ? estado.texto.toLowerCase() : textoAntiguedad(p.antiguedad)}`,
         };
     });
-    const ordenesSinTecnico = sinTecnico.estado === "listo" && sinTecnico.datos ? sinTecnico.datos.ordenes : [];
+    const ordenesSinTecnico = sinTecnico.estado === "listo" && sinTecnico.datos ? pendientesDe(sinTecnico.datos) : [];
     const puntosOrdenes: PuntoOrden[] = ordenesSinTecnico
         .filter((o): o is Orden & { lat: number; lon: number } => o.lat !== null && o.lon !== null)
         .map((o) => ({
@@ -257,7 +243,8 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
             lat: o.lat,
             lon: o.lon,
             detalle: `${TIPOS_ORDEN[o.tipo].texto} · ${o.direccion}`,
-            sinAsignar: true,
+            sinAsignar: o.situacion === "sin_tecnico",
+            ...(o.situacion ? { textoEstado: SITUACIONES[o.situacion].texto } : {}),
         }));
     const sinCoordenadas = ordenesSinTecnico.length - puntosOrdenes.length;
 
@@ -541,9 +528,10 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
             ) : null}
 
             {asignarA ? (
-                <DialogoAsignarOrden
-                    tecnico={asignarA}
-                    ordenes={ordenesSinTecnico}
+                <PanelProgramarVisita
+                    orden={null}
+                    destino={{ tecnicoId: asignarA.usuarioId }}
+                    nombres={new Map([[asignarA.usuarioId, asignarA.nombre]])}
                     alCerrar={() => setAsignarA(null)}
                     alHecho={() => {
                         setAsignarA(null);
@@ -630,7 +618,7 @@ function ListaTecnicos({
                                 acciones={[
                                     { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => alElegir(f.usuarioId) },
                                     { id: "mapa", texto: "Ver en el mapa", icono: MapPin, permitida: pos !== undefined, alElegir: () => pos && alEnfocar(pos.lat, pos.lon) },
-                                    { id: "asignar", texto: "Asignar orden", icono: UserRoundPlus, permitida: puedeAsignar, alElegir: () => alAsignar(f) },
+                                    { id: "programar", texto: "Programar visita", icono: CalendarClock, permitida: puedeAsignar, alElegir: () => alAsignar(f) },
                                     { id: "ruta", texto: "Ver su ruta de hoy", icono: Route, permitida: veRutas, alElegir: () => alVerRuta(f.usuarioId) },
                                 ]}
                             />
@@ -651,7 +639,7 @@ function ListaOrdenes({
     alAbrir,
 }: {
     cabecera: ReactNode;
-    lectura: Lectura<{ ordenes: Orden[]; cortada: boolean } | null>;
+    lectura: Lectura<Situaciones | null>;
     veOrdenes: boolean;
     sinCoordenadas: number;
     alEnfocar: (lat: number, lon: number) => void;
@@ -659,23 +647,35 @@ function ListaOrdenes({
 }) {
     const datos = lectura.estado === "listo" && veOrdenes ? lectura.datos : null;
     const vacio = !veOrdenes ? (
-        <EstadoVacio icono={ClipboardList} titulo="Falta un permiso" descripcion="Hace falta el permiso «ordenes.ver» para ver las órdenes sin asignar." />
+        <EstadoVacio icono={ClipboardList} titulo="Falta un permiso" descripcion="Hace falta el permiso «ordenes.ver» para ver las órdenes por programar." />
     ) : lectura.estado === "error" ? (
-        <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las órdenes sin técnico" />
+        <ErrorLectura error={lectura.error} reintentar={lectura.reintentar} que="las órdenes por programar" />
     ) : lectura.estado === "cargando" || !lectura.datos ? (
         <Cargando etiqueta="Cargando órdenes" />
     ) : (
-        <EstadoVacio icono={ClipboardList} titulo="Todas las órdenes tienen técnico" />
+        <EstadoVacio icono={ClipboardList} titulo="No hay órdenes sin técnico ni asignadas sin fecha" />
     );
-    const ordenes = datos?.ordenes ?? [];
+    const ordenes = datos ? pendientesDe(datos) : [];
+    const cortada = datos ? datos.sin_tecnico.cortada || datos.asignada_sin_fecha.cortada : false;
     const resumen =
         datos && ordenes.length > 0
-            ? [datos.cortada ? `Se muestran las primeras ${ordenes.length}.` : null, sinCoordenadas > 0 ? `${sinCoordenadas} sin coordenadas (no están en el mapa).` : null]
+            ? [cortada ? `Se muestran las primeras ${ordenes.length}.` : null, sinCoordenadas > 0 ? `${sinCoordenadas} sin coordenadas (no están en el mapa).` : null]
                   .filter(Boolean)
                   .join(" ")
             : "";
     return (
-        <ListaFilas etiqueta="Órdenes sin asignar" cabecera={cabecera} className={CLASE_LISTA} vacio={vacio} resumen={resumen || undefined}>
+        <ListaFilas
+            etiqueta="Órdenes por programar"
+            cabecera={
+                <>
+                    {cabecera}
+                    {datos ? <ContadoresSituacion situaciones={datos} enlazar className="flex flex-wrap items-center gap-2 px-1 pt-2" /> : null}
+                </>
+            }
+            className={CLASE_LISTA}
+            vacio={vacio}
+            resumen={resumen || undefined}
+        >
             {ordenes.map((o) => {
                 const lat = o.lat;
                 const lon = o.lon;
@@ -685,15 +685,15 @@ function ListaOrdenes({
                         key={o.id}
                         data-orden-mapa={o.numero}
                         icono={ClipboardList}
-                        tonoIcono="atencion"
+                        tonoIcono={o.situacion === "sin_tecnico" ? "atencion" : "info"}
                         titulo={`${o.numero} · ${TIPOS_ORDEN[o.tipo].texto}`}
                         detalle={o.direccion}
                         {...(conMapa ? { alAbrir: () => alEnfocar(lat, lon), etiqueta: `Ver ${o.numero} en el mapa` } : {})}
                         extremoTelefono="debajo"
                         extremo={
                             <>
+                                {o.situacion ? <InsigniaSituacion situacion={o.situacion} /> : null}
                                 {conMapa ? null : <InsigniaEstado tono="neutral" icono={MapPinOff} texto="Sin ubicación" />}
-                                <span className="text-xs text-muted-foreground">{o.programadaInicio ? horaDe(o.programadaInicio) : "sin hora"}</span>
                             </>
                         }
                         menu={
@@ -712,7 +712,7 @@ function ListaOrdenes({
     );
 }
 
-/** Vista rápida de un técnico: su orden actual, la siguiente, el avance y la posición; «Asignar orden» al pie. */
+/** Vista rápida de un técnico: su orden actual, la siguiente, el avance y la posición; «Programar visita» al pie. */
 function VistaTecnico({
     abierta,
     nombre,
@@ -754,8 +754,8 @@ function VistaTecnico({
                 <>
                     {puedeAsignar && fila ? (
                         <Boton onClick={alAsignar}>
-                            <UserRoundPlus />
-                            Asignar orden
+                            <CalendarClock />
+                            Programar visita
                         </Boton>
                     ) : null}
                     {alVerRuta ? (
@@ -776,87 +776,5 @@ function VistaTecnico({
                 ))}
             </dl>
         </VistaRapida>
-    );
-}
-
-/** Diálogo corto (1 campo): una orden sin técnico para el técnico elegido (`POST /ordenes/{id}/asignar`). */
-function DialogoAsignarOrden({
-    tecnico,
-    ordenes,
-    alCerrar,
-    alHecho,
-}: {
-    tecnico: TecnicoHoy;
-    ordenes: readonly Orden[];
-    alCerrar: () => void;
-    alHecho: () => void;
-}) {
-    const form = useForm<{ ordenId: string }>({ defaultValues: { ordenId: "" } });
-    useCambiosSinGuardar(form.formState.isDirty, form.formState.isSubmitting);
-    const [error, setError] = useState<unknown>(null);
-    const [clave, setClave] = useState(nuevaClaveIdempotencia);
-    const elegida = useWatch({ control: form.control, name: "ordenId" });
-    const asignables = ordenes.filter((o) => o.estado === "pendiente" || o.estado === "programada");
-    return (
-        <DialogoProtegido open onOpenChange={(a) => !a && alCerrar()}>
-            <DialogoContenido
-                titulo={`Asignar a ${tecnico.nombre}`}
-                descripcion="Elige una orden sin técnico. Si ya tenía hora, se le guarda esa misma hora en su agenda."
-            >
-                <form
-                    noValidate
-                    className="grid gap-4"
-                    onSubmit={form.handleSubmit(async (d) => {
-                        const o = asignables.find((x) => String(x.id) === d.ordenId);
-                        if (!o) return;
-                        setError(null);
-                        try {
-                            const nueva = await resolver(
-                                api().POST("/api/v1/ordenes/{id}/asignar", {
-                                    params: { path: { id: o.id }, header: { "Idempotency-Key": clave } },
-                                    body: {
-                                        version: o.version,
-                                        tecnicoId: tecnico.usuarioId,
-                                        ...(o.cuadrillaId !== null ? { cuadrillaId: o.cuadrillaId } : {}),
-                                    },
-                                }),
-                            );
-                            setClave(nuevaClaveIdempotencia());
-                            avisar({ titulo: avisoOrden("asignar", nueva, [{ id: tecnico.usuarioId, nombre: tecnico.nombre }]) });
-                            alHecho();
-                        } catch (e) {
-                            setClave(nuevaClaveIdempotencia());
-                            setError(e);
-                        }
-                    })}
-                >
-                    <CampoSelector etiqueta="Orden" autoFocus {...form.register("ordenId")}>
-                        <option value="">Elegir orden…</option>
-                        {asignables.map((o) => (
-                            <option key={o.id} value={o.id}>
-                                {o.numero} · {TIPOS_ORDEN[o.tipo].texto} · {o.direccion}
-                                {o.programadaInicio && diaDesdeIso(o.programadaInicio) ? ` · ${horaDe(o.programadaInicio)}` : ""}
-                            </option>
-                        ))}
-                    </CampoSelector>
-                    {asignables.length === 0 ? <p className="text-sm text-muted-foreground">No hay órdenes sin técnico para asignar.</p> : null}
-                    {error ? (
-                        <Aviso tono="error" titulo="No se pudo asignar">
-                            {[mensajeDeError(error).titulo, mensajeDeError(error).detalle].filter(Boolean).join(". ")}
-                        </Aviso>
-                    ) : null}
-                    <DialogoPie>
-                        <DialogoCerrar asChild>
-                            <Boton variante="contorno" disabled={form.formState.isSubmitting}>
-                                Cancelar
-                            </Boton>
-                        </DialogoCerrar>
-                        <BotonEnviar enviando={form.formState.isSubmitting} textoEnviando="Asignando…" faltan={elegida === "" ? ["la orden"] : []}>
-                            Asignar
-                        </BotonEnviar>
-                    </DialogoPie>
-                </form>
-            </DialogoContenido>
-        </DialogoProtegido>
     );
 }

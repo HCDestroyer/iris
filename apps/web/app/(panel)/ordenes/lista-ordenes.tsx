@@ -1,7 +1,7 @@
 "use client";
 
 import { Aviso, Boton, Esqueleto, EstadoVacio, FilaLista, ListaFilas, MenuAcciones, Tarjeta, VistaRapida } from "@iris/ui";
-import { CalendarClock, ClipboardList, Eye, LifeBuoy, MapPin, RotateCw, SquareArrowOutUpRight, UserRound } from "lucide-react";
+import { CalendarClock, CalendarSync, ClipboardList, Eye, LifeBuoy, MapPin, RotateCw, SquareArrowOutUpRight, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -9,6 +9,8 @@ import { ErrorLectura } from "@/componentes/error-lectura";
 import type { PendientesPorOrden } from "@/componentes/ordenes/catalogos";
 import { MarcaDatosArgos } from "@/componentes/ordenes/datos-argos";
 import { InsigniaEstadoOrden, InsigniaTipoOrden, MarcaPendienteArgos } from "@/componentes/ordenes/insignias";
+import { PanelProgramarVisita } from "@/componentes/ordenes/programar-visita";
+import { modoProgramar, programableDeOrden, puedeProgramarVisita, textoAccionProgramar } from "@/lib/ordenes/programar";
 import { cambiosDeArgos } from "@/lib/ordenes/datos-argos";
 import { PieLista, piePaginado } from "@/componentes/pie-lista";
 import { nombreUsuario, type Usuario } from "@/componentes/tickets/catalogos";
@@ -120,7 +122,7 @@ export function ListaOrdenes({ consulta, vista, usuarios, pendientes, yo, hayFil
                     </div>
                 </>
             ) : (
-                <Lista ordenes={items} pie={piePaginado(paginado, "órdenes")} {...props} />
+                <Lista ordenes={items} pie={piePaginado(paginado, "órdenes")} refrescar={() => void paginado.refrescar()} {...props} />
             )}
         </>
     );
@@ -153,7 +155,7 @@ function FilaOrden({ orden: o, marca, tecnico }: PropsTarjeta & { orden: Orden }
                 <InsigniaTipoOrden tipo={o.tipo} />
             </span>
             <span className="flex flex-wrap items-center gap-1.5">
-                <InsigniaEstadoOrden estado={o.estado} />
+                <InsigniaEstadoOrden estado={o.estado} situacion={o.situacion} />
                 {marca(o)}
             </span>
             {o.direccion ? (
@@ -185,7 +187,7 @@ const TONO_TIPO = {
 } as const satisfies Record<Orden["tipo"], "marca" | "info" | "neutro" | "atencion">;
 
 /** Lista de órdenes (`ListaFilas`): cada fila abre la ficha; su menú `⋯` tiene la vista rápida. */
-function Lista({ ordenes, pie, ...props }: PropsTarjeta & { ordenes: readonly Orden[]; pie: ReturnType<typeof piePaginado> }) {
+function Lista({ ordenes, pie, refrescar, ...props }: PropsTarjeta & { ordenes: readonly Orden[]; pie: ReturnType<typeof piePaginado>; refrescar: () => void }) {
     const { marca, tecnico, ahora } = props;
     const router = useRouter();
     const { puede } = useSesion();
@@ -193,6 +195,12 @@ function Lista({ ordenes, pie, ...props }: PropsTarjeta & { ordenes: readonly Or
     const veTickets = puede(["tickets.ver"]);
     const [vistaId, setVistaId] = useState<number | null>(null);
     const enVista = ordenes.find((o) => o.id === vistaId) ?? null;
+    const [programarId, setProgramarId] = useState<number | null>(null);
+    const aProgramar = ordenes.find((o) => o.id === programarId) ?? null;
+    const programar = (o: Orden) => {
+        setVistaId(null);
+        setProgramarId(o.id);
+    };
     return (
         <>
             <ListaFilas etiqueta="Órdenes" {...pie}>
@@ -206,12 +214,17 @@ function Lista({ ordenes, pie, ...props }: PropsTarjeta & { ordenes: readonly Or
                         detalle={
                             <>
                                 <span className="font-mono">{o.numero}</span>
-                                {[o.contacto.nombre, tecnico(o) ?? "Sin técnico"]
+                                {/* «Sin técnico» y «Sin programar» ya los dice la insignia de la situación. */}
+                                {[o.contacto.nombre, o.situacion === "sin_tecnico" ? null : (tecnico(o) ?? "Sin técnico")]
                                     .filter(Boolean)
                                     .map((parte) => ` · ${parte}`)
                                     .join("")}
-                                {" · "}
-                                <Programada orden={o} />
+                                {o.situacion ? null : (
+                                    <>
+                                        {" · "}
+                                        <Programada orden={o} />
+                                    </>
+                                )}
                             </>
                         }
                         href={`/ordenes/${o.id}`}
@@ -219,7 +232,7 @@ function Lista({ ordenes, pie, ...props }: PropsTarjeta & { ordenes: readonly Or
                         extremo={
                             <>
                                 <InsigniaTipoOrden tipo={o.tipo} />
-                                <InsigniaEstadoOrden estado={o.estado} />
+                                <InsigniaEstadoOrden estado={o.estado} situacion={o.situacion} />
                                 {marca(o)}
                                 <span className="text-xs whitespace-nowrap text-muted-foreground">{haceCuanto(o.actualizadoEn, ahora)}</span>
                             </>
@@ -229,6 +242,13 @@ function Lista({ ordenes, pie, ...props }: PropsTarjeta & { ordenes: readonly Or
                             <MenuAcciones
                                 etiqueta={`Acciones de ${o.numero}`}
                                 acciones={[
+                                    {
+                                        id: "programar",
+                                        texto: textoAccionProgramar(o.estado),
+                                        icono: modoProgramar(o.estado) === "reprogramar" ? CalendarSync : CalendarClock,
+                                        permitida: puedeProgramarVisita(o.estado, puede),
+                                        alElegir: () => programar(o),
+                                    },
                                     { id: "vista", texto: "Vista rápida", icono: Eye, alElegir: () => setVistaId(o.id) },
                                     { id: "abrir", texto: "Abrir ficha", icono: SquareArrowOutUpRight, alElegir: () => router.push(`/ordenes/${o.id}`) },
                                     {
@@ -244,7 +264,27 @@ function Lista({ ordenes, pie, ...props }: PropsTarjeta & { ordenes: readonly Or
                     />
                 ))}
             </ListaFilas>
-            {enVista ? <VistaOrden orden={enVista} tecnico={tecnico(enVista)} marca={marca(enVista)} ahora={ahora} veTicket={veTickets} alCerrar={() => setVistaId(null)} /> : null}
+            {enVista ? (
+                <VistaOrden
+                    orden={enVista}
+                    tecnico={tecnico(enVista)}
+                    marca={marca(enVista)}
+                    ahora={ahora}
+                    veTicket={veTickets}
+                    alProgramar={puedeProgramarVisita(enVista.estado, puede) ? () => programar(enVista) : undefined}
+                    alCerrar={() => setVistaId(null)}
+                />
+            ) : null}
+            {aProgramar ? (
+                <PanelProgramarVisita
+                    orden={programableDeOrden(aProgramar)}
+                    alCerrar={() => setProgramarId(null)}
+                    alHecho={() => {
+                        setProgramarId(null);
+                        refrescar();
+                    }}
+                />
+            ) : null}
         </>
     );
 }
@@ -256,6 +296,7 @@ function VistaOrden({
     marca,
     ahora,
     veTicket,
+    alProgramar,
     alCerrar,
 }: {
     orden: Orden;
@@ -264,13 +305,15 @@ function VistaOrden({
     ahora: number;
     /** Con `tickets.ver`: «Abrir el ticket». */
     veTicket: boolean;
+    /** Con permiso y en un estado que lo admite: «Programar visita» (o «Reprogramar»). */
+    alProgramar: (() => void) | undefined;
     alCerrar: () => void;
 }) {
     const datos: [string, ReactNode][] = [
         ["Dirección", o.direccion || "Sin dirección"],
         ["Contacto", o.contacto.nombre ?? "—"],
-        ["Programada", <Programada key="p" orden={o} />],
-        ["Técnico", tecnico ?? "Sin técnico"],
+        ...(o.situacion ? [] : ([["Programada", <Programada key="p" orden={o} />]] as [string, ReactNode][])),
+        ...(o.situacion === "sin_tecnico" ? [] : ([["Técnico", tecnico ?? "Sin técnico"]] as [string, ReactNode][])),
         ["Actualizada", haceCuanto(o.actualizadoEn, ahora)],
     ];
     return (
@@ -282,13 +325,19 @@ function VistaOrden({
             insignias={
                 <>
                     <InsigniaTipoOrden tipo={o.tipo} />
-                    <InsigniaEstadoOrden estado={o.estado} />
+                    <InsigniaEstadoOrden estado={o.estado} situacion={o.situacion} />
                     {marca}
                 </>
             }
             pie={
                 <>
-                    <Boton asChild>
+                    {alProgramar ? (
+                        <Boton onClick={alProgramar}>
+                            {modoProgramar(o.estado) === "reprogramar" ? <CalendarSync /> : <CalendarClock />}
+                            {textoAccionProgramar(o.estado)}
+                        </Boton>
+                    ) : null}
+                    <Boton asChild variante={alProgramar ? "contorno" : "primario"}>
                         <Link href={`/ordenes/${o.id}`}>
                             <SquareArrowOutUpRight />
                             Abrir ficha

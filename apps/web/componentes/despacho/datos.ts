@@ -5,10 +5,11 @@ import { api, resolver } from "@/lib/api/cliente";
 import type { ErrorApi } from "@/lib/api/errores";
 import type { Calendario, Cuadrilla, Tecnico, Zona } from "@/lib/despacho/calendario";
 import { rangoUtc, type Dia } from "@/lib/despacho/fechas";
-import type { RespuestaAsignables } from "@/lib/despacho/mover";
+import type { RespuestaAsignables } from "@/lib/ordenes/programar";
 import type { UltimasPosiciones } from "@/lib/despacho/posiciones";
 import { useLectura, type Lectura } from "@/lib/lectura";
-import type { Orden, TipoOrden } from "@/lib/ordenes/presentacion";
+import type { TipoOrden } from "@/lib/ordenes/presentacion";
+import { useSituaciones, type Situaciones } from "@/componentes/ordenes/situaciones";
 import { useSesion } from "@/lib/sesion";
 
 /**
@@ -30,15 +31,14 @@ export function useCatalogosAgenda() {
 }
 
 export const LIMITE_TECNICOS = 200;
-export const LIMITE_SIN_PROGRAMAR = 50;
 
 export type Tecnicos = { lista: Tecnico[]; cortada: boolean };
 
 export type DatosAgenda = {
     tecnicos: Lectura<Tecnicos>;
     agenda: Lectura<Calendario>;
-    /** Órdenes pendientes sin programar (`null` sin `ordenes.ver`). */
-    sinProgramar: Lectura<{ ordenes: Orden[]; cortada: boolean } | null>;
+    /** Pendientes «Sin técnico» y «Asignada sin fecha» (`GET /ordenes?situacion=`; `null` sin `ordenes.ver`). */
+    situaciones: Lectura<Situaciones | null>;
     /** Relee todo sin pasar por «cargando» (tras mover una orden o un 409). */
     refrescar: () => Promise<void>;
 };
@@ -67,15 +67,11 @@ export function useDatosAgenda(desde: Dia, dias: number, filtros: FiltrosDespach
             }),
         ),
     );
-    const sinProgramar = useLectura(async (signal) => {
-        if (!veOrdenes) return null;
-        const p = await resolver(api().GET("/api/v1/ordenes", { params: { query: { estado: ["pendiente"], limit: LIMITE_SIN_PROGRAMAR, ...query(filtros) } }, signal }));
-        return { ordenes: p.data ?? [], cortada: p.nextCursor !== null };
-    });
+    const situaciones = useSituaciones(veOrdenes, filtros);
     const refrescar = async () => {
-        await Promise.all([tecnicos.refrescar(), agenda.refrescar(), sinProgramar.refrescar()]);
+        await Promise.all([tecnicos.refrescar(), agenda.refrescar(), situaciones.refrescar()]);
     };
-    return { tecnicos, agenda, sinProgramar, refrescar };
+    return { tecnicos, agenda, situaciones, refrescar };
 }
 
 export type ConsultaAsignables = { fecha: Dia; tipo: TipoOrden; zonaId: number | null; ordenId: number | null };

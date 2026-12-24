@@ -49,7 +49,7 @@ export function OrdenesDelTicket({ ticket, usuarios, alCambiarTicket }: Props) {
                                     {o.numero}
                                 </Link>
                                 <InsigniaTipoOrden tipo={o.tipo} />
-                                <InsigniaEstadoOrden estado={o.estado} />
+                                <InsigniaEstadoOrden estado={o.estado} situacion={o.situacion} />
                             </div>
                             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
                                 <dt className="text-muted-foreground">Técnico</dt>

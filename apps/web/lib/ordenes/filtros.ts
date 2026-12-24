@@ -1,12 +1,16 @@
 import type { operations } from "@iris/contratos";
 import { ESTADOS_ACTIVOS_ORDEN, type EstadoOrden, type TipoOrden } from "./presentacion";
+import type { Situacion } from "./programar";
 
 export type ConsultaOrdenes = NonNullable<operations["listarOrdenes"]["parameters"]["query"]>;
 
 /** Filtros del tablero de órdenes. */
 export type FiltrosOrdenes = {
-    /** `activas` = pendiente, programada, en camino y en sitio. */
-    estado: "todos" | "activas" | EstadoOrden;
+    /**
+     * `activas` = pendiente, programada, en camino y en sitio; `sin_tecnico` y `asignada_sin_fecha`
+     * son las dos situaciones de una pendiente (`situacion=` en la API).
+     */
+    estado: "todos" | "activas" | EstadoOrden | Situacion;
     tipo: "todos" | TipoOrden;
     /** Id del técnico, `sin` (sin técnico) o `todos`. */
     tecnico: "todos" | "sin" | number;
@@ -39,6 +43,8 @@ export function consultaDeFiltrosOrdenes(f: FiltrosOrdenes): ConsultaOrdenes {
     const consulta: ConsultaOrdenes = {};
     if (f.estado === "activas") {
         consulta.estado = [...ESTADOS_ACTIVOS_ORDEN];
+    } else if (f.estado === "sin_tecnico" || f.estado === "asignada_sin_fecha") {
+        consulta.situacion = f.estado;
     } else if (f.estado !== "todos") {
         consulta.estado = [f.estado];
     }
@@ -69,4 +75,9 @@ export function consultaDeFiltrosOrdenes(f: FiltrosOrdenes): ConsultaOrdenes {
 export function hayFiltrosOrdenes(f: FiltrosOrdenes): boolean {
     const c = consultaDeFiltrosOrdenes(f);
     return Object.keys(c).length > 0;
+}
+
+/** Filtros iniciales desde la URL: `?situacion=sin_tecnico|asignada_sin_fecha` (contadores de Inicio, Mapa y Agenda). */
+export function filtrosDeUrl(situacion: string | null): FiltrosOrdenes {
+    return situacion === "sin_tecnico" || situacion === "asignada_sin_fecha" ? { ...FILTROS_ORDENES_INICIALES, estado: situacion } : FILTROS_ORDENES_INICIALES;
 }
