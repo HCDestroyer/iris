@@ -400,6 +400,32 @@ func (m *Modulo) Registrar(api huma.API) {
 		return responder(m.UltimasPosiciones.Ejecutar(ctx, *in))
 	})
 
+	mapaVivo := operacion("eventosPosiciones", http.MethodGet, "/api/v1/campo/posiciones/eventos", "Aviso en vivo para el mapa del despacho (Server-Sent Events)",
+		nucleo.PermCampoVerPosiciones, http.StatusOK, http.StatusConflict, http.StatusTooManyRequests, http.StatusServiceUnavailable)
+	mapaVivo.Description += " `text/event-stream` de la empresa activa con dos tipos de evento: `posiciones` (un técnico se movió: vuelve a leer" +
+		" GET /campo/posiciones/ultimas) y `rutas` (una ruta se propuso, publicó o quedó desactualizada: vuelve a leer GET /rutas; solo con `rutas.ver`)." +
+		" `data` es siempre `{}`: nunca dice quién ni dónde. Sale uno de cada tipo al abrir y luego como mucho una tanda cada 2 s. Comentario `: latido`" +
+		" cada 25 s; el servidor cierra a los 30 min y el cliente se reconecta. Se revalida la sesión y el permiso en cada latido y antes de avisar." +
+		" Hasta 5 flujos por usuario (429 `demasiados_flujos`) y un tope por proceso (503 `flujos_agotados`); sin flujo, el sondeo sigue valiendo."
+	mapaVivo.Responses = map[string]*huma.Response{"200": {
+		Description: "Flujo de eventos",
+		Content:     map[string]*huma.MediaType{"text/event-stream": {Schema: &huma.Schema{Type: huma.TypeString}}},
+	}}
+	huma.Register(api, mapaVivo, func(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
+		sub, quitar, err := m.abrirDespacho(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &huma.StreamResponse{Body: func(hctx huma.Context) {
+			r, w := humachi.Unwrap(hctx)
+			if r == nil || w == nil {
+				quitar()
+				return
+			}
+			m.transmitirDespacho(r.Context(), w, sub, quitar)
+		}}, nil
+	})
+
 	// Órdenes libres y ajustes de la app de campo.
 	libres := operacion("ordenesLibresCampo", http.MethodGet, "/api/v1/campo/ordenes-libres", "Órdenes libres que el técnico puede tomar", nucleo.PermOrdenesTomar, http.StatusOK)
 	libres.Description += " Solo si la empresa lo permite (ajuste `tecnicosTomanLibres`; si no, 403 `libres_apagado`). Órdenes pendientes y sin técnico" +
