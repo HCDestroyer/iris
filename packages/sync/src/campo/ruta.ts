@@ -168,7 +168,8 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
         total,
         faltan: activas,
         trazoHecho: corte > 0 ? trazo.slice(0, corte + 1) : [],
-        trazoPorHacer: corte < trazo.length - 1 ? trazo.slice(corte) : [],
+        // Lo que sobra de paradas movidas o canceladas no se dibuja: ya no le toca.
+        trazoPorHacer: corte < trazo.length - 1 && pendientes.some((p) => enRuta.has(p.orden.id)) ? trazo.slice(corte) : [],
         salida: ruta?.salidaLat != null && ruta.salidaLon != null ? [ruta.salidaLon, ruta.salidaLat] : null,
         // Sin ruta, o con una parada que no trae su tramo, no se inventa un total.
         faltanM: conRuta && pendientes.length > 0 && pendientes.every((p) => p.distanciaM !== null) ? pendientes.reduce((n, p) => n + (p.distanciaM ?? 0), 0) : null,
