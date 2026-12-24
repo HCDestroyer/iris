@@ -52,6 +52,8 @@ lo que no se usa, con su motivo, está en [`docs/ui/guia.md`](../../docs/ui/guia
   `<button>` (`render`); `asChild` con `Ranura`. Como todo `Button` de React Aria, el clic no
   sigue subiendo a los padres. `esBotonAria(elemento)` dice si un hijo se conecta solo a un
   disparador (menú, popover, globo).
+- `HojaFija`: hoja inferior fija y no modal sobre un mapa en el teléfono (asa para ampliarla); desde 1024 px, la
+  columna de al lado.
 - `Entrada`, `Campo`: HeroUI `Input`.
 - `AreaTexto`, `CampoArea`: `TextArea`.
 - `Etiqueta`: `Label`.

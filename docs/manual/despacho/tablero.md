@@ -11,7 +11,7 @@ Reúne en una pantalla lo que necesita quien reparte el trabajo del día: el cal
 3. Arrastra una orden de **Órdenes sin programar** a la línea de un técnico para darle hora, o a su nombre para solo asignarla.
 4. En **Técnicos en vivo** ves la última posición enviada por la app de campo.
 5. En **Ruta propuesta frente a la real**, elige el **Técnico de la ruta** y pulsa **Proponer ruta**. Iris calcula el orden de las paradas.
-6. Revisa la propuesta y publícala para que el técnico la vea en su app. Puedes cambiar el orden de las paradas.
+6. Revisa la propuesta y publícala para que el técnico la vea en su app. Puedes cambiar el orden de las paradas y, en **Sale de**, elegir la bodega, donde está el técnico (solo hoy) o **Que decida Iris**.
 7. Compara la llegada estimada de cada parada con la real. En el mapa, la ruta propuesta es la línea continua y el recorrido real, la punteada.
 
 ## Qué significa cada estado
@@ -33,6 +33,9 @@ El navegador necesita WebGL. Las listas siguen al día aunque el mapa no cargue.
 
 **Algunas paradas salen sin nombre.**
 Están fuera de tu alcance: solo ves su lugar en la secuencia.
+
+**Volví a proponer y sigo viendo la publicada.**
+La propuesta nueva está en **Borrador**: revísala ahí y publícala.
 
 ## Permisos necesarios
 

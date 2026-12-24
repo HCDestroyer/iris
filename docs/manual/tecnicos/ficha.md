@@ -9,6 +9,7 @@ Ver y cambiar los datos de agenda de un técnico: cuadrilla, teléfono, habilida
 1. Abre un técnico desde [Técnicos](/manual/tecnicos/lista).
 2. Revisa las pestañas:
     - **Datos:** cuadrilla, teléfono, habilidades y bodega en Argos.
+        - En **Punto de partida**, pulsa **Poner en el mapa** para marcar la bodega de donde sale su ruta del día.
     - **Agenda:** sus citas.
     - **Ausencias:** las vigentes y las próximas.
 3. Para cambiar los datos, usa **Editar técnico**: [Alta y edición del técnico](/manual/tecnicos/formulario).

@@ -127,6 +127,21 @@ export function entradaEditarTecnico(v: ValoresTecnico, t: Tecnico): Schema<"Ent
     };
 }
 
+/**
+ * Solo el punto de partida de la ficha (`null` = quitarlo). `POST /tecnicos/{id}/editar` reemplaza la
+ * ficha: lo demás va tal como se leyó (la bodega ausente queda como está).
+ */
+export function entradaPuntoPartida(t: Tecnico, base: { lat: number; lon: number } | null): Schema<"EntradaEditarTecnico"> {
+    const redondo = (n: number) => Math.round(n * 1e6) / 1e6;
+    return {
+        version: t.version,
+        habilidades: t.habilidades ?? [],
+        ...(t.telefono ? { telefono: t.telefono } : {}),
+        ...(t.cuadrillaId !== null ? { cuadrillaId: t.cuadrillaId } : {}),
+        ...(base ? { baseLat: redondo(base.lat), baseLon: redondo(base.lon) } : {}),
+    };
+}
+
 // --- Cuadrillas y zonas -----------------------------------------------------------------------
 
 const nombre = (que: string) =>
