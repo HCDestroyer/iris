@@ -780,7 +780,16 @@ internos que consume soporte:
   `ultima_empresa_real` si dejaría al conector sin ninguna empresa real (no demo). Confirmado, las del plan
   salen del alcance (`fueraDeAlcance`) y `RetirarEmpresa` retira solo las de origen `argos` (`retiradas`);
   una manual solo sale del alcance. Nunca toca nada con la lista vacía o sin activas (`sinActivas`), tampoco
-  confirmando, ni saca ninguna con una respuesta con `cursor` o `nextCursor` (`paginada`).
+  confirmando, ni saca ninguna con una respuesta con `cursor` o `nextCursor` (`paginada`): una lectura
+  paginada crea y actualiza, pero nunca saca ni retira (y no cambia el retiro pendiente).
+- **Con alcance global** (`alcance_global = true`) confirmar no puede sacar a nadie del alcance (sigue siendo
+  «todas»): el plan solo lleva las registradas activas de origen `argos` (que confirmar sí retira). Una
+  manual o una que Iris no tiene registrada no entra al plan, ni al retiro pendiente, ni a `fueraDeAlcance`.
+- **`empresas_retiro_pendiente`** (migración `20261224071455_empresas_retiro_frenos.sql`; su comentario
+  quedó de una versión anterior y no se edita una migración ya aplicada): la relectura automática **nunca
+  retira** ninguna empresa, ni una por vez; anota ahí todo el plan de salida y el panel lo muestra como
+  «Retiro pendiente de confirmar» hasta que un administrador con alcance global lo confirme con «Releer
+  empresas» (o el plan quede vacío). NULL = nada pendiente.
 - **Cuándo:** etapa `empresas` de la primera sincronización; job `integracion.argos_informar_contrato`
   (revisión de cada hora, activar o reactivar el conector, «Revisar ahora»; un error de la relectura queda
   en el log y no corta el job); «Releer empresas» (`POST /integraciones/conectores/{id}/releer-empresas`,
@@ -788,7 +797,11 @@ internos que consume soporte:
   Iris no conoce o retirada: relee una vez (`EsperaRelecturaWebhook`, 5 min por conector, con
   `integracion.conectores.empresas_releidas_en`; tras un error, `EsperaTrasErrorWebhook`, 1 min, con
   `empresas_releer_error_en`) y, si sigue fuera del alcance, lo descarta con `empresa_fuera_de_alcance` o
-  `empresa_retirada`. Sin la ruta o con Argos caído, el webhook sigue como antes.
+  `empresa_retirada`. Sin la ruta o con Argos caído, el webhook de una empresa desconocida sigue como antes.
+  Un webhook de una empresa **retirada** solo se descarta tras una relectura que la confirme retirada (o
+  con un Argos sin la ruta): con la espera sin cumplir el job lo pospone (`ErrEsperaEmpresaRetirada`,
+  `river.JobSnooze`, sin gastar intentos) y con Argos caído reintenta con su espera, porque Argos pudo
+  reactivarla (p. ej. `instalacion.aprovisionada` no se pierde).
 - **Empresa retirada** (`nucleo.empresas.activa = false`): fuera de los selectores y de la empresa activa,
   solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Decidir`: lo que está en cola se
   pospone y sale al reactivarse; nunca queda enviado ni entregado), sin cron de SLA ni lectura de buzones. El estado de la conexión la muestra en `empresasRetiradas`.

@@ -52,27 +52,34 @@ func cortarDemo(ctx context.Context, empresas ...*int64) (res Resultado, corta b
 }
 
 // rechazarDemo: una acción que llamaría a una persona (voz, SIP) en una empresa de prueba responde
-// 422 empresa_demo; con la marca ilegible, 503 (se puede reintentar).
+// 422 empresa_demo; en una empresa retirada, 422 empresa_retirada; con la marca ilegible, 503 (se
+// puede reintentar).
 func rechazarDemo(ctx context.Context, bd demo.Consultor, empresas ...*int64) error {
-	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: las llamadas no salen", empresas...)
+	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: las llamadas no salen",
+		"Esta empresa ya no está activa en Argos: las llamadas no salen mientras no se reactive", empresas...)
 }
 
 // rechazarDemoMeta: «Probar» un número de una empresa de prueba no consulta a Meta (sus números son
-// de ficción): 422 empresa_demo; con la marca ilegible, 503.
+// de ficción): 422 empresa_demo; en una empresa retirada, 422 empresa_retirada; con la marca
+// ilegible, 503.
 func rechazarDemoMeta(ctx context.Context, bd demo.Consultor, empresas ...*int64) error {
-	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: Iris no consulta a WhatsApp por sus números", empresas...)
+	return rechazarDemoCon(ctx, bd, "Esta es una empresa de prueba: Iris no consulta a WhatsApp por sus números",
+		"Esta empresa ya no está activa en Argos: Iris no consulta a WhatsApp por sus números mientras no se reactive", empresas...)
 }
 
-func rechazarDemoCon(ctx context.Context, bd demo.Consultor, detalle string, empresas ...*int64) error {
+func rechazarDemoCon(ctx context.Context, bd demo.Consultor, detalleDemo, detalleRetirada string, empresas ...*int64) error {
 	if bd == nil {
 		return nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
 	}
-	corta, err := demo.Cortar(ctx, bd, empresas...)
+	corte, err := demo.Decidir(ctx, bd, empresas...)
 	if err != nil {
 		return nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
 	}
-	if corta {
-		return nucleo.ReglaNegocio("empresa_demo", detalle)
+	switch corte {
+	case demo.CorteDemo:
+		return nucleo.ReglaNegocio("empresa_demo", detalleDemo)
+	case demo.CorteRetirada:
+		return nucleo.ReglaNegocio(demo.MotivoEmpresaRetirada, detalleRetirada)
 	}
 	return nil
 }

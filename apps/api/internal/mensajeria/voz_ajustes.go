@@ -16,6 +16,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Ajustes de llamadas por número (§3.9), ajustes de voz de la empresa (los que usa E1) y el
@@ -337,6 +338,13 @@ func (m *Modulo) AplicarLlamadasEnWhatsApp(ctx context.Context, bd nucleo.BD, ca
 	}
 	cg, err := m.canalGraphDe(ctx, bd, canalID)
 	if err != nil {
+		return err
+	}
+	if cg.retirada && !cg.corta && !cg.ilegible {
+		// Empresa retirada: no se escribe en Meta ni se da por aplicado, y tampoco se gastan intentos.
+		// Sigue pendiente y vuelve a mirar en demo.EsperaRetirada (sale al reactivarse la empresa).
+		_, err := bd.Exec(ctx, `UPDATE mensajeria.voz_ajustes_canal SET meta_proximo_en = $2
+			WHERE canal_id = $1 AND meta_estado = 'pendiente'`, canalID, m.ahora().Add(demo.EsperaRetirada))
 		return err
 	}
 	meta := AjustesMetaLlamadas{Habilitadas: f.LlamadasActivas, IconoVisible: f.IconoVisible, Devolucion: f.Devolucion}

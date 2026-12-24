@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -405,6 +406,11 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 // alcance (las que lista el conector y las registradas activas que empresaEnAlcance acepta, de
 // cualquier origen) y las registradas activas de origen argos, que Argos trae con activa: false
 // (inactiva_en_argos) o que dejaron de venir (fuera_de_alcance).
+//
+// Con alcance global (alcance_global true) confirmar no puede sacar a nadie del alcance (sigue siendo
+// «todas»): solo retira las registradas activas de origen argos. Por eso el plan solo lleva esas; una
+// manual o una que Iris no tiene registrada no entra (no se anota como retiro pendiente, imposible de
+// resolver, ni sale en fueraDeAlcance).
 func planSalida(leidas []empresaLeida, con conectorbd.IntegracionConectore, existentes []argosbd.EmpresasParaReleerRow,
 	porID map[int64]argosbd.EmpresasParaReleerRow) []EmpresaPorRetirar {
 	vienen := make(map[int64]bool, len(leidas))
@@ -417,10 +423,14 @@ func planSalida(leidas []empresaLeida, con conectorbd.IntegracionConectore, exis
 			candidatas = append(candidatas, e.ID)
 		}
 	}
+	global := con.AlcanceGlobal != nil && *con.AlcanceGlobal
 	plan := []EmpresaPorRetirar{}
 	for _, id := range candidatas {
 		activa, viene := vienen[id]
 		if activa {
+			continue
+		}
+		if f, ok := porID[id]; global && (!ok || !f.Activa || f.Origen != "argos") {
 			continue
 		}
 		s := EmpresaPorRetirar{ID: id, Nombre: "Empresa " + strconv.FormatInt(id, 10), Motivo: RetiroFueraDeAlcance}
@@ -644,6 +654,20 @@ const (
 	omitidoEmpresaRetirada       = "empresa_retirada"
 )
 
+// ErrEsperaEmpresaRetirada: el webhook es de una empresa retirada y todavía no se puede releer (otra
+// relectura por webhook fue hace menos de EsperaRelecturaWebhook): Argos puede haberla reactivado,
+// así que el webhook no se descarta. El job del entrante lo pospone Espera (sin gastar intentos) y
+// vuelve a mirar; pasada la espera relee y decide.
+type ErrEsperaEmpresaRetirada struct {
+	Empresa int64
+	Espera  time.Duration
+}
+
+func (e *ErrEsperaEmpresaRetirada) Error() string {
+	return "argos: webhook de la empresa retirada " + strconv.FormatInt(e.Empresa, 10) +
+		": se espera la próxima relectura de empresas para decidir (se reintenta)"
+}
+
 // empresaDelWebhook decide qué hacer con el empresa_id de un webhook antes de procesarlo:
 //
 //   - conocida (registrada, activa y en el alcance del conector): sigue normal ("");
@@ -651,11 +675,14 @@ const (
 //     EsperaRelecturaWebhook por conector) y vuelve a mirar. Si sigue fuera del alcance, se descarta
 //     con motivo (empresa_fuera_de_alcance o empresa_retirada).
 //
-// Con un Argos sin la lectura (404) o con la espera sin cumplir, sigue como antes de la 0.18.0: cada
-// evento valida su empresa (los que no la validan siguen igual). Una empresa retirada se descarta
-// siempre. Si Argos no responde al releer, la marca de la espera se devuelve (con el error anotado: la
-// siguiente relectura por webhook espera EsperaTrasErrorWebhook) y el webhook sigue como antes de la
-// 0.18.0.
+// Con un Argos sin la lectura (404) o con la espera sin cumplir, una empresa desconocida sigue como
+// antes de la 0.18.0: cada evento valida su empresa (los que no la validan siguen igual). Una empresa
+// retirada se descarta solo después de una relectura que la confirme retirada (o con un Argos sin la
+// lectura, que no puede reactivarla): con la espera sin cumplir devuelve ErrEsperaEmpresaRetirada y,
+// si Argos no responde al releer, el error de Argos, para que el job reintente (Argos puede haberla
+// reactivado y el webhook, p. ej. instalacion.aprovisionada, no se pierde). Si Argos no responde al
+// releer, la marca de la espera se devuelve (con el error anotado: la siguiente relectura por webhook
+// espera EsperaTrasErrorWebhook) y el webhook de una empresa desconocida sigue como antes de la 0.18.0.
 func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DBTX, conectorID, empresa int64) (string, error) {
 	conocida, retirada, err := p.empresaConocida(ctx, bd, conectorID, empresa)
 	if err != nil || conocida {
@@ -665,9 +692,9 @@ func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DB
 	anterior, err := q.ReclamarRelecturaEmpresas(ctx, argosbd.ReclamarRelecturaEmpresasParams{
 		ConectorID: conectorID, Espera: EsperaRelecturaWebhook.Seconds(), EsperaError: EsperaTrasErrorWebhook.Seconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
-		// Ya se releyó hace poco.
+		// Ya se releyó hace poco. Una retirada no se descarta sin releer: se reintenta pasada la espera.
 		if retirada {
-			return omitidoEmpresaRetirada, nil
+			return "", &ErrEsperaEmpresaRetirada{Empresa: empresa, Espera: EsperaRelecturaWebhook}
 		}
 		return "", nil
 	}
@@ -683,6 +710,10 @@ func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DB
 		if errDev := q.DevolverRelecturaEmpresas(context.WithoutCancel(ctx), argosbd.DevolverRelecturaEmpresasParams{ID: conectorID, Anterior: anterior}); errDev != nil {
 			return "", errDev
 		}
+	}
+	if err != nil && retirada {
+		// Sin poder releer no se sabe si Argos la reactivó: el job reintenta con su espera.
+		return "", fmt.Errorf("argos: webhook de la empresa retirada %d: no se pudo releer las empresas (se reintenta): %w", empresa, err)
 	}
 	if err != nil || res.SinRuta {
 		if retirada {

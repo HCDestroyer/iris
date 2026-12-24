@@ -40,12 +40,16 @@ func (m *Modulo) VerificarIdentidad(ctx context.Context, a AtencionIris, cliente
 func (m *Modulo) PedirReconexionTemporal(ctx context.Context, a AtencionIris, comprobanteID int64, servicioID *int64, motivo, clave string) (int64, time.Time, error) {
 	// Empresa de prueba (docs/runbooks/demo.md §1.2): una reconexión llega a equipos reales; no sale.
 	if a.EmpresaID != 0 {
-		corta, err := demo.Cortar(ctx, nucleo.BDDe(ctx), &a.EmpresaID)
+		corte, err := demo.Decidir(ctx, nucleo.BDDe(ctx), &a.EmpresaID)
 		if err != nil {
 			return 0, time.Time{}, nucleo.NuevoProblema(http.StatusServiceUnavailable, "marca_demo_ilegible", "Intenta de nuevo", "No se pudo comprobar la empresa")
 		}
-		if corta {
+		switch corte {
+		case demo.CorteDemo:
 			return 0, time.Time{}, nucleo.ReglaNegocio("empresa_demo", "Esta es una empresa de prueba: la reconexión no se manda a los equipos")
+		case demo.CorteRetirada:
+			return 0, time.Time{}, nucleo.ReglaNegocio(demo.MotivoEmpresaRetirada,
+				"Esta empresa ya no está activa en Argos: la reconexión no se manda a los equipos mientras no se reactive")
 		}
 	}
 	cli, err := m.clienteAtencion(ctx, a)

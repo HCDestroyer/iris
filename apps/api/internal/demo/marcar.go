@@ -14,6 +14,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 )
 
 // EntradaMarcarEmpresa: `iris empresa demo --empresa N --confirmar "<nombre>" [--quitar [--forzar
@@ -37,6 +38,40 @@ type ResultadoMarcarEmpresa struct {
 	Cambio    bool    `json:"cambio"`
 	// Forzado: se quitó una marca que puso Argos (--forzar).
 	Forzado bool `json:"forzado,omitempty"`
+	// UsuariosDesactivados: con --quitar, los usuarios de demo de la empresa que se desactivaron.
+	UsuariosDesactivados int `json:"usuarios_desactivados,omitempty"`
+}
+
+// desactivarUsuariosDemo desactiva los usuarios de demo activos de la empresa (los del registro del
+// demo) por el caso de uso usuarios.desactivar: auditado, con sus sesiones cerradas y con
+// usuario.desactivado. Idempotente: los ya inactivos no se tocan. Devuelve cuántos desactivó.
+func desactivarUsuariosDemo(ctx context.Context, d Dependencias, empresa int64) (int, error) {
+	if d.Identidad == nil {
+		return 0, errors.New("demo: falta el módulo de identidad")
+	}
+	rows, err := d.Pool.Query(ctx, `SELECT u.id, u.version FROM demo.registro r JOIN nucleo.usuarios u ON u.id = r.entidad_id
+		WHERE r.entidad = 'usuario' AND r.empresa_id = $1 AND u.activo ORDER BY u.id`, empresa)
+	if err != nil {
+		return 0, err
+	}
+	type usuario struct {
+		ID      int64
+		Version int32
+	}
+	usuarios, err := pgx.CollectRows(rows, pgx.RowToStructByPos[usuario])
+	if err != nil {
+		return 0, err
+	}
+	cx := nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool)
+	motivo := fmt.Sprintf("La empresa %d dejó de ser empresa de prueba (iris empresa demo --quitar)", empresa)
+	n := 0
+	for _, u := range usuarios {
+		if _, err := d.Identidad.DesactivarUsuario.Ejecutar(cx, identidad.EntradaDesactivarUsuario{ID: u.ID, Version: u.Version, Motivo: motivo}); err != nil {
+			return n, fmt.Errorf("desactivar el usuario %d: %w", u.ID, err)
+		}
+		n++
+	}
+	return n, nil
 }
 
 // marcarEmpresa (empresas.marcar_demo) marca o desmarca una empresa de prueba. Solo desde la consola
@@ -113,13 +148,31 @@ var marcarEmpresa = auditoria.Nuevo(auditoria.Caso[EntradaMarcarEmpresa, Resulta
 	},
 })
 
-// MarcarEmpresa corre empresas.marcar_demo desde la consola e imprime el resultado.
+// MarcarEmpresa corre empresas.marcar_demo desde la consola e imprime el resultado. Con --quitar,
+// además desactiva los usuarios de demo de la empresa (desactivarUsuariosDemo): una empresa que dejó
+// de ser de prueba no puede quedar con usuarios de contraseña conocida entrando a ella.
 func MarcarEmpresa(ctx context.Context, d Dependencias, in EntradaMarcarEmpresa, salida io.Writer) (ResultadoMarcarEmpresa, error) {
 	s := &Sembrador{d: d}
 	r, err := marcarEmpresa.Ejecutar(s.contextoSistema(ctx), in)
-	if err != nil || salida == nil {
+	if err != nil {
 		return r, err
 	}
+	if in.Quitar && !r.Demo {
+		// También si ya estaba desmarcada: repetir --quitar termina lo que una corrida cortada dejó.
+		n, err := desactivarUsuariosDemo(ctx, d, in.EmpresaID)
+		r.UsuariosDesactivados = n
+		if err != nil {
+			return r, fmt.Errorf("la empresa %d quedó desmarcada, pero no se pudieron desactivar sus usuarios de demo (repite --quitar): %w", in.EmpresaID, err)
+		}
+	}
+	if salida == nil {
+		return r, nil
+	}
+	defer func() {
+		if r.UsuariosDesactivados > 0 {
+			_, _ = fmt.Fprintf(salida, "Usuarios de demo de la empresa %d desactivados: %d (ya no pueden entrar).\n", r.EmpresaID, r.UsuariosDesactivados)
+		}
+	}()
 	switch {
 	case !r.Cambio:
 		_, _ = fmt.Fprintf(salida, "La empresa %d (%s) ya estaba así (demo: %v).\n", r.EmpresaID, r.Nombre, r.Demo)

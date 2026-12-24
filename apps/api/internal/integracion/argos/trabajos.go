@@ -58,6 +58,12 @@ type trabajadorEntrante struct {
 func (w *trabajadorEntrante) Work(ctx context.Context, job *river.Job[ArgsProcesarEntrante]) error {
 	ctx = nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalWorker), w.bd)
 	_, err := w.m.ProcesarEntrante.Ejecutar(ctx, job.Args.EntranteID)
+	var espera *ErrEsperaEmpresaRetirada
+	if errors.As(err, &espera) {
+		// Empresa retirada sin relectura posible todavía: vuelve a mirar pasada la espera (sin
+		// gastar intentos); nunca se descarta sin releer.
+		return river.JobSnooze(espera.Espera)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return river.JobCancel(err)
 	}
