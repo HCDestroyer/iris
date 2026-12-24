@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
@@ -580,7 +581,8 @@ func TestReleerEmpresasPorWebhook(t *testing.T) {
 	if n := e.contar(`SELECT count(*) FROM nucleo.empresas WHERE id = 7 AND nombre = 'Cable Nuevo' AND activa`); n != 1 {
 		t.Fatal("la empresa nueva quedó registrada")
 	}
-	if n := e.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'integraciones.releer_empresas' AND entrada->>'origen' = 'webhook'`); n != 1 {
+	if n := e.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'integraciones.releer_empresas' AND entrada->>'origen' = 'webhook'
+		AND entidad = 'conector' AND entidad_id = $1`, strconv.FormatInt(id, 10)); n != 1 {
 		t.Fatalf("la relectura por webhook se audita: %d", n)
 	}
 

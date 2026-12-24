@@ -108,7 +108,7 @@ func marcarEmpresaDemo(ctx context.Context, cfg config.Config, args []string, sa
 	fs := flag.NewFlagSet("empresa demo", flag.ContinueOnError)
 	empresa := fs.Int64("empresa", 0, "empresa (id de Argos)")
 	confirmar := fs.String("confirmar", "", "nombre exacto de la empresa, para confirmar")
-	quitar := fs.Bool("quitar", false, "quita la marca (la que puso Argos solo con --forzar)")
+	quitar := fs.Bool("quitar", false, "quita la marca (la que puso Argos solo con --forzar) y desactiva los usuarios de demo de la empresa")
 	forzar := fs.Bool("forzar", false, "con --quitar: quita también la marca que puso Argos (exige --motivo)")
 	motivo := fs.String("motivo", "", "con --forzar: por qué se quita la marca de Argos (queda en la auditoría)")
 	if err := fs.Parse(args); err != nil {

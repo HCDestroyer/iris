@@ -16,6 +16,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 )
 
 // Ajustes de llamadas por número (§3.9), ajustes de voz de la empresa (los que usa E1) y el
@@ -339,6 +340,11 @@ func (m *Modulo) AplicarLlamadasEnWhatsApp(ctx context.Context, bd nucleo.BD, ca
 	if err != nil {
 		return err
 	}
+	if cg.retirada && !cg.corta && !cg.ilegible {
+		// Empresa retirada: no se escribe en Meta ni se da por aplicado, y tampoco se gastan intentos.
+		// Sigue pendiente y vuelve a mirar en demo.EsperaRetirada (sale al reactivarse la empresa).
+		return q.PosponerMetaAjustesCanal(ctx, mensajeriabd.PosponerMetaAjustesCanalParams{CanalID: canalID, Hasta: m.ahora().Add(demo.EsperaRetirada)})
+	}
 	meta := AjustesMetaLlamadas{Habilitadas: f.LlamadasActivas, IconoVisible: f.IconoVisible, Devolucion: f.Devolucion}
 	// El horario de llamadas de WhatsApp sale del de Iris (el del ajuste; si no, el del número),
 	// cuando cabe en los límites de Meta.
@@ -576,6 +582,9 @@ func (m *Modulo) ConfigurarLlamadas(ctx context.Context, in EntradaLlamadasCanal
 		if in.PlantillaPermisoIdioma == "" {
 			in.PlantillaPermisoIdioma = "es"
 		}
+		if err := rechazarCanalRetirado(ctx, p.graph, p.canal.EmpresaID); err != nil {
+			return LlamadasCanal{}, err
+		}
 		info, err := m.graph().Plantilla(ctx, p.graph, *in.PlantillaPermiso, in.PlantillaPermisoIdioma)
 		if err != nil {
 			return LlamadasCanal{}, metaRechazo()
@@ -621,6 +630,10 @@ func (m *Modulo) ComprobarLlamadas(ctx context.Context, id int64, sincronizar bo
 		return LlamadasCanal{}, err
 	}
 	in := entradaComprobado{ID: id, Sincronizar: sincronizar}
+	// Un número de una empresa retirada no se comprueba en Meta (422; nada queda como comprobado).
+	if err := rechazarCanalRetirado(ctx, p.graph, p.canal.EmpresaID); err != nil {
+		return LlamadasCanal{}, err
+	}
 	if p.canal.TipoConexion == ConexionAPI {
 		if in.meta, err = m.graph().Ajustes(ctx, p.graph); err != nil {
 			in.fallo = true

@@ -39,6 +39,9 @@ var (
 	ErrNoEsDemo = errors.New("la empresa no está marcada como empresa de prueba (iris empresa demo, o es_demo desde Argos)")
 	// ErrActividadAjena: la base tiene actividad que no generó el demo.
 	ErrActividadAjena = errors.New("la base tiene actividad que no es del demo; iris demo solo corre en una instalación dedicada")
+	// ErrEmpresaInactiva: la empresa está retirada (Argos la desactivó o la sacó del alcance): sus
+	// datos son solo de lectura y no se siembra nada en ella.
+	ErrEmpresaInactiva = errors.New("la empresa está retirada (inactiva en Argos o fuera del alcance): no se siembra en ella")
 )
 
 // Opciones de una corrida.
@@ -211,8 +214,8 @@ func (s *Sembrador) comprobar(ctx context.Context) error {
 	db := s.d.Pool
 	e := s.op.Empresa
 	s.res.Empresa = e
-	var demo bool
-	err := db.QueryRow(ctx, `SELECT demo FROM nucleo.empresas WHERE id = $1`, e).Scan(&demo)
+	var demo, activa bool
+	err := db.QueryRow(ctx, `SELECT demo, activa FROM nucleo.empresas WHERE id = $1`, e).Scan(&demo, &activa)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("la empresa %d no existe en Iris: sincroniza primero la empresa demo de Argos", e)
 	}
@@ -221,6 +224,9 @@ func (s *Sembrador) comprobar(ctx context.Context) error {
 	}
 	if !demo {
 		return fmt.Errorf("%w: empresa %d", ErrNoEsDemo, e)
+	}
+	if !activa {
+		return fmt.Errorf("%w: empresa %d", ErrEmpresaInactiva, e)
 	}
 	var estado string
 	err = db.QueryRow(ctx, `SELECT s.estado FROM integracion.argos_sincronizaciones s

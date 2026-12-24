@@ -426,9 +426,11 @@ type EntradaLlamar struct {
 
 // previoLlamar es lo que se lee antes de preguntar a Meta por el permiso. No sale por HTTP.
 type previoLlamar struct {
-	canal   CanalGraph
-	numero  string
-	permiso mensajeriabd.MensajeriaLlamadaPermiso
+	canal CanalGraph
+	// empresaCanal: la dueña del número (con un préstamo, otra que la activa).
+	empresaCanal *int64
+	numero       string
+	permiso      mensajeriabd.MensajeriaLlamadaPermiso
 }
 
 // MarshalJSON: nada de esto va a la auditoría (lleva el token del número).
@@ -473,7 +475,7 @@ func nuevoPrevioLlamar(m *Modulo) *auditoria.Caso[EntradaLlamar, previoLlamar] {
 			if err != nil {
 				return previoLlamar{}, err
 			}
-			return previoLlamar{canal: cg, numero: c.Numero, permiso: f}, nil
+			return previoLlamar{canal: cg, empresaCanal: canal.EmpresaID, numero: c.Numero, permiso: f}, nil
 		},
 	})
 }
@@ -789,6 +791,10 @@ func (m *Modulo) Llamar(ctx context.Context, in EntradaLlamar) (Llamada, error) 
 	}
 	pre, err := m.Voz.previoLlamar.Ejecutar(ctx, in)
 	if err != nil {
+		return Llamada{}, err
+	}
+	// Un número prestado por una empresa retirada: no sale (422 canal_empresa_retirada).
+	if err := rechazarCanalRetirado(ctx, pre.canal, pre.empresaCanal); err != nil {
 		return Llamada{}, err
 	}
 	meta := PermisoMeta{Estado: pre.permiso.Estado, VenceEn: pre.permiso.VenceEn, PuedeLlamar: permisoVigente(pre.permiso, m.ahora())}

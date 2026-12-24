@@ -214,10 +214,15 @@ type EmpresaCanje struct {
 	ID     int64  `json:"id"`
 	Nombre string `json:"nombre,omitempty"`
 	NIT    string `json:"nit,omitempty"`
-	// EsDemo: empresa de prueba de Argos (contrato §15, solo lectura). Enciende la marca demo de
-	// Iris, que nunca se apaga desde Argos.
-	EsDemo bool `json:"es_demo,omitempty"`
+	// EsDemo: empresa de prueba de Argos (contrato §15 y §1.3, solo lectura). true enciende la marca
+	// demo de Iris, que nunca se apaga desde Argos. nil: el canje no lo trajo (campo ausente o la
+	// forma antigua [1, 2]); no es false ni un dato definitivo: la relectura de empresas
+	// (GET /integraciones/iris/empresas), que corre al activar el conector, lo fija.
+	EsDemo *bool `json:"es_demo,omitempty"`
 }
+
+// SinEsDemo: el canje no trajo es_demo para esta empresa (ausente, no false).
+func (e EmpresaCanje) SinEsDemo() bool { return e.EsDemo == nil }
 
 var (
 	idRemotoTexto  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -251,8 +256,8 @@ func (r RespuestaCanje) ConectorIDValido() (*string, error) {
 }
 
 // EmpresasCanje acepta [1, 2] o [{ id: 1, nombre, nit, es_demo }, …] (Argos 0.3.1; nit puede ser
-// null; es_demo, contrato §15: un tipo que no es boolean descarta la empresa como cualquier dato
-// ilegible).
+// null; es_demo, contrato §15 y §1.3: un tipo que no es boolean descarta la empresa como cualquier
+// dato ilegible; ausente o null queda nil, distinto de false).
 // Ids no positivos se descartan; nombre y nit se recortan (200 y 30 caracteres, como
 // nucleo.empresas).
 func (r RespuestaCanje) EmpresasCanje() []EmpresaCanje {
@@ -269,7 +274,7 @@ func (r RespuestaCanje) EmpresasCanje() []EmpresaCanje {
 			ID     *int64  `json:"id"`
 			Nombre *string `json:"nombre"`
 			NIT    *string `json:"nit"`
-			EsDemo bool    `json:"es_demo"`
+			EsDemo *bool   `json:"es_demo"`
 		}
 		if json.Unmarshal(c, &ref) != nil || ref.ID == nil || *ref.ID <= 0 {
 			continue

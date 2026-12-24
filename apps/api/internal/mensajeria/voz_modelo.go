@@ -110,9 +110,11 @@ type CanalGraph struct {
 	Token         string
 	// WabaID: la cuenta de WhatsApp Business del número (para consultar sus plantillas).
 	WabaID string
-	// corta: el número o la llamada son de una empresa demo o retirada (docs/runbooks/demo.md §1.2):
-	// m.graph() no llama a Meta. ilegible: no se pudo leer la marca; nada sale y se reintenta.
-	corta, ilegible bool
+	// corta: el número o la llamada son de una empresa demo (docs/runbooks/demo.md §1.2): m.graph()
+	// no llama a Meta y responde simulado. retirada: son de una empresa retirada (y ninguna demo):
+	// m.graph() no llama a Meta y responde un error temporal (nada se da por hecho; se reintenta y
+	// sale al reactivarse). ilegible: no se pudo leer la marca; nada sale y se reintenta.
+	corta, retirada, ilegible bool
 }
 
 // AjustesMetaLlamadas son los ajustes de llamadas del número en Meta (lo que E1 lee y escribe).

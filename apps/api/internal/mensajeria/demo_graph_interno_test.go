@@ -17,6 +17,7 @@ import (
 
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
@@ -181,5 +182,155 @@ func TestDemoGraphNumeroPrestado(t *testing.T) {
 	var em *ErrMetaLlamada
 	if err := (graphCortado{}).Accion(ctx, ilegible, "x", MetaTerminar, "", false); !errors.As(err, &em) || !em.SinRespuesta {
 		t.Fatalf("con la marca ilegible la acción se reintenta (sin respuesta), vino %v", err)
+	}
+}
+
+// Seguimiento de la #430 (M3): en los números de una empresa retirada (real) nada se da por hecho en
+// Meta ni se llama a Meta: aceptar, rechazar o colgar, comprobar o escribir los ajustes y llamar
+// responden un error temporal (cero peticiones). Los ajustes pendientes del número no quedan
+// aplicados ni gastan intentos; al reactivarse la empresa salen a Meta. Demo gana sobre retirada.
+func TestDemoGraphEmpresaRetirada(t *testing.T) {
+	empresasDemo(t)
+	pool := pruebas.Pool(t)
+	ctx := nucleo.ConBD(context.Background(), pool)
+	// 604 (no la 603 de TestWhatsAppEmpresaRetiradaSePospone, que la crea retirada solo si no existe).
+	if _, err := pool.Exec(ctx, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (604, 'Retirada', 'argos') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.empresas SET demo = false, demo_origen = NULL, activa = false, retirada_en = now(),
+		retirada_motivo = 'inactiva_en_argos' WHERE id = 604`); err != nil {
+		t.Fatal(err)
+	}
+	demo.Invalidar()
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 604`)
+		demo.Invalidar()
+	})
+	clave := make([]byte, 32)
+	_, _ = rand.Read(clave)
+	cif, err := nucleo.NuevoCifrador(base64.StdEncoding.EncodeToString(clave))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := nuevoGraphContador(t)
+	m := Nuevo(Config{Cifrador: cif, MetaURL: g.srv.URL, HTTPMeta: g.srv.Client(), Version: "prueba"})
+	id, pnid := canalPrueba(t, m, 604)
+	cg, err := m.canalGraphDe(ctx, pool, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cg.retirada || cg.corta || cg.ilegible {
+		t.Fatalf("número de la empresa retirada: %+v", cg)
+	}
+	temporal := func(que string, err error) {
+		t.Helper()
+		var em *ErrMetaLlamada
+		if !errors.As(err, &em) || !em.SinRespuesta {
+			t.Fatalf("%s en una empresa retirada: error temporal (sin respuesta), vino %v", que, err)
+		}
+	}
+	for _, a := range []string{MetaAceptar, MetaRechazar, MetaTerminar} {
+		temporal(a, m.graph().Accion(ctx, cg, "wacid.prueba", a, "", false))
+	}
+	_, err = m.graph().Ajustes(ctx, cg)
+	temporal("comprobar", err)
+	temporal("escribir los ajustes", m.graph().FijarAjustes(ctx, cg, AjustesMetaLlamadas{Habilitadas: true}))
+	_, err = m.graph().Llamar(ctx, cg, "+50222000000", "v=0")
+	temporal("llamar", err)
+	_, err = m.graph().Permiso(ctx, cg, "+50222000000")
+	temporal("permiso", err)
+
+	// Llamar con la empresa activa retirada: 422 empresa_retirada (no empresa_demo).
+	codigo := func(err error) string {
+		t.Helper()
+		var p *nucleo.Problema
+		if !errors.As(err, &p) || p.Status != http.StatusUnprocessableEntity || strings.Contains(p.Detail, "prueba") {
+			t.Fatalf("se esperaba un 422 de empresa retirada con su texto, vino %v", err)
+		}
+		return p.Codigo()
+	}
+	if c := codigo(rechazarDemo(ctx, pool, p64(604))); c != "empresa_retirada" {
+		t.Fatalf("llamar con la activa retirada: %s", c)
+	}
+	// El número es de una empresa retirada distinta de la activa: canal_empresa_retirada, que el panel
+	// no toma como «tu empresa activa fue retirada». Si es de la activa, empresa_retirada.
+	var usuario int64
+	if err := pool.QueryRow(ctx, `INSERT INTO nucleo.usuarios (nombre, correo) VALUES ('Admin global', $1) RETURNING id`, pruebas.Correo("retirada-graph")).Scan(&usuario); err != nil {
+		t.Fatal(err)
+	}
+	enActiva := func(empresa int64) context.Context {
+		return contexto.ConEmpresas(pruebas.ContextoUsuario(pool, usuario, nucleo.PermMensajeriaConfigurar, nucleo.PermEmpresasTodas),
+			contexto.Empresas{Estado: contexto.EmpresaActiva, Activa: empresa, Disponibles: []int64{601, 604}, Todas: true})
+	}
+	otra, propia := enActiva(601), enActiva(604)
+	if c := codigo(rechazarDemoMeta(otra, pool, p64(604))); c != CodigoCanalEmpresaRetirada {
+		t.Fatalf("«Probar» un número de otra empresa retirada: %s", c)
+	}
+	if c := codigo(rechazarDemoMeta(propia, pool, p64(604))); c != "empresa_retirada" {
+		t.Fatalf("«Probar» un número de la activa retirada: %s", c)
+	}
+	_, err = m.ProbarCanal.Ejecutar(otra, EntradaProbarCanal{ID: id})
+	if c := codigo(err); c != CodigoCanalEmpresaRetirada {
+		t.Fatalf("«Probar» de punta a punta: %s", c)
+	}
+	// Llamar por el número (prestado) o comprobar y configurar sus llamadas: lo mismo.
+	if c := codigo(rechazarCanalRetirado(otra, cg, p64(604))); c != CodigoCanalEmpresaRetirada {
+		t.Fatalf("acción sobre el número de otra empresa retirada: %s", c)
+	}
+	if c := codigo(rechazarCanalRetirado(propia, cg, p64(604))); c != "empresa_retirada" {
+		t.Fatalf("acción sobre un número de la activa retirada: %s", c)
+	}
+	if err := rechazarCanalRetirado(otra, CanalGraph{}, p64(601)); err != nil {
+		t.Fatalf("un número que sale normal no se rechaza: %v", err)
+	}
+	if n := g.de(pnid); n != 0 {
+		t.Fatalf("«Probar» no llamó a Meta: %d peticiones", n)
+	}
+
+	// Los ajustes pendientes del número: siguen pendientes, sin gastar intentos ni quedar aplicados.
+	if _, err := pool.Exec(ctx, `INSERT INTO mensajeria.voz_ajustes_canal (canal_id, empresa_id, llamadas_activas, meta_estado, meta_proximo_en)
+		VALUES ($1, 604, true, 'pendiente', now())`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AplicarLlamadasEnWhatsApp(ctx, pool, id); err != nil {
+		t.Fatal(err)
+	}
+	var estado string
+	var intentos int
+	var pospuesto bool
+	if err := pool.QueryRow(ctx, `SELECT meta_estado, meta_intentos, meta_proximo_en > now() + interval '4 minutes' FROM mensajeria.voz_ajustes_canal
+		WHERE canal_id = $1`, id).Scan(&estado, &intentos, &pospuesto); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "pendiente" || intentos != 0 || !pospuesto {
+		t.Fatalf("retirada: los ajustes siguen pendientes, sin intentos, pospuestos: %s %d %v", estado, intentos, pospuesto)
+	}
+	if n := g.de(pnid); n != 0 {
+		t.Fatalf("la Graph API recibió %d peticiones de un número de la empresa retirada", n)
+	}
+
+	// Demo gana sobre retirada: una llamada de la empresa demo en el número de la retirada se simula.
+	prestado := cg
+	cortarGraph(ctx, pool, &prestado, p64(602))
+	if err := m.graph().Accion(ctx, prestado, "wacid.prueba", MetaTerminar, "", false); err != nil {
+		t.Fatalf("demo gana sobre retirada: %v", err)
+	}
+
+	// Reactivada: los ajustes salen a Meta y quedan aplicados.
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 604`); err != nil {
+		t.Fatal(err)
+	}
+	demo.Invalidar()
+	if _, err := pool.Exec(ctx, `UPDATE mensajeria.voz_ajustes_canal SET meta_proximo_en = now() WHERE canal_id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AplicarLlamadasEnWhatsApp(ctx, pool, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT meta_estado FROM mensajeria.voz_ajustes_canal WHERE canal_id = $1`, id).Scan(&estado); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "aplicado" || g.de(pnid) == 0 {
+		t.Fatalf("reactivada, los ajustes se escriben en Meta: %s, %d peticiones", estado, g.de(pnid))
 	}
 }

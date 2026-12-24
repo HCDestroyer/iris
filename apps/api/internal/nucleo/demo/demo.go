@@ -101,8 +101,9 @@ func marcas(ctx context.Context, bd Consultor, empresa int64) (esDemo, retirada 
 
 // Cortar dice si un envío de alguna de las empresas dadas (las nil se ignoran) no debe salir: es
 // demo o está retirada. Con la marca ilegible devuelve ErrMarcaIlegible: el que llama reintenta
-// después. Lo usan las acciones que se rechazan (llamadas, reconexión); los envíos en cola usan
-// Decidir, que separa la empresa retirada (se pospone, nunca se da por entregado).
+// después. No separa demo de retirada: lo que hace algo real (envíos, acciones que se rechazan, la
+// Graph API de llamadas) usa Decidir, porque a una retirada nunca se le da nada por hecho ni se le
+// responde «empresa de prueba».
 func Cortar(ctx context.Context, bd Consultor, empresas ...*int64) (bool, error) {
 	c, err := Decidir(ctx, bd, empresas...)
 	return c != Sale, err

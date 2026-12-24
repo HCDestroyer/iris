@@ -39,7 +39,12 @@ Cortes por empresa de prueba (docs/runbooks/demo.md §1.2); sin la marca, nada c
 - `nucleo/demo`: `Decidir` (sale, `CorteDemo`, `CorteRetirada`) y `EsperaRetirada`: los envíos en cola de
   una empresa retirada se posponen (River snooze) y nunca quedan enviados ni entregados
   (`mensajeria/demo_envio.go`, `mensajeria/envio.go` antes de reservar el aviso, `soporte/correo_salida.go`,
-  `notificaciones/correo.go` y `enviar.go`); `Cortar` sigue para las acciones que se rechazan.
+  `notificaciones/correo.go` y `enviar.go`). Seguimiento de la #430: las acciones que se rechazan
+  (llamadas, «Probar», reconexión) y la Graph API de llamadas también usan `Decidir` (retirada: 422
+  `empresa_retirada` o error temporal, nunca simulado); `Cortar` ya no se usa fuera de pruebas. Si la
+  retirada es la dueña del número y no la empresa activa («Probar», comprobar o configurar las llamadas,
+  llamar por un número prestado): 422 `canal_empresa_retirada`, que `apps/web` no trata como problema de
+  empresa (no olvida la activa; `cliente.test.ts`).
 - `nucleo/identidad` (sin cambios): el saneo de `internal/demo` usa `QuitarEmpresaUsuario` para dejar a los
   usuarios demo solo en la empresa demo (`usuario.empresa_quitada`).
 - `integracion/pendientes/procesar.go`: con la marca ilegible el pendiente se pospone sin gastar
@@ -60,8 +65,8 @@ Cortes por empresa de prueba (docs/runbooks/demo.md §1.2); sin la marca, nada c
 - I3 · `packages/ui` (`FranjaDemo`) y `apps/web` (encabezado del panel y de `/campo`); I4 ·
   `apps/movil` (`InsigniaDemo`, sesión y encabezado).
 
-Regla para quien agregue una salida nueva: pregunta `demo.Cortar` con la empresa del envío antes de
-abrir la conexión (con la marca ilegible, reintenta) y rechaza `demo.RechazarFicticio`; con su prueba
+Regla para quien agregue una salida nueva: pregunta `demo.Decidir` con la empresa del envío antes de
+abrir la conexión (demo: no sale y puede darse por hecho; retirada: se pospone y nunca se da por hecho) (con la marca ilegible, reintenta) y rechaza `demo.RechazarFicticio`; con su prueba
 de dos empresas.
 
 ## Pedidos
