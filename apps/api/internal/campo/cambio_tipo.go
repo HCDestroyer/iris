@@ -491,6 +491,10 @@ func (m *Modulo) nuevoCrearCambio() *auditoria.Caso[EntradaCrearCambioTipo, Orde
 			if s.Estado == "retirado" {
 				return Orden{}, nucleo.ReglaNegocio(MotivoServicioRetirado, "El servicio está retirado en Argos")
 			}
+			// Una orden de cambio abierta por servicio: dos pedidos a la vez del mismo servicio se ponen en fila.
+			if _, err := t.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('campo.cambio_tipo:' || $1::bigint, 0))`, s.ID); err != nil {
+				return Orden{}, err
+			}
 			if abierta, err := q.CambioTipoAbiertoDeServicio(ctx, s.ID); err == nil {
 				return Orden{}, nucleo.ReglaNegocio(MotivoCambioAbierto, "El servicio ya tiene la orden de cambio de tipo "+abierta.Numero+" abierta")
 			} else if !errors.Is(err, pgx.ErrNoRows) {

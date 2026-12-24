@@ -87,7 +87,8 @@ export function entradaCambioTipo(d: DatosCambioTipo, clienteId: number, servici
         servicioId,
         planId: Number(d.planId),
         ...(d.motivo ? { motivo: d.motivo } : {}),
-        ...(d.motivo === "otro" ? { motivoTexto: d.motivoTexto } : {}),
+        // El texto va siempre que se escribió: también con el motivo sugerido cuando ese es «otro».
+        ...(d.motivoTexto ? { motivoTexto: d.motivoTexto } : {}),
         ...(d.routerId ? { routerId: Number(d.routerId) } : {}),
         ...(d.descripcion ? { descripcion: d.descripcion } : {}),
     };
