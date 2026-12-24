@@ -790,6 +790,9 @@ internos que consume soporte:
   retira** ninguna empresa, ni una por vez; anota ahí todo el plan de salida y el panel lo muestra como
   «Retiro pendiente de confirmar» hasta que un administrador con alcance global lo confirme con «Releer
   empresas» (o el plan quede vacío). NULL = nada pendiente.
+- **`es_demo` del canje** (§1.3): `conector.EmpresasCanje` distingue ausente (`nil`) de `false`; ausente no
+  enciende ni apaga la marca y la relectura al activar el conector (abajo) lo fija
+  (`es_demo_test.go`, `TestCanjeSinEsDemoLoFijaLaRelectura`).
 - **Cuándo:** etapa `empresas` de la primera sincronización; job `integracion.argos_informar_contrato`
   (revisión de cada hora, activar o reactivar el conector, «Revisar ahora»; un error de la relectura queda
   en el log y no corta el job); «Releer empresas» (`POST /integraciones/conectores/{id}/releer-empresas`,

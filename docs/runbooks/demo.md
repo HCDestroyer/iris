@@ -22,7 +22,11 @@ clientes** y **nunca toca otra empresa**.
 - **Se enciende sola** cuando Argos trae la empresa con `es_demo: true` (contrato §15, 0.18.0): en
   `empresas[]` del canje y de la aprobación del enlace (`conector.EmpresasCanje` lee `es_demo` y
   `conector.registrarEmpresaCanje` la aplica; `integracion/argos/es_demo_test.go`) y en la relectura
-  de empresas (abajo). Mientras Argos no mande `es_demo` en el canje, la relectura la trae. Origen
+  de empresas (abajo). Una empresa del canje **sin** `es_demo` (campo ausente, no `false`; §1.3,
+  argos-isp#498) no se toma como real definitiva: `EmpresaCanje.EsDemo` queda `nil` y la relectura de
+  empresas que corre al activar el conector (job `integracion.argos_informar_contrato`, encolado en la
+  misma transacción de la activación) lo fija; si esa relectura falla (404 o Argos caído) la conexión
+  no se bloquea y la revisión de cada hora lo vuelve a intentar. Origen
   `argos`; nunca se apaga desde Argos (`es_demo: false` no cambia nada: el contrato dice que la marca
   no cambia).
 - **Releer las empresas (contrato 0.18.0 §2.5 y §15).** Iris lee `GET /api/v1/integraciones/iris/empresas`

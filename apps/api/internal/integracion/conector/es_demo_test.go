@@ -21,7 +21,8 @@ func TestCanjeConEsDemo(t *testing.T) {
 		},
 	})
 	ctx := pruebas.ContextoSistema(pool)
-	for _, e := range []EmpresaCanje{{ID: 901, Nombre: "Real"}, {ID: 902, Nombre: "Fibra Demo", EsDemo: true}, {ID: 902, Nombre: "Fibra Demo"}} {
+	verdadero := true
+	for _, e := range []EmpresaCanje{{ID: 901, Nombre: "Real"}, {ID: 902, Nombre: "Fibra Demo", EsDemo: &verdadero}, {ID: 902, Nombre: "Fibra Demo"}} {
 		if _, err := registrar.Ejecutar(ctx, e); err != nil {
 			t.Fatal(err)
 		}

@@ -210,8 +210,9 @@ func registrarEmpresaCanje(ctx context.Context, t *auditoria.Tx, q *conectorbd.Q
 	if err := registrarDatosEmpresaCanje(ctx, t, q, e); err != nil {
 		return err
 	}
-	// Contrato §15: es_demo enciende la marca demo (docs/runbooks/demo.md); nunca la apaga.
-	cambio, err := demo.AplicarMarcaArgos(ctx, t, e.ID, e.EsDemo)
+	// Contrato §15: es_demo enciende la marca demo (docs/runbooks/demo.md); nunca la apaga. Sin
+	// es_demo (nil) no se toma como false: la relectura de empresas al activar el conector lo fija.
+	cambio, err := demo.AplicarMarcaArgos(ctx, t, e.ID, e.EsDemo != nil && *e.EsDemo)
 	if err != nil || !cambio {
 		return err
 	}
