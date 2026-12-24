@@ -91,7 +91,9 @@ test.describe("ticket y orden de la mano", () => {
         await elegirOpcion(dialogo.getByLabel("Cuadrilla"), "2");
         await guardarIsla(page).click();
         await expect(page).toHaveURL(/\/ordenes\/1000$/);
-        await expect(page.getByTestId("tecnico")).toHaveText("Sin técnico");
+        // Sin técnico: lo dice la insignia de la franja (el dato aparece una sola vez).
+        await expect(page.locator('[data-situacion="sin_tecnico"]').first()).toBeVisible();
+        await expect(page.getByTestId("tecnico")).toHaveCount(0);
 
         await page.goto("/tickets/1?pestana=ordenes");
         const aviso = page.getByTestId("igualar-1000");
