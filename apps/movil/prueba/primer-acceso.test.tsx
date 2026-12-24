@@ -15,6 +15,7 @@ import { ErrorTransporte } from "@iris/sync";
 import { montar } from "@iris/sync/pruebas";
 import { ApiFalsa, problema, usuario, yo } from "./api-falsa";
 import { vaciarCacheFotos } from "../src/campo/foto";
+import { mapa, reiniciarMapa } from "./mapa-falso";
 import { ElegirEmpresa } from "../src/pantallas/ElegirEmpresa";
 import { CLAVE_GRUPOS, CLAVE_HECHAS, CLAVE_PENDIENTES, claveGrupo } from "../src/push/locales";
 import { abrirCampo, sesion as sesionDePrueba } from "./arnes";
@@ -204,6 +205,7 @@ describe("salida de las pantallas de bloqueo", () => {
         entorno().claves.escribir(CLAVE_HECHAS, JSON.stringify(["x"]));
         entorno().claves.escribir(CLAVE_PENDIENTES, JSON.stringify([{ usuarioId: 99, accion: "leer" }]));
         (vaciarCacheFotos as jest.Mock).mockClear();
+        reiniciarMapa();
         await abrir();
         await fireEvent.press(screen.getByTestId("usar-otra-cuenta"));
         expect(await screen.findByRole("header", { name: "Iris Campo" })).toBeTruthy();
@@ -211,6 +213,7 @@ describe("salida de las pantallas de bloqueo", () => {
         expect(borrar?.cabeceras.get("X-CSRF-Token")).toBe("csrf-temporal");
         expect(clavesPush()).toEqual([]);
         expect(vaciarCacheFotos).toHaveBeenCalled();
+        expect(mapa.borrados).toBeGreaterThan(0);
         // Pide correo (otra cuenta), no recuerda a nadie.
         expect(screen.getByLabelText("Correo")).toBeTruthy();
     });

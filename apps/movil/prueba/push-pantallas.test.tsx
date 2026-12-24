@@ -5,6 +5,7 @@
 // y no avisar el chat que se está viendo. Claro y oscuro.
 import { montar } from "@iris/sync/pruebas";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { Linking } from "react-native";
 import type { Vista } from "@iris/sync/campo";
 import { ErrorApi } from "../src/api/errores";
 import type { ApiPush, EntradaPreferenciasPush, PreferenciasPush } from "../src/push/api";
@@ -182,6 +183,15 @@ describe.each(["light", "dark"] as const)("notificaciones push (%s)", (esquema) 
         await abrir(esquema, { servicio, vista: { tipo: "lista" } });
         expect(await screen.findByRole("header", { name: "OT-000001" })).toBeTruthy();
         expect(servicio.gruposQuitados).toEqual(["orden-1"]);
+    });
+
+    it("«Cómo llegar» de la notificación lleva a la ubicación de la orden", async () => {
+        const url = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+        const servicio = new ServicioPushFalso();
+        servicio.pendiente = { accion: "como_llegar", mensaje: mensaje({ tipo: "orden", canal: "orden", grupo: "orden-1", enlace: "iris://orden/1", acciones: "ver_orden,como_llegar", datos: JSON.stringify({ ordenId: 1, hoy: true }) }) };
+        await abrir(esquema, { servicio, vista: { tipo: "lista" } });
+        await waitFor(() => expect(url).toHaveBeenCalledWith("https://www.google.com/maps/dir/?api=1&destination=14.6,-90.5"));
+        url.mockRestore();
     });
 
     it("una notificación de otra persona, o con un enlace inválido, no abre nada", async () => {

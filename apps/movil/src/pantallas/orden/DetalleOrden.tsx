@@ -3,7 +3,7 @@
 // con avance, «Anterior» / «Siguiente» y «Atrás» de Android) → «Firma del cliente y cierre», el
 // paso final y único. Las reglas vienen de `@iris/sync/campo` y de `campo/pasos.ts`.
 import type { OrdenVista } from "@iris/sync";
-import { accionesDe, AVISOS_SERVIDOR, horaCorta, llego, OPERACIONES, puedeReanudar, TITULOS_PASO, type PasoOrden } from "@iris/sync/campo";
+import { accionesDe, AVISOS_SERVIDOR, horaCorta, llego, OPERACIONES, puedeReanudar, TITULOS_PASO, ubicacionOrden, type PasoOrden } from "@iris/sync/campo";
 import {
     ArrowLeft,
     CircleCheck,
@@ -39,12 +39,10 @@ import { Notas } from "./Notas";
 import { PausaOrden, TiempoPausado } from "./Pausa";
 
 /** Enlace a la app de mapas con destino en las coordenadas (o la dirección). */
-export function enlaceComoLlegar(lat: number | null, lon: number | null, direccion: string): string | null {
-    if (lat !== null && lon !== null) {
-        return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
-    }
-    const d = direccion.trim();
-    return d ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(d)}` : null;
+export function enlaceComoLlegar(orden: Pick<OrdenVista, "lat" | "lon" | "cliente" | "direccion">): string | null {
+    const u = ubicacionOrden(orden);
+    const destino = u ? `${u.lat},${u.lon}` : encodeURIComponent(orden.direccion.trim());
+    return destino ? `https://www.google.com/maps/dir/?api=1&destination=${destino}` : null;
 }
 
 export function DetalleOrden({ id, paso }: { id: number; paso?: PasoOrden | undefined }) {
@@ -408,9 +406,7 @@ function AvisosOrden({ orden }: { orden: OrdenVista }) {
 function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
     const { campo, colores } = useTema();
     const telefono = orden.cliente?.telefono || orden.contacto.telefono;
-    const lat = orden.lat ?? orden.cliente?.lat ?? null;
-    const lon = orden.lon ?? orden.cliente?.lon ?? null;
-    const comoLlegar = enlaceComoLlegar(lat, lon, orden.direccion);
+    const comoLlegar = enlaceComoLlegar(orden);
     return (
         <Tarjeta testID="cliente-orden">
             <View style={estilos.cabezaCliente}>

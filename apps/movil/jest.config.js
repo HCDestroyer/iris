@@ -9,7 +9,9 @@ module.exports = {
     // La primera prueba de cada archivo carga React Native y el motor (en frío, sin caché, pasa de 5 s).
     testTimeout: 30_000,
     // lucide-react-native publica ESM en .mjs (que Jest no transforma): en pruebas, su build CommonJS.
+    // El mapa (MapLibre) es nativo: en pruebas, el doble de `prueba/mapa-falso.tsx`.
     moduleNameMapper: {
+        "^@maplibre/maplibre-react-native$": "<rootDir>/prueba/mapa-falso.tsx",
         "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",
     },
     // Los de jest-expo más HeroUI Native y Uniwind, que se publican como ESM (con pnpm, la ruta
