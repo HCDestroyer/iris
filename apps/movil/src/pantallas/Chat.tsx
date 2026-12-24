@@ -34,20 +34,12 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "
 import { Image, Linking, RefreshControl, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Aviso, Boton, BotonRedondo, Campo, CampoMensaje, Cargando, Dialogo, EvitarTeclado, Pila, Texto, Titulo, Tocable, TocableLargo, useAltoTeclado } from "../componentes";
+import { useAhora } from "../campo/ahora";
 import { useChat, useChatOpcional, useConversacion } from "../campo/chat";
 import { useCampo } from "../campo/contexto";
 import { useSeguirFinal } from "../campo/seguir-final";
 import { entorno } from "../entorno";
 import { useTema } from "../tema/tema";
-
-function useAhora(cadaMs: number): number {
-    const [ahora, setAhora] = useState(() => Date.now());
-    useEffect(() => {
-        const t = setInterval(() => setAhora(Date.now()), cadaMs);
-        return () => clearInterval(t);
-    }, [cadaMs]);
-    return ahora;
-}
 
 function Contador({ n }: { n: number }) {
     const { colores } = useTema();

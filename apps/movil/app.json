@@ -55,6 +55,7 @@
                     "fondoOscuro": "#0B0F1A"
                 }
             ],
+            "@maplibre/maplibre-react-native",
             "expo-sqlite",
             "expo-secure-store",
             [

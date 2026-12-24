@@ -80,22 +80,10 @@ function metros(a: PuntoMapa, b: PuntoMapa): number {
     return Math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 111_195;
 }
 
-/**
- * Dónde se parte el recorrido: en la última hecha o, si ya no está en el teléfono (se bajó el paquete
- * después de cerrarla), retrocediendo desde la primera pendiente lo que mide su tramo.
- */
-function corteTrazo(trazo: readonly PuntoMapa[], hecha: PuntoMapa | null, primera: { punto: PuntoMapa | null; distanciaM: number | null } | null): number {
-    if (trazo.length === 0) {
-        return 0;
-    }
-    if (hecha) {
-        return masCercano(trazo, hecha);
-    }
-    if (!primera?.punto || primera.distanciaM === null) {
-        return 0;
-    }
-    let i = masCercano(trazo, primera.punto);
-    for (let resta = primera.distanciaM; i > 0; i -= 1) {
+/** Desde el vértice más cercano a la parada, retrocede lo que mide su tramo: ahí empezó. */
+function inicioDelTramo(trazo: readonly PuntoMapa[], punto: PuntoMapa, distanciaM: number): number {
+    let i = masCercano(trazo, punto);
+    for (let resta = distanciaM; i > 0; i -= 1) {
         const [a, b] = [trazo[i - 1], trazo[i]];
         resta -= a && b ? metros(a, b) : 0;
         if (resta < 0) {
@@ -103,6 +91,33 @@ function corteTrazo(trazo: readonly PuntoMapa[], hecha: PuntoMapa | null, primer
         }
     }
     return i;
+}
+
+/**
+ * Hasta qué vértice va lo ya hecho: la parada terminada justo antes de la primera pendiente. Si esa ya
+ * no está en el teléfono (se bajó el paquete después de cerrarla), donde empieza el tramo de la
+ * pendiente. Sin nada terminado antes, 0. Sin nada pendiente, todo; pero si las últimas paradas se
+ * movieron o cancelaron, solo hasta la última terminada (si su ubicación sigue en el teléfono).
+ */
+function corteTrazo<O extends OrdenRuta>(trazo: readonly PuntoMapa[], enRuta: ReadonlyMap<number, { posicion: number }>, paradas: readonly ParadaMapa<O>[], totalParadas: number): number {
+    const suyas = paradas.filter((p) => enRuta.has(p.orden.id));
+    const primera = suyas.filter((p) => p.estado !== "hecha").sort((a, b) => a.numero - b.numero)[0];
+    if (!primera) {
+        const [ultima] = [...enRuta].sort(([, a], [, b]) => b.posicion - a.posicion);
+        const punto = ultima && ultima[1].posicion < totalParadas ? suyas.find((p) => p.orden.id === ultima[0])?.punto : null;
+        return punto && trazo.length > 0 ? masCercano(trazo, punto) : Math.max(0, trazo.length - 1);
+    }
+    // La API solo manda las vivas (están en el teléfono) y las terminadas: una que falta aquí, terminó.
+    const pendientes = new Set(suyas.filter((p) => p.estado !== "hecha").map((p) => p.orden.id));
+    const [anterior] = [...enRuta].filter(([id, p]) => p.posicion < primera.numero && !pendientes.has(id)).sort(([, a], [, b]) => b.posicion - a.posicion);
+    if (!anterior || trazo.length === 0) {
+        return 0;
+    }
+    const hecha = suyas.find((p) => p.orden.id === anterior[0])?.punto;
+    if (hecha) {
+        return masCercano(trazo, hecha);
+    }
+    return primera.punto && primera.distanciaM !== null ? inicioDelTramo(trazo, primera.punto, primera.distanciaM) : 0;
 }
 
 /** Número de la orden en la ruta publicada (el mismo en la lista y en el mapa); `null` si no está. */
@@ -145,12 +160,7 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
     });
     const pendientes = paradas.filter((p) => p.estado !== "hecha");
     const trazo = leerTrazo(ruta);
-    const hechas = paradas
-        .filter((p) => p.estado === "hecha" && p.punto && enRuta.has(p.orden.id))
-        .sort((a, b) => a.numero - b.numero);
-    const primera = pendientes.filter((p) => enRuta.has(p.orden.id)).sort((a, b) => a.numero - b.numero)[0];
-    // Con todo hecho no queda nada por recorrer; si aún no empieza (la primera es la 1), tampoco se parte.
-    const corte = hechas.length === 0 && primera?.numero === 1 ? 0 : corteTrazo(trazo, hechas[hechas.length - 1]?.punto ?? null, primera ?? null);
+    const corte = corteTrazo(trazo, enRuta, paradas, ruta?.totalParadas ?? 0);
     const total = new Set([...(ruta?.ordenIds ?? []), ...suyas.map((o) => o.id)]).size;
     return {
         paradas,
@@ -158,7 +168,8 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
         total,
         faltan: activas,
         trazoHecho: corte > 0 ? trazo.slice(0, corte + 1) : [],
-        trazoPorHacer: trazo.slice(corte),
+        // Lo que sobra de paradas movidas o canceladas no se dibuja: ya no le toca.
+        trazoPorHacer: corte < trazo.length - 1 && pendientes.some((p) => enRuta.has(p.orden.id)) ? trazo.slice(corte) : [],
         salida: ruta?.salidaLat != null && ruta.salidaLon != null ? [ruta.salidaLon, ruta.salidaLat] : null,
         // Sin ruta, o con una parada que no trae su tramo, no se inventa un total.
         faltanM: conRuta && pendientes.length > 0 && pendientes.every((p) => p.distanciaM !== null) ? pendientes.reduce((n, p) => n + (p.distanciaM ?? 0), 0) : null,

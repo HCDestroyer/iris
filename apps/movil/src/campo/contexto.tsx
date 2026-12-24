@@ -6,7 +6,7 @@ import type { TonoEstado, Vista } from "@iris/sync/campo";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { SesionCampo } from "../sesion/sesion";
 import type { FotoTomada } from "./foto";
-import type { Posicion } from "./gps-nativo";
+import type { OpcionesPosicion, Posicion } from "./gps-nativo";
 import { irA, pilaInicial, retroceder } from "./navegacion";
 import type { EstadoRastreo, RastreoUbicacion } from "./ubicacion";
 
@@ -21,8 +21,8 @@ export type Notificacion = { tono: TonoEstado; texto: string; accion?: AccionNot
 export interface ServiciosNativos {
     /** Cámara del sistema con compresión; `null` si se cancela. */
     tomarFoto: () => Promise<FotoTomada | null>;
-    /** GPS para una acción si el permiso ya está dado (nunca pregunta). */
-    posicion: (esperaMs?: number) => Promise<Posicion | null>;
+    /** GPS para una acción si el permiso ya está dado (nunca pregunta); el mapa, `sinDialogo`. */
+    posicion: (esperaMs?: number, opciones?: OpcionesPosicion) => Promise<Posicion | null>;
     /** ¿Hay red? (la notificación dice «Enviando…» o «al volver la señal»). */
     enLinea: () => boolean;
     /** ¿Ya dio el permiso de ubicación? (el chat ofrece compartirla solo entonces; nunca pregunta). */

@@ -75,6 +75,23 @@ describe("mi ruta de hoy en el mapa", () => {
         expect(ubicacionOrden({ lat: 14.6, lon: null })).toBeNull();
     });
 
+    it("parte el recorrido bien en los bordes: todo hecho, nada hecho y una cerrada que falta", () => {
+        const partes = (ordenes: OrdenVista[], r: RutaCampo = ruta) => {
+            const m = rutaMapa({ ordenes, ruta: r });
+            return [m.trazoHecho.length, m.trazoPorHacer.length];
+        };
+        // Todas terminadas, con y sin ellas en el teléfono: nada por recorrer.
+        expect(partes([])).toEqual([5, 0]);
+        expect(partes([vista(1, { estado: "cerrada" }), vista(2, { estado: "fallida" }), vista(3, { estado: "cerrada" })])).toEqual([5, 0]);
+        // La primera parada se movió a otro día y no se ha hecho ninguna: nada sale como hecho.
+        expect(partes([vista(2), vista(3)], { ...ruta, ordenIds: [2, 3], paradas: [parada(2, 3), parada(3, 4)] })).toEqual([0, 5]);
+        // Hizo la 1 y las otras dos se movieron a otro día: lo que no recorrió no sale como hecho ni por hacer.
+        expect(partes([vista(1, { estado: "cerrada" })], { ...ruta, ordenIds: [1], paradas: [parada(1, 2)] })).toEqual([3, 0]);
+        // La 1 sigue en el teléfono (fotos por subir) y la 2, también cerrada, ya no: corta en la 2.
+        const corta = { ...ruta, paradas: [parada(1, 2), parada(2, 3), { ...parada(3, 4), distanciaM: 1090 }] };
+        expect(rutaMapa({ ordenes: [vista(1, { estado: "cerrada" }), vista(3)], ruta: corta }).trazoPorHacer[0]).toEqual([-90.52, 14.6]);
+    });
+
     it("sin ruta publicada: las órdenes por cita, sin trazo", () => {
         const r = rutaMapa({ ordenes: [vista(1), vista(2, { lat: null, lon: null }), vista(3, { reasignada: true }), vista(4, { estado: "cancelada" })], ruta: null });
         expect(r.paradas.map((p) => [p.numero, p.punto])).toEqual([[1, [-90.51, 14.6]], [2, null]]);

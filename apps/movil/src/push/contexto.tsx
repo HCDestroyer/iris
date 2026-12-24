@@ -130,7 +130,7 @@ export function ProveedorPush({ servicio, api, registro, claves, empresa, baseUr
             navegar(destino);
             if (res.comoLlegar && destino.tipo === "orden") {
                 const o = motor.obtenerOrden(destino.id);
-                const url = o ? enlaceComoLlegar(o.lat ?? o.cliente?.lat ?? null, o.lon ?? o.cliente?.lon ?? null, o.direccion) : null;
+                const url = o ? enlaceComoLlegar(o) : null;
                 if (url) {
                     await Linking.openURL(url);
                 }

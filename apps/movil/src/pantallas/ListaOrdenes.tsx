@@ -4,8 +4,8 @@
 // da `@iris/sync` (ruta publicada o hora de la cita). Con error al bajar el paquete se ve
 // «Reintentar» y nunca un total inventado.
 import type { OrdenVista, RutaCampo } from "@iris/sync";
-import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
-import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
+import { accionPrincipal, anilloAvance, ESTADOS_TEXTO, horaCorta, hoyEnGuatemala, intercalarTareas, mosaicoPorRecibir, mosaicoRuta, nombreCliente, numeroEnRuta, resumenHoy, tareasDelDia, TIPOS_ORDEN, ventanaCita } from "@iris/sync/campo";
+import { CalendarX, ChevronRight, Clock, CloudUpload, ListChecks, Map as MapIcono, MapPin, Play, RefreshCw, Route, TriangleAlert, UserX } from "lucide-react-native";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { Aviso, Boton, BotonRedondo, EsqueletoFilas, Insignia, Pila, Texto, Tocable } from "../componentes";
@@ -39,7 +39,8 @@ export function ListaOrdenes({ carga, bajarPaquete }: { carga: CargaPaquete; baj
         (o) => (conRuta ? paradaDe(estado.ruta, o.id)?.llegadaEstimada : null) ?? o.cita?.inicio ?? o.programadaInicio,
         tareas,
     );
-    const posicion = (o: OrdenVista) => (conRuta ? (estado.ruta?.ordenIds?.indexOf(o.id) ?? -1) + 1 || null : null);
+    // El número de la ruta publicada, el mismo que en el mapa.
+    const posicion = (o: OrdenVista) => numeroEnRuta(estado.ruta, o.id);
 
     return (
         <Pila espacio={16}>
@@ -161,7 +162,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
     const hora = horaCorta(orden.cita?.inicio ?? orden.programadaInicio);
     const anillo = anilloAvance(orden);
     const principal = accionPrincipal(orden);
-    const comoLlegar = enlaceComoLlegar(orden.lat ?? orden.cliente?.lat ?? null, orden.lon ?? orden.cliente?.lon ?? null, orden.direccion);
+    const comoLlegar = enlaceComoLlegar(orden);
     return (
         <View accessibilityLabel="Siguiente orden" testID="siguiente-orden" style={[estilos.heroe, { backgroundColor: campo.heroe, borderColor: campo.heroeBorde, shadowColor: campo.sombra }]}>
             <Tocable etiqueta={`${orden.numero}, ${nombre}`} alPresionar={() => navegar({ tipo: "orden", id: orden.id })} estilo={estilos.cuerpoHeroe}>
@@ -262,11 +263,19 @@ function Mosaicos() {
     const tintaRecibir = aviso ? colores.advertencia : colores.texto;
     return (
         <View accessibilityLabel="Resumen del día" style={estilos.mosaicos}>
-            <View testID="mosaico-ruta" style={[estilos.mosaico, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
-                <Texto suave>Ruta de hoy</Texto>
+            <Tocable
+                etiqueta={`Ruta de hoy: ${ruta.valor}, ${ruta.detalle}. Ver en el mapa`}
+                testID="mosaico-ruta"
+                alPresionar={() => navegar({ tipo: "mapa" })}
+                estilo={[estilos.mosaico, { backgroundColor: campo.panel, borderColor: colores.borde }]}
+            >
+                <View style={estilos.cabezaMosaico}>
+                    <Text style={[estilos.etiquetaMosaico, { color: colores.textoSuave }]}>Ruta de hoy</Text>
+                    <MapIcono size={16} color={colores.primario} />
+                </View>
                 <Text style={[estilos.valorMosaico, { color: colores.texto }]}>{ruta.valor}</Text>
                 <Text style={[estilos.detalleMosaico, { color: colores.textoSuave }]}>{ruta.detalle}</Text>
-            </View>
+            </Tocable>
             <Tocable
                 etiqueta={recibir ? `Por recibir: ${recibir.valor}, ${recibir.detalle}` : "Por recibir: sin leer"}
                 testID="mosaico-recibir"
@@ -337,6 +346,7 @@ const estilos = StyleSheet.create({
     textoAnillo: { position: "absolute", fontSize: 15, fontWeight: "700" },
     mosaicos: { flexDirection: "row", gap: 10 },
     mosaico: { flex: 1, gap: 6, padding: 14, borderRadius: 22, borderWidth: 1, alignItems: "flex-start", justifyContent: "flex-start" },
+    cabezaMosaico: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch" },
     etiquetaMosaico: { fontSize: 13 },
     valorMosaico: { fontSize: 24, fontWeight: "700", letterSpacing: -0.48 },
     detalleMosaico: { fontSize: 12, fontWeight: "500" },
