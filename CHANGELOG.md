@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.56.0](https://github.com/HCDestroyer/iris/compare/v0.55.0...v0.56.0) (2026-12-24)
+
+
+### Funcionalidades
+
+* **agenda:** autoruta con ahorro, prioridad, punto de partida y recálculo ([#427](https://github.com/HCDestroyer/iris/issues/427)) ([2d304f9](https://github.com/HCDestroyer/iris/commit/2d304f94f9955504096e0de73fb6ca08c7be6887))
+* **campo:** avisos en vivo para el mapa del despacho (SSE) ([#428](https://github.com/HCDestroyer/iris/issues/428)) ([19442d9](https://github.com/HCDestroyer/iris/commit/19442d9a28c99873c972866c566121d49cc87871))
+* **campo:** mi ruta de hoy en el mapa de la app nativa ([#432](https://github.com/HCDestroyer/iris/issues/432)) ([31fd072](https://github.com/HCDestroyer/iris/commit/31fd0725454cf5844b36da0c5b42c273f9668934))
+* **campo:** mi ruta de hoy en el mapa, también sin señal ([#434](https://github.com/HCDestroyer/iris/issues/434)) ([2a0bcf2](https://github.com/HCDestroyer/iris/commit/2a0bcf2a6991bdece9fdc7c0e8c0f11944a68220))
+* **infra:** preparar las calles de OSRM en producción con irisctl maps ([#426](https://github.com/HCDestroyer/iris/issues/426)) ([71171c1](https://github.com/HCDestroyer/iris/commit/71171c1b487bfc86aa4d4ecddbd2540b540e5745))
+* **nucleo:** demo de Argos + Iris como empresa de prueba ([#430](https://github.com/HCDestroyer/iris/issues/430)) ([e3f36b6](https://github.com/HCDestroyer/iris/commit/e3f36b6715b6fe65269cd931753a07d81535516a))
+* **panel:** el nombre del cliente en las paradas de la ruta ([#435](https://github.com/HCDestroyer/iris/issues/435)) ([231fde1](https://github.com/HCDestroyer/iris/commit/231fde158917915ea565769ce6c961e346aff068))
+* **panel:** Mapa con las rutas de hoy, ahorro, punto de partida y en vivo ([#433](https://github.com/HCDestroyer/iris/issues/433)) ([35afd6f](https://github.com/HCDestroyer/iris/commit/35afd6f94df7996754f2028874a3a0e93302a206))
+* **sync:** la ruta del día llega al teléfono con su recorrido ([#429](https://github.com/HCDestroyer/iris/issues/429)) ([800d98b](https://github.com/HCDestroyer/iris/commit/800d98bbfcdef3f7a753dfad81eadef014ecb140))
+
+
+### Correcciones
+
+* **integracion:** seguimiento de la demo ([#430](https://github.com/HCDestroyer/iris/issues/430)) ([#436](https://github.com/HCDestroyer/iris/issues/436)) ([7a4ce6f](https://github.com/HCDestroyer/iris/commit/7a4ce6f136082f2e00e2c4cfce0ea14c73a4dd7d))
+
 ## [0.55.0](https://github.com/HCDestroyer/iris/compare/v0.54.0...v0.55.0) (2026-12-18)
 
 
