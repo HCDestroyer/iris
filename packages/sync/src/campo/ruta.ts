@@ -39,10 +39,13 @@ export interface RutaMapa<O> {
     aproximada: boolean;
 }
 
-type OrdenRuta = Pick<OrdenVista, "id" | "estado" | "reasignada" | "lat" | "lon" | "finalizadaEn">;
+type OrdenRuta = Pick<OrdenVista, "id" | "estado" | "reasignada" | "lat" | "lon" | "finalizadaEn" | "cliente">;
 
-function puntoDe(o: { lat: number | null; lon: number | null }): PuntoMapa | null {
-    return o.lat !== null && o.lon !== null ? [o.lon, o.lat] : null;
+/** La ubicación de la orden o, si no trae, la del cliente: la misma de «Cómo llegar». */
+function puntoDe(o: Pick<OrdenRuta, "lat" | "lon" | "cliente">): PuntoMapa | null {
+    const lat = o.lat ?? o.cliente?.lat ?? null;
+    const lon = o.lon ?? o.cliente?.lon ?? null;
+    return lat !== null && lon !== null ? [lon, lat] : null;
 }
 
 /** Índice del vértice del trazo más cercano al punto (a esta escala basta con corregir la longitud). */
@@ -115,13 +118,13 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
     const { siguiente, activas } = resumenHoy(suyas);
     const enRuta = new Map((ruta?.paradas ?? []).map((p) => [p.ordenId, p]));
     // Las que no están en la ruta (entraron después de publicarla) se numeran al final.
-    let ultimo = Math.max(ruta?.totalParadas ?? 0, ...[...enRuta.values()].map((p) => p.posicion));
+    let ultimo = Math.max(ruta?.totalParadas ?? 0, ruta?.ordenIds?.length ?? 0, ...[...enRuta.values()].map((p) => p.posicion));
     const paradas = suyas.map((orden, i): ParadaMapa<O> => {
         const p = enRuta.get(orden.id);
         const hecha = orden.estado === "cerrada" || orden.estado === "fallida";
         return {
             orden,
-            numero: p?.posicion ?? (conRuta ? (ultimo += 1) : i + 1),
+            numero: numeroEnRuta(ruta, orden.id) ?? (conRuta ? (ultimo += 1) : i + 1),
             punto: puntoDe(orden),
             estado: hecha ? "hecha" : orden.id === siguiente?.id ? "siguiente" : "pendiente",
             llegadaEstimada: p?.llegadaEstimada ?? null,

@@ -63,6 +63,15 @@ describe("mi ruta de hoy en el mapa", () => {
         expect([numeroEnRuta(ruta, 99), numeroEnRuta(null, 1), numeroEnRuta({ ordenIds: [7, 8] }, 8)]).toEqual([null, null, 2]);
     });
 
+    it("un paquete viejo sin el detalle de paradas numera igual que la lista; sin ubicación usa la del cliente", () => {
+        const vieja: RutaCampo = { id: 9, ordenIds: [1, 2, 3] };
+        const cliente = { ...ordenDePrueba(3).cliente, id: 1, nombre: "Ana", lat: 14.7, lon: -90.6 } as OrdenVista["cliente"];
+        const r = rutaMapa({ ordenes: [vista(2), vista(3, { lat: null, lon: null, cliente }), vista(8)], ruta: vieja });
+        expect(r.paradas.map((p) => p.numero)).toEqual([2, 3, 4]);
+        expect(numeroEnRuta(vieja, 3)).toBe(3);
+        expect(r.paradas[1]?.punto).toEqual([-90.6, 14.7]);
+    });
+
     it("sin ruta publicada: las órdenes por cita, sin trazo", () => {
         const r = rutaMapa({ ordenes: [vista(1), vista(2, { lat: null, lon: null }), vista(3, { reasignada: true }), vista(4, { estado: "cancelada" })], ruta: null });
         expect(r.paradas.map((p) => [p.numero, p.punto])).toEqual([[1, [-90.51, 14.6]], [2, null]]);
