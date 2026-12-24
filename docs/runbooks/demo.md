@@ -9,7 +9,7 @@ clientes** y **nunca toca otra empresa**.
 > Estado: hechos la marca por empresa, los cortes por salida, los destinos ficticios, el filtro de
 > la historia hacia Argos, `iris empresa demo`, `iris demo --empresa N` con usuarios, tickets, campo,
 > agenda y ventas, `--reiniciar` por empresa y la franja «Demo». La bandera global `IRIS_DEMO` ya no
-> existe. Bandeja y llamadas de la siembra: siguiente entrega.
+> existe. Hecha también la siembra de la bandeja de WhatsApp y de las llamadas.
 
 ## 1. Garantías
 
@@ -54,6 +54,12 @@ mensaje de un cliente real.
 | Reconexión temporal desde la bandeja | la empresa activa | 422 `empresa_demo` |
 | Otras escrituras en Argos (comprobantes, promesas, contactos, alta de prospecto…) y lecturas | | **siguen**: el demo en vivo muestra la integración con Argos |
 | Webhooks a Argos | la del webhook | siguen en vivo; **los de la historia que genera `iris demo` no salen** (§3) |
+
+**Pendiente (sin corte todavía):** en los números de WhatsApp de una empresa demo, «Probar» el número,
+comprobar o cambiar los ajustes de llamadas y las acciones de una llamada entrante (aceptar, rechazar,
+colgar) llaman a la Graph API sin preguntar `demo.Cortar`. En los números de ficción que crea
+`iris demo` fallan (credenciales inventadas, número que Meta no conoce), pero la petición sale: no se
+tocan en el demo en vivo hasta que tengan su corte. La siembra no deja nada de eso pendiente (§3).
 
 Del lado de Argos (argos-isp#491): la historia de su empresa demo no sale como webhooks hacia Iris y
 RADIUS rechaza sus servicios.
@@ -105,10 +111,11 @@ Guatemala): mismos clientes, mismos textos, mismas proporciones. Cantidades para
 | | cerrados con SLA cumplido ~85 %, vencido ~15 %; **escalados** ~8 %; **fusionados** ~3 % | |
 | | mensajes públicos e internos (1–6 por ticket), respuestas del agente y del cliente | ~19 000 |
 | | **encuestas** en ~60 % de los resueltos (calificación sesgada a 4–5; ~6 % ≤ 2 con alerta) | ~2 700 |
-| **Bandeja WhatsApp** | conversaciones sobre un número de la empresa demo (nada sale: §1); colas Soporte, Cobros y Ventas; 8 etiquetas; respuestas rápidas | |
-| | conversaciones de 6 meses: ~85 % resueltas, el resto abiertas (sin asignar, asignadas, esperando al cliente); asignaciones y traspasos, notas internas con mención, vínculo al ticket | ~2 000 |
-| | mensajes (3–15 por conversación, del cliente y del agente) | ~16 000 |
-| Llamadas | registradas en la bandeja: contestadas, perdidas con devolución, con nota | ~300 |
+| **Bandeja WhatsApp** | dos números de ficción de la empresa demo (`+44 7700 900xxx`; nada sale: §1): Soporte (usos soporte y cobros, con llamadas) y Ventas; colas Soporte (los 6 de soporte), Cobros (2 de soporte y caja) y Ventas (los 3 de ventas), con el supervisor; 8 etiquetas; 6 respuestas rápidas | |
+| | conversaciones de 6 meses (una por número y canal, con 1 a 3 episodios): en Soporte ~80 % de los clientes con un teléfono de ficción único; en Ventas ~16 % de los clientes y ~24 % de interesados sin cliente (bloque de Iris `+44 20 7946 0xxx`). Las de clientes se asocian solas por el teléfono de la instantánea | ~3 000 |
+| | tomadas o asignadas por el supervisor, idas y vueltas, respuestas rápidas, etiquetas (~70 %), notas internas con mención (~15 %), traspasos a Cobros, tickets creados desde la conversación (~20 % de las de soporte con cliente) y leídos por el estado `read` de Meta; resueltas casi todas, abiertas o sin tomar las más recientes | |
+| | mensajes del cliente, del agente y automáticos | ~20 000 |
+| **Llamadas** | entrantes de WhatsApp al número de Soporte (~50 % de sus episodios): ~60 % contestadas en el panel (1 a 12 min; cuelga el cliente o el agente; ~45 % anotadas), el resto perdidas con su devolución y el mensaje «No pudimos contestar»; las devoluciones de más de 3 días las cierra un agente (descartada) y el cliente vuelve a escribir | ~1 400 |
 | **Campo** | zonas (las de Argos de esa empresa; si no hay, 4 locales), 4 cuadrillas, 12 fichas de técnico con turnos de 07:00 a 19:00 | |
 | | órdenes de 6 meses (hoy y la semana: instalación 35 %, visita 40 %, mantenimiento 5 %, retiro 10 %, cambio de equipo 10 %; la historia, con más visitas y mantenimientos: 70 % y 10 %), en todos los estados (pendiente, programada, en camino, en sitio, pausada, cerrada, fallida, cancelada), cada una con su cita sin solapes (hueco único por técnico); las instalaciones, sobre los servicios **pendientes de instalación** de Argos | ~1 400 |
 | | **cerradas solo visitas y mantenimientos**: checklist sin fotos (las de esas plantillas son opcionales) y firma como trazo SVG inventado (sin PNG). Las instalaciones, retiros y cambios de la historia terminan fallidas o canceladas: cerrarlas exige fotos y equipos y manda escrituras a Argos (activación, comodato, inventario) | |
@@ -117,7 +124,9 @@ Guatemala): mismos clientes, mismos textos, mismas proporciones. Cantidades para
 
 No genera: adjuntos binarios (fotos y PNG de firmas: los ítems de foto quedan sin marcar y solo se
 cierran órdenes cuyas fotos son opcionales), rutas del día ni posiciones GPS (frente de mapa y rutas, otra sesión),
-cobros, activaciones ni bienvenidas en Argos (son escrituras en Argos).
+cobros, activaciones ni bienvenidas en Argos (son escrituras en Argos). En la bandeja: boletas,
+promesas, reconexiones ni cuentas (escriben o leen en Argos), plantillas de WhatsApp, avisos, el
+asistente de IA, la centralita ni llamadas salientes.
 
 ### Por los casos de uso
 
@@ -140,8 +149,23 @@ Excepciones justificadas (a esta escala, o porque el caso de uso no existe):
 
 - **Encuestas:** el caso de uso público pide el token del enlace; el demo lo pide con el caso de uso
   `enviar` y responde con el `responder` público (sin correo: el canal es `enlace`).
-- **Mensajes del cliente en la bandeja:** entran por el mismo caso de uso que un webhook de Meta
-  (mensaje entrante) sobre el canal `simulado`, sin pasar por HTTP.
+- **Bandeja sin HTTP ni sesión:** la mensajería corre en el proceso del comando
+  (`demo.ModuloMensajeria`, con el reloj del demo y sin red hacia Meta). Los mensajes, los estados
+  `read` y los eventos de llamada del cliente entran por el **receptor real del webhook de Meta**
+  (`RecibirWebhookMeta`, firmado con el secreto del número, nuevo en cada corrida y solo en memoria) y
+  se guardan en `mensajeria.entrantes` como cualquier webhook; la siembra los procesa con la función
+  del job (`ProcesarEntrante`). Lo del agente sale por el job de envío (`EnviarMensajeConv`), que en
+  una empresa demo no llama al canal: queda entregado con id `demo:…` (lo comprueba la prueba con una
+  Graph API falsa que no recibe nada). La siembra corre en línea esos dos jobs (`mensajeria/en_linea.go`).
+- **Llamadas sin Meta ni motor de voz:** connect y terminate entran por el webhook; contestar es lo
+  del panel (encender «Recibir llamadas», reclamar, contestar con una respuesta SDP de navegador,
+  confirmar el medio, colgar) con el usuario de demo. Lo que iría a la Graph API (pre_accept, accept,
+  terminate y los ajustes del número) lo atiende `demo.GraphSinRed`, sin red: el número demo no existe
+  en WhatsApp. No hay audio, grabación, transcripción ni asistente de voz (piden el motor real), y
+  ninguna devolución queda «hecha»: devolver es una saliente y en una empresa demo responde 422
+  `empresa_demo`; por eso se descartan. Ninguna llamada queda viva ni con una acción con Meta
+  pendiente (el proceso de mensajería la mandaría a Meta), y al terminar los agentes quedan no
+  disponibles y con «Recibir llamadas» apagado.
 - **Cierre de órdenes sin binarios:** campo se arma para la siembra con
   `campo.SinAdjuntosObligatorios` (`demo.ModulosCampo`): la firma de una visita queda como trazo SVG
   sin su PNG. Por eso solo se cierran visitas y mantenimientos, cuyas plantillas no exigen fotos.
@@ -157,7 +181,8 @@ Excepciones justificadas (a esta escala, o porque el caso de uso no existe):
   Volver a correr con la misma semilla completa lo que falte y no duplica: un corte a la mitad se
   retoma. Otra semilla sobre un demo ya sembrado se rechaza: primero `--reiniciar`.
 - **`--reiniciar`** borra solo las filas del registro **de esa empresa** (y lo que cuelga de ellas) en
-  `soporte`, `campo`, `agenda`, `comercial` y `mensajeria`, en una transacción auditada
+  `soporte`, `campo`, `agenda`, `comercial` y `mensajeria` (conversaciones con sus mensajes, llamadas y
+  devoluciones; números, colas, etiquetas y respuestas rápidas), en una transacción auditada
   (`demo.reiniciar`). Si algo de otra empresa o fuera de esos esquemas referencia una fila del demo,
   falla sin borrar nada. Conserva los usuarios del demo (sus contraseñas siguen valiendo), la
   instantánea de Argos, el conector y el outbox ya publicado.
@@ -183,13 +208,18 @@ su correo y una contraseña al azar que no se vuelve a mostrar (no va al repo ni
 pide cambiarla al entrar). Los 27 usuarios quedan asignados **solo a la empresa demo**.
 
 Medido (24 dic 2026, Postgres local, empresa de prueba con 2500 clientes, `--hoy 2026-12-03`):
-**4 min 58 s**. 27 usuarios; 5000 tickets (4423 cerrados, 254 resueltos, 205 abiertos, 95 nuevos, 23
-en espera), 30 975 mensajes, 366 escalados, 7 fusionados (solo con un ticket abierto del mismo
-cliente), 2755 encuestas respondidas y 1915 pendientes; 1400 órdenes (874 cerradas, 230 canceladas,
-169 fallidas, 90 programadas, 20 en sitio, 17 pendientes) con 38 citas el día de referencia y 128 en
-su semana; 500 prospectos (93 nuevos, 91 contactados, 86 en factibilidad, 77 cotizados, 48 con
-contrato en borrador, 105 perdidos); 64 845 acciones auditadas y 70 373 eventos en el outbox, todos
-marcados como historia (no salen a Argos). Bandeja y llamadas se suman después.
+**10 min 6 s** (la bandeja, unos 5). 27 usuarios; 5287 tickets (5000 de la historia y 287 creados
+desde una conversación; 4423 cerrados, 532 resueltos, 205 abiertos, 104 nuevos, 23 en espera), 31 540
+mensajes, 366 escalados, 7 fusionados (solo con un ticket abierto del mismo cliente), 2755 encuestas
+respondidas y 2193 pendientes; 1400 órdenes (874 cerradas, 230 canceladas, 169 fallidas, 90
+programadas, 20 en sitio, 17 pendientes) con 38 citas el día de referencia y 128 en su semana; 500
+prospectos (93 nuevos, 91 contactados, 86 en factibilidad, 77 cotizados, 48 con contrato en borrador,
+105 perdidos); **3000 conversaciones** (2000 en Soporte, 1000 en Ventas; 2748 resueltas, 193 abiertas,
+59 esperando al cliente) con 11 822 mensajes del cliente, 7523 del agente o automáticos (todos
+entregados con id `demo:…`), 1990 notas internas y 10 825 eventos del hilo; 1605 etiquetadas, 177
+traspasos a Cobros y 287 tickets vinculados; **1408 llamadas** (869 contestadas, 539 perdidas; 399
+anotadas; 478 devoluciones descartadas y 61 pendientes). 100 981 acciones auditadas y 105 204 eventos
+en el outbox, todos marcados como historia (no salen a Argos).
 
 ## 5. Qué necesita de Argos
 

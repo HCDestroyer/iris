@@ -19,6 +19,8 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/comercial"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
@@ -66,6 +68,9 @@ type Dependencias struct {
 	// Comercial arma comercial con el reloj y el campo de la siembra (lector de planes:
 	// PlanesInstantanea; sin Documentos, los PDF se generan al pedirlos).
 	Comercial func(reloj func() time.Time, cmp *campo.Modulo) *comercial.Modulo
+	// Mensajeria arma la mensajería con el reloj, el soporte y la cola en línea de la siembra, sin red
+	// hacia Meta (ModuloMensajeria).
+	Mensajeria func(reloj func() time.Time, sop *soporte.Modulo, encolar conector.Encolador) *mensajeria.Modulo
 }
 
 // Resumen de la corrida: por área, cuántos se crearon y cuántos ya estaban.
@@ -97,6 +102,8 @@ type Sembrador struct {
 	ag         *agenda.Modulo
 	cmp        *campo.Modulo
 	com        *comercial.Modulo
+	msj        *mensajeria.Modulo
+	cola       *colaEnLinea
 	columnas   map[string][]string // columnas de fecha por tabla (fechas.go)
 }
 
@@ -154,6 +161,10 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 	if d.Comercial != nil {
 		s.com = d.Comercial(s.reloj.Ahora, s.cmp)
 	}
+	s.cola = &colaEnLinea{}
+	if d.Mensajeria != nil {
+		s.msj = d.Mensajeria(s.reloj.Ahora, s.sop, s.cola.encolar)
+	}
 	if err := s.comprobar(ctx); err != nil {
 		return s.res, err
 	}
@@ -172,6 +183,7 @@ func Correr(ctx context.Context, d Dependencias, op Opciones) (Resumen, error) {
 		{"tickets", s.tickets},
 		{"campo", s.campoYAgenda},
 		{"ventas", s.ventas},
+		{"bandeja", s.bandeja},
 	}
 	for _, p := range pasos {
 		if err := p.f(ctx); err != nil {
@@ -287,7 +299,8 @@ func (s *Sembrador) imprimirResumen() {
 	w := s.op.Salida
 	_, _ = fmt.Fprintf(w, "Demo sembrado en la empresa %d (corrida %d, semilla %d, hoy %s): %d clientes de Argos.\n",
 		s.op.Empresa, s.res.Corrida, s.op.Semilla, s.op.Hoy.Format(time.DateOnly), s.res.Clientes)
-	for _, area := range []string{"usuarios", "tickets", "tickets_escalados", "tickets_fusionados", "encuestas", "ordenes", "prospectos"} {
+	for _, area := range []string{"usuarios", "tickets", "tickets_escalados", "tickets_fusionados", "encuestas", "ordenes", "prospectos",
+		"conversaciones", "tickets_conversacion", "llamadas"} {
 		_, _ = fmt.Fprintf(w, "  %-20s %d nuevos, %d ya estaban\n", area, s.res.Creados[area], s.res.Previos[area])
 	}
 	_, _ = fmt.Fprintf(w, "Duración: %s\n", s.res.Duracion)

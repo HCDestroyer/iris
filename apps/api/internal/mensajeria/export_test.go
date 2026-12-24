@@ -45,11 +45,6 @@ func (m *Modulo) DespacharWebhooks(ctx context.Context, bd nucleo.BD) error {
 	return m.despacharWebhooks(ctx, bd)
 }
 
-func (m *Modulo) ProcesarEntrante(ctx context.Context, id int64) error {
-	_, err := m.procesarMeta.Ejecutar(ctx, id)
-	return err
-}
-
 func (m *Modulo) VencerAvisos(ctx context.Context) (int, error) {
 	return m.vencerAvisos.Ejecutar(ctx, struct{}{})
 }

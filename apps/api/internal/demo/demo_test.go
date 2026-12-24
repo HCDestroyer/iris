@@ -4,14 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/demo"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
@@ -45,9 +51,22 @@ func contar(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 	return n
 }
 
+// llegadasMeta cuenta lo que llega a la Graph API falsa de las pruebas: la siembra nunca debe
+// llamar a Meta (los mensajes del agente los corta la empresa demo; las llamadas, GraphSinRed).
+var llegadasMeta atomic.Int64
+
+var metaFalsa = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	llegadasMeta.Add(1)
+	_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.real"}]}`))
+}))
+
 func dependencias(t *testing.T, pool *pgxpool.Pool) demo.Dependencias {
 	t.Helper()
 	claves, err := soporte.ClavesEncuestas(claveCifrado, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cif, err := nucleo.NuevoCifrador(claveCifrado)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +76,11 @@ func dependencias(t *testing.T, pool *pgxpool.Pool) demo.Dependencias {
 		},
 		Campo:     demo.ModulosCampo,
 		Comercial: demo.ModuloComercial(pool),
+		// Como demo.ModuloMensajeria, pero con la Graph API en un servidor falso que cuenta lo que le llega.
+		Mensajeria: func(reloj func() time.Time, sop *soporte.Modulo, encolar conector.Encolador) *mensajeria.Modulo {
+			return mensajeria.Nuevo(mensajeria.Config{Cifrador: cif, Ahora: reloj, Soporte: sop, Encolar: encolar,
+				MetaURL: metaFalsa.URL, HTTPMeta: metaFalsa.Client(), Llamadas: demo.GraphSinRed{}})
+		},
 	}
 }
 
@@ -68,6 +92,7 @@ func preparar(t *testing.T, pool *pgxpool.Pool, n int, marcar bool) {
 	exec(t, pool, `DELETE FROM demo.registro`)
 	exec(t, pool, `DELETE FROM demo.corridas`)
 	exec(t, pool, `TRUNCATE soporte.tickets, comercial.prospectos, campo.ordenes, agenda.tecnicos, agenda.cuadrillas CASCADE`)
+	exec(t, pool, `TRUNCATE mensajeria.conversaciones, mensajeria.canales, mensajeria.colas, mensajeria.etiquetas, mensajeria.respuestas_rapidas CASCADE`)
 	exec(t, pool, `DELETE FROM agenda.zonas WHERE origen = 'local'`)
 	exec(t, pool, `INSERT INTO integracion.argos_planes (id, nombre, activo, sincronizado_en) VALUES (501, 'Fibra 50', true, now()), (502, 'Fibra 100', true, now())
 		ON CONFLICT (id) DO NOTHING`)
@@ -86,10 +111,12 @@ func preparar(t *testing.T, pool *pgxpool.Pool, n int, marcar bool) {
 	exec(t, pool, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES ($1, 'ISP Real', 'argos'), ($2, 'Fibra Demo', 'argos') ON CONFLICT (id) DO NOTHING`, real, prueba)
 	exec(t, pool, `UPDATE nucleo.empresas SET demo = false, demo_origen = NULL WHERE id IN ($1, $2)`, real, prueba)
 	modo.Invalidar()
-	exec(t, pool, `INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, sincronizado_en)
-		SELECT g, $1, 'Cliente real ' || g, now() FROM generate_series(1, 60) g`, real)
-	exec(t, pool, `INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, sincronizado_en)
-		SELECT 1000 + g, $1, 'Cliente demo ' || g, now() FROM generate_series(1, $2) g`, prueba, n)
+	// Teléfonos de los bloques de ficción de Ofcom, como los del demo de Argos (argos-isp#491).
+	exec(t, pool, `INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, telefono, sincronizado_en)
+		SELECT g, $1, 'Cliente real ' || g, '+441214960' || lpad(g::text, 3, '0'), now() FROM generate_series(1, 60) g`, real)
+	exec(t, pool, `INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, telefono, sincronizado_en)
+		SELECT 1000 + g, $1, 'Cliente demo ' || g, '+44' || (ARRAY['1134960', '1144960', '1154960'])[g / 1000 + 1] || lpad((g % 1000)::text, 3, '0'), now()
+		FROM generate_series(1, $2) g`, prueba, n)
 	exec(t, pool, `INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, estado, sincronizado_en)
 		SELECT 10000 + id, empresa_id, id, CASE WHEN id % 10 = 0 THEN 'pendiente_instalacion' ELSE 'activo' END, now() FROM integracion.argos_clientes`)
 	exec(t, pool, `INSERT INTO comercial.prospectos (empresa_id, origen, nombre, direccion) VALUES ($1, 'panel', 'Prospecto real', 'Zona 1')`, real)
@@ -109,6 +136,9 @@ func fotoReal(t *testing.T, pool *pgxpool.Pool) string {
 		(SELECT count(*) FROM comercial.prospectos WHERE empresa_id = $1),
 		(SELECT count(*) FROM campo.ordenes WHERE empresa_id = $1),
 		(SELECT count(*) FROM agenda.cuadrillas WHERE empresa_id = $1),
+		(SELECT count(*) FROM mensajeria.conversaciones WHERE empresa_id = $1),
+		(SELECT count(*) FROM mensajeria.llamadas WHERE empresa_id = $1),
+		(SELECT count(*) FROM mensajeria.canales WHERE empresa_id = $1),
 		(SELECT count(*) FROM nucleo.usuarios_empresas WHERE empresa_id = $1),
 		(SELECT md5(string_agg(id || nombre, ',' ORDER BY id)) FROM integracion.argos_clientes WHERE empresa_id = $1),
 		(SELECT demo FROM nucleo.empresas WHERE id = $1))`, real).Scan(&s); err != nil {
@@ -226,7 +256,8 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 			t.Fatalf("falta el rol %s", rol)
 		}
 	}
-	if n := contar(t, pool, `SELECT count(*) FROM soporte.tickets WHERE empresa_id = $1`, prueba); n != 300 {
+	tickets := 300 + r.Creados["tickets_conversacion"] // los del demo y los creados desde una conversación
+	if n := contar(t, pool, `SELECT count(*) FROM soporte.tickets WHERE empresa_id = $1`, prueba); n != tickets {
 		t.Fatalf("tickets de la empresa demo: %d", n)
 	}
 	estados := contar(t, pool, `SELECT count(DISTINCT estado) FROM soporte.tickets WHERE empresa_id = $1`, prueba)
@@ -237,7 +268,7 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 		t.Fatal("la historia tiene tickets de meses atrás")
 	}
 	// La historia emite sus eventos (auditoría y outbox) marcados: no salen como webhooks a Argos.
-	if contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'ticket.creado' AND empresa_id = $1 AND historia_demo`, prueba) != 300 {
+	if contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'ticket.creado' AND empresa_id = $1 AND historia_demo`, prueba) != tickets {
 		t.Fatal("cada ticket emite ticket.creado marcado como historia del demo")
 	}
 	if contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE empresa_id = $1 AND NOT historia_demo AND evento LIKE 'ticket.%'`, prueba) != 0 {
@@ -286,12 +317,14 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 		contar(t, pool, `SELECT count(*) FROM comercial.prospectos WHERE empresa_id = $1 AND estado = 'ganado'`, prueba) != 0 {
 		t.Fatal("hay contratos y ningún prospecto ganado (ganar escribe en Argos)")
 	}
+	bandeja(t, pool, r)
 	// Repetir no duplica.
 	r2, salida2, err := correr(t, pool, demo.Opciones{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r2.Creados["tickets"] != 0 || r2.Creados["usuarios"] != 0 || r2.Creados["ordenes"] != 0 || r2.Creados["prospectos"] != 0 || strings.Contains(salida2, "contraseñas") {
+	if r2.Creados["tickets"] != 0 || r2.Creados["usuarios"] != 0 || r2.Creados["ordenes"] != 0 || r2.Creados["prospectos"] != 0 ||
+		r2.Creados["conversaciones"] != 0 || r2.Creados["llamadas"] != 0 || strings.Contains(salida2, "contraseñas") {
 		t.Fatalf("la segunda corrida no crea nada: %+v", r2)
 	}
 	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 99}); err == nil || !strings.Contains(err.Error(), "--reiniciar") {
@@ -303,7 +336,7 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rr.Filas["soporte.tickets"] != 300 || contar(t, pool, `SELECT count(*) FROM soporte.tickets WHERE empresa_id = $1`, prueba) != 0 {
+	if rr.Filas["soporte.tickets"] != int64(tickets) || contar(t, pool, `SELECT count(*) FROM soporte.tickets WHERE empresa_id = $1`, prueba) != 0 {
 		t.Fatalf("borra los tickets del demo: %+v", rr)
 	}
 	if fotoReal(t, pool) != antes {
@@ -313,6 +346,11 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 		contar(t, pool, `SELECT count(*) FROM agenda.cuadrillas WHERE empresa_id = $1`, prueba) != 0 {
 		t.Fatal("reiniciar borra órdenes, prospectos y el catálogo de agenda del demo")
 	}
+	for _, tabla := range []string{"conversaciones", "llamadas", "canales", "colas", "etiquetas", "respuestas_rapidas"} {
+		if n := contar(t, pool, `SELECT count(*) FROM mensajeria.`+tabla+` WHERE empresa_id = $1`, prueba); n != 0 {
+			t.Fatalf("reiniciar borra la bandeja del demo: quedan %d en mensajeria.%s", n, tabla)
+		}
+	}
 	if contar(t, pool, `SELECT count(*) FROM auditoria.acciones`) <= acciones || contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'demo.reiniciar'`) != 1 {
 		t.Fatal("la auditoría se conserva y registra demo.reiniciar")
 	}
@@ -321,5 +359,84 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 	}
 	if _, err := demo.Reiniciar(context.Background(), dependencias(t, pool), demo.Opciones{Empresa: real}); !errors.Is(err, demo.ErrNoEsDemo) {
 		t.Fatalf("--reiniciar en la empresa real se rechaza, vino %v", err)
+	}
+}
+
+// bandeja: conversaciones y llamadas de la empresa demo por el camino real, sin que nada salga.
+func bandeja(t *testing.T, pool *pgxpool.Pool, r demo.Resumen) {
+	t.Helper()
+	convs := contar(t, pool, `SELECT count(*) FROM mensajeria.conversaciones WHERE empresa_id = $1`, prueba)
+	// 150 clientes: 120 en Soporte, 24 en Ventas y 36 interesados sin cliente.
+	if convs != r.Creados["conversaciones"] || convs < 150 {
+		t.Fatalf("conversaciones: %d (resumen %d)", convs, r.Creados["conversaciones"])
+	}
+	if n := contar(t, pool, `SELECT count(DISTINCT canal_id) FROM mensajeria.conversaciones WHERE empresa_id = $1`, prueba); n != 2 {
+		t.Fatalf("conversaciones en los dos números: %d", n)
+	}
+	resueltas := contar(t, pool, `SELECT count(*) FROM mensajeria.conversaciones WHERE empresa_id = $1 AND estado = 'resuelta'`, prueba)
+	if resueltas < convs/2 || resueltas == convs {
+		t.Fatalf("la mayoría resueltas y algunas abiertas: %d de %d", resueltas, convs)
+	}
+	if contar(t, pool, `SELECT count(*) FROM mensajeria.conversaciones WHERE empresa_id = $1 AND cliente_id IS NOT NULL AND asociacion = 'automatica'`, prueba) == 0 {
+		t.Fatal("las de clientes se asocian solas por el teléfono de la instantánea")
+	}
+	for _, q := range []string{
+		`SELECT count(*) FROM mensajeria.conversacion_mensajes m JOIN mensajeria.conversaciones c ON c.id = m.conversacion_id WHERE c.empresa_id = $1 AND m.direccion = 'entrante'`,
+		`SELECT count(*) FROM mensajeria.conversacion_mensajes m JOIN mensajeria.conversaciones c ON c.id = m.conversacion_id WHERE c.empresa_id = $1 AND m.direccion = 'nota'`,
+		`SELECT count(*) FROM mensajeria.conversacion_etiquetas e JOIN mensajeria.conversaciones c ON c.id = e.conversacion_id WHERE c.empresa_id = $1`,
+		`SELECT count(*) FROM mensajeria.conversacion_vinculos v JOIN mensajeria.conversaciones c ON c.id = v.conversacion_id WHERE c.empresa_id = $1 AND v.tipo = 'ticket'`,
+		`SELECT count(*) FROM integracion.outbox WHERE empresa_id = $1 AND evento = 'conversacion.transferida'`,
+		`SELECT count(*) FROM mensajeria.conversaciones WHERE empresa_id = $1 AND created_at < now() - interval '30 days'`,
+	} {
+		if contar(t, pool, q, prueba) == 0 {
+			t.Fatalf("la historia de la bandeja tiene de todo; vacío: %s", q)
+		}
+	}
+	// Nada sale: cada mensaje del agente o automático queda enviado con id «demo:…» y la Graph API
+	// falsa no recibe nada.
+	salientes := contar(t, pool, `SELECT count(*) FROM mensajeria.conversacion_mensajes m JOIN mensajeria.conversaciones c ON c.id = m.conversacion_id
+		WHERE c.empresa_id = $1 AND m.direccion = 'saliente'`, prueba)
+	if salientes == 0 || contar(t, pool, `SELECT count(*) FROM mensajeria.conversacion_mensajes m JOIN mensajeria.conversaciones c ON c.id = m.conversacion_id
+		WHERE c.empresa_id = $1 AND m.direccion = 'saliente' AND m.proveedor_id LIKE 'demo:%' AND m.estado_entrega IN ('entregado', 'leido')`, prueba) != salientes {
+		t.Fatalf("los %d mensajes salientes quedan entregados con id demo:", salientes)
+	}
+	if contar(t, pool, `SELECT count(*) FROM mensajeria.conversacion_mensajes m JOIN mensajeria.conversaciones c ON c.id = m.conversacion_id
+		WHERE c.empresa_id = $1 AND m.estado_entrega = 'leido'`, prueba) == 0 {
+		t.Fatal("el estado read del webhook marca leídos")
+	}
+	if n := llegadasMeta.Load(); n != 0 {
+		t.Fatalf("la siembra no llama a Meta; llegaron %d peticiones", n)
+	}
+	// Llamadas: contestadas y terminadas, perdidas con su devolución, anotadas; ninguna viva ni con
+	// una acción con Meta pendiente (el proceso de mensajería la mandaría a Meta).
+	llamadas := contar(t, pool, `SELECT count(*) FROM mensajeria.llamadas WHERE empresa_id = $1`, prueba)
+	if llamadas != r.Creados["llamadas"] || llamadas < 30 {
+		t.Fatalf("llamadas: %d (resumen %d)", llamadas, r.Creados["llamadas"])
+	}
+	for _, q := range []string{
+		`SELECT count(*) FROM mensajeria.llamadas WHERE empresa_id = $1 AND estado = 'terminada' AND contestada_en IS NOT NULL AND usuario_id IS NOT NULL`,
+		`SELECT count(*) FROM mensajeria.llamadas WHERE empresa_id = $1 AND estado = 'perdida'`,
+		`SELECT count(*) FROM mensajeria.llamadas WHERE empresa_id = $1 AND resultado IS NOT NULL`,
+		`SELECT count(*) FROM mensajeria.llamada_devoluciones WHERE empresa_id = $1 AND estado = 'descartada'`,
+	} {
+		if contar(t, pool, q, prueba) == 0 {
+			t.Fatalf("las llamadas tienen de todo; vacío: %s", q)
+		}
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM mensajeria.llamadas WHERE empresa_id = $1 AND (estado NOT IN ('terminada', 'perdida', 'rechazada', 'fuera_de_horario', 'fallida')
+		OR accion_meta_estado = 'pendiente')`, prueba); n != 0 {
+		t.Fatalf("ninguna llamada queda viva ni con una acción con Meta pendiente: %d", n)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM mensajeria.llamadas_huerfanas h JOIN mensajeria.canales c ON c.id = h.canal_id WHERE c.empresa_id = $1`, prueba) +
+		contar(t, pool, `SELECT count(*) FROM mensajeria.voz_ajustes_canal a JOIN mensajeria.canales c ON c.id = a.canal_id WHERE c.empresa_id = $1 AND a.meta_estado <> 'aplicado'`, prueba); n != 0 {
+		t.Fatalf("nada queda pendiente de mandar a Meta: %d", n)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM mensajeria.disponibilidad WHERE empresa_id = $1 AND estado = 'disponible'`, prueba) +
+		contar(t, pool, `SELECT count(*) FROM mensajeria.llamada_receptores WHERE empresa_id = $1 AND recibe`, prueba); n != 0 {
+		t.Fatalf("al terminar nadie queda disponible ni recibiendo llamadas: %d", n)
+	}
+	// Todo lo de la historia va marcado (no sale a Argos); la marca de la empresa no es historia.
+	if n := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE empresa_id = $1 AND NOT historia_demo AND evento <> 'empresa.actualizada'`, prueba); n != 0 {
+		t.Fatalf("%d eventos de la historia sin la marca", n)
 	}
 }

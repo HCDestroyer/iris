@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/demo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
@@ -21,8 +22,9 @@ const (
 	usoEmpresaDemo = `uso: iris empresa demo --empresa <id de Argos> --confirmar "<nombre exacto>" [--quitar]`
 )
 
-// dependenciasDemo arma lo que usa el demo como lo arma el servidor (mismas claves de encuestas),
-// sin conectores ni colas: el demo solo escribe en la base de Iris.
+// dependenciasDemo arma lo que usa el demo como lo arma el servidor (mismas claves de encuestas y de
+// cifrado), sin conectores ni colas: el demo solo escribe en la base de Iris (la mensajería, sin red
+// hacia Meta: demo.ModuloMensajeria).
 func dependenciasDemo(ctx context.Context, cfg config.Config) (demo.Dependencias, *pgxpool.Pool, error) {
 	pool, err := conectar(ctx, cfg)
 	if err != nil {
@@ -42,13 +44,20 @@ func dependenciasDemo(ctx context.Context, cfg config.Config) (demo.Dependencias
 		pool.Close()
 		return demo.Dependencias{}, nil, err
 	}
+	// Las credenciales del número demo se guardan cifradas, como las de cualquier número.
+	cif, err := nucleo.NuevoCifrador(cfg.ClaveCifrado, cfg.ClaveCifradoAnterior)
+	if err != nil {
+		pool.Close()
+		return demo.Dependencias{}, nil, err
+	}
 	return demo.Dependencias{Pool: pool, Identidad: id,
 		Soporte: func(reloj func() time.Time) *soporte.Modulo {
 			return soporte.Nuevo(soporte.Config{Reloj: reloj, Portal: demo.TopesPortal,
 				Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}})
 		},
-		Campo:     demo.ModulosCampo,
-		Comercial: demo.ModuloComercial(pool),
+		Campo:      demo.ModulosCampo,
+		Comercial:  demo.ModuloComercial(pool),
+		Mensajeria: demo.ModuloMensajeria(cif),
 	}, pool, nil
 }
 

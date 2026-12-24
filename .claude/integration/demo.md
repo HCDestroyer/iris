@@ -14,6 +14,11 @@ Cortes por empresa de prueba (docs/runbooks/demo.md §1.2); sin la marca, nada c
   columnas `nucleo.empresas.demo*` e `integracion.outbox.historia_demo`; sqlc y OpenAPI regenerados.
 - `mensajeria`: `demo_envio.go`, `conv_envio.go`, `envio.go`, `voz_salientes.go`,
   `telefono_llamar.go`, `webhooks.go`, `whatsapp_cloud.go` (destino ficticio).
+- `mensajeria/en_linea.go` (siembra de la bandeja): `ProcesarEntrante` (el job
+  `mensajeria.procesar_entrante`, antes solo en `export_test.go`), `EnviarMensajeConv` (un intento del
+  job `mensajeria.enviar_mensaje`) y `FijarRecibirLlamadas` (lo que hace POST
+  `/llamadas/recibir/encender|apagar`). Uso interno de `iris demo`, sin cambiar validaciones ni
+  comportamiento.
 - `notificaciones`: `demo.go`, `correo.go`, `enviar.go`.
 - I2 · `soporte/correo_salida.go` y `soporte/correo/smtp.go` (destino ficticio).
 - I3 · `packages/ui` (`FranjaDemo`) y `apps/web` (encabezado del panel y de `/campo`); I4 ·
