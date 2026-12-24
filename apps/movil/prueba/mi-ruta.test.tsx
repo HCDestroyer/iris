@@ -85,7 +85,11 @@ function espiarAtras() {
 }
 
 beforeEach(() => reiniciarMapa());
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+    jest.restoreAllMocks();
+    // `Linking.openURL` ya es un doble de jest-expo: restaurar no le borra las llamadas.
+    jest.clearAllMocks();
+});
 
 describe.each(["light", "dark"] as const)("mi ruta en el mapa (%s)", (esquema) => {
     it("«Ruta de hoy» abre el mapa con las paradas, la salida, el recorrido y la siguiente en la tarjeta", async () => {

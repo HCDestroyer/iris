@@ -5,6 +5,7 @@
 // y no avisar el chat que se está viendo. Claro y oscuro.
 import { montar } from "@iris/sync/pruebas";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { Linking } from "react-native";
 import type { Vista } from "@iris/sync/campo";
 import { ErrorApi } from "../src/api/errores";
 import type { ApiPush, EntradaPreferenciasPush, PreferenciasPush } from "../src/push/api";
