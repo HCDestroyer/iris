@@ -59,6 +59,16 @@ func EsRetirada(ctx context.Context, bd Consultor, empresa int64) (bool, error) 
 	return retirada, err
 }
 
+// Marcas dice, de una lectura del caché, si la empresa es demo y si está retirada. Con la marca
+// ilegible devuelve ErrMarcaIlegible (el que llama pospone, nunca descarta).
+func Marcas(ctx context.Context, bd Consultor, empresa int64) (esDemo, retirada bool, err error) {
+	esDemo, retirada, err = marcas(ctx, bd, empresa)
+	if err != nil {
+		return false, false, fmt.Errorf("%w: %w", ErrMarcaIlegible, err)
+	}
+	return esDemo, retirada, nil
+}
+
 // marcas lee del caché si la empresa es demo y si está retirada.
 func marcas(ctx context.Context, bd Consultor, empresa int64) (esDemo, retirada bool, err error) {
 	cache.Lock()
@@ -127,16 +137,17 @@ const PrefijoHistoria = "demo-historia:"
 
 // Marca desde Argos -------------------------------------------------------------------------------
 
-// AplicarMarcaArgos: la sincronización trajo la empresa con es_demo (contrato con Argos, recurso de
-// empresas; se cablea cuando Argos publique el texto). true la marca con origen argos; false no la
-// desmarca nunca (una empresa demo de Argos no deja de serlo en Iris). Devuelve si cambió.
+// AplicarMarcaArgos: Argos trajo la empresa con es_demo (canje, enlace o relectura de empresas,
+// contrato §15 y §2.5). true la marca con origen argos; false no la desmarca nunca (la marca no
+// cambia desde Argos). Si un administrador del servidor la quitó a la fuerza (iris empresa demo
+// --quitar --forzar: demo_quitada_en), es_demo ya no la vuelve a encender. Devuelve si cambió.
 func AplicarMarcaArgos(ctx context.Context, tx pgx.Tx, empresa int64, esDemo bool) (bool, error) {
 	if !esDemo {
 		return false, nil
 	}
 	tag, err := tx.Exec(ctx, `UPDATE nucleo.empresas SET demo = true, demo_origen = 'argos', demo_marcada_en = now(),
 		demo_marcada_por = NULL, version = version + 1, updated_at = now()
-		WHERE id = $1 AND (NOT demo OR demo_origen <> 'argos')`, empresa)
+		WHERE id = $1 AND (NOT demo OR demo_origen <> 'argos') AND demo_quitada_en IS NULL`, empresa)
 	if err != nil {
 		return false, err
 	}

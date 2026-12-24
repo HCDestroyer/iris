@@ -25,12 +25,26 @@ Cortes por empresa de prueba (docs/runbooks/demo.md §1.2); sin la marca, nada c
   (`Empresas.Retirada`), `nucleo/demo` (`Cortar` también corta una retirada), `soporte` (cron de SLA y
   buzones sin retiradas) y `apps/web` (Integraciones → Argos: «Releer empresas» y las retiradas).
   Migración `empresas_retiro` (`nucleo.empresas.activa`, `retirada_en`, `retirada_motivo` e
-  `integracion.conectores.empresas_releidas_en`).
+  `integracion.conectores.empresas_releidas_en`). Frenos del retiro (revisión de seguridad de la PR
+  #430): migración `empresas_retiro_frenos` (`integracion.conectores.empresas_retiro_pendiente`,
+  `empresas_retiro_pendiente_en`, `empresas_releer_error_en` y `nucleo.empresas.demo_quitada_en`); sin
+  activas no se toca el alcance, una lectura paginada no retira, lo automático retira como mucho una y
+  nunca la última (si no, «retiro pendiente de confirmar» en el estado y en el panel), el botón confirma
+  con `confirmar_retiro` en un `ConfirmacionModal`, `RetirarEmpresa` solo con origen `argos`, el NIT no se
+  borra si Argos no lo manda y la relectura por webhook espera 1 min tras un error.
+- `integracion/pendientes/procesar.go`: con la marca ilegible el pendiente se pospone sin gastar
+  intentos (`marca_demo_ilegible`); el de una empresa retirada, también (`empresa_retirada`, todas las
+  operaciones) y la relectura que la reactiva lo devuelve a la cola (`ReanudarPendientesEmpresa`). Las de
+  equipos de una empresa demo siguen terminales con `empresa_demo`. Consulta nueva `PosponerPendiente`.
+- `nucleo/permisos_demo.go` y `nucleo/identidad/semilla.go`: roles `<rol>_demo` (`nucleo.RolesDemo`,
+  `PermitidoEnDemo`) que la semilla crea como los roles base; `nucleo/servidor/servidor_test.go` cuenta
+  los roles del sistema con ellos.
 - `mensajeria/en_linea.go` (siembra de la bandeja): `ProcesarEntrante` (el job
   `mensajeria.procesar_entrante`, antes solo en `export_test.go`), `EnviarMensajeConv` (un intento del
   job `mensajeria.enviar_mensaje`) y `FijarRecibirLlamadas` (lo que hace POST
   `/llamadas/recibir/encender|apagar`). Uso interno de `iris demo`, sin cambiar validaciones ni
-  comportamiento.
+  comportamiento. `whatsapp_cloud.go`: un destino ficticio es `ErrorCanal{numero_invalido}` (falla de
+  una vez, sin reintentos).
 - `notificaciones`: `demo.go`, `correo.go`, `enviar.go`.
 - I2 · `soporte/correo_salida.go` y `soporte/correo/smtp.go` (destino ficticio).
 - I3 · `packages/ui` (`FranjaDemo`) y `apps/web` (encabezado del panel y de `/campo`); I4 ·

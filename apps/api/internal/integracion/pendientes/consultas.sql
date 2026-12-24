@@ -752,3 +752,10 @@ SET payload = @payload, estado = 'pendiente', intentos = 0, ultimo_error = NULL,
 WHERE id = @id AND version = @version AND estado = 'fallido_negocio' AND operacion = 'clave_equipo'
     AND codigo_error = 'equipo_cliente_distinto'
 RETURNING *;
+
+-- name: PosponerPendiente :execrows
+-- Vuelve a pendiente sin gastar un intento (marca de empresa de prueba ilegible, empresa retirada):
+-- no es un fallo de Argos; se reintenta en @proximo_intento con su código a la vista.
+UPDATE integracion.pendientes SET estado = 'pendiente', proximo_intento = @proximo_intento, tomado_en = NULL,
+    ultimo_error = @ultimo_error, codigo_error = @codigo_error, updated_at = now()
+WHERE id = @id AND estado = 'en_curso';

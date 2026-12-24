@@ -75,11 +75,16 @@ func TestWhatsAppNiegaDestinosFicticios(t *testing.T) {
 	w := &whatsappCloud{m: Nuevo(Config{MetaURL: srv.URL, HTTPMeta: srv.Client()}), phoneNumberID: "1", token: "t"}
 	texto := new(string)
 	*texto = "hola"
-	if _, err := w.EnviarConversacion(context.Background(), MensajeSaliente{Destino: "+447700900123", Texto: texto}); !errors.Is(err, demo.ErrDestinoFicticio) {
-		t.Fatalf("un número ficticio se rechaza, vino %v", err)
+	// Número inválido para el canal: ErrorCanal no temporal (falla de una vez, sin reintentos).
+	invalido := func(err error) bool {
+		var ec *ErrorCanal
+		return errors.As(err, &ec) && ec.Motivo == MotivoNumeroInvalido && !ec.Temporal
 	}
-	if _, err := w.EnviarPlantilla(context.Background(), Mensaje{Destino: "+442079460555"}); !errors.Is(err, demo.ErrDestinoFicticio) {
-		t.Fatalf("una plantilla a un número ficticio se rechaza, vino %v", err)
+	if _, err := w.EnviarConversacion(context.Background(), MensajeSaliente{Destino: "+447700900123", Texto: texto}); !invalido(err) {
+		t.Fatalf("un número ficticio se rechaza como número inválido, vino %v", err)
+	}
+	if _, err := w.EnviarPlantilla(context.Background(), Mensaje{Destino: "+442079460555"}); !invalido(err) {
+		t.Fatalf("una plantilla a un número ficticio se rechaza como número inválido, vino %v", err)
 	}
 	if llegadas.Load() != 0 {
 		t.Fatalf("a Meta no llega nada para un destino ficticio; llegaron %d", llegadas.Load())

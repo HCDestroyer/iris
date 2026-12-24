@@ -120,6 +120,19 @@ export function huellaLegible(hex: string): string {
 /** Resultado de «Releer empresas» (contrato 0.18.0 §2.5). */
 export type RelecturaEmpresas = components["schemas"]["ResultadoEmpresas"];
 export type EmpresaRetirada = components["schemas"]["EmpresaRetirada"];
+export type EmpresaPorRetirar = components["schemas"]["EmpresaPorRetirar"];
+
+/** Título (y botón) del modal que confirma el retiro: «¿Retirar 2 empresas?». */
+export function tituloRetiro(n: number): string {
+    return n === 1 ? "¿Retirar 1 empresa?" : `¿Retirar ${numero.format(n)} empresas?`;
+}
+
+/** El aviso del retiro pendiente de confirmar (la relectura automática no retiró sola). */
+export function textoRetiroPendiente(n: number): string {
+    return n === 1
+        ? "Argos ya no trae activa la última empresa de la conexión, así que Iris no la retiró sola:"
+        : `Argos ya no trae activas ${numero.format(n)} empresas y Iris no retira más de una a la vez sin confirmar:`;
+}
 
 /** Por qué Iris retiró una empresa, en palabras del PM. */
 export const TEXTO_RETIRO: Record<EmpresaRetirada["motivo"], string> = {
@@ -148,8 +161,22 @@ export function avisoRelectura(r: RelecturaEmpresas): { titulo: string; descripc
         contar(r.demo?.length ?? 0, "marcada como demo", "marcadas como demo"),
     ].filter((p): p is string => p !== null);
     const activas = contar(r.activas?.length ?? 0, "empresa activa", "empresas activas") ?? "ninguna empresa activa";
+    if (r.sinActivas) {
+        return {
+            titulo: "Argos no trajo empresas activas",
+            descripcion: r.listaVacia ? "Argos no devolvió empresas; por seguridad Iris no retiró ninguna ni cambió nada." : "Por seguridad Iris no retiró ninguna ni cambió la conexión.",
+        };
+    }
+    if (r.paginada) {
+        return { titulo: "Lectura incompleta", descripcion: `Argos mandó la lista por partes; por seguridad Iris no retiró ninguna empresa.${partes.length > 0 ? ` ${partes.join(" · ")}.` : ""}` };
+    }
+    const porConfirmar = r.porConfirmar?.length ?? 0;
+    if (porConfirmar > 0) {
+        const resto = partes.length > 0 ? ` ${partes.join(" · ")}.` : "";
+        return { titulo: "Confirma el retiro", descripcion: `${porConfirmar === 1 ? "1 empresa se retiraría" : `${numero.format(porConfirmar)} empresas se retirarían`}: confírmalo para retirarlas.${resto}` };
+    }
     if (partes.length === 0) {
-        return { titulo: "Empresas al día", descripcion: r.listaVacia ? "Argos no devolvió empresas; por seguridad Iris no retiró ninguna." : `Sin cambios: ${activas}.` };
+        return { titulo: "Empresas al día", descripcion: `Sin cambios: ${activas}.` };
     }
     return { titulo: "Empresas releídas", descripcion: `${partes.join(" · ")}. Quedan ${activas}.` };
 }

@@ -1448,6 +1448,9 @@ type IntegracionConectore struct {
 	CapacidadesEquipos           []byte
 	CapacidadesIptv              []byte
 	EmpresasReleidasEn           *time.Time
+	EmpresasRetiroPendiente      []int64
+	EmpresasRetiroPendienteEn    *time.Time
+	EmpresasReleerErrorEn        *time.Time
 }
 
 type IntegracionDatosTransito struct {
@@ -3275,6 +3278,7 @@ type NucleoEmpresa struct {
 	Activa         bool
 	RetiradaEn     *time.Time
 	RetiradaMotivo *string
+	DemoQuitadaEn  *time.Time
 }
 
 type NucleoIdempotencium struct {

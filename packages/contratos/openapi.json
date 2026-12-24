@@ -10547,6 +10547,32 @@
         ],
         "type": "object"
       },
+      "EmpresaPorRetirar": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "motivo": {
+            "description": "inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir",
+            "enum": [
+              "inactiva_en_argos",
+              "fuera_de_alcance"
+            ],
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "motivo"
+        ],
+        "type": "object"
+      },
       "EmpresaRef": {
         "additionalProperties": false,
         "properties": {
@@ -19892,6 +19918,10 @@
               "array",
               "null"
             ]
+          },
+          "retiroPendiente": {
+            "$ref": "#/components/schemas/RetiroPendienteEmpresas",
+            "description": "Retiro pendiente de confirmar: la relectura automática no retiró porque tocaría más de una empresa o la última activa; ausente = nada pendiente"
           },
           "sincronizacion": {
             "$ref": "#/components/schemas/Sincronizacion",
@@ -36033,7 +36063,7 @@
             "type": "integer"
           },
           "listaVacia": {
-            "description": "Argos devolvió la lista vacía: por seguridad no se retiró ninguna empresa",
+            "description": "Argos devolvió la lista vacía: por seguridad no se retiró ninguna empresa ni cambió el alcance",
             "type": "boolean"
           },
           "nuevas": {
@@ -36055,6 +36085,20 @@
               "webhook"
             ],
             "type": "string"
+          },
+          "paginada": {
+            "description": "La respuesta de Argos traía cursor o nextCursor (puede estar incompleta): no se retiró ninguna empresa",
+            "type": "boolean"
+          },
+          "porConfirmar": {
+            "description": "Solo el botón sin confirmar_retiro: las que se retirarían. No se retiró ninguna: vuelve a llamar con confirmar_retiro=true para retirarlas",
+            "items": {
+              "$ref": "#/components/schemas/EmpresaPorRetirar"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "reactivadas": {
             "description": "Retiradas que volvieron activas",
@@ -36078,6 +36122,20 @@
               "null"
             ]
           },
+          "retiroPendiente": {
+            "description": "Relectura automática: se retirarían más de una o la última activa del conector, así que no se retiró ninguna; queda pendiente de confirmar con «Releer empresas»",
+            "items": {
+              "$ref": "#/components/schemas/EmpresaPorRetirar"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sinActivas": {
+            "description": "Argos no trajo ninguna empresa activa (o la lista vacía): por seguridad no se retiró ninguna ni cambió el alcance del conector",
+            "type": "boolean"
+          },
           "sinRuta": {
             "description": "Argos no tiene la lectura de empresas (anterior a la 0.18.0): Iris sigue con las empresas del canje y nada cambió",
             "type": "boolean"
@@ -36094,7 +36152,11 @@
           "retiradas",
           "reactivadas",
           "demo",
-          "listaVacia"
+          "listaVacia",
+          "sinActivas",
+          "paginada",
+          "porConfirmar",
+          "retiroPendiente"
         ],
         "type": "object"
       },
@@ -36497,6 +36559,31 @@
           "urgentes",
           "dias",
           "calculadoEn"
+        ],
+        "type": "object"
+      },
+      "RetiroPendienteEmpresas": {
+        "additionalProperties": false,
+        "properties": {
+          "desde": {
+            "description": "Desde cuándo está pendiente (el mismo conjunto de empresas)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "empresas": {
+            "description": "Las que se retirarían",
+            "items": {
+              "$ref": "#/components/schemas/EmpresaAlcance"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "desde",
+          "empresas"
         ],
         "type": "object"
       },
@@ -56482,7 +56569,7 @@
     },
     "/api/v1/integraciones/conectores/{id}/releer-empresas": {
       "post": {
-        "description": "Permiso: `integraciones.releer_empresas`. Lee `GET /integraciones/iris/empresas` de Argos y aplica lo leído: registra las nuevas del alcance, actualiza nombre y NIT, enciende la marca demo con `es_demo` y **retira** (nunca borra) las que llegan con `activa: false` o dejan de venir; una retirada que vuelve activa se reactiva. Una empresa retirada sale de los selectores y de la empresa activa, sus crons y envíos se detienen y sus datos quedan solo de lectura. Con un Argos sin la ruta responde 200 con `sinRuta: true` y no cambia nada. Acepta `Idempotency-Key`. 422 `conector_apagado` si no está activo y `sistema_sin_empresas` si no es de ArgosISP; 404 si no existe; 502/503 si Argos rechaza o no responde.",
+        "description": "Permiso: `integraciones.releer_empresas`. Lee `GET /integraciones/iris/empresas` de Argos y aplica lo leído: registra las nuevas del alcance, actualiza nombre y NIT, enciende la marca demo con `es_demo` y **retira** (nunca borra) las de origen argos que llegan con `activa: false` o dejan de venir; una retirada que vuelve activa se reactiva. El retiro se confirma: sin `confirmar_retiro=true` no retira ninguna y responde en `porConfirmar` cuáles retiraría; con él, las retira todas. Nunca retira con una lectura sin empresas activas (`sinActivas`, tampoco cambia el alcance) ni con una respuesta paginada (`paginada`). Una empresa retirada sale de los selectores y de la empresa activa, sus crons y envíos se detienen y sus datos quedan solo de lectura. Con un Argos sin la ruta responde 200 con `sinRuta: true` y no cambia nada. Acepta `Idempotency-Key`. 422 `conector_apagado` si no está activo y `sistema_sin_empresas` si no es de ArgosISP; 404 si no existe; 502/503 si Argos rechaza o no responde.",
         "operationId": "releerEmpresasConector",
         "parameters": [
           {
@@ -56503,6 +56590,16 @@
               "format": "int64",
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "true: retira las empresas que toque (lo que antes devolvió porConfirmar). Sin él no se retira ninguna",
+            "explode": false,
+            "in": "query",
+            "name": "confirmar_retiro",
+            "schema": {
+              "description": "true: retira las empresas que toque (lo que antes devolvió porConfirmar). Sin él no se retira ninguna",
+              "type": "boolean"
             }
           }
         ],

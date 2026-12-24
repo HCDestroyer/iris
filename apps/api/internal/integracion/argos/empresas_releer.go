@@ -1,7 +1,9 @@
 package argos
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -29,10 +31,20 @@ import (
 //   - registra las nuevas del alcance y actualiza nombre y NIT de la instantánea (origen argos; lo
 //     que registró un administrador a mano no se toca);
 //   - enciende la marca demo con es_demo (nunca la apaga);
-//   - retira las que llegan con activa: false y las de origen argos que dejan de venir: quedan
-//     inactivas, fuera de los selectores y de la empresa activa, sin crons ni envíos, con sus datos
-//     solo de lectura; nunca se borra nada. Una retirada que vuelve activa se reactiva;
+//   - retira las de origen argos que llegan con activa: false o dejan de venir: quedan inactivas,
+//     fuera de los selectores y de la empresa activa, sin crons ni envíos, con sus datos solo de
+//     lectura; nunca se borra nada. Una retirada que vuelve activa se reactiva (y lo suyo que
+//     esperaba en la cola de pendientes vuelve a salir);
 //   - las activas pasan a ser el alcance del conector (integracion.conectores.empresas).
+//
+// Frenos del retiro (un Argos con un error no puede apagar las empresas reales de Iris):
+//
+//   - sin ninguna empresa activa (o la lista vacía): no se retira nada ni cambia el alcance;
+//   - una respuesta paginada (trae cursor o nextCursor) está incompleta: no se retira nada;
+//   - lo automático (sincronización, revisión, webhook) retira como mucho una empresa por vez y
+//     nunca la última activa del conector. Si tocaría más, no retira ninguna y lo anota como
+//     «retiro pendiente de confirmar» (integracion.conectores.empresas_retiro_pendiente);
+//   - el botón primero dice cuáles retiraría (porConfirmar) y solo retira con confirmar_retiro.
 //
 // Se relee en la etapa empresas de la primera sincronización, en el job del contrato (revisión
 // periódica, activar o reactivar el conector y «Revisar ahora»), con «Releer empresas» y al recibir
@@ -61,6 +73,13 @@ const (
 // (un webhook firmado no puede hacer que Iris llame a Argos en bucle).
 const EsperaRelecturaWebhook = 5 * time.Minute
 
+// EsperaTrasErrorWebhook: después de una relectura por webhook que falló (Argos caído o un rechazo),
+// la siguiente por webhook espera al menos esto.
+const EsperaTrasErrorWebhook = time.Minute
+
+// MaxRetirosAutomaticos: lo que la relectura automática puede retirar de una vez.
+const MaxRetirosAutomaticos = 1
+
 // EmpresaArgos es una fila de GET /integraciones/iris/empresas (la forma de empresas[] del canje,
 // §1.3, más activa y es_demo).
 type EmpresaArgos struct {
@@ -72,18 +91,29 @@ type EmpresaArgos struct {
 }
 
 // Empresas lee GET /integraciones/iris/empresas: `{ data }`, sin paginar, con el token del conector y
-// sin cabeceras X-Iris-* (§2.5).
-func (c *Cliente) Empresas(ctx context.Context) ([]EmpresaArgos, error) {
+// sin cabeceras X-Iris-* (§2.5). paginada: la respuesta trae cursor o nextCursor (no nulos), así que
+// puede estar incompleta: quien llama no retira nada con ella.
+func (c *Cliente) Empresas(ctx context.Context) (empresas []EmpresaArgos, paginada bool, err error) {
 	var r struct {
-		Data []EmpresaArgos `json:"data"`
+		Data        []EmpresaArgos  `json:"data"`
+		Cursor      json.RawMessage `json:"cursor"`
+		NextCursor  json.RawMessage `json:"nextCursor"`
+		NextCursor2 json.RawMessage `json:"next_cursor"`
 	}
 	if err := c.Pedir(ctx, http.MethodGet, rutaEmpresas, nil, nil, true, &conector.Recurso{Destino: &r}); err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	paginada = conCursor(r.Cursor) || conCursor(r.NextCursor) || conCursor(r.NextCursor2)
 	if r.Data == nil {
-		return []EmpresaArgos{}, nil
+		return []EmpresaArgos{}, paginada, nil
 	}
-	return r.Data, nil
+	return r.Data, paginada, nil
+}
+
+// conCursor: el campo vino con un valor (no ausente, null ni "").
+func conCursor(crudo json.RawMessage) bool {
+	v := strings.TrimSpace(string(crudo))
+	return v != "" && v != "null" && v != `""`
 }
 
 // sinRutaEmpresas: Argos no tiene la ruta (404 o 405): Iris sigue con las empresas del canje.
@@ -98,8 +128,10 @@ type empresaLeida struct {
 	ID     int64  `json:"id"`
 	Nombre string `json:"nombre"`
 	NIT    string `json:"nit"`
-	Activa bool   `json:"activa"`
-	EsDemo bool   `json:"es_demo"`
+	// ConNIT: Argos mandó el NIT (sin él, o null, se conserva el que tiene Iris).
+	ConNIT bool `json:"con_nit"`
+	Activa bool `json:"activa"`
+	EsDemo bool `json:"es_demo"`
 }
 
 func normalizarEmpresas(crudas []EmpresaArgos) []empresaLeida {
@@ -115,7 +147,7 @@ func normalizarEmpresas(crudas []EmpresaArgos) []empresaLeida {
 			e.Nombre = recortarTexto(strings.TrimSpace(*c.Nombre), 200)
 		}
 		if c.NIT != nil {
-			e.NIT = recortarTexto(strings.TrimSpace(*c.NIT), 30)
+			e.NIT, e.ConNIT = recortarTexto(strings.TrimSpace(*c.NIT), 30), true
 		}
 		salida = append(salida, e)
 	}
@@ -136,18 +168,36 @@ type ResultadoEmpresas struct {
 	Reactivadas  []int64 `json:"reactivadas" doc:"Retiradas que volvieron activas"`
 	Demo         []int64 `json:"demo" doc:"Marcadas como demo en esta relectura (es_demo)"`
 	// ListaVacia: Argos devolvió la lista vacía: por seguridad no se retira ninguna empresa.
-	ListaVacia bool `json:"listaVacia" doc:"Argos devolvió la lista vacía: por seguridad no se retiró ninguna empresa"`
+	ListaVacia bool `json:"listaVacia" doc:"Argos devolvió la lista vacía: por seguridad no se retiró ninguna empresa ni cambió el alcance"`
+	SinActivas bool `json:"sinActivas" doc:"Argos no trajo ninguna empresa activa (o la lista vacía): por seguridad no se retiró ninguna ni cambió el alcance del conector"`
+	Paginada   bool `json:"paginada" doc:"La respuesta de Argos traía cursor o nextCursor (puede estar incompleta): no se retiró ninguna empresa"`
+	// PorConfirmar: el botón sin confirmar_retiro no retira; dice cuáles retiraría.
+	PorConfirmar []EmpresaPorRetirar `json:"porConfirmar" doc:"Solo el botón sin confirmar_retiro: las que se retirarían. No se retiró ninguna: vuelve a llamar con confirmar_retiro=true para retirarlas"`
+	// RetiroPendiente: lo automático no retiró (tocaría más de MaxRetirosAutomaticos o la última activa).
+	RetiroPendiente []EmpresaPorRetirar `json:"retiroPendiente" doc:"Relectura automática: se retirarían más de una o la última activa del conector, así que no se retiró ninguna; queda pendiente de confirmar con «Releer empresas»"`
+
+	// pendienteCambio: el retiro pendiente cambió (se audita).
+	pendienteCambio bool
+}
+
+// EmpresaPorRetirar es una empresa que la relectura retiraría (porConfirmar, retiroPendiente).
+type EmpresaPorRetirar struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+	Motivo string `json:"motivo" enum:"inactiva_en_argos,fuera_de_alcance" doc:"inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir"`
 }
 
 // cambio: la relectura cambió algo en Iris.
 func (r ResultadoEmpresas) cambio() bool {
-	return len(r.Nuevas)+len(r.Actualizadas)+len(r.Retiradas)+len(r.Reactivadas)+len(r.Demo) > 0
+	return len(r.Nuevas)+len(r.Actualizadas)+len(r.Retiradas)+len(r.Reactivadas)+len(r.Demo) > 0 || r.pendienteCambio
 }
 
 type entradaAplicarEmpresas struct {
 	ConectorID int64          `json:"conector_id"`
 	Origen     string         `json:"origen"`
 	SinRuta    bool           `json:"sin_ruta,omitempty"`
+	Paginada   bool           `json:"paginada,omitempty"`
+	Confirmar  bool           `json:"confirmar_retiro,omitempty"`
 	Empresas   []empresaLeida `json:"empresas"`
 }
 
@@ -180,6 +230,11 @@ func nuevoReleerEmpresas(m *Modulo) *ReleerEmpresas {
 // base y un actor con integraciones.releer_empresas (el sistema lo tiene). Argos caído o un rechazo
 // devuelven el error de Argos (el botón lo traduce con Problema; un job reintenta).
 func (r *ReleerEmpresas) Ejecutar(ctx context.Context, conectorID int64, origen string) (ResultadoEmpresas, error) {
+	return r.ejecutar(ctx, conectorID, origen, false)
+}
+
+// ejecutar: confirmar (solo el botón, con confirmar_retiro) retira todo lo que toque.
+func (r *ReleerEmpresas) ejecutar(ctx context.Context, conectorID int64, origen string, confirmar bool) (ResultadoEmpresas, error) {
 	bd := nucleo.BDDe(ctx)
 	if bd == nil {
 		return ResultadoEmpresas{}, nucleo.ErrSinBD
@@ -188,22 +243,23 @@ func (r *ReleerEmpresas) Ejecutar(ctx context.Context, conectorID int64, origen 
 	if err != nil {
 		return ResultadoEmpresas{}, err
 	}
-	in := entradaAplicarEmpresas{ConectorID: conectorID, Origen: origen}
-	crudas, err := r.m.clienteDe(c).Empresas(ctx)
+	in := entradaAplicarEmpresas{ConectorID: conectorID, Origen: origen, Confirmar: confirmar && origen == RelecturaBoton}
+	crudas, paginada, err := r.m.clienteDe(c).Empresas(ctx)
 	switch {
 	case sinRutaEmpresas(err):
 		in.SinRuta = true
 	case err != nil:
 		return ResultadoEmpresas{ConectorID: conectorID, Origen: origen}, err
 	default:
-		in.Empresas = normalizarEmpresas(crudas)
+		in.Empresas, in.Paginada = normalizarEmpresas(crudas), paginada
 	}
 	return r.aplicar.Ejecutar(ctx, in)
 }
 
 func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entradaAplicarEmpresas) (ResultadoEmpresas, error) {
 	res := ResultadoEmpresas{ConectorID: in.ConectorID, Origen: in.Origen, SinRuta: in.SinRuta, Leidas: len(in.Empresas),
-		Activas: []int64{}, Nuevas: []int64{}, Actualizadas: []int64{}, Retiradas: []int64{}, Reactivadas: []int64{}, Demo: []int64{}}
+		Activas: []int64{}, Nuevas: []int64{}, Actualizadas: []int64{}, Retiradas: []int64{}, Reactivadas: []int64{}, Demo: []int64{},
+		PorConfirmar: []EmpresaPorRetirar{}, RetiroPendiente: []EmpresaPorRetirar{}}
 	t.FijarEntidad("conector", in.ConectorID)
 	t.FijarEmpresa(0)
 	qc := conectorbd.New(t)
@@ -231,12 +287,20 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 		porID[e.ID] = e
 	}
 	vienen := map[int64]bool{}
-	marcaCambio := false
 	for _, e := range in.Empresas {
 		vienen[e.ID] = true
 		if e.Activa {
 			res.Activas = append(res.Activas, e.ID)
 		}
+	}
+	slices.Sort(res.Activas)
+
+	// Qué se retiraría: las de origen argos activas en Iris que llegan con activa: false o dejan de venir.
+	retiros := r.planRetiro(in, existentes, porID, vienen)
+	retirar := r.frenarRetiro(ctx, in, con, existentes, retiros, &res)
+
+	marcaCambio := false
+	for _, e := range in.Empresas {
 		antes, existe := porID[e.ID]
 		if !existe {
 			if !e.Activa {
@@ -260,7 +324,7 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 			}
 			continue
 		}
-		campos, err := r.actualizar(ctx, t, q, antes, e, &res)
+		campos, err := r.actualizar(ctx, t, q, antes, e, retirar[e.ID] != "", &res)
 		if err != nil {
 			return res, err
 		}
@@ -280,37 +344,19 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 			}
 		}
 	}
-	// Las de origen argos que dejaron de venir salieron del alcance. Con la lista vacía no se retira
-	// nada: un Argos con un error no puede apagar todas las empresas de Iris.
-	if len(in.Empresas) == 0 {
-		res.ListaVacia = true
-		t.Anotar(map[string]any{"lista_vacia": true})
-	} else {
-		for _, e := range existentes {
-			if vienen[e.ID] || !e.Activa || e.Origen != "argos" {
-				continue
-			}
-			if err := r.retirar(ctx, t, q, e, RetiroFueraDeAlcance, &res); err != nil {
-				return res, err
-			}
+	// Las de origen argos que dejaron de venir salieron del alcance.
+	for _, e := range existentes {
+		if retirar[e.ID] != RetiroFueraDeAlcance {
+			continue
 		}
-	}
-	// Las activas son el alcance del conector. Sin alcance_global informado, la lista vacía querría
-	// decir «cualquiera» (empresaEnAlcance): entonces el alcance no se toca.
-	if len(res.Activas) > 0 || con.AlcanceGlobal != nil {
-		slices.Sort(res.Activas)
-		antes := slices.Clone(con.Empresas)
-		slices.Sort(antes)
-		if err := q.FijarEmpresasReleidas(ctx, argosbd.FijarEmpresasReleidasParams{ID: in.ConectorID, Empresas: res.Activas}); err != nil {
+		if err := r.retirar(ctx, t, q, e, RetiroFueraDeAlcance, &res); err != nil {
 			return res, err
 		}
-		if !slices.Equal(antes, res.Activas) {
-			t.RegistrarCambios("conector", in.ConectorID, map[string]any{"empresas": antes}, map[string]any{"empresas": res.Activas})
-			if err := t.Emitir("conector.actualizado", map[string]any{"conector_id": in.ConectorID, "sistema": con.Sistema, "campos": []string{"empresas"}}); err != nil {
-				return res, err
-			}
-		}
-	} else if err := q.MarcarEmpresasReleidas(ctx, in.ConectorID); err != nil {
+	}
+	if err := r.fijarRetiroPendiente(ctx, t, q, in, retiros, &res); err != nil {
+		return res, err
+	}
+	if err := r.fijarAlcance(ctx, t, q, in, con, &res); err != nil {
 		return res, err
 	}
 	if marcaCambio || len(res.Retiradas)+len(res.Reactivadas) > 0 {
@@ -320,6 +366,148 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 	}
 	t.Anotar(map[string]any{"origen": in.Origen, "leidas": res.Leidas})
 	return res, nil
+}
+
+// planRetiro: las empresas que la relectura retiraría (id → motivo), sin frenos. Solo las de origen
+// argos activas en Iris: lo que registró un administrador a mano no lo retira Argos.
+func (r *ReleerEmpresas) planRetiro(in entradaAplicarEmpresas, existentes []argosbd.EmpresasParaReleerRow,
+	porID map[int64]argosbd.EmpresasParaReleerRow, vienen map[int64]bool) []EmpresaPorRetirar {
+	plan := []EmpresaPorRetirar{}
+	for _, e := range in.Empresas {
+		if antes, ok := porID[e.ID]; ok && !e.Activa && antes.Activa && antes.Origen == "argos" {
+			plan = append(plan, EmpresaPorRetirar{ID: e.ID, Nombre: antes.Nombre, Motivo: RetiroInactivaEnArgos})
+		}
+	}
+	for _, e := range existentes {
+		if !vienen[e.ID] && e.Activa && e.Origen == "argos" {
+			plan = append(plan, EmpresaPorRetirar{ID: e.ID, Nombre: e.Nombre, Motivo: RetiroFueraDeAlcance})
+		}
+	}
+	slices.SortFunc(plan, func(a, b EmpresaPorRetirar) int { return cmp.Compare(a.ID, b.ID) })
+	return plan
+}
+
+// frenarRetiro aplica los frenos al plan y devuelve lo que sí se retira ahora (id → motivo). Anota en
+// res por qué no se retiró (sinActivas, paginada, porConfirmar, retiroPendiente).
+func (r *ReleerEmpresas) frenarRetiro(ctx context.Context, in entradaAplicarEmpresas, con conectorbd.IntegracionConectore,
+	existentes []argosbd.EmpresasParaReleerRow, plan []EmpresaPorRetirar, res *ResultadoEmpresas) map[int64]string {
+	log := slog.Default()
+	switch {
+	case len(res.Activas) == 0:
+		// Sin ninguna activa (o la lista vacía): un Argos con un error no puede apagar todas las empresas
+		// de Iris ni dejar al conector sin alcance (se descartarían los webhooks de las reales).
+		res.SinActivas, res.ListaVacia = true, len(in.Empresas) == 0
+		log.WarnContext(ctx, "argos: la relectura de empresas no trajo ninguna activa; no se retira nada ni cambia el alcance",
+			"conector", in.ConectorID, "origen", in.Origen, "leidas", len(in.Empresas))
+		return nil
+	case in.Paginada:
+		res.Paginada = true
+		if len(plan) > 0 {
+			log.WarnContext(ctx, "argos: la lectura de empresas vino paginada (puede estar incompleta); no se retira nada",
+				"conector", in.ConectorID, "origen", in.Origen, "se_retirarian", len(plan))
+		}
+		return nil
+	case len(plan) == 0:
+		return nil
+	case in.Origen == RelecturaBoton && !in.Confirmar:
+		res.PorConfirmar = plan
+		return nil
+	case in.Origen != RelecturaBoton && (len(plan) > MaxRetirosAutomaticos || retiraLaUltima(con, existentes, plan, res.Activas)):
+		res.RetiroPendiente = plan
+		log.WarnContext(ctx, "argos: la relectura automática retiraría más de una empresa o la última activa del conector; no retira ninguna (retiro pendiente de confirmar)",
+			"conector", in.ConectorID, "origen", in.Origen, "empresas", idsDe(plan))
+		return nil
+	}
+	retirar := make(map[int64]string, len(plan))
+	for _, e := range plan {
+		retirar[e.ID] = e.Motivo
+	}
+	return retirar
+}
+
+// retiraLaUltima: el plan deja sin ninguna de las empresas activas que el conector ya tenía (las
+// del alcance, o todas las de origen argos con el alcance vacío), contando solo las que siguen
+// activas en Argos (las nuevas no cuentan).
+func retiraLaUltima(con conectorbd.IntegracionConectore, existentes []argosbd.EmpresasParaReleerRow, plan []EmpresaPorRetirar, activas []int64) bool {
+	sale := map[int64]bool{}
+	for _, e := range plan {
+		sale[e.ID] = true
+	}
+	tenia, quedan := 0, 0
+	for _, e := range existentes {
+		if !e.Activa || (len(con.Empresas) > 0 && !slices.Contains(con.Empresas, e.ID)) || (len(con.Empresas) == 0 && e.Origen != "argos") {
+			continue
+		}
+		tenia++
+		if !sale[e.ID] && slices.Contains(activas, e.ID) {
+			quedan++
+		}
+	}
+	return tenia > 0 && quedan == 0
+}
+
+func idsDe(plan []EmpresaPorRetirar) []int64 {
+	ids := make([]int64, 0, len(plan))
+	for _, e := range plan {
+		ids = append(ids, e.ID)
+	}
+	return ids
+}
+
+// fijarRetiroPendiente anota (o limpia) el retiro pendiente de confirmar del conector. Con una
+// lectura que no permite decidir (sin activas o paginada) lo deja como estaba.
+func (r *ReleerEmpresas) fijarRetiroPendiente(ctx context.Context, t *auditoria.Tx, q *argosbd.Queries, in entradaAplicarEmpresas, plan []EmpresaPorRetirar, res *ResultadoEmpresas) error {
+	switch {
+	case res.SinActivas || res.Paginada || len(res.PorConfirmar) > 0:
+		return nil
+	case len(res.RetiroPendiente) > 0:
+		cambio, err := q.FijarRetiroPendiente(ctx, argosbd.FijarRetiroPendienteParams{ID: in.ConectorID, Empresas: idsDe(plan)})
+		if err != nil {
+			return err
+		}
+		if cambio {
+			res.pendienteCambio = true
+			t.Anotar(map[string]any{"retiro_pendiente": idsDe(plan)})
+		}
+		return nil
+	}
+	n, err := q.LimpiarRetiroPendiente(ctx, in.ConectorID)
+	if n > 0 {
+		res.pendienteCambio = true
+		t.Anotar(map[string]any{"retiro_pendiente_resuelto": true})
+	}
+	return err
+}
+
+// fijarAlcance: las activas son el alcance del conector. Sin ninguna activa, el alcance no se toca;
+// con el retiro frenado, el alcance no pierde ninguna (las que se retirarían siguen en él). Sin
+// alcance_global informado y con el alcance vacío («cualquiera», empresaEnAlcance), una lectura sin
+// activas tampoco lo toca.
+func (r *ReleerEmpresas) fijarAlcance(ctx context.Context, t *auditoria.Tx, q *argosbd.Queries, in entradaAplicarEmpresas, con conectorbd.IntegracionConectore, res *ResultadoEmpresas) error {
+	if res.SinActivas {
+		return q.MarcarEmpresasReleidas(ctx, in.ConectorID)
+	}
+	nuevo := slices.Clone(res.Activas)
+	if res.Paginada || len(res.PorConfirmar) > 0 || len(res.RetiroPendiente) > 0 {
+		for _, id := range con.Empresas {
+			if !slices.Contains(nuevo, id) {
+				nuevo = append(nuevo, id)
+			}
+		}
+		slices.Sort(nuevo)
+	}
+	antes := slices.Clone(con.Empresas)
+	slices.Sort(antes)
+	if err := q.FijarEmpresasReleidas(ctx, argosbd.FijarEmpresasReleidasParams{ID: in.ConectorID, Empresas: nuevo}); err != nil {
+		return err
+	}
+	if !slices.Equal(antes, nuevo) {
+		t.RegistrarCambios("conector", in.ConectorID, map[string]any{"empresas": antes}, map[string]any{"empresas": nuevo})
+		if err := t.Emitir("conector.actualizado", map[string]any{"conector_id": in.ConectorID, "sistema": con.Sistema, "campos": []string{"empresas"}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // crear registra una empresa nueva del alcance (empresa.creada). false: otra transacción la creó.
@@ -348,15 +536,18 @@ func (r *ReleerEmpresas) marcarDemo(ctx context.Context, t *auditoria.Tx, empres
 	return true, t.EmitirEnEmpresa("empresa.actualizada", &empresa, map[string]any{"empresa_id": empresa, "campos": []string{"demo"}})
 }
 
-// actualizar aplica nombre, NIT y activa a una empresa que Iris ya tiene. Devuelve los campos que
-// cambiaron (para empresa.actualizada; quien llama emite).
-func (r *ReleerEmpresas) actualizar(ctx context.Context, t *auditoria.Tx, q *argosbd.Queries, antes argosbd.EmpresasParaReleerRow, e empresaLeida, res *ResultadoEmpresas) ([]string, error) {
+// actualizar aplica nombre, NIT y activa a una empresa que Iris ya tiene (retirar: el plan, ya
+// frenado, la retira por activa: false). Devuelve los campos que cambiaron (para empresa.actualizada;
+// quien llama emite).
+func (r *ReleerEmpresas) actualizar(ctx context.Context, t *auditoria.Tx, q *argosbd.Queries, antes argosbd.EmpresasParaReleerRow, e empresaLeida, retirar bool, res *ResultadoEmpresas) ([]string, error) {
 	despues := empresaReleida{Nombre: antes.Nombre, NIT: antes.Nit, Activa: antes.Activa}
 	if antes.Origen == "argos" {
 		if e.Nombre != "" {
 			despues.Nombre = e.Nombre
 		}
-		despues.NIT = e.NIT
+		if e.ConNIT {
+			despues.NIT = e.NIT
+		}
 		if despues.Nombre != antes.Nombre || despues.NIT != antes.Nit {
 			if err := q.ActualizarEmpresaReleida(ctx, argosbd.ActualizarEmpresaReleidaParams{ID: e.ID, Nombre: despues.Nombre, Nit: despues.NIT}); err != nil {
 				return nil, err
@@ -371,15 +562,22 @@ func (r *ReleerEmpresas) actualizar(ctx context.Context, t *auditoria.Tx, q *arg
 		if _, err := q.ReactivarEmpresa(ctx, e.ID); err != nil {
 			return nil, err
 		}
-		despues.Activa = true
-		res.Reactivadas = append(res.Reactivadas, e.ID)
-	case !e.Activa && antes.Activa:
-		motivo := RetiroInactivaEnArgos
-		if _, err := q.RetirarEmpresa(ctx, argosbd.RetirarEmpresaParams{ID: e.ID, Motivo: &motivo}); err != nil {
+		// Lo que esperaba en la cola por empresa_retirada sale ya.
+		if _, err := q.ReanudarPendientesEmpresa(ctx, &e.ID); err != nil {
 			return nil, err
 		}
-		despues.Activa = false
-		res.Retiradas = append(res.Retiradas, e.ID)
+		despues.Activa = true
+		res.Reactivadas = append(res.Reactivadas, e.ID)
+	case !e.Activa && antes.Activa && retirar:
+		motivo := RetiroInactivaEnArgos
+		n, err := q.RetirarEmpresa(ctx, argosbd.RetirarEmpresaParams{ID: e.ID, Motivo: &motivo})
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			despues.Activa = false
+			res.Retiradas = append(res.Retiradas, e.ID)
+		}
 	}
 	campos := t.RegistrarCambios("empresa", e.ID, empresaReleida{Nombre: antes.Nombre, NIT: antes.Nit, Activa: antes.Activa}, despues)
 	if campos == nil {
@@ -424,8 +622,9 @@ const (
 //
 // Con un Argos sin la lectura (404) o con la espera sin cumplir, sigue como antes de la 0.18.0: cada
 // evento valida su empresa (los que no la validan siguen igual). Una empresa retirada se descarta
-// siempre. Si Argos no responde al releer, la marca de la espera se devuelve y el webhook sigue como
-// antes de la 0.18.0.
+// siempre. Si Argos no responde al releer, la marca de la espera se devuelve (con el error anotado: la
+// siguiente relectura por webhook espera EsperaTrasErrorWebhook) y el webhook sigue como antes de la
+// 0.18.0.
 func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DBTX, conectorID, empresa int64) (string, error) {
 	conocida, retirada, err := p.empresaConocida(ctx, bd, conectorID, empresa)
 	if err != nil || conocida {
@@ -433,7 +632,7 @@ func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DB
 	}
 	q := argosbd.New(bd)
 	anterior, err := q.ReclamarRelecturaEmpresas(ctx, argosbd.ReclamarRelecturaEmpresasParams{
-		ConectorID: conectorID, Espera: EsperaRelecturaWebhook.Seconds()})
+		ConectorID: conectorID, Espera: EsperaRelecturaWebhook.Seconds(), EsperaError: EsperaTrasErrorWebhook.Seconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Ya se releyó hace poco.
 		if retirada {
@@ -446,8 +645,9 @@ func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DB
 	}
 	res, err := p.m.ReleerEmpresas.Ejecutar(contexto.Sistema(ctx, contexto.CanalWorker), conectorID, RelecturaWebhook)
 	if err != nil {
-		// Argos caído o un rechazo: la espera se devuelve (el próximo webhook vuelve a intentar) y este
-		// sigue como antes de la 0.18.0.
+		// Argos caído o un rechazo: la marca de la última relectura vuelve a la anterior y se anota el
+		// error (el próximo webhook vuelve a intentar pasado EsperaTrasErrorWebhook); este sigue como
+		// antes de la 0.18.0.
 		slog.Default().WarnContext(ctx, "argos: releer las empresas por un webhook", "conector", conectorID, "err", err)
 		if errDev := q.DevolverRelecturaEmpresas(context.WithoutCancel(ctx), argosbd.DevolverRelecturaEmpresasParams{ID: conectorID, Anterior: anterior}); errDev != nil {
 			return "", errDev
@@ -495,6 +695,8 @@ func (p *ProcesarEntrante) empresaConocida(ctx context.Context, bd conector.DBTX
 // EntradaReleerEmpresas es la entrada de POST /integraciones/conectores/{id}/releer-empresas.
 type EntradaReleerEmpresas struct {
 	ID int64 `json:"id"`
+	// ConfirmarRetiro: retira las que toque (sin él, el botón solo dice cuáles retiraría).
+	ConfirmarRetiro bool `json:"confirmar_retiro"`
 }
 
 // ReleerEmpresasBoton: «Releer empresas» en Integraciones. El permiso se mira antes de llamar a Argos
@@ -520,7 +722,7 @@ func (m *Modulo) ReleerEmpresasBoton(ctx context.Context, in EntradaReleerEmpres
 	if f.Estado != "activo" {
 		return ResultadoEmpresas{}, nucleo.ReglaNegocio("conector_apagado", "Activa el conector para releer las empresas de Argos")
 	}
-	r, err := m.ReleerEmpresas.Ejecutar(ctx, in.ID, RelecturaBoton)
+	r, err := m.ReleerEmpresas.ejecutar(ctx, in.ID, RelecturaBoton, in.ConfirmarRetiro)
 	if err != nil {
 		return r, Problema(err)
 	}
@@ -532,14 +734,17 @@ func (m *Modulo) registrarReleerEmpresas(api huma.API) {
 		"Releer ya las empresas de Argos (contrato 0.18.0 §2.5)", nucleo.PermIntegracionesReleerEmpresas, http.StatusOK,
 		http.StatusNotFound, http.StatusBadGateway, http.StatusServiceUnavailable)
 	op.Description += " Lee `GET /integraciones/iris/empresas` de Argos y aplica lo leído: registra las nuevas del alcance, actualiza nombre y NIT, " +
-		"enciende la marca demo con `es_demo` y **retira** (nunca borra) las que llegan con `activa: false` o dejan de venir; una retirada que vuelve activa se reactiva. " +
+		"enciende la marca demo con `es_demo` y **retira** (nunca borra) las de origen argos que llegan con `activa: false` o dejan de venir; una retirada que vuelve activa se reactiva. " +
+		"El retiro se confirma: sin `confirmar_retiro=true` no retira ninguna y responde en `porConfirmar` cuáles retiraría; con él, las retira todas. " +
+		"Nunca retira con una lectura sin empresas activas (`sinActivas`, tampoco cambia el alcance) ni con una respuesta paginada (`paginada`). " +
 		"Una empresa retirada sale de los selectores y de la empresa activa, sus crons y envíos se detienen y sus datos quedan solo de lectura. " +
 		"Con un Argos sin la ruta responde 200 con `sinRuta: true` y no cambia nada. Acepta `Idempotency-Key`. " +
 		"422 `conector_apagado` si no está activo y `sistema_sin_empresas` si no es de ArgosISP; 404 si no existe; 502/503 si Argos rechaza o no responde."
 	huma.Register(api, op, func(ctx context.Context, in *struct {
 		nucleo.ConIdempotencia
-		ID int64 `path:"id" minimum:"1"`
+		ID              int64 `path:"id" minimum:"1"`
+		ConfirmarRetiro bool  `query:"confirmar_retiro" doc:"true: retira las empresas que toque (lo que antes devolvió porConfirmar). Sin él no se retira ninguna"`
 	}) (*conector.Cuerpo[ResultadoEmpresas], error) {
-		return conector.Responder(m.ReleerEmpresasBoton(ctx, EntradaReleerEmpresas{ID: in.ID}))
+		return conector.Responder(m.ReleerEmpresasBoton(ctx, EntradaReleerEmpresas{ID: in.ID, ConfirmarRetiro: in.ConfirmarRetiro}))
 	})
 }

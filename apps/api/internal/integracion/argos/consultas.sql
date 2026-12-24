@@ -906,7 +906,7 @@ ON CONFLICT (id) DO NOTHING
 RETURNING id, origen;
 
 -- name: ActualizarEmpresaReleida :exec
--- Nombre y NIT de la instantánea (solo origen argos).
+-- Nombre y NIT de la instantánea (solo origen argos; quien llama conserva el NIT si Argos no lo manda).
 UPDATE nucleo.empresas
 SET nombre = @nombre, nit = @nit, sincronizado_en = now(), version = version + 1, updated_at = now()
 WHERE id = @id AND origen = 'argos';
@@ -915,10 +915,11 @@ WHERE id = @id AND origen = 'argos';
 UPDATE nucleo.empresas SET sincronizado_en = now() WHERE id = @id AND origen = 'argos';
 
 -- name: RetirarEmpresa :execrows
--- La empresa queda inactiva (nunca se borra): fuera de los selectores, sin crons ni envíos.
+-- La empresa queda inactiva (nunca se borra): fuera de los selectores, sin crons ni envíos. Solo las
+-- de origen argos: lo que registró un administrador a mano no lo retira Argos.
 UPDATE nucleo.empresas
 SET activa = false, retirada_en = now(), retirada_motivo = @motivo, version = version + 1, updated_at = now()
-WHERE id = @id AND activa;
+WHERE id = @id AND activa AND origen = 'argos';
 
 -- name: ReactivarEmpresa :execrows
 UPDATE nucleo.empresas
@@ -927,22 +928,47 @@ WHERE id = @id AND NOT activa;
 
 -- name: FijarEmpresasReleidas :exec
 -- Las empresas activas que leyó Iris pasan a ser el alcance del conector.
-UPDATE integracion.conectores SET empresas = @empresas::bigint[], empresas_releidas_en = now(), updated_at = now()
+UPDATE integracion.conectores SET empresas = @empresas::bigint[], empresas_releidas_en = now(), empresas_releer_error_en = NULL, updated_at = now()
 WHERE id = @id;
 
 -- name: MarcarEmpresasReleidas :exec
-UPDATE integracion.conectores SET empresas_releidas_en = now() WHERE id = @id;
+UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releer_error_en = NULL WHERE id = @id;
+
+-- name: FijarRetiroPendiente :one
+-- La relectura automática no retiró (tocaría más de una o la última activa): queda pendiente de
+-- confirmar con «Releer empresas». La fecha se conserva mientras el conjunto sea el mismo. Devuelve
+-- si el conjunto cambió.
+UPDATE integracion.conectores c
+SET empresas_retiro_pendiente = @empresas::bigint[],
+    empresas_retiro_pendiente_en = CASE WHEN a.antes = @empresas::bigint[] THEN c.empresas_retiro_pendiente_en ELSE now() END
+FROM (SELECT x.id, x.empresas_retiro_pendiente AS antes FROM integracion.conectores x WHERE x.id = @id FOR UPDATE) a
+WHERE c.id = a.id
+RETURNING (a.antes IS DISTINCT FROM @empresas::bigint[])::boolean AS cambio;
+
+-- name: LimpiarRetiroPendiente :execrows
+UPDATE integracion.conectores SET empresas_retiro_pendiente = NULL, empresas_retiro_pendiente_en = NULL
+WHERE id = @id AND empresas_retiro_pendiente IS NOT NULL;
+
+-- name: ReanudarPendientesEmpresa :execrows
+-- La empresa se reactivó: lo que esperaba por empresa_retirada vuelve a la cola ya.
+UPDATE integracion.pendientes SET proximo_intento = now(), updated_at = now()
+WHERE empresa_id = @empresa_id AND estado = 'pendiente' AND codigo_error = 'empresa_retirada';
 
 -- name: ReclamarRelecturaEmpresas :one
--- Una relectura por webhook cada @espera segundos por conector: devuelve la marca anterior (para
--- devolverla si la lectura falla) o ninguna fila si la espera no pasó.
+-- Una relectura por webhook cada @espera segundos por conector, y no antes de @espera_error segundos
+-- de la última que falló: devuelve la marca anterior (para devolverla si la lectura falla) o ninguna
+-- fila si la espera no pasó.
 UPDATE integracion.conectores c SET empresas_releidas_en = now()
-FROM (SELECT x.id AS conector_id, x.empresas_releidas_en AS anterior FROM integracion.conectores x WHERE x.id = @conector_id FOR UPDATE) a
+FROM (SELECT x.id AS conector_id, x.empresas_releidas_en AS anterior, x.empresas_releer_error_en AS error_en
+      FROM integracion.conectores x WHERE x.id = @conector_id FOR UPDATE) a
 WHERE c.id = a.conector_id AND (a.anterior IS NULL OR a.anterior <= now() - make_interval(secs => @espera::double precision))
+  AND (a.error_en IS NULL OR a.error_en <= now() - make_interval(secs => @espera_error::double precision))
 RETURNING a.anterior;
 
 -- name: DevolverRelecturaEmpresas :exec
-UPDATE integracion.conectores SET empresas_releidas_en = sqlc.narg(anterior) WHERE id = @id;
+-- La relectura por webhook falló: la marca de la última relectura vuelve a la anterior y se anota el
+-- error (la siguiente por webhook espera EsperaTrasErrorWebhook).
+UPDATE integracion.conectores SET empresas_releidas_en = sqlc.narg(anterior), empresas_releer_error_en = now() WHERE id = @id;
 
 -- name: EmpresasRetiradas :many
 SELECT id, nombre, nit, retirada_en, retirada_motivo FROM nucleo.empresas WHERE NOT activa ORDER BY id;

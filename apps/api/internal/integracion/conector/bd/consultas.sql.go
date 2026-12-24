@@ -95,7 +95,7 @@ SET estado       = $1,
     version      = version + 1,
     updated_at   = now()
 WHERE id = $3 AND version = $4
-RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en
+RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en
 `
 
 type CambiarEstadoConectorParams struct {
@@ -154,6 +154,9 @@ func (q *Queries) CambiarEstadoConector(ctx context.Context, arg CambiarEstadoCo
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
@@ -162,7 +165,7 @@ const cambiarURLPublicaConector = `-- name: CambiarURLPublicaConector :one
 UPDATE integracion.conectores
 SET url_publica = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en
+RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en
 `
 
 type CambiarURLPublicaConectorParams struct {
@@ -215,6 +218,9 @@ func (q *Queries) CambiarURLPublicaConector(ctx context.Context, arg CambiarURLP
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
@@ -223,7 +229,7 @@ const completarEmpresaCanje = `-- name: CompletarEmpresaCanje :one
 UPDATE nucleo.empresas
 SET nombre = $1, nit = $2, version = version + 1, sincronizado_en = now(), updated_at = now()
 WHERE id = $3 AND origen = 'argos'
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo, demo_quitada_en
 `
 
 type CompletarEmpresaCanjeParams struct {
@@ -253,12 +259,13 @@ func (q *Queries) CompletarEmpresaCanje(ctx context.Context, arg CompletarEmpres
 		&i.Activa,
 		&i.RetiradaEn,
 		&i.RetiradaMotivo,
+		&i.DemoQuitadaEn,
 	)
 	return i, err
 }
 
 const conectorActivo = `-- name: ConectorActivo :one
-SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en FROM integracion.conectores WHERE sistema = $1 AND estado = 'activo'
+SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en FROM integracion.conectores WHERE sistema = $1 AND estado = 'activo'
 `
 
 func (q *Queries) ConectorActivo(ctx context.Context, sistema string) (IntegracionConectore, error) {
@@ -305,12 +312,15 @@ func (q *Queries) ConectorActivo(ctx context.Context, sistema string) (Integraci
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
 
 const conectorPorID = `-- name: ConectorPorID :one
-SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en FROM integracion.conectores WHERE id = $1
+SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en FROM integracion.conectores WHERE id = $1
 `
 
 func (q *Queries) ConectorPorID(ctx context.Context, id int64) (IntegracionConectore, error) {
@@ -357,12 +367,15 @@ func (q *Queries) ConectorPorID(ctx context.Context, id int64) (IntegracionConec
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
 
 const conectorPorIDParaActualizar = `-- name: ConectorPorIDParaActualizar :one
-SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en FROM integracion.conectores WHERE id = $1 FOR UPDATE
+SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en FROM integracion.conectores WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) ConectorPorIDParaActualizar(ctx context.Context, id int64) (IntegracionConectore, error) {
@@ -409,12 +422,15 @@ func (q *Queries) ConectorPorIDParaActualizar(ctx context.Context, id int64) (In
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
 
 const conectorQueReemplaza = `-- name: ConectorQueReemplaza :one
-SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en FROM integracion.conectores WHERE sistema = $1 AND estado = 'activo' AND reemplaza_conector_id = $2
+SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en FROM integracion.conectores WHERE sistema = $1 AND estado = 'activo' AND reemplaza_conector_id = $2
 `
 
 type ConectorQueReemplazaParams struct {
@@ -468,6 +484,9 @@ func (q *Queries) ConectorQueReemplaza(ctx context.Context, arg ConectorQueReemp
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
@@ -486,7 +505,7 @@ func (q *Queries) ConectorReemplazadoPorActivo(ctx context.Context, id int64) (b
 }
 
 const conectoresActivos = `-- name: ConectoresActivos :many
-SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en FROM integracion.conectores WHERE estado = 'activo' ORDER BY sistema
+SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en FROM integracion.conectores WHERE estado = 'activo' ORDER BY sistema
 `
 
 func (q *Queries) ConectoresActivos(ctx context.Context) ([]IntegracionConectore, error) {
@@ -539,6 +558,9 @@ func (q *Queries) ConectoresActivos(ctx context.Context) ([]IntegracionConectore
 			&i.CapacidadesEquipos,
 			&i.CapacidadesIptv,
 			&i.EmpresasReleidasEn,
+			&i.EmpresasRetiroPendiente,
+			&i.EmpresasRetiroPendienteEn,
+			&i.EmpresasReleerErrorEn,
 		); err != nil {
 			return nil, err
 		}
@@ -641,7 +663,7 @@ const crearEmpresaCanje = `-- name: CrearEmpresaCanje :one
 INSERT INTO nucleo.empresas (id, nombre, nit, origen, sincronizado_en)
 VALUES ($1, $2, $3, 'argos', now())
 ON CONFLICT (id) DO NOTHING
-RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo
+RETURNING id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo, demo_quitada_en
 `
 
 type CrearEmpresaCanjeParams struct {
@@ -670,6 +692,7 @@ func (q *Queries) CrearEmpresaCanje(ctx context.Context, arg CrearEmpresaCanjePa
 		&i.Activa,
 		&i.RetiradaEn,
 		&i.RetiradaMotivo,
+		&i.DemoQuitadaEn,
 	)
 	return i, err
 }
@@ -679,7 +702,7 @@ UPDATE integracion.conectores
 SET eliminado_en = now(), eliminado_por = $1, token_cifrado = NULL, secreto_webhook_cifrado = NULL,
     webhook_salida_url = NULL, webhook_salida_secreto_cifrado = NULL, version = version + 1, updated_at = now()
 WHERE id = $2 AND estado = 'apagado' AND eliminado_en IS NULL
-RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en
+RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en
 `
 
 type EliminarConectorParams struct {
@@ -732,13 +755,16 @@ func (q *Queries) EliminarConector(ctx context.Context, arg EliminarConectorPara
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
 
 const empresaCanjeParaActualizar = `-- name: EmpresaCanjeParaActualizar :one
 
-SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo FROM nucleo.empresas WHERE id = $1 FOR UPDATE
+SELECT id, nombre, nit, origen, sincronizado_en, version, created_at, updated_at, demo, demo_origen, demo_marcada_en, demo_marcada_por, activa, retirada_en, retirada_motivo, demo_quitada_en FROM nucleo.empresas WHERE id = $1 FOR UPDATE
 `
 
 // Empresas ------------------------------------------------------------------
@@ -762,6 +788,7 @@ func (q *Queries) EmpresaCanjeParaActualizar(ctx context.Context, id int64) (Nuc
 		&i.Activa,
 		&i.RetiradaEn,
 		&i.RetiradaMotivo,
+		&i.DemoQuitadaEn,
 	)
 	return i, err
 }
@@ -901,7 +928,7 @@ SET version_remota = CASE WHEN $1::boolean THEN NULL ELSE coalesce($2, version_r
     version_estado = $6::text, version_detalle = $7,
     version_consultada_en = now(), updated_at = now()
 WHERE id = $8
-RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en
+RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en
 `
 
 type FijarVersionConectorParams struct {
@@ -974,6 +1001,9 @@ func (q *Queries) FijarVersionConector(ctx context.Context, arg FijarVersionCone
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
@@ -1090,7 +1120,7 @@ INSERT INTO integracion.conectores (
     $14, $15,
     CASE WHEN $13::text IS NULL AND $14::text IS NULL THEN NULL ELSE now() END
 )
-RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en
+RETURNING id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en
 `
 
 type InsertarConectorParams struct {
@@ -1171,6 +1201,9 @@ func (q *Queries) InsertarConector(ctx context.Context, arg InsertarConectorPara
 		&i.CapacidadesEquipos,
 		&i.CapacidadesIptv,
 		&i.EmpresasReleidasEn,
+		&i.EmpresasRetiroPendiente,
+		&i.EmpresasRetiroPendienteEn,
+		&i.EmpresasReleerErrorEn,
 	)
 	return i, err
 }
@@ -1230,7 +1263,7 @@ func (q *Queries) InsertarEntrante(ctx context.Context, arg InsertarEntrantePara
 }
 
 const listarConectores = `-- name: ListarConectores :many
-SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en FROM integracion.conectores
+SELECT id, sistema, base_url, origen, token_cifrado, secreto_webhook_cifrado, remoto_id, empresas, estado, creado_por, activado_en, activado_por, ultimo_webhook_en, version, created_at, updated_at, url_publica, token_entregado_id, alcance_global, panel_url, version_remota, contrato_remoto, contrato_informado, version_consultada_en, webhook_salida_url, webhook_salida_secreto_cifrado, reemplaza_conector_id, reemplaza_token_id, version_estado, version_detalle, eliminado_en, eliminado_por, vinculos_carga_id, vinculos_carga_n, vinculos_cargados_en, vinculos_carga_avisada_en, capacidades_aprovisionamiento, capacidades_equipos, capacidades_iptv, empresas_releidas_en, empresas_retiro_pendiente, empresas_retiro_pendiente_en, empresas_releer_error_en FROM integracion.conectores
 WHERE id > $1 AND eliminado_en IS NULL
 ORDER BY id
 LIMIT $2
@@ -1292,6 +1325,9 @@ func (q *Queries) ListarConectores(ctx context.Context, arg ListarConectoresPara
 			&i.CapacidadesEquipos,
 			&i.CapacidadesIptv,
 			&i.EmpresasReleidasEn,
+			&i.EmpresasRetiroPendiente,
+			&i.EmpresasRetiroPendienteEn,
+			&i.EmpresasReleerErrorEn,
 		); err != nil {
 			return nil, err
 		}

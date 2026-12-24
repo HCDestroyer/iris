@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 )
 
@@ -15,7 +20,9 @@ import (
 // Argos (@argos-demo.invalid; .invalid nunca recibe correo, RFC 2606).
 const DominioCorreo = "iris.argos-demo.invalid"
 
-// plantillaUsuarios: cuántos usuarios de demo hay por rol base (docs/runbooks/demo.md §3).
+// plantillaUsuarios: cuántos usuarios de demo hay por rol base (docs/runbooks/demo.md §3). Cada uno
+// lleva la variante de demo de su rol (nucleo.RolDemo: «admin_demo»…), nunca el rol base: ninguno
+// tiene empresas.todas, un permiso sensible ni administración (nucleo.PermitidoEnDemo).
 var plantillaUsuarios = []struct {
 	Rol      string
 	Cantidad int
@@ -75,7 +82,7 @@ func (s *Sembrador) usuarios(ctx context.Context) error {
 				}
 				u, err := s.d.Identidad.CrearUsuario.Ejecutar(s.ctx, identidad.EntradaCrearUsuario{
 					Nombre: nombre, Correo: correo, Contrasena: secreto[:24], Tipo: "persona",
-					Roles: []identidad.AsignacionRol{{Rol: p.Rol}}, Empresas: []int64{s.op.Empresa},
+					Roles: []identidad.AsignacionRol{{Rol: nucleo.RolDemo(p.Rol)}}, Empresas: []int64{s.op.Empresa},
 				})
 				if err != nil {
 					return fmt.Errorf("crear %s: %w", correo, err)
@@ -95,7 +102,91 @@ func (s *Sembrador) usuarios(ctx context.Context) error {
 		_, _ = fmt.Fprintf(s.op.Salida, "Usuarios de demo nuevos (las contraseñas NO se vuelven a mostrar; la API pide cambiarlas al entrar):\n%s\n",
 			strings.Join(nuevos, "\n"))
 	}
-	return nil
+	_, err := sanearUsuarios(ctx, s.d, s.op.Empresa, s.op.Salida)
+	return err
+}
+
+// correoDemo: «<rol>NN.e<empresa>@iris.argos-demo.invalid».
+var correoDemo = regexp.MustCompile(`^([a-z]+)[0-9]{2,}\.e[0-9]+@` + regexp.QuoteMeta(DominioCorreo) + `$`)
+
+// asignacionDemo es un rol asignado a un usuario de demo, con sus permisos.
+type asignacionDemo struct {
+	Rol         string
+	ZonaID      *int64
+	CuadrillaID *int64
+	Permisos    []string
+}
+
+// sanearUsuarios deja a cada usuario de demo de la empresa con su rol de demo y sin ningún rol con un
+// permiso prohibido (empresas.todas, sensibles, administración: nucleo.PermitidoEnDemo). Corre en cada
+// `iris demo --empresa N`, también con --reiniciar: arregla las instalaciones sembradas antes de los
+// roles de demo (sus usuarios tenían el rol base, admin incluido). Por los casos de uso de identidad
+// (usuarios.asignar_rol y usuarios.quitar_rol): auditado y con usuario.rol_asignado y
+// usuario.rol_quitado. Devuelve cuántos roles quitó.
+func sanearUsuarios(ctx context.Context, d Dependencias, empresa int64, salida io.Writer) (int, error) {
+	if d.Identidad == nil {
+		return 0, errors.New("demo: falta el módulo de identidad")
+	}
+	cx := nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), d.Pool)
+	rows, err := d.Pool.Query(ctx, `SELECT u.id, lower(u.correo) FROM demo.registro r JOIN nucleo.usuarios u ON u.id = r.entidad_id
+		WHERE r.entidad = 'usuario' AND r.empresa_id = $1 ORDER BY u.id`, empresa)
+	if err != nil {
+		return 0, err
+	}
+	type usuario struct {
+		ID     int64
+		Correo string
+	}
+	usuarios, err := pgx.CollectRows(rows, pgx.RowToStructByPos[usuario])
+	if err != nil {
+		return 0, err
+	}
+	quitados := 0
+	for _, u := range usuarios {
+		asignados, err := asignacionesDe(ctx, d.Pool, u.ID)
+		if err != nil {
+			return quitados, err
+		}
+		// Primero su rol de demo (si le falta), luego se quita lo prohibido: nunca queda sin rol.
+		if m := correoDemo.FindStringSubmatch(u.Correo); m != nil && slices.Contains(nucleo.RolesConDemo, m[1]) {
+			rol := nucleo.RolDemo(m[1])
+			if !slices.ContainsFunc(asignados, func(a asignacionDemo) bool { return a.Rol == rol && a.ZonaID == nil && a.CuadrillaID == nil }) {
+				if _, err := d.Identidad.AsignarRolUsuario.Ejecutar(cx, identidad.EntradaRolUsuario{UsuarioID: u.ID,
+					AsignacionRol: identidad.AsignacionRol{Rol: rol}}); err != nil {
+					return quitados, fmt.Errorf("asignar %s a %s: %w", rol, u.Correo, err)
+				}
+			}
+		}
+		for _, a := range asignados {
+			if !slices.ContainsFunc(a.Permisos, func(p string) bool { return !nucleo.PermitidoEnDemo(nucleo.Permiso(p)) }) {
+				continue
+			}
+			if _, err := d.Identidad.QuitarRolUsuario.Ejecutar(cx, identidad.EntradaRolUsuario{UsuarioID: u.ID,
+				AsignacionRol: identidad.AsignacionRol{Rol: a.Rol, ZonaID: a.ZonaID, CuadrillaID: a.CuadrillaID}}); err != nil {
+				return quitados, fmt.Errorf("quitar %s a %s: %w", a.Rol, u.Correo, err)
+			}
+			quitados++
+		}
+	}
+	if quitados > 0 && salida != nil {
+		_, _ = fmt.Fprintf(salida, "Usuarios de demo de la empresa %d: %d roles con permisos que el demo no admite quitados (quedan con su rol de demo).\n", empresa, quitados)
+	}
+	return quitados, nil
+}
+
+// asignacionesDe: los roles del usuario con sus permisos.
+func asignacionesDe(ctx context.Context, db interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, usuario int64) ([]asignacionDemo, error) {
+	rows, err := db.Query(ctx, `SELECT ro.codigo, ur.zona_id, ur.cuadrilla_id,
+			coalesce(array_agg(rp.permiso ORDER BY rp.permiso) FILTER (WHERE rp.permiso IS NOT NULL), '{}')::text[]
+		FROM nucleo.usuarios_roles ur JOIN nucleo.roles ro ON ro.id = ur.rol_id
+		LEFT JOIN nucleo.roles_permisos rp ON rp.rol_id = ro.id
+		WHERE ur.usuario_id = $1 GROUP BY ro.codigo, ur.zona_id, ur.cuadrilla_id ORDER BY ro.codigo`, usuario)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[asignacionDemo])
 }
 
 // Usuarios devuelve los usuarios de demo de la empresa con un rol, en orden.

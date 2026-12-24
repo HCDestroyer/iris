@@ -13,7 +13,11 @@ Argos: Iris nunca inventa clientes y nunca toca otra empresa. También `iris emp
 - **Siembra por los casos de uso**, con un usuario de demo de la empresa (su rol, la empresa demo en su
   alcance; `comoUsuario`) o con el actor `sistema` para lo automático (`comoSistema`), y con el reloj de
   cada módulo en la hora de cada paso: auditoría, SLA y eventos como en producción.
-  - 27 usuarios (solo en esa empresa, `@iris.argos-demo.invalid`, contraseña al azar impresa una vez).
+  - 27 usuarios (solo en esa empresa, `@iris.argos-demo.invalid`, contraseña al azar impresa una vez),
+    cada uno con la variante de demo de su rol (`admin_demo`, `supervisor_demo`…; `nucleo.RolesDemo`):
+    ninguno tiene `empresas.todas`, un permiso sensible ni administración. Cada corrida, también con
+    `--reiniciar`, les quita cualquier rol con un permiso prohibido (instalaciones sembradas antes con
+    los roles base) por `usuarios.quitar_rol` (`sanearUsuarios`).
   - Tickets de 6 meses con su historia y encuestas (`tickets.go`).
   - Campo y agenda: zonas, cuadrillas, técnicos con turnos, órdenes en todos los estados y la agenda
     de hoy y de la semana (`campo.go`).
@@ -59,6 +63,9 @@ consumidores internos sí los procesan:
 - llamadas: `llamada.entrante`, `llamada.contestada`, `llamada.terminada`, `llamada.perdida`,
   `llamada.anotada`, `llamada.devolucion_pedida`, `llamada.devolucion_cerrada`.
 
-Fuera de la historia: `empresa.actualizada` (campos `[demo]`) al marcar la empresa.
+Fuera de la historia: `empresa.actualizada` (campos `[demo]`) al marcar la empresa o al quitar a la
+fuerza una marca de Argos (`iris empresa demo --quitar --forzar --motivo`, auditado con el motivo), y
+`usuario.rol_asignado` / `usuario.rol_quitado` al dejar a los usuarios de demo con su rol de demo y sin
+roles prohibidos.
 
 No consume eventos.

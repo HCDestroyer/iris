@@ -14,6 +14,8 @@ import { haceCuanto } from "@/lib/fechas";
 import {
     avisoRelectura,
     corteEnCurso,
+    textoRetiroPendiente,
+    tituloRetiro,
     detalleEtapa,
     huellaLegible,
     NOMBRE_RECURSO,
@@ -24,7 +26,9 @@ import {
     textoInforme,
     TEXTO_RETIRO,
     TONO_SINCRONIZACION,
+    type EmpresaPorRetirar,
     type EstadoConexionArgos,
+    type RelecturaEmpresas,
     type EtapaSincronizacion,
     type SincronizacionArgos,
 } from "@/lib/integraciones/estado-argos";
@@ -340,24 +344,50 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
     useRenovarClaveAlCambiar(c.id, () => setClave(nuevaClaveIdempotencia()));
     const [releyendo, setReleyendo] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    // Lo que retiraría la relectura: se confirma en el modal (el botón nunca retira sin preguntar).
+    const [porConfirmar, setPorConfirmar] = useState<EmpresaPorRetirar[]>([]);
     const empresas = d.empresas ?? [];
     const retiradas = d.empresasRetiradas ?? [];
+    const pendiente = d.retiroPendiente;
+    const pendientes = pendiente?.empresas ?? [];
+
+    /** POST …/releer-empresas; con `confirmarRetiro`, retira lo que toque. */
+    async function pedir(confirmarRetiro: boolean): Promise<RelecturaEmpresas> {
+        try {
+            const r = await resolver(
+                api().POST("/api/v1/integraciones/conectores/{id}/releer-empresas", {
+                    params: { path: { id: c.id }, header: { "Idempotency-Key": clave }, query: confirmarRetiro ? { confirmar_retiro: true } : {} },
+                }),
+            );
+            setClave(nuevaClaveIdempotencia());
+            return r;
+        } catch (e) {
+            setClave(claveTrasError(e, clave));
+            throw e;
+        }
+    }
 
     async function releer() {
         setReleyendo(true);
         setError(null);
         try {
-            const r = await resolver(api().POST("/api/v1/integraciones/conectores/{id}/releer-empresas", { params: { path: { id: c.id }, header: { "Idempotency-Key": clave } } }));
-            setClave(nuevaClaveIdempotencia());
+            const r = await pedir(false);
+            const retiro = r.porConfirmar ?? [];
+            if (retiro.length > 0) setPorConfirmar(retiro);
             avisar(avisoRelectura(r));
             refrescar();
         } catch (e) {
-            setClave(claveTrasError(e, clave));
             const m = mensajeDeError(e);
             setError(m.detalle ?? m.titulo);
         } finally {
             setReleyendo(false);
         }
+    }
+
+    async function confirmarRetiro() {
+        const r = await pedir(true);
+        avisar(avisoRelectura(r));
+        refrescar();
     }
 
     return (
@@ -375,6 +405,12 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
             )}
             {d.alcanceGlobal === true ? <p className="text-xs text-muted-foreground">También las que se creen después en Argos.</p> : null}
             {d.alcanceGlobal === false ? <p className="text-xs text-muted-foreground">Solo estas: una empresa nueva en Argos se ve al releer las empresas.</p> : null}
+            {pendiente && pendientes.length > 0 ? (
+                <Aviso tono="warning" icono={AlertTriangle} titulo="Retiro pendiente de confirmar" data-testid="retiro-pendiente">
+                    {textoRetiroPendiente(pendientes.length)} {pendientes.map((e) => e.nombre || `Empresa ${e.id}`).join(", ")}. Desde{" "}
+                    {textoFechaHora(pendiente.desde)}. Revisa en Argos y, si es correcto, confírmalo con «Releer empresas».
+                </Aviso>
+            ) : null}
             {retiradas.length > 0 ? (
                 <div className="grid gap-1.5" data-testid="empresas-retiradas">
                     <h3 className="text-sm font-medium">Retiradas</h3>
@@ -406,6 +442,18 @@ function TarjetaEmpresas({ datos: d, conector: c, refrescar }: { datos: EstadoCo
                     <span className="text-xs text-muted-foreground">Solo lee de Argos; no cambia nada allá.</span>
                 </div>
             ) : null}
+            <ConfirmacionModal
+                open={porConfirmar.length > 0}
+                onOpenChange={(abierto) => !abierto && setPorConfirmar([])}
+                icono={Archive}
+                peligro
+                titulo={tituloRetiro(porConfirmar.length)}
+                resumen={porConfirmar.map((e) => ({ etiqueta: e.nombre || `Empresa ${e.id}`, valor: TEXTO_RETIRO[e.motivo] }))}
+                efecto="Quedan solo de lectura, fuera de los selectores y sin avisos ni envíos. Iris no borra nada y las reactiva si Argos las vuelve a traer activas."
+                confirmar={tituloRetiro(porConfirmar.length).replace("¿", "").replace("?", "")}
+                textoOcupado="Retirando…"
+                ejecutar={confirmarRetiro}
+            />
         </Seccion>
     );
 }

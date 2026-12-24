@@ -132,6 +132,10 @@ type argosFalso struct {
 	// la ruta: 404). cabecerasEmpresas: las cabeceras X-Iris-* que llegaron a esa lectura.
 	empresasLectura   []map[string]any
 	cabecerasEmpresas []string
+	// empresasCursor: la lectura trae este nextCursor (una respuesta paginada, incompleta).
+	// empresasFalla: la lectura responde 503 (Argos caído).
+	empresasCursor string
+	empresasFalla  bool
 }
 
 // empresaLeida es una fila de GET /integraciones/iris/empresas: { id, nombre, nit, activa, es_demo }.
@@ -207,11 +211,19 @@ func nuevoArgosFalso(t *testing.T) *argosFalso {
 				a.cabecerasEmpresas = append(a.cabecerasEmpresas, nombre)
 			}
 		}
+		if a.empresasFalla {
+			http.Error(w, "no disponible", http.StatusServiceUnavailable)
+			return
+		}
 		if a.empresasLectura == nil {
 			http.NotFound(w, r)
 			return
 		}
-		escribir(w, map[string]any{"data": a.empresasLectura})
+		cuerpo := map[string]any{"data": a.empresasLectura}
+		if a.empresasCursor != "" {
+			cuerpo["nextCursor"] = a.empresasCursor
+		}
+		escribir(w, cuerpo)
 	}))
 	a.srv = httptest.NewServer(mux)
 	t.Cleanup(a.srv.Close)

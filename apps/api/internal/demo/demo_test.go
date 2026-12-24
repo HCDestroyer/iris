@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/demo"
@@ -20,6 +21,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	modo "github.com/HCDestroyer/iris/apps/api/internal/nucleo/demo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
+	identidadbd "github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
@@ -198,7 +200,51 @@ func TestMarcarEmpresaDemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := demo.MarcarEmpresa(ctx, d, demo.EntradaMarcarEmpresa{EmpresaID: prueba, Confirmar: "Fibra Demo", Quitar: true}, nil); err == nil || !strings.Contains(err.Error(), "Argos") {
-		t.Fatalf("una empresa demo de Argos no se desmarca en Iris, vino %v", err)
+		t.Fatalf("una empresa demo de Argos no se desmarca en Iris sin --forzar, vino %v", err)
+	}
+	// --forzar: exige un motivo, solo desde la consola, auditado y con empresa.actualizada; después
+	// es_demo de Argos ya no la vuelve a marcar (la marca nunca cambia desde Argos).
+	forzar := demo.EntradaMarcarEmpresa{EmpresaID: prueba, Confirmar: "Fibra Demo", Quitar: true, Forzar: true}
+	var prob *nucleo.Problema
+	if _, err := demo.MarcarEmpresa(ctx, d, forzar, nil); !errors.As(err, &prob) || len(prob.Errors) != 1 || prob.Errors[0].Field != "motivo" {
+		t.Fatalf("--forzar sin motivo se rechaza, vino %v", err)
+	}
+	forzar.Motivo = "Argos la marcó por error: es la empresa real de Fibra Sur"
+	cx := pruebas.ContextoUsuario(pool, 1, nucleo.PermEmpresasEditar)
+	if _, err := demo.MarcarEmpresaCon(cx, forzar); err == nil {
+		t.Fatal("--forzar solo desde la consola")
+	}
+	eventos := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'empresa.actualizada' AND empresa_id = $1`, prueba)
+	r, err = demo.MarcarEmpresa(ctx, d, forzar, nil)
+	if err != nil || r.Demo || !r.Forzado {
+		t.Fatalf("--forzar con motivo quita la marca de Argos: %+v %v", r, err)
+	}
+	if contar(t, pool, `SELECT count(*) FROM nucleo.empresas WHERE id = $1 AND NOT demo AND demo_origen IS NULL AND demo_quitada_en IS NOT NULL`, prueba) != 1 {
+		t.Fatal("la marca queda quitada y anotada")
+	}
+	if contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'empresas.marcar_demo' AND error IS NULL
+		AND entrada->>'forzar' = 'true' AND entrada->>'motivo' = $1`, forzar.Motivo) != 1 {
+		t.Fatal("--forzar queda auditado con su motivo")
+	}
+	if contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'empresa.actualizada' AND empresa_id = $1 AND payload->'campos' = '["demo"]'`, prueba) != eventos+1 {
+		t.Fatal("--forzar emite empresa.actualizada")
+	}
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cambio, err := modo.AplicarMarcaArgos(ctx, tx, prueba, true); err != nil || cambio {
+		t.Fatalf("después de --forzar, es_demo de Argos no vuelve a marcarla: %v %v", cambio, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Marcarla a mano otra vez limpia la marca de --forzar.
+	if r, err := demo.MarcarEmpresa(ctx, d, demo.EntradaMarcarEmpresa{EmpresaID: prueba, Confirmar: "Fibra Demo"}, nil); err != nil || !r.Demo {
+		t.Fatalf("se vuelve a marcar a mano: %+v %v", r, err)
+	}
+	if contar(t, pool, `SELECT count(*) FROM nucleo.empresas WHERE id = $1 AND demo AND demo_origen = 'admin' AND demo_quitada_en IS NULL`, prueba) != 1 {
+		t.Fatal("marcar a mano limpia demo_quitada_en")
 	}
 	if fotoReal(t, pool) == "" || contar(t, pool, `SELECT count(*) FROM nucleo.empresas WHERE id = $1 AND demo`, real) != 0 {
 		t.Fatal("la empresa real no se marca")
@@ -252,10 +298,11 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 	}
 	for _, rol := range []string{"admin", "supervisor", "despacho", "tecnico", "soporte", "ventas", "lectura", "caja"} {
 		if n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios u JOIN nucleo.usuarios_roles ur ON ur.usuario_id = u.id
-			JOIN nucleo.roles ro ON ro.id = ur.rol_id WHERE ro.codigo = $1 AND u.correo LIKE '%@iris.argos-demo.invalid'`, rol); n == 0 {
-			t.Fatalf("falta el rol %s", rol)
+			JOIN nucleo.roles ro ON ro.id = ur.rol_id WHERE ro.codigo = $1 AND u.correo LIKE '%@iris.argos-demo.invalid'`, nucleo.RolDemo(rol)); n == 0 {
+			t.Fatalf("falta el rol %s", nucleo.RolDemo(rol))
 		}
 	}
+	permisosSeguros(t, pool)
 	tickets := 300 + r.Creados["tickets_conversacion"] // los del demo y los creados desde una conversación
 	if n := contar(t, pool, `SELECT count(*) FROM soporte.tickets WHERE empresa_id = $1`, prueba); n != tickets {
 		t.Fatalf("tickets de la empresa demo: %d", n)
@@ -327,6 +374,41 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 		r2.Creados["conversaciones"] != 0 || r2.Creados["llamadas"] != 0 || strings.Contains(salida2, "contraseñas") {
 		t.Fatalf("la segunda corrida no crea nada: %+v", r2)
 	}
+	// Una instalación sembrada antes de los roles de demo: sus usuarios tenían el rol base (admin, con
+	// empresas.todas). Volver a correr iris demo se los quita (auditado, usuario.rol_quitado).
+	// La instalación tiene su administrador real (el guardia de «último administrador» no deja quitar
+	// el rol admin si no hubiera otro).
+	if contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo = 'admin-real@prueba.invalid'`) == 0 {
+		if _, err := ident.CrearUsuario.Ejecutar(pruebas.ContextoSistema(pool), identidad.EntradaCrearUsuario{Nombre: "Admin real", Correo: "admin-real@prueba.invalid",
+			Contrasena: "una-clave-larga-de-prueba-123", Tipo: "persona", Roles: []identidad.AsignacionRol{{Rol: "admin"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	heredados := func() {
+		t.Helper()
+		for _, rol := range []string{"admin", "supervisor", "soporte"} {
+			exec(t, pool, `INSERT INTO nucleo.usuarios_roles (usuario_id, rol_id) SELECT u.id, ro.id FROM nucleo.usuarios u, nucleo.roles ro
+				WHERE u.correo = $1 AND ro.codigo = $2`, demo.CorreoDemo(rol, 1, prueba), rol)
+		}
+	}
+	quitados := func() int {
+		t.Helper()
+		eventos := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'usuario.rol_quitado' AND payload->>'rol' IN ('admin', 'supervisor', 'soporte')`)
+		auditadas := contar(t, pool, `SELECT count(*) FROM auditoria.acciones WHERE accion = 'usuarios.quitar_rol' AND error IS NULL
+			AND entrada->>'rol' IN ('admin', 'supervisor', 'soporte')`)
+		if eventos != auditadas {
+			t.Fatalf("cada rol quitado se audita y emite usuario.rol_quitado: %d eventos, %d acciones", eventos, auditadas)
+		}
+		return eventos
+	}
+	heredados()
+	if _, _, err := correr(t, pool, demo.Opciones{}); err != nil {
+		t.Fatal(err)
+	}
+	permisosSeguros(t, pool)
+	if n := quitados(); n != 3 {
+		t.Fatalf("iris demo quita los roles base heredados, auditado y con usuario.rol_quitado: %d", n)
+	}
 	if _, _, err := correr(t, pool, demo.Opciones{Semilla: 99}); err == nil || !strings.Contains(err.Error(), "--reiniciar") {
 		t.Fatalf("otra semilla pide --reiniciar, vino %v", err)
 	}
@@ -357,8 +439,66 @@ func TestDemoEnUnaEmpresaSinTocarLaReal(t *testing.T) {
 	if contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE correo LIKE '%@iris.argos-demo.invalid'`) != totalUsuarios {
 		t.Fatal("los usuarios del demo se conservan")
 	}
+	// --reiniciar también quita los roles prohibidos a los usuarios que conserva.
+	heredados()
+	if _, err := demo.Reiniciar(context.Background(), dependencias(t, pool), demo.Opciones{Empresa: prueba}); err != nil {
+		t.Fatal(err)
+	}
+	permisosSeguros(t, pool)
+	if n := quitados(); n != 6 {
+		t.Fatalf("--reiniciar quita los roles base heredados: %d", n)
+	}
 	if _, err := demo.Reiniciar(context.Background(), dependencias(t, pool), demo.Opciones{Empresa: real}); !errors.Is(err, demo.ErrNoEsDemo) {
 		t.Fatalf("--reiniciar en la empresa real se rechaza, vino %v", err)
+	}
+}
+
+// permisosSeguros recorre todos los usuarios sembrados en la empresa de prueba y mira sus permisos
+// efectivos (los mismos que arma el inicio de sesión): ninguno tiene empresas.todas, un permiso
+// sensible ni administración de usuarios, roles, empresas, integraciones, tokens o conectores, y cada
+// uno conserva su rol de demo.
+func permisosSeguros(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := pool.Query(ctx, `SELECT u.id, u.correo FROM demo.registro r JOIN nucleo.usuarios u ON u.id = r.entidad_id
+		WHERE r.entidad = 'usuario' AND r.empresa_id = $1 ORDER BY u.id`, prueba)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type usuario struct {
+		ID     int64
+		Correo string
+	}
+	usuarios, err := pgx.CollectRows(rows, pgx.RowToStructByPos[usuario])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(usuarios) != totalUsuarios {
+		t.Fatalf("usuarios sembrados: %d", len(usuarios))
+	}
+	q := identidadbd.New(pool)
+	for _, u := range usuarios {
+		filas, err := q.PermisosDeUsuario(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(filas) == 0 {
+			t.Fatalf("%s quedó sin permisos", u.Correo)
+		}
+		for _, f := range filas {
+			p := nucleo.Permiso(f.Permiso)
+			prohibido := p == nucleo.PermEmpresasTodas || nucleo.EsSensible(p)
+			for _, pre := range []string{"empresas.", "usuarios.", "roles.", "integraciones.", "tokens.", "conectores."} {
+				prohibido = prohibido || strings.HasPrefix(f.Permiso, pre)
+			}
+			if prohibido {
+				t.Fatalf("el usuario de demo %s tiene %s", u.Correo, f.Permiso)
+			}
+		}
+		if contar(t, pool, `SELECT count(*) FROM nucleo.usuarios_roles ur JOIN nucleo.roles ro ON ro.id = ur.rol_id
+			WHERE ur.usuario_id = $1 AND ro.codigo LIKE '%\_demo'`, u.ID) != 1 {
+			t.Fatalf("%s conserva su rol de demo", u.Correo)
+		}
 	}
 }
 

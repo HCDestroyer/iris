@@ -179,6 +179,13 @@ type EmpresaRetirada struct {
 	Motivo     string     `json:"motivo" enum:"inactiva_en_argos,fuera_de_alcance" doc:"inactiva_en_argos: Argos la trae con activa false; fuera_de_alcance: dejó de venir"`
 }
 
+// RetiroPendienteEmpresas: la relectura automática retiraría más de una empresa o la última activa
+// del conector, así que no retiró ninguna (contrato 0.18.0 §2.5). Se confirma con «Releer empresas».
+type RetiroPendienteEmpresas struct {
+	Desde    time.Time        `json:"desde" doc:"Desde cuándo está pendiente (el mismo conjunto de empresas)"`
+	Empresas []EmpresaAlcance `json:"empresas" doc:"Las que se retirarían"`
+}
+
 // CertificadoArgos es el certificado TLS de la API de Argos que vio Iris (§1.5, solo informa).
 type CertificadoArgos struct {
 	HuellaSHA256  string               `json:"huellaSha256"`
@@ -205,18 +212,19 @@ type EstadoConexionArgos struct {
 	Conector   *Conector           `json:"conector,omitempty" required:"false" doc:"El conector de Argos activo o, si no hay, el más reciente. ausente = Iris nunca se conectó"`
 	Activacion *ActivacionConector `json:"activacion,omitempty" required:"false" doc:"Última activación (de la auditoría); ausente si nunca se activó"`
 	// Versiones de cada lado.
-	ContratoIris       string             `json:"contratoIris"`
-	ContratoArgos      *string            `json:"contratoArgos" nullable:"true"`
-	VersionArgos       *string            `json:"versionArgos" nullable:"true"`
-	FuncionesApagadas  []FuncionApagada   `json:"funcionesApagadas" doc:"Lo que Iris no hace por la versión de Argos (§4.1); vacío si Argos tiene todo"`
-	Sincronizacion     *Sincronizacion    `json:"sincronizacion,omitempty" required:"false" doc:"La última primera sincronización del conector; ausente = no ha empezado"`
-	Instantaneas       []InstantaneaArgos `json:"instantaneas"`
-	Fallos             FallosArgos        `json:"fallos"`
-	Empresas           []EmpresaAlcance   `json:"empresas" doc:"Empresas del alcance del token (las del canje o, desde la 0.18.0, las activas de la última relectura)"`
-	EmpresasRetiradas  []EmpresaRetirada  `json:"empresasRetiradas" doc:"Contrato 0.18.0 §2.5: las que Argos desactivó o sacó del alcance; Iris las conserva solo de lectura"`
-	EmpresasReleidasEn *time.Time         `json:"empresasReleidasEn" nullable:"true" doc:"Última relectura de las empresas en Argos (null = nunca)"`
-	AlcanceGlobal      *bool              `json:"alcanceGlobal" nullable:"true" doc:"true: también las empresas que se creen después en Argos; null = Argos no lo informó"`
-	Certificado        *CertificadoArgos  `json:"certificado,omitempty" required:"false" doc:"Certificado TLS de la API de Argos; ausente = no se ha visto (sin llamadas por HTTPS todavía)"`
+	ContratoIris       string                   `json:"contratoIris"`
+	ContratoArgos      *string                  `json:"contratoArgos" nullable:"true"`
+	VersionArgos       *string                  `json:"versionArgos" nullable:"true"`
+	FuncionesApagadas  []FuncionApagada         `json:"funcionesApagadas" doc:"Lo que Iris no hace por la versión de Argos (§4.1); vacío si Argos tiene todo"`
+	Sincronizacion     *Sincronizacion          `json:"sincronizacion,omitempty" required:"false" doc:"La última primera sincronización del conector; ausente = no ha empezado"`
+	Instantaneas       []InstantaneaArgos       `json:"instantaneas"`
+	Fallos             FallosArgos              `json:"fallos"`
+	Empresas           []EmpresaAlcance         `json:"empresas" doc:"Empresas del alcance del token (las del canje o, desde la 0.18.0, las activas de la última relectura)"`
+	EmpresasRetiradas  []EmpresaRetirada        `json:"empresasRetiradas" doc:"Contrato 0.18.0 §2.5: las que Argos desactivó o sacó del alcance; Iris las conserva solo de lectura"`
+	EmpresasReleidasEn *time.Time               `json:"empresasReleidasEn" nullable:"true" doc:"Última relectura de las empresas en Argos (null = nunca)"`
+	RetiroPendiente    *RetiroPendienteEmpresas `json:"retiroPendiente,omitempty" required:"false" doc:"Retiro pendiente de confirmar: la relectura automática no retiró porque tocaría más de una empresa o la última activa; ausente = nada pendiente"`
+	AlcanceGlobal      *bool                    `json:"alcanceGlobal" nullable:"true" doc:"true: también las empresas que se creen después en Argos; null = Argos no lo informó"`
+	Certificado        *CertificadoArgos        `json:"certificado,omitempty" required:"false" doc:"Certificado TLS de la API de Argos; ausente = no se ha visto (sin llamadas por HTTPS todavía)"`
 	// Capacidades (contrato 0.9.0 §4.3): lo que Iris ofrece al portal de Argos.
 	Capacidades CapacidadesIris `json:"capacidades" doc:"Contrato 0.9.0 §4.3: las secciones del portal de Argos que Iris atiende (Argos muestra cada una solo con su marca en true)"`
 }
@@ -354,6 +362,17 @@ func nuevoEstadoConexion(m *Modulo) *auditoria.Caso[struct{}, EstadoConexionArgo
 				}
 			}
 			r.EmpresasReleidasEn = f.EmpresasReleidasEn
+			if len(f.EmpresasRetiroPendiente) > 0 && f.EmpresasRetiroPendienteEn != nil {
+				emp, err := q.EmpresasPorIDs(ctx, f.EmpresasRetiroPendiente)
+				if err != nil {
+					return r, err
+				}
+				p := &RetiroPendienteEmpresas{Desde: *f.EmpresasRetiroPendienteEn, Empresas: []EmpresaAlcance{}}
+				for _, e := range emp {
+					p.Empresas = append(p.Empresas, EmpresaAlcance{ID: e.ID, Nombre: e.Nombre, Nit: e.Nit})
+				}
+				r.RetiroPendiente = p
+			}
 			retiradas, err := q.EmpresasRetiradas(ctx)
 			if err != nil {
 				return r, err

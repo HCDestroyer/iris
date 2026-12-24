@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
     avisoRelectura,
+    textoRetiroPendiente,
+    tituloRetiro,
     corteEnCurso,
     detalleEtapa,
     huellaLegible,
@@ -88,6 +90,10 @@ describe("releer empresas (contrato 0.18.0 §2.5)", () => {
         reactivadas: [],
         demo: [],
         listaVacia: false,
+        sinActivas: false,
+        paginada: false,
+        porConfirmar: [],
+        retiroPendiente: [],
     };
 
     it("sin la ruta en Argos dice que sigue con las del enlace", () => {
@@ -109,6 +115,31 @@ describe("releer empresas (contrato 0.18.0 §2.5)", () => {
     });
 
     it("con la lista vacía avisa que no retiró ninguna", () => {
-        expect(avisoRelectura({ ...base, leidas: 0, activas: [], listaVacia: true }).descripcion).toBe("Argos no devolvió empresas; por seguridad Iris no retiró ninguna.");
+        expect(avisoRelectura({ ...base, leidas: 0, activas: [], listaVacia: true, sinActivas: true }).descripcion).toBe(
+            "Argos no devolvió empresas; por seguridad Iris no retiró ninguna ni cambió nada.",
+        );
+    });
+
+    it("sin ninguna activa no retira ni cambia la conexión", () => {
+        expect(avisoRelectura({ ...base, activas: [], sinActivas: true })).toEqual({
+            titulo: "Argos no trajo empresas activas",
+            descripcion: "Por seguridad Iris no retiró ninguna ni cambió la conexión.",
+        });
+    });
+
+    it("con una lectura paginada no retira", () => {
+        expect(avisoRelectura({ ...base, paginada: true }).titulo).toBe("Lectura incompleta");
+    });
+
+    it("pide confirmar lo que retiraría", () => {
+        const r = avisoRelectura({ ...base, porConfirmar: [{ id: 13, nombre: "Cable Sur", motivo: "inactiva_en_argos" }, { id: 14, nombre: "Cable Este", motivo: "fuera_de_alcance" }] });
+        expect(r).toEqual({ titulo: "Confirma el retiro", descripcion: "2 empresas se retirarían: confírmalo para retirarlas." });
+    });
+
+    it("título del modal de retiro y aviso del pendiente", () => {
+        expect(tituloRetiro(1)).toBe("¿Retirar 1 empresa?");
+        expect(tituloRetiro(3)).toBe("¿Retirar 3 empresas?");
+        expect(textoRetiroPendiente(1)).toContain("última empresa");
+        expect(textoRetiroPendiente(2)).toContain("2 empresas");
     });
 });

@@ -19,7 +19,7 @@ import (
 
 const (
 	usoDemo        = "uso: iris demo --empresa <id de Argos> [--semilla 20261203] [--hoy AAAA-MM-DD] [--minimo 1000] [--reiniciar]"
-	usoEmpresaDemo = `uso: iris empresa demo --empresa <id de Argos> --confirmar "<nombre exacto>" [--quitar]`
+	usoEmpresaDemo = `uso: iris empresa demo --empresa <id de Argos> --confirmar "<nombre exacto>" [--quitar [--forzar --motivo "<por qué>"]]`
 )
 
 // dependenciasDemo arma lo que usa el demo como lo arma el servidor (mismas claves de encuestas y de
@@ -103,12 +103,14 @@ func sembrarDemo(ctx context.Context, cfg config.Config, args []string, salida i
 	return err
 }
 
-// marcarEmpresaDemo: `iris empresa demo --empresa N --confirmar "<nombre>" [--quitar]`.
+// marcarEmpresaDemo: `iris empresa demo --empresa N --confirmar "<nombre>" [--quitar [--forzar --motivo "…"]]`.
 func marcarEmpresaDemo(ctx context.Context, cfg config.Config, args []string, salida io.Writer) error {
 	fs := flag.NewFlagSet("empresa demo", flag.ContinueOnError)
 	empresa := fs.Int64("empresa", 0, "empresa (id de Argos)")
 	confirmar := fs.String("confirmar", "", "nombre exacto de la empresa, para confirmar")
-	quitar := fs.Bool("quitar", false, "quita la marca (solo si la puso un administrador, no Argos)")
+	quitar := fs.Bool("quitar", false, "quita la marca (la que puso Argos solo con --forzar)")
+	forzar := fs.Bool("forzar", false, "con --quitar: quita también la marca que puso Argos (exige --motivo)")
+	motivo := fs.String("motivo", "", "con --forzar: por qué se quita la marca de Argos (queda en la auditoría)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w\n%s", err, usoEmpresaDemo)
 	}
@@ -120,6 +122,6 @@ func marcarEmpresaDemo(ctx context.Context, cfg config.Config, args []string, sa
 		return err
 	}
 	defer pool.Close()
-	_, err = demo.MarcarEmpresa(ctx, dep, demo.EntradaMarcarEmpresa{EmpresaID: *empresa, Confirmar: *confirmar, Quitar: *quitar}, salida)
+	_, err = demo.MarcarEmpresa(ctx, dep, demo.EntradaMarcarEmpresa{EmpresaID: *empresa, Confirmar: *confirmar, Quitar: *quitar, Forzar: *forzar, Motivo: *motivo}, salida)
 	return err
 }

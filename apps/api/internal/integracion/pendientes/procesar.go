@@ -75,6 +75,14 @@ func (m *Modulo) Procesar(ctx context.Context) (int, error) {
 		}
 		res := m.intentar(ctx, f)
 		res.ahora = ahora
+		if res.posponer > 0 {
+			// No es un intento: vuelve a la cola sin gastarlo, con su código a la vista.
+			if _, err := pendientesbd.New(bd).PosponerPendiente(ctx, pendientesbd.PosponerPendienteParams{ID: f.ID,
+				ProximoIntento: ahora.Add(res.posponer), UltimoError: &res.Error, CodigoError: texto(res.Codigo)}); err != nil {
+				return n, fmt.Errorf("pendientes: posponer %d: %w", f.ID, err)
+			}
+			continue
+		}
 		if _, err := m.resolver.Ejecutar(ctx, res); err != nil {
 			return n, fmt.Errorf("pendientes: guardar el resultado de %d: %w", f.ID, err)
 		}
@@ -127,21 +135,49 @@ type resultadoIntento struct {
 	// conceptoInstalacion: con un cargo rechazado por 422 capacidad_no_disponible, el concepto de
 	// instalación de la empresa (para el cobro de reemplazo); 0 si no tiene.
 	conceptoInstalacion int64
+	// posponer > 0: no salió y no cuenta como intento (marca demo ilegible, empresa retirada): vuelve
+	// a pendiente después de esta espera, con Codigo y Error.
+	posponer time.Duration
 }
+
+// Códigos de un pendiente pospuesto sin gastar intentos.
+const (
+	// CodigoMarcaDemoIlegible: no se pudo leer si la empresa es de prueba; se reintenta.
+	CodigoMarcaDemoIlegible = "marca_demo_ilegible"
+	// CodigoEmpresaRetirada: la empresa está retirada (contrato 0.18.0 §2.5); espera a que Argos la
+	// reactive (la relectura que la reactiva lo devuelve a la cola de inmediato).
+	CodigoEmpresaRetirada = "empresa_retirada"
+)
+
+// Esperas de un pendiente pospuesto.
+const (
+	EsperaMarcaDemo       = 30 * time.Second
+	EsperaEmpresaRetirada = time.Hour
+)
+
+// leerMarcas lee si la empresa es demo y si está retirada (las pruebas la cambian).
+var leerMarcas = demo.Marcas
 
 // intentar hace la llamada a Argos y clasifica el resultado.
 func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendiente) resultadoIntento {
 	r := resultadoIntento{ID: f.ID}
 	// Empresa de prueba (docs/runbooks/demo.md §1.2): lo que llega a equipos reales o a personas no
-	// sale; queda como error de negocio empresa_demo, visible y sin reintentos.
-	if OperacionesEquipos[f.Operacion] {
-		corta, err := demo.Cortar(ctx, nucleo.BDDe(ctx), f.EmpresaID)
-		if err != nil {
-			r.Error = "no se pudo leer la marca de empresa de prueba; se reintenta"
+	// sale; queda como error de negocio empresa_demo, visible y sin reintentos. Empresa retirada
+	// (contrato 0.18.0 §2.5): nada sale, pero no es terminal; se pospone sin gastar intentos y vuelve
+	// a la cola si Argos la reactiva. Con la marca ilegible, se pospone (nunca se descarta).
+	if f.EmpresaID != nil {
+		esDemo, retirada, err := leerMarcas(ctx, nucleo.BDDe(ctx), *f.EmpresaID)
+		switch {
+		case err != nil:
+			slog.WarnContext(ctx, "pendientes: marca de empresa de prueba ilegible; se pospone", "pendiente", f.ID, "err", err)
+			r.posponer, r.Codigo, r.Error = EsperaMarcaDemo, CodigoMarcaDemoIlegible, "no se pudo leer la marca de empresa de prueba; se reintenta"
 			return r
-		}
-		if corta {
+		case esDemo && OperacionesEquipos[f.Operacion]:
 			r.Negocio, r.Codigo, r.Error = true, "empresa_demo", "Empresa de prueba: no se manda a los equipos ni a las personas"
+			return r
+		case retirada:
+			r.posponer, r.Codigo, r.Error = EsperaEmpresaRetirada, CodigoEmpresaRetirada,
+				"la empresa está retirada (Argos la desactivó o salió del alcance): sale cuando Argos la reactive"
 			return r
 		}
 	}

@@ -44,7 +44,7 @@ type ActualizarEmpresaReleidaParams struct {
 	ID     int64
 }
 
-// Nombre y NIT de la instantánea (solo origen argos).
+// Nombre y NIT de la instantánea (solo origen argos; quien llama conserva el NIT si Argos no lo manda).
 func (q *Queries) ActualizarEmpresaReleida(ctx context.Context, arg ActualizarEmpresaReleidaParams) error {
 	_, err := q.db.Exec(ctx, actualizarEmpresaReleida, arg.Nombre, arg.Nit, arg.ID)
 	return err
@@ -1334,7 +1334,7 @@ func (q *Queries) CuentasBancariasTodas(ctx context.Context) ([]IntegracionArgos
 }
 
 const devolverRelecturaEmpresas = `-- name: DevolverRelecturaEmpresas :exec
-UPDATE integracion.conectores SET empresas_releidas_en = $1 WHERE id = $2
+UPDATE integracion.conectores SET empresas_releidas_en = $1, empresas_releer_error_en = now() WHERE id = $2
 `
 
 type DevolverRelecturaEmpresasParams struct {
@@ -1342,6 +1342,8 @@ type DevolverRelecturaEmpresasParams struct {
 	ID       int64
 }
 
+// La relectura por webhook falló: la marca de la última relectura vuelve a la anterior y se anota el
+// error (la siguiente por webhook espera EsperaTrasErrorWebhook).
 func (q *Queries) DevolverRelecturaEmpresas(ctx context.Context, arg DevolverRelecturaEmpresasParams) error {
 	_, err := q.db.Exec(ctx, devolverRelecturaEmpresas, arg.Anterior, arg.ID)
 	return err
@@ -1583,7 +1585,7 @@ func (q *Queries) EtapasDeSincronizacion(ctx context.Context, sincronizacionID u
 }
 
 const fijarEmpresasReleidas = `-- name: FijarEmpresasReleidas :exec
-UPDATE integracion.conectores SET empresas = $1::bigint[], empresas_releidas_en = now(), updated_at = now()
+UPDATE integracion.conectores SET empresas = $1::bigint[], empresas_releidas_en = now(), empresas_releer_error_en = NULL, updated_at = now()
 WHERE id = $2
 `
 
@@ -1642,6 +1644,30 @@ func (q *Queries) FijarInformeSincronizacion(ctx context.Context, arg FijarInfor
 		&i.Origen,
 	)
 	return i, err
+}
+
+const fijarRetiroPendiente = `-- name: FijarRetiroPendiente :one
+UPDATE integracion.conectores c
+SET empresas_retiro_pendiente = $1::bigint[],
+    empresas_retiro_pendiente_en = CASE WHEN a.antes = $1::bigint[] THEN c.empresas_retiro_pendiente_en ELSE now() END
+FROM (SELECT x.id, x.empresas_retiro_pendiente AS antes FROM integracion.conectores x WHERE x.id = $2 FOR UPDATE) a
+WHERE c.id = a.id
+RETURNING (a.antes IS DISTINCT FROM $1::bigint[])::boolean AS cambio
+`
+
+type FijarRetiroPendienteParams struct {
+	Empresas []int64
+	ID       int64
+}
+
+// La relectura automática no retiró (tocaría más de una o la última activa): queda pendiente de
+// confirmar con «Releer empresas». La fecha se conserva mientras el conjunto sea el mismo. Devuelve
+// si el conjunto cambió.
+func (q *Queries) FijarRetiroPendiente(ctx context.Context, arg FijarRetiroPendienteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, fijarRetiroPendiente, arg.Empresas, arg.ID)
+	var cambio bool
+	err := row.Scan(&cambio)
+	return cambio, err
 }
 
 const guardarBodegaCuadrilla = `-- name: GuardarBodegaCuadrilla :exec
@@ -2560,6 +2586,19 @@ func (q *Queries) LecturaIncidente(ctx context.Context, entranteID int64) (Integ
 	return i, err
 }
 
+const limpiarRetiroPendiente = `-- name: LimpiarRetiroPendiente :execrows
+UPDATE integracion.conectores SET empresas_retiro_pendiente = NULL, empresas_retiro_pendiente_en = NULL
+WHERE id = $1 AND empresas_retiro_pendiente IS NOT NULL
+`
+
+func (q *Queries) LimpiarRetiroPendiente(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, limpiarRetiroPendiente, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const marcarContactosLeidos = `-- name: MarcarContactosLeidos :exec
 INSERT INTO integracion.argos_contactos_leidos (cliente_id, sincronizado_en) VALUES ($1, $2)
 ON CONFLICT (cliente_id) DO UPDATE SET sincronizado_en = greatest(integracion.argos_contactos_leidos.sincronizado_en, EXCLUDED.sincronizado_en)
@@ -2586,7 +2625,7 @@ func (q *Queries) MarcarEmpresaReleida(ctx context.Context, id int64) error {
 }
 
 const marcarEmpresasReleidas = `-- name: MarcarEmpresasReleidas :exec
-UPDATE integracion.conectores SET empresas_releidas_en = now() WHERE id = $1
+UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releer_error_en = NULL WHERE id = $1
 `
 
 func (q *Queries) MarcarEmpresasReleidas(ctx context.Context, id int64) error {
@@ -2900,6 +2939,20 @@ func (q *Queries) ReactivarEmpresa(ctx context.Context, id int64) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const reanudarPendientesEmpresa = `-- name: ReanudarPendientesEmpresa :execrows
+UPDATE integracion.pendientes SET proximo_intento = now(), updated_at = now()
+WHERE empresa_id = $1 AND estado = 'pendiente' AND codigo_error = 'empresa_retirada'
+`
+
+// La empresa se reactivó: lo que esperaba por empresa_retirada vuelve a la cola ya.
+func (q *Queries) ReanudarPendientesEmpresa(ctx context.Context, empresaID *int64) (int64, error) {
+	result, err := q.db.Exec(ctx, reanudarPendientesEmpresa, empresaID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recalcularEmpresasClientes = `-- name: RecalcularEmpresasClientes :exec
 UPDATE integracion.argos_clientes c
 SET empresas = s.empresas, empresa_id = s.empresas[1], sin_servicios = false, updated_at = now()
@@ -2921,20 +2974,24 @@ func (q *Queries) RecalcularEmpresasClientes(ctx context.Context, ids []int64) e
 
 const reclamarRelecturaEmpresas = `-- name: ReclamarRelecturaEmpresas :one
 UPDATE integracion.conectores c SET empresas_releidas_en = now()
-FROM (SELECT x.id AS conector_id, x.empresas_releidas_en AS anterior FROM integracion.conectores x WHERE x.id = $2 FOR UPDATE) a
+FROM (SELECT x.id AS conector_id, x.empresas_releidas_en AS anterior, x.empresas_releer_error_en AS error_en
+      FROM integracion.conectores x WHERE x.id = $3 FOR UPDATE) a
 WHERE c.id = a.conector_id AND (a.anterior IS NULL OR a.anterior <= now() - make_interval(secs => $1::double precision))
+  AND (a.error_en IS NULL OR a.error_en <= now() - make_interval(secs => $2::double precision))
 RETURNING a.anterior
 `
 
 type ReclamarRelecturaEmpresasParams struct {
-	Espera     float64
-	ConectorID int64
+	Espera      float64
+	EsperaError float64
+	ConectorID  int64
 }
 
-// Una relectura por webhook cada @espera segundos por conector: devuelve la marca anterior (para
-// devolverla si la lectura falla) o ninguna fila si la espera no pasó.
+// Una relectura por webhook cada @espera segundos por conector, y no antes de @espera_error segundos
+// de la última que falló: devuelve la marca anterior (para devolverla si la lectura falla) o ninguna
+// fila si la espera no pasó.
 func (q *Queries) ReclamarRelecturaEmpresas(ctx context.Context, arg ReclamarRelecturaEmpresasParams) (*time.Time, error) {
-	row := q.db.QueryRow(ctx, reclamarRelecturaEmpresas, arg.Espera, arg.ConectorID)
+	row := q.db.QueryRow(ctx, reclamarRelecturaEmpresas, arg.Espera, arg.EsperaError, arg.ConectorID)
 	var anterior *time.Time
 	err := row.Scan(&anterior)
 	return anterior, err
@@ -3174,7 +3231,7 @@ func (q *Queries) ResumenPendientesArgos(ctx context.Context) ([]ResumenPendient
 const retirarEmpresa = `-- name: RetirarEmpresa :execrows
 UPDATE nucleo.empresas
 SET activa = false, retirada_en = now(), retirada_motivo = $1, version = version + 1, updated_at = now()
-WHERE id = $2 AND activa
+WHERE id = $2 AND activa AND origen = 'argos'
 `
 
 type RetirarEmpresaParams struct {
@@ -3182,7 +3239,8 @@ type RetirarEmpresaParams struct {
 	ID     int64
 }
 
-// La empresa queda inactiva (nunca se borra): fuera de los selectores, sin crons ni envíos.
+// La empresa queda inactiva (nunca se borra): fuera de los selectores, sin crons ni envíos. Solo las
+// de origen argos: lo que registró un administrador a mano no lo retira Argos.
 func (q *Queries) RetirarEmpresa(ctx context.Context, arg RetirarEmpresaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retirarEmpresa, arg.Motivo, arg.ID)
 	if err != nil {

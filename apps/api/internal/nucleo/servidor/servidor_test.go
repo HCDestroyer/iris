@@ -507,7 +507,7 @@ func TestPaginacion(t *testing.T) {
 	if r := c.pedir(http.MethodGet, "/api/v1/permisos", nil); r.status != 200 || r.cuerpo["nextCursor"] != nil || len(r.cuerpo["data"].([]any)) != len(nucleo.Catalogo) {
 		t.Fatalf("permisos: %d %s", r.status, r.crudo)
 	}
-	// Los roles base; los propios que crean otras pruebas del paquete no cuentan.
+	// Los roles base y sus variantes de demo; los propios que crean otras pruebas del paquete no cuentan.
 	r = c.pedir(http.MethodGet, "/api/v1/roles", nil)
 	base := 0
 	for _, x := range r.cuerpo["data"].([]any) {
@@ -515,7 +515,7 @@ func TestPaginacion(t *testing.T) {
 			base++
 		}
 	}
-	if r.status != 200 || base != len(nucleo.RolesBase) {
+	if r.status != 200 || base != len(nucleo.RolesBase)+len(nucleo.RolesDemo()) {
 		t.Fatalf("roles: %d %s", r.status, r.crudo)
 	}
 }

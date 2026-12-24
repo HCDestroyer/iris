@@ -223,6 +223,10 @@ func Reiniciar(ctx context.Context, d Dependencias, op Opciones) (ResultadoReini
 	if err != nil {
 		return r, err
 	}
+	// Los usuarios se conservan: quedan con su rol de demo y sin roles prohibidos.
+	if _, err := sanearUsuarios(ctx, d, op.Empresa, op.Salida); err != nil {
+		return r, err
+	}
 	if op.Salida != nil {
 		var total int64
 		for _, n := range r.Filas {

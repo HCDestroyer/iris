@@ -88,8 +88,9 @@ type metaError struct {
 }
 
 func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resultado, error) {
-	// Nunca a un número ficticio (bloques de Ofcom para ficción), en ninguna empresa.
-	if err := demo.RechazarFicticio("whatsapp", msg.Destino); err != nil {
+	// Nunca a un número ficticio (bloques de Ofcom para ficción), en ninguna empresa: número inválido,
+	// falla de una vez (reintentar no lo arregla).
+	if err := rechazarFicticioWhatsApp(msg.Destino); err != nil {
 		return Resultado{}, err
 	}
 	pm, ok := w.plantillas[msg.Plantilla.Codigo]
@@ -156,7 +157,7 @@ func (w *whatsappCloud) EnviarPlantilla(ctx context.Context, msg Mensaje) (Resul
 // EnviarConversacion manda texto (dentro de la ventana de 24 h), un medio (lo sube primero a
 // /{phone_number_id}/media) o una plantilla.
 func (w *whatsappCloud) EnviarConversacion(ctx context.Context, msg MensajeSaliente) (Resultado, error) {
-	if err := demo.RechazarFicticio("whatsapp", msg.Destino); err != nil {
+	if err := rechazarFicticioWhatsApp(msg.Destino); err != nil {
 		return Resultado{}, err
 	}
 	if msg.Plantilla != nil {
@@ -567,4 +568,13 @@ func recortar(s string, n int) string {
 		return s
 	}
 	return string(r[:n])
+}
+
+// rechazarFicticioWhatsApp: un destino ficticio (docs/runbooks/demo.md) es un número inválido para el
+// canal: ErrorCanal no temporal, sin reintentos.
+func rechazarFicticioWhatsApp(destino string) error {
+	if err := demo.RechazarFicticio("whatsapp", destino); err != nil {
+		return &ErrorCanal{Motivo: MotivoNumeroInvalido, Detalle: "destino ficticio: no sale"}
+	}
+	return nil
 }
