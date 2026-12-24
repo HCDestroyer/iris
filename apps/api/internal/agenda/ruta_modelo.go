@@ -58,6 +58,7 @@ type ParadaRuta struct {
 	Estado          string     `json:"estado" enum:"pendiente,programada,en_camino,en_sitio,pausada,cerrada,fallida,cancelada," doc:"Estado actual de la orden; vacío si oculta"`
 	Oculta          bool       `json:"oculta" doc:"Fuera de tu alcance: solo la posición en la secuencia (sin orden, estado, horas, lugar ni viaje); el viaje de la parada siguiente sale en 0"`
 	Vigente         bool       `json:"vigente" doc:"La orden sigue en este técnico y día; false = se movió después de proponer"`
+	ClienteNombre   *string    `json:"clienteNombre" nullable:"true" doc:"Cliente de la orden, solo con ordenes.ver sobre ella: el nombre en Argos si además tienes clientes.ver y, si no, el contacto de la orden. null si no la puedes ver o no hay nombre"`
 	Direccion       string     `json:"direccion"`
 	Lat             *float64   `json:"lat" nullable:"true"`
 	Lon             *float64   `json:"lon" nullable:"true"`
