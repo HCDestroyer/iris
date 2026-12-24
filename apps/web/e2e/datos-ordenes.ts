@@ -70,7 +70,36 @@ export type EscenarioOrdenes = {
     tv: Map<number, Schema<"TVOrden">>;
     /** «Reintentar TV» recibidos (cuerpo e Idempotency-Key). */
     reintentosTV: { ordenId: number; cuerpo: unknown; idempotencia: string | undefined }[];
+    /** Cambio de tipo de servicio (0.15.1 §13.4, B36): pedidos y routers elegidos (cuerpo e Idempotency-Key). */
+    pedidosCambio: { cuerpo: unknown; idempotencia: string | undefined }[];
+    routersCambio: { ordenId: number; cuerpo: unknown; idempotencia: string | undefined }[];
 };
+
+/** Opciones del cambio de tipo del servicio 501 (cable, activo) del cliente 990: dos planes de otro tipo. */
+export function opcionesCambioDePrueba(): Schema<"OpcionesCambioTipo"> {
+    return {
+        disponible: true,
+        motivo: null,
+        servicio: { id: 501, clienteId: 990, estado: "activo", tipoServicio: "cable", componentes: ["cable"], planId: 30, planNombre: "TV Básica", routerId: null, routerNombre: "" },
+        planes: [
+            {
+                id: 31,
+                nombre: "TV + Internet 50",
+                precio: "275.00",
+                moneda: "GTQ",
+                tipoServicio: "mixto",
+                componentes: ["internet", "cable"],
+                requiereRouter: true,
+                motivos: ["agregar_internet", "otro"],
+            },
+            { id: 32, nombre: "Internet 30", precio: "199.00", moneda: "GTQ", tipoServicio: "internet", componentes: ["internet"], requiereRouter: true, motivos: ["agregar_internet", "quitar_cable", "otro"] },
+        ],
+        routers: [
+            { id: 77, nombre: "Router Centro", deZona: true },
+            { id: 79, nombre: "Router Norte", deZona: false },
+        ],
+    };
+}
 
 /**
  * TV de la instalación OT-000001 (B38): Internet activo y la TV fallida porque Nodo rechazó el usuario
@@ -428,7 +457,7 @@ export function escenarioOrdenes(ahora: number, empresas: readonly number[], { a
         );
         datosArgos.set(2, { en: t(6.2), campos: ["servicio.direccion", "servicio.contacto_telefono"] });
     }
-    return { ordenes, eventos, adjuntos, pendientes, datosArgos, claves: new Map([[1, clavesDePrueba(ahora)]]), reemplazos: [], tv: new Map([[1, tvDePrueba(ahora)]]), reintentosTV: [] };
+    return { ordenes, eventos, adjuntos, pendientes, datosArgos, claves: new Map([[1, clavesDePrueba(ahora)]]), reemplazos: [], tv: new Map([[1, tvDePrueba(ahora)]]), reintentosTV: [], pedidosCambio: [], routersCambio: [] };
 }
 
 /** `Orden` (respuesta de las acciones) a partir del detalle. */

@@ -1051,3 +1051,55 @@ FROM campo.ordenes
 WHERE tecnico_id IS NOT NULL AND estado NOT IN ('cerrada', 'fallida', 'cancelada')
   AND (cliente_id = ANY(@clientes::bigint[]) OR servicio_id = ANY(@servicios::bigint[]))
 ORDER BY tecnico_id, id;
+
+-- Cambio de tipo de servicio (0.15.1 §13.4, B36) -----------------------------------------
+
+-- name: CrearCambioTipo :one
+INSERT INTO campo.cambios_tipo (
+    orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre,
+    plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto,
+    requiere_router, router_id, router_nombre, router_por, router_en
+) VALUES (
+    @orden_id, sqlc.narg(empresa_id), @servicio_id, sqlc.narg(tipo_actual), @componentes_actuales, sqlc.narg(plan_actual_id),
+    @plan_actual_nombre, @plan_id, @plan_nombre, sqlc.narg(precio), sqlc.narg(moneda), sqlc.narg(tipo_destino),
+    @componentes_destino, @motivo, sqlc.narg(motivo_texto), @requiere_router, sqlc.narg(router_id), @router_nombre,
+    sqlc.narg(router_por), sqlc.narg(router_en)
+)
+RETURNING *;
+
+-- name: CambioTipoDeOrden :one
+SELECT * FROM campo.cambios_tipo WHERE orden_id = @orden_id;
+
+-- name: CambiosTipoDeOrdenes :many
+SELECT * FROM campo.cambios_tipo WHERE orden_id = ANY(@ordenes::bigint[]);
+
+-- name: CambioTipoParaActualizar :one
+SELECT * FROM campo.cambios_tipo WHERE orden_id = @orden_id FOR UPDATE;
+
+-- name: FijarRouterCambioTipo :one
+UPDATE campo.cambios_tipo SET router_id = @router_id, router_nombre = @router_nombre, router_por = sqlc.narg(router_por),
+    router_en = @router_en, version = version + 1, updated_at = now()
+WHERE orden_id = @orden_id
+RETURNING *;
+
+-- name: EnvioCambioTipo :one
+UPDATE campo.cambios_tipo SET envios = envios + 1, operacion = @operacion, pendiente_id = @pendiente_id,
+    version = version + 1, updated_at = now()
+WHERE orden_id = @orden_id
+RETURNING *;
+
+-- name: CambioTipoAbiertoDeServicio :one
+-- Una orden cambio_tipo no terminada del mismo servicio (una a la vez por servicio).
+SELECT o.id, o.numero FROM campo.cambios_tipo c JOIN campo.ordenes o ON o.id = c.orden_id
+WHERE c.servicio_id = @servicio_id AND o.estado NOT IN ('cerrada', 'fallida', 'cancelada')
+ORDER BY o.id DESC LIMIT 1;
+
+-- name: RoutersArgosDeEmpresa :many
+-- Routers activos de la instantánea que sirven a la empresa (los suyos y los compartidos), para elegir
+-- el router de un cambio de tipo que agrega internet o IPTV.
+SELECT id, nombre, zona_id FROM integracion.argos_routers
+WHERE activo AND (empresa_id IS NULL OR empresa_id = sqlc.narg(empresa_id)::bigint)
+ORDER BY nombre, id;
+
+-- name: RouterArgos :one
+SELECT * FROM integracion.argos_routers WHERE id = @id;

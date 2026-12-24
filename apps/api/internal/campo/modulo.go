@@ -135,6 +135,9 @@ type Config struct {
 	Inventario Inventario
 	// Planes: los planes permitidos de Argos para el paquete del día (B21); nil = sin conector.
 	Planes PlanesArgos
+	// PlanesCambio: los planes de Argos para la orden de cambio de tipo (0.15.1 §13.4, B36); nil = sin
+	// conector (no se puede pedir el cambio).
+	PlanesCambio PlanesCambioTipo
 	// Recepciones de órdenes de traslado (traslado.recibir del lote y su estado en cambios;
 	// inventario.Modulo de I1). nil = la operación se rechaza con conector_apagado.
 	Recepciones Recepciones
@@ -285,6 +288,10 @@ type Modulo struct {
 	OmitirClaves      *auditoria.Caso[EntradaOmitirClaves, Orden]
 	VerClaves         *auditoria.Caso[EntradaVerOrden, ClavesEquipoOrden]
 	ReemplazarClave   *auditoria.Caso[EntradaReemplazarClave, ClaveEquipoOrden]
+	// Cambio de tipo de servicio (cambio_tipo.go; contrato 0.15.1 §13.4, B36).
+	FijarRouterCambio *auditoria.Caso[EntradaFijarRouterCambio, Orden]
+	opcionesCambio    *auditoria.Caso[EntradaOpcionesCambioTipo, OpcionesCambioTipo]
+	crearCambio       *auditoria.Caso[EntradaCrearCambioTipo, Orden]
 	// TV en la orden (tv.go; contrato 0.17.0 §12.2, B38).
 	AnotarTV     *auditoria.Caso[EntradaAnotarTV, Orden]
 	ReintentarTV *auditoria.Caso[EntradaReintentarTV, Orden]
@@ -338,6 +345,9 @@ func Nuevo(cfg Config) *Modulo {
 	m.AnotarClaveEquipo = m.nuevoAnotarClaveEquipo()
 	m.OmitirClaves = m.nuevoOmitirClaves()
 	m.VerClaves = m.nuevoVerClaves()
+	m.FijarRouterCambio = m.nuevoFijarRouterCambio()
+	m.opcionesCambio = m.nuevoOpcionesCambio()
+	m.crearCambio = m.nuevoCrearCambio()
 	m.AnotarTV = m.nuevoAnotarTV()
 	m.ReintentarTV = m.nuevoReintentarTV()
 	m.VerTV = m.nuevoVerTV()

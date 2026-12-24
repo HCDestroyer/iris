@@ -55,6 +55,9 @@ La firma la captura el técnico en la app de campo, en el paso final. Hasta tene
 **¿Por qué un técnico sale como «No disponible»?**
 Ese día no tiene turno, está ausente, ya llenó su capacidad o no le queda un hueco del largo de la visita. Elige otro técnico u otro día.
 
+**¿Qué es la tarjeta «Cambio de tipo de servicio»?**
+Aparece en una orden de cambio de tipo: muestra el tipo de antes y el nuevo, el plan con su precio, el router y el envío a Argos. Ver [Cambiar tipo de servicio](/manual/ordenes/cambio-tipo).
+
 **Me sale «Alguien más cambió esta orden».**
 Otra persona la modificó. Iris la recarga; revisa y vuelve a intentarlo.
 

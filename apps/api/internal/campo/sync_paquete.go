@@ -508,6 +508,9 @@ func (m *Modulo) ordenesCampo(ctx context.Context, t *auditoria.Tx, q *campobd.Q
 	if err := m.completarTV(ctx, t, q, det); err != nil {
 		return nil, err
 	}
+	if err := completarCambioTipo(ctx, t, q, det); err != nil {
+		return nil, err
+	}
 	clientes, servicios := []int64{}, []int64{}
 	for _, f := range filas {
 		if f.ClienteID != nil {

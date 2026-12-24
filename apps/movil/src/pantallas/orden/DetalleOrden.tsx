@@ -29,6 +29,7 @@ import { AvisoLlamadaOrden, BotonLlamarOrden, TarjetaLlamadas } from "../Telefon
 import { InsigniaOrden } from "../ListaOrdenes";
 import { Checklist } from "./Checklist";
 import { ClavesEquipos } from "./Claves";
+import { CambioTipo } from "./CambioTipo";
 import { PasoTV, ServicioTV } from "./TV";
 import { PasoCierre } from "./Cierre";
 import { Equipos } from "./Equipos";
@@ -105,6 +106,7 @@ function ResumenOrden({ orden }: { orden: OrdenVista }) {
             {acciones.enPausa ? null : <TiempoPausado orden={orden} />}
             <Cliente orden={orden} nombre={nombre} />
             <ServicioTV orden={orden} editable={orden.estado !== "cerrada" && orden.estado !== "cancelada" && orden.estado !== "fallida" && !orden.reasignada} />
+            <CambioTipo orden={orden} editable={orden.estado !== "cerrada" && orden.estado !== "cancelada" && orden.estado !== "fallida" && !orden.reasignada} />
             {orden.estado !== "pendiente" ? <ProgresoOrden orden={orden} /> : null}
             <Notas orden={orden} editable={acciones.notas} agregando={agregandoNota} alAgregar={setAgregandoNota} />
             <TarjetaLlamadas orden={orden} />

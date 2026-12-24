@@ -1,6 +1,7 @@
 import type { Schema } from "@iris/contratos";
 import type { Tono } from "@iris/ui";
 import {
+    ArrowLeftRight,
     Ban,
     CalendarClock,
     CircleCheck,
@@ -64,13 +65,15 @@ export const TIPOS_ORDEN: Record<TipoOrden, { icono: LucideIcon; texto: string }
     // Corte manual de respaldo del cable (contrato con Argos 0.15.0 §13.2): solo los abre Argos.
     corte_catv: { icono: Unplug, texto: "Corte de cable (TV)" },
     reconexion_catv: { icono: PlugZap, texto: "Reconexión de cable (TV)" },
+    // Cambio de tipo de servicio (contrato con Argos 0.15.1 §13.4): se pide desde el servicio del cliente.
+    cambio_tipo: { icono: ArrowLeftRight, texto: "Cambio de tipo de servicio" },
 };
 
 /** Los tipos que una persona puede crear (los de cable solo los abre Argos). */
 export type TipoOrdenCreable = Schema<"EntradaCrearOrden">["tipo"];
 export const ORDEN_TIPOS: readonly TipoOrdenCreable[] = ["instalacion", "visita", "retiro", "cambio_equipo", "mantenimiento"];
 /** Todos los tipos, para filtrar. */
-export const ORDEN_TIPOS_TODOS: readonly TipoOrden[] = [...ORDEN_TIPOS, "corte_catv", "reconexion_catv"];
+export const ORDEN_TIPOS_TODOS: readonly TipoOrden[] = [...ORDEN_TIPOS, "corte_catv", "reconexion_catv", "cambio_tipo"];
 
 /** Causa del corte manual (lo que Argos informa; `causaTexto` ya viene para mostrar). */
 export type CorteManual = NonNullable<OrdenDetalle["corteManual"]>;

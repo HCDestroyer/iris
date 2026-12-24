@@ -184,6 +184,7 @@ const TONO_TIPO = {
     mantenimiento: "info",
     corte_catv: "atencion",
     reconexion_catv: "atencion",
+    cambio_tipo: "marca",
 } as const satisfies Record<Orden["tipo"], "marca" | "info" | "neutro" | "atencion">;
 
 /** Lista de órdenes (`ListaFilas`): cada fila abre la ficha; su menú `⋯` tiene la vista rápida. */

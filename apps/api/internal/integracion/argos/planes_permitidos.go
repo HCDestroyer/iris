@@ -59,3 +59,43 @@ func (m *Modulo) PlanesPermitidos(ctx context.Context, routerID int64, modo stri
 	}
 	return salida, nil
 }
+
+// PlanCambioTipo es un plan de GET /planes para la orden de cambio de tipo (0.15.1 §13.4): con su tipo
+// y componentes (§13.1) y su precio como lo da Argos (Iris no calcula montos).
+type PlanCambioTipo struct {
+	ID           int64    `json:"id"`
+	Nombre       string   `json:"nombre"`
+	Precio       *Decimal `json:"precio"`
+	Moneda       *string  `json:"moneda"`
+	Activo       *bool    `json:"activo"`
+	Modo         string   `json:"modo"`
+	TipoServicio string   `json:"tipo_servicio"`
+	Componentes  []string `json:"componentes"`
+}
+
+// PlanesCambioTipo lee los planes activos de Argos para elegir el plan destino de un cambio de tipo
+// (GET /planes?activo=true, opcionalmente con tipo_servicio; fuera de toda transacción). El router se
+// elige después, en la visita: Argos vuelve a comprobar el plan con el router al cambiarlo (422
+// plan_no_permitido). Sin conector activo: ErrInventarioNoDisponible. Un plan inactivo no se devuelve.
+func (m *Modulo) PlanesCambioTipo(ctx context.Context, tipo string) ([]PlanCambioTipo, error) {
+	c, err := m.clienteInventario(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{"activo": {"true"}}
+	if tipo != "" {
+		q.Set("tipo_servicio", tipo)
+	}
+	ps, err := conector.Todas[PlanCambioTipo](ctx, c.Cliente, "/planes", q)
+	if err != nil {
+		return nil, Problema(err)
+	}
+	salida := make([]PlanCambioTipo, 0, len(ps))
+	for _, p := range ps {
+		if p.Activo != nil && !*p.Activo {
+			continue
+		}
+		salida = append(salida, p)
+	}
+	return salida, nil
+}

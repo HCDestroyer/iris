@@ -272,9 +272,14 @@ func (m *Modulo) intentar(ctx context.Context, f pendientesbd.IntegracionPendien
 			cuerpo = mezcla
 		}
 	}
-	if partes != nil {
+	switch {
+	case partes != nil:
 		err = cli.EscribirPartes(ctx, f.Ruta, partes, f.IdempotencyKey, &crudo)
-	} else {
+	case f.Metodo == http.MethodGet:
+		// Una lectura de la cola (0.15.1 §13.4: la version del servicio antes de cambiar-tipo): sin
+		// cuerpo ni Idempotency-Key, un solo intento por vuelta de la cola.
+		err = cli.Pedir(ctx, http.MethodGet, f.Ruta, nil, nil, false, &crudo)
+	default:
 		err = cli.Escribir(ctx, f.Metodo, f.Ruta, cuerpo, f.IdempotencyKey, &crudo)
 	}
 	if err == nil {

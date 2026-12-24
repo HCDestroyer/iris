@@ -49,7 +49,7 @@ type Orden struct {
 	ID               int64         `json:"id"`
 	Numero           string        `json:"numero" doc:"Número legible (OT-000123)"`
 	EmpresaID        *int64        `json:"empresaId" nullable:"true" doc:"Empresa en Argos; null sin conector"`
-	Tipo             string        `json:"tipo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv" doc:"corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)"`
+	Tipo             string        `json:"tipo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv,cambio_tipo" doc:"corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2); cambio_tipo: cambio de tipo de servicio (0.15.1 §13.4), se crea con POST /ordenes/cambio-tipo"`
 	TipoID           int64         `json:"tipoId"`
 	Prioridad        string        `json:"prioridad" required:"false" enum:"normal,alta" doc:"alta: la reconexión de cable (0.15.0 §13.2, B5)"`
 	PlantillaID      *int64        `json:"plantillaId" nullable:"true" doc:"Plantilla de checklist"`
@@ -267,6 +267,8 @@ type OrdenDetalle struct {
 	CorteManual *CorteManualOrden `json:"corteManual,omitempty" doc:"Solo en una orden de corte o reconexión de cable: la solicitud de Argos (causa visible) y lo que Iris le informa"`
 	// ClavesEquipo: el paso «Claves de los equipos» (contrato argosisp.md 0.16.0 §14).
 	ClavesEquipo *ClavesEquipoOrden `json:"clavesEquipo,omitempty" doc:"Solo en una instalación o una visita: si el paso está disponible (Argos en 0.16.0), si la empresa lo exige y las claves anotadas, sin la clave ni el usuario"`
+	// CambioTipo: el cambio pedido en una orden cambio_tipo (contrato argosisp.md 0.15.1 §13.4, B36).
+	CambioTipo *CambioTipoOrden `json:"cambioTipo,omitempty" doc:"Solo en una orden de cambio de tipo de servicio: el tipo y el plan de antes y el destino (con el precio que dio Argos), el router elegido y el estado del envío a Argos"`
 	// TV: el paso «TV del cliente» y el estado del paso Nodo (contrato argosisp.md 0.17.0 §12.2).
 	TV *TVOrden `json:"tv,omitempty" doc:"Solo en una instalación: si el servicio tiene TV que dar de alta, lo que anotó el técnico (sin la contraseña) y cada pedido del paso Nodo"`
 }
@@ -283,7 +285,7 @@ type CitaOrden struct {
 // TipoOrden con sus plantillas.
 type TipoOrden struct {
 	ID            int64       `json:"id"`
-	Codigo        string      `json:"codigo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv"`
+	Codigo        string      `json:"codigo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv,cambio_tipo"`
 	Nombre        string      `json:"nombre"`
 	DuracionMin   int32       `json:"duracionMin" doc:"Duración estimada"`
 	PlantillaID   *int64      `json:"plantillaId" nullable:"true" doc:"Plantilla por defecto"`

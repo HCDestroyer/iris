@@ -38,6 +38,23 @@ const (
 	OpCambiarPlan        = "cambiar_plan"        // POST /servicios/:id/cambiar-plan (A40)
 )
 
+// Cambio de tipo de servicio (0.15.1 §13.4, B36): la orden cambio_tipo encola al cerrarse cambiar-tipo
+// (servicio activo), que depende de la lectura de la versión del servicio, o cambiar-plan entre tipos
+// (servicio pendiente_instalacion, OpCambiarPlan).
+const (
+	OpCambiarTipo  = "cambiar_tipo"  // POST /servicios/:id/cambiar-tipo
+	OpLeerServicio = "leer_servicio" // GET /servicios/:id: la version que lleva cambiar-tipo
+)
+
+// ClaveTipo: iris:tipo:<orden_id>:<cambio_id> (§13.4).
+func ClaveTipo(orden int64, cambio int32) string { return claveTitular("tipo", orden, cambio) }
+
+// ClaveLeerServicio identifica la lectura de la versión en la cola (un GET: no viaja como
+// Idempotency-Key, Argos no la guarda).
+func ClaveLeerServicio(orden int64, cambio int32) string {
+	return claveTitular("leer_servicio", orden, cambio)
+}
+
 // VigenciaTransito: lo no entregado se borra a los 7 días de tomado (§3.4.8).
 const VigenciaTransito = 7 * 24 * time.Hour
 

@@ -421,6 +421,17 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
                 }
                 break;
             }
+            case "orden.fijar_router_cambio": {
+                // Cambio de tipo (0.15.1 §13.4): el router de la lista de la orden.
+                const c = o.cambioTipo;
+                const r = (c?.routers ?? []).find((x) => x.id === d.routerId);
+                if (!c?.requiereRouter || !r) {
+                    rechazadas.add(ordenId);
+                    return conOrden({ id: op.id, estado: "rechazada", error: problema("router_no_aplica", 422, "Regla de negocio") });
+                }
+                o.cambioTipo = { ...c, routerId: r.id, routerNombre: r.nombre, version: c.version + 1 };
+                break;
+            }
             case "orden.omitir_claves":
                 if (o.clavesEquipo) {
                     o.clavesEquipo = { ...o.clavesEquipo, omision: { motivo: d.motivo as "otro", usuarioId: TECNICO.id, ocurridoEn: cuando } };

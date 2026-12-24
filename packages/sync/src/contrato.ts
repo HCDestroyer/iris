@@ -177,6 +177,11 @@ export interface DatosPorTipo {
     // solo en la cola local, cifrada, hasta que la operación queda aplicada o duplicada.
     "orden.anotar_tv": Schema<"EntradaAnotarTV">;
     "orden.reintentar_tv": Schema<"EntradaReintentarTV">;
+    /**
+     * Cambio de tipo de servicio (contrato argosisp.md 0.15.1 §13.4, B36): el técnico elige, sin señal,
+     * el router de un cambio que agrega internet o IPTV (de `cambioTipo.routers` del paquete).
+     */
+    "orden.fijar_router_cambio": SinVersion<Schema<"EntradaFijarRouterCambio">>;
 }
 
 /** Una operación tal como viaja en `POST /sync/lote` (`OperacionLote` con `datos` tipados). */

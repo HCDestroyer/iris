@@ -105,6 +105,18 @@ Consume `orden.cerrada`. Emite `integracion.pendiente_hecho`, `_fallido`, `_agot
 `_reintentado`, `_omitido`, `_corregido`, `_conflicto`, `_bloqueado`, `_desbloqueado`, `_resuelto_manual` y
 `_clave_reutilizada` (contratos/eventos.md, «Pendientes hacia Argos»).
 
+## Contrato 0.15.1: cambio de tipo de servicio (§13.4, B36)
+
+- `cambiar_tipo` (`POST /servicios/:id/cambiar-tipo`, `iris:tipo:<orden_id>:<cambio_id>`) lo encola campo al
+  cerrar una orden `cambio_tipo` con el servicio activo, con `version: Ref(0, "version")`: depende de
+  `leer_servicio`, una **lectura** de la cola (`GET /servicios/:id`, método `GET`, sin cuerpo ni
+  `Idempotency-Key`; su clave `iris:leer_servicio:<orden_id>:<cambio_id>` solo identifica la fila) que guarda
+  `version` de la respuesta (lista blanca) justo antes de cambiar el servicio. Con el servicio
+  `pendiente_instalacion` sale `cambiar_plan` (`iris:plan:<orden_id>:<cambio_id>`) sin lectura.
+- Los `422` (`router_requerido`, `servicio_no_activo`, `plan_no_permitido`…) y el `409 conflicto_version`
+  quedan `fallido_negocio`: no se reintentan; se corrigen y se resuelven a mano. `metodo = 'GET'` se agregó
+  a la restricción de `integracion.pendientes` en la migración `…_campo_cambio_tipo`.
+
 ## Contrato 0.16.0: claves de los equipos del cliente (§14; `claves_equipo.go`)
 
 - `OpClaveEquipo` (`clave_equipo`): `POST /servicios/:id/equipos-cliente/clave` con

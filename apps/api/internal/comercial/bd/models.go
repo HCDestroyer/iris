@@ -280,6 +280,35 @@ type CampoAjuste struct {
 	CierreExigeClaves     bool
 }
 
+type CampoCambiosTipo struct {
+	OrdenID             int64
+	EmpresaID           *int64
+	ServicioID          int64
+	TipoActual          *string
+	ComponentesActuales []string
+	PlanActualID        *int64
+	PlanActualNombre    string
+	PlanID              int64
+	PlanNombre          string
+	Precio              *string
+	Moneda              *string
+	TipoDestino         *string
+	ComponentesDestino  []string
+	Motivo              string
+	MotivoTexto         *string
+	RequiereRouter      bool
+	RouterID            *int64
+	RouterNombre        string
+	RouterPor           *int64
+	RouterEn            *time.Time
+	Envios              int32
+	Operacion           *string
+	PendienteID         *int64
+	Version             int32
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
 type CampoCobro struct {
 	ID              uuid.UUID
 	OrdenID         int64

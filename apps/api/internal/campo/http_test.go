@@ -146,8 +146,9 @@ func TestHTTPDespachoYTecnico(t *testing.T) {
 	if r := tec.pedir(http.MethodGet, ruta, nil); r.status != 200 || len(r.cuerpo["checklist"].([]any)) == 0 {
 		t.Fatalf("detalle: %d %s", r.status, r.crudo)
 	}
-	// Siete tipos: los cinco de siempre y los dos del corte manual del cable (0.15.0 §13.2).
-	if r := tec.pedir(http.MethodGet, "/api/v1/tipos-orden", nil); r.status != 200 || len(r.cuerpo["data"].([]any)) != 7 {
+	// Ocho tipos: los cinco de siempre, los dos del corte manual del cable (0.15.0 §13.2) y el cambio de
+	// tipo de servicio (0.15.1 §13.4).
+	if r := tec.pedir(http.MethodGet, "/api/v1/tipos-orden", nil); r.status != 200 || len(r.cuerpo["data"].([]any)) != 8 {
 		t.Fatalf("tipos: %d %s", r.status, r.crudo)
 	}
 

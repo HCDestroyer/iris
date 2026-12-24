@@ -84,6 +84,7 @@ const ETIQUETAS: Readonly<Record<string, string>> = {
     // Formularios en pantalla propia (fase 2).
     "/tickets/nuevo": "Nuevo ticket",
     "/ordenes/nueva": "Nueva orden",
+    "/ordenes/cambio-tipo": "Cambiar tipo de servicio",
     "/usuarios/nuevo": "Nuevo usuario",
     "/tecnicos/nuevo": "Nuevo técnico",
     "/tecnicos/argos": "Técnicos de Argos sin ficha",

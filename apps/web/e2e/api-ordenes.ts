@@ -1,6 +1,6 @@
 import type { Schema } from "@iris/contratos";
 import type { Route } from "@playwright/test";
-import { escenarioOrdenes, PNG, situacionDe, soloOrden, TIPOS_ORDEN, type EscenarioOrdenes } from "./datos-ordenes";
+import { escenarioOrdenes, opcionesCambioDePrueba, PNG, situacionDe, soloOrden, TIPOS_ORDEN, type EscenarioOrdenes } from "./datos-ordenes";
 
 /*
  * Órdenes, adjuntos y pendientes hacia Argos en la API falsa (e2e/api-falsa.ts). Reproduce las
@@ -292,6 +292,107 @@ export function apiOrdenes(empresas: readonly number[], opciones: OpcionesOrdene
             delete k.detalle;
             delete k.actual;
             await json(route, k);
+            return true;
+        }
+
+        // Cambio de tipo de servicio (0.15.1 §13.4, B36).
+        if (metodo === "GET" && ruta === "/api/v1/ordenes/cambio-tipo/opciones") {
+            if (!puede("ordenes.crear")) return prohibido(route).then(() => true);
+            const base = opcionesCambioDePrueba();
+            const abierta = esc.ordenes.find((o) => o.tipo === "cambio_tipo" && o.servicioId === Number(query.get("servicioId")) && !FINALES.includes(o.estado));
+            if (query.get("servicioId") === "999") {
+                await json(route, { ...base, disponible: false, motivo: "contrato_anterior" } satisfies Schema<"OpcionesCambioTipo">);
+            } else if (abierta) {
+                await json(route, { ...base, disponible: false, motivo: "cambio_abierto", ordenAbierta: { id: abierta.id, numero: abierta.numero } } satisfies Schema<"OpcionesCambioTipo">);
+            } else {
+                await json(route, base);
+            }
+            return true;
+        }
+        if (metodo === "POST" && ruta === "/api/v1/ordenes/cambio-tipo") {
+            if (!puede("ordenes.crear")) return prohibido(route).then(() => true);
+            esc.pedidosCambio.push({ cuerpo, idempotencia: c.idempotencia });
+            const e = cuerpo as Schema<"EntradaCrearCambioTipo">;
+            const plan = opcionesCambioDePrueba().planes?.find((p) => p.id === e.planId);
+            const base = esc.ordenes[1];
+            if (!c.idempotencia || !plan || !base) {
+                await problema(route, { type: "urn:iris:problema:plan_no_permitido", title: "Plan no disponible", status: 422, errors: [{ field: "planId", message: "Plan no disponible" }] });
+                return true;
+            }
+            const repetida = porClave.get(c.idempotencia);
+            if (repetida) {
+                await json(route, soloOrden(repetida), 201);
+                return true;
+            }
+            const id = siguiente++;
+            const ahora = new Date().toISOString();
+            const router = opcionesCambioDePrueba().routers?.find((r) => r.id === e.routerId);
+            const nueva: Orden = {
+                ...base,
+                id,
+                numero: `OT-${String(id).padStart(6, "0")}`,
+                tipo: "cambio_tipo",
+                tipoId: 8,
+                estado: "pendiente",
+                empresaId,
+                clienteId: e.clienteId,
+                servicioId: e.servicioId,
+                tecnicoId: null,
+                programadaInicio: null,
+                programadaFin: null,
+                descripcion: `Cambiar el servicio de cable (TV) a ${plan.tipoServicio}: plan «${plan.nombre}».`,
+                version: 1,
+                creadoEn: ahora,
+                actualizadoEn: ahora,
+                checklist: [],
+                notas: [],
+                materiales: [],
+                equipos: [],
+                adjuntos: [],
+                requiereFirma: false,
+                cambioTipo: {
+                    servicioId: e.servicioId,
+                    tipoActual: "cable",
+                    componentesActuales: ["cable"],
+                    planActualNombre: "TV Básica",
+                    planId: plan.id,
+                    planNombre: plan.nombre,
+                    precio: plan.precio,
+                    moneda: plan.moneda,
+                    tipoDestino: plan.tipoServicio,
+                    componentesDestino: plan.componentes,
+                    motivo: (e.motivo ?? plan.motivos?.[0] ?? "otro") as Schema<"CambioTipoOrden">["motivo"],
+                    motivoTexto: e.motivoTexto ?? null,
+                    requiereRouter: plan.requiereRouter,
+                    routerId: router?.id ?? null,
+                    routerNombre: router?.nombre ?? "",
+                    routers: opcionesCambioDePrueba().routers,
+                    envio: { estado: "sin_enviar", operacion: null, pendienteId: null, codigo: null, detalle: null },
+                    version: 1,
+                },
+            };
+            delete nueva.firma;
+            delete nueva.corteManual;
+            esc.ordenes.push(nueva);
+            porClave.set(c.idempotencia, nueva);
+            await json(route, soloOrden(nueva), 201);
+            return true;
+        }
+        const routerCambio = /^\/api\/v1\/ordenes\/(\d+)\/cambio-tipo\/router$/.exec(ruta);
+        if (routerCambio && metodo === "POST") {
+            if (!puede("ordenes.registrar")) return prohibido(route).then(() => true);
+            const o = visibles.find((x) => x.id === Number(routerCambio[1]));
+            if (!o?.cambioTipo) return noEncontrado(route).then(() => true);
+            esc.routersCambio.push({ ordenId: o.id, cuerpo, idempotencia: c.idempotencia });
+            const b = cuerpo as Schema<"EntradaFijarRouterCambio">;
+            if (b.version !== undefined && b.version !== o.version) {
+                await problema(route, { type: "urn:iris:problema:version", title: "Conflicto de versión", status: 409 });
+                return true;
+            }
+            const r = (o.cambioTipo.routers ?? []).find((x) => x.id === b.routerId);
+            o.cambioTipo = { ...o.cambioTipo, routerId: r?.id ?? b.routerId, routerNombre: r?.nombre ?? "", version: o.cambioTipo.version + 1 };
+            o.version += 1;
+            await json(route, soloOrden(o));
             return true;
         }
 

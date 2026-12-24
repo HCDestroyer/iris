@@ -11,6 +11,7 @@ import { useEnlacesExternos } from "@/componentes/enlaces-externos";
 import { TarjetaEncuesta } from "@/componentes/encuestas/tarjeta-encuesta";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { IgualarAsignacion } from "@/componentes/ordenes/asignacion-ticket-orden";
+import { TarjetaCambioTipo } from "@/componentes/ordenes/cambio-tipo";
 import { CorteManualOrden, InsigniaPrioridad } from "@/componentes/ordenes/corte-manual";
 import { AvisoDatosArgos, MarcaDatosArgos } from "@/componentes/ordenes/datos-argos";
 import { InsigniaEstadoOrden, InsigniaOrigenOrden, InsigniaTipoOrden, MarcaPendienteArgos } from "@/componentes/ordenes/insignias";
@@ -196,6 +197,7 @@ function Detalle({ id }: { id: number }) {
                                 contenido: (
                                     <div className="grid gap-4">
                                         {o.corteManual ? <CorteManualOrden corte={o.corteManual} /> : null}
+                                        {o.cambioTipo ? <TarjetaCambioTipo orden={o} recargar={recargar} /> : null}
                                         <Tarjeta>
                                             <TarjetaContenido className="grid gap-4 pt-5">
                                                 {o.descripcion ? <p className="text-sm break-words whitespace-pre-wrap">{o.descripcion}</p> : null}

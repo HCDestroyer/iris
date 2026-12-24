@@ -73,6 +73,18 @@ export function faltanClaves(orden: Pick<OrdenVista, "clavesEquipo">): string[] 
     return c.omision ? [] : ["Anota las claves de los equipos o salta el paso con su motivo."];
 }
 
+/**
+ * Lo que falta del cambio de tipo de servicio (contrato con Argos 0.15.1 §13.4): elegir el router si el
+ * cambio agrega internet o IPTV. Solo con la orden abierta.
+ */
+export function faltanCambioTipo(orden: Partial<Pick<OrdenVista, "cambioTipo" | "estado">>): string[] {
+    const c = orden.cambioTipo;
+    if (!c || orden.estado === "cerrada" || !c.requiereRouter || c.routerId != null) {
+        return [];
+    }
+    return ["Elige el router del cambio de tipo (agrega internet)."];
+}
+
 export interface EstadoPaso {
     paso: PasoOrden;
     titulo: string;
@@ -88,7 +100,7 @@ const INSTALAN: ReadonlySet<TipoOrden> = new Set<TipoOrden>(["instalacion", "cam
 const RETIRAN: ReadonlySet<TipoOrden> = new Set<TipoOrden>(["retiro", "cambio_equipo"]);
 
 type OrdenPasos = Pick<OrdenVista, "estado" | "tipo" | "enSitioEn" | "pausadaDesde" | "checklist" | "formularios" | "equipos" | "materiales" | "adjuntos" | "firma" | "requiereFirma"> &
-    Partial<Pick<OrdenVista, "clavesEquipo" | "tv">>;
+    Partial<Pick<OrdenVista, "clavesEquipo" | "tv" | "cambioTipo">>;
 
 /** ¿Ya llegó al sitio? (en sitio, pausada en sitio o terminada después de llegar). */
 export function llego(orden: Pick<OrdenVista, "estado" | "enSitioEn" | "pausadaDesde">): boolean {
@@ -129,7 +141,7 @@ export function estadoPasos(orden: OrdenPasos): EstadoPaso[] {
     const conEquipos = INSTALAN.has(orden.tipo) || RETIRAN.has(orden.tipo);
     // Las claves solo se piden con la orden abierta (cerrada, ya no se anotan desde el teléfono).
     const claves = orden.estado === "cerrada" ? [] : faltanClaves(orden);
-    const antes = [...(llegada ? [] : ["Marca tu llegada al sitio."]), ...checklist, ...equipos, ...claves];
+    const antes = [...(llegada ? [] : ["Marca tu llegada al sitio."]), ...checklist, ...equipos, ...claves, ...faltanCambioTipo(orden)];
     return [
         { paso: "llegada", titulo: TITULOS_PASO.llegada, completo: llegada, opcional: false, faltan: llegada ? [] : ["Marca tu llegada al sitio."] },
         { paso: "checklist", titulo: TITULOS_PASO.checklist, completo: checklist.length === 0, opcional: !obligatorios, faltan: checklist },

@@ -37,7 +37,7 @@ type EntradaVerOrden struct {
 type EntradaListarOrdenes struct {
 	nucleo.ParamsPagina
 	Estado      []string  `query:"estado" enum:"pendiente,programada,en_camino,en_sitio,pausada,cerrada,fallida,cancelada" doc:"Uno o varios estados (estado=pendiente,programada)"`
-	Tipo        []string  `query:"tipo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv" doc:"Uno o varios tipos"`
+	Tipo        []string  `query:"tipo" enum:"instalacion,visita,retiro,cambio_equipo,mantenimiento,corte_catv,reconexion_catv,cambio_tipo" doc:"Uno o varios tipos"`
 	TecnicoID   int64     `query:"tecnicoId" minimum:"0"`
 	SinTecnico  bool      `query:"sinTecnico" doc:"Solo órdenes sin técnico"`
 	Situacion   string    `query:"situacion" enum:"sin_tecnico,asignada_sin_fecha" doc:"Lo que falta hacer, el mismo criterio en todo el panel: sin_tecnico = pendiente sin técnico; asignada_sin_fecha = pendiente con técnico y sin cita (falta el día y la hora)"`
@@ -122,6 +122,9 @@ func (m *Modulo) nuevoVerOrden(permiso nucleo.Permiso) *auditoria.Caso[EntradaVe
 				return OrdenDetalle{}, err
 			}
 			if err := m.completarTV(ctx, t, q, d); err != nil {
+				return OrdenDetalle{}, err
+			}
+			if err := completarCambioTipo(ctx, t, q, d); err != nil {
 				return OrdenDetalle{}, err
 			}
 			// La copia trae datos personales del cliente (documento, correo, teléfonos): solo con
