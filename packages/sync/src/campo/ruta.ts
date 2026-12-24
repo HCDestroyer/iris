@@ -96,13 +96,16 @@ function inicioDelTramo(trazo: readonly PuntoMapa[], punto: PuntoMapa, distancia
 /**
  * Hasta qué vértice va lo ya hecho: la parada terminada justo antes de la primera pendiente. Si esa ya
  * no está en el teléfono (se bajó el paquete después de cerrarla), donde empieza el tramo de la
- * pendiente. Sin nada terminado antes, 0; sin nada pendiente, todo.
+ * pendiente. Sin nada terminado antes, 0. Sin nada pendiente, todo; pero si las últimas paradas se
+ * movieron o cancelaron, solo hasta la última terminada (si su ubicación sigue en el teléfono).
  */
-function corteTrazo<O extends OrdenRuta>(trazo: readonly PuntoMapa[], enRuta: ReadonlyMap<number, { posicion: number }>, paradas: readonly ParadaMapa<O>[]): number {
+function corteTrazo<O extends OrdenRuta>(trazo: readonly PuntoMapa[], enRuta: ReadonlyMap<number, { posicion: number }>, paradas: readonly ParadaMapa<O>[], totalParadas: number): number {
     const suyas = paradas.filter((p) => enRuta.has(p.orden.id));
     const primera = suyas.filter((p) => p.estado !== "hecha").sort((a, b) => a.numero - b.numero)[0];
     if (!primera) {
-        return Math.max(0, trazo.length - 1);
+        const [ultima] = [...enRuta].sort(([, a], [, b]) => b.posicion - a.posicion);
+        const punto = ultima && ultima[1].posicion < totalParadas ? suyas.find((p) => p.orden.id === ultima[0])?.punto : null;
+        return punto && trazo.length > 0 ? masCercano(trazo, punto) : Math.max(0, trazo.length - 1);
     }
     // La API solo manda las vivas (están en el teléfono) y las terminadas: una que falta aquí, terminó.
     const pendientes = new Set(suyas.filter((p) => p.estado !== "hecha").map((p) => p.orden.id));
@@ -157,7 +160,7 @@ export function rutaMapa<O extends OrdenRuta>(estado: { ordenes: readonly O[]; r
     });
     const pendientes = paradas.filter((p) => p.estado !== "hecha");
     const trazo = leerTrazo(ruta);
-    const corte = corteTrazo(trazo, enRuta, paradas);
+    const corte = corteTrazo(trazo, enRuta, paradas, ruta?.totalParadas ?? 0);
     const total = new Set([...(ruta?.ordenIds ?? []), ...suyas.map((o) => o.id)]).size;
     return {
         paradas,
