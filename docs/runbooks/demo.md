@@ -169,8 +169,11 @@ prospectos que no son del demo, si su última sincronización no terminó `compl
 su correo y una contraseña al azar que no se vuelve a mostrar (no va al repo ni a los logs; la API
 pide cambiarla al entrar). Los 27 usuarios quedan asignados **solo a la empresa demo**.
 
-Tiempo medido: ~300 tickets con su historia en ~10 s; para 2500 clientes, unos minutos (el grueso son
-~45 000 casos de uso). La cifra real se anota al terminar.
+Medido (24 dic 2026, Postgres local, empresa de prueba con 2500 clientes): **3 min 3 s**. 27 usuarios;
+5000 tickets (4423 cerrados, 254 resueltos, 205 abiertos, 95 nuevos, 23 en espera), 30 975 mensajes,
+366 escalados, 7 fusionados (solo con un ticket abierto del mismo cliente), 2755 encuestas
+respondidas y 1915 pendientes; 48 037 acciones auditadas y 52 390 eventos en el outbox, todos
+marcados como historia (no salen a Argos). Bandeja, llamadas, campo y ventas se suman después.
 
 ## 5. Qué necesita de Argos
 
