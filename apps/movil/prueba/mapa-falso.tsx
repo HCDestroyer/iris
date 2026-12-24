@@ -167,7 +167,7 @@ export function Marker({ children, lngLat, id, style }: { children: ReactElement
     });
     return (
         // En Android `style` va en la vista nativa (de ahí sale el orden, `zIndex`), con estos de base.
-        <View testID={`marker-${id}`} style={StyleSheet.flatten([{ flex: 0, alignSelf: "flex-start", overflow: "visible" }, style])}>
+        <View testID={`marker-${id}`} accessibilityHint={lngLat.join(",")} style={StyleSheet.flatten([{ flex: 0, alignSelf: "flex-start", overflow: "visible" }, style])}>
             {children}
         </View>
     );

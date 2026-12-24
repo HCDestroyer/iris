@@ -11,6 +11,7 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 import { avisosMapa, desdeCuando, encuadre, linea, margenesMapa, TOPE_CACHE_MAPA } from "../src/campo/mapa";
 import { ESPERA_BORRAR_MAPA_MS, vaciarCacheMapa } from "../src/campo/mapa-cache";
 import "../src/componentes/mapa";
+import { enlaceComoLlegar } from "../src/pantallas/orden/DetalleOrden";
 import { abrirCampo, avisoArriba, type OpcionesArnes } from "./arnes";
 import { mapa, reiniciarMapa } from "./mapa-falso";
 
@@ -89,7 +90,7 @@ afterEach(() => jest.restoreAllMocks());
 describe.each(["light", "dark"] as const)("mi ruta en el mapa (%s)", (esquema) => {
     it("«Ruta de hoy» abre el mapa con las paradas, la salida, el recorrido y la siguiente en la tarjeta", async () => {
         await abrirMapa(await conRuta(), { esquema });
-        expect(await screen.findByTestId("mapa-ruta")).toBeTruthy();
+        expect(await screen.findByTestId("marca-2")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Parada 1, Cliente 1, hecha" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Parada 2, Cliente 2, siguiente", selected: true })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Parada 3, Cliente 3, pendiente" })).toBeTruthy();
@@ -170,6 +171,30 @@ describe("moverse por la ruta", () => {
     });
 });
 
+describe("«Cómo llegar» lleva al punto del mapa", () => {
+    const cliente = { id: 102, nombre: "Lucía", lat: 14.7, lon: -90.6 } as NonNullable<OrdenCampo["cliente"]>;
+    const URL = "https://www.google.com/maps/dir/?api=1&destination=";
+
+    it("orden con la ubicación a medias: la del cliente completa en Hoy, en la orden y en el mapa", async () => {
+        const abrir = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+        const m = await conRuta(RUTA, [ORDENES[0] as OrdenCampo, { ...(ORDENES[1] as OrdenCampo), lat: 14.61, lon: null, cliente }]);
+        await abrirCampo(m);
+        const hoy = within(await screen.findByTestId("siguiente-orden"));
+        await fireEvent.press(hoy.getByRole("button", { name: "Cómo llegar" }));
+        await fireEvent.press(screen.getByTestId("mosaico-ruta"));
+        expect(await screen.findByTestId("marker-parada-2")).toHaveProp("accessibilityHint", "-90.6,14.7");
+        await fireEvent.press(screen.getByTestId("como-llegar"));
+        await fireEvent.press(screen.getByTestId("ver-orden"));
+        await fireEvent.press(await within(await screen.findByTestId("cliente-orden")).findByTestId("como-llegar"));
+        expect(abrir.mock.calls).toEqual([[`${URL}14.7,-90.6`], [`${URL}14.7,-90.6`], [`${URL}14.7,-90.6`]]);
+    });
+
+    it("sin ninguna completa, la dirección escrita; sin nada, no hay enlace", () => {
+        expect(enlaceComoLlegar({ lat: 14.61, lon: null, cliente: { ...cliente, lat: null }, direccion: " 5a Calle, z. 1 " })).toBe(`${URL}5a%20Calle%2C%20z.%201`);
+        expect(enlaceComoLlegar({ lat: null, lon: null, direccion: " " })).toBeNull();
+    });
+});
+
 describe("dónde estoy", () => {
     it("dibuja la lectura, centra en ella y el segundo toque vuelve a toda la ruta", async () => {
         const posicion = jest.fn(async () => ({ lat: 14.605, lon: -90.515, precision: 8 }));
@@ -183,7 +208,7 @@ describe("dónde estoy", () => {
 
     it("sin permiso o sin lectura no hay punto, y centrar muestra toda la ruta diciéndolo", async () => {
         await abrirMapa(await conRuta());
-        await screen.findByTestId("mapa-ruta");
+        await screen.findByTestId("marca-2");
         expect(screen.queryByLabelText("Tu ubicación")).toBeNull();
         await fireEvent.press(screen.getByTestId("centrar"));
         await waitFor(() => expect(avisoArriba()).toHaveTextContent(/No se pudo leer tu ubicación. Se muestra toda la ruta./));
@@ -193,7 +218,7 @@ describe("dónde estoy", () => {
     it("lee sin sacar el cuadro de Android para encender la ubicación, también al centrar", async () => {
         const posicion = jest.fn(async () => null);
         await abrirMapa(await conRuta(), { servicios: { posicion } });
-        await screen.findByTestId("mapa-ruta");
+        await screen.findByTestId("marca-2");
         await fireEvent.press(screen.getByTestId("centrar"));
         await waitFor(() => expect(posicion.mock.calls.length).toBeGreaterThan(1));
         expect(posicion.mock.calls.every((c: unknown[]) => (c[1] as { sinDialogo?: boolean } | undefined)?.sinDialogo === true)).toBe(true);
@@ -284,7 +309,7 @@ describe("lo que puede faltar", () => {
 
     it("una orden sin ubicación está en la lista y no en el mapa", async () => {
         await abrirMapa(await conRuta(RUTA, [...ORDENES.slice(0, 2), ordenDePrueba(3, { lat: null, lon: null })]));
-        await screen.findByTestId("mapa-ruta");
+        await screen.findByTestId("marca-2");
         expect(screen.queryByTestId("marca-3")).toBeNull();
         await fireEvent.press(screen.getByTestId("alternar-lista"));
         expect(within(screen.getByTestId("fila-3")).getByText("Sin ubicación en el mapa")).toBeTruthy();
@@ -331,7 +356,8 @@ describe("lo que puede faltar", () => {
             m.motor.establecerConexion(false);
         });
         await abrirMapa(m, { enLinea: () => false });
-        expect(await screen.findByTestId("aviso-sin_senal")).toHaveTextContent(/^Sin señal · ruta guardada/);
+        await screen.findByTestId("marca-2");
+        expect(screen.getByTestId("aviso-sin_senal")).toHaveTextContent(/^Sin señal · ruta guardada/);
         expect(screen.getByTestId("mapa-ruta")).toBeTruthy();
         expect(screen.getByTestId("trazo-por-hacer")).toBeTruthy();
         expect(screen.getByTestId("marca-2")).toBeTruthy();

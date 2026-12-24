@@ -162,7 +162,7 @@ function SiguienteOrden({ orden, posicion, parada }: { orden: OrdenVista; posici
     const hora = horaCorta(orden.cita?.inicio ?? orden.programadaInicio);
     const anillo = anilloAvance(orden);
     const principal = accionPrincipal(orden);
-    const comoLlegar = enlaceComoLlegar(orden.lat ?? orden.cliente?.lat ?? null, orden.lon ?? orden.cliente?.lon ?? null, orden.direccion);
+    const comoLlegar = enlaceComoLlegar(orden);
     return (
         <View accessibilityLabel="Siguiente orden" testID="siguiente-orden" style={[estilos.heroe, { backgroundColor: campo.heroe, borderColor: campo.heroeBorde, shadowColor: campo.sombra }]}>
             <Tocable etiqueta={`${orden.numero}, ${nombre}`} alPresionar={() => navegar({ tipo: "orden", id: orden.id })} estilo={estilos.cuerpoHeroe}>

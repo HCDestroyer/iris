@@ -391,7 +391,7 @@ function TarjetaParada({ parada, conRuta, aproximada, alVerOrden }: { parada: Pa
     const insignia = insigniaDe(parada);
     const cita = citaDe(orden);
     const porHacer = parada.estado !== "hecha";
-    const comoLlegar = enlaceComoLlegar(orden.lat ?? orden.cliente?.lat ?? null, orden.lon ?? orden.cliente?.lon ?? null, orden.direccion);
+    const comoLlegar = enlaceComoLlegar(orden);
     const llegada = horaCorta(parada.llegadaEstimada);
     const tarde = porHacer && estado.ruta?.paradas?.find((p) => p.ordenId === orden.id)?.fueraDeVentana === true;
     const viaje = porHacer && parada.viajeSeg !== null ? `${aproximada ? "Unos " : ""}${textoViaje(parada.viajeSeg)}` : null;

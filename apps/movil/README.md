@@ -246,9 +246,13 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
     `IrisCampo/<versión> (gt.horus.iris.campo)`, como pide su política. El teléfono guarda solo las calles
     ya vistas (tope de 50 MB); **nunca se precargan zonas**, su política lo prohíbe. Las que falten sin
     señal dejan el fondo liso, con las paradas y el recorrido encima. Dicen por dónde anduvo el técnico: se
-    borran al cerrar sesión, al vencer y en «¿No eres tú?».
+    borran cada vez que la app pide entrar sin una sesión que valga (cerrada, vencida con la app abierta o
+    al abrirla, de más de 7 días, «¿No eres tú?») y, por si algo quedó, al entrar otra persona
+    (`iris-campo-mapa-de` guarda de quién son; si el borrado falla, se reintenta).
   - **Ubicación propia:** `servicios.posicion` (nunca pregunta el permiso) al abrir, cada 20 s y al
-    centrar, solo con la app al frente. Se dibuja y se olvida: no va a la cola ni al servidor.
+    centrar, solo con la app al frente; al ir a otra app el punto se borra. Con la ubicación del teléfono
+    apagada no saca el cuadro de Android para encenderla. Se dibuja y se olvida: no va a la cola ni al
+    servidor.
 - **GPS en segundo plano:** `expo-location` + `expo-task-manager`, encendido **solo** mientras hay una
   orden en curso (`en_camino` o `en_sitio`; una pausada no cuenta) y con explicación antes de que el
   sistema pida el permiso. Un punto por minuto a la `ColaPosiciones` de `@iris/sync` (misma base) y de
@@ -390,8 +394,9 @@ clave, silenciar, colgaron antes («Llamada perdida»), «Contestar» desde la n
 mucho cada 10 min, apagar, «Suena en el navegador», sin notificaciones) y el permiso de pantalla completa; y la
 lógica del push y del estado. Lo falso del teléfono está en `prueba/telefono-falso.ts`.
 `prueba/mi-ruta.test.tsx` (claro y oscuro, con el doble del mapa de `prueba/mapa-falso.tsx`): paradas,
-recorrido, tarjeta, hoja, «Atrás», ubicación, sin señal, sin ruta, sin ubicación, sin mapa y el borrado
-de lo guardado.
+recorrido, tarjeta, hoja, «Atrás», ubicación, sin señal, sin ruta, sin ubicación, sin mapa, 100
+paradas y el borrado de lo guardado; `prueba/mapa-sesion.test.tsx`, ese borrado con la app entera; y
+`prueba/gps-mapa.test.ts`, la lectura sin diálogo.
 
 ## APK
 
