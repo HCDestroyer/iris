@@ -245,7 +245,8 @@ test.describe("«Deshacer» no cruza de empresa ni de sesión", () => {
         await expect(page).toHaveURL(/\/tickets$/);
         const deshacer = isla(page).getByRole("button", { name: "Deshacer" });
         await expect(deshacer).toBeVisible();
-        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+        // Un segundo de margen: con la máquina cargada, 50 ms ya habían pasado al llegar la orden.
+        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
         // Sin cambios pendientes se puede cambiar de empresa; lo descartado en Cable Norte se olvida.
         await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
         await cerrarMenu(page);
