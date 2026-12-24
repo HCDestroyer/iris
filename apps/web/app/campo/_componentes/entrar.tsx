@@ -12,6 +12,7 @@ import { ErrorApi } from "@/lib/api/errores";
 import { cabecerasCampo } from "@/lib/campo/app";
 import { borrarCachesChat } from "@/lib/campo/chat";
 import { olvidarUsuarioRecordado, usuarioRecordado } from "@/lib/campo/sesion";
+import { olvidarTeselas } from "@/lib/campo/teselas";
 import { requiereCambio, rutaCambiarContrasena } from "@/lib/cuenta/sesion";
 import { esquemaCodigoMFA, esquemaInicioSesion, type DatosCodigoMFA, type DatosInicioSesion } from "@/lib/esquemas";
 import { formatearEspera } from "@/lib/tiempo";
@@ -219,6 +220,7 @@ export function EntrarCampo({ alEntrar, motivo = null, sinConexion = null }: Pro
                                     olvidarUsuarioRecordado();
                                     // La caché del chat de este navegador también se va (no la cola).
                                     void borrarCachesChat().catch(() => undefined);
+                                    void olvidarTeselas();
                                     setRecordado(null);
                                     setAviso(null);
                                     credenciales.reset({ correo: "", contrasena: "" });

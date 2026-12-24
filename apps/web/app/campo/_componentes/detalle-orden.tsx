@@ -22,7 +22,7 @@ import { lineaDeServicioCampo } from "@/lib/datos/servicio";
 import { ListaTelefonos } from "@/componentes/clientes/telefonos";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { horaCorta } from "@/lib/campo/fechas";
-import { enlaceComoLlegar } from "@/lib/campo/gps";
+import { comoLlegarA } from "@/lib/campo/gps";
 import { accionesDe } from "@/lib/campo/reglas";
 import { AVISOS_SERVIDOR, OPERACIONES } from "@/lib/campo/textos";
 import { haceTiempo } from "@/lib/datos/presentacion";
@@ -430,9 +430,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
     const lista = [...telefonos("telefono", orden.contacto.telefono), ...deArgos].filter((t, i, todos) => todos.findIndex((x) => (x.e164 ?? x.original) === (t.e164 ?? t.original)) === i);
     const ahora = useAhora(60_000);
     const telefono = useTelefonoCampo();
-    const lat = orden.lat ?? orden.cliente?.lat ?? null;
-    const lon = orden.lon ?? orden.cliente?.lon ?? null;
-    const comoLlegar = enlaceComoLlegar(lat, lon, orden.direccion);
+    const comoLlegar = comoLlegarA(orden);
     // Sin nombres de sistemas y, en un corte manual, sin repetir lo que dice su aviso.
     const direccion = direccionCampo(orden.direccion);
     const descripcion = descripcionCampo(orden.descripcion, Boolean(orden.corteManual));

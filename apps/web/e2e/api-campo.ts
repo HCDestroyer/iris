@@ -701,7 +701,11 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
             if (cambios.length > 0) {
                 cursor += 1;
             }
+            // Como la API: la ruta publicada de ahora, con su trazo solo si el teléfono no la tiene.
+            const yaLaTiene = url.searchParams.get("ruta") === String(opciones.ruta?.id);
             const r: Schema<"Cambios"> = {
+                fecha: diaGuatemala(new Date().toISOString()),
+                ...(opciones.ruta ? { ruta: { ...opciones.ruta, ...(yaLaTiene ? { trazo: null } : {}) } } : {}),
                 cambios: cambios.map((c) => (c.orden ? { ...c, orden: recortar(structuredClone(c.orden)) } : c)),
                 cursor: String(cursor),
                 hayMas: false,

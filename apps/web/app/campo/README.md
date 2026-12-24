@@ -53,8 +53,8 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
       contenido; al subir vuelve como barra compacta (`desplazar`).
     - **Hoy:** la siguiente orden en grande (la primera en curso o, si no hay, la primera por
       hacer) con estado, código y hora, cliente, tipo, dirección, anillo de avance «2/4» y
-      «Continuar trabajo» / «Cómo llegar» / «Llamar»; mosaicos «Ruta de hoy» (órdenes que quedan:
-      la ruta del teléfono no trae km) y «Por recibir» (traslados, en tono de aviso; «—» si no se
+      «Continuar trabajo» / «Cómo llegar» / «Llamar»; mosaicos «Ruta de hoy» (órdenes que quedan;
+      «Ver en el mapa» abre «Mi ruta de hoy») y «Por recibir» (traslados, en tono de aviso; «—» si no se
       pudo leer); lista «Después» con la hora en un bloque, cliente, tipo e insignia.
     - **Isla de menú** (reemplaza la barra inferior): Hoy · Por recibir (contador) · «+» · Agenda
       · Yo, zonas de 54 px (44 encogida al bajar). «Por enviar» ya no es pestaña: se abre desde la
@@ -111,6 +111,26 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
   (`cita.inicio`) con la ventana de llegada acordada («Llegada acordada 07:30–09:00»); estado con icono + texto + color,
   y la barra de conexión con «N pendientes por enviar» → vista *Por enviar* (cola, archivos,
   rechazos con «Descartar» / «Rehacer», cierres esperando archivos por `faltan_adjuntos`).
+- **Mi ruta de hoy en el mapa** (`?vista=mapa`; `_componentes/mapa-ruta.tsx` la pantalla,
+  `mapa-lienzo.tsx` el mapa, `lib/campo/mapa.ts` los textos y `rutaMapa` de `@iris/sync/campo` los
+  datos): pantalla completa con paradas numeradas, salida, recorrido hecho (punteado) y por hacer,
+  el punto del técnico y «Centrar». Abajo, la siguiente parada (o la que se toque) y, al subir la
+  hoja o con «Ver las N paradas», la lista completa. Sin ruta publicada, las paradas van por hora de
+  cita y sin trazo; una orden sin ubicación solo está en la lista.
+  - **Sin señal:** todo sale de lo guardado, con la hora de la última sincronización. MapLibre va en un
+    trozo aparte (`mapa-libreria.ts`, no crece la primera carga) que el service worker precachea; su
+    `Worker` se crea desde un blob, porque el navegador no pasa por el service worker de `/campo` un
+    script de `/_next/static`. Las teselas **vistas** se guardan en `campo-mapa` (`lib/campo/teselas.ts`:
+    700 como máximo, 30 días) y nunca se precargan (política de OpenStreetMap). Son de un
+    solo técnico: la marca `campo-mapa-de` dice de quién y, sin ella, el service worker no guarda
+    ninguna. Al cerrar sesión, con un 401 (app abierta o al arrancar), con «¿No eres tú?» o si entra otra
+    persona se borran con su lista de direcciones (`serwist-expiration`). Cada borrado tiene un
+    límite de 2,5 s y se intenta aunque otro falle, así «Cerrar sesión» nunca se traba; si algo quedó, el
+    siguiente técnico no se marca como dueño hasta borrarlo. Cada petición dice
+    de quién es en el fragmento (`#51`, no sale por la red): la que llega cuando ya cambió el dueño no se
+    queda. Las que falten dejan ver un fondo liso con las paradas y el recorrido, y con señal se vuelven a pedir solas.
+  - **Ubicación:** solo se dibuja, con el permiso ya dado y la explicación aceptada (el último punto del
+    turno o una lectura al abrir, al volver a la app y al centrar); a los 15 min se quita. No pide permiso, no guarda ni envía nada.
 - **Detalle:** cliente, llamar, «Cómo llegar» (app de mapas con las coordenadas), servicio,
   comodato, notas; «En camino» / «Llegué» con GPS si se permite; en sitio: checklist (sí/no,
   texto, número, medición, foto), fotos (≤ 1600 px, ~300 KB, hora y GPS del EXIF), materiales
@@ -199,8 +219,8 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
 - **Contraseña temporal:** con `usuario.cambioContrasenaRequerido` en `GET /yo` o un 403
   `cambio_contrasena_requerido` (paquete, lote, ubicaciones), va a
   `/cambiar-contrasena?siguiente=/campo` (pantalla del panel, I3, #27).
-- **Service worker** (Serwist, `app/sw.ts`, alcance `/campo`): precachea el shell y los estáticos;
-  nunca toca `/api`. Manifest «Iris Campo» en `/campo/manifest.webmanifest`.
+- **Service worker** (Serwist, `app/sw.ts`, alcance `/campo`): precachea el shell y los estáticos, y
+  guarda las teselas vistas del mapa; nunca toca `/api`. Manifest «Iris Campo» en `/campo/manifest.webmanifest`.
 
 Piezas: `_componentes/` (pantallas), `lib/campo/` (sesión, motor, textos, reglas, esquemas zod,
 EXIF, compresión, GPS).
@@ -230,5 +250,7 @@ con cámara y `BarcodeDetector` simulados, en escritorio y teléfono, claro y os
 `IRIS_CAPTURAS=<carpeta>` deja capturas); `e2e/campo-yo.spec.ts`: «Yo» con la apariencia (los
 tres modos, guardada y sin parpadeo al recargar), cambiar contraseña (ayudas, 422, 429, sin señal,
 salir con cambios) y los dos pasos completos, en 390 y 1280 px, claro y oscuro (con
-`IRIS_CAPTURAS=<carpeta>` deja capturas); `e2e/capturas-campo.spec.ts`; `e2e/campo-api-real.spec.ts` contra la API Go
+`IRIS_CAPTURAS=<carpeta>` deja capturas); `e2e/campo-mapa.spec.ts`: el mapa con ruta, sin ruta, sin señal (con teselas
+guardadas y sin ellas), sin WebGL, por teclado y con la ubicación (con `IRIS_CAPTURAS_MAPA=<carpeta>`
+deja capturas); `e2e/capturas-campo.spec.ts`; `e2e/campo-api-real.spec.ts` contra la API Go
 con `IRIS_E2E_API_REAL=1 IRIS_E2E_TECNICO=<correo>:<contraseña>`).

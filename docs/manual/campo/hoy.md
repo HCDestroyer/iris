@@ -11,7 +11,7 @@ Es la pantalla principal de la app del técnico. Muestra tu siguiente orden en g
 3. La tarjeta grande es tu **siguiente orden**: estado, hora, cliente, tipo y dirección.
 4. Toca **Empezar trabajo** (o **Continuar trabajo**) para abrirla paso a paso: [La orden paso a paso](/manual/campo/orden).
 5. **Cómo llegar** abre la app de mapas del teléfono. **Llamar al cliente** marca su número.
-6. **Ruta de hoy** muestra tus paradas en orden. **Por recibir** muestra el material que te mandó bodega.
+6. **Ruta de hoy** dice cuántas órdenes te quedan. Tócala para verlas en el mapa: [Mi ruta de hoy](/manual/campo/mapa). **Por recibir** muestra el material que te mandó bodega.
 7. Abajo, en **Después**, están las demás órdenes y tus tareas propias.
 8. Usa la barra de abajo para moverte: **Hoy**, **Chat**, **+**, **Agenda** y **Yo**.
 
