@@ -13,7 +13,7 @@ Ver y cambiar los datos de agenda de un técnico: cuadrilla, teléfono, habilida
     - **Agenda:** sus citas.
     - **Ausencias:** las vigentes y las próximas.
 3. Para cambiar los datos, usa **Editar técnico**: [Alta y edición del técnico](/manual/tecnicos/formulario).
-4. Para fijar sus horas de trabajo, abre **Turnos semanales**, agrega un turno por día con hora de inicio y fin, y pulsa **Guardar turnos**. Un turno nocturno se parte en dos (hasta 24:00 y desde 00:00).
+4. Para fijar sus horas de trabajo, abre **Turnos semanales**, agrega un turno por día con hora de inicio y fin, y pulsa **Guardar turnos**. Las horas se eligen con el campo de hora (horas y minutos). En **Hasta**, 00:00 es la medianoche. Un turno nocturno se parte en dos (hasta las 00:00 y desde las 00:00).
 5. Para vacaciones, enfermedad, capacitación o permiso, usa **Nueva ausencia**: [Registrar una ausencia](/manual/tecnicos/ausencia).
 6. Para quitar una ausencia, pulsa **Anular ausencia** y confirma.
 7. Para que deje de recibir órdenes, desactiva la ficha.

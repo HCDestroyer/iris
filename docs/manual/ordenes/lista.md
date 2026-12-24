@@ -9,14 +9,15 @@ Es el tablero de todas las órdenes de trabajo: instalaciones, visitas técnicas
 1. Entra a **Órdenes y tareas** en el menú.
 2. Elige cómo verlas con **Vista**: **Lista** o **Columnas** (una columna por estado).
 3. Busca por número, dirección o contacto en **Buscar**.
-4. Filtra por **Estado** (todas o solo las activas), **Tipo**, **Técnico** (también «Sin técnico»), **Fecha programada** y **Zona**.
-5. Toca una orden para abrir su ficha: [Ficha de la orden](/manual/ordenes/detalle).
+4. Filtra por **Estado** (todas, solo las activas, **Sin técnico** o **Asignada sin fecha**), **Tipo**, **Técnico** (también «Sin técnico»), **Fecha programada** y **Zona**.
+5. Toca una orden para abrir su ficha: [Ficha de la orden](/manual/ordenes/detalle). En su menú **⋯** y en la vista rápida está **Programar visita** (o **Reprogramar**).
 6. Para una orden nueva, pulsa **Nueva orden**: [Nueva orden](/manual/ordenes/nueva).
 7. Al final de la lista, **Cargar más** trae las siguientes.
 
 ## Qué significa cada estado
 
-- **Pendiente:** creada, todavía sin fecha.
+- **Sin técnico:** pendiente, nadie la tiene todavía.
+- **Asignada sin fecha:** ya tiene técnico, falta el día y la hora.
 - **Programada:** tiene técnico y hora.
 - **En camino:** el técnico va hacia el cliente.
 - **En sitio:** el técnico llegó y está trabajando.

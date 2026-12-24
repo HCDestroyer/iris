@@ -8,7 +8,7 @@ Es la primera pantalla al entrar al panel. Resume cómo va el día: tickets acti
 
 1. Entra a **Inicio** en el menú (o toca el logo).
 2. Mira los **Indicadores**: **Tickets activos**, **SLA en riesgo**, **Órdenes de hoy** y **SLA cumplido · 7 días**.
-3. En **Necesita tu atención** están los tickets urgentes y las órdenes por programar. Usa **Abrir**, **Asignar** o **Programar** junto a cada uno.
+3. En **Necesita tu atención** están los tickets urgentes y las órdenes **Sin técnico** y **Asignadas sin fecha** (los mismos contadores del Mapa y la Agenda). Usa **Abrir**, **Asignar** o **Programar visita** junto a cada uno.
 4. En **Equipo hoy** ves a cada técnico: si está en sitio, en camino, en pausa, sin señal, si terminó o si no ha iniciado.
 5. En **Actividad reciente** ves qué hizo tu equipo y cuándo (por ejemplo «Ana creó un ticket»). Toca una fila de ticket u orden para abrirla; **Actualizar** vuelve a leer la lista.
 6. Abajo, **Tickets por día** y **SLA cumplido por categoría · 7 días** muestran la tendencia de la semana.
