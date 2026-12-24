@@ -376,10 +376,34 @@ test("«Cómo llegar» en «Hoy» y en la orden abre el mapa de Iris con esa par
     await page.goto("/campo?orden=106");
     await page.locator('[data-slot="cliente-orden"]').getByRole("link", { name: "Cómo llegar" }).click();
     await expect(tarjeta(page)).toContainText("Colegio San Marcos");
-    await expect(google).toHaveAttribute("href", /google\.com\/maps\/dir\/\?api=1&destination=/);
+    const colegio = LUGARES.find((l) => l.id === 106);
+    await expect(google).toHaveAttribute("href", `https://www.google.com/maps/dir/?api=1&destination=${colegio?.lat},${colegio?.lon}`);
+    // También después de recargar en el mapa.
+    await page.reload();
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
     await page.getByRole("button", { name: "Volver", exact: true }).click();
     await expect(page).toHaveURL(/\/campo\?orden=106$/);
     expect(context.pages()).toHaveLength(1);
+});
+
+test("«Volver» desde un enlace al mapa va a Hoy: ni se traba ni sale de Iris; una parada que no está se avisa", async ({ page, context }) => {
+    await simularTeselas(context);
+    await simularApiCampo(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    // Enlace abierto tal cual, con otra página antes en la misma pestaña.
+    await page.goto("/campo/manual/mapa");
+    await page.goto("/campo?vista=mapa&parada=106");
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
+    // La orden y «Atrás» dejan una entrada por delante: no cuenta como pantalla de detrás.
+    await page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Ver orden" }).click();
+    await expect(page).toHaveURL(/orden=106$/);
+    await page.goBack();
+    await expect(tarjeta(page)).toContainText("Colegio San Marcos");
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page).toHaveURL(/\/campo$/);
+    await expect(page.locator('[data-slot="siguiente-orden"]')).toBeVisible();
+
+    await page.goto("/campo?vista=mapa&parada=999");
+    await expect(page.locator('[data-aviso="no_esta"]')).toHaveText("Esa orden ya no está en tu ruta");
 });
 
 test("«Cómo llegar» de una orden sin ubicación va directo a Google Maps con la dirección", async ({ page, context }) => {

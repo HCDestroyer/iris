@@ -56,7 +56,7 @@ export function textoGuardada(ms: number | null, conRuta: boolean, ahora = Date.
     return hoyEnGuatemala(ms) === hoyEnGuatemala(ahora) ? `${que} a las ${horaCorta(iso)}` : `${que} el ${fechaHoraCorta(iso)}`;
 }
 
-export type AvisoMapa = { clave: "sin_senal" | "otro_dia" | "cambio" | "sin_trazo" | "recta" | "sin_ruta" | "sin_ubicacion" | "teselas"; tono: "warning" | "neutral"; texto: string };
+export type AvisoMapa = { clave: "sin_senal" | "otro_dia" | "cambio" | "sin_trazo" | "recta" | "sin_ruta" | "sin_ubicacion" | "teselas" | "no_esta"; tono: "warning" | "neutral"; texto: string };
 
 /** Lo que el técnico debe saber de este mapa, corto y en este orden. */
 export function avisosMapa({
@@ -66,6 +66,7 @@ export function avisosMapa({
     fecha,
     faltanTeselas,
     trazoRetirado = false,
+    faltaLaPedida = false,
     ahora = Date.now(),
 }: {
     ruta: Ruta;
@@ -73,6 +74,8 @@ export function avisosMapa({
     guardadaEn: number | null;
     /** Día del paquete del teléfono. */
     fecha: string | null;
+    /** La parada que se pidió ver ya no es suya (o cambió de día): la tarjeta muestra la siguiente. */
+    faltaLaPedida?: boolean;
     faltanTeselas: boolean;
     /** Una parada pasó a otro técnico: la ruta llega sin su recorrido. */
     trazoRetirado?: boolean;
@@ -81,6 +84,9 @@ export function avisosMapa({
     const avisos: AvisoMapa[] = [];
     if (!enLinea) {
         avisos.push({ clave: "sin_senal", tono: "warning", texto: `Sin señal · ${textoGuardada(guardadaEn, ruta.conRuta, ahora)}` });
+    }
+    if (fecha !== null && faltaLaPedida) {
+        avisos.push({ clave: "no_esta", tono: "warning", texto: "Esa orden ya no está en tu ruta" });
     }
     if (fecha !== null && fecha !== hoyEnGuatemala(ahora)) {
         avisos.push({ clave: "otro_dia", tono: "warning", texto: "Son las órdenes de otro día · conéctate para bajar las de hoy" });

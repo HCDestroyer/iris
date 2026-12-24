@@ -10,7 +10,7 @@ import { comoLlegarA } from "@/lib/campo/gps";
 import { avisosMapa, manejoParada, resumenRuta, sinTramos, textoEstadoParada, textoTermina, type AvisoMapa } from "@/lib/campo/mapa";
 import { TIPOS_ORDEN } from "@/lib/campo/textos";
 import { claveManualCampo } from "@/lib/manual/campo";
-import { urlDeVista, useCampo } from "./contexto";
+import { hayPantallaDetras, urlDeVista, useCampo } from "./contexto";
 import { useAtrasCierraHoja } from "./hoja";
 import { LienzoRuta, type EnfoqueMapa, type FalloMapa } from "./mapa-lienzo";
 import { useUbicacion } from "./ubicacion";
@@ -122,6 +122,7 @@ export function MiRutaMapa({ cargando, inicial }: { cargando: boolean; inicial: 
         fecha: estado.fecha,
         trazoRetirado,
         faltanTeselas: faltanTeselas && fallo === null,
+        faltaLaPedida: elegidaId !== null && parada?.orden.id !== elegidaId,
     });
 
     useAtrasCierraHoja(enLista, () => setEnLista(false));
@@ -133,10 +134,10 @@ export function MiRutaMapa({ cargando, inicial }: { cargando: boolean; inicial: 
         const { punto } = p;
         if (punto) setEnfoque((e) => ({ n: e.n + 1, en: "parada", punto }));
     };
-    // Desde «Cómo llegar» vuelve a donde estaba (Hoy o la orden).
+    // Desde «Cómo llegar» vuelve a donde estaba (Hoy o la orden); un enlace abierto desde fuera, a Hoy.
     const conRegreso = inicial !== null;
     const volver = () => {
-        if (conRegreso && window.history.length > 1) window.history.back();
+        if (conRegreso && hayPantallaDetras()) window.history.back();
         else navegar({ tipo: "lista" });
     };
     const textoVolver = conRegreso ? "Volver" : "Volver a Hoy";
@@ -274,6 +275,7 @@ const ICONO_AVISO: Record<AvisoMapa["clave"], LucideIcon> = {
     sin_ruta: Clock,
     sin_ubicacion: MapPinOff,
     teselas: Info,
+    no_esta: MapPinOff,
 };
 
 function AvisoPildora({ aviso }: { aviso: AvisoMapa }) {

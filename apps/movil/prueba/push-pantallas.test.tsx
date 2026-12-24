@@ -3,7 +3,8 @@
 // preferencias son de la cuenta y se guardan con `version`), el aviso con el permiso bloqueado, el
 // registro al entrar, abrir el destino al tocar una notificación (también la que abrió la app cerrada)
 // y no avisar el chat que se está viendo. Claro y oscuro.
-import { montar } from "@iris/sync/pruebas";
+import type { OrdenCampo } from "@iris/sync";
+import { montar, ordenDePrueba } from "@iris/sync/pruebas";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import type { Vista } from "@iris/sync/campo";
@@ -62,9 +63,12 @@ function mensaje(extra: Record<string, string> = {}): MensajePush {
     return m;
 }
 
-async function abrir(esquema: "light" | "dark", o: { servicio?: ServicioPushFalso; api?: ApiFalsa; vista?: Vista } = {}) {
+async function abrir(esquema: "light" | "dark", o: { servicio?: ServicioPushFalso; api?: ApiFalsa; vista?: Vista; otras?: OrdenCampo[] } = {}) {
     const m = await montar();
-    m.transporte.paquete = paqueteCon({});
+    m.transporte.paquete = (fecha) => {
+        const base = paqueteCon({})(fecha);
+        return { ...base, ordenes: [...(base.ordenes ?? []), ...(o.otras ?? [])] };
+    };
     await m.motor.cargarPaquete("2026-10-28");
     const servicio = o.servicio ?? new ServicioPushFalso();
     const api = o.api ?? new ApiFalsa();
@@ -194,6 +198,24 @@ describe.each(["light", "dark"] as const)("notificaciones push (%s)", (esquema) 
         expect(url).not.toHaveBeenCalled();
         await fireEvent.press(google);
         expect(url).toHaveBeenCalledWith("https://www.google.com/maps/dir/?api=1&destination=14.6,-90.5");
+        url.mockRestore();
+    });
+
+    it("otro «Cómo llegar» de la misma orden con el mapa abierto vuelve a esa parada, aunque haya tocado otra", async () => {
+        const url = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+        const servicio = new ServicioPushFalso();
+        const comoLlegar = () => ({ accion: "como_llegar" as const, mensaje: mensaje({ tipo: "orden", canal: "orden", grupo: "orden-1", enlace: "iris://orden/1", acciones: "ver_orden,como_llegar", datos: JSON.stringify({ ordenId: 1, hoy: true }) }) });
+        await abrir(esquema, { servicio, vista: { tipo: "lista" }, otras: [ordenDePrueba(2, { lat: 14.7, lon: -90.6 })] });
+        await act(async () => {
+            servicio.toca(comoLlegar());
+        });
+        await fireEvent.press(await screen.findByTestId("marca-2"));
+        expect(within(screen.getByTestId("tarjeta-parada")).getByText("Cliente 2")).toBeTruthy();
+        await act(async () => {
+            servicio.toca(comoLlegar());
+        });
+        await fireEvent.press(await screen.findByTestId("google-maps"));
+        expect(url).toHaveBeenLastCalledWith("https://www.google.com/maps/dir/?api=1&destination=14.6,-90.5");
         url.mockRestore();
     });
 

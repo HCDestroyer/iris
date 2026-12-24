@@ -150,6 +150,7 @@ export function MiRuta({ inicial: paradaInicial }: { inicial: number | null }) {
                 {avisos.map((a) => (
                     <Pildora key={a.tipo} icono={ICONO_AVISO[a.tipo]} texto={a.texto} testID={`aviso-${a.tipo}`} />
                 ))}
+                {elegidaId !== null && !vacia && enTarjeta?.orden.id !== elegidaId ? <Pildora icono={CalendarX} texto="Esa orden ya no está en tu ruta" testID="aviso-no-esta" /> : null}
                 {sinMapa ? <Pildora icono={MapPinOff} texto="El mapa no abrió: aquí están tus paradas" testID="aviso-sin-mapa" /> : null}
             </View>
             {vacia ? (

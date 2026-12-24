@@ -48,7 +48,7 @@ export function Marco({
     /** Un admin le puso una contraseña temporal con la app abierta: «Crea tu contraseña». */
     alExigirContrasena?: () => void;
 }) {
-    const { motor, estado, vista, atras } = useCampo();
+    const { motor, estado, vista, pedidoMapa, atras } = useCampo();
     useAtrasAndroid(atras);
     useAvisoDeRechazos();
     useOfertaHuella();
@@ -141,7 +141,7 @@ export function Marco({
         <ProveedorAccionPie registro={registroPie} bloquearDesplazamiento={setFirmando}>
         <View className="flex-1 bg-background" style={[estilos.pantalla, { backgroundColor: campo.lienzo }]}>
             {vista.tipo === "mapa" ? (
-                <MiRuta key={vista.parada ?? 0} inicial={vista.parada ?? null} />
+                <MiRuta key={`${vista.parada ?? 0}-${pedidoMapa}`} inicial={vista.parada ?? null} />
             ) : pantallaChat ? (
                 vista.tipo === "conversacion" ? (
                     <ConversacionChat id={vista.id} />
