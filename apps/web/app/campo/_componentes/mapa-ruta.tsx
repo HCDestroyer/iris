@@ -145,9 +145,9 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
 
     return (
         <section aria-labelledby="titulo-mapa" data-slot="mapa-campo" className="campo-mapa absolute inset-0 overflow-hidden bg-[var(--campo-panel-2)]" style={{ ["--alto-hoja" as string]: `${altoHoja}px` }}>
-            <div ref={superior} className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)] gap-2 px-3.5 pt-[calc(env(safe-area-inset-top)+0.875rem)]">
-                <header className="pointer-events-auto flex items-center gap-1 rounded-[var(--iris-radio-isla-grande)] border border-border bg-[var(--campo-panel)] p-1.5 shadow-[var(--campo-sombra-isla)]">
-                    <Boton variante="fantasma" aria-label="Volver a Hoy" title="Volver a Hoy" className="size-11 shrink-0 rounded-full p-0 md:size-11 [&_svg]:size-6" onClick={() => navegar({ tipo: "lista" })}>
+            <div ref={superior} className="pointer-events-none absolute inset-x-0 top-0 z-20 grid grid-cols-[minmax(0,1fr)] gap-[8px] px-[14px] pt-[calc(env(safe-area-inset-top)+14px)]">
+                <header className="pointer-events-auto flex items-center gap-[4px] rounded-[var(--iris-radio-isla-grande)] border border-border bg-[var(--campo-panel)] p-[6px] shadow-[var(--campo-sombra-isla)]">
+                    <Boton variante="fantasma" aria-label="Volver a Hoy" title="Volver a Hoy" className="size-[44px] shrink-0 rounded-full p-0 md:size-[44px] [&_svg]:size-[24px]" onClick={() => navegar({ tipo: "lista" })}>
                         <ChevronLeft aria-hidden />
                     </Boton>
                     <div className="grid min-w-0 flex-1">
@@ -163,7 +163,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                             </p>
                         ) : null}
                     </div>
-                    <BotonManual clave={claveManualCampo({ tipo: "mapa" })} base="/campo/manual" tamano="md" className="size-11 shrink-0 rounded-full p-0 md:size-11" />
+                    <BotonManual clave={claveManualCampo({ tipo: "mapa" })} base="/campo/manual" tamano="md" className="size-[44px] shrink-0 rounded-full p-0 md:size-[44px]" />
                 </header>
                 {/* Con muchos avisos o letra grande se desplazan por dentro: nunca tapan el mapa. */}
                 <div role="status" aria-label="Avisos de la ruta" data-slot="avisos-mapa" className="max-h-[min(108px,max(60px,calc(40dvh-230px)))] overflow-y-auto overscroll-contain rounded-[1.125rem] [&:not(:empty)]:pointer-events-auto">
@@ -211,7 +211,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                     enLista || ruta.paradas.length === 0 ? null : (
                         <>
                             {parada ? <AccionesParada parada={parada} recordar={elegidaId !== null} /> : null}
-                            <Boton variante="fantasma" tamano="lg" aria-expanded={false} data-slot="ver-paradas" className="h-auto min-h-11 w-full rounded-full text-sm font-medium whitespace-normal text-muted-foreground" onClick={() => setEnLista(true)}>
+                            <Boton variante="fantasma" tamano="lg" aria-expanded={false} data-slot="ver-paradas" className="h-auto min-h-[44px] w-full rounded-full py-[4px] text-sm font-medium whitespace-normal text-muted-foreground" onClick={() => setEnLista(true)}>
                                 <ArrowUp aria-hidden />
                                 {ruta.paradas.length === 1 ? "Ver la lista" : `Ver las ${ruta.paradas.length} paradas`}
                             </Boton>
@@ -331,17 +331,17 @@ function Hoja({ ref, abierta, alCambiar, conLista, pie, children }: { ref: RefOb
                 abierta ? "h-[62%]" : "max-h-[52%] touch-none select-none",
             )}
         >
-            <div aria-hidden className={cn("grid shrink-0 place-content-center pt-2.5 pb-3", abierta && "touch-none select-none")} {...(abierta ? gestos : {})}>
+            <div aria-hidden className={cn("grid shrink-0 place-content-center pt-[10px] pb-[12px]", abierta && "touch-none select-none")} {...(abierta ? gestos : {})}>
                 <span className="h-1 w-10 rounded-full bg-border" />
             </div>
             {abierta ? (
                 <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] content-start gap-3 px-[1.125rem]">{children}</div>
             ) : (
                 <>
-                    <div ref={caja} data-desborda={desborda} className={cn("min-h-0 px-[1.125rem]", desborda ? "touch-pan-y overflow-y-auto overscroll-contain" : "touch-none")}>
+                    <div ref={caja} data-desborda={desborda} className={cn("min-h-0 px-[18px]", desborda ? "touch-pan-y overflow-y-auto overscroll-contain" : "touch-none")}>
                         <div ref={contenido}>{children}</div>
                     </div>
-                    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-[1.125rem] pt-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">{pie}</div>
+                    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-[8px] px-[18px] pt-[12px] pb-[calc(8px+env(safe-area-inset-bottom))]">{pie}</div>
                 </>
             )}
         </section>
@@ -402,22 +402,27 @@ function TarjetaParada({ parada, fueraDeVentana }: { parada: Parada; fueraDeVent
     );
 }
 
-/** «Cómo llegar» (principal) y «Ver orden», siempre a la vista al pie de la hoja. */
+/**
+ * Medidas en px (aquí, en el encabezado y en el asa): con letra grande crece el texto, no el aire, y
+ * queda sitio para el mapa. Los botones van juntos mientras quepan.
+ *
+ * «Cómo llegar» (principal) y «Ver orden», siempre a la vista al pie de la hoja.
+ */
 function AccionesParada({ parada, recordar }: { parada: Parada; recordar: boolean }) {
     const { navegar } = useCampo();
     const { orden, estado } = parada;
     const comoLlegar = estado === "hecha" ? null : comoLlegarA(orden);
     return (
-        <div className="flex flex-wrap gap-2.5" data-slot="acciones-parada">
+        <div className="flex flex-wrap gap-[10px]" data-slot="acciones-parada">
             {comoLlegar ? (
-                <Boton asChild tamano="lg" className="h-auto min-h-12 min-w-0 flex-[2_1_9.5rem] rounded-2xl text-base font-semibold">
+                <Boton asChild tamano="lg" className="h-auto min-h-[48px] min-w-fit flex-[2_1_150px] rounded-2xl px-[12px] py-[4px] text-base font-semibold">
                     <a href={comoLlegar} target="_blank" rel="noopener noreferrer">
                         <Navigation aria-hidden />
                         Cómo llegar
                     </a>
                 </Boton>
             ) : null}
-            <Boton asChild variante="contorno" tamano="lg" className="h-auto min-h-12 min-w-0 flex-[1_1_6.5rem] rounded-2xl text-[0.9375rem] font-semibold">
+            <Boton asChild variante="contorno" tamano="lg" className="h-auto min-h-[48px] min-w-fit flex-[1_1_100px] rounded-2xl px-[12px] py-[4px] text-[0.9375rem] font-semibold">
                 <a
                     href={urlDeVista({ tipo: "orden", id: orden.id })}
                     onClick={(e) => {

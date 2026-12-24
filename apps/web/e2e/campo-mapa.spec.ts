@@ -343,12 +343,20 @@ test("letra grande en un teléfono chico: los avisos y la hoja no tapan la parad
             const caja = (q: string) => document.querySelector(q)?.getBoundingClientRect();
             const hoja = document.querySelector('[data-slot="hoja-mapa"]');
             const recortados = [...document.querySelectorAll('[data-slot="hoja-mapa"] a, [data-slot="hoja-mapa"] button, [data-slot="tarjeta-parada"]')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0);
-            return { avisos: caja('[data-slot="avisos-mapa"]')?.bottom ?? 0, hoja: hoja?.getBoundingClientRect().top ?? 0, pie: caja('[data-slot="ver-paradas"]')?.bottom ?? 9999, recortados: recortados.map((e) => e.textContent), ancho: document.documentElement.scrollWidth };
+            return { avisos: caja('[data-slot="avisos-mapa"]')?.bottom ?? 0, hoja: hoja?.getBoundingClientRect().top ?? 0, pie: caja('[data-slot="ver-paradas"]')?.bottom ?? 9999, texto: caja("[data-desborda]")?.height ?? 0, recortados: recortados.map((e) => e.textContent), ancho: document.documentElement.scrollWidth };
         });
         expect(medidas.hoja - medidas.avisos).toBeGreaterThanOrEqual(56);
+        expect(medidas.texto).toBeGreaterThanOrEqual(60); // el nombre se lee; lo demás se desplaza
         expect(medidas.pie).toBeLessThanOrEqual(640);
         expect(medidas.recortados).toEqual([]);
         expect(medidas.ancho).toBeLessThanOrEqual(360);
+        // Lo que no cabe se desplaza con el dedo, sin subir la lista; el asa la sube.
+        const texto = page.locator("[data-desborda='true']");
+        if ((await texto.count()) > 0) {
+            await deslizarDedo(page, texto, -50);
+            await expect.poll(() => texto.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+            await expect(page.getByRole("list", { name: "Paradas en orden" })).toHaveCount(0);
+        }
         await captura(page, `mapa-letra-${parseInt(letra)}`);
     }
 });
