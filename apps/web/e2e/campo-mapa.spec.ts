@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import type { OrdenCampo, RutaCampo } from "@iris/sync";
 import { conSesionTecnico, simularApiCampo, type ApiCampo, type OpcionesCampo } from "./api-campo";
-import { ordenesDelDia } from "./datos-campo";
+import { pestanaCampo } from "./ayudas-campo";
+import { ordenesDelDia, TECNICO, TECNICO_B } from "./datos-campo";
 import { TESELA } from "./teselas";
 
 /*
@@ -89,8 +90,8 @@ function tesela(url: string): Buffer {
 async function simularTeselas(context: BrowserContext) {
     const teselas = { pedidas: 0, caidas: false };
     await context.route("https://tile.openstreetmap.org/**", (route) => {
-        if (teselas.caidas) return route.abort("internetdisconnected");
         teselas.pedidas += 1;
+        if (teselas.caidas) return route.abort("internetdisconnected");
         return route.fulfill({ status: 200, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: tesela(route.request().url()) });
     });
     return teselas;
@@ -110,6 +111,99 @@ async function abrirMapa(page: Page, opciones: OpcionesCampo): Promise<ApiCampo>
     await expect(page.getByRole("heading", { level: 1, name: "Mi ruta de hoy" })).toBeVisible();
     return api;
 }
+
+/** Colores de `iris-tokens.css` en el modo del proyecto: lo que falta, lo hecho y el fondo sin teselas. */
+const colores = () =>
+    test.info().project.name.endsWith("oscuro")
+        ? { porHacer: [129, 140, 248], hecho: [203, 213, 225], fondo: [26, 34, 54] }
+        : { porHacer: [79, 70, 229], hecho: [51, 65, 85], fondo: [241, 245, 249] };
+
+/**
+ * Cuántos píxeles de ese color hay en lo que se ve del mapa (entre los avisos y la hoja, sin los
+ * marcadores): comprueba lo dibujado de verdad, no los datos con que se dibujó.
+ */
+async function pixeles(page: Page, color: number[]): Promise<number> {
+    const estilo = await page.addStyleTag({ content: ".maplibregl-marker, [data-slot='centrar-mapa'], .maplibregl-control-container { visibility: hidden !important; }" });
+    const arriba = await page.locator('[data-slot="avisos-mapa"]').boundingBox();
+    const hoja = await page.locator('[data-slot="hoja-mapa"]').boundingBox();
+    const y = Math.ceil((arriba?.y ?? 0) + (arriba?.height ?? 0) + 30);
+    const png = await page.screenshot({ clip: { x: 0, y, width: page.viewportSize()?.width ?? 390, height: Math.floor((hoja?.y ?? 0) - y - 20) } });
+    await estilo.evaluate((e) => (e as Element).remove());
+    return page.evaluate(
+        async ([base64, c]) => {
+            const mapaBits = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+            const lienzo = new OffscreenCanvas(mapaBits.width, mapaBits.height);
+            const ctx = lienzo.getContext("2d");
+            ctx?.drawImage(mapaBits, 0, 0);
+            const d = ctx?.getImageData(0, 0, mapaBits.width, mapaBits.height).data ?? new Uint8ClampedArray();
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if ([0, 1, 2].every((k) => Math.abs((d[i + k] ?? 0) - (c[k] ?? 0)) <= 4)) n += 1;
+            return n;
+        },
+        [png.toString("base64"), color] as const,
+    );
+}
+
+/** Service worker al mando de la página: lo de antes de quitar la señal. */
+async function conServiceWorker(page: Page) {
+    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration("/campo"))?.active?.state === "activated", undefined, { timeout: 60_000 });
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+}
+
+/** Lo que queda del mapa en el teléfono: teselas y la lista de direcciones y fechas de Serwist. */
+const guardado = (page: Page) =>
+    page.evaluate(async () => {
+        const teselas = (await caches.has("campo-mapa")) ? (await (await caches.open("campo-mapa")).keys()).length : 0;
+        const anotadas = await new Promise<number>((resolver) => {
+            const abrir = indexedDB.open("serwist-expiration");
+            abrir.onupgradeneeded = () => abrir.transaction?.abort();
+            abrir.onerror = () => resolver(0);
+            abrir.onsuccess = () => {
+                const cuenta = abrir.result.transaction("cache-entries").objectStore("cache-entries").index("cacheName").count("campo-mapa");
+                cuenta.onsuccess = () => {
+                    abrir.result.close();
+                    resolver(cuenta.result);
+                };
+            };
+        });
+        return { teselas, anotadas };
+    });
+
+/** Mapa abierto con el service worker al mando y teselas ya guardadas (con su anotación). */
+async function conTeselasGuardadas(page: Page, context: BrowserContext, ordenesDia = ordenes()) {
+    const teselas = await simularTeselas(context);
+    const api = await simularApiCampo(page, { ordenes: ordenesDia, ruta: rutaPublicada() });
+    await page.goto("/campo?vista=mapa");
+    await conServiceWorker(page);
+    await page.reload();
+    await expect(mapa(page)).toHaveAttribute("data-listo", "si");
+    await expect.poll(async () => (await guardado(page)).teselas).toBeGreaterThan(3);
+    await expect.poll(async () => (await guardado(page)).anotadas).toBeGreaterThan(3);
+    return { teselas, api };
+}
+
+/** Un dedo de verdad (CDP): el navegador decide si el gesto es suyo, cosa que el ratón no prueba. */
+async function deslizarDedo(page: Page, desde: Locator, delta: number) {
+    const c = await desde.boundingBox();
+    if (!c) throw new Error("sin elemento para deslizar");
+    const x = Math.round(c.x + c.width / 2);
+    const y = Math.round(c.y + c.height / 2);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 8; i += 1) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (delta * i) / 8 }] });
+        await page.waitForTimeout(16);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+}
+
+/** ¿El centro del marcador se ve y se puede tocar? (nada encima) */
+const destapado = (m: Locator) =>
+    m.evaluate((el) => {
+        const c = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2));
+    });
 
 async function captura(page: Page, nombre: string) {
     if (!carpeta) return;
@@ -142,7 +236,11 @@ test("con ruta: paradas numeradas, recorrido, la siguiente con su manejo y la li
     await expect(page.getByText("termina 14:25")).toBeVisible();
     // Pantalla completa: sin encabezado ni isla; los créditos del mapa a la vista.
     await expect(page.locator('[data-slot="isla-menu"], [data-slot="encabezado-campo"]')).toHaveCount(0);
-    await expect(page.getByText("© Colaboradores de OpenStreetMap")).toBeVisible();
+    const creditos = page.getByRole("link", { name: "Colaboradores de OpenStreetMap" });
+    await expect(creditos).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+    // Lo que falta está dibujado y, sin nada hecho, no hay línea de lo hecho.
+    await expect.poll(() => pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
+    expect(await pixeles(page, colores().hecho)).toBeLessThan(50);
     await expect(page.getByRole("button", { name: "Manual de esta pantalla" })).toHaveAttribute("data-href", "/campo/manual/mapa");
 
     // Cierra dos: pasan a «hechas» y el recorrido se parte.
@@ -150,14 +248,23 @@ test("con ruta: paradas numeradas, recorrido, la siguiente con su manejo y la li
     await page.evaluate(() => ["offline", "online"].forEach((e) => window.dispatchEvent(new Event(e))));
     await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText("2 de 7 hechas · faltan 17,9 km", { timeout: 75_000 });
     await expect(mapa(page)).toHaveAttribute("data-lineas", "hecho por-hacer");
+    await expect.poll(() => pixeles(page, colores().hecho)).toBeGreaterThan(200);
     await expect(marcador(page, 1)).toHaveAccessibleName("Hecha · parada 1 · Hotel Arboleda");
     await expect(marcador(page, 3)).toHaveAttribute("data-estado", "siguiente");
     await expect(tarjeta(page)).toContainText("Siguiente · parada 3");
     await expect(tarjeta(page)).toContainText("Cita 10:00–12:00");
     await expect(tarjeta(page)).toContainText("Cambio de equipo · Avenida Reforma 9-55");
     await expect(tarjeta(page).locator('[data-slot="manejo"]')).toContainText("2,6 km · llegada estimada 09:51");
-    await expect(tarjeta(page).getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /destination=14\.6115,-90\.515/);
+    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /destination=14\.6115,-90\.515/);
     await captura(page, "mapa-con-senal");
+
+    // Los créditos siguen a la vista después de mover el mapa (sin deslizar la hoja).
+    await page.mouse.move(120, 420);
+    await page.mouse.down();
+    await page.mouse.move(150, 440, { steps: 4 });
+    await page.mouse.up();
+    await expect(creditos).toBeInViewport({ ratio: 1 });
+    expect(await destapado(creditos)).toBe(true);
 
     // Tocar una parada la muestra en la tarjeta; sin desbordes y con zonas táctiles de 44 px.
     await marcador(page, 5).click();
@@ -168,10 +275,15 @@ test("con ruta: paradas numeradas, recorrido, la siguiente con su manejo y la li
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
 
     // «Ver orden» abre la orden y «Atrás» vuelve al mapa.
-    await tarjeta(page).getByRole("link", { name: "Ver orden" }).click();
+    await page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Ver orden" }).click();
     await expect(page).toHaveURL(/orden=105/);
     await page.goBack();
-    await expect(tarjeta(page)).toBeVisible();
+    await expect(tarjeta(page)).toContainText("Familia Reyes");
+    await expect(marcador(page, 5)).toHaveAttribute("aria-pressed", "true");
+    // Abierto de nuevo desde «Hoy», vuelve a mostrar la siguiente.
+    await page.getByRole("button", { name: "Volver a Hoy" }).click();
+    await page.getByRole("link", { name: /Ruta de hoy.*Ver en el mapa/ }).click();
+    await expect(tarjeta(page)).toContainText("Lucía Barrios");
 });
 
 test("la lista: con teclado, con «Atrás» y deslizando la hoja", async ({ page, context }) => {
@@ -196,28 +308,49 @@ test("la lista: con teclado, con «Atrás» y deslizando la hoja", async ({ page
     await page.goBack();
     await expect(lista).toHaveCount(0);
     await expect(page).toHaveURL(/vista=mapa/);
-    // Deslizar hacia arriba la sube; hacia abajo, desde el asa, la baja.
+    // Con el dedo: sube desde el texto, los botones o el asa, sin abrir nada; baja desde el asa.
     const hoja = page.locator('[data-slot="hoja-mapa"]');
-    const deslizar = async (delta: number) => {
-        const c = await hoja.boundingBox();
-        const y = (c?.y ?? 0) + 12;
-        await page.mouse.move(195, y);
-        await page.mouse.down();
-        await page.mouse.move(195, y + delta, { steps: 5 });
-        await page.mouse.up();
-    };
-    await deslizar(60); // sin lista, hacia abajo no hace nada
+    const asa = hoja.locator("> div[aria-hidden]");
+    await deslizarDedo(page, page.getByRole("heading", { name: "Colegio San Marcos" }), 60); // hacia abajo, nada
     await expect(lista).toHaveCount(0);
-    const titulo = await page.getByRole("heading", { name: "Colegio San Marcos" }).boundingBox();
-    await page.mouse.move(195, (titulo?.y ?? 0) + 5);
-    await page.mouse.down();
-    await page.mouse.move(195, (titulo?.y ?? 0) - 60, { steps: 5 });
-    // El gesto cuenta aunque el dedo termine fuera de la hoja.
-    await page.mouse.move(195, 300, { steps: 3 });
-    await page.mouse.up();
-    await expect(lista).toBeVisible();
-    await deslizar(80);
-    await expect(lista).toHaveCount(0);
+    for (const desde of [page.getByRole("heading", { name: "Colegio San Marcos" }), page.getByRole("link", { name: "Cómo llegar" }), ver, asa]) {
+        await deslizarDedo(page, desde, -160);
+        await expect(lista).toBeVisible();
+        await deslizarDedo(page, asa, 160);
+        await expect(lista).toHaveCount(0);
+    }
+    expect(page.context().pages()).toHaveLength(1);
+    await expect(page).toHaveURL(/vista=mapa/);
+});
+
+test("letra grande en un teléfono chico: los avisos y la hoja no tapan la parada ni cortan la tarjeta", async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 360, height: 640 });
+    const teselas = await simularTeselas(context);
+    teselas.caidas = true;
+    for (const letra of ["130%", "160%"]) {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await abrirMapa(page, { ordenes: ordenes({ 106: { lat: null, lon: null } }), ruta: rutaPublicada({ desactualizada: true, degradada: true }) });
+        await page.addStyleTag({ content: `html { font-size: ${letra} !important; }` });
+        await expect(avisos(page)).toHaveCount(4); // cambió, línea recta, sin ubicación y faltan teselas
+        await page.getByRole("button", { name: "Ver toda la ruta" }).click();
+        await expect.poll(() => destapado(marcador(page, 1)), { message: `parada 1 a la vista con ${letra}` }).toBe(true);
+        // La que se elige también queda a la vista.
+        await page.getByRole("button", { name: "Ver las 7 paradas" }).click();
+        await page.getByRole("button", { name: /^Parada 4, Marta Cifuentes/ }).click();
+        await expect.poll(() => destapado(marcador(page, 4)), { message: `parada 4 a la vista con ${letra}` }).toBe(true);
+        const medidas = await page.evaluate(() => {
+            const caja = (q: string) => document.querySelector(q)?.getBoundingClientRect();
+            const hoja = document.querySelector('[data-slot="hoja-mapa"]');
+            const recortados = [...document.querySelectorAll('[data-slot="hoja-mapa"] a, [data-slot="hoja-mapa"] button, [data-slot="tarjeta-parada"]')].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0);
+            return { avisos: caja('[data-slot="avisos-mapa"]')?.bottom ?? 0, hoja: hoja?.getBoundingClientRect().top ?? 0, pie: caja('[data-slot="ver-paradas"]')?.bottom ?? 9999, recortados: recortados.map((e) => e.textContent), ancho: document.documentElement.scrollWidth };
+        });
+        expect(medidas.hoja - medidas.avisos).toBeGreaterThanOrEqual(56);
+        expect(medidas.pie).toBeLessThanOrEqual(640);
+        expect(medidas.recortados).toEqual([]);
+        expect(medidas.ancho).toBeLessThanOrEqual(360);
+        await captura(page, `mapa-letra-${parseInt(letra)}`);
+    }
 });
 
 test("sin ruta publicada: por hora de cita y sin trazo; la que no tiene ubicación, solo en la lista", async ({ page, context }) => {
@@ -225,6 +358,7 @@ test("sin ruta publicada: por hora de cita y sin trazo; la que no tiene ubicaci�
     await abrirMapa(page, { ordenes: ordenes({ 104: { lat: null, lon: null } }) });
     await expect(mapa(page)).toHaveAttribute("data-listo", "si");
     await expect(mapa(page)).toHaveAttribute("data-lineas", "");
+    expect(await pixeles(page, colores().porHacer)).toBeLessThan(50);
     expect(await claves(page)).toEqual(["sin_ruta", "sin_ubicacion"]);
     await expect(page.locator("[data-marcador-parada]")).toHaveCount(6);
     await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText("0 de 7 hechas");
@@ -250,6 +384,13 @@ test("una parada pasó a otro técnico: las paradas siguen, sin recorrido, y se 
     await expect(mapa(page)).toHaveAttribute("data-lineas", "");
     await expect(page.locator("[data-marcador-parada]")).toHaveCount(6);
     await expect(avisos(page)).toHaveText(["Tu ruta cambió · despacho publicará otra", "Sin recorrido · una parada pasó a otro técnico"]);
+    // Los tramos pasaban por la parada que ya no es suya: ni km, ni minutos, ni «termina».
+    await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText("0 de 6 hechas");
+    await expect(page.locator('[data-slot="mapa-campo"]')).not.toContainText(/termina|\d km|\d min/);
+    await page.getByRole("button", { name: "Ver las 6 paradas" }).click();
+    await expect(page.getByRole("list", { name: "Paradas en orden" }).getByRole("listitem")).toHaveCount(6);
+    await expect(page.locator('[data-slot="mapa-campo"]')).not.toContainText(/termina|\d km/);
+    await page.keyboard.press("Escape");
     // La segunda sigue siendo la 2 en el mapa, en la tarjeta y en «Hoy».
     await expect(page.locator("[data-marcador-parada]").first()).toHaveAccessibleName("Siguiente · parada 2 · Óscar Pineda");
     await page.getByRole("button", { name: "Volver a Hoy" }).click();
@@ -259,21 +400,12 @@ test("una parada pasó a otro técnico: las paradas siguen, sin recorrido, y se 
 
 test("sin señal: abre de cero con la ruta, el mapa y las teselas ya vistas; sin teselas, sobre fondo liso", async ({ page, context }) => {
     test.setTimeout(120_000);
-    const teselas = await simularTeselas(context);
-    const api = await simularApiCampo(page, { ordenes: ordenes().slice(2), ruta: rutaPublicada() });
-    await page.goto("/campo?vista=mapa");
-    await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration("/campo"))?.active?.state === "activated", undefined, { timeout: 60_000 });
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-    await page.reload();
-    await expect(mapa(page)).toHaveAttribute("data-listo", "si");
-    const guardadas = () => page.evaluate(async () => (await (await caches.open("campo-mapa")).keys()).length);
+    const { teselas, api } = await conTeselasGuardadas(page, context, ordenes().slice(2));
     // Solo las que se vieron, nada de zonas enteras.
-    await expect.poll(guardadas).toBeGreaterThan(3);
     await page.waitForLoadState("networkidle");
-    expect(await guardadas()).toBeLessThan(60);
+    expect((await guardado(page)).teselas).toBeLessThan(60);
 
     // Sin señal y desde cero.
-    const pedidas = teselas.pedidas;
     api.sinRed = true;
     teselas.caidas = true;
     await context.setOffline(true);
@@ -284,10 +416,10 @@ test("sin señal: abre de cero con la ruta, el mapa y las teselas ya vistas; sin
     await expect(marcador(page, 3)).toHaveAttribute("data-estado", "siguiente");
     await expect(marcador(page, 3)).toBeInViewport({ ratio: 1 });
     await expect(page.locator('[data-aviso="sin_senal"]')).toHaveText(/^Sin señal · ruta guardada a las \d{2}:\d{2}$/);
-    // Lo visto sale del teléfono: no falta nada del fondo.
-    await page.waitForTimeout(800);
+    // Lo visto sale del teléfono: no queda fondo liso a la vista y el recorrido está dibujado.
+    await expect.poll(() => pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
+    await expect.poll(() => pixeles(page, colores().fondo)).toBeLessThan(10_000);
     await expect(page.locator('[data-aviso="teselas"]')).toHaveCount(0);
-    expect(teselas.pedidas).toBe(pedidas);
     await captura(page, "mapa-sin-senal");
 
     // Sin ninguna tesela: fondo liso, y las paradas y el recorrido siguen ahí.
@@ -296,7 +428,9 @@ test("sin señal: abre de cero con la ruta, el mapa y las teselas ya vistas; sin
     await expect(mapa(page)).toHaveAttribute("data-listo", "si");
     await expect(page.locator('[data-aviso="teselas"]')).toBeVisible();
     await expect(page.locator("[data-marcador-parada]")).toHaveCount(5);
-    await expect(mapa(page)).toHaveAttribute("data-lineas", "hecho por-hacer");
+    await expect.poll(() => pixeles(page, colores().fondo)).toBeGreaterThan(50_000);
+    expect(await pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
+    expect(await pixeles(page, colores().hecho)).toBeGreaterThan(200);
     await captura(page, "mapa-sin-senal-sin-teselas");
 
     // Vuelve la señal: se piden las que faltaban.
@@ -304,7 +438,107 @@ test("sin señal: abre de cero con la ruta, el mapa y las teselas ya vistas; sin
     teselas.caidas = false;
     await context.setOffline(false);
     await expect(page.locator('[data-aviso="sin_senal"], [data-aviso="teselas"]')).toHaveCount(0, { timeout: 20_000 });
-    await expect.poll(guardadas).toBeGreaterThan(3);
+    await expect.poll(async () => (await guardado(page)).teselas).toBeGreaterThan(3);
+    await expect.poll(() => pixeles(page, colores().fondo)).toBeLessThan(10_000);
+});
+
+test("en frío: con solo «Hoy» abierta antes, el mapa abre sin señal", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const teselas = await simularTeselas(context);
+    const api = await simularApiCampo(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    await page.goto("/campo");
+    await expect(page.getByRole("link", { name: /Ruta de hoy.*Ver en el mapa/ })).toBeVisible();
+    await conServiceWorker(page);
+    expect(teselas.pedidas).toBe(0); // nada se precarga
+    // Nunca se pidió el código del mapa: solo está en lo precacheado.
+    api.sinRed = true;
+    teselas.caidas = true;
+    await context.setOffline(true);
+    await page.getByRole("link", { name: /Ruta de hoy.*Ver en el mapa/ }).click();
+    await expect(mapa(page)).toHaveAttribute("data-listo", "si");
+    await expect(page.locator("[data-marcador-parada]")).toHaveCount(7);
+    await expect.poll(() => pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
+    await expect(page.locator('[data-aviso="teselas"]')).toBeVisible();
+});
+
+test("una tesela que faltó y se recupera sola: el aviso se quita sin tocar nada", async ({ page, context }) => {
+    test.setTimeout(60_000);
+    const teselas = await simularTeselas(context);
+    teselas.caidas = true;
+    await abrirMapa(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    await expect(page.locator('[data-aviso="teselas"]')).toBeVisible();
+    teselas.caidas = false;
+    await expect(page.locator('[data-aviso="teselas"]')).toHaveCount(0, { timeout: 30_000 });
+    await expect.poll(() => pixeles(page, colores().fondo)).toBeLessThan(10_000);
+});
+
+const NADA = { teselas: 0, anotadas: 0 };
+
+test("lo visto del mapa se conserva entre aperturas y se borra entero al cerrar sesión", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await conTeselasGuardadas(page, context);
+    // El mismo técnico abre otra vez: sigue ahí.
+    await page.goto("/campo");
+    await expect(page.getByRole("heading", { name: "Mis órdenes de hoy" })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect((await guardado(page)).teselas).toBeGreaterThan(3);
+    await pestanaCampo(page, "Yo");
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(page).toHaveURL(/entrar=1$/);
+    await expect.poll(() => guardado(page)).toEqual(NADA);
+});
+
+test("sesión vencida con el mapa abierto: se borra en el momento y no se guarda ninguna más", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const { teselas } = await conTeselasGuardadas(page, context);
+    await context.clearCookies();
+    await page.evaluate(() => ["offline", "online"].forEach((e) => window.dispatchEvent(new Event(e))));
+    await expect(page.getByText("Tu sesión terminó")).toBeVisible({ timeout: 75_000 });
+    await expect.poll(() => guardado(page)).toEqual(NADA);
+    // El mapa sigue abierto: al acercar pide otras, pero no quedan en el teléfono.
+    const antes = teselas.pedidas;
+    const c = await mapa(page).boundingBox();
+    await page.mouse.move(195, (c?.y ?? 0) + 250);
+    await page.mouse.wheel(0, -600);
+    await expect.poll(() => teselas.pedidas).toBeGreaterThan(antes);
+    await page.waitForTimeout(1500);
+    expect(await guardado(page)).toEqual(NADA);
+});
+
+test("arranque sin sesión, «¿No eres tú?» y otro técnico: no queda nada del anterior", async ({ page, context, baseURL }) => {
+    test.setTimeout(120_000);
+    await conTeselasGuardadas(page, context);
+    // Entra otra persona en el mismo navegador.
+    await conSesionTecnico(context, baseURL ?? "", TECNICO_B);
+    await page.goto("/campo");
+    await expect(page.getByRole("navigation", { name: "Secciones de la app" }).getByRole("link", { name: `Yo · ${TECNICO_B.nombre}` })).toBeVisible();
+    await expect.poll(() => guardado(page)).toEqual(NADA);
+    // Y vuelve el primero, que ve el mapa y se queda sin sesión con la app cerrada.
+    await conSesionTecnico(context, baseURL ?? "", TECNICO);
+    await page.goto("/campo?vista=mapa");
+    await expect.poll(async () => (await guardado(page)).anotadas, { timeout: 15_000 }).toBeGreaterThan(3);
+    await context.clearCookies();
+    await page.goto("/campo");
+    await expect(page.getByRole("button", { name: "¿No eres tú?" })).toBeVisible();
+    await expect.poll(() => guardado(page)).toEqual(NADA);
+    // «¿No eres tú?» también borra por su cuenta (algo que hubiera quedado).
+    await page.evaluate(async () => (await caches.open("campo-mapa")).put("https://tile.openstreetmap.org/1/1/1.png", new Response("x")));
+    expect((await guardado(page)).teselas).toBe(1);
+    await page.getByRole("button", { name: "¿No eres tú?" }).click();
+    await expect.poll(() => guardado(page)).toEqual(NADA);
+});
+
+test("se pierde el contexto del mapa: lo dice y «Reintentar» lo dibuja otra vez", async ({ page, context }) => {
+    await simularTeselas(context);
+    await abrirMapa(page, { ordenes: ordenes(), ruta: rutaPublicada() });
+    await expect.poll(() => pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
+    await page.locator(".maplibregl-canvas").evaluate((c) => (c as HTMLCanvasElement).getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext());
+    await expect(page.getByText("El teléfono cerró el mapa para liberar memoria.")).toBeVisible();
+    await page.getByRole("button", { name: "Reintentar" }).click();
+    await expect(page.getByText("Mapa no disponible")).toHaveCount(0);
+    await expect(page.locator("[data-marcador-parada]")).toHaveCount(7);
+    await expect.poll(() => destapado(marcador(page, 1))).toBe(true);
+    await expect.poll(() => pixeles(page, colores().porHacer)).toBeGreaterThan(1500);
 });
 
 test("sin WebGL: lo dice y la lista, «Cómo llegar» y «Ver orden» siguen", async ({ page, context }) => {
@@ -318,7 +552,7 @@ test("sin WebGL: lo dice y la lista, «Cómo llegar» y «Ver orden» siguen", a
     await abrirMapa(page, { ordenes: ordenes(), ruta: rutaPublicada() });
     await expect(page.getByText("Este teléfono no puede dibujar el mapa.")).toBeVisible();
     await expect(page.locator('[data-slot="centrar-mapa"]')).toHaveCount(0);
-    await expect(tarjeta(page).getByRole("link", { name: "Cómo llegar" })).toBeVisible();
+    await expect(page.locator('[data-slot="acciones-parada"]').getByRole("link", { name: "Cómo llegar" })).toBeVisible();
     await page.getByRole("button", { name: "Ver las 7 paradas" }).click();
     await page.getByRole("button", { name: /^Parada 2, Óscar Pineda/ }).click();
     await expect(tarjeta(page)).toContainText("Óscar Pineda");
@@ -346,10 +580,31 @@ test("la ubicación se dibuja con el permiso ya dado, no lo pide y no envía nad
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator('[data-marcador="yo"]')).toHaveCount(0);
 
+    // Con el permiso del navegador pero sin haber aceptado la explicación, ni se lee el GPS.
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 14.601, longitude: -90.5125, accuracy: 12 });
+    await page.addInitScript(() => {
+        const original = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+        const w = window as unknown as { lecturas: number };
+        w.lecturas = 0;
+        navigator.geolocation.getCurrentPosition = (...x) => {
+            w.lecturas += 1;
+            original(...x);
+        };
+    });
+    const lecturas = () => page.evaluate(() => (window as unknown as { lecturas: number }).lecturas);
+    await page.reload();
+    await expect(mapa(page)).toHaveAttribute("data-listo", "si");
+    await page.getByRole("button", { name: "Ver toda la ruta" }).click();
+    await page.waitForTimeout(500);
+    expect(await lecturas()).toBe(0);
+    await expect(page.locator('[data-marcador="yo"]')).toHaveCount(0);
+
+    await page.evaluate((id) => localStorage.setItem(`iris-campo-ubicacion-explicada-${id}`, "aceptada"), TECNICO.id);
+    await page.clock.install();
     await page.reload();
     await expect(page.locator('[data-marcador="yo"]')).toBeVisible();
+    expect(await lecturas()).toBe(1);
     await page.getByRole("button", { name: "Centrar en mi ubicación" }).click();
     await expect(page.getByRole("button", { name: "Ver toda la ruta" })).toBeVisible();
     await expect
@@ -359,5 +614,15 @@ test("la ubicación se dibuja con el permiso ya dado, no lo pide y no envía nad
         })
         .toBeLessThan(4);
     await captura(page, "mapa-mi-ubicacion");
+    // Al volver a la app se lee otra vez; si nadie la lee, a los 15 min el punto se quita.
+    const antes = await lecturas();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(lecturas).toBe(antes + 1);
+    await page.waitForTimeout(500);
+    await page.clock.fastForward("14:00");
+    await expect(page.locator('[data-marcador="yo"]')).toBeVisible();
+    await page.clock.fastForward("02:00");
+    await expect(page.locator('[data-marcador="yo"]')).toHaveCount(0);
+    // Pasaron 16 min fuera de turno: ni una posición enviada.
     expect(api.intentosPosiciones).toHaveLength(0);
 });

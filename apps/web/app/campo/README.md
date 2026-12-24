@@ -121,10 +121,13 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
     trozo aparte (`mapa-libreria.ts`, no crece la primera carga) que el service worker precachea; su
     `Worker` se crea desde un blob, porque el navegador no pasa por el service worker de `/campo` un
     script de `/_next/static`. Las teselas **vistas** se guardan en `campo-mapa` (`lib/campo/teselas.ts`:
-    700 como máximo, 30 días) y nunca se precargan (política de OpenStreetMap); se borran al cerrar
-    sesión. Las que falten dejan ver un fondo liso con las paradas y el recorrido.
-  - **Ubicación:** solo se dibuja, con el permiso ya dado (el último punto del turno o una lectura al
-    abrir y al centrar). No pide permiso, no guarda ni envía nada.
+    700 como máximo, 30 días) y nunca se precargan (política de OpenStreetMap). Son de un
+    solo técnico: la marca `campo-mapa-de` dice de quién y, sin ella, el service worker no guarda
+    ninguna. Al cerrar sesión, con un 401 (app abierta o al arrancar), con «¿No eres tú?» o si entra otra
+    persona se borran con su lista de direcciones (`serwist-expiration`). Las que falten dejan ver un
+    fondo liso con las paradas y el recorrido, y con señal se vuelven a pedir solas.
+  - **Ubicación:** solo se dibuja, con el permiso ya dado y la explicación aceptada (el último punto del
+    turno o una lectura al abrir, al volver a la app y al centrar); a los 15 min se quita. No pide permiso, no guarda ni envía nada.
 - **Detalle:** cliente, llamar, «Cómo llegar» (app de mapas con las coordenadas), servicio,
   comodato, notas; «En camino» / «Llegué» con GPS si se permite; en sitio: checklist (sí/no,
   texto, número, medición, foto), fotos (≤ 1600 px, ~300 KB, hora y GPS del EXIF), materiales

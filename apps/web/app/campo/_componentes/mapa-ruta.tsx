@@ -166,7 +166,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                     <BotonManual clave={claveManualCampo({ tipo: "mapa" })} base="/campo/manual" tamano="md" className="size-11 shrink-0 rounded-full p-0 md:size-11" />
                 </header>
                 {/* Con muchos avisos o letra grande se desplazan por dentro: nunca tapan el mapa. */}
-                <div role="status" aria-label="Avisos de la ruta" data-slot="avisos-mapa" className="max-h-[min(6.75rem,16dvh)] overflow-y-auto overscroll-contain rounded-[1.125rem] [&:not(:empty)]:pointer-events-auto">
+                <div role="status" aria-label="Avisos de la ruta" data-slot="avisos-mapa" className="max-h-[min(108px,max(60px,calc(40dvh-230px)))] overflow-y-auto overscroll-contain rounded-[1.125rem] [&:not(:empty)]:pointer-events-auto">
                     {avisos.length > 0 ? (
                         <ul className="flex flex-wrap gap-1.5">
                             {avisos.map((a) => (
@@ -195,7 +195,7 @@ export function MiRutaMapa({ cargando }: { cargando: boolean }) {
                     aria-label={irAMi ? "Centrar en mi ubicación" : "Ver toda la ruta"}
                     title={irAMi ? "Centrar en mi ubicación" : "Ver toda la ruta"}
                     data-slot="centrar-mapa"
-                    className="absolute right-3.5 bottom-[calc(var(--alto-hoja)+1rem)] z-10 size-12 rounded-2xl border border-border bg-[var(--campo-panel)] p-0 shadow-[var(--campo-sombra-isla)] md:size-12 [&_svg]:size-6"
+                    className="absolute right-3.5 bottom-[calc(var(--alto-hoja)+12px)] z-10 size-[48px] rounded-2xl border border-border bg-[var(--campo-panel)] p-0 shadow-[var(--campo-sombra-isla)] md:size-[48px] [&_svg]:size-6"
                     onClick={centrar}
                 >
                     {irAMi ? <LocateFixed aria-hidden /> : <Maximize aria-hidden />}
@@ -328,7 +328,7 @@ function Hoja({ ref, abierta, alCambiar, conLista, pie, children }: { ref: RefOb
             {...(abierta ? {} : gestos)}
             className={cn(
                 "absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-[1.75rem] border border-b-0 border-border bg-[var(--campo-panel)] shadow-[var(--campo-sombra-isla)]",
-                abierta ? "h-[62%]" : "max-h-[58%] touch-none select-none",
+                abierta ? "h-[62%]" : "max-h-[52%] touch-none select-none",
             )}
         >
             <div aria-hidden className={cn("grid shrink-0 place-content-center pt-2.5 pb-3", abierta && "touch-none select-none")} {...(abierta ? gestos : {})}>

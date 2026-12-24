@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TESELAS_OSM } from "@/componentes/mapa/base";
-import { CACHE_TESELAS, esTesela, olvidarTeselas, prepararTeselas, teselaALaVista } from "./teselas";
+import { esTesela, olvidarTeselas, prepararTeselas, teselaALaVista } from "./teselas";
 
 describe("teselas guardadas en el teléfono", () => {
     it("reconoce las del mapa y nada más de ese sitio ni de otro", () => {
