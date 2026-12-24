@@ -620,6 +620,8 @@ test("con menos movimiento el técnico se coloca directo", async ({ page }) => {
     p.lon += 0.02;
     await vivo.avisar("posiciones");
     await expect.poll(async () => ((await lucia.boundingBox())?.x ?? 0) - x).toBeGreaterThan(5);
+    // Lo que duraría el deslizamiento, y más: el que mira anota en su propio cuadro, después de moverse.
+    await page.waitForTimeout(1_200);
     expect(await page.evaluate(() => (window as Window & { __sitios?: Set<string> }).__sitios?.size)).toBe(2);
 });
 

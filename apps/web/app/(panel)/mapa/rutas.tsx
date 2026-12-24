@@ -379,7 +379,8 @@ function Detalle({
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-ruta={d.id} data-estado-ruta={d.estado}>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {/* `relative`: los textos solo para lector (absolutos) se recortan aquí y no estiran la página. */}
+            <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <div className="grid gap-3 px-4 pt-3 pb-3 max-lg:pt-1 [&>*]:min-w-0">
                     <Encabezado
                         nombre={nombre}

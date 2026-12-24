@@ -414,7 +414,7 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
             </div>
             {escritorio ? null : <div className="flex-none px-4">{pestanas}</div>}
 
-            <div className="flex min-h-0 flex-1 flex-col-reverse [&>*]:min-w-0 lg:grid lg:grid-cols-[23.5rem_minmax(0,1fr)] lg:gap-4">
+            <div className="flex min-h-0 flex-1 flex-col-reverse [&>*]:min-w-0 lg:grid lg:grid-cols-[23.5rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
                 <HojaFija etiqueta={lista === "tecnicos" ? "los técnicos" : enRutas ? "las rutas" : "las órdenes"} expandida={ampliada} alCambiar={setAmpliada}>
                     {lista === "tecnicos" ? (
                         <ListaTecnicos
