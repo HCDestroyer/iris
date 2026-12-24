@@ -141,7 +141,7 @@ export function Marco({
         <ProveedorAccionPie registro={registroPie} bloquearDesplazamiento={setFirmando}>
         <View className="flex-1 bg-background" style={[estilos.pantalla, { backgroundColor: campo.lienzo }]}>
             {vista.tipo === "mapa" ? (
-                <MiRuta />
+                <MiRuta key={vista.parada ?? 0} inicial={vista.parada ?? null} />
             ) : pantallaChat ? (
                 vista.tipo === "conversacion" ? (
                     <ConversacionChat id={vista.id} />

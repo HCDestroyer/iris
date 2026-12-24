@@ -185,12 +185,15 @@ describe.each(["light", "dark"] as const)("notificaciones push (%s)", (esquema) 
         expect(servicio.gruposQuitados).toEqual(["orden-1"]);
     });
 
-    it("«Cómo llegar» de la notificación lleva a la ubicación de la orden", async () => {
+    it("«Cómo llegar» de la notificación abre el mapa de Iris con esa orden; de ahí, Google Maps", async () => {
         const url = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
         const servicio = new ServicioPushFalso();
         servicio.pendiente = { accion: "como_llegar", mensaje: mensaje({ tipo: "orden", canal: "orden", grupo: "orden-1", enlace: "iris://orden/1", acciones: "ver_orden,como_llegar", datos: JSON.stringify({ ordenId: 1, hoy: true }) }) };
         await abrir(esquema, { servicio, vista: { tipo: "lista" } });
-        await waitFor(() => expect(url).toHaveBeenCalledWith("https://www.google.com/maps/dir/?api=1&destination=14.6,-90.5"));
+        const google = await screen.findByTestId("google-maps");
+        expect(url).not.toHaveBeenCalled();
+        await fireEvent.press(google);
+        expect(url).toHaveBeenCalledWith("https://www.google.com/maps/dir/?api=1&destination=14.6,-90.5");
         url.mockRestore();
     });
 

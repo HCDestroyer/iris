@@ -78,7 +78,7 @@ test("detalle: cliente, «Cómo llegar», llamar y solo las acciones válidas", 
     await page.getByRole("link", { name: /OT-000101/ }).click();
     await expect(page).toHaveURL(/\/campo\?orden=101$/);
     await expect(page.getByRole("heading", { name: "OT-000101" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=14.6407,-90.5133");
+    await expect(page.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", "/campo?vista=mapa&parada=101");
     await expect(page.getByRole("link", { name: "Llamar" })).toHaveAttribute("href", "tel:+50255551234");
     // Programada: «Empezar trabajo» (lleva a la llegada) y [En camino | No se pudo] debajo.
     await expect(page.getByRole("group", { name: "Más acciones de la orden" }).getByRole("button")).toHaveText(["En camino", "No se pudo"]);

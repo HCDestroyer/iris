@@ -305,7 +305,7 @@ export function Pantallas({ empresa, pedirEmpresa }: { empresa: number | null; p
                 ) : vista.tipo === "libres" ? (
                     <OrdenesLibresPantalla />
                 ) : vista.tipo === "mapa" ? (
-                    <MiRutaMapa cargando={carga.estado === "cargando" || carga.estado === "inactiva"} />
+                    <MiRutaMapa key={vista.parada ?? 0} inicial={vista.parada ?? null} cargando={carga.estado === "cargando" || carga.estado === "inactiva"} />
                 ) : (
                     <ListaOrdenes carga={carga} bajarPaquete={bajarPaquete} />
                 )}

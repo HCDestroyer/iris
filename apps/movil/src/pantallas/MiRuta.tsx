@@ -47,7 +47,8 @@ const ICONO_AVISO: Record<AvisoMapa, LucideIcon> = {
     sin_puntos: MapPinOff,
 };
 
-export function MiRuta() {
+/** `inicial`: la parada con que abre («Cómo llegar»); sin ella, la siguiente. */
+export function MiRuta({ inicial: paradaInicial }: { inicial: number | null }) {
     const { estado, navegar, atras, servicios, notificar } = useCampo();
     const { campo, colores } = useTema();
     const { duracion, d } = useMovimiento();
@@ -55,7 +56,7 @@ export function MiRuta() {
     const { height } = useWindowDimensions();
     const { ordenes, ruta: publicada } = estado;
     const ruta = useMemo(() => rutaMapa({ ordenes, ruta: publicada }), [ordenes, publicada]);
-    const [elegidaId, setElegidaId] = useState<number | null>(null);
+    const [elegidaId, setElegidaId] = useState<number | null>(paradaInicial);
     const [abierta, setAbierta] = useState(false);
     const [sinMapa, setSinMapa] = useState(false);
     const [centrado, setCentrado] = useState(false);
@@ -159,9 +160,9 @@ export function MiRuta() {
                 </View>
             ) : sinMapa ? (
                 <ScrollView contentContainerStyle={[estilos.sinMapa, { paddingBottom: margen.bottom + ESPACIO.xl }]} testID="lista-sin-mapa">
-                    {ruta.siguiente ? (
+                    {enTarjeta ? (
                         <View style={[estilos.tarjeta, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
-                            <TarjetaParada parada={ruta.siguiente} conRuta={ruta.conRuta} aproximada={ruta.aproximada} alVerOrden={verOrden} />
+                            <TarjetaParada parada={enTarjeta} conRuta={ruta.conRuta} aproximada={ruta.aproximada} alVerOrden={verOrden} />
                         </View>
                     ) : null}
                     <View style={[estilos.tarjeta, { backgroundColor: campo.panel, borderColor: colores.borde }]}>
@@ -419,8 +420,8 @@ function TarjetaParada({ parada, conRuta, aproximada, alVerOrden }: { parada: Pa
             <View style={estilos.botones}>
                 {comoLlegar ? (
                     <View style={estilos.crecer}>
-                        <Boton variante="tinta" icono={Navigation} alPresionar={() => void Linking.openURL(comoLlegar)} testID="como-llegar">
-                            Cómo llegar
+                        <Boton variante="tinta" icono={Navigation} alPresionar={() => void Linking.openURL(comoLlegar)} etiqueta="Cómo llegar con Google Maps" testID="google-maps">
+                            Google Maps
                         </Boton>
                     </View>
                 ) : null}

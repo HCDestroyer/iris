@@ -6,11 +6,11 @@ Muestra tus paradas de hoy en el mapa, en el orden en que conviene hacerlas, y c
 
 ## Cómo se usa
 
-1. En **Hoy**, toca **Ruta de hoy**.
+1. En **Hoy**, toca **Ruta de hoy**. También se abre con **Cómo llegar**, ya con esa visita abajo.
 2. Arriba ves cuántas paradas llevas, los kilómetros que faltan y a qué hora terminas.
 3. En el mapa, cada parada lleva su número. La línea sólida es lo que falta; la punteada, lo que ya hiciste. La casa es la salida.
 4. Abajo está tu **siguiente parada**: cliente, dirección, hora de la cita, minutos y kilómetros de manejo.
-5. **Cómo llegar** abre la app de mapas del teléfono. **Ver orden** abre la orden.
+5. **Google Maps** te guía manejando hasta esa parada. **Ver orden** abre la orden.
 6. Toca un número del mapa para ver esa parada abajo.
 7. Desliza la hoja hacia arriba o toca **Ver las paradas** para ver la lista completa. Toca una para verla en el mapa.
 8. El botón cuadrado de la derecha te centra en tu ubicación. Tócalo otra vez para ver toda la ruta.

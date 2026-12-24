@@ -3,7 +3,7 @@
 // con avance, «Anterior» / «Siguiente» y «Atrás» de Android) → «Firma del cliente y cierre», el
 // paso final y único. Las reglas vienen de `@iris/sync/campo` y de `campo/pasos.ts`.
 import type { OrdenVista } from "@iris/sync";
-import { accionesDe, AVISOS_SERVIDOR, horaCorta, llego, OPERACIONES, puedeReanudar, TITULOS_PASO, ubicacionOrden, type PasoOrden } from "@iris/sync/campo";
+import { accionesDe, AVISOS_SERVIDOR, horaCorta, llego, OPERACIONES, puedeReanudar, saleEnMapa, TITULOS_PASO, ubicacionOrden, type PasoOrden } from "@iris/sync/campo";
 import {
     ArrowLeft,
     CircleCheck,
@@ -43,6 +43,20 @@ export function enlaceComoLlegar(orden: Pick<OrdenVista, "lat" | "lon" | "client
     const u = ubicacionOrden(orden);
     const destino = u ? `${u.lat},${u.lon}` : encodeURIComponent(orden.direccion.trim());
     return destino ? `https://www.google.com/maps/dir/?api=1&destination=${destino}` : null;
+}
+
+/**
+ * «Cómo llegar» en «Hoy» y en la orden: abre el mapa de Iris con esa parada, y de ahí se sale a Google
+ * Maps (decisión del PM). Si la orden no sale en el mapa, directo a Google Maps con la dirección.
+ * `null` = no hay a dónde.
+ */
+export function useComoLlegar(orden: OrdenVista): (() => void) | null {
+    const { navegar } = useCampo();
+    if (saleEnMapa(orden)) {
+        return () => navegar({ tipo: "mapa", parada: orden.id });
+    }
+    const url = enlaceComoLlegar(orden);
+    return url ? () => void Linking.openURL(url) : null;
 }
 
 export function DetalleOrden({ id, paso }: { id: number; paso?: PasoOrden | undefined }) {
@@ -406,7 +420,7 @@ function AvisosOrden({ orden }: { orden: OrdenVista }) {
 function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
     const { campo, colores } = useTema();
     const telefono = orden.cliente?.telefono || orden.contacto.telefono;
-    const comoLlegar = enlaceComoLlegar(orden);
+    const comoLlegar = useComoLlegar(orden);
     return (
         <Tarjeta testID="cliente-orden">
             <View style={estilos.cabezaCliente}>
@@ -443,7 +457,7 @@ function Cliente({ orden, nombre }: { orden: OrdenVista; nombre: string }) {
                     ) : null}
                 </View>
                 <View style={estilos.botonesCliente}>
-                    {comoLlegar ? <BotonRedondo icono={Route} etiqueta="Cómo llegar" fondo={campo.panel2} tinta={colores.texto} alPresionar={() => void Linking.openURL(comoLlegar)} testID="como-llegar" /> : null}
+                    {comoLlegar ? <BotonRedondo icono={Route} etiqueta="Cómo llegar" fondo={campo.panel2} tinta={colores.texto} alPresionar={comoLlegar} testID="como-llegar" /> : null}
                     <BotonLlamarOrden orden={orden} fondo={campo.panel2} tinta={colores.texto} testID="llamar" />
                 </View>
             </View>

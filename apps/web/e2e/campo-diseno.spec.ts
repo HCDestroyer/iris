@@ -99,7 +99,7 @@ test("Hoy: la siguiente orden en grande, mosaicos con datos reales y «Después�
     await expect(siguiente).toContainText("En sitio");
     await expect(siguiente.getByRole("img", { name: /de 4 pasos listos$/ })).toBeVisible();
     await expect(siguiente.getByRole("button", { name: "Continuar trabajo" })).toBeVisible();
-    await expect(siguiente.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", /google\.com\/maps/);
+    await expect(siguiente.getByRole("link", { name: "Cómo llegar" })).toHaveAttribute("href", "/campo?vista=mapa&parada=102");
     await expect(siguiente.getByRole("link", { name: "Llamar al cliente" })).toHaveAttribute("href", /^tel:/);
     // Mosaicos: con el paquete y los traslados leídos (2 enviados).
     await expect(page.locator('[data-slot="mosaico-ruta"]')).toContainText("3 órdenes");

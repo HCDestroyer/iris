@@ -232,7 +232,7 @@ adjuntos. Lo que agrega lo nativo: cámara del sistema, escáner de códigos y G
 - **Mi ruta de hoy en el mapa** (`src/pantallas/MiRuta.tsx`): el mosaico «Ruta de hoy» de Hoy abre el mapa
   a pantalla completa con las paradas numeradas (hecha, siguiente, pendiente), la salida, el recorrido
   hecho y el que falta, dónde está el técnico y «Centrar» (otro toque vuelve a toda la ruta). Abajo, la
-  siguiente parada (o la que se toque) con minutos, km, llegada estimada, «Cómo llegar» y «Ver orden»; la
+  siguiente parada (o la que se toque) con minutos, km, llegada estimada, «Google Maps» y «Ver orden»; la
   hoja con todas se abre deslizando o con el botón, y «Atrás» la cierra antes de salir. Las cuentas son
   `rutaMapa()` de `@iris/sync/campo`, sobre lo guardado: funciona sin señal y dice desde cuándo es. Avisa
   si no hay ruta publicada (van por hora de cita), si cambió, si es en línea recta o si viene sin recorrido
