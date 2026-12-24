@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -423,9 +424,12 @@ func TestRutaAlcance(t *testing.T) {
 	}
 	fuera := deber(e.cmp.CrearOrden.Ejecutar(s.cd, campo.EntradaCrearOrden{Tipo: "visita", Direccion: ptr("Lejos"), ZonaID: &z2.ID,
 		Lat: ptr(puntoD[0]), Lon: ptr(puntoD[1])}))(t)
+	if _, err := pruebas.Pool(t).Exec(t.Context(), `UPDATE campo.ordenes SET contacto_nombre = 'No se ve' WHERE id = $1`, fuera.ID); err != nil {
+		t.Fatal(err)
+	}
 	deber(programar(e, s.cd, fuera, s.tec, gt(3, 16, 0)))(t)
 	porZona := conAlcance(t, s.desp, map[string][]contexto.Alcance{
-		"rutas.ver": {{ZonaID: s.zona}}, "rutas.proponer": {{ZonaID: s.zona}},
+		"rutas.ver": {{ZonaID: s.zona}}, "rutas.proponer": {{ZonaID: s.zona}}, "ordenes.ver": {{}}, "clientes.ver": {{}},
 	})
 	_, err = e.ag.ProponerRuta(porZona, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves})
 	problema(t, err, 403, "fuera_de_alcance")
@@ -569,4 +573,73 @@ func TestPaqueteConTurnoDelDia(t *testing.T) {
 	if paq = deber(e.cmp.LeerPaquete.Ejecutar(ct, campo.EntradaPaquete{Fecha: "2026-10-31"}))(t); paq.Turno != nil {
 		t.Fatalf("el sábado no trabaja: %+v", paq.Turno)
 	}
+}
+
+// El nombre del cliente en las paradas, como en la ficha de la orden: quien la alcanza con ordenes.ver
+// ve el contacto y, con clientes.ver, el nombre en Argos (solo si es de la empresa de la orden).
+func TestRutaNombreDelCliente(t *testing.T) {
+	s := nuevoEscenarioRuta(t, nil)
+	cliente := int64(880_001)
+	pool := pruebas.Pool(t)
+	for _, sql := range []struct {
+		texto string
+		args  []any
+	}{
+		{`INSERT INTO integracion.argos_clientes (id, empresa_id, empresas, nombre, sincronizado_en) VALUES ($1, 1, '{1}', 'Hotel Arboleda', now())
+		  ON CONFLICT (id) DO UPDATE SET nombre = excluded.nombre, empresas = excluded.empresas`, []any{cliente}},
+		{`UPDATE campo.ordenes SET cliente_id = $1, contacto_nombre = 'Recepción' WHERE id = $2`, []any{cliente, s.oA.ID}},
+		{`UPDATE campo.ordenes SET contacto_nombre = 'Óscar Pineda' WHERE id = $1`, []any{s.oC.ID}},
+	} {
+		if _, err := pool.Exec(t.Context(), sql.texto, sql.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := deber(s.e.ag.ProponerRuta(s.cd, agenda.EntradaProponerRuta{TecnicoID: s.tec, Fecha: jueves}))(t)
+	nombres := func(ctx context.Context) map[int64]string {
+		t.Helper()
+		res := map[int64]string{}
+		for _, p := range deber(s.e.ag.VerRuta.Ejecutar(ctx, agenda.EntradaVerRuta{ID: r.ID}))(t).Paradas {
+			if p.Oculta {
+				t.Fatalf("parada oculta: %+v", p)
+			}
+			if p.ClienteNombre != nil {
+				res[p.OrdenID] = *p.ClienteNombre
+			}
+		}
+		return res
+	}
+	otra := deber(s.e.ag.CrearZona.Ejecutar(s.cs, agenda.EntradaCrearZona{Nombre: "Otra zona " + pruebas.Unico()}))(t)
+	otraCuadrilla := deber(s.e.ag.CrearCuadrilla.Ejecutar(s.cs, agenda.EntradaCrearCuadrilla{Nombre: "Otra cuadrilla " + pruebas.Unico()}))(t)
+	if _, err := pool.Exec(t.Context(), `UPDATE campo.ordenes SET cuadrilla_id = $1 WHERE id = $2`, otraCuadrilla.ID, s.oC.ID); err != nil {
+		t.Fatal(err)
+	}
+	argos := map[int64]string{s.oA.ID: "Hotel Arboleda", s.oC.ID: "Óscar Pineda"} // la D no tiene nombre: null
+	contacto := map[int64]string{s.oA.ID: "Recepción", s.oC.ID: "Óscar Pineda"}
+	nada := map[int64]string{}
+	global := []contexto.Alcance{{}}
+	comprobar := func(caso string, permisos map[string][]contexto.Alcance, espera map[int64]string) {
+		t.Helper()
+		if n := nombres(conAlcance(t, s.desp, permisos)); !maps.Equal(n, espera) {
+			t.Errorf("%s: %v, se esperaba %v", caso, n, espera)
+		}
+	}
+	type permisos = map[string][]contexto.Alcance
+	comprobar("global", permisos{"rutas.ver": global, "ordenes.ver": global, "clientes.ver": global}, argos)
+	comprobar("su zona", permisos{"rutas.ver": global, "ordenes.ver": {{ZonaID: s.zona}}, "clientes.ver": global}, argos)
+	comprobar("la cuadrilla de la orden", permisos{"rutas.ver": global, "ordenes.ver": {{CuadrillaID: otraCuadrilla.ID}}, "clientes.ver": global}, map[int64]string{s.oC.ID: "Óscar Pineda"})
+	comprobar("sin clientes.ver", permisos{"rutas.ver": global, "ordenes.ver": global}, contacto)
+	comprobar("sin ordenes.ver", permisos{"rutas.ver": global, "clientes.ver": global}, nada)
+	comprobar("órdenes de otra zona", permisos{"rutas.ver": global, "ordenes.ver": {{ZonaID: otra.ID}}, "clientes.ver": global}, nada)
+	// La cuadrilla del técnico deja ver la ruta; las órdenes no son de esa cuadrilla.
+	comprobar("cuadrilla del técnico", permisos{"rutas.ver": {{CuadrillaID: s.cuadrilla}}, "ordenes.ver": {{CuadrillaID: s.cuadrilla}}, "clientes.ver": global}, nada)
+
+	// La instantánea es de otra empresa (clienteId guardado sin verificar): solo el contacto.
+	if _, err := pool.Exec(t.Context(), `UPDATE campo.ordenes SET empresa_id = 61 WHERE id = $1`, s.oA.ID); err != nil {
+		t.Fatal(err)
+	}
+	comprobar("cliente de otra empresa", permisos{"rutas.ver": global, "ordenes.ver": global, "clientes.ver": global}, contacto)
+	if _, err := pool.Exec(t.Context(), `UPDATE integracion.argos_clientes SET empresas = '{1,61}' WHERE id = $1`, cliente); err != nil {
+		t.Fatal(err)
+	}
+	comprobar("cliente de las dos empresas", permisos{"rutas.ver": global, "ordenes.ver": global, "clientes.ver": global}, argos)
 }

@@ -29806,6 +29806,13 @@
               "null"
             ]
           },
+          "clienteNombre": {
+            "description": "Cliente de la orden, solo con ordenes.ver sobre ella: el nombre en Argos si además tienes clientes.ver y, si no, el contacto de la orden. null si no la puedes ver o no hay nombre",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "desvioSeg": {
             "description": "llegadaReal − llegadaEstimada (positivo = tarde)",
             "format": "int32",
@@ -29988,6 +29995,7 @@
           "estado",
           "oculta",
           "vigente",
+          "clienteNombre",
           "direccion",
           "lat",
           "lon",

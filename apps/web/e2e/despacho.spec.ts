@@ -395,6 +395,8 @@ test.describe("agenda", () => {
 test.describe("despacho", () => {
     test("mapa con órdenes y técnicos en vivo (antigüedad visible), teselas sin red y ruta real", async ({ page, context, baseURL }, info) => {
         const api = await simularApi(page, { despacho: true });
+        const suya = api.rutas.find((r) => r.tecnicoId === LUCIA && r.estado === "publicada")?.paradas?.[0];
+        if (suya) suya.clienteNombre = "Hotel Arboleda";
         const teselas = await simularTeselas(page);
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         // Despacho ya no tiene entrada propia en la barra lateral: se abre desde el Mapa («Rutas y despacho»).
@@ -430,6 +432,7 @@ test.describe("despacho", () => {
         const paradas = ruta.locator("[data-parada]");
         await expect(paradas).toHaveCount(4);
         await expect(paradas.nth(0)).toContainText("OT-000001");
+        await expect(paradas.nth(0)).toContainText("Hotel Arboleda");
         await expect(paradas.nth(0)).toContainText("Estimada: 08:00");
         await expect(paradas.nth(0)).toContainText("Real: 08:30");
         await expect(paradas.nth(0)).toContainText("30 min tarde");

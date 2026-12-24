@@ -2392,10 +2392,13 @@ func (q *Queries) OcupacionTecnicos(ctx context.Context, arg OcupacionTecnicosPa
 
 const paradasDeRutas = `-- name: ParadasDeRutas :many
 SELECT p.ruta_id, p.posicion, p.orden_id, p.lat, p.lon, p.duracion_min, p.ventana_inicio, p.ventana_fin, p.cita_inicio, p.fija, p.llegada_estimada, p.salida_estimada, p.viaje_seg, p.distancia_m, p.espera_seg, p.retraso_seg, p.created_at, p.updated_at, p.prioridad, o.numero, o.estado, o.direccion, o.zona_id, o.cuadrilla_id, o.tecnico_id AS orden_tecnico_id,
-       o.en_camino_en, o.en_sitio_en, o.finalizada_en, tp.codigo AS tipo_codigo
+       o.en_camino_en, o.en_sitio_en, o.finalizada_en, tp.codigo AS tipo_codigo,
+       COALESCE(o.contacto_nombre, '')::text AS contacto_nombre, COALESCE(ac.nombre, '')::text AS argos_nombre
 FROM agenda.ruta_paradas p
 JOIN campo.ordenes o ON o.id = p.orden_id
 JOIN campo.tipos_orden tp ON tp.id = o.tipo_id
+LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
+    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY(ac.empresas))
 WHERE p.ruta_id = ANY($1::bigint[])
 ORDER BY p.ruta_id, p.posicion
 `
@@ -2430,9 +2433,13 @@ type ParadasDeRutasRow struct {
 	EnSitioEn       *time.Time
 	FinalizadaEn    *time.Time
 	TipoCodigo      string
+	ContactoNombre  string
+	ArgosNombre     string
 }
 
-// Paradas con el estado actual de su orden (llegada y salida reales).
+// Paradas con el estado actual de su orden (llegada y salida reales), su contacto y el nombre del
+// cliente en Argos, este solo si la instantánea es de la empresa de la orden (su clienteId pudo
+// guardarse sin verificar, con Argos caído).
 func (q *Queries) ParadasDeRutas(ctx context.Context, rutas []int64) ([]ParadasDeRutasRow, error) {
 	rows, err := q.db.Query(ctx, paradasDeRutas, rutas)
 	if err != nil {
@@ -2472,6 +2479,8 @@ func (q *Queries) ParadasDeRutas(ctx context.Context, rutas []int64) ([]ParadasD
 			&i.EnSitioEn,
 			&i.FinalizadaEn,
 			&i.TipoCodigo,
+			&i.ContactoNombre,
+			&i.ArgosNombre,
 		); err != nil {
 			return nil, err
 		}
