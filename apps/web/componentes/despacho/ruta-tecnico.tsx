@@ -84,11 +84,12 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
     const listo = lista.estado === "listo" ? lista.datos : null;
     const { borrador, publicada } = rutasDelDia(listo ?? []);
     const elegida = vista === "publicada" ? (publicada ?? borrador) : vista === "borrador" ? (borrador ?? publicada) : (borrador ?? publicada);
+    // La vista es siempre la que se está viendo: si aparece un borrador mirando la publicada, no salta a él.
+    if (elegida && elegida.estado !== "reemplazada" && elegida.estado !== vista) setVista(elegida.estado);
     const acciones = useAccionesRuta({
         tecnicoId,
         nombre,
         dia,
-        borrador,
         alHecho: async (r, texto) => {
             // Mirando la publicada se queda ahí: «Publicar» no aparece de golpe donde estaba «Volver a proponer».
             const seQueda = r.estado === "borrador" && elegida?.estado === "publicada";
@@ -97,6 +98,7 @@ function RutasDelDia({ tecnicoId, nombre, dia, citas, alLineas }: { tecnicoId: n
             await lista.refrescar();
         },
         alRecargar: (suyas) => lista.reemplazar(suyas),
+        alEncontrar: (suyas) => lista.reemplazar(suyas),
     });
     const { enviando } = acciones;
     const ejecutar = (p: PeticionRuta) => {

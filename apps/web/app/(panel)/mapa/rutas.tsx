@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { textoDistancia } from "@iris/sync/campo";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AvisoErrorRuta, BOTONES_DEBAJO, AvisosRuta, useAccionesRuta, type PeticionRuta } from "@/componentes/despacho/acciones-ruta";
+import { AvisoErrorRuta, BOTONES_DEBAJO, AvisosRuta, ESPERA_PUBLICAR_MS, useAccionesRuta, type PeticionRuta } from "@/componentes/despacho/acciones-ruta";
 import { SaleDe } from "@/componentes/despacho/sale-de";
 import type { Encuadre, LineaRuta, PuntoParada, PuntoSalida } from "@/componentes/despacho/mapa";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -189,18 +189,20 @@ export function RutaElegida(p: PropsRutaElegida) {
     const { borrador, publicada } = rutasDelDia(rutas.filter((r) => r.tecnicoId === tecnicoId));
     const [vista, setVista] = useState<"borrador" | "publicada">("borrador");
     const [reciente, setReciente] = useState<RutaDetalle | null>(null);
-    const [propuestaNueva, setPropuestaNueva] = useState(false);
     const elegida = vista === "publicada" ? (publicada ?? borrador) : (borrador ?? publicada);
+    // La vista es siempre la que se está viendo: si llega un borrador (de Iris o de otra persona) mirando la
+    // publicada, la pantalla no salta a él y «Publicar» no aparece bajo el dedo.
+    if (elegida && elegida.estado !== "reemplazada" && elegida.estado !== vista) setVista(elegida.estado);
+    // La última propuesta que se tuvo a la vista; otra (o rehecha) mirando la publicada es «nueva».
+    const propuesta = borrador ? `${borrador.id}:${borrador.propuestaEn}` : null;
+    const [propuestaVista, setPropuestaVista] = useState<string | null>(null);
+    if (propuesta && elegida?.estado === "borrador" && propuestaVista !== propuesta) setPropuestaVista(propuesta);
+    const propuestaNueva = propuesta !== null && elegida?.estado === "publicada" && propuestaVista !== propuesta;
     const acciones = useAccionesRuta({
         tecnicoId,
         nombre,
         dia,
-        borrador,
         alHecho: (r, texto) => {
-            // Mirando la publicada, la pantalla se queda ahí y avisa: «Publicar» no aparece de golpe bajo el dedo.
-            const seQueda = r.estado === "borrador" && elegida?.estado === "publicada";
-            setVista(seQueda ? "publicada" : "borrador");
-            setPropuestaNueva(seQueda);
             setReciente(r);
             alRuta(r);
             avisar({ titulo: texto });
@@ -209,6 +211,7 @@ export function RutaElegida(p: PropsRutaElegida) {
             setReciente(detalle);
             p.alRecargar(suyas);
         },
+        alEncontrar: p.alRecargar,
     });
     useEffect(() => () => alDibujo(null), [alDibujo]);
     // Al abrir una ruta el foco entra a ella; el contenedor no cambia mientras carga.
@@ -217,7 +220,7 @@ export function RutaElegida(p: PropsRutaElegida) {
 
     const error = (
         <>
-            {propuestaNueva && borrador && elegida?.estado === "publicada" ? (
+            {propuestaNueva ? (
                 <Aviso
                     tono="info"
                     titulo="Hay una propuesta nueva"
@@ -321,6 +324,12 @@ function Detalle({
     const { puede } = useSesion();
     const router = useRouter();
     const [ordenando, setOrdenando] = useState(false);
+    // Recién aparecida (al cambiar de vista o porque llegó sola), «Publicar» espera: no recibe un toque que iba a otra cosa.
+    const [asentada, setAsentada] = useState(false);
+    useEffect(() => {
+        const t = setTimeout(() => setAsentada(true), ESPERA_PUBLICAR_MS);
+        return () => clearTimeout(t);
+    }, []);
     const lectura = useLectura<RutaDetalle>((signal) => resolver(api().GET("/api/v1/rutas/{id}", { params: { path: { id: ruta.id } }, signal })));
     const { refrescar, reemplazar } = lectura;
     const leido = lectura.estado === "listo";
@@ -446,7 +455,7 @@ function Detalle({
             </div>
             <div className="flex flex-none gap-2.5 border-t border-separador p-3.5 max-lg:border-0 max-lg:px-4 max-lg:py-2">
                 {publicable ? (
-                    <Boton className="flex-1 max-lg:h-12" disabled={enviando || recienPropuesta || d.desactualizada} onClick={() => void ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
+                    <Boton className="flex-1 max-lg:h-12" disabled={enviando || recienPropuesta || !asentada || d.desactualizada} onClick={() => void ejecutar({ accion: "publicar", rutaId: d.id, version: d.version })}>
                         <Send />
                         Publicar al técnico
                     </Boton>

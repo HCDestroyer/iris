@@ -110,6 +110,8 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
     // Puede perder la sesión o el permiso con la pantalla abierta: se entera por el flujo o por una lectura.
     const [detenido, setDetenido] = useState<Detenido>(null);
     const [reintentos, setReintentos] = useState(0);
+    /** Cuándo se pulsó «Reintentar»: lo que dice dónde está alguien sigue oculto hasta una lectura buena de después. */
+    const [reintentoEn, setReintentoEn] = useState(0);
     const vePosiciones = puede(["campo.ver_posiciones"]) && detenido !== "ubicaciones";
     const alFallar = (e: unknown) => {
         if (e instanceof ErrorApi && e.estado === 401) setDetenido("sesion");
@@ -182,7 +184,8 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
         const a = alDia.current;
         void Promise.all([a.posiciones.refrescar(), a.rutas.refrescar(), a.agenda.refrescar(), a.releerRutas()]);
     }, [reintentos]);
-    const veAhora = vePosiciones && detenido === null;
+    const confirmado = reintentoEn === 0 || (posiciones.estado === "listo" && posiciones.datos !== null && posiciones.datos.leidaEn >= reintentoEn);
+    const veAhora = vePosiciones && detenido === null && confirmado;
     const { estado: estadoRutas, reemplazar: reemplazarRutas } = rutas;
     const rutasLeidas = rutas.estado === "listo" ? rutas.datos : null;
     const datosRutas = useMemo(() => (rutasLeidas && !veAhora ? rutasLeidas.map(rutaSinUbicacion) : rutasLeidas), [rutasLeidas, veAhora]);
@@ -391,6 +394,7 @@ function MapaDelDia({ hoy }: { hoy: Dia }) {
                                 tamano="sm"
                                 onClick={() => {
                                     setDetenido(null);
+                                    setReintentoEn(Date.now());
                                     setReintentos((n) => n + 1);
                                 }}
                             >

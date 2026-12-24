@@ -7,7 +7,7 @@ import type { Map as MapaLibre } from "maplibre-gl";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { metrosEntre, type Punto } from "@/lib/despacho/movimiento";
-import { CENTRO_GUATEMALA, pinturaTeselas, TESELAS_OSM, URL_WORKER } from "./base";
+import { CENTRO_GUATEMALA, CREDITOS_OSM, pinturaTeselas, TESELAS_OSM, URL_WORKER } from "./base";
 
 /**
  * Elegir un punto en el mapa: el marcador está fijo al centro y se mueve el mapa debajo (con el dedo,
@@ -36,7 +36,7 @@ export function ElegirPunto({ inicial, alMover, className }: { inicial: { lat: n
                     container: contenedor.current,
                     style: {
                         version: 8,
-                        sources: { osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: "© Colaboradores de OpenStreetMap" } },
+                        sources: { osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: CREDITOS_OSM } },
                         layers: [{ id: "osm", type: "raster", source: "osm", paint: pinturaTeselas(oscuro.current) }],
                     },
                     center: desde.current ? [desde.current.lon, desde.current.lat] : CENTRO_GUATEMALA,

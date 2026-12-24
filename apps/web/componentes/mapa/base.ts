@@ -7,6 +7,8 @@ import type { Map as MapaLibre } from "maplibre-gl";
  */
 
 export const TESELAS_OSM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/** Créditos obligatorios de OpenStreetMap, con su enlace (HTML para `attribution` de MapLibre). */
+export const CREDITOS_OSM = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Colaboradores de OpenStreetMap</a>';
 export const URL_WORKER = new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href;
 export const CENTRO_GUATEMALA: [number, number] = [-90.5133, 14.6349];
 

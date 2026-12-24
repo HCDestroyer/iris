@@ -13,7 +13,7 @@ import { useClaveIdempotencia } from "@/lib/idempotencia";
 export type PeticionRuta =
     | {
           accion: "proponer";
-          /** Versión del borrador leída en el detalle; sin ella, la de la lista. */
+          /** Versión del borrador que se está viendo; sin ella, la del que haya al proponer. */
           version?: number | undefined;
           ordenIds?: number[] | undefined;
           salida?: Ruta["salida"] | undefined;
@@ -30,33 +30,41 @@ export const BOTONES_DEBAJO = "sm:flex-col sm:items-stretch";
 type ErrorAccion = { causa: unknown; peticion: PeticionRuta | null };
 
 /** Tras proponer, «Publicar» espera este tiempo: no puede recibir el segundo toque de «Volver a proponer». */
-const ESPERA_PUBLICAR_MS = 1_000;
+export const ESPERA_PUBLICAR_MS = 1_000;
 
 type Opciones = {
     tecnicoId: number;
     nombre: string;
     dia: Dia;
-    /**
-     * El borrador del día, se esté viendo o no: proponer siempre lo rehace, así que siempre va su
-     * `version` (si otra persona lo cambió, 409) y, si su orden se puso a mano, se confirma antes.
-     */
-    borrador: Ruta | null;
     alHecho: (r: RutaDetalle, texto: string) => void | Promise<void>;
     /** Lo leído al pulsar «Recargar»: las rutas del técnico y el detalle de la que se trabaja. */
     alRecargar: (suyas: Ruta[], detalle: RutaDetalle | null) => void | Promise<void>;
+    /** Antes de proponer se encontró un borrador ordenado a mano: entra a la pantalla mientras se confirma. */
+    alEncontrar: (suyas: Ruta[]) => void;
 };
 
 /**
  * Proponer, reordenar y publicar la ruta de un técnico, con su `Idempotency-Key`, su confirmación y su
  * error. Lo comparten el despacho y el Mapa: la lógica está una sola vez.
+ *
+ * Proponer siempre rehace el borrador del día, se esté viendo o no. Por eso se vuelven a leer las rutas
+ * justo antes: va la `version` del que haya (si cambia después, 409) y, si alguien ordenó sus paradas a
+ * mano, se confirma antes de borrarlo.
  */
-export function useAccionesRuta({ tecnicoId, nombre, dia, borrador, alHecho, alRecargar }: Opciones) {
+export function useAccionesRuta({ tecnicoId, nombre, dia, alHecho, alRecargar, alEncontrar }: Opciones) {
     const [error, setError] = useState<ErrorAccion | null>(null);
     const [enviando, setEnviando] = useState(false);
     const [porConfirmar, setPorConfirmar] = useState<PeticionRuta | null>(null);
     const [recienPropuesta, setRecienPropuesta] = useState(false);
     const clave = useClaveIdempotencia();
     const anterior = useRef("");
+    const montado = useRef(true);
+    useEffect(() => {
+        montado.current = true;
+        return () => {
+            montado.current = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (!recienPropuesta) return;
@@ -64,14 +72,32 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, borrador, alHecho, alR
         return () => clearTimeout(t);
     }, [recienPropuesta]);
 
-    async function ejecutar(pedida: PeticionRuta): Promise<void> {
-        const p: PeticionRuta = pedida.accion === "proponer" ? { ...pedida, version: pedida.version ?? borrador?.version } : pedida;
-        // Reordenar el propio borrador conserva lo puesto a mano; cualquier otra propuesta lo borra.
-        if (p.accion === "proponer" && borrador?.modo === "manual" && !p.confirmada && !(p.ordenIds && p.desde === borrador.id)) {
-            setPorConfirmar({ ...p, confirmada: true });
+    const leerSuyas = async () => (await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: dia, tecnicoId } } }))).data ?? [];
+
+    async function ejecutar(p: PeticionRuta): Promise<void> {
+        if (p.accion === "publicar") return enviar(p);
+        setError(null);
+        setEnviando(true);
+        let borrador: Ruta | null;
+        try {
+            const suyas = await leerSuyas();
+            // Salió de la ruta (o cambió de empresa) mientras se leía: ya no se propone.
+            if (!montado.current) return;
+            borrador = rutasDelDia(suyas).borrador;
+            // Con otra versión que la que se ve, la API responde 409 y no se pierde nada: no hace falta preguntar.
+            const loBorraria = borrador?.modo === "manual" && (p.version === undefined || p.version === borrador.version) && !(p.ordenIds && p.desde === borrador.id);
+            if (borrador && loBorraria && !p.confirmada) {
+                setPorConfirmar({ ...p, version: borrador.version, confirmada: true });
+                alEncontrar(suyas);
+                setEnviando(false);
+                return;
+            }
+        } catch (e) {
+            setError({ causa: e, peticion: p });
+            setEnviando(false);
             return;
         }
-        await enviar(p);
+        await enviar({ ...p, version: p.version ?? borrador?.version });
     }
 
     async function enviar(p: PeticionRuta): Promise<void> {
@@ -102,7 +128,7 @@ export function useAccionesRuta({ tecnicoId, nombre, dia, borrador, alHecho, alR
     async function recargar(): Promise<void> {
         setEnviando(true);
         try {
-            const suyas = (await resolver(api().GET("/api/v1/rutas", { params: { query: { fecha: dia, tecnicoId } } }))).data ?? [];
+            const suyas = await leerSuyas();
             const { borrador: b, publicada } = rutasDelDia(suyas);
             const ruta = b ?? publicada;
             const detalle = ruta ? await resolver(api().GET("/api/v1/rutas/{id}", { params: { path: { id: ruta.id } } })) : null;
@@ -170,8 +196,8 @@ export function AvisoErrorRuta({
     const e = errorDeRuta(causa, peticion.accion === "proponer" ? peticion.salida : undefined);
     const botones: ReactNode[] = [];
     if (e.accion === "recargar") botones.push(boton("Recargar", <RotateCw />, () => void recargar()));
-    // Sin la versión vieja: se toma la del borrador que se ve ahora.
-    if (e.accion === "repetir" && peticion.accion === "proponer") botones.push(boton("Proponer con las de ahora", <RotateCw />, () => void ejecutar({ ...peticion, version: undefined })));
+    // Sin la versión vieja ni lo ya confirmado: manda el borrador que haya ahora.
+    if (e.accion === "repetir" && peticion.accion === "proponer") botones.push(boton("Proponer con las de ahora", <RotateCw />, () => void ejecutar({ ...peticion, version: undefined, confirmada: false })));
     if (e.accion === "decidir_o_poner_base" && ponerBase) botones.push(boton("Poner la bodega", <House />, ponerBase));
     if ((e.accion === "decidir" || e.accion === "decidir_o_poner_base") && peticion.accion === "proponer") {
         botones.push(boton("Que decida Iris", <Sparkles />, () => void ejecutar({ ...peticion, salida: "auto" })));

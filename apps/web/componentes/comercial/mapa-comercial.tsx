@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { geojsonCobertura } from "@/lib/comercial/mapa";
 import { ESTADOS_PROSPECTO, textoDistancia, type Cobertura, type EstadoProspecto } from "@/lib/comercial/presentacion";
-import { aplicarTemaTeselas, CENTRO_GUATEMALA, encuadrar, TESELAS_OSM, TEXTO_TONO, pinturaTeselas, token, URL_WORKER } from "../mapa/base";
+import { aplicarTemaTeselas, CENTRO_GUATEMALA, CREDITOS_OSM, encuadrar, TESELAS_OSM, TEXTO_TONO, pinturaTeselas, token, URL_WORKER } from "../mapa/base";
 
 /*
  * Mapa comercial: prospectos con coordenadas (marcador por estado: icono + número + color) y la
@@ -30,7 +30,7 @@ function estilo(oscuro: boolean): StyleSpecification {
     return {
         version: 8,
         sources: {
-            osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: "© Colaboradores de OpenStreetMap" },
+            osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: CREDITOS_OSM },
             cobertura: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [

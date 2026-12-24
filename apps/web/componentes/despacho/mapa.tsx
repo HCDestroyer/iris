@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { metrosEntre, mover, type Punto } from "@/lib/despacho/movimiento";
 import { FRESCURAS, type Frescura } from "@/lib/despacho/posiciones";
 import { ESTADOS_ORDEN, type EstadoOrden } from "@/lib/ordenes/presentacion";
-import { BORDE_TRAZO, CENTRO_GUATEMALA, encuadrar, FONDO_TONO, TESELAS_OSM, TEXTO_TONO, token, URL_WORKER } from "../mapa/base";
+import { BORDE_TRAZO, CENTRO_GUATEMALA, CREDITOS_OSM, encuadrar, FONDO_TONO, TESELAS_OSM, TEXTO_TONO, token, URL_WORKER } from "../mapa/base";
 
 /*
  * Mapa del despacho con MapLibre GL y teselas raster de OpenStreetMap (sin estilo remoto ni
@@ -59,7 +59,7 @@ function estilo(oscuro: boolean): StyleSpecification {
     return {
         version: 8,
         sources: {
-            osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: "© Colaboradores de OpenStreetMap" },
+            osm: { type: "raster", tiles: [TESELAS_OSM], tileSize: 256, maxzoom: 19, attribution: CREDITOS_OSM },
             rutas: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [

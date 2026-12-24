@@ -1,5 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { ADMIN, CONSULTA, conSesion, EMPRESAS, simularApi, type ApiFalsa } from "./api-falsa";
+import { cerrarMenu, selectorEmpresa } from "./ayudas";
+import { elegirOpcion } from "./controles";
 import { JORGE, LUCIA } from "./datos-agenda";
 import { esperarSinDesbordes } from "./desbordes";
 import { simularTeselas } from "./teselas";
@@ -84,6 +86,7 @@ test("la ruta de cada técnico: estado, paradas, ahorro, trazo y paradas numerad
         if (primera) Object.assign(primera, { prioridad: "alta", ventanaInicio: primera.llegadaEstimada, ventanaFin: primera.salidaEstimada });
     });
     await expect(pestana(page, /^Rutas\s*2$/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Colaboradores de OpenStreetMap" })).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
     await verRutas(page);
     const lista = page.getByRole("region", { name: "Rutas de hoy" });
     const jorge = lista.locator(`[data-ruta-tecnico="${JORGE}"]`);
@@ -364,7 +367,29 @@ test("M3 · 403 de ubicaciones: «Sin actualizar», fuera del mapa lo que ya no 
     // «Reintentar» con el permiso de vuelta: todo vuelve, flujo incluido.
     await vivo.responder(200);
     api.dejarDeResponder(ULTIMAS);
+    let soltar: (() => void) | undefined;
+    await page.route(`**${ULTIMAS}*`, async (route) => {
+        await new Promise<void>((resolver) => (soltar = resolver));
+        await route.fallback();
+    });
+    // Se anota todo lo dibujado mientras se comprueba: ni un instante con el recorrido o la salida.
+    await page.evaluate(() => {
+        const w = window as Window & { __visto?: string[] };
+        w.__visto = [];
+        new MutationObserver(() => {
+            const lineas = document.querySelector('[data-testid="mapa"]')?.getAttribute("data-lineas");
+            if (lineas) w.__visto?.push(lineas);
+            if (document.querySelector("[data-marcador-salida]")) w.__visto?.push("salida");
+        }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
     await page.getByRole("button", { name: "Reintentar" }).click();
+    await expect.poll(() => soltar !== undefined).toBe(true);
+    await page.clock.runFor(1_000);
+    expect(await page.evaluate(() => (window as Window & { __visto?: string[] }).__visto)).toEqual([]);
+    await page.unroute(`**${ULTIMAS}*`);
+    soltar?.();
+    await expect(page.getByTestId("mapa")).toHaveAttribute("data-lineas", "propuesta real");
+    await expect(page.locator("[data-marcador-salida]")).toHaveCount(1);
     await expect(page.getByTestId("en-vivo")).toBeVisible();
     await expect(page.locator(`[data-marcador-tecnico="${LUCIA}"]`)).toBeVisible();
 });
@@ -413,6 +438,30 @@ test("M1 · B6 · desde la publicada: confirma antes de borrar un orden a mano, 
     await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toHaveCount(0);
     await ruta.getByRole("button", { name: "Verla" }).click();
     await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toBeEnabled();
+});
+
+test("B6 · llega una propuesta en vivo mirando la publicada: no salta a ella y la ofrece", async ({ page }) => {
+    const vivo = await simularVivo(page);
+    const api = await abrir(page);
+    await expect(page.getByTestId("en-vivo")).toBeVisible();
+    await verRutas(page);
+    await abrirRuta(page, "Lucía Ramírez");
+    const ruta = page.getByTestId("ruta-elegida");
+    await expect(ruta.getByRole("button", { name: "Volver a proponer" })).toBeVisible();
+    await expect(ruta.getByTestId("propuesta-nueva")).toHaveCount(0);
+    api.rutas.push({ ...structuredClone(rutaDe(api, LUCIA)), id: 791, estado: "borrador", automatica: true, version: 1, propuestaEn: new Date().toISOString() });
+    await vivo.avisar("rutas");
+    await expect(ruta.getByTestId("propuesta-nueva")).toContainText("Hay una propuesta nueva");
+    await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+    await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toHaveCount(0);
+    await expect(ruta.getByRole("button", { name: "Volver a proponer" })).toBeVisible();
+    await ruta.getByRole("button", { name: "Verla" }).click();
+    await expect(ruta).toContainText("Recalculada por Iris");
+    await expect(ruta.getByRole("button", { name: "Publicar al técnico" })).toBeEnabled();
+    // Ya vista: volver a la publicada no la anuncia otra vez.
+    await ruta.getByRole("radio", { name: "Publicada" }).click();
+    await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+    await expect(ruta.getByTestId("propuesta-nueva")).toHaveCount(0);
 });
 
 test("M2 · sin señal y sin bodega: «Que decida Iris» destraba la ruta y «Armar» recurre a eso sola", async ({ page }) => {
@@ -497,7 +546,8 @@ test("B3 · un aviso durante la lectura del detalle no se pierde", async ({ page
     await expect.poll(() => n).toBe(1);
     const antes = cuantas(api, RUTAS);
     Object.assign(r.paradas?.[0] ?? {}, { llegadaReal: r.saleEn, direccion: "Dirección nueva" });
-    Object.assign(r, { distanciaOriginalM: r.distanciaM + 9_000, version: r.version + 1 });
+    // Sin versión nueva: solo el aviso dice que hay que volver a leer (una llegada no cambia la versión).
+    Object.assign(r, { distanciaOriginalM: r.distanciaM + 9_000 });
     await vivo.avisar("rutas");
     await expect.poll(() => cuantas(api, RUTAS)).toBeGreaterThan(antes);
     soltar?.();
@@ -537,6 +587,28 @@ test("B5 · «Detener» mientras lee las rutas de un técnico: ya no propone", a
     await avance.getByRole("button", { name: "Detener" }).click();
     soltar?.();
     await expect(avance.getByRole("status")).toContainText("No se armó ninguna ruta, se detuvo en 0 de 2");
+    expect(propuestas(api)).toHaveLength(0);
+});
+
+test("B5 · cambiar de empresa a mitad de «Armar»: ninguna propuesta", async ({ page }) => {
+    const api = await simularApi(page, { despacho: true, empresas: EMPRESAS });
+    sanear(api);
+    await simularTeselas(page);
+    await page.goto("/mapa");
+    await page.getByRole("list", { name: "Empresas" }).getByRole("button", { name: "Cable Norte" }).click();
+    await verRutas(page);
+    let soltar: (() => void) | undefined;
+    await page.route(/\/api\/v1\/rutas\?.*tecnicoId=/, async (route) => {
+        await new Promise<void>((resolver) => (soltar = resolver));
+        await route.fallback();
+    });
+    await page.getByRole("button", { name: "Armar las rutas de hoy" }).click();
+    await expect.poll(() => soltar !== undefined).toBe(true);
+    await elegirOpcion(await selectorEmpresa(page), { label: "Fibra Sur" });
+    await cerrarMenu(page);
+    await expect.poll(() => api.peticiones.filter((p) => p.ruta === RUTAS).at(-1)?.empresa).toBe("20");
+    soltar?.();
+    await page.waitForTimeout(1_500);
     expect(propuestas(api)).toHaveLength(0);
 });
 

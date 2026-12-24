@@ -580,6 +580,34 @@ test.describe("despacho", () => {
         await expect(ruta.getByTestId("sale-de").getByRole("radio")).toHaveText(["Bodega", "Donde está", "Que decida Iris"]);
     });
 
+    test("otra persona ordenó un borrador a mano después de abrir la pantalla: se confirma antes de borrarlo", async ({ page, context, baseURL }) => {
+        const api = await simularApi(page, { despacho: true });
+        await simularTeselas(page);
+        await conSesion(context, baseURL ?? "", ADMIN.correo);
+        await page.goto("/despacho");
+        const ruta = page.getByTestId("seccion-ruta");
+        await elegirOpcion(ruta.getByLabel("Técnico de la ruta"), { label: "Lucía Ramírez" });
+        await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+        const publicada = api.rutas.find((r) => r.tecnicoId === LUCIA);
+        if (!publicada) throw new Error("sin publicada");
+        api.rutas.push({ ...structuredClone(publicada), id: 790, estado: "borrador", modo: "manual", version: 6 });
+        const propuestas = () => api.peticiones.filter((p) => p.ruta === "/api/v1/rutas/proponer");
+
+        await ruta.getByRole("button", { name: "Volver a proponer" }).click();
+        const pregunta = page.getByRole("alertdialog", { name: "¿Reemplazar el orden puesto a mano?" });
+        await pregunta.getByRole("button", { name: "Volver" }).click();
+        await expect(pregunta).toHaveCount(0);
+        expect(propuestas()).toHaveLength(0);
+        // El borrador encontrado ya se puede ver, sin saltar a él.
+        await expect(ruta.getByRole("radio", { name: "Publicada" })).toBeChecked();
+        await expect(ruta.locator('[data-estado-ruta="publicada"]')).toBeVisible();
+        await ruta.getByRole("button", { name: "Volver a proponer" }).click();
+        await pregunta.getByRole("button", { name: "Reemplazar el orden" }).click();
+        await expect(ruta.getByTestId("ruta-hecha")).toBeVisible();
+        expect(propuestas()).toHaveLength(1);
+        expect(propuestas()[0]?.cuerpo).toMatchObject({ tecnicoId: LUCIA, version: 6 });
+    });
+
     test("sin ruta: proponer muestra el 422 de la API; con solo rutas.ver no hay botones", async ({ page, context, baseURL }) => {
         await simularApi(page, { despacho: true });
         await simularTeselas(page);
