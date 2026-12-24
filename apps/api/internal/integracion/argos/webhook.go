@@ -362,7 +362,7 @@ func (p *ProcesarEntrante) Ejecutar(ctx context.Context, entranteID int64) (Resu
 	// 0.18.0 §2.5: una empresa que Iris no conoce (o retirada) relee las empresas una vez; si sigue
 	// fuera del alcance, el webhook se descarta con motivo.
 	if datos.EmpresaID != nil && *datos.EmpresaID > 0 {
-		omitido, err := p.empresaDelWebhook(ctx, bd, e.ConectorID, *datos.EmpresaID)
+		omitido, err := p.empresaDelWebhook(ctx, bd, e.ConectorID, *datos.EmpresaID, e.RecibidoEn)
 		if err != nil {
 			return ResultadoEntrante{}, err
 		}

@@ -239,6 +239,11 @@ WHERE canal_id IN (SELECT a.canal_id FROM mensajeria.voz_ajustes_canal a WHERE a
     ORDER BY a.meta_proximo_en LIMIT @lote FOR UPDATE SKIP LOCKED)
 RETURNING canal_id;
 
+-- name: PosponerMetaAjustesCanal :exec
+-- Empresa retirada: los ajustes siguen pendientes, sin gastar intentos, y se vuelven a mirar en @hasta.
+UPDATE mensajeria.voz_ajustes_canal SET meta_proximo_en = @hasta::timestamptz
+WHERE canal_id = @canal_id AND meta_estado = 'pendiente';
+
 -- name: EntrantesDeLlamada :many
 -- Los webhooks guardados que traen esa llamada (para tapar su SDP al terminar).
 SELECT id, payload FROM mensajeria.entrantes

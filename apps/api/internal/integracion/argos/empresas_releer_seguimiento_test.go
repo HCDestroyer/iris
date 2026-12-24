@@ -113,3 +113,77 @@ func TestWebhookEmpresaRetiradaEsperaLaRelectura(t *testing.T) {
 		t.Fatal("el entrante sigue sin procesar")
 	}
 }
+
+// Revisión de la #436 (I1): los webhooks de una misma empresa retirada que esperan en la misma ventana
+// salen con una sola lectura a Argos: la primera relectura aplicada que empezó después de que llegaron
+// los descarta a todos (también la revisión de cada hora). Y ninguno se pospone más de 24 h.
+func TestWebhooksEmpresaRetiradaUnaLectura(t *testing.T) {
+	e := nuevoEntorno(t)
+	_, id, secreto := e.conectado()
+	e.exec(`INSERT INTO nucleo.empresas (id, nombre, nit, origen, activa, retirada_en, retirada_motivo)
+		VALUES (7, 'Cable Nuevo', '', 'argos', false, now(), 'inactiva_en_argos')`)
+	e.exec(`UPDATE integracion.conectores SET alcance_global = false, empresas = '{1}', empresas_releidas_en = now() WHERE id = $1`, id)
+	e.argos.con(func() {
+		e.argos.empresasLectura = []map[string]any{empresaLeida(1, "Empresa 1", nil, true, false), empresaLeida(7, "Cable Nuevo", nil, false, false)}
+	})
+	const lectura = "/api/v1/integraciones/iris/empresas"
+	promesa := int64(895000) + int64(e.contar(`SELECT count(*)::int FROM integracion.outbox`))
+	nuevo := func() int64 {
+		promesa++
+		return e.entranteDe(e.enviar(id, secreto, "wh-436-"+pruebas.Unico(), argos.EventoPromesaCreada, map[string]any{"promesa_id": promesa,
+			"empresa_id": 7, "cliente_id": 1201, "servicio_id": 4410, "tipo": "promesa", "canal": "ia", "vence": "2026-12-29T06:00:00.000Z"}, time.Now()))
+	}
+	procesar := func(ent int64) (argos.ResultadoEntrante, error) {
+		return e.mod.ProcesarEntrante.Ejecutar(pruebas.ContextoSistema(e.pool), ent)
+	}
+	omitido := func(ent int64, motivo string) {
+		t.Helper()
+		r, err := procesar(ent)
+		if err != nil || r.Resultado != "ignorado" || e.omitidoDe(ent) != motivo {
+			t.Fatalf("entrante %d: se esperaba omitido %s: %+v %v", ent, motivo, r, err)
+		}
+	}
+	ents := []int64{nuevo(), nuevo(), nuevo()}
+	antes := e.argos.llamadasA(lectura)
+	// Dentro de la espera: todos se posponen, sin leer de Argos.
+	for _, ent := range ents {
+		var espera *argos.ErrEsperaEmpresaRetirada
+		if _, err := procesar(ent); !errors.As(err, &espera) {
+			t.Fatalf("dentro de la espera se pospone: %v", err)
+		}
+	}
+	if n := e.argos.llamadasA(lectura); n != antes {
+		t.Fatalf("dentro de la espera no se lee de Argos: %d lecturas", n-antes)
+	}
+	// Pasada la espera: el primero relee (una lectura) y todos salen omitidos tras ella.
+	e.exec(`UPDATE integracion.conectores SET empresas_releidas_en = now() - interval '10 minutes' WHERE id = $1`, id)
+	for _, ent := range ents {
+		omitido(ent, "empresa_retirada")
+	}
+	if n := e.argos.llamadasA(lectura); n != antes+1 {
+		t.Fatalf("una sola lectura a Argos para toda la ventana: %d", n-antes)
+	}
+
+	// La revisión de cada hora también cuenta: los que esperaban salen sin otra lectura por webhook.
+	mas := []int64{nuevo(), nuevo()}
+	if res, err := e.mod.ReleerEmpresas.Ejecutar(pruebas.ContextoSistema(e.pool), id, argos.RelecturaRevision); err != nil {
+		t.Fatalf("revisión: %+v %v", res, err)
+	}
+	antes = e.argos.llamadasA(lectura)
+	for _, ent := range mas {
+		omitido(ent, "empresa_retirada")
+	}
+	if n := e.argos.llamadasA(lectura); n != antes {
+		t.Fatalf("tras la revisión no se vuelve a leer: %d", n-antes)
+	}
+
+	// Tope de 24 h: con Argos caído (o sin relectura posible) no se pospone sin fin.
+	viejo := nuevo()
+	e.exec(`UPDATE integracion.entrantes SET recibido_en = now() - interval '25 hours' WHERE id = $1`, viejo)
+	e.exec(`UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releidas_ok_en = now() - interval '26 hours' WHERE id = $1`, id)
+	antes = e.argos.llamadasA(lectura)
+	omitido(viejo, "empresa_retirada_sin_confirmar")
+	if n := e.argos.llamadasA(lectura); n != antes {
+		t.Fatalf("pasado el tope no se lee de Argos: %d", n-antes)
+	}
+}

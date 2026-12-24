@@ -3,6 +3,7 @@ package demo_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,6 +35,22 @@ func TestQuitarDemoDesactivaUsuariosYNoSiembraRetirada(t *testing.T) {
 	if n := contar(t, pool, activos, prueba); n != totalUsuarios {
 		t.Fatalf("usuarios de demo activos tras sembrar: %d", n)
 	}
+	// Revisión de la #436 (m1): un usuario real que quedó en el registro del demo, y uno con correo de
+	// demo pero con un rol que no es de demo, no se desactivan.
+	var real, conRolBase int64
+	if err := pool.QueryRow(context.Background(), `INSERT INTO nucleo.usuarios (nombre, correo) VALUES ('Persona real', $1) RETURNING id`,
+		pruebas.Correo("real-en-registro")).Scan(&real); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(context.Background(), `INSERT INTO nucleo.usuarios (nombre, correo) VALUES ('Con rol base', $1) RETURNING id`,
+		"rolbase99.e"+strconv.FormatInt(prueba, 10)+"@"+demo.DominioCorreo).Scan(&conRolBase); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, pool, `INSERT INTO nucleo.usuarios_roles (usuario_id, rol_id) SELECT $1, id FROM nucleo.roles WHERE codigo = 'supervisor'`, conRolBase)
+	for _, u := range []int64{real, conRolBase} {
+		exec(t, pool, `INSERT INTO demo.registro (clave, empresa_id, entidad, entidad_id) VALUES ($1, $2, 'usuario', $3)`,
+			"demo:"+strconv.FormatInt(prueba, 10)+":prueba:"+strconv.FormatInt(u, 10), prueba, u)
+	}
 	eventos := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'usuario.desactivado'`)
 	var salida strings.Builder
 	r, err := demo.MarcarEmpresa(context.Background(), dependencias(t, pool), demo.EntradaMarcarEmpresa{EmpresaID: prueba, Confirmar: "Fibra Demo", Quitar: true}, &salida)
@@ -43,8 +60,11 @@ func TestQuitarDemoDesactivaUsuariosYNoSiembraRetirada(t *testing.T) {
 	if !strings.Contains(salida.String(), "desactivados") {
 		t.Fatalf("lo dice en la salida:\n%s", salida.String())
 	}
-	if n := contar(t, pool, activos, prueba); n != 0 {
-		t.Fatalf("quedan %d usuarios de demo activos", n)
+	if n := contar(t, pool, activos, prueba); n != 2 {
+		t.Fatalf("solo quedan activos el usuario real y el del rol base, quedan %d", n)
+	}
+	if n := contar(t, pool, `SELECT count(*) FROM nucleo.usuarios WHERE id IN ($1, $2) AND activo`, real, conRolBase); n != 2 {
+		t.Fatal("un usuario real del registro (o con un rol que no es de demo) no se desactiva")
 	}
 	if n := contar(t, pool, `SELECT count(*) FROM integracion.outbox WHERE evento = 'usuario.desactivado'`); n != eventos+totalUsuarios {
 		t.Fatalf("un usuario.desactivado por usuario: %d", n-eventos)

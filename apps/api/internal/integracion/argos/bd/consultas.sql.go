@@ -1512,6 +1512,18 @@ func (q *Queries) EmpresasPorIDs(ctx context.Context, ids []int64) ([]EmpresasPo
 	return items, nil
 }
 
+const empresasReleidasOK = `-- name: EmpresasReleidasOK :one
+SELECT empresas_releidas_ok_en FROM integracion.conectores WHERE id = $1
+`
+
+// La última relectura de empresas aplicada (cuándo empezó a leer de Argos), o null.
+func (q *Queries) EmpresasReleidasOK(ctx context.Context, id int64) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, empresasReleidasOK, id)
+	var empresas_releidas_ok_en *time.Time
+	err := row.Scan(&empresas_releidas_ok_en)
+	return empresas_releidas_ok_en, err
+}
+
 const empresasRetiradas = `-- name: EmpresasRetiradas :many
 SELECT id, nombre, nit, retirada_en, retirada_motivo FROM nucleo.empresas WHERE NOT activa ORDER BY id
 `
@@ -1587,18 +1599,21 @@ func (q *Queries) EtapasDeSincronizacion(ctx context.Context, sincronizacionID u
 }
 
 const fijarEmpresasReleidas = `-- name: FijarEmpresasReleidas :exec
-UPDATE integracion.conectores SET empresas = $1::bigint[], empresas_releidas_en = now(), empresas_releer_error_en = NULL, updated_at = now()
-WHERE id = $2
+UPDATE integracion.conectores SET empresas = $1::bigint[], empresas_releidas_en = now(), empresas_releer_error_en = NULL,
+    empresas_releidas_ok_en = GREATEST(empresas_releidas_ok_en, $2::timestamptz), updated_at = now()
+WHERE id = $3
 `
 
 type FijarEmpresasReleidasParams struct {
 	Empresas []int64
+	LeidaEn  time.Time
 	ID       int64
 }
 
-// Las empresas activas que leyó Iris pasan a ser el alcance del conector.
+// Las empresas activas que leyó Iris pasan a ser el alcance del conector. @leida_en: cuándo empezó la
+// lectura a Argos (toda relectura aplicada, de cualquier origen).
 func (q *Queries) FijarEmpresasReleidas(ctx context.Context, arg FijarEmpresasReleidasParams) error {
-	_, err := q.db.Exec(ctx, fijarEmpresasReleidas, arg.Empresas, arg.ID)
+	_, err := q.db.Exec(ctx, fijarEmpresasReleidas, arg.Empresas, arg.LeidaEn, arg.ID)
 	return err
 }
 
@@ -2627,11 +2642,17 @@ func (q *Queries) MarcarEmpresaReleida(ctx context.Context, id int64) error {
 }
 
 const marcarEmpresasReleidas = `-- name: MarcarEmpresasReleidas :exec
-UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releer_error_en = NULL WHERE id = $1
+UPDATE integracion.conectores SET empresas_releidas_en = now(), empresas_releer_error_en = NULL,
+    empresas_releidas_ok_en = GREATEST(empresas_releidas_ok_en, $1::timestamptz) WHERE id = $2
 `
 
-func (q *Queries) MarcarEmpresasReleidas(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, marcarEmpresasReleidas, id)
+type MarcarEmpresasReleidasParams struct {
+	LeidaEn time.Time
+	ID      int64
+}
+
+func (q *Queries) MarcarEmpresasReleidas(ctx context.Context, arg MarcarEmpresasReleidasParams) error {
+	_, err := q.db.Exec(ctx, marcarEmpresasReleidas, arg.LeidaEn, arg.ID)
 	return err
 }
 

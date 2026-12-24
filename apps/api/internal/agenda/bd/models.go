@@ -1451,6 +1451,7 @@ type IntegracionConectore struct {
 	EmpresasRetiroPendiente      []int64
 	EmpresasRetiroPendienteEn    *time.Time
 	EmpresasReleerErrorEn        *time.Time
+	EmpresasReleidasOkEn         *time.Time
 }
 
 type IntegracionDatosTransito struct {

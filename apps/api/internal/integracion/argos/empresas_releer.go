@@ -203,6 +203,8 @@ type entradaAplicarEmpresas struct {
 	// Confirmados: los ids del plan que confirmó el administrador (solo con Confirmar).
 	Confirmados []int64        `json:"confirmar_retiro,omitempty"`
 	Empresas    []empresaLeida `json:"empresas"`
+	// LeidaEn: cuándo empezó la lectura a Argos (empresas_releidas_ok_en al aplicarla).
+	LeidaEn time.Time `json:"leida_en"`
 }
 
 // empresaReleida es lo que se compara en auditoria.cambios.
@@ -248,7 +250,7 @@ func (r *ReleerEmpresas) ejecutar(ctx context.Context, conectorID int64, origen 
 	if err != nil {
 		return ResultadoEmpresas{}, err
 	}
-	in := entradaAplicarEmpresas{ConectorID: conectorID, Origen: origen}
+	in := entradaAplicarEmpresas{ConectorID: conectorID, Origen: origen, LeidaEn: time.Now()}
 	if confirmados != nil && origen == RelecturaBoton {
 		in.Confirmar, in.Confirmados = true, confirmados
 	}
@@ -284,7 +286,7 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 	q := argosbd.New(t)
 	if in.SinRuta {
 		t.Anotar(map[string]any{"sin_ruta": true})
-		return res, q.MarcarEmpresasReleidas(ctx, in.ConectorID)
+		return res, q.MarcarEmpresasReleidas(ctx, argosbd.MarcarEmpresasReleidasParams{ID: in.ConectorID, LeidaEn: in.LeidaEn})
 	}
 	for _, e := range in.Empresas {
 		if e.Activa {
@@ -298,7 +300,7 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 		slog.Default().WarnContext(ctx, "argos: la relectura de empresas no trajo ninguna activa; no se toca nada",
 			"conector", in.ConectorID, "origen", in.Origen, "leidas", len(in.Empresas))
 		t.Anotar(map[string]any{"origen": in.Origen, "leidas": res.Leidas, "sin_activas": true})
-		return res, q.MarcarEmpresasReleidas(ctx, in.ConectorID)
+		return res, q.MarcarEmpresasReleidas(ctx, argosbd.MarcarEmpresasReleidasParams{ID: in.ConectorID, LeidaEn: in.LeidaEn})
 	}
 	existentes, err := q.EmpresasParaReleer(ctx)
 	if err != nil {
@@ -390,7 +392,7 @@ func (r *ReleerEmpresas) logica(ctx context.Context, t *auditoria.Tx, in entrada
 			return res, err
 		}
 	}
-	if err := r.fijarAlcance(ctx, t, q, in.ConectorID, con, plan, confirmado, &res); err != nil {
+	if err := r.fijarAlcance(ctx, t, q, in.ConectorID, in.LeidaEn, con, plan, confirmado, &res); err != nil {
 		return res, err
 	}
 	if marcaCambio || len(res.Retiradas)+len(res.Reactivadas) > 0 {
@@ -517,7 +519,7 @@ func (r *ReleerEmpresas) fijarRetiroPendiente(ctx context.Context, t *auditoria.
 // fijarAlcance: el alcance del conector suma las activas que trajo Argos. Sin el retiro confirmado
 // no pierde ninguna: también conserva las del plan que estaban en él (con el alcance vacío,
 // «cualquiera», quedan listadas). Con el retiro confirmado, salen las del plan.
-func (r *ReleerEmpresas) fijarAlcance(ctx context.Context, t *auditoria.Tx, q *argosbd.Queries, conectorID int64, con conectorbd.IntegracionConectore,
+func (r *ReleerEmpresas) fijarAlcance(ctx context.Context, t *auditoria.Tx, q *argosbd.Queries, conectorID int64, leidaEn time.Time, con conectorbd.IntegracionConectore,
 	plan []EmpresaPorRetirar, confirmado bool, res *ResultadoEmpresas) error {
 	nuevo := slices.Clone(con.Empresas)
 	agregar := func(id int64) {
@@ -544,7 +546,7 @@ func (r *ReleerEmpresas) fijarAlcance(ctx context.Context, t *auditoria.Tx, q *a
 	slices.Sort(nuevo)
 	antes := slices.Clone(con.Empresas)
 	slices.Sort(antes)
-	if err := q.FijarEmpresasReleidas(ctx, argosbd.FijarEmpresasReleidasParams{ID: conectorID, Empresas: nuevo}); err != nil {
+	if err := q.FijarEmpresasReleidas(ctx, argosbd.FijarEmpresasReleidasParams{ID: conectorID, Empresas: nuevo, LeidaEn: leidaEn}); err != nil {
 		return err
 	}
 	if !slices.Equal(antes, nuevo) {
@@ -652,7 +654,14 @@ func (m *Modulo) releerEnSegundoPlano(ctx context.Context, conectorID int64, ori
 const (
 	omitidoEmpresaFueraDeAlcance = "empresa_fuera_de_alcance"
 	omitidoEmpresaRetirada       = "empresa_retirada"
+	// omitidoEmpresaRetiradaSinConfirmar: el webhook de una empresa retirada llevaba más de
+	// TopeWebhookEmpresaRetirada sin que una relectura lo resolviera (Argos caído o sin respuesta).
+	omitidoEmpresaRetiradaSinConfirmar = "empresa_retirada_sin_confirmar"
 )
+
+// TopeWebhookEmpresaRetirada: un webhook de una empresa retirada se pospone, como mucho, esto desde
+// que llegó (recibido_en); pasado el plazo se descarta con empresa_retirada_sin_confirmar.
+const TopeWebhookEmpresaRetirada = 24 * time.Hour
 
 // ErrEsperaEmpresaRetirada: el webhook es de una empresa retirada y todavía no se puede releer (otra
 // relectura por webhook fue hace menos de EsperaRelecturaWebhook): Argos puede haberla reactivado,
@@ -678,17 +687,36 @@ func (e *ErrEsperaEmpresaRetirada) Error() string {
 // Con un Argos sin la lectura (404) o con la espera sin cumplir, una empresa desconocida sigue como
 // antes de la 0.18.0: cada evento valida su empresa (los que no la validan siguen igual). Una empresa
 // retirada se descarta solo después de una relectura que la confirme retirada (o con un Argos sin la
-// lectura, que no puede reactivarla): con la espera sin cumplir devuelve ErrEsperaEmpresaRetirada y,
+// lectura, que no puede reactivarla). Si una relectura aplicada (de cualquier origen:
+// empresas_releidas_ok_en) empezó a leer después de recibido, ya la confirmó y se descarta sin releer;
+// pasado TopeWebhookEmpresaRetirada desde recibido, se descarta con empresa_retirada_sin_confirmar.
+// Si no, con la espera sin cumplir devuelve ErrEsperaEmpresaRetirada y,
 // si Argos no responde al releer, el error de Argos, para que el job reintente (Argos puede haberla
 // reactivado y el webhook, p. ej. instalacion.aprovisionada, no se pierde). Si Argos no responde al
 // releer, la marca de la espera se devuelve (con el error anotado: la siguiente relectura por webhook
 // espera EsperaTrasErrorWebhook) y el webhook de una empresa desconocida sigue como antes de la 0.18.0.
-func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DBTX, conectorID, empresa int64) (string, error) {
+func (p *ProcesarEntrante) empresaDelWebhook(ctx context.Context, bd conector.DBTX, conectorID, empresa int64, recibido time.Time) (string, error) {
 	conocida, retirada, err := p.empresaConocida(ctx, bd, conectorID, empresa)
 	if err != nil || conocida {
 		return "", err
 	}
 	q := argosbd.New(bd)
+	if retirada {
+		// Una relectura aplicada que empezó a leer después de que llegó el webhook ya contestó: Argos
+		// la sigue dando retirada (si no, la habría reactivado). Se descarta sin volver a releer, así
+		// todos los webhooks de esa ventana salen con una sola lectura.
+		ok, err := q.EmpresasReleidasOK(ctx, conectorID)
+		if err != nil {
+			return "", err
+		}
+		if ok != nil && ok.After(recibido) {
+			return omitidoEmpresaRetirada, nil
+		}
+		// Tope: nunca se pospone sin fin.
+		if time.Since(recibido) > TopeWebhookEmpresaRetirada {
+			return omitidoEmpresaRetiradaSinConfirmar, nil
+		}
+	}
 	anterior, err := q.ReclamarRelecturaEmpresas(ctx, argosbd.ReclamarRelecturaEmpresasParams{
 		ConectorID: conectorID, Espera: EsperaRelecturaWebhook.Seconds(), EsperaError: EsperaTrasErrorWebhook.Seconds()})
 	if errors.Is(err, pgx.ErrNoRows) {

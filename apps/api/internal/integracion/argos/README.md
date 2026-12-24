@@ -804,7 +804,12 @@ internos que consume soporte:
   Un webhook de una empresa **retirada** solo se descarta tras una relectura que la confirme retirada (o
   con un Argos sin la ruta): con la espera sin cumplir el job lo pospone (`ErrEsperaEmpresaRetirada`,
   `river.JobSnooze`, sin gastar intentos) y con Argos caído reintenta con su espera, porque Argos pudo
-  reactivarla (p. ej. `instalacion.aprovisionada` no se pierde).
+  reactivarla (p. ej. `instalacion.aprovisionada` no se pierde). Para que no se acumulen: toda relectura
+  aplicada (webhook, revisión de cada hora, botón, sincronización) fija
+  `integracion.conectores.empresas_releidas_ok_en` con la hora en que empezó a leer de Argos, y un webhook
+  de una retirada recibido antes de esa hora se descarta (`empresa_retirada`) sin volver a releer: todos los
+  de una ventana salen con una sola lectura. Ninguno se pospone más de `TopeWebhookEmpresaRetirada` (24 h
+  desde `recibido_en`): pasado el plazo se descarta con `empresa_retirada_sin_confirmar`.
 - **Empresa retirada** (`nucleo.empresas.activa = false`): fuera de los selectores y de la empresa activa,
   solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Decidir`: lo que está en cola se
   pospone y sale al reactivarse; nunca queda enviado ni entregado), sin cron de SLA ni lectura de buzones. El estado de la conexión la muestra en `empresasRetiradas`.

@@ -93,7 +93,11 @@ clientes** y **nunca toca otra empresa**.
   que la confirme retirada. Si la última relectura por webhook fue hace menos de 5 min, el job del
   webhook se pospone (sin gastar intentos) y vuelve a mirar pasada la espera; si Argos no responde al
   releer, reintenta con su espera. Así un webhook de una empresa que Argos acaba de reactivar (p. ej.
-  `instalacion.aprovisionada`) no se pierde.
+  `instalacion.aprovisionada`) no se pierde. Toda relectura que termina bien (la del webhook, la de
+  cada hora, el botón o la sincronización) anota cuándo empezó a leer
+  (`empresas_releidas_ok_en`): los webhooks de una retirada que llegaron antes se descartan de una vez,
+  con esa sola lectura. Ninguno espera más de 24 h: pasado el plazo se descarta con
+  `empresa_retirada_sin_confirmar`.
 - **Empresa retirada.** Sale de los selectores y de la empresa activa (`identidad.EmpresasAccesibles`);
   quien la tenía puede pedirla con `X-Iris-Empresa` para leer (GET y HEAD) y cualquier otra petición
   responde 422 `empresa_retirada`. Nada suyo sale (WhatsApp, correo, push, voz ni escrituras a
@@ -105,7 +109,8 @@ clientes** y **nunca toca otra empresa**.
   `iris empresa demo --empresa N --confirmar "<nombre exacto de la empresa>"`: sin el nombre exacto no
   hace nada. Origen `admin`. `--quitar` la apaga si el origen es `admin`. Una empresa que Argos marcó
   como demo responde 422 `demo_de_argos` a `--quitar` solo. Al quitar la marca (también con `--forzar`)
-  **se desactivan los usuarios de demo de esa empresa** (por `usuarios.desactivar`: auditado, sesiones
+  **se desactivan los usuarios de demo de esa empresa** (los del registro del demo con correo
+  `@iris.argos-demo.invalid` y solo roles de demo; un usuario real nunca; por `usuarios.desactivar`: auditado, sesiones
   cerradas y `usuario.desactivado`), porque sus contraseñas se imprimieron en la consola. Repetir
   `--quitar` termina lo que una corrida cortada dejó; si se vuelve a marcar, se reactivan a mano desde
   Usuarios.

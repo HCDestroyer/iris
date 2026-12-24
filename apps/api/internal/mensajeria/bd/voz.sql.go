@@ -2634,6 +2634,22 @@ func (q *Queries) PermisosDeNumero(ctx context.Context, arg PermisosDeNumeroPara
 	return items, nil
 }
 
+const posponerMetaAjustesCanal = `-- name: PosponerMetaAjustesCanal :exec
+UPDATE mensajeria.voz_ajustes_canal SET meta_proximo_en = $1::timestamptz
+WHERE canal_id = $2 AND meta_estado = 'pendiente'
+`
+
+type PosponerMetaAjustesCanalParams struct {
+	Hasta   time.Time
+	CanalID int64
+}
+
+// Empresa retirada: los ajustes siguen pendientes, sin gastar intentos, y se vuelven a mirar en @hasta.
+func (q *Queries) PosponerMetaAjustesCanal(ctx context.Context, arg PosponerMetaAjustesCanalParams) error {
+	_, err := q.db.Exec(ctx, posponerMetaAjustesCanal, arg.Hasta, arg.CanalID)
+	return err
+}
+
 const quitarWebhookAdelantado = `-- name: QuitarWebhookAdelantado :exec
 UPDATE mensajeria.llamadas SET externo_webhook = NULL, sdp_respuesta = CASE WHEN $1::boolean THEN sdp_respuesta END, updated_at = now() WHERE id = $2
 `

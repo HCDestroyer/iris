@@ -42,6 +42,15 @@ type ResultadoMarcarEmpresa struct {
 	UsuariosDesactivados int `json:"usuarios_desactivados,omitempty"`
 }
 
+// rolesDemo: los códigos de los roles de demo (nucleo.RolDemo de cada rol base con variante).
+func rolesDemo() []string {
+	r := make([]string, 0, len(nucleo.RolesConDemo))
+	for _, rol := range nucleo.RolesConDemo {
+		r = append(r, nucleo.RolDemo(rol))
+	}
+	return r
+}
+
 // desactivarUsuariosDemo desactiva los usuarios de demo activos de la empresa (los del registro del
 // demo) por el caso de uso usuarios.desactivar: auditado, con sus sesiones cerradas y con
 // usuario.desactivado. Idempotente: los ya inactivos no se tocan. Devuelve cuántos desactivó.
@@ -49,8 +58,13 @@ func desactivarUsuariosDemo(ctx context.Context, d Dependencias, empresa int64) 
 	if d.Identidad == nil {
 		return 0, errors.New("demo: falta el módulo de identidad")
 	}
+	// Solo los usuarios de demo de verdad: del registro del demo, con el correo del dominio de demo y
+	// sin ningún rol que no sea de demo (un usuario real que quedó en el registro no se toca).
 	rows, err := d.Pool.Query(ctx, `SELECT u.id, u.version FROM demo.registro r JOIN nucleo.usuarios u ON u.id = r.entidad_id
-		WHERE r.entidad = 'usuario' AND r.empresa_id = $1 AND u.activo ORDER BY u.id`, empresa)
+		WHERE r.entidad = 'usuario' AND r.empresa_id = $1 AND u.activo AND lower(u.correo) LIKE '%@' || $2
+		  AND NOT EXISTS (SELECT 1 FROM nucleo.usuarios_roles ur JOIN nucleo.roles ro ON ro.id = ur.rol_id
+		                  WHERE ur.usuario_id = u.id AND NOT (ro.codigo = ANY($3::text[])))
+		ORDER BY u.id`, empresa, DominioCorreo, rolesDemo())
 	if err != nil {
 		return 0, err
 	}
