@@ -2,7 +2,7 @@ import type { OrdenVista, RutaCampo } from "@iris/sync";
 import { rutaMapa } from "@iris/sync/campo";
 import { describe, expect, it } from "vitest";
 import { comoLlegarA } from "./gps";
-import { avisosMapa, cercaDe, manejoParada, rellenoEncuadre, resumenRuta, sinTramos, textoEstadoParada, textoGuardada, textoTermina } from "./mapa";
+import { avisosMapa, cercaDe, manejoParada, rellenoEncuadre, resumenRuta, sinSobrante, sinTramos, textoEstadoParada, textoGuardada, textoTermina } from "./mapa";
 
 const AHORA = Date.parse("2026-12-23T16:00:00Z"); // 10:00 en Guatemala
 const orden = (id: number, parcial: Partial<OrdenVista> = {}) => ({ id, estado: "programada", reasignada: false, lat: 14.6, lon: -90.5, finalizadaEn: null, enSitioEn: null, pausadaDesde: null, ...parcial }) as OrdenVista;
@@ -55,6 +55,18 @@ describe("textos de «Mi ruta de hoy» en el mapa", () => {
         expect(resumenRuta(r)).toBe("1 de 3 hechas");
         expect(textoTermina(r)).toBeNull();
         expect([...r.paradas, r.siguiente].map((p) => p && manejoParada(p))).toEqual([null, null, null]);
+    });
+
+    it("hizo la 1 y las demás se movieron: lo que sobra del recorrido no sale como por recorrer", () => {
+        const trazo = [[-90.5, 14.6], [-90.51, 14.6], [-90.52, 14.6], [-90.53, 14.6]];
+        const movidas = { ...publicada, trazo, ordenIds: [1], paradas: [parada(1, 1)] };
+        const r = con([orden(1, { estado: "cerrada", lon: -90.51 })], movidas);
+        expect(r.trazoPorHacer.length).toBeGreaterThan(1);
+        expect(sinSobrante(r)).toMatchObject({ trazoPorHacer: [], trazoHecho: r.trazoHecho });
+        expect([resumenRuta(r), textoTermina(r)]).toEqual(["1 parada hecha", null]);
+        // Con algo pendiente no se toca.
+        const pendiente = con([orden(1, { estado: "cerrada" }), orden(2)], { ...publicada, trazo });
+        expect(sinSobrante(pendiente)).toBe(pendiente);
     });
 
     it("el encuadre siempre deja sitio para dibujar, también en una pantalla baja con letra grande", () => {

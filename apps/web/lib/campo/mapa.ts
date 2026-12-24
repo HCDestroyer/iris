@@ -19,6 +19,14 @@ export function sinTramos(r: Ruta): Ruta {
 }
 
 /**
+ * Sin nada pendiente no queda nada por recorrer: si sobra recorrido es de paradas que se movieron a
+ * otro día o se cancelaron, y ya no le toca.
+ */
+export function sinSobrante(r: Ruta): Ruta {
+    return r.faltan === 0 && r.trazoPorHacer.length > 0 ? { ...r, trazoPorHacer: [] } : r;
+}
+
+/**
  * Aire alrededor de la ruta al encuadrarla, además de lo que tapan los avisos y la hoja. En una
  * pantalla baja o con letra grande se reduce, para que siempre quede sitio donde dibujar.
  */

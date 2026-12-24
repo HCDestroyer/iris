@@ -307,8 +307,10 @@ export function LienzoRuta({
             m.easeTo({ center: centro, zoom: enfoque.en === "yo" ? Math.max(m.getZoom(), 15) : m.getZoom(), offset: [0, (arriba - abajo) / 2], duration: 400 });
             return;
         }
-        const soloRuta = cajaRuta(ruta);
-        const caja = yo && cercaDe(soloRuta, yo) ? cajaRuta(ruta, yo) : soloRuta;
+        // Con todo hecho se encuadra lo recorrido.
+        const linea = ruta.trazoPorHacer.length > 0 ? ruta : { ...ruta, trazoPorHacer: ruta.trazoHecho };
+        const soloRuta = cajaRuta(linea);
+        const caja = yo && cercaDe(soloRuta, yo) ? cajaRuta(linea, yo) : soloRuta;
         if (caja) {
             m.fitBounds(caja, { padding: { ...rellenoEncuadre(m.getContainer().clientHeight, arriba, abajo), left: 40, right: 40 }, maxZoom: 15, duration: primero ? 0 : 400 });
         }

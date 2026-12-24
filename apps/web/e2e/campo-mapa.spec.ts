@@ -339,6 +339,25 @@ test("todo hecho: solo queda el recorrido hecho y la tarjeta lo dice", async ({ 
     await expect(page.locator('[data-slot="acciones-parada"]')).toHaveCount(0);
 });
 
+test("hizo las primeras y las demás se movieron a otro día: no queda nada como por recorrer", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await simularTeselas(context);
+    const suyas = [101, 102];
+    const ruta = rutaPublicada({ ordenIds: suyas, paradas: (rutaPublicada().paradas ?? []).slice(0, 2) });
+    const api = await abrirMapa(page, { ordenes: ordenes().slice(0, 2), ruta });
+    await expect(page.locator('[data-slot="tarjeta-parada"]')).toContainText("Hotel Arboleda");
+    terminar(api, suyas);
+    await page.evaluate(() => ["offline", "online"].forEach((e) => window.dispatchEvent(new Event(e))));
+    await expect(page.locator('[data-slot="ruta-terminada"]')).toBeVisible({ timeout: 75_000 });
+    await expect(page.locator('[data-slot="resumen-ruta"]')).toHaveText("2 paradas hechas");
+    await expect(mapa(page)).toHaveAttribute("data-lineas", "hecho");
+    await expect.poll(() => pixeles(page, colores().hecho)).toBeGreaterThan(200);
+    expect(await pixeles(page, colores().porHacer)).toBeLessThan(50);
+    // Los 25 km eran de la ruta de siete paradas.
+    await page.getByRole("button", { name: "Ver las 2 paradas" }).click();
+    await expect(page.getByRole("heading", { name: "2 paradas", exact: true })).toBeVisible();
+});
+
 test("«Cómo llegar» va al mismo lugar en «Hoy», en el mapa y en la orden", async ({ page, context }) => {
     await simularTeselas(context);
     // La orden trae solo la latitud: vale la ubicación del cliente completa, no la mezcla de las dos.
