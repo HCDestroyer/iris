@@ -419,3 +419,21 @@ test("capturas del chat (390 px)", async ({ page, context }, info) => {
     await page.screenshot({ path: nombre("04-compositor-teclado") });
     await context.setOffline(false);
 });
+
+test("«Volver» de una conversación: desde la lista regresa a ella; por un enlace directo va al chat sin salir de Iris", async ({ page }) => {
+    await montar(page);
+    await page.goto("/campo?vista=chat");
+    await page.getByRole("link", { name: /^Cuadrilla Norte/ }).click();
+    await expect(page).toHaveURL(new RegExp(`conversacion=${CUADRILLA}$`));
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page).toHaveURL(/\/campo\?vista=chat$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Chat del equipo" })).toBeVisible();
+
+    // Enlace directo con otra página antes en el historial (`history.length` > 1).
+    await page.goto("about:blank");
+    await page.goto(`/campo?conversacion=${CUADRILLA}`);
+    await expect(hilo(page)).toBeVisible();
+    await page.getByRole("button", { name: "Volver", exact: true }).click();
+    await expect(page).toHaveURL(/\/campo\?vista=chat$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Chat del equipo" })).toBeVisible();
+});

@@ -31,6 +31,7 @@ import { ErrorTransporte } from "@iris/sync";
 import { useAhora } from "@/componentes/tickets/insignias";
 import { leerExif } from "@/lib/campo/exif";
 import { comprimirFoto } from "@/lib/campo/imagen";
+import { volverOIr } from "@/lib/historial";
 import { useChat, useChatOpcional, useConversacion, useFotoLocal } from "./chat-datos";
 import { useCampo } from "./contexto";
 import { HojaCampo } from "./hoja";
@@ -826,16 +827,13 @@ function Compositor({ conversacionId, placeholder }: { conversacionId: number; p
     );
 }
 
-/** Vuelve a la lista del chat (o a donde estaba, con el «Atrás» del navegador). */
+/**
+ * Vuelve a donde estaba (con el «Atrás» del navegador) si se llegó desde otra pantalla de Iris; si se
+ * entró por un enlace directo, a la lista del chat.
+ */
 function useVolver() {
     const { navegar } = useCampo();
-    return () => {
-        if (window.history.length > 1) {
-            window.history.back();
-        } else {
-            navegar({ tipo: "chat" });
-        }
-    };
+    return () => volverOIr(() => window.history.back(), () => navegar({ tipo: "chat" }));
 }
 
 export function ConversacionPantalla({ id }: { id: number }) {
