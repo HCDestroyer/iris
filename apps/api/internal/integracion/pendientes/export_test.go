@@ -13,3 +13,6 @@ func FijarLeerMarcas(f func(ctx context.Context, bd demo.Consultor, empresa int6
 	leerMarcas = f
 	return func() { leerMarcas = antes }
 }
+
+// ErrReemplazo expone errReemplazo (reintentar un cambio de tipo a la vez).
+var ErrReemplazo = errReemplazo

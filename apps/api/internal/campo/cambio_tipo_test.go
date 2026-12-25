@@ -544,3 +544,93 @@ func TestCambioTipoSinPlanesDeArgos(t *testing.T) {
 		t.Fatalf("crear sin Argos: %v", err)
 	}
 }
+
+// Una lectura del servicio que nadie pudo hacer (Argos respondió 4xx) y que alguien resuelve a mano no
+// deja el servicio con cambio_abierto para siempre.
+func TestCambioTipoLecturaResueltaAMano(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "internet", "{internet}", ptr(int64(77)))
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 30, Motivo: campo.MotivoQuitarInternet}))(t)
+	e.enSitio(o)
+	// Sin el servicio en Argos, la lectura responde 404.
+	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
+	e.mandar()
+	clave := fmt.Sprintf("iris:leer_servicio:%d:1", o.ID)
+	if f := e.pendiente(clave); f.Estado != pendientes.EstadoFallidoNegocio {
+		t.Fatalf("lectura: %+v", f)
+	}
+	crear := func() error {
+		_, err := e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 30, Motivo: campo.MotivoQuitarInternet})
+		return err
+	}
+	if err := crear(); codigoDe(err) != campo.MotivoCambioAbierto {
+		t.Fatalf("con la lectura rechazada sigue abierto: %v", err)
+	}
+	p := deber(pendientes.PorClave(context.Background(), pruebas.Pool(t), clave))(t)
+	deber(e.pend.ResolverManual.Ejecutar(e.cs, pendientes.EntradaResolverManual{ID: p.ID, Version: p.Version, Motivo: "Cambiado a mano en Argos"}))(t)
+
+	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioResuelto {
+		t.Fatalf("envío: %+v", d.CambioTipo.Envio)
+	}
+	if err := crear(); err != nil {
+		t.Fatalf("con la lectura resuelta a mano se puede pedir otro: %v", err)
+	}
+}
+
+// Dos personas pulsan «Reintentar» a la vez sobre el mismo cambiar_tipo rechazado: una lo reenvía y la
+// otra recibe 409 (nunca un 500 ni dos lecturas).
+func TestCambioTipoReintentarALaVez(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "internet", "{internet}", ptr(int64(77)))
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 30, Motivo: campo.MotivoQuitarInternet}))(t)
+	e.enSitio(o)
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":7}`, s))
+	e.falso.rechazar("/cambiar-tipo", "409:conflicto_version")
+	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
+	e.mandar()
+	p := deber(pendientes.PorClave(context.Background(), pruebas.Pool(t), fmt.Sprintf("iris:tipo:%d:1", o.ID)))(t)
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := e.pend.Reintentar.Ejecutar(e.cs, pendientes.EntradaReintentar{ID: p.ID, Version: p.Version})
+			errs <- err
+		}()
+	}
+	var ok, conflicto int
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case codigoDe(err) == "conflicto_version":
+			conflicto++
+		default:
+			t.Fatalf("el segundo reintento: %v", err)
+		}
+	}
+	if ok != 1 || conflicto != 1 {
+		t.Fatalf("reintentos a la vez: %d bien, %d con 409", ok, conflicto)
+	}
+	if n := contar(t, `SELECT count(*) FROM integracion.pendientes WHERE idempotency_key = $1`, fmt.Sprintf("iris:leer_servicio:%d:2", o.ID)); n != 1 {
+		t.Fatalf("lecturas nuevas: %d", n)
+	}
+}
+
+// Un rol propio con solo ordenes.crear_cambio_tipo (sin ordenes.crear) abre la orden de cambio de
+// tipo; la auditoría guarda las dos acciones.
+func TestCambioTipoSoloConSuPermiso(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "cable", "{cable}", nil)
+	ctx := pruebas.ContextoUsuarioEnEmpresa(pruebas.Pool(t), e.sup, 1, nucleo.PermOrdenesCrearCambioTipo, nucleo.PermOrdenesVer)
+	deber(e.m.OpcionesCambioTipo(ctx, campo.EntradaOpcionesCambioTipo{ClienteID: 990, ServicioID: s}))(t)
+	o := deber(e.m.CrearCambioTipo(ctx, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31, ClaveIdempotencia: "solo-" + pruebas.Unico()}))(t)
+	for _, accion := range []string{"ordenes.crear", "ordenes.crear_cambio_tipo"} {
+		if n := contar(t, `SELECT count(*) FROM auditoria.acciones WHERE accion = $1 AND entidad_id = $2 AND resultado = 'ok'`, accion, strconv.FormatInt(o.ID, 10)); n != 1 {
+			t.Fatalf("auditoría %s: %d", accion, n)
+		}
+	}
+	// ordenes.crear solo no abre un cambio de tipo.
+	sinPropio := pruebas.ContextoUsuarioEnEmpresa(pruebas.Pool(t), e.sup, 1, nucleo.PermOrdenesCrear)
+	if _, err := e.m.CrearCambioTipo(sinPropio, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31}); codigoDe(err) != "prohibido" {
+		t.Fatalf("solo ordenes.crear: %v", err)
+	}
+}

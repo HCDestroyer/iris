@@ -475,7 +475,7 @@ func (m *Modulo) nuevoCrearCambio() *auditoria.Caso[EntradaCrearCambioTipo, Orde
 			// La misma petición repetida devuelve su orden (antes de validar lo que pudo cambiar).
 			if idem := conIdempotencia(ctx, in.ClaveIdempotencia); idem != nil {
 				if previa, err := q.OrdenPorIdempotencia(ctx, idem); err == nil {
-					return m.CrearOrden.Caso.Ejecutar(ctx, EntradaCrearOrden{Tipo: tipoCambioTipo, ClaveIdempotencia: in.ClaveIdempotencia,
+					return m.crearOrdenCambio.Ejecutar(ctx, EntradaCrearOrden{Tipo: tipoCambioTipo, ClaveIdempotencia: in.ClaveIdempotencia,
 						ClienteID: previa.ClienteID, ServicioID: previa.ServicioID})
 				} else if !errors.Is(err, pgx.ErrNoRows) {
 					return Orden{}, err
@@ -557,7 +557,7 @@ func (m *Modulo) nuevoCrearCambio() *auditoria.Caso[EntradaCrearCambioTipo, Orde
 				nombre = "Plan " + strconv.FormatInt(in.plan.ID, 10)
 			}
 			descripcion := descripcionCambio(s.Componentes, destino, nombre, requiere, strings.TrimSpace(in.Descripcion))
-			o, err := m.CrearOrden.Caso.Ejecutar(ctx, EntradaCrearOrden{Tipo: tipoCambioTipo, ClienteID: &in.ClienteID, ServicioID: &in.ServicioID,
+			o, err := m.crearOrdenCambio.Ejecutar(ctx, EntradaCrearOrden{Tipo: tipoCambioTipo, ClienteID: &in.ClienteID, ServicioID: &in.ServicioID,
 				Descripcion: descripcion, ClaveIdempotencia: in.ClaveIdempotencia})
 			if err != nil {
 				return Orden{}, err
@@ -769,7 +769,8 @@ func envioDeClave(clave string) int32 {
 // cambioTipoAlCerrar encola, al cerrar con éxito y en la transacción del cierre, la lectura del servicio
 // en Argos (GET /servicios/:id). Con su respuesta (SuscribirCambioTipo) sale cambiar-tipo, con la version
 // leída, o cambiar-plan si Argos dice que el servicio sigue pendiente_instalacion (§13.4). Si un envío
-// anterior sigue en la cola o ya se hizo (la orden se reabrió y se cerró otra vez), no repite.
+// anterior sigue en la cola, se hizo, quedó agotado o se resolvió a mano (la orden se reabrió y se cerró
+// otra vez), no repite: solo tras un rechazo de negocio.
 func (m *Modulo) cambioTipoAlCerrar(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, f campobd.CampoOrden, tipo, resultado string) error {
 	if tipo != tipoCambioTipo {
 		return nil
@@ -786,9 +787,11 @@ func (m *Modulo) cambioTipoAlCerrar(ctx context.Context, t *auditoria.Tx, q *cam
 	if err != nil {
 		return err
 	}
-	if len(previos) > 0 && !slices.Contains([]string{"fallido_negocio", "agotado"}, previos[0].Estado) &&
-		previos[0].Estado != "resuelto_manual" {
-		t.Anotar(map[string]any{"cambio_tipo": "ya_enviado", "pendiente_id": previos[0].ID})
+	// Solo tras un rechazo de negocio (un 4xx: Argos no guardó la clave) sale otro envío con el n
+	// siguiente. Agotado (Argos pudo guardarlo: se reintenta con su clave), resuelto a mano (alguien ya
+	// lo hizo) o vivo: no se repite.
+	if len(previos) > 0 && previos[0].Estado != pendientes.EstadoFallidoNegocio {
+		t.Anotar(map[string]any{"cambio_tipo": "ya_enviado", "pendiente_id": previos[0].ID, "estado": previos[0].Estado})
 		return nil
 	}
 	disponible, err := argos.CambioTipoDisponible(ctx, t)

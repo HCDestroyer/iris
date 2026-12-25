@@ -494,7 +494,7 @@ JOIN campo.ordenes o ON o.id = c.orden_id
 LEFT JOIN integracion.pendientes p ON p.id = c.pendiente_id
 WHERE c.servicio_id = $1 AND (
     o.estado NOT IN ('cerrada', 'fallida', 'cancelada')
-    OR p.operacion = 'leer_servicio'
+    OR (p.operacion = 'leer_servicio' AND p.estado <> 'resuelto_manual')
     OR EXISTS (SELECT 1 FROM integracion.pendientes x WHERE x.entidad = 'orden' AND x.entidad_id = o.id::text
         AND x.operacion IN ('leer_servicio', 'cambiar_tipo', 'cambiar_plan') AND x.estado NOT IN ('hecho', 'resuelto_manual')))
 ORDER BY o.id DESC LIMIT 1
@@ -506,8 +506,8 @@ type CambioTipoAbiertoDeServicioRow struct {
 }
 
 // Un cambio de tipo vivo del mismo servicio (uno a la vez por servicio): la orden sin terminar o, ya
-// cerrada, con su envío a Argos todavía en la cola (una lectura cuyo cambio no salió, o un pendiente que
-// no está hecho ni resuelto a mano).
+// cerrada, con su envío a Argos todavía en la cola (una lectura cuyo cambio no salió y que nadie resolvió
+// a mano, o un pendiente que no está hecho ni resuelto a mano).
 func (q *Queries) CambioTipoAbiertoDeServicio(ctx context.Context, servicioID int64) (CambioTipoAbiertoDeServicioRow, error) {
 	row := q.db.QueryRow(ctx, cambioTipoAbiertoDeServicio, servicioID)
 	var i CambioTipoAbiertoDeServicioRow

@@ -146,9 +146,16 @@ func heredar(campo string, propio, delTicket *int64) (*int64, error) {
 }
 
 func (m *Modulo) nuevoCrearOrden() *auditoria.Caso[EntradaCrearOrden, Orden] {
+	return m.nuevoCrearOrdenCon(nucleo.PermOrdenesCrear)
+}
+
+// nuevoCrearOrdenCon: el mismo caso de uso (acción y auditoría ordenes.crear) con el permiso que lo
+// autoriza. La orden de cambio de tipo (B36) la abre crearCambio con ordenes.crear_cambio_tipo: ese
+// permiso basta, sin ordenes.crear, y su alcance por zona o cuadrilla es el que se mira.
+func (m *Modulo) nuevoCrearOrdenCon(permiso nucleo.Permiso) *auditoria.Caso[EntradaCrearOrden, Orden] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaCrearOrden, Orden]{
 		Accion:  "ordenes.crear",
-		Permiso: nucleo.PermOrdenesCrear,
+		Permiso: permiso,
 		Logica: sinDeadlockEn(func(ctx context.Context, t *auditoria.Tx, in EntradaCrearOrden) (Orden, error) {
 			if err := sinNulos(in); err != nil {
 				return Orden{}, err
@@ -311,10 +318,10 @@ func (m *Modulo) nuevoCrearOrden() *auditoria.Caso[EntradaCrearOrden, Orden] {
 			}
 
 			// Con alcance limitado, la orden debe caer en una zona o cuadrilla propia.
-			if global, zonas, cuadrillas := contexto.PermisosDe(ctx).Alcances(string(nucleo.PermOrdenesCrear)); !global &&
+			if global, zonas, cuadrillas := contexto.PermisosDe(ctx).Alcances(string(permiso)); !global &&
 				(datos.ZonaID == nil || !slices.Contains(zonas, *datos.ZonaID)) &&
 				(datos.CuadrillaID == nil || !slices.Contains(cuadrillas, *datos.CuadrillaID)) {
-				return Orden{}, fueraDeAlcance("Tu permiso ordenes.crear se limita a otras zonas o cuadrillas; indica una tuya")
+				return Orden{}, fueraDeAlcance("Tu permiso " + string(permiso) + " se limita a otras zonas o cuadrillas; indica una tuya")
 			}
 
 			f, err := q.CrearOrden(ctx, campobd.CrearOrdenParams{

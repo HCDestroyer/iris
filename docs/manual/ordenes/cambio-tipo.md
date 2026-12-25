@@ -41,5 +41,5 @@ Igual se puede: al cerrar, Iris le pide a Argos el cambio de plan del servicio p
 
 ## Permisos necesarios
 
-- Pedir el cambio y ver su precio: `ordenes.crear_cambio_tipo` (**Administrador** y **Supervisor**). Despacho y el técnico no lo tienen: el técnico nunca ve el precio.
+- Pedir el cambio y ver su precio: `ordenes.crear_cambio_tipo` (**Administrador** y **Supervisor**; basta este permiso, no hace falta además `ordenes.crear`). Despacho y el técnico no lo tienen: el técnico nunca ve el precio.
 - Elegir el router: `ordenes.registrar`.

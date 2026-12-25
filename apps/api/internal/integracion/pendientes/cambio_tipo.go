@@ -2,9 +2,12 @@ package pendientes
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	pendientesbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes/bd"
@@ -31,7 +34,7 @@ func (m *Modulo) reenviarCambioTipo(ctx context.Context, t *auditoria.Tx, q *pen
 	motivo := "Se reenvía con una lectura nueva de la versión del servicio"
 	viejo, err := q.ReemplazarPendiente(ctx, pendientesbd.ReemplazarPendienteParams{Motivo: motivo, ResueltoPor: usuario, Como: ComoReemplazado, Ahora: m.ahora(), ID: f.ID})
 	if err != nil {
-		return Pendiente{}, err
+		return Pendiente{}, errReemplazo(err, f.ID)
 	}
 	t.RegistrarCambios("pendiente", f.ID, map[string]any{"estado": f.Estado}, map[string]any{"estado": viejo.Estado, "resuelto_motivo": motivo})
 	actor := ""
@@ -71,4 +74,13 @@ func partesClaveTipo(clave string) (int64, int32, bool) {
 		return 0, 0, false
 	}
 	return orden, int32(n), true
+}
+
+// errReemplazo: el pendiente ya no estaba en fallido_negocio al reemplazarlo (otra persona lo reintentó
+// o lo resolvió a la vez): 409 conflicto_version, no un 500.
+func errReemplazo(err error, id int64) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nucleo.ConflictoVersion("pendiente", id)
+	}
+	return err
 }
