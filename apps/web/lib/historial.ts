@@ -20,16 +20,25 @@ function marcado(estado: unknown): boolean {
     return estado !== null && typeof estado === "object" && Boolean((estado as Estado)[DESDE_IRIS]);
 }
 
+/** Pantallas de entrada (login, autologin, contraseña, encuesta): volver a ellas no sirve. */
+const ENTRADAS = ["/entrar", "/sso/", "/soporte/entrar", "/cambiar-contrasena", "/encuesta"];
+
+function esEntrada(url: URL): boolean {
+    if (ENTRADAS.some((ruta) => url.pathname.startsWith(ruta))) return true;
+    return url.pathname === "/campo" && url.searchParams.has("entrar");
+}
+
 /**
  * La entrada sin marca es la primera del documento: hay Iris detrás si se llegó con una carga
  * completa desde otra pantalla suya (un enlace `<a>` normal, como los del manual): el `referrer` es
- * del mismo origen. La pantalla de entrar no cuenta (volver ahí no sirve).
+ * del mismo origen y el historial tiene algo detrás (una pestaña nueva abierta con Ctrl+clic trae
+ * `referrer` pero `history.length` 1: `back()` no haría nada). Las pantallas de entrada no cuentan.
  */
-function llegoDesdeIris(documento: Pick<Document, "referrer">, origen: string): boolean {
-    if (!documento.referrer) return false;
+function llegoDesdeIris(documento: Pick<Document, "referrer">, origen: string, largo: number): boolean {
+    if (!documento.referrer || largo <= 1) return false;
     try {
         const previa = new URL(documento.referrer);
-        return previa.origin === origen && !previa.pathname.startsWith("/entrar");
+        return previa.origin === origen && !esEntrada(previa);
     } catch {
         return false;
     }
@@ -37,11 +46,12 @@ function llegoDesdeIris(documento: Pick<Document, "referrer">, origen: string): 
 
 /** Detrás de la entrada actual hay otra pantalla de Iris (se llegó navegando dentro de Iris). */
 export function hayPantallaDetras(
-    historial: Pick<History, "state"> = window.history,
+    historial: Pick<History, "state"> & Partial<Pick<History, "length">> = window.history,
     documento: Pick<Document, "referrer"> = document,
     origen: string = window.location.origin,
 ): boolean {
-    return marcado(historial.state) || llegoDesdeIris(documento, origen);
+    const largo = historial.length ?? window.history.length;
+    return marcado(historial.state) || llegoDesdeIris(documento, origen, largo);
 }
 
 /** Historiales ya envueltos (uno por documento). */
@@ -79,7 +89,7 @@ export function instalarRastroHistorial(historial: History = window.history): ()
 export function volverOIr(
     atras: () => void,
     irAlOrigen: () => void,
-    historial: Pick<History, "state"> = window.history,
+    historial: Pick<History, "state"> & Partial<Pick<History, "length">> = window.history,
     documento: Pick<Document, "referrer"> = document,
 ): void {
     if (hayPantallaDetras(historial, documento)) atras();

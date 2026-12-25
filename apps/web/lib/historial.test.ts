@@ -35,11 +35,26 @@ describe("hayPantallaDetras", () => {
 
     it("la primera entrada cuenta si el documento se abrió desde otra pantalla de Iris (enlace normal)", () => {
         const origen = window.location.origin;
-        expect(hayPantallaDetras({ state: null }, { referrer: `${origen}/manual/tickets/detalle` }, origen)).toBe(true);
-        expect(hayPantallaDetras({ state: null }, { referrer: "https://correo.example.com/bandeja" }, origen)).toBe(false);
-        expect(hayPantallaDetras({ state: null }, { referrer: `${origen}/entrar?siguiente=%2Fmanual` }, origen)).toBe(false);
-        expect(hayPantallaDetras({ state: null }, { referrer: "no es una url" }, origen)).toBe(false);
-        expect(hayPantallaDetras({ state: null }, { referrer: "" }, origen)).toBe(false);
+        const detras = { state: null, length: 2 };
+        expect(hayPantallaDetras(detras, { referrer: `${origen}/manual/tickets/detalle` }, origen)).toBe(true);
+        expect(hayPantallaDetras(detras, { referrer: "https://correo.example.com/bandeja" }, origen)).toBe(false);
+        expect(hayPantallaDetras(detras, { referrer: `${origen}/entrar?siguiente=%2Fmanual` }, origen)).toBe(false);
+        expect(hayPantallaDetras(detras, { referrer: "no es una url" }, origen)).toBe(false);
+        expect(hayPantallaDetras(detras, { referrer: "" }, origen)).toBe(false);
+    });
+
+    it("una pestaña nueva (Ctrl+clic) trae referrer de Iris pero nada detrás: no cuenta", () => {
+        const origen = window.location.origin;
+        expect(hayPantallaDetras({ state: null, length: 1 }, { referrer: `${origen}/manual/tickets/detalle` }, origen)).toBe(false);
+    });
+
+    it("las pantallas de entrada (autologin, contraseña, encuesta, entrar a campo) no cuentan", () => {
+        const origen = window.location.origin;
+        const detras = { state: null, length: 3 };
+        for (const ruta of ["/sso/entrar", "/soporte/entrar", "/cambiar-contrasena", "/encuesta/abc", "/campo?entrar=1"]) {
+            expect(hayPantallaDetras(detras, { referrer: `${origen}${ruta}` }, origen)).toBe(false);
+        }
+        expect(hayPantallaDetras(detras, { referrer: `${origen}/campo` }, origen)).toBe(true);
     });
 
     it("estados raros (null, texto) no rompen ni cuentan", () => {
