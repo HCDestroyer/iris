@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ProveedorApariencia } from "@/componentes/apariencia/proveedor-apariencia";
 import { ProveedorConfirmaciones } from "@/componentes/proveedor-confirmaciones";
 import { ProveedorTema } from "@/componentes/proveedor-tema";
+import { RastroHistorial } from "@/componentes/rastro-historial";
 import { leerAparienciaPublica } from "@/lib/apariencia/leer";
 import { cssTema, ID_ESTILO_TEMA, temaInicial } from "@/lib/apariencia/tema";
 import "./globals.css";
@@ -36,6 +37,7 @@ export default async function LayoutRaiz({ children }: { children: ReactNode }) 
                 <style id={ID_ESTILO_TEMA}>{cssTema(apariencia.paleta)}</style>
             </head>
             <body className="bg-background font-sans text-foreground antialiased">
+                <RastroHistorial />
                 <ProveedorTema temaInicial={temaInicial(apariencia.modoPredeterminado)} nonce={nonce}>
                     <ProveedorApariencia inicial={apariencia}>
                         <div className="app-aura" aria-hidden="true" />
