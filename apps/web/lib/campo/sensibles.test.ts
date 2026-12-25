@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { olvidarAlCerrarSesion, sesionPerdidaPor401, vigilarSesionPerdida, type MotorVigilado } from "./sensibles";
-import { sensiblesAOlvidar } from "./sesion";
+import { limpiezaDeBases } from "./sesion";
 
 type Estado = ReturnType<MotorVigilado["obtenerEstado"]>;
 
@@ -68,7 +68,7 @@ describe("datos del titular con la app abierta (§3.4.8)", () => {
         expect(todas).toHaveBeenCalledTimes(1);
         await expect(olvidarAlCerrarSesion({ todas: () => Promise.reject(new Error("idb")) })).resolves.toBeUndefined();
         // Y al volver a la app tras cerrar sin señal, también.
-        expect(sensiblesAOlvidar("conectate", undefined, "sesion_cerrada")).toEqual({});
-        expect(sensiblesAOlvidar("conectate", undefined, "sin_verificar")).toBeNull();
+        expect(limpiezaDeBases("conectate", undefined, "sesion_cerrada")).toEqual({ modo: "sin_sesion" });
+        expect(limpiezaDeBases("conectate", undefined, "sin_verificar")).toBeNull();
     });
 });

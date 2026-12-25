@@ -20,8 +20,12 @@ todo lo que hace se guarda primero en el teléfono con `@iris/sync` (IndexedDB) 
   - Antes de cada envío o bajada (lote, alta y tus de adjuntos, paquete, cambios) el motor
     comprueba con `GET /yo` que la sesión del navegador es del dueño de la cola (y de su empresa).
     Si entró otra persona, el motor se detiene y se desmonta sin enviar nada («Entró otra persona
-    en este navegador»); su cola queda intacta en su base y sale cuando vuelve a entrar. Un 409
+    en este navegador»). Al continuar, las bases de las demás personas se borran enteras, también su
+    cola sin enviar, y se avisa cuántos cambios se perdieron (contrato `sync.md` §1). Un 409
     `dispositivo_ajeno` se trata igual (sesión), nunca se regenera el dispositivo.
+  - **Sesión vencida o revocada (401),** con la app abierta o al abrirla: se borra de todas las bases
+    lo que vino del servidor (órdenes, clientes, adjuntos subidos, caché del chat), lo sensible y las
+    teselas guardadas; la cola sin enviar queda para su dueño y sale cuando él vuelve a entrar.
   - **Abrir sin señal:** solo con la sesión guardada de un `GET /yo` correcto de ese usuario de
     hace menos de 12 h (`NEXT_PUBLIC_IRIS_CAMPO_HORAS_SIN_SENAL`) y sin cierre de sesión; si no,
     «Conéctate para entrar». A los 7 días la sesión guardada se borra.

@@ -4,7 +4,7 @@ import { Aviso, avisar, Boton, Cargando, EstadoVacio, MarcaIris } from "@iris/ui
 import { Building2, KeyRound, LogOut, RefreshCw, UserRoundX, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorApi } from "@/lib/api/errores";
-import { abrirMotor, type MotorAbierto } from "@/lib/campo/motor";
+import { abrirMotor, nombreBase, type MotorAbierto } from "@/lib/campo/motor";
 import { olvidarAlCerrarSesion, vigilarSesionPerdida } from "@/lib/campo/sensibles";
 import { olvidarTeselas, prepararTeselas } from "@/lib/campo/teselas";
 import { dependenciasNavegador, olvidarTurno, RastreadorUbicacion } from "@/lib/campo/ubicacion";
@@ -21,13 +21,13 @@ import {
     olvidarSesion,
     recordarUsuario,
     sesionDesdeYo,
+    limpiezaDeBases,
     sesionGuardada,
-    sensiblesAOlvidar,
     usableSinSenal,
     CODIGO_CAMBIO_CONTRASENA,
     type SesionCampo,
 } from "@/lib/campo/sesion";
-import { avisoSinConexion, TEXTO_SENSIBLES_BORRADAS } from "@iris/sync/campo";
+import { avisoSinConexion, TEXTO_SENSIBLES_BORRADAS, textoCambiosAjenosBorrados } from "@iris/sync/campo";
 import { AlmacenDexie } from "@iris/sync/dexie";
 import { ProveedorHistorial } from "./acciones-orden";
 import { ProveedorAgenda } from "./agenda-datos";
@@ -142,18 +142,26 @@ export function AppCampo() {
         };
     }, [intento]);
 
-    // Los datos del titular de la cola no se quedan sin la sesión de su técnico (§3.4.8): sin sesión
-    // (401, revocada o sin entrar) se olvidan de todas las bases; al entrar, de las de otras personas.
+    // Los datos de las bases de campo no se quedan sin la sesión de su dueño (sync.md §1, §3.4.8):
+    // sin sesión (401 por sesión vencida o revocada, o sin entrar) se borra de todas lo que vino del
+    // servidor y lo sensible, y la cola queda para su dueño; al entrar una persona, las bases de las
+    // demás se borran enteras y, si tenían cambios sin enviar, se avisa.
     const usuarioLista = arranque.fase === "lista" ? arranque.sesion.usuarioId : undefined;
     useEffect(() => {
-        const olvidar = sensiblesAOlvidar(arranque.fase, usuarioLista, arranque.fase === "conectate" ? arranque.motivo : undefined);
-        if (olvidar) {
-            void AlmacenDexie.olvidarSensiblesDeTodas(olvidar).catch(() => undefined);
+        const limpieza = limpiezaDeBases(arranque.fase, usuarioLista, arranque.fase === "conectate" ? arranque.motivo : undefined);
+        if (limpieza) {
+            void AlmacenDexie.limpiarBasesDeCampo(limpieza)
+                .then(({ descartadas }) => {
+                    const aviso = textoCambiosAjenosBorrados(descartadas);
+                    if (aviso) avisar({ tono: "warning", titulo: aviso, duracion: 0 });
+                })
+                .catch(() => undefined);
         }
-        // Lo visto del mapa, igual: sin sesión se borra; si entró otra persona, también.
+        // Lo visto del mapa (caché del service worker), igual: sin sesión se borra; si entró otra
+        // persona, también (prepararTeselas cambia de dueño y borra las del anterior).
         if (usuarioLista !== undefined) {
             void prepararTeselas(usuarioLista);
-        } else if (olvidar) {
+        } else if (limpieza) {
             void olvidarTeselas();
         }
     }, [arranque, usuarioLista]);
@@ -210,7 +218,7 @@ export function AppCampo() {
                     titulo={arranque.motivo === "sesion_cerrada" ? "Cerraste sesión en este teléfono" : "Conéctate para entrar"}
                     descripcion={
                         arranque.motivo === "sesion_cerrada"
-                            ? "Conéctate para entrar de nuevo. Lo que quedó sin enviar se guarda y se envía cuando su técnico vuelva a entrar."
+                            ? "Conéctate para entrar de nuevo. Lo que quedó sin enviar se guarda y se envía cuando su técnico vuelva a entrar; si entra otra persona, se borra."
                             : "Para abrir Iris Campo sin señal, antes tienes que haber entrado con señal en las últimas horas."
                     }
                     accion={
@@ -230,7 +238,7 @@ export function AppCampo() {
                 <EstadoVacio
                     icono={UserRoundX}
                     titulo="Entró otra persona en este navegador"
-                    descripcion={`No se envió nada. Lo pendiente de ${arranque.nombre} sigue guardado en este teléfono y se enviará cuando vuelva a entrar.`}
+                    descripcion={`No se envió nada con su sesión. Al continuar se borra de este teléfono lo de ${arranque.nombre}, también lo que no alcanzó a enviar.`}
                     accion={
                         <Boton tamano="lg" onClick={() => window.location.reload()}>
                             <KeyRound aria-hidden />
@@ -408,16 +416,23 @@ function ConMotor({
         };
     }, [abierto]);
 
-    // Un 401 con la app abierta (sesión vencida o revocada): lo sensible se olvida en el momento.
+    // Un 401 con la app abierta (sesión vencida o revocada): en el momento se borra lo que vino del
+    // servidor (órdenes, chat, adjuntos subidos), lo sensible y las teselas, de esta base y de las
+    // demás, igual que al cerrar sesión conservando lo pendiente. La cola queda para su dueño.
     useEffect(() => {
         if (!abierto) {
             return undefined;
         }
+        const base = nombreBase({ usuarioId: sesion.usuarioId, empresaId: empresa });
         return vigilarSesionPerdida(abierto.motor, {
-            propias: () => abierto.almacen.olvidarSensibles(),
-            todas: () => Promise.all([AlmacenDexie.olvidarSensiblesDeTodas({}), olvidarTeselas()]),
+            propias: async () => {
+                await abierto.motor.olvidarDatosDelServidor();
+                await abierto.almacen.olvidarSensibles();
+                await abierto.chat.olvidarCache();
+            },
+            todas: () => Promise.all([AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", exceptoBase: base }), olvidarTeselas()]),
         });
-    }, [abierto]);
+    }, [abierto, sesion.usuarioId, empresa]);
 
     const cerrarSesion = useCallback<CerrarSesion>(
         async ({ conservarPendientes }) => {
@@ -446,8 +461,10 @@ function ConMotor({
                 await almacen.borrar();
             }
             olvidarSesion(sesion.usuarioId);
-            // Con o sin señal: lo sensible de todas las bases de campo de este navegador (§3.4.8).
-            await olvidarAlCerrarSesion({ todas: () => AlmacenDexie.olvidarSensiblesDeTodas({}) });
+            // Con o sin señal: de las demás bases de campo de este navegador, lo del servidor y lo
+            // sensible (sync.md §1, §3.4.8); esta ya se limpió arriba.
+            const base = nombreBase({ usuarioId: sesion.usuarioId, empresaId: empresa });
+            await olvidarAlCerrarSesion({ todas: () => AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", exceptoBase: base }) });
             await olvidarTeselas();
             try {
                 await cerrarSesionApi();
