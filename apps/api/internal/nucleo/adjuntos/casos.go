@@ -228,11 +228,30 @@ type entradaConsultar struct {
 	ID uuid.UUID
 }
 
+// cargarSubida: el adjunto para seguir su subida (HEAD y PATCH de tus). Solo quien lo registró (la
+// misma persona o el mismo usuario del token; ninguno si lo registró el sistema) puede consultarla o
+// escribir en ella: cualquier otro, aunque pueda subir a la misma entidad, recibe 404, como si no
+// existiera (no se revela su id ni se le deja sabotear la evidencia de otro).
+func cargarSubida(ctx context.Context, t *auditoria.Tx, id uuid.UUID) (Adjunto, error) {
+	a, err := cargar(ctx, t, id, UsoSubir)
+	if err != nil {
+		return Adjunto{}, err
+	}
+	var actor *int64
+	if ac := t.Actor(); ac.EsUsuario() {
+		actor = &ac.ID
+	}
+	if !mismoUsuario(a.SubidoPor, actor) {
+		return Adjunto{}, nucleo.NoEncontrado("")
+	}
+	return a, nil
+}
+
 func nuevoConsultar(*Modulo) *auditoria.Caso[entradaConsultar, Adjunto] {
 	return auditoria.Nuevo(auditoria.Caso[entradaConsultar, Adjunto]{
 		Accion: "adjuntos.consultar_subida", Permiso: nucleo.PermAdjuntosSubir, AuditarExito: sinAuditar[Adjunto],
 		Logica: func(ctx context.Context, t *auditoria.Tx, in entradaConsultar) (Adjunto, error) {
-			return cargar(ctx, t, in.ID, UsoSubir)
+			return cargarSubida(ctx, t, in.ID)
 		},
 	})
 }
@@ -262,7 +281,7 @@ func nuevoPrepararSubida(*Modulo) *auditoria.Caso[entradaPreparar, Adjunto] {
 	return auditoria.Nuevo(auditoria.Caso[entradaPreparar, Adjunto]{
 		Accion: "adjuntos.subir", Permiso: nucleo.PermAdjuntosSubir, AuditarExito: sinAuditar[Adjunto],
 		Logica: func(ctx context.Context, t *auditoria.Tx, in entradaPreparar) (Adjunto, error) {
-			a, err := cargar(ctx, t, in.ID, UsoSubir)
+			a, err := cargarSubida(ctx, t, in.ID)
 			if err != nil {
 				return Adjunto{}, err
 			}

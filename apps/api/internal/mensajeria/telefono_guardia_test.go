@@ -97,9 +97,18 @@ func (b *bancoTelefono) encenderGuardia() {
 // anonima: un POST sin sesión ni token (el botón de la notificación).
 func (b *bancoTelefono) anonima(ruta string, cuerpo any) respuesta {
 	b.t.Helper()
+	return b.anonimaDesde("", ruta, cuerpo)
+}
+
+// anonimaDesde: como anonima, desde la IP dada (vacía: la de httptest).
+func (b *bancoTelefono) anonimaDesde(ip, ruta string, cuerpo any) respuesta {
+	b.t.Helper()
 	crudo, _ := json.Marshal(cuerpo)
 	req := httptest.NewRequest(http.MethodPost, rutaMsj+ruta, bytes.NewReader(crudo))
 	req.Header.Set("Content-Type", "application/json")
+	if ip != "" {
+		req.RemoteAddr = ip + ":40000"
+	}
 	w := httptest.NewRecorder()
 	b.h.ServeHTTP(w, req)
 	r := respuesta{status: w.Code, h: w.Header()}
@@ -310,8 +319,9 @@ func TestTelefonoGuardiaAbrirTimbreAjeno(t *testing.T) {
 	b.exigir(b.api(b.agente, http.MethodPost, "/telefono/abrir", map[string]any{"dispositivo": "app", "timbreId": "0193aaaa-0000-7000-8000-000000000099"}), http.StatusNotFound)
 }
 
-// El rechazo sin sesión: los inválidos no se auditan y, pasado el tope global, 429 con Retry-After.
-// Un timbre vencido con la clave correcta: 410; la revisión de las guardias lo pasa a «fallido» sin clave.
+// El rechazo sin sesión: los inválidos no se auditan y, pasado el tope global, 429 con Retry-After; una
+// clave válida entra igual (M1). Un timbre vencido con la clave correcta: 410; la revisión de las guardias
+// lo pasa a «fallido» sin clave.
 func TestTelefonoGuardiaRechazoPublicoTopesYVencidos(t *testing.T) {
 	b := nuevoBancoGuardia(t)
 	clave := "clave-vencida-0123456789abcdefghijklmnop"
@@ -328,20 +338,57 @@ func TestTelefonoGuardiaRechazoPublicoTopesYVencidos(t *testing.T) {
 	}
 	antes := b.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'telefono.rechazar_timbre'`)
 	var ultimo respuesta
+	// Desde muchas IPs (ninguna llega a su máximo por IP), hasta pasar el tope global.
 	for i := 0; i <= mensajeria.TopeTimbresInvalidos; i++ {
-		ultimo = b.anonima("/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": strings.Repeat("z", 43)})
+		ip := fmt.Sprintf("198.51.100.%d", i+1)
+		ultimo = b.anonimaDesde(ip, "/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": strings.Repeat("z", 43)})
 	}
 	b.exigirProblema(ultimo, http.StatusTooManyRequests, "demasiados_intentos")
 	if ultimo.h.Get("Retry-After") == "" {
 		t.Fatal("sin Retry-After")
 	}
-	// Ya excedido: 429 antes de mirar la base, también con la clave correcta.
-	b.exigir(b.anonima("/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": clave}), http.StatusTooManyRequests)
 	if n := b.contar(`SELECT count(*) FROM auditoria.acciones WHERE accion = 'telefono.rechazar_timbre'`); n != antes {
 		t.Fatalf("los rechazos inválidos se auditaron: %d", n-antes)
 	}
 	if b.m.RechazosTimbreSinAuditar() < int64(mensajeria.TopeTimbresInvalidos) {
 		t.Fatalf("sin contar: %d", b.m.RechazosTimbreSinAuditar())
+	}
+	// Con el tope global excedido, una clave válida entra igual: el timbre que suena se rechaza (200) y el
+	// vencido con su clave da 410, no 429.
+	claveViva := "clave-viva-0123456789abcdefghijklmnopqr"
+	vivo := b.insertarTimbre(b.agente.id, 1, claveViva, b.ahoraPrueba().Add(time.Hour))
+	r := b.anonimaDesde("203.0.113.9", "/telefono/timbres/"+vivo+"/rechazar", map[string]any{"clave": claveViva})
+	b.exigir(r, http.StatusOK)
+	if r.cuerpo["estado"] != "rechazado" {
+		t.Fatalf("rechazo con el tope excedido: %v", r.cuerpo)
+	}
+	b.exigirProblema(b.anonimaDesde("203.0.113.9", "/telefono/timbres/"+vencido+"/rechazar", map[string]any{"clave": clave}),
+		http.StatusGone, "timbre_terminado")
+}
+
+// M1: el freno de las claves inválidas es por IP. La IP que abusa recibe 429 (también con una clave
+// válida, sin tocar la base); otra IP rechaza su timbre con normalidad.
+func TestTelefonoGuardiaRechazoPublicoLimitePorIP(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	clave := "clave-por-ip-0123456789abcdefghijklmnop"
+	timbre := b.insertarTimbre(b.agente.id, 1, clave, b.ahoraPrueba().Add(time.Hour))
+	const abusa, otra = "203.0.113.66", "198.51.100.66"
+	for range mensajeria.MaxTimbresInvalidosPorIP {
+		b.exigirProblema(b.anonimaDesde(abusa, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("q", 43)}),
+			http.StatusNotFound, "timbre_no_encontrado")
+	}
+	r := b.anonimaDesde(abusa, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave})
+	b.exigirProblema(r, http.StatusTooManyRequests, "demasiados_intentos")
+	if r.h.Get("Retry-After") == "" {
+		t.Fatal("429 por IP sin Retry-After")
+	}
+	// Otra IP no paga lo de la primera: con una clave inválida, 404; con la suya, 200.
+	b.exigirProblema(b.anonimaDesde(otra, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("q", 43)}),
+		http.StatusNotFound, "timbre_no_encontrado")
+	r = b.anonimaDesde(otra, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave})
+	b.exigir(r, http.StatusOK)
+	if r.cuerpo["estado"] != "rechazado" {
+		t.Fatalf("rechazo desde otra IP: %v", r.cuerpo)
 	}
 }
 

@@ -287,6 +287,24 @@ If Argos runs on the same server and Iris reaches it through a private address, 
 `IRIS_ARGOS_REDES_PERMITIDAS` (otherwise the SSRF protection blocks it). If Iris reaches Argos
 through its public HTTPS name, leave it empty.
 
+### AI assistant network
+
+Each company's admin writes the URL of its AI provider (Settings › AI assistant). Iris connects to it
+from the `mensajeria` service, so the install decides where that URL may point:
+
+| Variable | Use |
+| --- | --- |
+| `IRIS_ASISTENTE_REDES_PERMITIDAS` | Internal networks (CIDR or IP, comma separated) where a provider may live, e.g. the ISP's AI server LAN: `10.20.0.0/24`. **Empty = any private IP** (the previous behaviour, so existing installs keep working). With a list, a non-public IP (private, CGNAT, reserved) is only allowed inside it; public IPs (OpenAI, Anthropic, OpenRouter…) are always allowed. Set it: an empty list lets any company admin probe your LAN |
+| `IRIS_RED_COMPOSE` | The compose subnet (default `172.28.10.0/24`). The compose file passes it to `mensajeria`, and the provider can **never** point there (Postgres, Redis, MinIO, the API), even if it is inside `IRIS_ASISTENTE_REDES_PERMITIDAS` |
+| `IRIS_ASISTENTE_PERMITIR_LOOPBACK` | `true` only if Ollama runs on the same host as `mensajeria` (false) |
+
+Loopback (without the flag above), link-local and cloud metadata are always blocked. The rule is checked
+when the URL is saved and again on every connection, with the IP already resolved, so a name that
+later resolves somewhere else (DNS rebinding) is cut before connecting. A URL outside the rule is a
+422 `url_no_permitida`; a name that resolves outside it fails the test with "dirección no permitida".
+The Iris AI server ([servidor-ia](servidor-ia.md)) is linked by the install admin and does not use
+these variables.
+
 ## 4. Mail (real SMTP)
 
 Production has no Mailpit. Support mailboxes are created in the panel (Support → Mailboxes): each one

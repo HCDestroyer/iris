@@ -352,9 +352,12 @@ el `token_portal` bajo `/api/v1/integraciones/argosisp/portal/clientes/{cliente_
   { token, calificacion 1–5, comentario? ≤ 1000 }` (guarda IP y User-Agent ≤ 255). Repetir la misma
   respuesta → 200 sin cambios; otra → 409 `encuesta_respondida`; vencida → 410 `encuesta_vencida`;
   anulada → 410 `encuesta_anulada`. Token inválido → 404 `encuesta_no_encontrada` sin auditar
-  (contados, log con muestreo); más de 1000 inválidos por minuto → 429 `demasiados_intentos`, y
-  mientras dure la ventana, 429 antes de abrir la transacción. Token y comentario como `***` en la
-  auditoría.
+  (contados, log con muestreo); más de 1000 inválidos por minuto (de todos) → los inválidos responden
+  429 `demasiados_intentos` en vez de 404, pero un token válido siempre entra (el caso de uso se
+  ejecuta siempre, como el canje del portal). El freno es por IP (la real, con
+  `IRIS_PROXIES_CONFIABLES`): una IP con 30 tokens inválidos en 10 minutos recibe 429 con
+  `Retry-After` antes de abrir la transacción; las demás IP no lo pagan (`nucleo.LimiteIP`). Token y
+  comentario como `***` en la auditoría.
 
 ## Rendimiento (prueba de carga de I5)
 

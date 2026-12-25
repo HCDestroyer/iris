@@ -13,6 +13,13 @@ const etiquetaEncuestas = "encuestas"
 
 type entradaConsultarPublica struct {
 	Body EntradaEncuestaPublica
+	ip   string
+}
+
+// Resolve implementa huma.Resolver: toma la IP remota (para el límite por IP).
+func (e *entradaConsultarPublica) Resolve(ctx huma.Context) []error {
+	e.ip = nucleo.HostDe(ctx.RemoteAddr())
+	return nil
 }
 
 // entradaResponderPublica lleva además la IP del cliente (RemoteAddr ya viene corregido por el
@@ -79,12 +86,12 @@ func (m *Modulo) registrarEncuestas(api huma.API) {
 		"Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos "+
 			"(número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada "+
 			"personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto "+
-			"(de todos), 429 `demasiados_intentos` con `Retry-After`, sin tocar la base."),
+			"(de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre "+
+			"entra. Una IP con 30 tokens inválidos en 10 minutos recibe 429 `demasiados_intentos` sin tocar la base."),
 		func(ctx context.Context, in *entradaConsultarPublica) (*cuerpo[EncuestaPublica], error) {
-			if err := m.TopeEncuestasExcedido(); err != nil {
-				return nil, err
-			}
-			return responder(m.VerEncuestaPublica.Ejecutar(ctx, in.Body))
+			return responder(m.AccesoPublicoEncuesta(in.ip, func() (EncuestaPublica, error) {
+				return m.VerEncuestaPublica.Ejecutar(ctx, in.Body)
+			}))
 		})
 
 	huma.Register(api, operacionPublica("responderEncuestaPublica", "responder", "Responder una encuesta (público)",
@@ -94,11 +101,10 @@ func (m *Modulo) registrarEncuestas(api huma.API) {
 			"consultar. Guarda la IP y el User-Agent. Emite `encuesta.respondida` (`alerta: true` con calificación ≤ 2). "+
 			"El token y el comentario quedan como `***` en la auditoría.", http.StatusConflict, http.StatusGone),
 		func(ctx context.Context, in *entradaResponderPublica) (*cuerpo[EncuestaPublica], error) {
-			if err := m.TopeEncuestasExcedido(); err != nil {
-				return nil, err
-			}
 			e := in.Body
 			e.IP, e.UserAgent = in.ip, in.UserAgent
-			return responder(m.ResponderEncuesta.Ejecutar(ctx, e))
+			return responder(m.AccesoPublicoEncuesta(in.ip, func() (EncuestaPublica, error) {
+				return m.ResponderEncuesta.Ejecutar(ctx, e)
+			}))
 		})
 }

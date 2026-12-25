@@ -245,6 +245,8 @@ services:
       <<: *api-env
       IRIS_MENSAJERIA_PUERTO: '8081'
       IRIS_PROXIES_CONFIABLES: ${IRIS_MENSAJERIA_PROXIES_CONFIABLES:-${IRIS_WEB_IP:-172.28.10.10}/32,${IRIS_API_IP:-172.28.10.11}/32}
+      # El proveedor del asistente de IA (lo pone cada empresa) nunca puede estar en la red del compose.
+      IRIS_RED_COMPOSE: ${IRIS_RED_COMPOSE:-172.28.10.0/24}
     volumes: *api-volumes
     depends_on: *api-depende
     healthcheck:

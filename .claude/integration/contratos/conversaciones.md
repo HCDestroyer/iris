@@ -1786,7 +1786,10 @@ no trae `clave`, responde **422 `clave_requerida`** (campo `clave`): hay que esc
 mandar `""` para quitarla. Vale para todos los proveedores, Ollama incluido.
 
 **URL (la pone un admin):** solo `http`/`https`, sin usuario/contraseña ni parámetros. Se permiten
-IP privadas y de la LAN (Ollama suele estar ahí). Se bloquean siempre link-local y metadata
+IP privadas y de la LAN (Ollama suele estar ahí), pero si la instalación define
+`IRIS_ASISTENTE_REDES_PERMITIDAS` (CIDR), una IP no pública (privada, CGNAT, reservada) solo se
+permite dentro de esas redes; las públicas siguen permitidas. La subred de los servicios de la
+instalación (`IRIS_RED_COMPOSE`) se bloquea siempre. Se bloquean siempre link-local y metadata
 (`169.254.0.0/16`, `fe80::/10`, `fd00:ec2::254`, `100.100.100.200`, `168.63.129.16`), NAT64
 (`64:ff9b::/96`), Teredo (`2001::/32`), IPv4-compatible (`::/96`), 6to4 (`2002::/16`) con una IPv4
 embebida no permitida, `0.0.0.0`/`::` y multicast. **Loopback** (`127.0.0.0/8`, `::1`, `localhost`)

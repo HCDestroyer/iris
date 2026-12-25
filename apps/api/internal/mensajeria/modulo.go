@@ -30,6 +30,7 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/adjuntos"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/config"
 	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
 )
 
@@ -149,6 +150,12 @@ type Config struct {
 	// PermitirLoopbackIA: el servidor de IA puede estar en loopback (127.0.0.0/8, ::1, localhost;
 	// IRIS_ASISTENTE_PERMITIR_LOOPBACK, para Ollama en el mismo host). Por defecto no.
 	PermitirLoopbackIA bool
+	// RedesPermitidasIA: IRIS_ASISTENTE_REDES_PERMITIDAS. Si no está vacía, el proveedor del asistente
+	// solo puede estar en una IP no pública dentro de estas redes (RedIA); vacía, cualquier privada.
+	RedesPermitidasIA []netip.Prefix
+	// RedesInternasIA: IRIS_RED_COMPOSE, la subred de los servicios de la instalación: el proveedor del
+	// asistente nunca puede estar ahí.
+	RedesInternasIA []netip.Prefix
 	// SondeoCancelacionIA: cada cuánto una generación mira si la descartaron (2 s).
 	SondeoCancelacionIA time.Duration
 	// EsperaAsistente: en modo automático, cuánto se espera desde el último mensaje del cliente
@@ -255,8 +262,10 @@ type Modulo struct {
 	// guardias: las guardias del teléfono que corre este proceso (telefono_guardia.go).
 	guardias *gestorGuardias
 	// topeTimbres y rechazosTimbre: el freno del rechazo sin sesión y los rechazos sin auditar.
-	topeTimbres    topeTimbres
-	rechazosTimbre atomic.Int64
+	topeTimbres topeTimbres
+	// limiteIPTimbres: claves inválidas por IP (el valor cero usa MaxTimbresInvalidosPorIP).
+	limiteIPTimbres nucleo.LimiteIP
+	rechazosTimbre  atomic.Int64
 	// difusorConv despierta los flujos SSE de la bandeja (NOTIFY iris_conversaciones).
 	difusorConv *difusor
 	// alRecibir: lo que pasa después de guardar un mensaje del cliente (fuera de horario, PR B).
@@ -441,7 +450,8 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.EnlaceManual = 30 * 24 * time.Hour
 	}
 	m := &Modulo{cfg: cfg, difusor: nuevoDifusor(), difusorConv: nuevoDifusor(), lecturas: make(chan struct{}, cfg.ChatLecturas),
-		resumenes: nuevoCacheResumen(vigenciaResumen)}
+		resumenes:       nuevoCacheResumen(vigenciaResumen),
+		limiteIPTimbres: nucleo.LimiteIP{Max: MaxTimbresInvalidosPorIP, Ventana: VentanaTimbresIP}}
 	m.EnviarAviso = nuevoEnviarAviso(m)
 	m.ReenviarWebhook = nuevoReenviarWebhook(m)
 	m.VerAviso = nuevoVerAviso(m)
@@ -547,6 +557,10 @@ type Entorno struct {
 	Meta MetaEntorno
 	// PermitirLoopbackIA: IRIS_ASISTENTE_PERMITIR_LOOPBACK (false).
 	PermitirLoopbackIA bool
+	// RedesPermitidasIA: IRIS_ASISTENTE_REDES_PERMITIDAS (CIDR o IP separadas por coma; vacía = cualquier
+	// IP privada, como antes). RedesInternasIA: IRIS_RED_COMPOSE (siempre bloqueadas para el asistente).
+	RedesPermitidasIA []netip.Prefix
+	RedesInternasIA   []netip.Prefix
 	// TURN del teléfono de Iris (IRIS_TELEFONO_APAGADO, IRIS_TURN_PUERTO*, IRIS_TURN_SOCKET, IRIS_TURN_VIDA y,
 	// para importar una vez, IRIS_TURN_URLS, IRIS_TURN_SECRETO, IRIS_TURN_RELAY_IP, IRIS_TURN_ISSABEL_IP).
 	TURN TURNEntorno
@@ -588,6 +602,16 @@ func EntornoDesdeVariables() (Entorno, error) {
 			errs = append(errs, "IRIS_ASISTENTE_PERMITIR_LOOPBACK inválido: "+v)
 		}
 		e.PermitirLoopbackIA = b
+	}
+	for _, v := range []struct {
+		nombre  string
+		destino *[]netip.Prefix
+	}{{"IRIS_ASISTENTE_REDES_PERMITIDAS", &e.RedesPermitidasIA}, {"IRIS_RED_COMPOSE", &e.RedesInternasIA}} {
+		redes, err := config.ParsearRedes(os.Getenv(v.nombre))
+		if err != nil {
+			errs = append(errs, v.nombre+" inválido: "+err.Error())
+		}
+		*v.destino = redes
 	}
 	if v := strings.TrimSpace(os.Getenv("IRIS_MENSAJERIA_SILENCIO")); v != "" {
 		s, err := ParsearVentana(v)

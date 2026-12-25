@@ -214,6 +214,9 @@ services:
       IRIS_MENSAJERIA_PUERTO: '8081'
       IRIS_MENSAJERIA_SIMULADO: 'false'
       IRIS_PROXIES_CONFIABLES: ${IRIS_WEB_IP:-172.28.10.10}/32,${IRIS_API_IP:-172.28.10.11}/32
+      # The AI assistant's provider URL is set per company: it can never point at this install's own
+      # services (the compose subnet), whatever IRIS_ASISTENTE_REDES_PERMITIDAS says.
+      IRIS_RED_COMPOSE: ${IRIS_RED_COMPOSE:-172.28.10.0/24}
       # The phone's TURN relay (service turn): it gets its configuration through this socket.
       IRIS_TURN_SOCKET: /run/iris-telefono/relevo.sock
     volumes:

@@ -426,3 +426,11 @@ func (m *Modulo) SocketRelevo() string { return m.cfg.TURN.Socket }
 
 // EsperaGuardia: la espera entre intentos de una guardia (telefono_guardia.go).
 var EsperaGuardia = esperaGuardia
+
+// ValidarURLRed: la validación de la URL del proveedor con la red dada (B1).
+func ValidarURLRed(r RedIA, u string, conClave bool) error {
+	return r.validarURL(u, conClave)
+}
+
+// MimeDeBytes: el tipo con que se guarda un medio que llega por WhatsApp (B4).
+func MimeDeBytes(datos []byte, declarado string) string { return mimeDeBytes(datos, declarado) }

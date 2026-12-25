@@ -47,16 +47,23 @@ import (
 // correo: correos_salientes.encuesta_id); si no, el enlace queda en GET /encuestas para que
 // soporte lo comparta. Sin Argos.
 //
-// Los accesos públicos siguen el patrón del canje del portal (nucleo/identidad/portal.go): sin
-// límite por IP (detrás del proxy del panel todos comparten IP; el token de 256 bits no se
-// adivina), los rechazos por token inválido no se auditan (se cuentan y van al log con
-// muestreo) y un tope global de fallidos por ventana responde 429 demasiados_intentos.
+// Los accesos públicos siguen el patrón del canje del portal (nucleo/identidad/portal.go): el caso
+// de uso se ejecuta siempre, así que un token válido entra aunque se haya pasado el tope global;
+// los rechazos por token inválido no se auditan (se cuentan y van al log con muestreo) y, pasado
+// el tope global de fallidos por ventana, responden 429 demasiados_intentos en vez de 404 (freno y
+// alarma). El freno de quien abusa es por IP (la real: el servidor ya aplicó
+// IRIS_PROXIES_CONFIABLES): pasados MaxFallidosEncuestaPorIP tokens inválidos en
+// VentanaFallidosEncuestaIP, esa IP recibe 429 antes de tocar la base; las demás, no.
 
 // Valores por defecto de las encuestas.
 const (
 	VigenciaEncuesta     = 7 * 24 * time.Hour
 	TopeFallidosEncuesta = 1000
 	VentanaTopeEncuesta  = time.Minute
+	// Tokens inválidos por IP antes de cortarla (un cliente legítimo casi nunca falla: un enlace
+	// cortado al copiarlo).
+	MaxFallidosEncuestaPorIP  = 30
+	VentanaFallidosEncuestaIP = 10 * time.Minute
 )
 
 // ConfigEncuestas del módulo.
@@ -74,6 +81,10 @@ type ConfigEncuestas struct {
 	// token inválido responden 429.
 	TopeFallidos int64
 	VentanaTope  time.Duration
+	// MaxFallidosPorIP por VentanaPorIP (30 en 10 min por defecto): pasado, esa IP recibe 429
+	// antes de ejecutar el caso de uso, también con un token válido.
+	MaxFallidosPorIP int
+	VentanaPorIP     time.Duration
 }
 
 func (c ConfigEncuestas) vigencia() time.Duration {
@@ -415,16 +426,6 @@ func (v *topeFallidos) fallo(ahora time.Time, ventana time.Duration, tope int64)
 	return time.Time{}, false
 }
 
-// excedido: la ventana en curso ya pasó el tope (sin contar otro intento).
-func (v *topeFallidos) excedido(ahora time.Time, tope int64) (time.Time, bool) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if ahora.Before(v.fin) && v.cuenta > tope {
-		return v.fin, true
-	}
-	return time.Time{}, false
-}
-
 func (m *Modulo) tope() (int64, time.Duration) {
 	tope, ventana := m.cfg.Encuestas.TopeFallidos, m.cfg.Encuestas.VentanaTope
 	if tope <= 0 {
@@ -441,14 +442,22 @@ func demasiadosIntentos(hasta time.Time) *nucleo.Problema {
 		"Demasiados enlaces de encuesta inválidos; vuelve a intentar en un momento", time.Until(hasta))
 }
 
-// TopeEncuestasExcedido: con la ventana de inválidos excedida, los accesos públicos responden
-// 429 antes de abrir la transacción (los handlers lo miran primero).
-func (m *Modulo) TopeEncuestasExcedido() error {
-	tope, _ := m.tope()
-	if hasta, ok := m.topeEncuestas.excedido(time.Now(), tope); ok {
-		return demasiadosIntentos(hasta)
+// AccesoPublicoEncuesta envuelve un acceso público (consultar o responder) con el límite por IP:
+// con la IP ya cortada responde 429 sin abrir la transacción; si no, ejecuta el caso de uso (un
+// token válido entra aunque el tope global esté excedido) y, si el token era inválido, lo suma a
+// la cuenta de esa IP.
+func (m *Modulo) AccesoPublicoEncuesta(ip string, ejecutar func() (EncuestaPublica, error)) (EncuestaPublica, error) {
+	ahora := time.Now()
+	if hasta, bloqueada := m.limiteIPEncuestas.Bloqueada(ip, ahora); bloqueada {
+		return EncuestaPublica{}, demasiadosIntentos(hasta)
 	}
-	return nil
+	r, err := ejecutar()
+	if err != nil {
+		if p, _ := nucleo.AProblema(err); p != nil && (p.Codigo() == "encuesta_no_encontrada" || p.Status == http.StatusTooManyRequests) {
+			m.limiteIPEncuestas.Sumar(ip, ahora)
+		}
+	}
+	return r, err
 }
 
 // rechazoToken: 404 o, pasado el tope global, 429.

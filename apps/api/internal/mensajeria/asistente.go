@@ -468,7 +468,7 @@ func faltaConfigurar(proveedor string) string {
 }
 
 // validarConexion: la URL (si hay, o la de Anthropic por defecto) y lo que exige activar.
-func validarConexionAsistente(proveedor, url, modelo string, conClave, activo, loopback bool) error {
+func validarConexionAsistente(proveedor, url, modelo string, conClave, activo bool, red RedIA) error {
 	if proveedor == ProveedorServidorIA {
 		if modelo == "" {
 			return campoConv("modelo", "Elige un modelo del servidor de IA", "required")
@@ -476,7 +476,7 @@ func validarConexionAsistente(proveedor, url, modelo string, conClave, activo, l
 		return nil
 	}
 	if u := NormalizarURLIA(proveedor, url); u != "" {
-		if err := validarURLIA(u, loopback, conClave); err != nil {
+		if err := red.validarURL(u, conClave); err != nil {
 			var e *ErrorIA
 			if errors.As(err, &e) {
 				return nucleo.NuevoProblema(http.StatusUnprocessableEntity, "url_no_permitida", "URL no permitida", e.Detalle,
@@ -557,7 +557,7 @@ func nuevoFijarAjustesAsistente(m *Modulo) *auditoria.Caso[EntradaAjustesAsisten
 				NormalizarURLIA(antes.Proveedor, antes.Url) != NormalizarURLIA(in.Proveedor, in.URL)) {
 				return AjustesAsistente{}, claveAsistenteRequerida()
 			}
-			if err := validarConexionAsistente(in.Proveedor, in.URL, in.Modelo, conClave, in.Activo, m.cfg.PermitirLoopbackIA); err != nil {
+			if err := validarConexionAsistente(in.Proveedor, in.URL, in.Modelo, conClave, in.Activo, m.redAsistente()); err != nil {
 				return AjustesAsistente{}, err
 			}
 			if in.Proveedor == ProveedorServidorIA {
@@ -657,8 +657,13 @@ func claveAsistenteRequerida() *nucleo.Problema {
 		nucleo.ErrorCampo{Field: "clave", Message: "Vuelve a escribir la clave", Rule: "clave_requerida"})
 }
 
+// redAsistente: a dónde puede conectar el proveedor del asistente (RedIA).
+func (m *Modulo) redAsistente() RedIA {
+	return RedIA{Loopback: m.cfg.PermitirLoopbackIA, Permitidas: m.cfg.RedesPermitidasIA, Internas: m.cfg.RedesInternasIA}
+}
+
 func (m *Modulo) conexionAsistente(f mensajeriabd.MensajeriaAsistenteAjuste) (ConfigProveedor, error) {
-	cfg := ConfigProveedor{Proveedor: f.Proveedor, URL: f.Url, Modelo: f.Modelo, PermitirLoopback: m.cfg.PermitirLoopbackIA}
+	cfg := ConfigProveedor{Proveedor: f.Proveedor, URL: f.Url, Modelo: f.Modelo, Red: m.redAsistente()}
 	if f.EmpresaID != nil {
 		cfg.EmpresaID = *f.EmpresaID
 	}
@@ -687,7 +692,7 @@ func (m *Modulo) proveedorDe(cfg ConfigProveedor, plazo time.Duration) (Proveedo
 		// al modelo cuenta: sugerencias, autónomo, resumen, categoría y «Probar»).
 		return &proveedorServidorIA{m: m, empresa: cfg.EmpresaID, modelo: cfg.Modelo, plazo: plazo}, nil
 	}
-	return m.cfg.FabricaIA(cfg, NuevoHTTPIA(plazo, m.cfg.PermitirLoopbackIA))
+	return m.cfg.FabricaIA(cfg, NuevoHTTPIA(plazo, m.redAsistente()))
 }
 
 // conexionPedida: la de la prueba o la lista de modelos. Sin proveedor: lo guardado. Sin clave
@@ -719,7 +724,7 @@ func (m *Modulo) conexionPedida(ctx context.Context, t *auditoria.Tx, proveedor,
 		return ConfigProveedor{}, campoConv("proveedor", "ollama, openai_compatible, anthropic o servidor_ia", "enum")
 	}
 	url = strings.TrimRight(strings.TrimSpace(url), "/")
-	cfg := ConfigProveedor{Proveedor: proveedor, URL: url, Modelo: strings.TrimSpace(modelo), PermitirLoopback: m.cfg.PermitirLoopbackIA}
+	cfg := ConfigProveedor{Proveedor: proveedor, URL: url, Modelo: strings.TrimSpace(modelo), Red: m.redAsistente()}
 	if clave != nil {
 		cfg.Clave = strings.TrimSpace(*clave)
 	} else if f != nil && f.ClaveCifrada != nil && f.Proveedor == proveedor && NormalizarURLIA(f.Proveedor, f.Url) == NormalizarURLIA(proveedor, url) {
@@ -732,7 +737,7 @@ func (m *Modulo) conexionPedida(ctx context.Context, t *auditoria.Tx, proveedor,
 	if NormalizarURLIA(proveedor, url) == "" {
 		return ConfigProveedor{}, campoConv("url", "Falta la URL del servidor", "required")
 	}
-	if err := validarConexionAsistente(proveedor, url, cfg.Modelo, cfg.Clave != "", false, m.cfg.PermitirLoopbackIA); err != nil {
+	if err := validarConexionAsistente(proveedor, url, cfg.Modelo, cfg.Clave != "", false, m.redAsistente()); err != nil {
 		return ConfigProveedor{}, err
 	}
 	if cfg.Proveedor == ProveedorAnthropic && cfg.Modelo == "" {

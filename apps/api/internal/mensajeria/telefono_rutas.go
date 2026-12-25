@@ -26,6 +26,13 @@ type entradaTelefonoSIPHTTP struct {
 type timbreAccionHTTP struct {
 	ID   uuid.UUID `path:"id"`
 	Body EntradaRechazarTimbre
+	ip   string
+}
+
+// Resolve toma la IP remota, ya corregida con los proxies confiables (para el límite por IP).
+func (e *timbreAccionHTTP) Resolve(ctx huma.Context) []error {
+	e.ip = nucleo.HostDe(ctx.RemoteAddr())
+	return nil
 }
 
 type grupoAccionHTTP struct {
@@ -82,15 +89,13 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 		http.StatusOK, http.StatusNotFound, http.StatusGone, http.StatusTooManyRequests)
 	rechazar.Description += " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada " +
 		"(solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre " +
-		"404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, 429 `demasiados_intentos` con `Retry-After`); 410 " +
+		"404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con " +
+		"`Retry-After`, pero una clave válida siempre entra; una IP con 10 claves inválidas en 10 minutos recibe 429 sin tocar la base); 410 " +
 		"`timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4)."
 	huma.Register(api, rechazar,
 		func(ctx context.Context, in *timbreAccionHTTP) (*cuerpo[TimbreRechazado], error) {
-			if err := m.TopeTimbresExcedido(); err != nil {
-				return nil, err
-			}
 			in.Body.ID = in.ID
-			return responder(k.Guardia.Rechazar.Ejecutar(ctx, in.Body))
+			return responder(m.RechazarTimbrePublico(ctx, in.ip, in.Body))
 		})
 	sip := d(op("telefonoSIP", http.MethodGet, "/telefono/sip", "WebSocket SIP del teléfono (subprotocolo sip, RFC 7118)", "",
 		http.StatusOK, http.StatusForbidden, http.StatusServiceUnavailable),
