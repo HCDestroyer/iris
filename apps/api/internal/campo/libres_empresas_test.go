@@ -13,7 +13,8 @@ import (
 // Auditoría multiempresa M1: una orden guarda un clienteId sin verificar (conector apagado o Argos
 // caído) y después la instantánea dice que ese cliente es de otra empresa. «Órdenes libres» no
 // muestra su nombre; sí el de un cliente de la empresa de la orden (o de una de sus empresas), y lo
-// deja de mostrar si el cliente pasa a otra empresa en Argos.
+// deja de mostrar si el cliente pasa a otra empresa en Argos. Un cliente sin servicios (sin empresa)
+// sí se muestra.
 func TestOrdenesLibresSinClienteDeOtraEmpresa(t *testing.T) {
 	const empresa, otra, cliente = 168, 169, 9168001
 	registrarEmpresas(t, empresa, otra)
@@ -83,5 +84,12 @@ func TestOrdenesLibresSinClienteDeOtraEmpresa(t *testing.T) {
 	exec(`UPDATE integracion.argos_clientes SET nombre = 'Ya es de otra', empresa_id = $2, empresas = ARRAY[$2]::bigint[] WHERE id = $1`, cliente, otra)
 	if n := nombreEnLibres(); n != nil {
 		t.Fatalf("cliente que cambió de empresa: %q", *n)
+	}
+
+	// Un cliente sin servicios: guardarFicha lo guarda sin empresa (0 y empresas vacías), como en
+	// Argos es de cualquiera; la orden sí muestra su nombre.
+	exec(`UPDATE integracion.argos_clientes SET nombre = 'Sin servicios', empresa_id = 0, empresas = '{}', sin_servicios = true WHERE id = $1`, cliente)
+	if n := nombreEnLibres(); n == nil || *n != "Sin servicios" {
+		t.Fatalf("cliente sin servicios: %v", n)
 	}
 }

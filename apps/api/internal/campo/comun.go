@@ -115,13 +115,13 @@ func ptr[T any](v T) *T { return &v }
 
 func mismoID(a, b *int64) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
 
-// clienteEnEmpresaDeOrden: la instantánea del cliente sirve para una orden de esa empresa (la suya o
-// una de sus empresas; una orden sin empresa, cualquiera). El clienteId de una orden pudo guardarse
-// sin verificar (conector apagado o Argos caído) y la instantánea decir después que es de otra
-// empresa, o el cliente cambiar de empresa en Argos: entonces la orden no muestra sus datos. Es la
-// misma regla que ParadasDeRutas y OrdenParaPush.
+// clienteEnEmpresaDeOrden: la instantánea del cliente sirve para una orden de esa empresa (la suya,
+// una de sus empresas o sin servicios, que se guarda sin empresa; una orden sin empresa, cualquiera).
+// El clienteId de una orden pudo guardarse sin verificar (conector apagado o Argos caído) y la
+// instantánea decir después que es de otra empresa, o el cliente cambiar de empresa en Argos:
+// entonces la orden no muestra sus datos. Es la misma regla que OrdenParaPush.
 func clienteEnEmpresaDeOrden(c campobd.IntegracionArgosCliente, empresa *int64) bool {
-	return empresa == nil || c.EmpresaID == *empresa || slices.Contains(c.Empresas, *empresa)
+	return empresa == nil || c.EmpresaID == *empresa || slices.Contains(c.Empresas, *empresa) || c.SinServicios
 }
 
 func mismaHora(a, b *time.Time) bool {

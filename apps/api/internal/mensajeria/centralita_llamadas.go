@@ -146,6 +146,14 @@ func (m *Modulo) vistaLlamadas(ctx context.Context, q *mensajeriabd.Queries, fil
 			return nil, err
 		}
 	}
+	// Con empresas registradas, una llamada sin empresa no muestra clientes (empresaDeFiltro): se
+	// consulta una sola vez, no por fila.
+	hayEmpresas := false
+	if vv.verClientes {
+		if hayEmpresas, err = q.HayEmpresasRegistradas(ctx); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]Llamada, 0, len(filas))
 	for _, f := range filas {
 		celular := f.Origen == "celular"
@@ -206,9 +214,9 @@ func (m *Modulo) vistaLlamadas(ctx context.Context, q *mensajeriabd.Queries, fil
 		if f.ClienteID != nil {
 			l.Contacto = ContactoDeLlamada{Tipo: "cliente", ClienteID: f.ClienteID, ServicioID: f.ServicioID}
 			if vv.verClientes {
-				filtro, err := empresaDeFiltro(ctx, q, derefEmpresa(f.EmpresaID))
-				if err != nil {
-					return nil, err
+				filtro := derefEmpresa(f.EmpresaID)
+				if filtro == 0 && hayEmpresas {
+					filtro = empresaSinDatos
 				}
 				cl, err := q.ClienteInstantanea(ctx, *f.ClienteID)
 				if err == nil && clienteDeEmpresa(cl, filtro) {
@@ -1074,7 +1082,7 @@ func nuevoAsociarClienteCentralita(m *Modulo) *AsociarClienteCentralita {
 				return Llamada{}, err
 			}
 			c, err := q.ClienteInstantanea(ctx, in.ClienteID)
-			if errors.Is(err, pgx.ErrNoRows) || (err == nil && (empresa == empresaSinDatos || (empresa != 0 && c.EmpresaID != empresa && !slices.Contains(c.Empresas, empresa)))) {
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && !clienteDeEmpresa(c, empresa)) {
 				return Llamada{}, nucleo.ReglaNegocio("cliente_no_valido", "Ese cliente no está en la empresa")
 			}
 			if err != nil {

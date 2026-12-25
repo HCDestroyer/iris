@@ -1205,7 +1205,11 @@ WHERE coalesce(l.empresa_id, 0) = $1::bigint
   AND (($6::text IS NULL AND $7::text IS NULL)
        OR ($6::text IS NOT NULL AND strpos(regexp_replace(l.numero, '[^0-9]', '', 'g'), $6::text) > 0)
        OR ($8::boolean AND $7::text IS NOT NULL AND EXISTS (SELECT 1 FROM integracion.argos_clientes c
-            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower($7::text)) > 0)))
+            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower($7::text)) > 0
+              -- Solo un cliente de la empresa (como el título de la llamada): si no, la búsqueda
+              -- revela el nombre de un cliente de otra. Sin empresa, solo sin empresas registradas.
+              AND ($1::bigint = 0 OR c.empresa_id = $1::bigint OR $1::bigint = ANY (c.empresas) OR c.sin_servicios)
+              AND ($1::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas)))))
   AND ($9::timestamptz IS NULL OR l.sono_en < $9::timestamptz)
   AND ($10::bigint IS NULL OR l.cliente_id = $10::bigint)
   AND ($11::bigint IS NULL OR l.ticket_id = $11::bigint)
