@@ -355,8 +355,10 @@ el `token_portal` bajo `/api/v1/integraciones/argosisp/portal/clientes/{cliente_
   (contados, log con muestreo); más de 1000 inválidos por minuto (de todos) → los inválidos responden
   429 `demasiados_intentos` en vez de 404, pero un token válido siempre entra (el caso de uso se
   ejecuta siempre, como el canje del portal). El freno es por IP (la real, con
-  `IRIS_PROXIES_CONFIABLES`): una IP con 30 tokens inválidos en 10 minutos recibe 429 con
-  `Retry-After` antes de abrir la transacción; las demás IP no lo pagan (`nucleo.LimiteIP`). Token y
+  `IRIS_PROXIES_CONFIABLES`): pasados 30 tokens inválidos en 10 minutos, los inválidos de esa IP
+  responden 429 con `Retry-After` (un token válido entra igual; solo un token sin forma de token se
+  corta antes de la base); las demás IP no lo pagan. La red del compose (`IRIS_RED_COMPOSE`) y los
+  proxies no cuentan: detrás del proxy del host todos llegan con la IP del gateway (`nucleo.LimiteIP`). Token y
   comentario como `***` en la auditoría.
 
 ## Rendimiento (prueba de carga de I5)

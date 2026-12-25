@@ -147,6 +147,10 @@ type Config struct {
 	PlazoIA time.Duration
 	// PlazoPruebaIA: probar la conexión y listar modelos (30 s).
 	PlazoPruebaIA time.Duration
+	// RetardoFallaPruebaIA: una falla de probar o de listar modelos responde, como pronto, a este tiempo
+	// del inicio (12 s: más que los 10 s de conexión), para que la latencia no sirva de oráculo de
+	// puertos abiertos o cerrados.
+	RetardoFallaPruebaIA time.Duration
 	// PermitirLoopbackIA: el servidor de IA puede estar en loopback (127.0.0.0/8, ::1, localhost;
 	// IRIS_ASISTENTE_PERMITIR_LOOPBACK, para Ollama en el mismo host). Por defecto no.
 	PermitirLoopbackIA bool
@@ -156,6 +160,9 @@ type Config struct {
 	// RedesInternasIA: IRIS_RED_COMPOSE, la subred de los servicios de la instalación: el proveedor del
 	// asistente nunca puede estar ahí.
 	RedesInternasIA []netip.Prefix
+	// IPsSinLimite: las IP que no identifican a un cliente (IRIS_RED_COMPOSE y los proxies confiables):
+	// los límites por IP de los endpoints públicos no las cuentan.
+	IPsSinLimite []netip.Prefix
 	// SondeoCancelacionIA: cada cuánto una generación mira si la descartaron (2 s).
 	SondeoCancelacionIA time.Duration
 	// EsperaAsistente: en modo automático, cuánto se espera desde el último mensaje del cliente
@@ -265,7 +272,9 @@ type Modulo struct {
 	topeTimbres topeTimbres
 	// limiteIPTimbres: claves inválidas por IP (el valor cero usa MaxTimbresInvalidosPorIP).
 	limiteIPTimbres nucleo.LimiteIP
-	rechazosTimbre  atomic.Int64
+	// limiteEnlaceWifi: todas las peticiones del enlace público de Wi-Fi por IP (Permitir).
+	limiteEnlaceWifi nucleo.LimiteIP
+	rechazosTimbre   atomic.Int64
 	// difusorConv despierta los flujos SSE de la bandeja (NOTIFY iris_conversaciones).
 	difusorConv *difusor
 	// alRecibir: lo que pasa después de guardar un mensaje del cliente (fuera de horario, PR B).
@@ -398,6 +407,9 @@ func Nuevo(cfg Config) *Modulo {
 	if cfg.PlazoPruebaIA <= 0 {
 		cfg.PlazoPruebaIA = 30 * time.Second
 	}
+	if cfg.RetardoFallaPruebaIA <= 0 {
+		cfg.RetardoFallaPruebaIA = RetardoFallaPruebaIA
+	}
 	if cfg.SondeoCancelacionIA <= 0 {
 		cfg.SondeoCancelacionIA = 2 * time.Second
 	}
@@ -450,8 +462,9 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.EnlaceManual = 30 * 24 * time.Hour
 	}
 	m := &Modulo{cfg: cfg, difusor: nuevoDifusor(), difusorConv: nuevoDifusor(), lecturas: make(chan struct{}, cfg.ChatLecturas),
-		resumenes:       nuevoCacheResumen(vigenciaResumen),
-		limiteIPTimbres: nucleo.LimiteIP{Max: MaxTimbresInvalidosPorIP, Ventana: VentanaTimbresIP}}
+		resumenes:        nuevoCacheResumen(vigenciaResumen),
+		limiteIPTimbres:  nucleo.LimiteIP{Max: MaxTimbresInvalidosPorIP, Ventana: VentanaTimbresIP, Excluidas: cfg.IPsSinLimite},
+		limiteEnlaceWifi: nucleo.LimiteIP{Max: MaxEnlaceWifiPorIP, Ventana: VentanaEnlaceWifiIP, Excluidas: cfg.IPsSinLimite}}
 	m.EnviarAviso = nuevoEnviarAviso(m)
 	m.ReenviarWebhook = nuevoReenviarWebhook(m)
 	m.VerAviso = nuevoVerAviso(m)

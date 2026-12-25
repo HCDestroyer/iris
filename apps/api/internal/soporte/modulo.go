@@ -186,7 +186,7 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.Reloj = time.Now
 	}
 	m := &Modulo{cfg: cfg}
-	m.limiteIPEncuestas = nucleo.LimiteIP{Max: MaxFallidosEncuestaPorIP, Ventana: VentanaFallidosEncuestaIP}
+	m.limiteIPEncuestas = nucleo.LimiteIP{Max: MaxFallidosEncuestaPorIP, Ventana: VentanaFallidosEncuestaIP, Excluidas: cfg.Encuestas.IPsSinLimite}
 	if cfg.Encuestas.MaxFallidosPorIP > 0 {
 		m.limiteIPEncuestas.Max = cfg.Encuestas.MaxFallidosPorIP
 	}

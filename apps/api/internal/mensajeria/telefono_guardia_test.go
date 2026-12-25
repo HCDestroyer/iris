@@ -366,29 +366,35 @@ func TestTelefonoGuardiaRechazoPublicoTopesYVencidos(t *testing.T) {
 		http.StatusGone, "timbre_terminado")
 }
 
-// M1: el freno de las claves inválidas es por IP. La IP que abusa recibe 429 (también con una clave
-// válida, sin tocar la base); otra IP rechaza su timbre con normalidad.
+// M1: el freno de las claves inválidas es por IP y solo cambia su respuesta: la IP que abusa recibe 429
+// por sus claves inválidas, pero su clave válida rechaza igual; otra IP no lo paga. La red del compose
+// (el gateway, con el proxy del host fuera de IRIS_PROXIES_CONFIABLES) no se cuenta.
 func TestTelefonoGuardiaRechazoPublicoLimitePorIP(t *testing.T) {
-	b := nuevoBancoTelefono(t)
+	b := nuevoBancoTelefono(t, func(c *mensajeria.Config) { c.IPsSinLimite = prefijos("172.28.10.0/24") })
 	clave := "clave-por-ip-0123456789abcdefghijklmnop"
 	timbre := b.insertarTimbre(b.agente.id, 1, clave, b.ahoraPrueba().Add(time.Hour))
-	const abusa, otra = "203.0.113.66", "198.51.100.66"
+	invalida := map[string]any{"clave": strings.Repeat("q", 43)}
+	ruta := "/telefono/timbres/" + timbre + "/rechazar"
+	const abusa, otra, gateway = "203.0.113.66", "198.51.100.66", "172.28.10.1"
 	for range mensajeria.MaxTimbresInvalidosPorIP {
-		b.exigirProblema(b.anonimaDesde(abusa, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("q", 43)}),
-			http.StatusNotFound, "timbre_no_encontrado")
+		b.exigirProblema(b.anonimaDesde(abusa, ruta, invalida), http.StatusNotFound, "timbre_no_encontrado")
 	}
-	r := b.anonimaDesde(abusa, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave})
+	r := b.anonimaDesde(abusa, ruta, invalida)
 	b.exigirProblema(r, http.StatusTooManyRequests, "demasiados_intentos")
 	if r.h.Get("Retry-After") == "" {
 		t.Fatal("429 por IP sin Retry-After")
 	}
-	// Otra IP no paga lo de la primera: con una clave inválida, 404; con la suya, 200.
-	b.exigirProblema(b.anonimaDesde(otra, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": strings.Repeat("q", 43)}),
-		http.StatusNotFound, "timbre_no_encontrado")
-	r = b.anonimaDesde(otra, "/telefono/timbres/"+timbre+"/rechazar", map[string]any{"clave": clave})
+	// Otra IP no paga lo de la primera.
+	b.exigirProblema(b.anonimaDesde(otra, ruta, invalida), http.StatusNotFound, "timbre_no_encontrado")
+	// El gateway del compose: por muchas que mande, sus inválidas siguen en 404.
+	for range mensajeria.MaxTimbresInvalidosPorIP + 2 {
+		b.exigirProblema(b.anonimaDesde(gateway, ruta, invalida), http.StatusNotFound, "timbre_no_encontrado")
+	}
+	// Con la IP excedida, la clave válida rechaza (200).
+	r = b.anonimaDesde(abusa, ruta, map[string]any{"clave": clave})
 	b.exigir(r, http.StatusOK)
 	if r.cuerpo["estado"] != "rechazado" {
-		t.Fatalf("rechazo desde otra IP: %v", r.cuerpo)
+		t.Fatalf("rechazo con la IP excedida: %v", r.cuerpo)
 	}
 }
 

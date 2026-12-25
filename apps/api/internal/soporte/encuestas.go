@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -53,7 +54,8 @@ import (
 // el tope global de fallidos por ventana, responden 429 demasiados_intentos en vez de 404 (freno y
 // alarma). El freno de quien abusa es por IP (la real: el servidor ya aplicó
 // IRIS_PROXIES_CONFIABLES): pasados MaxFallidosEncuestaPorIP tokens inválidos en
-// VentanaFallidosEncuestaIP, esa IP recibe 429 antes de tocar la base; las demás, no.
+// VentanaFallidosEncuestaIP, los inválidos de esa IP responden 429 en vez de 404; las demás, no.
+// Una IP de la red del compose o de un proxy no se cuenta (AccesoPublicoEncuesta).
 
 // Valores por defecto de las encuestas.
 const (
@@ -81,10 +83,13 @@ type ConfigEncuestas struct {
 	// token inválido responden 429.
 	TopeFallidos int64
 	VentanaTope  time.Duration
-	// MaxFallidosPorIP por VentanaPorIP (30 en 10 min por defecto): pasado, esa IP recibe 429
-	// antes de ejecutar el caso de uso, también con un token válido.
+	// MaxFallidosPorIP por VentanaPorIP (30 en 10 min por defecto): pasado, los tokens inválidos de
+	// esa IP responden 429 (un token válido entra siempre).
 	MaxFallidosPorIP int
 	VentanaPorIP     time.Duration
+	// IPsSinLimite: las IP que no identifican a un cliente (IRIS_RED_COMPOSE y los proxies
+	// confiables): no cuentan para el límite por IP.
+	IPsSinLimite []netip.Prefix
 }
 
 func (c ConfigEncuestas) vigencia() time.Duration {
@@ -442,20 +447,29 @@ func demasiadosIntentos(hasta time.Time) *nucleo.Problema {
 		"Demasiados enlaces de encuesta inválidos; vuelve a intentar en un momento", time.Until(hasta))
 }
 
-// AccesoPublicoEncuesta envuelve un acceso público (consultar o responder) con el límite por IP:
-// con la IP ya cortada responde 429 sin abrir la transacción; si no, ejecuta el caso de uso (un
-// token válido entra aunque el tope global esté excedido) y, si el token era inválido, lo suma a
-// la cuenta de esa IP.
-func (m *Modulo) AccesoPublicoEncuesta(ip string, ejecutar func() (EncuestaPublica, error)) (EncuestaPublica, error) {
+// AccesoPublicoEncuesta envuelve un acceso público (consultar o responder) con el límite por IP. El
+// caso de uso se ejecuta siempre: un token válido entra aunque su IP o el tope global estén
+// excedidos. El límite por IP solo cambia la respuesta de un token inválido (404 → 429) para quien
+// pasó su máximo. El único atajo antes de la base es para un token sin la forma de uno (nunca es
+// válido) desde una IP ya excedida. Una IP que no identifica a un cliente (la red del compose, un
+// proxy: LimiteIP.Excluidas) no se cuenta: detrás del proxy del host todos comparten esa IP.
+func (m *Modulo) AccesoPublicoEncuesta(ip, token string, ejecutar func() (EncuestaPublica, error)) (EncuestaPublica, error) {
 	ahora := time.Now()
-	if hasta, bloqueada := m.limiteIPEncuestas.Bloqueada(ip, ahora); bloqueada {
-		return EncuestaPublica{}, demasiadosIntentos(hasta)
+	if !patronToken.MatchString(token) {
+		if hasta, excedida := m.limiteIPEncuestas.Bloqueada(ip, ahora); excedida {
+			m.limiteIPEncuestas.Sumar(ip, ahora)
+			return EncuestaPublica{}, demasiadosIntentos(hasta)
+		}
 	}
 	r, err := ejecutar()
-	if err != nil {
-		if p, _ := nucleo.AProblema(err); p != nil && (p.Codigo() == "encuesta_no_encontrada" || p.Status == http.StatusTooManyRequests) {
-			m.limiteIPEncuestas.Sumar(ip, ahora)
-		}
+	p, _ := nucleo.AProblema(err)
+	if p == nil || (p.Codigo() != "encuesta_no_encontrada" && p.Status != http.StatusTooManyRequests) {
+		return r, err
+	}
+	hasta, excedida := m.limiteIPEncuestas.Bloqueada(ip, ahora)
+	m.limiteIPEncuestas.Sumar(ip, ahora)
+	if excedida && p.Status != http.StatusTooManyRequests {
+		return EncuestaPublica{}, demasiadosIntentos(hasta)
 	}
 	return r, err
 }

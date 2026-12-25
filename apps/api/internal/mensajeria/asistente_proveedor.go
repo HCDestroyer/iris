@@ -283,6 +283,12 @@ func (r RedIA) Permite(ip netip.Addr) bool {
 		return false
 	}
 	ip = ip.Unmap()
+	if seisAcuatro.Contains(ip) {
+		// 6to4: la regla vale para la IPv4 embebida (una IPv4 interna o fuera de la lista no pasa
+		// disfrazada de IPv6).
+		b := ip.As16()
+		return r.Permite(netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}))
+	}
 	for _, p := range r.Internas {
 		if p.Contains(ip) {
 			return false
@@ -299,9 +305,17 @@ func (r RedIA) Permite(ip netip.Addr) bool {
 	return false
 }
 
-// validarURLIA: validarURL con solo la regla de loopback (la usan el Servidor de IA y la centralita).
+// validarURLIA: validarURL con solo la regla de loopback (pruebas y compatibilidad; el código del
+// módulo usa redInstalacion, que además bloquea la red del compose).
 func validarURLIA(crudo string, loopback, conClave bool) error {
 	return RedIA{Loopback: loopback}.validarURL(crudo, conClave)
+}
+
+// redInstalacion: la red de los destinos que configura alguien desde el panel (centralita, teléfono,
+// Servidor de IA): IP privadas sí, nunca la subred de los servicios de la instalación
+// (IRIS_RED_COMPOSE), y loopback solo con la opción dada.
+func (m *Modulo) redInstalacion(loopback bool) RedIA {
+	return RedIA{Loopback: loopback, Internas: m.cfg.RedesInternasIA}
 }
 
 // validarURL: http/https, con host, sin usuario ni contraseña ni parámetros; una IP literal debe
@@ -382,13 +396,8 @@ func ipPermitidaIA(ip netip.Addr, loopback bool) bool {
 	return true
 }
 
-// controlIA revisa la IP ya resuelta en cada conexión (también si el DNS cambia): así un nombre
-// que apunta a la metadata o a loopback no pasa.
-func controlIA(loopback bool) func(_, direccion string, _ syscall.RawConn) error {
-	return RedIA{Loopback: loopback}.control()
-}
-
-// control es el Control del Dialer: revisa con Permite la IP a la que se va a conectar.
+// control es el Control del Dialer: revisa con Permite la IP ya resuelta en cada conexión (también si
+// el DNS cambia): así un nombre que apunta a la metadata, a loopback o a la red interna no pasa.
 func (r RedIA) control() func(_, direccion string, _ syscall.RawConn) error {
 	return func(_, direccion string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(direccion)

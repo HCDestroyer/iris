@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -434,3 +435,21 @@ func ValidarURLRed(r RedIA, u string, conClave bool) error {
 
 // MimeDeBytes: el tipo con que se guarda un medio que llega por WhatsApp (B4).
 func MimeDeBytes(datos []byte, declarado string) string { return mimeDeBytes(datos, declarado) }
+
+// Destinos que se configuran desde el panel (centralita, teléfono, Servidor de IA): sus Control y
+// validaciones, para probar que la red del compose se bloquea en todos.
+func (m *Modulo) ControlAMI() func(string, string, syscall.RawConn) error {
+	return m.opcionesAMI("pbx", 5038, "u", "s", "").Control
+}
+
+func (m *Modulo) ControlWSS() func(string, string, syscall.RawConn) error {
+	return m.opcionesWSS("pbx", 8089, "/ws", "").Control
+}
+
+func (m *Modulo) ControlServidorIA() func(string, string, syscall.RawConn) error {
+	return m.controlServidorIA()
+}
+
+func (m *Modulo) ValidarHostCentralita(host string) error { return m.validarHostCentralita(host) }
+
+func (m *Modulo) ValidarURLMotor(u string) (string, error) { return m.validarURLMotor(u) }

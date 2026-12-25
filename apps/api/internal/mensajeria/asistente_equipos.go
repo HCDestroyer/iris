@@ -61,9 +61,6 @@ const (
 	VentanaEnlaceWifiIP = 10 * time.Minute
 )
 
-// limiteEnlaceWifi cuenta todas las peticiones del enlace por IP (nucleo.LimiteIP.Permitir).
-var limiteEnlaceWifi = nucleo.LimiteIP{Max: MaxEnlaceWifiPorIP, Ventana: VentanaEnlaceWifiIP}
-
 // VigenciaEnlaceWifi: el enlace dura 10 min; la verificación también (§12.4).
 const VigenciaEnlaceWifi = 10 * time.Minute
 
@@ -391,7 +388,7 @@ func (m *Modulo) registrarEnlaceWifi(api huma.API) {
 	ver.Security = nil
 	ver.Description = "Sin sesión: el token es la credencial (256 bits; Iris guarda solo su huella). Dice si el enlace sigue vigente (10 min, un solo uso)."
 	huma.Register(api, ver, func(ctx context.Context, in *entradaToken) (*salidaEnlace[EnlaceWifiPublico], error) {
-		if !limiteEnlaceWifi.Permitir(in.ip, time.Now()) {
+		if !m.limiteEnlaceWifi.Permitir(in.ip, time.Now()) {
 			return nil, demasiadasPeticiones()
 		}
 		r, err := m.VerEnlaceWifi.Ejecutar(ctx, in.Token)
@@ -407,7 +404,7 @@ func (m *Modulo) registrarEnlaceWifi(api huma.API) {
 		"(POST /servicios/:id/wifi con X-Iris-Actor: asistente_ia y la verificación de la conversación). 410 `enlace_vencido` (usado, vencido o el " +
 		"cliente de la conversación cambió); 429 `demasiados_cambios_wifi`. La clave nunca se guarda ni se devuelve."
 	huma.Register(api, usar, func(ctx context.Context, in *entradaUsarEnlace) (*salidaEnlace[WifiPedido], error) {
-		if !limiteEnlaceWifi.Permitir(in.ip, time.Now()) {
+		if !m.limiteEnlaceWifi.Permitir(in.ip, time.Now()) {
 			return nil, demasiadasPeticiones()
 		}
 		e := in.Body

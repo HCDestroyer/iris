@@ -1,6 +1,7 @@
 package nucleo_test
 
 import (
+	"net/netip"
 	"testing"
 	"time"
 
@@ -59,5 +60,21 @@ func TestLimiteIPPermitir(t *testing.T) {
 	}
 	if !l.Permitir("192.0.2.2", ahora) {
 		t.Fatal("otra IP rechazada")
+	}
+}
+
+// Detrás del proxy del host (no confiable), todos llegan con la IP del gateway del compose: esa IP no
+// identifica a nadie y no se cuenta ni se bloquea (si no, el límite sería global).
+func TestLimiteIPExcluidas(t *testing.T) {
+	l := &nucleo.LimiteIP{Max: 2, Ventana: time.Minute, Excluidas: []netip.Prefix{netip.MustParsePrefix("172.28.10.0/24")}}
+	ahora := time.Now()
+	for range 10 {
+		l.Sumar("172.28.10.1", ahora)
+	}
+	if _, b := l.Bloqueada("172.28.10.1", ahora); b {
+		t.Fatal("el gateway del compose quedó bloqueado")
+	}
+	if !l.Permitir("172.28.10.1", ahora) || l.Atribuible("no-es-ip") || !l.Atribuible("203.0.113.1") {
+		t.Fatal("Atribuible o Permitir con una IP excluida")
 	}
 }

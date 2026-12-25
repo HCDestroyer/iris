@@ -90,7 +90,8 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 	rechazar.Description += " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada " +
 		"(solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre " +
 		"404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con " +
-		"`Retry-After`, pero una clave válida siempre entra; una IP con 10 claves inválidas en 10 minutos recibe 429 sin tocar la base); 410 " +
+		"`Retry-After`, pero una clave válida siempre entra; pasadas 10 claves inválidas en 10 minutos desde una IP, las inválidas de esa IP " +
+		"responden 429; la red del compose y los proxies no cuentan); 410 " +
 		"`timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4)."
 	huma.Register(api, rechazar,
 		func(ctx context.Context, in *timbreAccionHTTP) (*cuerpo[TimbreRechazado], error) {

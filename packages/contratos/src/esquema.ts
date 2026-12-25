@@ -1399,7 +1399,7 @@ export interface paths {
         put?: never;
         /**
          * Consultar una encuesta por su token (público)
-         * @description Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre entra. Una IP con 30 tokens inválidos en 10 minutos recibe 429 `demasiados_intentos` sin tocar la base.
+         * @description Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre entra. Pasados 30 tokens inválidos en 10 minutos desde una IP (la real; no cuentan la red del compose ni los proxies), los inválidos de esa IP responden 429 `demasiados_intentos`; un token válido entra igual.
          */
         post: operations["consultarEncuestaPublica"];
         delete?: never;
@@ -6960,7 +6960,7 @@ export interface paths {
         put?: never;
         /**
          * Rechazar una llamada que suena en la app
-         * @description Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con `Retry-After`, pero una clave válida siempre entra; una IP con 10 claves inválidas en 10 minutos recibe 429 sin tocar la base); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).
+         * @description Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con `Retry-After`, pero una clave válida siempre entra; pasadas 10 claves inválidas en 10 minutos desde una IP, las inválidas de esa IP responden 429; la red del compose y los proxies no cuentan); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).
          */
         post: operations["rechazarTimbre"];
         delete?: never;

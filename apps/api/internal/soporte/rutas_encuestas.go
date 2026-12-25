@@ -87,9 +87,10 @@ func (m *Modulo) registrarEncuestas(api huma.API) {
 			"(número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada "+
 			"personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto "+
 			"(de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre "+
-			"entra. Una IP con 30 tokens inválidos en 10 minutos recibe 429 `demasiados_intentos` sin tocar la base."),
+			"entra. Pasados 30 tokens inválidos en 10 minutos desde una IP (la real; no cuentan la red del compose ni los proxies), "+
+			"los inválidos de esa IP responden 429 `demasiados_intentos`; un token válido entra igual."),
 		func(ctx context.Context, in *entradaConsultarPublica) (*cuerpo[EncuestaPublica], error) {
-			return responder(m.AccesoPublicoEncuesta(in.ip, func() (EncuestaPublica, error) {
+			return responder(m.AccesoPublicoEncuesta(in.ip, in.Body.Token, func() (EncuestaPublica, error) {
 				return m.VerEncuestaPublica.Ejecutar(ctx, in.Body)
 			}))
 		})
@@ -103,7 +104,7 @@ func (m *Modulo) registrarEncuestas(api huma.API) {
 		func(ctx context.Context, in *entradaResponderPublica) (*cuerpo[EncuestaPublica], error) {
 			e := in.Body
 			e.IP, e.UserAgent = in.ip, in.UserAgent
-			return responder(m.AccesoPublicoEncuesta(in.ip, func() (EncuestaPublica, error) {
+			return responder(m.AccesoPublicoEncuesta(in.ip, e.Token, func() (EncuestaPublica, error) {
 				return m.ResponderEncuesta.Ejecutar(ctx, e)
 			}))
 		})

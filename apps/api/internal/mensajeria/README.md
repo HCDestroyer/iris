@@ -619,7 +619,10 @@ si se envió igual o editada). No registra pagos, promesas ni reconexiones.
   con `IRIS_CLAVE_CIFRADO` (`DatosAsociadosAsistente`, rota con `iris clave rotar`) y nunca sale.
 - **Red (SSRF):** solo http/https sin credenciales ni parámetros; IP privadas sí, pero solo dentro de
   `IRIS_ASISTENTE_REDES_PERMITIDAS` si la hay (vacía = cualquier privada) y nunca en la subred del
-  compose (`IRIS_RED_COMPOSE`, los servicios de la instalación; `RedIA`); loopback solo con
+  compose (`IRIS_RED_COMPOSE`, los servicios de la instalación; `RedIA`; la misma red se bloquea
+  también para el AMI y el WSS de la centralita y el Servidor de IA, `redInstalacion`; una 6to4 vale
+  por su IPv4 embebida); una falla de probar o listar modelos responde a los 12 s fijos
+  (`RetardoFallaPruebaIA`, sin oráculo de tiempo); loopback solo con
   `IRIS_ASISTENTE_PERMITIR_LOOPBACK`; link-local, metadata (AWS, GCP, Azure, Alibaba), NAT64, Teredo,
   IPv4-compatible, 6to4 con IPv4 bloqueada, sin especificar y multicast nunca. Se revisa al guardar y
   en cada conexión (después del DNS, `controlIA`). Ninguna redirección se sigue (`sinRedirecciones`:

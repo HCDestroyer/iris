@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -110,4 +111,60 @@ func TestAsistenteAjustesRespetaLasRedes(t *testing.T) {
 	x.exigir(x.ajustes(map[string]any{"proveedor": "ollama", "url": "http://192.168.0.50:11434", "modelo": "llama3"}), http.StatusUnprocessableEntity,
 		"type", "urn:iris:problema:url_no_permitida")
 	x.exigir(x.ajustes(map[string]any{"proveedor": "ollama", "url": "http://10.20.1.50:11434", "modelo": "llama3"}), http.StatusOK)
+}
+
+// La red del compose se bloquea también en los demás destinos que se configuran desde el panel: el
+// AMI y el WSS de la centralita y el Servidor de IA (enlace y canal), al validar y al conectar.
+func TestRedComposeBloqueadaEnTodosLosDestinos(t *testing.T) {
+	m := mensajeria.Nuevo(mensajeria.Config{RedesInternasIA: prefijos("172.28.10.0/24")})
+	for nombre, control := range map[string]func(string, string, syscall.RawConn) error{
+		"ami": m.ControlAMI(), "wss": m.ControlWSS(), "servidor_ia": m.ControlServidorIA(),
+	} {
+		if err := control("tcp4", "172.28.10.11:8080", nil); err == nil {
+			t.Errorf("%s: conectó a la red del compose", nombre)
+		}
+		if err := control("tcp4", "10.0.0.5:5038", nil); err != nil {
+			t.Errorf("%s: rechazó una IP de la LAN: %v", nombre, err)
+		}
+		if err := control("tcp6", "[2002:ac1c:a0b::1]:443", nil); err == nil {
+			t.Errorf("%s: pasó la red del compose disfrazada de 6to4", nombre)
+		}
+	}
+	if err := m.ValidarHostCentralita("172.28.10.5"); err == nil {
+		t.Error("centralita en la red del compose")
+	}
+	if err := m.ValidarHostCentralita("10.0.0.5"); err != nil {
+		t.Errorf("centralita en la LAN: %v", err)
+	}
+	if _, err := m.ValidarURLMotor("https://172.28.10.20:8443"); err == nil {
+		t.Error("Servidor de IA en la red del compose")
+	}
+	if _, err := m.ValidarURLMotor("https://10.0.0.20:8443"); err != nil {
+		t.Errorf("Servidor de IA en la LAN: %v", err)
+	}
+}
+
+// 6to4: la regla se aplica a la IPv4 embebida (interna o fuera de la lista no pasa).
+func TestAsistenteRed6to4(t *testing.T) {
+	r := mensajeria.RedIA{Permitidas: prefijos("10.20.0.0/16"), Internas: prefijos("172.28.10.0/24")}
+	for ip, ok := range map[string]bool{"2002:ac1c:a0b::1": false, "2002:a14:105::1": true, "2002:c0a8:101::1": false, "2002:808:808::1": true} {
+		if r.Permite(netip.MustParseAddr(ip)) != ok {
+			t.Errorf("Permite(%s) debía ser %v", ip, ok)
+		}
+	}
+}
+
+// Una falla de «Probar» responde al cabo del retardo fijo, también con el puerto cerrado (sin oráculo
+// de tiempo).
+func TestAsistenteProbarFallaConRetardoFijo(t *testing.T) {
+	x := nuevaBandejaIACon(t, func(c *mensajeria.Config) { c.RetardoFallaPruebaIA = 400 * time.Millisecond })
+	cerrado := httptest.NewServer(http.NotFoundHandler())
+	url := cerrado.URL
+	cerrado.Close()
+	inicio := time.Now()
+	r := x.api(x.admin, http.MethodPost, "/asistente/probar", map[string]any{"proveedor": "openai_compatible", "url": url, "modelo": "m"})
+	x.exigir(r, http.StatusOK, "estado", "error", "detalle", mensajeria.DetalleFallaIA)
+	if d := time.Since(inicio); d < 400*time.Millisecond {
+		t.Fatalf("la falla respondió en %v, antes del retardo fijo", d)
+	}
 }

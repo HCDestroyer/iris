@@ -817,15 +817,35 @@ func (p *ProbarAsistente) Ejecutar(ctx context.Context, in EntradaProbarAsistent
 		}
 	}
 	if err != nil {
-		// Un solo mensaje y sin latencia: no se distingue un puerto cerrado de uno abierto.
+		// Un solo mensaje, sin latencia y al cabo del mismo tiempo: no se distingue un puerto cerrado
+		// de uno abierto.
 		r = PruebaAsistente{Estado: "error", Detalle: DetalleFallaIA}
 		if propio := problemaServidorIA(err); propio != nil {
 			// El servidor de IA de la instalación no tiene URL ni clave que revisar: se dice lo que pasa.
 			_, _ = p.registro.Ejecutar(ctx, PruebaAsistente{Estado: "error", Detalle: propio.Detail})
 			return PruebaAsistente{}, propio
 		}
+		p.m.esperarRetardoFalla(ctx, inicio)
 	}
 	return p.registro.Ejecutar(ctx, r)
+}
+
+// RetardoFallaPruebaIA: el tiempo mínimo de una falla de probar o de listar modelos (Config).
+const RetardoFallaPruebaIA = 12 * time.Second
+
+// esperarRetardoFalla espera hasta RetardoFallaPruebaIA desde inicio (o hasta que cancelen la petición):
+// una falla tarda lo mismo con el puerto cerrado, filtrado o abierto.
+func (m *Modulo) esperarRetardoFalla(ctx context.Context, inicio time.Time) {
+	espera := time.Until(inicio.Add(m.cfg.RetardoFallaPruebaIA))
+	if espera <= 0 {
+		return
+	}
+	t := time.NewTimer(espera)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-ctx.Done():
+	}
 }
 
 // problemaServidorIA: los errores propios del servidor de IA de la instalación, con su código y un
@@ -884,8 +904,10 @@ func (k *ModelosAsistente) Ejecutar(ctx context.Context, in EntradaModelosAsiste
 		return ListaModelosAsistente{}, err
 	}
 	falla := nucleo.NuevoProblema(http.StatusBadGateway, ErrIAProveedor, "El proveedor de IA falló", DetalleFallaIA)
+	inicio := time.Now()
 	prov, err := k.m.proveedorDe(c.cfg, k.m.cfg.PlazoPruebaIA)
 	if err != nil {
+		k.m.esperarRetardoFalla(ctx, inicio)
 		return ListaModelosAsistente{}, falla
 	}
 	cctx, cancelar := context.WithTimeout(ctx, k.m.cfg.PlazoPruebaIA)
@@ -895,6 +917,7 @@ func (k *ModelosAsistente) Ejecutar(ctx context.Context, in EntradaModelosAsiste
 		if propio := problemaServidorIA(err); propio != nil {
 			return ListaModelosAsistente{}, propio
 		}
+		k.m.esperarRetardoFalla(ctx, inicio)
 		return ListaModelosAsistente{}, falla
 	}
 	if ms == nil {
