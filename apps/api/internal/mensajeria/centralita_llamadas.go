@@ -206,10 +206,14 @@ func (m *Modulo) vistaLlamadas(ctx context.Context, q *mensajeriabd.Queries, fil
 		if f.ClienteID != nil {
 			l.Contacto = ContactoDeLlamada{Tipo: "cliente", ClienteID: f.ClienteID, ServicioID: f.ServicioID}
 			if vv.verClientes {
+				filtro, err := empresaDeFiltro(ctx, q, derefEmpresa(f.EmpresaID))
+				if err != nil {
+					return nil, err
+				}
 				cl, err := q.ClienteInstantanea(ctx, *f.ClienteID)
-				if err == nil {
+				if err == nil && clienteDeEmpresa(cl, filtro) {
 					l.Titulo = cl.Nombre
-				} else if !errors.Is(err, pgx.ErrNoRows) {
+				} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 					return nil, err
 				}
 			}
@@ -467,11 +471,16 @@ func (m *Modulo) paramsLlamadaCentralita(ctx context.Context, q *mensajeriabd.Qu
 	p.Coincidencias = int32(len(cs)) //nolint:gosec // como mucho 10
 	if len(cs) == 1 {
 		p.ClienteID, p.Asociacion = &cs[0].ID, texto("automatica")
+		filtro, err := empresaDeFiltro(ctx, q, derefEmpresa(c.EmpresaID))
+		if err != nil {
+			return p, err
+		}
 		ss, err := q.ServiciosInstantanea(ctx, cs[0].ID)
 		if err != nil {
 			return p, err
 		}
-		if len(ss) == 1 {
+		// Solo un servicio de la empresa de la centralita (el cliente puede tener en otras).
+		if ss = serviciosDeEmpresa(ss, filtro); len(ss) == 1 {
 			p.ServicioID = &ss[0].ID
 		}
 	}
@@ -1060,9 +1069,12 @@ func nuevoAsociarClienteCentralita(m *Modulo) *AsociarClienteCentralita {
 				return Llamada{}, err
 			}
 			t.FijarEntidad("centralita_llamada", l.ID)
+			empresa, err := empresaDeFiltro(ctx, q, empresaDeCtx(ctx))
+			if err != nil {
+				return Llamada{}, err
+			}
 			c, err := q.ClienteInstantanea(ctx, in.ClienteID)
-			empresa := empresaDeCtx(ctx)
-			if errors.Is(err, pgx.ErrNoRows) || (err == nil && empresa != 0 && c.EmpresaID != empresa && !slices.Contains(c.Empresas, empresa)) {
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && (empresa == empresaSinDatos || (empresa != 0 && c.EmpresaID != empresa && !slices.Contains(c.Empresas, empresa)))) {
 				return Llamada{}, nucleo.ReglaNegocio("cliente_no_valido", "Ese cliente no está en la empresa")
 			}
 			if err != nil {
@@ -1073,6 +1085,8 @@ func nuevoAsociarClienteCentralita(m *Modulo) *AsociarClienteCentralita {
 			if err != nil {
 				return Llamada{}, err
 			}
+			// Solo los servicios del cliente en la empresa: uno de otra empresa no se asocia.
+			ss = serviciosDeEmpresa(ss, empresa)
 			if servicio != nil && !slices.ContainsFunc(ss, func(s mensajeriabd.IntegracionArgosServicio) bool { return s.ID == *servicio }) {
 				return Llamada{}, nucleo.ReglaNegocio("servicio_no_valido", "Ese servicio no es del cliente")
 			}

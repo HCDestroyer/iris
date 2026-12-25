@@ -191,7 +191,16 @@ GROUP BY canal_id;
 SELECT nombre FROM nucleo.empresas WHERE id = @id;
 
 -- name: OtrasEmpresas :many
-SELECT id, nombre FROM nucleo.empresas WHERE id <> @dueno::bigint ORDER BY lower(nombre), id;
+-- Las empresas a las que se puede prestar el número: activas (una retirada solo se lee, contrato con
+-- Argos 0.18.0 §2.5) y distintas de la dueña.
+SELECT id, nombre FROM nucleo.empresas WHERE id <> @dueno::bigint AND activa ORDER BY lower(nombre), id;
+
+-- name: EmpresaEstaActiva :one
+SELECT activa FROM nucleo.empresas WHERE id = @id;
+
+-- name: HayEmpresasRegistradas :one
+-- Con empresas registradas, «sin empresa» (0) no es «todas»: no ve datos de clientes de ninguna.
+SELECT EXISTS (SELECT 1 FROM nucleo.empresas)::boolean;
 
 -- name: ColasActivasDeEmpresas :many
 SELECT id, empresa_id, nombre FROM mensajeria.colas WHERE empresa_id = ANY (@empresas::bigint[]) AND activa ORDER BY lower(nombre), id;

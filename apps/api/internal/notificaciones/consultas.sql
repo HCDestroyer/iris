@@ -149,6 +149,10 @@ FROM mensajeria.conversacion_mensajes m
 JOIN mensajeria.conversaciones c ON c.id = m.conversacion_id
 LEFT JOIN nucleo.usuarios u ON u.id = m.autor_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = c.cliente_id
+    -- Solo si la instantánea es de la empresa de la conversación (el cliente pudo cambiar de empresa en
+    -- Argos); una conversación sin empresa, solo sin empresas registradas.
+    AND (c.empresa_id IS NULL OR ac.empresa_id = c.empresa_id OR c.empresa_id = ANY (ac.empresas) OR ac.sin_servicios)
+    AND (c.empresa_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
 LEFT JOIN mensajeria.contactos_iris ci ON ci.id = c.contacto_iris_id
 WHERE m.id = @id;
 
@@ -159,10 +163,16 @@ SELECT c.id, c.empresa_id, c.estado, c.asignado_a, c.cola_id,
 FROM mensajeria.conversaciones c
 LEFT JOIN mensajeria.colas q ON q.id = c.cola_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = c.cliente_id
+    -- Solo si la instantánea es de la empresa de la conversación (el cliente pudo cambiar de empresa en
+    -- Argos); una conversación sin empresa, solo sin empresas registradas.
+    AND (c.empresa_id IS NULL OR ac.empresa_id = c.empresa_id OR c.empresa_id = ANY (ac.empresas) OR ac.sin_servicios)
+    AND (c.empresa_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
 LEFT JOIN mensajeria.contactos_iris ci ON ci.id = c.contacto_iris_id
 WHERE c.id = @id;
 
 -- name: OrdenParaPush :one
+-- El nombre del cliente de Argos solo si la instantánea es de la empresa de la orden (su clienteId
+-- pudo guardarse sin verificar, con el conector apagado o Argos caído), como ParadasDeRutas.
 SELECT o.id, o.numero, o.empresa_id, o.estado, o.tecnico_id, o.programada_inicio, o.programada_fin,
        t.codigo AS tipo, t.nombre AS tipo_nombre,
        z.nombre AS zona_nombre,
@@ -172,6 +182,7 @@ FROM campo.ordenes o
 JOIN campo.tipos_orden t ON t.id = o.tipo_id
 LEFT JOIN agenda.zonas z ON z.id = o.zona_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
+    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY (ac.empresas))
 LEFT JOIN agenda.citas ci ON ci.orden_id = o.id
 WHERE o.id = @id;
 

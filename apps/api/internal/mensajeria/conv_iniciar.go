@@ -762,11 +762,15 @@ func (m *Modulo) numeroDestino(ctx context.Context, q *mensajeriabd.Queries, a a
 			}
 		}
 	}
-	if !c.Existe || (a.empresa != 0 && !c.EnEmpresa(a.empresa)) {
+	filtro, err := empresaDeFiltro(ctx, q, a.empresa)
+	if err != nil {
+		return "", err
+	}
+	if !c.Existe || filtro == empresaSinDatos || (filtro != 0 && !c.EnEmpresa(filtro)) {
 		return "", clienteFueraDeEmpresaConv()
 	}
 	if in.ServicioID != nil {
-		if e, ok := c.Servicios[*in.ServicioID]; !ok || (a.empresa != 0 && e != a.empresa) {
+		if e, ok := c.Servicios[*in.ServicioID]; !ok || (filtro != 0 && e != filtro) {
 			return "", nucleo.NuevoProblema(http.StatusUnprocessableEntity, "servicio_fuera_de_empresa", "Servicio fuera de la empresa",
 				"El servicio no es del cliente o no es de la empresa", nucleo.ErrorCampo{Field: "servicioId", Message: "No es un servicio del cliente en la empresa", Rule: "empresa"})
 		}
