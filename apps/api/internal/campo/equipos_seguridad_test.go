@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,6 +14,19 @@ import (
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
+
+// Servicios y unidades de Argos de las pruebas de equipos (retiro, cambio y «No se pudo recuperar»):
+// contadores con su propio rango, nunca sorteados con el reloj. Un sorteo entre 960000 y 969999 chocaba
+// a veces con el servicio fijo 967510 de vivo_test.go (TestDatosArgosEnVivo fallaba).
+var (
+	servicioEquipos atomic.Int64
+	unidadEquipos   atomic.Int64
+)
+
+func init() {
+	servicioEquipos.Store(930000)
+	unidadEquipos.Store(7_300_000)
+}
 
 // retiroEnSitio: una orden de retiro del técnico, en sitio, con servicio y unidades en comodato.
 type retiroEnSitio struct {
@@ -26,8 +40,8 @@ type retiroEnSitio struct {
 
 func nuevoRetiroEnSitio(t *testing.T, unidades int, ajustes ...func(*campo.Config)) *retiroEnSitio {
 	t.Helper()
-	r := &retiroEnSitio{servicio: int64(960000) + time.Now().UnixNano()%10000}
-	base := int64(8_000_000) + time.Now().UnixNano()%100000*10
+	r := &retiroEnSitio{servicio: servicioEquipos.Add(1)}
+	base := unidadEquipos.Add(int64(unidades)+1) - int64(unidades)
 	comodato := []campo.EquipoComodato{}
 	for i := range unidades {
 		u := base + int64(i)

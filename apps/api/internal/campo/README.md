@@ -678,7 +678,8 @@ Al cerrar una instalación o una visita, el técnico anota en la app el usuario 
   422: `contrato_anterior` (acordado < 0.15.1: lo hace una persona en Argos), `servicio_retirado`,
   `cambio_abierto` (una por servicio, también con una orden cerrada cuyo envío sigue en la cola; una lectura
   resuelta a mano ya no cuenta), `plan_no_permitido`, `mismo_tipo` (`planId`), `router_no_aplica`
-  (`routerId`), motivo que no describe el cambio u `otro` sin texto; 503 sin los planes. Iris no calcula
+  (`routerId`), motivo que no describe el cambio, `otro` sin texto o `idempotency_key_reutilizada` (la `Idempotency-Key` ya abrió
+  otra orden que no es un cambio de tipo); 503 sin los planes. Iris no calcula
   montos: el precio se muestra y Argos lo factura desde el siguiente periodo, sin prorrateo.
 - **Router** (`orden.fijar_router_cambio` del lote, sin señal, o `POST /ordenes/{id}/cambio-tipo/router`,
   `ordenes.registrar`): con la orden abierta y el cambio que lo requiere. Sin elegir, va el router actual del

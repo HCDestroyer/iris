@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -77,11 +77,17 @@ func idsDeLista(t *testing.T, r respuesta) []int64 {
 	return ids
 }
 
+// clienteListar: clientes de TestHTTPListarOrdenesFiltroCliente, con su propio rango (antes se sorteaban
+// con el reloj entre 660000 y 759999, donde caen ids fijos de otras pruebas, p. ej. 670101 en soporte).
+var clienteListar atomic.Int64
+
+func init() { clienteListar.Store(680000) }
+
 func TestHTTPListarOrdenesFiltroCliente(t *testing.T) {
 	e := nuevoEntorno()
 	asegurarZona(t, 3)
 	ctx := como(t, despacho(t), "despacho")
-	clienteA := 660000 + time.Now().UnixNano()%100000
+	clienteA := clienteListar.Add(2) - 1
 	clienteB := clienteA + 1
 	nueva := func(cliente int64) int64 {
 		return deber(e.m.CrearOrden.Ejecutar(ctx, campo.EntradaCrearOrden{
