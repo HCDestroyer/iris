@@ -290,8 +290,10 @@ type Modulo struct {
 	ReemplazarClave   *auditoria.Caso[EntradaReemplazarClave, ClaveEquipoOrden]
 	// Cambio de tipo de servicio (cambio_tipo.go; contrato 0.15.1 §13.4, B36).
 	FijarRouterCambio *auditoria.Caso[EntradaFijarRouterCambio, Orden]
-	opcionesCambio    *auditoria.Caso[EntradaOpcionesCambioTipo, OpcionesCambioTipo]
-	crearCambio       *auditoria.Caso[EntradaCrearCambioTipo, Orden]
+	// EnviarCambio: tras la lectura del servicio, el cambio hacia Argos (actor sistema).
+	EnviarCambio   *auditoria.Caso[EntradaEnviarCambio, bool]
+	opcionesCambio *auditoria.Caso[EntradaOpcionesCambioTipo, OpcionesCambioTipo]
+	crearCambio    *auditoria.Caso[EntradaCrearCambioTipo, Orden]
 	// TV en la orden (tv.go; contrato 0.17.0 §12.2, B38).
 	AnotarTV     *auditoria.Caso[EntradaAnotarTV, Orden]
 	ReintentarTV *auditoria.Caso[EntradaReintentarTV, Orden]
@@ -346,6 +348,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.OmitirClaves = m.nuevoOmitirClaves()
 	m.VerClaves = m.nuevoVerClaves()
 	m.FijarRouterCambio = m.nuevoFijarRouterCambio()
+	m.EnviarCambio = m.nuevoEnviarCambio()
 	m.opcionesCambio = m.nuevoOpcionesCambio()
 	m.crearCambio = m.nuevoCrearCambio()
 	m.AnotarTV = m.nuevoAnotarTV()

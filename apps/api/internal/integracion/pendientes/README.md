@@ -107,15 +107,20 @@ Consume `orden.cerrada`. Emite `integracion.pendiente_hecho`, `_fallido`, `_agot
 
 ## Contrato 0.15.1: cambio de tipo de servicio (§13.4, B36)
 
-- `cambiar_tipo` (`POST /servicios/:id/cambiar-tipo`, `iris:tipo:<orden_id>:<cambio_id>`) lo encola campo al
-  cerrar una orden `cambio_tipo` con el servicio activo, con `version: Ref(0, "version")`: depende de
-  `leer_servicio`, una **lectura** de la cola (`GET /servicios/:id`, método `GET`, sin cuerpo ni
-  `Idempotency-Key`; su clave `iris:leer_servicio:<orden_id>:<cambio_id>` solo identifica la fila) que guarda
-  `version` de la respuesta (lista blanca) justo antes de cambiar el servicio. Con el servicio
-  `pendiente_instalacion` sale `cambiar_plan` (`iris:plan:<orden_id>:<cambio_id>`) sin lectura.
+- Al cerrar una orden `cambio_tipo`, campo encola `leer_servicio`, una **lectura** de la cola
+  (`GET /servicios/:id`, método `GET`, sin cuerpo ni `Idempotency-Key`; su clave
+  `iris:leer_servicio:<orden_id>:<cambio_id>` solo identifica la fila) que guarda `estado` y `version` de la
+  respuesta (lista blanca). Con su `integracion.pendiente_hecho`, campo encola `cambiar_tipo`
+  (`POST /servicios/:id/cambiar-tipo`, `iris:tipo:<orden_id>:<cambio_id>`, con esa `version`) o, si Argos dijo
+  `pendiente_instalacion`, `cambiar_plan` (`iris:plan:<orden_id>:<cambio_id>`).
 - Los `422` (`router_requerido`, `servicio_no_activo`, `plan_no_permitido`…) y el `409 conflicto_version`
-  quedan `fallido_negocio`: no se reintentan; se corrigen y se resuelven a mano. `metodo = 'GET'` se agregó
-  a la restricción de `integracion.pendientes` en la migración `…_campo_cambio_tipo`.
+  quedan `fallido_negocio`: no se reintentan solos. «Reintentar» un `cambiar_tipo` en `fallido_negocio`
+  (`reenviarCambioTipo`) no repite su cuerpo (la `version` ya no vale y un 4xx no guardó la clave en Argos,
+  §3.1): lo deja `resuelto_manual` (`reemplazado`, con `integracion.pendiente_resuelto_manual` y
+  `integracion.pendiente_reintentado`) y encola otra lectura con el `<cambio_id>` siguiente; de ella sale un
+  `cambiar_tipo` con clave nueva. Un `agotado` se reintenta con su clave y su cuerpo, como siempre.
+  `metodo = 'GET'` se agregó a la restricción de `integracion.pendientes` en la migración `…_campo_cambio_tipo`,
+  cuyo Down se niega mientras haya pendientes `cambiar_tipo` o `leer_servicio`.
 
 ## Contrato 0.16.0: claves de los equipos del cliente (§14; `claves_equipo.go`)
 

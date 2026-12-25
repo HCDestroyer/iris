@@ -82,14 +82,18 @@ const (
 	PermOrdenesCancelar            Permiso = "ordenes.cancelar"
 	PermOrdenesCerrar              Permiso = "ordenes.cerrar"
 	PermOrdenesCrear               Permiso = "ordenes.crear"
-	PermOrdenesFallar              Permiso = "ordenes.fallar"
-	PermOrdenesIniciarCamino       Permiso = "ordenes.iniciar_camino"
-	PermOrdenesLlegar              Permiso = "ordenes.llegar"
-	PermOrdenesPausar              Permiso = "ordenes.pausar"
-	PermOrdenesProgramar           Permiso = "ordenes.programar"
-	PermOrdenesReabrir             Permiso = "ordenes.reabrir"
-	PermOrdenesReanudar            Permiso = "ordenes.reanudar"
-	PermOrdenesRegistrar           Permiso = "ordenes.registrar"
+	// PermOrdenesCrearCambioTipo: pedir el cambio de tipo de un servicio (orden cambio_tipo, contrato
+	// argosisp.md 0.15.1 §13.4, B36) y ver el precio del plan destino. Supervisor y admin; nunca el
+	// asistente de IA.
+	PermOrdenesCrearCambioTipo Permiso = "ordenes.crear_cambio_tipo"
+	PermOrdenesFallar          Permiso = "ordenes.fallar"
+	PermOrdenesIniciarCamino   Permiso = "ordenes.iniciar_camino"
+	PermOrdenesLlegar          Permiso = "ordenes.llegar"
+	PermOrdenesPausar          Permiso = "ordenes.pausar"
+	PermOrdenesProgramar       Permiso = "ordenes.programar"
+	PermOrdenesReabrir         Permiso = "ordenes.reabrir"
+	PermOrdenesReanudar        Permiso = "ordenes.reanudar"
+	PermOrdenesRegistrar       Permiso = "ordenes.registrar"
 	// ordenes.tomar: el técnico toma para sí una orden libre de su zona o cuadrilla, si la
 	// empresa lo permite (ajuste tecnicos_toman_libres de campo).
 	PermOrdenesTomar       Permiso = "ordenes.tomar"
@@ -777,6 +781,7 @@ var Catalogo = []DefPermiso{
 	{PermOrdenesCobroEditarMonto, "Cambiar el precio del cobro de la instalación que trae la plantilla, con motivo auditado"},
 	{PermOrdenesCompletarDatos, "Completar los datos que falten del titular y del lugar de una instalación antes de activarla (el técnico solo en sus órdenes en sitio; despacho y supervisor desde el panel)"},
 	{PermOrdenesCrear, "Crear órdenes de trabajo (también desde un ticket)"},
+	{PermOrdenesCrearCambioTipo, "Pedir el cambio de tipo de un servicio (abre una orden de cambio de tipo con el plan destino y su precio de Argos) y ver ese precio en la orden"},
 	{PermOrdenesDeclararPerdida, "Declarar perdido un equipo en comodato que no se pudo recuperar (solo con Argos anterior a 0.12.0; desde 0.12.0 lo decide una persona en Argos)"},
 	{PermOrdenesDescartarDatosArgos, "Descartar el aviso «Dato de Argos cambió» de una orden sin cambiar sus datos"},
 	{PermOrdenesFallar, "Marcar una orden como fallida con su motivo"},
@@ -965,7 +970,7 @@ var RolesBase = []DefRol{
 			PermOrdenesDeclararPerdida},
 			slices.Concat(permisosAtencion, permisosTickets, permisosOrdenes, permisosAgenda, permisosRutas, permisosPlantillas, permisosComercial,
 				[]Permiso{PermFactibilidadConfigurar, PermProspectosConfigurarSolicitudes, PermFactibilidadRegistrarManual, PermReportesVer, PermEncuestasVer, PermEncuestasCompartir,
-					PermOrdenesValidarIdentidad, PermOrdenesCerrarSinActivacion, PermOrdenesCobroEditarMonto, PermOrdenesReemplazarClaveEquipo,
+					PermOrdenesValidarIdentidad, PermOrdenesCerrarSinActivacion, PermOrdenesCrearCambioTipo, PermOrdenesCobroEditarMonto, PermOrdenesReemplazarClaveEquipo,
 					// Paso «Confirmar titular y plan» desde el panel (0.10.0 §3.4, «Quién»): completar datos y cambiar el plan.
 					PermOrdenesCompletarDatos, PermOrdenesCambiarPlan})...)},
 	{Codigo: "despacho", Nombre: "Despacho", Descripcion: "Programa órdenes y rutas",

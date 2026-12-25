@@ -53,7 +53,7 @@ export const RECHAZOS_CAMBIO: Record<string, string> = {
     router_requerido: "El plan nuevo agrega internet o IPTV y Argos necesita el router.",
     servicio_no_activo: "El servicio no está activo en Argos (por ejemplo, suspendido).",
     plan_no_permitido: "El plan está inactivo, es de otro modo o no está asignado a ese router.",
-    conflicto_version: "El servicio cambió en Argos mientras se enviaba.",
+    conflicto_version: "El servicio cambió en Argos mientras se enviaba: «Reintentar» lee la versión nueva y lo manda otra vez.",
     servicio_no_pendiente: "El servicio ya no está pendiente de instalación.",
 };
 

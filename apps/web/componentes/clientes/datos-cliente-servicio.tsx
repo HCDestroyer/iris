@@ -352,7 +352,7 @@ function VistaServicio({ servicio: s, numerado, clienteId }: { servicio: Servici
     const { puede } = useSesion();
     const verUbicacion = puede(["servicios.ver_ubicacion"]);
     // Cambio de tipo de servicio (contrato con Argos 0.15.1 §13.4): abre la página del pedido.
-    const cambioTipo = clienteId !== null && s.estado !== "retirado" && puede(["ordenes.crear"]);
+    const cambioTipo = clienteId !== null && s.estado !== "retirado" && puede(["ordenes.crear_cambio_tipo"]);
     return (
         <div className="grid gap-1.5" data-testid="datos-servicio">
             {/* La línea de servicio identifica el servicio; abajo, el detalle (referencia, coordenadas, contacto, PPPoE). */}

@@ -201,6 +201,8 @@ export const PERMISOS_ADMIN: Permiso[] = [
     "rutas.ver",
     "integraciones.ver_pendientes",
     ...PERMISOS_ORDENES,
+    // Cambio de tipo de servicio (B36): admin y supervisor, nunca despacho ni el técnico.
+    "ordenes.crear_cambio_tipo",
     ...PERMISOS_FORMULARIOS,
     "plantillas.crear",
     "plantillas.editar",

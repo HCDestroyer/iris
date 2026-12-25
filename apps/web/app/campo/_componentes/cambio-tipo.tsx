@@ -11,8 +11,8 @@ import { useCampo } from "./contexto";
 /*
  * Cambio de tipo de servicio en la app de campo (contrato con Argos 0.15.1 §13.4, B36). El técnico ve
  * qué cambia y, si el cambio agrega internet o IPTV, elige el router (también sin señal: encola
- * orden.fijar_router_cambio). Sin precios ni nombres de sistemas: el técnico no factura. El cambio se
- * manda al cerrar la orden.
+ * orden.fijar_router_cambio); si no elige, va el router actual del servicio. Sin precios ni nombres de
+ * sistemas: el servidor no manda el precio al técnico. El cambio se manda al cerrar la orden.
  */
 
 type Cambio = NonNullable<OrdenVista["cambioTipo"]>;
@@ -56,6 +56,9 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
     const [elegido, setElegido] = useState<number | undefined>(cambio.routerId ?? undefined);
     const [guardando, setGuardando] = useState(false);
     const listo = cambio.routerId != null;
+    // Sin elegir otro, va el router actual del servicio (no falta nada).
+    const actual = !listo && cambio.routerActualId != null;
+    const nombreActual = `${cambio.routerActualNombre || `Router ${cambio.routerActualId}`} (el actual)`;
     async function guardar() {
         if (elegido === undefined) return;
         setGuardando(true);
@@ -68,9 +71,9 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
                 <IconoRouter aria-hidden className="size-4 text-muted-foreground" />
                 <span className="font-medium">Router</span>
                 <InsigniaEstado
-                    tono={listo ? "success" : "warning"}
-                    icono={listo ? CircleCheck : CircleDashed}
-                    texto={listo ? cambio.routerNombre || `Router ${cambio.routerId}` : "Falta elegirlo"}
+                    tono={listo || actual ? "success" : "warning"}
+                    icono={listo || actual ? CircleCheck : CircleDashed}
+                    texto={listo ? cambio.routerNombre || `Router ${cambio.routerId}` : actual ? nombreActual : "Falta elegirlo"}
                     className="ml-auto"
                     data-testid="campo-cambio-router"
                 />
@@ -78,7 +81,7 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
             {editable && routers.length > 0 ? (
                 <>
                     <GrupoOpciones<number>
-                        leyenda="Elige el router"
+                        leyenda={actual ? "Cambia el router si hace falta" : "Elige el router"}
                         nombre={`router-cambio-${orden.id}`}
                         apiladas
                         valor={elegido}
@@ -91,7 +94,7 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
                     </Boton>
                 </>
             ) : null}
-            {editable && routers.length === 0 && !listo ? (
+            {editable && routers.length === 0 && !listo && !actual ? (
                 <Aviso tono="warning" titulo="No hay routers para elegir">
                     Actualiza las órdenes con señal o pide a despacho que elija el router desde el panel.
                 </Aviso>

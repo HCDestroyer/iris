@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Cambiar tipo de servicio" };
 
 export default function Pagina() {
     return (
-        <RequierePermiso permisos={["ordenes.crear"]}>
+        <RequierePermiso permisos={["ordenes.crear_cambio_tipo"]}>
             <Suspense>
                 <PedirCambioTipo />
             </Suspense>

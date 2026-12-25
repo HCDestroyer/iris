@@ -292,20 +292,27 @@ export function TarjetaCambioTipo({ orden, recargar }: { orden: Pick<Schema<"Ord
                     {c.requiereRouter && !editarRouter ? (
                         <>
                             <dt className="text-muted-foreground">Router</dt>
-                            <dd data-testid="cambio-tipo-router">{c.routerNombre || (c.routerId ? `Router ${c.routerId}` : "Sin elegir: lo elige el técnico")}</dd>
+                            <dd data-testid="cambio-tipo-router">{textoRouter(c)}</dd>
                         </>
                     ) : null}
                 </dl>
                 <p className="text-xs text-muted-foreground">El precio nuevo lo factura Argos desde el siguiente periodo, sin prorrateo. Si Argos no puede encender o cortar el cable a distancia, pide una orden de corte manual aparte.</p>
                 {c.envio.estado === "rechazado" ? (
                     <Aviso tono="error" titulo="Argos rechazó el cambio" data-testid="cambio-tipo-rechazo">
-                        {rechazo ?? c.envio.detalle ?? "Sin detalle de Argos."} No se reintenta solo: corrígelo y resuélvelo en la pestaña «Argos» de esta orden.
+                        {rechazo ?? c.envio.detalle ?? "Sin detalle de Argos."} No se reintenta solo: corrígelo y usa «Reintentar» en la pestaña «Argos» de esta orden (vuelve a leer la versión del servicio en Argos y lo manda otra vez) o resuélvelo a mano.
                     </Aviso>
                 ) : null}
                 {editarRouter ? <ElegirRouter orden={orden} cambio={c} recargar={recargar} /> : null}
             </TarjetaContenido>
         </Tarjeta>
     );
+}
+
+/** El router que se mandará: el elegido o, sin elegir, el actual del servicio (§13.4). */
+function textoRouter(c: CambioTipoOrden): string {
+    if (c.routerId != null) return c.routerNombre || `Router ${c.routerId}`;
+    if (c.routerActualId != null) return `${c.routerActualNombre || `Router ${c.routerActualId}`} (el actual del servicio)`;
+    return "Sin elegir: lo elige el técnico";
 }
 
 function ElegirRouter({ orden, cambio, recargar }: { orden: Pick<Schema<"OrdenDetalle">, "id" | "version">; cambio: CambioTipoOrden; recargar: () => void | Promise<void> }) {
@@ -333,7 +340,13 @@ function ElegirRouter({ orden, cambio, recargar }: { orden: Pick<Schema<"OrdenDe
     }
     return (
         <div className="grid gap-2 border-t border-separador pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-            <CampoSelector etiqueta="Router" ayuda={cambio.routerId ? undefined : "Sin elegir: lo elige el técnico en la visita."} value={routerId} onChange={(e) => setRouterId(e.target.value)} error={estado.error ?? undefined}>
+            <CampoSelector
+                etiqueta="Router"
+                ayuda={cambio.routerId ? undefined : cambio.routerActualId != null ? `Sin elegir va ${textoRouter(cambio)}.` : "Sin elegir: lo elige el técnico en la visita."}
+                value={routerId}
+                onChange={(e) => setRouterId(e.target.value)}
+                error={estado.error ?? undefined}
+            >
                 <option value="">Sin elegir</option>
                 {(cambio.routers ?? []).map((r) => (
                     <option key={r.id} value={r.id}>

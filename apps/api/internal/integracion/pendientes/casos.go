@@ -328,6 +328,11 @@ func nuevoReintentar(m *Modulo) *auditoria.Caso[EntradaReintentar, Pendiente] {
 					}
 				}
 			}
+			if f.Operacion == OpCambiarTipo && f.Estado == EstadoFallidoNegocio {
+				// 0.15.1 §13.4: la version del cuerpo quedó vieja (409 conflicto_version) o Argos rechazó el
+				// cambio; repetir el mismo cuerpo daría lo mismo. Se reenvía con una lectura nueva (cambio_id + 1).
+				return m.reenviarCambioTipo(ctx, t, q, f)
+			}
 			if otro, err := otraInstalacionVigente(ctx, q, f, f.Payload, in.concepto); err != nil {
 				return Pendiente{}, err
 			} else if otro {

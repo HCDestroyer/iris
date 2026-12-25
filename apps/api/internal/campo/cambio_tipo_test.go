@@ -2,14 +2,21 @@ package campo_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
@@ -17,9 +24,15 @@ import (
 // Cambio de tipo de servicio (contrato argosisp.md 0.15.1 §13.4, B36).
 
 // planesCambioFalsos: GET /planes de Argos para el cambio de tipo.
-type planesCambioFalsos struct{ falla bool }
+type planesCambioFalsos struct {
+	falla bool
+	n     *atomic.Int32 // llamadas (nil: no se cuentan)
+}
 
 func (p planesCambioFalsos) PlanesCambioTipo(context.Context, string) ([]argos.PlanCambioTipo, error) {
+	if p.n != nil {
+		p.n.Add(1)
+	}
 	if p.falla {
 		return nil, errors.New("argos caído")
 	}
@@ -29,6 +42,7 @@ func (p planesCambioFalsos) PlanesCambioTipo(context.Context, string) ([]argos.P
 		{ID: 30, Nombre: "TV Básica", Precio: precio("95.00"), Moneda: &gtq, TipoServicio: "cable", Componentes: []string{"cable"}},
 		{ID: 31, Nombre: "TV + Internet 50", Precio: precio("275.00"), Moneda: &gtq, TipoServicio: "mixto", Componentes: []string{"internet", "cable"}},
 		{ID: 32, Nombre: "Internet 30", Precio: precio("199.00"), Moneda: &gtq, TipoServicio: "internet", Componentes: []string{"internet"}},
+		{ID: 33, Nombre: "Internet + IPTV", Precio: precio("315.00"), Moneda: &gtq, TipoServicio: "mixto", Componentes: []string{"internet", "iptv"}},
 	}, nil
 }
 
@@ -38,18 +52,21 @@ func init() { servicioCambio.Store(99300) }
 
 type entornoCambio struct {
 	*entornoTitular
-	tec int64
-	ct  context.Context
+	tec    int64
+	ct     context.Context
+	planes *atomic.Int32
 }
 
 // nuevoEntornoCambio: Argos con el contrato 0.18.0, el cliente 990 y el router 77 de la empresa 1.
 func nuevoEntornoCambio(t *testing.T) *entornoCambio {
 	t.Helper()
-	e := &entornoCambio{entornoTitular: nuevoEntornoTitular(t)}
+	e := &entornoCambio{entornoTitular: nuevoEntornoTitular(t), planes: &atomic.Int32{}}
 	pool := pruebas.Pool(t)
 	ctx := context.Background()
-	e.m = campo.Nuevo(campo.Config{Reloj: e.reloj.ahora, Adjuntos: campo.SinAdjuntosObligatorios{}, PlanesCambio: planesCambioFalsos{},
+	e.m = campo.Nuevo(campo.Config{Reloj: e.reloj.ahora, Adjuntos: campo.SinAdjuntosObligatorios{}, PlanesCambio: planesCambioFalsos{n: e.planes},
 		Titular: campo.ConfigTitular{Cifrador: cifradorDe(t, e.entornoTitular), Conector: campo.ConectorDeArgos(e.am)}})
+	// La respuesta de la lectura del servicio (pendiente_hecho) encola cambiar-tipo o cambiar-plan.
+	e.m.SuscribirCambioTipo(e.bus, pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	for _, sql := range []string{
 		`UPDATE integracion.conectores SET contrato_remoto = '0.18.0', contrato_informado = '0.18.0' WHERE sistema = 'argosisp'`,
 		`INSERT INTO integracion.argos_clientes (id, empresa_id, empresas, nombre, codigo, telefono, direccion, sincronizado_en)
@@ -100,6 +117,15 @@ func (e *entornoCambio) ver(id int64) campo.OrdenDetalle {
 	return deber(e.m.VerOrden.Ejecutar(e.cs, campo.EntradaVerOrden{ID: id}))(e.t)
 }
 
+// mandar corre la cola hasta el envío: la lectura del servicio, su evento (que encola el cambio) y el
+// cambio hacia Argos.
+func (e *entornoCambio) mandar() {
+	e.t.Helper()
+	e.procesar()
+	e.relay()
+	e.procesar()
+}
+
 func codigoDe(err error) string {
 	var p *nucleo.Problema
 	if errors.As(err, &p) {
@@ -116,7 +142,7 @@ func TestCambioTipoActivoAgregaInternet(t *testing.T) {
 	s := e.servicio("activo", "cable", "{cable}", nil)
 
 	opc := deber(e.m.OpcionesCambioTipo(e.cs, campo.EntradaOpcionesCambioTipo{ClienteID: 990, ServicioID: s}))(t)
-	if !opc.Disponible || opc.Servicio == nil || opc.Servicio.TipoServicio != "cable" || len(opc.Planes) != 2 || len(opc.Routers) != 1 || opc.Routers[0].ID != 77 {
+	if !opc.Disponible || opc.Servicio == nil || opc.Servicio.TipoServicio != "cable" || len(opc.Planes) != 3 || len(opc.Routers) != 1 || opc.Routers[0].ID != 77 {
 		t.Fatalf("opciones: %+v", opc)
 	}
 	var mixto campo.PlanCambioTipo
@@ -172,7 +198,29 @@ func TestCambioTipoActivoAgregaInternet(t *testing.T) {
 		t.Fatalf("cambio en la orden: %+v", d.CambioTipo)
 	}
 
+	// El técnico (sin ordenes.crear_cambio_tipo) no ve el precio: ni en la orden, ni en su descripción, ni
+	// en el paquete de campo.
+	// El mismo texto que usan los fixtures de las pruebas de la PWA y de la app nativa.
+	if o.Descripcion != "Cambiar el servicio de cable (TV) a internet y cable (TV): plan «TV + Internet 50». Configura el equipo y revisa el router en la orden antes de cerrar." {
+		t.Fatalf("descripción: %q", o.Descripcion)
+	}
 	e.enSitio(o)
+	paq := deber(e.m.Paquete(e.ct, campo.EntradaPaquete{}))(t)
+	var oc *campo.OrdenCampo
+	for i := range paq.Ordenes {
+		if paq.Ordenes[i].ID == o.ID {
+			oc = &paq.Ordenes[i]
+		}
+	}
+	if oc == nil || oc.CambioTipo == nil || oc.CambioTipo.Precio != nil || oc.CambioTipo.Moneda != nil {
+		t.Fatalf("el técnico ve el precio en el paquete: %+v", oc)
+	}
+	if b, _ := json.Marshal(oc); strings.Contains(string(b), "275") || strings.Contains(string(b), "GTQ") {
+		t.Fatalf("el precio va en el paquete de campo: %s", b)
+	}
+	if n := contar(t, `SELECT count(*) FROM campo.ordenes WHERE id = $1 AND descripcion LIKE '%275%'`, o.ID); n != 0 {
+		t.Fatal("el precio quedó en la descripción de la orden")
+	}
 	// El cierre exige el router.
 	r := e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"}))
 	if r.Resultados[0].Error == nil || r.Resultados[0].Error.Codigo() != "cierre_incompleto" {
@@ -190,10 +238,11 @@ func TestCambioTipoActivoAgregaInternet(t *testing.T) {
 
 	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":7}`, s))
 	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
-	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioEnCola || d.CambioTipo.Envio.Operacion == nil || *d.CambioTipo.Envio.Operacion != "cambiar_tipo" {
+	// Al cerrar solo se encola la lectura del servicio; la operación sale con su respuesta.
+	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioEnCola || d.CambioTipo.Envio.Operacion != nil {
 		t.Fatalf("envío en cola: %+v", d.CambioTipo.Envio)
 	}
-	e.procesar()
+	e.mandar()
 	clave := fmt.Sprintf("iris:tipo:%d:1", o.ID)
 	l := e.falso.porClave(clave)
 	if l == nil || l.Ruta != fmt.Sprintf("/servicios/%d/cambiar-tipo", s) || l.Actor != "usuario:"+strconv.FormatInt(e.tec, 10) {
@@ -204,7 +253,8 @@ func TestCambioTipoActivoAgregaInternet(t *testing.T) {
 		len(l.JSON) != 6 {
 		t.Fatalf("cuerpo de cambiar-tipo: %v", l.JSON)
 	}
-	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioHecho {
+	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioHecho || d.CambioTipo.Envio.Operacion == nil ||
+		*d.CambioTipo.Envio.Operacion != "cambiar_tipo" {
 		t.Fatalf("envío hecho: %+v", d.CambioTipo.Envio)
 	}
 	// Auditado y con sus eventos (nunca el precio).
@@ -240,7 +290,7 @@ func TestCambioTipoRechazoNoSeReintenta(t *testing.T) {
 	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"suspendido","version":3}`, s))
 	e.falso.rechazar("/cambiar-tipo", "servicio_no_activo")
 	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
-	e.procesar()
+	e.mandar()
 	e.procesar()
 	d := e.ver(o.ID)
 	if d.CambioTipo.Envio.Estado != campo.EnvioCambioRechazado || d.CambioTipo.Envio.Codigo == nil || *d.CambioTipo.Envio.Codigo != "servicio_no_activo" {
@@ -257,18 +307,26 @@ func TestCambioTipoRechazoNoSeReintenta(t *testing.T) {
 	}
 }
 
-// Con el servicio pendiente_instalacion sale cambiar-plan entre tipos (sin la lectura de la versión).
+// M3: decide el estado que da Argos en la lectura, no el de la instantánea. Aquí la instantánea dice
+// activo pero Argos responde pendiente_instalacion: sale cambiar-plan entre tipos (sin version).
 func TestCambioTipoPendienteUsaCambiarPlan(t *testing.T) {
 	e := nuevoEntornoCambio(t)
-	s := e.servicio("pendiente_instalacion", "cable", "{cable}", nil)
+	s := e.servicio("activo", "cable", "{cable}", nil)
 	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31}))(t)
 	// El router lo elige un supervisor desde el panel (con la versión de la orden).
 	f := e.ver(o.ID)
 	deber(e.m.FijarRouterCambio.Ejecutar(e.cs, campo.EntradaFijarRouterCambio{ID: o.ID, RouterID: 77, Version: &f.Version}))(t)
 	e.enSitio(o)
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"pendiente_instalacion","version":4}`, s))
 	lecturas := e.falso.lecturas()
 	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
-	e.procesar()
+	e.mandar()
+	if e.falso.lecturas() != lecturas+1 {
+		t.Fatalf("lecturas del servicio: %d", e.falso.lecturas()-lecturas)
+	}
+	if l := e.falso.porClave(fmt.Sprintf("iris:tipo:%d:1", o.ID)); l != nil {
+		t.Fatalf("con pendiente_instalacion no va cambiar-tipo: %+v", l)
+	}
 	l := e.falso.porClave(fmt.Sprintf("iris:plan:%d:1", o.ID))
 	if l == nil || l.Ruta != fmt.Sprintf("/servicios/%d/cambiar-plan", s) {
 		t.Fatalf("cambiar-plan: %+v", l)
@@ -277,12 +335,200 @@ func TestCambioTipoPendienteUsaCambiarPlan(t *testing.T) {
 		l.JSON["motivo_texto"] == nil || l.JSON["version"] != nil || l.JSON["origen_tipo"] != "iris_orden" {
 		t.Fatalf("cuerpo de cambiar-plan: %v", l.JSON)
 	}
-	if e.falso.lecturas() != lecturas {
-		t.Fatal("cambiar-plan no lee la versión del servicio")
-	}
 	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioHecho || *d.CambioTipo.Envio.Operacion != "cambiar_plan" {
 		t.Fatalf("envío: %+v", d.CambioTipo.Envio)
 	}
+}
+
+// I2: un 409 conflicto_version no se repite con la version vieja. «Reintentar» resuelve el pendiente
+// (reemplazado) y lee otra vez el servicio; sale un cambiar-tipo nuevo, con la clave siguiente y la
+// version actual, y Argos lo acepta.
+func TestCambioTipoConflictoVersionReintentarLeeOtraVez(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "internet", "{internet}", ptr(int64(77)))
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 30, Motivo: campo.MotivoQuitarInternet}))(t)
+	e.enSitio(o)
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":7}`, s))
+	e.falso.rechazar("/cambiar-tipo", "409:conflicto_version")
+	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
+	e.mandar()
+	clave1 := fmt.Sprintf("iris:tipo:%d:1", o.ID)
+	if l := e.falso.porClave(clave1); l == nil || fmt.Sprint(l.JSON["version"]) != "7" {
+		t.Fatalf("primer cambiar-tipo: %+v", l)
+	}
+	d := e.ver(o.ID)
+	if d.CambioTipo.Envio.Estado != campo.EnvioCambioRechazado || d.CambioTipo.Envio.Codigo == nil || *d.CambioTipo.Envio.Codigo != "conflicto_version" {
+		t.Fatalf("envío rechazado: %+v", d.CambioTipo.Envio)
+	}
+	// Solo no se reintenta.
+	e.mandar()
+	if n := e.llamadasCon(clave1); n != 1 {
+		t.Fatalf("el 409 se reintentó solo: %d", n)
+	}
+
+	// Otra persona cambió el servicio en Argos: ahora va en la versión 8.
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":8}`, s))
+	p := deber(pendientes.PorClave(context.Background(), pruebas.Pool(t), clave1))(t)
+	deber(e.pend.Reintentar.Ejecutar(e.cs, pendientes.EntradaReintentar{ID: p.ID, Version: p.Version}))(t)
+	if f := e.pendiente(clave1); f.Estado != pendientes.EstadoResueltoManual {
+		t.Fatalf("el pendiente viejo: %+v", f)
+	}
+	if e.resueltoComo(clave1) != pendientes.ComoReemplazado {
+		t.Fatalf("resuelto como %q", e.resueltoComo(clave1))
+	}
+	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioEnCola {
+		t.Fatalf("envío tras reintentar: %+v", d.CambioTipo.Envio)
+	}
+	e.mandar()
+	if n := e.llamadasCon(clave1); n != 1 {
+		t.Fatalf("la clave vieja se repitió: %d", n)
+	}
+	l := e.falso.porClave(fmt.Sprintf("iris:tipo:%d:2", o.ID))
+	if l == nil || fmt.Sprint(l.JSON["version"]) != "8" || fmt.Sprint(l.JSON["plan_id"]) != "30" || l.JSON["motivo"] != "quitar_internet" {
+		t.Fatalf("cambiar-tipo nuevo: %+v", l)
+	}
+	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioHecho {
+		t.Fatalf("envío: %+v", d.CambioTipo.Envio)
+	}
+	if n := contar(t, `SELECT count(*) FROM integracion.outbox WHERE evento = $1 AND payload->>'orden_id' = $2`,
+		campo.EventoCambioTipoEnviado, strconv.FormatInt(o.ID, 10)); n != 2 {
+		t.Fatalf("%s: %d", campo.EventoCambioTipoEnviado, n)
+	}
+	// Reintentar otra vez el viejo ya no hace nada.
+	p = deber(pendientes.PorClave(context.Background(), pruebas.Pool(t), clave1))(t)
+	if _, err := e.pend.Reintentar.Ejecutar(e.cs, pendientes.EntradaReintentar{ID: p.ID, Version: p.Version}); err == nil {
+		t.Fatal("reintentar un pendiente reemplazado")
+	}
+}
+
+// I3: agregar IPTV a un servicio de internet (que ya tiene red) también lleva router_id; sin elegir
+// otro, va el actual del servicio.
+func TestCambioTipoAgregaIPTVUsaElRouterActual(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "internet", "{internet}", ptr(int64(77)))
+	opc := deber(e.m.OpcionesCambioTipo(e.cs, campo.EntradaOpcionesCambioTipo{ClienteID: 990, ServicioID: s}))(t)
+	var iptv *campo.PlanCambioTipo
+	for i := range opc.Planes {
+		if opc.Planes[i].ID == 33 {
+			iptv = &opc.Planes[i]
+		}
+	}
+	if iptv == nil || !iptv.RequiereRouter {
+		t.Fatalf("internet → internet + IPTV requiere router: %+v", opc.Planes)
+	}
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 33,
+		Motivo: campo.MotivoCambioOtro, MotivoTexto: ptr("Agrega IPTV")}))(t)
+	d := e.ver(o.ID)
+	if !d.CambioTipo.RequiereRouter || d.CambioTipo.RouterID != nil || d.CambioTipo.RouterActualID == nil || *d.CambioTipo.RouterActualID != 77 {
+		t.Fatalf("cambio: %+v", d.CambioTipo)
+	}
+	e.enSitio(o)
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":2}`, s))
+	// Cierra sin elegir router: va el actual.
+	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
+	e.mandar()
+	l := e.falso.porClave(fmt.Sprintf("iris:tipo:%d:1", o.ID))
+	if l == nil || fmt.Sprint(l.JSON["router_id"]) != "77" || fmt.Sprint(l.JSON["plan_id"]) != "33" || l.JSON["motivo"] != "otro" ||
+		l.JSON["motivo_texto"] != "Agrega IPTV" {
+		t.Fatalf("cambiar-tipo: %+v", l)
+	}
+}
+
+// I3: de IPTV a internet e IPTV: sin router en el servicio, el cierre lo pide y va el que eligió el
+// técnico.
+func TestCambioTipoIPTVAgregaInternetPideRouter(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "iptv", "{iptv}", nil)
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 33}))(t)
+	if d := e.ver(o.ID); !d.CambioTipo.RequiereRouter || d.CambioTipo.Motivo != campo.MotivoAgregarInternet || d.CambioTipo.RouterActualID != nil {
+		t.Fatalf("cambio: %+v", d.CambioTipo)
+	}
+	e.enSitio(o)
+	r := e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"}))
+	if r.Resultados[0].Error == nil || r.Resultados[0].Error.Codigo() != "cierre_incompleto" {
+		t.Fatalf("cerrar sin router: %+v", r.Resultados[0])
+	}
+	esperar(t, e.lote(e.ct, op(campo.OpFijarRouterCambio, o.ID, map[string]any{"routerId": 77})), "aplicada")
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":5}`, s))
+	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
+	e.mandar()
+	l := e.falso.porClave(fmt.Sprintf("iris:tipo:%d:1", o.ID))
+	if l == nil || fmt.Sprint(l.JSON["router_id"]) != "77" || l.JSON["motivo"] != "agregar_internet" || fmt.Sprint(l.JSON["version"]) != "5" {
+		t.Fatalf("cambiar-tipo: %+v", l)
+	}
+}
+
+// M1: sin ordenes.crear_cambio_tipo (un técnico, o despacho con ordenes.crear), 403 y no se llama a Argos
+// (ni la instantánea ni los planes).
+func TestCambioTipoSinPermisoNoLlamaAArgos(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "cable", "{cable}", nil)
+	var aseguradas atomic.Int32
+	e.m = campo.Nuevo(campo.Config{Reloj: e.reloj.ahora, PlanesCambio: planesCambioFalsos{n: e.planes},
+		AsegurarArgos: func(context.Context, int64, *int64) error { aseguradas.Add(1); return nil }})
+	despacho := pruebas.ContextoUsuarioEnEmpresa(pruebas.Pool(t), e.sup, 1, permisosDe("despacho")...)
+	for nombre, ctx := range map[string]context.Context{"técnico": e.ct, "despacho": despacho} {
+		if _, err := e.m.OpcionesCambioTipo(ctx, campo.EntradaOpcionesCambioTipo{ClienteID: 990, ServicioID: s}); codigoDe(err) != "prohibido" {
+			t.Fatalf("opciones como %s: %v", nombre, err)
+		}
+		if _, err := e.m.CrearCambioTipo(ctx, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31}); codigoDe(err) != "prohibido" {
+			t.Fatalf("crear como %s: %v", nombre, err)
+		}
+	}
+	if e.planes.Load() != 0 || aseguradas.Load() != 0 {
+		t.Fatalf("llamó a Argos sin permiso: planes %d, instantánea %d", e.planes.Load(), aseguradas.Load())
+	}
+	for _, rol := range []string{"admin", "supervisor"} {
+		if !slices.Contains(permisosDe(rol), nucleo.PermOrdenesCrearCambioTipo) {
+			t.Fatalf("%s sin ordenes.crear_cambio_tipo", rol)
+		}
+	}
+	for _, rol := range []string{"despacho", "tecnico", "soporte", "ventas", "lectura"} {
+		if slices.Contains(permisosDe(rol), nucleo.PermOrdenesCrearCambioTipo) {
+			t.Fatalf("%s con ordenes.crear_cambio_tipo", rol)
+		}
+	}
+	// Con el permiso, sí.
+	deber(e.m.OpcionesCambioTipo(e.cs, campo.EntradaOpcionesCambioTipo{ClienteID: 990, ServicioID: s}))(t)
+	if e.planes.Load() != 1 || aseguradas.Load() != 1 {
+		t.Fatalf("con permiso: planes %d, instantánea %d", e.planes.Load(), aseguradas.Load())
+	}
+}
+
+// M2: una orden cerrada cuyo envío sigue en la cola (la lectura o el cambio sin terminar) cuenta como
+// cambio abierto; al quedar hecho, se puede pedir otro.
+func TestCambioTipoAbiertoMientrasSigueEnLaCola(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "internet", "{internet}", ptr(int64(77)))
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 30, Motivo: campo.MotivoQuitarInternet}))(t)
+	e.enSitio(o)
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), "503")
+	esperar(t, e.lote(e.ct, op(campo.OpCerrar, o.ID, map[string]any{"resultado": "exitosa"})), "aplicada")
+	abierto := func(paso string) {
+		t.Helper()
+		if _, err := e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31,
+			Motivo: campo.MotivoAgregarCable}); codigoDe(err) != campo.MotivoCambioAbierto {
+			t.Fatalf("%s: %v", paso, err)
+		}
+		if opc := deber(e.m.OpcionesCambioTipo(e.cs, campo.EntradaOpcionesCambioTipo{ClienteID: 990, ServicioID: s}))(t); opc.Disponible ||
+			opc.Motivo == nil || *opc.Motivo != campo.MotivoCambioAbierto {
+			t.Fatalf("opciones %s: %+v", paso, opc)
+		}
+	}
+	abierto("lectura en la cola")
+	e.procesar() // Argos no responde: la lectura sigue viva
+	abierto("lectura reintentando")
+	e.falso.fijarServicio(strconv.FormatInt(s, 10), fmt.Sprintf(`{"id":%d,"estado":"activo","version":3}`, s))
+	e.falso.rechazar("/cambiar-tipo", "503")
+	e.reloj.avanzar(time.Hour)
+	e.mandar() // la lectura queda hecha; el cambio, reintentando
+	abierto("cambio en la cola")
+	e.reloj.avanzar(time.Hour)
+	e.procesar()
+	if d := e.ver(o.ID); d.CambioTipo.Envio.Estado != campo.EnvioCambioHecho {
+		t.Fatalf("envío: %+v", d.CambioTipo.Envio)
+	}
+	deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31, Motivo: campo.MotivoAgregarCable}))(t)
 }
 
 // Sin los planes de Argos, el panel no ofrece el cambio (ni lo crea).

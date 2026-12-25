@@ -508,7 +508,7 @@ func (m *Modulo) ordenesCampo(ctx context.Context, t *auditoria.Tx, q *campobd.Q
 	if err := m.completarTV(ctx, t, q, det); err != nil {
 		return nil, err
 	}
-	if err := completarCambioTipo(ctx, t, q, det); err != nil {
+	if err := completarCambioTipo(ctx, t, q, det, false); err != nil { // sin precios en el teléfono
 		return nil, err
 	}
 	clientes, servicios := []int64{}, []int64{}

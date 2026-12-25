@@ -34,7 +34,7 @@ Hacer el trabajo de una orden en orden y sin perder nada, aunque no tengas seña
 Sí. Toca el paso o usa **Anterior**.
 
 **Es un cambio de tipo de servicio. ¿Qué hago?**
-En el resumen, el bloque **Cambio de tipo de servicio** dice qué cambia (por ejemplo, de cable a cable con internet). Configura el equipo del cliente. Si el cambio agrega internet, elige el **Router** y toca **Guardar router**: funciona sin señal. Sin router, la firma y el cierre te lo piden. El cambio se aplica al cerrar la orden.
+En el resumen, el bloque **Cambio de tipo de servicio** dice qué cambia (por ejemplo, de cable a cable con internet). Configura el equipo del cliente. Si el cambio agrega internet o IPTV y el servicio no tiene router, elige el **Router** y toca **Guardar router**: funciona sin señal. Si el servicio ya tiene uno, se usa ese («el actual») y puedes cambiarlo. Sin router, la firma y el cierre te lo piden. El precio no aparece aquí: lo ve quien pidió el cambio. El cambio se aplica al cerrar la orden.
 
 **¿Se pierde algo sin señal?**
 No. Todo queda en el teléfono y se envía al volver la señal.

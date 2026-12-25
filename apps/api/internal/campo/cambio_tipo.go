@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	campobd "github.com/HCDestroyer/iris/apps/api/internal/campo/bd"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/pendientes"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -23,21 +25,23 @@ import (
 )
 
 // Cambio de tipo de servicio (contrato argosisp.md 0.15.1 §13.4, A56 / B36). «Cambiar tipo de
-// servicio» en la ficha del cliente o del servicio abre una orden cambio_tipo con el plan destino y su
-// precio a la vista (los da Argos: Iris no calcula montos; el precio nuevo se factura desde el
-// siguiente periodo, sin prorrateo). Si el cambio agrega internet o IPTV a un servicio que no lo
-// tenía, el técnico elige el router en la visita (orden.fijar_router_cambio, también sin señal). Al
-// cerrar la orden con éxito, la cola de pendientes llama a Argos:
+// servicio» en la ficha del cliente o del servicio (permiso ordenes.crear_cambio_tipo) abre una orden
+// cambio_tipo con el plan destino y su precio a la vista de quien lo pide (los da Argos: Iris no calcula montos; el precio nuevo se factura desde el
+// siguiente periodo, sin prorrateo; el técnico nunca ve el precio). Si el cambio agrega internet o IPTV
+// que el servicio no tenía, el cuerpo lleva router_id: el que elige el técnico en la visita
+// (orden.fijar_router_cambio, también sin señal) o, si no, el actual del servicio. Al cerrar la orden
+// con éxito, la cola lee el servicio (GET /servicios/:id) y, según el estado que da Argos, llama:
 //
 //   - servicio activo (o en cualquier estado que no sea pendiente): POST /servicios/:id/cambiar-tipo
 //     con Idempotency-Key iris:tipo:<orden_id>:<cambio_id>. Su `version` es la del servicio, leída de
-//     GET /servicios/:id justo antes (un pendiente de lectura del que depende: nunca una vieja ni
-//     adivinada). Otro estado que activo responde 422 servicio_no_activo y se muestra;
+//     la lectura recién hecha (nunca una vieja ni adivinada). Otro estado que activo responde 422 servicio_no_activo y se muestra;
 //   - servicio pendiente_instalacion: POST /servicios/:id/cambiar-plan entre tipos (§3.4.5), con
 //     iris:plan:<orden_id>:<cambio_id> y motivo otro.
 //
 // Los 422 (router_requerido, servicio_no_activo, plan_no_permitido…) y el 409 conflicto_version son de
-// negocio: no se reintentan, quedan en la orden y en la cola para el supervisor. El cable lo enciende o
+// negocio: no se reintentan solos, quedan en la orden y en la cola para el supervisor. «Reintentar» un
+// cambiar-tipo rechazado no repite el cuerpo viejo: lee otra vez el servicio y manda un cambiar-tipo
+// nuevo con la version actual y el <cambio_id> siguiente (pendientes.reenviarCambioTipo). El cable lo enciende o
 // lo corta Argos por SmartOLT; si no puede, pide la orden de corte manual de §13.2 (corte_manual.go).
 // Todo depende del contrato acordado ≥ 0.15.1: con uno anterior, el cambio lo hace una persona en Argos.
 
@@ -110,10 +114,6 @@ func componentesDe(tipo *string, componentes []string) []string {
 	return []string{argos.TipoInternet}
 }
 
-func conRed(c []string) bool {
-	return slices.Contains(c, argos.TipoInternet) || slices.Contains(c, argos.TipoIPTV)
-}
-
 func mismosComponentes(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -147,9 +147,13 @@ func motivosCambio(actual, destino []string) []string {
 	return append(m, MotivoCambioOtro)
 }
 
-// requiereRouter: el destino agrega internet o IPTV a un servicio sin ninguno de los dos (§13.4:
-// «exige router_id»).
-func requiereRouter(actual, destino []string) bool { return conRed(destino) && !conRed(actual) }
+// requiereRouter: el destino agrega internet o IPTV que el servicio no tenía (§13.4 y §3.4.5: entonces
+// el cuerpo lleva router_id), aunque el servicio ya tenga red (p. ej. de internet a internet e IPTV). Va
+// el router elegido o, si no, el actual del servicio; sin ninguno, lo elige el técnico.
+func requiereRouter(actual, destino []string) bool {
+	agrega := func(c string) bool { return slices.Contains(destino, c) && !slices.Contains(actual, c) }
+	return agrega(argos.TipoInternet) || agrega(argos.TipoIPTV)
+}
 
 // --- Salidas ---------------------------------------------------------------------------------
 
@@ -218,7 +222,7 @@ type CambioTipoOrden struct {
 	PlanActualNombre    string             `json:"planActualNombre"`
 	PlanID              int64              `json:"planId"`
 	PlanNombre          string             `json:"planNombre"`
-	Precio              *string            `json:"precio" nullable:"true" doc:"El precio que dio Argos al pedirlo; Argos lo factura desde el siguiente periodo, sin prorrateo"`
+	Precio              *string            `json:"precio" nullable:"true" doc:"El precio que dio Argos al pedirlo; Argos lo factura desde el siguiente periodo, sin prorrateo. Solo en GET /ordenes/{id} con ordenes.crear_cambio_tipo: nunca al técnico ni en el paquete de campo"`
 	Moneda              *string            `json:"moneda" nullable:"true"`
 	TipoDestino         string             `json:"tipoDestino" enum:"internet,cable,iptv,mixto,otro,"`
 	ComponentesDestino  []string           `json:"componentesDestino"`
@@ -227,6 +231,8 @@ type CambioTipoOrden struct {
 	RequiereRouter      bool               `json:"requiereRouter"`
 	RouterID            *int64             `json:"routerId" nullable:"true"`
 	RouterNombre        string             `json:"routerNombre"`
+	RouterActualID      *int64             `json:"routerActualId" nullable:"true" doc:"Solo si el cambio requiere router: el router actual del servicio, que se manda si no se elige otro"`
+	RouterActualNombre  string             `json:"routerActualNombre"`
 	Routers             []RouterCambioTipo `json:"routers" doc:"Solo si requiere router y la orden sigue abierta: los que el técnico puede elegir (también sin señal)"`
 	Envio               EnvioCambioTipo    `json:"envio"`
 	Version             int32              `json:"version" doc:"Versión del cambio (sube al fijar el router y al enviarlo)"`
@@ -270,6 +276,10 @@ func (e EntradaFijarRouterCambio) ordenID() int64 { return e.ID }
 // asegurarServicio deja el cliente y el servicio en la instantánea (fuera de la transacción), como al
 // crear una orden.
 func (m *Modulo) asegurarServicio(ctx context.Context, cliente, servicio int64) error {
+	if !contexto.PermisosDe(ctx).Tiene(string(nucleo.PermOrdenesCrearCambioTipo)) {
+		// Sin el permiso no se consulta a Argos (ni la instantánea ni los planes).
+		return nucleo.Prohibido("")
+	}
 	if m.cfg.AsegurarArgos == nil || !contexto.ActorDe(ctx).EsUsuario() {
 		return nil
 	}
@@ -313,7 +323,7 @@ func (m *Modulo) OpcionesCambioTipo(ctx context.Context, in EntradaOpcionesCambi
 
 func (m *Modulo) nuevoOpcionesCambio() *auditoria.Caso[EntradaOpcionesCambioTipo, OpcionesCambioTipo] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaOpcionesCambioTipo, OpcionesCambioTipo]{
-		Accion: "ordenes.cambio_tipo_opciones", Permiso: nucleo.PermOrdenesCrear, AuditarExito: soloLecturas[OpcionesCambioTipo],
+		Accion: "ordenes.cambio_tipo_opciones", Permiso: nucleo.PermOrdenesCrearCambioTipo, AuditarExito: soloLecturas[OpcionesCambioTipo],
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaOpcionesCambioTipo) (OpcionesCambioTipo, error) {
 			r := OpcionesCambioTipo{Planes: []PlanCambioTipo{}, Routers: []RouterCambioTipo{}}
 			q := campobd.New(t)
@@ -423,6 +433,9 @@ func routerElegible(ctx context.Context, q *campobd.Queries, empresa *int64, rou
 
 // CrearCambioTipo lee el plan destino de Argos (fuera de la transacción) y abre la orden.
 func (m *Modulo) CrearCambioTipo(ctx context.Context, in EntradaCrearCambioTipo) (Orden, error) {
+	if !contexto.PermisosDe(ctx).Tiene(string(nucleo.PermOrdenesCrearCambioTipo)) {
+		return Orden{}, nucleo.Prohibido("")
+	}
 	if err := sinNulos(in); err != nil {
 		return Orden{}, err
 	}
@@ -453,7 +466,7 @@ func (m *Modulo) CrearCambioTipo(ctx context.Context, in EntradaCrearCambioTipo)
 
 func (m *Modulo) nuevoCrearCambio() *auditoria.Caso[EntradaCrearCambioTipo, Orden] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaCrearCambioTipo, Orden]{
-		Accion: "ordenes.crear_cambio_tipo", Permiso: nucleo.PermOrdenesCrear,
+		Accion: "ordenes.crear_cambio_tipo", Permiso: nucleo.PermOrdenesCrearCambioTipo,
 		Logica: sinDeadlockEn(func(ctx context.Context, t *auditoria.Tx, in EntradaCrearCambioTipo) (Orden, error) {
 			q := campobd.New(t)
 			if in.plan == nil {
@@ -543,7 +556,7 @@ func (m *Modulo) nuevoCrearCambio() *auditoria.Caso[EntradaCrearCambioTipo, Orde
 			if nombre == "" {
 				nombre = "Plan " + strconv.FormatInt(in.plan.ID, 10)
 			}
-			descripcion := descripcionCambio(s, nombre, argos.TipoVisible(tipoDestino), precio, moneda, requiere, strings.TrimSpace(in.Descripcion))
+			descripcion := descripcionCambio(s.Componentes, destino, nombre, requiere, strings.TrimSpace(in.Descripcion))
 			o, err := m.CrearOrden.Caso.Ejecutar(ctx, EntradaCrearOrden{Tipo: tipoCambioTipo, ClienteID: &in.ClienteID, ServicioID: &in.ServicioID,
 				Descripcion: descripcion, ClaveIdempotencia: in.ClaveIdempotencia})
 			if err != nil {
@@ -585,24 +598,38 @@ func recortarTexto(s string, n int) string {
 	return s
 }
 
-// nombresTipo: cómo se lee cada tipo en la descripción.
-var nombresTipo = map[string]string{argos.TipoInternet: "internet", argos.TipoCable: "cable (TV)", argos.TipoIPTV: "IPTV",
-	argos.TipoMixto: "internet y cable", argos.TipoOtro: "otro tipo", "": "internet"}
+// nombresComponente: cómo se lee cada componente en la descripción.
+var nombresComponente = map[string]string{argos.TipoInternet: "internet", argos.TipoCable: "cable (TV)", argos.TipoIPTV: "IPTV"}
 
-// descripcionCambio: lo que lee el técnico (sin nombres de sistemas ni datos del cliente).
-func descripcionCambio(s ServicioCambioTipo, plan, destino string, precio, moneda *string, requiere bool, notas string) string {
-	b := strings.Builder{}
-	fmt.Fprintf(&b, "Cambiar el servicio de %s a %s: plan «%s»", nombresTipo[s.TipoServicio], nombresTipo[destino], plan)
-	if precio != nil {
-		m := ""
-		if moneda != nil {
-			m = *moneda + " "
+// textoComponentes: «internet y cable (TV)», «internet, cable (TV) e IPTV».
+func textoComponentes(cs []string) string {
+	partes := []string{}
+	for _, c := range cs {
+		if n, ok := nombresComponente[c]; ok {
+			partes = append(partes, n)
 		}
-		fmt.Fprintf(&b, " (%s%s al mes; se factura desde el siguiente periodo, sin prorrateo)", m, *precio)
 	}
-	b.WriteString(".")
+	switch len(partes) {
+	case 0:
+		return "internet"
+	case 1:
+		return partes[0]
+	}
+	ultimo := partes[len(partes)-1]
+	conector := " y "
+	if strings.HasPrefix(strings.ToLower(ultimo), "i") {
+		conector = " e "
+	}
+	return strings.Join(partes[:len(partes)-1], ", ") + conector + ultimo
+}
+
+// descripcionCambio: lo que lee el técnico. Sin precios (el técnico no factura; el precio lo ve en el
+// panel quien pide el cambio), sin nombres de sistemas ni datos del cliente.
+func descripcionCambio(actual, destino []string, plan string, requiere bool, notas string) string {
+	b := strings.Builder{}
+	fmt.Fprintf(&b, "Cambiar el servicio de %s a %s: plan «%s».", textoComponentes(actual), textoComponentes(destino), plan)
 	if requiere {
-		b.WriteString(" Configura el equipo y elige el router en la orden antes de cerrar.")
+		b.WriteString(" Configura el equipo y revisa el router en la orden antes de cerrar.")
 	}
 	if notas != "" {
 		b.WriteString(" ")
@@ -662,7 +689,24 @@ func (m *Modulo) nuevoFijarRouterCambio() *auditoria.Caso[EntradaFijarRouterCamb
 
 // --- Cierre ----------------------------------------------------------------------------------
 
-// exigirCambioTipo: una orden cambio_tipo que requiere router no cierra con éxito sin él.
+// routerDelCambio: el router que lleva el cuerpo: el elegido o, si no, el actual del servicio en la
+// instantánea (§13.4: router_id cuando se agrega internet o IPTV). nil si no hay ninguno.
+func routerDelCambio(ctx context.Context, q *campobd.Queries, c campobd.CampoCambiosTipo) (*int64, error) {
+	if c.RouterID != nil {
+		return c.RouterID, nil
+	}
+	s, err := q.ServicioArgos(ctx, c.ServicioID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.RouterID, nil
+}
+
+// exigirCambioTipo: un cambio que agrega internet o IPTV no cierra con éxito sin router (ni elegido ni
+// el actual del servicio).
 func exigirCambioTipo(ctx context.Context, q *campobd.Queries, f campobd.CampoOrden, tipo, resultado string) error {
 	if tipo != tipoCambioTipo || resultado != "exitosa" {
 		return nil
@@ -671,14 +715,61 @@ func exigirCambioTipo(ctx context.Context, q *campobd.Queries, f campobd.CampoOr
 	if err != nil {
 		return err
 	}
-	if c.RequiereRouter && c.RouterID == nil {
+	if !c.RequiereRouter {
+		return nil
+	}
+	router, err := routerDelCambio(ctx, q, c)
+	if err != nil {
+		return err
+	}
+	if router == nil {
 		return cierreIncompleto([]nucleo.ErrorCampo{{Field: "cambioTipo.router", Message: "Elige el router: el cambio agrega internet o IPTV", Rule: "router"}})
 	}
 	return nil
 }
 
-// cambioTipoAlCerrar encola la llamada a Argos al cerrar con éxito (en la transacción del cierre). Si un
-// envío anterior sigue en la cola o ya se hizo (la orden se reabrió y se cerró otra vez), no repite.
+// operacionesCambio: las de la cola de una orden cambio_tipo.
+var operacionesCambio = []string{pendientes.OpLeerServicio, pendientes.OpCambiarTipo, pendientes.OpCambiarPlan}
+
+// pendientesCambio: los pendientes del cambio de la orden, del más nuevo al más viejo, y el mayor
+// <cambio_id> de sus claves (el siguiente envío usa uno más: una clave nunca se repite).
+func pendientesCambio(ctx context.Context, t *auditoria.Tx, orden int64) ([]pendientes.Pendiente, int32, error) {
+	todos, err := pendientes.DeEntidad(ctx, t, "orden", strconv.FormatInt(orden, 10))
+	if err != nil {
+		return nil, 0, err
+	}
+	salida := []pendientes.Pendiente{}
+	var mayor int32
+	for _, p := range todos {
+		if !slices.Contains(operacionesCambio, p.Operacion) {
+			continue
+		}
+		salida = append(salida, p)
+		if n := envioDeClave(p.IdempotencyKey); n > mayor {
+			mayor = n
+		}
+	}
+	slices.SortFunc(salida, func(a, b pendientes.Pendiente) int { return int(b.ID - a.ID) })
+	return salida, mayor, nil
+}
+
+// envioDeClave: el <cambio_id> del final de iris:<tipo>:<orden>:<n> (0 si no tiene forma).
+func envioDeClave(clave string) int32 {
+	i := strings.LastIndex(clave, ":")
+	if i < 0 {
+		return 0
+	}
+	n, err := strconv.ParseInt(clave[i+1:], 10, 32)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return int32(n)
+}
+
+// cambioTipoAlCerrar encola, al cerrar con éxito y en la transacción del cierre, la lectura del servicio
+// en Argos (GET /servicios/:id). Con su respuesta (SuscribirCambioTipo) sale cambiar-tipo, con la version
+// leída, o cambiar-plan si Argos dice que el servicio sigue pendiente_instalacion (§13.4). Si un envío
+// anterior sigue en la cola o ya se hizo (la orden se reabrió y se cerró otra vez), no repite.
 func (m *Modulo) cambioTipoAlCerrar(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, f campobd.CampoOrden, tipo, resultado string) error {
 	if tipo != tipoCambioTipo {
 		return nil
@@ -691,15 +782,14 @@ func (m *Modulo) cambioTipoAlCerrar(ctx context.Context, t *auditoria.Tx, q *cam
 		t.Anotar(map[string]any{"cambio_tipo": "sin_enviar_cierre_parcial"})
 		return nil
 	}
-	if c.PendienteID != nil {
-		previo, err := pendientes.PorID(ctx, t, *c.PendienteID)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains([]string{"fallido_negocio", "agotado"}, previo.Estado) {
-			t.Anotar(map[string]any{"cambio_tipo": "ya_enviado", "pendiente_id": previo.ID})
-			return nil
-		}
+	previos, mayor, err := pendientesCambio(ctx, t, f.ID)
+	if err != nil {
+		return err
+	}
+	if len(previos) > 0 && !slices.Contains([]string{"fallido_negocio", "agotado"}, previos[0].Estado) &&
+		previos[0].Estado != "resuelto_manual" {
+		t.Anotar(map[string]any{"cambio_tipo": "ya_enviado", "pendiente_id": previos[0].ID})
+		return nil
 	}
 	disponible, err := argos.CambioTipoDisponible(ctx, t)
 	if err != nil {
@@ -710,61 +800,152 @@ func (m *Modulo) cambioTipoAlCerrar(ctx context.Context, t *auditoria.Tx, q *cam
 		t.Anotar(map[string]any{"cambio_tipo": "contrato_anterior"})
 		return nil
 	}
-	estado := ""
-	if s, err := q.ServicioArgos(ctx, c.ServicioID); err == nil {
-		estado = s.Estado
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	n := c.Envios + 1
-	orden := strconv.FormatInt(f.ID, 10)
 	actor := ""
 	if a := contexto.ActorDe(ctx); a.EsUsuario() {
 		actor = pendientes.ActorUsuario(a.ID)
 	}
-	cuerpo := map[string]any{"plan_id": c.PlanID}
-	if c.RequiereRouter && c.RouterID != nil {
-		cuerpo["router_id"] = *c.RouterID
-	}
-	var reg pendientes.Registro
-	operacion := pendientes.OpCambiarTipo
-	if estado == "pendiente_instalacion" {
-		// §13.4: con el servicio pendiente, cambiar-plan entre tipos (§3.4.5), sin factura.
-		operacion = pendientes.OpCambiarPlan
-		cuerpo["motivo"], cuerpo["motivo_texto"] = MotivoCambioOtro, textoCambioPlan(c, f.Numero)
-		cuerpo["origen_tipo"], cuerpo["origen_id"] = "iris_orden", orden
-		reg, err = encolarCambio(ctx, t, m, f, pendientes.Accion{Operacion: operacion, IdempotencyKey: pendientes.ClavePlan(f.ID, n),
-			Ruta: "/servicios/" + strconv.FormatInt(c.ServicioID, 10) + "/cambiar-plan", Actor: actor}, cuerpo)
-	} else {
-		// La versión del servicio se lee de Argos justo antes de cambiarlo (§13.4: version obligatoria).
-		lectura, err := encolarCambio(ctx, t, m, f, pendientes.Accion{Operacion: pendientes.OpLeerServicio, Metodo: http.MethodGet,
-			IdempotencyKey: pendientes.ClaveLeerServicio(f.ID, n), Ruta: "/servicios/" + strconv.FormatInt(c.ServicioID, 10)}, nil)
-		if err != nil {
-			return err
-		}
-		cuerpo["motivo"] = c.Motivo
-		if c.MotivoTexto != nil {
-			cuerpo["motivo_texto"] = *c.MotivoTexto
-		}
-		cuerpo["version"] = pendientes.Ref(0, "version")
-		cuerpo["origen_tipo"], cuerpo["origen_id"] = "iris_orden", orden
-		reg, err = encolarCambio(ctx, t, m, f, pendientes.Accion{Operacion: operacion, IdempotencyKey: pendientes.ClaveTipo(f.ID, n),
-			Ruta: "/servicios/" + strconv.FormatInt(c.ServicioID, 10) + "/cambiar-tipo", Actor: actor, DependeDe: []int64{lectura.ID}}, cuerpo)
-		if err != nil {
-			return err
-		}
-	}
+	n := mayor + 1
+	lectura, err := encolarCambio(ctx, t, m, f, pendientes.Accion{Operacion: pendientes.OpLeerServicio, Metodo: http.MethodGet,
+		IdempotencyKey: pendientes.ClaveLeerServicio(f.ID, n), Ruta: "/servicios/" + strconv.FormatInt(c.ServicioID, 10), Actor: actor}, nil)
 	if err != nil {
 		return err
 	}
-	despues, err := q.EnvioCambioTipo(ctx, campobd.EnvioCambioTipoParams{OrdenID: f.ID, Operacion: &operacion, PendienteID: &reg.ID})
+	despues, err := q.EnvioCambioTipo(ctx, campobd.EnvioCambioTipoParams{OrdenID: f.ID, Envios: n, PendienteID: &lectura.ID})
 	if err != nil {
 		return err
 	}
 	t.RegistrarCambios("orden_cambio_tipo", f.ID, map[string]any{"envios": c.Envios, "pendiente_id": c.PendienteID},
 		map[string]any{"envios": despues.Envios, "pendiente_id": despues.PendienteID})
-	return t.Emitir(EventoCambioTipoEnviado, map[string]any{"orden_id": f.ID, "empresa_id": f.EmpresaID, "servicio_id": c.ServicioID,
-		"operacion": operacion, "pendiente_id": reg.ID, "envio": despues.Envios, "plan_id": c.PlanID, "router_id": c.RouterID})
+	t.Anotar(map[string]any{"cambio_tipo": "lectura_encolada", "pendiente_id": lectura.ID, "envio": n})
+	return nil
+}
+
+// EntradaEnviarCambio: la lectura del servicio terminó (integracion.pendiente_hecho de leer_servicio).
+type EntradaEnviarCambio struct {
+	OrdenID   int64 `json:"orden_id"`
+	LecturaID int64 `json:"lectura_id"`
+}
+
+// nuevoEnviarCambio: con la respuesta de la lectura, encola cambiar-tipo (con la version leída) o, si
+// Argos dice pendiente_instalacion, cambiar-plan entre tipos. Idempotente por la clave del envío (un
+// evento repetido no duplica). Solo el sistema (worker).
+func (m *Modulo) nuevoEnviarCambio() *auditoria.Caso[EntradaEnviarCambio, bool] {
+	return auditoria.Nuevo(auditoria.Caso[EntradaEnviarCambio, bool]{
+		Accion: "ordenes.enviar_cambio_tipo", Acceso: auditoria.Autenticado,
+		AuditarExito: func(nuevo bool) bool { return nuevo },
+		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaEnviarCambio) (bool, error) {
+			if contexto.ActorDe(ctx).Tipo != contexto.ActorSistema {
+				return false, nucleo.Prohibido("Solo el sistema manda el cambio de tipo a Argos")
+			}
+			q := campobd.New(t)
+			f, err := q.OrdenPorIDParaActualizar(ctx, in.OrdenID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			t.FijarEntidad("orden", f.ID)
+			t.FijarEmpresa(deref(f.EmpresaID))
+			c, err := q.CambioTipoParaActualizar(ctx, f.ID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			lectura, err := pendientes.PorID(ctx, t, in.LecturaID)
+			if err != nil {
+				return false, err
+			}
+			if lectura.Operacion != pendientes.OpLeerServicio || lectura.EntidadID != strconv.FormatInt(f.ID, 10) || lectura.Estado != "hecho" {
+				return false, nil
+			}
+			n := envioDeClave(lectura.IdempotencyKey)
+			estado := ""
+			if v, ok := pendientes.CampoDeRespuesta(lectura.Respuesta, "estado"); ok {
+				_ = json.Unmarshal(v, &estado)
+			}
+			router, err := routerDelCambio(ctx, q, c)
+			if err != nil {
+				return false, err
+			}
+			orden := strconv.FormatInt(f.ID, 10)
+			cuerpo := map[string]any{"plan_id": c.PlanID}
+			if c.RequiereRouter && router != nil {
+				cuerpo["router_id"] = *router
+			}
+			actor := ""
+			if lectura.Actor != nil {
+				actor = *lectura.Actor
+			}
+			ruta := "/servicios/" + strconv.FormatInt(c.ServicioID, 10)
+			accion := pendientes.Accion{Actor: actor}
+			if estado == "pendiente_instalacion" {
+				// §13.4: con el servicio pendiente, cambiar-plan entre tipos (§3.4.5), sin factura ni version.
+				accion.Operacion, accion.IdempotencyKey, accion.Ruta = pendientes.OpCambiarPlan, pendientes.ClavePlan(f.ID, n), ruta+"/cambiar-plan"
+				cuerpo["motivo"], cuerpo["motivo_texto"] = MotivoCambioOtro, textoCambioPlan(c, f.Numero)
+			} else {
+				// Activo (u otro estado: Argos responde 422 servicio_no_activo). La version es la que Argos
+				// dio en la lectura recién hecha (§13.4); sin ella, Argos lo rechaza y «Reintentar» lee otra.
+				accion.Operacion, accion.IdempotencyKey, accion.Ruta = pendientes.OpCambiarTipo, pendientes.ClaveTipo(f.ID, n), ruta+"/cambiar-tipo"
+				cuerpo["motivo"] = c.Motivo
+				if c.MotivoTexto != nil {
+					cuerpo["motivo_texto"] = *c.MotivoTexto
+				}
+				if v, ok := pendientes.CampoDeRespuesta(lectura.Respuesta, "version"); ok {
+					cuerpo["version"] = v
+				}
+			}
+			cuerpo["origen_tipo"], cuerpo["origen_id"] = "iris_orden", orden
+			_, err = pendientes.PorClave(ctx, t, accion.IdempotencyKey)
+			switch {
+			case err == nil:
+				return false, nil // el evento llegó dos veces
+			case !errors.Is(err, pgx.ErrNoRows):
+				return false, err
+			}
+			reg, err := encolarCambio(ctx, t, m, f, accion, cuerpo)
+			if err != nil {
+				return false, err
+			}
+			despues, err := q.EnvioCambioTipo(ctx, campobd.EnvioCambioTipoParams{OrdenID: f.ID, Envios: n, Operacion: &accion.Operacion, PendienteID: &reg.ID})
+			if err != nil {
+				return false, err
+			}
+			t.RegistrarCambios("orden_cambio_tipo", f.ID, map[string]any{"pendiente_id": c.PendienteID, "operacion": c.Operacion},
+				map[string]any{"pendiente_id": despues.PendienteID, "operacion": despues.Operacion})
+			return true, t.Emitir(EventoCambioTipoEnviado, map[string]any{"orden_id": f.ID, "empresa_id": f.EmpresaID, "servicio_id": c.ServicioID,
+				"operacion": accion.Operacion, "pendiente_id": reg.ID, "envio": n, "plan_id": c.PlanID, "router_id": cuerpo["router_id"]})
+		},
+	})
+}
+
+// eventoLectura: lo que usa campo de integracion.pendiente_hecho.
+type eventoLectura struct {
+	PendienteID int64  `json:"pendiente_id"`
+	Operacion   string `json:"operacion"`
+	Entidad     string `json:"entidad"`
+	EntidadID   string `json:"entidad_id"`
+}
+
+// SuscribirCambioTipo: al terminar la lectura del servicio, sale el cambio hacia Argos (cmd/worker).
+func (m *Modulo) SuscribirCambioTipo(bus *integracion.Bus, bd nucleo.BD, log *slog.Logger) {
+	bus.Suscribir("campo.cambio_tipo_lectura", pendientes.EventoHecho, func(ctx context.Context, e integracion.Evento) error {
+		var p eventoLectura
+		if err := json.Unmarshal(e.Payload, &p); err != nil || p.Operacion != pendientes.OpLeerServicio || p.Entidad != "orden" {
+			return nil
+		}
+		orden, err := strconv.ParseInt(p.EntidadID, 10, 64)
+		if err != nil || orden <= 0 {
+			return nil
+		}
+		_, err = m.EnviarCambio.Ejecutar(nucleo.ConBD(ctx, bd), EntradaEnviarCambio{OrdenID: orden, LecturaID: p.PendienteID})
+		if err != nil {
+			log.WarnContext(ctx, "campo: no se pudo mandar el cambio de tipo tras la lectura", "orden", orden, "err", err)
+		}
+		return err
+	})
 }
 
 // textoCambioPlan: motivo_texto de cambiar-plan entre tipos (sin datos del cliente).
@@ -794,13 +975,14 @@ func encolarCambio(ctx context.Context, t *auditoria.Tx, m *Modulo, f campobd.Ca
 	if !creado {
 		return r, fmt.Errorf("campo.encolarCambio: la clave %s ya existía", a.IdempotencyKey)
 	}
-	return r, pendientes.BloquearSiDependenciaFallida(ctx, t, r.DependeDe)
+	return r, nil
 }
 
 // --- Detalle ---------------------------------------------------------------------------------
 
-// completarCambioTipo agrega a las órdenes cambio_tipo el cambio pedido y el estado del envío.
-func completarCambioTipo(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, ds []OrdenDetalle) error {
+// completarCambioTipo agrega a las órdenes cambio_tipo el cambio pedido y el estado del envío. El precio
+// solo va con conPrecio (quien puede pedir el cambio, en el panel): nunca al técnico ni al paquete.
+func completarCambioTipo(ctx context.Context, t *auditoria.Tx, q *campobd.Queries, ds []OrdenDetalle, conPrecio bool) error {
 	ids := []int64{}
 	for _, d := range ds {
 		if d.Tipo == tipoCambioTipo {
@@ -825,15 +1007,25 @@ func completarCambioTipo(ctx context.Context, t *auditoria.Tx, q *campobd.Querie
 			continue
 		}
 		o := CambioTipoOrden{ServicioID: c.ServicioID, TipoActual: argos.TipoVisible(c.TipoActual), ComponentesActuales: c.ComponentesActuales,
-			PlanActualNombre: c.PlanActualNombre, PlanID: c.PlanID, PlanNombre: c.PlanNombre, Precio: c.Precio, Moneda: c.Moneda,
+			PlanActualNombre: c.PlanActualNombre, PlanID: c.PlanID, PlanNombre: c.PlanNombre,
 			TipoDestino: argos.TipoVisible(c.TipoDestino), ComponentesDestino: c.ComponentesDestino, Motivo: c.Motivo,
 			MotivoTexto: c.MotivoTexto, RequiereRouter: c.RequiereRouter, RouterID: c.RouterID, RouterNombre: c.RouterNombre,
 			Routers: []RouterCambioTipo{}, Envio: EnvioCambioTipo{Estado: EnvioCambioSinEnviar}, Version: c.Version}
+		if conPrecio {
+			o.Precio, o.Moneda = c.Precio, c.Moneda
+		}
 		if o.ComponentesActuales == nil {
 			o.ComponentesActuales = []string{}
 		}
 		if o.ComponentesDestino == nil {
 			o.ComponentesDestino = []string{}
+		}
+		if c.RequiereRouter {
+			if s, err := q.ServicioArgos(ctx, c.ServicioID); err == nil && s.RouterID != nil {
+				o.RouterActualID, o.RouterActualNombre = s.RouterID, s.RouterNombre
+			} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 		}
 		abierta := !slices.Contains([]string{EstadoCerrada, EstadoFallida, EstadoCancelada}, d.Estado)
 		if c.RequiereRouter && abierta {
@@ -841,8 +1033,8 @@ func completarCambioTipo(ctx context.Context, t *auditoria.Tx, q *campobd.Querie
 				return err
 			}
 		}
-		if c.PendienteID != nil {
-			if o.Envio, err = envioCambio(ctx, t, c); err != nil {
+		if c.Envios > 0 {
+			if o.Envio, err = envioCambio(ctx, t, d.ID); err != nil {
 				return err
 			}
 		}
@@ -851,37 +1043,34 @@ func completarCambioTipo(ctx context.Context, t *auditoria.Tx, q *campobd.Querie
 	return nil
 }
 
-// envioCambio: el estado del último envío (la llamada principal y, si sigue en cola, su lectura).
-func envioCambio(ctx context.Context, t *auditoria.Tx, c campobd.CampoCambiosTipo) (EnvioCambioTipo, error) {
-	p, err := pendientes.PorID(ctx, t, *c.PendienteID)
-	if err != nil {
-		return EnvioCambioTipo{}, err
+// envioCambio: el estado del envío según el pendiente más nuevo del cambio. Una lectura hecha cuyo
+// cambio todavía no se encoló cuenta como en cola.
+func envioCambio(ctx context.Context, t *auditoria.Tx, orden int64) (EnvioCambioTipo, error) {
+	ps, _, err := pendientesCambio(ctx, t, orden)
+	if err != nil || len(ps) == 0 {
+		return EnvioCambioTipo{Estado: EnvioCambioSinEnviar}, err
 	}
-	e := EnvioCambioTipo{Operacion: c.Operacion, PendienteID: &p.ID}
-	fuente := p
-	if p.Estado == "bloqueado" && len(p.DependeDe) > 0 {
-		// Espera a la lectura de la versión que falló: el error que se muestra es el de la lectura.
-		if dep, err := pendientes.PorID(ctx, t, p.DependeDe[0]); err == nil {
-			fuente = dep
-		}
+	p := ps[0]
+	e := EnvioCambioTipo{PendienteID: &p.ID}
+	if p.Operacion != pendientes.OpLeerServicio {
+		op := p.Operacion
+		e.Operacion = &op
 	}
 	switch p.Estado {
 	case "hecho":
 		e.Estado = EnvioCambioHecho
+		if p.Operacion == pendientes.OpLeerServicio {
+			e.Estado = EnvioCambioEnCola
+		}
 	case "resuelto_manual":
 		e.Estado = EnvioCambioResuelto
 	case "fallido_negocio", "agotado":
 		e.Estado = EnvioCambioRechazado
-	case "bloqueado":
-		e.Estado = EnvioCambioEnCola
-		if fuente.Estado == "fallido_negocio" || fuente.Estado == "agotado" {
-			e.Estado = EnvioCambioRechazado
-		}
 	default:
 		e.Estado = EnvioCambioEnCola
 	}
-	if e.Estado != EnvioCambioHecho {
-		e.Codigo, e.Detalle = codigoCorto(fuente.CodigoError), fuente.UltimoError
+	if e.Estado == EnvioCambioRechazado || e.Estado == EnvioCambioEnCola {
+		e.Codigo, e.Detalle = codigoCorto(p.CodigoError), p.UltimoError
 	}
 	return e, nil
 }
@@ -899,20 +1088,23 @@ func codigoCorto(c *string) *string {
 
 func (m *Modulo) registrarCambioTipo(api huma.API) {
 	op := operacion("opcionesCambioTipo", http.MethodGet, "/api/v1/ordenes/cambio-tipo/opciones",
-		"Opciones para cambiar el tipo de un servicio", nucleo.PermOrdenesCrear, http.StatusOK)
+		"Opciones para cambiar el tipo de un servicio", nucleo.PermOrdenesCrearCambioTipo, http.StatusOK)
 	op.Description += " Contrato con ArgosISP 0.15.1 §13.4 (B36): el servicio de la instantánea, si se puede pedir el cambio " +
 		"(contrato acordado ≥ 0.15.1, servicio no retirado y sin otra orden de cambio de tipo abierta), los planes activos de Argos " +
 		"de otro tipo con su precio (Argos factura el nuevo desde el siguiente periodo, sin prorrateo; Iris no calcula montos) y los " +
-		"routers para un plan que agrega internet o IPTV."
+		"routers para un plan que agrega internet o IPTV. Permiso propio `ordenes.crear_cambio_tipo` (admin y supervisor): sin él, 403 " +
+		"sin llamar a Argos."
 	huma.Register(api, op, func(ctx context.Context, in *EntradaOpcionesCambioTipo) (*cuerpo[OpcionesCambioTipo], error) {
 		return responder(m.OpcionesCambioTipo(ctx, *in))
 	})
 
 	crear := operacion("crearCambioTipo", http.MethodPost, "/api/v1/ordenes/cambio-tipo",
-		"Pedir el cambio de tipo de un servicio (abre una orden cambio_tipo)", nucleo.PermOrdenesCrear, http.StatusCreated, http.StatusServiceUnavailable)
+		"Pedir el cambio de tipo de un servicio (abre una orden cambio_tipo)", nucleo.PermOrdenesCrearCambioTipo, http.StatusCreated, http.StatusServiceUnavailable)
 	crear.Description += " Contrato con ArgosISP 0.15.1 §13.4 (B36). Lee el plan de Argos y abre una orden `cambio_tipo` con el plan " +
-		"destino y su precio. Si el cambio agrega internet o IPTV, el router se elige aquí (`routerId`) o en la visita. Al cerrar la orden " +
-		"con éxito, la cola llama a `cambiar-tipo` (servicio activo) o a `cambiar-plan` (pendiente_instalacion). 422 `contrato_anterior`, " +
+		"destino y su precio (el precio solo lo ve quien tiene `ordenes.crear_cambio_tipo`; nunca el técnico ni la app de campo). Si el " +
+		"cambio agrega internet o IPTV, el router se elige aquí (`routerId`), en la visita o, si no, va el actual del servicio. Al cerrar " +
+		"la orden con éxito, la cola lee el servicio en Argos (GET) y, según su `estado`, llama a `cambiar-tipo` con la `version` leída " +
+		"(servicio activo) o a `cambiar-plan` (pendiente_instalacion). 403 sin el permiso, sin llamar a Argos; 422 `contrato_anterior`, " +
 		"`servicio_retirado`, `cambio_abierto`, `plan_no_permitido`, `mismo_tipo` o `router_no_aplica`; 503 si no se pudieron leer los " +
 		"planes. Emite `orden.creada` y `orden.cambio_tipo_pedido`."
 	huma.Register(api, crear, func(ctx context.Context, in *conClave[EntradaCrearCambioTipo]) (*cuerpo[Orden], error) {

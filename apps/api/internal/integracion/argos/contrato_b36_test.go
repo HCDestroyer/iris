@@ -138,3 +138,47 @@ func TestContratoRegresivoCortaLaBajada(t *testing.T) {
 		t.Fatalf("CambioTipoDisponible tras el 409: %v %v", disponible, err)
 	}
 }
+
+// N1: si GET …/estado ya dijo que Argos habla una versión menor, la revisión siguiente va directo a ella
+// (sin el PUT 0.18.0 que Argos rechazaría); cuando Argos sube, la misma revisión informa la mayor.
+func TestContratoSaltaALaVersionLeida(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.argos.con(func() { e.argos.version = "1.45.0" })
+	_, id, _ := e.conectado()
+	ctx := pruebas.ContextoSistema(e.pool)
+	e.argos.con(func() { e.argos.contrato, e.argos.contratoMax, e.argos.noSoportaMayor = "0.15.0", "0.15.0", true })
+	if r, err := e.mod.InformarContrato.Ejecutar(ctx, id); err != nil || r.ContratoInformado == nil || *r.ContratoInformado != "0.15.0" {
+		t.Fatalf("primer informe: %+v %v", r, err)
+	}
+	e.argos.con(func() { e.argos.rechazados, e.argos.informados = nil, nil })
+	if r, err := e.mod.InformarContrato.Ejecutar(ctx, id); err != nil || r.ContratoInformado == nil || *r.ContratoInformado != "0.15.0" ||
+		r.Estado != argos.VersionOK {
+		t.Fatalf("segundo informe: %+v %v", r, err)
+	}
+	var rechazados, informados []string
+	e.argos.con(func() {
+		rechazados, informados = append(rechazados, e.argos.rechazados...), append(informados, e.argos.informados...)
+	})
+	if len(rechazados) != 0 || !slices.Equal(informados, []string{"0.15.0"}) {
+		t.Fatalf("con la versión leída: rechazados %v, informados %v", rechazados, informados)
+	}
+
+	// Argos sube a 1.46 (0.18.0): la misma revisión informa la 0.18.0.
+	e.argos.con(func() {
+		e.argos.version, e.argos.contrato, e.argos.contratoMax = "1.46.0", "0.18.0", "0.18.0"
+		e.argos.rechazados, e.argos.informados = nil, nil
+	})
+	r, err := e.mod.InformarContrato.Ejecutar(ctx, id)
+	if err != nil || r.ContratoInformado == nil || *r.ContratoInformado != "0.18.0" || r.ContratoRemoto == nil || *r.ContratoRemoto != "0.18.0" {
+		t.Fatalf("tras subir Argos: %+v %v", r, err)
+	}
+	e.argos.con(func() {
+		rechazados, informados = append([]string(nil), e.argos.rechazados...), append([]string(nil), e.argos.informados...)
+	})
+	if len(rechazados) != 0 || !slices.Equal(informados, []string{"0.15.0", "0.18.0"}) {
+		t.Fatalf("tras subir Argos: rechazados %v, informados %v", rechazados, informados)
+	}
+	if disponible, err := argos.CambioTipoDisponible(nucleo.ConBD(ctx, e.pool), e.pool); err != nil || !disponible {
+		t.Fatalf("CambioTipoDisponible: %v %v", disponible, err)
+	}
+}

@@ -3595,7 +3595,7 @@
             "type": "string"
           },
           "precio": {
-            "description": "El precio que dio Argos al pedirlo; Argos lo factura desde el siguiente periodo, sin prorrateo",
+            "description": "El precio que dio Argos al pedirlo; Argos lo factura desde el siguiente periodo, sin prorrateo. Solo en GET /ordenes/{id} con ordenes.crear_cambio_tipo: nunca al técnico ni en el paquete de campo",
             "type": [
               "string",
               "null"
@@ -3603,6 +3603,17 @@
           },
           "requiereRouter": {
             "type": "boolean"
+          },
+          "routerActualId": {
+            "description": "Solo si el cambio requiere router: el router actual del servicio, que se manda si no se elige otro",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "routerActualNombre": {
+            "type": "string"
           },
           "routerId": {
             "format": "int64",
@@ -3672,6 +3683,8 @@
           "requiereRouter",
           "routerId",
           "routerNombre",
+          "routerActualId",
+          "routerActualNombre",
           "routers",
           "envio",
           "version"
@@ -31415,6 +31428,7 @@
           "ordenes.cobro_editar_monto",
           "ordenes.completar_datos",
           "ordenes.crear",
+          "ordenes.crear_cambio_tipo",
           "ordenes.declarar_perdida",
           "ordenes.descartar_datos_argos",
           "ordenes.fallar",
@@ -87679,7 +87693,7 @@
     },
     "/api/v1/ordenes/cambio-tipo": {
       "post": {
-        "description": "Permiso: `ordenes.crear`. Contrato con ArgosISP 0.15.1 §13.4 (B36). Lee el plan de Argos y abre una orden `cambio_tipo` con el plan destino y su precio. Si el cambio agrega internet o IPTV, el router se elige aquí (`routerId`) o en la visita. Al cerrar la orden con éxito, la cola llama a `cambiar-tipo` (servicio activo) o a `cambiar-plan` (pendiente_instalacion). 422 `contrato_anterior`, `servicio_retirado`, `cambio_abierto`, `plan_no_permitido`, `mismo_tipo` o `router_no_aplica`; 503 si no se pudieron leer los planes. Emite `orden.creada` y `orden.cambio_tipo_pedido`.",
+        "description": "Permiso: `ordenes.crear_cambio_tipo`. Contrato con ArgosISP 0.15.1 §13.4 (B36). Lee el plan de Argos y abre una orden `cambio_tipo` con el plan destino y su precio (el precio solo lo ve quien tiene `ordenes.crear_cambio_tipo`; nunca el técnico ni la app de campo). Si el cambio agrega internet o IPTV, el router se elige aquí (`routerId`), en la visita o, si no, va el actual del servicio. Al cerrar la orden con éxito, la cola lee el servicio en Argos (GET) y, según su `estado`, llama a `cambiar-tipo` con la `version` leída (servicio activo) o a `cambiar-plan` (pendiente_instalacion). 403 sin el permiso, sin llamar a Argos; 422 `contrato_anterior`, `servicio_retirado`, `cambio_abierto`, `plan_no_permitido`, `mismo_tipo` o `router_no_aplica`; 503 si no se pudieron leer los planes. Emite `orden.creada` y `orden.cambio_tipo_pedido`.",
         "operationId": "crearCambioTipo",
         "parameters": [
           {
@@ -87777,12 +87791,12 @@
         "tags": [
           "campo"
         ],
-        "x-permiso": "ordenes.crear"
+        "x-permiso": "ordenes.crear_cambio_tipo"
       }
     },
     "/api/v1/ordenes/cambio-tipo/opciones": {
       "get": {
-        "description": "Permiso: `ordenes.crear`. Contrato con ArgosISP 0.15.1 §13.4 (B36): el servicio de la instantánea, si se puede pedir el cambio (contrato acordado ≥ 0.15.1, servicio no retirado y sin otra orden de cambio de tipo abierta), los planes activos de Argos de otro tipo con su precio (Argos factura el nuevo desde el siguiente periodo, sin prorrateo; Iris no calcula montos) y los routers para un plan que agrega internet o IPTV.",
+        "description": "Permiso: `ordenes.crear_cambio_tipo`. Contrato con ArgosISP 0.15.1 §13.4 (B36): el servicio de la instantánea, si se puede pedir el cambio (contrato acordado ≥ 0.15.1, servicio no retirado y sin otra orden de cambio de tipo abierta), los planes activos de Argos de otro tipo con su precio (Argos factura el nuevo desde el siguiente periodo, sin prorrateo; Iris no calcula montos) y los routers para un plan que agrega internet o IPTV. Permiso propio `ordenes.crear_cambio_tipo` (admin y supervisor): sin él, 403 sin llamar a Argos.",
         "operationId": "opcionesCambioTipo",
         "parameters": [
           {
@@ -87872,7 +87886,7 @@
         "tags": [
           "campo"
         ],
-        "x-permiso": "ordenes.crear"
+        "x-permiso": "ordenes.crear_cambio_tipo"
       }
     },
     "/api/v1/ordenes/{id}": {

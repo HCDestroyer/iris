@@ -3,7 +3,8 @@ import { aplicarOperacion } from "./aplicar";
 import { estadoPasos, faltanCambioTipo, faltantesCierre, OPERACIONES, TIPOS_ORDEN } from "./campo";
 
 // B36 (contrato argosisp.md 0.15.1 §13.4): el cambio de tipo de servicio en el teléfono. El router se
-// elige sin señal (orden.fijar_router_cambio) y, si el cambio agrega internet, el cierre lo pide.
+// elige sin señal (orden.fijar_router_cambio) y, si el cambio agrega internet o IPTV y el servicio no
+// tiene router, el cierre lo pide.
 
 const cambio = {
     servicioId: 501,
@@ -12,8 +13,9 @@ const cambio = {
     planActualNombre: "TV Básica",
     planId: 31,
     planNombre: "TV + Internet 50",
-    precio: "275.00",
-    moneda: "GTQ",
+    // El paquete de campo nunca trae el precio.
+    precio: null,
+    moneda: null,
     tipoDestino: "mixto" as const,
     componentesDestino: ["internet", "cable"],
     motivo: "agregar_internet" as const,
@@ -21,6 +23,8 @@ const cambio = {
     requiereRouter: true,
     routerId: null,
     routerNombre: "",
+    routerActualId: null,
+    routerActualNombre: "",
     routers: [
         { id: 77, nombre: "Router Centro", deZona: true },
         { id: 79, nombre: "Router Norte", deZona: false },
@@ -51,9 +55,9 @@ describe("Cambio de tipo de servicio en el teléfono", () => {
     });
 
     it("sin router, el cierre lo pide; con él, ya no", () => {
-        expect(faltanCambioTipo(orden as never)).toEqual(["Elige el router del cambio de tipo (agrega internet)."]);
-        expect(estadoPasos(orden as never).find((p) => p.paso === "cierre")?.faltan).toContain("Elige el router del cambio de tipo (agrega internet).");
-        expect(faltantesCierre(orden as never)).toContain("Elige el router del cambio de tipo (agrega internet).");
+        expect(faltanCambioTipo(orden as never)).toEqual(["Elige el router del cambio de tipo (agrega internet o IPTV)."]);
+        expect(estadoPasos(orden as never).find((p) => p.paso === "cierre")?.faltan).toContain("Elige el router del cambio de tipo (agrega internet o IPTV).");
+        expect(faltantesCierre(orden as never)).toContain("Elige el router del cambio de tipo (agrega internet o IPTV).");
         const elegido = aplicarOperacion(orden, {
             id: "op-1",
             tipo: "orden.fijar_router_cambio",
@@ -71,5 +75,11 @@ describe("Cambio de tipo de servicio en el teléfono", () => {
         expect(faltanCambioTipo(quitar as never)).toEqual([]);
         expect(faltanCambioTipo({ estado: "cerrada", cambioTipo: cambio } as never)).toEqual([]);
         expect(faltanCambioTipo({} as never)).toEqual([]);
+    });
+
+    it("con el router actual del servicio (p. ej. de internet a internet e IPTV) no lo pide", () => {
+        const conActual = { ...orden, cambioTipo: { ...cambio, componentesActuales: ["internet"], componentesDestino: ["internet", "iptv"], routerActualId: 78, routerActualNombre: "Router Sur" } };
+        expect(faltanCambioTipo(conActual as never)).toEqual([]);
+        expect(faltantesCierre(conActual as never)).not.toContain("Elige el router del cambio de tipo (agrega internet o IPTV).");
     });
 });

@@ -1083,15 +1083,24 @@ WHERE orden_id = @orden_id
 RETURNING *;
 
 -- name: EnvioCambioTipo :one
-UPDATE campo.cambios_tipo SET envios = envios + 1, operacion = @operacion, pendiente_id = @pendiente_id,
+-- El envío en curso: la lectura del servicio (sin operación todavía) o la llamada que salió con su respuesta.
+UPDATE campo.cambios_tipo SET envios = @envios, operacion = sqlc.narg(operacion), pendiente_id = @pendiente_id,
     version = version + 1, updated_at = now()
 WHERE orden_id = @orden_id
 RETURNING *;
 
 -- name: CambioTipoAbiertoDeServicio :one
--- Una orden cambio_tipo no terminada del mismo servicio (una a la vez por servicio).
-SELECT o.id, o.numero FROM campo.cambios_tipo c JOIN campo.ordenes o ON o.id = c.orden_id
-WHERE c.servicio_id = @servicio_id AND o.estado NOT IN ('cerrada', 'fallida', 'cancelada')
+-- Un cambio de tipo vivo del mismo servicio (uno a la vez por servicio): la orden sin terminar o, ya
+-- cerrada, con su envío a Argos todavía en la cola (una lectura cuyo cambio no salió, o un pendiente que
+-- no está hecho ni resuelto a mano).
+SELECT o.id, o.numero FROM campo.cambios_tipo c
+JOIN campo.ordenes o ON o.id = c.orden_id
+LEFT JOIN integracion.pendientes p ON p.id = c.pendiente_id
+WHERE c.servicio_id = @servicio_id AND (
+    o.estado NOT IN ('cerrada', 'fallida', 'cancelada')
+    OR p.operacion = 'leer_servicio'
+    OR EXISTS (SELECT 1 FROM integracion.pendientes x WHERE x.entidad = 'orden' AND x.entidad_id = o.id::text
+        AND x.operacion IN ('leer_servicio', 'cambiar_tipo', 'cambiar_plan') AND x.estado NOT IN ('hecho', 'resuelto_manual')))
 ORDER BY o.id DESC LIMIT 1;
 
 -- name: RoutersArgosDeEmpresa :many

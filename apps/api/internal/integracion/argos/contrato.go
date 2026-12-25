@@ -522,7 +522,16 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 		return puesto, err, nil
 	}
 	// Iris informa la versión que habla (cada revisión lo intenta de nuevo: sube sola cuando Argos sube).
+	// Si GET …/estado ya dijo (en una lectura anterior) que Argos habla una menor, desde la 0.14.0 (la del
+	// 422 contrato_no_soportado, §3.3), va directo a la mayor que Iris conoce sin pasar de esa, sin el PUT
+	// que Argos rechazaría (N1); si Argos subió desde entonces, la lectura de abajo lo dice y se informa la
+	// mayor en el mismo paso. Un Argos anterior a la 0.14.0 acepta cualquier versión: se le informa la de Iris.
 	aInformar := k.m.contratoIris()
+	if conector.VersionAlMenos(c.ContratoRemoto, ContratoClavesPorOperacion) && !conector.VersionAlMenos(c.ContratoRemoto, aInformar) {
+		if menores := k.m.versionesABajar(aInformar, c.ContratoRemoto); len(menores) > 0 {
+			aInformar = menores[0]
+		}
+	}
 	puesto, errPut, errBD := informar(aInformar)
 	if errBD != nil {
 		return ResultadoContrato{}, errBD
@@ -565,6 +574,28 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 			put = clasificar(err, base, http.MethodPut, rutaContrato)
 			if !esCodigoArgos(err, http.StatusUnprocessableEntity, CodigoContratoNoSoportado) {
 				break
+			}
+		}
+	}
+	// Argos subió desde la lectura anterior: se informa la mayor que habla ahora (sin pasar de la de Iris).
+	// Un rechazo aquí no cambia lo ya aceptado.
+	if errGet == nil && errPut == nil && in.Informado != nil {
+		leido := conector.TextoVersion(estado.Contrato, 20)
+		mejor := ""
+		for _, v := range append([]string{k.m.contratoIris()}, k.m.versionesABajar(k.m.contratoIris(), leido)...) {
+			if conector.VersionAlMenos(leido, v) {
+				mejor = v
+				break
+			}
+		}
+		if mejor != "" && !conector.VersionAlMenos(in.Informado, mejor) {
+			otro, err, errBD := informar(mejor)
+			if errBD != nil {
+				return ResultadoContrato{}, errBD
+			}
+			if err == nil {
+				in.Informado = &mejor
+				in.Version, in.Contrato = conector.TextoVersion(otro.VersionArgos, 40), conector.TextoVersion(otro.Contrato, 20)
 			}
 		}
 	}

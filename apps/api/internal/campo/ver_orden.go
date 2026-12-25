@@ -124,7 +124,8 @@ func (m *Modulo) nuevoVerOrden(permiso nucleo.Permiso) *auditoria.Caso[EntradaVe
 			if err := m.completarTV(ctx, t, q, d); err != nil {
 				return OrdenDetalle{}, err
 			}
-			if err := completarCambioTipo(ctx, t, q, d); err != nil {
+			// El precio del plan destino, solo a quien puede pedir el cambio (nunca al técnico).
+			if err := completarCambioTipo(ctx, t, q, d, contexto.PermisosDe(ctx).Tiene(string(nucleo.PermOrdenesCrearCambioTipo))); err != nil {
 				return OrdenDetalle{}, err
 			}
 			// La copia trae datos personales del cliente (documento, correo, teléfonos): solo con

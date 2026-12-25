@@ -1,7 +1,8 @@
 // Cambio de tipo de servicio (contrato con Argos 0.15.1 §13.4, B36), espejo de la PWA
 // (`apps/web/app/campo/_componentes/cambio-tipo.tsx`): el técnico ve qué cambia y, si el cambio agrega
-// internet o IPTV, elige el router (también sin señal: encola orden.fijar_router_cambio). Sin precios
-// ni nombres de sistemas. El cambio se manda al cerrar la orden.
+// internet o IPTV, elige el router (también sin señal: encola orden.fijar_router_cambio); si no elige,
+// va el router actual del servicio. Sin precios (el servidor no los manda al técnico) ni nombres de
+// sistemas. El cambio se manda al cerrar la orden.
 import type { OrdenVista } from "@iris/sync";
 import { ArrowRight, CircleCheck, CircleDashed, Router } from "lucide-react-native";
 import { useState } from "react";
@@ -52,6 +53,9 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
     const [elegido, setElegido] = useState<number | null>(cambio.routerId ?? null);
     const [guardando, setGuardando] = useState(false);
     const listo = cambio.routerId != null;
+    // Sin elegir otro, va el router actual del servicio (no falta nada).
+    const actual = !listo && cambio.routerActualId != null;
+    const nombreActual = `${cambio.routerActualNombre || `Router ${cambio.routerActualId}`} (el actual)`;
     async function guardar() {
         if (elegido === null) return;
         setGuardando(true);
@@ -64,9 +68,9 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
                 <Texto negrita>Router</Texto>
                 <View style={estilos.derecha}>
                     <Insignia
-                        tono={listo ? "success" : "warning"}
-                        icono={listo ? CircleCheck : CircleDashed}
-                        texto={listo ? cambio.routerNombre || `Router ${cambio.routerId}` : "Falta elegirlo"}
+                        tono={listo || actual ? "success" : "warning"}
+                        icono={listo || actual ? CircleCheck : CircleDashed}
+                        texto={listo ? cambio.routerNombre || `Router ${cambio.routerId}` : actual ? nombreActual : "Falta elegirlo"}
                         testID="cambio-tipo-router"
                     />
                 </View>
@@ -97,7 +101,7 @@ function RouterCambio({ orden, cambio, editable }: { orden: OrdenVista; cambio: 
                     </Boton>
                 </>
             ) : null}
-            {editable && routers.length === 0 && !listo ? (
+            {editable && routers.length === 0 && !listo && !actual ? (
                 <Aviso tono="warning" titulo="No hay routers para elegir">
                     Actualiza las órdenes con señal o pide a despacho que elija el router desde el panel.
                 </Aviso>

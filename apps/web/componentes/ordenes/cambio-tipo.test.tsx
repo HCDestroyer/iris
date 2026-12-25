@@ -25,6 +25,8 @@ const CAMBIO: CambioTipoOrden = {
     requiereRouter: true,
     routerId: null,
     routerNombre: "",
+    routerActualId: null,
+    routerActualNombre: "",
     routers: [{ id: 77, nombre: "Router Centro", deZona: true }],
     envio: { estado: "sin_enviar", operacion: null, pendienteId: null, codigo: null, detalle: null },
     version: 1,
@@ -46,6 +48,20 @@ describe("cambio de tipo de servicio en la orden", () => {
         expect(html).toContain("No se reintenta solo");
         expect(html).not.toContain("Guardar router");
         expect(html).toContain("Router Centro");
+    });
+
+    it("409 conflicto_version: «Reintentar» lee la versión nueva", () => {
+        const conflicto: CambioTipoOrden = { ...CAMBIO, envio: { estado: "rechazado", operacion: "cambiar_tipo", pendienteId: 5, codigo: "conflicto_version", detalle: "HTTP 409" } };
+        const html = renderToStaticMarkup(<TarjetaCambioTipo orden={{ id: 9, version: 4, estado: "cerrada", cambioTipo: conflicto }} recargar={() => undefined} />);
+        expect(html).toContain("lee la versión nueva");
+        expect(html).toContain("Reintentar");
+    });
+
+    it("sin elegir, va el router actual del servicio", () => {
+        const html = renderToStaticMarkup(
+            <TarjetaCambioTipo orden={{ id: 9, version: 3, estado: "programada", cambioTipo: { ...CAMBIO, routerActualId: 78, routerActualNombre: "Router Sur" } }} recargar={() => undefined} />,
+        );
+        expect(html).toContain("Sin elegir va Router Sur (el actual del servicio).");
     });
 
     it("sin el permiso de registrar trabajo no se elige el router", () => {

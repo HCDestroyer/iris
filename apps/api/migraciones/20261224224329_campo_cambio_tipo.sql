@@ -86,8 +86,9 @@ ALTER TABLE integracion.pendientes
     ADD CONSTRAINT pendientes_metodo_check CHECK (metodo IN ('GET', 'POST', 'PUT', 'PATCH', 'DELETE'));
 
 -- +goose Down
--- Con órdenes, citas, capacidades o plantillas de empresa del tipo cambio_tipo, el Down falla y dice
--- cuántas: borrarlas o pasarlas a otro tipo es una decisión explícita.
+-- Con órdenes, citas, capacidades o plantillas de empresa del tipo cambio_tipo, o con pendientes de la
+-- cola del cambio (cambiar_tipo y la lectura leer_servicio, aunque su orden ya no sea cambio_tipo), el
+-- Down falla y dice cuántos: borrarlos o resolverlos es una decisión explícita.
 -- +goose StatementBegin
 DO $$
 DECLARE
@@ -95,6 +96,7 @@ DECLARE
     citas integer;
     capacidades integer;
     plantillas integer;
+    pendientes integer;
 BEGIN
     SELECT count(*) INTO ordenes FROM campo.ordenes o
     WHERE o.tipo_id IN (SELECT id FROM campo.tipos_orden WHERE codigo = 'cambio_tipo')
@@ -105,15 +107,15 @@ BEGIN
     WHERE tipo_id IN (SELECT id FROM campo.tipos_orden WHERE codigo = 'cambio_tipo');
     SELECT count(*) INTO plantillas FROM campo.plantillas_checklist
     WHERE tipo_codigo = 'cambio_tipo' AND NOT (empresa_id IS NULL AND codigo = 'cambio_tipo');
-    IF ordenes + citas + capacidades + plantillas > 0 THEN
-        RAISE EXCEPTION 'campo_cambio_tipo down: hay datos de cambio_tipo (% órdenes, % citas, % capacidades, % plantillas de empresa); bórralos o pásalos a otro tipo antes de bajar',
-            ordenes, citas, capacidades, plantillas;
+    SELECT count(*) INTO pendientes FROM integracion.pendientes
+    WHERE operacion IN ('cambiar_tipo', 'leer_servicio') OR metodo = 'GET';
+    IF ordenes + citas + capacidades + plantillas + pendientes > 0 THEN
+        RAISE EXCEPTION 'campo_cambio_tipo down: hay datos de cambio_tipo (% órdenes, % citas, % capacidades, % plantillas de empresa, % pendientes cambiar_tipo o leer_servicio); bórralos o pásalos a otro tipo antes de bajar',
+            ordenes, citas, capacidades, plantillas, pendientes;
     END IF;
 END
 $$;
 -- +goose StatementEnd
--- Las lecturas de la cola solo sirven a cambiar-tipo: sin ellas, lo que dependa de una sigue bloqueado.
-DELETE FROM integracion.pendientes WHERE metodo = 'GET';
 ALTER TABLE integracion.pendientes
     DROP CONSTRAINT pendientes_metodo_check,
     ADD CONSTRAINT pendientes_metodo_check CHECK (metodo IN ('POST', 'PUT', 'PATCH', 'DELETE'));

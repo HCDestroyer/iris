@@ -117,6 +117,7 @@ func TestMigracionCorteManualUpDown(t *testing.T) {
 // sinDatosCambioTipo deja la base sin datos del tipo cambio_tipo (dentro de una transacción que se revierte).
 var sinDatosCambioTipo = []string{
 	"DELETE FROM campo.cambios_tipo",
+	"DELETE FROM integracion.pendientes WHERE operacion IN ('cambiar_tipo', 'leer_servicio') OR metodo = 'GET'",
 	`UPDATE campo.ordenes SET tipo_id = (SELECT id FROM campo.tipos_orden WHERE codigo = 'visita'), plantilla_id = NULL
 		WHERE tipo_id = (SELECT id FROM campo.tipos_orden WHERE codigo = 'cambio_tipo')`,
 	`UPDATE agenda.citas SET tipo_id = (SELECT id FROM campo.tipos_orden WHERE codigo = 'visita')
@@ -159,6 +160,28 @@ func TestMigracionCambioTipoUpDown(t *testing.T) {
 	if _, err := tx.Exec(ctx, down); err == nil || !strings.Contains(err.Error(), "campo_cambio_tipo down") {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("con datos el Down debe fallar con un mensaje claro: %v", err)
+	}
+	_ = tx.Rollback(ctx)
+
+	// M4: un pendiente cambiar_tipo suelto (su orden ya pasó a otro tipo) también detiene el Down.
+	tx, err = pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range sinDatosCambioTipo {
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("preparar sin datos: %v\n%s", err, sql)
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO integracion.pendientes (empresa_id, operacion, metodo, ruta, idempotency_key, entidad, entidad_id, payload)
+		VALUES (1, 'cambiar_tipo', 'POST', '/servicios/1/cambiar-tipo', 'iris:tipo:999999:1', 'orden', '999999', '{}')`); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, down); err == nil || !strings.Contains(err.Error(), "1 pendientes cambiar_tipo") {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("con un pendiente cambiar_tipo suelto el Down debe fallar: %v", err)
 	}
 	_ = tx.Rollback(ctx)
 

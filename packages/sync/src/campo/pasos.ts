@@ -79,10 +79,11 @@ export function faltanClaves(orden: Pick<OrdenVista, "clavesEquipo">): string[] 
  */
 export function faltanCambioTipo(orden: Partial<Pick<OrdenVista, "cambioTipo" | "estado">>): string[] {
     const c = orden.cambioTipo;
-    if (!c || orden.estado === "cerrada" || !c.requiereRouter || c.routerId != null) {
+    // Sin elegir, va el router actual del servicio (§13.4); solo falta si no hay ninguno.
+    if (!c || orden.estado === "cerrada" || !c.requiereRouter || c.routerId != null || c.routerActualId != null) {
         return [];
     }
-    return ["Elige el router del cambio de tipo (agrega internet)."];
+    return ["Elige el router del cambio de tipo (agrega internet o IPTV)."];
 }
 
 export interface EstadoPaso {

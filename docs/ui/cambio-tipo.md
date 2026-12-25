@@ -10,7 +10,7 @@ hace en Argos.
 
 | Pantalla | Desde |
 | --- | --- |
-| «Datos del cliente / servicio» (ticket, orden y comercial) | Enlace «Cambiar tipo de servicio» bajo cada servicio, con `ordenes.crear` y el servicio no retirado |
+| «Datos del cliente / servicio» (ticket, orden y comercial) | Enlace «Cambiar tipo de servicio» bajo cada servicio, con `ordenes.crear_cambio_tipo` (admin y supervisor) y el servicio no retirado; la página también lo exige |
 
 Lleva a una **página propia** (`/ordenes/cambio-tipo?cliente=&servicio=`, `FormularioPagina`): son más de
 tres campos. «Atrás» vuelve a donde estabas y salir con cambios pregunta antes.
@@ -37,12 +37,14 @@ Argos sin responder con «Reintentar», o ya hay una orden abierta, con el enlac
   el plan y su precio con la nota de facturación, el motivo, el router (con «Elegir router» mientras la
   orden siga abierta y el cambio lo requiera) y el estado del envío a Argos con ícono, texto y color:
   Sin enviar (al cerrar con éxito) · En cola · Hecho · Rechazado (con el detalle de Argos; no se reintenta
-  solo: se corrige y se resuelve en Integraciones → Pendientes) · Resuelto a mano. Si Argos no puede
+  solo: se corrige y «Reintentar» lee otra vez el servicio y lo manda con la versión nueva, o se resuelve a
+  mano) · Resuelto a mano. Sin elegir router, la tarjeta dice el actual del servicio, que es el que se manda. Si Argos no puede
   encender o cortar el cable a distancia, pide una orden de corte manual aparte (§13.2).
 - **App de campo** (`/campo`, también sin señal): en el resumen, el bloque «Cambio de tipo» con el destino
-  y, si agrega internet, los routers como tarjetas de 44 px; «Guardar router» encola
-  `orden.fijar_router_cambio`. Sin router, el cierre lo pide («Elige el router del cambio de tipo»). Sin
-  precios ni nombres de sistemas: el técnico no factura.
+  y, si agrega internet o IPTV, los routers como tarjetas de 44 px; «Guardar router» encola
+  `orden.fijar_router_cambio`. Con un router en el servicio, la insignia dice «<router> (el actual)» y no
+  falta nada; sin ninguno, el cierre lo pide («Elige el router del cambio de tipo»). Sin precios (el
+  servidor no los manda al técnico, ni en la descripción) ni nombres de sistemas.
 
 ## Teléfono (390 px)
 

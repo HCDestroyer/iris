@@ -13,8 +13,9 @@ const cambio = {
     planActualNombre: "TV Básica",
     planId: 31,
     planNombre: "TV + Internet 50",
-    precio: "275.00",
-    moneda: "GTQ",
+    // El paquete de campo nunca trae el precio.
+    precio: null,
+    moneda: null,
     tipoDestino: "mixto" as const,
     componentesDestino: ["internet", "cable"],
     motivo: "agregar_internet" as const,
@@ -22,6 +23,8 @@ const cambio = {
     requiereRouter: true,
     routerId: null,
     routerNombre: "",
+    routerActualId: null,
+    routerActualNombre: "",
     routers: [{ id: 77, nombre: "Router Centro", deZona: true }],
     envio: { estado: "sin_enviar" as const, operacion: null, pendienteId: null, codigo: null, detalle: null },
     version: 1,
@@ -42,5 +45,12 @@ describe("cambio de tipo en la app de campo", () => {
         expect(html).toContain("Router Centro");
         expect(html).not.toContain("Guardar router");
         expect(renderToStaticMarkup(<CambioTipoCampo orden={{ id: 12 } as never} editable />)).toBe("");
+    });
+
+    it("con el router actual del servicio no falta elegirlo (se puede cambiar)", () => {
+        const html = renderToStaticMarkup(<CambioTipoCampo orden={{ id: 12, cambioTipo: { ...cambio, routerActualId: 78, routerActualNombre: "Router Sur" } } as never} editable />);
+        expect(html).toContain("Router Sur (el actual)");
+        expect(html).toContain("Cambia el router si hace falta");
+        expect(html).not.toContain("Falta elegirlo");
     });
 });

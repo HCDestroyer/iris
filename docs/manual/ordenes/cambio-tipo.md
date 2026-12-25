@@ -12,7 +12,7 @@ Iris no calcula montos. El precio del plan nuevo es el de Argos y Argos lo cobra
 2. Revisa el **Servicio actual**.
 3. En **Plan nuevo**, elige el plan. Cada plan dice su tipo y su precio al mes; los que agregan internet dicen que el técnico elige el router.
 4. El **Motivo** ya viene sugerido. Si eliges **Otro motivo**, escribe qué cambia.
-5. Si el plan agrega internet, puedes elegir el **Router** ahora o dejarlo para la visita.
+5. Si el plan agrega internet o IPTV, puedes elegir el **Router** ahora o dejarlo para la visita. Si no se elige, se usa el router que el servicio ya tiene.
 6. Escribe **Notas para el técnico** si hace falta y pulsa **Crear orden de cambio**.
 7. Asigna y programa la orden como cualquier otra.
 
@@ -23,7 +23,7 @@ En la ficha de la orden, la tarjeta **Cambio de tipo de servicio** muestra el ti
 - **Sin enviar:** se manda al cerrar la orden con éxito.
 - **En cola hacia Argos:** Iris lo está mandando.
 - **Hecho en Argos:** Argos ya cambió el servicio.
-- **Argos lo rechazó:** dice por qué (por ejemplo, el servicio no está activo o el plan no está en ese router). No se reintenta solo: corrígelo y resuélvelo en la pestaña **Argos** de la orden.
+- **Argos lo rechazó:** dice por qué (por ejemplo, el servicio no está activo o el plan no está en ese router). No se reintenta solo: corrígelo y toca **Reintentar** en la pestaña **Argos** de la orden (Iris vuelve a leer el servicio en Argos y lo manda otra vez; sirve también cuando dice que el servicio cambió en Argos mientras se enviaba) o resuélvelo a mano.
 - **Resuelto a mano:** alguien lo arregló directamente en Argos.
 
 Si la página dice **Argos todavía no acepta el cambio desde Iris**, la versión de Argos conectada es anterior: haz el cambio en Argos.
@@ -41,5 +41,5 @@ Igual se puede: al cerrar, Iris le pide a Argos el cambio de plan del servicio p
 
 ## Permisos necesarios
 
-- Pedir el cambio: `ordenes.crear` (**Despacho** y **Supervisor**).
+- Pedir el cambio y ver su precio: `ordenes.crear_cambio_tipo` (**Administrador** y **Supervisor**). Despacho y el técnico no lo tienen: el técnico nunca ve el precio.
 - Elegir el router: `ordenes.registrar`.
