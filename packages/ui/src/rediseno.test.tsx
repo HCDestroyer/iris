@@ -288,9 +288,11 @@ describe("FranjaFicha", () => {
         expect(html).toMatch(/<p class="truncate[^"]*" title="CLI-00412 · Zona Norte">/);
         expect(html).toMatch(/<dt[^>]*>Tickets abiertos<\/dt><dd[^>]*>2<\/dd>/);
         expect(html).toContain('data-clave="clientes/ficha"');
-        expect(html).toMatch(/ml-auto.*Crear orden.*más/s);
+        // Acción principal y «Más» juntas, en un solo grupo (`AccionFija`): a la derecha en escritorio.
+        expect(html).toMatch(/data-slot="accion-fija" data-modo="telefono"[^>]*lg:ml-auto.*Crear orden.*más/s);
         // Las acciones bajan y se acomodan en el teléfono: nunca desbordan la franja.
         expect(html).toMatch(/data-slot="acciones-ficha" class="[^"]*max-w-full min-w-0 flex-wrap/);
+        expect(html).toMatch(/role="group" aria-label="Acciones de José López" data-slot="accion-fija"/);
     });
 });
 
@@ -333,15 +335,28 @@ describe("CampoMoneda", () => {
 });
 
 describe("AccionFija", () => {
-    it("grupo con nombre, fijo abajo en el teléfono con el área segura; en su lugar en escritorio", () => {
+    it("grupo con nombre; en el teléfono, isla fija encima de la barra de navegación; en su lugar en escritorio", () => {
         const html = renderToStaticMarkup(
             <AccionFija etiqueta="Acciones de la orden">
                 <Boton className="flex-1">Continuar: Fotos</Boton>
             </AccionFija>,
         );
         expect(html).toMatch(/role="group" aria-label="Acciones de la orden" data-slot="accion-fija" data-modo="telefono"/);
-        expect(html).toContain("fixed inset-x-0 bottom-0 lg:static");
-        expect(html).toContain("env(safe-area-inset-bottom)");
+        expect(html).toContain("fixed inset-x-3 bottom-[max(max(0.75rem,env(safe-area-inset-bottom)),calc(var(--iris-barra-navegacion,0px)+0.5rem))]");
+        expect(html).toContain("rounded-[var(--iris-isla-radio)]");
+        expect(html).toContain("lg:static");
+    });
+
+    it("«siempre» (app de campo): franja pegada abajo con el área segura en todo tamaño", () => {
+        const html = renderToStaticMarkup(
+            <AccionFija etiqueta="Acciones de la orden" modo="siempre">
+                <Boton className="flex-1">Empezar trabajo</Boton>
+            </AccionFija>,
+        );
+        expect(html).toContain('data-modo="siempre"');
+        expect(html).toContain("sticky bottom-0 border-t");
+        expect(html).toContain("pb-[max(1rem,env(safe-area-inset-bottom))]");
+        expect(html).not.toContain("lg:static");
     });
 });
 

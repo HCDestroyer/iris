@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../utilidades";
+import { AccionFija } from "./accion-fija";
 
 export type ContadorFicha = {
     /** «Tickets abiertos». */
@@ -26,20 +27,25 @@ export type PropsFranjaFicha = {
     contadores?: readonly ContadorFicha[];
     /** El «?» del manual (`BotonManual`) junto al título. */
     manual?: ReactNode;
-    /** Una sola acción principal (`Boton`). */
+    /** Una sola acción principal (`Boton`). En el teléfono va fija abajo (`AccionFija`), con «Más». */
     accion?: ReactNode;
     /** «Más» con el resto de las acciones (`MenuAcciones`). */
     mas?: ReactNode;
+    /** Nombre del grupo de acciones («Acciones de OT-000042»). Por omisión, con el título si es texto. */
+    etiquetaAcciones?: string;
     className?: string;
 };
 
 /**
  * Franja de una ficha (rediseño, regla de fichas): la identidad, sus contadores, una sola acción
- * principal y «Más» con menú, todo en una fila dentro de una tarjeta. En el teléfono los contadores
- * bajan a su propia fila y la acción principal va fija abajo (`AccionFija`) si la pantalla lo pide.
- * Un dato aparece una sola vez: lo que dice la franja no se repite en el resumen.
+ * principal y «Más» con menú, todo en una fila dentro de una tarjeta. En el teléfono (debajo de
+ * 1024 px) los contadores bajan a su propia fila y la acción principal, con «Más», va fija abajo
+ * (`AccionFija`), encima de la barra de navegación; el contenido deja su relleno abajo
+ * (`--iris-barra-accion`). En escritorio queda en la franja. Es el mismo nodo en los dos tamaños:
+ * la acción nunca aparece dos veces, así que la pantalla no pone otra `AccionFija` ni repite la
+ * acción. Un dato aparece una sola vez: lo que dice la franja no se repite en el resumen.
  */
-export function FranjaFicha({ titulo, detalle, icono: Icono, avatar, insignias, contadores = [], manual, accion, mas, className }: PropsFranjaFicha) {
+export function FranjaFicha({ titulo, detalle, icono: Icono, avatar, insignias, contadores = [], manual, accion, mas, etiquetaAcciones, className }: PropsFranjaFicha) {
     return (
         <section data-slot="franja-ficha" className={cn("surface-card flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 rounded-[var(--iris-isla-radio)] px-4 py-3.5 sm:px-5", className)} data-avisos-evitar="">
             <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
@@ -76,10 +82,20 @@ export function FranjaFicha({ titulo, detalle, icono: Icono, avatar, insignias, 
                 </dl>
             ) : null}
             {accion || mas ? (
-                <div data-slot="acciones-ficha" className="ml-auto flex max-w-full min-w-0 flex-wrap items-center gap-2">
-                    {accion}
-                    {mas}
-                </div>
+                <AccionFija
+                    etiqueta={etiquetaAcciones ?? (typeof titulo === "string" ? `Acciones de ${titulo}` : "Acciones de la ficha")}
+                    // Si la acción no dibuja nada (sin permisos), no queda una isla vacía.
+                    className="lg:ml-auto lg:max-w-full [&:not(:has(a,button))]:hidden"
+                >
+                    {/* Teléfono: los botones llenan la isla (el principal crece; los de solo ícono, redondos de 48 px). */}
+                    <div
+                        data-slot="acciones-ficha"
+                        className="flex max-w-full min-w-0 flex-wrap items-center gap-2 max-lg:flex-1 max-lg:[&_.button--icon-only]:size-12 max-lg:[&_.button:not(.button--icon-only)]:flex-auto max-lg:[&>*:not(.button--icon-only)]:flex-auto max-lg:[&>*:first-child:not(.button--icon-only)]:grow-[3]"
+                    >
+                        {accion}
+                        {mas}
+                    </div>
+                </AccionFija>
             ) : null}
         </section>
     );

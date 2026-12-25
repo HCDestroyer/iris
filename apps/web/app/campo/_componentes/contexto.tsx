@@ -5,6 +5,7 @@ import type { Tono } from "@iris/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SesionCampo } from "@/lib/campo/sesion";
 import { useEstadoMotor } from "@/lib/campo/motor";
+import { DESDE_IRIS } from "@/lib/historial";
 import { urlDeVista, vistaDeUrl, type Vista } from "@iris/sync/campo";
 
 export { urlDeVista, type Vista };
@@ -61,15 +62,6 @@ function mensajeError(e: unknown): string {
         return "El teléfono no tiene espacio para guardar esto. Libera espacio y vuelve a intentarlo.";
     }
     return "No se pudo guardar en el teléfono. Vuelve a intentarlo.";
-}
-
-/**
- * Marca de las entradas del historial que abrió Iris: detrás hay otra pantalla suya. `history.length` no
- * lo dice (cuenta lo de otras páginas y lo que quedó por delante).
- */
-const DESDE_IRIS = "campoDesdeIris";
-export function hayPantallaDetras(): boolean {
-    return Boolean((window.history.state as Record<string, unknown> | null)?.[DESDE_IRIS]);
 }
 
 export function ProveedorCampo({
