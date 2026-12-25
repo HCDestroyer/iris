@@ -58,15 +58,25 @@ func contratoIrisDe(cfg Config) string {
 	return ContratoIris
 }
 
-// contratoAInformar: la versión que Iris informa a un Argos que rechazó la suya con 422
-// contrato_no_soportado (§3.3): la menor entre la que habla Iris y la de Argos (argos, leída de GET
-// …/estado). Sin el contrato de Argos (o ilegible), la de Iris.
-func (m *Modulo) contratoAInformar(argos *string) string {
-	v := m.contratoIris()
-	if !conector.VersionAlMenos(argos, "0.0.0") {
-		return v
+// versionesABajar: las versiones que Iris prueba, en orden, cuando Argos rechazó rechazada con 422
+// contrato_no_soportado (§3.3): las de VersionesContrato menores que rechazada y sin pasar de la que
+// Argos dice hablar (argos, de GET …/estado; nil o ilegible = sin tope), de la más nueva a la más vieja.
+// El piso lo pone Argos: la primera que responde 409 contrato_regresivo (menor que la que ya guarda)
+// corta la bajada (InformarContrato). Iris no usa como piso su contrato_informado: el del canje no dice
+// qué guardó Argos.
+func (m *Modulo) versionesABajar(rechazada string, argos *string) []string {
+	conTope := conector.VersionAlMenos(argos, "0.0.0")
+	salida := []string{}
+	for _, v := range VersionesContrato {
+		if conector.VersionAlMenos(&v, rechazada) {
+			continue // la rechazada y las mayores
+		}
+		if conTope && !conector.VersionAlMenos(argos, v) {
+			continue // mayor que la que habla Argos
+		}
+		salida = append(salida, v)
 	}
-	return conector.VersionMenor(v, *argos)
+	return salida
 }
 
 // InformaVinculos: Iris informa contrato ≥ 0.14.0 (la carga de vínculos y el permiso dependen de ello).

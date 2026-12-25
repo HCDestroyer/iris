@@ -18,7 +18,9 @@ var CamposRespuesta = []string{"id", "codigo", "codigo_externo", "cliente_id", "
 	"identidad_id", "posible_duplicado", "de_cliente_id", "de_cliente_eliminado",
 	// Contrato 0.9.0 §12: el aprovisionamiento (A32), la solicitud de Wi-Fi (A35) y el estado final de
 	// un aprovisionamiento ya terminado (reintento con la misma clave: 200 con causa y reintentable).
-	"aprovisionamiento_id", "solicitud_id", "causa", "reintentable", "numero", "total", "moneda"}
+	"aprovisionamiento_id", "solicitud_id", "causa", "reintentable", "numero", "total", "moneda",
+	// Contrato 0.15.1 §13.4: la version del servicio (GET /servicios/:id) que lleva cambiar-tipo.
+	"version"}
 
 // Listas que también se guardan (contrato 0.5.0 §3.3): los cargos que Argos emitió al consumir
 // productos consumible_cobro, cada uno solo con sus campos escalares permitidos.

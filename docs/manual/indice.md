@@ -31,6 +31,7 @@ Cada pantalla de Iris tiene un botón **?** que abre su página de este manual. 
 - [Órdenes de trabajo](/manual/ordenes/lista)
 - [Ficha de la orden](/manual/ordenes/detalle)
 - [Nueva orden](/manual/ordenes/nueva)
+- [Cambiar tipo de servicio](/manual/ordenes/cambio-tipo)
 - [Agenda](/manual/agenda/calendario)
 - [Despacho](/manual/despacho/tablero)
 - [Mapa](/manual/mapa/tecnicos)

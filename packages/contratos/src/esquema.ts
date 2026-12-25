@@ -7273,6 +7273,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ordenes/cambio-tipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir el cambio de tipo de un servicio (abre una orden cambio_tipo)
+         * @description Permiso: `ordenes.crear_cambio_tipo`. Contrato con ArgosISP 0.15.1 §13.4 (B36). Lee el plan de Argos y abre una orden `cambio_tipo` con el plan destino y su precio (el precio solo lo ve quien tiene `ordenes.crear_cambio_tipo`; nunca el técnico ni la app de campo). Si el cambio agrega internet o IPTV, el router se elige aquí (`routerId`), en la visita o, si no, va el actual del servicio. Al cerrar la orden con éxito, la cola lee el servicio en Argos (GET) y, según su `estado`, llama a `cambiar-tipo` con la `version` leída (servicio activo) o a `cambiar-plan` (pendiente_instalacion). 403 sin el permiso, sin llamar a Argos; 422 `contrato_anterior`, `servicio_retirado`, `cambio_abierto`, `plan_no_permitido`, `mismo_tipo` o `router_no_aplica`; 503 si no se pudieron leer los planes. Emite `orden.creada` y `orden.cambio_tipo_pedido`.
+         */
+        post: operations["crearCambioTipo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/cambio-tipo/opciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Opciones para cambiar el tipo de un servicio
+         * @description Permiso: `ordenes.crear_cambio_tipo`. Contrato con ArgosISP 0.15.1 §13.4 (B36): el servicio de la instantánea, si se puede pedir el cambio (contrato acordado ≥ 0.15.1, servicio no retirado y sin otra orden de cambio de tipo abierta), los planes activos de Argos de otro tipo con su precio (Argos factura el nuevo desde el siguiente periodo, sin prorrateo; Iris no calcula montos) y los routers para un plan que agrega internet o IPTV. Permiso propio `ordenes.crear_cambio_tipo` (admin y supervisor): sin él, 403 sin llamar a Argos.
+         */
+        get: operations["opcionesCambioTipo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ordenes/{id}": {
         parameters: {
             query?: never;
@@ -7447,6 +7487,26 @@ export interface paths {
          * @description Permiso: `ordenes.cambiar_plan`. Despacho o supervisor con `ordenes.cambiar_plan` y alcance sobre la orden, en una instalación no terminada con el servicio pendiente en Argos; con `version` (409 si cambió) e `Idempotency-Key`. Uno de los planes permitidos (Argos lo vuelve a comprobar: `plan_no_permitido`), con motivo. Encola A40 en orden, como `orden.cambiar_plan` del lote; al quedar hecho, la venta (si es de Iris) tiene una cotización nueva y un contrato regenerado, y el vendedor recibe aviso. Emite `orden.cambio_plan_registrado`.
          */
         post: operations["cambiarPlanOrden"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ordenes/{id}/cambio-tipo/router": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Elegir el router de un cambio de tipo
+         * @description Permiso: `ordenes.registrar`. Contrato con ArgosISP 0.15.1 §13.4: solo en una orden `cambio_tipo` abierta cuyo cambio agrega internet o IPTV (422 `router_no_aplica`), con un router activo de la empresa (o compartido) de la instantánea. Igual que `orden.fijar_router_cambio` del lote. Emite `orden.cambio_tipo_router_fijado`.
+         */
+        post: operations["fijarRouterCambioTipo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11940,6 +12000,44 @@ export interface components {
             /** @enum {string} */
             tipo: "nueva" | "actualizada" | "reprogramada" | "reasignada" | "cancelada";
         };
+        CambioTipoOrden: {
+            componentesActuales: string[] | null;
+            componentesDestino: string[] | null;
+            envio: components["schemas"]["EnvioCambioTipo"];
+            moneda: string | null;
+            /** @enum {string} */
+            motivo: "agregar_internet" | "agregar_cable" | "quitar_internet" | "quitar_cable" | "otro";
+            motivoTexto: string | null;
+            planActualNombre: string;
+            /** Format: int64 */
+            planId: number;
+            planNombre: string;
+            /** @description El precio que dio Argos al pedirlo; Argos lo factura desde el siguiente periodo, sin prorrateo. Solo en GET /ordenes/{id} con ordenes.crear_cambio_tipo: nunca al técnico ni en el paquete de campo */
+            precio: string | null;
+            requiereRouter: boolean;
+            /**
+             * Format: int64
+             * @description Solo si el cambio requiere router: el router actual del servicio, que se manda si no se elige otro
+             */
+            routerActualId: number | null;
+            routerActualNombre: string;
+            /** Format: int64 */
+            routerId: number | null;
+            routerNombre: string;
+            /** @description Solo si requiere router y la orden sigue abierta: los que el técnico puede elegir (también sin señal) */
+            routers: components["schemas"]["RouterCambioTipo"][] | null;
+            /** Format: int64 */
+            servicioId: number;
+            /** @enum {string} */
+            tipoActual: "internet" | "cable" | "iptv" | "mixto" | "otro" | "";
+            /** @enum {string} */
+            tipoDestino: "internet" | "cable" | "iptv" | "mixto" | "otro" | "";
+            /**
+             * Format: int32
+             * @description Versión del cambio (sube al fijar el router y al enviarlo)
+             */
+            version: number;
+        };
         CambioWifi: {
             /** Format: date-time */
             actualizadoEn: string;
@@ -12208,7 +12306,7 @@ export interface components {
              * @description Tipo de orden; null = todos los tipos
              * @enum {string|null}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | null;
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo" | null;
         };
         CapacidadMensajeria: {
             /** @description Solo los canales que Iris implementa y tiene operativos para la empresa (hoy solo whatsapp) */
@@ -12528,7 +12626,7 @@ export interface components {
              */
             tecnicoId: number;
             /** @enum {string} */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /** Format: date-time */
             ventanaFin: string | null;
             /** Format: date-time */
@@ -15391,6 +15489,31 @@ export interface components {
             /** @description Sin smtp, las respuestas de los agentes no salen por correo */
             smtp?: components["schemas"]["EntradaSMTP"];
         };
+        EntradaCrearCambioTipo: {
+            /** Format: int64 */
+            clienteId: number;
+            /** @description Notas para el técnico */
+            descripcion?: string;
+            /**
+             * @description Por defecto, el sugerido del plan
+             * @enum {string}
+             */
+            motivo?: "agregar_internet" | "agregar_cable" | "quitar_internet" | "quitar_cable" | "otro";
+            /** @description Obligatorio con otro */
+            motivoTexto?: string;
+            /**
+             * Format: int64
+             * @description Plan destino de Argos (de opciones.planes)
+             */
+            planId: number;
+            /**
+             * Format: int64
+             * @description Solo si el plan requiere router; si no, lo elige el técnico en la visita
+             */
+            routerId?: number;
+            /** Format: int64 */
+            servicioId: number;
+        };
         EntradaCrearCanal: {
             /** @description App secret de la app de Meta (verifica X-Hub-Signature-256; solo escritura) */
             appSecret: string;
@@ -15617,7 +15740,7 @@ export interface components {
              * @description Tipo de orden; ausente = cualquiera
              * @enum {string}
              */
-            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
         };
         EntradaCrearProspecto: {
             /** Format: email */
@@ -15968,7 +16091,7 @@ export interface components {
              * @description Ausente = cualquiera
              * @enum {string}
              */
-            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /**
              * Format: int32
              * @description Versión leída; si cambió, 409
@@ -16270,6 +16393,18 @@ export interface components {
              * @description Versión leída de la ficha o la cuadrilla; si cambió, 409
              */
             version: number;
+        };
+        EntradaFijarRouterCambio: {
+            /**
+             * Format: int64
+             * @description Router de la instantánea de Argos (cambioTipo.routers)
+             */
+            routerId: number;
+            /**
+             * Format: int32
+             * @description Versión de la orden (panel); el lote usa la de la operación
+             */
+            version?: number;
         };
         EntradaFijarTurnos: {
             /** @description Vacío = sin turnos (no se le puede programar) */
@@ -17570,6 +17705,24 @@ export interface components {
             idExterno: string;
             nombreExterno: string;
             nombreIris: string;
+        };
+        EnvioCambioTipo: {
+            /** @description Código del error de Argos (router_requerido, servicio_no_activo, plan_no_permitido, conflicto_version…) */
+            codigo: string | null;
+            /** @description El detail de Argos o el resumen del último fallo */
+            detalle: string | null;
+            /**
+             * @description sin_enviar (la orden no se ha cerrado con éxito), en_cola (en la cola de pendientes, también reintentando), hecho, rechazado (Argos lo rechazó: no se reintenta solo) o resuelto_manual
+             * @enum {string}
+             */
+            estado: "sin_enviar" | "en_cola" | "hecho" | "rechazado" | "resuelto_manual";
+            /** @enum {string|null} */
+            operacion: "cambiar_tipo" | "cambiar_plan" | null;
+            /**
+             * Format: int64
+             * @description El pendiente en Integraciones → Pendientes
+             */
+            pendienteId: number | null;
         };
         EquipoActivacion: {
             /** @description AA:BB:CC:DD:EE:FF */
@@ -19997,6 +20150,20 @@ export interface components {
             /** @description Lo que ve el cliente (p. ej. Ventas) */
             texto: string;
         };
+        OpcionesCambioTipo: {
+            disponible: boolean;
+            /**
+             * @description Por qué no se puede pedir: contrato_anterior (Argos o Iris en una versión anterior a la 0.15.1: el cambio lo hace una persona en Argos), sin_conector, argos_no_disponible (no se pudieron leer los planes), servicio_desconocido, servicio_retirado o cambio_abierto (ya hay una orden de cambio de tipo abierta)
+             * @enum {string|null}
+             */
+            motivo: "contrato_anterior" | "sin_conector" | "argos_no_disponible" | "servicio_desconocido" | "servicio_retirado" | "cambio_abierto" | null;
+            ordenAbierta?: components["schemas"]["OrdenAbiertaCambio"];
+            /** @description Planes activos de Argos de otro tipo que el actual */
+            planes: components["schemas"]["PlanCambioTipo"][] | null;
+            /** @description Routers de la empresa (y compartidos) para un plan que requiere router */
+            routers: components["schemas"]["RouterCambioTipo"][] | null;
+            servicio?: components["schemas"]["ServicioCambioTipo"];
+        };
         OpcionesPrestamo: {
             empresas: components["schemas"]["EmpresaOpcion"][];
         };
@@ -20021,7 +20188,7 @@ export interface components {
              */
             ordenId?: number;
             /** @enum {string} */
-            tipo: "orden.iniciar_camino" | "orden.llegar" | "checklist.marcar" | "nota.agregar" | "nota.editar" | "nota.eliminar" | "material.usar" | "equipo.instalar" | "equipo.retirar" | "firma.capturar" | "adjunto.registrar" | "orden.cerrar" | "orden.fallar" | "orden.pausar" | "orden.reanudar" | "orden.agregar_formulario" | "orden.quitar_formulario" | "traslado.recibir" | "tarea.crear" | "tarea.completar" | "tarea.anular" | "equipo.cambiar" | "equipo.no_recuperado" | "llamada.directa" | "orden.registrar_identidad" | "orden.cambiar_titular" | "orden.completar_datos" | "orden.cambiar_plan" | "orden.firmar_contrato" | "orden.activar_servicio" | "equipo.anotar_clave" | "orden.omitir_claves" | "orden.anotar_tv" | "orden.reintentar_tv";
+            tipo: "orden.iniciar_camino" | "orden.llegar" | "checklist.marcar" | "nota.agregar" | "nota.editar" | "nota.eliminar" | "material.usar" | "equipo.instalar" | "equipo.retirar" | "firma.capturar" | "adjunto.registrar" | "orden.cerrar" | "orden.fallar" | "orden.pausar" | "orden.reanudar" | "orden.agregar_formulario" | "orden.quitar_formulario" | "traslado.recibir" | "tarea.crear" | "tarea.completar" | "tarea.anular" | "equipo.cambiar" | "equipo.no_recuperado" | "llamada.directa" | "orden.registrar_identidad" | "orden.cambiar_titular" | "orden.completar_datos" | "orden.cambiar_plan" | "orden.firmar_contrato" | "orden.activar_servicio" | "equipo.anotar_clave" | "orden.omitir_claves" | "orden.anotar_tv" | "orden.reintentar_tv" | "orden.fijar_router_cambio";
             /**
              * Format: int32
              * @description Versión de la orden que veía el teléfono (se guarda; los conflictos se resuelven por las reglas de §3, no por versión)
@@ -20149,10 +20316,10 @@ export interface components {
              */
             tiempoPausadoSeg?: number;
             /**
-             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2); cambio_tipo: cambio de tipo de servicio (0.15.1 §13.4), se crea con POST /ordenes/cambio-tipo
              * @enum {string}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /** Format: int64 */
             tipoId: number;
             /** Format: int32 */
@@ -20162,6 +20329,11 @@ export interface components {
              * @description Zona (Argos); define el alcance
              */
             zonaId: number | null;
+        };
+        OrdenAbiertaCambio: {
+            /** Format: int64 */
+            id: number;
+            numero: string;
         };
         OrdenCampo: {
             /** Format: date-time */
@@ -20179,6 +20351,8 @@ export interface components {
              * @description Bodega del técnico en Argos (materiales y devoluciones)
              */
             bodegaId: number | null;
+            /** @description Solo en una orden de cambio de tipo de servicio: el tipo y el plan de antes y el destino (con el precio que dio Argos), el router elegido y el estado del envío a Argos */
+            cambioTipo?: components["schemas"]["CambioTipoOrden"];
             /** @description Ítems de todos los formularios (formularioId), en el orden de los formularios */
             checklist: components["schemas"]["ItemChecklist"][] | null;
             /** @description Cita de la agenda (con la ventana acordada con el cliente); ausente si no está programada */
@@ -20313,10 +20487,10 @@ export interface components {
              */
             tiempoPausadoSeg?: number;
             /**
-             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2); cambio_tipo: cambio de tipo de servicio (0.15.1 §13.4), se crea con POST /ordenes/cambio-tipo
              * @enum {string}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /** Format: int64 */
             tipoId: number;
             /** @description Solo en una instalación: si el servicio tiene TV que dar de alta, lo que anotó el técnico (sin la contraseña) y cada pedido del paso Nodo */
@@ -20345,6 +20519,8 @@ export interface components {
              * @description Bodega del técnico en Argos (materiales y devoluciones)
              */
             bodegaId: number | null;
+            /** @description Solo en una orden de cambio de tipo de servicio: el tipo y el plan de antes y el destino (con el precio que dio Argos), el router elegido y el estado del envío a Argos */
+            cambioTipo?: components["schemas"]["CambioTipoOrden"];
             /** @description Ítems de todos los formularios (formularioId), en el orden de los formularios */
             checklist: components["schemas"]["ItemChecklist"][] | null;
             /** @description Cita de la agenda (con la ventana acordada con el cliente); ausente si no está programada */
@@ -20472,10 +20648,10 @@ export interface components {
              */
             tiempoPausadoSeg?: number;
             /**
-             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2); cambio_tipo: cambio de tipo de servicio (0.15.1 §13.4), se crea con POST /ordenes/cambio-tipo
              * @enum {string}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /** Format: int64 */
             tipoId: number;
             /** @description Solo en una instalación: si el servicio tiene TV que dar de alta, lo que anotó el técnico (sin la contraseña) y cada pedido del paso Nodo */
@@ -20616,10 +20792,10 @@ export interface components {
              */
             tiempoPausadoSeg?: number;
             /**
-             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2)
+             * @description corte_catv y reconexion_catv: corte manual del cable pedido por Argos (contrato 0.15.0 §13.2); cambio_tipo: cambio de tipo de servicio (0.15.1 §13.4), se crea con POST /ordenes/cambio-tipo
              * @enum {string}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /** Format: int64 */
             tipoId: number;
             /** Format: int32 */
@@ -21063,7 +21239,7 @@ export interface components {
              * @description Vacío si oculta
              * @enum {string}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "";
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo" | "";
             /** Format: date-time */
             ventanaFin: string | null;
             /**
@@ -21384,7 +21560,7 @@ export interface components {
          * @description Permiso del ACL: nombre de la acción (`modulo.verbo`). Catálogo en internal/nucleo/permisos.go.
          * @enum {string}
          */
-        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.releer_empresas" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.anotar_tv" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reintentar_tv" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
+        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.releer_empresas" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.anotar_tv" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.crear_cambio_tipo" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reintentar_tv" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
         PermisoInfo: {
             /** @description Se puede poner en un rol a medida. portal_argos.* no: solo los lleva integracion_argos y solo se ejercen con el token_portal */
             asignable: boolean;
@@ -21503,6 +21679,21 @@ export interface components {
              * @enum {string}
              */
             tratamiento: "usted" | "tu" | "vos";
+        };
+        PlanCambioTipo: {
+            componentes: string[] | null;
+            /** Format: int64 */
+            id: number;
+            moneda: string | null;
+            /** @description Motivos de cambiar-tipo que describen el cambio (el primero es el sugerido); otro siempre al final */
+            motivos: string[] | null;
+            nombre: string;
+            /** @description Precio mensual como lo da Argos (texto decimal, con IVA). Se factura desde el siguiente periodo, sin prorrateo */
+            precio: string | null;
+            /** @description Agrega internet o IPTV a un servicio que no lo tenía: el técnico elige el router en la visita */
+            requiereRouter: boolean;
+            /** @enum {string} */
+            tipoServicio: "internet" | "cable" | "iptv" | "mixto" | "otro" | "";
         };
         PlanComercial: {
             activo: boolean;
@@ -21737,7 +21928,7 @@ export interface components {
              * @description Tipo de orden para el que se ofrece; null = cualquiera
              * @enum {string|null}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | null;
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo" | null;
             /**
              * Format: int32
              * @description Versión de la fila (control de concurrencia: editar, activar y desactivar la piden)
@@ -21787,7 +21978,7 @@ export interface components {
              * @description Tipo de orden para el que se ofrece; null = cualquiera
              * @enum {string|null}
              */
-            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | null;
+            tipo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo" | null;
             /**
              * Format: int32
              * @description Versión de la fila (control de concurrencia: editar, activar y desactivar la piden)
@@ -23210,6 +23401,13 @@ export interface components {
             /** @description Sin cliente asociado: el número está en varios clientes. Se pide el número de servicio (elegir-cliente), sin mostrar datos de ninguno */
             varios: boolean;
         };
+        RouterCambioTipo: {
+            /** @description Es de la zona del servicio (van primero) */
+            deZona: boolean;
+            /** Format: int64 */
+            id: number;
+            nombre: string;
+        };
         RouterCobertura: {
             /** Format: int64 */
             id: number;
@@ -23653,6 +23851,26 @@ export interface components {
             /** Format: int64 */
             zonaId: number | null;
             zonaNombre: string;
+        };
+        ServicioCambioTipo: {
+            /** Format: int64 */
+            clienteId: number;
+            componentes: string[] | null;
+            /** @description Estado en Argos (activo, pendiente_instalacion, suspendido…): activo usa cambiar-tipo; pendiente_instalacion, cambiar-plan */
+            estado: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            planId: number | null;
+            planNombre: string;
+            /** Format: int64 */
+            routerId: number | null;
+            routerNombre: string;
+            /**
+             * @description Vacío si Argos no lo informó (cuenta como internet)
+             * @enum {string}
+             */
+            tipoServicio: "internet" | "cable" | "iptv" | "mixto" | "otro" | "";
         };
         ServicioCampo: {
             codigo: string;
@@ -24685,7 +24903,7 @@ export interface components {
         };
         TipoOrden: {
             /** @enum {string} */
-            codigo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+            codigo: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
             /**
              * Format: int32
              * @description Duración estimada
@@ -54908,7 +55126,7 @@ export interface operations {
                 /** @description Uno o varios estados (estado=pendiente,programada) */
                 estado?: ("pendiente" | "programada" | "en_camino" | "en_sitio" | "pausada" | "cerrada" | "fallida" | "cancelada")[] | null;
                 /** @description Uno o varios tipos */
-                tipo?: ("instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv")[] | null;
+                tipo?: ("instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo")[] | null;
                 tecnicoId?: number;
                 /** @description Solo órdenes sin técnico */
                 sinTecnico?: boolean;
@@ -55067,6 +55285,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginaBienvenidaSinEnviar"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    crearCambioTipo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaCrearCambioTipo"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Orden"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    opcionesCambioTipo: {
+        parameters: {
+            query: {
+                clienteId: number;
+                servicioId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpcionesCambioTipo"];
                 };
             };
             /** @description Unauthorized */
@@ -55738,6 +56087,89 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EntradaCambiarPlan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Orden"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    fijarRouterCambioTipo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422 */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaFijarRouterCambio"];
             };
         };
         responses: {
@@ -59089,7 +59521,7 @@ export interface operations {
                 /** @description Tamaño de página */
                 limit?: number;
                 /** @description Las de ese tipo y las de cualquier tipo */
-                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv";
+                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo";
                 /** @description Busca en nombre y código */
                 q?: string;
                 /** @description Incluye las inactivas */
@@ -63905,7 +64337,7 @@ export interface operations {
                 /** @description Día en hora de Guatemala (YYYY-MM-DD); hoy por defecto */
                 fecha?: string;
                 /** @description Tipo de orden: duración y capacidad por tipo */
-                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "";
+                tipo?: "instalacion" | "visita" | "retiro" | "cambio_equipo" | "mantenimiento" | "corte_catv" | "reconexion_catv" | "cambio_tipo" | "";
                 cuadrillaId?: number;
                 habilidad?: string;
                 /** @description Orden que se va a reprogramar: su cita actual no cuenta como ocupada */

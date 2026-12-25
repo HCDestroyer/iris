@@ -436,6 +436,15 @@ export function aplicarOperacion(orden: OrdenCampo, op: OperacionLocal): OrdenCa
             return anotarTV(orden, op);
         case "orden.reintentar_tv":
             return reintentarTV(orden, op);
+        case "orden.fijar_router_cambio": {
+            // Cambio de tipo (0.15.1 §13.4): el router elegido, con su nombre del paquete.
+            const c = orden.cambioTipo;
+            if (!c) {
+                return orden;
+            }
+            const router = (c.routers ?? []).find((r) => r.id === op.datos.routerId);
+            return { ...orden, cambioTipo: { ...c, routerId: op.datos.routerId, routerNombre: router?.nombre ?? c.routerNombre } };
+        }
         case "orden.omitir_claves": {
             const c = orden.clavesEquipo;
             if (!c) {

@@ -26,6 +26,7 @@ export const TIPOS_ORDEN: Record<TipoOrden, string> = {
     mantenimiento: "Mantenimiento",
     corte_catv: "Corte de cable (TV)",
     reconexion_catv: "Reconexión de cable (TV)",
+    cambio_tipo: "Cambio de tipo de servicio",
 };
 
 export const MOTIVOS_FALLA: Record<MotivoFalla, string> = {
@@ -231,6 +232,7 @@ export const OPERACIONES: Record<TipoOperacionLote, string> = {
     "orden.omitir_claves": "Claves de los equipos saltadas",
     "orden.anotar_tv": "Usuario y contraseña de TV",
     "orden.reintentar_tv": "Reintentar la TV",
+    "orden.fijar_router_cambio": "Router del cambio de tipo",
 };
 
 /** Motivo de un rechazo o error de la API, en palabras del técnico. */
@@ -238,6 +240,8 @@ const PROBLEMAS: Record<string, string> = {
     transicion_invalida: "La orden ya no está en un estado que permita esta acción.",
     orden_reasignada: "La orden se asignó a otro técnico.",
     orden_cancelada: "Despacho canceló la orden.",
+    router_no_aplica: "Este cambio de tipo no agrega internet ni IPTV: no lleva router.",
+    no_es_cambio_tipo: "La orden no es un cambio de tipo de servicio.",
     bloqueada_por_rechazo: "Quedó detenida por un rechazo anterior de la misma orden.",
     faltan_adjuntos: "Faltan fotos o la firma por terminar de subir.",
     cierre_incompleto: "Falta completar el trabajo antes de cerrar.",

@@ -425,9 +425,19 @@ partes (ficha, ticket, orden, comercial y app de campo).
   `PUT /integraciones/iris/contrato` (también el del cierre de la carga de vínculos, que repite la ya
   aceptada), `GET /integraciones/argosisp/capacidades` (`contrato_iris` y las marcas del portal) y
   `GET /integraciones/argosisp/estado`.
+- **Iris habla la 0.18.0** (`ContratoIris`, desde B36: con el cambio de tipo de servicio tiene completa la
+  0.15.1, y ya tenía la 0.16.x, la 0.17.0 y la 0.18.0). `VersionesContrato` lista las que sabe hablar, de la
+  más nueva a la más vieja.
 - **Lo que Argos no soporta (§3.3, 0.14.0):** a un `422 contrato_no_soportado` del PUT, Iris lee
-  `GET …/estado` e informa la menor entre la suya y la de Argos; la revisión siguiente vuelve a probar la
-  suya (sube sola cuando Argos sube).
+  `GET …/estado` y baja por `VersionesContrato`, **una por una**, hasta la primera que Argos acepte, sin
+  pasar de la que Argos dice hablar (`versionesABajar`; una 0.16.3 de Argos se acuerda como 0.16.2) y sin
+  bajar nunca de lo que Argos ya guarda: el primer `409 contrato_regresivo` (o cualquier otro error) corta la
+  bajada y `contrato_informado` no cambia (el diagnóstico queda en `version_estado`). Sin el contrato en
+  `GET …/estado`, prueba todas las menores. La revisión siguiente vuelve a probar la suya (sube sola cuando
+  Argos sube). Pruebas con un Argos 1.45 (solo 0.15.0), un Argos 1.46 (hasta 0.18.0) y el 409 en
+  `contrato_b36_test.go`.
+- **Cambio de tipo (0.15.1 §13.4):** `CambioTipoDisponible` (acordado ≥ 0.15.1) enciende B36 en campo;
+  `PlanesCambioTipo` lee `GET /planes?activo=true` con `tipo_servicio`, `componentes`, precio y moneda.
 - **Contrato acordado:** lo que Iris hace hacia Argos se enciende con
   `conector.ContratoAcordado(contrato_remoto, contrato_informado)`: la menor entre la que informó Argos y la
   que Argos aceptó de Iris (sin informe guardado, la de Argos). Es la misma regla que la función SQL

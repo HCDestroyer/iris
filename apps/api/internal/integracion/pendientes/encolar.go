@@ -74,6 +74,8 @@ type Registro struct {
 	UltimoError *string
 	// ResueltoComo: con resuelto_manual, cómo (manual, reemplazado, orden_cancelada…).
 	ResueltoComo *string
+	// Actor: X-Iris-Actor con que sale (usuario:<id>), o nil.
+	Actor *string
 	// ResueltoClienteID: el cliente final que indicó quien lo resolvió a mano (cambio de titular).
 	ResueltoClienteID *int64
 	// CodigoError: type del último error de Argos (o el código local, p. ej. firma_invalida).
@@ -101,8 +103,8 @@ func aRegistro(f pendientesbd.IntegracionPendiente) Registro {
 		HechoEn: f.HechoEn, DependeDe: f.DependeDe, UltimoError: f.UltimoError,
 		CodigoError: f.CodigoError, EmpresaID: f.EmpresaID, EntidadID: f.EntidadID, TecnicoUsuarioID: f.TecnicoUsuarioID,
 		ActualizadoEn: f.UpdatedAt, Version: f.Version, ResueltoComo: f.ResueltoComo,
-		ResueltoClienteID: f.ResueltoClienteID,
-		CargoTerminal:     f.CargoTerminal, PorConfirmar: f.PorConfirmar, ReemplazoDe: f.ReemplazoDe, ReemplazadoPor: f.ReemplazadoPor,
+		ResueltoClienteID: f.ResueltoClienteID, Actor: f.Actor,
+		CargoTerminal: f.CargoTerminal, PorConfirmar: f.PorConfirmar, ReemplazoDe: f.ReemplazoDe, ReemplazadoPor: f.ReemplazadoPor,
 		FacturaID: f.FacturaID, FacturaPorAnular: f.FacturaPorAnularID,
 	}
 }

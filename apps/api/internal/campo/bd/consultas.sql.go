@@ -488,6 +488,109 @@ func (q *Queries) CambioSinRevisionDeOrden(ctx context.Context, ordenID int64) (
 	return i, err
 }
 
+const cambioTipoAbiertoDeServicio = `-- name: CambioTipoAbiertoDeServicio :one
+SELECT o.id, o.numero FROM campo.cambios_tipo c
+JOIN campo.ordenes o ON o.id = c.orden_id
+LEFT JOIN integracion.pendientes p ON p.id = c.pendiente_id
+WHERE c.servicio_id = $1 AND (
+    o.estado NOT IN ('cerrada', 'fallida', 'cancelada')
+    OR (p.operacion = 'leer_servicio' AND p.estado <> 'resuelto_manual')
+    OR EXISTS (SELECT 1 FROM integracion.pendientes x WHERE x.entidad = 'orden' AND x.entidad_id = o.id::text
+        AND x.operacion IN ('leer_servicio', 'cambiar_tipo', 'cambiar_plan') AND x.estado NOT IN ('hecho', 'resuelto_manual')))
+ORDER BY o.id DESC LIMIT 1
+`
+
+type CambioTipoAbiertoDeServicioRow struct {
+	ID     int64
+	Numero string
+}
+
+// Un cambio de tipo vivo del mismo servicio (uno a la vez por servicio): la orden sin terminar o, ya
+// cerrada, con su envío a Argos todavía en la cola (una lectura cuyo cambio no salió y que nadie resolvió
+// a mano, o un pendiente que no está hecho ni resuelto a mano).
+func (q *Queries) CambioTipoAbiertoDeServicio(ctx context.Context, servicioID int64) (CambioTipoAbiertoDeServicioRow, error) {
+	row := q.db.QueryRow(ctx, cambioTipoAbiertoDeServicio, servicioID)
+	var i CambioTipoAbiertoDeServicioRow
+	err := row.Scan(&i.ID, &i.Numero)
+	return i, err
+}
+
+const cambioTipoDeOrden = `-- name: CambioTipoDeOrden :one
+SELECT orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre, plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto, requiere_router, router_id, router_nombre, router_por, router_en, envios, operacion, pendiente_id, version, created_at, updated_at FROM campo.cambios_tipo WHERE orden_id = $1
+`
+
+func (q *Queries) CambioTipoDeOrden(ctx context.Context, ordenID int64) (CampoCambiosTipo, error) {
+	row := q.db.QueryRow(ctx, cambioTipoDeOrden, ordenID)
+	var i CampoCambiosTipo
+	err := row.Scan(
+		&i.OrdenID,
+		&i.EmpresaID,
+		&i.ServicioID,
+		&i.TipoActual,
+		&i.ComponentesActuales,
+		&i.PlanActualID,
+		&i.PlanActualNombre,
+		&i.PlanID,
+		&i.PlanNombre,
+		&i.Precio,
+		&i.Moneda,
+		&i.TipoDestino,
+		&i.ComponentesDestino,
+		&i.Motivo,
+		&i.MotivoTexto,
+		&i.RequiereRouter,
+		&i.RouterID,
+		&i.RouterNombre,
+		&i.RouterPor,
+		&i.RouterEn,
+		&i.Envios,
+		&i.Operacion,
+		&i.PendienteID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const cambioTipoParaActualizar = `-- name: CambioTipoParaActualizar :one
+SELECT orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre, plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto, requiere_router, router_id, router_nombre, router_por, router_en, envios, operacion, pendiente_id, version, created_at, updated_at FROM campo.cambios_tipo WHERE orden_id = $1 FOR UPDATE
+`
+
+func (q *Queries) CambioTipoParaActualizar(ctx context.Context, ordenID int64) (CampoCambiosTipo, error) {
+	row := q.db.QueryRow(ctx, cambioTipoParaActualizar, ordenID)
+	var i CampoCambiosTipo
+	err := row.Scan(
+		&i.OrdenID,
+		&i.EmpresaID,
+		&i.ServicioID,
+		&i.TipoActual,
+		&i.ComponentesActuales,
+		&i.PlanActualID,
+		&i.PlanActualNombre,
+		&i.PlanID,
+		&i.PlanNombre,
+		&i.Precio,
+		&i.Moneda,
+		&i.TipoDestino,
+		&i.ComponentesDestino,
+		&i.Motivo,
+		&i.MotivoTexto,
+		&i.RequiereRouter,
+		&i.RouterID,
+		&i.RouterNombre,
+		&i.RouterPor,
+		&i.RouterEn,
+		&i.Envios,
+		&i.Operacion,
+		&i.PendienteID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const cambiosDesde = `-- name: CambiosDesde :many
 SELECT id, tecnico_id, orden_id, tipo, created_at, updated_at FROM campo.orden_cambios WHERE tecnico_id = $1 AND id > $2 ORDER BY id LIMIT $3
 `
@@ -512,6 +615,57 @@ func (q *Queries) CambiosDesde(ctx context.Context, arg CambiosDesdeParams) ([]C
 			&i.TecnicoID,
 			&i.OrdenID,
 			&i.Tipo,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cambiosTipoDeOrdenes = `-- name: CambiosTipoDeOrdenes :many
+SELECT orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre, plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto, requiere_router, router_id, router_nombre, router_por, router_en, envios, operacion, pendiente_id, version, created_at, updated_at FROM campo.cambios_tipo WHERE orden_id = ANY($1::bigint[])
+`
+
+func (q *Queries) CambiosTipoDeOrdenes(ctx context.Context, ordenes []int64) ([]CampoCambiosTipo, error) {
+	rows, err := q.db.Query(ctx, cambiosTipoDeOrdenes, ordenes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CampoCambiosTipo
+	for rows.Next() {
+		var i CampoCambiosTipo
+		if err := rows.Scan(
+			&i.OrdenID,
+			&i.EmpresaID,
+			&i.ServicioID,
+			&i.TipoActual,
+			&i.ComponentesActuales,
+			&i.PlanActualID,
+			&i.PlanActualNombre,
+			&i.PlanID,
+			&i.PlanNombre,
+			&i.Precio,
+			&i.Moneda,
+			&i.TipoDestino,
+			&i.ComponentesDestino,
+			&i.Motivo,
+			&i.MotivoTexto,
+			&i.RequiereRouter,
+			&i.RouterID,
+			&i.RouterNombre,
+			&i.RouterPor,
+			&i.RouterEn,
+			&i.Envios,
+			&i.Operacion,
+			&i.PendienteID,
+			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -1031,6 +1185,100 @@ type CrearCambioParams struct {
 func (q *Queries) CrearCambio(ctx context.Context, arg CrearCambioParams) error {
 	_, err := q.db.Exec(ctx, crearCambio, arg.TecnicoID, arg.OrdenID, arg.Tipo)
 	return err
+}
+
+const crearCambioTipo = `-- name: CrearCambioTipo :one
+
+INSERT INTO campo.cambios_tipo (
+    orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre,
+    plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto,
+    requiere_router, router_id, router_nombre, router_por, router_en
+) VALUES (
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11, $12,
+    $13, $14, $15, $16, $17, $18,
+    $19, $20
+)
+RETURNING orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre, plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto, requiere_router, router_id, router_nombre, router_por, router_en, envios, operacion, pendiente_id, version, created_at, updated_at
+`
+
+type CrearCambioTipoParams struct {
+	OrdenID             int64
+	EmpresaID           *int64
+	ServicioID          int64
+	TipoActual          *string
+	ComponentesActuales []string
+	PlanActualID        *int64
+	PlanActualNombre    string
+	PlanID              int64
+	PlanNombre          string
+	Precio              *string
+	Moneda              *string
+	TipoDestino         *string
+	ComponentesDestino  []string
+	Motivo              string
+	MotivoTexto         *string
+	RequiereRouter      bool
+	RouterID            *int64
+	RouterNombre        string
+	RouterPor           *int64
+	RouterEn            *time.Time
+}
+
+// Cambio de tipo de servicio (0.15.1 §13.4, B36) -----------------------------------------
+func (q *Queries) CrearCambioTipo(ctx context.Context, arg CrearCambioTipoParams) (CampoCambiosTipo, error) {
+	row := q.db.QueryRow(ctx, crearCambioTipo,
+		arg.OrdenID,
+		arg.EmpresaID,
+		arg.ServicioID,
+		arg.TipoActual,
+		arg.ComponentesActuales,
+		arg.PlanActualID,
+		arg.PlanActualNombre,
+		arg.PlanID,
+		arg.PlanNombre,
+		arg.Precio,
+		arg.Moneda,
+		arg.TipoDestino,
+		arg.ComponentesDestino,
+		arg.Motivo,
+		arg.MotivoTexto,
+		arg.RequiereRouter,
+		arg.RouterID,
+		arg.RouterNombre,
+		arg.RouterPor,
+		arg.RouterEn,
+	)
+	var i CampoCambiosTipo
+	err := row.Scan(
+		&i.OrdenID,
+		&i.EmpresaID,
+		&i.ServicioID,
+		&i.TipoActual,
+		&i.ComponentesActuales,
+		&i.PlanActualID,
+		&i.PlanActualNombre,
+		&i.PlanID,
+		&i.PlanNombre,
+		&i.Precio,
+		&i.Moneda,
+		&i.TipoDestino,
+		&i.ComponentesDestino,
+		&i.Motivo,
+		&i.MotivoTexto,
+		&i.RequiereRouter,
+		&i.RouterID,
+		&i.RouterNombre,
+		&i.RouterPor,
+		&i.RouterEn,
+		&i.Envios,
+		&i.Operacion,
+		&i.PendienteID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const crearCorteManual = `-- name: CrearCorteManual :one
@@ -1953,6 +2201,60 @@ func (q *Queries) EmpresaRegistrada(ctx context.Context, id int64) (bool, error)
 	return exists, err
 }
 
+const envioCambioTipo = `-- name: EnvioCambioTipo :one
+UPDATE campo.cambios_tipo SET envios = $1, operacion = $2, pendiente_id = $3,
+    version = version + 1, updated_at = now()
+WHERE orden_id = $4
+RETURNING orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre, plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto, requiere_router, router_id, router_nombre, router_por, router_en, envios, operacion, pendiente_id, version, created_at, updated_at
+`
+
+type EnvioCambioTipoParams struct {
+	Envios      int32
+	Operacion   *string
+	PendienteID *int64
+	OrdenID     int64
+}
+
+// El envío en curso: la lectura del servicio (sin operación todavía) o la llamada que salió con su respuesta.
+func (q *Queries) EnvioCambioTipo(ctx context.Context, arg EnvioCambioTipoParams) (CampoCambiosTipo, error) {
+	row := q.db.QueryRow(ctx, envioCambioTipo,
+		arg.Envios,
+		arg.Operacion,
+		arg.PendienteID,
+		arg.OrdenID,
+	)
+	var i CampoCambiosTipo
+	err := row.Scan(
+		&i.OrdenID,
+		&i.EmpresaID,
+		&i.ServicioID,
+		&i.TipoActual,
+		&i.ComponentesActuales,
+		&i.PlanActualID,
+		&i.PlanActualNombre,
+		&i.PlanID,
+		&i.PlanNombre,
+		&i.Precio,
+		&i.Moneda,
+		&i.TipoDestino,
+		&i.ComponentesDestino,
+		&i.Motivo,
+		&i.MotivoTexto,
+		&i.RequiereRouter,
+		&i.RouterID,
+		&i.RouterNombre,
+		&i.RouterPor,
+		&i.RouterEn,
+		&i.Envios,
+		&i.Operacion,
+		&i.PendienteID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const equipoPorID = `-- name: EquipoPorID :one
 SELECT id, orden_id, accion, unidad_id, serie, mac, modelo, condicion, registrado_por, canal, ocurrido_en, operacion_id, created_at, updated_at, validado, sale_unidad_id, motivo, destino_sale, cobro_motivo, cobro_nota, nota, foto_adjunto_id, lat, lon, precision_m, recibido_en, enviado_al_aplicar FROM campo.orden_equipos WHERE id = $1
 `
@@ -2123,6 +2425,61 @@ type FijarResultadoOperacionParams struct {
 func (q *Queries) FijarResultadoOperacion(ctx context.Context, arg FijarResultadoOperacionParams) error {
 	_, err := q.db.Exec(ctx, fijarResultadoOperacion, arg.Resultado, arg.ID)
 	return err
+}
+
+const fijarRouterCambioTipo = `-- name: FijarRouterCambioTipo :one
+UPDATE campo.cambios_tipo SET router_id = $1, router_nombre = $2, router_por = $3,
+    router_en = $4, version = version + 1, updated_at = now()
+WHERE orden_id = $5
+RETURNING orden_id, empresa_id, servicio_id, tipo_actual, componentes_actuales, plan_actual_id, plan_actual_nombre, plan_id, plan_nombre, precio, moneda, tipo_destino, componentes_destino, motivo, motivo_texto, requiere_router, router_id, router_nombre, router_por, router_en, envios, operacion, pendiente_id, version, created_at, updated_at
+`
+
+type FijarRouterCambioTipoParams struct {
+	RouterID     *int64
+	RouterNombre string
+	RouterPor    *int64
+	RouterEn     *time.Time
+	OrdenID      int64
+}
+
+func (q *Queries) FijarRouterCambioTipo(ctx context.Context, arg FijarRouterCambioTipoParams) (CampoCambiosTipo, error) {
+	row := q.db.QueryRow(ctx, fijarRouterCambioTipo,
+		arg.RouterID,
+		arg.RouterNombre,
+		arg.RouterPor,
+		arg.RouterEn,
+		arg.OrdenID,
+	)
+	var i CampoCambiosTipo
+	err := row.Scan(
+		&i.OrdenID,
+		&i.EmpresaID,
+		&i.ServicioID,
+		&i.TipoActual,
+		&i.ComponentesActuales,
+		&i.PlanActualID,
+		&i.PlanActualNombre,
+		&i.PlanID,
+		&i.PlanNombre,
+		&i.Precio,
+		&i.Moneda,
+		&i.TipoDestino,
+		&i.ComponentesDestino,
+		&i.Motivo,
+		&i.MotivoTexto,
+		&i.RequiereRouter,
+		&i.RouterID,
+		&i.RouterNombre,
+		&i.RouterPor,
+		&i.RouterEn,
+		&i.Envios,
+		&i.Operacion,
+		&i.PendienteID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const fijarVersionActual = `-- name: FijarVersionActual :one
@@ -5436,6 +5793,62 @@ func (q *Queries) RetiroAbiertoDeServicio(ctx context.Context, arg RetiroAbierto
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const routerArgos = `-- name: RouterArgos :one
+SELECT id, empresa_id, nombre, zona_id, lat, lon, sincronizado_en, created_at, updated_at, activo FROM integracion.argos_routers WHERE id = $1
+`
+
+func (q *Queries) RouterArgos(ctx context.Context, id int64) (IntegracionArgosRouter, error) {
+	row := q.db.QueryRow(ctx, routerArgos, id)
+	var i IntegracionArgosRouter
+	err := row.Scan(
+		&i.ID,
+		&i.EmpresaID,
+		&i.Nombre,
+		&i.ZonaID,
+		&i.Lat,
+		&i.Lon,
+		&i.SincronizadoEn,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Activo,
+	)
+	return i, err
+}
+
+const routersArgosDeEmpresa = `-- name: RoutersArgosDeEmpresa :many
+SELECT id, nombre, zona_id FROM integracion.argos_routers
+WHERE activo AND (empresa_id IS NULL OR empresa_id = $1::bigint)
+ORDER BY nombre, id
+`
+
+type RoutersArgosDeEmpresaRow struct {
+	ID     int64
+	Nombre string
+	ZonaID *int64
+}
+
+// Routers activos de la instantánea que sirven a la empresa (los suyos y los compartidos), para elegir
+// el router de un cambio de tipo que agrega internet o IPTV.
+func (q *Queries) RoutersArgosDeEmpresa(ctx context.Context, empresaID *int64) ([]RoutersArgosDeEmpresaRow, error) {
+	rows, err := q.db.Query(ctx, routersArgosDeEmpresa, empresaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoutersArgosDeEmpresaRow
+	for rows.Next() {
+		var i RoutersArgosDeEmpresaRow
+		if err := rows.Scan(&i.ID, &i.Nombre, &i.ZonaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const servicioArgos = `-- name: ServicioArgos :one

@@ -382,7 +382,8 @@ flujos por usuario y 500 por proceso; sin flujo, el sondeo sigue valiendo. Sin a
   (con `origen`: `asignar`, `tomar`, `programar`, `reprogramar`, `crear`), `campo.ajustes_cambiados`,
   `orden.estado_cambiada`, `orden.pausada`, `orden.reanudada`, `orden.formulario_agregado`,
   `orden.formulario_quitado`, `orden.cerrada` (con `cargo` y, por equipo, `clave_registrada`),
-  `orden.clave_equipo_anotada`, `orden.claves_omitidas`, `orden.datos_argos_refrescados` (datos de
+  `orden.clave_equipo_anotada`, `orden.claves_omitidas`, `orden.cambio_tipo_pedido`,
+  `orden.cambio_tipo_router_fijado`, `orden.cambio_tipo_enviado`, `orden.datos_argos_refrescados` (datos de
   Argos en vivo, `vivo.go`), y `plantilla.creada`,
   `plantilla.actualizada`, `plantilla.activada`, `plantilla.desactivada`. `orden.programada` lo
   emite agenda en la misma transacción. Empresa del sobre = la de la orden (o de la plantilla).
@@ -661,3 +662,47 @@ Al cerrar una instalación o una visita, el técnico anota en la app el usuario 
   usuario, quién entrega las credenciales, los intentos con su causa (`causaTexto` sin nombres de sistemas) y
   `puedeAnotar` / `puedeReintentar`. Nunca la contraseña.
 
+
+## Cambio de tipo de servicio (contrato argosisp.md 0.15.1 §13.4, B36; `cambio_tipo.go`)
+
+- **Pedirlo** (`GET /ordenes/cambio-tipo/opciones` y `POST /ordenes/cambio-tipo`, permiso propio
+  `ordenes.crear_cambio_tipo`, de admin y supervisor, nunca del asistente): desde el servicio del cliente en
+  el panel. Sin el permiso, 403 antes de llamar a Argos (ni la instantánea ni los planes). Las opciones leen de Argos los planes activos (`GET /planes?activo=true`,
+  fuera de la transacción) y devuelven los de otro tipo (otros componentes) con su precio tal como lo da
+  Argos, el motivo sugerido (`agregar_internet`, `agregar_cable`, `quitar_internet`, `quitar_cable` u
+  `otro`), si el plan requiere router (agrega internet o IPTV que el servicio no tenía, aunque ya tenga red) y los routers de
+  la empresa (y compartidos) de la instantánea, primero los de la zona. Crear lee el plan otra vez, abre la
+  orden `cambio_tipo` (con su `orden.creada` y la auditoría de `ordenes.crear`, autorizada por
+  `ordenes.crear_cambio_tipo`: no hace falta además `ordenes.crear`) y guarda el pedido en `campo.cambios_tipo`. La descripción
+  de la orden (la que lee el técnico) no lleva el precio.
+  422: `contrato_anterior` (acordado < 0.15.1: lo hace una persona en Argos), `servicio_retirado`,
+  `cambio_abierto` (una por servicio, también con una orden cerrada cuyo envío sigue en la cola; una lectura
+  resuelta a mano ya no cuenta), `plan_no_permitido`, `mismo_tipo` (`planId`), `router_no_aplica`
+  (`routerId`), motivo que no describe el cambio u `otro` sin texto; 503 sin los planes. Iris no calcula
+  montos: el precio se muestra y Argos lo factura desde el siguiente periodo, sin prorrateo.
+- **Router** (`orden.fijar_router_cambio` del lote, sin señal, o `POST /ordenes/{id}/cambio-tipo/router`,
+  `ordenes.registrar`): con la orden abierta y el cambio que lo requiere. Sin elegir, va el router actual del
+  servicio (`cambioTipo.routerActualId`); el cierre `exitosa` sin ninguno de los dos responde
+  `cierre_incompleto` (`cambioTipo.router`).
+- **Al cerrar con éxito** (en la transacción del cierre) se encola solo la lectura del servicio en Argos
+  (`GET /servicios/:id`, `leer_servicio`, `iris:leer_servicio:<orden>:<n>`). Cuando queda hecha
+  (`integracion.pendiente_hecho`, `SuscribirCambioTipo` en `cmd/worker`), `ordenes.enviar_cambio_tipo`
+  (solo el sistema) decide por el `estado` que dio Argos, no por la instantánea: `pendiente_instalacion` →
+  `cambiar-plan` entre tipos (`iris:plan:<orden>:<n>`, `motivo: otro` con el texto); cualquier otro →
+  `cambiar-tipo` (`iris:tipo:<orden>:<n>`) con la `version` recién leída (§13.4: nunca una vieja ni
+  adivinada). `router_id` cuando el cambio agrega internet o IPTV: el elegido o el actual del servicio.
+  `X-Iris-Actor` de quien cerró. Es idempotente por la clave (un evento repetido no duplica) y emite
+  `orden.cambio_tipo_enviado`. Al cerrar solo sale otro envío (con el `<cambio_id>` siguiente) si el anterior
+  quedó en `fallido_negocio`; vivo, hecho, agotado (Argos pudo guardarlo) o resuelto a mano, no. Tampoco con
+  un cierre parcial o con el acordado < 0.15.1.
+- **Rechazos:** los 422 y el 409 `conflicto_version` de Argos son de negocio: no se reintentan solos y la
+  orden los muestra (`cambioTipo.envio`). «Reintentar» un `cambiar_tipo` rechazado no repite el cuerpo
+  viejo: lo resuelve como reemplazado y encola otra lectura con el `<cambio_id>` siguiente; con su respuesta
+  sale un `cambiar-tipo` nuevo (`iris:tipo:<orden>:<n+1>`) con la versión actual
+  (`pendientes.reenviarCambioTipo`; dos «Reintentar» a la vez: uno lo reenvía y el otro recibe 409
+  `conflicto_version`). Un agotado (sin respuesta: Argos pudo guardarlo) se reintenta con su
+  clave y su cuerpo. El cable lo enciende o lo corta Argos; si no puede, pide la orden de corte manual de §13.2.
+- **Detalle y paquete:** `cambioTipo` en `GET /ordenes/{id}` y en el paquete del día (con los routers
+  mientras la orden sigue abierta y el cambio los requiere, y el router actual del servicio). El precio y
+  la moneda solo van en `GET /ordenes/{id}` a quien tiene `ordenes.crear_cambio_tipo`: nunca en el paquete
+  de campo ni al técnico.

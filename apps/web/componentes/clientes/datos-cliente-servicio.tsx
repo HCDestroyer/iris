@@ -2,7 +2,8 @@
 
 import type { Schema } from "@iris/contratos";
 import { Aviso, Boton, Esqueleto, InsigniaEstado, Tarjeta, TarjetaContenido, TarjetaEncabezado, TarjetaTitulo } from "@iris/ui";
-import { Archive, Clock, ExternalLink, History, IdCard, Mail, Map as IconoMapa, MapPin, Network, Phone, PlugZap, RefreshCw, UserRound } from "lucide-react";
+import { Archive, ArrowLeftRight, Clock, ExternalLink, History, IdCard, Mail, Map as IconoMapa, MapPin, Network, Phone, PlugZap, RefreshCw, UserRound } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { BotonAbrirArgos } from "@/componentes/integraciones/abrir-argos";
 import { ErrorLectura } from "@/componentes/error-lectura";
@@ -190,6 +191,7 @@ export function DatosClienteServicio({ clienteId, servicioId, copia, contacto, o
                 ) : null}
                 <VistaDatos
                     ticketId={ticketId}
+                    conCambioTipo
                     cliente={cliente}
                     servicios={mostrados}
                     tituloServicio={delServicio || copiaEliminado ? del.servicio : "Servicios"}
@@ -256,7 +258,22 @@ function PieCopia({ copia, el }: { copia: CopiaArgos; el: string }) {
 }
 
 /** Lo que se muestra de un cliente y sus servicios, venga de la ficha o de una copia: siempre igual. */
-export function VistaDatos({ cliente, servicios, tituloServicio, pie, ticketId }: { cliente: ClienteVista; servicios: readonly ServicioVista[]; tituloServicio: string; pie?: ReactNode; ticketId?: number | undefined }) {
+export function VistaDatos({
+    cliente,
+    servicios,
+    tituloServicio,
+    pie,
+    ticketId,
+    conCambioTipo = false,
+}: {
+    cliente: ClienteVista;
+    servicios: readonly ServicioVista[];
+    tituloServicio: string;
+    pie?: ReactNode;
+    ticketId?: number | undefined;
+    /** «Cambiar tipo de servicio» bajo cada servicio (solo con la ficha leída de Argos, nunca con una copia). */
+    conCambioTipo?: boolean;
+}) {
     const estado = presentacionEstado(cliente.estado);
     const tipo = cliente.tipo ? TIPOS_CLIENTE[cliente.tipo] : undefined;
     const tels = cliente.telefonos ?? [];
@@ -319,7 +336,7 @@ export function VistaDatos({ cliente, servicios, tituloServicio, pie, ticketId }
                     <ul className="grid gap-3">
                         {servicios.map((s) => (
                             <li key={s.id}>
-                                <VistaServicio servicio={s} numerado={servicios.length > 1} />
+                                <VistaServicio servicio={s} numerado={servicios.length > 1} clienteId={conCambioTipo ? cliente.id : null} />
                             </li>
                         ))}
                     </ul>
@@ -330,10 +347,12 @@ export function VistaDatos({ cliente, servicios, tituloServicio, pie, ticketId }
     );
 }
 
-function VistaServicio({ servicio: s, numerado }: { servicio: ServicioVista; numerado: boolean }) {
+function VistaServicio({ servicio: s, numerado, clienteId }: { servicio: ServicioVista; numerado: boolean; clienteId: number | null }) {
     // Sin servicios.ver_ubicacion el servidor no manda la dirección: no se dice «sin dirección propia».
     const { puede } = useSesion();
     const verUbicacion = puede(["servicios.ver_ubicacion"]);
+    // Cambio de tipo de servicio (contrato con Argos 0.15.1 §13.4): abre la página del pedido.
+    const cambioTipo = clienteId !== null && s.estado !== "retirado" && puede(["ordenes.crear_cambio_tipo"]);
     return (
         <div className="grid gap-1.5" data-testid="datos-servicio">
             {/* La línea de servicio identifica el servicio; abajo, el detalle (referencia, coordenadas, contacto, PPPoE). */}
@@ -379,6 +398,16 @@ function VistaServicio({ servicio: s, numerado }: { servicio: ServicioVista; num
                     </Fila>
                 ) : null}
             </dl>
+            {cambioTipo ? (
+                <div className="pl-6">
+                    <Boton asChild variante="fantasma" tamano="sm">
+                        <Link href={`/ordenes/cambio-tipo?cliente=${clienteId}&servicio=${s.id}`} data-testid="cambiar-tipo-servicio">
+                            <ArrowLeftRight aria-hidden />
+                            Cambiar tipo de servicio
+                        </Link>
+                    </Boton>
+                </div>
+            ) : null}
         </div>
     );
 }

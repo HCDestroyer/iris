@@ -79,6 +79,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/equipo` | `equipo/chat` | `docs/manual/equipo/chat.md` |
 | `/` | `inicio/tablero` | `docs/manual/inicio/tablero.md` |
 | `/mapa` | `mapa/tecnicos` | `docs/manual/mapa/tecnicos.md` |
+| `/ordenes/cambio-tipo` | `ordenes/cambio-tipo` | `docs/manual/ordenes/cambio-tipo.md` |
 | `/ordenes/[id]` | `ordenes/detalle` | `docs/manual/ordenes/detalle.md` |
 | `/ordenes` | `ordenes/lista` | `docs/manual/ordenes/lista.md` |
 | `/ordenes/nueva` | `ordenes/nueva` | `docs/manual/ordenes/nueva.md` |

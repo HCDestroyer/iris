@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
 )
 
@@ -18,9 +19,38 @@ import (
 // después; con un canal explícito, una baja posterior al encolado termina en aviso.fallido con motivo
 // baja. Con un contrato menor (de Argos o de Iris), todo sigue como en la 0.15.0.
 
-// conIris0151: la versión de Iris (ContratoIris) se queda atrás hasta que estén todas las partes de
-// la 0.15.1; las pruebas la fijan en su configuración.
+// conIris0151 y conIris0150 fijan la versión de Iris (ContratoIris) en la configuración. Sin ellas,
+// Iris habla la suya (argos.ContratoIris, 0.18.0 desde B36), que incluye la 0.15.1.
 func conIris0151(c *mensajeria.Config) { c.ContratoIris = "0.15.1" }
+func conIris0150(c *mensajeria.Config) { c.ContratoIris = "0.15.0" }
+
+// Con la versión de esta Iris (0.18.0, sin fijarla) el bloque C se enciende solo con el contrato
+// acordado: con un Argos que habla la 0.18.0, aviso.bloqueado; con uno que habla la 0.15.0 (Argos 1.45),
+// aviso.fallido como en la 0.15.0.
+func TestBloqueCConLaVersionDeIris(t *testing.T) {
+	if argos.ContratoIris != "0.18.0" {
+		t.Fatalf("ContratoIris: %s", argos.ContratoIris)
+	}
+	for _, c := range []struct {
+		argos            string
+		estado, motivo   string
+		bloqueo, fallido int
+	}{
+		{"0.18.0", "bloqueado", "canal_no_disponible", 1, 0},
+		{"0.15.0", "fallido", "rechazado_por_canal", 0, 1},
+	} {
+		t.Run("argos "+c.argos, func(t *testing.T) {
+			e := nuevoEntorno(t, nil)
+			e.usarContrato(c.argos)
+			e.usarAlcance("{1,2}")
+			id := e.avisoEnSilencioConBaja("auto")
+			e.terminarSilencio(id)
+			e.exigir(e.pedir(http.MethodGet, "/api/v1/mensajeria/avisos/"+id, e.token, "", nil), http.StatusOK,
+				"estado", c.estado, "motivo", c.motivo)
+			e.exigirWebhooks(id, c.bloqueo, c.fallido, 0)
+		})
+	}
+}
 
 // usarAlcance fija el alcance del conector Argos (aviso.bloqueado solo va a empresas del alcance).
 func (e *entorno) usarAlcance(empresas string) {
@@ -147,7 +177,7 @@ func TestBajaAntesDelPrimerEnvioSinContrato0151(t *testing.T) {
 		argos   string
 	}{
 		"argos 0.15.0": {conIris0151, "0.15.0"},
-		"iris 0.15.0":  {nil, "0.15.1"},
+		"iris 0.15.0":  {conIris0150, "0.15.1"},
 	}
 	for nombre, caso := range casos {
 		t.Run(nombre, func(t *testing.T) {

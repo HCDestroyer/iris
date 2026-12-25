@@ -34,10 +34,38 @@ import (
 
 // ContratoIris es la versión del contrato Iris ↔ ArgosISP que habla esta versión de Iris. La versión
 // que Iris usa en todas partes (canje, PUT …/contrato, token_portal, capacidades y estado) sale de
-// Modulo.contratoIris(), que solo cambia con Config.ContratoIris (pruebas); Iris informa la menor
-// entre esa y la de Argos (contratoAInformar), y lo que hace hacia Argos depende del contrato acordado
+// Modulo.contratoIris(), que solo cambia con Config.ContratoIris (pruebas); si Argos la rechaza, Iris
+// baja por VersionesContrato hasta una que Argos acepte (versionesABajar), y lo que hace hacia Argos depende del contrato acordado
 // con el conector (conector.ContratoAcordado: la menor entre la de Argos y la que Argos aceptó).
-const ContratoIris = "0.15.0"
+//
+// 0.18.0: con B36 (cambio de tipo de servicio, §13.4) Iris tiene completa la 0.15.1 y ya tenía la 0.16.x
+// (claves de los equipos y causas del ACS), la 0.17.0 (paso Nodo) y la 0.18.0 (empresas). El código de
+// confirmación de A57 salió de la 0.15.1 (§3.4.6): no la bloquea.
+const ContratoIris = "0.18.0"
+
+// VersionesContrato son las versiones del contrato que esta versión de Iris sabe hablar, de la más
+// nueva a la más vieja (§4). Si Argos rechaza la que Iris informa (422 contrato_no_soportado), Iris baja
+// por esta lista, una por una, hasta la primera que Argos acepte (InformarContrato); nunca informa una
+// versión que no está aquí (una 0.16.3 de Argos se acuerda como 0.16.2).
+var VersionesContrato = []string{"0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
+	"0.14.3", "0.14.2", "0.14.1", "0.14.0", "0.13.0", "0.12.1", "0.12.0", "0.11.0", "0.10.1", "0.10.0",
+	"0.9.0", "0.8.1", "0.8.0", "0.7.1", "0.7.0", "0.6.4", "0.6.3", "0.6.2", "0.6.1", "0.6.0", "0.5.1", "0.5.0"}
+
+// ContratoCambioTipo es el primer contrato con el cambio de tipo de servicio (0.15.1 §13.4, A56 / B36):
+// cambiar-plan entre tipos con el servicio pendiente y POST /servicios/:id/cambiar-tipo con el servicio
+// activo. Con uno anterior, el cambio de tipo lo hace una persona en Argos.
+const ContratoCambioTipo = "0.15.1"
+
+// SoportaCambioTipo indica si un contrato incluye el cambio de tipo de servicio (0.15.1).
+func SoportaCambioTipo(contrato *string) bool {
+	return conector.VersionAlMenos(contrato, ContratoCambioTipo)
+}
+
+// CambioTipoDisponible indica si el contrato acordado con el conector Argos registrado más reciente
+// (activo o, si no hay, el último) es ≥ 0.15.1: los dos lados hablan §13.4. Falla cerrado.
+func CambioTipoDisponible(ctx context.Context, q conector.DBTX) (bool, error) {
+	return contratoArgosAlMenos(ctx, q, ContratoCambioTipo)
+}
 
 // VersionInventarioTecnico es la primera versión de Argos que entiende `tecnico` (§3.3). Argos
 // 1.5.x lo ignora y, sin bodega_id, responde 422 «bodega_id required».
@@ -134,9 +162,9 @@ func SoportaClavesEquipo(contrato *string) bool {
 // ClavesEquipo indica si Argos (el conector registrado más reciente: activo o, si no hay, el último)
 // informa un contrato ≥ 0.16.0: el técnico anota las claves de los equipos del cliente en Iris.
 // Mira el contrato que **informa Argos** (§14: «Iris lo usa solo cuando Argos informa un contrato ≥
-// 0.16.0»), no el acordado: la 0.16.0 es aditiva y el endpoint existe en Argos aunque Iris aún informe
-// 0.15.0 (Iris no sube su versión hasta tener toda la 0.15.1: B36 y el código del Wi-Fi). Falla
-// cerrado: false sin conector o sin contrato informado («Anota las claves en Argos»).
+// 0.16.0»), no el acordado: la 0.16.0 es aditiva y el endpoint existe en Argos aunque Iris informe una
+// anterior (hasta B36 informaba la 0.15.0; desde entonces, la 0.18.0). Falla cerrado: false sin conector
+// o sin contrato informado («Anota las claves en Argos»).
 func (m *Modulo) ClavesEquipo(ctx context.Context, q conector.DBTX) (bool, error) {
 	return ClavesEquipoDisponibles(ctx, q)
 }
@@ -494,7 +522,16 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 		return puesto, err, nil
 	}
 	// Iris informa la versión que habla (cada revisión lo intenta de nuevo: sube sola cuando Argos sube).
+	// Si GET …/estado ya dijo (en una lectura anterior) que Argos habla una menor, desde la 0.14.0 (la del
+	// 422 contrato_no_soportado, §3.3), va directo a la mayor que Iris conoce sin pasar de esa, sin el PUT
+	// que Argos rechazaría (N1); si Argos subió desde entonces, la lectura de abajo lo dice y se informa la
+	// mayor en el mismo paso. Un Argos anterior a la 0.14.0 acepta cualquier versión: se le informa la de Iris.
 	aInformar := k.m.contratoIris()
+	if conector.VersionAlMenos(c.ContratoRemoto, ContratoClavesPorOperacion) && !conector.VersionAlMenos(c.ContratoRemoto, aInformar) {
+		if menores := k.m.versionesABajar(aInformar, c.ContratoRemoto); len(menores) > 0 {
+			aInformar = menores[0]
+		}
+	}
 	puesto, errPut, errBD := informar(aInformar)
 	if errBD != nil {
 		return ResultadoContrato{}, errBD
@@ -513,19 +550,51 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 	}
 	var estado EstadoIris
 	errGet := cli.Pedir(ctx, http.MethodGet, rutaEstado, nil, nil, true, &conector.Recurso{Destino: &estado})
-	var er *ErrorArgos
-	noSoportado := errors.As(errPut, &er) && er.Status == http.StatusUnprocessableEntity && er.Codigo == "contrato_no_soportado"
-	if leido := conector.TextoVersion(estado.Contrato, 20); noSoportado && errGet == nil && leido != nil {
+	if esCodigoArgos(errPut, http.StatusUnprocessableEntity, CodigoContratoNoSoportado) {
 		// §3.3 (0.14.0): Argos responde 422 contrato_no_soportado a una versión mayor que la que habla y
-		// no la registra. Iris informa entonces la de Argos (la menor de las dos): Argos registra lo que
-		// los dos hablan, en vez de quedarse con la última que aceptó.
-		if objetivo := k.m.contratoAInformar(leido); objetivo != aInformar {
+		// no la registra. Iris baja por VersionesContrato, una por una, hasta la primera que Argos acepte,
+		// sin pasar de la que Argos dice hablar (si GET …/estado la dio). Nunca baja de lo que Argos ya
+		// guarda: un 409 contrato_regresivo (o cualquier otro error) corta la bajada y Argos se queda con
+		// lo que tenía registrado (contrato_informado no cambia).
+		var leido *string
+		if errGet == nil {
+			leido = conector.TextoVersion(estado.Contrato, 20)
+		}
+		for _, objetivo := range k.m.versionesABajar(aInformar, leido) {
 			otro, err, errBD := informar(objetivo)
 			if errBD != nil {
 				return ResultadoContrato{}, errBD
 			}
 			if err == nil {
-				errPut, put, in.Informado, in.SinInformado = nil, lectura{estado: VersionOK}, &objetivo, false
+				aceptada := objetivo
+				errPut, put, in.Informado, in.SinInformado = nil, lectura{estado: VersionOK}, &aceptada, false
+				in.Version, in.Contrato = conector.TextoVersion(otro.VersionArgos, 40), conector.TextoVersion(otro.Contrato, 20)
+				break
+			}
+			put = clasificar(err, base, http.MethodPut, rutaContrato)
+			if !esCodigoArgos(err, http.StatusUnprocessableEntity, CodigoContratoNoSoportado) {
+				break
+			}
+		}
+	}
+	// Argos subió desde la lectura anterior: se informa la mayor que habla ahora (sin pasar de la de Iris).
+	// Un rechazo aquí no cambia lo ya aceptado.
+	if errGet == nil && errPut == nil && in.Informado != nil {
+		leido := conector.TextoVersion(estado.Contrato, 20)
+		mejor := ""
+		for _, v := range append([]string{k.m.contratoIris()}, k.m.versionesABajar(k.m.contratoIris(), leido)...) {
+			if conector.VersionAlMenos(leido, v) {
+				mejor = v
+				break
+			}
+		}
+		if mejor != "" && !conector.VersionAlMenos(in.Informado, mejor) {
+			otro, err, errBD := informar(mejor)
+			if errBD != nil {
+				return ResultadoContrato{}, errBD
+			}
+			if err == nil {
+				in.Informado = &mejor
 				in.Version, in.Contrato = conector.TextoVersion(otro.VersionArgos, 40), conector.TextoVersion(otro.Contrato, 20)
 			}
 		}
@@ -587,6 +656,18 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 		return r, errGet
 	}
 	return r, nil
+}
+
+// Códigos de PUT …/contrato (§3.3, 0.14.0).
+const (
+	CodigoContratoNoSoportado = "contrato_no_soportado"
+	CodigoContratoRegresivo   = "contrato_regresivo"
+)
+
+// esCodigoArgos: err es una respuesta de Argos con ese status y ese código.
+func esCodigoArgos(err error, status int, codigo string) bool {
+	var er *ErrorArgos
+	return errors.As(err, &er) && er.Status == status && er.Codigo == codigo
 }
 
 // RevisarContratoYa encola InformarContrato para el conector Argos activo, en tx: la cola de

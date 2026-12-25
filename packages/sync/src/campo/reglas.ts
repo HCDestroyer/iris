@@ -1,6 +1,7 @@
 // Qué acciones ve el técnico según el estado y el tipo de la orden (espejo de las reglas de
 // apps/api/internal/campo), y qué falta para cerrar. Las no válidas no se muestran.
 import { ESTADOS_TERMINALES, valorDe, type OrdenVista, type TipoOrden } from "../index";
+import { faltanCambioTipo } from "./pasos";
 
 /** Permiso con el que la API acepta `orden.reanudar` (el técnico lo tiene en su rol base). */
 export const PERMISO_REANUDAR = "ordenes.reanudar";
@@ -87,5 +88,6 @@ export function faltantesCierre(orden: OrdenVista): string[] {
     if (orden.requiereFirma && !orden.firma) {
         faltan.push("Falta la firma del cliente.");
     }
+    faltan.push(...faltanCambioTipo(orden));
     return faltan;
 }

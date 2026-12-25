@@ -180,6 +180,8 @@ func correr() error {
 	// pendientes) y los webhooks instalacion.* (argos.instalacion_resuelta) resuelven el intento; los
 	// que siguen en proceso a los 10 min se consultan (campo.consultar_activaciones).
 	cmp.SuscribirActivaciones(bus, pool, log)
+	// Cambio de tipo de servicio (0.15.1 §13.4, B36): tras leer el servicio, cambiar-tipo o cambiar-plan.
+	cmp.SuscribirCambioTipo(bus, pool, log)
 	// Cobro de la instalación (0.9.0 §3, B15): el 2xx del cargo y factura.* / pago.* de Argos.
 	cmp.SuscribirCobros(bus, pool)
 	// Bienvenida (0.9.0 §12.5, B16): servicio.bienvenida_cambiada actualiza el bloque de la orden.

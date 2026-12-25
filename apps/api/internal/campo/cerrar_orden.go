@@ -208,6 +208,10 @@ func (m *Modulo) nuevoCerrarOrden() *auditoria.Caso[EntradaCerrarOrden, Orden] {
 			if err != nil {
 				return antes, "", err
 			}
+			// Cambio de tipo (0.15.1 §13.4): el router elegido si el cambio agrega internet o IPTV.
+			if err := exigirCambioTipo(ctx, q, antes, tipo.Codigo, resultado); err != nil {
+				return antes, "", err
+			}
 			// Claves de los equipos (0.16.0 §14): con la empresa que lo exige, al menos una desde la app.
 			if err := exigirClaves(d, in.Sync != nil); err != nil {
 				return antes, "", err
@@ -245,6 +249,10 @@ func (m *Modulo) nuevoCerrarOrden() *auditoria.Caso[EntradaCerrarOrden, Orden] {
 				return f, "", err
 			}
 			marcarClavesEnCerrada(payload, d)
+			// Cambio de tipo (0.15.1 §13.4): la llamada a Argos sale por la cola de pendientes.
+			if err := m.cambioTipoAlCerrar(ctx, t, q, f, tipo.Codigo, resultado); err != nil {
+				return f, "", err
+			}
 			var plantilla *campobd.CampoPlantillasChecklist
 			if f.PlantillaID != nil {
 				p, err := q.PlantillaPorID(ctx, *f.PlantillaID)

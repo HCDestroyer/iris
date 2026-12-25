@@ -83,7 +83,14 @@ type argosFalso struct {
 	// noSoportaMayor (0.14.0 §3.3): con contratoMax, un PUT …/contrato mayor responde 422
 	// contrato_no_soportado y no se registra; GET …/estado responde el contrato que habla (contratoMax).
 	noSoportaMayor bool
-	tecnicos       []map[string]any
+	// noRetrocede (0.14.0 §3.3): un PUT …/contrato menor que el último aceptado (aceptado) responde 409
+	// contrato_regresivo y no se registra (regresivos). estadoSinContrato: GET …/estado no dice qué
+	// contrato habla (Iris baja versión por versión).
+	noRetrocede       bool
+	aceptado          string
+	regresivos        []string
+	estadoSinContrato bool
+	tecnicos          []map[string]any
 	// capacidades: lo que GET …/estado responde en capacidades (nil = no lo manda; 0.9.0 §4.3).
 	capacidades map[string]any
 	// aprovs: el cuerpo de GET /aprovisionamientos/:id por id (0.9.0 §12.2; contrato0170_test.go).
@@ -257,6 +264,12 @@ func (a *argosFalso) rutas050(mux *http.ServeMux) {
 			problema(w, 422, "urn:argosisp:problema:contrato_no_soportado", "Argos no habla ese contrato")
 			return
 		}
+		if a.noRetrocede && a.aceptado != "" && !conector.VersionAlMenos(&informado, a.aceptado) {
+			a.regresivos = append(a.regresivos, informado)
+			problema(w, 409, "urn:argosisp:problema:contrato_regresivo", "Argos ya registró un contrato mayor")
+			return
+		}
+		a.aceptado = informado
 		a.contrato = informado
 		a.informados = append(a.informados, a.contrato)
 		if a.contratoMax != "" {
@@ -272,6 +285,9 @@ func (a *argosFalso) rutas050(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/v1/integraciones/iris/estado", solo16(func(w http.ResponseWriter, _ *http.Request) {
 		cuerpo := map[string]any{"version_argos": a.version, "contrato": a.contrato, "activo": true}
+		if a.estadoSinContrato {
+			delete(cuerpo, "contrato")
+		}
 		if a.capacidades != nil {
 			cuerpo["capacidades"] = a.capacidades
 		}

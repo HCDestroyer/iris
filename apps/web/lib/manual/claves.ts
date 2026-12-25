@@ -29,6 +29,7 @@ const EXACTAS: Readonly<Record<string, string>> = {
     "/mapa": "mapa/tecnicos",
     "/ordenes": "ordenes/lista",
     "/ordenes/[id]": "ordenes/detalle",
+    "/ordenes/cambio-tipo": "ordenes/cambio-tipo",
     "/ordenes/nueva": "ordenes/nueva",
     "/reportes": "reportes/indicadores",
     "/tecnicos": "tecnicos/lista",
