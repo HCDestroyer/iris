@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 23 dic 2026 · mapa y rutas: las tres pantallas integradas, listo para la 0.56.0
+Última actualización: 25 dic 2026 · B36 integrado; 0.57.0 lista esperando al PM; auditoría de seguridad en curso
 
 ## Resumen
 
@@ -30,6 +30,9 @@
 | 0.47.0 | ✅ publicada (8 dic) |
 | 0.48.0 | ✅ publicada (9 dic) |
 | 0.49.0 | ✅ publicada (11 dic): colgar desde Iris (#388), claves de equipos (#380), Tickets, historial de llamadas, empresa activa en centralita, errores con texto, reset-password por consola, guía de la centralita (#386) |
+| 0.51.0–0.55.0 | ✅ publicadas (12–22 dic) |
+| 0.56.0 | ✅ publicada (24 dic): empresa demo (#430, #436), espejo 0.15.1 (#437), mapa y rutas |
+| 0.57.0 | 🔵 lista (#439), espera el «Apruebo» del PM: Programar visita (#438, #441), «Cómo llegar» con el mapa de Iris (#440), cambio de tipo de servicio B36 (#442, #443) |
 | 0.50.0 | ✅ publicada (11 dic): avisos sin tapar, menú nuevo, Servidor de IA en Ajustes, Mapa, Comercial, Reportes, Agenda, sin «En pruebas» en WhatsApp, Ajustes de la app de campo, asistente que vende (#381, #387), llamadas WhatsApp+centralita a la vez (#391), guía de la centralita con el caso real (#390, #392, #368), lista de Ajustes estable (#397) |
 
 ## Rediseño estilo Argos
@@ -101,8 +104,8 @@
 | ✅ | Regla del tablero en CLAUDE.md §12 | #379 | iris-lider |
 | ✅ | Identidad visual de la app de Android (alertas, campos, hojas, animaciones e indicadores) | #399 | agente-movil-identidad |
 | ✅ | Textos del técnico sin nombres de sistemas | #402 | agente-textos-tecnico |
-| 🔵 | Contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos (abrir en Iris con autologin) | #405 | agente-plantillas-ruta |
-| 🔵 | Logo e ícono de la app de Android (ícono adaptable, splash claro/oscuro, notificación) | #409 | agente-movil-logo |
+| ✅ | Contrato 0.16.1: ruta de cada plantilla de WhatsApp para Argos (abrir en Iris con autologin) | #405 | agente-plantillas-ruta |
+| ✅ | Logo e ícono de la app de Android (ícono adaptable, splash claro/oscuro, notificación) | #409 | agente-movil-logo |
 
 ## Robustez e idempotencia
 
@@ -124,6 +127,18 @@
 | ✅ | Preparar los datos de calles (OSRM) en producción: `irisctl maps prepare` | #426 | agente-mapa |
 | ✅ | Nombre del cliente en las paradas del panel (pedido del PM, 24 dic) | #435 | agente-mapa |
 | ✅ | «Cómo llegar» abre primero el mapa de Iris, web y Android (pedido del PM, 24 dic) | #440 | agente-mapa |
+
+## Diciembre 24–25
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| ✅ | Empresa demo por empresa (contrato 0.18.0) y su seguimiento | #430, #436 | agente-demo |
+| ✅ | Espejo de la 0.15.1 completada (argos-isp#500) | #437 | iris-lider |
+| ✅ | «Programar visita»: una sola acción para asignar y programar (servidor y panel) | #438, #441 | agente-programar |
+| ✅ | «Cómo llegar» abre primero el mapa de Iris | #440 | líder del mapa |
+| ✅ | B36: orden de cambio de tipo de servicio; Iris informa la 0.18.0 (espejo en argos-isp#505) | #442, #443 | agente-b36 |
+| 🟡 | Acción principal fija abajo en las fichas del teléfono y «Volver» con `hayPantallaDetras()` | — | agente-accion-fija |
+| 🟡 | Auditoría de seguridad: identidad y ACL, multiempresa, integraciones y archivos, web/app/infra | — | auditores |
 
 ## Pendientes del PM
 
