@@ -39,6 +39,21 @@ async function vigilarCsp(page: Page): Promise<() => Promise<string[]>> {
     };
 }
 
+/**
+ * WebKit no deja ver la cabecera `Cookie` en `route.request().allHeaders()` de una petición
+ * interceptada, y la API falsa reconoce la sesión por ella. Esta ruta (registrada después, así que va
+ * primero) la completa con las cookies del contexto y sigue a la API falsa. En Chromium y Firefox ya
+ * viene y no cambia nada.
+ */
+async function cookiesALaApiFalsa(page: Page, context: BrowserContext) {
+    await page.route("**/api/v1/**", async (route) => {
+        const cabeceras = await route.request().allHeaders();
+        if (cabeceras.cookie) return route.fallback();
+        const cookie = (await context.cookies(route.request().url())).map((c) => `${c.name}=${c.value}`).join("; ");
+        return route.fallback(cookie ? { headers: { ...cabeceras, cookie } } : undefined);
+    });
+}
+
 async function simularTeselas(context: BrowserContext) {
     await context.route("https://tile.openstreetmap.org/**", (route) =>
         route.fulfill({ status: 200, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: TESELA }),
@@ -67,6 +82,7 @@ test.describe("/campo (Mobile Safari en WebKit; Chromium en los proyectos de tel
         await conSesionTecnico(context, baseURL ?? "");
         await simularTeselas(context);
         await simularApiCampo(page);
+        await cookiesALaApiFalsa(page, context);
 
         await page.goto("/campo");
         await expect(page.getByRole("heading", { name: "Mis órdenes de hoy" })).toBeVisible();
