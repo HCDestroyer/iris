@@ -1,6 +1,8 @@
 // Cabeceras de seguridad que dependen de cada petición o del entorno en tiempo de ejecución (las
 // fijas van en next.config.ts). Sin React ni Next: corre en el middleware y se prueba con Vitest.
 
+import { GRUPO_REPORTE_CSP, RUTA_REPORTE_CSP } from "./reporte-csp";
+
 /** Teselas raster de OpenStreetMap (MapLibre las pide desde su hilo de trabajo y como imágenes). */
 const TESELAS = "https://tile.openstreetmap.org";
 /**
@@ -51,6 +53,10 @@ export interface OpcionesPolitica {
  * - `img-src` y `media-src` con `blob:` y `data:`: vistas previas de fotos, adjuntos y notas de voz.
  * - `style-src 'unsafe-inline'`: React Aria, MapLibre y el tema escriben estilos en línea; un estilo
  *   no ejecuta código.
+ * - `report-uri` (Firefox y Safari) y `report-to` (Chromium, con `Reporting-Endpoints`): cada
+ *   violación llega a `/csp-reporte`, que la registra en el log sin datos sensibles.
+ *
+ * Probada en Chromium, Firefox (panel) y WebKit/Mobile Safari (/campo): e2e/csp-navegadores.spec.ts.
  */
 export function politicaContenido({ nonce, desarrollo = false, publico = null }: OpcionesPolitica): string {
     const socket = publico ? `${publico.protocol === "https:" ? "wss:" : "ws:"}//${publico.host}` : null;
@@ -69,6 +75,8 @@ export function politicaContenido({ nonce, desarrollo = false, publico = null }:
         "base-uri": ["'self'"],
         "form-action": ["'self'"],
         "frame-ancestors": ["'none'"],
+        "report-uri": [RUTA_REPORTE_CSP],
+        "report-to": [GRUPO_REPORTE_CSP],
     };
     return Object.entries(directivas)
         .map(([nombre, valores]) => `${nombre} ${valores.join(" ")}`)
@@ -83,4 +91,13 @@ export function politicaContenido({ nonce, desarrollo = false, publico = null }:
  */
 export function cabeceraHsts(publico: URL | null, apagada: string | undefined = process.env.IRIS_HSTS): string | null {
     return publico?.protocol === "https:" && apagada !== "false" ? "max-age=31536000" : null;
+}
+
+/**
+ * `Reporting-Endpoints` del grupo de `report-to`. Con el origen público, la URL absoluta; sin él
+ * (laboratorio por IP), relativa a la página, que el navegador resuelve contra su propio origen.
+ */
+export function cabeceraReportes(publico: URL | null): string {
+    const url = publico ? new URL(RUTA_REPORTE_CSP, publico).href : RUTA_REPORTE_CSP;
+    return `${GRUPO_REPORTE_CSP}="${url}"`;
 }

@@ -257,7 +257,8 @@ export type LimpiezaBases = { modo: "sin_sesion" } | { modo: "otra_persona"; exc
  * perdida u otra persona», y argosisp.md 0.10.0 §3.4.8):
  * - sin sesión (401 por sesión vencida o revocada, sin entrar o cerrada sin señal): de todas, lo
  *   que vino del servidor y lo sensible; la cola sin enviar queda para su dueño;
- * - con la sesión de una persona: las bases de las demás, enteras (entró otra persona en el teléfono);
+ * - con la sesión de una persona (entró otra persona en el teléfono): de las bases de las demás, lo
+ *   mismo; su cola sin enviar nunca se borra y queda bloqueada hasta que vuelva su autor;
  * - cargando, sin señal o con error: nada.
  */
 export function limpiezaDeBases(fase: string, usuarioId?: number, motivo?: string): LimpiezaBases | null {

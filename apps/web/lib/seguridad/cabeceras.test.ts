@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cabeceraHsts, nuevoNonce, origenPublico, politicaContenido } from "./cabeceras";
+import { cabeceraHsts, cabeceraReportes, nuevoNonce, origenPublico, politicaContenido } from "./cabeceras";
 
 const directivas = (csp: string) => new Map(csp.split("; ").map((d) => [d.split(" ")[0] ?? "", d.split(" ").slice(1)]));
 
@@ -23,6 +23,15 @@ describe("politicaContenido", () => {
     it("el WebSocket del origen público, ws: con http y wss: con https", () => {
         expect(directivas(politicaContenido({ nonce: "n", publico: new URL("https://iris.isp.gt") })).get("connect-src")).toContain("wss://iris.isp.gt");
         expect(directivas(politicaContenido({ nonce: "n", publico: new URL("http://iris-lab:3000") })).get("connect-src")).toContain("ws://iris-lab:3000");
+    });
+    it("reporta las violaciones a /csp-reporte con report-uri y report-to", () => {
+        const d = directivas(politicaContenido({ nonce: "n" }));
+        expect(d.get("report-uri")).toEqual(["/csp-reporte"]);
+        expect(d.get("report-to")).toEqual(["csp"]);
+    });
+    it("Reporting-Endpoints: absoluto con el origen público, relativo sin él", () => {
+        expect(cabeceraReportes(new URL("https://iris.isp.gt"))).toBe('csp="https://iris.isp.gt/csp-reporte"');
+        expect(cabeceraReportes(null)).toBe('csp="/csp-reporte"');
     });
     it("en desarrollo permite eval y el WebSocket de la recarga en caliente", () => {
         const d = directivas(politicaContenido({ nonce: "n", desarrollo: true }));

@@ -215,8 +215,8 @@ function Perfil({ nombreEmpresa, pedirEmpresa, bajarPaquete }: { nombreEmpresa: 
                 <Aviso tono="warning" titulo={`Tienes ${porEnviar} ${porEnviar === 1 ? "cambio" : "cambios"} sin enviar`}>
                     <p>
                         {conSenal
-                            ? "Envíalos antes de salir, o sal y consérvalos: se guardan sin datos de clientes y se envían cuando vuelvas a entrar tú. Si antes entra otra persona en este teléfono, se borran."
-                            : "Sin señal no se pueden enviar. Si sales, se conservan sin datos de clientes y se envían cuando vuelvas a entrar tú. Si antes entra otra persona en este teléfono, se borran."}
+                            ? "Envíalos antes de salir, o sal y consérvalos: se guardan sin datos de clientes y se envían cuando vuelvas a entrar."
+                            : "Sin señal no se pueden enviar. Si sales, se conservan sin datos de clientes y se envían cuando vuelvas a entrar."}
                     </p>
                     <div className="mt-3 flex flex-wrap justify-end gap-2">
                         <Boton variante="fantasma" tamano="lg" disabled={saliendo} onClick={() => setConfirmarSalida(false)}>

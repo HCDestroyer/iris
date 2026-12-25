@@ -350,7 +350,8 @@ jobs:
         # oscuro, que casi nunca cambia la lógica, corre completo en main (push) y a mano.
         run: |
           if [ "${{ needs.detectar.outputs.completo }}" = "true" ]; then
-            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4
+            pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4 \
+              --project=escritorio-claro --project=escritorio-oscuro --project=telefono-claro --project=telefono-oscuro
           else
             pnpm --filter @iris/web exec playwright test --shard=${{ matrix.parte }}/4 --project=escritorio-claro --project=telefono-claro
           fi
@@ -364,6 +365,83 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.parte }}
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # La CSP en WebKit (Mobile Safari, /campo) y Firefox (panel): solo e2e/csp-navegadores.spec.ts, en
+  # una máquina aparte para no alargar las partes de Chromium. Mismo cuidado con apt que arriba.
+  web-e2e-navegadores:
+    name: Web Playwright (WebKit y Firefox, CSP)
+    needs: detectar
+    if: needs.detectar.outputs.web == 'true' && needs.detectar.outputs.e2e_corre == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TZ: UTC
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Build de apps/web
+        run: pnpm --filter @iris/web build
+
+      - name: Versión de Playwright
+        id: playwright
+        run: echo "version=$(pnpm --filter @iris/web exec playwright --version | awk '{print $2}')" >>"$GITHUB_OUTPUT"
+
+      - name: Caché de los navegadores de Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-webkit-firefox
+
+      - name: Instalar WebKit y Firefox para Playwright
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            'DPkg::Lock::Timeout "120";' | sudo tee /etc/apt/apt.conf.d/99iris-plazos >/dev/null
+          reintentar() {
+            local tope=$1; shift
+            for i in 1 2 3; do
+              if timeout -k 15 "$tope" "$@"; then return 0; fi
+              echo "::warning::Intento $i de 3 falló o venció (${tope} s): $*"
+              sudo pkill -f 'apt-get' || true
+              if ((i < 3)); then sleep $((i * 20)); fi
+            done
+            return 1
+          }
+          if pnpm --filter @iris/web exec playwright install-deps --dry-run webkit firefox; then
+            echo "Las dependencias del sistema de WebKit y Firefox ya están: no se usa apt."
+          else
+            reintentar 420 pnpm --filter @iris/web exec playwright install-deps webkit firefox
+          fi
+          reintentar 300 pnpm --filter @iris/web exec playwright install webkit firefox
+
+      - name: Playwright (WebKit iPhone y Firefox escritorio)
+        run: pnpm --filter @iris/web exec playwright test --project=webkit-iphone --project=firefox-escritorio
+        env:
+          CI: '1'
+          IRIS_E2E_SIN_BUILD: '1'
+
+      - name: Subir reporte de Playwright
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-navegadores
           path: |
             apps/web/playwright-report/
             apps/web/test-results/

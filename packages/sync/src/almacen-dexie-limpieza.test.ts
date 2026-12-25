@@ -1,9 +1,8 @@
 // Bases de campo cuando la sesión no es de su dueño (contrato sync.md §1, «Sesión perdida u otra
-// persona»): lo del servidor se borra siempre; la cola, solo si es de otra persona.
+// persona»): lo del servidor se borra siempre; la cola sin enviar nunca, sea de quien sea.
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { AlmacenDexie } from "./almacen-dexie";
-import { textoCambiosAjenosBorrados } from "./campo/textos";
 import type { AdjuntoLocal, OperacionLocal } from "./modelo";
 import { ordenDePrueba } from "./pruebas/fabricas";
 
@@ -81,7 +80,7 @@ describe("AlmacenDexie.limpiarBasesDeCampo", () => {
         await sembrar(nav, "iris-campo-8-1", false);
 
         const r = await AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", dexie: nav });
-        expect(r).toEqual({ bases: 2, borradas: 1, descartadas: 0 });
+        expect(r).toEqual({ bases: 2, borradas: 1, conservadas: 1 });
         expect(await nombres(nav)).toEqual(["iris-campo-7-1"]);
 
         const almacen = new AlmacenDexie({ nombre: "iris-campo-7-1", dexie: nav, ahora: RELOJ });
@@ -109,11 +108,11 @@ describe("AlmacenDexie.limpiarBasesDeCampo", () => {
         const almacen = new AlmacenDexie({ nombre: "iris-campo-7-1", dexie: nav });
         await almacen.escribirPosiciones({ poner: [{ ms: 1 } as never] });
         almacen.cerrar();
-        expect(await AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", dexie: nav })).toEqual({ bases: 1, borradas: 0, descartadas: 0 });
+        expect(await AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", dexie: nav })).toEqual({ bases: 1, borradas: 0, conservadas: 1 });
         expect(await nombres(nav)).toEqual(["iris-campo-7-1"]);
     });
 
-    it("entra otra persona: las bases ajenas se borran enteras y se cuentan sus cambios sin enviar; las de quien entró no se tocan", async () => {
+    it("entra otra persona: de las bases ajenas se borra lo del servidor y lo sensible, su cola queda bloqueada para su autor; las de quien entró no se tocan", async () => {
         const nav = nuevoNavegador();
         await sembrar(nav, "iris-campo-7-1", true);
         await sembrar(nav, "iris-campo-7-2", true);
@@ -121,11 +120,23 @@ describe("AlmacenDexie.limpiarBasesDeCampo", () => {
         await sembrar(nav, "iris-campo-80-1", false);
 
         const r = await AlmacenDexie.limpiarBasesDeCampo({ modo: "otra_persona", excepto: "iris-campo-7-", dexie: nav });
-        // De 8-1: dos operaciones, una foto por subir y un mensaje del chat.
-        expect(r).toEqual({ bases: 2, borradas: 2, descartadas: 4 });
-        expect(await nombres(nav)).toEqual(["iris-campo-7-1", "iris-campo-7-2"]);
+        // 8-1 tiene cola (se conserva sin lo del servidor); 80-1 no tenía nada por enviar (se borra).
+        expect(r).toEqual({ bases: 2, borradas: 1, conservadas: 1 });
+        expect(await nombres(nav)).toEqual(["iris-campo-7-1", "iris-campo-7-2", "iris-campo-8-1"]);
+
+        const ajena = new AlmacenDexie({ nombre: "iris-campo-8-1", dexie: nav, ahora: RELOJ });
+        const contenido = await ajena.cargar();
+        expect(contenido.ordenes).toEqual([]);
+        expect(contenido.meta).toMatchObject({ cursor: null, fecha: null });
+        // La cola de la otra persona nunca se borra: dos operaciones (sin lo sensible), una foto por
+        // subir y un mensaje del chat.
+        expect(contenido.operaciones.map((o) => o.tipo)).toEqual(["nota.agregar"]);
+        expect(await ajena.pendientes()).toEqual({ cambios: 3, posiciones: 0 });
+        ajena.cerrar();
+
         const propia = new AlmacenDexie({ nombre: "iris-campo-7-2", dexie: nav, ahora: RELOJ });
         expect((await propia.cargar()).ordenes).toHaveLength(1);
+        expect(await propia.pendientes()).toEqual({ cambios: 4, posiciones: 0 });
         propia.cerrar();
     });
 
@@ -140,14 +151,6 @@ describe("AlmacenDexie.limpiarBasesDeCampo", () => {
 
     it("sin indexedDB.databases() no hace nada", async () => {
         const nav = { indexedDB: { open: () => undefined } as unknown as IDBFactory, IDBKeyRange };
-        expect(await AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", dexie: nav })).toEqual({ bases: 0, borradas: 0, descartadas: 0 });
-    });
-});
-
-describe("textoCambiosAjenosBorrados", () => {
-    it("avisa en singular y plural; sin nada perdido, sin aviso", () => {
-        expect(textoCambiosAjenosBorrados(0)).toBeNull();
-        expect(textoCambiosAjenosBorrados(1)).toContain("1 cambio sin enviar de otra persona");
-        expect(textoCambiosAjenosBorrados(4)).toContain("4 cambios sin enviar de otra persona");
+        expect(await AlmacenDexie.limpiarBasesDeCampo({ modo: "sin_sesion", dexie: nav })).toEqual({ bases: 0, borradas: 0, conservadas: 0 });
     });
 });

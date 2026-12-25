@@ -53,6 +53,11 @@ describe("middleware: sesión", () => {
         expect(exigeSesion("/en/tickets")).toBe(true);
         expect(exigeSesion("/terminos-internos")).toBe(true);
     });
+    it("los reportes de la CSP no exigen sesión (el navegador los manda sin cookies)", () => {
+        expect(exigeSesion("/csp-reporte")).toBe(false);
+        expect(exigeSesion("/csp-reporte/x")).toBe(true);
+        expect(exigeSesion("/csp-reportes")).toBe(true);
+    });
     it("/campo y su manifest no exigen sesión (abren sin señal); el service worker no pasa por el middleware", () => {
         expect(exigeSesion("/campo")).toBe(false);
         expect(exigeSesion("/campo/manifest.webmanifest")).toBe(false);
@@ -116,6 +121,12 @@ describe("middleware: CSP y HSTS", () => {
         expect(middleware(pedir("/entrar")).headers.get("strict-transport-security")).toBe("max-age=31536000");
         vi.stubEnv("IRIS_HSTS", "false");
         expect(middleware(pedir("/entrar")).headers.get("strict-transport-security")).toBeNull();
+    });
+    it("Reporting-Endpoints para report-to en cada respuesta, también las redirecciones", () => {
+        expect(middleware(pedir("/entrar")).headers.get("reporting-endpoints")).toBe('csp="/csp-reporte"');
+        expect(middleware(pedir("/tickets")).headers.get("reporting-endpoints")).toBe('csp="/csp-reporte"');
+        vi.stubEnv("IRIS_BASE_URL", "https://iris.isp.gt");
+        expect(middleware(pedir("/entrar")).headers.get("reporting-endpoints")).toBe('csp="https://iris.isp.gt/csp-reporte"');
     });
     it("con IRIS_BASE_URL, el WebSocket del mismo origen se nombra en connect-src", () => {
         vi.stubEnv("IRIS_BASE_URL", "https://iris.isp.gt");

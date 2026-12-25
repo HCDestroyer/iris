@@ -15,13 +15,21 @@ Frente de la auditoría de seguridad web e infraestructura (hallazgos M1, M2, M3
     hay que agregarlo a `politicaContenido` con su prueba (`cabeceras.test.ts`). Un script insertado
     por código de Iris pasa solo (`strict-dynamic`); un `<script>` en línea necesita el nonce
     (`headers().get("x-nonce")` en un Server Component).
+  - **Probada en Chromium, Firefox (panel) y WebKit/Mobile Safari (/campo)**
+    (`e2e/csp-navegadores.spec.ts`, job de CI `web-e2e-navegadores`). Encontró la prueba de
+    `new Function` de Zod 4 (violación en los tres motores): `lib/zod-sin-eval.ts` la apaga.
+  - **Reportes:** `report-uri /csp-reporte` y `report-to csp` (`Reporting-Endpoints`); el Route
+    Handler registra cada violación en el log sin consulta, fragmento, muestra ni IP, con tope de 60
+    por minuto y cuerpo de 16 KB.
 - **HSTS** (`max-age=31536000`, sin subdominios) cuando `IRIS_BASE_URL` es https; `IRIS_HSTS=false`
   la apaga. `X-Content-Type-Options: nosniff` en todo.
 - **Redirecciones del middleware y `X-Forwarded-Host` hacia la API** salen de `IRIS_BASE_URL`, nunca
-  del `Host` ni del `X-Forwarded-Host` del cliente.
+  del `Host` ni del `X-Forwarded-Host` del cliente. Sin `IRIS_BASE_URL`, Next devuelve el `Location`
+  relativo (Docker y compose con `HOSTNAME=0.0.0.0`); con `-H 127.0.0.1` hace falta `IRIS_BASE_URL`.
 - **PWA sin datos tras perder la sesión** (`AlmacenDexie.limpiarBasesDeCampo`, contrato `sync.md` §1):
   401 → se borra de todas las bases lo del servidor, lo sensible y las teselas; la cola queda para su
-  dueño. Otra persona entra → las bases ajenas se borran enteras, con aviso.
+  dueño. Otra persona entra → lo mismo en las bases ajenas: su cola nunca se borra y sale solo
+  cuando vuelve su autor (borrar la cola de otra persona requiere decisión del PM).
 - **CI:** todas las acciones fijadas por SHA (lo revisa `scripts/verificar-acciones.sh` en el job
   Infra y en `make lint`); el APK firmado no restaura la caché de pnpm.
 

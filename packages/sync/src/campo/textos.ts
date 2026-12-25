@@ -65,17 +65,6 @@ export const AVISOS_SERVIDOR: Partial<Record<AvisoResultado, string>> = {
 /** Aviso cuando el teléfono borró datos del titular de la cola (más de 7 días o sin sesión). */
 export const TEXTO_SENSIBLES_BORRADAS = "Los datos del titular se borraron por seguridad: vuelve a tomar los datos.";
 
-/**
- * Aviso al entrar en un teléfono donde otra persona dejó cambios sin enviar: se borraron con el
- * resto de sus datos (contrato sync.md §1). `null` si no se perdió nada.
- */
-export function textoCambiosAjenosBorrados(n: number): string | null {
-    if (n <= 0) return null;
-    return n === 1
-        ? "Se borró de este teléfono 1 cambio sin enviar de otra persona. Si era trabajo de un compañero, que lo vuelva a registrar."
-        : `Se borraron de este teléfono ${n} cambios sin enviar de otra persona. Si eran trabajo de un compañero, que los vuelva a registrar.`;
-}
-
 export const CONDICIONES = { buena: "Buena", danada: "Dañada", perdido: "Perdido" } as const;
 
 /** Equipos del cliente en Argos (contrato 0.16.0 §14). */

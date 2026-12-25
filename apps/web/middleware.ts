@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cabeceraHsts, nuevoNonce, origenPublico, politicaContenido } from "./lib/seguridad/cabeceras";
+import { cabeceraHsts, cabeceraReportes, nuevoNonce, origenPublico, politicaContenido } from "./lib/seguridad/cabeceras";
 
 // Dos trabajos, en cada página (no en /api, los estáticos del build ni /sw.js):
 //
@@ -16,6 +16,7 @@ import { cabeceraHsts, nuevoNonce, origenPublico, politicaContenido } from "./li
 // /soporte/entrar no exige nada (lee el ticket del fragmento, que el servidor nunca ve).
 // La encuesta pública (/encuesta#<token>) tampoco: es sin sesión y el token va en el fragmento.
 // Ni el autologin desde Argos (/sso/entrar#<ticket>), que abre la sesión.
+// Ni los reportes de la CSP (/csp-reporte): el navegador los manda sin cookies.
 // Ni las páginas legales públicas que revisa Meta (privacidad, términos y eliminación de datos, en
 // español y en /en/…): responden 200 a un visitante anónimo y a un rastreador (lib/legal/paginas.ts).
 const COOKIE_SESION = "iris_sesion";
@@ -23,7 +24,7 @@ const COOKIE_PORTAL = "iris_portal";
 
 /** Rutas (sin la `/` inicial) que se sirven sin `iris_sesion`. */
 const SIN_SESION =
-    /^(?:api\/|_next\/|entrar(?:\/|$)|campo(?:\/|$)|encuesta(?:\/|$)|sso\/entrar(?:\/|$)|privacidad(?:\/|$)|terminos(?:\/|$)|eliminacion-de-datos(?:\/|$)|en\/(?:privacy|terms|data-deletion)(?:\/|$)|sw\.js|soporte\/entrar(?:\/|$)|icon\.svg|favicon\.ico|robots\.txt|manifest\.webmanifest)/;
+    /^(?:api\/|_next\/|entrar(?:\/|$)|campo(?:\/|$)|encuesta(?:\/|$)|sso\/entrar(?:\/|$)|privacidad(?:\/|$)|terminos(?:\/|$)|eliminacion-de-datos(?:\/|$)|en\/(?:privacy|terms|data-deletion)(?:\/|$)|sw\.js|soporte\/entrar(?:\/|$)|csp-reporte$|icon\.svg|favicon\.ico|robots\.txt|manifest\.webmanifest)/;
 
 /** ¿Esta ruta del panel pide `iris_sesion`? */
 export function exigeSesion(ruta: string): boolean {
@@ -31,13 +32,18 @@ export function exigeSesion(ruta: string): boolean {
 }
 
 /**
- * Origen de las redirecciones: el público configurado (`IRIS_BASE_URL`). Nunca `Host` ni
- * `X-Forwarded-Host`, que escribe el cliente: con una caché delante, un 307 hacia otro sitio
- * quedaría guardado para todos. Sin `IRIS_BASE_URL` (solo `next dev` o pruebas), el origen con que
- * arrancó el servidor de Next.
+ * Redirección 307 a una ruta del panel. Con el origen público (`IRIS_BASE_URL`), la URL absoluta de
+ * ese origen. Sin él, la del origen con que el propio Next ve la petición (`nextUrl`, nunca `Host`
+ * ni `X-Forwarded-Host`, que escribe el cliente: con una caché delante, un 307 hacia otro sitio
+ * quedaría guardado para todos), y Next la devuelve como `Location` relativo porque es su mismo
+ * origen: un laboratorio por IP vuelve a la dirección con que entró. Así sale con la imagen de Docker
+ * y el compose (`HOSTNAME=0.0.0.0`) y con `next start` sin `-H`. Con `-H 127.0.0.1` (o
+ * `HOSTNAME=127.0.0.1`) Next cambia el host por `localhost` y la deja absoluta: ahí hace falta
+ * `IRIS_BASE_URL` (README, «Seguridad del navegador»). Un `Location` relativo escrito aquí no sirve:
+ * Next lo parsea como URL absoluta y responde 500.
  */
-function origenRedireccion(peticion: NextRequest): string {
-    return (origenPublico() ?? peticion.nextUrl).origin;
+function redirigir(destino: string, peticion: NextRequest): NextResponse {
+    return NextResponse.redirect(new URL(destino, origenPublico() ?? peticion.nextUrl));
 }
 
 /** La redirección que toca, o `null` si la página se sirve. */
@@ -47,14 +53,13 @@ function redireccion(peticion: NextRequest): NextResponse | null {
         if (pathname === "/soporte/entrar" || pathname.startsWith("/soporte/entrar/") || peticion.cookies.get(COOKIE_PORTAL)?.value) {
             return null;
         }
-        return NextResponse.redirect(new URL("/soporte/entrar", origenRedireccion(peticion)));
+        return redirigir("/soporte/entrar", peticion);
     }
     if (!exigeSesion(pathname) || peticion.cookies.get(COOKIE_SESION)?.value) {
         return null;
     }
     const ruta = `${pathname}${search}`;
-    const destino = ruta === "/" ? "/entrar" : `/entrar?${new URLSearchParams({ siguiente: ruta })}`;
-    return NextResponse.redirect(new URL(destino, origenRedireccion(peticion)));
+    return redirigir(ruta === "/" ? "/entrar" : `/entrar?${new URLSearchParams({ siguiente: ruta })}`, peticion);
 }
 
 export function middleware(peticion: NextRequest) {
@@ -71,6 +76,7 @@ export function middleware(peticion: NextRequest) {
         respuesta = NextResponse.next({ request: { headers: cabeceras } });
     }
     respuesta.headers.set("Content-Security-Policy", csp);
+    respuesta.headers.set("Reporting-Endpoints", cabeceraReportes(publico));
     const hsts = cabeceraHsts(publico);
     if (hsts) respuesta.headers.set("Strict-Transport-Security", hsts);
     return respuesta;

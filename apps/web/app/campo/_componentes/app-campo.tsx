@@ -27,7 +27,7 @@ import {
     CODIGO_CAMBIO_CONTRASENA,
     type SesionCampo,
 } from "@/lib/campo/sesion";
-import { avisoSinConexion, TEXTO_SENSIBLES_BORRADAS, textoCambiosAjenosBorrados } from "@iris/sync/campo";
+import { avisoSinConexion, TEXTO_SENSIBLES_BORRADAS } from "@iris/sync/campo";
 import { AlmacenDexie } from "@iris/sync/dexie";
 import { ProveedorHistorial } from "./acciones-orden";
 import { ProveedorAgenda } from "./agenda-datos";
@@ -144,18 +144,13 @@ export function AppCampo() {
 
     // Los datos de las bases de campo no se quedan sin la sesión de su dueño (sync.md §1, §3.4.8):
     // sin sesión (401 por sesión vencida o revocada, o sin entrar) se borra de todas lo que vino del
-    // servidor y lo sensible, y la cola queda para su dueño; al entrar una persona, las bases de las
-    // demás se borran enteras y, si tenían cambios sin enviar, se avisa.
+    // servidor y lo sensible; al entrar una persona, lo mismo en las bases de las demás. La cola sin
+    // enviar de cada persona nunca se borra: queda bloqueada hasta que vuelva su autor.
     const usuarioLista = arranque.fase === "lista" ? arranque.sesion.usuarioId : undefined;
     useEffect(() => {
         const limpieza = limpiezaDeBases(arranque.fase, usuarioLista, arranque.fase === "conectate" ? arranque.motivo : undefined);
         if (limpieza) {
-            void AlmacenDexie.limpiarBasesDeCampo(limpieza)
-                .then(({ descartadas }) => {
-                    const aviso = textoCambiosAjenosBorrados(descartadas);
-                    if (aviso) avisar({ tono: "warning", titulo: aviso, duracion: 0 });
-                })
-                .catch(() => undefined);
+            void AlmacenDexie.limpiarBasesDeCampo(limpieza).catch(() => undefined);
         }
         // Lo visto del mapa (caché del service worker), igual: sin sesión se borra; si entró otra
         // persona, también (prepararTeselas cambia de dueño y borra las del anterior).
@@ -218,7 +213,7 @@ export function AppCampo() {
                     titulo={arranque.motivo === "sesion_cerrada" ? "Cerraste sesión en este teléfono" : "Conéctate para entrar"}
                     descripcion={
                         arranque.motivo === "sesion_cerrada"
-                            ? "Conéctate para entrar de nuevo. Lo que quedó sin enviar se guarda y se envía cuando su técnico vuelva a entrar; si entra otra persona, se borra."
+                            ? "Conéctate para entrar de nuevo. Lo que quedó sin enviar se guarda y se envía cuando su técnico vuelva a entrar."
                             : "Para abrir Iris Campo sin señal, antes tienes que haber entrado con señal en las últimas horas."
                     }
                     accion={
@@ -238,7 +233,7 @@ export function AppCampo() {
                 <EstadoVacio
                     icono={UserRoundX}
                     titulo="Entró otra persona en este navegador"
-                    descripcion={`No se envió nada con su sesión. Al continuar se borra de este teléfono lo de ${arranque.nombre}, también lo que no alcanzó a enviar.`}
+                    descripcion={`No se envió nada. Lo pendiente de ${arranque.nombre} sigue guardado en este teléfono y se enviará cuando vuelva a entrar.`}
                     accion={
                         <Boton tamano="lg" onClick={() => window.location.reload()}>
                             <KeyRound aria-hidden />

@@ -5,9 +5,9 @@ import { TECNICO, TECNICO_B } from "./datos-campo";
 
 /*
  * Aislamiento entre técnicos que comparten el teléfono (390 px): la cola de uno nunca sale con la
- * sesión de otro (al entrar otra persona se borra, con aviso; contrato sync.md §1), cerrar sesión
- * borra el teléfono (o conserva solo lo pendiente) y sin señal no se abre con datos sin una
- * verificación reciente del mismo usuario.
+ * sesión de otro ni se borra (al entrar otra persona solo se borra lo que vino del servidor; contrato
+ * sync.md §1), cerrar sesión borra el teléfono (o conserva solo lo pendiente) y sin señal no se abre
+ * con datos sin una verificación reciente del mismo usuario.
  */
 
 const BASE_A = `iris-campo-${TECNICO.id}-0`;
@@ -58,7 +58,7 @@ async function abrirComo(page: Page, nombre: string) {
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 
-test("la cola de A nunca se envía con la sesión de B; al entrar B se borra lo de A y se le avisa", async ({ page, context, baseURL }) => {
+test("la cola de A nunca se envía con la sesión de B, no se pierde y A no ve órdenes de B", async ({ page, context, baseURL }) => {
     // Tres entradas seguidas (A, B y otra vez A) en el mismo navegador.
     test.setTimeout(60_000);
     await conSesionTecnico(context, baseURL ?? "", TECNICO);
@@ -79,28 +79,29 @@ test("la cola de A nunca se envía con la sesión de B; al entrar B se borra lo 
     await conSesionTecnico(context, baseURL ?? "", TECNICO_B);
     await conSenal(page, api);
     await expect(page.getByText("Entró otra persona en este navegador")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(`Al continuar se borra de este teléfono lo de ${TECNICO.nombre}`)).toBeVisible();
+    await expect(page.getByText(`Lo pendiente de ${TECNICO.nombre} sigue guardado`)).toBeVisible();
     expect(api.lotes).toHaveLength(0);
     expect(api.peticiones.filter((p) => p.usuario === TECNICO_B.correo).every((p) => p.ruta === "/api/v1/yo")).toBe(true);
-    // Todavía no se borró nada: solo al continuar.
     expect(await filas(page, BASE_A, "operaciones")).toBe(2);
 
-    // Continuar abre la app de Beatriz: su orden, nada de Tomás; lo de Tomás se borra y se avisa.
+    // Continuar abre la app de Beatriz: su orden, nada de Tomás. De la base de Tomás se borra lo que
+    // vino del servidor (sus órdenes con los datos del cliente); su cola queda, bloqueada.
     await page.getByRole("button", { name: "Continuar" }).click();
     await abrirComo(page, TECNICO_B.nombre);
-    await expect(page.getByText("Se borraron de este teléfono 2 cambios sin enviar de otra persona")).toBeVisible();
     await expect(page.getByRole("link", { name: /OT-000201/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /OT-000101/ })).toHaveCount(0);
-    await expect.poll(() => bases(page)).not.toContain(BASE_A);
     await expect(page.locator('[data-slot="barra-conexion"] [data-indicador="sincronizacion"]')).toHaveAccessibleName("Todo enviado, toca para ver el estado");
+    await expect.poll(() => filas(page, BASE_A, "ordenes")).toBe(0);
+    expect(await filas(page, BASE_A, "operaciones")).toBe(2);
     expect(api.lotes).toHaveLength(0);
 
-    // Vuelve Tomás: no queda nada suyo en el teléfono y nada salió nunca con la sesión de Beatriz.
+    // Vuelve Tomás: su cola sale con su sesión y la nota llega.
     await conSesionTecnico(context, baseURL ?? "", TECNICO);
     await abrirComo(page, TECNICO.nombre);
     await expect(page.locator('[data-slot="barra-conexion"] [data-indicador="sincronizacion"]')).toHaveAccessibleName("Todo enviado, toca para ver el estado", { timeout: 15_000 });
     expect(api.lotesDe.every((c) => c === TECNICO.correo)).toBe(true);
-    expect(api.ordenes.get(101)?.notas ?? []).toEqual([]);
+    expect(api.ordenes.get(101)?.estado).toBe("en_camino");
+    expect(api.ordenes.get(101)?.notas?.map((n) => n.texto)).toEqual(["Nota de Tomás"]);
 });
 
 test("sesión vencida o revocada con la app abierta: se borran las órdenes del teléfono y la cola queda para su dueño", async ({ page, context, baseURL }) => {
