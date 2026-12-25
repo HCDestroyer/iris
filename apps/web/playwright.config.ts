@@ -14,7 +14,10 @@ const escritorio = { viewport: { width: 1280, height: 800 } };
 const telefono = { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 };
 // La CSP en los otros motores (e2e/csp-navegadores.spec.ts): /campo en WebKit como Mobile Safari en
 // un iPhone y el panel en Firefox de escritorio. Solo esa prueba: la suite entera corre en Chromium.
-// En CI van en su propio job (web-e2e-navegadores), que instala WebKit y Firefox.
+// En CI van en su propio job (web-e2e-navegadores), que instala WebKit y Firefox. En WebKit, con el
+// service worker al mando de la página, page.route ya no ve sus peticiones (la API falsa no
+// contestaría): ahí se bloquea el service worker. Su registro con la CSP lo prueban todas las e2e de
+// campo en Chromium.
 const SOLO_CSP = /csp-navegadores\.spec\.ts$/;
 
 export default defineConfig({
@@ -34,7 +37,7 @@ export default defineConfig({
         { name: "escritorio-oscuro", use: { ...devices["Desktop Chrome"], ...escritorio, colorScheme: "dark" } },
         { name: "telefono-claro", use: { ...telefono, colorScheme: "light" } },
         { name: "telefono-oscuro", use: { ...telefono, colorScheme: "dark" } },
-        { name: "webkit-iphone", testMatch: SOLO_CSP, use: { ...devices["iPhone 15"], colorScheme: "light" } },
+        { name: "webkit-iphone", testMatch: SOLO_CSP, use: { ...devices["iPhone 15"], colorScheme: "light", serviceWorkers: "block" } },
         { name: "firefox-escritorio", testMatch: SOLO_CSP, use: { ...devices["Desktop Firefox"], ...escritorio, colorScheme: "light" } },
     ],
     webServer: {
