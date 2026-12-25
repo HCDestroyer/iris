@@ -11,7 +11,7 @@ salida="$(mktemp)"
 trap 'rm -f "$salida"' EXIT
 
 cd "$raiz/apps/api"
-go run golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION:-v1.11.0} -format json ./cmd/turn/... ./internal/mensajeria/relevo/... > "$salida"
+go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION:-v1.11.0}" -format json ./cmd/turn/... ./internal/mensajeria/relevo/... > "$salida"
 
 llamadas() { # <filtro jq de módulo>
     jq -r "select(.finding != null) | .finding | select(.trace[0].function != null and ($1)) | \"\(.trace[0].module) \(.osv)\"" "$salida" | sort -u
