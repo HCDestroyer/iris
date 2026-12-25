@@ -475,6 +475,16 @@ func (m *Modulo) nuevoCrearCambio() *auditoria.Caso[EntradaCrearCambioTipo, Orde
 			// La misma petición repetida devuelve su orden (antes de validar lo que pudo cambiar).
 			if idem := conIdempotencia(ctx, in.ClaveIdempotencia); idem != nil {
 				if previa, err := q.OrdenPorIdempotencia(ctx, idem); err == nil {
+					// La clave ya abrió otra cosa (una orden que no es cambio_tipo): no se devuelve como si
+					// fuera el cambio pedido.
+					tipo, err := tipoDe(ctx, q, previa)
+					if err != nil {
+						return Orden{}, err
+					}
+					if tipo.Codigo != tipoCambioTipo {
+						return Orden{}, nucleo.ReglaNegocio("idempotency_key_reutilizada",
+							"Esta Idempotency-Key ya se usó para otra orden (no un cambio de tipo): genera una clave nueva")
+					}
 					return m.crearOrdenCambio.Ejecutar(ctx, EntradaCrearOrden{Tipo: tipoCambioTipo, ClaveIdempotencia: in.ClaveIdempotencia,
 						ClienteID: previa.ClienteID, ServicioID: previa.ServicioID})
 				} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -1108,7 +1118,7 @@ func (m *Modulo) registrarCambioTipo(api huma.API) {
 		"cambio agrega internet o IPTV, el router se elige aquí (`routerId`), en la visita o, si no, va el actual del servicio. Al cerrar " +
 		"la orden con éxito, la cola lee el servicio en Argos (GET) y, según su `estado`, llama a `cambiar-tipo` con la `version` leída " +
 		"(servicio activo) o a `cambiar-plan` (pendiente_instalacion). 403 sin el permiso, sin llamar a Argos; 422 `contrato_anterior`, " +
-		"`servicio_retirado`, `cambio_abierto`, `plan_no_permitido`, `mismo_tipo` o `router_no_aplica`; 503 si no se pudieron leer los " +
+		"`servicio_retirado`, `cambio_abierto`, `plan_no_permitido`, `mismo_tipo`, `router_no_aplica` o `idempotency_key_reutilizada` (la clave ya abrió otra orden); 503 si no se pudieron leer los " +
 		"planes. Emite `orden.creada` y `orden.cambio_tipo_pedido`."
 	huma.Register(api, crear, func(ctx context.Context, in *conClave[EntradaCrearCambioTipo]) (*cuerpo[Orden], error) {
 		e := in.Body

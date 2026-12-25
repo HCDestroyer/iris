@@ -47,7 +47,7 @@ func conServicio(t *testing.T, orden, servicio int64) {
 
 // Contrato 0.12.0 §3.10 y §10.7 (B27): cambio de equipo desde la app, con sus reglas.
 func TestLoteCambioDeEquipo(t *testing.T) {
-	servicio := int64(940000) + time.Now().UnixNano()%10000
+	servicio := servicioEquipos.Add(1)
 	inv := &inventarioFalso{comodato: map[int64][]campo.EquipoComodato{servicio: {{UnidadID: 812, Serie: "ZTEGC1234567"}}}}
 	e := nuevoEntorno(func(c *campo.Config) { c.Inventario = inv })
 	d, tec := despacho(t), tecnico(t)
@@ -106,8 +106,8 @@ func TestLoteCambioDeEquipo(t *testing.T) {
 // Contrato 0.12.0 §3.10 y §10.7 a (B27): «No se pudo recuperar» en un retiro: motivo, foto
 // obligatoria si se negó o se perdió, ubicación en sitio y un intento por unidad al día.
 func TestLoteNoRecuperado(t *testing.T) {
-	servicio := int64(950000) + time.Now().UnixNano()%10000
-	unidad := int64(7_000_000) + time.Now().UnixNano()%100000
+	servicio := servicioEquipos.Add(1)
+	unidad := unidadEquipos.Add(1)
 	inv := &inventarioFalso{comodato: map[int64][]campo.EquipoComodato{servicio: {{UnidadID: unidad, Serie: "TPL-91AA"}}}}
 	e := nuevoEntorno(func(c *campo.Config) { c.Inventario = inv })
 	d, tec := despacho(t), tecnico(t)

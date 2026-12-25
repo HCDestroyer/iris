@@ -634,3 +634,27 @@ func TestCambioTipoSoloConSuPermiso(t *testing.T) {
 		t.Fatalf("solo ordenes.crear: %v", err)
 	}
 }
+
+// Una Idempotency-Key que ya abrió otra orden (no un cambio de tipo) no devuelve esa orden como si fuera
+// el cambio pedido: 422 idempotency_key_reutilizada. La misma clave del mismo cambio sí la devuelve.
+func TestCambioTipoClaveDeOtraOrden(t *testing.T) {
+	e := nuevoEntornoCambio(t)
+	s := e.servicio("activo", "cable", "{cable}", nil)
+	clave := "reusada-" + pruebas.Unico()
+	visita := deber(e.m.CrearOrden.Ejecutar(e.cs, campo.EntradaCrearOrden{Tipo: "visita", Direccion: ptr("Zona 10"),
+		ClienteID: ptr(int64(990)), ServicioID: &s, ClaveIdempotencia: clave}))(t)
+	_, err := e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31, ClaveIdempotencia: clave})
+	var p *nucleo.Problema
+	if !errors.As(err, &p) || p.Status != 422 || p.Codigo() != "idempotency_key_reutilizada" {
+		t.Fatalf("clave de la visita %d: %v", visita.ID, err)
+	}
+	if n := contar(t, `SELECT count(*) FROM campo.cambios_tipo WHERE servicio_id = $1`, s); n != 0 {
+		t.Fatalf("se guardó un cambio con la clave de otra orden: %d", n)
+	}
+	// El mismo cambio repetido con su clave devuelve su orden (sin abrir otra).
+	otra := "cambio-" + pruebas.Unico()
+	o := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31, ClaveIdempotencia: otra}))(t)
+	if r := deber(e.m.CrearCambioTipo(e.cs, campo.EntradaCrearCambioTipo{ClienteID: 990, ServicioID: s, PlanID: 31, ClaveIdempotencia: otra}))(t); r.ID != o.ID || r.Tipo != "cambio_tipo" {
+		t.Fatalf("repetición: %+v", r)
+	}
+}
