@@ -9,7 +9,7 @@ import (
 // Auditoría multiempresa M1: el push de una orden nunca lleva el nombre de un cliente de otra
 // empresa (su clienteId pudo guardarse sin verificar, con el conector apagado o Argos caído, o el
 // cliente cambió de empresa en Argos). Queda el contacto de la orden. Con un cliente de la empresa
-// de la orden (entre varias), sí sale su nombre.
+// de la orden (entre varias) o sin servicios, sí sale su nombre.
 func TestPushOrdenSinClienteDeOtraEmpresa(t *testing.T) {
 	e := nuevoEntorno(t, true)
 	tec := e.persona([]int64{1}, "tecnico")
@@ -48,5 +48,15 @@ func TestPushOrdenSinClienteDeOtraEmpresa(t *testing.T) {
 	d, dt = orden("req-compartido")
 	if !strings.HasSuffix(d["cuerpo"], " · Cliente compartido") || dt["cliente"] != "Cliente compartido" {
 		t.Fatalf("push con el cliente de la empresa: cuerpo %q, cliente %v", d["cuerpo"], dt["cliente"])
+	}
+
+	// Un cliente sin servicios se guarda sin empresa (0 y empresas vacías): es de cualquiera, como en
+	// Argos, y el push lleva su nombre.
+	if _, err := e.bd.Exec(e.ctx, `UPDATE integracion.argos_clientes SET nombre = 'Sin servicios', empresa_id = 0, empresas = '{}', sin_servicios = true WHERE id = $1`, cliente); err != nil {
+		t.Fatal(err)
+	}
+	d, dt = orden("req-sin-servicios")
+	if !strings.HasSuffix(d["cuerpo"], " · Sin servicios") || dt["cliente"] != "Sin servicios" {
+		t.Fatalf("push con el cliente sin servicios: cuerpo %q, cliente %v", d["cuerpo"], dt["cliente"])
 	}
 }

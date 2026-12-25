@@ -172,7 +172,8 @@ WHERE c.id = @id;
 
 -- name: OrdenParaPush :one
 -- El nombre del cliente de Argos solo si la instantánea es de la empresa de la orden (su clienteId
--- pudo guardarse sin verificar, con el conector apagado o Argos caído), como ParadasDeRutas.
+-- pudo guardarse sin verificar, con el conector apagado o Argos caído) o un cliente sin servicios (Argos
+-- lo guarda sin empresa).
 SELECT o.id, o.numero, o.empresa_id, o.estado, o.tecnico_id, o.programada_inicio, o.programada_fin,
        t.codigo AS tipo, t.nombre AS tipo_nombre,
        z.nombre AS zona_nombre,
@@ -182,7 +183,7 @@ FROM campo.ordenes o
 JOIN campo.tipos_orden t ON t.id = o.tipo_id
 LEFT JOIN agenda.zonas z ON z.id = o.zona_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
-    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY (ac.empresas))
+    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY (ac.empresas) OR ac.sin_servicios)
 LEFT JOIN agenda.citas ci ON ci.orden_id = o.id
 WHERE o.id = @id;
 

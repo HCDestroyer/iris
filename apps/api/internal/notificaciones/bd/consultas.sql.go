@@ -1627,7 +1627,7 @@ FROM campo.ordenes o
 JOIN campo.tipos_orden t ON t.id = o.tipo_id
 LEFT JOIN agenda.zonas z ON z.id = o.zona_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
-    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY (ac.empresas))
+    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY (ac.empresas) OR ac.sin_servicios)
 LEFT JOIN agenda.citas ci ON ci.orden_id = o.id
 WHERE o.id = $1
 `
@@ -1649,7 +1649,8 @@ type OrdenParaPushRow struct {
 }
 
 // El nombre del cliente de Argos solo si la instantánea es de la empresa de la orden (su clienteId
-// pudo guardarse sin verificar, con el conector apagado o Argos caído), como ParadasDeRutas.
+// pudo guardarse sin verificar, con el conector apagado o Argos caído) o un cliente sin servicios (Argos
+// lo guarda sin empresa).
 func (q *Queries) OrdenParaPush(ctx context.Context, id int64) (OrdenParaPushRow, error) {
 	row := q.db.QueryRow(ctx, ordenParaPush, id)
 	var i OrdenParaPushRow
