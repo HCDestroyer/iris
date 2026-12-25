@@ -1030,7 +1030,7 @@ func TestBoletaEnNumeroPrestado(t *testing.T) {
 	z := p.boletaDe(num2, 2)
 	l := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil)
 	pr := l.cuerpo["data"].([]any)[0].(map[string]any)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"], "motivo": "Ya tienen su propio número"}), http.StatusOK)
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"], "motivo": "Ya tienen su propio número"}), http.StatusOK)
 	antes := len(caja.decisiones())
 	p.exigirProblema(p.api(sup2, http.MethodPost, z.ruta("aprobar"), map[string]any{}), http.StatusUnprocessableEntity, "conversacion_solo_lectura")
 	if len(caja.decisiones()) != antes {

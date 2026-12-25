@@ -240,9 +240,19 @@ type EmpresaOpcion struct {
 	Colas  []ColaRef `json:"colas"`
 }
 
+// exigirOperaEn: prestar, revocar y pasar conversaciones a otra empresa exige operar en ella (como
+// copiar la centralita, centralita_copiar.go): la empresa destino no viene de la cabecera. Va antes de
+// cualquier lectura de esa empresa, para no confirmar su nombre ni sus colas a quien no opera en ella.
+func exigirOperaEn(ctx context.Context, empresa int64) error {
+	if !operaEn(ctx, empresa) {
+		return nucleo.Prohibido("No operas en esa empresa: solo un administrador de las dos empresas puede compartir el número con ella")
+	}
+	return nil
+}
+
 func nuevoOpcionesPrestamo(m *Modulo) *auditoria.Caso[EntradaCanalPrestamos, OpcionesPrestamo] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaCanalPrestamos, OpcionesPrestamo]{
-		Accion: "canales.ver_prestamos", Permiso: nucleo.PermCanalesConfigurar, AuditarExito: sinAuditar[OpcionesPrestamo],
+		Accion: "canales.ver_prestamos", Permiso: nucleo.PermCanalesPrestar, AuditarExito: sinAuditar[OpcionesPrestamo],
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaCanalPrestamos) (OpcionesPrestamo, error) {
 			f, err := m.canalDeDuena(ctx, t, in.ID)
 			if err != nil {
@@ -256,10 +266,14 @@ func nuevoOpcionesPrestamo(m *Modulo) *auditoria.Caso[EntradaCanalPrestamos, Opc
 			out := OpcionesPrestamo{Empresas: make([]EmpresaOpcion, 0, len(es))}
 			ids := make([]int64, 0, len(es))
 			pos := map[int64]int{}
-			for i, e := range es {
+			for _, e := range es {
+				// Solo las empresas en las que opera quien presta (ni sus nombres ni sus colas de las demás).
+				if !operaEn(ctx, e.ID) {
+					continue
+				}
+				pos[e.ID] = len(out.Empresas)
 				out.Empresas = append(out.Empresas, EmpresaOpcion{ID: e.ID, Nombre: e.Nombre, Colas: []ColaRef{}})
 				ids = append(ids, e.ID)
-				pos[e.ID] = i
 			}
 			colas, err := q.ColasActivasDeEmpresas(ctx, ids)
 			if err != nil {
@@ -307,10 +321,13 @@ func exigirEmpresaActiva(ctx context.Context, q *mensajeriabd.Queries, empresa i
 
 func nuevoGuardarPrestamo(m *Modulo) *auditoria.Caso[EntradaPrestamo, Prestamo] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaPrestamo, Prestamo]{
-		Accion: "canales.prestar", Permiso: nucleo.PermCanalesConfigurar,
+		Accion: "canales.prestar", Permiso: nucleo.PermCanalesPrestar,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaPrestamo) (Prestamo, error) {
 			f, err := m.canalDeDuena(ctx, t, in.ID)
 			if err != nil {
+				return Prestamo{}, err
+			}
+			if err := exigirOperaEn(ctx, in.EmpresaID); err != nil {
 				return Prestamo{}, err
 			}
 			if !f.Activo {
@@ -395,10 +412,13 @@ type EntradaRevocarPrestamo struct {
 
 func nuevoRevocarPrestamo(m *Modulo) *auditoria.Caso[EntradaRevocarPrestamo, Prestamo] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaRevocarPrestamo, Prestamo]{
-		Accion: "canales.revocar_prestamo", Permiso: nucleo.PermCanalesConfigurar,
+		Accion: "canales.revocar_prestamo", Permiso: nucleo.PermCanalesPrestar,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaRevocarPrestamo) (Prestamo, error) {
 			f, err := m.canalDeDuena(ctx, t, in.ID)
 			if err != nil {
+				return Prestamo{}, err
+			}
+			if err := exigirOperaEn(ctx, in.EmpresaID); err != nil {
 				return Prestamo{}, err
 			}
 			q := mensajeriabd.New(t)
@@ -728,7 +748,7 @@ func (e EntradaPasarEmpresa) MarshalJSON() ([]byte, error) {
 
 func nuevoPasarEmpresa(m *Modulo) *auditoria.Caso[EntradaPasarEmpresa, ConversacionCliente] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaPasarEmpresa, ConversacionCliente]{
-		Accion: "conversaciones.pasar_empresa", Permiso: nucleo.PermConversacionesTransferir,
+		Accion: "conversaciones.pasar_empresa", Permiso: nucleo.PermCanalesPrestar,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaPasarEmpresa) (ConversacionCliente, error) {
 			a, err := alcanceConvDe(ctx)
 			if err != nil {
@@ -750,6 +770,9 @@ func nuevoPasarEmpresa(m *Modulo) *auditoria.Caso[EntradaPasarEmpresa, Conversac
 			}
 			if derefEmpresa(canal.EmpresaID) != empresaDeConv(c) {
 				return ConversacionCliente{}, empresaNoValida("Solo la empresa dueña del número puede pasar sus conversaciones a otra empresa")
+			}
+			if err := exigirOperaEn(ctx, in.EmpresaID); err != nil {
+				return ConversacionCliente{}, err
 			}
 			p, err := q.PrestamoActivo(ctx, mensajeriabd.PrestamoActivoParams{CanalID: canal.ID, EmpresaID: in.EmpresaID})
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && !tieneUsoConversacion(p.Usos)) {
@@ -849,11 +872,11 @@ type EntradaEmpresasDestino struct {
 }
 
 // nuevoEmpresasDestino: las empresas a las que quien puede pasar la conversación (el mismo permiso
-// que pasar-empresa) la puede pasar: con préstamo activo del número y un uso de conversación. Solo
-// en una conversación de la dueña del número; en las demás, [].
+// que pasar-empresa, canales.prestar) la puede pasar: con préstamo activo del número, un uso de
+// conversación y en las que opera. Solo en una conversación de la dueña del número; en las demás, [].
 func nuevoEmpresasDestino() *auditoria.Caso[EntradaEmpresasDestino, ListaEmpresasDestino] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaEmpresasDestino, ListaEmpresasDestino]{
-		Accion: "conversaciones.empresas_destino", Permiso: nucleo.PermConversacionesTransferir, AuditarExito: sinAuditar[ListaEmpresasDestino],
+		Accion: "conversaciones.empresas_destino", Permiso: nucleo.PermCanalesPrestar, AuditarExito: sinAuditar[ListaEmpresasDestino],
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaEmpresasDestino) (ListaEmpresasDestino, error) {
 			a, err := alcanceConvDe(ctx)
 			if err != nil {
@@ -877,7 +900,7 @@ func nuevoEmpresasDestino() *auditoria.Caso[EntradaEmpresasDestino, ListaEmpresa
 				return out, err
 			}
 			for _, p := range ps {
-				if !p.Activo || !tieneUsoConversacion(p.Usos) {
+				if !p.Activo || !tieneUsoConversacion(p.Usos) || !operaEn(ctx, p.EmpresaID) {
 					continue
 				}
 				nombre := ""

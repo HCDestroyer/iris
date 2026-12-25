@@ -74,7 +74,7 @@ describe("Lista para atender por WhatsApp · N de 6", () => {
 });
 
 describe("pestañas de la ficha del número", () => {
-    const todos = { credenciales: true, configurar: true, llamadas: true };
+    const todos = { credenciales: true, configurar: true, llamadas: true, compartir: true };
     it("API: Conexión, Uso, Llamadas y Compartir; QR sin llamadas y con su conexión", () => {
         expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: true, prestadoPor: undefined }, todos).map((p) => [p.id, p.href])).toEqual([
             ["conexion", "/administracion/numeros/1/credenciales"],
@@ -87,7 +87,14 @@ describe("pestañas de la ficha del número", () => {
 
     it("desactivado: solo la conexión; sin permisos, ninguna", () => {
         expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: false, prestadoPor: undefined }, todos).map((p) => p.id)).toEqual(["conexion"]);
-        expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: true, prestadoPor: undefined }, { credenciales: false, configurar: false, llamadas: false })).toEqual([]);
+        expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: true, prestadoPor: undefined }, { credenciales: false, configurar: false, llamadas: false, compartir: false })).toEqual([]);
+    });
+    it("sin canales.prestar (un supervisor), sin «Compartir»: prestar el número es solo de administración", () => {
+        expect(pestanasNumero({ id: 1, tipoConexion: "api", activo: true, prestadoPor: undefined }, { ...todos, compartir: false }).map((p) => p.id)).toEqual([
+            "conexion",
+            "uso",
+            "llamadas",
+        ]);
     });
     it("sin canales.configurar, horario, cola y número configurado quedan como texto (sin enlace)", () => {
         const s = seccionesWhatsapp({ ...todoListo(), horarios: listo([]), colas: listo([]) }, { configura: false });

@@ -312,6 +312,7 @@ Los estados de entrega (`sent`, `delivered`, `read`, `failed`) de los mensajes s
 | `conversaciones.registrar_promesa` | Simular y pedir a Argos una promesa de pago (§6.5) |
 | `conversaciones.configurar` | Etiquetas y respuestas rápidas de la empresa |
 | `canales.configurar` | Colas, uso, cola y horario de cada número; horarios y feriados (PR B) |
+| `canales.prestar` | Prestar un número a otra empresa en la que también se opera, revocarlo y pasarle conversaciones (§15.3). Solo `admin` |
 | `manuales.ver` / `manuales.editar` / `manuales.revocar_enlace` | Biblioteca de manuales; revocar un enlace público enviado (PR B) |
 
 Crear ticket, orden o prospecto desde la conversación exige además el permiso del caso que se
@@ -326,7 +327,7 @@ Lo que no se ve responde **404**. Roles base:
 | `despacho` | ver, responder, tomar, pasar, etiquetar, resolver, manuales.ver |
 | `supervisor` | todos los de arriba + supervisar, asignar, configurar, canales.configurar, manuales.editar, manuales.revocar_enlace |
 | `lectura` | ver, manuales.ver |
-| `admin` | todos |
+| `admin` | todos (`canales.prestar` solo lo tiene `admin`) |
 
 Los usuarios de integración no reciben ninguno en esta fase, y los tokens de API no entran a la
 bandeja (404 aunque el usuario tenga los permisos). Son **sensibles** (asignarlos pide
@@ -1555,15 +1556,23 @@ La empresa **dueña** de un número lo comparte con otras empresas de la misma i
 | `conversacionesAbiertas`, `avisosProgramados` | De esa empresa por este número (para el diálogo de revocar) |
 | `version` | |
 
-Endpoints (todos con `canales.configurar` **en la empresa dueña** y solo personas; de otra empresa,
-404):
+**Quién presta** (decisión del PM, auditoría multiempresa M2): prestar, cambiar y revocar un
+préstamo, ver sus opciones y pasar conversaciones a otra empresa es **solo de administración**:
+permiso `canales.prestar`, que solo tiene el rol base `admin` (sensible: MFA y re-autenticación en
+una sesión del autologin). Además, como al copiar la centralita, hay que **operar en las dos
+empresas**: la dueña (la activa) y la que recibe el número (`empresas.todas`, o asignada a las dos).
+Un `supervisor` (con `canales.configurar`) ve la lista de préstamos, pero no presta, no revoca ni
+pasa: 403. La comprobación de la empresa destino va **antes** de leerla: a quien no opera en ella,
+403 sin confirmar si existe, su nombre ni sus colas.
+
+Endpoints (todos **en la empresa dueña** y solo personas; de otra empresa, 404):
 
 | Método y ruta | Qué hace |
 | --- | --- |
-| `GET /canales/{id}/prestamos` | `{ data: Prestamo[], nextCursor: null }` (activos y revocados) |
-| `GET /canales/{id}/prestamos/opciones` | `{ empresas: [{ id, nombre, colas: [{ id, nombre }] }] }`: las otras empresas **activas** de la instalación (una retirada, contrato con Argos 0.18.0 §2.5, no sale) con sus colas activas (para «Agregar empresa» y «Cola en …») |
-| `POST /canales/{id}/prestamos` | `{ empresaId, usos[], colaId, version? }` crea o cambia el préstamo (`version` obligatoria si ya existe; 0/ausente para uno nuevo; uno revocado se vuelve a activar) → `Prestamo`. Evento `canal_mensajeria.prestado` `{ canal_id, empresa_id (dueña), prestatario_id, usos, cola_id, nuevo }` |
-| `POST /canales/{id}/prestamos/{empresa}/revocar` | `{ version, motivo }` (motivo 5–300, la confirmación) → `Prestamo`. Evento `canal_mensajeria.prestamo_revocado` `{ canal_id, empresa_id, prestatario_id, motivo, conversaciones_cerradas, avisos_cancelados }` |
+| `GET /canales/{id}/prestamos` | `canales.configurar`. `{ data: Prestamo[], nextCursor: null }` (activos y revocados) |
+| `GET /canales/{id}/prestamos/opciones` | `canales.prestar`. `{ empresas: [{ id, nombre, colas: [{ id, nombre }] }] }`: las otras empresas **activas** **en las que opera quien presta** de la instalación (una retirada, contrato con Argos 0.18.0 §2.5, no sale) con sus colas activas (para «Agregar empresa» y «Cola en …») |
+| `POST /canales/{id}/prestamos` | `canales.prestar` y operar en `empresaId` (si no, 403). `{ empresaId, usos[], colaId, version? }` crea o cambia el préstamo (`version` obligatoria si ya existe; 0/ausente para uno nuevo; uno revocado se vuelve a activar) → `Prestamo`. Evento `canal_mensajeria.prestado` `{ canal_id, empresa_id (dueña), prestatario_id, usos, cola_id, nuevo }` |
+| `POST /canales/{id}/prestamos/{empresa}/revocar` | `canales.prestar` y operar en `{empresa}` (si no, 403). `{ version, motivo }` (motivo 5–300, la confirmación) → `Prestamo`. Evento `canal_mensajeria.prestamo_revocado` `{ canal_id, empresa_id, prestatario_id, motivo, conversaciones_cerradas, avisos_cancelados }` |
 
 Validaciones: la empresa existe y no es la dueña (422 `empresa_no_valida`); no está retirada
 (contrato con Argos 0.18.0 §2.5: sus datos solo se leen; 422 `empresa_retirada`); la cola es de **esa**
@@ -1634,14 +1643,14 @@ Cuando la regla elige empresa (pasos 2 y 3) se emite `conversacion.empresa_asign
 emite nada.
 
 **A qué empresas se puede pasar** — `GET /conversaciones/{id}/empresas-destino`
-(`conversaciones.transferir`, el mismo permiso que pasar; lectura sin auditar; quien no ve la
+(`canales.prestar`, el mismo permiso que pasar; lectura sin auditar; quien no ve la
 conversación, 404) → `{ data: [{ empresaId, nombre }], nextCursor: null }`: las empresas con
-préstamo activo del número y un uso de conversación (`soporte`, `cobros` o `ventas`). `[]` si la
-conversación no es de la dueña del número o no hay ninguna. El panel no necesita
-`canales.configurar` para mostrar «Pasar a otra empresa».
+préstamo activo del número, un uso de conversación (`soporte`, `cobros` o `ventas`) y **en las que
+opera quien pregunta**. `[]` si la conversación no es de la dueña del número o no hay ninguna. El
+panel muestra «Pasar a otra empresa» solo con `canales.prestar` y la lista no vacía.
 
 **Pasar a otra empresa** — `POST /conversaciones/{id}/pasar-empresa` `{ version, empresaId, nota? }`
-(`conversaciones.transferir`; solo en la empresa **dueña** del número y solo a una empresa con
+(`canales.prestar` y operar en `empresaId`, si no 403; solo en la empresa **dueña** del número y solo a una empresa con
 préstamo activo de ese número que tenga un uso de conversación; si no, 422 `empresa_no_valida`;
 a una empresa retirada, 422 `empresa_retirada`).
 La conversación **pasa** a esa empresa: queda en la cola del préstamo, sin asignar, sin etiquetas,

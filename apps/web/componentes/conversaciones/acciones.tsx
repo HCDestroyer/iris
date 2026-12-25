@@ -842,13 +842,13 @@ function DialogoPasar(props: PropsDialogo) {
 
 /**
  * Empresas a las que se puede pasar esta conversación (contrato §15.3): las da el servidor
- * (`GET /conversaciones/{id}/empresas-destino`, con `conversaciones.transferir`); si la empresa no es
- * la dueña del número, la lista viene vacía. La opción solo aparece con la lista no vacía; si la
+ * (`GET /conversaciones/{id}/empresas-destino`, con `canales.prestar`: solo administración, y solo las
+ * empresas en las que también opera); si la empresa no es la dueña del número, la lista viene vacía. La opción solo aparece con la lista no vacía; si la
  * lectura falla, tampoco: nunca se ofrece una empresa que no se pudo comprobar.
  */
 function useEmpresasParaPasar(conv: Conversacion): EmpresaDestino[] {
     const { puede } = useSesion();
-    const habilitado = puede(["conversaciones.transferir"]) && !conv.soloLectura;
+    const habilitado = puede(["canales.prestar"]) && !conv.soloLectura;
     const id = conv.id;
     const [empresas, setEmpresas] = useState<{ id: number; lista: EmpresaDestino[] } | null>(null);
     useEffect(() => {

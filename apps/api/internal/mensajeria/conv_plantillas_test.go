@@ -260,7 +260,7 @@ func TestPlantillasConvNumeroPrestado(t *testing.T) {
 	r := c.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Soporte B " + pruebas.Unico()})
 	c.exigir(r, http.StatusCreated)
 	cola2 := int64(r.cuerpo["id"].(float64))
-	c.exigir(c.api(c.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", c.canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}),
+	c.exigir(c.api(c.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", c.canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}),
 		http.StatusOK, "estado", "activo")
 	// La dueña marca para conversaciones: la de soporte en es_MX, la de marketing y la pausada.
 	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.plantillas_whatsapp SET usos = '{conversaciones}'
