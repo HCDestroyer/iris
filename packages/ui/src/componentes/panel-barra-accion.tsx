@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { cn } from "../utilidades";
 
 /**
@@ -55,18 +55,15 @@ export function altoConIsla(elemento: HTMLElement, reserva: number): number {
 }
 
 /**
- * Barra de acción del teléfono (Argos `PanelBarraAccion`): una isla fija abajo, a 12 px de los
- * bordes y sobre el área segura, con la acción principal (botones de alto completo: 48 px). Si la
- * barra de navegación del teléfono está a la vista, va 8 px encima de ella. Mientras
- * se ve publica su alto en `--iris-barra-accion` (en `<html>`) para que el contenido deje ese
- * espacio abajo (`pb-[var(--iris-barra-accion)]`); al irse lo vuelve a 0. Desde 1024 px se oculta
- * (o queda en su lugar con `escritorio="en-linea"`).
+ * Publica en `--iris-barra-accion` (en `<html>`) lo que ocupa abajo una barra de acción fija
+ * (`PanelBarraAccion`, `AccionFija` del teléfono), contando la barra de navegación: el contenido del
+ * panel deja ese espacio. Se recalcula al cambiar de tamaño la barra, al cruzar 1024 px y cuando la
+ * barra de navegación aparece o cambia; al irse (o con `activa` en falso) vuelve a 0.
  */
-export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", className, ...props }: PropsPanelBarraAccion) {
-    const ref = useRef<HTMLDivElement>(null);
+export function usePublicarBarraAccion(ref: RefObject<HTMLElement | null>, activa = true): void {
     useEffect(() => {
         const elemento = ref.current;
-        if (!elemento || typeof window === "undefined") return undefined;
+        if (!activa || !elemento || typeof window === "undefined") return undefined;
         const raiz = document.documentElement;
         const publicar = () => {
             const reserva = Number.parseFloat(getComputedStyle(raiz).getPropertyValue("--iris-barra-navegacion")) || 0;
@@ -85,7 +82,20 @@ export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", cl
             window.removeEventListener(EVENTO_ISLA, publicar);
             raiz.style.setProperty(VARIABLE_BARRA_ACCION, "0px");
         };
-    }, []);
+    }, [ref, activa]);
+}
+
+/**
+ * Barra de acción del teléfono (Argos `PanelBarraAccion`): una isla fija abajo, a 12 px de los
+ * bordes y sobre el área segura, con la acción principal (botones de alto completo: 48 px). Si la
+ * barra de navegación del teléfono está a la vista, va 8 px encima de ella. Mientras
+ * se ve publica su alto en `--iris-barra-accion` (en `<html>`) para que el contenido deje ese
+ * espacio abajo (`pb-[var(--iris-barra-accion)]`); al irse lo vuelve a 0. Desde 1024 px se oculta
+ * (o queda en su lugar con `escritorio="en-linea"`).
+ */
+export function PanelBarraAccion({ etiqueta, children, escritorio = "oculta", className, ...props }: PropsPanelBarraAccion) {
+    const ref = useRef<HTMLDivElement>(null);
+    usePublicarBarraAccion(ref);
     return (
         <div
             ref={ref}
