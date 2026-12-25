@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.57.0](https://github.com/HCDestroyer/iris/compare/v0.56.0...v0.57.0) (2026-12-25)
+
+
+### Funcionalidades
+
+* **campo:** «Cómo llegar» abre primero el mapa de Iris ([#440](https://github.com/HCDestroyer/iris/issues/440)) ([c03a01c](https://github.com/HCDestroyer/iris/commit/c03a01cc4464bad76d2971385690bee0ec0cba97))
+* **campo:** B36 orden de cambio de tipo de servicio ([#442](https://github.com/HCDestroyer/iris/issues/442)) ([4cee6e1](https://github.com/HCDestroyer/iris/commit/4cee6e1bc4f3294559bc751efb9995a59196f8ed))
+* **web:** un solo «Programar visita» ([#441](https://github.com/HCDestroyer/iris/issues/441)) ([9c47ee5](https://github.com/HCDestroyer/iris/commit/9c47ee5e5774c89a18b4e82dbc3ddeb32825f2b4))
+
+
+### Correcciones
+
+* **campo:** programar visita coherente (horas, cuadrilla, tareas) ([#438](https://github.com/HCDestroyer/iris/issues/438)) ([91ba8a2](https://github.com/HCDestroyer/iris/commit/91ba8a29f01242c0368a8157064faa7b4645ca6d))
+* **campo:** seguimiento de B36 (idempotencia y prueba frágil) ([#443](https://github.com/HCDestroyer/iris/issues/443)) ([188aa82](https://github.com/HCDestroyer/iris/commit/188aa8293d4ead5432c62bd9d973da4d40c3ed4c))
+
 ## [0.56.0](https://github.com/HCDestroyer/iris/compare/v0.55.0...v0.56.0) (2026-12-24)
 
 
