@@ -41,7 +41,7 @@ func bytesLegibles(n int64) string {
 	} else {
 		s = fmt.Sprintf("%.0f", math.Floor(v))
 	}
-	return strings.Replace(s, ".", ",", 1) + " " + unidades[i]
+	return strings.Replace(s, ".", ",", 1) + " " + unidades[i] //nolint:gosec // n ≥ 1024: el ciclo corre al menos una vez e i queda en [0, len)
 }
 
 // porcentaje redondeado hacia abajo (un 79,9 % no es 80 %).

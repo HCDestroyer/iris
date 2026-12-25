@@ -305,7 +305,7 @@ func (m *Modulo) nuevoLeerCambios() *auditoria.Caso[EntradaCambios, Cambios] {
 				limite = 100
 			}
 			filas, err := q.CambiosDesde(ctx, campobd.CambiosDesdeParams{
-				TecnicoID: actor.ID, DespuesDe: desde, Limite: int32(limite + 1), //nolint:gosec // ≤ 201
+				TecnicoID: actor.ID, DespuesDe: desde, Limite: int32(limite + 1), // ≤ 201
 			})
 			if err != nil {
 				return Cambios{}, err

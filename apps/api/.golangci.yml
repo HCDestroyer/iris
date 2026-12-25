@@ -18,6 +18,10 @@ linters:
         linters: [gosec, errorlint]
       - path: internal/.*/bd/
         linters: [gosec]
+      # errcheck ≥ 1.30 marca recibir de un `chan error` sin usar el valor. Esperar a que una gorutina
+      # termine (o vaciar el canal al apagar) es intencional; `_ = <-c` lo prohíbe staticcheck (S1005).
+      - linters: [errcheck]
+        source: '^\s*(case\s+)?<-[\w.]+:?\s*(//.*)?$'
 formatters:
   enable:
     - gofmt

@@ -154,7 +154,7 @@ func nuevoBuscarManuales(*Modulo) *auditoria.Caso[EntradaBuscarManuales, ListaMa
 				limite = 20
 			}
 			fs, err := mensajeriabd.New(t).BuscarManuales(ctx, mensajeriabd.BuscarManualesParams{Empresa: a.empresa, IncluirInactivos: in.IncluirInactivos,
-				Q: strings.TrimSpace(in.Q), Etiqueta: strings.ToLower(strings.TrimSpace(in.Etiqueta)), Visibilidad: in.Visibilidad, Limite: int32(limite)}) //nolint:gosec // ≤ 100
+				Q: strings.TrimSpace(in.Q), Etiqueta: strings.ToLower(strings.TrimSpace(in.Etiqueta)), Visibilidad: in.Visibilidad, Limite: int32(limite)}) // ≤ 100
 			out := ListaManuales{Data: make([]ManualResumen, 0, len(fs))}
 			for _, f := range fs {
 				r := ManualResumen{ID: f.ID, Titulo: f.Titulo, Resumen: f.Resumen, Etiquetas: lista(f.Etiquetas), Equipo: f.Equipo, Visibilidad: f.Visibilidad,

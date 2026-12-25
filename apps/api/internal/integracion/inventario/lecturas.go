@@ -537,7 +537,7 @@ func nuevoTraslados(m *Modulo) *auditoria.Caso[EntradaTraslados, PaginaTraslados
 			}
 			filas, err := argosbd.New(t).TrasladosDeTecnico(ctx, argosbd.TrasladosDeTecnicoParams{
 				IDExterno: &v.IDExterno, Correo: v.Correo, EmpresaID: contexto.EmpresaDe(ctx), Estado: estado, AntesDe: antes,
-				Limite:      int32(limite + 1), //nolint:gosec // ≤ 101
+				Limite:      int32(limite + 1), // ≤ 101
 				CuadrillaID: cuadrilla,
 			})
 			if err != nil {

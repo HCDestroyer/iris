@@ -134,7 +134,7 @@ func nuevoIniciarCargaVinculos(m *Modulo) *auditoria.Caso[int64, ResultadoCargaV
 					return r, err
 				}
 			}
-			n32 := int32(n) //nolint:gosec // vínculos de una instalación
+			n32 := int32(n) // vínculos de una instalación
 			if _, err := t.Exec(ctx, `UPDATE integracion.conectores SET vinculos_carga_id = $2, vinculos_carga_n = $3 WHERE id = $1`,
 				conectorID, carga, n32); err != nil {
 				return r, err

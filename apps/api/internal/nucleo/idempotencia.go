@@ -199,7 +199,7 @@ func CasoConfirmado(ctx context.Context, conEfectos bool) {
 // nuevaReserva: token al azar de la reserva de una clave (columna reserva).
 func nuevaReserva() []byte {
 	b := make([]byte, 16)
-	_, _ = rand.Read(b) // crypto/rand.Read no falla (Go 1.24)
+	_, _ = rand.Read(b) // crypto/rand.Read no falla (desde Go 1.24)
 	return b
 }
 

@@ -366,7 +366,7 @@ func nuevoActualizarConexionMeta(m *Modulo) *auditoria.Caso[EntradaConexionMeta,
 				p.AppID, p.ConfigID, p.GraphVersion, p.ServicioUrl = antes.AppID, antes.ConfigID, antes.GraphVersion, antes.ServicioUrl
 			}
 			cambioApp, cambioSecretos := false, false
-			marca := map[string]string{"app_secret": "sin_cambio", "clave_enlace": "sin_cambio", "verify_token": "sin_cambio"}
+			marca := map[string]string{"app_secret": "sin_cambio", "clave_enlace": "sin_cambio", "verify_token": "sin_cambio"} //nolint:gosec // marca de auditoría («sin_cambio»), no los secretos
 			switch in.Modo {
 			case ModoMetaPropia:
 				if in.AppID == nil || !reDigitos.MatchString(*in.AppID) {
