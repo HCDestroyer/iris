@@ -189,7 +189,7 @@ func (m *Modulo) motivoGuardia(ctx context.Context, q *mensajeriabd.Queries, c *
 		}
 	}
 	if g.FallaMasiva && c.ClienteID != nil {
-		caido, err := q.RouterCaidoDelCliente(ctx, mensajeriabd.RouterCaidoDelClienteParams{ClienteID: *c.ClienteID, ServicioID: c.ServicioID})
+		caido, err := q.RouterCaidoDelCliente(ctx, mensajeriabd.RouterCaidoDelClienteParams{ClienteID: *c.ClienteID, Empresa: empresaDeConv(*c), ServicioID: c.ServicioID})
 		if err != nil {
 			return "", err
 		}

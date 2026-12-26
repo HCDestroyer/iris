@@ -167,7 +167,11 @@ WHERE coalesce(l.empresa_id, 0) = @empresa::bigint
   AND ((sqlc.narg('digitos')::text IS NULL AND sqlc.narg('texto')::text IS NULL)
        OR (sqlc.narg('digitos')::text IS NOT NULL AND strpos(regexp_replace(l.numero, '[^0-9]', '', 'g'), sqlc.narg('digitos')::text) > 0)
        OR (@con_nombres::boolean AND sqlc.narg('texto')::text IS NOT NULL AND EXISTS (SELECT 1 FROM integracion.argos_clientes c
-            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower(sqlc.narg('texto')::text)) > 0)))
+            WHERE c.id = l.cliente_id AND strpos(lower(c.nombre), lower(sqlc.narg('texto')::text)) > 0
+              -- Solo un cliente de la empresa (como el título de la llamada): si no, la búsqueda
+              -- revela el nombre de un cliente de otra. Sin empresa, solo sin empresas registradas.
+              AND (@empresa::bigint = 0 OR c.empresa_id = @empresa::bigint OR @empresa::bigint = ANY (c.empresas) OR c.sin_servicios)
+              AND (@empresa::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas)))))
   AND (sqlc.narg('hasta')::timestamptz IS NULL OR l.sono_en < sqlc.narg('hasta')::timestamptz)
   AND (sqlc.narg('cliente_id')::bigint IS NULL OR l.cliente_id = sqlc.narg('cliente_id')::bigint)
   AND (sqlc.narg('ticket_id')::bigint IS NULL OR l.ticket_id = sqlc.narg('ticket_id')::bigint)
