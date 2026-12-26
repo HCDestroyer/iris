@@ -241,7 +241,14 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
                 refrescos.push(t.id);
                 const x = t.clienteExterno;
                 const reciente = Date.now() - Date.parse(x.leidoEn) <= 15 * 60_000;
-                const r = x.anonimizado ? { resultado: "anonimizado" as const } : reciente ? { resultado: "vigente" as const } : (refrescosPedidos.shift() ?? { resultado: "actualizado" as const });
+                // El mismo orden que la API: sin el permiso, la copia vencida se devuelve como está.
+                const r = x.anonimizado
+                    ? { resultado: "anonimizado" as const }
+                    : reciente
+                      ? { resultado: "vigente" as const }
+                      : !puede("clientes.directorio")
+                        ? { resultado: "sin_permiso" as const }
+                        : (refrescosPedidos.shift() ?? { resultado: "actualizado" as const });
                 if (r.resultado === "actualizado") {
                     const f = buscarFicha(x);
                     if (f) t.clienteExterno = copiaExterna(f, x.servicio?.id);

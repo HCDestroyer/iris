@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { copiaExterna, ESTE, JUAN_SUR, SUR } from "./api-directorio";
-import { ADMIN, conSesion, EMPRESAS, simularApi, SOPORTE, type ApiFalsa, type OpcionesApi } from "./api-falsa";
+import { ADMIN, conSesion, CSRF, EMPRESAS, simularApi, SOPORTE, type ApiFalsa, type OpcionesApi } from "./api-falsa";
 import { abrirCuenta, accionFila, guardarIsla, selectorEmpresa } from "./ayudas";
 import { abrirSugerencias, buscarSugerencias, elegirOpcion } from "./controles";
 import { buscarDesbordes } from "./desbordes";
@@ -506,7 +506,7 @@ test.describe("ficha y bandeja", () => {
 
     test("sin clientes.directorio se ve la copia, sin pedir nada a los otros servidores", async ({ page, baseURL }) => {
         const api = await simularApi(page, { directorio: {} });
-        hacerExterno(api, 5, HORA);
+        const t = hacerExterno(api, 5, HORA);
         await conSesion(page.context(), baseURL ?? "", SOPORTE.correo);
         await page.goto("/tickets/5");
         const ficha = page.getByTestId("ficha-externa");
@@ -515,6 +515,12 @@ test.describe("ficha y bandeja", () => {
         await expect(ficha.getByRole("button", { name: /Actualizar|Ver dirección/ })).toHaveCount(0);
         expect(api.directorio.refrescos).toEqual([]);
         expect(api.directorio.lecturas).toEqual([]);
+        // Aunque alguien llame a la ruta a mano, la copia no cambia (igual que la API real).
+        const { estado, cuerpo } = await page.evaluate(async (csrf) => {
+            const r = await fetch("/api/v1/tickets/5/refrescar-cliente-externo", { method: "POST", headers: { "X-CSRF-Token": csrf } });
+            return { estado: r.status, cuerpo: (await r.json()) as { resultado: string; ticket: { clienteExterno?: { leidoEn: string } } } };
+        }, CSRF);
+        expect([estado, cuerpo.resultado, cuerpo.ticket.clienteExterno?.leidoEn]).toEqual([200, "sin_permiso", t.clienteExterno?.leidoEn]);
     });
 
     test("/ordenes/nueva desde un ticket externo no deja crear la orden", async ({ page, baseURL }) => {
