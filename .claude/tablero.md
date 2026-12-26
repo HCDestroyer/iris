@@ -19,7 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 95 % | 8 | 1 | 0 |
+| Clientes de otros Argos (directorio) | 95 % | 10 | 0 | 1 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -155,7 +155,9 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 | ✅ | Prueba de punta a punta contra Argos real (F1, argos-isp#529) | — | agente-mapa |
 | ✅ | Conexiones suficientes a la base en el worker (hallado en esa prueba) | #460 | agente-mapa |
 | ✅ | Encender: Iris informa la 0.20.0 | #459 | agente-mapa |
-| 🔵 | Contrato 0.20.1: `cliente_fuera_de_empresa` y segunda prueba real | rama `agente/contrato-0201` | agente-mapa |
+| ✅ | Contrato 0.20.1: `cliente_fuera_de_empresa` y segunda prueba real (argos-isp#530) | #462 | agente-mapa |
+| ✅ | Lo escrito al abrir una pantalla se perdía al arrancar el chat (hallado en esa prueba) | #461 | agente-mapa |
+| ⬜ | Encenderlo en producción: Iris 0.58.0, Argos ≥ 1.49.1 y sus pantallas de configuración | — | — |
 
 ## Pendientes del PM
 
