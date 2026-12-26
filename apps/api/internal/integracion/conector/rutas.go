@@ -60,7 +60,7 @@ type entradaWebhookHTTP struct {
 	ConectorID int64  `path:"conector_id" minimum:"1"`
 	WebhookID  string `header:"X-Webhook-Id" doc:"Id estable del webhook (deduplicación)"`
 	Timestamp  string `header:"X-Webhook-Timestamp" doc:"Segundos Unix del envío"`
-	Firma      string `header:"X-Webhook-Signature" doc:"v1=<hex(HMAC-SHA256(secreto, \"<timestamp>.<cuerpo>\"))>"`
+	Firma      string `header:"X-Webhook-Signature" doc:"v1=<hex(HMAC-SHA256(secreto, \"<timestamp>.<cuerpo>\"))>; con Argos (contrato 0.19.0 §1.6) también v2=<hex(HMAC-SHA256(secreto, \"<id>.<timestamp>.<cuerpo>\"))>, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma"`
 	RawBody    []byte
 }
 

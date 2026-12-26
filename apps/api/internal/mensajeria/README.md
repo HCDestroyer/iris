@@ -92,8 +92,10 @@ Emite (outbox; detalle en `.claude/integration/contratos/eventos.md`):
 
 Consume: `aviso.entregado`, `aviso.fallido`, `aviso.bloqueado` (solo los de origen `argos`) y `contacto.baja` (suscriptor
 `mensajeria.webhooks` en el relay de `cmd/worker`) para los webhooks hacia Argos (§6.6): cuerpo
-`{ id, evento, ocurrido_en, payload }`, `X-Webhook-Id` = `id` (el del evento del outbox), firma v1 con
-el secreto que Argos entregó en el canje, reintentos a 1 min, 5 min, 30 min, 2 h y 12 h, y solo al
+`{ id, evento, ocurrido_en, payload }`, `X-Webhook-Id` = `id` (el del evento del outbox, un UUID sin `.`), firma v1 con
+el secreto que Argos entregó en el canje (y, desde la 0.19.0 §1.6, también la v2 sobre el id, `v1=…,v2=…`, solo si
+Argos declara `capacidades.firma_v2` en `GET /integraciones/iris/estado`, guardada en `capacidades_firma_v2`; sin la
+marca, solo v1, y nunca deja de mandar la v1), reintentos a 1 min, 5 min, 30 min, 2 h y 12 h, y solo al
 conector Argos activo con contrato ≥ 0.6.0 (si no, `omitido`). Cada aviso emite un solo webhook final.
 `aviso.bloqueado` va solo a un conector con contrato ≥ 0.15.1 y con la empresa en su alcance.
 

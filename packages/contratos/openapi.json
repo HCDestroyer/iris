@@ -4609,6 +4609,10 @@
             "description": "Contrato 0.16.2 (§13.2): Iris acepta las causas acs_sin_parametro y acs_fallo en servicio.corte_manual_*; en false, Argos manda catv_no_soportado y smartolt_fallo en su lugar",
             "type": "boolean"
           },
+          "firma_v2": {
+            "description": "Contrato 0.19.0 (§1.6): Iris acepta la firma v2 en los webhooks Argos → Iris (si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan). Argos manda v1=…,v2=… solo con la marca en true",
+            "type": "boolean"
+          },
           "mensajeria": {
             "description": "Contrato 0.15.0 §13.3 (solo en GET …/capacidades, a un Argos ≥ 0.15.0): por empresa del alcance del conector, los canales por los que Iris entrega recordatorios y los códigos de §6.3 aprobados en cada uno. Ausente = entrega_auto false para todas",
             "items": {
@@ -4638,7 +4642,8 @@
           "adjuntos_ticket",
           "tipo_servicio",
           "corte_manual",
-          "corte_manual_causas_acs"
+          "corte_manual_causas_acs",
+          "firma_v2"
         ],
         "type": "object"
       },
@@ -56497,11 +56502,11 @@
             }
           },
           {
-            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
             "in": "header",
             "name": "X-Webhook-Signature",
             "schema": {
-              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
               "type": "string"
             }
           }
@@ -58173,11 +58178,11 @@
             }
           },
           {
-            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
             "in": "header",
             "name": "X-Webhook-Signature",
             "schema": {
-              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
               "type": "string"
             }
           }

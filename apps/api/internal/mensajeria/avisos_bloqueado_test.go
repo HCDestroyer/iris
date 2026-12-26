@@ -28,7 +28,7 @@ func conIris0150(c *mensajeria.Config) { c.ContratoIris = "0.15.0" }
 // acordado: con un Argos que habla la 0.18.0, aviso.bloqueado; con uno que habla la 0.15.0 (Argos 1.45),
 // aviso.fallido como en la 0.15.0.
 func TestBloqueCConLaVersionDeIris(t *testing.T) {
-	if argos.ContratoIris != "0.18.0" {
+	if argos.ContratoIris != "0.19.0" {
 		t.Fatalf("ContratoIris: %s", argos.ContratoIris)
 	}
 	for _, c := range []struct {
@@ -36,6 +36,7 @@ func TestBloqueCConLaVersionDeIris(t *testing.T) {
 		estado, motivo   string
 		bloqueo, fallido int
 	}{
+		{"0.19.0", "bloqueado", "canal_no_disponible", 1, 0},
 		{"0.18.0", "bloqueado", "canal_no_disponible", 1, 0},
 		{"0.15.0", "fallido", "rechazado_por_canal", 0, 1},
 	} {
