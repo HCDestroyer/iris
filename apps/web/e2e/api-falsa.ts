@@ -560,6 +560,9 @@ function problema(route: Route, p: Problema, cabeceras: Record<string, string> =
     });
 }
 
+const deExterno = (t: Schema<"Ticket">, q: URLSearchParams) =>
+    t.clienteExterno?.servidorUid === q.get("servidorUid") && t.clienteExterno.empresaId === Number(q.get("clienteExternoEmpresaId")) && t.clienteExterno.clienteId === Number(q.get("clienteExternoId"));
+
 const cookiesSesion = (valor: string) =>
     [`iris_sesion=${valor}; Path=/; HttpOnly; SameSite=Lax`, `iris_csrf=${CSRF}; Path=/; SameSite=Lax`].join("\n");
 
@@ -1212,6 +1215,11 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             if (metodo === "GET") {
                 if (!puede("tickets.ver")) return prohibido();
                 const q = url.searchParams;
+                // El historial de un cliente externo va con el trío completo (contrato §16).
+                const trio = ["servidorUid", "clienteExternoEmpresaId", "clienteExternoId"].filter((k) => q.get(k));
+                if (trio.length > 0 && (trio.length < 3 || q.get("clienteId"))) {
+                    return problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, errors: [{ field: "servidorUid", message: "van los tres juntos" }] });
+                }
                 // La API lee los arreglos separados por coma (explode=false): `estado=nuevo,abierto`.
                 if (q.getAll("estado").length > 1 || q.getAll("prioridad").length > 1) {
                     return problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, detail: "estado repetido" });
@@ -1225,7 +1233,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                     .filter((t) => !q.get("categoriaId") || t.categoriaId === Number(q.get("categoriaId")))
                     .filter((t) => !q.get("asignadoA") || t.asignadoA === Number(q.get("asignadoA")))
                     .filter((t) => !q.get("clienteId") || t.clienteId === Number(q.get("clienteId")))
-                    .filter((t) => !q.get("servidorUid") || (t.clienteExterno?.servidorUid === q.get("servidorUid") && t.clienteExterno.clienteId === Number(q.get("clienteExternoId"))))
+                    .filter((t) => !q.get("servidorUid") || deExterno(t, q))
                     .filter((t) => q.get("sinAsignar") !== "true" || t.asignadoA === null)
                     .filter((t) => !q.get("ticketPadreId") || t.ticketPadreId === Number(q.get("ticketPadreId")))
                     .filter((t) => !texto || t.numero.toLowerCase().includes(texto) || t.asunto.toLowerCase().includes(texto))

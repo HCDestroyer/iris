@@ -19,7 +19,7 @@ Es la hoja completa de un caso: los datos del cliente, la conversación con él,
 9. Si dos tickets son el mismo caso, usa **Fusionar** y escribe el número del ticket que se queda (por ejemplo TK-000123).
 10. **Reabrir** devuelve un ticket resuelto a abierto. **Cerrar** lo termina; si no estaba resuelto, pide el motivo.
 
-## Si el cliente es de otro servidor Argos
+### Si el cliente es de otro servidor Argos
 
 La tarjeta **Cliente** dice de qué servidor es y lleva la etiqueta **Solo atención**: las visitas, los cobros, las activaciones y los equipos se hacen en su Argos, así que aquí no hay **Crear orden**.
 

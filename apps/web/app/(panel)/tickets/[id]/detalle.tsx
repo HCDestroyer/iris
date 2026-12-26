@@ -35,7 +35,7 @@ import {
     useAhora,
 } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
-import { contactoConServidor, esExterno, ticketTrasRefresco } from "@/lib/directorio/directorio";
+import { contactoConServidor, esExterno, respuestaRecortada, ticketTrasRefresco } from "@/lib/directorio/directorio";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { ErrorApi } from "@/lib/api/errores";
 import { formatearFecha, haceCuanto } from "@/lib/fechas";
@@ -195,7 +195,8 @@ function Detalle({ id }: { id: number }) {
     const verHorus = enlaceHorusTicket(enlaces, t.origen);
 
     const alHecho = (nuevo: Ticket) => {
-        ticket.reemplazar(nuevo);
+        if (respuestaRecortada(nuevo)) void ticket.refrescar();
+        else ticket.reemplazar(nuevo);
         void mensajes.refrescar();
         void eventos.refrescar();
     };

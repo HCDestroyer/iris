@@ -15,7 +15,7 @@ Registrar un caso de soporte cuando el cliente llama, escribe o se acerca. Es un
 7. Si no es cliente de Argos, deja el cliente vacío y llena **Datos de contacto**: nombre, teléfono o correo.
 8. Pulsa **Crear ticket**. Se abre su ficha.
 
-## Clientes de otros servidores Argos
+### Clientes de otros servidores Argos
 
 Si tu empresa tiene varios servidores Argos, puedes abrirle un ticket a un cliente de cualquiera de ellos.
 

@@ -229,6 +229,12 @@ type TicketExterno = Pick<Schema<"Ticket">, "soloAtencion" | "clienteExterno">;
 /** ¿El ticket es de un cliente de otro servidor? */
 export const esExterno = (t: TicketExterno): boolean => Boolean(t.soloAtencion || t.clienteExterno);
 
+/**
+ * La API repitió una respuesta guardada (misma `Idempotency-Key`): la de un ticket externo llega sin
+ * contacto ni `clienteExterno`. No se pinta: se vuelve a leer el ticket.
+ */
+export const respuestaRecortada = (t: TicketExterno): boolean => Boolean(t.soloAtencion) && !t.clienteExterno;
+
 /** El nombre del servidor para la lista y la ficha; null si el cliente es de este Argos o no tiene. */
 export function servidorDeTicket(t: TicketExterno): string | null {
     return esExterno(t) ? (t.clienteExterno?.servidorNombre ?? "Otro servidor") : null;
@@ -246,7 +252,8 @@ export function contactoPropio(t: Pick<Schema<"Ticket">, "contacto" | "clienteEx
     const x = t.clienteExterno;
     const c = t.contacto;
     const nombreCopiado = x?.nombre?.slice(0, 120).trim() ?? null;
-    const distinto = (a: string | null, b: string | null | undefined) => (a !== null && a !== (b ?? null) ? a : null);
+    // La copia puede traer el teléfono o el correo vacíos: vacío no es un dato escrito a mano.
+    const distinto = (a: string | null, b: string | null | undefined) => (a && a !== b ? a : null);
     const nombre = distinto(c.nombre, nombreCopiado);
     const telefono = distinto(c.telefono, x?.telefono);
     const correo = distinto(c.correo, x?.correo);

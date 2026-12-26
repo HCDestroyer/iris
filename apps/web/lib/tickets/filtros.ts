@@ -47,8 +47,8 @@ export function consultaDeFiltros(f: Filtros, usuarioId: number): ConsultaTicket
 }
 
 /** Historial de un cliente de otro servidor Argos: el filtro nunca es solo el número de cliente. */
-export function consultaExterna(r: RefExterna): Pick<ConsultaTickets, "servidorUid" | "clienteExternoId"> {
-    return { servidorUid: r.servidorUid, clienteExternoId: r.clienteId };
+export function consultaExterna(r: RefExterna): Pick<ConsultaTickets, "servidorUid" | "clienteExternoEmpresaId" | "clienteExternoId"> {
+    return { servidorUid: r.servidorUid, clienteExternoEmpresaId: r.empresaId, clienteExternoId: r.clienteId };
 }
 
 export type Vista = { id: string; nombre: string; filtros: Filtros; propia: boolean };

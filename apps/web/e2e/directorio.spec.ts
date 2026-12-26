@@ -279,6 +279,9 @@ test.describe("ficha y bandeja", () => {
         // Otro 877, de Servidor Este: no es del mismo cliente.
         const ajeno = hacerExterno(api, 7, HORA);
         if (ajeno.clienteExterno) ajeno.clienteExterno = { ...ajeno.clienteExterno, servidorUid: ESTE.servidorUid, servidorNombre: ESTE.nombre };
+        // Ni el 877 de otra empresa del mismo servidor.
+        const otraEmpresa = hacerExterno(api, 8, HORA);
+        if (otraEmpresa.clienteExterno) otraEmpresa.clienteExterno = { ...otraEmpresa.clienteExterno, empresaId: 2, empresaNombre: "Cable Costa" };
         await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
         await page.goto("/tickets/6");
         const ficha = page.getByTestId("ficha-externa");
@@ -358,6 +361,50 @@ test.describe("ficha y bandeja", () => {
         await page.reload();
         await expect(ficha.getByTestId("cliente-anonimizado")).toBeVisible();
         expect(api.directorio.refrescos).toEqual([5]);
+    });
+
+    test("una acción repetida con la misma clave llega sin los datos del cliente: se relee el ticket", async ({ page, baseURL }) => {
+        const api = await simularApi(page, { directorio: {} });
+        hacerExterno(api, 5, 0);
+        await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets/5");
+        const ficha = page.getByTestId("ficha-externa");
+        await expect(ficha).toContainText("Juan Pérez López");
+        const claves: (string | undefined)[] = [];
+        await page.route("**/api/v1/tickets/5/escalar", async (ruta) => {
+            claves.push(ruta.request().headers()["idempotency-key"]);
+            // La primera llegó, pero su respuesta se perdió; al repetir, la API contesta la guardada, recortada.
+            if (claves.length === 1) return ruta.abort();
+            const t = api.tickets.find((x) => x.id === 5);
+            if (!t) throw new Error("falta el ticket");
+            Object.assign(t, { version: t.version + 1, prioridad: "alta", nivelEscalamiento: 1 });
+            const { clienteExterno: _sinCopia, ...resto } = t;
+            return ruta.fulfill({ json: { ...resto, contacto: { nombre: null, telefono: null, correo: null, verificado: true } } });
+        });
+        await page.getByRole("toolbar", { name: "Acciones del ticket" }).getByRole("button", { name: "Escalar" }).click();
+        const dialogo = page.getByRole("dialog", { name: "Escalar ticket" });
+        await dialogo.getByLabel("Motivo").fill("Sigue sin servicio");
+        await dialogo.getByRole("button", { name: "Escalar" }).click();
+        await expect(dialogo.getByText(/No se pudo escalar/)).toBeVisible();
+        await dialogo.getByRole("button", { name: "Escalar" }).click();
+        await expect(dialogo).toHaveCount(0);
+        await expect(page.getByText("Escalado 1 vez")).toBeVisible();
+        await expect(ficha).toContainText("Juan Pérez López");
+        expect(claves).toHaveLength(2);
+        expect(claves[0]).toBe(claves[1]);
+    });
+
+    test("sin teléfono ni correo en la copia no hay «Llamar»", async ({ page, baseURL }) => {
+        const api = await simularApi(page, { directorio: {} });
+        const t = hacerExterno(api, 5, 0);
+        if (t.clienteExterno) t.clienteExterno = { ...t.clienteExterno, telefono: "", correo: null };
+        t.contacto = { nombre: t.contacto.nombre, telefono: "", correo: null, verificado: true };
+        await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets/5");
+        const ficha = page.getByTestId("ficha-externa");
+        await expect(ficha.getByRole("button", { name: "Actualizar" })).toBeVisible();
+        await expect(ficha.getByRole("link", { name: "Llamar" }).or(ficha.getByRole("button", { name: "Llamar" }))).toHaveCount(0);
+        await expect(ficha.getByTestId("contacto-del-ticket")).toHaveCount(0);
     });
 
     test("sin clientes.directorio se ve la copia, sin pedir nada a los otros servidores", async ({ page, baseURL }) => {

@@ -17,6 +17,7 @@ import {
     nombresServidores,
     reducirBusqueda,
     refDeFila,
+    respuestaRecortada,
     textoFallo,
     ticketTrasRefresco,
     type ClienteDirectorio,
@@ -75,7 +76,7 @@ describe("identidad del cliente externo", () => {
         for (const q of [`clienteExternoId=877`, `servidorUid=${SUR}&clienteExternoId=877`, `servidorUid=no&clienteExternoEmpresaId=1&clienteExternoId=877`, `servidorUid=${SUR}&clienteExternoEmpresaId=1&clienteExternoId=8e2`]) {
             expect(externoDeParametros(new URLSearchParams(q))).toBeNull();
         }
-        expect(consultaExterna(r)).toMatchObject({ servidorUid: SUR, clienteExternoId: 877 });
+        expect(consultaExterna(r)).toEqual({ servidorUid: SUR, clienteExternoEmpresaId: 1, clienteExternoId: 877 });
     });
 
     it("al crear, van solo los ids del externo: ni clienteId, ni servicioId, ni contacto", () => {
@@ -205,6 +206,8 @@ describe("ticket de un cliente externo", () => {
         expect(contactoConServidor({ contacto })).toBe("Juan");
         expect(contactoConServidor({ soloAtencion: true, clienteExterno: { ...copia, nombre: null, anonimizado: true }, contacto: { ...contacto, nombre: null } })).toBe("Cliente de Servidor Sur");
         expect(contactoPropio({ clienteExterno: copia, contacto })).toBeNull();
+        expect(contactoPropio({ clienteExterno: { ...copia, telefono: null }, contacto: { ...contacto, telefono: "", correo: "" } })).toBeNull();
+        expect([{ soloAtencion: true }, { soloAtencion: true, clienteExterno: copia }, {}].map(respuestaRecortada)).toEqual([true, false, false]);
         expect(contactoPropio({ clienteExterno: copia, contacto: { ...contacto, telefono: "4444 5555" } })).toMatchObject({ nombre: null, telefono: "4444 5555" });
     });
 
