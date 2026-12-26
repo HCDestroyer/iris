@@ -62,10 +62,10 @@ type PrestamoPropio struct {
 type Prestamo struct {
 	CanalID                int64      `json:"canalId"`
 	EmpresaID              int64      `json:"empresaId"`
-	EmpresaNombre          string     `json:"empresaNombre"`
+	EmpresaNombre          string     `json:"empresaNombre" doc:"«Otra empresa» si quien mira no opera en ella"`
 	Usos                   []string   `json:"usos"`
 	ColaID                 *int64     `json:"colaId" nullable:"true"`
-	ColaNombre             *string    `json:"colaNombre" nullable:"true"`
+	ColaNombre             *string    `json:"colaNombre" nullable:"true" doc:"null si quien mira no opera en la empresa"`
 	AvisosEmpresa          bool       `json:"avisosEmpresa"`
 	Estado                 string     `json:"estado" enum:"activo,revocado"`
 	PrestadoEn             time.Time  `json:"prestadoEn"`
@@ -204,10 +204,19 @@ func prestamosDe(ctx context.Context, q *mensajeriabd.Queries, canal int64) ([]P
 	}
 	out := make([]Prestamo, 0, len(fs))
 	for _, f := range fs {
-		out = append(out, aPrestamo(f))
+		p := aPrestamo(f)
+		// De una empresa en la que no opera quien mira (un préstamo de antes de canales.prestar o de
+		// alguien global), solo el id: ni su nombre ni el de su cola.
+		if !operaEn(ctx, p.EmpresaID) {
+			p.EmpresaNombre, p.ColaNombre = EmpresaAjena, nil
+		}
+		out = append(out, p)
 	}
 	return out, nil
 }
+
+// EmpresaAjena es el nombre que se muestra de una empresa en la que no se opera.
+const EmpresaAjena = "Otra empresa"
 
 // EntradaCanalPrestamos es un número por id.
 type EntradaCanalPrestamos struct {
@@ -414,11 +423,10 @@ func nuevoRevocarPrestamo(m *Modulo) *auditoria.Caso[EntradaRevocarPrestamo, Pre
 	return auditoria.Nuevo(auditoria.Caso[EntradaRevocarPrestamo, Prestamo]{
 		Accion: "canales.revocar_prestamo", Permiso: nucleo.PermCanalesPrestar,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaRevocarPrestamo) (Prestamo, error) {
+			// Revocar protege a la dueña: basta canales.prestar en ella, aunque no opere en la empresa que
+			// lo usa (así corta también los préstamos que hizo un supervisor antes de canales.prestar).
 			f, err := m.canalDeDuena(ctx, t, in.ID)
 			if err != nil {
-				return Prestamo{}, err
-			}
-			if err := exigirOperaEn(ctx, in.EmpresaID); err != nil {
 				return Prestamo{}, err
 			}
 			q := mensajeriabd.New(t)

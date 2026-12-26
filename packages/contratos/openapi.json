@@ -33783,6 +33783,7 @@
             ]
           },
           "colaNombre": {
+            "description": "null si quien mira no opera en la empresa",
             "type": [
               "string",
               "null"
@@ -33797,6 +33798,7 @@
             "type": "integer"
           },
           "empresaNombre": {
+            "description": "«Otra empresa» si quien mira no opera en ella",
             "type": "string"
           },
           "estado": {
@@ -62966,7 +62968,7 @@
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/{empresa}/revocar": {
       "post": {
-        "description": "Permiso: `canales.prestar`. Solo quien opera en las dos empresas (si no, 403). Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
+        "description": "Permiso: `canales.prestar`. Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
         "operationId": "revocarPrestamoCanal",
         "parameters": [
           {

@@ -1561,9 +1561,13 @@ préstamo, ver sus opciones y pasar conversaciones a otra empresa es **solo de a
 permiso `canales.prestar`, que solo tiene el rol base `admin` (sensible: MFA y re-autenticación en
 una sesión del autologin). Además, como al copiar la centralita, hay que **operar en las dos
 empresas**: la dueña (la activa) y la que recibe el número (`empresas.todas`, o asignada a las dos).
-Un `supervisor` (con `canales.configurar`) ve la lista de préstamos, pero no presta, no revoca ni
+**Revocar** es la excepción: protege a la dueña, así que basta `canales.prestar` en ella aunque no
+opere en la empresa que lo usa (corta también los préstamos hechos antes de este permiso). Un
+`supervisor` (con `canales.configurar`) ve la lista de préstamos, pero no presta, no revoca ni
 pasa: 403. La comprobación de la empresa destino va **antes** de leerla: a quien no opera en ella,
-403 sin confirmar si existe, su nombre ni sus colas.
+403 sin confirmar si existe, su nombre ni sus colas. En la lista (y en la respuesta de prestar y
+revocar), de una empresa en la que no opera quien mira solo va el id: `empresaNombre` =
+«Otra empresa» y `colaNombre` = null.
 
 Endpoints (todos **en la empresa dueña** y solo personas; de otra empresa, 404):
 
@@ -1572,7 +1576,7 @@ Endpoints (todos **en la empresa dueña** y solo personas; de otra empresa, 404)
 | `GET /canales/{id}/prestamos` | `canales.configurar`. `{ data: Prestamo[], nextCursor: null }` (activos y revocados) |
 | `GET /canales/{id}/prestamos/opciones` | `canales.prestar`. `{ empresas: [{ id, nombre, colas: [{ id, nombre }] }] }`: las otras empresas **activas** **en las que opera quien presta** de la instalación (una retirada, contrato con Argos 0.18.0 §2.5, no sale) con sus colas activas (para «Agregar empresa» y «Cola en …») |
 | `POST /canales/{id}/prestamos` | `canales.prestar` y operar en `empresaId` (si no, 403). `{ empresaId, usos[], colaId, version? }` crea o cambia el préstamo (`version` obligatoria si ya existe; 0/ausente para uno nuevo; uno revocado se vuelve a activar) → `Prestamo`. Evento `canal_mensajeria.prestado` `{ canal_id, empresa_id (dueña), prestatario_id, usos, cola_id, nuevo }` |
-| `POST /canales/{id}/prestamos/{empresa}/revocar` | `canales.prestar` y operar en `{empresa}` (si no, 403). `{ version, motivo }` (motivo 5–300, la confirmación) → `Prestamo`. Evento `canal_mensajeria.prestamo_revocado` `{ canal_id, empresa_id, prestatario_id, motivo, conversaciones_cerradas, avisos_cancelados }` |
+| `POST /canales/{id}/prestamos/{empresa}/revocar` | `canales.prestar` (en la dueña; no hace falta operar en `{empresa}`). `{ version, motivo }` (motivo 5–300, la confirmación) → `Prestamo`. Evento `canal_mensajeria.prestamo_revocado` `{ canal_id, empresa_id, prestatario_id, motivo, conversaciones_cerradas, avisos_cancelados }` |
 
 Validaciones: la empresa existe y no es la dueña (422 `empresa_no_valida`); no está retirada
 (contrato con Argos 0.18.0 §2.5: sus datos solo se leen; 422 `empresa_retirada`); la cola es de **esa**
@@ -1647,7 +1651,10 @@ emite nada.
 conversación, 404) → `{ data: [{ empresaId, nombre }], nextCursor: null }`: las empresas con
 préstamo activo del número, un uso de conversación (`soporte`, `cobros` o `ventas`) y **en las que
 opera quien pregunta**. `[]` si la conversación no es de la dueña del número o no hay ninguna. El
-panel muestra «Pasar a otra empresa» solo con `canales.prestar` y la lista no vacía.
+panel muestra «Pasar a otra empresa» solo con `canales.prestar` y la lista no vacía. Como `canales.prestar` es
+sensible, en una sesión abierta desde Argos esta lectura y las opciones del préstamo responden 403
+`reautenticacion_requerida`: el panel no lo oculta, muestra «Confirma tu contraseña» con la acción
+para confirmarla y vuelve a leer.
 
 **Pasar a otra empresa** — `POST /conversaciones/{id}/pasar-empresa` `{ version, empresaId, nota? }`
 (`canales.prestar` y operar en `empresaId`, si no 403; solo en la empresa **dueña** del número y solo a una empresa con

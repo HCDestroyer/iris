@@ -15,7 +15,7 @@ Arriba, **Lista para atender por WhatsApp · N de 6** dice qué falta, en orden 
 3. Si eliges la API, va por pasos (arriba ves en cuál vas): **Elegir modo**, **En Meta**, **Datos**, **Webhook** y **Probar**. **Siguiente** revisa el paso antes de avanzar; en **Probar** revisas el resumen y pulsas **Guardar y probar**. **Cómo conectar WhatsApp** es la guía paso a paso dentro de Iris.
 4. Cada número es una fila: tocarla abre su ficha, con las pestañas **Conexión**, **Uso y horario**, **Llamadas** y **Compartir**. El menú **⋯** de la fila lleva a las mismas partes y, si toca, a **Activar**, **Reconectar** o **Traer historial**.
 5. En **Uso y horario** eliges su cola, su horario y qué hace fuera de horario; en **Llamadas**, si recibe llamadas.
-6. Si otra empresa de tu grupo debe usar el mismo número, compártelo desde la pestaña **Compartir**. Solo un administrador que trabaja en las dos empresas puede compartirlo, dejar de compartirlo o pasarle conversaciones: solo verás las empresas en las que trabajas. Un supervisor no ve **Compartir**.
+6. Si otra empresa de tu grupo debe usar el mismo número, compártelo desde la pestaña **Compartir**. Solo un administrador que trabaja en las dos empresas puede compartirlo o pasarle conversaciones (para dejar de compartirlo basta ser administrador de tu empresa): solo verás las empresas en las que trabajas. Un supervisor no ve **Compartir**.
 
 ## Qué significa cada estado
 

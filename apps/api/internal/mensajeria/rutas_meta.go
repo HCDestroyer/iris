@@ -187,7 +187,7 @@ func (m *Modulo) registrarMeta(api huma.API) {
 	})
 	rev := op("revocarPrestamoCanal", http.MethodPost, "/canales/{id}/prestamos/{empresa}/revocar", "Dejar de compartir un número con una empresa",
 		nucleo.PermCanalesPrestar, http.StatusOK, http.StatusNotFound, http.StatusConflict)
-	rev.Description += " Solo quien opera en las dos empresas (si no, 403). Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. " +
+	rev.Description += " Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. " +
 		"Evento `canal_mensajeria.prestamo_revocado`."
 	huma.Register(api, rev, func(ctx context.Context, in *entradaRevocarHTTP) (*cuerpo[Prestamo], error) {
 		return responder(k.RevocarPrestamo.Ejecutar(ctx, EntradaRevocarPrestamo{ID: in.ID, EmpresaID: in.Empresa, Version: in.Body.Version, Motivo: in.Body.Motivo}))

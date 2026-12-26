@@ -117,15 +117,10 @@ func TestPrestamoSoloAdministradoresDeLasDosEmpresas(t *testing.T) {
 	if cuantos, _ := prestamosA(3); cuantos != 0 {
 		t.Fatal("se prestó a la 3 sin operar en ella")
 	}
-	// Con el préstamo a la 3 (lo hace el admin global), ese admin no lo revoca ni le pasa conversaciones,
-	// y la 3 no le sale como destino.
+	// Con el préstamo a la 3 (lo hace el admin global), ese admin no le pasa conversaciones, la 3 no le
+	// sale como destino y en la lista de préstamos no ve su nombre ni el de su cola (solo el id).
 	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 3, "usos": []string{"soporte"},
 		"colaId": cola3}), http.StatusOK)
-	p.exigir(p.api(adm12, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/3/revocar", p.canal.ID), map[string]any{"version": version(3),
-		"motivo": "Ya tienen su propio número"}), http.StatusForbidden)
-	if _, activo := prestamosA(3); !activo {
-		t.Fatal("revocó el préstamo a la 3 sin operar en ella")
-	}
 	d = p.api(adm12, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c), nil)
 	p.exigir(p.api(adm12, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c), map[string]any{"version": d.cuerpo["version"], "empresaId": 3}),
 		http.StatusForbidden)
@@ -136,6 +131,40 @@ func TestPrestamoSoloAdministradoresDeLasDosEmpresas(t *testing.T) {
 	p.exigir(ed, http.StatusOK)
 	if s := cadena(ed.cuerpo); !strings.Contains(s, `"empresaId":2`) || strings.Contains(s, `"empresaId":3`) {
 		t.Fatalf("destinos del admin de la 1 y la 2: %s", s)
+	}
+	lista := func(quien persona) map[float64]map[string]any {
+		t.Helper()
+		l := p.api(quien, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil)
+		p.exigir(l, http.StatusOK)
+		por := map[float64]map[string]any{}
+		for _, x := range l.cuerpo["data"].([]any) {
+			pr := x.(map[string]any)
+			por[pr["empresaId"].(float64)] = pr
+		}
+		return por
+	}
+	for _, quien := range []persona{adm12, p.supervisor} {
+		l := lista(quien)
+		if l[3] == nil || l[3]["empresaNombre"] != "Otra empresa" || l[3]["colaNombre"] != nil || l[3]["colaId"] != float64(cola3) {
+			t.Fatalf("préstamo a la 3 visto sin operar en ella: %v", l[3])
+		}
+		if s := fmt.Sprint(l); strings.Contains(s, "Empresa 3") || strings.Contains(s, "Soporte Tres") {
+			t.Fatalf("la lista deja ver la empresa 3: %s", s)
+		}
+	}
+	if l := lista(adm12); l[2]["empresaNombre"] != "Empresa 2" || l[2]["colaNombre"] == nil {
+		t.Fatalf("préstamo a la 2 (opera en ella): %v", l[2])
+	}
+	if l := lista(p.adminPrestamo()); l[3]["empresaNombre"] != "Empresa 3" || l[3]["colaNombre"] == nil {
+		t.Fatalf("préstamo a la 3 visto por el admin global: %v", l[3])
+	}
+	// Revocar protege a la dueña: basta canales.prestar en ella, aunque no opere en la 3 (y la respuesta
+	// tampoco dice su nombre).
+	r = p.api(adm12, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/3/revocar", p.canal.ID), map[string]any{"version": version(3),
+		"motivo": "Ya tienen su propio número"})
+	p.exigir(r, http.StatusOK, "estado", "revocado", "empresaNombre", "Otra empresa")
+	if _, activo := prestamosA(3); activo {
+		t.Fatal("el préstamo a la 3 sigue activo")
 	}
 
 	// 4. Con acceso a las dos: cambia el préstamo, pasa la conversación y revoca.

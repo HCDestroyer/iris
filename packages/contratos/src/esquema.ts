@@ -3140,7 +3140,7 @@ export interface paths {
         put?: never;
         /**
          * Dejar de compartir un número con una empresa
-         * @description Permiso: `canales.prestar`. Solo quien opera en las dos empresas (si no, 403). Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.
+         * @description Permiso: `canales.prestar`. Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.
          */
         post: operations["revocarPrestamoCanal"];
         delete?: never;
@@ -22265,11 +22265,13 @@ export interface components {
             canalId: number;
             /** Format: int64 */
             colaId: number | null;
+            /** @description null si quien mira no opera en la empresa */
             colaNombre: string | null;
             /** Format: int64 */
             conversacionesAbiertas: number;
             /** Format: int64 */
             empresaId: number;
+            /** @description «Otra empresa» si quien mira no opera en ella */
             empresaNombre: string;
             /** @enum {string} */
             estado: "activo" | "revocado";
