@@ -31,6 +31,7 @@ test.describe("Plantilla de WhatsApp abierta desde Argos", () => {
     test("autologin: activa la empresa de la plantilla, limpia la URL y muestra la ficha", async ({ page }) => {
         const api = await preparar(page);
         await page.goto(`/sso/entrar#${TICKETS.plantilla}`);
+        await page.getByRole("button", { name: /^Continuar como / }).click();
         await expect(page).toHaveURL(new RegExp(`${FICHA}$`));
         await expect(page.getByRole("heading", { name: "Aviso de corte", level: 1 })).toBeVisible();
         expect(await page.evaluate(() => localStorage.getItem("iris-empresa"))).toBe("20");
@@ -45,6 +46,7 @@ test.describe("Plantilla de WhatsApp abierta desde Argos", () => {
     test("un destino con algo de más (fuera del patrón) va al inicio", async ({ page }) => {
         const api = await preparar(page);
         await page.goto(`/sso/entrar#${TICKETS.plantillaMala}`);
+        await page.getByRole("button", { name: /^Continuar como / }).click();
         await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
         expect(lecturasFicha(api)).toHaveLength(0);
     });
@@ -52,6 +54,7 @@ test.describe("Plantilla de WhatsApp abierta desde Argos", () => {
     test("sin plantillas_whatsapp.ver: «Sin permiso», aunque llegue desde Argos", async ({ page }) => {
         await preparar(page);
         await page.goto(`/sso/entrar#${TICKETS.plantillaSinPermiso}`);
+        await page.getByRole("button", { name: /^Continuar como / }).click();
         await expect(page).toHaveURL(new RegExp(`${FICHA}$`));
         await expect(page.getByText("No tienes permiso para ver esta sección")).toBeVisible();
         await esperarSinDesbordes(page);

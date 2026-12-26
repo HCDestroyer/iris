@@ -21,7 +21,7 @@ import (
 // ComponenteSalud es una pieza de la instalación con su estado. La lista no es fija: el panel pinta
 // cualquiera.
 type ComponenteSalud struct {
-	Clave      string             `json:"clave" doc:"Identificador estable: api, postgres, redis, cola:<nombre>, outbox, worker, mensajeria, turn, cron:<trabajo>, respaldos, cpu, memoria, disco, disco_base"`
+	Clave      string             `json:"clave" doc:"Identificador estable: api, postgres, redis, ip_clientes, cola:<nombre>, outbox, worker, mensajeria, turn, cron:<trabajo>, respaldos, cpu, memoria, disco, disco_base"`
 	Nombre     string             `json:"nombre" doc:"Nombre para mostrar"`
 	Estado     string             `json:"estado" enum:"ok,degradado,caido,desconocido"`
 	Detalle    string             `json:"detalle" doc:"Frase en español sencillo, sin secretos, hosts ni rutas del servidor"`
@@ -168,7 +168,37 @@ func (m *Modulo) chequeos() []chequeo {
 		{grupo: "host", clave: "memoria", nombre: "Memoria", alVencer: EstadoDesconocido, correr: m.chequeoMemoria},
 		{grupo: "host", clave: "disco", nombre: "Disco de datos", alVencer: EstadoDesconocido, correr: m.chequeoDisco},
 	}
+	if m.cfg.IPsDeInicioDeSesion != nil {
+		cs = append(cs, chequeo{grupo: "nucleo", clave: "ip_clientes", nombre: "IP de los clientes", alVencer: EstadoDesconocido, correr: m.chequeoIPClientes})
+	}
 	return cs
+}
+
+// VentanaIPClientes: un inicio de sesión con una IP que no identifica al cliente en este tiempo
+// deja «IP de los clientes» degradado.
+const VentanaIPClientes = 24 * time.Hour
+
+// chequeoIPClientes avisa si los inicios de sesión llegan con la IP del gateway de Docker o de un
+// proxy (el proxy del host no está en IRIS_PROXIES_CONFIABLES): entonces los límites por IP no
+// pueden distinguir a los clientes y Iris los apaga (identidad/limites_acceso.go). Identidad solo
+// lo informa cuando varios usuarios distintos entraron así (identidad.UsuariosParaAvisoIP): un
+// contenedor o una prueba suelta desde la red del compose no lo dispara.
+func (m *Modulo) chequeoIPClientes(context.Context) []ComponenteSalud {
+	atribuible, noAtribuible := m.cfg.IPsDeInicioDeSesion()
+	ahora := m.cfg.Reloj()
+	switch {
+	case !noAtribuible.IsZero() && ahora.Sub(noAtribuible) < VentanaIPClientes:
+		c := componente("ip_clientes", "IP de los clientes", EstadoDegradado,
+			"Los inicios de sesión llegan con la IP del gateway de Docker o de un proxy, no con la de cada persona: Iris no puede frenar los intentos por IP. "+
+				"Pon la IP del proxy del host (el gateway de la red de Docker) en IRIS_PROXIES_CONFIABLES e IRIS_WEB_PROXIES_CONFIABLES y reinicia")
+		desde := noAtribuible.UTC()
+		c.Desde = &desde
+		return []ComponenteSalud{c}
+	case !atribuible.IsZero():
+		return []ComponenteSalud{componente("ip_clientes", "IP de los clientes", EstadoOK, "Los inicios de sesión llegan con la IP de cada persona")}
+	default:
+		return []ComponenteSalud{componente("ip_clientes", "IP de los clientes", EstadoDesconocido, "Todavía no hubo inicios de sesión desde que arrancó la API")}
+	}
 }
 
 // Núcleo ---------------------------------------------------------------------------------------

@@ -182,6 +182,17 @@ export const CATALOGO_AJUSTES: readonly PantallaAjustes[] = [
         porEmpresa: false,
     },
     {
+        id: "seguridad",
+        href: "/administracion/seguridad",
+        titulo: "Seguridad",
+        descripcion: "Exigir la verificación en dos pasos a los administradores y ver quién todavía no la tiene.",
+        grupo: "equipo",
+        icono: KeyRound,
+        palabras: ["mfa", "verificacion en dos pasos", "doble factor", "2fa", "totp", "administradores", "contrasena"],
+        permisos: ["seguridad.ver", "seguridad.configurar"],
+        porEmpresa: false,
+    },
+    {
         id: "actividad-app",
         href: "/administracion/actividad-app",
         titulo: "Actividad de la app",

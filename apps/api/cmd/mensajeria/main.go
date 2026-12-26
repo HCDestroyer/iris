@@ -194,6 +194,7 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		Idempotencia:      nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Omitir: mensajeria.IdempotenciaPropia},
 		Modulos:           []func(huma.API){m.Registrar},
 		ProxiesConfiables: cfg.ProxiesConfiables,
+		SinMFA:            cif == nil,
 		// La salud del sistema (API) pregunta aquí por el relevo de audio del teléfono.
 		Relevo: m.EstadoRelevo,
 	})

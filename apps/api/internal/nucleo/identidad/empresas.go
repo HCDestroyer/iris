@@ -211,6 +211,16 @@ func nuevoCambiarEmpresaUsuario(asignar bool) *auditoria.Caso[EntradaEmpresaUsua
 			if err := exigirEmpresaPropia(ctx, q, in.EmpresaID); err != nil {
 				return Usuario{}, err
 			}
+			// Dar o quitar una empresa es como dar o quitar roles: no a alguien con permisos que
+			// no tienes sin límite. Asignarla extendería esos permisos a otra empresa sin que nadie
+			// que los tenga lo autorice.
+			que := "asignarle una empresa a este usuario"
+			if !asignar {
+				que = "quitarle una empresa a este usuario"
+			}
+			if err := exigirSuperior(ctx, q, contexto.PermisosDe(ctx), in.UsuarioID, que); err != nil {
+				return Usuario{}, err
+			}
 			antes, err := empresasDe(ctx, q, in.UsuarioID)
 			if err != nil {
 				return Usuario{}, err
@@ -223,10 +233,6 @@ func nuevoCambiarEmpresaUsuario(asignar bool) *auditoria.Caso[EntradaEmpresaUsua
 				}
 				n, err = q.AsignarEmpresa(ctx, identidadbd.AsignarEmpresaParams{UsuarioID: in.UsuarioID, EmpresaID: in.EmpresaID, AsignadoPor: por})
 			} else {
-				// Quitar acceso es como quitar roles: no a alguien con más permisos que tú.
-				if err := exigirSuperior(ctx, q, contexto.PermisosDe(ctx), in.UsuarioID, "quitarle una empresa a este usuario"); err != nil {
-					return Usuario{}, err
-				}
 				n, err = q.QuitarEmpresa(ctx, identidadbd.QuitarEmpresaParams{UsuarioID: in.UsuarioID, EmpresaID: in.EmpresaID})
 			}
 			if err != nil {

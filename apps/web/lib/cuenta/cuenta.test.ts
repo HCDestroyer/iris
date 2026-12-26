@@ -11,7 +11,18 @@ import {
     longitud,
 } from "./esquemas";
 import { trazoQr } from "./qr";
-import { esRutaCampo, puedeReiniciarMfa, puedeRestablecerContrasena, requiereCambio, rutaCambiarContrasena, rutaConfigurarMfa, siguienteSeguro } from "./sesion";
+import {
+    esRutaCampo,
+    puedeReiniciarMfa,
+    puedeRestablecerContrasena,
+    requiereCambio,
+    requiereMfa,
+    rutaCambiarContrasena,
+    rutaConfigurarMfa,
+    rutaConfigurarMfaObligatorio,
+    siguienteSeguro,
+    textoCortesContrasena,
+} from "./sesion";
 
 const ORIGEN = "http://panel.test";
 
@@ -165,5 +176,29 @@ describe("MFA propio", () => {
                 [false, true],
             ]),
         ).toBe("M0 0h1v1h-1zM1 1h1v1h-1z");
+    });
+});
+
+describe("MFA obligatorio para administradores y cortes del cambio de contraseña", () => {
+    it("lleva a /configurar-mfa con un siguiente seguro, nunca a sí misma ni fuera", () => {
+        expect(rutaConfigurarMfaObligatorio("/usuarios?q=ana")).toBe("/configurar-mfa?siguiente=%2Fusuarios%3Fq%3Dana");
+        expect(rutaConfigurarMfaObligatorio("/")).toBe("/configurar-mfa");
+        expect(rutaConfigurarMfaObligatorio("/configurar-mfa?siguiente=%2Fx")).toBe("/configurar-mfa");
+        expect(rutaConfigurarMfaObligatorio("//malo.test/x")).toBe("/configurar-mfa");
+        expect(siguienteSeguro("/configurar-mfa")).toBe("/");
+    });
+
+    it("requiereMfa solo con mfaPorConfigurar en true", () => {
+        expect(requiereMfa({ mfaPorConfigurar: true })).toBe(true);
+        expect(requiereMfa({ mfaPorConfigurar: false })).toBe(false);
+        expect(requiereMfa(undefined)).toBe(false);
+    });
+
+    it("dice lo que se cortó al cambiar la contraseña", () => {
+        expect(textoCortesContrasena({ tokensRevocados: 0, vinculosSsoBorrados: 0 })).toBe("Cerramos tus otras sesiones abiertas.");
+        expect(textoCortesContrasena({ tokensRevocados: 1, vinculosSsoBorrados: 0 })).toBe("Cerramos tus otras sesiones abiertas y revocamos tu token de API.");
+        expect(textoCortesContrasena({ tokensRevocados: 3, vinculosSsoBorrados: 1 })).toBe(
+            "Cerramos tus otras sesiones abiertas, revocamos tus 3 tokens de API y quitamos la entrada directa desde Argos (la próxima vez te pedirá vincular otra vez).",
+        );
     });
 });

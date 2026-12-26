@@ -75,6 +75,12 @@ type Config struct {
 	SSOTopeEmision    int
 	SSOAlertaExternos int
 	SSOVentanaAlerta  time.Duration
+	// Límites del inicio de sesión (identidad/limites_acceso.go): IRIS_LOGIN_MAX_FALLOS_IP (fallos
+	// desde una IP de cliente, con cualquier correo, que la bloquean 15 min; 100) e
+	// IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA (fallos de un correo desde una IP que no identifica a
+	// nadie: la red del compose o un proxy confiable; 50). Cero = el valor de fábrica.
+	LoginMaxFallosIP               int
+	LoginMaxFallosCorreoCompartida int
 	// IRIS_WEBHOOK_VENTANA: desfase máximo aceptado en X-Webhook-Timestamp (5m).
 	WebhookVentana time.Duration
 	// IRIS_CONECTORES_PERMITIR_HTTP: acepta conectores con base_url http:// (solo desarrollo;
@@ -248,7 +254,8 @@ func Cargar() (Config, error) {
 			*destino = d
 		}
 	}
-	for nombre, destino := range map[string]*int{"IRIS_SSO_TOPE_EMISION": &c.SSOTopeEmision, "IRIS_SSO_ALERTA_EXTERNOS": &c.SSOAlertaExternos} {
+	for nombre, destino := range map[string]*int{"IRIS_SSO_TOPE_EMISION": &c.SSOTopeEmision, "IRIS_SSO_ALERTA_EXTERNOS": &c.SSOAlertaExternos,
+		"IRIS_LOGIN_MAX_FALLOS_IP": &c.LoginMaxFallosIP, "IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA": &c.LoginMaxFallosCorreoCompartida} {
 		if v := os.Getenv(nombre); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {

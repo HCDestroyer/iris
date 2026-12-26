@@ -126,6 +126,13 @@ func Correr(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "pruebas: semilla:", err)
 		return 1
 	}
+	// La base de pruebas es una instalación nueva: exigiría el MFA a los administradores, y las
+	// pruebas entran como admin sin MFA. Se apaga como en una instalación existente; las pruebas
+	// de ese ajuste (identidad/ajustes_seguridad.go) lo encienden.
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.ajustes_seguridad SET mfa_obligatorio_admins = false`); err != nil {
+		fmt.Fprintln(os.Stderr, "pruebas: ajustes de seguridad:", err)
+		return 1
+	}
 	return m.Run()
 }
 

@@ -427,3 +427,36 @@ func TestAdoptarDatosSinEmpresa(t *testing.T) {
 		t.Fatalf("auditoría: %d %v", n, err)
 	}
 }
+
+// Auditoría de identidad, B2: asignar una empresa exige lo mismo que quitarla. Quien no tiene sin
+// límite los permisos del usuario no se los extiende a otra empresa.
+func TestAsignarEmpresaExigeSuperarAlUsuario(t *testing.T) {
+	e := entornoEmpresas(t)
+	nuevo := empresasAB(t, e)
+	_, correoAdmin := nuevo("admin", 101, 102)
+	idSoporte, _ := nuevo("soporte", 101) // tickets.crear, etc.: permisos que el token no tiene
+	idLectura, _ := nuevo("lectura", 101)
+	admin := e.cliente()
+	admin.entrar(correoAdmin)
+	bot := tokenDe(t, e, admin, "usuarios.ver", "usuarios.asignar_empresa", "usuarios.quitar_empresa",
+		"roles.ver", "permisos.ver", "clientes.ver", "empresas.ver", "tickets.ver", "ordenes.ver", "agenda.ver", "rutas.ver", "prospectos.ver", "reportes.ver", "chat.ver", "conversaciones.ver", "manuales.ver", "llamadas.ver") // los del rol lectura
+
+	r := bot.pedir(http.MethodPost, fmt.Sprintf("/api/v1/usuarios/%d/asignar-empresa", idSoporte), map[string]any{"empresaId": 102})
+	r.problema(t, 403, "prohibido")
+	if !strings.Contains(string(r.crudo), "asignarle una empresa") {
+		t.Fatalf("el 403 debía decir qué no puede: %s", r.crudo)
+	}
+	var n int
+	if err := pruebas.Pool(t).QueryRow(context.Background(), `SELECT count(*) FROM nucleo.usuarios_empresas WHERE usuario_id = $1 AND empresa_id = 102`,
+		idSoporte).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("la empresa no debía asignarse: %d %v", n, err)
+	}
+	// A quien no tiene más permisos que el token, sí.
+	if r := bot.pedir(http.MethodPost, fmt.Sprintf("/api/v1/usuarios/%d/asignar-empresa", idLectura), map[string]any{"empresaId": 102}); r.status != 200 {
+		t.Fatalf("asignar a lectura: %d %s", r.status, r.crudo)
+	}
+	// El admin (que sí los tiene) puede con el de soporte.
+	if r := admin.pedir(http.MethodPost, fmt.Sprintf("/api/v1/usuarios/%d/asignar-empresa", idSoporte), map[string]any{"empresaId": 102}); r.status != 200 {
+		t.Fatalf("el admin debía poder: %d %s", r.status, r.crudo)
+	}
+}

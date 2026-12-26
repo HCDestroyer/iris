@@ -6,6 +6,7 @@
 package identidad
 
 import (
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -24,13 +25,44 @@ type Config struct {
 	Cifrador *nucleo.Cifrador
 	// EmisorTOTP aparece en la app autenticadora ("Iris" por defecto).
 	EmisorTOTP string
-	// LoginMaxFallos: inicios de sesión fallidos seguidos (por correo, dentro de LoginVentana)
-	// que bloquean ese correo durante LoginBloqueo. 10, 15 min y 15 min por defecto.
+	// LoginMaxFallos: inicios de sesión fallidos seguidos de un correo desde una misma IP (la
+	// pareja correo + IP, dentro de LoginVentana) que bloquean esa pareja durante LoginBloqueo. 10,
+	// 15 min y 15 min por defecto. Los fallos desde otra IP no bloquean a quien entra desde la suya
+	// (limites_acceso.go).
 	LoginMaxFallos int32
 	LoginVentana   time.Duration
 	LoginBloqueo   time.Duration
-	// MFAMaxFallos: códigos TOTP inválidos que revocan la sesión pendiente (5 por defecto).
+	// LoginMaxFallosIP: inicios de sesión fallidos desde una IP de cliente (IPv4 exacta, IPv6 por
+	// /64), con cualquier correo, que bloquean esa IP durante LoginBloqueo (100 por defecto,
+	// IRIS_LOGIN_MAX_FALLOS_IP): frena el rociado de contraseñas. Un correo que entró bien desde
+	// esa IP en los últimos 7 días no queda fuera por ese bloqueo (CGNAT de un operador móvil:
+	// muchos técnicos con la misma IP). La IP es la real (middlewareIPReal con IRIS_PROXIES_CONFIABLES).
+	LoginMaxFallosIP int32
+	// IPsSinLimite: las IP que no identifican a un cliente (la red del compose y los proxies
+	// confiables: config.IPsSinLimite). Desde ellas no se cuenta ni se revisa el límite por IP, y el
+	// de la pareja correo + IP sube a LoginMaxFallosCorreoCompartida (50 por defecto,
+	// IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA), porque ahí la pareja es en la práctica el correo.
+	IPsSinLimite                   []netip.Prefix
+	LoginMaxFallosCorreoCompartida int32
+	// LoginMaxFallosGlobal: fallos de inicio de sesión de toda la instalación por minuto a partir
+	// de los cuales se avisa en el log y la auditoría, y el límite por pareja baja a la mitad
+	// (mínimo 3). Freno suave: no bloquea a nadie por sí solo (300 por defecto).
+	LoginMaxFallosGlobal int32
+	// MFAMaxFallos: códigos TOTP evaluados por sesión pendiente (5 por defecto); al llegar, la
+	// sesión se revoca.
 	MFAMaxFallos int32
+	// MFAMaxFallosUsuario: códigos TOTP inválidos de un usuario (de todas sus sesiones, dentro de
+	// LoginVentana; un login correcto no los borra, solo un código correcto) que lo bloquean para
+	// el MFA, el login y el autologin. El bloqueo crece: LoginBloqueo × 2^episodio, hasta
+	// MFABloqueoTope. 10 y 24 h por defecto.
+	MFAMaxFallosUsuario int32
+	MFABloqueoTope      time.Duration
+	// MFAVentanaUsuario: ventana de ese contador (24 h, como AntiguedadMinimaPurgaIntentos): espaciar
+	// los códigos no lo reinicia.
+	MFAVentanaUsuario time.Duration
+
+	// ips: lo que se ve de las IP de los inicios de sesión (para la salud del sistema).
+	ips *observadorIPs
 
 	// Portal de soporte (portal.go).
 	// BaseURL pública de Iris (IRIS_BASE_URL): la URL de entrada al portal que se entrega a
@@ -90,7 +122,10 @@ type Modulo struct {
 	ConfigurarMFA *auditoria.Caso[struct{}, MFAConfigurado]
 	ActivarMFA    *auditoria.Caso[EntradaActivarMFA, Usuario]
 	// CambiarContrasena: el propio usuario (sesión), obligatorio tras una contraseña temporal.
-	CambiarContrasena *auditoria.Caso[EntradaCambiarContrasena, Usuario]
+	CambiarContrasena *auditoria.Caso[EntradaCambiarContrasena, ContrasenaCambiada]
+	// Ajustes de seguridad del acceso (ajustes_seguridad.go).
+	VerAjustesSeguridad    *auditoria.Caso[struct{}, AjustesSeguridad]
+	EditarAjustesSeguridad *auditoria.Caso[EntradaEditarAjustesSeguridad, AjustesSeguridad]
 
 	ListarRoles    *auditoria.Caso[nucleo.ParamsPagina, nucleo.Pagina[Rol]]
 	ListarPermisos *auditoria.Caso[struct{}, nucleo.Pagina[PermisoInfo]]
@@ -165,6 +200,25 @@ func Nuevo(cfg Config) *Modulo {
 	if cfg.MFAMaxFallos <= 0 {
 		cfg.MFAMaxFallos = 5
 	}
+	if cfg.LoginMaxFallosIP <= 0 {
+		cfg.LoginMaxFallosIP = 100
+	}
+	if cfg.LoginMaxFallosCorreoCompartida <= 0 {
+		cfg.LoginMaxFallosCorreoCompartida = 50
+	}
+	if cfg.MFAVentanaUsuario <= 0 {
+		cfg.MFAVentanaUsuario = AntiguedadMinimaPurgaIntentos
+	}
+	cfg.ips = &observadorIPs{}
+	if cfg.LoginMaxFallosGlobal <= 0 {
+		cfg.LoginMaxFallosGlobal = 300
+	}
+	if cfg.MFAMaxFallosUsuario <= 0 {
+		cfg.MFAMaxFallosUsuario = 10
+	}
+	if cfg.MFABloqueoTope <= 0 {
+		cfg.MFABloqueoTope = 24 * time.Hour
+	}
 	if cfg.DuracionSesionPortal <= 0 {
 		cfg.DuracionSesionPortal = 2 * time.Hour
 	}
@@ -200,10 +254,12 @@ func Nuevo(cfg Config) *Modulo {
 	m.IniciarSesion = nuevoIniciarSesion(cfg)
 	m.VerificarMFA = nuevoVerificarMFA(cfg)
 	m.CerrarSesion = nuevoCerrarSesion()
-	m.ObtenerYo = nuevoObtenerYo()
+	m.ObtenerYo = nuevoObtenerYo(cfg)
 	m.ConfigurarMFA = nuevoConfigurarMFA(cfg)
 	m.ActivarMFA = nuevoActivarMFA(cfg)
 	m.CambiarContrasena = nuevoCambiarContrasena(cfg)
+	m.VerAjustesSeguridad = nuevoVerAjustesSeguridad(cfg)
+	m.EditarAjustesSeguridad = nuevoEditarAjustesSeguridad(cfg)
 	m.ListarRoles = nuevoListarRoles()
 	m.ListarPermisos = nuevoListarPermisos()
 	m.ListarEmpresas = nuevoListarEmpresas()

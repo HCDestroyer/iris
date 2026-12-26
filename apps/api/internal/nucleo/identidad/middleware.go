@@ -26,6 +26,9 @@ const (
 	// RutaCambiarContrasena: lo único que cambia estado que puede hacer una sesión con
 	// contraseña temporal (además de cerrar sesión).
 	RutaCambiarContrasena = "/api/v1/yo/contrasena"
+	// RutaConfigurarMFA (y su /activar): lo que puede hacer, además, una sesión limitada a
+	// configurar el MFA (ajustes_seguridad.go).
+	RutaConfigurarMFA = "/api/v1/yo/mfa"
 )
 
 // permitidaConTemporal dice si una sesión con contraseña temporal puede hacer la petición:
@@ -48,6 +51,12 @@ func permitidaConTemporal(r *http.Request) bool {
 	return !strings.HasPrefix(r.URL.Path, "/api/")
 }
 
+// OpcionesMiddleware ajusta Middleware.
+type OpcionesMiddleware struct {
+	// SinMFA: el MFA no está disponible en este proceso (sin cifrador): no se exige a nadie.
+	SinMFA bool
+}
+
 // Middleware resuelve las credenciales de cada petición y deja en el contexto el actor, sus
 // permisos efectivos, el canal y la sesión. No decide si la petición puede pasar: eso lo hace
 // cada caso de uso (401/403). Solo corta aquí:
@@ -65,7 +74,12 @@ func permitidaConTemporal(r *http.Request) bool {
 // cookie del portal no cuenta: el actor cliente no llega a ningún endpoint del panel. El Bearer
 // vale en las dos (Argos emite los accesos al portal con su token).
 // Va después de nucleo.ConBD.
-func Middleware(log *slog.Logger) func(http.Handler) http.Handler {
+//
+// MFA obligatorio para administradores (ajustes_seguridad.go): con el ajuste encendido, la sesión
+// con contraseña de un administrador sin TOTP solo puede configurarlo (403 mfa_requerido), salvo
+// con opciones.SinMFA (el proceso no tiene IRIS_CLAVE_CIFRADO: el MFA no se puede configurar y
+// exigirlo dejaría fuera a todos los administradores).
+func Middleware(log *slog.Logger, opciones OpcionesMiddleware) func(http.Handler) http.Handler {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -148,6 +162,19 @@ func Middleware(log *slog.Logger) func(http.Handler) http.Handler {
 						}
 						// portal_argos.* solo valen en el token_portal (contrato con Argos 0.9.0 §1.2).
 						permisos = permisos.SinPrefijo(prefijoPortalArgos)
+						// Administrador sin MFA con el ajuste encendido: solo puede configurarlo.
+						if !opciones.SinMFA && !u.DebeCambiarContrasena && !permitidaSinMFA(r) {
+							limitada, err := mfaPorConfigurar(ctx, q, u, permisos, s.Origen)
+							if err != nil {
+								log.ErrorContext(ctx, "identidad: leer ajustes de seguridad", "err", err)
+								nucleo.EscribirProblema(w, nucleo.ErrorInterno())
+								return
+							}
+							if limitada {
+								nucleo.EscribirProblema(w, mfaRequerido())
+								return
+							}
+						}
 						ctx = contexto.ConActor(ctx, contexto.Actor{Tipo: contexto.ActorUsuario, ID: u.ID, Nombre: u.Nombre}, permisos)
 						ctx = contexto.ConCanal(ctx, canalDeSesion(r))
 						if err := q.TocarSesion(ctx, s.ID); err != nil {

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	auditoriabd "github.com/HCDestroyer/iris/apps/api/internal/auditoria/bd"
 	integracionbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/bd"
@@ -358,5 +360,48 @@ func TestOperativoSinEmpresaResueltaFallaCerrado(t *testing.T) {
 	}
 	if _, err := operativo.Ejecutar(pruebas.ContextoSistema(pool), struct{}{}); err != nil {
 		t.Fatalf("sistema: %v", err)
+	}
+}
+
+// FallarConfirmando: lo escrito y el evento quedan, los ganchos AlFallar corren en la misma
+// transacción y la fila de error se escribe una sola vez; los ganchos AlConfirmar no corren y
+// Ejecutar devuelve el error de la lógica.
+func TestFallarConfirmandoConfirmaYDevuelveElError(t *testing.T) {
+	pool := pruebas.Pool(t)
+	ctx := pruebas.ContextoUsuario(pool, 11, nucleo.PermUsuariosCrear)
+	confirmado, alFallar := false, 0
+	caso := auditoria.Nuevo(auditoria.Caso[entradaPrueba, string]{
+		Accion: "usuarios.crear",
+		Logica: func(ctx context.Context, t *auditoria.Tx, in entradaPrueba) (string, error) {
+			if err := t.Emitir("prueba.contada", map[string]any{"nombre": in.Nombre}); err != nil {
+				return "", err
+			}
+			t.AlConfirmar(func(context.Context) { confirmado = true })
+			t.AlFallar(func(context.Context, pgx.Tx) error {
+				alFallar++
+				t.Anotar(map[string]any{"contado": true})
+				return nil
+			})
+			return "", auditoria.FallarConfirmando(errPrueba)
+		},
+	})
+	_, err := caso.Ejecutar(ctx, entradaPrueba{Nombre: "uno"})
+	if !errors.Is(err, errPrueba) {
+		t.Fatalf("esperaba el error de la lógica, llegó %v", err)
+	}
+	if ev := eventos(t, ctx); len(ev) != 1 || ev[0].Evento != "prueba.contada" {
+		t.Fatalf("el evento debía confirmarse: %+v", ev)
+	}
+	filas := acciones(t, ctx)
+	if len(filas) != 1 || filas[0].Resultado != "error" {
+		t.Fatalf("esperaba 1 acción con error: %+v", filas)
+	}
+	var entrada map[string]any
+	_ = json.Unmarshal(filas[0].Entrada, &entrada)
+	if a, _ := entrada["auditoria"].(map[string]any); a["contado"] != true {
+		t.Fatalf("la anotación del gancho debía quedar en la fila: %v", entrada)
+	}
+	if alFallar != 1 || confirmado {
+		t.Fatalf("ganchos: alFallar=%d confirmado=%v", alFallar, confirmado)
 	}
 }

@@ -222,6 +222,9 @@ Una tarea está terminada solo si:
 | `usuario.creado` / `usuario.actualizado` / `usuario.desactivado` | identidad (núcleo) | usuario_id; tipo (creado), campos[] (actualizado), motivo (desactivado) |
 | `usuario.mfa_reiniciado` | identidad (núcleo) | usuario_id, motivo, sesiones_cerradas, tokens_revocados, tokens_conservados |
 | `usuario.contrasena_restablecida` | identidad (núcleo) | usuario_id, motivo, sesiones_cerradas, tokens_revocados, tokens_conservados; nunca la contraseña |
+| `usuario.contrasena_cambiada` | identidad (núcleo, la propia) | usuario_id, sesiones_cerradas, tokens_revocados, tokens_conservados, vinculos_sso_borrados; nunca la contraseña |
+| `usuario.mfa_bloqueado` | identidad (núcleo, códigos MFA inválidos) | usuario_id, fallos, episodio, hasta, origen (password, sso); nunca el código |
+| `seguridad.ajustes_cambiados` | identidad (núcleo) | empresa_id null, campos[], mfa_obligatorio_admins, version |
 | `usuario.sso_vinculado` / `usuario.sso_desvinculado` | identidad (núcleo, autologin) | usuario_id, vinculo_id, conector_id, usuario_externo; sistema, origen (usuario, admin) (vinculado); motivo (desvinculado) |
 | `usuario.sesiones_cerradas` | identidad (núcleo) | usuario_id, sesiones[], todas, motivo (o null) |
 | `usuario.argos_abierto` | integracion (núcleo, autologin Iris → Argos) | usuario_id, conector_id, con_destino; nunca la URL ni el ticket |
