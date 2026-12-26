@@ -19,7 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 5 % | 0 | 0 | 3 |
+| Clientes de otros Argos (directorio) | 30 % | 1 | 2 | 0 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -147,9 +147,9 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 
 | Estado | Tarea | PR | Quién |
 | --- | --- | --- | --- |
-| 🔵 | Acordar el contrato con Argos (PRs enlazadas) | — | iris-lider |
-| 🔵 | Maquetas: buscador, crear ticket y ticket «solo atención» | — | agente-mapa |
-| ⬜ | F2 en Iris: búsqueda y ticket con cliente externo (espera el contrato) | — | agente-mapa |
+| 🔵 | Contrato 0.20.0 §16 acordado; espejo (se fusiona con la PR de Argos) | #452 | agente-mapa |
+| ✅ | Maquetas: buscador, crear ticket y ticket «solo atención» (mostradas al PM) | — | agente-mapa |
+| 🔵 | F2 en Iris: búsqueda y ticket con cliente externo | — | agente-mapa |
 
 ## Pendientes del PM
 
