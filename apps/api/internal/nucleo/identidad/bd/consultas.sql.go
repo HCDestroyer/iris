@@ -1306,6 +1306,22 @@ func (q *Queries) ExisteAsignacionRol(ctx context.Context, arg ExisteAsignacionR
 	return exists, err
 }
 
+const exitoLoginDesde = `-- name: ExitoLoginDesde :one
+SELECT EXISTS (SELECT 1 FROM nucleo.intentos_login WHERE correo = $1 AND updated_at >= $2::timestamptz)::boolean
+`
+
+type ExitoLoginDesdeParams struct {
+	Correo string
+	Desde  time.Time
+}
+
+func (q *Queries) ExitoLoginDesde(ctx context.Context, arg ExitoLoginDesdeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, exitoLoginDesde, arg.Correo, arg.Desde)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const fallosVigentes = `-- name: FallosVigentes :one
 SELECT coalesce((SELECT fallos FROM nucleo.intentos_login
                  WHERE correo = $1 AND updated_at >= $2::timestamptz), 0)::integer AS fallos
@@ -1812,6 +1828,17 @@ func (q *Queries) ListarUsuarios(ctx context.Context, arg ListarUsuariosParams) 
 	return items, nil
 }
 
+const marcarExitoLogin = `-- name: MarcarExitoLogin :exec
+INSERT INTO nucleo.intentos_login (correo, fallos) VALUES ($1, 0)
+ON CONFLICT (correo) DO UPDATE SET updated_at = now()
+`
+
+// Un correo entró bien desde una IP (clave okip:<ip>|<correo>): su updated_at es el último éxito.
+func (q *Queries) MarcarExitoLogin(ctx context.Context, correo string) error {
+	_, err := q.db.Exec(ctx, marcarExitoLogin, correo)
+	return err
+}
+
 const marcarSesionReautenticada = `-- name: MarcarSesionReautenticada :execrows
 UPDATE nucleo.sesiones SET reautenticada_en = now(), updated_at = now()
 WHERE id = $1 AND revocada_en IS NULL AND NOT mfa_pendiente
@@ -1990,6 +2017,8 @@ DELETE FROM nucleo.intentos_login WHERE correo IN (
     SELECT i.correo FROM nucleo.intentos_login i
     WHERE i.updated_at < now() - make_interval(secs => $1::bigint)
       AND (i.bloqueado_hasta IS NULL OR i.bloqueado_hasta <= now())
+      -- Los éxitos por IP (okip:) valen 7 días para pasar el bloqueo de la IP.
+      AND (i.correo NOT LIKE 'okip:%' OR i.updated_at < now() - interval '7 days')
     ORDER BY i.updated_at
     LIMIT $2::integer
     FOR UPDATE SKIP LOCKED)

@@ -336,6 +336,14 @@ SELECT coalesce((SELECT fallos FROM nucleo.intentos_login
 UPDATE nucleo.intentos_login SET fallos = 0, bloqueado_hasta = @hasta, updated_at = now()
 WHERE correo = @correo;
 
+-- name: MarcarExitoLogin :exec
+-- Un correo entró bien desde una IP (clave okip:<ip>|<correo>): su updated_at es el último éxito.
+INSERT INTO nucleo.intentos_login (correo, fallos) VALUES (@correo, 0)
+ON CONFLICT (correo) DO UPDATE SET updated_at = now();
+
+-- name: ExitoLoginDesde :one
+SELECT EXISTS (SELECT 1 FROM nucleo.intentos_login WHERE correo = @correo AND updated_at >= @desde::timestamptz)::boolean;
+
 -- name: LimpiarIntentosLogin :exec
 DELETE FROM nucleo.intentos_login WHERE correo = @correo;
 
@@ -350,6 +358,8 @@ DELETE FROM nucleo.intentos_login WHERE correo IN (
     SELECT i.correo FROM nucleo.intentos_login i
     WHERE i.updated_at < now() - make_interval(secs => @antiguedad_seg::bigint)
       AND (i.bloqueado_hasta IS NULL OR i.bloqueado_hasta <= now())
+      -- Los éxitos por IP (okip:) valen 7 días para pasar el bloqueo de la IP.
+      AND (i.correo NOT LIKE 'okip:%' OR i.updated_at < now() - interval '7 days')
     ORDER BY i.updated_at
     LIMIT @lote::integer
     FOR UPDATE SKIP LOCKED);

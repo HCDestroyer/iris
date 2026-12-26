@@ -176,6 +176,9 @@ func moduloConArgos(cfg config.Config, a *argos.Modulo) (*identidad.Modulo, erro
 		BaseURL: cfg.BaseURL, DuracionSesionPortal: cfg.DuracionSesionPortal,
 		DuracionSesionSSO: cfg.DuracionSesionSSO, SSOTopeEmision: cfg.SSOTopeEmision,
 		SSOAlertaExternos: cfg.SSOAlertaExternos, SSOVentanaAlerta: cfg.SSOVentanaAlerta,
+		// Límites del login: la red del compose y los proxies confiables no identifican a nadie.
+		IPsSinLimite: cfg.IPsSinLimite(), LoginMaxFallosIP: int32(min(cfg.LoginMaxFallosIP, 1<<30)), //nolint:gosec // acotado
+		LoginMaxFallosCorreoCompartida: int32(min(cfg.LoginMaxFallosCorreoCompartida, 1<<30)), //nolint:gosec // acotado
 	}
 	if a != nil {
 		icfg.ValidarCliente = func(ctx context.Context, clienteID int64) (identidad.ValidacionCliente, error) {
@@ -382,7 +385,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			legal.Nuevo(legal.Config{}).Registrar,
 			apariencia.Nuevo(apariencia.Config{Almacen: almacen}).Registrar,
 			// Salud del sistema y uso de almacenamiento (botón «Sistema» del encabezado).
-			sistema.Nuevo(configSistema(cfg, pool, almacen, entMsj.URL)).Registrar,
+			sistema.Nuevo(configSistema(cfg, pool, almacen, entMsj.URL, id.IPsDeInicioDeSesion)).Registrar,
 		},
 		ProxiesConfiables: cfg.ProxiesConfiables,
 		// Las plantillas de WhatsApp que lee Argos (contrato 0.13.0 §6.7) también las sirve la mensajería.
@@ -414,11 +417,11 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 }
 
 // configSistema arma la salud del sistema y el cálculo del almacenamiento.
-func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almacen, urlMensajeria string) sistema.Config {
+func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almacen, urlMensajeria string, ips func() (time.Time, time.Time)) sistema.Config {
 	return sistema.Config{
 		Pool: pool, Version: cfg.Version, Commit: commit, RedisURL: cfg.RedisURL, MensajeriaURL: urlMensajeria, Almacen: almacen,
 		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver, EsquemaRiverMensajeria: migraciones.EsquemaRiverMensajeria,
-		RelayIntervalo: cfg.RelayIntervalo,
+		RelayIntervalo: cfg.RelayIntervalo, IPsDeInicioDeSesion: ips,
 	}
 }
 

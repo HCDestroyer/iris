@@ -33,7 +33,8 @@ type EntradaVerificarMFA struct {
 //  3. Se suma el intento a la sesión ANTES de validar (SumarIntentoMFASesion, con tope
 //     MFAMaxFallos): sin fila, 401 mfa_bloqueado sin evaluar. Así ni 60 peticiones en paralelo
 //     evalúan más de MFAMaxFallos códigos por sesión.
-//  4. Se suma también al contador del usuario (`mfa:<id>`), que un login correcto no borra: al
+//  4. Se suma también al contador del usuario (`mfa:<id>`, ventana de MFAVentanaUsuario = 24 h:
+//     espaciar los códigos no lo reinicia), que un login correcto no borra: al
 //     llegar a MFAMaxFallosUsuario con un código inválido, el usuario queda bloqueado cada vez más
 //     tiempo y se emite usuario.mfa_bloqueado.
 //
@@ -81,7 +82,7 @@ func nuevoVerificarMFA(cfg Config) *auditoria.Caso[EntradaVerificarMFA, SesionIn
 				return SesionIniciada{}, err
 			}
 			ahora := time.Now()
-			fallosUsuario, err := q.RegistrarFalloLogin(ctx, identidadbd.RegistrarFalloLoginParams{Correo: claveUsuario, Desde: ahora.Add(-cfg.LoginVentana)})
+			fallosUsuario, err := q.RegistrarFalloLogin(ctx, identidadbd.RegistrarFalloLoginParams{Correo: claveUsuario, Desde: ahora.Add(-cfg.MFAVentanaUsuario)})
 			if err != nil {
 				return SesionIniciada{}, err
 			}

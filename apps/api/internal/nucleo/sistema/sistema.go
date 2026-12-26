@@ -130,6 +130,9 @@ type Config struct {
 	// RelayIntervalo: cada cuánto corre el relevo del outbox en el worker (IRIS_RELAY_INTERVALO): el
 	// latido del worker. Cero = 5 s.
 	RelayIntervalo time.Duration
+	// IPsDeInicioDeSesion: cuándo se vio por última vez un inicio de sesión con la IP del cliente y
+	// con una que no identifica a nadie (identidad.Modulo.IPsDeInicioDeSesion). nil = no se informa.
+	IPsDeInicioDeSesion func() (atribuible, noAtribuible time.Time)
 	// LeerDisco (pruebas): por defecto, statfs.
 	LeerDisco func(ruta string) (Disco, error)
 }

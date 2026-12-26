@@ -36,6 +36,12 @@ Las instalaciones nuevas lo traen encendido desde el primer inicio de sesión. E
 **Un administrador perdió su teléfono.**
 Otro administrador puede reiniciar su verificación desde **Usuarios** (ficha del usuario › **Reiniciar MFA**). Al volver a entrar tendrá que activarla de nuevo.
 
+**Alguien quedó bloqueado por códigos incorrectos.**
+Después de 10 códigos incorrectos en 24 horas, Iris bloquea la verificación de esa cuenta un rato (15 minutos la primera vez, cada vez más, hasta 24 horas). Si fue la persona y no un intento de robo, **Reiniciar MFA** desde **Usuarios** libera el bloqueo: entra con la contraseña temporal y activa la verificación otra vez. Si no fue ella, cambia también su contraseña.
+
+**Muchos no pueden entrar y la salud del sistema dice «IP de los clientes».**
+Iris ve a todos con la misma IP (la del proxy del servidor) y no puede frenar los intentos por persona. Pide a quien administra el servidor que configure la IP real (guía de instalación, «Real client IP»).
+
 ## Permisos necesarios
 
 - Ver: `seguridad.ver`. Cambiar: `seguridad.configurar` (**Administrador**). En los dos casos, trabajando en todas las empresas.

@@ -1069,6 +1069,30 @@ offer_identity_removal() {
     fi
 }
 
+# docker_gateway: the gateway of the compose network (IRIS_RED_COMPOSE, 172.28.10.0/24 → 172.28.10.1).
+# A reverse proxy on this host reaches the published ports through it, so every user arrives with that IP.
+docker_gateway() {
+    local red
+    red="$(env_get IRIS_RED_COMPOSE)"; red="${red:-172.28.10.0/24}"
+    red="${red%/*}"
+    printf '%s.1' "${red%.*}"
+}
+
+# warn_client_ip: with the host proxy not trusted, the API sees the gateway as the client IP: Iris then
+# switches its per-IP login limits off (they cannot tell users apart) and the system health says so.
+warn_client_ip() {
+    local gw proxies web_proxies bind
+    gw="$(docker_gateway)"
+    proxies="$(env_get IRIS_PROXIES_CONFIABLES)"
+    web_proxies="$(env_get IRIS_WEB_PROXIES_CONFIABLES)"
+    bind="$(env_get IRIS_WEB_ENLACE)"
+    # Only when the panel is published on 127.0.0.1: then only this host can arrive through the gateway.
+    # Published on another IP, anyone on that network arrives with the gateway IP too: do not trust it.
+    case "$bind" in ''|127.0.0.1|localhost) ;; *) return 0 ;; esac
+    case ",$proxies," in *",$gw,"*|*",$gw/32,"*) return 0 ;; esac
+    warn "the panel is reached through Docker's gateway ($gw): Iris sees that IP for every user and cannot limit logins per IP (System health shows \"IP de los clientes\"). If your reverse proxy runs on this server, add $gw to IRIS_PROXIES_CONFIABLES and IRIS_WEB_PROXIES_CONFIABLES in $ENV_FILE (now: '${proxies:-empty}' and '${web_proxies:-empty}'), then irisctl compose up -d api web. docs/runbooks/install.md, \"Real client IP\""
+}
+
 print_summary() {
     local new_key="$1" web url host manage="$DIR/current/install.sh"
     if [ -e /usr/local/bin/irisctl ]; then manage=irisctl; fi
@@ -1127,11 +1151,17 @@ Reverse proxy (HTTPS in front of the panel; only the panel port is needed):
   "Force SSL") to the Apache/nginx of this server, and let that one proxy to 127.0.0.1:$web as
   above. Details: docs/runbooks/install.md, "Reverse proxy".
 
+Real client IP (login limits per IP): a reverse proxy on this server reaches the panel through
+  Docker's gateway ($(docker_gateway)). Add that IP to IRIS_PROXIES_CONFIABLES and IRIS_WEB_PROXIES_CONFIABLES
+  in $ENV_FILE (keep the panel's own IP in the first one), only while the ports listen on 127.0.0.1.
+  docs/runbooks/install.md, "Real client IP".
+
 Check:
   curl -fsS http://$(local_host IRIS_API_ENLACE):$(env_get IRIS_API_PUERTO)/api/v1/salud      # {"estado":"ok",...}
   curl -fsSI $url/entrar                         # HTTP 200 through the proxy
 
 EOF
+    warn_client_ip
 }
 
 cmd_upgrade() {

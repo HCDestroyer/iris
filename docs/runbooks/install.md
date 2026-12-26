@@ -268,8 +268,34 @@ Nginx Proxy Manager: turn on "Websockets Support" in the Proxy Host. The phone's
 open those ports on the Iris server's firewall. Everything else about the phone is set in the panel
 ([centralita-issabel](centralita-issabel.md) §9.5–§9.6).
 
-Client IP: the API trusts `X-Forwarded-For` only from the panel's fixed IP (`IRIS_WEB_IP`). Never put
-the Docker network or its gateway in `IRIS_PROXIES_CONFIABLES` ([lab](lab.md), "IP del cliente").
+### Real client IP
+
+The API trusts `X-Forwarded-For` only from `IRIS_PROXIES_CONFIABLES` (by default, the panel's fixed
+IP, `IRIS_WEB_IP`). A reverse proxy on **this** server reaches the published ports through Docker's
+gateway (`172.28.10.1`, the `.1` of `IRIS_RED_COMPOSE`), so without more configuration every user
+arrives with that IP. Iris then cannot limit logins per IP: it stops counting that IP (otherwise 100
+failed logins from anyone would lock everybody out), raises the per-account limit from 10 to 50
+(`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`) and **System health** shows «IP de los clientes» in
+amber. `install.sh` warns about it too.
+
+To see the real client IP, while the panel and API ports listen on `127.0.0.1` (the default), add
+the gateway to both lists in `/opt/iris/.env`, keeping the panel's IP in the first one:
+
+```sh
+IRIS_PROXIES_CONFIABLES=172.28.10.10/32,172.28.10.1/32
+IRIS_WEB_PROXIES_CONFIABLES=172.28.10.1/32
+```
+
+then `irisctl compose up -d api web`. Your proxy must set `X-Forwarded-For` (the nginx and Apache
+examples above do). **Do not** do this if the ports are published on another IP (`--enlace`,
+`IRIS_WEB_ENLACE` / `IRIS_API_ENLACE`): then anyone on that network also arrives through the gateway
+and could forge their IP; trust only the `/32` of the proxy machine instead
+([lab](lab.md), "IP del cliente").
+
+Per-IP login limit: 100 failed logins from one client IP with any account lock that IP for 15 min
+(`IRIS_LOGIN_MAX_FALLOS_IP`). An account that signed in successfully from that IP in the last 7 days
+still gets in, so technicians behind a mobile carrier's CGNAT (many people, one IPv4) are not locked
+out by someone else's mistakes. Raise it if many users share one public IP.
 
 Check:
 
@@ -280,7 +306,7 @@ curl -fsSI https://iris.example.com/entrar          # 200 through the reverse pr
 irisctl status
 ```
 
-Then sign in, turn on MFA, and connect Argos from its panel (the origin must be in
+Then sign in (a new install asks administrators to set up MFA first), and connect Argos from its panel (the origin must be in
 `IRIS_ARGOS_ORIGENES`; see [lab](lab.md), "Conectar con Argos o Horus").
 
 If Argos runs on the same server and Iris reaches it through a private address, add that network to

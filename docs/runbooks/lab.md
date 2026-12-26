@@ -45,10 +45,13 @@ Cambia en `.env` como mínimo:
 
 La API guarda la IP del cliente en sesiones, portal, encuesta y logs. Solo cree `X-Forwarded-For`
 si la conexión viene de `IRIS_PROXIES_CONFIABLES`, y en el compose eso es solo el panel (`web`,
-IP fija `IRIS_WEB_IP`). **Nunca pongas la red del compose ni su gateway (`172.28.10.1`):** con un
-puerto publicado, Docker hace NAT y todo lo que llega de fuera (también tu proxy inverso del host)
-entra con la IP del gateway, que podría mandar el `X-Forwarded-For` que quisiera. En producción va
-solo la IP `/32` del proxy real.
+IP fija `IRIS_WEB_IP`). **Nunca pongas la red del compose entera, y el gateway (`172.28.10.1`) solo
+si los puertos se publican en `127.0.0.1`:** con un puerto publicado en otra IP, lo que llega de
+fuera también puede entrar con la IP del gateway y mandar el `X-Forwarded-For` que quisiera. Con los
+puertos en `127.0.0.1` (lo normal) solo tu proxy inverso del host llega por el gateway: entonces sí
+va el gateway en `IRIS_PROXIES_CONFIABLES` (junto con `IRIS_WEB_IP`) y en
+`IRIS_WEB_PROXIES_CONFIABLES`, o Iris ve a todos con la IP del gateway, no puede limitar los inicios
+de sesión por IP y la salud del sistema lo avisa ([install](install.md), «Real client IP»).
 
 Los puertos de `api` (8080) y `web` (3000) se publican solo en `127.0.0.1`: desde fuera solo se
 llega por el proxy inverso del host. El de la API sirve para `curl` de comprobación; el panel le

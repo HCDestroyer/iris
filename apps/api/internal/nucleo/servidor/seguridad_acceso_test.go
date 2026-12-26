@@ -209,6 +209,68 @@ func TestMFABloqueaAlUsuarioEntreSesiones(t *testing.T) {
 	}
 }
 
+// Revisión de la #451 (MEDIA): el contador de MFA por usuario dura 24 h; espaciar los códigos más de
+// 15 min no lo reinicia.
+func TestMFAContadorDelUsuarioNoSeReiniciaAlEspaciar(t *testing.T) {
+	e := nuevoEntorno(t)
+	id, correo := e.usuario("lectura")
+	secreto := activarMFA(t, e, correo)
+	malo := codigoMalo(secreto)
+	pool := pruebas.Pool(t)
+	ctx := context.Background()
+	clave := fmt.Sprintf("mfa:%d", id)
+	atrasar := func(intervalo string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE nucleo.intentos_login SET updated_at = now() - $2::interval WHERE correo = $1`, clave, intervalo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 9 códigos, uno cada 16 min (cada uno en su propia sesión pendiente).
+	for i := range 9 {
+		p := pendiente(t, e, correo)
+		p.pedir(http.MethodPost, "/api/v1/sesion/mfa", map[string]any{"codigo": malo}).problema(t, 401, "codigo_invalido")
+		if fallos, _, _ := intentosMFA(t, id); fallos != int32(i+1) {
+			t.Fatalf("código %d: el contador va en %d", i+1, fallos)
+		}
+		atrasar("16 minutes")
+	}
+	p := pendiente(t, e, correo)
+	p.pedir(http.MethodPost, "/api/v1/sesion/mfa", map[string]any{"codigo": malo}).problema(t, 429, "demasiados_intentos")
+	if _, bloqueos, bloqueado := intentosMFA(t, id); !bloqueado || bloqueos != 1 {
+		t.Fatalf("el 10.º código espaciado debía bloquear: %v %d", bloqueado, bloqueos)
+	}
+	// Pasadas 24 h sin fallos, el contador vuelve a empezar.
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.intentos_login SET bloqueado_hasta = NULL WHERE correo = $1`, clave); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.intentos_login SET fallos = 3 WHERE correo = $1`, clave); err != nil {
+		t.Fatal(err)
+	}
+	atrasar("25 hours")
+	p = pendiente(t, e, correo)
+	p.pedir(http.MethodPost, "/api/v1/sesion/mfa", map[string]any{"codigo": malo}).problema(t, 401, "codigo_invalido")
+	if fallos, _, _ := intentosMFA(t, id); fallos != 1 {
+		t.Fatalf("pasadas 24 h debía empezar de 1: %d", fallos)
+	}
+
+	// «Reiniciar MFA» (un administrador) libera el bloqueo y la cuenta de episodios.
+	if _, err := pool.Exec(ctx, `UPDATE nucleo.intentos_login SET bloqueado_hasta = now() + interval '1 hour', bloqueos = 2 WHERE correo = $1`, clave); err != nil {
+		t.Fatal(err)
+	}
+	sistema := pruebas.ContextoSistema(pool)
+	u, err := e.mod.VerUsuario.Ejecutar(sistema, identidad.EntradaVerUsuario{ID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.mod.ReiniciarMFA.Ejecutar(sistema, identidad.EntradaReiniciarMFA{ID: id, Version: u.Version, Motivo: "bloqueado", ContrasenaTemporal: "temporal-larga-2026"}); err != nil {
+		t.Fatal(err)
+	}
+	var filas int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM nucleo.intentos_login WHERE correo = $1`, clave).Scan(&filas); err != nil || filas != 0 {
+		t.Fatalf("reiniciar el MFA debía liberar el bloqueo: %d %v", filas, err)
+	}
+}
+
 // entornoConIP: el servidor cree el X-Forwarded-For de 127.0.0.1 (IRIS_PROXIES_CONFIABLES), así
 // cada cliente elige su IP.
 func entornoConIP(t *testing.T, cfg identidad.Config) *entorno {
@@ -266,9 +328,11 @@ func TestLoginXFFSinProxyConfiableNoEscapa(t *testing.T) {
 
 // M1: tope por IP contra el rociado de contraseñas: con cualquier correo, la IP se bloquea (aun con
 // una contraseña correcta); otra IP sigue entrando y un login correcto no reinicia el contador.
+// Quien ya entró bien desde esa IP (técnicos detrás del CGNAT de un operador móvil) sigue entrando.
 func TestLoginTopePorIP(t *testing.T) {
 	e := entornoConIP(t, identidad.Config{LoginMaxFallosIP: 6})
 	_, correo := e.usuario("lectura")
+	_, nuevo := e.usuario("lectura")
 	c := e.cliente()
 	for i := range 5 {
 		entrarDesde(c, "203.0.113.77", pruebas.Correo(fmt.Sprintf("rociado%d", i)), "Primavera2026!").problema(t, 401, "credenciales_invalidas")
@@ -278,12 +342,17 @@ func TestLoginTopePorIP(t *testing.T) {
 		t.Fatalf("todavía debía entrar: %d %s", r.status, r.crudo)
 	}
 	entrarDesde(c, "203.0.113.77", pruebas.Correo("rociado6"), "Primavera2026!").problema(t, 401, "credenciales_invalidas")
-	r := entrarDesde(e.cliente(), "203.0.113.77", correo, contrasena)
+	// Bloqueada: quien nunca entró desde ahí queda fuera; quien entró bien hace poco, no.
+	r := entrarDesde(e.cliente(), "203.0.113.77", nuevo, contrasena)
 	r.problema(t, 429, "demasiados_intentos")
+	if res := entrarDesde(e.cliente(), "203.0.113.77", correo, contrasena); res.status != 200 {
+		t.Fatalf("quien ya entró desde la IP debía pasar el bloqueo: %d %s", res.status, res.crudo)
+	}
+	entrarDesde(c, "203.0.113.77", correo, "mala-contrasena-123").problema(t, 401, "credenciales_invalidas") // la pareja sigue contando
 	if !strings.Contains(fmt.Sprint(r.cuerpo["detail"]), "red") {
 		t.Fatalf("el detalle debía hablar de la red: %s", r.crudo)
 	}
-	if r := entrarDesde(e.cliente(), "203.0.113.78", correo, contrasena); r.status != 200 {
+	if r := entrarDesde(e.cliente(), "203.0.113.78", nuevo, contrasena); r.status != 200 {
 		t.Fatalf("otra IP debía entrar: %d %s", r.status, r.crudo)
 	}
 	var tipo string
@@ -291,6 +360,40 @@ func TestLoginTopePorIP(t *testing.T) {
 		WHERE accion = 'sesion.iniciar' AND entrada->'auditoria'->>'bloqueo' = 'ip' ORDER BY id DESC LIMIT 1`).Scan(&tipo); err != nil {
 		t.Fatalf("el bloqueo por IP debía quedar auditado: %v", err)
 	}
+}
+
+// Revisión de la #451 (ALTA): con el proxy del host fuera de IRIS_PROXIES_CONFIABLES, todos llegan
+// con la IP del gateway (172.28.10.1). Esa IP no identifica a nadie: no se cuenta ni se revisa el
+// límite por IP (nadie deja sin login a todos) y la pareja, que ahí es el correo, corta a los 50,
+// no a los 10. La salud del sistema se entera.
+func TestLoginDesdeElGatewayNoBloqueaATodos(t *testing.T) {
+	e := entornoConIP(t, identidad.Config{LoginMaxFallosIP: 5, IPsSinLimite: []netip.Prefix{netip.MustParsePrefix("172.28.10.0/24")}})
+	const gateway = "172.28.10.1"
+	_, victima := e.usuario("admin")
+	c := e.cliente()
+	for i := range 60 {
+		entrarDesde(c, gateway, pruebas.Correo(fmt.Sprintf("rocio%d", i)), "Primavera2026!").problema(t, 401, "credenciales_invalidas")
+	}
+	for range 15 {
+		entrarDesde(c, gateway, victima, "mala-contrasena-123").problema(t, 401, "credenciales_invalidas")
+	}
+	if r := entrarDesde(e.cliente(), gateway, victima, contrasena); r.status != 200 {
+		t.Fatalf("la víctima debía entrar desde el gateway: %d %s", r.status, r.crudo)
+	}
+	var filas int
+	if err := pruebas.Pool(t).QueryRow(context.Background(), `SELECT count(*) FROM nucleo.intentos_login WHERE correo = $1`, "ip:"+gateway).Scan(&filas); err != nil || filas != 0 {
+		t.Fatalf("la IP del gateway no debía contarse: %d %v", filas, err)
+	}
+	if _, noAtribuible := e.mod.IPsDeInicioDeSesion(); noAtribuible.IsZero() {
+		t.Fatal("la salud debía enterarse de la IP del gateway")
+	}
+	// La pareja (en la práctica, el correo) corta a los 50.
+	for i := range 50 {
+		if r := entrarDesde(c, gateway, victima, "mala-contrasena-123"); r.status != 401 {
+			t.Fatalf("fallo %d: %d %s", i+1, r.status, r.crudo)
+		}
+	}
+	entrarDesde(e.cliente(), gateway, victima, contrasena).problema(t, 429, "demasiados_intentos")
 }
 
 // M1: con muchos fallos en toda la instalación (tope global), el límite por pareja baja a la mitad.

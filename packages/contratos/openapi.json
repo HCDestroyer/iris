@@ -6545,7 +6545,7 @@
         "additionalProperties": false,
         "properties": {
           "clave": {
-            "description": "Identificador estable: api, postgres, redis, cola:\u003cnombre\u003e, outbox, worker, mensajeria, turn, cron:\u003ctrabajo\u003e, respaldos, cpu, memoria, disco, disco_base",
+            "description": "Identificador estable: api, postgres, redis, ip_clientes, cola:\u003cnombre\u003e, outbox, worker, mensajeria, turn, cron:\u003ctrabajo\u003e, respaldos, cpu, memoria, disco, disco_base",
             "type": "string"
           },
           "desde": {
@@ -100609,7 +100609,7 @@
         ]
       },
       "post": {
-        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 50 fallos en 15 min desde una IP (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min. Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`.",
+        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 100 fallos en 15 min desde una IP de cliente (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), menos para un correo que entró bien desde ella en los últimos 7 días. Una IP que no identifica a nadie (`IRIS_RED_COMPOSE` y los proxies confiables, p. ej. el gateway de Docker) no cuenta para el límite por IP y su pareja se bloquea a los 50 fallos (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`). Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`.",
         "operationId": "iniciarSesion",
         "requestBody": {
           "content": {
@@ -100688,7 +100688,7 @@
     },
     "/api/v1/sesion/mfa": {
       "post": {
-        "description": "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Cada código cuenta antes de evaluarse: una sesión pendiente evalúa a lo más 5, aunque lleguen en paralelo; al 5.º inválido (o ya usado) se revoca y los siguientes responden 401 `mfa_bloqueado` sin evaluarse (hay que volver a iniciar sesión). Además, tras 10 códigos inválidos del usuario en 15 min (de cualquier sesión; entrar con la contraseña no los borra, solo un código correcto), su MFA, su login y su autologin quedan bloqueados 15 min, el doble en cada bloqueo siguiente y hasta 24 h: 429 `demasiados_intentos` con `Retry-After`, y emite `usuario.mfa_bloqueado`.",
+        "description": "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Cada código cuenta antes de evaluarse: una sesión pendiente evalúa a lo más 5, aunque lleguen en paralelo; al 5.º inválido (o ya usado) se revoca y los siguientes responden 401 `mfa_bloqueado` sin evaluarse (hay que volver a iniciar sesión). Además, tras 10 códigos inválidos del usuario en 24 h (de cualquier sesión; espaciarlos no reinicia la cuenta, ni entrar con la contraseña: solo un código correcto o «Reiniciar MFA»), su MFA, su login y su autologin quedan bloqueados 15 min, el doble en cada bloqueo siguiente y hasta 24 h: 429 `demasiados_intentos` con `Retry-After`, y emite `usuario.mfa_bloqueado`.",
         "operationId": "verificarMFA",
         "requestBody": {
           "content": {
@@ -107751,7 +107751,7 @@
     },
     "/api/v1/usuarios/{id}/reiniciar-mfa": {
       "post": {
-        "description": "Permiso: `usuarios.reiniciar_mfa`. Borra su secreto TOTP (activo o a medio configurar), reemplaza su contraseña por `contrasenaTemporal` (que el admin le entrega fuera de banda), cierra sus sesiones y, salvo `revocarTokens: false`, revoca sus tokens (`token.revocado` por cada uno) menos los que usa un conector activo (`tokensConservados`: revocarlos cortaría la integración; se cambian desde Integraciones). Al entrar con la temporal, el usuario debe cambiarla (`POST /api/v1/yo/contrasena`) antes de cualquier otra cosa, y luego configura el MFA. Un usuario fuera de tu alcance de empresas responde 404, como si no existiera. No sirve para el propio usuario (422 `reinicio_mfa_propio`); sin MFA, 422 `mfa_no_configurado`. Responde el `Usuario` actualizado con `sesionesCerradas` y `tokensRevocados` (los mismos números del evento). Emite `usuario.mfa_reiniciado`. Sin `empresas.todas` global, solo usuarios cuyas empresas son todas tuyas; uno sin empresas, o con `empresas.todas`, solo lo administra un admin global (403).",
+        "description": "Permiso: `usuarios.reiniciar_mfa`. Borra su secreto TOTP (activo o a medio configurar) y libera un bloqueo de su MFA por códigos inválidos, reemplaza su contraseña por `contrasenaTemporal` (que el admin le entrega fuera de banda), cierra sus sesiones y, salvo `revocarTokens: false`, revoca sus tokens (`token.revocado` por cada uno) menos los que usa un conector activo (`tokensConservados`: revocarlos cortaría la integración; se cambian desde Integraciones). Al entrar con la temporal, el usuario debe cambiarla (`POST /api/v1/yo/contrasena`) antes de cualquier otra cosa, y luego configura el MFA. Un usuario fuera de tu alcance de empresas responde 404, como si no existiera. No sirve para el propio usuario (422 `reinicio_mfa_propio`); sin MFA, 422 `mfa_no_configurado`. Responde el `Usuario` actualizado con `sesionesCerradas` y `tokensRevocados` (los mismos números del evento). Emite `usuario.mfa_reiniciado`. Sin `empresas.todas` global, solo usuarios cuyas empresas son todas tuyas; uno sin empresas, o con `empresas.todas`, solo lo administra un admin global (403).",
         "operationId": "reiniciarMFAUsuario",
         "parameters": [
           {

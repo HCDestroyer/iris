@@ -64,6 +64,18 @@ test.describe("/sso/entrar", () => {
         expect(api.sso.sesionesSSO.has(SOPORTE.correo)).toBe(false);
     });
 
+    test("si el enlace vence antes de confirmar, lo explica y ofrece «Volver a Argos»", async ({ page }) => {
+        await simularApi(page);
+        await page.goto("/entrar");
+        await page.goto(`/sso/entrar#${TICKETS.venceAlConfirmar}`);
+        await confirmarEntrada(page, SOPORTE.nombre);
+        await expect(page.getByRole("heading", { name: "El enlace de Argos venció" })).toBeVisible();
+        await expect(page.getByText("vale 60 segundos")).toBeVisible();
+        await sinDesbordar(page);
+        await page.getByRole("button", { name: "Volver a Argos" }).click();
+        await expect(page).toHaveURL(/\/entrar$/);
+    });
+
     test("mfa: pide el código como el login y sigue al destino", async ({ page }) => {
         await simularApi(page);
         await page.goto(`/sso/entrar#${TICKETS.mfa}`);

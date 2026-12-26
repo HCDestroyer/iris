@@ -44,6 +44,10 @@ type Config struct {
 	// IRIS_PROXIES_CONFIABLES: redes (CIDR o IP, separadas por coma) de los proxies cuyo
 	// X-Forwarded-For se cree. Vacía = no se confía en ninguno (se usa la IP de la conexión).
 	ProxiesConfiables []netip.Prefix
+	// IRIS_RED_COMPOSE: la subred de los servicios de la instalación (CIDR). Una IP de cliente que cae
+	// ahí es la del gateway (proxy del host no confiable): no identifica a nadie y los límites por IP
+	// no la cuentan. Vacía = sin esa regla.
+	RedCompose []netip.Prefix
 	// IRIS_ARGOS_REDES_PERMITIDAS: redes internas (CIDR o IP, separadas por coma) a las que el
 	// conector sí puede llamar. Vacía = Argos debe estar en una IP pública: loopback, privadas,
 	// enlace local, CGNAT y demás reservadas se bloquean al conectar (protección SSRF). Solo
@@ -71,6 +75,12 @@ type Config struct {
 	SSOTopeEmision    int
 	SSOAlertaExternos int
 	SSOVentanaAlerta  time.Duration
+	// Límites del inicio de sesión (identidad/limites_acceso.go): IRIS_LOGIN_MAX_FALLOS_IP (fallos
+	// desde una IP de cliente, con cualquier correo, que la bloquean 15 min; 100) e
+	// IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA (fallos de un correo desde una IP que no identifica a
+	// nadie: la red del compose o un proxy confiable; 50). Cero = el valor de fábrica.
+	LoginMaxFallosIP               int
+	LoginMaxFallosCorreoCompartida int
 	// IRIS_WEBHOOK_VENTANA: desfase máximo aceptado en X-Webhook-Timestamp (5m).
 	WebhookVentana time.Duration
 	// IRIS_CONECTORES_PERMITIR_HTTP: acepta conectores con base_url http:// (solo desarrollo;
@@ -207,6 +217,11 @@ func Cargar() (Config, error) {
 		errs = append(errs, "IRIS_PROXIES_CONFIABLES inválido: "+err.Error())
 	}
 	c.ProxiesConfiables = redes
+	compose, err := ParsearRedes(os.Getenv("IRIS_RED_COMPOSE"))
+	if err != nil {
+		errs = append(errs, "IRIS_RED_COMPOSE inválido: "+err.Error())
+	}
+	c.RedCompose = compose
 	permitidas, err := ParsearRedes(os.Getenv("IRIS_ARGOS_REDES_PERMITIDAS"))
 	if err != nil {
 		errs = append(errs, "IRIS_ARGOS_REDES_PERMITIDAS inválido: "+err.Error())
@@ -239,7 +254,8 @@ func Cargar() (Config, error) {
 			*destino = d
 		}
 	}
-	for nombre, destino := range map[string]*int{"IRIS_SSO_TOPE_EMISION": &c.SSOTopeEmision, "IRIS_SSO_ALERTA_EXTERNOS": &c.SSOAlertaExternos} {
+	for nombre, destino := range map[string]*int{"IRIS_SSO_TOPE_EMISION": &c.SSOTopeEmision, "IRIS_SSO_ALERTA_EXTERNOS": &c.SSOAlertaExternos,
+		"IRIS_LOGIN_MAX_FALLOS_IP": &c.LoginMaxFallosIP, "IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA": &c.LoginMaxFallosCorreoCompartida} {
 		if v := os.Getenv(nombre); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {
@@ -382,4 +398,10 @@ func ParsearOrigenes(v string) ([]string, error) {
 // Logger arma el slog JSON del proceso.
 func (c Config) Logger() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: c.LogNivel}))
+}
+
+// IPsSinLimite: las IP que no identifican a un cliente en los límites por IP (la red del compose y los
+// proxies confiables; nucleo.LimiteIP.Excluidas).
+func (c Config) IPsSinLimite() []netip.Prefix {
+	return append(append([]netip.Prefix{}, c.RedCompose...), c.ProxiesConfiables...)
 }

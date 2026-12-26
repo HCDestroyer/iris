@@ -41,6 +41,8 @@ export const TICKETS = {
     plantilla: tk("PlantillaWhatsApp"),
     /** La misma ruta con algo de más: el panel la descarta y va al inicio. */
     plantillaMala: tk("PlantillaWhatsAppMala"),
+    /** Pide confirmar sin sesión y vence antes de confirmar (60 s): 401 ticket_invalido con confirmar. */
+    venceAlConfirmar: tk("VenceAlConfirmar"),
     /** Un usuario sin plantillas_whatsapp.ver: «Sin permiso». */
     plantillaSinPermiso: tk("PlantillaWhatsAppSinPermiso"),
 } as const;
@@ -226,6 +228,8 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
                     "Set-Cookie": deps.cookiesSesion(`s:${correo}`),
                 });
             };
+            if (t === TICKETS.venceAlConfirmar && entrada.confirmar) return (await err(401, "ticket_invalido", "Ticket inválido"), true);
+            if (t === TICKETS.venceAlConfirmar) return (await entrar("sofia@iris.test", destino("ticket", 1, "/tickets/1")), true);
             if (t === TICKETS.sesion) return (await entrar("sofia@iris.test", destino("ticket", 1, "/tickets/1")), true);
             if (t === TICKETS.destinoExterno) return (await entrar("sofia@iris.test", destino("ticket", 1, "https://malo.test/tickets/1")), true);
             if (t === TICKETS.plantilla) return (await entrar("sofia@iris.test", destino("plantilla_whatsapp", 501, "/administracion/plantillas-whatsapp/501?empresa=20")), true);

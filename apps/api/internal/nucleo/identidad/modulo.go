@@ -6,6 +6,7 @@
 package identidad
 
 import (
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -31,10 +32,18 @@ type Config struct {
 	LoginMaxFallos int32
 	LoginVentana   time.Duration
 	LoginBloqueo   time.Duration
-	// LoginMaxFallosIP: inicios de sesión fallidos desde una IP (IPv4 exacta, IPv6 por /64), con
-	// cualquier correo, que bloquean esa IP durante LoginBloqueo (50 por defecto): frena el rociado
-	// de contraseñas. La IP es la real (middlewareIPReal con IRIS_PROXIES_CONFIABLES).
+	// LoginMaxFallosIP: inicios de sesión fallidos desde una IP de cliente (IPv4 exacta, IPv6 por
+	// /64), con cualquier correo, que bloquean esa IP durante LoginBloqueo (100 por defecto,
+	// IRIS_LOGIN_MAX_FALLOS_IP): frena el rociado de contraseñas. Un correo que entró bien desde
+	// esa IP en los últimos 7 días no queda fuera por ese bloqueo (CGNAT de un operador móvil:
+	// muchos técnicos con la misma IP). La IP es la real (middlewareIPReal con IRIS_PROXIES_CONFIABLES).
 	LoginMaxFallosIP int32
+	// IPsSinLimite: las IP que no identifican a un cliente (la red del compose y los proxies
+	// confiables: config.IPsSinLimite). Desde ellas no se cuenta ni se revisa el límite por IP, y el
+	// de la pareja correo + IP sube a LoginMaxFallosCorreoCompartida (50 por defecto,
+	// IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA), porque ahí la pareja es en la práctica el correo.
+	IPsSinLimite                   []netip.Prefix
+	LoginMaxFallosCorreoCompartida int32
 	// LoginMaxFallosGlobal: fallos de inicio de sesión de toda la instalación por minuto a partir
 	// de los cuales se avisa en el log y la auditoría, y el límite por pareja baja a la mitad
 	// (mínimo 3). Freno suave: no bloquea a nadie por sí solo (300 por defecto).
@@ -48,6 +57,12 @@ type Config struct {
 	// MFABloqueoTope. 10 y 24 h por defecto.
 	MFAMaxFallosUsuario int32
 	MFABloqueoTope      time.Duration
+	// MFAVentanaUsuario: ventana de ese contador (24 h, como AntiguedadMinimaPurgaIntentos): espaciar
+	// los códigos no lo reinicia.
+	MFAVentanaUsuario time.Duration
+
+	// ips: lo que se ve de las IP de los inicios de sesión (para la salud del sistema).
+	ips *observadorIPs
 
 	// Portal de soporte (portal.go).
 	// BaseURL pública de Iris (IRIS_BASE_URL): la URL de entrada al portal que se entrega a
@@ -186,8 +201,15 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.MFAMaxFallos = 5
 	}
 	if cfg.LoginMaxFallosIP <= 0 {
-		cfg.LoginMaxFallosIP = 50
+		cfg.LoginMaxFallosIP = 100
 	}
+	if cfg.LoginMaxFallosCorreoCompartida <= 0 {
+		cfg.LoginMaxFallosCorreoCompartida = 50
+	}
+	if cfg.MFAVentanaUsuario <= 0 {
+		cfg.MFAVentanaUsuario = AntiguedadMinimaPurgaIntentos
+	}
+	cfg.ips = &observadorIPs{}
 	if cfg.LoginMaxFallosGlobal <= 0 {
 		cfg.LoginMaxFallosGlobal = 300
 	}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,13 @@ import (
 //     desde la suya con la contraseña correcta. Un login correcto la borra.
 //   - `ip:<ip>`: fallos desde una IP (IPv4 exacta, IPv6 por /64) con cualquier correo. Con
 //     LoginMaxFallosIP se bloquea la IP entera (rociado de contraseñas). Un login correcto NO la
-//     borra: quien rocía no la reinicia entrando a su propia cuenta.
+//     borra: quien rocía no la reinicia entrando a su propia cuenta. Un correo que entró bien desde
+//     esa IP en los últimos 7 días (`okip:<ip>|<correo>`) pasa igual (CGNAT de un operador móvil).
+//   - IP que no identifica a nadie (Config.IPsSinLimite: la red del compose, p. ej. el gateway
+//     172.28.10.1 cuando el proxy del host no está en IRIS_PROXIES_CONFIABLES, o un proxy
+//     confiable): no se cuenta ni se revisa `ip:` (si no, 100 fallos de cualquiera dejarían a todos
+//     sin login), y la pareja, que ahí es en la práctica el correo, bloquea a los
+//     LoginMaxFallosCorreoCompartida (50), no a los 10. La salud del sistema lo avisa.
 //   - `global:login`: fallos de toda la instalación por minuto. Pasado LoginMaxFallosGlobal se
 //     avisa (log y auditoría) y el límite por pareja baja a la mitad (mínimo 3): freno suave, nunca
 //     bloquea a nadie por sí solo.
@@ -65,6 +72,69 @@ func prefijoIP(ip string) string {
 
 func claveParLogin(ip, correo string) string { return "par:" + prefijoIP(ip) + "|" + correo }
 
+// claveExitoIP: un correo entró bien desde esta IP (su updated_at es el último éxito).
+func claveExitoIP(ip, correo string) string { return "okip:" + prefijoIP(ip) + "|" + correo }
+
+// VentanaExitoIP: un éxito desde la IP vale esto para pasar el bloqueo de la IP.
+const VentanaExitoIP = 7 * 24 * time.Hour
+
+// atribuible dice si la IP identifica a un cliente: es una IP y no cae en IPsSinLimite. Lo que no
+// se puede leer (o falta) no identifica a nadie.
+func (c Config) atribuible(ip string) bool {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap().WithZone("")
+	for _, p := range c.IPsSinLimite {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
+}
+
+// topePar es el límite de la pareja correo + IP: más alto si la IP no identifica a nadie.
+func (c Config) topePar(atribuible bool) int32 {
+	if atribuible {
+		return c.LoginMaxFallos
+	}
+	return max(c.LoginMaxFallosCorreoCompartida, c.LoginMaxFallos)
+}
+
+// observadorIPs recuerda cuándo se vio por última vez un inicio de sesión con una IP que identifica
+// al cliente y con una que no (para la salud del sistema: «llegan con la IP del gateway»).
+type observadorIPs struct {
+	atribuible, noAtribuible atomic.Int64
+}
+
+func (o *observadorIPs) notar(atribuible bool, ahora time.Time) {
+	if o == nil {
+		return
+	}
+	if atribuible {
+		o.atribuible.Store(ahora.UnixNano())
+	} else {
+		o.noAtribuible.Store(ahora.UnixNano())
+	}
+}
+
+func desdeNano(n int64) time.Time {
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n)
+}
+
+// IPsDeInicioDeSesion dice cuándo se vio por última vez un inicio de sesión con una IP de cliente
+// y con una que no identifica a nadie (cero = nunca desde que arrancó el proceso).
+func (m *Modulo) IPsDeInicioDeSesion() (atribuible, noAtribuible time.Time) {
+	if m.cfg.ips == nil {
+		return time.Time{}, time.Time{}
+	}
+	return desdeNano(m.cfg.ips.atribuible.Load()), desdeNano(m.cfg.ips.noAtribuible.Load())
+}
+
 func claveIPLogin(ip string) string { return "ip:" + prefijoIP(ip) }
 
 func claveMFAUsuario(usuarioID int64) string { return "mfa:" + strconv.FormatInt(usuarioID, 10) }
@@ -88,6 +158,7 @@ func bloqueoVigente(ctx context.Context, q *identidadbd.Queries, clave string) (
 // y bloqueo: par o ip) y en el log. Siempre en el mismo orden (global, par, ip): dos fallos en
 // paralelo no se bloquean entre sí.
 func contarFalloLogin(t *auditoria.Tx, cfg Config, correo, ip string) {
+	atribuible := cfg.atribuible(ip)
 	t.AlFallar(func(ctx context.Context, tx pgx.Tx) error {
 		q := identidadbd.New(tx)
 		ahora := time.Now()
@@ -95,7 +166,7 @@ func contarFalloLogin(t *auditoria.Tx, cfg Config, correo, ip string) {
 		if err != nil {
 			return err
 		}
-		topePar := cfg.LoginMaxFallos
+		topePar := cfg.topePar(atribuible)
 		if global >= cfg.LoginMaxFallosGlobal {
 			topePar = max(topePar/2, 3)
 			t.Anotar(map[string]any{"fallos_globales": global})
@@ -103,10 +174,17 @@ func contarFalloLogin(t *auditoria.Tx, cfg Config, correo, ip string) {
 				slog.WarnContext(ctx, "identidad: muchos inicios de sesión fallidos en la instalación", "fallos_por_minuto", global, "tope", cfg.LoginMaxFallosGlobal)
 			}
 		}
-		for _, l := range []struct {
+		limites := []struct {
 			tipo, clave string
 			tope        int32
-		}{{"par", claveParLogin(ip, correo), topePar}, {"ip", claveIPLogin(ip), cfg.LoginMaxFallosIP}} {
+		}{{"par", claveParLogin(ip, correo), topePar}}
+		if atribuible {
+			limites = append(limites, struct {
+				tipo, clave string
+				tope        int32
+			}{"ip", claveIPLogin(ip), cfg.LoginMaxFallosIP})
+		}
+		for _, l := range limites {
 			fallos, err := q.RegistrarFalloLogin(ctx, identidadbd.RegistrarFalloLoginParams{Correo: l.clave, Desde: ahora.Add(-cfg.LoginVentana)})
 			if err != nil {
 				return err

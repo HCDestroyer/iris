@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Schema } from "@iris/contratos";
 import { Aviso, Boton, Campo, Cargando, EstadoVacio, InsigniaEstado } from "@iris/ui";
-import { CircleCheck, CircleHelp, Link2, LinkIcon, LogIn, ShieldCheck, ShieldQuestion, UserRoundCheck, UserRoundX, Users } from "lucide-react";
+import { CircleCheck, CircleHelp, Link2, LinkIcon, LogIn, ShieldCheck, ShieldQuestion, TimerOff, Undo2, UserRoundCheck, UserRoundX, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
@@ -23,6 +23,7 @@ type Paso =
     | { paso: "sin_enlace" }
     | { paso: "mfa"; destino: string }
     | { paso: "confirmar_entrada"; entrarComo: NonNullable<CanjeSSO["entrarComo"]> }
+    | { paso: "vencido" }
     | { paso: "confirmar_cambio"; entrarComo: NonNullable<CanjeSSO["entrarComo"]>; actual: string | null }
     | { paso: "vincular"; externo: UsuarioExterno; destino: string }
     | { paso: "login"; externo: UsuarioExterno; destino: string; aviso?: string }
@@ -30,6 +31,18 @@ type Paso =
     | { paso: "confirmar_vinculo"; externo: UsuarioExterno; destino: string; yo: Usuario }
     | { paso: "requiere_admin"; externo: UsuarioExterno }
     | { paso: "error"; mensaje: MensajeSSO };
+
+/**
+ * «Volver a Argos»: Argos abre el enlace en una pestaña nueva (se cierra) o en la misma (se vuelve
+ * atrás). Si no se puede ninguna de las dos, el texto ya dice qué hacer.
+ */
+function volverAArgos() {
+    if (window.history.length > 1) {
+        window.history.back();
+        return;
+    }
+    window.close();
+}
 
 /** Ir al panel con la sesión nueva: carga completa, así el panel lee `/yo` desde cero. */
 function ir(ruta: string) {
@@ -122,6 +135,12 @@ export function EntrarSSO() {
                 // Nunca se reintenta un ticket que la API rechazó.
                 ticket.current = null;
                 const { estado, codigo } = problema(e);
+                // El enlace vale 60 s: si venció mientras se leía «Vas a entrar como…», se explica y
+                // se ofrece volver a Argos por otro.
+                if (confirmar && codigo === "ticket_invalido") {
+                    setPaso({ paso: "vencido" });
+                    return;
+                }
                 setPaso({ paso: "error", mensaje: mensajeSSO(estado, codigo) });
             }
         },
@@ -184,6 +203,22 @@ export function EntrarSSO() {
                         >
                             No soy yo
                         </Boton>
+                    </div>
+                </Pantalla>
+            );
+        case "vencido":
+            return (
+                <Pantalla
+                    icono={TimerOff}
+                    titulo="El enlace de Argos venció"
+                    descripcion="Por seguridad, el enlace «Ver en Iris» vale 60 segundos. Vuelve a Argos y ábrelo otra vez."
+                >
+                    <div className="grid gap-2">
+                        <Boton className="w-full" onClick={volverAArgos}>
+                            <Undo2 />
+                            Volver a Argos
+                        </Boton>
+                        <EnlaceLogin />
                     </div>
                 </Pantalla>
             );

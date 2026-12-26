@@ -30,9 +30,10 @@ type SesionIniciada struct {
 }
 
 // nuevoIniciarSesion: login con correo y contraseña. Límites contra fuerza bruta
-// (limites_acceso.go): bloqueo por la pareja (correo, IP) a los LoginMaxFallos fallos, por IP a
-// los LoginMaxFallosIP (con cualquier correo) y un aviso global; ninguno es solo por correo, así
-// que nadie deja fuera a otro desde una IP distinta. Con TOTP, la sesión queda pendiente del
+// (limites_acceso.go): bloqueo por la pareja (correo, IP) a los LoginMaxFallos fallos (o
+// LoginMaxFallosCorreoCompartida si la IP no identifica a nadie), por IP a los LoginMaxFallosIP
+// (con cualquier correo; solo IPs de cliente, y sin dejar fuera a quien ya entró desde ella) y un
+// aviso global; ninguno es solo por correo, así que nadie deja fuera a otro desde una IP distinta. Con TOTP, la sesión queda pendiente del
 // código; si el MFA del usuario está bloqueado por códigos inválidos, 429 sin abrirla.
 func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, SesionIniciada] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaIniciarSesion, SesionIniciada]{
@@ -42,15 +43,30 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 			q := identidadbd.New(t)
 			t.Anotar(map[string]any{"ip": in.IP, "user_agent": in.UserAgent})
 			correo := strings.ToLower(strings.TrimSpace(in.Correo))
-			// Bloqueos por IP y por la pareja (correo, IP), exista o no el correo (no revela cuáles
-			// existen). Con el bloqueo vigente no se verifica la contraseña.
-			for _, b := range []struct{ clave, detalle string }{
-				{claveIPLogin(in.IP), "Demasiados intentos fallidos desde tu red; espera antes de volver a intentar"},
-				{claveParLogin(in.IP, correo), "Demasiados intentos fallidos con este correo; espera antes de volver a intentar"},
-			} {
+			atribuible := cfg.atribuible(in.IP)
+			cfg.ips.notar(atribuible, time.Now())
+			// Bloqueos por IP (solo si la IP identifica a un cliente) y por la pareja (correo, IP),
+			// exista o no el correo (no revela cuáles existen). Con el bloqueo vigente no se verifica
+			// la contraseña.
+			type bloqueo struct{ clave, detalle string }
+			bloqueos := []bloqueo{}
+			if atribuible {
+				bloqueos = append(bloqueos, bloqueo{claveIPLogin(in.IP), "Demasiados intentos fallidos desde tu red; espera antes de volver a intentar"})
+			}
+			bloqueos = append(bloqueos, bloqueo{claveParLogin(in.IP, correo), "Demasiados intentos fallidos con este correo; espera antes de volver a intentar"})
+			for i, b := range bloqueos {
 				hasta, bloqueado, err := bloqueoVigente(ctx, q, b.clave)
 				if err != nil {
 					return SesionIniciada{}, err
+				}
+				if bloqueado && atribuible && i == 0 {
+					// La IP bloqueada no deja fuera a quien ya entró bien desde ella hace poco
+					// (muchos técnicos detrás del CGNAT de un operador móvil).
+					conocido, err := q.ExitoLoginDesde(ctx, identidadbd.ExitoLoginDesdeParams{Correo: claveExitoIP(in.IP, correo), Desde: time.Now().Add(-VentanaExitoIP)})
+					if err != nil {
+						return SesionIniciada{}, err
+					}
+					bloqueado = !conocido
 				}
 				if !bloqueado {
 					continue
@@ -98,9 +114,15 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 					return SesionIniciada{}, mfaBloqueadoUsuario(time.Until(hasta))
 				}
 			}
-			// Solo la pareja se limpia: el contador de la IP y el del MFA siguen.
+			// Solo la pareja se limpia: el contador de la IP y el del MFA siguen. El éxito desde una
+			// IP de cliente queda anotado para pasar un bloqueo de esa IP.
 			if err := q.LimpiarIntentosLogin(ctx, claveParLogin(in.IP, correo)); err != nil {
 				return SesionIniciada{}, err
+			}
+			if atribuible {
+				if err := q.MarcarExitoLogin(ctx, claveExitoIP(in.IP, correo)); err != nil {
+					return SesionIniciada{}, err
+				}
 			}
 			t.IdentificarActor(contexto.Actor{Tipo: contexto.ActorUsuario, ID: u.ID, Nombre: u.Nombre})
 			return abrirSesion(ctx, q, cfg, u, u.TotpActivo, in.IP, in.UserAgent, origenPassword)

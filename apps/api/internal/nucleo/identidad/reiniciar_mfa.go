@@ -67,6 +67,11 @@ func nuevoReiniciarMFA() *auditoria.Caso[EntradaReiniciarMFA, MFAReiniciado] {
 			if err := borrarVinculosSSO(ctx, t, q, in.ID, "mfa_reiniciado"); err != nil {
 				return MFAReiniciado{}, err
 			}
+			// Libera un bloqueo del MFA por códigos inválidos (y su cuenta de episodios): el usuario
+			// vuelve a configurarlo desde cero.
+			if err := q.LimpiarIntentosLogin(ctx, claveMFAUsuario(in.ID)); err != nil {
+				return MFAReiniciado{}, err
+			}
 			revocados, conservados := []int64{}, int32(0)
 			if in.RevocarTokens == nil || *in.RevocarTokens {
 				if revocados, conservados, err = revocarTokensDe(ctx, t, q, in.ID, "mfa_reiniciado"); err != nil {

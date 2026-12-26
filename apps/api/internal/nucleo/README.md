@@ -19,14 +19,20 @@ Subpaquetes:
 - `identidad`: usuarios (argon2id), sesiones con cookie + CSRF, TOTP, roles, tokens `iris_pat_`,
   límites de intentos (`limites_acceso.go`, todos en `nucleo.intentos_login`; ninguno es solo por
   correo, así que nadie deja fuera a otro desde una IP distinta: login, 10 fallos de la pareja
-  correo + IP → esa pareja 15 min con 429; 50 fallos desde una IP (IPv4 exacta, IPv6 por /64) con
-  cualquier correo → esa IP 15 min; más de 300 fallos por minuto en la instalación → aviso y límite
-  por pareja a la mitad; la IP es la de `IRIS_PROXIES_CONFIABLES`, que debe estar bien puesta o
-  todos compartirían el límite por IP. MFA: cada código suma **antes** de validarse, en la
+  correo + IP → esa pareja 15 min con 429; 100 fallos desde una IP de cliente (IPv4 exacta, IPv6
+  por /64) con cualquier correo → esa IP 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), salvo para un correo
+  que entró bien desde esa IP en los últimos 7 días (CGNAT móvil); más de 300 fallos por minuto en la
+  instalación → aviso y límite por pareja a la mitad. Una IP que no identifica a nadie
+  (`config.IPsSinLimite`: `IRIS_RED_COMPOSE` y los proxies confiables; p. ej. el gateway
+  `172.28.10.1` cuando el proxy del host no está en `IRIS_PROXIES_CONFIABLES`) no cuenta para el
+  límite por IP y su pareja corta a los 50 (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`); la salud del
+  sistema lo avisa («IP de los clientes») y `install.sh` también. Para la IP real con un proxy en
+  el host, el gateway va en `IRIS_PROXIES_CONFIABLES` e `IRIS_WEB_PROXIES_CONFIABLES`
+  (`docs/runbooks/install.md`, «Real client IP»). MFA: cada código suma **antes** de validarse, en la
   transacción del caso, con la fila del usuario tomada (`auditoria.FallarConfirmando` confirma los
   contadores aunque responda error): una sesión pendiente evalúa 5 como mucho, aunque lleguen en
-  paralelo; 10 códigos inválidos del usuario en 15 min, de cualquier sesión (un login correcto no
-  los borra), bloquean su MFA, su login y su autologin 15 min, el doble cada vez y hasta 24 h,
+  paralelo; 10 códigos inválidos del usuario en 24 h, de cualquier sesión (un login correcto no
+  los borra; «Reiniciar MFA» sí), bloquean su MFA, su login y su autologin 15 min, el doble cada vez y hasta 24 h,
   con `usuario.mfa_bloqueado`; el job `nucleo.intentos_login_purga` del worker borra cada hora,
   por lotes, los intentos sin bloqueo vigente cuyo último fallo tiene más de
   max(ventana, bloqueo, 24 h), con el corte calculado por `now()` de la base). **MFA obligatorio
