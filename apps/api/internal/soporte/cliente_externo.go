@@ -506,7 +506,7 @@ func (k *RefrescadorExterno) Ejecutar(ctx context.Context, in EntradaRefrescarEx
 	inicio := k.m.ahora()
 	switch {
 	case v.copia.AnonimizadoEn != nil:
-		return igual(RefrescoAnonimizado, "El cliente ya no existe en su servidor")
+		return igual(RefrescoAnonimizado, "El cliente ya no existe en su servidor o ya no es de esa empresa")
 	case inicio.Sub(v.copia.LeidoEn) <= VigenciaClienteExterno:
 		return igual(RefrescoVigente, "")
 	case argos.SoloPersonaDirectorio(ctx) != nil || !contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesDirectorio)):
@@ -537,7 +537,7 @@ func (k *RefrescadorExterno) Ejecutar(ctx context.Context, in EntradaRefrescarEx
 	r := RefrescoClienteExterno{Resultado: RefrescoActualizado, Ticket: tk}
 	if tk.ClienteExterno != nil && tk.ClienteExterno.Anonimizado {
 		r.Resultado = RefrescoAnonimizado
-		r.Detalle = ptr("El cliente ya no existe en su servidor: Iris borró sus datos de este ticket")
+		r.Detalle = ptr("El cliente ya no existe en su servidor o ya no es de esa empresa: Iris borró sus datos de este ticket")
 	}
 	return r, nil
 }
@@ -675,7 +675,7 @@ func (m *Modulo) anonimizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 			Autor: autorAnonimo, Nota: notaCorreoAnonima}); err != nil {
 			return Ticket{}, err
 		}
-		if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos: Iris borró sus datos de este ticket."); err != nil {
+		if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos o ya no es de esa empresa: Iris borró sus datos de este ticket."); err != nil {
 			return Ticket{}, err
 		}
 		if err := emitirExterno(t, x, RefrescoAnonimizado); err != nil {

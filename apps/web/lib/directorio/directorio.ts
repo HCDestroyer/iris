@@ -58,6 +58,16 @@ export function nombresServidores(nombres: readonly string[], union: "o" | "y" =
 
 export const cuantosClientes = (n: number, hayMas = false) => (n === 1 && !hayMas ? "1 cliente" : `${n}${hayMas ? " o más" : ""} clientes`);
 
+const persona = (c: ClienteDirectorio) => `${uid(c.servidorUid)}:${c.clienteId}`;
+
+/** Personas distintas: el mismo cliente en dos empresas de su servidor da dos filas y cuenta una vez (§16.4). */
+export const personasDistintas = (clientes: readonly ClienteDirectorio[]): number => new Set(clientes.map(persona)).size;
+
+/** «Mismo cliente en otra empresa» (§16.6 `misma_ficha`): otra fila es el mismo cliente del mismo servidor. */
+export function enOtraEmpresa(c: ClienteDirectorio, clientes: readonly ClienteDirectorio[]): boolean {
+    return clientes.some((x) => persona(x) === persona(c) && x.empresa.id !== c.empresa.id);
+}
+
 /** El municipio o, si su Argos no lo tiene, la zona con su rótulo (el nombre lo puso cada operador). */
 export function lugarDe(c: Pick<ClienteDirectorio, "municipio" | "zona">): string | null {
     return c.municipio ?? (c.zona ? `Zona: ${c.zona}` : null);

@@ -172,6 +172,8 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
             const filas = FICHAS.filter((f) => f.servidorUid === s.servidorUid).filter((f) => normal(f.nombre).includes(q) || normal(f.codigo) === q || (digitos.length >= 8 && [f.movil, f.telefono].some((t) => t?.replace(/\D/g, "") === digitos)));
             servidores.push({ id: s.id, servidorUid: s.servidorUid, nombre: s.nombre, estado: "ok", motivo: null, resultados: filas.length, truncado: false });
             for (const f of filas) {
+                // Como Argos: las filas del mismo cliente en dos empresas llevan el mismo grupo.
+                const mismaFicha = filas.some((x) => x.clienteId === f.clienteId && x.empresa.id !== f.empresa.id);
                 data.push({
                     servidorId: s.id,
                     servidorUid: s.servidorUid,
@@ -188,8 +190,8 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
                     municipio: f.municipio,
                     telefonoFinal: (f.movil ?? f.telefono)?.slice(-4) ?? null,
                     coincidencia: "nombre",
-                    grupo: null,
-                    grupoTipo: null,
+                    grupo: mismaFicha ? 1 : null,
+                    grupoTipo: mismaFicha ? "misma_ficha" : null,
                 });
             }
         }

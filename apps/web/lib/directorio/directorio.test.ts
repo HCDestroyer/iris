@@ -9,6 +9,7 @@ import {
     contactoPropio,
     copiaVencida,
     directorioVisible,
+    enOtraEmpresa,
     enlaceHistorialExterno,
     errorExterno,
     externoDeParametros,
@@ -17,6 +18,7 @@ import {
     motivoNoFusionar,
     nombreClienteTicket,
     nombresServidores,
+    personasDistintas,
     porConfirmar,
     reducirBusqueda,
     refDeFila,
@@ -71,6 +73,14 @@ describe("identidad del cliente externo", () => {
         const claves = [fila(SUR, 1, 877, "a"), fila(ESTE, 1, 877, "b"), fila(SUR, 2, 877, "c")].map((c) => claveExterno(refDeFila(c)));
         expect(new Set(claves).size).toBe(3);
         expect(claveExterno({ servidorUid: SUR.toUpperCase(), empresaId: 1, clienteId: 877 })).toBe(claves[0]);
+    });
+
+    it("el mismo cliente en dos empresas de su servidor cuenta una vez; en otro servidor es otra persona", () => {
+        const a = fila(SUR, 1, 877, "a");
+        const todas = [a, fila(SUR, 2, 877, "a"), fila(ESTE, 2, 877, "b"), fila(SUR, 1, 5, "c")];
+        expect(personasDistintas(todas)).toBe(3);
+        expect(todas.map((x) => enOtraEmpresa(x, todas))).toEqual([true, true, false, false]);
+        expect(enOtraEmpresa(a, [a])).toBe(false);
     });
 
     it("la bandeja solo acepta el trío completo en la URL", () => {

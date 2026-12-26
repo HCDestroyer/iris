@@ -129,7 +129,7 @@ export function FichaExterna({ ticket, externo: x, alRefrescar }: { ticket: Tick
                 />
                 {x.anonimizado ? (
                     <p className="text-sm" data-testid="cliente-anonimizado">
-                        Este cliente ya no existe en su servidor: Iris borró sus datos de este ticket.
+                        Este cliente ya no existe en su servidor o ya no es de esa empresa: Iris borró sus datos de este ticket.
                     </p>
                 ) : (
                     <AvisoSoloAtencion />

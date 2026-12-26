@@ -63,7 +63,9 @@ test("busca solo al pulsar, agrupa por servidor, elige y crea el ticket con el t
     await expect(grupo(formulario, "Este Argos")).toContainText("Juan Pérez García");
     const sur = grupo(formulario, "Servidor Sur");
     await expect(sur.getByRole("option")).toHaveCount(2);
-    await expect(sur).toContainText("2 o más clientes");
+    // Dos filas del mismo cliente en dos empresas: cuenta una vez y lo dice.
+    await expect(sur).toContainText("1 o más clientes");
+    await expect(sur.getByText("Mismo cliente en otra empresa")).toHaveCount(2);
     await expect(sur.getByRole("option").first()).toContainText("•••• 3321");
     await expect(formulario).not.toContainText("5512 3321");
     await expect(formulario).not.toContainText("3a avenida");
@@ -177,17 +179,17 @@ test("con un servidor caído, el total del otro no se da por completo hasta busc
     const sur = grupo(formulario, "Servidor Sur");
     const este = grupo(formulario, "Servidor Este");
     const aviso = formulario.getByText("Puede faltar algún cliente");
-    await expect(sur).toContainText("2 o más clientes");
+    await expect(sur).toContainText("1 o más clientes");
     await expect(aviso).toHaveCount(0);
     // El que faltaba llega completo: su total vale, y el aviso nombra solo al otro.
     api.directorio.revivir(ESTE.id);
     await este.getByRole("button", { name: /Reintentar/ }).click();
     await expect(este).toContainText("1 cliente");
-    await expect(sur).toContainText("2 o más clientes");
+    await expect(sur).toContainText("1 o más clientes");
     await expect(aviso).toBeVisible();
     await expect(formulario.getByText("La respuesta de Servidor Sur puede no estar completa.")).toBeVisible();
     await formulario.getByRole("button", { name: "Buscar otra vez" }).click();
-    await expect(sur).toContainText("2 clientes");
+    await expect(sur).toContainText("1 cliente");
     await expect(aviso).toHaveCount(0);
 });
 

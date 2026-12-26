@@ -21,7 +21,7 @@ Si tu empresa tiene varios servidores Argos, puedes abrirle un ticket a un clien
 
 1. Escribe el nombre, el teléfono completo o el código. Iris busca solo en tu Argos.
 2. Pulsa **Buscar en otros Argos**. Los resultados salen agrupados por servidor.
-3. Fíjate en el **servidor** y en la **empresa** antes de elegir: el mismo número de cliente puede ser otra persona en otro servidor.
+3. Fíjate en el **servidor** y en la **empresa** antes de elegir: el mismo número de cliente puede ser otra persona en otro servidor. **Mismo cliente en otra empresa** es la misma persona con servicios en dos empresas de ese servidor: elige la del servicio con el problema.
 4. Elige al cliente y, si tiene varios, su servicio. Iris lee su ficha en ese momento.
 
 - **Solo atención:** puedes atender y dar seguimiento. Las visitas, los cobros, las activaciones y los equipos se hacen en su Argos.
