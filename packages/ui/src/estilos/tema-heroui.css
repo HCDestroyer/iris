@@ -259,7 +259,18 @@
     --tw-ring-offset-shadow: 0 0 transparent;
 }
 
-/* Caja de búsqueda: el foco lo pinta el grupo completo, no además el `<input>` de adentro. */
+/*
+ * Caja de búsqueda: el foco lo pinta el grupo completo, no además el `<input>` de adentro. Con contorno y
+ * no con sombra: en colores forzados (alto contraste) las sombras no se pintan.
+ */
+.search-field__group:focus-within,
+.search-field__group[data-focus-within="true"] {
+    outline: 2px solid var(--iris-primario);
+    outline-offset: 0;
+    --tw-ring-shadow: 0 0 transparent;
+    --tw-ring-offset-shadow: 0 0 transparent;
+}
+
 .search-field__input:focus-visible {
     outline: none;
 }

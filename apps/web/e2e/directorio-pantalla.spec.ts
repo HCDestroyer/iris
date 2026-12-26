@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ESTE, NORTE, SUR } from "./api-directorio";
-import { ADMIN, conSesion, EMPRESAS, simularApi, SOPORTE, type ApiFalsa, type OpcionesApi } from "./api-falsa";
+import { ADMIN, conSesion, CONTRASENA, EMPRESAS, simularApi, SOPORTE, type ApiFalsa, type OpcionesApi } from "./api-falsa";
 import { abrirCuenta, guardarIsla, selectorEmpresa } from "./ayudas";
 import { buscarSugerencias, elegirOpcion } from "./controles";
 import { buscarDesbordes } from "./desbordes";
@@ -174,6 +174,50 @@ test("«Atrás» vuelve a los resultados sin buscar otra vez; al recargar no que
     await expect(page.getByText(/^Busca en Servidor Sur/)).toBeVisible();
     await expect(campo).toHaveValue("");
     await expect(page.getByTestId("resultados-directorio")).toHaveCount(0);
+});
+
+test("si cambian los permisos con la sesión abierta, no quedan resultados ni fichas en memoria", async ({ page, baseURL }) => {
+    const opciones: OpcionesApi = { directorio: {} };
+    const api = await simularApi(page, opciones);
+    await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+    await page.goto("/directorio");
+    const abrirJuana = async () => {
+        await buscar(page, "Juana");
+        await fila(page, "Servidor Este", /Juana/).click();
+        await expect(vista(page).getByText("Teléfono", { exact: true })).toBeVisible();
+        await expect(vista(page).getByRole("button", { name: "Crear ticket" })).toBeVisible();
+    };
+    await abrirJuana();
+    expect(api.directorio.lecturas).toHaveLength(1);
+    await vista(page).getByRole("button", { name: "Cerrar" }).click();
+
+    // Cambiar la contraseña vuelve a leer la sesión, que ahora trae otros permisos.
+    opciones.sinPermisos = ["encuestas.ver"];
+    await abrirCuenta(page);
+    await page.getByRole("menuitem", { name: "Cambiar contraseña" }).filter({ visible: true }).click();
+    const formulario = page.getByRole("form", { name: "Cambiar contraseña" });
+    await formulario.getByLabel("Contraseña actual").fill(CONTRASENA);
+    await formulario.getByLabel("Contraseña nueva", { exact: true }).fill("otra-clave-larga-2026");
+    await formulario.getByLabel("Repite la contraseña nueva").fill("otra-clave-larga-2026");
+    await formulario.getByRole("button", { name: "Cambiar contraseña" }).click();
+    await page.getByRole("dialog", { name: "Cambiar contraseña" }).getByRole("button", { name: "Listo" }).click();
+    await expect(page.getByText(/^Busca en Servidor Sur/)).toBeVisible();
+    await expect(page.getByTestId("resultados-directorio")).toHaveCount(0);
+    await expect(piezas(page).campo).toHaveValue("");
+    // La ficha tampoco: abrirla otra vez la vuelve a leer.
+    await abrirJuana();
+    expect(api.directorio.lecturas).toHaveLength(2);
+});
+
+test("con colores forzados (alto contraste) se ve el foco de la caja de búsqueda", async ({ page, baseURL }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    const { campo } = await abrir(page, baseURL);
+    await campo.focus();
+    const contorno = await campo.evaluate((e) => {
+        const c = getComputedStyle(e.closest(".search-field__group") ?? e);
+        return `${c.outlineStyle} ${c.outlineWidth}`;
+    });
+    expect(contorno).toBe("solid 2px");
 });
 
 test("en un servidor donde solo se ve el resultado: lo dice, no lee la ficha ni deja crear", async ({ page, baseURL }, info) => {

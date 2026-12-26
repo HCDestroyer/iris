@@ -7,6 +7,7 @@ import { ErrorApi } from "../api/errores";
 import { consultaExterna } from "../tickets/filtros";
 import { entradaCrearTicket } from "../tickets/esquemas";
 import {
+    type FichaDirectorio,
     anotarEnlace,
     claveExterno,
     contactoConServidor,
@@ -19,8 +20,8 @@ import {
     enlaceNuevoTicket,
     errorExterno,
     externoDeParametros,
-    fichaVigente,
     lugarDe,
+    MemoriaFichas,
     MemoriaRefresco,
     motivoNoFusionar,
     nombreClienteTicket,
@@ -301,12 +302,27 @@ describe("de «Directorio» a «Nuevo ticket»", () => {
         expect(enlaceDeOtraEmpresa({ ...r, clienteId: 1 }, 20)).toBe(false);
     });
 
-    it("servicios de esa empresa y el total solo si es distinto; la ficha se reutiliza 5 minutos", () => {
+    it("servicios de esa empresa y el total solo si es distinto", () => {
         const c = { estadoGeneral: "activo", serviciosTotal: 1, serviciosTotalCliente: 1 } as const;
         expect(textoServicios(c)).toBe("1 servicio");
         expect(textoServicios({ ...c, serviciosTotalCliente: 3 })).toBe("1 servicio · 3 en total");
         expect(textoServicios({ estadoGeneral: "sin_servicios", serviciosTotal: 0, serviciosTotalCliente: 0 })).toBe("Sin servicios vigentes");
-        expect([fichaVigente(0, 299_999), fichaVigente(0, 300_000)]).toEqual([true, false]);
+    });
+
+    it("una ficha leída se reutiliza 5 minutos y después no queda en memoria", () => {
+        const ficha = (clienteId: number) => ({ servidorUid: r.servidorUid, empresa: { id: r.empresaId, nombre: "Sur" }, clienteId }) as unknown as FichaDirectorio;
+        const m = new MemoriaFichas();
+        m.guardar(ficha(877), 0);
+        expect(m.obtener({ ...r, clienteId: 877 }, 299_999)?.clienteId).toBe(877);
+        expect(m.obtener({ ...r, clienteId: 5 }, 299_999)).toBeNull();
+        // Al pedirla vencida se borra.
+        expect([m.obtener({ ...r, clienteId: 877 }, 300_000), m.cuantas]).toEqual([null, 0]);
+        // Al guardar otra, se barren las vencidas.
+        m.guardar(ficha(877), 0);
+        m.guardar(ficha(5), 300_000);
+        expect(m.cuantas).toBe(1);
+        m.vaciar();
+        expect(m.cuantas).toBe(0);
     });
 });
 

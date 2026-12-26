@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi } from "@/lib/api/errores";
-import { claveExterno, errorExterno, fichaVigente, refDeFicha, type Disponibilidad, type FichaDirectorio, type RefExterna } from "@/lib/directorio/directorio";
+import { claveExterno, errorExterno, MemoriaFichas, refDeFicha, type Disponibilidad, type FichaDirectorio, type RefExterna } from "@/lib/directorio/directorio";
 import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
+import { useSesion } from "@/lib/sesion";
 import { useEspera } from "@/componentes/clientes/directorio";
 import { useBusquedaDirectorio, type BusquedaDirectorio } from "./busqueda";
 
@@ -12,7 +13,8 @@ import { useBusquedaDirectorio, type BusquedaDirectorio } from "./busqueda";
  * Lo del Directorio que sigue al cambiar de pantalla: lo escrito, los servidores elegidos, los resultados y
  * las fichas leídas. Así «Atrás» desde «Nuevo ticket» vuelve a los resultados sin buscar otra vez. Vive
  * SOLO en memoria (nunca en el almacenamiento del navegador): se pierde al recargar y, como el panel lo
- * monta por empresa, al cambiar de empresa.
+ * monta por empresa, al cambiar de empresa. Si cambian los permisos se vacía, sin volver a montar: los
+ * hijos son el panel entero, y montarlos otra vez borraría lo escrito en cualquier pantalla.
  */
 
 export type EstadoDirectorio = { tipo: "leyendo" } | { tipo: "error"; error: unknown } | { tipo: "listo"; datos: Disponibilidad };
@@ -38,7 +40,7 @@ export function ProveedorDirectorio({ children }: { children: ReactNode }) {
     const [texto, setTexto] = useState("");
     const [elegidos, setElegidos] = useState<readonly string[] | null>(null);
     const [directorio, setDirectorio] = useState<EstadoDirectorio>({ tipo: "leyendo" });
-    const fichas = useRef(new Map<string, { ficha: FichaDirectorio; leida: number }>());
+    const [fichas] = useState(() => new MemoriaFichas());
 
     const leerDirectorio = useCallback(() => {
         const control = new AbortController();
@@ -58,11 +60,22 @@ export function ProveedorDirectorio({ children }: { children: ReactNode }) {
         setElegidos(null);
         leerDirectorio();
     });
-    const fichaEnMemoria = useCallback((r: RefExterna) => {
-        const f = fichas.current.get(claveExterno(r));
-        return f && fichaVigente(f.leida, Date.now()) ? f.ficha : null;
-    }, []);
-    const guardarFicha = useCallback((f: FichaDirectorio) => void fichas.current.set(claveExterno(refDeFicha(f)), { ficha: f, leida: Date.now() }), []);
+    const fichaEnMemoria = useCallback((r: RefExterna) => fichas.obtener(r, Date.now()), [fichas]);
+    const guardarFicha = useCallback((f: FichaDirectorio) => fichas.guardar(f, Date.now()), [fichas]);
+
+    const { yo, permisos } = useSesion();
+    const acceso = `${yo.directorio === true}|${[...permisos].sort().join()}`;
+    const { limpiar } = busqueda;
+    const accesoAntes = useRef(acceso);
+    useEffect(() => {
+        if (accesoAntes.current === acceso) return;
+        accesoAntes.current = acceso;
+        fichas.vaciar();
+        limpiar();
+        setTexto("");
+        setElegidos(null);
+        setDirectorio({ tipo: "leyendo" });
+    }, [acceso, fichas, limpiar]);
 
     const valor = useMemo<ContextoDirectorio>(
         () => ({ texto, setTexto, elegidos, setElegidos, directorio, leerDirectorio, busqueda, fichaEnMemoria, guardarFicha }),

@@ -83,7 +83,35 @@ export function textoServicios(c: Pick<ClienteDirectorio, "estadoGeneral" | "ser
 /** Cuánto se reutiliza una ficha ya leída (solo en memoria) sin volver a pedirla a su servidor. */
 export const VIGENCIA_FICHA_MS = 5 * 60_000;
 
-export const fichaVigente = (leida: number, ahora: number): boolean => ahora - leida < VIGENCIA_FICHA_MS;
+/**
+ * Las fichas leídas hace poco (llevan teléfono, correo y dirección). Una vencida se borra al pedirla y al
+ * guardar otra: no se queda en memoria hasta cerrar la pestaña.
+ */
+export class MemoriaFichas {
+    private readonly fichas = new Map<string, { ficha: FichaDirectorio; leida: number }>();
+
+    get cuantas(): number {
+        return this.fichas.size;
+    }
+
+    obtener(r: RefExterna, ahora: number): FichaDirectorio | null {
+        this.barrer(ahora);
+        return this.fichas.get(claveExterno(r))?.ficha ?? null;
+    }
+
+    guardar(ficha: FichaDirectorio, ahora: number): void {
+        this.barrer(ahora);
+        this.fichas.set(claveExterno(refDeFicha(ficha)), { ficha, leida: ahora });
+    }
+
+    vaciar(): void {
+        this.fichas.clear();
+    }
+
+    private barrer(ahora: number): void {
+        for (const [clave, f] of this.fichas) if (ahora - f.leida >= VIGENCIA_FICHA_MS) this.fichas.delete(clave);
+    }
+}
 
 const TIPOS: ReadonlySet<string> = new Set<TipoServicio>(["internet", "cable", "iptv", "mixto", "otro"]);
 
