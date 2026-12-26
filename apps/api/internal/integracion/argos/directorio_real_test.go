@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Lo que respondió un Argos real (main del 26 dic 2026, contrato 0.20.0) conectado a otros dos, tal cual: el
+// Lo que respondió un Argos real (26 dic 2026, contrato 0.20.1) conectado a otros dos, tal cual: el
 // mismo cliente 5 en Sur (dos empresas) y en Este, uno sin datos, los rechazos y un servidor apagado. Los
 // datos son inventados. El simulado de directorio_test.go está escrito a mano; esto fija la forma real.
 //
@@ -40,7 +40,7 @@ func TestDirectorioConRespuestasDeArgosReal(t *testing.T) {
 			}
 		})
 	}
-	const este, sur = "01a2b1d6-15ab-7e36-816c-f598171ebc84", "01a2b1d6-004b-766b-bebd-c590c2dff94c"
+	const este, sur = "01a2b21c-ae6f-78fa-bcdc-188f486642f0", "01a2b21c-9b56-76db-84da-73bca86024b2"
 	leer := func(uid string, empresa, cliente int, nivel string) respuesta {
 		return sup.pedir("POST", "/api/v1/directorio/clientes/leer", map[string]any{"servidorUid": uid, "empresaId": empresa, "clienteId": cliente, "nivel": nivel})
 	}
@@ -105,6 +105,7 @@ func TestDirectorioConRespuestasDeArgosReal(t *testing.T) {
 		codigo string
 	}{
 		{"no_encontrado", 404, 404, "cliente_externo_no_encontrado"},
+		{"fuera_de_empresa", 404, 404, "cliente_externo_fuera_de_empresa"},
 		{"nivel", 403, 403, "directorio_nivel_no_permitido"},
 		{"no_disponible", 503, 503, "directorio_servidor_sin_respuesta"},
 	} {

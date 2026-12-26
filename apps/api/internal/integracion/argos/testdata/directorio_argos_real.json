@@ -3,7 +3,7 @@
         "data": [
             {
                 "id": 1,
-                "servidor_uid": "01a2b1d5-e856-7d1f-8cea-eba174ad1bbc",
+                "servidor_uid": "01a2b21c-8800-7bc9-8142-43d3208ca19c",
                 "nombre": "Norte",
                 "propio": true,
                 "nivel_maximo": "servicios",
@@ -11,19 +11,19 @@
             },
             {
                 "id": 3,
-                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "servidor_uid": "01a2b21c-ae6f-78fa-bcdc-188f486642f0",
                 "nombre": "Este",
                 "propio": false,
                 "nivel_maximo": "servicios",
-                "estado": "ok"
+                "estado": null
             },
             {
-                "id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "nombre": "Sur",
                 "propio": false,
                 "nivel_maximo": "servicios",
-                "estado": "ok"
+                "estado": null
             }
         ]
     },
@@ -31,7 +31,7 @@
         "data": [
             {
                 "servidor_id": 3,
-                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "servidor_uid": "01a2b21c-ae6f-78fa-bcdc-188f486642f0",
                 "empresa": {
                     "id": 1,
                     "nombre": "Internet Este",
@@ -55,8 +55,8 @@
                 "grupo_tipo": null
             },
             {
-                "servidor_id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "servidor_id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "empresa": {
                     "id": 1,
                     "nombre": "Internet Sur",
@@ -80,8 +80,8 @@
                 "grupo_tipo": "misma_ficha"
             },
             {
-                "servidor_id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "servidor_id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "empresa": {
                     "id": 2,
                     "nombre": "Sur Fibra",
@@ -108,7 +108,7 @@
         "servidores": [
             {
                 "id": 3,
-                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "servidor_uid": "01a2b21c-ae6f-78fa-bcdc-188f486642f0",
                 "nombre": "Este",
                 "propio": false,
                 "estado": "ok",
@@ -117,8 +117,8 @@
                 "truncado": false
             },
             {
-                "id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "nombre": "Sur",
                 "propio": false,
                 "estado": "ok",
@@ -130,8 +130,8 @@
         "completa": true
     },
     "basica": {
-        "servidor_id": 5,
-        "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+        "servidor_id": 4,
+        "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
         "empresa": {
             "id": 2,
             "nombre": "Sur Fibra",
@@ -157,11 +157,11 @@
             "direccion": "4a calle 3-21 zona 1, Sur",
             "referencia": "Portón negro"
         },
-        "leido_en": "2026-12-26T10:25:20Z"
+        "leido_en": "2026-12-26T11:33:38Z"
     },
     "servicios": {
-        "servidor_id": 5,
-        "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+        "servidor_id": 4,
+        "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
         "empresa": {
             "id": 1,
             "nombre": "Internet Sur",
@@ -187,11 +187,11 @@
             "direccion": "4a calle 3-21 zona 1, Sur",
             "referencia": "Portón negro"
         },
-        "leido_en": "2026-12-26T10:25:20Z",
+        "leido_en": "2026-12-26T11:33:38Z",
         "servicios": [
             {
-                "id": 12,
-                "codigo": "S-000012",
+                "id": 8,
+                "codigo": "S-000008",
                 "tipo_servicio": "internet",
                 "estado": "suspendido",
                 "plan": {
@@ -204,8 +204,8 @@
         ]
     },
     "sin_datos": {
-        "servidor_id": 5,
-        "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+        "servidor_id": 4,
+        "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
         "empresa": {
             "id": 1,
             "nombre": "Internet Sur",
@@ -228,11 +228,11 @@
             "direccion": null,
             "referencia": null
         },
-        "leido_en": "2026-12-26T10:25:20Z",
+        "leido_en": "2026-12-26T11:33:38Z",
         "servicios": [
             {
-                "id": 7,
-                "codigo": "S-000007",
+                "id": 3,
+                "codigo": "S-000003",
                 "tipo_servicio": "internet",
                 "estado": "retirado",
                 "plan": {
@@ -248,7 +248,13 @@
         "type": "urn:argosisp:problema:cliente_no_encontrado",
         "title": "Cliente no encontrado",
         "status": 404,
-        "detail": "El cliente no existe en ese servidor o no tiene presencia en esa empresa"
+        "detail": "El cliente no existe en ese servidor"
+    },
+    "fuera_de_empresa": {
+        "type": "urn:argosisp:problema:cliente_fuera_de_empresa",
+        "title": "Cliente fuera de la empresa",
+        "status": 404,
+        "detail": "El cliente ya no tiene presencia en esa empresa de ese servidor"
     },
     "nivel": {
         "type": "urn:argosisp:problema:nivel_no_permitido",
@@ -264,7 +270,7 @@
         "extensions": {
             "servidor": {
                 "id": 3,
-                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "servidor_uid": "01a2b21c-ae6f-78fa-bcdc-188f486642f0",
                 "estado": "sin_respuesta",
                 "motivo": "error"
             }
@@ -273,8 +279,8 @@
     "buscar_con_caido": {
         "data": [
             {
-                "servidor_id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "servidor_id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "empresa": {
                     "id": 1,
                     "nombre": "Internet Sur",
@@ -298,8 +304,8 @@
                 "grupo_tipo": "misma_ficha"
             },
             {
-                "servidor_id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "servidor_id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "empresa": {
                     "id": 2,
                     "nombre": "Sur Fibra",
@@ -326,7 +332,7 @@
         "servidores": [
             {
                 "id": 3,
-                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "servidor_uid": "01a2b21c-ae6f-78fa-bcdc-188f486642f0",
                 "nombre": "Este",
                 "propio": false,
                 "estado": "sin_respuesta",
@@ -335,8 +341,8 @@
                 "truncado": false
             },
             {
-                "id": 5,
-                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "id": 4,
+                "servidor_uid": "01a2b21c-9b56-76db-84da-73bca86024b2",
                 "nombre": "Sur",
                 "propio": false,
                 "estado": "ok",
