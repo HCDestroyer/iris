@@ -1216,3 +1216,50 @@ func TestPrestamoErrores(t *testing.T) {
 	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
 		"version": 0}), http.StatusConflict)
 }
+
+// Auditoría multiempresa M2: una empresa retirada (contrato con Argos 0.18.0 §2.5) solo se lee. No
+// sale en las opciones del préstamo, no se le presta el número y no se le pasan conversaciones
+// (422 empresa_retirada).
+func TestPrestamoEmpresaRetirada(t *testing.T) {
+	p := nuevoPrestamo(t)
+	const retirada = 613
+	if _, err := p.bd.Exec(p.ctx, `INSERT INTO nucleo.empresas (id, nombre, origen, activa, retirada_en, retirada_motivo)
+		VALUES ($1, 'Retirada préstamo', 'argos', false, now(), 'inactiva_en_argos') ON CONFLICT (id) DO NOTHING`, retirada); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = p.bd.Exec(p.ctx, `UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 2`)
+	})
+	o := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos/opciones", p.canal.ID), nil)
+	p.exigir(o, http.StatusOK)
+	if s := cadena(o.cuerpo); strings.Contains(s, fmt.Sprintf(`"id":%d`, retirada)) || !strings.Contains(s, `"id":2`) {
+		t.Fatalf("opciones con la empresa retirada: %v", o.cuerpo)
+	}
+	r := p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": retirada, "usos": []string{"soporte"}})
+	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "empresa_retirada") {
+		t.Fatalf("prestar a una retirada: %d %v", r.status, r.cuerpo)
+	}
+	var guardados int
+	if err := p.bd.QueryRow(p.ctx, `SELECT count(*) FROM mensajeria.canal_prestamos WHERE canal_id = $1 AND empresa_id = $2`, p.canal.ID, retirada).Scan(&guardados); err != nil || guardados != 0 {
+		t.Fatalf("préstamo guardado: %d %v", guardados, err)
+	}
+
+	// Con el préstamo activo a la 2, la 2 queda retirada: ya no se le pasa la conversación.
+	n := numeroCliente()
+	p.texto(n, "wamid.r1-"+pruebas.Unico(), "Hola")
+	c, e, _ := p.convDe(n)
+	if e != 1 {
+		t.Fatal("no fue a la dueña")
+	}
+	if _, err := p.bd.Exec(p.ctx, `UPDATE nucleo.empresas SET activa = false, retirada_en = now(), retirada_motivo = 'inactiva_en_argos' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
+	d := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c), nil)
+	r = p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
+	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "empresa_retirada") {
+		t.Fatalf("pasar a una retirada: %d %v", r.status, r.cuerpo)
+	}
+	if _, e, _ := p.convDe(n); e != 1 {
+		t.Fatalf("la conversación pasó a la retirada: empresa %d", e)
+	}
+}

@@ -81,4 +81,13 @@ func TestCentralitaHistorialDeLlamadas(t *testing.T) {
 	x.exigir(x.api(x.admin, http.MethodGet, "/centralitas/llamadas?todas=true&desde=2026-12-10&hasta=2026-12-01", nil), http.StatusUnprocessableEntity)
 	x.exigir(x.api(x.admin, http.MethodGet, "/centralitas/llamadas?todas=true&direccion=interna", nil), http.StatusUnprocessableEntity)
 	x.exigir(x.api(x.agente, http.MethodGet, "/centralitas/llamadas?todas=true", nil), http.StatusForbidden)
+
+	// La búsqueda por nombre solo encuentra clientes de la empresa: el de otra empresa (el clienteId de
+	// la llamada quedó de antes) no sirve de oráculo. Un cliente sin servicios (sin empresa) sí.
+	otro := x.clienteConMovil(movilUnico(), "Oraculo Otra Empresa")
+	x.sql(`UPDATE integracion.argos_clientes SET empresa_id = 2, empresas = '{2}' WHERE id = $1`, otro)
+	oraculo := ins("203", "entrante", "+50255505555", "terminada", 96*time.Hour, &otro, &seg)
+	igual("&buscar=oraculo")
+	x.sql(`UPDATE integracion.argos_clientes SET empresa_id = 0, empresas = '{}', sin_servicios = true WHERE id = $1`, otro)
+	igual("&buscar=oraculo", oraculo)
 }

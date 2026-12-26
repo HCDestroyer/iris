@@ -83,6 +83,11 @@ func (m *Modulo) PrepararContactosConv(ctx context.Context, convID int64, actor 
 		return leido
 	}
 	empresa := empresaDeConv(c)
+	// Sin empresa con empresas registradas (un número sin adoptar): no se trae ningún cliente.
+	filtro, err := empresaDeFiltro(cctx, q, empresa)
+	if err != nil || filtro == empresaSinDatos {
+		return false
+	}
 	digitos := argos.DigitosTelefono(c.Numero)
 	if _, err := q.NumeroBuscadoEn(cctx, mensajeriabd.NumeroBuscadoEnParams{Empresa: empresa, Digitos: digitos,
 		Desde: m.ahora().Add(-VigenciaBusquedaNumero)}); err == nil {
@@ -99,7 +104,7 @@ func (m *Modulo) PrepararContactosConv(ctx context.Context, convID int64, actor 
 	}
 	clientes := []int64{}
 	for _, x := range l {
-		if x.EmpresaID != nil && empresa != 0 && *x.EmpresaID != empresa {
+		if x.EmpresaID != nil && filtro != 0 && *x.EmpresaID != filtro {
 			continue
 		}
 		if x.ClienteID > 0 && !containsID(clientes, x.ClienteID) && len(clientes) < maxClientesBuscados {
