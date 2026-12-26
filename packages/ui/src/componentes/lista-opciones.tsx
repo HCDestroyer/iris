@@ -21,7 +21,14 @@ export type PropsListaOpciones = {
     alElegir: (valor: string) => void;
     /** El foco entra en la primera opción al aparecer. */
     autoFocus?: boolean;
+    /** `filas`: sin caja por opción, separadas con una línea (dentro de una caja que ya tiene borde). */
+    variante?: "tarjetas" | "filas";
     className?: string;
+};
+
+const CLASE_OPCION = {
+    tarjetas: "rounded-md border border-border bg-background p-3 data-[hovered=true]:border-primary/60 data-[focused=true]:border-primary data-[focused=true]:bg-primary/10",
+    filas: "w-full rounded-none px-3.5 py-3 [&>*]:w-full data-[hovered=true]:bg-primary/5 data-[focused=true]:bg-primary/10",
 };
 
 /**
@@ -29,7 +36,7 @@ export type PropsListaOpciones = {
  * búsqueda por letra, Enter o clic eligen. Para escoger entre pocas tarjetas con detalle (el
  * servicio de un cliente); para un campo de formulario, `Selector`.
  */
-export function ListaOpciones({ etiqueta, opciones, alElegir, autoFocus, className }: PropsListaOpciones) {
+export function ListaOpciones({ etiqueta, opciones, alElegir, autoFocus, variante = "tarjetas", className }: PropsListaOpciones) {
     return (
         <ListBox
             data-slot="lista-opciones"
@@ -38,16 +45,13 @@ export function ListaOpciones({ etiqueta, opciones, alElegir, autoFocus, classNa
             disabledKeys={opciones.filter((o) => o.deshabilitada).map((o) => o.valor)}
             onAction={(clave: Key) => alElegir(String(clave))}
             {...(autoFocus ? { autoFocus: "first" as const } : {})}
-            className={cn("grid gap-2 p-0", className)}
+            className={cn("grid p-0", variante === "filas" ? "gap-0 divide-y divide-separador" : "gap-2", className)}
         >
             {(o) => (
                 <ListBox.Item
                     id={o.valor}
                     textValue={o.texto}
-                    className={cn(
-                        "grid cursor-pointer gap-1 rounded-md border border-border bg-background p-3 text-sm",
-                        "data-[hovered=true]:border-primary/60 data-[focused=true]:border-primary data-[focused=true]:bg-primary/10",
-                    )}
+                    className={cn("grid cursor-pointer gap-1 text-sm", CLASE_OPCION[variante])}
                 >
                     {o.contenido}
                 </ListBox.Item>
