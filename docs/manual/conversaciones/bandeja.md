@@ -16,7 +16,7 @@ Es la bandeja de WhatsApp: aquí llegan los mensajes de los clientes a los núme
     - busca y asocia al **Cliente de Argos** (o guárdalo como **Contacto de Iris** si no es cliente);
     - revisa sus servicios, tickets y lo **Creado desde esta conversación**;
     - pon **Etiquetas**.
-8. Desde **⋯ Más acciones**: **Asignar…**, **Pasar a…** otra cola, **Pasar a otra empresa**, **Crear ticket**, crear orden o prospecto, registrar una **Boleta de pago** o una **Promesa de pago**.
+8. Desde **⋯ Más acciones**: **Asignar…**, **Pasar a…** otra cola, **Pasar a otra empresa** (solo un administrador, en un número compartido y a una empresa en la que también trabaja), **Crear ticket**, crear orden o prospecto, registrar una **Boleta de pago** o una **Promesa de pago**.
 9. Si el asistente de IA está encendido, verás su **Sugerencia del asistente**. Puedes usarla, editarla, marcarla como **Útil** o **No útil**, u ocultarla.
 10. Busca guías para el cliente con **Buscar en los manuales**: puedes **Enviar al cliente** un manual o **Usar en la respuesta** su texto.
 11. Cuando el caso termine, resuelve la conversación.
@@ -59,4 +59,5 @@ Caja, desde la conversación, con **Aprobar y registrar pago** o **Rechazar bole
 - Ver: `conversaciones.ver`. Contestar: `conversaciones.responder`. Tomar: `conversaciones.tomar`.
 - Asignar, pasar, transferir, asociar cliente, etiquetar y resolver tienen su propio permiso (`conversaciones.asignar`, `conversaciones.pasar`, `conversaciones.transferir`, `conversaciones.asociar`, `conversaciones.etiquetar`, `conversaciones.resolver`).
 - Boletas: `conversaciones.registrar_boleta`; aprobar o rechazar, el rol **Caja**.
+- Pasar a otra empresa: `canales.prestar` (**Administrador**, que trabaje en las dos empresas).
 - Los roles **Soporte**, **Ventas**, **Despacho** y **Supervisor** atienden conversaciones.
