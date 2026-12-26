@@ -19,7 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 90 % | 7 | 2 | 0 |
+| Clientes de otros Argos (directorio) | 95 % | 8 | 1 | 0 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -154,7 +154,7 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 | ✅ | El remitente de un correo no se copia en la auditoría de `correos.registrar` | #455 | agente-mapa |
 | ✅ | Prueba de punta a punta contra Argos real (F1, argos-isp#529) | — | agente-mapa |
 | ✅ | Conexiones suficientes a la base en el worker (hallado en esa prueba) | #460 | agente-mapa |
-| 🔵 | Encender: Iris informa la 0.20.0 (aprobada, falta el CI) | #459 | agente-mapa |
+| ✅ | Encender: Iris informa la 0.20.0 | #459 | agente-mapa |
 | 🔵 | Contrato 0.20.1: `cliente_fuera_de_empresa` y segunda prueba real | rama `agente/contrato-0201` | agente-mapa |
 
 ## Pendientes del PM
