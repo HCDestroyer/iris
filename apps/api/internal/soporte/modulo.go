@@ -176,6 +176,7 @@ type Modulo struct {
 	ListarEncuestas    *auditoria.Caso[EntradaListarEncuestas, nucleo.Pagina[Encuesta]]
 	CompartirEncuesta  *auditoria.Caso[EntradaCompartirEncuesta, EnlaceEncuesta]
 	topeEncuestas      topeFallidos
+	limiteIPEncuestas  nucleo.LimiteIP
 	rechazosEncuesta   atomic.Int64
 }
 
@@ -185,6 +186,13 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.Reloj = time.Now
 	}
 	m := &Modulo{cfg: cfg}
+	m.limiteIPEncuestas = nucleo.LimiteIP{Max: MaxFallidosEncuestaPorIP, Ventana: VentanaFallidosEncuestaIP, Excluidas: cfg.Encuestas.IPsSinLimite}
+	if cfg.Encuestas.MaxFallidosPorIP > 0 {
+		m.limiteIPEncuestas.Max = cfg.Encuestas.MaxFallidosPorIP
+	}
+	if cfg.Encuestas.VentanaPorIP > 0 {
+		m.limiteIPEncuestas.Ventana = cfg.Encuestas.VentanaPorIP
+	}
 	m.CrearTicket = &argos.ConInstantanea[EntradaCrearTicket, Ticket]{
 		Caso: m.nuevoCrearTicket(), Permiso: nucleo.PermTicketsCrear, Asegurar: cfg.AsegurarArgos,
 		Ids: func(in EntradaCrearTicket) (*int64, *int64) { return in.ClienteID, in.ServicioID },

@@ -348,7 +348,21 @@ func TestLoginTopePorIP(t *testing.T) {
 	if res := entrarDesde(e.cliente(), "203.0.113.77", correo, contrasena); res.status != 200 {
 		t.Fatalf("quien ya entró desde la IP debía pasar el bloqueo: %d %s", res.status, res.crudo)
 	}
-	entrarDesde(c, "203.0.113.77", correo, "mala-contrasena-123").problema(t, 401, "credenciales_invalidas") // la pareja sigue contando
+	// Con la IP bloqueada, el correo conocido pasa solo con la contraseña correcta: una incorrecta
+	// responde el mismo 429 de la IP (no revela qué correos entraron desde ella). Y la pareja sigue
+	// contando: tras 10 fallos, ni la contraseña correcta entra.
+	for i := range 10 {
+		r := entrarDesde(c, "203.0.113.77", correo, "mala-contrasena-123")
+		r.problema(t, 429, "demasiados_intentos")
+		if !strings.Contains(fmt.Sprint(r.cuerpo["detail"]), "red") {
+			t.Fatalf("fallo %d: debía ser el 429 de la IP: %s", i+1, r.crudo)
+		}
+	}
+	bloqueada := entrarDesde(e.cliente(), "203.0.113.77", correo, contrasena)
+	bloqueada.problema(t, 429, "demasiados_intentos")
+	if !strings.Contains(fmt.Sprint(bloqueada.cuerpo["detail"]), "correo") {
+		t.Fatalf("tras 10 fallos la pareja debía bloquear: %s", bloqueada.crudo)
+	}
 	if !strings.Contains(fmt.Sprint(r.cuerpo["detail"]), "red") {
 		t.Fatalf("el detalle debía hablar de la red: %s", r.crudo)
 	}
@@ -379,6 +393,17 @@ func TestLoginDesdeElGatewayNoBloqueaATodos(t *testing.T) {
 	}
 	if r := entrarDesde(e.cliente(), gateway, victima, contrasena); r.status != 200 {
 		t.Fatalf("la víctima debía entrar desde el gateway: %d %s", r.status, r.crudo)
+	}
+	// Un login suelto desde la red del compose no basta para el aviso de la salud: hacen falta
+	// varios usuarios distintos.
+	if _, noAtribuible := e.mod.IPsDeInicioDeSesion(); !noAtribuible.IsZero() {
+		t.Fatal("un solo usuario desde el gateway no debía disparar el aviso")
+	}
+	for range 2 {
+		_, otro := e.usuario("lectura")
+		if r := entrarDesde(e.cliente(), gateway, otro, contrasena); r.status != 200 {
+			t.Fatalf("otro usuario desde el gateway: %d %s", r.status, r.crudo)
+		}
 	}
 	var filas int
 	if err := pruebas.Pool(t).QueryRow(context.Background(), `SELECT count(*) FROM nucleo.intentos_login WHERE correo = $1`, "ip:"+gateway).Scan(&filas); err != nil || filas != 0 {

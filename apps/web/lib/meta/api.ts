@@ -1,7 +1,7 @@
 "use client";
 
-import type { Schema } from "@iris/contratos";
-import { api, resolver } from "@/lib/api/cliente";
+import type { ClienteIris, Schema } from "@iris/contratos";
+import { api, crearClienteIris, resolver } from "@/lib/api/cliente";
 import type { CanalMeta, ConexionMeta, EmpresaDestino, EntradaCanalQr, EntradaConexionMeta, OpcionesPrestamo, Prestamo, RegistroMeta } from "./tipos";
 
 /*
@@ -58,9 +58,17 @@ export async function leerPrestamos(id: number, signal?: AbortSignal): Promise<P
     return (await resolver(api().GET("/api/v1/mensajeria/canales/{id}/prestamos", { params: { path: { id } }, ...conSenal(signal) }))).data ?? [];
 }
 
+/*
+ * Las empresas destino se leen al abrir cada conversación: en una sesión desde Argos (403
+ * `reautenticacion_requerida`) no se abre el diálogo de la contraseña por sí solo. El 403 vuelve a la
+ * bandeja, que ofrece «Confirma tu contraseña» en «Pasar a otra empresa».
+ */
+let sinReautenticar: ClienteIris | undefined;
+const clienteSinReautenticar = () => (sinReautenticar ??= crearClienteIris({ reautenticar: () => Promise.resolve(false) }));
+
 /** Empresas a las que se puede pasar la conversación (solo la dueña del número; si no, `[]`). */
 export async function leerEmpresasDestino(conversacionId: number, signal?: AbortSignal): Promise<EmpresaDestino[]> {
-    return (await resolver(api().GET("/api/v1/mensajeria/conversaciones/{id}/empresas-destino", { params: { path: { id: conversacionId } }, ...conSenal(signal) }))).data;
+    return (await resolver(clienteSinReautenticar().GET("/api/v1/mensajeria/conversaciones/{id}/empresas-destino", { params: { path: { id: conversacionId } }, ...conSenal(signal) }))).data;
 }
 
 export function leerOpcionesPrestamo(id: number, signal?: AbortSignal): Promise<OpcionesPrestamo> {

@@ -44,7 +44,6 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 			t.Anotar(map[string]any{"ip": in.IP, "user_agent": in.UserAgent})
 			correo := strings.ToLower(strings.TrimSpace(in.Correo))
 			atribuible := cfg.atribuible(in.IP)
-			cfg.ips.notar(atribuible, time.Now())
 			// Bloqueos por IP (solo si la IP identifica a un cliente) y por la pareja (correo, IP),
 			// exista o no el correo (no revela cuáles existen). Con el bloqueo vigente no se verifica
 			// la contraseña.
@@ -54,22 +53,29 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 				bloqueos = append(bloqueos, bloqueo{claveIPLogin(in.IP), "Demasiados intentos fallidos desde tu red; espera antes de volver a intentar"})
 			}
 			bloqueos = append(bloqueos, bloqueo{claveParLogin(in.IP, correo), "Demasiados intentos fallidos con este correo; espera antes de volver a intentar"})
+			// bloqueadoIP: la IP está bloqueada pero el correo entró bien desde ella hace poco (muchos
+			// técnicos detrás del CGNAT de un operador móvil): pasa solo con la contraseña correcta.
+			// Con una incorrecta responde el mismo 429 que cualquier intento desde la IP bloqueada,
+			// así no se revela qué correos entraron desde ella.
+			var bloqueadoIP *nucleo.Problema
 			for i, b := range bloqueos {
 				hasta, bloqueado, err := bloqueoVigente(ctx, q, b.clave)
 				if err != nil {
 					return SesionIniciada{}, err
 				}
-				if bloqueado && atribuible && i == 0 {
-					// La IP bloqueada no deja fuera a quien ya entró bien desde ella hace poco
-					// (muchos técnicos detrás del CGNAT de un operador móvil).
+				if !bloqueado {
+					continue
+				}
+				prob := nucleo.DemasiadosIntentos("demasiados_intentos", b.detalle, time.Until(hasta))
+				if atribuible && i == 0 {
 					conocido, err := q.ExitoLoginDesde(ctx, identidadbd.ExitoLoginDesdeParams{Correo: claveExitoIP(in.IP, correo), Desde: time.Now().Add(-VentanaExitoIP)})
 					if err != nil {
 						return SesionIniciada{}, err
 					}
-					bloqueado = !conocido
-				}
-				if !bloqueado {
-					continue
+					if conocido {
+						bloqueadoIP = prob
+						continue
+					}
 				}
 				// En el historial, con el usuario solo si existe (la respuesta es la misma).
 				var id *int64
@@ -77,7 +83,14 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 					id = &u.ID
 				}
 				accesoFallido(t, cfg, id, AccesoBloqueado, origenPassword)
-				return SesionIniciada{}, nucleo.DemasiadosIntentos("demasiados_intentos", b.detalle, time.Until(hasta))
+				return SesionIniciada{}, prob
+			}
+			// fallo: credenciales inválidas, o el 429 de la IP bloqueada si el correo pasaba por conocido.
+			fallo := func() error {
+				if bloqueadoIP != nil {
+					return bloqueadoIP
+				}
+				return nucleo.CredencialesInvalidas()
 			}
 			u, err := q.UsuarioPorCorreo(ctx, correo)
 			if err != nil || !u.Activo || u.ContrasenaHash == nil {
@@ -94,7 +107,7 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 					t.FijarEntidad("usuario", u.ID)
 				}
 				contarFalloLogin(t, cfg, correo, in.IP)
-				return SesionIniciada{}, nucleo.CredencialesInvalidas()
+				return SesionIniciada{}, fallo()
 			}
 			t.FijarEntidad("usuario", u.ID)
 			ok, err := VerificarContrasena(in.Contrasena, *u.ContrasenaHash)
@@ -104,7 +117,7 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 			if !ok {
 				accesoFallido(t, cfg, &u.ID, AccesoContrasenaErronea, origenPassword)
 				contarFalloLogin(t, cfg, correo, in.IP)
-				return SesionIniciada{}, nucleo.CredencialesInvalidas()
+				return SesionIniciada{}, fallo()
 			}
 			if u.TotpActivo {
 				if hasta, bloqueado, err := bloqueoVigente(ctx, q, claveMFAUsuario(u.ID)); err != nil {
@@ -124,6 +137,10 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 					return SesionIniciada{}, err
 				}
 			}
+			// La salud del sistema avisa si varios usuarios distintos entran con una IP que no
+			// identifica a nadie (el gateway de Docker): solo con la contraseña correcta, así un
+			// contenedor o un intento suelto desde la red del compose no lo dispara.
+			cfg.ips.notar(atribuible, u.ID, time.Now())
 			t.IdentificarActor(contexto.Actor{Tipo: contexto.ActorUsuario, ID: u.ID, Nombre: u.Nombre})
 			return abrirSesion(ctx, q, cfg, u, u.TotpActivo, in.IP, in.UserAgent, origenPassword)
 		},

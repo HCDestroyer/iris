@@ -680,14 +680,29 @@ func (m *Modulo) bajarDeMeta(ctx context.Context, medio, token string) ([]byte, 
 }
 
 // mimeDeBytes: el tipo que dicen los bytes (imágenes, PDF…). Lo que Meta declara solo se usa para
-// audio y video que los bytes no identifican; nunca para hacer pasar algo por imagen o PDF.
+// audio y video que los bytes no identifican; nunca para hacer pasar algo por imagen o PDF. Un tipo
+// activo (HTML, SVG, XHTML, XML, JavaScript) se guarda como application/octet-stream: el cliente lo
+// mandó como documento y nunca debe quedar guardado como algo que un navegador ejecute.
 func mimeDeBytes(datos []byte, declarado string) string {
 	detectado := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(datos), ";")[0]))
 	decl := strings.ToLower(strings.TrimSpace(strings.Split(declarado, ";")[0]))
 	if detectado == "application/octet-stream" && (strings.HasPrefix(decl, "audio/") || strings.HasPrefix(decl, "video/")) {
-		return decl
+		detectado = decl
+	}
+	if esMimeActivo(detectado) {
+		return "application/octet-stream"
 	}
 	return detectado
+}
+
+// esMimeActivo: tipos que un navegador interpreta como documento o script.
+func esMimeActivo(mime string) bool {
+	switch mime {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml", "text/xsl", "application/xslt+xml":
+		return true
+	}
+	return strings.HasSuffix(mime, "+xml") || strings.Contains(mime, "javascript") || strings.Contains(mime, "ecmascript") ||
+		strings.Contains(mime, "html")
 }
 
 type cerrarYCancelar struct {

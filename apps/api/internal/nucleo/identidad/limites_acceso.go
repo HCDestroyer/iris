@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -102,21 +103,69 @@ func (c Config) topePar(atribuible bool) int32 {
 	return max(c.LoginMaxFallosCorreoCompartida, c.LoginMaxFallos)
 }
 
-// observadorIPs recuerda cuándo se vio por última vez un inicio de sesión con una IP que identifica
-// al cliente y con una que no (para la salud del sistema: «llegan con la IP del gateway»).
+// observadorIPs recuerda los inicios de sesión correctos según la IP: cuándo fue el último con una
+// IP que identifica al cliente y qué usuarios distintos entraron con una que no (para la salud del
+// sistema: «llegan con la IP del gateway»). Un login suelto desde la red del compose (un contenedor,
+// un curl de prueba) no basta: hacen falta UsuariosParaAvisoIP usuarios distintos en VentanaAvisoIP.
 type observadorIPs struct {
-	atribuible, noAtribuible atomic.Int64
+	atribuible atomic.Int64
+	mu         sync.Mutex
+	// noAtribuible: por usuario, el último login correcto con una IP que no identifica a nadie.
+	noAtribuible map[int64]time.Time
 }
 
-func (o *observadorIPs) notar(atribuible bool, ahora time.Time) {
+// UsuariosParaAvisoIP y VentanaAvisoIP: cuántos usuarios distintos, y en cuánto tiempo, tienen que
+// entrar con una IP que no identifica a nadie para que la salud del sistema avise.
+const (
+	UsuariosParaAvisoIP = 3
+	VentanaAvisoIP      = 24 * time.Hour
+	// maxUsuariosAvisoIP acota el mapa (no crece con el número de usuarios).
+	maxUsuariosAvisoIP = 64
+)
+
+func (o *observadorIPs) notar(atribuible bool, usuarioID int64, ahora time.Time) {
 	if o == nil {
 		return
 	}
 	if atribuible {
 		o.atribuible.Store(ahora.UnixNano())
-	} else {
-		o.noAtribuible.Store(ahora.UnixNano())
+		return
 	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.noAtribuible == nil {
+		o.noAtribuible = map[int64]time.Time{}
+	}
+	for id, t := range o.noAtribuible {
+		if ahora.Sub(t) > VentanaAvisoIP {
+			delete(o.noAtribuible, id)
+		}
+	}
+	if _, ya := o.noAtribuible[usuarioID]; ya || len(o.noAtribuible) < maxUsuariosAvisoIP {
+		o.noAtribuible[usuarioID] = ahora
+	}
+}
+
+// avisoNoAtribuible devuelve el último login de los usuarios que entraron con una IP que no
+// identifica a nadie, solo si fueron al menos UsuariosParaAvisoIP distintos en VentanaAvisoIP.
+func (o *observadorIPs) avisoNoAtribuible(ahora time.Time) time.Time {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var ultimo time.Time
+	n := 0
+	for _, t := range o.noAtribuible {
+		if ahora.Sub(t) > VentanaAvisoIP {
+			continue
+		}
+		n++
+		if t.After(ultimo) {
+			ultimo = t
+		}
+	}
+	if n < UsuariosParaAvisoIP {
+		return time.Time{}
+	}
+	return ultimo
 }
 
 func desdeNano(n int64) time.Time {
@@ -126,13 +175,14 @@ func desdeNano(n int64) time.Time {
 	return time.Unix(0, n)
 }
 
-// IPsDeInicioDeSesion dice cuándo se vio por última vez un inicio de sesión con una IP de cliente
-// y con una que no identifica a nadie (cero = nunca desde que arrancó el proceso).
+// IPsDeInicioDeSesion dice cuándo fue el último inicio de sesión correcto con una IP de cliente y
+// el último con una que no identifica a nadie, este solo si lo hicieron al menos
+// UsuariosParaAvisoIP usuarios distintos en VentanaAvisoIP (cero = no).
 func (m *Modulo) IPsDeInicioDeSesion() (atribuible, noAtribuible time.Time) {
 	if m.cfg.ips == nil {
 		return time.Time{}, time.Time{}
 	}
-	return desdeNano(m.cfg.ips.atribuible.Load()), desdeNano(m.cfg.ips.noAtribuible.Load())
+	return desdeNano(m.cfg.ips.atribuible.Load()), m.cfg.ips.avisoNoAtribuible(time.Now())
 }
 
 func claveIPLogin(ip string) string { return "ip:" + prefijoIP(ip) }

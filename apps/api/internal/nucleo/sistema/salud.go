@@ -180,7 +180,9 @@ const VentanaIPClientes = 24 * time.Hour
 
 // chequeoIPClientes avisa si los inicios de sesión llegan con la IP del gateway de Docker o de un
 // proxy (el proxy del host no está en IRIS_PROXIES_CONFIABLES): entonces los límites por IP no
-// pueden distinguir a los clientes y Iris los apaga (identidad/limites_acceso.go).
+// pueden distinguir a los clientes y Iris los apaga (identidad/limites_acceso.go). Identidad solo
+// lo informa cuando varios usuarios distintos entraron así (identidad.UsuariosParaAvisoIP): un
+// contenedor o una prueba suelta desde la red del compose no lo dispara.
 func (m *Modulo) chequeoIPClientes(context.Context) []ComponenteSalud {
 	atribuible, noAtribuible := m.cfg.IPsDeInicioDeSesion()
 	ahora := m.cfg.Reloj()

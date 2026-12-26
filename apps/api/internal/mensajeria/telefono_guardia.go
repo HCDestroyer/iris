@@ -108,11 +108,16 @@ func timbreNoEncontrado() *nucleo.Problema {
 	return nucleo.NuevoProblema(http.StatusNotFound, "timbre_no_encontrado", "No encontrado", "No existe esa llamada o la clave no es")
 }
 
-// Topes del rechazo sin sesión (como los enlaces de encuesta): claves inválidas por ventana, en memoria
-// por proceso; pasado el tope, 429 antes de abrir la transacción.
+// Topes del rechazo sin sesión (como los enlaces de encuesta), en memoria por proceso. El rechazo se
+// intenta siempre: una clave válida entra aunque el tope global esté excedido, y pasado el tope las
+// inválidas responden 429 en vez de 404 (freno y alarma). El freno de quien abusa es por IP (la real,
+// según IRIS_PROXIES_CONFIABLES): pasadas MaxTimbresInvalidosPorIP claves inválidas en VentanaTimbresIP,
+// las inválidas de esa IP responden 429; las demás IP, no. La red del compose y los proxies no cuentan.
 const (
-	TopeTimbresInvalidos   = 60
-	VentanaTimbresInvalido = time.Minute
+	TopeTimbresInvalidos     = 60
+	VentanaTimbresInvalido   = time.Minute
+	MaxTimbresInvalidosPorIP = 10
+	VentanaTimbresIP         = 10 * time.Minute
 	// MaxCambiosGuardiaHora: encender y apagar la guardia, por persona y hora (cada cambio registra o
 	// quita la extensión en la Issabel).
 	MaxCambiosGuardiaHora = 12
@@ -145,26 +150,27 @@ func (v *topeTimbres) fallo(ahora time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func (v *topeTimbres) excedido(ahora time.Time) (time.Time, bool) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if ahora.Before(v.fin) && v.cuenta > TopeTimbresInvalidos {
-		return v.fin, true
-	}
-	return time.Time{}, false
-}
-
 func demasiadosRechazosTimbre(hasta time.Time) *nucleo.Problema {
 	return nucleo.DemasiadosIntentos("demasiados_intentos", "Demasiadas claves de llamada inválidas; vuelve a intentar en un momento", time.Until(hasta))
 }
 
-// TopeTimbresExcedido: con la ventana de inválidos excedida, el rechazo sin sesión responde 429 antes de
-// abrir la transacción (el handler lo mira primero).
-func (m *Modulo) TopeTimbresExcedido() error {
-	if hasta, ok := m.topeTimbres.excedido(time.Now()); ok {
-		return demasiadosRechazosTimbre(hasta)
+// RechazarTimbrePublico envuelve el rechazo sin sesión con el límite por IP. El caso de uso se
+// ejecuta siempre: una clave válida entra aunque su IP o el tope global estén excedidos. Por IP solo
+// cambia la respuesta de una clave inválida (404 → 429) para quien pasó su máximo. Una IP que no
+// identifica a un cliente (la red del compose, un proxy: LimiteIP.Excluidas) no se cuenta.
+func (m *Modulo) RechazarTimbrePublico(ctx context.Context, ip string, in EntradaRechazarTimbre) (TimbreRechazado, error) {
+	ahora := time.Now()
+	r, err := m.Centralita.Telefono.Guardia.Rechazar.Ejecutar(ctx, in)
+	p, _ := nucleo.AProblema(err)
+	if p == nil || (p.Codigo() != "timbre_no_encontrado" && p.Status != http.StatusTooManyRequests) {
+		return r, err
 	}
-	return nil
+	hasta, excedida := m.limiteIPTimbres.Bloqueada(ip, ahora)
+	m.limiteIPTimbres.Sumar(ip, ahora)
+	if excedida && p.Status != http.StatusTooManyRequests {
+		return TimbreRechazado{}, demasiadosRechazosTimbre(hasta)
+	}
+	return r, err
 }
 
 // rechazoTimbreInvalido: 404 o, pasado el tope global, 429.

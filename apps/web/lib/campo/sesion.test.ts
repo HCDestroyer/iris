@@ -1,6 +1,6 @@
 import type { Schema } from "@iris/contratos";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HORAS_SIN_SENAL, pideCambioContrasena, RUTA_CAMBIAR_CONTRASENA, sensiblesAOlvidar, usableSinSenal, verificarDueno, type SesionCampo } from "./sesion";
+import { HORAS_SIN_SENAL, pideCambioContrasena, RUTA_CAMBIAR_CONTRASENA, limpiezaDeBases, usableSinSenal, verificarDueno, type SesionCampo } from "./sesion";
 
 const HORA = 60 * 60 * 1000;
 const sesion = (verificadoEn: number): SesionCampo => ({
@@ -72,16 +72,16 @@ describe("verificarDueno (antes de cada envío del motor)", () => {
     });
 });
 
-describe("datos del titular en el teléfono (§3.4.8)", () => {
-    it("sin sesión (401, revocada o sin entrar) se olvidan de todas las bases", () => {
-        expect(sensiblesAOlvidar("sin_sesion")).toEqual({});
+describe("bases de campo sin la sesión de su dueño (sync.md §1, §3.4.8)", () => {
+    it("sin sesión (401, revocada o sin entrar): de todas, lo del servidor y lo sensible", () => {
+        expect(limpiezaDeBases("sin_sesion")).toEqual({ modo: "sin_sesion" });
     });
-    it("al entrar una persona se olvidan los de las demás", () => {
-        expect(sensiblesAOlvidar("lista", 51)).toEqual({ excepto: "iris-campo-51-" });
+    it("al entrar una persona, de las bases de las demás, lo del servidor (su cola queda)", () => {
+        expect(limpiezaDeBases("lista", 51)).toEqual({ modo: "otra_persona", excepto: "iris-campo-51-" });
     });
     it("cargando, sin señal o con error no se toca nada", () => {
         for (const fase of ["cargando", "conectate", "error", "ajena", "cambiar_contrasena"]) {
-            expect(sensiblesAOlvidar(fase)).toBeNull();
+            expect(limpiezaDeBases(fase)).toBeNull();
         }
     });
 });

@@ -1814,9 +1814,13 @@ Los consume notificaciones (push `llamada`, push.md §3). La llamada en sí sigu
 - **Rechazo sin sesión:** sin una clave válida, siempre **404 `timbre_no_encontrado`** (no dice si el timbre
   existe; la clave se compara con su SHA-256, `clave_hash`, que se queda al terminar). **410
   `timbre_terminado` solo con la clave correcta** y el timbre que ya no suena o venció (`vence_en`). Tope
-  global en memoria por proceso: más de 60 claves inválidas por minuto dan **429 `demasiados_intentos`**
-  con `Retry-After`, antes de abrir la transacción. Los 404 y 429 de un anónimo no se auditan: se cuentan y
-  van al log con muestreo (como los enlaces de encuesta).
+  global en memoria por proceso: pasadas 60 claves inválidas por minuto, las inválidas responden **429
+  `demasiados_intentos`** con `Retry-After` en vez de 404, pero **una clave válida siempre entra** (el
+  rechazo se intenta siempre). El freno es **por IP** (la real, con `IRIS_PROXIES_CONFIABLES`): pasadas 10
+  claves inválidas en 10 minutos, las inválidas de esa IP responden 429 (su clave válida entra igual); las
+  demás IP no lo pagan, y la red del compose (`IRIS_RED_COMPOSE`) y los proxies no cuentan.
+  Los 404 y 429 de un anónimo no se auditan: se cuentan y van al log con muestreo (como los enlaces de
+  encuesta).
 - **Timbres vencidos:** la revisión de las guardias pasa a `fallido` (sin clave, con
   `llamada.timbre_terminado`) los que siguen en `sonando` o `contestando` pasado `vence_en`.
 - **`abrir` con `timbreId`:** el timbre se busca antes que cualquier otra regla (de otra persona o de otra

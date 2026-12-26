@@ -33,7 +33,7 @@ Cambia en `.env` como mínimo:
 | `IRIS_CLAVE_CIFRADO` | `openssl rand -base64 32`, guardada también en el gestor de secretos: perderla deja ilegibles MFA, conectores y buzones ([rotación](rotar-clave-cifrado.md)) |
 | `IRIS_PG_CONTRASENA`, `IRIS_S3_SECRET_KEY` | contraseñas aleatorias (MinIO: ≥ 8 caracteres) |
 | `IRIS_COOKIE_SEGURA` | `true` (detrás de HTTPS) |
-| `IRIS_PROXIES_CONFIABLES` | **vacía**: el compose confía solo en la IP fija del panel (`IRIS_WEB_IP`, `172.28.10.10/32`). Si la pones, solo IPs `/32` de proxies reales: nunca una red entera ni el gateway de la red de Docker (ver «IP del cliente») |
+| `IRIS_PROXIES_CONFIABLES` | **vacía**: el compose confía solo en la IP fija del panel (`IRIS_WEB_IP`, `172.28.10.10/32`). Si la pones, solo IPs `/32` de proxies reales: nunca una red entera; el gateway de la red de Docker (`172.28.10.1`) solo si los puertos se publican en `127.0.0.1` (ver «IP del cliente») |
 | `IRIS_WEB_IP` | `172.28.10.10` salvo que cambies `IRIS_RED_COMPOSE` (debe estar dentro de esa red y no ser el `.1`) |
 | `IRIS_ARGOS_ORIGENES`, `IRIS_HORUS_ORIGENES` | el origen de la API de Argos y de Horus de lab (`https://argos-lab.<dominio>`). **Obligatorias:** al conectar con un enlace, Iris entrega un token suyo al origen del enlace y solo lo hace a estos orígenes (o al del conector activo, para reconectar); vacías, el canje responde 422, también con `IRIS_CONECTORES_PERMITIR_HTTP=true` |
 | `IRIS_ARGOS_REDES_PERMITIDAS`, `IRIS_HORUS_REDES_PERMITIDAS` | la red interna donde viven Argos y Horus de lab (CIDR); vacía si están en IP pública |

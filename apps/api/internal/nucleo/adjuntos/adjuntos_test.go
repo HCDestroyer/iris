@@ -475,6 +475,47 @@ func TestSinAccesoEs404(t *testing.T) {
 		"tipo": "foto", "mime": "image/png", "tamano": len(foto), "sha256": huella(foto)}).problema(t, 409, "adjunto_existente")
 }
 
+// B2: la subida en curso (HEAD y PATCH de tus) es solo de quien registró el adjunto. Otra persona que
+// puede subir a la misma entidad recibe 404, como si no existiera: no puede ver el avance ni mandar
+// bytes que dejen rechazada la foto de su compañero.
+func TestSubidaSoloDeQuienLaRegistro(t *testing.T) {
+	e := nuevoEntorno(t, adjuntos.Config{Segmento: 100})
+	tec := e.usuario("tecnico", 1)
+	companero := e.usuario("tecnico", 1)
+	foto := imagenPNG(t, 8)
+	a := alta(e.o1, "foto", "image/png", foto)
+	if r := tec.json(http.MethodPost, "/api/v1/adjuntos", a); r.status != 201 {
+		t.Fatalf("alta: %d %s", r.status, r.crudo)
+	}
+	id := idDe(t, a)
+	if p := tec.patch(id, 0, foto[:100]); p.status != 204 {
+		t.Fatalf("primera parte: %d %s", p.status, p.crudo)
+	}
+	// El compañero de la misma empresa y la misma entidad: 404 en HEAD y en PATCH (también con el
+	// offset correcto), y los bytes no entran.
+	if h := companero.head(id); h.status != 404 || h.h.Get("Upload-Offset") != "" {
+		t.Fatalf("head del compañero: %d %v", h.status, h.h)
+	}
+	companero.patch(id, 100, bytes.Repeat([]byte{0}, len(foto)-100)).problema(t, 404, "no_encontrado")
+	if n := e.contar("SELECT recibido FROM nucleo.adjuntos WHERE id = $1", id); n != 100 {
+		t.Fatalf("el compañero escribió en la subida ajena: recibido %d", n)
+	}
+	// Quien la registró sigue y la completa.
+	if h := tec.head(id); h.status != 200 || h.h.Get("Upload-Offset") != "100" {
+		t.Fatalf("head del dueño: %d %v", h.status, h.h)
+	}
+	if p := tec.patch(id, 100, foto[100:]); p.status != 204 {
+		t.Fatalf("resto: %d %s", p.status, p.crudo)
+	}
+	if n := e.contar("SELECT count(*) FROM nucleo.adjuntos WHERE id = $1 AND estado = 'completo'", id); n != 1 {
+		t.Fatal("el adjunto no quedó completo")
+	}
+	// Completo, el compañero lo descarga como cualquiera con acceso a la entidad (no cambia).
+	if d := companero.pedir(http.MethodGet, adjuntos.RutaDescarga(id), nil); d.status != 200 {
+		t.Fatalf("descarga del compañero: %d", d.status)
+	}
+}
+
 func TestDescargaSeguraSVGYPDF(t *testing.T) {
 	e := nuevoEntorno(t, adjuntos.Config{})
 	tec := e.usuario("tecnico", 1)

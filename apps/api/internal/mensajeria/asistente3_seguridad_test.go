@@ -60,7 +60,7 @@ func TestAsistente3CategoriaNoCruzaDeEmpresa(t *testing.T) {
 	x.ajustesDe(admin2)
 	r := x.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Norte " + pruebas.Unico()})
 	x.exigir(r, http.StatusCreated)
-	x.exigir(x.api(x.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", x.canal.ID), map[string]any{"empresaId": 2,
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", x.canal.ID), map[string]any{"empresaId": 2,
 		"usos": []string{"soporte"}, "colaId": idDe(r.cuerpo)}), http.StatusOK)
 	x.activar(map[string]any{"modo": "boton"})
 	num := numeroCliente()
@@ -69,7 +69,7 @@ func TestAsistente3CategoriaNoCruzaDeEmpresa(t *testing.T) {
 		t.Fatalf("sin clasificar: %v", c)
 	}
 	conv := cid(c)
-	x.exigir(x.api(x.supervisor, http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": ver(c), "empresaId": 2}), http.StatusOK)
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": ver(c), "empresaId": 2}), http.StatusOK)
 	d := x.api(sup2, http.MethodGet, "/conversaciones/"+conv, nil)
 	x.exigir(d, http.StatusOK, "categoriaOrigen", "<nil>", "categoriaConfianza", "<nil>")
 	if d.cuerpo["categoria"] != nil || d.cuerpo["actividadAsistente"] != nil {

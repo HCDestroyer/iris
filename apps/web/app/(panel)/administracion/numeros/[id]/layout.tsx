@@ -26,7 +26,13 @@ export default function LayoutNumero({ children }: { children: ReactNode }) {
     const params = useParams<{ id: string }>();
     const ruta = usePathname();
     const { puede } = useSesion();
-    const permisos = { credenciales: puede(["mensajeria.configurar"]), configurar: puede(["canales.configurar"]), llamadas: puede(["llamadas.configurar"]) };
+    const permisos = {
+        credenciales: puede(["mensajeria.configurar"]),
+        configurar: puede(["canales.configurar"]),
+        llamadas: puede(["llamadas.configurar"]),
+        // Prestar el número a otra empresa: solo administración (§15.3).
+        compartir: puede(["canales.prestar"]),
+    };
     const id = Number(params.id);
 
     const seleccionada = PESTANA_DE_RUTA[ruta.split("/").at(-1) ?? ""];

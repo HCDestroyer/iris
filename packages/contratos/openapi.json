@@ -31498,6 +31498,7 @@
           "campo.ver_bodega",
           "campo.ver_posiciones",
           "canales.configurar",
+          "canales.prestar",
           "centralita.asignar_extension",
           "centralita.configurar",
           "centralita.llamar",
@@ -33952,6 +33953,7 @@
             ]
           },
           "colaNombre": {
+            "description": "null si quien mira no opera en la empresa",
             "type": [
               "string",
               "null"
@@ -33966,6 +33968,7 @@
             "type": "integer"
           },
           "empresaNombre": {
+            "description": "«Otra empresa» si quien mira no opera en ella",
             "type": "string"
           },
           "estado": {
@@ -44593,7 +44596,7 @@
     },
     "/api/v1/adjuntos/{id}/subida": {
       "head": {
-        "description": "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset.",
+        "description": "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset. Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, 404.",
         "operationId": "consultarSubidaAdjunto",
         "parameters": [
           {
@@ -44709,7 +44712,7 @@
         "x-permiso": "adjuntos.subir"
       },
       "patch": {
-        "description": "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Cuerpo crudo `application/offset+octet-stream` (415 si no). Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 `almacen_no_disponible`: repite el PATCH con Upload-Offset = tamaño y sin cuerpo. Completo emite `adjunto.completado`.",
+        "description": "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, aunque pueda subir a la misma entidad, 404. Cuerpo crudo `application/offset+octet-stream` (415 si no). Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 `almacen_no_disponible`: repite el PATCH con Upload-Offset = tamaño y sin cuerpo. Completo emite `adjunto.completado`.",
         "operationId": "subirParteAdjunto",
         "parameters": [
           {
@@ -52384,7 +52387,7 @@
     },
     "/api/v1/encuestas/publica/consultar": {
       "post": {
-        "description": "Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), 429 `demasiados_intentos` con `Retry-After`, sin tocar la base.",
+        "description": "Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre entra. Pasados 30 tokens inválidos en 10 minutos desde una IP (la real; no cuentan la red del compose ni los proxies), los inválidos de esa IP responden 429 `demasiados_intentos`; un token válido entra igual.",
         "operationId": "consultarEncuestaPublica",
         "requestBody": {
           "content": {
@@ -62914,7 +62917,7 @@
         "x-permiso": "canales.configurar"
       },
       "post": {
-        "description": "Permiso: `canales.configurar`. Solo la empresa dueña. 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`.",
+        "description": "Permiso: `canales.prestar`. Solo la empresa dueña y solo quien opera también en la empresa que lo recibe (si no, 403). 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`.",
         "operationId": "prestarCanal",
         "parameters": [
           {
@@ -63032,12 +63035,12 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/opciones": {
       "get": {
-        "description": "Permiso: `canales.configurar`.",
+        "description": "Permiso: `canales.prestar`.",
         "operationId": "opcionesPrestamoCanal",
         "parameters": [
           {
@@ -63135,12 +63138,12 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/{empresa}/revocar": {
       "post": {
-        "description": "Permiso: `canales.configurar`. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
+        "description": "Permiso: `canales.prestar`. Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
         "operationId": "revocarPrestamoCanal",
         "parameters": [
           {
@@ -63268,7 +63271,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/probar": {
@@ -74425,7 +74428,7 @@
     },
     "/api/v1/mensajeria/conversaciones/{id}/empresas-destino": {
       "get": {
-        "description": "Permiso: `conversaciones.transferir`. Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número y un uso de conversación; `[]` si la conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar.",
+        "description": "Permiso: `canales.prestar`. Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número, un uso de conversación y en las que opera quien la pide; `[]` si la conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar.",
         "operationId": "empresasDestinoConversacion",
         "parameters": [
           {
@@ -74513,7 +74516,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "conversaciones.transferir"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/conversaciones/{id}/enviar-manual": {
@@ -76256,7 +76259,7 @@
     },
     "/api/v1/mensajeria/conversaciones/{id}/pasar-empresa": {
       "post": {
-        "description": "Permiso: `conversaciones.transferir`. Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación. 422 `empresa_no_valida`, `conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`).",
+        "description": "Permiso: `canales.prestar`. Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación en la que también opera quien la pasa (si no, 403). 422 `empresa_no_valida`, `conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`).",
         "operationId": "pasarConversacionEmpresa",
         "parameters": [
           {
@@ -76374,7 +76377,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "conversaciones.transferir"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/conversaciones/{id}/permiso-llamada": {
@@ -85896,7 +85899,7 @@
     },
     "/api/v1/mensajeria/telefono/timbres/{id}/rechazar": {
       "post": {
-        "description": " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, 429 `demasiados_intentos` con `Retry-After`); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).",
+        "description": " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con `Retry-After`, pero una clave válida siempre entra; pasadas 10 claves inválidas en 10 minutos desde una IP, las inválidas de esa IP responden 429; la red del compose y los proxies no cuentan); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).",
         "operationId": "rechazarTimbre",
         "parameters": [
           {
@@ -100609,7 +100612,7 @@
         ]
       },
       "post": {
-        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 100 fallos en 15 min desde una IP de cliente (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), menos para un correo que entró bien desde ella en los últimos 7 días. Una IP que no identifica a nadie (`IRIS_RED_COMPOSE` y los proxies confiables, p. ej. el gateway de Docker) no cuenta para el límite por IP y su pareja se bloquea a los 50 fallos (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`). Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`.",
+        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 100 fallos en 15 min desde una IP de cliente (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), menos para un correo que entró bien desde ella en los últimos 7 días, y solo con la contraseña correcta (con una incorrecta, el mismo 429 de la IP). Una IP que no identifica a nadie (`IRIS_RED_COMPOSE` y los proxies confiables, p. ej. el gateway de Docker) no cuenta para el límite por IP y su pareja se bloquea a los 50 fallos (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`). Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`.",
         "operationId": "iniciarSesion",
         "requestBody": {
           "content": {

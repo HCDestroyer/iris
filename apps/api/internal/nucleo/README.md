@@ -21,12 +21,14 @@ Subpaquetes:
   correo, así que nadie deja fuera a otro desde una IP distinta: login, 10 fallos de la pareja
   correo + IP → esa pareja 15 min con 429; 100 fallos desde una IP de cliente (IPv4 exacta, IPv6
   por /64) con cualquier correo → esa IP 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), salvo para un correo
-  que entró bien desde esa IP en los últimos 7 días (CGNAT móvil); más de 300 fallos por minuto en la
+  que entró bien desde esa IP en los últimos 7 días (CGNAT móvil), y solo con la contraseña
+  correcta (con una incorrecta, el mismo 429 de la IP: no revela qué correos entraron desde ella); más de 300 fallos por minuto en la
   instalación → aviso y límite por pareja a la mitad. Una IP que no identifica a nadie
   (`config.IPsSinLimite`: `IRIS_RED_COMPOSE` y los proxies confiables; p. ej. el gateway
   `172.28.10.1` cuando el proxy del host no está en `IRIS_PROXIES_CONFIABLES`) no cuenta para el
   límite por IP y su pareja corta a los 50 (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`); la salud del
-  sistema lo avisa («IP de los clientes») y `install.sh` también. Para la IP real con un proxy en
+  sistema lo avisa («IP de los clientes», cuando varios usuarios distintos entraron así en 24 h) y
+  `install.sh` también. Para la IP real con un proxy en
   el host, el gateway va en `IRIS_PROXIES_CONFIABLES` e `IRIS_WEB_PROXIES_CONFIABLES`
   (`docs/runbooks/install.md`, «Real client IP»). MFA: cada código suma **antes** de validarse, en la
   transacción del caso, con la fila del usuario tomada (`auditoria.FallarConfirmando` confirma los

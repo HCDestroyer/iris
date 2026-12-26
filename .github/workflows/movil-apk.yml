@@ -195,12 +195,19 @@ jobs:
           persist-credentials: false
 
       # Versión de pnpm desde "packageManager" del package.json raíz (como ci.yml).
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      # El almacén de pnpm, igual que Gradle (abajo): su caché SOLO en modo prueba. En modo real (el
+      # APK que se firma) no se restaura: la llave de setup-node es predecible
+      # (node-cache-<os>-pnpm-<hash del lockfile>) y la escribe el primer workflow que corre en main
+      # (ci.yml, con los postinstall de todas las dependencias de desarrollo); el índice de
+      # integridad vive en el mismo almacén, así que un almacén alterado pasaría el
+      # --frozen-lockfile y entraría al bundle firmado. Sin caché, pnpm baja cada paquete del
+      # registro y lo compara con la integridad de pnpm-lock.yaml.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          cache: ${{ needs.preparar.outputs.real != 'true' && 'pnpm' || '' }}
 
       # Caché de ~/.gradle/caches y ~/.gradle/wrapper (la de setup-java, sin acciones nuevas) SOLO en
       # modo prueba. En modo real (el APK que se firma con la llave de producción) no se restaura nada
@@ -208,7 +215,7 @@ jobs:
       # está desempaquetada, y los jars de la caché no se verifican; una caché envenenada en el ámbito
       # de main (la llave es predecible) metería código en el APK firmado. En modo real la red se
       # cubre solo con los reintentos de «Resolver plugins de Gradle». Ningún otro paso de este job
-      # restaura ~/.gradle (setup-node solo guarda el almacén de pnpm).
+      # restaura ~/.gradle (setup-node solo guarda el almacén de pnpm, y en modo real tampoco).
       # La llave sale de pnpm-lock.yaml, que fija el plugin de React Native y los módulos de Expo
       # (android/ no existe todavía: lo genera expo prebuild más abajo).
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5

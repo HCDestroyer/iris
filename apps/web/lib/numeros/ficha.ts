@@ -18,7 +18,8 @@ export const PESTANA_DE_RUTA: Readonly<Record<string, IdPestanaNumero>> = {
     compartir: "compartir",
 };
 
-export type PermisosFicha = { credenciales: boolean; configurar: boolean; llamadas: boolean };
+/** `compartir`: `canales.prestar`, solo administración (§15.3): un supervisor no ve la pestaña. */
+export type PermisosFicha = { credenciales: boolean; configurar: boolean; llamadas: boolean; compartir: boolean };
 
 /** Las pestañas que esta persona puede abrir para este número. */
 export function pestanasNumero(c: Pick<Canal, "id" | "tipoConexion" | "activo" | "prestadoPor">, permisos: PermisosFicha): PestanaSegmentada<IdPestanaNumero>[] {
@@ -28,7 +29,7 @@ export function pestanasNumero(c: Pick<Canal, "id" | "tipoConexion" | "activo" |
         permisos.credenciales ? { id: "conexion", etiqueta: "Conexión", icono: Plug, href: `${base}/${qr ? "conectado" : "credenciales"}` } : null,
         permisos.configurar && c.activo ? { id: "uso", etiqueta: "Uso y horario", icono: SlidersHorizontal, href: `${base}/configurar` } : null,
         permisos.llamadas && c.activo && !qr ? { id: "llamadas", etiqueta: "Llamadas", icono: Phone, href: `${base}/llamadas` } : null,
-        permisos.configurar && c.activo ? { id: "compartir", etiqueta: "Compartir", icono: Share2, href: `${base}/compartir` } : null,
+        permisos.compartir && c.activo ? { id: "compartir", etiqueta: "Compartir", icono: Share2, href: `${base}/compartir` } : null,
     ];
     return lista.filter((p): p is PestanaSegmentada<IdPestanaNumero> => p !== null);
 }

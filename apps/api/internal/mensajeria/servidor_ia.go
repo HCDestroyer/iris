@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -224,6 +225,12 @@ func (m *Modulo) versionIris() string {
 	return "0.0.0"
 }
 
+// controlServidorIA: el Control del Dialer hacia el Servidor de IA (enlace y canal): la red de la
+// instalación (redInstalacion), nunca la subred del compose.
+func (m *Modulo) controlServidorIA() func(_, direccion string, _ syscall.RawConn) error {
+	return m.redInstalacion(m.cfg.PermitirLoopbackIA).control()
+}
+
 // validarURLMotor: https://servidor:puerto, con las reglas de URL del asistente (IP privada sí;
 // loopback, link-local y metadata no).
 func (m *Modulo) validarURLMotor(crudo string) (string, error) {
@@ -235,7 +242,7 @@ func (m *Modulo) validarURLMotor(crudo string) (string, error) {
 	if !strings.HasPrefix(u, "https://") || len(u) > 300 {
 		return "", mal("La dirección debe ser https://servidor:puerto")
 	}
-	if err := validarURLIA(u, m.cfg.PermitirLoopbackIA, true); err != nil {
+	if err := m.redInstalacion(m.cfg.PermitirLoopbackIA).validarURL(u, true); err != nil {
 		return "", mal(detalleIA(err))
 	}
 	if strings.ContainsAny(strings.TrimPrefix(u, "https://"), "/?#") {
@@ -322,7 +329,7 @@ func (m *Modulo) clienteMotor(c conexionMotor, token []byte) (*voz.Cliente, erro
 
 func (m *Modulo) clienteCon(c conexionMotor, cert tls.Certificate, token []byte) (*voz.Cliente, error) {
 	return voz.NuevoCliente(voz.OpcionesCliente{URL: c.fila.Url, Huellas: c.huellas(), Cert: cert, Token: token,
-		VersionIris: m.versionIris(), Control: controlIA(m.cfg.PermitirLoopbackIA), Ahora: m.cfg.Ahora})
+		VersionIris: m.versionIris(), Control: m.controlServidorIA(), Ahora: m.cfg.Ahora})
 }
 
 // motorUtilizable: activado, compatible y contestando.

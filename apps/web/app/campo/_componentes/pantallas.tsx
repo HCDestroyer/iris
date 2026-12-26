@@ -258,7 +258,7 @@ export function Pantallas({ empresa, pedirEmpresa }: { empresa: number | null; p
                             </Boton>
                         }
                     >
-                        Lo que hiciste sigue guardado en el teléfono y se enviará al volver a entrar.
+                        Las órdenes se borraron del teléfono. Lo que hiciste y no salió sigue guardado en el teléfono y se enviará al volver a entrar.
                     </Aviso>
                 </div>
             ) : null}

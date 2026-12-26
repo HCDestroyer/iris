@@ -276,7 +276,7 @@ gateway (`172.28.10.1`, the `.1` of `IRIS_RED_COMPOSE`), so without more configu
 arrives with that IP. Iris then cannot limit logins per IP: it stops counting that IP (otherwise 100
 failed logins from anyone would lock everybody out), raises the per-account limit from 10 to 50
 (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`) and **System health** shows «IP de los clientes» in
-amber. `install.sh` warns about it too.
+amber once several different users have signed in that way. `install.sh` warns about it too.
 
 To see the real client IP, while the panel and API ports listen on `127.0.0.1` (the default), add
 the gateway to both lists in `/opt/iris/.env`, keeping the panel's IP in the first one:
@@ -294,7 +294,7 @@ and could forge their IP; trust only the `/32` of the proxy machine instead
 
 Per-IP login limit: 100 failed logins from one client IP with any account lock that IP for 15 min
 (`IRIS_LOGIN_MAX_FALLOS_IP`). An account that signed in successfully from that IP in the last 7 days
-still gets in, so technicians behind a mobile carrier's CGNAT (many people, one IPv4) are not locked
+still gets in with its correct password, so technicians behind a mobile carrier's CGNAT (many people, one IPv4) are not locked
 out by someone else's mistakes. Raise it if many users share one public IP.
 
 Check:
@@ -312,6 +312,26 @@ Then sign in (a new install asks administrators to set up MFA first), and connec
 If Argos runs on the same server and Iris reaches it through a private address, add that network to
 `IRIS_ARGOS_REDES_PERMITIDAS` (otherwise the SSRF protection blocks it). If Iris reaches Argos
 through its public HTTPS name, leave it empty.
+
+### AI assistant network
+
+Each company's admin writes the URL of its AI provider (Settings › AI assistant). Iris connects to it
+from the `mensajeria` service, so the install decides where that URL may point:
+
+| Variable | Use |
+| --- | --- |
+| `IRIS_ASISTENTE_REDES_PERMITIDAS` | Internal networks (CIDR or IP, comma separated) where a provider may live, e.g. the ISP's AI server LAN: `10.20.0.0/24`. **Empty = any private IP** (the previous behaviour, so existing installs keep working). With a list, a non-public IP (private, CGNAT, reserved) is only allowed inside it; public IPs (OpenAI, Anthropic, OpenRouter…) are always allowed. Set it: an empty list lets any company admin probe your LAN |
+| `IRIS_RED_COMPOSE` | The compose subnet (default `172.28.10.0/24`). The compose file passes it to the API, the worker and `mensajeria`. The provider, the PBX (AMI and WSS) and the Iris AI server can **never** point there (Postgres, Redis, MinIO, the API), even if it is inside `IRIS_ASISTENTE_REDES_PERMITIDAS`. The per-IP limits of the public links (surveys, the call «Reject» button, the Wi-Fi link) never count an address of this subnet: with the host proxy outside `IRIS_PROXIES_CONFIABLES`, every client arrives with the gateway's address |
+| `IRIS_ASISTENTE_PERMITIR_LOOPBACK` | `true` only if Ollama runs on the same host as `mensajeria` (false) |
+
+Loopback (without the flag above), link-local and cloud metadata are always blocked. The rule is checked
+when the URL is saved and again on every connection, with the IP already resolved, so a name that
+later resolves somewhere else (DNS rebinding) is cut before connecting. A URL outside the rule is a
+422 `url_no_permitida`; a name that resolves outside it fails the test with "dirección no permitida".
+The Iris AI server ([servidor-ia](servidor-ia.md)) and the PBX only use `IRIS_RED_COMPOSE` (never the
+compose subnet); `IRIS_ASISTENTE_REDES_PERMITIDAS` is only for the companies' AI providers. A failed
+"Test" or model list always answers after the same fixed time (12 s), so its latency does not reveal
+open or closed ports.
 
 ## 4. Mail (real SMTP)
 
