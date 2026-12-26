@@ -28,7 +28,7 @@ export type PropsListaOpciones = {
 
 const CLASE_OPCION = {
     tarjetas: "rounded-md border border-border bg-background p-3 data-[hovered=true]:border-primary/60 data-[focused=true]:border-primary data-[focused=true]:bg-primary/10",
-    filas: "w-full rounded-none px-3.5 py-3 [&>*]:w-full data-[hovered=true]:bg-primary/5 data-[focused=true]:bg-primary/10",
+    filas: "w-full grid-cols-[minmax(0,1fr)] rounded-none px-3.5 py-3 data-[hovered=true]:bg-primary/5 data-[focused=true]:bg-primary/10",
 };
 
 /**
