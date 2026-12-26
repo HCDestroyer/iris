@@ -203,7 +203,8 @@ ON CONFLICT DO NOTHING;
 
 -- name: DatosClienteParaPlantilla :one
 SELECT c.nombre, c.codigo, coalesce((SELECT s.plan_nombre FROM integracion.argos_servicios s
-        WHERE s.id = sqlc.narg('servicio_id')::bigint AND s.cliente_id = c.id), '')::text AS plan
+        -- El servicio también es de la empresa: un cliente compartido tiene servicios en varias.
+        WHERE s.id = sqlc.narg('servicio_id')::bigint AND s.cliente_id = c.id AND s.empresa_id = @empresa_id), '')::text AS plan
 FROM integracion.argos_clientes c
 -- El cliente es de la empresa: la suya, una de sus empresas (compartido) o sin servicios, como en Argos.
 WHERE c.id = @cliente_id AND (c.empresa_id = @empresa_id OR @empresa_id = ANY (c.empresas) OR c.sin_servicios);
