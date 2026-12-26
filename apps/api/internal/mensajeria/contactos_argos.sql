@@ -9,12 +9,15 @@
 SELECT c.contacto_id, c.cliente_id, c.empresa_id, c.nombre, c.relacion, c.es_titular, c.servicios, c.consultar, c.reportar,
     c.pagar, c.avisos, c.persona_cliente_id, c.version,
     EXISTS (SELECT 1 FROM integracion.argos_clientes ac WHERE ac.id = c.cliente_id
-        AND (@empresa::bigint = 0 OR ac.empresa_id = @empresa::bigint OR @empresa::bigint = ANY (ac.empresas) OR ac.sin_servicios)) AS cliente_en_empresa,
+        AND (@empresa::bigint = 0 OR ac.empresa_id = @empresa::bigint OR @empresa::bigint = ANY (ac.empresas) OR ac.sin_servicios)
+        AND (@empresa::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))) AS cliente_en_empresa,
     (c.persona_cliente_id IS NOT NULL AND EXISTS (SELECT 1 FROM integracion.argos_clientes ap WHERE ap.id = c.persona_cliente_id)) AS persona_conocida
 FROM integracion.argos_contactos c
 WHERE NOT c.es_titular AND NOT c.quitado
   AND EXISTS (SELECT 1 FROM integracion.argos_contacto_telefonos t WHERE t.contacto_id = c.contacto_id AND t.digitos = @digitos::text)
   AND (@empresa::bigint = 0 OR c.empresa_id IS NULL OR c.empresa_id = @empresa::bigint)
+  -- Sin empresa (0) es «todas» solo sin empresas registradas; con empresas, ninguna.
+  AND (@empresa::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
 ORDER BY c.cliente_id, c.contacto_id
 LIMIT 50;
 
@@ -22,6 +25,8 @@ LIMIT 50;
 -- Los servicios de esos clientes (código y nombre de A45) en la empresa.
 SELECT id, cliente_id, empresa_id, codigo, nombre, estado FROM integracion.argos_servicios
 WHERE cliente_id = ANY (@clientes::bigint[]) AND (@empresa::bigint = 0 OR empresa_id = @empresa::bigint)
+  -- Sin empresa (0) es «todas» solo sin empresas registradas; con empresas, ninguna.
+  AND (@empresa::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
 ORDER BY cliente_id, id;
 
 -- name: ServicioInstantaneaPorID :one

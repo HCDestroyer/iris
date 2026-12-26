@@ -331,3 +331,44 @@ func TestManualesBusquedaSugerenciasYEnvio(t *testing.T) {
 		t.Fatalf("token desconocido: %d", code)
 	}
 }
+
+// Auditoría multiempresa B1: la falla masiva solo cuenta los servicios del cliente en la empresa de
+// la conversación. Un router caído de su servicio en otra empresa no despierta a esta guardia.
+func TestFallaMasivaSoloDeLaEmpresaDeLaConversacion(t *testing.T) {
+	b := nuevaBandeja(t, nil)
+	h := b.horario(todosLosDias("12:00", "13:00"), nil)
+	guardia := b.persona([]int64{1}, rolBase("soporte"))
+	b.exigir(b.configurarNumero(h["id"], map[string]any{"responder": false,
+		"guardia": map[string]any{"activa": true, "usuarioId": guardia.id, "fallaMasiva": true}}), http.StatusOK)
+	cliente := siguienteCliente.Add(1)
+	router := siguienteCliente.Add(1)
+	sql := func(q string, args ...any) {
+		t.Helper()
+		if _, err := b.bd.Exec(b.ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql(`INSERT INTO integracion.argos_clientes (id, empresa_id, nombre, sincronizado_en, empresas) VALUES ($1, 1, 'Cliente en dos', now(), '{1,2}')`, cliente)
+	// En la empresa 1, su servicio está bien; en la 2, su router está caído según Horus.
+	sql(`INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, sincronizado_en) VALUES ($1, 1, $2, now())`, cliente*10, cliente)
+	sql(`INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, router_id, sincronizado_en) VALUES ($1, 2, $2, $3, now())`, cliente*10+1, cliente, router)
+	sql(`INSERT INTO soporte.horus_estados (clave, empresa_id, estado, ocurrido_en, entrante_id) VALUES ($1, 2, 'caido', now(), 1)`, fmt.Sprintf("router:2:%d", router))
+	num := numeroCliente()
+	b.texto(num, "wamid.fm1", "Hola")
+	c := b.conv(num)
+	if _, err := b.bd.Exec(b.ctx, `UPDATE mensajeria.conversaciones SET cliente_id = $2 WHERE id = $1`, cid(c), cliente); err != nil {
+		t.Fatal(err)
+	}
+	b.texto(num, "wamid.fm2", "No hay internet")
+	if n := b.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'conversacion.guardia_avisada' AND payload->>'conversacion_id' = $1`, cid(c)); n != 0 {
+		t.Fatalf("la caída de otra empresa avisó a la guardia: %d", n)
+	}
+	// Control: cae el router de su servicio en la empresa 1 y entonces sí es falla masiva.
+	router1 := siguienteCliente.Add(1)
+	sql(`UPDATE integracion.argos_servicios SET router_id = $2 WHERE id = $1`, cliente*10, router1)
+	sql(`INSERT INTO soporte.horus_estados (clave, empresa_id, estado, ocurrido_en, entrante_id) VALUES ($1, 1, 'caido', now(), 1)`, fmt.Sprintf("router:1:%d", router1))
+	b.texto(num, "wamid.fm3", "Sigue sin internet")
+	if p := b.ultimoEvento("conversacion.guardia_avisada", "conversacion_id", cid(c)); p["motivo"] != "falla_masiva" {
+		t.Fatalf("falla masiva de la empresa: %v", p)
+	}
+}

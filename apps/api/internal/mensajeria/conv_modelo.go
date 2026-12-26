@@ -955,11 +955,18 @@ func (m *Modulo) detalleConv(ctx context.Context, q *mensajeriabd.Queries, usuar
 	// de otra empresa (contrato argosisp.md 0.8.0 §2.4, revisión de seguridad).
 	sinEmpresa := c.EmpresaID == nil && contexto.EmpresasDe(ctx).Estado != contexto.EmpresaSinConector && contexto.EmpresasDe(ctx).Estado != contexto.EmpresaNoResuelta
 	if c.ClienteID != nil && !sinEmpresa {
+		filtro, err := empresaDeFiltro(ctx, q, empresaDeConv(c))
+		if err != nil {
+			return d, err
+		}
 		cl, err := q.ClienteInstantanea(ctx, *c.ClienteID)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:
 			return d, err
+		case !clienteDeEmpresa(cl, filtro):
+			// La instantánea dice que el cliente ya no es de la empresa de la conversación (cambió de
+			// empresa en Argos): no se muestran sus datos.
 		default:
 			res := &ClienteResumenConversacion{ID: cl.ID, Nombre: cl.Nombre, Codigo: cl.Codigo, Servicios: []ServicioResumenConversacion{}, SincronizadoEn: cl.SincronizadoEn}
 			empresa := int64(0)

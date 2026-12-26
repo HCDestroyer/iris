@@ -15,6 +15,7 @@ import (
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
 )
 
 // Préstamo de un número a otras empresas de la instalación (contratos/conversaciones.md §15.3): la
@@ -288,6 +289,22 @@ type EntradaPrestamo struct {
 
 func empresaNoValida(detalle string) *nucleo.Problema { return reglaConv("empresa_no_valida", detalle) }
 
+// exigirEmpresaActiva: no se presta un número ni se pasa una conversación a una empresa retirada
+// (contrato con Argos 0.18.0 §2.5: sus datos solo se leen): 422 empresa_retirada.
+func exigirEmpresaActiva(ctx context.Context, q *mensajeriabd.Queries, empresa int64) error {
+	activa, err := q.EmpresaEstaActiva(ctx, empresa)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return empresaNoValida("Esa empresa no existe en esta instalación")
+	}
+	if err != nil {
+		return err
+	}
+	if !activa {
+		return identidad.EmpresaRetirada()
+	}
+	return nil
+}
+
 func nuevoGuardarPrestamo(m *Modulo) *auditoria.Caso[EntradaPrestamo, Prestamo] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaPrestamo, Prestamo]{
 		Accion: "canales.prestar", Permiso: nucleo.PermCanalesConfigurar,
@@ -311,6 +328,9 @@ func nuevoGuardarPrestamo(m *Modulo) *auditoria.Caso[EntradaPrestamo, Prestamo] 
 				return Prestamo{}, empresaNoValida("Esa empresa no existe en esta instalación")
 			}
 			if err != nil {
+				return Prestamo{}, err
+			}
+			if err := exigirEmpresaActiva(ctx, q, in.EmpresaID); err != nil {
 				return Prestamo{}, err
 			}
 			if in.ColaID != nil {
@@ -736,6 +756,10 @@ func nuevoPasarEmpresa(m *Modulo) *auditoria.Caso[EntradaPasarEmpresa, Conversac
 				return ConversacionCliente{}, empresaNoValida("Solo a una empresa que usa este número para atender conversaciones")
 			}
 			if err != nil {
+				return ConversacionCliente{}, err
+			}
+			// Una empresa retirada solo se lee: nadie contestaría lo que se le pase.
+			if err := exigirEmpresaActiva(ctx, q, in.EmpresaID); err != nil {
 				return ConversacionCliente{}, err
 			}
 			vinculos, err := q.ConversacionTieneVinculos(ctx, c.ID)

@@ -700,6 +700,8 @@ SELECT DISTINCT ac.id, ac.nombre, ac.codigo,
             AND (CASE WHEN length(regexp_replace(s.contacto_telefono, '\D', '', 'g')) = 8 THEN '502' ELSE '' END || regexp_replace(s.contacto_telefono, '\D', '', 'g')) = t.d) AS por_servicio
 FROM integracion.argos_clientes ac, t
 WHERE ($1::bigint = 0 OR ac.empresa_id = $1::bigint OR $1::bigint = ANY (ac.empresas))
+  -- Sin empresa (0) es «todas» solo sin empresas registradas; con empresas, ninguna.
+  AND ($1::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
   AND ((CASE WHEN length(regexp_replace(ac.telefono, '\D', '', 'g')) = 8 THEN '502' ELSE '' END || regexp_replace(ac.telefono, '\D', '', 'g')) = t.d
     OR (CASE WHEN length(regexp_replace(ac.movil, '\D', '', 'g')) = 8 THEN '502' ELSE '' END || regexp_replace(ac.movil, '\D', '', 'g')) = t.d
     OR EXISTS (SELECT 1 FROM integracion.argos_servicios s WHERE s.cliente_id = ac.id
@@ -2714,6 +2716,10 @@ func (q *Queries) ListarColas(ctx context.Context, empresa int64) ([]MensajeriaC
 const listarConversacionesCliente = `-- name: ListarConversacionesCliente :many
 SELECT c.id, c.ultima_actividad FROM mensajeria.conversaciones c
 LEFT JOIN integracion.argos_clientes ac ON ac.id = c.cliente_id
+    -- Solo si la instantánea es de la empresa de la conversación (el cliente pudo cambiar de empresa en
+    -- Argos); una conversación sin empresa, solo sin empresas registradas.
+    AND (c.empresa_id IS NULL OR ac.empresa_id = c.empresa_id OR c.empresa_id = ANY (ac.empresas) OR ac.sin_servicios)
+    AND (c.empresa_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
 LEFT JOIN mensajeria.contactos_iris ci ON ci.id = c.contacto_iris_id
 WHERE coalesce(c.empresa_id, 0) = $1::bigint
   AND mensajeria.conv_visible($2::bigint, $3::boolean, c.id, c.cola_id, c.asignado_a)
@@ -3924,6 +3930,10 @@ LEFT JOIN mensajeria.asistente_categorias k ON k.id = c.categoria_id AND coalesc
 LEFT JOIN nucleo.usuarios u ON u.id = c.asignado_a
 LEFT JOIN nucleo.usuarios pp ON pp.id = c.asistente_pausado_por
 LEFT JOIN integracion.argos_clientes ac ON ac.id = c.cliente_id
+    -- Solo si la instantánea es de la empresa de la conversación (el cliente pudo cambiar de empresa en
+    -- Argos); una conversación sin empresa, solo sin empresas registradas.
+    AND (c.empresa_id IS NULL OR ac.empresa_id = c.empresa_id OR c.empresa_id = ANY (ac.empresas) OR ac.sin_servicios)
+    AND (c.empresa_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
 LEFT JOIN mensajeria.contactos_iris ci ON ci.id = c.contacto_iris_id
 LEFT JOIN mensajeria.conversacion_mensajes um ON um.id = c.ultimo_mensaje_id
 WHERE c.id = ANY ($2::bigint[])
