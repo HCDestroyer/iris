@@ -999,6 +999,9 @@ func nuevosCasosLlamadasCentralita(m *Modulo) (*auditoria.Caso[EntradaListarLlam
 			if l.TicketID != nil && *l.TicketID == tk.ID {
 				return m.unaLlamada(ctx, q, l, false)
 			}
+			if tk.SoloAtencion && l.ClienteID != nil {
+				return Llamada{}, nucleo.ReglaNegocio("cliente_distinto", "El ticket es de un cliente de otro servidor Argos y la llamada de uno de este")
+			}
 			if l.ClienteID != nil && tk.ClienteID != nil && *l.ClienteID != *tk.ClienteID {
 				return Llamada{}, nucleo.ReglaNegocio("cliente_distinto", "El ticket es de otro cliente")
 			}
@@ -1081,6 +1084,16 @@ func nuevoAsociarClienteCentralita(m *Modulo) *AsociarClienteCentralita {
 			}
 			if l.TicketID != nil && l.ClienteID != nil && *l.ClienteID != c.ID {
 				return Llamada{}, nucleo.ReglaNegocio("cliente_distinto", "La llamada ya está en un ticket de otro cliente")
+			}
+			if l.TicketID != nil {
+				// El ticket de un cliente de otro servidor (contrato §16) no convive con uno de este.
+				var externo bool
+				if err := t.QueryRow(ctx, `SELECT cliente_externo FROM soporte.tickets WHERE id = $1`, *l.TicketID).Scan(&externo); err != nil {
+					return Llamada{}, err
+				}
+				if externo {
+					return Llamada{}, nucleo.ReglaNegocio("cliente_distinto", "La llamada está en un ticket de un cliente de otro servidor Argos")
+				}
 			}
 			antes := map[string]any{"cliente_id": l.ClienteID, "servicio_id": l.ServicioID}
 			l.ClienteID, l.ServicioID, l.Asociacion = &c.ID, servicio, texto("manual")

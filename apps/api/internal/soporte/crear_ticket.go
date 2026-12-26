@@ -20,21 +20,25 @@ import (
 // EntradaCrearTicket es la entrada de tickets.crear. Cliente, servicio y zona son ids de Argos
 // (opcionales: sin conector se capturan los datos de contacto).
 type EntradaCrearTicket struct {
-	EmpresaID     *int64           `json:"empresaId,omitempty" minimum:"1" doc:"Empresa en Argos. El ticket es de la empresa activa: otra distinta da 422 empresa_no_coincide; sin conector (sin empresas registradas) se guarda null y no se puede fijar. Solo el sistema la elige aquí (obligatoria si hay empresas)"`
-	ClienteID     *int64           `json:"clienteId,omitempty" minimum:"1" doc:"Cliente en Argos"`
-	ServicioID    *int64           `json:"servicioId,omitempty" minimum:"1" doc:"Servicio en Argos (exige clienteId)"`
-	ZonaID        *int64           `json:"zonaId,omitempty" minimum:"1" doc:"Zona (Argos); define el alcance"`
-	Contacto      *EntradaContacto `json:"contacto,omitempty"`
-	CategoriaID   *int64           `json:"categoriaId,omitempty" minimum:"1"`
-	Prioridad     string           `json:"prioridad,omitempty" enum:"baja,media,alta,critica" doc:"media por defecto"`
-	Origen        string           `json:"origen,omitempty" enum:"panel,portal,correo,telegram,horus,argos,api" doc:"Por defecto, según el canal. correo, telegram, horus y argos solo para integraciones o el sistema; portal solo por el canal portal (si no, 422 origen_no_permitido)"`
-	Asunto        string           `json:"asunto" minLength:"3" maxLength:"200"`
-	Descripcion   string           `json:"descripcion,omitempty" maxLength:"20000" doc:"Primer mensaje público del ticket"`
-	TicketPadreID *int64           `json:"ticketPadreId,omitempty" minimum:"1" doc:"Incidente maestro al que se vincula"`
+	EmpresaID  *int64 `json:"empresaId,omitempty" minimum:"1" doc:"Empresa en Argos. El ticket es de la empresa activa: otra distinta da 422 empresa_no_coincide; sin conector (sin empresas registradas) se guarda null y no se puede fijar. Solo el sistema la elige aquí (obligatoria si hay empresas)"`
+	ClienteID  *int64 `json:"clienteId,omitempty" minimum:"1" doc:"Cliente en Argos"`
+	ServicioID *int64 `json:"servicioId,omitempty" minimum:"1" doc:"Servicio en Argos (exige clienteId)"`
+	// ClienteExterno: un cliente de otro servidor Argos (contrato §16), excluyente con clienteId y servicioId.
+	ClienteExterno *EntradaClienteExterno `json:"clienteExterno,omitempty" doc:"Cliente de otro servidor Argos (POST /directorio/buscar), en lugar de clienteId y servicioId (los dos: 422). Exige clientes.directorio y una persona con su sesión. Iris lee la ficha de su servidor antes de crear y copia nombre, teléfono y correo al contacto (lo que venga en contacto manda). Un cliente del Argos conectado: 422 cliente_propio"`
+	ZonaID         *int64                 `json:"zonaId,omitempty" minimum:"1" doc:"Zona (Argos); define el alcance"`
+	Contacto       *EntradaContacto       `json:"contacto,omitempty"`
+	CategoriaID    *int64                 `json:"categoriaId,omitempty" minimum:"1"`
+	Prioridad      string                 `json:"prioridad,omitempty" enum:"baja,media,alta,critica" doc:"media por defecto"`
+	Origen         string                 `json:"origen,omitempty" enum:"panel,portal,correo,telegram,horus,argos,api" doc:"Por defecto, según el canal. correo, telegram, horus y argos solo para integraciones o el sistema; portal solo por el canal portal (si no, 422 origen_no_permitido)"`
+	Asunto         string                 `json:"asunto" minLength:"3" maxLength:"200"`
+	Descripcion    string                 `json:"descripcion,omitempty" maxLength:"20000" doc:"Primer mensaje público del ticket"`
+	TicketPadreID  *int64                 `json:"ticketPadreId,omitempty" minimum:"1" doc:"Incidente maestro al que se vincula"`
 
 	// ClaveIdempotencia es la Idempotency-Key de la petición (la pone el handler): si la
 	// misma operación ya creó un ticket, se devuelve ese en vez de crear otro.
 	ClaveIdempotencia string `json:"-"`
+	// externo: la ficha que leyó prepararExterno. Solo la pone el servidor.
+	externo *argos.FichaDirectorio
 }
 
 // origenesDeIntegracion son los orígenes que solo declara una integración o el sistema.
@@ -114,7 +118,7 @@ func (m *Modulo) nuevoCrearTicket() *auditoria.Caso[EntradaCrearTicket, Ticket] 
 			if err != nil {
 				return Ticket{}, err
 			}
-			return aTicket(f, m.ahora()), nil
+			return unTicket(ctx, soportebd.New(t), f, m.ahora())
 		},
 	})
 }
@@ -174,6 +178,10 @@ func (m *Modulo) crearTicket(ctx context.Context, t *auditoria.Tx, in EntradaCre
 		}
 	}
 
+	externo, err := externoParaCrear(ctx, in)
+	if err != nil {
+		return cero, err
+	}
 	asunto, err := texto("asunto", in.Asunto, 3, 200)
 	if err != nil {
 		return cero, err
@@ -217,6 +225,9 @@ func (m *Modulo) crearTicket(ctx context.Context, t *auditoria.Tx, in EntradaCre
 			c := strings.ToLower(*contacto.Correo)
 			contacto.Correo = &c
 		}
+	}
+	if externo != nil {
+		contactoDeCopia(externo.Nombre, externo.Telefono, externo.Correo).completar(&contacto)
 	}
 
 	empresa, err := empresaDelTicket(ctx, q, in.EmpresaID)
@@ -340,13 +351,20 @@ func (m *Modulo) crearTicket(ctx context.Context, t *auditoria.Tx, in EntradaCre
 		RiesgoRespuesta: nuevo.RiesgoRespuesta, VenceRespuesta: nuevo.VenceRespuesta,
 		RiesgoResolucion: nuevo.RiesgoResolucion, VenceResolucion: nuevo.VenceResolucion, Idempotencia: idem,
 		Maestro: inc.maestro, RouterID: inc.routerID, InfraID: inc.infraID, IncidenteNombre: inc.nombre,
-		HallazgoID: inc.hallazgoID, UrlHorus: inc.urlHorus,
+		HallazgoID: inc.hallazgoID, UrlHorus: inc.urlHorus, ClienteExterno: externo != nil,
 	})
 	if err != nil {
 		return cero, err
 	}
 	t.FijarEntidad("ticket", f.ID)
-	t.RegistrarCambios("ticket", f.ID, nil, f)
+	t.RegistrarCambios("ticket", f.ID, nil, sinDatosPersonales(f))
+	if externo != nil {
+		// Cliente de otro servidor: su copia mínima va en su tabla, nunca en las copias de Argos.
+		externo.TicketID = f.ID
+		if _, err := q.GuardarClienteExterno(ctx, *externo); err != nil {
+			return cero, err
+		}
+	}
 	// Copia de los datos de Argos con los que se crea (dirección, teléfono, servicio): se conserva
 	// aunque la ficha después no se pueda leer o el servicio se elimine en Argos.
 	if f.ClienteID != nil {

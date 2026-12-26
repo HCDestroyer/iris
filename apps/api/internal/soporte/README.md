@@ -67,6 +67,42 @@ conversación (mensajes públicos y notas internas), historial y cron de SLA. Sc
   foránea al catálogo de agenda: la zona indicada debe existir, estar activa y ser de la empresa
   (422 en `zonaId`); la del portal sale de la ficha de Argos y se copia al catálogo si falta.
 
+## Cliente de otro servidor Argos (`cliente_externo.go`, contrato con Argos 0.20.0 §16)
+
+Un ticket puede ser de un cliente de otro servidor Argos: **solo atención**. El 877 de otro servidor es otra
+persona que el 877 del Argos conectado, así que nunca entra en `cliente_id`, `servicio_id` ni `zona_id`, ni en la
+instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los webhooks o los eventos.
+
+- **Crear:** `POST /tickets` con `clienteExterno { servidorUid, empresaId, clienteId, servicioId? }`, excluyente
+  con `clienteId` y `servicioId`. Exige `tickets.crear`, `clientes.directorio` y una persona con su sesión. Iris
+  lee la ficha (`argos.LeerDirectorio`) **antes** de la transacción; del navegador solo se aceptan los ids. El
+  servidor propio da 422 `cliente_propio`. Con el permiso limitado por zona, hay que indicar una zona de Iris.
+- **Copia:** `soporte.ticket_cliente_externo`, con lo que permite §16.1 y nada más (no hay columna de dirección).
+  El teléfono es el móvil o, si no tiene, el fijo. Nombre, teléfono y correo se copian al contacto en lo que la
+  persona no escribió: por eso la lista, la búsqueda, la respuesta por correo y las órdenes no cambian.
+- **La base lo impide:** `tickets.cliente_externo` con su check y la llave (`ticket_id`, `es_externo`) →
+  (`id`, `cliente_externo`). Ningún camino deja `cliente_id` y cliente externo a la vez.
+- **Refrescar:** `POST /tickets/{id}/refrescar-cliente-externo` (`tickets.ver`), al abrir el ticket. Lee por
+  `servidor_uid` solo si la copia tiene más de 15 minutos y quien mira puede; siempre responde 200 con
+  `resultado`. Cambia el contacto solo donde sigue siendo el que se copió. Con 404 `cliente_no_encontrado`
+  (problem+json; un 404 de un proxy no cuenta) borra los datos de **todos** los tickets con esa ficha y el contacto
+  copiado, y deja una nota; un contacto cambiado a mano se queda. Con otro error conserva la copia y lo dice.
+- **No se borra al anonimizar:** el contacto que ya heredó una orden de trabajo, los correos enviados y lo que
+  alguien escribió en el asunto o en los mensajes.
+- **Respuestas:** `Ticket.soloAtencion` y `Ticket.clienteExterno` en todas (a una integración, solo la marca).
+  Historial: `GET /tickets?servidorUid=&clienteExternoId=`, con la empresa y el alcance de siempre.
+- **Fusionar:** solo con otro ticket de la misma ficha (servidor y cliente) o sin cliente; si no, 422
+  `fusion_invalida`.
+- **Órdenes:** desde el ticket, solo `visita` y `mantenimiento`, con el contacto y sin cliente, servicio ni
+  prospecto (422 `cliente_externo`, `cliente_externo_solo_atencion`). Una llamada de un cliente de este Argos no se
+  vincula a un ticket externo (422 `cliente_distinto`).
+- **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. **Portales:** no lo ven (filtran
+  por `cliente_id`). **Reincidencias:** no se evalúan (sin cliente ni servicio).
+- **Auditoría:** los campos del contacto de un ticket externo van como `***` en `auditoria.cambios` (no se puede
+  borrar después).
+- **No hay** acción para asociar, cambiar o quitar el cliente externo de un ticket existente: Iris tampoco permite
+  cambiar el `cliente_id` de un ticket.
+
 ## Entrada por correo (IMAP) y respuesta por SMTP
 
 Paquete de protocolo en `correo/` (IMAP con go-imap v2, MIME con go-message, SMTP con
@@ -376,7 +412,8 @@ el `token_portal` bajo `/api/v1/integraciones/argosisp/portal/clientes/{cliente_
 `ticket.resolucion_propuesta`, `ticket.mensaje_cliente`, `soporte.horus_descartado`,
 `correo.recibido`, `buzon.creado`, `buzon.actualizado`, `buzon.activado`, `buzon.desactivado`,
 `encuesta.enviada`, `encuesta.respondida`, `encuesta.anulada`, `soporte.posible_falla_general`,
-`soporte.caidas_ajustes_cambiados`, `soporte.aviso_falla`, `soporte.verificacion_vencida`.
+`soporte.caidas_ajustes_cambiados`, `soporte.aviso_falla`, `soporte.verificacion_vencida`,
+`ticket.cliente_externo_cambiado`.
 Payloads en `.claude/integration/contratos/eventos.md`.
 
 ## Eventos que consume

@@ -43,6 +43,8 @@ type argosFalso struct {
 	rutaExtra http.HandlerFunc
 	// rutaContactos atiende GET /clientes/:id/contactos y GET /contactos/buscar (contactos_test.go).
 	rutaContactos http.HandlerFunc
+	// rutaDirectorio atiende /directorio/* (0.20.0 §16; directorio_test.go).
+	rutaDirectorio http.HandlerFunc
 	// ultimoContacto: X-Iris-Contacto del último GET /clientes/:id/estado-cuenta.
 	ultimoContacto string
 	// empresaPedida: X-Empresa-Id de la última búsqueda.
@@ -197,6 +199,13 @@ func nuevoArgosFalso(t *testing.T) *argosFalso {
 		}
 		a.rutaContactos(w, r)
 	})
+	mux.HandleFunc("/api/v1/directorio/", a.conToken(func(w http.ResponseWriter, r *http.Request) {
+		if a.rutaDirectorio == nil {
+			http.NotFound(w, r)
+			return
+		}
+		a.rutaDirectorio(w, r)
+	}))
 	mux.HandleFunc("GET /api/v1/clientes/{id}/contactos", contactos)
 	mux.HandleFunc("GET /api/v1/contactos/buscar", contactos)
 	mux.HandleFunc("GET /api/v1/clientes/{id}/estado-cuenta", a.conToken(a.estadoCuenta))

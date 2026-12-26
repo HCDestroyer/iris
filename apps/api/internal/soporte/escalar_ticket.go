@@ -88,7 +88,7 @@ func (m *Modulo) nuevoEscalarTicket() *auditoria.Caso[EntradaEscalarTicket, Tick
 			}); err != nil {
 				return Ticket{}, err
 			}
-			return aTicket(f, ahora), nil
+			return unTicket(ctx, q, f, ahora)
 		},
 	})
 }

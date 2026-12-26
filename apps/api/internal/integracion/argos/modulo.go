@@ -151,6 +151,11 @@ type Modulo struct {
 	VerCapacidades       *auditoria.Caso[struct{}, CapacidadesConector]
 	RegistrarCertificado *auditoria.Caso[EntradaCertificado, ResultadoCertificado]
 
+	// Directorio de clientes entre varios Argos (contrato 0.20.0 §16): directorio.go.
+	ServidoresDirectorio *ServidoresDirectorio
+	BuscarDirectorio     *BuscarDirectorio
+	LeerDirectorio       *LeerDirectorio
+
 	// capMensajeria: capacidades.mensajeria[] (0.15.0 §13.3); la conecta cmd/iris.
 	capMensajeria DeclararMensajeria
 }
@@ -254,6 +259,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.VerCapacidades = nuevoVerCapacidades(m)
 	m.prepararPortal, m.cerrarPortal = nuevoPrepararPortal(m), nuevoCerrarPortal(m)
 	m.RegistrarCertificado = nuevoRegistrarCertificado()
+	m.ServidoresDirectorio, m.BuscarDirectorio, m.LeerDirectorio = nuevoServidoresDirectorio(m), nuevoBuscarDirectorio(m), nuevoLeerDirectorio(m)
 	return m
 }
 

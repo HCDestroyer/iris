@@ -105,7 +105,11 @@ func (m *Modulo) nuevoResumirTickets() *auditoria.Caso[EntradaResumirTickets, Re
 				Urgentes: make([]Ticket, 0, len(urgentes)), Dias: make([]DiaTickets, 0, len(serie)), CalculadoEn: ahora,
 			}
 			for _, f := range urgentes {
-				r.Urgentes = append(r.Urgentes, aTicket(f, ahora))
+				tk, err := unTicket(ctx, q, f, ahora)
+				if err != nil {
+					return ResumenTickets{}, err
+				}
+				r.Urgentes = append(r.Urgentes, tk)
 			}
 			for _, d := range serie {
 				r.Dias = append(r.Dias, DiaTickets{

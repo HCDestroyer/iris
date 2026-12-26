@@ -145,6 +145,18 @@ func heredar(campo string, propio, delTicket *int64) (*int64, error) {
 	return propio, nil
 }
 
+// ordenDeExterno: el ticket es de un cliente de otro servidor Argos (contrato §16). La orden es solo de
+// atención y no lleva cliente, servicio ni prospecto: el cliente 877 de otro servidor no es el 877 de este.
+func ordenDeExterno(in EntradaCrearOrden) error {
+	if in.ClienteID != nil || in.ServicioID != nil || in.ProspectoID != nil {
+		return nucleo.ReglaNegocio("cliente_externo", "El ticket es de un cliente de otro servidor Argos: la orden no puede llevar un cliente, un servicio ni un prospecto de este")
+	}
+	if in.Tipo != "visita" && in.Tipo != "mantenimiento" {
+		return nucleo.ReglaNegocio("cliente_externo_solo_atencion", "El cliente es de otro servidor Argos: desde Iris solo se le agendan visitas de atención; lo demás se hace en su servidor")
+	}
+	return nil
+}
+
 func (m *Modulo) nuevoCrearOrden() *auditoria.Caso[EntradaCrearOrden, Orden] {
 	return m.nuevoCrearOrdenCon(nucleo.PermOrdenesCrear)
 }
@@ -214,6 +226,11 @@ func (m *Modulo) nuevoCrearOrdenCon(permiso nucleo.Permiso) *auditoria.Caso[Entr
 					return Orden{}, err
 				}
 				ticket = &tk
+				if tk.ClienteExterno {
+					if err := ordenDeExterno(in); err != nil {
+						return Orden{}, err
+					}
+				}
 				if datos.ClienteID, err = heredar("cliente", in.ClienteID, tk.ClienteID); err != nil {
 					return Orden{}, err
 				}
@@ -336,7 +353,18 @@ func (m *Modulo) nuevoCrearOrdenCon(permiso nucleo.Permiso) *auditoria.Caso[Entr
 				return Orden{}, err
 			}
 			t.FijarEntidad("orden", f.ID)
-			t.RegistrarCambios("orden", f.ID, nil, f)
+			auditada := f
+			if ticket != nil && ticket.ClienteExterno {
+				// Datos de una persona de otro servidor Argos: no entran en la auditoría, que no se puede borrar.
+				mascara := auditoria.Mascara
+				if auditada.ContactoNombre != nil {
+					auditada.ContactoNombre = &mascara
+				}
+				if auditada.ContactoTelefono != nil {
+					auditada.ContactoTelefono = &mascara
+				}
+			}
+			t.RegistrarCambios("orden", f.ID, nil, auditada)
 			// Copia de los datos de Argos con los que se crea (se conserva; la muestra el detalle).
 			if f.ClienteID != nil {
 				if _, err := argos.CopiarDatos(ctx, t, argos.CopiaOrden, f.ID, *f.ClienteID, f.ServicioID, f.EmpresaID, m.ahora()); err != nil {

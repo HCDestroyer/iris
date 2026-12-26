@@ -1,0 +1,986 @@
+package argos_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/HCDestroyer/iris/apps/api/internal/campo"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
+	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/identidad"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
+	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/servidor"
+	"github.com/HCDestroyer/iris/apps/api/internal/soporte"
+)
+
+// Directorio de clientes entre varios Argos (contrato 0.20.0 §16), contra un Argos simulado que responde
+// §16.4, §16.5 y §16.5 bis. Los tres servidores tienen un cliente 877 en la empresa 1: tres personas.
+
+const (
+	uidPropio = "0193f5a0-1d22-7a10-8c55-0b7e6f9d2c31"
+	uidNorte  = "0193f5a2-7c41-7b9e-9d3a-5e2f1c8b4a17"
+	uidSur    = "0193f5a3-4e08-7f61-a2c9-3d6b8e1f0a95"
+	// textoSecreto es lo que se busca: no puede quedar en ningún lado.
+	textoSecreto = "Zutanejo Irrepetible"
+	calleSecreta = "4a calle 3-21 zona 1"
+	refSecreta   = "Portón negro junto al molino"
+)
+
+type directorioFalso struct {
+	mu sync.Mutex
+	// error que responde cada ruta (codigo → status); vacío = normal.
+	codigo map[string]string
+	status map[string]int
+	// caido: servidor que no responde en la búsqueda.
+	caido string
+	// ajuste cambia la respuesta de una ruta antes de mandarla.
+	ajuste map[string]func(map[string]any)
+	// nivel máximo que deja leer.
+	nivelMaximo string
+	pedidos     []map[string]any // cuerpos de buscar y leer, con "ruta" y "actor"
+	lista       int              // GET /directorio/servidores
+	nombres     map[string]string
+	telefonos   map[string]string
+}
+
+func (d *directorioFalso) con(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
+
+func (d *directorioFalso) veces(ruta string) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	n := 0
+	for _, p := range d.pedidos {
+		if p["ruta"] == ruta {
+			n++
+		}
+	}
+	return n
+}
+
+func servidorFalso(id int, uid, nombre string, propio bool) map[string]any {
+	return map[string]any{"id": id, "servidor_uid": uid, "nombre": nombre, "propio": propio, "nivel_maximo": "servicios", "estado": "ok"}
+}
+
+func (d *directorioFalso) atender(w http.ResponseWriter, r *http.Request) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ruta := strings.TrimPrefix(r.URL.Path, "/api/v1/directorio/")
+	if c := d.codigo[ruta]; c != "" {
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.Header().Set("Retry-After", "17")
+		w.WriteHeader(d.status[ruta])
+		// El detalle trae a propósito lo que Iris nunca debe copiar ni registrar.
+		_ = json.NewEncoder(w).Encode(map[string]any{"type": "urn:argosisp:problema:" + c, "code": c, "status": d.status[ruta],
+			"detail": "fallo con " + textoSecreto, "extensions": map[string]any{"servidor": map[string]any{"id": 3, "servidor_uid": uidSur, "estado": "sin_acceso", "motivo": "uid_cambiado"}}})
+		return
+	}
+	var cuerpo map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&cuerpo)
+	if cuerpo != nil {
+		cuerpo["ruta"], cuerpo["actor"] = ruta, r.Header.Get("X-Iris-Actor")
+		d.pedidos = append(d.pedidos, cuerpo)
+	}
+	servidores := []map[string]any{servidorFalso(1, uidPropio, "Conectado", true), servidorFalso(2, uidNorte, "Norte", false), servidorFalso(3, uidSur, "Sur", false)}
+	var out map[string]any
+	switch ruta {
+	case "servidores":
+		d.lista++
+		out = map[string]any{"data": servidores}
+	case "buscar":
+		filas, consultados, completa := []any{}, []any{}, true
+		for _, s := range servidores {
+			if ids, ok := cuerpo["servidores"].([]any); ok && !slices.Contains(ids, any(float64(s["id"].(int)))) {
+				continue
+			}
+			uid := s["servidor_uid"].(string)
+			if s["nombre"] == d.caido {
+				s["estado"], s["motivo"], s["resultados"] = "sin_respuesta", "timeout", nil
+				completa = false
+			} else {
+				s["resultados"], s["truncado"] = 1, false
+				filas = append(filas, map[string]any{"servidor_id": s["id"], "servidor_uid": uid,
+					"empresa": map[string]any{"id": 1, "nombre": "Empresa de " + s["nombre"].(string), "es_demo": false}, "cliente_id": 877,
+					"codigo": "C-877", "nombre": d.nombres[uid], "tipo": "persona", "estado_general": "suspendido", "servicios_total": 1,
+					"servicios_total_cliente": 1, "zona": map[string]any{"id": 4, "nombre": "Centro"}, "municipio": nil, "telefono_final": "3344",
+					"coincidencia": "nombre", "grupo": nil, "grupo_tipo": nil, "campo_desconocido": "x"})
+			}
+			consultados = append(consultados, s)
+		}
+		out = map[string]any{"data": filas, "servidores": consultados, "completa": completa}
+	case "clientes/leer":
+		uid, _ := cuerpo["servidor_uid"].(string)
+		nivel, _ := cuerpo["nivel"].(string)
+		if d.nivelMaximo == "basica" && nivel == "servicios" {
+			problemaDir(w, 403, "nivel_no_permitido")
+			return
+		}
+		if d.nombres[uid] == "" || cuerpo["cliente_id"] != float64(877) || cuerpo["empresa_id"] != float64(1) {
+			problemaDir(w, 404, "cliente_no_encontrado")
+			return
+		}
+		out = map[string]any{"servidor_id": 3, "servidor_uid": uid, "empresa": map[string]any{"id": 1, "nombre": "Internet " + uid[:8], "es_demo": false},
+			"nivel": nivel, "leido_en": "2026-12-26T16:04:11Z",
+			"cliente": map[string]any{"id": 877, "codigo": "C-877", "nombre": d.nombres[uid], "tipo": "persona", "estado_general": "suspendido",
+				"servicios_total": 1, "servicios_total_cliente": 1, "zona": map[string]any{"id": 4, "nombre": "Centro"}, "municipio": "Escuintla",
+				"telefono": "+502 2233-4455", "movil": d.telefonos[uid], "email": "Persona-" + uid[24:] + "@Example.com",
+				"direccion": calleSecreta, "referencia": refSecreta, "nit_cui": "1234567-8", "saldo": "999.99"}}
+		if nivel == "servicios" {
+			out["servicios"] = []any{map[string]any{"id": 1203, "codigo": "S-1203", "tipo_servicio": "internet", "estado": "suspendido",
+				"plan": map[string]any{"id": 7, "nombre": "Hogar 20"}, "direccion": calleSecreta, "desde": "2025-03-14"}}
+		}
+	}
+	if f := d.ajuste[ruta]; f != nil {
+		f(out)
+	}
+	escribir(w, out)
+}
+
+func problemaDir(w http.ResponseWriter, status int, codigo string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"type": "urn:argosisp:problema:" + codigo, "status": status})
+}
+
+type entornoDir struct {
+	*entorno
+	d    *directorioFalso
+	sop  *soporte.Modulo
+	cmp  *campo.Modulo
+	log  *bufferSeguro
+	con  int64
+	base int64 // última acción de auditoría antes de la prueba
+}
+
+// nuevoDirectorio: Iris conectado a un Argos con el directorio encendido, con soporte y campo como cmd/iris.
+func nuevoDirectorio(t *testing.T) *entornoDir {
+	t.Helper()
+	e := nuevoEntornoCon(t, func(c *argos.Config) { c.ContratoIris = "0.20.0" })
+	d := &directorioFalso{codigo: map[string]string{}, status: map[string]int{}, ajuste: map[string]func(map[string]any){}, nivelMaximo: "servicios",
+		nombres:   map[string]string{uidPropio: "Persona Local", uidNorte: "Juana Del Norte " + pruebas.Unico(), uidSur: "Pedro Del Sur " + pruebas.Unico()},
+		telefonos: map[string]string{uidNorte: "+502 5512-0001", uidSur: "+502 5512-0002"}}
+	e.argos.con(func() {
+		e.argos.version, e.argos.capacidades = "1.60.0", map[string]any{"directorio_clientes": true}
+		e.argos.rutaDirectorio = d.atender
+	})
+	e.sembrarCliente(877, "Persona Local")
+	registro := &bufferSeguro{}
+	anterior := slog.Default()
+	l := slog.New(slog.NewTextHandler(registro, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	slog.SetDefault(l)
+	t.Cleanup(func() { slog.SetDefault(anterior) })
+	sop := soporte.Nuevo(soporte.Config{AsegurarArgos: e.mod.AsegurarInstantanea, Directorio: e.mod.LeerDirectorio})
+	cmp := campo.Nuevo(campo.Config{Soporte: sop, AsegurarArgos: e.mod.AsegurarInstantanea})
+	h, _ := servidor.Nuevo(servidor.Deps{BD: e.pool, Identidad: e.ident, Log: l,
+		Idempotencia: nucleo.OpcionesIdempotencia{Omitir: argos.SinIdempotenciaDirectorio},
+		Modulos:      []func(huma.API){e.mod.Registrar, sop.Registrar, cmp.Registrar}})
+	e.api = httptest.NewServer(h)
+	t.Cleanup(e.api.Close)
+	x := &entornoDir{entorno: e, d: d, sop: sop, cmp: cmp, log: registro}
+	_, x.con, _ = e.conectado()
+	x.informar()
+	x.base = int64(e.contar("SELECT coalesce(max(id), 0) FROM auditoria.acciones"))
+	return x
+}
+
+func (x *entornoDir) informar() {
+	x.t.Helper()
+	if _, err := x.mod.InformarContrato.Ejecutar(pruebas.ContextoSistema(x.pool), x.con); err != nil {
+		x.t.Fatal(err)
+	}
+}
+
+func ref(uid string) map[string]any {
+	return map[string]any{"servidorUid": uid, "empresaId": 1, "clienteId": 877}
+}
+
+func ticketCon(uid string) map[string]any {
+	return map[string]any{"asunto": "Sin señal " + pruebas.Unico(), "clienteExterno": ref(uid)}
+}
+
+func (x *entornoDir) crear(c *clienteHTTP, uid string) (int64, map[string]any) {
+	x.t.Helper()
+	r := c.pedir("POST", "/api/v1/tickets", ticketCon(uid))
+	if r.status != 201 {
+		x.t.Fatalf("crear ticket externo: %d %s", r.status, r.crudo)
+	}
+	return int64(r.cuerpo["id"].(float64)), r.cuerpo
+}
+
+func (x *entornoDir) envejecer(id int64) {
+	x.t.Helper()
+	if _, err := x.pool.Exec(context.Background(), `UPDATE soporte.ticket_cliente_externo SET leido_en = leido_en - interval '16 minutes' WHERE ticket_id = $1`, id); err != nil {
+		x.t.Fatal(err)
+	}
+}
+
+func (x *entornoDir) refrescar(c *clienteHTTP, id int64) respuesta {
+	x.t.Helper()
+	r := c.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/refrescar-cliente-externo", id), nil)
+	if r.status != 200 {
+		x.t.Fatalf("refrescar: %d %s", r.status, r.crudo)
+	}
+	return r
+}
+
+// enTodaLaBase cuenta las filas, de todas las tablas de Iris, que contienen el texto (también en columnas
+// bytea, que se ven en hexadecimal: ahí guarda la idempotencia las respuestas).
+func (x *entornoDir) enTodaLaBase(texto string, menos ...string) []string {
+	x.t.Helper()
+	filas, err := x.pool.Query(context.Background(), `SELECT format('%I.%I', schemaname, tablename) FROM pg_tables
+		WHERE schemaname IN ('nucleo','soporte','campo','agenda','comercial','integracion','auditoria','mensajeria','notificaciones') ORDER BY 1`)
+	if err != nil {
+		x.t.Fatal(err)
+	}
+	var tablas []string
+	for filas.Next() {
+		var s string
+		if err := filas.Scan(&s); err != nil {
+			x.t.Fatal(err)
+		}
+		tablas = append(tablas, s)
+	}
+	filas.Close()
+	con := []string{}
+	for _, tabla := range tablas {
+		if !slices.Contains(menos, tabla) && x.contar("SELECT count(*) FROM "+tabla+" z WHERE strpos(z::text, $1) > 0 OR strpos(z::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0", texto) > 0 {
+			con = append(con, tabla)
+		}
+	}
+	return con
+}
+
+func TestDirectorioBuscarNoCruzaServidoresNiGuardaElTexto(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+
+	disp := sup.pedir("GET", "/api/v1/directorio/servidores", nil)
+	if disp.status != 200 || disp.cuerpo["disponible"] != true || strings.Contains(string(disp.crudo), uidPropio) {
+		t.Fatalf("servidores: %d %s", disp.status, disp.crudo)
+	}
+	// Con Idempotency-Key: ni la petición ni la respuesta se guardan.
+	r := sup.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": textoSecreto}, "Idempotency-Key", "dir-"+pruebas.Unico())
+	if r.status != 200 || r.cuerpo["completa"] != true {
+		t.Fatalf("buscar: %d %s", r.status, r.crudo)
+	}
+	data := r.cuerpo["data"].([]any)
+	if len(data) != 2 {
+		t.Fatalf("esperaba las dos personas de los otros servidores: %s", r.crudo)
+	}
+	porUID := map[string]string{}
+	for _, f := range data {
+		m := f.(map[string]any)
+		if m["clienteId"] != float64(877) || m["empresa"].(map[string]any)["id"] != float64(1) {
+			t.Fatalf("fila: %v", m)
+		}
+		porUID[m["servidorUid"].(string)] = m["nombre"].(string)
+	}
+	if porUID[uidNorte] != x.d.nombres[uidNorte] || porUID[uidSur] != x.d.nombres[uidSur] {
+		t.Fatalf("se cruzaron: %v", porUID)
+	}
+	x.d.con(func() {
+		p := x.d.pedidos[len(x.d.pedidos)-1]
+		if p["q"] != textoSecreto || !strings.HasPrefix(p["actor"].(string), "usuario:") || fmt.Sprint(p["servidores"]) != "[2 3]" {
+			t.Errorf("petición a Argos: %v (solo los servidores ajenos)", p)
+		}
+	})
+
+	// Errores que repiten el texto en su detalle, y validaciones: tampoco lo dejan.
+	x.d.con(func() { x.d.codigo["buscar"], x.d.status["buscar"] = "algo_raro", 422 })
+	if e := sup.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": textoSecreto}, "Idempotency-Key", "dir-"+pruebas.Unico()); e.status != 502 || strings.Contains(string(e.crudo), textoSecreto) {
+		t.Fatalf("error de Argos: %d %s", e.status, e.crudo)
+	}
+	x.d.con(func() { x.d.codigo["buscar"], x.d.status["buscar"] = "limite_busquedas", 429 })
+	e429 := sup.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": textoSecreto})
+	e429.problema(t, 429, "limite_busquedas")
+	if e429.h.Get("Retry-After") != "17" {
+		t.Errorf("Retry-After: %q", e429.h.Get("Retry-After"))
+	}
+	x.d.con(func() { delete(x.d.codigo, "buscar") })
+	for _, malo := range []map[string]any{{"q": textoSecreto + strings.Repeat("x", 100)}, {"q": textoSecreto + "\x01"}, {"q": textoSecreto, "limite": 21},
+		{"q": textoSecreto, "servidores": []int{1}}, {"q": textoSecreto, "servidores": []int{99}}, {"q": textoSecreto, "otro": 1}, {"q": "ab"}} {
+		if v := sup.pedir("POST", "/api/v1/directorio/buscar", malo, "Idempotency-Key", "dir-"+pruebas.Unico()); v.status != 422 || strings.Contains(string(v.crudo), textoSecreto) {
+			t.Errorf("%v: %d %s", malo, v.status, v.crudo)
+		}
+	}
+	if con := x.enTodaLaBase(textoSecreto); len(con) > 0 {
+		t.Errorf("el texto buscado quedó en %v", con)
+	}
+	for _, n := range []string{uidNorte, uidSur} {
+		if con := x.enTodaLaBase(x.d.nombres[n]); len(con) > 0 {
+			t.Errorf("un resultado de búsqueda quedó en %v", con)
+		}
+	}
+	if strings.Contains(x.log.String(), textoSecreto) {
+		t.Error("el texto buscado quedó en los registros")
+	}
+	// Sí queda la auditoría: servidores, estados y cuántas filas.
+	if n := x.contar(`SELECT count(*) FROM auditoria.acciones WHERE id > $1 AND accion = 'clientes.buscar_directorio' AND resultado = 'ok'
+		AND jsonb_array_length(entrada->'servidores') = 2 AND entrada->'servidores'->0->>'servidor_uid' = $2 AND entrada->'servidores'->0->>'resultados' = '1'`, x.base, uidNorte); n != 1 {
+		t.Errorf("auditoría de la búsqueda: %d", n)
+	}
+}
+
+func TestDirectorioServidorCaidoYRespuestasRaras(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	buscar := func(cuerpo map[string]any) respuesta {
+		t.Helper()
+		r := sup.pedir("POST", "/api/v1/directorio/buscar", cuerpo)
+		if r.status != 200 {
+			t.Fatalf("buscar: %d %s", r.status, r.crudo)
+		}
+		return r
+	}
+	x.d.con(func() { x.d.caido = "Sur" })
+	r := buscar(map[string]any{"q": "del"})
+	sur := r.cuerpo["servidores"].([]any)[1].(map[string]any)
+	if r.cuerpo["completa"] != false || len(r.cuerpo["data"].([]any)) != 1 || sur["estado"] != "sin_respuesta" || sur["motivo"] != "timeout" || sur["resultados"] != nil {
+		t.Fatalf("servidor caído: %s", r.crudo)
+	}
+	// Reintentar solo ese.
+	x.d.con(func() { x.d.caido = "" })
+	r = buscar(map[string]any{"q": "del", "servidores": []int{3}})
+	if r.cuerpo["completa"] != true || len(r.cuerpo["data"].([]any)) != 1 || len(r.cuerpo["servidores"].([]any)) != 1 {
+		t.Fatalf("reintentar: %s", r.crudo)
+	}
+
+	fila := func(o map[string]any, i int) map[string]any { return o["data"].([]any)[i].(map[string]any) }
+	for nombre, c := range map[string]struct {
+		ajuste func(map[string]any)
+		filas  int
+		compl  bool
+	}{
+		// Una fila de un servidor que no se pidió (el propio) o con el uid de otro no entra.
+		"fila del propio":         {func(o map[string]any) { fila(o, 0)["servidor_id"], fila(o, 0)["servidor_uid"] = 1, uidPropio }, 1, false},
+		"uid de otro servidor":    {func(o map[string]any) { fila(o, 0)["servidor_uid"] = uidSur }, 1, false},
+		"uid inválido":            {func(o map[string]any) { fila(o, 0)["servidor_uid"] = "no-es-uuid" }, 1, false},
+		"id enorme":               {func(o map[string]any) { fila(o, 0)["cliente_id"] = 1e18 }, 1, false},
+		"id de texto":             {func(o map[string]any) { fila(o, 0)["cliente_id"] = "877; DROP" }, 1, false},
+		"empresa de prueba":       {func(o map[string]any) { fila(o, 0)["empresa"].(map[string]any)["es_demo"] = true }, 1, true},
+		"enum desconocido":        {func(o map[string]any) { fila(o, 0)["estado_general"], fila(o, 0)["tipo"] = "moroso", "robot" }, 2, true},
+		"uid del servidor cambió": {func(o map[string]any) { o["servidores"].([]any)[0].(map[string]any)["servidor_uid"] = uidPropio }, 1, false},
+		"estado desconocido":      {func(o map[string]any) { o["servidores"].([]any)[0].(map[string]any)["estado"] = "zzz" }, 1, false},
+		"dice completa sin serlo": {func(o map[string]any) {
+			o["servidores"].([]any)[0].(map[string]any)["estado"], o["data"] = "sin_respuesta", o["data"].([]any)[1:]
+		}, 1, false},
+		"falta un servidor": {func(o map[string]any) { o["servidores"] = o["servidores"].([]any)[1:] }, 1, false},
+	} {
+		x.d.con(func() { x.d.ajuste["buscar"] = c.ajuste })
+		r := buscar(map[string]any{"q": "del"})
+		if len(r.cuerpo["data"].([]any)) != c.filas || r.cuerpo["completa"] != c.compl || strings.Contains(string(r.crudo), "moroso") {
+			t.Errorf("%s: %s", nombre, r.crudo)
+		}
+	}
+
+	// Leer: si la ficha que llega no es exactamente la pedida, no se usa ni un dato.
+	for nombre, f := range map[string]func(map[string]any){
+		"otro servidor": func(o map[string]any) { o["servidor_uid"] = uidSur },
+		"otra empresa":  func(o map[string]any) { o["empresa"].(map[string]any)["id"] = 2 },
+		"otro cliente":  func(o map[string]any) { o["cliente"].(map[string]any)["id"] = 878 },
+		"otro nivel":    func(o map[string]any) { o["nivel"] = "detallada" },
+	} {
+		x.d.con(func() { x.d.ajuste["clientes/leer"] = f })
+		sup.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidNorte)).problema(t, 502, "argos_rechazo")
+		if c := sup.pedir("POST", "/api/v1/tickets", ticketCon(uidNorte)); c.status != 502 {
+			t.Errorf("%s: el ticket se creó: %d %s", nombre, c.status, c.crudo)
+		}
+	}
+	x.d.con(func() {
+		x.d.ajuste["clientes/leer"] = func(o map[string]any) { o["empresa"].(map[string]any)["es_demo"] = true }
+	})
+	sup.pedir("POST", "/api/v1/tickets", ticketCon(uidNorte)).problema(t, 422, "empresa_de_prueba")
+	if n := x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo WHERE created_at > now() - interval '5 minutes' AND servidor_uid = $1 AND ticket_id > (SELECT coalesce(max(id), 0) FROM soporte.tickets WHERE NOT cliente_externo)", uidPropio); n != 0 {
+		t.Errorf("copias del servidor propio: %d", n)
+	}
+}
+
+// Un ticket de un cliente externo no cruza nada con el cliente del mismo número en este Argos ni con el de
+// otro servidor.
+func TestDirectorioTicketNoSeMezcla(t *testing.T) {
+	x := nuevoDirectorio(t)
+	admin := x.usuario("admin")
+	norte, tk := x.crear(admin, uidNorte)
+	sur, _ := x.crear(admin, uidSur)
+	local := admin.pedir("POST", "/api/v1/tickets", map[string]any{"asunto": "Del cliente local", "clienteId": 877, "servicioId": 8770})
+	if local.status != 201 || local.cuerpo["soloAtencion"] != false {
+		t.Fatalf("ticket local: %d %s", local.status, local.crudo)
+	}
+	idLocal := int64(local.cuerpo["id"].(float64))
+
+	ext := tk["clienteExterno"].(map[string]any)
+	contacto := tk["contacto"].(map[string]any)
+	if tk["clienteId"] != nil || tk["servicioId"] != nil || tk["zonaId"] != nil || tk["soloAtencion"] != true || ext["servidorUid"] != uidNorte ||
+		ext["clienteId"] != float64(877) || ext["nombre"] != x.d.nombres[uidNorte] || contacto["nombre"] != x.d.nombres[uidNorte] ||
+		contacto["telefono"] != "+502 5512-0001" || contacto["correo"] != "persona-"+uidNorte[24:]+"@example.com" {
+		t.Fatalf("ticket: %v", tk)
+	}
+	// Las listas: el filtro por cliente local no los trae, y el del externo solo trae los suyos.
+	ids := func(consulta string) string {
+		t.Helper()
+		r := admin.pedir("GET", "/api/v1/tickets?limit=200&"+consulta, nil)
+		if r.status != 200 {
+			t.Fatalf("lista %s: %d %s", consulta, r.status, r.crudo)
+		}
+		out := []int64{}
+		for _, f := range r.cuerpo["data"].([]any) {
+			if id := int64(f.(map[string]any)["id"].(float64)); id >= norte {
+				out = append(out, id)
+			}
+		}
+		return fmt.Sprint(out)
+	}
+	for consulta, quiere := range map[string][]int64{
+		"clienteId=877": {idLocal}, "cliente_id=877": {idLocal},
+		"servidorUid=" + uidNorte + "&clienteExternoId=877": {norte}, "servidorUid=" + uidSur + "&clienteExternoId=877": {sur},
+		"servidorUid=" + uidPropio + "&clienteExternoId=877": {}, "": {idLocal, sur, norte},
+	} {
+		if got := ids(consulta); got != fmt.Sprint(quiere) {
+			t.Errorf("lista %q: %s, quiere %v", consulta, got, quiere)
+		}
+	}
+	for _, mala := range []string{"servidorUid=" + uidNorte, "clienteExternoId=877", "servidorUid=x&clienteExternoId=877", "clienteId=877&servidorUid=" + uidNorte + "&clienteExternoId=877"} {
+		admin.pedir("GET", "/api/v1/tickets?"+mala, nil).problema(t, 422, "validacion")
+	}
+
+	// La copia no tiene dirección ni nada de lo prohibido, en ninguna tabla.
+	for _, s := range []string{calleSecreta, refSecreta, "1234567-8", "999.99"} {
+		if con := x.enTodaLaBase(s); len(con) > 0 {
+			t.Errorf("%q quedó en %v", s, con)
+		}
+	}
+	// Los datos personales solo en el ticket y su copia: ni auditoría, ni eventos, ni copias de Argos.
+	if con := x.enTodaLaBase(x.d.nombres[uidNorte], "soporte.tickets", "soporte.ticket_cliente_externo"); len(con) > 0 {
+		t.Errorf("el nombre quedó también en %v", con)
+	}
+	if strings.Contains(x.log.String(), x.d.nombres[uidNorte]) {
+		t.Error("el nombre quedó en los registros")
+	}
+	if n := x.contar("SELECT count(*) FROM integracion.argos_copias WHERE entidad = 'ticket' AND entidad_id = ANY($1)", []int64{norte, sur}); n != 0 {
+		t.Errorf("copias de Argos de tickets externos: %d", n)
+	}
+
+	// Ni webhooks a Argos: responder y resolver los tres; solo sale lo del local.
+	msj := mensajeria.Nuevo(mensajeria.Config{})
+	bus := integracion.NuevoBus()
+	msj.SuscribirWebhooks(bus, x.pool)
+	for _, id := range []int64{norte, sur, idLocal} {
+		r := admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/responder", id), map[string]any{"version": 1, "cuerpo": "Hola"})
+		if r.status != 200 {
+			t.Fatalf("responder: %d %s", r.status, r.crudo)
+		}
+	}
+	if _, err := (&integracion.Relay{BD: x.pool, Bus: bus}).Ejecutar(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	webhooks := func(id int64) int {
+		return x.contar("SELECT count(*) FROM mensajeria.webhooks_salida WHERE payload->>'ticket_id' = $1", strconv.FormatInt(id, 10))
+	}
+	if webhooks(norte) != 0 || webhooks(sur) != 0 || webhooks(idLocal) == 0 {
+		t.Errorf("webhooks a Argos: norte %d, sur %d, local %d", webhooks(norte), webhooks(sur), webhooks(idLocal))
+	}
+	if n := x.contar(`SELECT count(*) FROM integracion.outbox WHERE payload->>'ticket_id' = ANY($1) AND (payload->>'cliente_id' IS NOT NULL OR payload->>'servicio_id' IS NOT NULL
+		OR payload::text LIKE '%877%' OR payload::text LIKE '%' || $2 || '%')`, []string{fmt.Sprint(norte), fmt.Sprint(sur)}, uidNorte); n != 0 {
+		t.Errorf("eventos con el cliente de otro servidor: %d", n)
+	}
+
+	// Fusionar: ni con el local del mismo número ni con el del otro servidor.
+	for _, destino := range []int64{idLocal, sur} {
+		admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", norte), map[string]any{"version": x.version(norte), "destinoId": destino}).problema(t, 422, "fusion_invalida")
+		admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", destino), map[string]any{"version": x.version(destino), "destinoId": norte}).problema(t, 422, "fusion_invalida")
+	}
+	otro, _ := x.crear(admin, uidNorte)
+	if r := admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", otro), map[string]any{"version": 1, "destinoId": norte}); r.status != 200 {
+		t.Errorf("fusionar dos de la misma ficha: %d %s", r.status, r.crudo)
+	}
+
+	// La orden desde el ticket: con el contacto, sin cliente; nunca con el 877 local ni de otro tipo.
+	orden := func(cuerpo map[string]any) respuesta {
+		cuerpo["ticketId"], cuerpo["direccion"] = norte, "La que dijo por teléfono"
+		return admin.pedir("POST", "/api/v1/ordenes", cuerpo)
+	}
+	o := orden(map[string]any{"tipo": "visita"})
+	if o.status != 201 || o.cuerpo["clienteId"] != nil || o.cuerpo["servicioId"] != nil || !strings.Contains(string(o.crudo), x.d.nombres[uidNorte]) {
+		t.Fatalf("orden: %d %s", o.status, o.crudo)
+	}
+	if con := x.enTodaLaBase(x.d.nombres[uidNorte], "soporte.tickets", "soporte.ticket_cliente_externo", "campo.ordenes"); len(con) > 0 {
+		t.Errorf("con la orden, el nombre quedó también en %v", con)
+	}
+	orden(map[string]any{"tipo": "visita", "clienteId": 877}).problema(t, 422, "cliente_externo")
+	orden(map[string]any{"tipo": "visita", "clienteId": 877, "servicioId": 8770}).problema(t, 422, "cliente_externo")
+	for _, tipo := range []string{"instalacion", "retiro", "cambio_equipo"} {
+		orden(map[string]any{"tipo": tipo}).problema(t, 422, "cliente_externo_solo_atencion")
+	}
+
+	// La base lo impide aunque el código falle.
+	for _, sql := range []string{
+		"UPDATE soporte.tickets SET cliente_id = 877 WHERE id = $1", "UPDATE soporte.tickets SET servicio_id = 8770 WHERE id = $1",
+		"UPDATE soporte.tickets SET cliente_externo = false, cliente_id = 877 WHERE id = $1",
+	} {
+		if _, err := x.pool.Exec(context.Background(), sql, norte); err == nil {
+			t.Errorf("la base aceptó: %s", sql)
+		}
+	}
+	if _, err := x.pool.Exec(context.Background(), `INSERT INTO soporte.ticket_cliente_externo (ticket_id, servidor_uid, empresa_remota_id, cliente_remoto_id,
+		servidor_nombre, empresa_nombre, codigo, nombre, leido_en) VALUES ($1, $2, 1, 877, 'S', 'E', 'C', 'N', now())`, idLocal, uidSur); err == nil {
+		t.Error("la base aceptó un cliente externo en un ticket con cliente_id")
+	}
+	if n := x.contar(`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'soporte' AND table_name = 'ticket_cliente_externo'
+		AND (column_name LIKE '%direcc%' OR column_name LIKE '%referenc%' OR column_name LIKE '%saldo%' OR column_name LIKE '%nit%' OR column_name = 'servidor_id')`); n != 0 {
+		t.Errorf("la copia tiene columnas prohibidas: %d", n)
+	}
+}
+
+func (x *entornoDir) version(id int64) int {
+	return x.contar("SELECT version FROM soporte.tickets WHERE id = $1", id)
+}
+
+func TestDirectorioCrearTicketReglas(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	con := func(cambios map[string]any) map[string]any {
+		c := ticketCon(uidSur)
+		for k, v := range cambios {
+			c[k] = v
+		}
+		return c
+	}
+	leidas := x.d.veces("clientes/leer")
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteId": 877})).problema(t, 422, "validacion")
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": ref(uidPropio)})).problema(t, 422, "cliente_propio")
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": ref("0193f5a3-0000-7f61-a2c9-3d6b8e1f0a95")})).problema(t, 403, "directorio_fuera_de_alcance")
+	if n := x.d.veces("clientes/leer"); n != leidas {
+		t.Errorf("se leyó una ficha que no se debía: %d", n-leidas)
+	}
+	// Argos no dice si un servidor es el propio, o el propio está excluido del alcance: falla cerrado.
+	x.d.con(func() {
+		x.d.ajuste["servidores"] = func(o map[string]any) {
+			for _, s := range o["data"].([]map[string]any) {
+				delete(s, "propio")
+			}
+		}
+	})
+	sup.pedir("POST", "/api/v1/tickets", con(nil)).problema(t, 422, "cliente_propio")
+	x.d.con(func() {
+		x.d.ajuste["servidores"] = func(o map[string]any) { o["data"] = o["data"].([]map[string]any)[1:] }
+	})
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": ref(uidPropio)})).problema(t, 403, "directorio_fuera_de_alcance")
+	x.d.con(func() { delete(x.d.ajuste, "servidores") })
+
+	// Los datos del navegador no cuentan: un campo de más se rechaza.
+	malo := ref(uidSur)
+	malo["nombre"] = "Inventado"
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": malo})).problema(t, 422, "validacion")
+
+	// Servicio: tiene que ser suyo.
+	conServicio := func(id int) map[string]any { r := ref(uidSur); r["servicioId"] = id; return r }
+	r := sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": conServicio(1203), "contacto": map[string]any{"nombre": "Su hermana"}}))
+	if r.status != 201 {
+		t.Fatalf("con servicio: %d %s", r.status, r.crudo)
+	}
+	s := r.cuerpo["clienteExterno"].(map[string]any)["servicio"].(map[string]any)
+	if c := r.cuerpo["contacto"].(map[string]any); s["plan"] != "Hogar 20" || s["estado"] != "suspendido" || c["nombre"] != "Su hermana" || c["telefono"] != "+502 5512-0002" {
+		t.Fatalf("servicio y contacto: %s", r.crudo)
+	}
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": conServicio(999)})).problema(t, 422, "validacion")
+
+	// Con nivel basica se crea sin servicio.
+	x.d.con(func() { x.d.nivelMaximo = "basica" })
+	if b := sup.pedir("POST", "/api/v1/tickets", con(nil)); b.status != 201 {
+		t.Errorf("nivel basica: %d %s", b.status, b.crudo)
+	}
+	sup.pedir("POST", "/api/v1/tickets", con(map[string]any{"clienteExterno": conServicio(1203)})).problema(t, 422, "validacion")
+	n := ref(uidSur)
+	n["nivel"] = "servicios"
+	sup.pedir("POST", "/api/v1/directorio/clientes/leer", n).problema(t, 403, "directorio_nivel_no_permitido")
+	x.d.con(func() { x.d.nivelMaximo = "servicios" })
+
+	// Leer da la dirección en vivo.
+	if f := sup.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur)); f.status != 200 || f.cuerpo["direccion"] != calleSecreta ||
+		strings.Contains(string(f.crudo), "1234567-8") || strings.Contains(string(f.crudo), "999.99") {
+		t.Errorf("leer: %d %s", f.status, f.crudo)
+	}
+	if con := x.enTodaLaBase(calleSecreta); len(con) > 0 {
+		t.Errorf("la dirección quedó en %v", con)
+	}
+}
+
+// Quien no puede, no puede: cada comprobación por separado, con todo lo demás permitido.
+func TestDirectorioPermisosUnoPorUno(t *testing.T) {
+	x := nuevoDirectorio(t)
+	admin := x.usuario("admin")
+	crearRol := func(permisos ...nucleo.Permiso) string {
+		t.Helper()
+		codigo := "dir_" + strings.ToLower(strings.ReplaceAll(pruebas.Unico(), "-", "_"))
+		codigo = codigo[:min(len(codigo), 40)]
+		if r := admin.pedir("POST", "/api/v1/roles", map[string]any{"codigo": codigo, "nombre": codigo, "permisos": permisos}); r.status != 201 {
+			t.Fatalf("crear rol: %d %s", r.status, r.crudo)
+		}
+		return codigo
+	}
+	base := []nucleo.Permiso{nucleo.PermTicketsVer, nucleo.PermTicketsCrear, nucleo.PermClientesVer}
+	conPermiso := x.usuario(crearRol(append(slices.Clone(base), nucleo.PermClientesDirectorio)...))
+	sin := x.usuario(crearRol(base...))
+	probar := func(c *clienteHTTP) map[string]respuesta {
+		return map[string]respuesta{
+			"servidores": c.pedir("GET", "/api/v1/directorio/servidores", nil),
+			"buscar":     c.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"}),
+			"leer":       c.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur)),
+			"ticket":     c.pedir("POST", "/api/v1/tickets", ticketCon(uidSur)),
+		}
+	}
+	// Un rol propio con el permiso (no admin ni supervisor): puede todo.
+	for que, r := range probar(conPermiso) {
+		if r.status != 200 && r.status != 201 {
+			t.Errorf("rol propio con el permiso, %s: %d %s", que, r.status, r.crudo)
+		}
+	}
+	llamadas := func() int { x.d.mu.Lock(); defer x.d.mu.Unlock(); return x.d.lista + len(x.d.pedidos) }
+	antes := llamadas()
+	for que, r := range probar(sin) {
+		if r.status != 403 {
+			t.Errorf("sin el permiso, %s: %d %s", que, r.status, r.crudo)
+		}
+	}
+	// Un token de API del admin (tiene todos los permisos) tampoco.
+	tok := admin.pedir("POST", "/api/v1/tokens", map[string]any{"nombre": "todo"})
+	if tok.status != 201 {
+		t.Fatalf("token: %d %s", tok.status, tok.crudo)
+	}
+	api := x.anonimo()
+	for que, r := range map[string]respuesta{
+		"servidores": api.pedir("GET", "/api/v1/directorio/servidores", nil, "Authorization", "Bearer "+tok.cuerpo["valor"].(string)),
+		"buscar":     api.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"}, "Authorization", "Bearer "+tok.cuerpo["valor"].(string)),
+		"leer":       api.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur), "Authorization", "Bearer "+tok.cuerpo["valor"].(string)),
+		"ticket":     api.pedir("POST", "/api/v1/tickets", ticketCon(uidSur), "Authorization", "Bearer "+tok.cuerpo["valor"].(string)),
+	} {
+		if r.status != 403 || r.cuerpo["type"] != "urn:iris:problema:solo_personas" {
+			t.Errorf("token de API, %s: %d %s", que, r.status, r.crudo)
+		}
+	}
+	// El asistente de IA, una integración y el sistema, con el permiso dado a propósito.
+	for _, tipo := range []contexto.TipoActor{contexto.ActorAsistenteIA, contexto.ActorIntegracion, contexto.ActorToken, contexto.ActorSistema} {
+		ctx := pruebas.ContextoUsuarioEnEmpresa(x.pool, 1, 1, append(slices.Clone(base), nucleo.PermClientesDirectorio)...)
+		ctx = contexto.ConActor(ctx, contexto.Actor{Tipo: tipo, ID: 1, Nombre: "x"}, contexto.PermisosDe(ctx))
+		_, e1 := x.mod.ServidoresDirectorio.Ejecutar(ctx)
+		_, e2 := x.mod.BuscarDirectorio.Ejecutar(ctx, argos.EntradaBuscarDirectorio{Q: "del"})
+		rf := argos.RefClienteExterno{ServidorUID: uidSur, EmpresaID: 1, ClienteID: 877}
+		_, e3 := x.mod.LeerDirectorio.Ejecutar(ctx, argos.EntradaLeerDirectorio{RefClienteExterno: rf})
+		_, e4 := x.sop.CrearTicket.Ejecutar(ctx, soporte.EntradaCrearTicket{Asunto: "Con cliente", ClienteExterno: &soporte.EntradaClienteExterno{RefClienteExterno: rf}})
+		for i, err := range []error{e1, e2, e3, e4} {
+			if p, _ := nucleo.AProblema(err); p == nil || p.Codigo() != "solo_personas" {
+				t.Errorf("%s, operación %d: %v", tipo, i+1, err)
+			}
+		}
+	}
+	if n := llamadas(); n != antes {
+		t.Errorf("se consultó Argos %d veces sin permiso", n-antes)
+	}
+	// El caso sin la lectura del servidor (alguien lo llama directo) no crea.
+	ctx := pruebas.ContextoUsuarioEnEmpresa(x.pool, 1, 1, append(slices.Clone(base), nucleo.PermClientesDirectorio)...)
+	if _, err := x.sop.CrearTicket.Caso.Ejecutar(ctx, soporte.EntradaCrearTicket{Asunto: "Sin lectura",
+		ClienteExterno: &soporte.EntradaClienteExterno{RefClienteExterno: argos.RefClienteExterno{ServidorUID: uidSur, EmpresaID: 1, ClienteID: 877}}}); err == nil {
+		t.Error("creó un ticket externo sin leer la ficha")
+	}
+
+	// Lo que dice Argos: cada error con qué hacer; en servidores, un motivo y 200.
+	for codigo, c := range map[string]struct {
+		status, iris   int
+		error_, motivo string
+	}{
+		"actor_sin_vinculo":        {403, 409, "argos_sin_vinculo", argos.MotivoSinVinculo},
+		"actor_inactivo":           {403, 403, "argos_usuario_inactivo", argos.MotivoUsuarioInactivo},
+		"actor_sin_permiso":        {403, 403, "argos_sin_permiso", argos.MotivoSinPermisoArgos},
+		"sin_alcance_directorio":   {403, 403, "directorio_sin_alcance", argos.MotivoSinAlcance},
+		"iris_apagado":             {409, 409, "iris_apagado", argos.MotivoIrisApagado},
+		"capacidad_no_disponible":  {422, 422, "directorio_no_disponible", argos.MotivoCapacidad},
+		"error_interno":            {500, 502, "argos_no_disponible", argos.MotivoArgosNoResponde},
+		"sin_permiso_del_conector": {403, 502, "argos_sin_permiso", argos.MotivoDirectorioRechazo},
+	} {
+		x.d.con(func() { x.d.codigo["servidores"], x.d.status["servidores"] = codigo, c.status })
+		conPermiso.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"}).problema(t, c.iris, c.error_)
+		conPermiso.pedir("POST", "/api/v1/tickets", ticketCon(uidSur)).problema(t, c.iris, c.error_)
+		if r := conPermiso.pedir("GET", "/api/v1/directorio/servidores", nil); r.status != 200 || r.cuerpo["disponible"] != false || r.cuerpo["motivo"] != c.motivo || r.cuerpo["detalle"] == "" {
+			t.Errorf("%s: %d %s", codigo, r.status, r.crudo)
+		}
+	}
+	x.d.con(func() { delete(x.d.codigo, "servidores") })
+
+	// La instalación: sin la marca, con otro contrato (de cualquiera de los dos lados) o sin conector, cerrado.
+	for motivo, sqls := range map[string][]string{
+		argos.MotivoCapacidad:   {"capacidad_directorio = NULL", "capacidad_directorio = false"},
+		argos.MotivoContrato:    {"contrato_remoto = '0.19.0'", "contrato_informado = '0.18.0'", "contrato_informado = NULL"},
+		argos.MotivoSinConector: {"estado = 'apagado'"},
+	} {
+		for _, sql := range sqls {
+			if _, err := x.pool.Exec(context.Background(), "UPDATE integracion.conectores SET "+sql+" WHERE id = $1", x.con); err != nil {
+				t.Fatal(err)
+			}
+			antes := llamadas()
+			if r := conPermiso.pedir("GET", "/api/v1/directorio/servidores", nil); r.cuerpo["motivo"] != motivo {
+				t.Errorf("%s: %s", sql, r.crudo)
+			}
+			conPermiso.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"}).problema(t, 422, "directorio_no_disponible")
+			conPermiso.pedir("POST", "/api/v1/tickets", ticketCon(uidSur)).problema(t, 422, "directorio_no_disponible")
+			if llamadas() != antes {
+				t.Errorf("%s: se llamó a Argos", sql)
+			}
+			if _, err := x.pool.Exec(context.Background(), `UPDATE integracion.conectores SET estado = 'activo', capacidad_directorio = true,
+				contrato_remoto = '0.20.0', contrato_informado = '0.20.0' WHERE id = $1`, x.con); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Una marca que no es booleana no rompe la lectura del estado y cuenta como apagada.
+	x.argos.con(func() { x.argos.capacidades = map[string]any{"directorio_clientes": "si"} })
+	x.informar()
+	if n := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND capacidad_directorio IS NULL AND version_estado = 'ok'", x.con); n != 1 {
+		t.Error("la marca inválida quedó guardada")
+	}
+}
+
+// Con el contrato que Iris informa hoy, el directorio está apagado aunque Argos ya lo tenga.
+func TestDirectorioApagadoConElContratoDeHoy(t *testing.T) {
+	e := nuevoEntorno(t)
+	e.argos.con(func() {
+		e.argos.version, e.argos.capacidades, e.argos.contratoMax = "1.60.0", map[string]any{"directorio_clientes": true}, "0.20.0"
+		e.argos.rutaDirectorio = func(http.ResponseWriter, *http.Request) { t.Error("se llamó al directorio") }
+	})
+	_, id, _ := e.conectado()
+	if _, err := e.mod.InformarContrato.Ejecutar(pruebas.ContextoSistema(e.pool), id); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.usuario("admin").pedir("GET", "/api/v1/directorio/servidores", nil); r.status != 200 || r.cuerpo["motivo"] != argos.MotivoContrato {
+		t.Fatalf("%d %s", r.status, r.crudo)
+	}
+}
+
+func TestDirectorioRefrescar(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup, soporteSin := x.usuario("supervisor"), x.usuario("soporte")
+	id, _ := x.crear(sup, uidSur)
+	original := x.d.nombres[uidSur]
+	leidas := func() int { return x.d.veces("clientes/leer") }
+	ver := func(c *clienteHTTP) (nombre, contacto any, tk map[string]any) {
+		t.Helper()
+		r := c.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", id), nil)
+		if r.status != 200 {
+			t.Fatalf("ver: %d %s", r.status, r.crudo)
+		}
+		return r.cuerpo["clienteExterno"].(map[string]any)["nombre"], r.cuerpo["contacto"].(map[string]any)["nombre"], r.cuerpo
+	}
+
+	// Reciente: no se lee.
+	n := leidas()
+	if r := x.refrescar(sup, id); r.cuerpo["resultado"] != "vigente" || leidas() != n {
+		t.Fatalf("vigente: %s", r.crudo)
+	}
+	// Vieja, pero quien mira no puede: ve la copia, sin error y sin gastar lecturas.
+	x.envejecer(id)
+	if r := x.refrescar(soporteSin, id); r.cuerpo["resultado"] != "sin_permiso" || leidas() != n {
+		t.Fatalf("sin permiso: %s", r.crudo)
+	}
+	if nombre, _, _ := ver(soporteSin); nombre != original {
+		t.Fatalf("la copia no se ve: %v", nombre)
+	}
+	// Errores que no son «ya no existe»: conservan la copia y lo dicen. Un 404 que no es el del contrato
+	// (de un proxy, de otra ruta) tampoco borra.
+	for codigo, status := range map[string]int{"servidor_no_disponible": 503, "error_interno": 500, "no_encontrado": 404, "limite_busquedas": 429} {
+		x.d.con(func() { x.d.codigo["clientes/leer"], x.d.status["clientes/leer"] = codigo, status })
+		r := x.refrescar(sup, id)
+		if r.cuerpo["resultado"] != "no_disponible" || r.cuerpo["detalle"] == nil || strings.Contains(string(r.crudo), textoSecreto) {
+			t.Errorf("%s: %s", codigo, r.crudo)
+		}
+		if codigo == "servidor_no_disponible" && !strings.Contains(string(r.crudo), "ya no es el que Iris conocía") {
+			t.Errorf("uid cambiado: %s", r.crudo)
+		}
+		if nombre, contacto, _ := ver(sup); nombre != original || contacto != original {
+			t.Errorf("%s borró la copia: %v %v", codigo, nombre, contacto)
+		}
+	}
+	for codigo, status := range map[string]int{"fuera_de_alcance": 403, "actor_sin_vinculo": 403} {
+		x.d.con(func() { x.d.codigo["clientes/leer"], x.d.status["clientes/leer"] = codigo, status })
+		if r := x.refrescar(sup, id); r.cuerpo["resultado"] != "sin_permiso" || r.cuerpo["detalle"] == nil {
+			t.Errorf("%s: %s", codigo, r.crudo)
+		}
+	}
+	x.d.con(func() { delete(x.d.codigo, "clientes/leer") })
+
+	// Cambió el nombre allá: se actualiza la copia y el contacto que se copió; se lee por su servidor_uid.
+	nuevo := "Pedro Renombrado " + pruebas.Unico()
+	x.d.con(func() { x.d.nombres[uidSur] = nuevo })
+	r := x.refrescar(sup, id)
+	nombre, contacto, _ := ver(sup)
+	if r.cuerpo["resultado"] != "actualizado" || nombre != nuevo || contacto != nuevo {
+		t.Fatalf("actualizado: %s", r.crudo)
+	}
+	x.d.con(func() {
+		if p := x.d.pedidos[len(x.d.pedidos)-1]; p["servidor_uid"] != uidSur || p["servidor_id"] != nil {
+			t.Errorf("la lectura no fue por servidor_uid: %v", p)
+		}
+	})
+	if con := x.enTodaLaBase(nuevo, "soporte.tickets", "soporte.ticket_cliente_externo"); len(con) > 0 {
+		t.Errorf("el nombre nuevo quedó en %v", con)
+	}
+	if n := x.contar("SELECT count(*) FROM integracion.outbox WHERE evento = 'ticket.cliente_externo_cambiado' AND payload->>'ticket_id' = $1 AND payload->>'cambio' = 'actualizado'", strconv.FormatInt(id, 10)); n != 1 {
+		t.Errorf("eventos: %d", n)
+	}
+	// Un ticket sin cliente externo.
+	local := sup.pedir("POST", "/api/v1/tickets", map[string]any{"asunto": "Del cliente local", "clienteId": 877})
+	sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%v/refrescar-cliente-externo", local.cuerpo["id"]), nil).problema(t, 422, "ticket_sin_cliente_externo")
+}
+
+func TestDirectorioAnonimizar(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	sur, _ := x.crear(sup, uidSur)
+	sur2, _ := x.crear(sup, uidSur)
+	norte, _ := x.crear(sup, uidNorte)
+	nombre := x.d.nombres[uidSur]
+	// En el segundo, una persona cambió el teléfono a mano: ese se conserva.
+	if _, err := x.pool.Exec(context.Background(), "UPDATE soporte.tickets SET contacto_telefono = '5555 1234' WHERE id = $1", sur2); err != nil {
+		t.Fatal(err)
+	}
+	x.envejecer(sur)
+	x.d.con(func() { delete(x.d.nombres, uidSur) }) // Sur responde 404 cliente_no_encontrado
+	r := x.refrescar(sup, sur)
+	tk := r.cuerpo["ticket"].(map[string]any)
+	c, e := tk["contacto"].(map[string]any), tk["clienteExterno"].(map[string]any)
+	if r.cuerpo["resultado"] != "anonimizado" || c["nombre"] != nil || c["telefono"] != nil || c["correo"] != nil || e["nombre"] != nil ||
+		e["telefono"] != nil || e["codigo"] != nil || e["anonimizado"] != true || e["clienteId"] != float64(877) {
+		t.Fatalf("anonimizar: %s", r.crudo)
+	}
+	// El otro ticket de la misma ficha también; el de Norte (mismo número) no se toca.
+	otro := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", sur2), nil).cuerpo
+	if c := otro["contacto"].(map[string]any); c["nombre"] != nil || c["telefono"] != "5555 1234" || otro["clienteExterno"].(map[string]any)["anonimizado"] != true {
+		t.Errorf("segundo ticket: %v", otro)
+	}
+	deNorte := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", norte), nil).cuerpo
+	if c := deNorte["contacto"].(map[string]any); c["nombre"] != x.d.nombres[uidNorte] || deNorte["clienteExterno"].(map[string]any)["anonimizado"] != false {
+		t.Errorf("se borró el de otro servidor: %v", deNorte)
+	}
+	if con := x.enTodaLaBase(nombre); len(con) > 0 {
+		t.Errorf("el nombre sigue en %v", con)
+	}
+	// El historial lo sigue encontrando y no se vuelve a leer.
+	n := x.d.veces("clientes/leer")
+	if r := x.refrescar(sup, sur); r.cuerpo["resultado"] != "anonimizado" || x.d.veces("clientes/leer") != n {
+		t.Errorf("segunda vez: %s", r.crudo)
+	}
+	if h := sup.pedir("GET", "/api/v1/tickets?servidorUid="+uidSur+"&clienteExternoId=877", nil); !strings.Contains(string(h.crudo), fmt.Sprintf(`"id":%d,`, sur)) {
+		t.Errorf("historial: %s", h.crudo)
+	}
+}
+
+// Una empresa de prueba nunca lee clientes reales de otros servidores, y sí los de prueba.
+func TestDirectorioEmpresaDePrueba(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	if _, err := x.pool.Exec(context.Background(), "UPDATE nucleo.empresas SET demo = true, demo_origen = 'admin' WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := x.pool.Exec(context.Background(), "UPDATE nucleo.empresas SET demo = false, demo_origen = NULL WHERE id = 1"); err != nil {
+			t.Error(err)
+		}
+	})
+	r := sup.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"})
+	if r.status != 200 || len(r.cuerpo["data"].([]any)) != 0 || r.cuerpo["servidores"].([]any)[0].(map[string]any)["resultados"] != float64(0) {
+		t.Fatalf("la empresa de prueba ve clientes reales: %s", r.crudo)
+	}
+	sup.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur)).problema(t, 422, "empresa_de_prueba")
+	sup.pedir("POST", "/api/v1/tickets", ticketCon(uidSur)).problema(t, 422, "empresa_de_prueba")
+	x.d.con(func() {
+		x.d.ajuste["clientes/leer"] = func(o map[string]any) { o["empresa"].(map[string]any)["es_demo"] = true }
+	})
+	if r := sup.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur)); r.status != 200 {
+		t.Errorf("de prueba a prueba: %d %s", r.status, r.crudo)
+	}
+}
+
+// La misma Idempotency-Key no crea dos tickets ni vuelve a leer la ficha.
+func TestDirectorioCrearRepetido(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	var usuario int64 = int64(x.contar("SELECT max(id) FROM nucleo.usuarios"))
+	_ = sup
+	ctx := pruebas.ContextoUsuarioEnEmpresa(x.pool, usuario, 1, nucleo.PermTicketsVer, nucleo.PermTicketsCrear, nucleo.PermClientesDirectorio)
+	in := soporte.EntradaCrearTicket{Asunto: "Repetido", ClaveIdempotencia: "rep-" + pruebas.Unico(),
+		ClienteExterno: &soporte.EntradaClienteExterno{RefClienteExterno: argos.RefClienteExterno{ServidorUID: strings.ToUpper(uidSur), EmpresaID: 1, ClienteID: 877}}}
+	a, err := x.sop.CrearTicket.Ejecutar(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.d.con(func() { x.d.codigo["clientes/leer"], x.d.status["clientes/leer"] = "servidor_no_disponible", 503 })
+	b, err := x.sop.CrearTicket.Ejecutar(ctx, in)
+	if err != nil || b.ID != a.ID || b.ClienteExterno == nil {
+		t.Fatalf("repetido: %v %+v", err, b)
+	}
+}
+
+// El plazo de Iris es de 4 s para toda la operación, sin reintentos.
+func TestDirectorioPlazo(t *testing.T) {
+	if testing.Short() {
+		t.Skip("lenta")
+	}
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	n := 0
+	x.argos.con(func() {
+		x.argos.rutaDirectorio = func(w http.ResponseWriter, r *http.Request) {
+			n++
+			_, _ = io.Copy(io.Discard, r.Body)
+			select {
+			case <-r.Context().Done():
+			case <-time.After(8 * time.Second):
+			}
+		}
+	})
+	inicio := time.Now()
+	sup.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"}).problema(t, 502, "argos_no_disponible")
+	if d := time.Since(inicio); d > 5*time.Second || n != 1 {
+		t.Errorf("tardó %s con %d intentos", d, n)
+	}
+}
+
+// Solo admin y supervisor lo traen de fábrica; está en el catálogo para los roles propios, y ninguna
+// variante de demo ni el asistente de IA lo tienen.
+func TestDirectorioPermisoDeFabrica(t *testing.T) {
+	x := nuevoEntorno(t)
+	con := []string{}
+	for _, r := range append(slices.Clone(nucleo.RolesBase), nucleo.RolesDemo()...) {
+		if slices.Contains(r.PermisosDeRol(), nucleo.PermClientesDirectorio) {
+			con = append(con, r.Codigo)
+		}
+	}
+	slices.Sort(con)
+	if !slices.Equal(con, []string{"admin", "supervisor"}) {
+		t.Errorf("roles de fábrica con clientes.directorio: %v", con)
+	}
+	if err := identidad.SincronizarCatalogo(context.Background(), x.pool); err != nil {
+		t.Fatal(err)
+	}
+	if s := x.consultarTexto(`SELECT string_agg(r.codigo, ',' ORDER BY r.codigo) FROM nucleo.roles r JOIN nucleo.roles_permisos p ON p.rol_id = r.id
+		WHERE p.permiso = 'clientes.directorio' AND r.codigo NOT LIKE 'dir\_%'`); s != "admin,supervisor" {
+		t.Errorf("en la base: %s", s)
+	}
+	if !nucleo.EsPermiso("clientes.directorio") || nucleo.PermitidoEnDemo(nucleo.PermClientesDirectorio) ||
+		slices.Contains(nucleo.PermisosAsistenteIA(), nucleo.PermClientesDirectorio) {
+		t.Error("catálogo, demo o asistente")
+	}
+}

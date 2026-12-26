@@ -273,7 +273,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	// Portal del cliente de Argos (contrato 0.9.0 §11): la sesión la resuelve el conector y los
 	// adjuntos van al mismo almacenamiento.
 	sop := soporte.Nuevo(soporte.Config{AsegurarArgos: conectorArgos.AsegurarInstantanea, Cifrador: acfg.Cifrador, Correo: ccfg, Portal: lportal, Encolar: encolar,
-		Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}, PortalArgos: conectorArgos, Almacen: almacen})
+		Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}, PortalArgos: conectorArgos, Almacen: almacen, Directorio: conectorArgos.LeerDirectorio})
 	conectorHorus := horus.Nuevo(configHorus(cfg, conectorArgos))
 	// La orden acepta adjuntos (campo decide quién ve y sube); el cierre cuenta los completos.
 	campo.RegistrarAdjuntos()
@@ -362,7 +362,8 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	handler, _ := servidor.Nuevo(servidor.Deps{
 		BD: pool, Log: log, Version: cfg.Version, Identidad: id,
 		NotificacionesPush: func() string { return estPush.Estado },
-		Idempotencia:       nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Regla: nucleo.PrimeraRegla(comercial.ReglaIdempotenciaArgos, argos.ReglaIdempotenciaPortal)},
+		Idempotencia:       nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Regla: nucleo.PrimeraRegla(comercial.ReglaIdempotenciaArgos, argos.ReglaIdempotenciaPortal),
+			Omitir: argos.SinIdempotenciaDirectorio},
 		Modulos: []func(huma.API){
 			conectorArgos.Registrar,
 			conectorHorus.Registrar,

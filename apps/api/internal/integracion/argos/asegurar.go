@@ -210,6 +210,9 @@ type ConInstantanea[In, Out any] struct {
 	Asegurar Asegurador
 	// Ids devuelve el cliente y el servicio de la entrada.
 	Ids func(In) (clienteID, servicioID *int64)
+	// Preparar (opcional) completa la entrada con lo que se lee de Argos antes de la transacción (la
+	// ficha de un cliente de otro servidor, §16). Un error corta sin correr el caso.
+	Preparar func(context.Context, In) (In, error)
 }
 
 // Ejecutar asegura la instantánea y ejecuta el caso.
@@ -218,6 +221,13 @@ func (c *ConInstantanea[In, Out]) Ejecutar(ctx context.Context, in In) (Out, err
 	externo := tipo == contexto.ActorUsuario || tipo == contexto.ActorToken || tipo == contexto.ActorIntegracion
 	if cliente, servicio := c.Ids(in); c.Asegurar != nil && cliente != nil && externo && contexto.PermisosDe(ctx).Tiene(string(c.Permiso)) {
 		if err := c.Asegurar(ctx, *cliente, servicio); err != nil {
+			var cero Out
+			return cero, err
+		}
+	}
+	if c.Preparar != nil {
+		var err error
+		if in, err = c.Preparar(ctx, in); err != nil {
 			var cero Out
 			return cero, err
 		}

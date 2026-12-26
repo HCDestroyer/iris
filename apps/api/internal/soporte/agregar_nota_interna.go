@@ -49,7 +49,8 @@ func (m *Modulo) nuevoAgregarNotaInterna() *auditoria.Caso[EntradaNotaInterna, T
 				return TicketConMensaje{}, err
 			}
 			t.Anotar(map[string]any{"mensaje_id": msj.ID})
-			return TicketConMensaje{Ticket: aTicket(f, m.ahora()), Mensaje: aMensaje(msj)}, nil
+			tk, err := unTicket(ctx, q, f, m.ahora())
+			return TicketConMensaje{Ticket: tk, Mensaje: aMensaje(msj)}, err
 		},
 	})
 }

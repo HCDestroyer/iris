@@ -1481,6 +1481,7 @@ type IntegracionConectore struct {
 	EmpresasRetiroPendienteEn    *time.Time
 	EmpresasReleerErrorEn        *time.Time
 	EmpresasReleidasOkEn         *time.Time
+	CapacidadDirectorio          *bool
 }
 
 type IntegracionDatosTransito struct {
@@ -3840,6 +3841,32 @@ type SoporteTicket struct {
 	PropuestaOrdenID   *int64
 	CreadoPorContacto  *int64
 	ClienteRevision    *string
+	ClienteExterno     bool
+}
+
+type SoporteTicketClienteExterno struct {
+	TicketID         int64
+	EsExterno        bool
+	ServidorUid      uuid.UUID
+	EmpresaRemotaID  int64
+	ClienteRemotoID  int64
+	ServidorNombre   string
+	EmpresaNombre    string
+	Codigo           *string
+	Nombre           *string
+	Tipo             *string
+	Zona             *string
+	Municipio        *string
+	Telefono         *string
+	Correo           *string
+	ServicioRemotoID *int64
+	ServicioCodigo   *string
+	ServicioPlan     *string
+	ServicioEstado   *string
+	LeidoEn          time.Time
+	AnonimizadoEn    *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type SoporteTicketEvento struct {

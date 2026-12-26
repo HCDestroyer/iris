@@ -33,6 +33,8 @@ type TicketDeOrden struct {
 	ContactoNombre   *string
 	ContactoTelefono *string
 	Asunto           string
+	// ClienteExterno: el ticket es de un cliente de otro servidor Argos (§16): solo visitas de atención.
+	ClienteExterno bool
 }
 
 // TicketParaOrden lee el ticket con FOR UPDATE dentro de la transacción del caso de uso de campo
@@ -59,7 +61,7 @@ func TicketParaOrden(ctx context.Context, t *auditoria.Tx, id int64) (TicketDeOr
 	return TicketDeOrden{
 		ID: f.ID, Numero: f.Numero, Estado: f.Estado, EmpresaID: f.EmpresaID, ClienteID: f.ClienteID,
 		ServicioID: f.ServicioID, ZonaID: f.ZonaID, CuadrillaID: f.CuadrillaID, AsignadoA: f.AsignadoA, Version: f.Version,
-		ContactoNombre: f.ContactoNombre, ContactoTelefono: f.ContactoTelefono, Asunto: f.Asunto,
+		ContactoNombre: f.ContactoNombre, ContactoTelefono: f.ContactoTelefono, Asunto: f.Asunto, ClienteExterno: f.ClienteExterno,
 	}, nil
 }
 

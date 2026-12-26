@@ -88,7 +88,7 @@ func (m *Modulo) nuevoAsignarTicket() *auditoria.Caso[EntradaAsignarTicket, Tick
 			if err := cambioDeEstado(ctx, t, q, antes, f, ptr("asignado")); err != nil {
 				return Ticket{}, err
 			}
-			return aTicket(f, ahora), nil
+			return unTicket(ctx, q, f, ahora)
 		},
 	})
 }

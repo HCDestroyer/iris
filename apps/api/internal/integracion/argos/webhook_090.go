@@ -72,7 +72,26 @@ type capacidadesEstado struct {
 	Aprovisionamiento []CapacidadAprovisionamiento `json:"aprovisionamiento"`
 	Equipos           []CapacidadEquipos           `json:"equipos"`
 	IPTV              []CapacidadIPTV              `json:"iptv"`
+	// Directorio: directorio_clientes (0.20.0 §16.2), una marca por instalación. En crudo: un valor que
+	// no es un booleano no impide leer las demás capacidades (y cuenta como false).
+	Directorio json.RawMessage `json:"directorio_clientes,omitempty"`
 }
+
+// directorio: la marca directorio_clientes (nil = no vino o no es un booleano).
+func (c *capacidadesEstado) directorio() *bool {
+	if c == nil {
+		return nil
+	}
+	switch strings.TrimSpace(string(c.Directorio)) {
+	case "true":
+		return ptrBool(true)
+	case "false":
+		return ptrBool(false)
+	}
+	return nil
+}
+
+func ptrBool(v bool) *bool { return &v }
 
 // CapacidadIPTV: el paso Nodo de una empresa (0.17.0 §4.3): quién entrega al cliente las credenciales
 // de TV (el ajuste iptv.entrega_credenciales de Argos).
@@ -246,8 +265,8 @@ func (m *Modulo) EntregaCredencialesIPTV(ctx context.Context, q conector.DBTX, e
 // Funcion arma el argumento de Aprovisionamiento para una función de capacidades.equipos.
 func Funcion(f string) string { return "funcion:" + f }
 
-// guardarCapacidades guarda capacidades.aprovisionamiento, .equipos e .iptv del conector (cada una null
-// si Argos no la mandó).
+// guardarCapacidades guarda capacidades.aprovisionamiento, .equipos, .iptv y .directorio_clientes del
+// conector (cada una null si Argos no la mandó).
 func guardarCapacidades(ctx context.Context, q conector.DBTX, conectorID int64, caps *capacidadesEstado) error {
 	var crudo []byte
 	if caps != nil && caps.Aprovisionamiento != nil {
@@ -271,7 +290,7 @@ func guardarCapacidades(ctx context.Context, q conector.DBTX, conectorID int64, 
 		}
 	}
 	_, err := q.Exec(ctx, `UPDATE integracion.conectores SET capacidades_aprovisionamiento = $2, capacidades_equipos = $3,
-		capacidades_iptv = $4 WHERE id = $1`, conectorID, crudo, equipos, iptv)
+		capacidades_iptv = $4, capacidad_directorio = $5 WHERE id = $1`, conectorID, crudo, equipos, iptv, caps.directorio())
 	return err
 }
 

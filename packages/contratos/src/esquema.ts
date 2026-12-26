@@ -1260,6 +1260,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/directorio/buscar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buscar clientes en los otros servidores Argos
+         * @description Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Es `POST` para que el texto no vaya en la URL; no queda guardado en ningún lado (la `Idempotency-Key` se ignora). El servidor propio no se busca aquí (`GET /clientes`). Un servidor que falla no hace fallar la búsqueda: con `completa: false` se muestra lo que llegó y «Reintentar» repite con `servidores: [id]`. Auditada: servidores, estados y cuántas filas. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).
+         */
+        post: operations["buscarDirectorio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directorio/clientes/leer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leer en vivo la ficha de un cliente de otro servidor Argos
+         * @description Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado`; 503 `directorio_servidor_sin_respuesta`. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).
+         */
+        post: operations["leerClienteDirectorio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/directorio/servidores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Otros servidores Argos en los que puedes buscar clientes
+         * @description Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Siempre responde 200 con `disponible` o el `motivo` y el `detalle` de qué hacer: el panel muestra u oculta la opción sin errores.
+         */
+        get: operations["servidoresDirectorio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dispositivos": {
         parameters: {
             query?: never;
@@ -9730,7 +9790,7 @@ export interface paths {
         put?: never;
         /**
          * Crear un ticket
-         * @description Permiso: `tickets.crear`. Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`.
+         * @description Permiso: `tickets.crear`. Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`. Con `clienteExterno` (un cliente de otro servidor Argos) lee antes su ficha: los mismos errores que `POST /directorio/clientes/leer`.
          */
         post: operations["crearTicket"];
         delete?: never;
@@ -10017,6 +10077,26 @@ export interface paths {
          * @description Permiso: `tickets.reanudar`. en_espera → abierto. El tiempo laboral en espera corre el vencimiento de resolución. Emite `ticket.estado_cambiado`.
          */
         post: operations["reanudarTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/refrescar-cliente-externo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refrescar los datos del cliente de otro servidor Argos
+         * @description Permiso: `tickets.ver`. Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Con cualquier otro error conserva la copia (`no_disponible`). 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió.
+         */
+        post: operations["refrescarClienteExterno"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12739,6 +12819,75 @@ export interface components {
             tipoDocumentoFiscal?: "cf" | "nit" | "cui";
             whatsapp?: boolean;
         };
+        ClienteDirectorio: {
+            /**
+             * Format: int64
+             * @description Id en ese servidor: NO es un cliente del Argos conectado. La ficha se identifica con (servidorUid, empresa.id, clienteId)
+             */
+            clienteId: number;
+            codigo: string;
+            /** @enum {string|null} */
+            coincidencia: "nombre" | "telefono" | "codigo" | null;
+            empresa: components["schemas"]["EmpresaDirectorio"];
+            /** @enum {string|null} */
+            estadoGeneral: "suspendido" | "limitado" | "pendiente_instalacion" | "activo" | "retirado" | "sin_servicios" | null;
+            /**
+             * Format: int64
+             * @description Vale solo dentro de esta respuesta
+             */
+            grupo: number | null;
+            /** @enum {string|null} */
+            grupoTipo: "misma_ficha" | "misma_persona" | "misma_empresa" | "posible" | null;
+            municipio: string | null;
+            nombre: string;
+            /** Format: int64 */
+            serviciosTotal: number;
+            /** Format: int64 */
+            serviciosTotalCliente: number;
+            /** Format: int64 */
+            servidorId: number;
+            servidorNombre: string;
+            servidorUid: string;
+            /** @description Los últimos 4 dígitos */
+            telefonoFinal: string | null;
+            /** @enum {string|null} */
+            tipo: "persona" | "empresa" | null;
+            zona: string | null;
+        };
+        ClienteExterno: {
+            /** @description true: su servidor dijo que ya no existe; solo quedan los ids y los nombres del servidor y la empresa */
+            anonimizado: boolean;
+            /**
+             * Format: int64
+             * @description Cliente en ese servidor: NO es un cliente del Argos conectado
+             */
+            clienteId: number;
+            codigo: string | null;
+            correo: string | null;
+            /**
+             * Format: int64
+             * @description Empresa en ese servidor: no es una empresa de Iris
+             */
+            empresaId: number;
+            empresaNombre: string;
+            /**
+             * Format: date-time
+             * @description Cuándo se leyó de su servidor
+             */
+            leidoEn: string;
+            municipio: string | null;
+            nombre: string | null;
+            /** @description El servicio elegido; ausente si no se eligió uno */
+            servicio?: components["schemas"]["ServicioExterno"];
+            servidorNombre: string;
+            servidorUid: string;
+            /** @description Siempre true: sin cobros, activaciones, equipos ni portal */
+            soloAtencion: boolean;
+            telefono: string | null;
+            /** @enum {string|null} */
+            tipo: "persona" | "empresa" | null;
+            zona: string | null;
+        };
         ClientePortal: {
             /**
              * Format: int64
@@ -14287,6 +14436,18 @@ export interface components {
              */
             origen: "manual" | "cierre_sesion" | "inactividad" | "horario" | "regreso";
         };
+        DisponibilidadDirectorio: {
+            /** @description Qué hacer, para mostrar */
+            detalle: string | null;
+            disponible: boolean;
+            /**
+             * @description null si está disponible. sin_conector, contrato y capacidad_apagada: la instalación no lo tiene (no mostrar la opción); los demás: mostrar detalle
+             * @enum {string|null}
+             */
+            motivo: "sin_conector" | "contrato" | "capacidad_apagada" | "sin_vinculo" | "usuario_inactivo" | "sin_permiso_argos" | "sin_alcance" | "sin_otros_servidores" | "iris_apagado" | "argos_no_disponible" | "argos_rechazo" | null;
+            /** @description Los otros servidores (nunca el del Argos conectado) */
+            servidores: components["schemas"]["ServidorDirectorio"][] | null;
+        };
         Dispositivo: {
             /** Format: date-time */
             actualizadoEn: string;
@@ -14410,6 +14571,14 @@ export interface components {
             id: number;
             nit: string | null;
             nombre: string | null;
+        };
+        EmpresaDirectorio: {
+            /**
+             * Format: int64
+             * @description Id en ese servidor: no es una empresa de Iris
+             */
+            id: number;
+            nombre: string;
         };
         EmpresaOpcion: {
             colas: components["schemas"]["ColaRef"][];
@@ -15085,6 +15254,17 @@ export interface components {
         EntradaBorrarVinculoSSO: {
             motivo?: string;
         };
+        EntradaBuscarDirectorio: {
+            /**
+             * Format: int64
+             * @description Filas por servidor, de 1 a 20 (20 por defecto)
+             */
+            limite?: number;
+            /** @description Nombre, teléfono o código; de 3 a 100 caracteres. Nunca queda guardado */
+            q: string;
+            /** @description Ids de GET /directorio/servidores; sin él, todos los otros servidores. «Reintentar» manda solo el que falló */
+            servidores?: number[] | null;
+        };
         EntradaCambiarActivoRol: {
             motivo?: string;
             /** Format: int32 */
@@ -15264,6 +15444,28 @@ export interface components {
              * @description Versión leída; si cambió, 409
              */
             version: number;
+        };
+        EntradaClienteExterno: {
+            /**
+             * Format: int64
+             * @description clienteId de la búsqueda (el cliente en ese servidor)
+             */
+            clienteId: number;
+            /**
+             * Format: int64
+             * @description empresa.id de la búsqueda (la empresa en ese servidor)
+             */
+            empresaId: number;
+            /**
+             * Format: int64
+             * @description servicios[].id de la ficha leída (el servicio en ese servidor)
+             */
+            servicioId?: number;
+            /**
+             * Format: uuid
+             * @description servidorUid de la búsqueda
+             */
+            servidorUid: string;
         };
         EntradaCola: {
             /** Format: int32 */
@@ -15861,6 +16063,8 @@ export interface components {
             asunto: string;
             /** Format: int64 */
             categoriaId?: number;
+            /** @description Cliente de otro servidor Argos (POST /directorio/buscar), en lugar de clienteId y servicioId (los dos: 422). Exige clientes.directorio y una persona con su sesión. Iris lee la ficha de su servidor antes de crear y copia nombre, teléfono y correo al contacto (lo que venga en contacto manda). Un cliente del Argos conectado: 422 cliente_propio */
+            clienteExterno?: components["schemas"]["EntradaClienteExterno"];
             /**
              * Format: int64
              * @description Cliente en Argos
@@ -16584,6 +16788,28 @@ export interface components {
         };
         EntradaLeerConv: {
             hastaMensajeId: string;
+        };
+        EntradaLeerDirectorio: {
+            /**
+             * Format: int64
+             * @description clienteId de la búsqueda (el cliente en ese servidor)
+             */
+            clienteId: number;
+            /**
+             * Format: int64
+             * @description empresa.id de la búsqueda (la empresa en ese servidor)
+             */
+            empresaId: number;
+            /**
+             * @description Sin él, el mayor que la persona pueda leer (servicios y, si no, basica)
+             * @enum {string}
+             */
+            nivel?: "basica" | "servicios";
+            /**
+             * Format: uuid
+             * @description servidorUid de la búsqueda
+             */
+            servidorUid: string;
         };
         EntradaLevantarRevision: {
             /** @description Qué se revisó (queda en la auditoría) */
@@ -18536,6 +18762,39 @@ export interface components {
             sincronizadoEn: string;
             /** @description true: Argos no respondió y se muestra la última instantánea */
             stale: boolean;
+        };
+        FichaDirectorio: {
+            /**
+             * Format: int64
+             * @description Id en ese servidor: NO es un cliente del Argos conectado
+             */
+            clienteId: number;
+            codigo: string;
+            correo: string | null;
+            /** @description Solo en vivo: Iris no la guarda */
+            direccion: string | null;
+            empresa: components["schemas"]["EmpresaDirectorio"];
+            /** @enum {string|null} */
+            estadoGeneral: "suspendido" | "limitado" | "pendiente_instalacion" | "activo" | "retirado" | "sin_servicios" | null;
+            /** Format: date-time */
+            leidoEn: string;
+            movil: string | null;
+            municipio: string | null;
+            /** @enum {string} */
+            nivel: "basica" | "servicios";
+            nombre: string;
+            /** @description Solo en vivo: Iris no la guarda */
+            referencia: string | null;
+            /** @description null con nivel basica */
+            servicios: components["schemas"]["ServicioDirectorio"][] | null;
+            /** Format: int64 */
+            serviciosTotal: number;
+            servidorNombre: string;
+            servidorUid: string;
+            telefono: string | null;
+            /** @enum {string|null} */
+            tipo: "persona" | "empresa" | null;
+            zona: string | null;
         };
         FilaPrimeraVisita: {
             /**
@@ -21560,7 +21819,7 @@ export interface components {
          * @description Permiso del ACL: nombre de la acción (`modulo.verbo`). Catálogo en internal/nucleo/permisos.go.
          * @enum {string}
          */
-        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.releer_empresas" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.anotar_tv" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.crear_cambio_tipo" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reintentar_tv" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
+        Permiso: "accesos.ver" | "actividad.ver" | "adjuntos.subir" | "adjuntos.ver" | "adjuntos.verificar_integracion" | "agenda.activar_cuadrilla" | "agenda.activar_tecnico" | "agenda.activar_zona" | "agenda.anular_ausencia" | "agenda.anular_tarea" | "agenda.completar_tarea" | "agenda.crear_cuadrilla" | "agenda.crear_tarea" | "agenda.crear_tecnico" | "agenda.crear_zona" | "agenda.desactivar_cuadrilla" | "agenda.desactivar_tecnico" | "agenda.desactivar_zona" | "agenda.desvincular_argos" | "agenda.editar_cuadrilla" | "agenda.editar_tecnico" | "agenda.editar_zona" | "agenda.fijar_capacidad" | "agenda.fijar_turnos" | "agenda.registrar_ausencia" | "agenda.ver" | "agenda.vincular_argos" | "apariencia.editar" | "apariencia.quitar_fondo" | "apariencia.quitar_logo" | "apariencia.restablecer" | "apariencia.subir_fondo" | "apariencia.subir_logo" | "apariencia.ver" | "boletas.aprobar" | "boletas.rechazar" | "buzones.activar" | "buzones.crear" | "buzones.desactivar" | "buzones.editar" | "buzones.ver" | "campo.configurar" | "campo.recibir_traslado" | "campo.registrar_posiciones" | "campo.sincronizar" | "campo.ver_actividad" | "campo.ver_bodega" | "campo.ver_posiciones" | "canales.configurar" | "centralita.asignar_extension" | "centralita.configurar" | "centralita.llamar" | "centralita.transferir" | "chat.enviar" | "chat.supervisar" | "chat.ver" | "clientes.directorio" | "clientes.estado_cuenta" | "clientes.ver" | "contratos.crear" | "contratos.firmar" | "conversaciones.asignar" | "conversaciones.asociar" | "conversaciones.categorizar" | "conversaciones.configurar" | "conversaciones.elegir_cliente" | "conversaciones.etiquetar" | "conversaciones.iniciar" | "conversaciones.pasar" | "conversaciones.pausar_asistente" | "conversaciones.pedir_reconexion" | "conversaciones.registrar_boleta" | "conversaciones.registrar_gestion_cobro" | "conversaciones.registrar_promesa" | "conversaciones.resolver" | "conversaciones.responder" | "conversaciones.sugerencias" | "conversaciones.supervisar" | "conversaciones.tomar" | "conversaciones.transferir" | "conversaciones.ver" | "correo_sistema.configurar" | "correo_sistema.ver" | "cotizaciones.aceptar" | "cotizaciones.crear" | "cuadrillas.asignar_jefe" | "cuadrillas.leer_integracion" | "datos_legales.configurar" | "datos_legales.ver" | "empresas.adoptar" | "empresas.crear" | "empresas.editar" | "empresas.todas" | "empresas.ver" | "encuestas.compartir" | "encuestas.ver" | "factibilidad.configurar" | "factibilidad.evaluar" | "factibilidad.registrar_manual" | "integraciones.abrir_argos" | "integraciones.activar" | "integraciones.conectar" | "integraciones.confirmar_cobro" | "integraciones.confirmar_cuenta_bancaria" | "integraciones.desactivar" | "integraciones.eliminar" | "integraciones.reenviar_webhook" | "integraciones.reintentar" | "integraciones.releer_empresas" | "integraciones.resolver_pendiente" | "integraciones.revisar_version" | "integraciones.sincronizar" | "integraciones.ver" | "integraciones.ver_capacidades" | "integraciones.ver_pendientes" | "llamadas.anotar" | "llamadas.colgar" | "llamadas.configurar" | "llamadas.contestar" | "llamadas.desbloquear_numero" | "llamadas.descartar_devolucion" | "llamadas.llamar" | "llamadas.rechazar" | "llamadas.solicitar_permiso" | "llamadas.ver" | "manuales.editar" | "manuales.revocar_enlace" | "manuales.ver" | "mensajeria.asistente_configurar" | "mensajeria.conexion_meta" | "mensajeria.configurar" | "mensajeria.enviar" | "mensajeria.registrar_consentimiento" | "mensajeria.ver" | "ordenes.activar_servicio" | "ordenes.anotar_clave_equipo" | "ordenes.anotar_tv" | "ordenes.aplicar_datos_argos" | "ordenes.asignar" | "ordenes.asignar_formulario" | "ordenes.cambiar_plan" | "ordenes.cambiar_titular" | "ordenes.cancelar" | "ordenes.cerrar" | "ordenes.cerrar_sin_activacion" | "ordenes.cobro_editar_monto" | "ordenes.completar_datos" | "ordenes.crear" | "ordenes.crear_cambio_tipo" | "ordenes.declarar_perdida" | "ordenes.descartar_datos_argos" | "ordenes.fallar" | "ordenes.igualar_asignacion" | "ordenes.iniciar_camino" | "ordenes.listar_todos" | "ordenes.llegar" | "ordenes.pausar" | "ordenes.programar" | "ordenes.reabrir" | "ordenes.reanudar" | "ordenes.reemplazar_clave_equipo" | "ordenes.reenviar_bienvenida" | "ordenes.registrar" | "ordenes.registrar_cobro" | "ordenes.reintentar_tv" | "ordenes.reprogramar" | "ordenes.tomar" | "ordenes.validar_identidad" | "ordenes.ver" | "ordenes.ver_propias" | "permisos.ver" | "plantillas.activar" | "plantillas.crear" | "plantillas.desactivar" | "plantillas.editar" | "plantillas.ver" | "plantillas_whatsapp.borrar" | "plantillas_whatsapp.crear" | "plantillas_whatsapp.editar" | "plantillas_whatsapp.leer_integracion" | "plantillas_whatsapp.sincronizar" | "plantillas_whatsapp.ver" | "portal.emitir" | "portal_argos.confirmar_solucion" | "portal_argos.crear_ticket" | "portal_argos.responder_ticket" | "portal_argos.solicitar_servicio" | "portal_argos.ver_solicitudes" | "portal_argos.ver_tickets" | "prospectos.asignar" | "prospectos.completar_tarea_argos" | "prospectos.configurar_solicitudes" | "prospectos.contactar" | "prospectos.crear" | "prospectos.editar" | "prospectos.ganar" | "prospectos.perder" | "prospectos.reabrir" | "prospectos.registrar_actividad" | "prospectos.registrar_integracion" | "prospectos.ver" | "reportes.ver" | "roles.activar" | "roles.crear" | "roles.desactivar" | "roles.editar" | "roles.ver" | "rutas.proponer" | "rutas.publicar" | "rutas.ver" | "servicios.cambiar_wifi" | "servicios.ver_equipo" | "servicios.ver_red" | "servicios.ver_ubicacion" | "servidor_ia.administrar" | "servidor_ia.ver" | "servidor_ia.ver_uso" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_salud" | "sso.emitir" | "tickets.asignar" | "tickets.cerrar" | "tickets.configurar_caidas" | "tickets.crear" | "tickets.crear_orden" | "tickets.escalar" | "tickets.fusionar" | "tickets.listar_todos" | "tickets.nota_interna" | "tickets.poner_en_espera" | "tickets.reabrir" | "tickets.reanudar" | "tickets.resolver" | "tickets.responder" | "tickets.ver" | "tickets.ver_notas" | "tokens.crear" | "tokens.eliminar" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresa" | "usuarios.asignar_rol" | "usuarios.cerrar_sesiones" | "usuarios.crear" | "usuarios.desactivar" | "usuarios.editar" | "usuarios.quitar_empresa" | "usuarios.quitar_rol" | "usuarios.reiniciar_mfa" | "usuarios.restablecer_contrasena" | "usuarios.ver" | "voz.configurar";
         PermisoInfo: {
             /** @description Se puede poner en un rol a medida. portal_argos.* no: solo los lleva integracion_argos y solo se ejercen con el token_portal */
             asignable: boolean;
@@ -22835,6 +23094,16 @@ export interface components {
             /** @description El del pendiente hacia Argos: pendiente, en_curso, hecho, fallido_negocio… */
             estado: string;
         };
+        RefrescoClienteExterno: {
+            /** @description Por qué no se actualizó, para mostrar */
+            detalle: string | null;
+            /**
+             * @description actualizado: se leyó de su servidor. vigente: la copia tiene 15 minutos o menos. sin_permiso: quien mira no puede leerlo (sigue viendo la copia). no_disponible: no se pudo leer; la copia se conserva. anonimizado: ya no existe en su servidor
+             * @enum {string}
+             */
+            resultado: "actualizado" | "vigente" | "sin_permiso" | "no_disponible" | "anonimizado";
+            ticket: components["schemas"]["Ticket"];
+        };
         RegistroQR: {
             appId: string | null;
             configId: string | null;
@@ -23146,6 +23415,12 @@ export interface components {
             nextCursor: string | null;
             /** @description true: Argos no respondió y los resultados salen de las instantáneas locales (solo clientes ya abiertos) */
             stale: boolean;
+        };
+        ResultadoDirectorio: {
+            /** @description false: falta al menos un servidor (o una fila que Iris no entendió). Nunca mostrar «sin resultados» ni un total como completos: mostrar lo que llegó, qué servidores faltan y «Reintentar» */
+            completa: boolean;
+            data: components["schemas"]["ClienteDirectorio"][] | null;
+            servidores: components["schemas"]["ServidorConsultado"][] | null;
         };
         ResultadoEmpresas: {
             /** @description Las activas que trajo Argos (se agregan al alcance del conector) */
@@ -23926,6 +24201,21 @@ export interface components {
             /** @description Nombre de la zona del servicio */
             zona?: string;
         };
+        ServicioDirectorio: {
+            codigo: string;
+            /** Format: date */
+            desde: string | null;
+            direccion: string | null;
+            /** @enum {string|null} */
+            estado: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado" | null;
+            /**
+             * Format: int64
+             * @description Id en ese servidor
+             */
+            id: number;
+            plan: string | null;
+            tipo: string | null;
+        };
         ServicioEliminado: {
             /** Format: int64 */
             clienteId: number | null;
@@ -23945,6 +24235,17 @@ export interface components {
             id: number;
             /** @description Último plan conocido; vacío si Iris no tenía la instantánea */
             planNombre: string;
+        };
+        ServicioExterno: {
+            codigo: string | null;
+            /** @enum {string|null} */
+            estado: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado" | null;
+            /**
+             * Format: int64
+             * @description Id en ese servidor: no es un servicio del Argos conectado
+             */
+            id: number;
+            plan: string | null;
         };
         ServicioResumenConversacion: {
             /** Format: int64 */
@@ -24031,6 +24332,43 @@ export interface components {
             /** Format: int64 */
             zonaId: number | null;
             zonaNombre: string;
+        };
+        ServidorConsultado: {
+            /** @enum {string} */
+            estado: "ok" | "sin_respuesta" | "sin_acceso" | "incompatible" | "en_pausa";
+            /** Format: int64 */
+            id: number;
+            /** @enum {string|null} */
+            motivo: "timeout" | "error" | "limite" | "credencial_revocada" | "no_expuesto" | "uid_cambiado" | "version" | "circuito_abierto" | null;
+            nombre: string;
+            /**
+             * Format: int64
+             * @description Filas que se muestran de ese servidor; null si no respondió
+             */
+            resultados: number | null;
+            servidorUid: string;
+            /** @description Hay más: afinar la búsqueda */
+            truncado: boolean;
+        };
+        ServidorDirectorio: {
+            /**
+             * @description El último conocido; null si nadie lo ha consultado
+             * @enum {string|null}
+             */
+            estado: "ok" | "sin_respuesta" | "sin_acceso" | "incompatible" | "en_pausa" | null;
+            /**
+             * Format: int64
+             * @description Id de la conexión en el Argos conectado: vale solo para esta sesión (para servidores[] y «Reintentar»)
+             */
+            id: number;
+            /**
+             * @description Hasta dónde puede leer la persona; una empresa concreta puede permitir menos. null = Argos no lo dijo
+             * @enum {string|null}
+             */
+            nivelMaximo: "resultado" | "basica" | "servicios" | null;
+            nombre: string;
+            /** @description Identidad estable del servidor */
+            servidorUid: string;
         };
         ServidorIAAsistente: {
             /** @description Hay un servidor de IA activo, compatible, contestando y que esta empresa puede usar */
@@ -24728,6 +25066,8 @@ export interface components {
             categoriaId: number | null;
             /** Format: date-time */
             cerradoEn: string | null;
+            /** @description La copia del cliente de otro servidor Argos; ausente si el ticket no es de uno */
+            clienteExterno?: components["schemas"]["ClienteExterno"];
             /**
              * Format: int64
              * @description Cliente en Argos
@@ -24780,6 +25120,8 @@ export interface components {
             slaId: number | null;
             slaResolucion: components["schemas"]["RelojSLA"];
             slaRespuesta: components["schemas"]["RelojSLA"];
+            /** @description true: el cliente es de otro servidor Argos (clienteExterno). Sin cobros, activaciones, equipos ni portal; clienteId y servicioId son null */
+            soloAtencion?: boolean;
             /**
              * Format: int64
              * @description Incidente maestro
@@ -30898,6 +31240,254 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    buscarDirectorio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaBuscarDirectorio"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoDirectorio"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    leerClienteDirectorio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaLeerDirectorio"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FichaDirectorio"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    servidoresDirectorio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisponibilidadDirectorio"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -65314,6 +65904,10 @@ export interface operations {
                 ticketPadreId?: number;
                 /** @description Busca en número, asunto y nombre de contacto */
                 q?: string;
+                /** @description Con clienteExternoId: los tickets de ese cliente de otro servidor Argos. Van juntos y excluyen a clienteId y servicioId */
+                servidorUid?: string;
+                /** @description Id del cliente en ese servidor (exige servidorUid). No es clienteId */
+                clienteExternoId?: number;
             };
             header?: never;
             path?: never;
@@ -65411,6 +66005,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problema"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -65420,8 +66032,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problema"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -66548,6 +67187,73 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+        };
+    };
+    refrescarClienteExterno: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefrescoClienteExterno"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

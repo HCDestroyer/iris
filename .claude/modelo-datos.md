@@ -33,6 +33,7 @@ Postgres 16 con un schema por módulo. Los ids son `bigint` (identity), salvo lo
     - datos: numero, empresa_id, cliente_id, servicio_id, categoria_id, prioridad (`baja`, `media`, `alta`, `critica`), estado (`nuevo`, `abierto`, `en_espera`, `resuelto`, `cerrado`), origen (`panel`, `portal`, `correo`, `telegram`, `horus`, `argos`, `api`), asunto, asignado_a, cuadrilla_id;
     - SLA: vence_respuesta, vence_resolucion, primera_respuesta_en, resuelto_en;
     - relaciones: ticket_padre_id (incidente maestro) y fusionado_en.
+- `ticket_cliente_externo` (0..1 por ticket; contrato con Argos 0.20.0 §16): el cliente de **otro** servidor Argos. Clave de la ficha: `servidor_uid` + `empresa_remota_id` + `cliente_remoto_id` (nunca un id solo). Copia mínima: nombres del servidor y la empresa, código, nombre, tipo, zona, municipio, teléfono, correo, servicio elegido (`servicio_remoto_id`, código, plan, estado), `leido_en`, `anonimizado_en`. Sin dirección, referencia ni saldos. `tickets.cliente_externo` marca el ticket; un check y una llave compuesta (`id`, `cliente_externo`) impiden que conviva con `cliente_id` o `servicio_id`
 - `ticket_mensajes` (publico/interno, autor, cuerpo, adjuntos)
 - `ticket_eventos` (historial de estado, asignación y SLA)
 - `encuestas` (calificación y comentario al cerrar)
