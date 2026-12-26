@@ -916,9 +916,8 @@ func TestDirectorioEmpresaDePrueba(t *testing.T) {
 // La misma Idempotency-Key no crea dos tickets ni vuelve a leer la ficha.
 func TestDirectorioCrearRepetido(t *testing.T) {
 	x := nuevoDirectorio(t)
-	sup := x.usuario("supervisor")
-	var usuario int64 = int64(x.contar("SELECT max(id) FROM nucleo.usuarios"))
-	_ = sup
+	x.usuario("supervisor")
+	usuario := int64(x.contar("SELECT max(id) FROM nucleo.usuarios"))
 	ctx := pruebas.ContextoUsuarioEnEmpresa(x.pool, usuario, 1, nucleo.PermTicketsVer, nucleo.PermTicketsCrear, nucleo.PermClientesDirectorio)
 	in := soporte.EntradaCrearTicket{Asunto: "Repetido", ClaveIdempotencia: "rep-" + pruebas.Unico(),
 		ClienteExterno: &soporte.EntradaClienteExterno{RefClienteExterno: argos.RefClienteExterno{ServidorUID: strings.ToUpper(uidSur), EmpresaID: 1, ClienteID: 877}}}

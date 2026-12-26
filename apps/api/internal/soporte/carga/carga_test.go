@@ -222,7 +222,7 @@ func TestCargaSoporte(t *testing.T) {
 	// 2. Búsqueda q: trigramas (GIN) y el mismo resultado que sin índices.
 	listar := consulta(t, "listarTickets")
 	args := func(q string) []any {
-		return []any{nil, true, nil, []string{}, []string{}, nil, nil, false, nil, nil, nil, nil, q, true, []int64{}, []int64{}, nil, 51}
+		return []any{nil, true, nil, []string{}, []string{}, nil, nil, false, nil, nil, nil, nil, nil, nil, q, true, []int64{}, []int64{}, nil, 51}
 	}
 	ids := func(sinIndices bool, q string) ([]int64, time.Duration) {
 		t.Helper()
