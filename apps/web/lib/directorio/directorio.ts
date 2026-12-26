@@ -189,6 +189,16 @@ export function reducirBusqueda(e: EstadoBusqueda | null, a: AccionBusqueda): Es
     }
 }
 
+/**
+ * Los servidores que respondieron pero pueden traer menos de lo que hay, para ofrecer «Buscar otra vez».
+ * Con otro servidor sin responder, la API no dice si a uno que contestó le falta una fila: primero toca
+ * reintentar el que falta y después confirmar los demás. Uno confirmado nunca sale aquí.
+ */
+export function porConfirmar(grupos: readonly GrupoServidor[]): GrupoServidor[] {
+    const todosRespondieron = grupos.every((g) => g.servidor.estado === "ok");
+    return grupos.filter((g) => g.servidor.estado === "ok" && !g.confirmado && (g.incompleto || todosRespondieron));
+}
+
 // Errores -------------------------------------------------------------------------------------------
 
 export type ErrorExterno = {

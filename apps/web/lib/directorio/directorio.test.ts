@@ -17,6 +17,7 @@ import {
     motivoNoFusionar,
     nombreClienteTicket,
     nombresServidores,
+    porConfirmar,
     reducirBusqueda,
     refDeFila,
     respuestaRecortada,
@@ -134,6 +135,16 @@ describe("búsqueda en otros servidores", () => {
         expect(listo(e).grupos[1]?.clientes).toHaveLength(1);
         e = reducirBusqueda(e, { tipo: "reintento_llego", n: 1, servidorUid: ESTE, r: respuesta(true) });
         expect(listo(e).grupos.some((g) => g.incompleto)).toBe(false);
+    });
+
+    it("lo que llegó junto a un servidor caído queda por confirmar; el confirmado, nunca", () => {
+        let e = reducirBusqueda({ n: 1, q: "x", fase: "buscando" }, { tipo: "llego", n: 1, r: primera });
+        // Con uno sin responder, primero toca reintentarlo.
+        expect(porConfirmar(listo(e).grupos)).toEqual([]);
+        e = reducirBusqueda(e, { tipo: "reintento_llego", n: 1, servidorUid: ESTE, r: { data: [], servidores: [servidor(ESTE)], completa: true } });
+        expect(porConfirmar(listo(e).grupos).map((g) => g.servidor.nombre)).toEqual(["Servidor Sur"]);
+        e = reducirBusqueda({ n: 2, q: "x", fase: "buscando" }, { tipo: "llego", n: 2, r: { ...primera, servidores: [servidor(SUR, "ok", 1), servidor(ESTE)], completa: true } });
+        expect(porConfirmar(listo(e).grupos)).toEqual([]);
     });
 
     it("el reintento que falla conserva lo demás y deja decir el error", () => {
