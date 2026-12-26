@@ -141,28 +141,48 @@ func (q *Queries) BorrarDestinatariosTicket(ctx context.Context, arg BorrarDesti
 }
 
 const borrarRemitentesTicket = `-- name: BorrarRemitentesTicket :exec
-WITH suyos AS (
-    UPDATE soporte.correos_entrantes e SET remitente = '', remitente_nombre = '', updated_at = now()
-    WHERE e.ticket_id = $1::bigint AND e.remitente IS DISTINCT FROM $2::text
-      AND (e.remitente = ANY($3::text[])
-           OR EXISTS (SELECT 1 FROM soporte.ticket_mensajes y WHERE y.id = e.mensaje_id AND y.autor_tipo = 'cliente'))
-    RETURNING e.mensaje_id
+WITH suyas AS (
+    SELECT unnest($4::text[]) AS direccion
+    UNION
+    SELECT e.remitente FROM soporte.correos_entrantes e
+    WHERE e.ticket_id = $3::bigint AND (e.motivo = 'remitente_no_verificado'
+          OR EXISTS (SELECT 1 FROM soporte.ticket_mensajes y WHERE y.id = e.mensaje_id AND y.autor_tipo = 'cliente'))
+), recibidos AS (
+    SELECT e.id, e.mensaje_id, 'Correo de ' || e.remitente || ' ' AS encabezado FROM soporte.correos_entrantes e
+    WHERE e.ticket_id = $3::bigint AND e.remitente <> '' AND e.remitente IS DISTINCT FROM $5::text
+      AND e.remitente IN (SELECT s.direccion FROM suyas s)
+), borrados AS (
+    UPDATE soporte.correos_entrantes c SET remitente = '', remitente_nombre = '', updated_at = now()
+    FROM recibidos r WHERE c.id = r.id
 )
-UPDATE soporte.ticket_mensajes m SET autor_nombre = 'Cliente'
-WHERE m.autor_tipo = 'cliente' AND m.id IN (SELECT suyos.mensaje_id FROM suyos)
+UPDATE soporte.ticket_mensajes m SET autor_nombre = $1::text,
+    cuerpo = CASE WHEN m.autor_tipo = 'sistema' AND starts_with(m.cuerpo, r.encabezado)
+                  THEN $2::text || substr(m.cuerpo, length(r.encabezado) + 1) ELSE m.cuerpo END
+FROM recibidos r
+WHERE m.id = r.mensaje_id AND m.ticket_id = $3::bigint AND m.autor_tipo IN ('cliente', 'sistema')
 `
 
 type BorrarRemitentesTicketParams struct {
+	Autor     string
+	Nota      string
 	TicketID  int64
-	Conservar *string
 	Correos   []string
+	Conservar *string
 }
 
-// Los correos que mandó esa persona al ticket: su dirección y su nombre, y el nombre con que firma en la
-// conversación. Son los de sus direcciones y los que entraron como mensaje del cliente, menos los del
-// contacto puesto a mano. El message_id queda (no se importa dos veces).
+// Los correos que mandó esa persona al ticket: su dirección y su nombre en el correo, y en la conversación,
+// el autor y (en las notas de correo) la primera línea, que dice de quién es. Sus direcciones son las que se
+// pasan y las de los correos que entraron como mensaje del cliente o que decían ser del contacto sin
+// verificarse. No se toca lo del contacto puesto a mano, ni las notas que no nacieron de un correo de este
+// ticket. El message_id queda (no se importa dos veces).
 func (q *Queries) BorrarRemitentesTicket(ctx context.Context, arg BorrarRemitentesTicketParams) error {
-	_, err := q.db.Exec(ctx, borrarRemitentesTicket, arg.TicketID, arg.Conservar, arg.Correos)
+	_, err := q.db.Exec(ctx, borrarRemitentesTicket,
+		arg.Autor,
+		arg.Nota,
+		arg.TicketID,
+		arg.Correos,
+		arg.Conservar,
+	)
 	return err
 }
 
