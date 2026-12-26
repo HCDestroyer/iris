@@ -313,6 +313,19 @@ If Argos runs on the same server and Iris reaches it through a private address, 
 `IRIS_ARGOS_REDES_PERMITIDAS` (otherwise the SSRF protection blocks it). If Iris reaches Argos
 through its public HTTPS name, leave it empty.
 
+### Database connections
+
+Each process opens up to a fixed number of connections, whatever the number of CPU cores: worker 36,
+`mensajeria` 28 and API 20. They open on demand, and the total (84) fits in the default
+`max_connections` of Postgres (100). Nothing to configure.
+
+- **To set it by hand:** `IRIS_DB_MAX_CONEXIONES=N` in the `.env`, then `irisctl compose up -d`. It is the
+  limit of **each** of the three processes, so three times N must stay below 100. Under 36 the worker can
+  get stuck waiting for a connection; each process logs a warning at startup if its limit is too low.
+- **Do not add `pool_max_conns` to a URL that `psql` or `pg_dump` also use** (backups): they reject it.
+- **Symptom of too few connections:** `context deadline exceeded` in `irisctl logs worker`, and events
+  that arrive late or not at all.
+
 ### AI assistant network
 
 Each company's admin writes the URL of its AI provider (Settings › AI assistant). Iris connects to it
@@ -322,7 +335,7 @@ from the `mensajeria` service, so the install decides where that URL may point:
 | --- | --- |
 | `IRIS_ASISTENTE_REDES_PERMITIDAS` | Internal networks (CIDR or IP, comma separated) where a provider may live, e.g. the ISP's AI server LAN: `10.20.0.0/24`. **Empty = any private IP** (the previous behaviour, so existing installs keep working). With a list, a non-public IP (private, CGNAT, reserved) is only allowed inside it; public IPs (OpenAI, Anthropic, OpenRouter…) are always allowed. Set it: an empty list lets any company admin probe your LAN |
 | `IRIS_RED_COMPOSE` | The compose subnet (default `172.28.10.0/24`). The compose file passes it to the API, the worker and `mensajeria`. The provider, the PBX (AMI and WSS) and the Iris AI server can **never** point there (Postgres, Redis, MinIO, the API), even if it is inside `IRIS_ASISTENTE_REDES_PERMITIDAS`. The per-IP limits of the public links (surveys, the call «Reject» button, the Wi-Fi link) never count an address of this subnet: with the host proxy outside `IRIS_PROXIES_CONFIABLES`, every client arrives with the gateway's address |
-| `IRIS_ASISTENTE_PERMITIR_LOOPBACK` | `true` only if Ollama runs on the same host as `mensajeria` (false) |
+| `IRIS_ASISTENTE_PERMITIR_LOOPBACK` | `true` only if Ollama listens on the loopback of `mensajeria` itself, i.e. `mensajeria` runs outside Docker (development). In this install `127.0.0.1` inside the container is the container, not the server: for an Ollama on the same server use the server's LAN IP (below) (false) |
 
 Loopback (without the flag above), link-local and cloud metadata are always blocked. The rule is checked
 when the URL is saved and again on every connection, with the IP already resolved, so a name that
@@ -332,6 +345,22 @@ The Iris AI server ([servidor-ia](servidor-ia.md)) and the PBX only use `IRIS_RE
 compose subnet); `IRIS_ASISTENTE_REDES_PERMITIDAS` is only for the companies' AI providers. A failed
 "Test" or model list always answers after the same fixed time (12 s), so its latency does not reveal
 open or closed ports.
+
+**Ollama, Issabel or the Iris AI server on this same server:** in their URL or host (Settings › AI
+assistant, Administration › Integrations › PBX, Iris AI server) write the server's **LAN IP**
+(`hostname -I`, e.g. `192.168.10.5`), never the compose gateway (`172.28.10.1`, the `.1` of
+`IRIS_RED_COMPOSE`). The gateway is inside the compose subnet, so it is always refused
+(`url_no_permitida`, «dirección no permitida»). The service must listen on that LAN IP only: for
+Ollama, `OLLAMA_HOST=192.168.10.5:11434`. Ollama, the Issabel AMI and its WSS have no login of their
+own that protects them from the Internet, so never bind them to `0.0.0.0` on a server that also has a
+public IP. If you must, restrict the port in the firewall (see «Firewall» above: a `DOCKER-USER` or ufw
+rule that allows only the LAN and the compose subnet, e.g. `ufw deny 11434/tcp` for the rest).
+
+For an Ollama used as a company's provider with `IRIS_ASISTENTE_REDES_PERMITIDAS` set, the server's IP
+must also be inside the list (e.g. `192.168.10.5/32`). The list filters by IP, not by port: with that
+`/32`, any company administrator can point the AI provider at any port of this server (SSH, the
+reverse proxy, the API). Add it only when Ollama really runs on this server, and do not publish the
+API on the LAN IP without the firewall rule.
 
 ## 4. Mail (real SMTP)
 
