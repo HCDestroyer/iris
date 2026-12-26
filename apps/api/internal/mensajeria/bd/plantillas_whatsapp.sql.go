@@ -312,15 +312,16 @@ func (q *Queries) CuentasWAParaNoche(ctx context.Context, antes *time.Time) ([]s
 const datosClienteParaPlantilla = `-- name: DatosClienteParaPlantilla :one
 
 SELECT c.nombre, c.codigo, coalesce((SELECT s.plan_nombre FROM integracion.argos_servicios s
-        WHERE s.id = $1::bigint AND s.cliente_id = c.id), '')::text AS plan
+        -- El servicio también es de la empresa: un cliente compartido tiene servicios en varias.
+        WHERE s.id = $1::bigint AND s.cliente_id = c.id AND s.empresa_id = $2), '')::text AS plan
 FROM integracion.argos_clientes c
-WHERE c.id = $2 AND (c.empresa_id = $3 OR $3 = ANY (c.empresas) OR c.sin_servicios)
+WHERE c.id = $3 AND (c.empresa_id = $2 OR $2 = ANY (c.empresas) OR c.sin_servicios)
 `
 
 type DatosClienteParaPlantillaParams struct {
 	ServicioID *int64
-	ClienteID  int64
 	EmpresaID  int64
+	ClienteID  int64
 }
 
 type DatosClienteParaPlantillaRow struct {
@@ -332,7 +333,7 @@ type DatosClienteParaPlantillaRow struct {
 // Datos de Argos para las variables (instantánea; nunca se pide a Argos en el envío).
 // El cliente es de la empresa: la suya, una de sus empresas (compartido) o sin servicios, como en Argos.
 func (q *Queries) DatosClienteParaPlantilla(ctx context.Context, arg DatosClienteParaPlantillaParams) (DatosClienteParaPlantillaRow, error) {
-	row := q.db.QueryRow(ctx, datosClienteParaPlantilla, arg.ServicioID, arg.ClienteID, arg.EmpresaID)
+	row := q.db.QueryRow(ctx, datosClienteParaPlantilla, arg.ServicioID, arg.EmpresaID, arg.ClienteID)
 	var i DatosClienteParaPlantillaRow
 	err := row.Scan(&i.Nombre, &i.Codigo, &i.Plan)
 	return i, err
