@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -165,6 +166,29 @@ func unTicket(ctx context.Context, q *soportebd.Queries, f soportebd.SoporteTick
 }
 
 // Crear -----------------------------------------------------------------------------------------------
+
+// reNotaCorreo: el principio de la nota de un correo que no entró como mensaje del cliente (notaDelCorreo).
+var reNotaCorreo = regexp.MustCompile(`^Correo de \S+ `)
+
+// mensajeSinPersonales: lo que una integración ve de la conversación de un ticket externo. Los mensajes que
+// llegaron por correo llevan la dirección (y el nombre) de quien escribió en el autor, y las notas de correo,
+// también en su primera línea.
+func mensajeSinPersonales(m Mensaje) Mensaje {
+	switch {
+	case m.AutorTipo == "cliente":
+		m.AutorNombre = autorAnonimo
+	case m.AutorTipo == "sistema" && m.Canal == "correo":
+		m.AutorNombre = autorAnonimo
+		m.Cuerpo = reNotaCorreo.ReplaceAllString(m.Cuerpo, notaCorreoAnonima)
+	}
+	return m
+}
+
+// autorAnonimo y notaCorreoAnonima: lo mismo que deja la anonimización (BorrarRemitentesTicket).
+const (
+	autorAnonimo      = "Cliente"
+	notaCorreoAnonima = "Correo de una dirección que Iris no muestra "
+)
 
 // EntradaAuditable: con un cliente externo, el contacto (de esa persona) va como «***» en la auditoría,
 // que no se puede borrar.
@@ -347,14 +371,22 @@ func sinDatosPersonales(f soportebd.SoporteTicket) soportebd.SoporteTicket {
 
 // Fusionar --------------------------------------------------------------------------------------------
 
-// fusionMismoCliente: con un cliente externo de por medio, los dos tickets tienen que ser de la misma ficha
-// (servidor, empresa y cliente), o el otro no tener cliente. Y un ticket con órdenes no se junta con uno de
-// solo atención, que no las puede tener. El 877 de otro servidor no es el clienteId 877.
-func fusionMismoCliente(ctx context.Context, q *soportebd.Queries, a, b soportebd.SoporteTicket) error {
-	if !a.ClienteExterno && !b.ClienteExterno {
+// fusionMismoCliente: con un cliente externo de por medio, el duplicado (que se cierra) solo se junta con:
+//   - externo → externo, de la misma ficha (servidor, empresa y cliente): el 877 de otro servidor no es el
+//     clienteId 877;
+//   - normal sin cliente ni órdenes → externo: el normal queda cerrado y cerrado es final.
+//
+// Un externo nunca se fusiona en uno normal: el caso seguiría en un ticket que sí acepta órdenes, con la
+// dirección de una persona de otro servidor.
+func fusionMismoCliente(ctx context.Context, q *soportebd.Queries, origen, destino soportebd.SoporteTicket) error {
+	if !origen.ClienteExterno && !destino.ClienteExterno {
 		return nil
 	}
-	for _, x := range []soportebd.SoporteTicket{a, b} {
+	if !destino.ClienteExterno {
+		return fusionInvalida(origen.Numero + " es de un cliente de otro servidor Argos (solo atención) y " + destino.Numero +
+			" no: fusiona al revés, o ciérralo aparte")
+	}
+	for _, x := range []soportebd.SoporteTicket{origen, destino} {
 		hay, err := q.TicketTieneOrdenes(ctx, x.ID)
 		if err != nil {
 			return err
@@ -364,13 +396,13 @@ func fusionMismoCliente(ctx context.Context, q *soportebd.Queries, a, b soporteb
 		}
 	}
 	distintos := fusionInvalida("Los tickets son de clientes distintos (uno es de otro servidor Argos)")
-	if a.ClienteExterno != b.ClienteExterno {
-		if a.ClienteID != nil || b.ClienteID != nil {
+	if !origen.ClienteExterno {
+		if origen.ClienteID != nil {
 			return distintos
 		}
 		return nil
 	}
-	fs, err := q.ClientesExternosDeTickets(ctx, []int64{a.ID, b.ID})
+	fs, err := q.ClientesExternosDeTickets(ctx, []int64{origen.ID, destino.ID})
 	if err != nil {
 		return err
 	}
@@ -639,7 +671,8 @@ func (m *Modulo) anonimizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 		if copia.Correo != nil && !mismoTexto(copia.Correo, x.ContactoCorreo) {
 			correos = append(correos, *copia.Correo)
 		}
-		if err := q.BorrarRemitentesTicket(ctx, soportebd.BorrarRemitentesTicketParams{TicketID: x.ID, Correos: noNulo(correos), Conservar: x.ContactoCorreo}); err != nil {
+		if err := q.BorrarRemitentesTicket(ctx, soportebd.BorrarRemitentesTicketParams{TicketID: x.ID, Correos: noNulo(correos), Conservar: x.ContactoCorreo,
+			Autor: autorAnonimo, Nota: notaCorreoAnonima}); err != nil {
 			return Ticket{}, err
 		}
 		if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos: Iris borró sus datos de este ticket."); err != nil {

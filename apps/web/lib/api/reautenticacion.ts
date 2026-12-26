@@ -30,3 +30,10 @@ export function solicitarReautenticacion(): Promise<boolean> {
     });
     return enCurso;
 }
+
+/** ¿El error es un 403 `reautenticacion_requerida` (sesión desde Argos sin la contraseña confirmada)? */
+export function pideReautenticacion(error: unknown): boolean {
+    if (typeof error !== "object" || error === null) return false;
+    const e = error as { estado?: unknown; codigo?: unknown };
+    return e.estado === 403 && e.codigo === CODIGO_REAUTENTICACION;
+}

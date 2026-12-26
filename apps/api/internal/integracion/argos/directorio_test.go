@@ -1038,9 +1038,18 @@ func TestDirectorioSinOrdenes(t *testing.T) {
 	if o := admin.pedir("POST", "/api/v1/ordenes", map[string]any{"tipo": "visita", "ticketId": idSuelto, "direccion": "Zona 1"}); o.status != 201 {
 		t.Fatalf("orden del ticket sin cliente: %d %s", o.status, o.crudo)
 	}
-	for _, par := range [][2]int64{{idSuelto, id}, {id, idSuelto}} {
+	// Tampoco el externo en uno normal sin órdenes: aceptaría después la visita que aquí se rechaza.
+	limpio := int64(admin.pedir("POST", "/api/v1/tickets", map[string]any{"asunto": "Sin cliente ni órdenes"}).cuerpo["id"].(float64))
+	for _, par := range [][2]int64{{idSuelto, id}, {id, idSuelto}, {id, limpio}} {
 		admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", par[0]), map[string]any{"version": x.version(par[0]), "destinoId": par[1]}).problema(t, 422, "fusion_invalida")
 	}
+	// Al revés sí: el normal queda cerrado, no se reabre y no acepta órdenes.
+	if r := admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", limpio), map[string]any{"version": x.version(limpio), "destinoId": id}); r.status != 200 {
+		t.Fatalf("normal sin cliente en el externo: %d %s", r.status, r.crudo)
+	}
+	admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/reabrir", limpio), map[string]any{"version": x.version(limpio), "motivo": "Volvió"}).problema(t, 422, "transicion_invalida")
+	admin.pedir("POST", "/api/v1/ordenes", map[string]any{"tipo": "visita", "ticketId": limpio, "direccion": "Zona 1"}).problema(t, 422, "ticket_cerrado")
+	admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/crear-orden", limpio), map[string]any{"direccion": "Zona 1", "tecnicoId": tecnico}).problema(t, 422, "ticket_cerrado")
 }
 
 // Argos y Horus, con su token, no reciben los datos personales de un cliente que no es del Argos conectado.
@@ -1338,5 +1347,124 @@ func TestDirectorioRefrescarContraAnonimizar(t *testing.T) {
 	if n := x.contar(`SELECT count(*) FROM soporte.ticket_cliente_externo e JOIN soporte.tickets t ON t.id = e.ticket_id WHERE e.ticket_id = ANY($1)
 		AND (e.anonimizado_en IS NOT NULL) <> (t.contacto_nombre IS NULL)`, ids); n != 0 {
 		t.Errorf("tickets con la copia y el contacto en estados distintos: %d", n)
+	}
+}
+
+// Las notas y los mensajes que nacen de un correo llevan la dirección de quien escribió: una integración no
+// la ve, y al anonimizar se borra. Los correos entran por el proceso de verdad.
+func TestDirectorioCorreosDelTicketExterno(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	bg, sis := context.Background(), pruebas.ContextoSistema(x.pool)
+	id, tk := x.crear(sup, uidSur)
+	suyo := tk["contacto"].(map[string]any)["correo"].(string)
+	numero := tk["numero"].(string)
+	const tercero, anterior = "administrador.edificio@example.com", "pedro.de.antes@example.com"
+	var buzon int64
+	if err := x.pool.QueryRow(bg, `INSERT INTO soporte.buzones (empresa_id, nombre, correo, imap_host, imap_puerto, imap_tls, imap_usuario)
+		VALUES (1, 'B', $1, 'x', 993, 'tls', 'u') RETURNING id`, pruebas.Correo("buzon")).Scan(&buzon); err != nil {
+		t.Fatal(err)
+	}
+	hilo := pruebas.Unico()
+	var saliente int64
+	if err := x.pool.QueryRow(bg, `INSERT INTO soporte.ticket_mensajes (ticket_id, empresa_id, publico, autor_tipo, autor_nombre, canal, cuerpo)
+		VALUES ($1, 1, true, 'usuario', 'Ana', 'panel', 'Hola') RETURNING id`, id).Scan(&saliente); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.pool.Exec(bg, `INSERT INTO soporte.correos_salientes (buzon_id, empresa_id, ticket_id, mensaje_id, message_id, destinatario, asunto, estado)
+		VALUES ($1, 1, $2, $3, $4, $5, 'Caso', 'enviado')`, buzon, id, saliente, hilo, suyo); err != nil {
+		t.Fatal(err)
+	}
+	uid := 0
+	llega := func(de, nombre string, verificado bool) {
+		t.Helper()
+		uid++
+		if _, err := x.pool.Exec(bg, `INSERT INTO soporte.correos_entrantes (buzon_id, empresa_id, message_id, uid_validity, uid, remitente, remitente_nombre, asunto, in_reply_to, cuerpo, verificado)
+			VALUES ($1, 1, $2, 1, $3, $4, $5, $6, $7, 'Sigue igual', $8)`, buzon, pruebas.Unico(), uid, de, nombre, "Re: ["+numero+"] Caso", hilo, verificado); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x.sop.ProcesarCorreos(sis, buzon); err != nil {
+			t.Fatal(err)
+		}
+	}
+	llega(suyo, "Pedro Firmante", true)   // mensaje del cliente
+	llega(suyo, "Pedro Firmante", false)  // nota: no verificado
+	llega(tercero, "Administrador", true) // nota: no es el contacto
+	if _, err := x.pool.Exec(bg, "UPDATE soporte.tickets SET contacto_correo = $2 WHERE id = $1", id, anterior); err != nil {
+		t.Fatal(err)
+	}
+	llega(anterior, "Pedro Antes", false) // nota de una dirección que después cambió
+	if _, err := x.pool.Exec(bg, "UPDATE soporte.tickets SET contacto_correo = $2 WHERE id = $1", id, suyo); err != nil {
+		t.Fatal(err)
+	}
+	// Una nota de una persona con el mismo principio: no nació de un correo y no se toca.
+	propia := "Correo de " + suyo + " anotado por la agente"
+	if r := sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/nota-interna", id), map[string]any{"cuerpo": propia}); r.status != 200 {
+		t.Fatalf("nota: %d %s", r.status, r.crudo)
+	}
+
+	if r := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d/mensajes", id), nil); strings.Count(string(r.crudo), "no verificado (el servidor") != 2 || !strings.Contains(string(r.crudo), "Pedro Firmante") || !strings.Contains(string(r.crudo), tercero) {
+		t.Fatalf("la persona ve quién escribió: %s", r.crudo)
+	}
+	// Por HTTP, con los tokens de las dos integraciones (sin notas), y con las notas dadas a propósito.
+	var u identidad.Usuario
+	for _, rol := range []string{"integracion_argos", "integracion_horus"} {
+		var err error
+		if u, err = x.ident.CrearUsuario.Ejecutar(sis, identidad.EntradaCrearUsuario{Nombre: rol, Correo: pruebas.Correo(rol), Tipo: "integracion", Roles: []identidad.AsignacionRol{{Rol: rol}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x.ident.AsignarEmpresaUsuario.Ejecutar(sis, identidad.EntradaEmpresaUsuario{UsuarioID: u.ID, EmpresaID: 1}); err != nil {
+			t.Fatal(err)
+		}
+		tok, err := x.ident.CrearToken.Ejecutar(sis, identidad.EntradaCrearToken{UsuarioID: u.ID, Nombre: rol})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sufijo := range []string{"/mensajes", "/eventos"} {
+			r := x.anonimo().pedir("GET", fmt.Sprintf("/api/v1/tickets/%d%s", id, sufijo), nil, "Authorization", "Bearer "+tok.Valor)
+			if r.status != 200 || strings.Contains(string(r.crudo), "example.com") || strings.Contains(string(r.crudo), "Pedro") ||
+				(sufijo == "/mensajes" && !strings.Contains(string(r.crudo), `"autorNombre":"Cliente"`)) {
+				t.Errorf("%s %s: %d %s", rol, sufijo, r.status, r.crudo)
+			}
+		}
+	}
+	ctx := pruebas.ContextoUsuarioEnEmpresa(x.pool, u.ID, 1, nucleo.PermTicketsVer, nucleo.PermTicketsVerNotas)
+	ctx = contexto.ConActor(ctx, contexto.Actor{Tipo: contexto.ActorIntegracion, ID: u.ID, TokenID: 1, Nombre: "x"}, contexto.PermisosDe(ctx))
+	p, err := x.sop.ListarMensajes.Ejecutar(ctx, soporte.EntradaListarMensajes{ID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notas := 0
+	for _, m := range p.Data {
+		if m.AutorTipo == "sistema" && m.Canal == "correo" {
+			notas++
+		}
+		if m.Cuerpo != propia && (strings.Contains(m.Cuerpo+m.AutorNombre, "example.com") || strings.Contains(m.AutorNombre, "Pedro")) {
+			t.Errorf("la integración ve la dirección: %+v", m)
+		}
+	}
+	if notas != 3 {
+		t.Errorf("notas de correo: %d", notas)
+	}
+
+	// Anonimizar.
+	x.envejecer(id)
+	x.d.con(func() { delete(x.d.nombres, uidSur) })
+	if r := x.refrescar(sup, id); r.cuerpo["resultado"] != "anonimizado" {
+		t.Fatalf("anonimizar: %s", r.crudo)
+	}
+	todo := x.consultarTexto("SELECT string_agg(autor_nombre || '|' || cuerpo, E'\n' ORDER BY id) FROM soporte.ticket_mensajes WHERE ticket_id = $1 AND cuerpo <> $2", id, propia)
+	for _, dato := range []string{suyo, anterior, "Pedro"} {
+		if strings.Contains(todo, dato) {
+			t.Errorf("%q sigue en la conversación: %s", dato, todo)
+		}
+	}
+	// Lo demás queda: la explicación y el texto, la nota de un tercero y la que escribió una persona.
+	if strings.Count(todo, "Correo de una dirección que Iris no muestra no verificado (el servidor de correo") != 2 || strings.Count(todo, "Sigue igual") != 4 ||
+		!strings.Contains(todo, "Correo de "+tercero+" no es el contacto") {
+		t.Errorf("conversación: %s", todo)
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.ticket_mensajes WHERE ticket_id = $1 AND cuerpo = $2", id, propia); n != 1 {
+		t.Error("se tocó una nota que no nació de un correo")
 	}
 }
