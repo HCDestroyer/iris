@@ -2,7 +2,7 @@
 
 import { avisar } from "@iris/ui";
 import type { EstadoChat, MensajeVista, MotorChat, VistaConversacion } from "@iris/sync/chat";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EliminacionesDiferidas, ESPERA_DESHACER_MS } from "@/lib/chat/eliminar-diferido";
 import { abrirChatPanel } from "@/lib/chat/motor";
 import { contadoresFiltros, hayPunto, type FiltroChat } from "@/lib/chat/presentacion";
@@ -132,15 +132,20 @@ function ConMotor({ usuarioId, empresaId, children }: { usuarioId: number; empre
         () => (actual && "error" in actual ? { estado: "error", error: actual.error, reintentar } : { estado: "cargando" }),
         [actual, reintentar],
     );
-    if (!actual || !("motor" in actual)) return <ContextoArranque.Provider value={arranque}>{children}</ContextoArranque.Provider>;
+    const motor = actual && "motor" in actual ? actual.motor : null;
+    const [chat, setChat] = useState<ContextoChatEquipo | null>(null);
+    // Los hijos son el panel entero. Van siempre en el mismo lugar del árbol: si al arrancar el motor (o al
+    // reintentar) cambiara lo que los envuelve, la pantalla se montaría otra vez y se perdería lo escrito.
     return (
-        <ChatActivo motor={actual.motor} yoId={usuarioId} empresaId={empresaId}>
-            {children}
-        </ChatActivo>
+        <ContextoArranque.Provider value={motor ? null : arranque}>
+            <Contexto.Provider value={motor ? chat : null}>{children}</Contexto.Provider>
+            {motor ? <ChatActivo motor={motor} yoId={usuarioId} empresaId={empresaId} publicar={setChat} /> : null}
+        </ContextoArranque.Provider>
     );
 }
 
-function ChatActivo({ motor, yoId, empresaId, children }: { motor: MotorChat; yoId: number; empresaId: number | undefined; children: ReactNode }) {
+/** El chat ya arrancado: vive junto al panel (no lo envuelve) y publica su valor. */
+function ChatActivo({ motor, yoId, empresaId, publicar }: { motor: MotorChat; yoId: number; empresaId: number | undefined; publicar: (valor: ContextoChatEquipo | null) => void }) {
     const { puede } = useSesion();
     const estado = useSyncExternalStore(motor.suscribir, motor.obtenerEstado, motor.obtenerEstado);
 
@@ -338,5 +343,8 @@ function ChatActivo({ motor, yoId, empresaId, children }: { motor: MotorChat; yo
         }),
         [motor, estado, yoId, puedeEnviar, puedeSupervisar, resumen, enVivo, reintentar, eliminando, eliminar, vaciar, panel, abrirPanel, cerrarPanel, elegirEnPanel, borradores],
     );
-    return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+    // Antes de pintar: el panel ve el valor en el mismo cuadro.
+    useLayoutEffect(() => publicar(valor), [publicar, valor]);
+    useLayoutEffect(() => () => publicar(null), [publicar]);
+    return null;
 }

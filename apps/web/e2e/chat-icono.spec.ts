@@ -94,3 +94,24 @@ test.describe("ícono del chat del equipo en el encabezado", () => {
         await expect(dialogo).toContainText("Pide a un administrador de Iris");
     });
 });
+
+// El chat arranca después de la pantalla. Al arrancar no puede volver a montarla: se perdía lo escrito en ese rato.
+test("al arrancar el chat, la pantalla no se monta otra vez y lo escrito se queda", async ({ page, baseURL }) => {
+    await simularApi(page, { chat: true });
+    await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+    await page.addInitScript(() => {
+        const escribir = () => {
+            const campo = document.querySelector<HTMLInputElement>("input[name=asunto]");
+            if (!campo) return void requestAnimationFrame(escribir);
+            campo.dataset.primero = "";
+            campo.focus();
+            document.execCommand("insertText", false, "Sin internet");
+        };
+        requestAnimationFrame(escribir);
+    });
+    await page.goto("/tickets/nuevo");
+    await expect(botonChat(page)).toHaveAttribute("data-estado", "listo");
+    const asunto = page.getByLabel("Asunto");
+    await expect(asunto).toHaveAttribute("data-primero", "");
+    await expect(asunto).toHaveValue("Sin internet");
+});
