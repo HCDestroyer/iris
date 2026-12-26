@@ -4,14 +4,15 @@ import { Boton, ErrorFormulario } from "@iris/ui";
 import { RotateCw } from "lucide-react";
 import { mensajeDeError } from "@/lib/api/errores";
 import { errorDeCliente } from "@/lib/clientes/errores";
+import { errorExterno } from "@/lib/directorio/directorio";
 
 /**
  * Error del servidor al crear un ticket u orden con cliente de Argos: los de la verificación del
  * cliente (otra empresa, Argos caído, cuota) en palabras claras y con «Reintentar» (vuelve a
  * enviar el formulario) cuando sirve; el resto, título y detalle del problem+json.
  */
-export function ErrorAlta({ error, que }: { error: unknown; que: string }) {
-    const cliente = errorDeCliente(error);
+export function ErrorAlta({ error, que, externo = false }: { error: unknown; que: string; /** El cliente es de otro servidor Argos: vale el mensaje de la API. */ externo?: boolean }) {
+    const cliente = externo ? null : errorDeCliente(error);
     if (cliente) {
         return (
             <ErrorFormulario
@@ -29,6 +30,20 @@ export function ErrorAlta({ error, que }: { error: unknown; que: string }) {
         );
     }
     const m = mensajeDeError(error);
+    if (externo && errorExterno(error).reintentable) {
+        return (
+            <ErrorFormulario
+                titulo={`No se pudo crear ${que}`}
+                detalle={m.detalle ?? m.titulo}
+                accion={
+                    <Boton type="submit" variante="secundario" tamano="sm">
+                        <RotateCw />
+                        Reintentar
+                    </Boton>
+                }
+            />
+        );
+    }
     return <ErrorFormulario titulo={`No se pudo crear ${que}`} detalle={[m.titulo, m.detalle].filter(Boolean).join(". ")} />;
 }
 

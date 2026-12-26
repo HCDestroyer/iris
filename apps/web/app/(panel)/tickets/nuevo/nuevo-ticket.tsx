@@ -9,8 +9,11 @@ import { ErrorAlta, errorEnCliente } from "@/componentes/clientes/error-alta";
 import { SelectorCliente, type SeleccionCliente } from "@/componentes/clientes/selector-cliente";
 import { useCategorias } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
+import { ErrorApi } from "@/lib/api/errores";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { vincularTicketCentralita } from "@/lib/centralita/api";
+import { claveExterno, errorExterno, refDeFicha, type SeleccionExterna } from "@/lib/directorio/directorio";
+import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
 import { erroresACampos } from "@/lib/formularios";
 import { useSesion } from "@/lib/sesion";
 import { entradaCrearTicket, esquemaCrearTicket, type DatosCrearTicket, type EntradaFormCrear } from "@/lib/tickets/esquemas";
@@ -22,6 +25,9 @@ function llamadaDeLaUrl(): string | null {
     const id = new URLSearchParams(window.location.search).get("llamada");
     return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }
+
+/** La empresa activa cambió con el formulario abierto: el ticket iría a la otra. No se manda. */
+const cambioDeEmpresa = () => new ErrorApi({ estado: 0, codigo: "empresa_cambio", titulo: "Cambiaste de empresa", detalle: "Vuelve a buscar al cliente y crea el ticket en la empresa que ves arriba." });
 
 const VACIO: EntradaFormCrear = {
     asunto: "",
@@ -42,12 +48,16 @@ export function NuevoTicket() {
     const listaCategorias = categorias.estado === "listo" ? categorias.datos.filter((c) => c.activa) : [];
     const [seleccion, setSeleccion] = useState<SeleccionCliente | null>(null);
     const cliente = seleccion?.cliente ?? null;
+    // Cliente de otro servidor Argos (solo atención): aparte del propio, nunca como `clienteId`.
+    const [externo, setExterno] = useState<SeleccionExterna | null>(null);
+    const empresa = useEmpresaPantalla();
     const [apagado, setApagado] = useState(false);
     // Búsqueda sin elegir o «Cambiar cliente» abierto: no se manda ni el anterior ni ninguno.
     const [clienteAMedias, setClienteAMedias] = useState<string | null>(null);
     const [errorGeneral, setErrorGeneral] = useState<unknown>(null);
     // La misma clave al reintentar sin respuesta (otra solo si la API contestó).
-    const clave = useClaveIdempotencia();
+    // Otro cliente externo es otro intento: con la clave de antes la API respondería por el anterior.
+    const clave = useClaveIdempotencia(externo ? `${claveExterno(refDeFicha(externo.ficha))}:${externo.servicio?.id ?? ""}` : null);
     const form = useForm<EntradaFormCrear, unknown, DatosCrearTicket>({ resolver: zodResolver(esquemaCrearTicket), defaultValues: VACIO });
     const errores = form.formState.errors;
     const buscarCliente = puede(["clientes.ver"]);
@@ -63,16 +73,25 @@ export function NuevoTicket() {
     async function crear(datos: DatosCrearTicket) {
         if (clienteAMedias) return;
         setErrorGeneral(null);
+        if (!empresa.vigente()) {
+            setSeleccion(null);
+            setExterno(null);
+            setErrorGeneral(cambioDeEmpresa());
+            return;
+        }
         try {
-            const cuerpo = entradaCrearTicket({
-                ...datos,
-                ...(cliente ? { clienteId: cliente.id } : {}),
-                ...(seleccion?.servicio ? { servicioId: seleccion.servicio.id } : {}),
-            });
+            const cuerpo = entradaCrearTicket(
+                {
+                    ...datos,
+                    ...(cliente ? { clienteId: cliente.id } : {}),
+                    ...(seleccion?.servicio ? { servicioId: seleccion.servicio.id } : {}),
+                },
+                externo ? { ...refDeFicha(externo.ficha), ...(externo.servicio ? { servicioId: externo.servicio.id } : {}) } : undefined,
+            );
             if (cliente) {
                 delete cuerpo.contacto;
             }
-            const ticket = await resolver(api().POST("/api/v1/tickets", { body: cuerpo, params: { header: { "Idempotency-Key": clave.actual() } } }));
+            const ticket = await resolver(api().POST("/api/v1/tickets", { body: cuerpo, headers: empresa.cabeceras, params: { header: { "Idempotency-Key": clave.actual() } } }));
             avisar({ titulo: `Ticket ${ticket.numero} creado` });
             if (llamada) {
                 try {
@@ -99,7 +118,7 @@ export function NuevoTicket() {
             alEnviar={(e) => void form.handleSubmit(crear)(e)}
             navegar={router.push}
             volverA="/tickets"
-            sucio={form.formState.isDirty || seleccion !== null}
+            sucio={form.formState.isDirty || seleccion !== null || externo !== null}
             barra={{
                 textoGuardar: "Crear ticket",
                 textoEnviando: "Creando…",
@@ -107,7 +126,7 @@ export function NuevoTicket() {
                 faltan: clienteAMedias ? ["el cliente"] : [],
                 ...(clienteAMedias ? { motivo: clienteAMedias } : {}),
             }}
-            error={errorGeneral ? <ErrorAlta error={errorGeneral} que="el ticket" /> : null}
+            error={errorGeneral ? <ErrorAlta error={errorGeneral} que="el ticket" externo={externo !== null} /> : null}
         >
             {llamada ? (
                 <Aviso tono="info" titulo="Desde una llamada de la centralita" data-slot="ticket-desde-llamada">
@@ -146,11 +165,18 @@ export function NuevoTicket() {
                         }}
                         alConectorApagado={setApagado}
                         alBuscarSinElegir={setClienteAMedias}
-                        error={errorEnCliente(errorGeneral)}
-                        ayuda={cliente ? undefined : "Opcional: si no es cliente, captura el contacto abajo."}
+                        externo={{
+                            valor: externo,
+                            alCambiar: (v) => {
+                                setExterno(v);
+                                setErrorGeneral(null);
+                            },
+                        }}
+                        error={externo ? (errorGeneral && errorExterno(errorGeneral).enCliente ? "No se puede abrir el ticket con este cliente: elige otro." : undefined) : errorEnCliente(errorGeneral)}
+                        ayuda={cliente || externo ? undefined : "Opcional: si no es cliente, captura el contacto abajo."}
                     />
                 ) : null}
-                {cliente ? null : (
+                {cliente || externo ? null : (
                     <fieldset className="grid gap-3 border-t border-separador pt-4">
                         <legend className="px-1 text-sm font-medium">{apagado || !buscarCliente ? "Datos de contacto" : "Contacto (si no es cliente de Argos)"}</legend>
                         <Campo etiqueta="Nombre" maxLength={120} autoComplete="off" error={errores.contacto?.nombre?.message} {...form.register("contacto.nombre")} />

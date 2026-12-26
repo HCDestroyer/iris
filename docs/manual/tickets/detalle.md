@@ -19,6 +19,16 @@ Es la hoja completa de un caso: los datos del cliente, la conversación con él,
 9. Si dos tickets son el mismo caso, usa **Fusionar** y escribe el número del ticket que se queda (por ejemplo TK-000123).
 10. **Reabrir** devuelve un ticket resuelto a abierto. **Cerrar** lo termina; si no estaba resuelto, pide el motivo.
 
+## Si el cliente es de otro servidor Argos
+
+La tarjeta **Cliente** dice de qué servidor es y lleva la etiqueta **Solo atención**: las visitas, los cobros, las activaciones y los equipos se hacen en su Argos, así que aquí no hay **Crear orden**.
+
+- **Llamar:** marca su teléfono.
+- **Actualizar:** vuelve a leer sus datos en su servidor. Iris también lo hace al abrir el ticket si la copia tiene más de 15 minutos. **Datos leídos hace…** dice de cuándo son.
+- **Ver dirección:** la lee en ese momento. Iris no la guarda.
+- **Tickets anteriores:** los demás tickets de esa misma persona.
+- **Este cliente ya no existe en su servidor:** Iris borró sus datos de este ticket. La conversación y el historial siguen.
+
 ## Qué significa cada estado
 
 - **Nuevo**, **Abierto**, **En espera**, **Resuelto** y **Cerrado:** igual que en la [Bandeja de tickets](/manual/tickets/lista).
@@ -45,5 +55,6 @@ Se detiene el plazo de resolución, no el de primera respuesta.
 ## Permisos necesarios
 
 - Ver: `tickets.ver`. Ver notas internas: `tickets.ver_notas`.
+- Actualizar los datos y ver la dirección de un cliente de otro servidor Argos: `clientes.directorio`. Sin él ves la última copia.
 - Cada acción tiene su permiso: `tickets.responder`, `tickets.nota_interna`, `tickets.asignar`, `tickets.escalar`, `tickets.poner_en_espera`, `tickets.reanudar`, `tickets.resolver`, `tickets.reabrir`, `tickets.cerrar`, `tickets.fusionar` y `tickets.crear_orden`.
 - Los roles **Soporte** y **Supervisor** tienen todos. **Despacho** puede ver, crear, asignar y dejar notas internas.

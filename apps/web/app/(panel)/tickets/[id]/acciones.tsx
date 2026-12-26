@@ -46,6 +46,7 @@ import type { Usuario } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
+import { esExterno } from "@/lib/directorio/directorio";
 import { erroresACampos } from "@/lib/formularios";
 import type { Permiso } from "@/lib/menu";
 import { useSesion } from "@/lib/sesion";
@@ -163,7 +164,8 @@ export function BarraAcciones({ ticket, usuarios, alHecho, recargar, inicial }: 
     const enBarra = EN_BARRA.filter((a) => disponibles.includes(a));
     const puedeResolver = disponibles.includes("resolver");
     const resto = disponibles.filter((a) => !EN_BARRA.includes(a) && !EN_CONVERSACION.includes(a) && a !== "resolver");
-    const crearOrden = ticket.estado !== "cerrado" && puede(["ordenes.crear"]);
+    // Cliente de otro servidor Argos: solo atención, sin órdenes (422 `ticket_solo_atencion`).
+    const crearOrden = ticket.estado !== "cerrado" && !esExterno(ticket) && puede(["ordenes.crear"]);
     if (enBarra.length === 0 && !puedeResolver && resto.length === 0 && !crearOrden) {
         return null;
     }

@@ -29,11 +29,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
+import { InsigniaServidor } from "@/componentes/clientes/directorio";
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { pieListaFilas } from "@/componentes/pie-lista";
 import { nombreCategoria, nombreUsuario, type Categoria, type Usuario } from "@/componentes/tickets/catalogos";
 import { InsigniaEstadoTicket, InsigniaPrioridad, SlaVisible, useAhora } from "@/componentes/tickets/insignias";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
+import { servidorDeTicket } from "@/lib/directorio/directorio";
 import { formatearFecha, haceCuanto } from "@/lib/fechas";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
@@ -288,6 +290,7 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
                     const { tipo, reloj } = relojPrincipal(t);
                     const marcado = elegidos.has(t.id);
                     const categoria = t.categoriaId !== null ? nombreCategoria(categorias, t.categoriaId) : undefined;
+                    const servidor = servidorDeTicket(t);
                     return (
                         <FilaLista
                             key={t.id}
@@ -313,6 +316,7 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
                             }
                             extremo={
                                 <>
+                                    {servidor ? <InsigniaServidor nombre={servidor} /> : null}
                                     <InsigniaEstadoTicket estado={t.estado} />
                                     <InsigniaPrioridad prioridad={t.prioridad} />
                                     <SlaVisible reloj={reloj} tipo={tipo} ahora={ahora} compacto />
@@ -396,8 +400,10 @@ function VistaTicket({
     alCerrar: () => void;
 }) {
     const { tipo, reloj } = relojPrincipal(t);
+    const servidor = servidorDeTicket(t);
     const datos: [string, ReactNode][] = [
         ["Cliente", t.contacto.nombre ?? "—"],
+        ...(servidor ? ([["Servidor", `${[servidor, t.clienteExterno?.empresaNombre].filter(Boolean).join(" · ")} (solo atención)`]] satisfies [string, ReactNode][]) : []),
         ["Categoría", categoria ?? "Sin categoría"],
         ["Responsable", responsable],
         ["Creado", formatearFecha(t.creadoEn) ?? "—"],

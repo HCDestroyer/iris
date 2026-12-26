@@ -35,6 +35,7 @@ import {
     useAhora,
 } from "@/componentes/tickets/insignias";
 import { api, resolver } from "@/lib/api/cliente";
+import { contactoConServidor, esExterno, ticketTrasRefresco } from "@/lib/directorio/directorio";
 import { useNombreEnMigas } from "@/componentes/migas-panel";
 import { ErrorApi } from "@/lib/api/errores";
 import { formatearFecha, haceCuanto } from "@/lib/fechas";
@@ -53,7 +54,7 @@ import {
 } from "@/lib/tickets/presentacion";
 import { correoRetenido } from "@/lib/tickets/mensajes";
 import { describirSla, relojPrincipal, type Ticket } from "@/lib/tickets/sla";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { BarraAcciones, Redactor } from "./acciones";
 
 type Mensaje = Schema<"Mensaje">;
@@ -140,6 +141,11 @@ function Detalle({ id }: { id: number }) {
         "conversacion",
     );
     const accionUrl = useSearchParams().get("accion");
+    // El ticket de ahora, para no pisar con un refresco del cliente lo que cambió mientras se leía.
+    const actual = useRef<Ticket | null>(null);
+    useEffect(() => {
+        actual.current = ticket.estado === "listo" ? ticket.datos : null;
+    });
 
     if (ticket.estado === "cargando") {
         return (
@@ -202,7 +208,7 @@ function Detalle({ id }: { id: number }) {
                 <FranjaFicha
                     icono={LifeBuoy}
                     titulo={t.asunto}
-                    detalle={[t.numero, t.contacto.nombre, categoria, `llegó por ${ORIGENES[t.origen].toLowerCase()}`].filter(Boolean).join(" · ")}
+                    detalle={[t.numero, contactoConServidor(t), categoria, `llegó por ${ORIGENES[t.origen].toLowerCase()}`].filter(Boolean).join(" · ")}
                     manual={<BotonManualPantalla />}
                     insignias={
                         <>
@@ -284,7 +290,8 @@ function Detalle({ id }: { id: number }) {
                                     </Conversacion>
                                 ),
                             },
-                            ...(puede(["ordenes.ver", "ordenes.ver_propias"])
+                            // Un ticket de un cliente de otro servidor no lleva órdenes: las visitas se hacen en su Argos.
+                            ...(!esExterno(t) && puede(["ordenes.ver", "ordenes.ver_propias"])
                                 ? [
                                       {
                                           id: "ordenes" as const,
@@ -416,7 +423,15 @@ function Detalle({ id }: { id: number }) {
                             cambios.
                         </Aviso>
                     )}
-                    <FichaCliente ticket={t} enlaces={enlaces} />
+                    <FichaCliente
+                        ticket={t}
+                        enlaces={enlaces}
+                        alRefrescarExterno={(leido, resultado) => {
+                            if (actual.current) ticket.reemplazar(ticketTrasRefresco(actual.current, leido));
+                            // Al borrar sus datos, Iris deja una nota en la conversación.
+                            if (resultado === "anonimizado") void mensajes.refrescar();
+                        }}
+                    />
                     <TicketsHijos ticketId={t.id} />
                     {puede(["encuestas.ver"]) ? (
                         <TarjetaEncuesta

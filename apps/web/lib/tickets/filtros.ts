@@ -1,5 +1,6 @@
 import type { operations } from "@iris/contratos";
 import { leerLocalJson, escribirLocal } from "../almacen";
+import type { RefExterna } from "../directorio/directorio";
 import { ORDEN_ESTADOS, ORDEN_PRIORIDADES, type EstadoTicket, type Prioridad } from "./presentacion";
 
 export type ConsultaTickets = NonNullable<operations["listarTickets"]["parameters"]["query"]>;
@@ -43,6 +44,11 @@ export function consultaDeFiltros(f: Filtros, usuarioId: number): ConsultaTicket
         consulta.q = q.slice(0, 120);
     }
     return consulta;
+}
+
+/** Historial de un cliente de otro servidor Argos: el filtro nunca es solo el número de cliente. */
+export function consultaExterna(r: RefExterna): Pick<ConsultaTickets, "servidorUid" | "clienteExternoId"> {
+    return { servidorUid: r.servidorUid, clienteExternoId: r.clienteId };
 }
 
 export type Vista = { id: string; nombre: string; filtros: Filtros; propia: boolean };
