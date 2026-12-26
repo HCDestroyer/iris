@@ -376,6 +376,21 @@ test.describe("compartir números entre empresas", () => {
         await expect(page).toHaveURL(/\/administracion\/numeros$/);
     });
 
+    test("sin `canales.prestar` (un supervisor) no hay «Compartir» ni se entra: prestar es de administración", async ({ page }) => {
+        await abrir(page, "/administracion/numeros", { meta: { prestamos: true }, sinPermisos: ["canales.prestar"] });
+        await expect(page.locator('[data-numero="2"] [data-insignia="compartido"]')).toContainText("Compartido con 1 empresa");
+        await page.getByRole("button", { name: /^Acciones de / }).first().click();
+        await expect(page.getByRole("menuitem", { name: "Configurar" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Compartir" })).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await page.goto("/administracion/numeros/2/configurar");
+        const ficha = page.locator('[data-slot="ficha-numero"]');
+        await expect(ficha.getByRole("tab", { name: /Uso y horario/ })).toBeVisible();
+        await expect(ficha.getByRole("tab", { name: /Compartir/ })).toHaveCount(0);
+        await page.goto("/administracion/numeros/2/compartir");
+        await expect(page.getByText("No tienes permiso para ver esta sección")).toBeVisible();
+    });
+
     test("sin `canales.configurar` no hay «Compartir» ni se entra", async ({ page }) => {
         await abrir(page, "/administracion/numeros", { meta: { prestamos: true } }, CREDENCIALES_WA.correo);
         await expect(page.locator('[data-numero="2"] [data-insignia="compartido"]')).toContainText("Compartido con 1 empresa");
@@ -411,7 +426,7 @@ test.describe("bandeja con números compartidos", () => {
         await page.getByRole("menuitem", { name: /Pasar a otra empresa/ }).click();
         const dialogo = page.getByRole("dialog", { name: "Pasar a otra empresa" });
         await expect(dialogo).toContainText("aquí queda de solo lectura");
-        // Las empresas las da /empresas-destino (con conversaciones.transferir), nunca /prestamos.
+        // Las empresas las da /empresas-destino (con canales.prestar), nunca /prestamos.
         expect(lecturas).toContain("/api/v1/mensajeria/conversaciones/41/empresas-destino");
         expect(lecturas.some((r) => r.includes("/prestamos"))).toBe(false);
         await dialogo.getByRole("textbox", { name: /Nota para quien la recibe/ }).fill("Es cliente de ustedes");
@@ -463,6 +478,19 @@ test.describe("bandeja con números compartidos", () => {
         await conv.getByRole("button", { name: "Más acciones" }).click();
         await expect(page.getByRole("menuitem", { name: /Pasar a/ }).first()).toBeVisible();
         await expect(page.getByRole("menuitem", { name: /Pasar a otra empresa/ })).toHaveCount(0);
+    });
+
+    test("sin `canales.prestar` (un supervisor), no se ofrece ni se piden las empresas", async ({ page }) => {
+        const lecturas: string[] = [];
+        page.on("request", (r) => lecturas.push(new URL(r.url()).pathname));
+        await page.clock.setFixedTime(new Date(AHORA_CONV));
+        await abrir(page, "/administracion", { meta: { prestamos: true }, sinPermisos: ["canales.prestar"] });
+        await page.goto("/conversaciones?c=41");
+        const conv = page.getByRole("region", { name: "Conversación con Carlos Ruiz" });
+        await conv.getByRole("button", { name: "Más acciones" }).click();
+        await expect(page.getByRole("menuitem", { name: /Pasar a/ }).first()).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: /Pasar a otra empresa/ })).toHaveCount(0);
+        expect(lecturas.some((r) => r.endsWith("/empresas-destino"))).toBe(false);
     });
 
     test("sin permisos para pasar, no se ofrece", async ({ page }) => {

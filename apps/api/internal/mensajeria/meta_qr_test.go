@@ -734,7 +734,7 @@ func nuevoPrestamoCon(t *testing.T, ajustar func(*mensajeria.Config), usos ...st
 	if len(usos) == 0 {
 		usos = []string{"soporte", "avisos"}
 	}
-	pr := b.api(b.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", b.canal.ID), map[string]any{"empresaId": 2, "usos": usos, "colaId": p.cola2})
+	pr := b.api(b.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", b.canal.ID), map[string]any{"empresaId": 2, "usos": usos, "colaId": p.cola2})
 	b.exigir(pr, http.StatusOK, "estado", "activo", "empresaId", "2")
 	return p
 }
@@ -825,7 +825,7 @@ func TestPrestamoRuteo(t *testing.T) {
 	// Un préstamo solo para avisos no recibe por coincidencia de cliente.
 	r := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil)
 	ver := r.cuerpo["data"].([]any)[0].(map[string]any)["version"]
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"avisos"},
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"avisos"},
 		"colaId": p.cola2, "version": ver}), http.StatusOK)
 	n6 := numeroCliente()
 	p.clienteArgos(2, n6)
@@ -921,7 +921,7 @@ func TestPrestamoVisibilidad(t *testing.T) {
 	}
 	// La dueña pasa la suya a la empresa 2: desde ahí solo la ve la 2 (con los mensajes del cliente).
 	d := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c1), nil)
-	pe := p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c1), map[string]any{"version": d.cuerpo["version"], "empresaId": 2,
+	pe := p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c1), map[string]any{"version": d.cuerpo["version"], "empresaId": 2,
 		"nota": "Es cliente de Cable Norte"})
 	p.exigir(pe, http.StatusOK, "soloLectura", "true")
 	if n := p.contar(`SELECT count(*) FROM mensajeria.conversaciones WHERE id = $1 AND contacto_argos_id IS NULL AND identidad_verificada_en IS NULL`, c1); n != 1 {
@@ -963,15 +963,17 @@ func TestPrestamoVisibilidad(t *testing.T) {
 	if o := p.outbox("conversacion.empresa_asignada", fmt.Sprint(c1)); o[len(o)-1]["motivo"] != "pasada" {
 		t.Fatalf("empresa_asignada: %v", o)
 	}
-	// Solo la dueña pasa, y solo a quien usa el número.
-	v2 := p.api(p.sup2, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c2), nil)
-	p.exigir(p.api(p.sup2, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c2), map[string]any{"version": v2.cuerpo["version"], "empresaId": 1}),
+	// Solo la dueña pasa (aunque quien lo intente sea admin de las dos), y solo a quien usa el número.
+	adm2 := p.persona([]int64{2}, rolBase("admin"))
+	adm2.empresa = 2
+	v2 := p.api(adm2, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c2), nil)
+	p.exigir(p.api(adm2, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c2), map[string]any{"version": v2.cuerpo["version"], "empresaId": 1}),
 		http.StatusUnprocessableEntity)
 	n := numeroCliente()
 	p.texto(n, "wamid.v3-"+pruebas.Unico(), "Hola")
 	c3, _, _ := p.convDe(n)
 	d = p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c3), nil)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c3), map[string]any{"version": d.cuerpo["version"], "empresaId": 99}),
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c3), map[string]any{"version": d.cuerpo["version"], "empresaId": 99}),
 		http.StatusUnprocessableEntity)
 }
 
@@ -996,12 +998,17 @@ func TestPrestamoRevocar(t *testing.T) {
 	if pr["conversacionesAbiertas"].(float64) != 1 || pr["avisosProgramados"].(float64) != 1 {
 		t.Fatalf("préstamo: %v", pr)
 	}
-	// Solo la dueña revoca, con motivo.
-	p.exigir(p.api(p.sup2, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"], "motivo": "Ya no"}),
+	// Solo administración revoca (un supervisor de la dueña, 403), solo la dueña (un admin que trabaja
+	// en la 2, 404) y con motivo.
+	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"],
+		"motivo": "Cable Norte tiene su propio número"}), http.StatusForbidden)
+	adm2 := p.persona([]int64{2}, rolBase("admin"))
+	adm2.empresa = 2
+	p.exigir(p.api(adm2, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"], "motivo": "Ya no"}),
 		http.StatusNotFound)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"], "motivo": "No"}),
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"], "motivo": "No"}),
 		http.StatusUnprocessableEntity)
-	r := p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"],
+	r := p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"],
 		"motivo": "Cable Norte tiene su propio número"})
 	p.exigir(r, http.StatusOK, "estado", "revocado")
 	if _, _, estado := p.convDe(n); estado != "resuelta" {
@@ -1056,7 +1063,7 @@ func TestPrestamoUsos(t *testing.T) {
 	}
 	p.exigir(p.api(admin2, http.MethodGet, fmt.Sprintf("/canales/%d", p.canal.ID), nil), http.StatusOK, "phoneNumberId", "", "empresaId", "2")
 	// Quien lo usa no lo presta, no ve sus préstamos ni configura su uso.
-	p.exigir(p.api(p.sup2, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 1, "usos": []string{"avisos"}}),
+	p.exigir(p.api(admin2, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 1, "usos": []string{"avisos"}}),
 		http.StatusNotFound)
 	p.exigir(p.api(p.sup2, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil), http.StatusNotFound)
 	p.exigir(p.api(p.sup2, http.MethodPost, fmt.Sprintf("/canales/%d/configurar", p.canal.ID), map[string]any{"version": 1, "usos": []string{"avisos"}, "avisosEmpresa": false, "colaId": nil}),
@@ -1100,7 +1107,7 @@ func TestPrestamoUsos(t *testing.T) {
 	}
 	// Sin el uso avisos: no puede marcarlo.
 	pr := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil).cuerpo["data"].([]any)[0].(map[string]any)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
 		"colaId": p.cola2, "version": pr["version"]}), http.StatusOK, "avisosEmpresa", "false")
 	v := p.api(p.sup2, http.MethodGet, "/conversaciones/canales", nil)
 	for _, x := range v.cuerpo["data"].([]any) {
@@ -1113,16 +1120,16 @@ func TestPrestamoUsos(t *testing.T) {
 		t.Fatalf("avisos sin el uso: %v", u.cuerpo)
 	}
 	// Prestar a la misma empresa dueña o a una que no existe: 422.
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 1, "usos": []string{"soporte"}}),
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 1, "usos": []string{"soporte"}}),
 		http.StatusUnprocessableEntity)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 9999, "usos": []string{"soporte"}}),
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 9999, "usos": []string{"soporte"}}),
 		http.StatusUnprocessableEntity)
 	// Una cola de otra empresa: 422.
 	pr = p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil).cuerpo["data"].([]any)[0].(map[string]any)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
 		"colaId": p.cola, "version": pr["version"]}), http.StatusUnprocessableEntity)
 	// Opciones: la empresa 2 con su cola.
-	o := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos/opciones", p.canal.ID), nil)
+	o := p.api(p.adminPrestamo(), http.MethodGet, fmt.Sprintf("/canales/%d/prestamos/opciones", p.canal.ID), nil)
 	p.exigir(o, http.StatusOK)
 	if !strings.Contains(cadena(o.cuerpo), fmt.Sprintf(`"id":%d`, p.cola2)) {
 		t.Fatalf("opciones: %v", o.cuerpo)
@@ -1137,7 +1144,7 @@ func TestPrestamoUsos(t *testing.T) {
 		t.Fatal("no fue a la 2")
 	}
 	pr = p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil).cuerpo["data"].([]any)[0].(map[string]any)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"avisos"},
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"avisos"},
 		"colaId": p.cola2, "version": pr["version"]}), http.StatusOK)
 	pl := p.api(p.sup2, http.MethodPost, fmt.Sprintf("/conversaciones/%d/mensajes", cid), map[string]any{"id": uuid.Must(uuid.NewV7()).String(),
 		"plantilla": map[string]any{"codigo": "bienvenida", "variables": map[string]any{"nombre": "Ana"}}})
@@ -1169,7 +1176,7 @@ func TestPrestamoErrores(t *testing.T) {
 	}
 	// Pasar la de la dueña: la 2 ya tiene una de ese teléfono.
 	d = p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c1), nil)
-	r := p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c1), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
+	r := p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c1), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
 	if r.status != http.StatusConflict || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "conversacion_existente") {
 		t.Fatalf("conversación existente: %d %v", r.status, r.cuerpo)
 	}
@@ -1181,7 +1188,7 @@ func TestPrestamoErrores(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c2), nil)
-	r = p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c2), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
+	r = p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c2), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
 	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "conversacion_con_vinculos") {
 		t.Fatalf("con vínculos: %d %v", r.status, r.cuerpo)
 	}
@@ -1198,7 +1205,7 @@ func TestPrestamoErrores(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c3), nil)
-	r = p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c3), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
+	r = p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c3), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
 	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "conversacion_con_vinculos") {
 		t.Fatalf("con prospecto ligado: %d %v", r.status, r.cuerpo)
 	}
@@ -1206,14 +1213,14 @@ func TestPrestamoErrores(t *testing.T) {
 	admin := p.persona([]int64{1}, rolBase("admin"))
 	p.exigir(p.api(admin, http.MethodPost, fmt.Sprintf("/canales/%d/desactivar", p.canal.ID), nil), http.StatusOK)
 	pr := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil).cuerpo["data"].([]any)[0].(map[string]any)
-	r = p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
+	r = p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
 		"version": pr["version"]})
 	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "canal_inactivo") {
 		t.Fatalf("inactivo: %d %v", r.status, r.cuerpo)
 	}
 	// Versión vieja del préstamo: 409.
 	p.exigir(p.api(admin, http.MethodPost, fmt.Sprintf("/canales/%d/activar", p.canal.ID), nil), http.StatusOK)
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
 		"version": 0}), http.StatusConflict)
 }
 
@@ -1230,12 +1237,12 @@ func TestPrestamoEmpresaRetirada(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = p.bd.Exec(p.ctx, `UPDATE nucleo.empresas SET activa = true, retirada_en = NULL, retirada_motivo = NULL WHERE id = 2`)
 	})
-	o := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos/opciones", p.canal.ID), nil)
+	o := p.api(p.adminPrestamo(), http.MethodGet, fmt.Sprintf("/canales/%d/prestamos/opciones", p.canal.ID), nil)
 	p.exigir(o, http.StatusOK)
 	if s := cadena(o.cuerpo); strings.Contains(s, fmt.Sprintf(`"id":%d`, retirada)) || !strings.Contains(s, `"id":2`) {
 		t.Fatalf("opciones con la empresa retirada: %v", o.cuerpo)
 	}
-	r := p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": retirada, "usos": []string{"soporte"}})
+	r := p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": retirada, "usos": []string{"soporte"}})
 	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "empresa_retirada") {
 		t.Fatalf("prestar a una retirada: %d %v", r.status, r.cuerpo)
 	}
@@ -1255,7 +1262,7 @@ func TestPrestamoEmpresaRetirada(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d", c), nil)
-	r = p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
+	r = p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/conversaciones/%d/pasar-empresa", c), map[string]any{"version": d.cuerpo["version"], "empresaId": 2})
 	if r.status != http.StatusUnprocessableEntity || !strings.HasSuffix(fmt.Sprint(r.cuerpo["type"]), "empresa_retirada") {
 		t.Fatalf("pasar a una retirada: %d %v", r.status, r.cuerpo)
 	}

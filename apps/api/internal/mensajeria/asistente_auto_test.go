@@ -764,7 +764,7 @@ func TestAutonomoEmpresaYArgumentos(t *testing.T) {
 	sup2 := x.persona([]int64{2}, rolBase("supervisor"))
 	r := x.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Norte " + pruebas.Unico()})
 	x.exigir(r, http.StatusCreated)
-	x.exigir(x.api(x.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", x.canal.ID), map[string]any{"empresaId": 2,
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", x.canal.ID), map[string]any{"empresaId": 2,
 		"usos": []string{"soporte"}, "colaId": idDe(r.cuerpo)}), http.StatusOK)
 	x.autonomo("siempre_primero", nil)
 	num := numeroCliente()
@@ -779,7 +779,7 @@ func TestAutonomoEmpresaYArgumentos(t *testing.T) {
 	x.ia.mu.Lock()
 	x.ia.alAutonomo = func(int) {
 		una.Do(func() {
-			x.exigir(x.api(x.supervisor, http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": ver(x.conv(num)), "empresaId": 2}), http.StatusOK)
+			x.exigir(x.api(x.adminPrestamo(), http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": ver(x.conv(num)), "empresaId": 2}), http.StatusOK)
 		})
 	}
 	x.ia.mu.Unlock()

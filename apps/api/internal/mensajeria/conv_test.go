@@ -308,6 +308,19 @@ type bandeja struct {
 	otro       persona // soporte, no es de la cola
 	lectura    persona
 	tecnico    persona // sin permisos de conversaciones
+	prestador  *persona
+}
+
+// adminPrestamo es quien presta números a otras empresas (canales.prestar, solo administración; §15.3): el
+// admin base, que opera en todas las empresas, trabajando en la 1. Se crea al pedirlo.
+func (b *bandeja) adminPrestamo() persona {
+	b.t.Helper()
+	if b.prestador == nil {
+		p := b.persona([]int64{1}, rolBase("admin"))
+		p.empresa = 1
+		b.prestador = &p
+	}
+	return *b.prestador
 }
 
 func nuevaBandeja(t *testing.T, ajustar func(*mensajeria.Config)) *bandeja {
