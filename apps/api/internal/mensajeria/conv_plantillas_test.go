@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/pruebas"
 )
 
@@ -393,5 +394,47 @@ func TestPlantillasConvDatosDelClienteCompartido(t *testing.T) {
 	}
 	if !disponible(`UPDATE integracion.argos_clientes SET empresa_id = 0, empresas = '{}', sin_servicios = true WHERE id = $1`) {
 		t.Fatal("un cliente sin servicios no da sus datos")
+	}
+}
+
+// Auditoría de seguridad (bajo): el plan de la plantilla sale del servicio solo si el servicio es de
+// la empresa que envía. Un cliente compartido tiene servicios en varias empresas: la empresa 1 no lee
+// el plan de su servicio en la 2 aunque el servicio sea del mismo cliente.
+func TestPlantillaPlanSoloDelServicioDeLaEmpresa(t *testing.T) {
+	b := nuevaBandeja(t, nil)
+	cliente := siguienteCliente.Add(1)
+	sql := func(q string, args ...any) {
+		t.Helper()
+		if _, err := b.bd.Exec(b.ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql(`INSERT INTO integracion.argos_clientes (id, empresa_id, empresas, nombre, codigo, sincronizado_en) VALUES ($1, 1, '{1,2}', 'Cliente en dos', 'C-2E', now())`, cliente)
+	enUna, enOtra := cliente*10, cliente*10+1
+	sql(`INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, plan_nombre, sincronizado_en) VALUES ($1, 1, $2, 'Plan de la 1', now())`, enUna, cliente)
+	sql(`INSERT INTO integracion.argos_servicios (id, empresa_id, cliente_id, plan_nombre, sincronizado_en) VALUES ($1, 2, $2, 'Plan de la 2', now())`, enOtra, cliente)
+	q := mensajeriabd.New(b.bd)
+	plan := func(empresa, servicio int64) string {
+		t.Helper()
+		d, err := q.DatosClienteParaPlantilla(b.ctx, mensajeriabd.DatosClienteParaPlantillaParams{ServicioID: &servicio, ClienteID: cliente, EmpresaID: empresa})
+		if err != nil {
+			t.Fatalf("empresa %d, servicio %d: %v", empresa, servicio, err)
+		}
+		if d.Nombre != "Cliente en dos" {
+			t.Fatalf("empresa %d: el cliente compartido no da su nombre: %+v", empresa, d)
+		}
+		return d.Plan
+	}
+	if p := plan(1, enUna); p != "Plan de la 1" {
+		t.Fatalf("plan del servicio de la empresa: %q", p)
+	}
+	if p := plan(1, enOtra); p != "" {
+		t.Fatalf("la empresa 1 leyó el plan del servicio de la 2: %q", p)
+	}
+	if p := plan(2, enOtra); p != "Plan de la 2" {
+		t.Fatalf("plan del servicio en la empresa 2: %q", p)
+	}
+	if p := plan(2, enUna); p != "" {
+		t.Fatalf("la empresa 2 leyó el plan del servicio de la 1: %q", p)
 	}
 }

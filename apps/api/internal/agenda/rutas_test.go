@@ -647,4 +647,19 @@ func TestRutaNombreDelCliente(t *testing.T) {
 		t.Fatal(err)
 	}
 	comprobar("cliente de las dos empresas", permisos{"rutas.ver": global, "ordenes.ver": global, "clientes.ver": global}, argos)
+
+	// Un cliente sin servicios: Argos lo guarda sin empresa (0 y sin empresas) y sí da su nombre,
+	// como en órdenes libres, el paquete de campo y el push (clienteEnEmpresaDeOrden, OrdenParaPush).
+	sinEmpresa := func(sinServicios bool) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `UPDATE integracion.argos_clientes SET empresa_id = 0, empresas = '{}', sin_servicios = $2 WHERE id = $1`,
+			cliente, sinServicios); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sinEmpresa(true)
+	comprobar("cliente sin servicios", permisos{"rutas.ver": global, "ordenes.ver": global, "clientes.ver": global}, argos)
+	// Control: sin empresa y con servicios (de ninguna de las dos) no es de la empresa de la orden.
+	sinEmpresa(false)
+	comprobar("cliente sin empresa y con servicios", permisos{"rutas.ver": global, "ordenes.ver": global, "clientes.ver": global}, contacto)
 }
