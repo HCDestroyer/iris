@@ -175,6 +175,9 @@ func (m *Modulo) EnviarCorreo(ctx context.Context, salienteID int64) error {
 	if err != nil || s.Estado == "enviado" {
 		return err
 	}
+	if s.Destinatario == "" {
+		return nil // se borró al anonimizar al cliente (cliente_externo.go): ya no hay a quién enviarlo
+	}
 	fallar := func(err error) error {
 		detalle := err.Error()
 		var p *nucleo.Problema

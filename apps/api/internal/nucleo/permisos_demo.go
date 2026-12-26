@@ -25,9 +25,10 @@ var prefijosProhibidosDemo = []string{"empresas.", "usuarios.", "roles.", "integ
 // RolDemo da el código de la variante de demo de un rol base.
 func RolDemo(base string) string { return base + SufijoRolDemo }
 
-// PermitidoEnDemo dice si un usuario de demo puede tener el permiso.
+// PermitidoEnDemo dice si un usuario de demo puede tener el permiso. clientes.directorio no: lee clientes
+// reales de los otros servidores Argos, que no son de la empresa de prueba.
 func PermitidoEnDemo(p Permiso) bool {
-	if p == PermEmpresasTodas || PermisosSensibles[p] {
+	if p == PermEmpresasTodas || p == PermClientesDirectorio || PermisosSensibles[p] {
 		return false
 	}
 	return !slices.ContainsFunc(prefijosProhibidosDemo, func(pre string) bool { return strings.HasPrefix(string(p), pre) })

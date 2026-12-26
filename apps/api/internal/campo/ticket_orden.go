@@ -60,6 +60,9 @@ func (m *Modulo) nuevoCrearOrdenDeTicket() *auditoria.Caso[EntradaCrearOrdenDeTi
 		Accion:  "tickets.crear_orden",
 		Permiso: nucleo.PermTicketsCrearOrden,
 		Logica: sinDeadlockEn(func(ctx context.Context, t *auditoria.Tx, in EntradaCrearOrdenDeTicket) (Orden, error) {
+			if err := soporte.OcultarOrdenDeExterno(ctx, t, in.TicketID); err != nil {
+				return Orden{}, err
+			}
 			if err := sinNulos(in); err != nil {
 				return Orden{}, err
 			}

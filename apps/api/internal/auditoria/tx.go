@@ -26,6 +26,7 @@ type Tx struct {
 	empresaFij bool
 	cambios    []cambio
 	anotacion  map[string]any
+	ocultos    []string
 	ganchos    []func(context.Context)
 	alFallar   []func(context.Context, pgx.Tx) error
 	eventos    int
@@ -105,6 +106,10 @@ func (t *Tx) Anotar(datos map[string]any) {
 		t.anotacion[k] = v
 	}
 }
+
+// OcultarEntrada deja en "***" esos campos de primer nivel de la entrada (nombres JSON) en
+// auditoria.acciones, termine bien o mal el caso: para lo que se sabe sensible solo al leer la base.
+func (t *Tx) OcultarEntrada(campos ...string) { t.ocultos = append(t.ocultos, campos...) }
 
 // Emitir escribe el evento en integracion.outbox dentro de la misma transacción: si la acción
 // se revierte, el evento no existe.

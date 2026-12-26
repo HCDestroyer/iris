@@ -67,7 +67,11 @@ func registrarAccion[In, Out any](api huma.API, op huma.Operation, ejecutar func
 	huma.Register(api, op, func(ctx context.Context, in *conID[In]) (*cuerpo[Out], error) {
 		e := in.Body
 		conIDFn(&e, in)
-		return responder(ejecutar(ctx, e))
+		v, err := ejecutar(ctx, e)
+		if err == nil {
+			guardarSinPersonales(ctx, v)
+		}
+		return responder(v, err)
 	})
 }
 
@@ -96,12 +100,17 @@ func (m *Modulo) Registrar(api huma.API) {
 			return responder(m.ResumirTickets.Ejecutar(ctx, EntradaResumirTickets{}))
 		})
 
-	crear := operacion("crearTicket", http.MethodPost, "/api/v1/tickets", "Crear un ticket", nucleo.PermTicketsCrear, http.StatusCreated)
-	crear.Description += " Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`."
+	crear := operacion("crearTicket", http.MethodPost, "/api/v1/tickets", "Crear un ticket", nucleo.PermTicketsCrear, http.StatusCreated,
+		http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable)
+	crear.Description += " Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`. Con `clienteExterno` (un cliente de otro servidor Argos) lee antes su ficha: los mismos errores que `POST /directorio/clientes/leer`."
 	huma.Register(api, crear, func(ctx context.Context, in *conClave[EntradaCrearTicket]) (*cuerpo[Ticket], error) {
 		e := in.Body
 		e.ClaveIdempotencia = in.IdempotencyKey
-		return responder(m.CrearTicket.Ejecutar(ctx, e))
+		tk, err := m.CrearTicket.Ejecutar(ctx, e)
+		if err == nil {
+			guardarSinPersonales(ctx, tk)
+		}
+		return responder(tk, err)
 	})
 
 	huma.Register(api, operacion("verTicket", http.MethodGet, "/api/v1/tickets/{id}", "Ver un ticket", nucleo.PermTicketsVer, http.StatusOK, http.StatusNotFound),
@@ -162,6 +171,17 @@ func (m *Modulo) Registrar(api huma.API) {
 	registrarAccion(api, accion("fusionarTickets", "fusionar", "Fusionar un ticket duplicado en otro",
 		"El ticket {id} se cierra fusionado en `destinoId` (no cerrado, misma empresa; si no, 422 `fusion_invalida`). Emite `ticket.estado_cambiado` y `ticket.fusionado`.",
 		nucleo.PermTicketsFusionar), m.FusionarTickets.Ejecutar, func(e *EntradaFusionarTickets, in *conID[EntradaFusionarTickets]) { e.ID = in.ID })
+
+	refrescar := operacion("refrescarClienteExterno", http.MethodPost, "/api/v1/tickets/{id}/refrescar-cliente-externo",
+		"Refrescar los datos del cliente de otro servidor Argos", nucleo.PermTicketsVer, http.StatusOK, http.StatusNotFound)
+	refrescar.Description += " Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Con cualquier otro error conserva la copia (`no_disponible`). 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió."
+	huma.Register(api, refrescar, func(ctx context.Context, in *EntradaRefrescarExterno) (*cuerpo[RefrescoClienteExterno], error) {
+		r, err := m.RefrescarClienteExterno.Ejecutar(ctx, *in)
+		if err == nil {
+			guardarSinPersonales(ctx, r)
+		}
+		return responder(r, err)
+	})
 
 	huma.Register(api, operacion("listarCategoriasTicket", http.MethodGet, "/api/v1/categorias", "Categorías de ticket", nucleo.PermTicketsVer, http.StatusOK),
 		func(ctx context.Context, in *EntradaListarCategorias) (*cuerpo[nucleo.Pagina[Categoria]], error) {

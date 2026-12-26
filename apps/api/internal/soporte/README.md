@@ -67,6 +67,56 @@ conversación (mensajes públicos y notas internas), historial y cron de SLA. Sc
   foránea al catálogo de agenda: la zona indicada debe existir, estar activa y ser de la empresa
   (422 en `zonaId`); la del portal sale de la ficha de Argos y se copia al catálogo si falta.
 
+## Cliente de otro servidor Argos (`cliente_externo.go`, contrato con Argos 0.20.0 §16)
+
+Un ticket puede ser de un cliente de otro servidor Argos: **solo atención**. El 877 de otro servidor es otra
+persona que el 877 del Argos conectado, así que nunca entra en `cliente_id`, `servicio_id` ni `zona_id`, ni en la
+instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los webhooks o los eventos.
+
+- **Crear:** `POST /tickets` con `clienteExterno { servidorUid, empresaId, clienteId, servicioId? }`, excluyente
+  con `clienteId` y `servicioId`. Exige `tickets.crear`, `clientes.directorio` y una persona con su sesión. Iris
+  lee la ficha (`argos.LeerDirectorio`) **antes** de la transacción; del navegador solo se aceptan los ids. El
+  servidor propio da 422 `cliente_propio`. Con el permiso limitado por zona, hay que indicar una zona de Iris.
+- **Copia:** `soporte.ticket_cliente_externo`, con lo que permite §16.1 y nada más (no hay columna de dirección).
+  El teléfono es el móvil o, si no tiene, el fijo. Nombre, teléfono y correo se copian al contacto en lo que la
+  persona no escribió: por eso la lista, la búsqueda y la encuesta por correo no cambian.
+- **La base lo impide:** `tickets.cliente_externo` con su check y la llave (`ticket_id`, `es_externo`) →
+  (`id`, `cliente_externo`). Ningún camino deja `cliente_id` y cliente externo a la vez.
+- **Refrescar:** `POST /tickets/{id}/refrescar-cliente-externo` (`tickets.ver`), al abrir el ticket. Lee por
+  `servidor_uid` solo si la copia tiene más de 15 minutos y quien mira puede; siempre responde 200 con
+  `resultado`. Cambia el contacto solo donde sigue siendo el que se copió. Lo que el nivel leído no trae (el
+  servicio, o el teléfono y el correo si no vienen) se conserva de la copia. Con 404 `cliente_no_encontrado`
+  (problem+json; un 404 de un proxy no cuenta) anonimiza; con otro error conserva la copia y lo dice.
+- **Anonimizar**, en una transacción y en **todos** los tickets con esa ficha: la copia, el contacto copiado (uno
+  cambiado a mano se queda), el destinatario de sus correos salientes (la fila y su estado quedan; uno pendiente ya
+  no sale), y la dirección y el nombre de los correos que mandó: en `correos_entrantes`, en el
+  autor de sus mensajes y en el autor y la primera línea de las notas «Correo de … no verificado». Deja una nota. La auditoría lleva los
+  tickets de la empresa de quien refrescó y el total. Una lectura más vieja que lo ya guardado no revive los datos
+  ni los borra. **No se borra** el texto libre: asunto, mensajes, cuerpo de los correos y comentario de la encuesta.
+- **Respuestas:** `Ticket.soloAtencion` y `Ticket.clienteExterno` en todas. A una integración (Argos, Horus) solo
+  la marca: sin `clienteExterno`, con `contacto` vacío y, en la conversación, «Cliente» como autor y sin la dirección
+  en las notas de correo. Historial:
+  `GET /tickets?servidorUid=&clienteExternoEmpresaId=&clienteExternoId=` (los tres), con la empresa y el alcance de
+  siempre; parte del índice de `ticket_cliente_externo`.
+- **Idempotencia:** `nucleo.idempotencia` guarda la respuesta sin contacto ni `clienteExterno`
+  (`nucleo.GuardarEnLugar`). Repetir la clave devuelve el mismo ticket así; completo, en `GET /tickets/{id}`.
+- **Fusionar:** un externo solo se cierra en otro externo de la misma ficha (servidor, empresa y cliente), nunca en
+  uno normal: el caso seguiría en un ticket que sí acepta órdenes. Uno normal sin cliente ni órdenes sí se cierra en
+  un externo (cerrado es final: no se reabre ni acepta órdenes). Lo demás, 422 `fusion_invalida`.
+- **Órdenes:** un ticket externo no lleva ninguna, de ningún tipo (`ordenes.crear`, `tickets.crear_orden`,
+  `conversaciones.crear_orden`, asistente): 422 `ticket_solo_atencion`, en `TicketParaOrden` con el ticket bloqueado.
+  Lo que la petición traía (dirección, contacto, descripción) va como `***` en la auditoría. Excepción aceptada: si
+  quien la manda no tiene permiso de crear órdenes, el 403 sale antes de leer el ticket y lo que escribió queda en
+  `auditoria.acciones`. La visita llega en F4.
+- **Llamadas:** la de un cliente de este Argos no se vincula a un ticket externo (422 `cliente_distinto`).
+- **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. La encuesta por correo de un ticket externo
+  se manda igual: es parte de la atención, y su destinatario se borra al anonimizar. **Portales:** no lo ven (filtran
+  por `cliente_id`). **Reincidencias:** no se evalúan (sin cliente ni servicio).
+- **Auditoría:** el contacto de un ticket externo va como `***` en `auditoria.acciones` y `auditoria.cambios` (no se
+  puede borrar después).
+- **No hay** acción para asociar, cambiar o quitar el cliente externo de un ticket existente: Iris tampoco permite
+  cambiar el `cliente_id` de un ticket.
+
 ## Entrada por correo (IMAP) y respuesta por SMTP
 
 Paquete de protocolo en `correo/` (IMAP con go-imap v2, MIME con go-message, SMTP con
@@ -381,7 +431,8 @@ el `token_portal` bajo `/api/v1/integraciones/argosisp/portal/clientes/{cliente_
 `ticket.resolucion_propuesta`, `ticket.mensaje_cliente`, `soporte.horus_descartado`,
 `correo.recibido`, `buzon.creado`, `buzon.actualizado`, `buzon.activado`, `buzon.desactivado`,
 `encuesta.enviada`, `encuesta.respondida`, `encuesta.anulada`, `soporte.posible_falla_general`,
-`soporte.caidas_ajustes_cambiados`, `soporte.aviso_falla`, `soporte.verificacion_vencida`.
+`soporte.caidas_ajustes_cambiados`, `soporte.aviso_falla`, `soporte.verificacion_vencida`,
+`ticket.cliente_externo_cambiado`.
 Payloads en `.claude/integration/contratos/eventos.md`.
 
 ## Eventos que consume

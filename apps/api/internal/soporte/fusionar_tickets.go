@@ -80,6 +80,9 @@ func (m *Modulo) nuevoFusionarTickets() *auditoria.Caso[EntradaFusionarTickets, 
 			if deref(destino.EmpresaID) != deref(antes.EmpresaID) {
 				return ResultadoFusion{}, fusionInvalida("Los tickets son de empresas distintas")
 			}
+			if err := fusionMismoCliente(ctx, q, antes, destino); err != nil {
+				return ResultadoFusion{}, err
+			}
 
 			cal, err := cargarCalendario(ctx, q, antes.CalendarioID)
 			if err != nil {
@@ -121,7 +124,8 @@ func (m *Modulo) nuevoFusionarTickets() *auditoria.Caso[EntradaFusionarTickets, 
 			if destino, err = q.TocarTicket(ctx, destino.ID); err != nil {
 				return ResultadoFusion{}, err
 			}
-			return ResultadoFusion{Origen: aTicket(f, ahora), Destino: aTicket(destino, ahora)}, nil
+			r := ResultadoFusion{Origen: aTicket(f, ahora), Destino: aTicket(destino, ahora)}
+			return r, conExternos(ctx, q, []*Ticket{&r.Origen, &r.Destino})
 		},
 	})
 }
