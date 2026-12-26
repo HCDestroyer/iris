@@ -98,7 +98,8 @@ export function BuscadorGlobal() {
     // todas las empresas. «Cómo agenda visitas» no sale aquí: depende de lo que mande el servidor.
     const todasLasEmpresas = yo.todasLasEmpresas === true;
     const sinConector = yo.modoEmpresa === "sin_conector";
-    const pantallas = useMemo(() => pantallasVisibles(permisos, { todasLasEmpresas, sinConector }), [permisos, todasLasEmpresas, sinConector]);
+    const directorio = yo.directorio === true;
+    const pantallas = useMemo(() => pantallasVisibles(permisos, { todasLasEmpresas, sinConector, directorio }), [permisos, todasLasEmpresas, sinConector, directorio]);
     const secciones: SeccionPaleta[] = [
         { id: "pantallas", titulo: "Pantallas", elementos: filtrarPantallas(pantallas, texto).slice(0, texto.trim() ? 6 : 12) },
         ...FUENTES.map((f) => {

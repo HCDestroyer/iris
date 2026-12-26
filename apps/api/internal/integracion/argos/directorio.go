@@ -15,9 +15,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/conector"
+	conectorbd "github.com/HCDestroyer/iris/apps/api/internal/integracion/conector/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 )
@@ -493,6 +495,28 @@ type previoDirectorio struct {
 	motivo string
 }
 
+// motivoInstalacion: por qué este conector no tiene el directorio ("" = lo tiene).
+func motivoInstalacion(c conectorbd.IntegracionConectore) string {
+	switch {
+	case !conector.VersionAlMenos(c.ContratoRemoto, ContratoDirectorio) || !conector.VersionAlMenos(c.ContratoInformado, ContratoDirectorio):
+		return MotivoContrato
+	case c.CapacidadDirectorio == nil || !*c.CapacidadDirectorio:
+		return MotivoCapacidad
+	}
+	return ""
+}
+
+// HayDirectorio dice si la instalación tiene el directorio, solo con lo que hay en la base: no llama a
+// Argos ni descifra el token. Es lo que enciende la entrada del menú (GET /yo); quién puede buscar de
+// verdad lo comprueban las rutas del directorio.
+func (m *Modulo) HayDirectorio(ctx context.Context, q conector.DBTX) (bool, error) {
+	c, err := conectorbd.New(q).ConectorActivo(ctx, Sistema)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && motivoInstalacion(c) == "", err
+}
+
 // previoDirectorio falla cerrado: hace falta un conector activo, que los dos lados hablen el contrato 0.20.0 (el
 // token de Iris recibe directorio.buscar solo cuando Iris lo informa, §16.2) y la marca
 // directorio_clientes en true.
@@ -510,13 +534,7 @@ func (m *Modulo) previoDirectorio(ctx context.Context, t *auditoria.Tx) (previoD
 	if err != nil {
 		return r, err
 	}
-	r.conector = c
-	switch {
-	case !conector.VersionAlMenos(c.ContratoRemoto, ContratoDirectorio) || !conector.VersionAlMenos(c.ContratoInformado, ContratoDirectorio):
-		r.motivo = MotivoContrato
-	case c.CapacidadDirectorio == nil || !*c.CapacidadDirectorio:
-		r.motivo = MotivoCapacidad
-	}
+	r.conector, r.motivo = c, motivoInstalacion(c.IntegracionConectore)
 	if e := contexto.EmpresaDe(ctx); e != 0 {
 		if err := t.QueryRow(ctx, `SELECT demo FROM nucleo.empresas WHERE id = $1`, e).Scan(&r.demo); err != nil {
 			return r, err

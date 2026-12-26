@@ -1,19 +1,20 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { avisar, Aviso, Campo, CampoArea, CampoSelector, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
-import { useRouter } from "next/navigation";
+import { avisar, Aviso, Campo, CampoArea, CampoSelector, Cargando, FormularioPagina, liberarProteccion, SeccionFormulario } from "@iris/ui";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { ErrorAlta, errorEnCliente } from "@/componentes/clientes/error-alta";
-import { useEspera } from "@/componentes/clientes/directorio";
+import { CambiarEnDirectorio, ErrorDirectorio, ExternoElegido, useEspera } from "@/componentes/clientes/directorio";
 import { SelectorCliente, type SeleccionCliente } from "@/componentes/clientes/selector-cliente";
+import { useFichaExterna } from "@/componentes/directorio/proveedor";
 import { useCategorias } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi } from "@/lib/api/errores";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { vincularTicketCentralita } from "@/lib/centralita/api";
-import { claveExterno, errorExterno, refDeFicha, textoEspera, type SeleccionExterna } from "@/lib/directorio/directorio";
+import { anotarEnlace, claveExterno, enlaceDeOtraEmpresa, errorExterno, pedidoDeParametros, refDeFicha, textoEspera, type PedidoExterno } from "@/lib/directorio/directorio";
 import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
 import { erroresACampos } from "@/lib/formularios";
 import { useSesion } from "@/lib/sesion";
@@ -41,17 +42,38 @@ const VACIO: EntradaFormCrear = {
 /**
  * «Nuevo ticket» en pantalla propia (`/tickets/nuevo`, permiso `tickets.crear`): asunto,
  * categoría, prioridad, descripción y cliente de Argos o contacto. Al crear, aviso y ficha.
+ * Desde el Directorio (`?servidorUid&empresaId&clienteId&servicioId`), con ese cliente ya puesto.
  */
 export function NuevoTicket() {
-    const { puede } = useSesion();
+    const pedido = pedidoDeParametros(useSearchParams());
+    return <FormularioTicket key={pedido?.tipo === "cliente" ? claveExterno(pedido.ref) : (pedido?.tipo ?? "propio")} pedido={pedido} />;
+}
+
+function FormularioTicket({ pedido }: { pedido: PedidoExterno | null }) {
+    const { yo, puede } = useSesion();
     const router = useRouter();
     const categorias = useCategorias();
     const listaCategorias = categorias.estado === "listo" ? categorias.datos.filter((c) => c.activa) : [];
     const [seleccion, setSeleccion] = useState<SeleccionCliente | null>(null);
     const cliente = seleccion?.cliente ?? null;
     // Cliente de otro servidor Argos (solo atención): aparte del propio, nunca como `clienteId`.
-    const [externo, setExterno] = useState<SeleccionExterna | null>(null);
+    // La URL trae solo ids: los datos salen de su ficha y al crear vuelve a decidir la API.
+    const ref = pedido?.tipo === "cliente" ? pedido.ref : null;
+    const lectura = useFichaExterna(ref);
+    const ficha = ref && lectura.lectura.tipo === "listo" ? lectura.lectura.ficha : null;
+    const servicioPedido = pedido?.tipo === "cliente" ? pedido.servicioId : null;
+    const servicioExterno = ficha?.servicios?.find((s) => s.id === servicioPedido) ?? null;
+    const externo = ficha ? { ficha, servicio: servicioExterno } : null;
     const empresa = useEmpresaPantalla();
+    const empresaId = yo.empresaActiva?.id ?? null;
+    const deOtraEmpresa = ref !== null && enlaceDeOtraEmpresa(ref, empresaId);
+    useEffect(() => {
+        if (!ref) return;
+        if (deOtraEmpresa) router.replace("/directorio");
+        else anotarEnlace(ref, empresaId);
+        // El cliente y la empresa no cambian con la pantalla montada (`key` y panel por empresa).
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     // 429 al leer la ficha en su servidor: no se insiste hasta que pase (con un cliente propio no cuenta).
     const { segundos, esperar } = useEspera();
     const espera = externo ? segundos : 0;
@@ -75,11 +97,10 @@ export function NuevoTicket() {
     }, [form]);
 
     async function crear(datos: DatosCrearTicket) {
-        if (clienteAMedias || espera > 0) return;
+        if (clienteAMedias || espera > 0 || (pedido && !externo)) return;
         setErrorGeneral(null);
         if (!empresa.vigente()) {
             setSeleccion(null);
-            setExterno(null);
             setErrorGeneral(cambioDeEmpresa());
             return;
         }
@@ -117,20 +138,22 @@ export function NuevoTicket() {
         }
     }
 
+    const faltaCliente = clienteAMedias ?? (pedido && !externo ? (ref && lectura.lectura.tipo === "leyendo" ? "Leyendo la ficha del cliente." : "Falta el cliente: elígelo en el Directorio.") : null);
+
     return (
         <FormularioPagina
             titulo="Nuevo ticket"
             descripcion="Alta rápida: lo demás se completa en el detalle."
             alEnviar={(e) => void form.handleSubmit(crear)(e)}
             navegar={router.push}
-            volverA="/tickets"
-            sucio={form.formState.isDirty || seleccion !== null || externo !== null}
+            volverA={pedido ? "/directorio" : "/tickets"}
+            sucio={form.formState.isDirty || seleccion !== null}
             barra={{
                 textoGuardar: "Crear ticket",
                 textoEnviando: "Creando…",
                 enviando: form.formState.isSubmitting,
-                faltan: clienteAMedias ? ["el cliente"] : espera > 0 ? ["esperar"] : [],
-                ...(clienteAMedias ? { motivo: clienteAMedias } : espera > 0 ? { motivo: `Podrás crear el ticket en ${textoEspera(espera)}.` } : {}),
+                faltan: faltaCliente ? ["el cliente"] : espera > 0 ? ["esperar"] : [],
+                ...(faltaCliente ? { motivo: faltaCliente } : espera > 0 ? { motivo: `Podrás crear el ticket en ${textoEspera(espera)}.` } : {}),
             }}
             error={errorGeneral ? <ErrorAlta error={errorGeneral} que="el ticket" externo={externo !== null} espera={espera} /> : null}
         >
@@ -161,7 +184,31 @@ export function NuevoTicket() {
                 <CampoArea etiqueta="Descripción" rows={4} maxLength={20000} ayuda="Primer mensaje público del ticket." error={errores.descripcion?.message} {...form.register("descripcion")} />
             </SeccionFormulario>
             <SeccionFormulario titulo="2. Cliente">
-                {buscarCliente ? (
+                {pedido ? (
+                    externo ? (
+                        <>
+                            <ExternoElegido ficha={externo.ficha} servicio={externo.servicio} error={errorGeneral && errorExterno(errorGeneral).enCliente ? "No se puede abrir el ticket con este cliente: elige otro." : undefined} />
+                            {servicioPedido !== null && !externo.servicio ? (
+                                <Aviso tono="warning" titulo="Ese servicio no está en su ficha">
+                                    El ticket se crea sin servicio. Si hace falta, vuelve al Directorio y elige otro.
+                                </Aviso>
+                            ) : null}
+                        </>
+                    ) : ref && lectura.lectura.tipo === "leyendo" ? (
+                        <Cargando texto="Leyendo la ficha del cliente…" visible />
+                    ) : (
+                        <div className="grid gap-3">
+                            {lectura.lectura.tipo === "error" ? (
+                                <ErrorDirectorio error={lectura.lectura.error} titulo="No se pudo leer la ficha del cliente" espera={lectura.espera} reintentar={lectura.reintentar} />
+                            ) : (
+                                <Aviso tono="warning" titulo="El enlace no dice bien de qué cliente es">
+                                    Búscalo otra vez en el Directorio.
+                                </Aviso>
+                            )}
+                            <CambiarEnDirectorio texto="Volver al Directorio" />
+                        </div>
+                    )
+                ) : buscarCliente ? (
                     <SelectorCliente
                         etiqueta="Cliente en Argos"
                         valor={seleccion}
@@ -171,18 +218,11 @@ export function NuevoTicket() {
                         }}
                         alConectorApagado={setApagado}
                         alBuscarSinElegir={setClienteAMedias}
-                        externo={{
-                            valor: externo,
-                            alCambiar: (v) => {
-                                setExterno(v);
-                                setErrorGeneral(null);
-                            },
-                        }}
-                        error={externo ? (errorGeneral && errorExterno(errorGeneral).enCliente ? "No se puede abrir el ticket con este cliente: elige otro." : undefined) : errorEnCliente(errorGeneral)}
-                        ayuda={cliente || externo ? undefined : "Opcional: si no es cliente, captura el contacto abajo."}
+                        error={errorEnCliente(errorGeneral)}
+                        ayuda={cliente ? undefined : "Opcional: si no es cliente, captura el contacto abajo."}
                     />
                 ) : null}
-                {cliente || externo ? null : (
+                {cliente || pedido ? null : (
                     <fieldset className="grid gap-3 border-t border-separador pt-4">
                         <legend className="px-1 text-sm font-medium">{apagado || !buscarCliente ? "Datos de contacto" : "Contacto (si no es cliente de Argos)"}</legend>
                         <Campo etiqueta="Nombre" maxLength={120} autoComplete="off" error={errores.contacto?.nombre?.message} {...form.register("contacto.nombre")} />

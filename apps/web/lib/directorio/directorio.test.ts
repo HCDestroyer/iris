@@ -1,29 +1,39 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Schema } from "@iris/contratos";
 import { describe, expect, it } from "vitest";
 import { ErrorApi } from "../api/errores";
 import { consultaExterna } from "../tickets/filtros";
 import { entradaCrearTicket } from "../tickets/esquemas";
 import {
+    type FichaDirectorio,
+    anotarEnlace,
     claveExterno,
     contactoConServidor,
     contactoPropio,
     copiaVencida,
     directorioVisible,
     enOtraEmpresa,
+    enlaceDeOtraEmpresa,
     enlaceHistorialExterno,
+    enlaceNuevoTicket,
     errorExterno,
     externoDeParametros,
     lugarDe,
+    MemoriaFichas,
     MemoriaRefresco,
     motivoNoFusionar,
     nombreClienteTicket,
     nombresServidores,
+    pedidoDeParametros,
     personasDistintas,
     porConfirmar,
     reducirBusqueda,
     refDeFila,
     respuestaRecortada,
     textoFallo,
+    textoServicios,
     ticketTrasRefresco,
     type ClienteDirectorio,
     type ClienteExterno,
@@ -189,7 +199,8 @@ describe("textos y errores", () => {
         expect(e(429, "limite_busquedas").espera).toBe(30);
         for (const c of ["cliente_externo_no_encontrado", "cliente_externo_fuera_de_empresa"]) expect(e(404, c)).toMatchObject({ enCliente: true, reintentable: false, detalle: "d" });
         expect(e(409, "argos_sin_vinculo")).toMatchObject({ sinVinculo: true, reintentable: false });
-        expect(e(502, "argos_no_disponible")).toMatchObject({ reintentable: true, enCliente: false });
+        expect(e(502, "argos_no_disponible")).toMatchObject({ reintentable: true, enCliente: false, sinNivel: false });
+        expect(e(403, "directorio_nivel_no_permitido")).toMatchObject({ sinNivel: true, reintentable: false });
     });
 });
 
@@ -266,5 +277,74 @@ describe("ticket de un cliente externo", () => {
         const nueva = { ...copia, telefono: "1" };
         expect(ticketTrasRefresco(t(3, "resuelto", copia), t(2, "viejo", nueva))).toMatchObject({ version: 3, asunto: "resuelto", clienteExterno: { telefono: "1" } });
         expect(ticketTrasRefresco(t(3, "a", copia), t(4, "b", nueva))).toMatchObject({ version: 4, asunto: "b" });
+    });
+});
+
+describe("de «Directorio» a «Nuevo ticket»", () => {
+    const r = { servidorUid: SUR, empresaId: 1, clienteId: 877 };
+    const leer = (url: string) => pedidoDeParametros(new URL(url, "http://x").searchParams);
+
+    it("la URL lleva solo ids, y se lee entera o no vale", () => {
+        expect(enlaceNuevoTicket(r, 8771)).toBe(`/tickets/nuevo?servidorUid=${SUR}&empresaId=1&clienteId=877&servicioId=8771`);
+        expect(leer(enlaceNuevoTicket(r, 8771))).toEqual({ tipo: "cliente", ref: r, servicioId: 8771 });
+        expect(leer(enlaceNuevoTicket(r, null))).toEqual({ tipo: "cliente", ref: r, servicioId: null });
+        // Sin servidor no se habla de un cliente externo (p. ej. `?llamada=`).
+        expect(leer("/tickets/nuevo?llamada=x&clienteId=877")).toBeNull();
+        for (const q of [`servidorUid=no&empresaId=1&clienteId=877`, `servidorUid=${SUR}&clienteId=877`, `servidorUid=${SUR}&empresaId=0&clienteId=877`, `servidorUid=${SUR}&empresaId=1&clienteId=877&servicioId=x`]) {
+            expect(leer(`/tickets/nuevo?${q}`), q).toEqual({ tipo: "invalido" });
+        }
+    });
+
+    it("el enlace vale para la empresa con la que se eligió; una URL abierta de cero la decide la API", () => {
+        anotarEnlace(r, 10);
+        expect(enlaceDeOtraEmpresa(r, 10)).toBe(false);
+        expect(enlaceDeOtraEmpresa(r, 20)).toBe(true);
+        expect(enlaceDeOtraEmpresa({ ...r, clienteId: 1 }, 20)).toBe(false);
+    });
+
+    it("servicios de esa empresa y el total solo si es distinto", () => {
+        const c = { estadoGeneral: "activo", serviciosTotal: 1, serviciosTotalCliente: 1 } as const;
+        expect(textoServicios(c)).toBe("1 servicio");
+        expect(textoServicios({ ...c, serviciosTotalCliente: 3 })).toBe("1 servicio · 3 en total");
+        expect(textoServicios({ estadoGeneral: "sin_servicios", serviciosTotal: 0, serviciosTotalCliente: 0 })).toBe("Sin servicios vigentes");
+    });
+
+    it("una ficha leída se reutiliza 5 minutos y después no queda en memoria", () => {
+        const ficha = (clienteId: number) => ({ servidorUid: r.servidorUid, empresa: { id: r.empresaId, nombre: "Sur" }, clienteId }) as unknown as FichaDirectorio;
+        const m = new MemoriaFichas();
+        m.guardar(ficha(877), 0);
+        expect(m.obtener({ ...r, clienteId: 877 }, 299_999)?.clienteId).toBe(877);
+        expect(m.obtener({ ...r, clienteId: 5 }, 299_999)).toBeNull();
+        // Al pedirla vencida se borra.
+        expect([m.obtener({ ...r, clienteId: 877 }, 300_000), m.cuantas]).toEqual([null, 0]);
+        // Al guardar otra, se barren las vencidas.
+        m.guardar(ficha(877), 0);
+        m.guardar(ficha(5), 300_000);
+        expect(m.cuantas).toBe(1);
+        m.vaciar();
+        expect(m.cuantas).toBe(0);
+    });
+});
+
+/** El directorio es solo del panel (decisión del PM): ni la app de campo, ni la nativa, ni el portal. */
+describe("el directorio solo está en el panel", () => {
+    const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+    const usos = (carpeta: string, patron: RegExp): string[] =>
+        readdirSync(carpeta).flatMap((nombre) => {
+            const completo = path.join(carpeta, nombre);
+            if (statSync(completo).isDirectory()) return nombre === "node_modules" ? [] : usos(completo, patron);
+            if (!/\.(ts|tsx|js)$/.test(nombre) || nombre.includes(".test.")) return [];
+            return patron.test(readFileSync(completo, "utf8")) ? [path.relative(raiz, completo)] : [];
+        });
+
+    it.each(["apps/web/app/campo", "apps/web/lib/campo", "apps/web/app/soporte", "apps/web/componentes/portal", "apps/web/lib/portal", "apps/movil/src", "packages/sync/src"])("%s no lo usa", (carpeta) => {
+        const completa = path.join(raiz, carpeta);
+        expect(existsSync(completa)).toBe(true);
+        expect(usos(completa, /clientes\.directorio|\/directorio\b|clientes\/ficha-externa/)).toEqual([]);
+    });
+
+    it("en el panel, solo su pantalla busca: ni el selector de cliente ni otra", () => {
+        const buscan = ["apps/web/app", "apps/web/componentes", "apps/web/lib"].flatMap((c) => usos(path.join(raiz, c), /\/api\/v1\/directorio\/buscar/));
+        expect(buscan).toEqual(["apps/web/componentes/directorio/busqueda.ts"]);
     });
 });

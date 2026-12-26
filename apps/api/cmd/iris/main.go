@@ -39,6 +39,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/agenda"
+	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
 	"github.com/HCDestroyer/iris/apps/api/internal/comercial"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
@@ -177,6 +178,7 @@ func moduloConArgos(cfg config.Config, a *argos.Modulo) (*identidad.Modulo, erro
 		LoginMaxFallosCorreoCompartida: int32(min(cfg.LoginMaxFallosCorreoCompartida, 1<<30)), //nolint:gosec // acotado
 	}
 	if a != nil {
+		icfg.HayDirectorio = func(ctx context.Context, t *auditoria.Tx) (bool, error) { return a.HayDirectorio(ctx, t) }
 		icfg.ValidarCliente = func(ctx context.Context, clienteID int64) (identidad.ValidacionCliente, error) {
 			v, err := a.ValidarCliente(ctx, clienteID)
 			return identidad.ValidacionCliente{Validado: v.Validado, Existe: v.Existe, Empresas: v.Empresas, SinServicios: v.SinServicios, Motivo: v.Motivo}, err

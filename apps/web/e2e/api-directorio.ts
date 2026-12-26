@@ -17,6 +17,8 @@ type Ref = { servidorUid: string; empresaId: number; clienteId: number };
 
 export const SUR: Servidor = { id: 2, servidorUid: "0193f5a2-7c41-7b9e-9d3a-5e2f1c8b4a17", nombre: "Servidor Sur", nivelMaximo: "servicios", estado: "ok" };
 export const ESTE: Servidor = { id: 3, servidorUid: "0193f5a3-4e08-7f61-a2c9-3d6b8e1f0a95", nombre: "Servidor Este", nivelMaximo: "basica", estado: "ok" };
+/** Aquí Ana solo ve la fila: ni la ficha ni crear tickets. */
+export const NORTE: Servidor = { id: 4, servidorUid: "0193f5a4-9b12-7d04-8e6f-1a2b3c4d5e6f", nombre: "Servidor Norte", nivelMaximo: "resultado", estado: "ok" };
 
 const LEIDO = "2026-12-26T15:00:00Z";
 const servicio = (id: number, codigo: string, plan: string, estado: Schema<"ServicioDirectorio">["estado"], direccion: string): Schema<"ServicioDirectorio"> => ({ id, codigo, plan, estado, direccion, tipo: "internet", desde: "2025-03-01" });
@@ -63,6 +65,7 @@ const FICHAS: Ficha[] = [
     // El 877 de Servidor Este es otra persona, y allá solo se lee el nivel básico.
     ficha(ESTE, { clienteId: 877, codigo: "C-000877", nombre: "Juana Pérez Cuc", empresa: { id: 1, nombre: "Red Oriente" }, nivel: "basica", zona: "Centro", telefono: "7942 1100", direccion: "Barrio El Centro, Zacapa" }),
     ficha(ESTE, { clienteId: 1530, codigo: "C-001530", nombre: "Juan Pérez Tzoc", empresa: { id: 1, nombre: "Red Oriente" }, nivel: "basica", zona: "Centro", telefono: "7942 2200" }),
+    ficha(NORTE, { clienteId: 44, codigo: "N-0044", nombre: "Marta Juárez Pérez", empresa: { id: 1, nombre: "Norte Digital" }, municipio: "Cobán", telefono: "7951 4400" }),
 ];
 
 /** El 877 de ESTE Argos: otra persona más. Solo existe con la opción `directorio`. */
@@ -114,6 +117,9 @@ export function copiaExterna(f: Ficha, servicioId?: number, leidoEn: string = ne
     };
 }
 
+/** Motivos con los que la instalación no tiene el directorio (`GET /yo` sin `directorio`). */
+export const SIN_DIRECTORIO: ReadonlySet<string> = new Set(["sin_conector", "contrato", "capacidad_apagada"]);
+
 export type OpcionesDirectorio = {
     /** Por qué no se puede usar (`GET /directorio/servidores`). */
     motivo?: NonNullable<Schema<"DisponibilidadDirectorio">["motivo"]>;
@@ -161,7 +167,7 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
     function buscar(e: Schema<"EntradaBuscarDirectorio">): Schema<"ResultadoDirectorio"> {
         const q = normal(e.q.trim());
         const digitos = q.replace(/\D/g, "");
-        const pedidos = [SUR, ESTE].filter((s) => !e.servidores || e.servidores.includes(s.id));
+        const pedidos = [SUR, ESTE, NORTE].filter((s) => !e.servidores || e.servidores.includes(s.id));
         const servidores: Schema<"ServidorConsultado">[] = [];
         const data: Schema<"ClienteDirectorio">[] = [];
         for (const s of pedidos) {
@@ -185,7 +191,7 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
                     tipo: f.tipo,
                     estadoGeneral: f.estadoGeneral,
                     serviciosTotal: f.serviciosTotal,
-                    serviciosTotalCliente: f.serviciosTotal,
+                    serviciosTotalCliente: FICHAS.filter((x) => x.servidorUid === f.servidorUid && x.clienteId === f.clienteId).reduce((n, x) => n + x.serviciosTotal, 0),
                     zona: f.zona,
                     municipio: f.municipio,
                     telefonoFinal: (f.movil ?? f.telefono)?.slice(-4) ?? null,
@@ -269,7 +275,7 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
             }
             if (ruta === "/api/v1/directorio/servidores") {
                 const disponible = !opciones?.motivo;
-                await json(route, { disponible, motivo: opciones?.motivo ?? null, detalle: opciones?.detalle ?? null, servidores: disponible ? [SUR, ESTE] : [] } satisfies Schema<"DisponibilidadDirectorio">);
+                await json(route, { disponible, motivo: opciones?.motivo ?? null, detalle: opciones?.detalle ?? null, servidores: disponible ? [SUR, ESTE, NORTE] : [] } satisfies Schema<"DisponibilidadDirectorio">);
                 return true;
             }
             if (ruta === "/api/v1/directorio/buscar") {
@@ -285,6 +291,10 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
                 lecturas.push(e);
                 await retenidas.get("leer");
                 const f = buscarFicha(e);
+                if (e.servidorUid === NORTE.servidorUid) {
+                    await problema(route, P("directorio_nivel_no_permitido", 403, "Sin permiso en ese servidor", "Tu alcance en Argos no permite leer la ficha en ese servidor"));
+                    return true;
+                }
                 await (limitada("leer", route) ?? (f ? json(route, e.nivel === "basica" ? { ...f, nivel: "basica", servicios: null } : f) : problema(route, P("cliente_externo_no_encontrado", 404, "El cliente ya no existe", "Ese cliente ya no existe en su servidor"))));
                 return true;
             }

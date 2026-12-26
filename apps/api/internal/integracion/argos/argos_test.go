@@ -22,6 +22,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -98,7 +99,7 @@ func nuevoEntornoCon(t *testing.T, ajustar func(*argos.Config)) *entorno {
 		ajustar(&cfg)
 	}
 	mod := argos.Nuevo(cfg)
-	ident := identidad.Nuevo(identidad.Config{Cifrador: cif})
+	ident := identidad.Nuevo(identidad.Config{Cifrador: cif, HayDirectorio: func(ctx context.Context, tx *auditoria.Tx) (bool, error) { return mod.HayDirectorio(ctx, tx) }})
 	// Como cmd/iris: el canje entrega el iris_pat_ del usuario de integración (contrato §1.2).
 	mod.Nucleo().FijarTokens(ident)
 	h, _ := servidor.Nuevo(servidor.Deps{

@@ -252,6 +252,9 @@ describe("ListaOpciones (ListBox) y Autocompletar con opciones ricas", () => {
         expect(filas).not.toContain("rounded-md border border-border");
         const tarjetas = renderToStaticMarkup(<ListaOpciones etiqueta="Clientes" opciones={opciones} alElegir={() => undefined} />);
         expect(tarjetas).toContain("rounded-md border border-border");
+        // La fila con su vista rápida abierta queda resaltada.
+        const activa = renderToStaticMarkup(<ListaOpciones etiqueta="Clientes" variante="filas" activa={opciones[0]?.valor ?? null} opciones={opciones} alElegir={() => undefined} />);
+        expect(activa.match(/data-activa="true"/g)).toHaveLength(1);
     });
 
     it("Autocompletar con lupa, texto controlado y límite de caracteres", () => {
@@ -266,7 +269,6 @@ describe("ListaOpciones (ListBox) y Autocompletar con opciones ricas", () => {
                 conLupa
                 maxLength={100}
                 cargando
-                accionFinal={{ etiqueta: "Buscar en otros Argos", alElegir: () => undefined }}
             />,
         );
         expect(html).toMatch(/<input[^>]*role="combobox"/);

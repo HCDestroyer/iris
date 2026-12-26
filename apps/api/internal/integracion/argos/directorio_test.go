@@ -746,6 +746,9 @@ func TestDirectorioPermisosUnoPorUno(t *testing.T) {
 				t.Fatal(err)
 			}
 			antes := llamadas()
+			if r := conPermiso.pedir("GET", "/api/v1/yo", nil); r.status != 200 || r.cuerpo["directorio"] != nil {
+				t.Errorf("%s: GET /yo: %d %s", sql, r.status, r.crudo)
+			}
 			if r := conPermiso.pedir("GET", "/api/v1/directorio/servidores", nil); r.cuerpo["motivo"] != motivo {
 				t.Errorf("%s: %s", sql, r.crudo)
 			}
@@ -766,6 +769,36 @@ func TestDirectorioPermisosUnoPorUno(t *testing.T) {
 	if n := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND capacidad_directorio IS NULL AND version_estado = 'ok'", x.con); n != 1 {
 		t.Error("la marca inválida quedó guardada")
 	}
+}
+
+// GET /yo dice si se muestra la entrada del Directorio: con el permiso, una persona con su sesión y la
+// instalación que lo tiene. Sale de la base: nunca llama a Argos, ni siquiera si está caído.
+func TestYoDiceSiHayDirectorio(t *testing.T) {
+	x := nuevoDirectorio(t)
+	admin, tecnico := x.usuario("admin"), x.usuario("tecnico")
+	x.d.con(func() { x.d.codigo["servidores"], x.d.status["servidores"] = "error_interno", 500 })
+	for nombre, c := range map[string]struct {
+		quien  *clienteHTTP
+		quiere bool
+	}{"admin": {admin, true}, "técnico": {tecnico, false}} {
+		if r := c.quien.pedir("GET", "/api/v1/yo", nil); r.status != 200 || (r.cuerpo["directorio"] == true) != c.quiere {
+			t.Errorf("%s: %d %s", nombre, r.status, r.crudo)
+		}
+	}
+	// Un token no es una persona con su sesión, aunque su usuario tenga el permiso.
+	r := admin.pedir("POST", "/api/v1/tokens", map[string]any{"nombre": "dir " + pruebas.Unico(), "permisos": []string{"clientes.directorio", "tickets.ver"}})
+	token, _ := r.cuerpo["valor"].(string)
+	if token == "" {
+		t.Fatalf("token: %d %s", r.status, r.crudo)
+	}
+	if r := x.anonimo().pedir("GET", "/api/v1/yo", nil, "Authorization", "Bearer "+token); r.status != 200 || r.cuerpo["directorio"] != nil {
+		t.Errorf("token: %d %s", r.status, r.crudo)
+	}
+	x.d.con(func() {
+		if x.d.lista != 0 || len(x.d.pedidos) != 0 {
+			t.Errorf("GET /yo llamó al directorio de Argos: %d %v", x.d.lista, x.d.pedidos)
+		}
+	})
 }
 
 // La versión de fábrica de Iris y las dos siguientes: con la 0.20.0 sigue habiendo directorio; con la 0.19.0, no.

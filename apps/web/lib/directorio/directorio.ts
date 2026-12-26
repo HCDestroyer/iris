@@ -21,9 +21,6 @@ export type FichaDirectorio = Schema<"FichaDirectorio">;
 export type ServicioDirectorio = Schema<"ServicioDirectorio">;
 export type ClienteExterno = Schema<"ClienteExterno">;
 
-/** Lo que se elige: la ficha leída en vivo (con su dirección, solo en memoria) y un servicio. */
-export type SeleccionExterna = { ficha: FichaDirectorio; servicio: ServicioDirectorio | null };
-
 /** El trío que identifica a un cliente de otro servidor. */
 export type RefExterna = { servidorUid: string; empresaId: number; clienteId: number };
 
@@ -77,9 +74,43 @@ export function presentacionGeneral(estado: ClienteDirectorio["estadoGeneral"]):
     return estado && estado !== "sin_servicios" ? (ESTADOS_SERVICIO[estado] ?? null) : null;
 }
 
-export function textoServicios(c: Pick<ClienteDirectorio, "estadoGeneral" | "serviciosTotal">): string {
-    if (c.estadoGeneral === "sin_servicios" || c.serviciosTotal === 0) return "Sin servicios vigentes";
-    return c.serviciosTotal === 1 ? "1 servicio" : `${c.serviciosTotal} servicios`;
+/** Los servicios en esa empresa y, si el cliente tiene más en su servidor, el total: «1 servicio · 3 en total». */
+export function textoServicios(c: Pick<ClienteDirectorio, "estadoGeneral" | "serviciosTotal" | "serviciosTotalCliente">): string {
+    const aqui = c.estadoGeneral === "sin_servicios" || c.serviciosTotal === 0 ? "Sin servicios vigentes" : c.serviciosTotal === 1 ? "1 servicio" : `${c.serviciosTotal} servicios`;
+    return c.serviciosTotalCliente > c.serviciosTotal ? `${aqui} · ${c.serviciosTotalCliente} en total` : aqui;
+}
+
+/** Cuánto se reutiliza una ficha ya leída (solo en memoria) sin volver a pedirla a su servidor. */
+export const VIGENCIA_FICHA_MS = 5 * 60_000;
+
+/**
+ * Las fichas leídas hace poco (llevan teléfono, correo y dirección). Una vencida se borra al pedirla y al
+ * guardar otra: no se queda en memoria hasta cerrar la pestaña.
+ */
+export class MemoriaFichas {
+    private readonly fichas = new Map<string, { ficha: FichaDirectorio; leida: number }>();
+
+    get cuantas(): number {
+        return this.fichas.size;
+    }
+
+    obtener(r: RefExterna, ahora: number): FichaDirectorio | null {
+        this.barrer(ahora);
+        return this.fichas.get(claveExterno(r))?.ficha ?? null;
+    }
+
+    guardar(ficha: FichaDirectorio, ahora: number): void {
+        this.barrer(ahora);
+        this.fichas.set(claveExterno(refDeFicha(ficha)), { ficha, leida: ahora });
+    }
+
+    vaciar(): void {
+        this.fichas.clear();
+    }
+
+    private barrer(ahora: number): void {
+        for (const [clave, f] of this.fichas) if (ahora - f.leida >= VIGENCIA_FICHA_MS) this.fichas.delete(clave);
+    }
 }
 
 const TIPOS: ReadonlySet<string> = new Set<TipoServicio>(["internet", "cable", "iptv", "mixto", "otro"]);
@@ -221,6 +252,8 @@ export type ErrorExterno = {
     sinVinculo: boolean;
     /** El problema es el cliente elegido (ya no existe, fuera del alcance…): hay que elegir otro. */
     enCliente: boolean;
+    /** El alcance de la persona en ese servidor no llega a la ficha. */
+    sinNivel: boolean;
 };
 
 const DE_CLIENTE: ReadonlySet<string> = new Set(["cliente_externo_no_encontrado", "cliente_externo_fuera_de_empresa", "cliente_propio", "empresa_de_prueba", "directorio_fuera_de_alcance", "directorio_nivel_no_permitido"]);
@@ -239,6 +272,7 @@ export function errorExterno(error: unknown): ErrorExterno {
         espera: api?.estado === 429 ? Math.max(1, api.reintentarEn ?? ESPERA_POR_OMISION) : null,
         sinVinculo: api?.codigo === "argos_sin_vinculo",
         enCliente: api !== null && DE_CLIENTE.has(api.codigo),
+        sinNivel: api?.codigo === "directorio_nivel_no_permitido",
     };
 }
 
@@ -311,17 +345,52 @@ export function enlaceHistorialExterno(r: RefExterna): string {
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** El cliente externo de la URL de la bandeja: el trío completo o nada. */
-export function externoDeParametros(params: Pick<URLSearchParams, "get">): RefExterna | null {
+type Parametros = Pick<URLSearchParams, "get">;
+
+const idDeParametro = (params: Parametros, clave: string): number | null => {
+    const v = params.get(clave) ?? "";
+    const n = Number(v);
+    return /^[1-9]\d*$/.test(v) && Number.isSafeInteger(n) ? n : null;
+};
+
+function trio(params: Parametros, claveEmpresa: string, claveCliente: string): RefExterna | null {
     const servidorUid = params.get("servidorUid") ?? "";
-    const numero = (clave: string) => {
-        const v = params.get(clave) ?? "";
-        const n = Number(v);
-        return /^[1-9]\d*$/.test(v) && Number.isSafeInteger(n) ? n : null;
-    };
-    const empresaId = numero("clienteExternoEmpresaId");
-    const clienteId = numero("clienteExternoId");
+    const empresaId = idDeParametro(params, claveEmpresa);
+    const clienteId = idDeParametro(params, claveCliente);
     return UUID.test(servidorUid) && empresaId !== null && clienteId !== null ? { servidorUid, empresaId, clienteId } : null;
+}
+
+/** El cliente externo de la URL de la bandeja: el trío completo o nada. */
+export const externoDeParametros = (params: Parametros): RefExterna | null => trio(params, "clienteExternoEmpresaId", "clienteExternoId");
+
+/** «Nuevo ticket» con ese cliente: la URL lleva solo ids; la pantalla lee su ficha y la API decide. */
+export function enlaceNuevoTicket(r: RefExterna, servicioId: number | null): string {
+    const q = new URLSearchParams({ servidorUid: r.servidorUid, empresaId: String(r.empresaId), clienteId: String(r.clienteId) });
+    if (servicioId !== null) q.set("servicioId", String(servicioId));
+    return `/tickets/nuevo?${q.toString()}`;
+}
+
+export type PedidoExterno = { tipo: "cliente"; ref: RefExterna; servicioId: number | null } | { tipo: "invalido" };
+
+/** El cliente de otro servidor que trae la URL de «Nuevo ticket»; null si la URL no habla de uno. */
+export function pedidoDeParametros(params: Parametros): PedidoExterno | null {
+    if (params.get("servidorUid") === null) return null;
+    const ref = trio(params, "empresaId", "clienteId");
+    const servicioId = idDeParametro(params, "servicioId");
+    if (!ref || (servicioId === null && params.get("servicioId") !== null)) return { tipo: "invalido" };
+    return { tipo: "cliente", ref, servicioId };
+}
+
+/** Con qué empresa activa se abrió «Nuevo ticket» para un cliente (solo en memoria). */
+let enlace: { clave: string; empresaId: number | null } | null = null;
+
+export function anotarEnlace(r: RefExterna, empresaId: number | null): void {
+    enlace = { clave: claveExterno(r), empresaId };
+}
+
+/** Cambió la empresa activa desde que se eligió a ese cliente: hay que volver a elegirlo. */
+export function enlaceDeOtraEmpresa(r: RefExterna, empresaId: number | null): boolean {
+    return enlace !== null && enlace.clave === claveExterno(r) && enlace.empresaId !== empresaId;
 }
 
 // Refresco de la copia del ticket -------------------------------------------------------------------

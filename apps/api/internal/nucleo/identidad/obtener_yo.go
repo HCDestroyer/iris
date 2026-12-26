@@ -23,6 +23,9 @@ type Yo struct {
 	TodasLasEmpresas bool             `json:"todasLasEmpresas" doc:"Tiene empresas.todas (rol global)"`
 	// HayDatosSinEmpresa: para quien puede adoptarlos (admin global).
 	HayDatosSinEmpresa bool `json:"hayDatosSinEmpresa" doc:"Solo para admin global (empresas.adoptar): hay empresas registradas y quedan datos operativos con empresa_id null, que nadie ve; se asignan con POST /empresas/{id}/adoptar-sin-empresa. false para los demás"`
+	// Directorio: el panel muestra la entrada del menú solo con esto; si se puede buscar de verdad lo
+	// dice GET /directorio/servidores.
+	Directorio bool `json:"directorio,omitempty" doc:"Puedes ver el Directorio de clientes de los otros servidores Argos: es tu sesión de persona, tienes clientes.directorio y la instalación lo tiene (contrato y capacidad). Sale de la base, sin preguntarle a Argos; si además se puede buscar ahora, lo dice GET /directorio/servidores"`
 	// MFAPorConfigurar: la sesión está limitada a configurar el MFA (ajustes_seguridad.go).
 	MFAPorConfigurar bool `json:"mfaPorConfigurar" doc:"true: tu usuario tiene permisos de administración, no tiene MFA y la instalación lo exige; hasta configurarlo (POST /api/v1/yo/mfa y /activar), lo demás responde 403 mfa_requerido"`
 }
@@ -82,6 +85,12 @@ func nuevoObtenerYo(cfg Config) *auditoria.Caso[struct{}, Yo] {
 			}
 			if todasGlobal(ctx) && contexto.PermisosDe(ctx).Tiene(string(nucleo.PermEmpresasAdoptar)) {
 				if yo.HayDatosSinEmpresa, err = hayDatosSinEmpresa(ctx, t); err != nil {
+					return Yo{}, err
+				}
+			}
+			// Igual que argos.SoloPersonaDirectorio: ni tokens ni integraciones.
+			if cfg.HayDirectorio != nil && actor.Tipo == contexto.ActorUsuario && contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesDirectorio)) {
+				if yo.Directorio, err = cfg.HayDirectorio(ctx, t); err != nil {
 					return Yo{}, err
 				}
 			}

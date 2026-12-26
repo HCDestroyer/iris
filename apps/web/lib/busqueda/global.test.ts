@@ -23,6 +23,9 @@ describe("buscador global", () => {
         expect(filtrarPantallas(admin, "whatsapp")).toEqual([]);
         expect(filtrarPantallas(pantallasVisibles(["ordenes.ver"], TODAS), "ordenes").map((p) => p.href)).toEqual(["/ordenes"]);
         expect(normalizar("  Órdenes ")).toBe("ordenes");
+        // El Directorio, solo si la instalación lo tiene.
+        expect(filtrarPantallas(pantallasVisibles(["clientes.directorio"], { ...TODAS, directorio: true }), "directorio").map((p) => p.href)).toEqual(["/directorio"]);
+        expect(filtrarPantallas(pantallasVisibles(["clientes.directorio"], TODAS), "directorio")).toEqual([]);
     });
 
     it("cada fuente se consulta con su permiso y desde su mínimo de letras (clientes: 3)", () => {
