@@ -19,6 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
+| Clientes de otros Argos (directorio) | 5 % | 0 | 0 | 3 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -139,6 +140,16 @@
 | ✅ | B36: orden de cambio de tipo de servicio; Iris informa la 0.18.0 (espejo en argos-isp#505) | #442, #443 | agente-b36 |
 | 🟡 | Acción principal fija abajo en las fichas del teléfono y «Volver» con `hayPantallaDetras()` | — | agente-accion-fija |
 | 🟡 | Auditoría de seguridad: identidad y ACL, multiempresa, integraciones y archivos, web/app/infra | — | auditores |
+
+## Clientes de otros Argos: buscar y abrir tickets (pedido del PM, 26 dic)
+
+Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/directorio-de-clientes.md`.
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| 🔵 | Acordar el contrato con Argos (PRs enlazadas) | — | iris-lider |
+| 🔵 | Maquetas: buscador, crear ticket y ticket «solo atención» | — | agente-mapa |
+| ⬜ | F2 en Iris: búsqueda y ticket con cliente externo (espera el contrato) | — | agente-mapa |
 
 ## Pendientes del PM
 
