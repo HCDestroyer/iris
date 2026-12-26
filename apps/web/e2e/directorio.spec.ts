@@ -378,8 +378,8 @@ test.describe("ficha y bandeja", () => {
             const t = api.tickets.find((x) => x.id === 5);
             if (!t) throw new Error("falta el ticket");
             Object.assign(t, { version: t.version + 1, prioridad: "alta", nivelEscalamiento: 1 });
-            const { clienteExterno: _sinCopia, ...resto } = t;
-            return ruta.fulfill({ json: { ...resto, contacto: { nombre: null, telefono: null, correo: null, verificado: true } } });
+            // `undefined` no viaja en el JSON: la respuesta va sin la copia.
+            return ruta.fulfill({ json: { ...t, clienteExterno: undefined, contacto: { nombre: null, telefono: null, correo: null, verificado: true } } });
         });
         await page.getByRole("toolbar", { name: "Acciones del ticket" }).getByRole("button", { name: "Escalar" }).click();
         const dialogo = page.getByRole("dialog", { name: "Escalar ticket" });
