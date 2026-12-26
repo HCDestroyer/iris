@@ -260,7 +260,7 @@ func TestPlantillasConvNumeroPrestado(t *testing.T) {
 	r := c.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Soporte B " + pruebas.Unico()})
 	c.exigir(r, http.StatusCreated)
 	cola2 := int64(r.cuerpo["id"].(float64))
-	c.exigir(c.api(c.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", c.canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}),
+	c.exigir(c.api(c.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", c.canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}),
 		http.StatusOK, "estado", "activo")
 	// La dueña marca para conversaciones: la de soporte en es_MX, la de marketing y la pausada.
 	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.plantillas_whatsapp SET usos = '{conversaciones}'
@@ -364,5 +364,34 @@ func TestPlantillasConvDatosDelCliente(t *testing.T) {
 	}
 	if n := c.contar(`SELECT count(*) FROM mensajeria.conversacion_mensajes WHERE conversacion_id = $1 AND variables::text LIKE '%Otro nombre%'`, conv); n != 0 {
 		t.Fatal("se guardó el dato automático del cliente")
+	}
+}
+
+// Los datos del cliente en la plantilla siguen la regla de empresa: un cliente compartido (la
+// conversación es de una de sus empresas) o sin servicios sí da sus datos; uno de otra empresa, no.
+func TestPlantillasConvDatosDelClienteCompartido(t *testing.T) {
+	c, conv := plantillasDeCuentaConv(t)
+	cliente := nuevoClienteWA(c.bandeja)
+	if _, err := c.bd.Exec(c.ctx, `UPDATE mensajeria.conversaciones SET cliente_id = $1, cliente_verificado = true WHERE id = $2`, cliente, conv); err != nil {
+		t.Fatal(err)
+	}
+	disponible := func(sql string) bool {
+		t.Helper()
+		if _, err := c.bd.Exec(c.ctx, sql, cliente); err != nil {
+			t.Fatal(err)
+		}
+		lista := c.api(c.supervisor, http.MethodGet, fmt.Sprintf("/conversaciones/%d/plantillas", conv), nil)
+		c.exigir(lista, http.StatusOK)
+		rec := porNombre(t, lista.cuerpo["data"].([]any), "recordatorio_pago", "es")
+		return rec["disponible"] == true
+	}
+	if disponible(`UPDATE integracion.argos_clientes SET empresa_id = 2, empresas = '{2}', sin_servicios = false WHERE id = $1`) {
+		t.Fatal("datos de un cliente de otra empresa en la plantilla")
+	}
+	if !disponible(`UPDATE integracion.argos_clientes SET empresa_id = 2, empresas = '{2,1}', sin_servicios = false WHERE id = $1`) {
+		t.Fatal("un cliente compartido con la empresa de la conversación no da sus datos")
+	}
+	if !disponible(`UPDATE integracion.argos_clientes SET empresa_id = 0, empresas = '{}', sin_servicios = true WHERE id = $1`) {
+		t.Fatal("un cliente sin servicios no da sus datos")
 	}
 }

@@ -191,6 +191,8 @@ GROUP BY asignado_a;
 -- Clientes de la empresa en la instantanea de Argos por nombre, codigo o digitos del telefono.
 SELECT ac.id, ac.nombre, ac.codigo, ac.telefono, ac.movil FROM integracion.argos_clientes ac
 WHERE (@empresa::bigint = 0 OR ac.empresa_id = @empresa::bigint OR @empresa::bigint = ANY (ac.empresas))
+  -- Sin empresa (0) es «todas» solo sin empresas registradas; con empresas, ninguna.
+  AND (@empresa::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas))
   AND (ac.nombre ILIKE '%' || @q::text || '%' OR ac.codigo ILIKE @q::text || '%'
        OR (@digitos::text <> '' AND (regexp_replace(ac.movil, '\D', '', 'g') LIKE '%' || @digitos::text || '%'
                                      OR regexp_replace(ac.telefono, '\D', '', 'g') LIKE '%' || @digitos::text || '%')))
@@ -199,7 +201,9 @@ LIMIT @limite;
 
 -- name: ClienteInstantaneaEnEmpresa :one
 SELECT ac.id, ac.nombre, ac.codigo, ac.telefono, ac.movil FROM integracion.argos_clientes ac
-WHERE ac.id = @id AND (@empresa::bigint = 0 OR ac.empresa_id = @empresa::bigint OR @empresa::bigint = ANY (ac.empresas));
+WHERE ac.id = @id AND (@empresa::bigint = 0 OR ac.empresa_id = @empresa::bigint OR @empresa::bigint = ANY (ac.empresas))
+  -- Sin empresa (0) es «todas» solo sin empresas registradas; con empresas, ninguna.
+  AND (@empresa::bigint <> 0 OR NOT EXISTS (SELECT 1 FROM nucleo.empresas));
 
 -- name: BuscarContactosIrisDestino :many
 SELECT * FROM mensajeria.contactos_iris

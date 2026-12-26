@@ -297,8 +297,10 @@ func nuevoEntorno(t *testing.T, ajustar func(*mensajeria.Config)) *entorno {
 	meta := nuevoMeta(t)
 	cfg := mensajeria.Config{
 		Cifrador: cif, Contactos: contactos, Simulado: true, MetaURL: meta.srv.URL, Version: "prueba",
-		HTTPArgos: conector.NuevoHTTP([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}),
-		Ahora:     func() time.Time { return reloj },
+		// Las fallas de «Probar» no esperan los 12 s (asistente_red_test.go prueba el retardo).
+		RetardoFallaPruebaIA: time.Millisecond,
+		HTTPArgos:            conector.NuevoHTTP([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}),
+		Ahora:                func() time.Time { return reloj },
 		Encolar: func(_ context.Context, _ pgx.Tx, a river.JobArgs) error {
 			*jobs = append(*jobs, a)
 			return nil

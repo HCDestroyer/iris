@@ -31335,6 +31335,7 @@
           "campo.ver_bodega",
           "campo.ver_posiciones",
           "canales.configurar",
+          "canales.prestar",
           "centralita.asignar_extension",
           "centralita.configurar",
           "centralita.llamar",
@@ -33787,6 +33788,7 @@
             ]
           },
           "colaNombre": {
+            "description": "null si quien mira no opera en la empresa",
             "type": [
               "string",
               "null"
@@ -33801,6 +33803,7 @@
             "type": "integer"
           },
           "empresaNombre": {
+            "description": "«Otra empresa» si quien mira no opera en ella",
             "type": "string"
           },
           "estado": {
@@ -44423,7 +44426,7 @@
     },
     "/api/v1/adjuntos/{id}/subida": {
       "head": {
-        "description": "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset.",
+        "description": "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset. Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, 404.",
         "operationId": "consultarSubidaAdjunto",
         "parameters": [
           {
@@ -44539,7 +44542,7 @@
         "x-permiso": "adjuntos.subir"
       },
       "patch": {
-        "description": "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Cuerpo crudo `application/offset+octet-stream` (415 si no). Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 `almacen_no_disponible`: repite el PATCH con Upload-Offset = tamaño y sin cuerpo. Completo emite `adjunto.completado`.",
+        "description": "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, aunque pueda subir a la misma entidad, 404. Cuerpo crudo `application/offset+octet-stream` (415 si no). Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 `almacen_no_disponible`: repite el PATCH con Upload-Offset = tamaño y sin cuerpo. Completo emite `adjunto.completado`.",
         "operationId": "subirParteAdjunto",
         "parameters": [
           {
@@ -52214,7 +52217,7 @@
     },
     "/api/v1/encuestas/publica/consultar": {
       "post": {
-        "description": "Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), 429 `demasiados_intentos` con `Retry-After`, sin tocar la base.",
+        "description": "Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre entra. Pasados 30 tokens inválidos en 10 minutos desde una IP (la real; no cuentan la red del compose ni los proxies), los inválidos de esa IP responden 429 `demasiados_intentos`; un token válido entra igual.",
         "operationId": "consultarEncuestaPublica",
         "requestBody": {
           "content": {
@@ -56470,7 +56473,7 @@
     },
     "/api/v1/integraciones/argosisp/webhook/{conector_id}": {
       "post": {
-        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
+        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. Con Argos (contrato 0.19.0 §1.6) también `v2=\u003chex\u003e` sobre `\"\u003cX-Webhook-Id\u003e.\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
         "operationId": "webhookArgos",
         "parameters": [
           {
@@ -58146,7 +58149,7 @@
     },
     "/api/v1/integraciones/horus/webhook/{conector_id}": {
       "post": {
-        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
+        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. Con Argos (contrato 0.19.0 §1.6) también `v2=\u003chex\u003e` sobre `\"\u003cX-Webhook-Id\u003e.\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
         "operationId": "webhookHorus",
         "parameters": [
           {
@@ -62744,7 +62747,7 @@
         "x-permiso": "canales.configurar"
       },
       "post": {
-        "description": "Permiso: `canales.configurar`. Solo la empresa dueña. 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`.",
+        "description": "Permiso: `canales.prestar`. Solo la empresa dueña y solo quien opera también en la empresa que lo recibe (si no, 403). 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`.",
         "operationId": "prestarCanal",
         "parameters": [
           {
@@ -62862,12 +62865,12 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/opciones": {
       "get": {
-        "description": "Permiso: `canales.configurar`.",
+        "description": "Permiso: `canales.prestar`.",
         "operationId": "opcionesPrestamoCanal",
         "parameters": [
           {
@@ -62965,12 +62968,12 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/{empresa}/revocar": {
       "post": {
-        "description": "Permiso: `canales.configurar`. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
+        "description": "Permiso: `canales.prestar`. Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
         "operationId": "revocarPrestamoCanal",
         "parameters": [
           {
@@ -63098,7 +63101,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/probar": {
@@ -74255,7 +74258,7 @@
     },
     "/api/v1/mensajeria/conversaciones/{id}/empresas-destino": {
       "get": {
-        "description": "Permiso: `conversaciones.transferir`. Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número y un uso de conversación; `[]` si la conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar.",
+        "description": "Permiso: `canales.prestar`. Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número, un uso de conversación y en las que opera quien la pide; `[]` si la conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar.",
         "operationId": "empresasDestinoConversacion",
         "parameters": [
           {
@@ -74343,7 +74346,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "conversaciones.transferir"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/conversaciones/{id}/enviar-manual": {
@@ -76086,7 +76089,7 @@
     },
     "/api/v1/mensajeria/conversaciones/{id}/pasar-empresa": {
       "post": {
-        "description": "Permiso: `conversaciones.transferir`. Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación. 422 `empresa_no_valida`, `conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`).",
+        "description": "Permiso: `canales.prestar`. Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación en la que también opera quien la pasa (si no, 403). 422 `empresa_no_valida`, `conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`).",
         "operationId": "pasarConversacionEmpresa",
         "parameters": [
           {
@@ -76204,7 +76207,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "conversaciones.transferir"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/conversaciones/{id}/permiso-llamada": {
@@ -85726,7 +85729,7 @@
     },
     "/api/v1/mensajeria/telefono/timbres/{id}/rechazar": {
       "post": {
-        "description": " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, 429 `demasiados_intentos` con `Retry-After`); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).",
+        "description": " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con `Retry-After`, pero una clave válida siempre entra; pasadas 10 claves inválidas en 10 minutos desde una IP, las inválidas de esa IP responden 429; la red del compose y los proxies no cuentan); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).",
         "operationId": "rechazarTimbre",
         "parameters": [
           {

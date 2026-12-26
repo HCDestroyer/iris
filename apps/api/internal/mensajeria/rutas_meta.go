@@ -175,19 +175,19 @@ func (m *Modulo) registrarMeta(api huma.API) {
 		return responder(k.ListarPrestamos.Ejecutar(ctx, EntradaCanalPrestamos{ID: in.ID}))
 	})
 	huma.Register(api, op("opcionesPrestamoCanal", http.MethodGet, "/canales/{id}/prestamos/opciones", "Empresas y colas a las que se puede prestar",
-		canalesConf, http.StatusOK, http.StatusNotFound), func(ctx context.Context, in *idHTTP) (*cuerpo[OpcionesPrestamo], error) {
+		nucleo.PermCanalesPrestar, http.StatusOK, http.StatusNotFound), func(ctx context.Context, in *idHTTP) (*cuerpo[OpcionesPrestamo], error) {
 		return responder(k.OpcionesPrestamo.Ejecutar(ctx, EntradaCanalPrestamos{ID: in.ID}))
 	})
-	prest := op("prestarCanal", http.MethodPost, "/canales/{id}/prestamos", "Compartir un número con otra empresa (o cambiar el préstamo)", canalesConf,
+	prest := op("prestarCanal", http.MethodPost, "/canales/{id}/prestamos", "Compartir un número con otra empresa (o cambiar el préstamo)", nucleo.PermCanalesPrestar,
 		http.StatusOK, http.StatusNotFound, http.StatusConflict)
-	prest.Description += " Solo la empresa dueña. 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`."
+	prest.Description += " Solo la empresa dueña y solo quien opera también en la empresa que lo recibe (si no, 403). 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`."
 	huma.Register(api, prest, func(ctx context.Context, in *entradaPrestamoHTTP) (*cuerpo[Prestamo], error) {
 		return responder(k.GuardarPrestamo.Ejecutar(ctx, EntradaPrestamo{ID: in.ID, EmpresaID: in.Body.EmpresaID, Usos: in.Body.Usos,
 			ColaID: in.Body.ColaID, Version: in.Body.Version}))
 	})
 	rev := op("revocarPrestamoCanal", http.MethodPost, "/canales/{id}/prestamos/{empresa}/revocar", "Dejar de compartir un número con una empresa",
-		canalesConf, http.StatusOK, http.StatusNotFound, http.StatusConflict)
-	rev.Description += " Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. " +
+		nucleo.PermCanalesPrestar, http.StatusOK, http.StatusNotFound, http.StatusConflict)
+	rev.Description += " Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. " +
 		"Evento `canal_mensajeria.prestamo_revocado`."
 	huma.Register(api, rev, func(ctx context.Context, in *entradaRevocarHTTP) (*cuerpo[Prestamo], error) {
 		return responder(k.RevocarPrestamo.Ejecutar(ctx, EntradaRevocarPrestamo{ID: in.ID, EmpresaID: in.Empresa, Version: in.Body.Version, Motivo: in.Body.Motivo}))
@@ -199,8 +199,8 @@ func (m *Modulo) registrarMeta(api huma.API) {
 		return responder(k.ConfigurarPrestamo.Ejecutar(ctx, EntradaConfigurarPrestamo{ID: in.ID, Version: in.Body.Version, AvisosEmpresa: in.Body.AvisosEmpresa}))
 	})
 	pe := op("pasarConversacionEmpresa", http.MethodPost, "/conversaciones/{id}/pasar-empresa", "Pasar una conversación a otra empresa que usa el número",
-		nucleo.PermConversacionesTransferir, http.StatusOK, http.StatusNotFound, http.StatusConflict)
-	pe.Description += " Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación. 422 `empresa_no_valida`, " +
+		nucleo.PermCanalesPrestar, http.StatusOK, http.StatusNotFound, http.StatusConflict)
+	pe.Description += " Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación en la que también opera quien la pasa (si no, 403). 422 `empresa_no_valida`, " +
 		"`conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`)."
 	huma.Register(api, pe, func(ctx context.Context, in *idCuerpoHTTP[EntradaPasarEmpresa]) (*cuerpo[ConversacionCliente], error) {
 		in.Body.ID = in.ID
@@ -208,8 +208,8 @@ func (m *Modulo) registrarMeta(api huma.API) {
 	})
 
 	ed := op("empresasDestinoConversacion", http.MethodGet, "/conversaciones/{id}/empresas-destino", "Empresas a las que se puede pasar la conversación",
-		nucleo.PermConversacionesTransferir, http.StatusOK, http.StatusNotFound)
-	ed.Description += " Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número y un uso de conversación; `[]` si la " +
+		nucleo.PermCanalesPrestar, http.StatusOK, http.StatusNotFound)
+	ed.Description += " Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número, un uso de conversación y en las que opera quien la pide; `[]` si la " +
 		"conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar."
 	huma.Register(api, ed, func(ctx context.Context, in *EntradaEmpresasDestino) (*cuerpo[ListaEmpresasDestino], error) {
 		return responder(k.EmpresasDestino.Ejecutar(ctx, *in))

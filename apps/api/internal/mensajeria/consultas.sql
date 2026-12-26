@@ -263,9 +263,11 @@ FOR UPDATE SKIP LOCKED;
 UPDATE mensajeria.webhooks_salida SET proximo_intento = @hasta, updated_at = now() WHERE id = @id;
 
 -- name: WebhooksVencidos :many
+-- Con el mismo proximo_intento, en el orden del outbox (id UUID v7): un desvinculado sale antes que el
+-- vinculado que lo espera, en la misma corrida.
 SELECT id FROM mensajeria.webhooks_salida
 WHERE estado = 'pendiente' AND proximo_intento <= @ahora
-ORDER BY proximo_intento
+ORDER BY proximo_intento, id
 LIMIT @limite;
 
 -- name: WebhookParaEnviar :one

@@ -105,8 +105,9 @@ vulns: ## govulncheck en apps/api: falla si hay vulnerabilidades alcanzables (bi
 lint-ts: ## eslint de los paquetes del workspace (pnpm lint)
 	pnpm lint
 
-lint-infra: ## bash -n + shellcheck de scripts y docker compose config (avisa si falta una herramienta)
+lint-infra: ## bash -n + shellcheck de scripts, acciones fijadas por SHA y docker compose config (avisa si falta una herramienta)
 	@for s in $(SCRIPTS); do bash -n "$$s"; done
+	@scripts/verificar-acciones.sh
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		shellcheck $(SCRIPTS) && echo "shellcheck: ok"; \
 	else \

@@ -1044,7 +1044,7 @@ func TestAsistentePrestamoDeNumero(t *testing.T) {
 	sup2 := x.persona([]int64{2}, rolBase("supervisor"))
 	r := x.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Norte " + pruebas.Unico()})
 	x.exigir(r, http.StatusCreated)
-	x.exigir(x.api(x.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", x.canal.ID), map[string]any{"empresaId": 2,
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", x.canal.ID), map[string]any{"empresaId": 2,
 		"usos": []string{"soporte"}, "colaId": int64(r.cuerpo["id"].(float64))}), http.StatusOK)
 	x.activar(nil)
 	x.ia.decir(respuestaModelo("Hola", nil, nil))
@@ -1055,7 +1055,7 @@ func TestAsistentePrestamoDeNumero(t *testing.T) {
 	p := x.api(x.supervisor, http.MethodPost, "/conversaciones/"+conv+"/sugerencias", nil)
 	x.exigir(p, http.StatusAccepted)
 	d := x.api(x.supervisor, http.MethodGet, "/conversaciones/"+conv, nil)
-	x.exigir(x.api(x.supervisor, http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": d.cuerpo["version"], "empresaId": 2}),
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": d.cuerpo["version"], "empresaId": 2}),
 		http.StatusOK)
 	if n := x.contar(`SELECT count(*) FROM mensajeria.sugerencias WHERE id = $1 AND estado = 'vencida'`, p.cuerpo["id"]); n != 1 {
 		t.Fatal("pasar a otra empresa no venció la sugerencia")

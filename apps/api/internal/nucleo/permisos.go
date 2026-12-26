@@ -541,6 +541,10 @@ const (
 	// PermCanalesConfigurar: colas, uso, cola y horario de cada número de WhatsApp, horarios y
 	// feriados (no las credenciales: esas son de mensajeria.configurar).
 	PermCanalesConfigurar Permiso = "canales.configurar"
+	// PermCanalesPrestar: prestar un número de WhatsApp a otra empresa de la instalación, revocar el
+	// préstamo y pasarle conversaciones (contratos/conversaciones.md §15.3). Solo administración
+	// (decisión del PM): además hay que operar en las dos empresas, la dueña y la que lo recibe.
+	PermCanalesPrestar Permiso = "canales.prestar"
 	// PermManualesVer: buscar y leer la biblioteca de manuales y sus sugerencias.
 	PermManualesVer Permiso = "manuales.ver"
 	// PermManualesEditar: crear, editar, activar y desactivar manuales.
@@ -621,6 +625,8 @@ var PermisosSensibles = map[Permiso]bool{
 	// Aprobar una boleta registra un pago en Argos: de administración (MFA y re-autenticación en una
 	// sesión abierta por el autologin).
 	PermBoletasAprobar: true, PermBoletasRechazar: true,
+	// Prestar un número a otra empresa le abre su bandeja (sus conversaciones y notas): solo administración.
+	PermCanalesPrestar: true,
 }
 
 // EsSensible indica si el permiso es de administración (PermisosSensibles).
@@ -683,6 +689,7 @@ var Catalogo = []DefPermiso{
 	{PermCampoVerBodega, "Ver tu bodega en Argos (existencias, unidades, kardex) y tus órdenes de traslado por recibir (por tu vínculo con Argos)"},
 	{PermCampoVerPosiciones, "Ver la última ubicación de los técnicos (según el alcance)"},
 	{PermCanalesConfigurar, "Configurar las colas de conversaciones y el uso, la cola y el horario de cada número de WhatsApp (no sus credenciales)"},
+	{PermCanalesPrestar, "Prestar un número de WhatsApp a otra empresa en la que también operas, revocar el préstamo y pasarle conversaciones"},
 	{PermCentralitaAsignarExtension, "Asignar y quitar la extensión de la centralita de cada usuario (a quién le sale la ventana cuando suena), su credencial SIP y «Probar registro»"},
 	{PermCentralitaConfigurar, "Conectar la centralita Issabel: dirección, usuario y contraseña del AMI, huella del certificado, probar, encender y apagar; y el teléfono de Iris (WSS, límites y grupos)"},
 	{PermCentralitaLlamar, "Llamar con tu extensión desde el teléfono de Iris (desde una ficha o el teclado) y anotar la llamada directa de una orden"},

@@ -213,5 +213,20 @@ func TestContratoIrisEsLa0190(t *testing.T) {
 		if v := firmaV2(e, id); v != nil {
 			t.Fatalf("sin la marca, capacidades_firma_v2 debía volver a null: %v", *v)
 		}
+		// Argos vuelve a declararla y después a una versión sin GET …/estado (404): también null.
+		e.argos.con(func() { e.argos.capacidades = map[string]any{"aprovisionamiento": []any{}, "firma_v2": true} })
+		if _, err := e.mod.InformarContrato.Ejecutar(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		if v := firmaV2(e, id); v == nil || !*v {
+			t.Fatalf("capacidades_firma_v2 debía volver a true: %v", v)
+		}
+		e.argos.con(func() { e.argos.version = "" })
+		if r, err := e.mod.InformarContrato.Ejecutar(ctx, id); err != nil || r.Estado != argos.VersionRutaNoExiste {
+			t.Fatalf("Argos sin GET …/estado: %+v %v", r, err)
+		}
+		if v := firmaV2(e, id); v != nil {
+			t.Fatalf("sin GET …/estado, capacidades_firma_v2 debía quedar null: %v", *v)
+		}
 	})
 }

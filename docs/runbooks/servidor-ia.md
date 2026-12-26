@@ -76,17 +76,16 @@ porque «latest» es siempre la release de Iris, no la de Iris Voz. El script in
 última publicada. Cuando cambia `setup-voz.sh`, se actualizan la versión de la URL y la suma de
 arriba (lo exige `verificar.sh`).
 
-### Atajo de una línea (con un riesgo)
+### Sin la tubería `curl | sudo bash`
 
-```sh
-curl -fsSL https://github.com/HCDestroyer/iris/releases/download/voz-v0.1.1/setup-voz.sh | sudo bash
-```
-
-Hace lo mismo, pero **ejecuta como administrador lo que llegue de esa dirección sin comprobarlo
-antes**. Si alguien lograra cambiar el archivo publicado en la release (por ejemplo, con acceso a la
-cuenta de GitHub del repositorio), esta línea correría su versión con todos los permisos del
-servidor. Las tres líneas de arriba lo evitan: la suma no coincidiría y no se ejecutaría nada. Con la
-tubería, las opciones van después de `bash -s --` (`… | sudo bash -s -- --version 0.1.1`).
+No se ofrece una línea que pase lo descargado directo a `sudo bash`: ejecutaría como administrador
+lo que llegue de esa dirección **sin comprobarlo antes**. Si alguien lograra cambiar el archivo
+publicado en la release (por ejemplo, con acceso a la cuenta de GitHub del repositorio), correría su
+versión con todos los permisos del servidor. Usa siempre las tres líneas de arriba (descargar,
+comprobar la suma y solo entonces ejecutar): si la suma no coincide, no se ejecuta nada. Las opciones
+van al final de la tercera (`sudo bash setup-voz.sh --version 0.1.1`). Si un mensaje del instalador
+todavía sugiere la tubería, ignóralo: se corrige en la próxima release de Iris Voz (el script
+publicado no se puede cambiar sin cambiar su suma).
 
 ### Verificar con la firma (opcional)
 

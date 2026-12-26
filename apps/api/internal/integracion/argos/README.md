@@ -71,8 +71,9 @@ comunes de conectores); aquí queda lo propio de Argos.
   si Argos no responde se devuelve la última con `stale: true` (y la búsqueda cae a las
   instantáneas locales). El estado de cuenta nunca se guarda.
 - **Webhooks** (`POST /integraciones/argosisp/webhook/{conector_id}`): firma HMAC-SHA256
-  (`X-Webhook-Signature: v1=<hex>` sobre `"<timestamp>.<cuerpo>"`) verificada antes que la
-  ventana `IRIS_WEBHOOK_VENTANA`; guardado en `integracion.entrantes` deduplicado por el `id` del
+  (`X-Webhook-Signature: v1=<hex>` sobre `"<timestamp>.<cuerpo>"`; desde la 0.19.0 §1.6 también
+  `v2=<hex>` sobre `"<X-Webhook-Id>.<timestamp>.<cuerpo>"`, que manda si llega: al menos una `v2`
+  válida y las `v1` ya no cuentan) verificada antes que la ventana `IRIS_WEBHOOK_VENTANA`; guardado en `integracion.entrantes` deduplicado por el `id` del
   cuerpo (firmado, obligatorio e igual a `X-Webhook-Id`) y job de River en la misma transacción.
   `id` texto o número; `ocurrido_en` no RFC 3339 → hora de recepción. El job
   (`ProcesarEntrante`) es idempotente. Los 401 anónimos (y los del canje) no se auditan: se
