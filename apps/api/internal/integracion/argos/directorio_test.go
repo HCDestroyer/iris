@@ -813,6 +813,22 @@ func TestDirectorioSeEnciendeAlActualizarIris(t *testing.T) {
 	if m := avisos(); m != n+2 {
 		t.Errorf("conector.actualizado con capacidad_directorio: %d, esperaba %d", m, n+2)
 	}
+
+	// Argos vuelve a una versión sin GET …/estado (404): la marca se borra y se avisa una sola vez.
+	x.argos.con(func() { x.argos.version = "" })
+	n = avisos()
+	for range 2 {
+		if r, err := x.mod.InformarContrato.Ejecutar(pruebas.ContextoSistema(x.pool), x.con); err != nil || r.Estado != argos.VersionRutaNoExiste {
+			t.Fatalf("Argos sin GET …/estado: %+v %v", r, err)
+		}
+	}
+	if m := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND capacidad_directorio IS NULL", x.con); m != 1 {
+		t.Error("sin GET …/estado, capacidad_directorio debía quedar null")
+	}
+	if m := avisos(); m != n+1 {
+		t.Errorf("sin GET …/estado, conector.actualizado con capacidad_directorio: %d, esperaba %d", m, n+1)
+	}
+	motivo(argos.MotivoContrato)
 }
 
 // Un Argos que solo habla la 0.19.0 sigue igual: Iris baja a esa y no llama al directorio, aunque la marca viniera.

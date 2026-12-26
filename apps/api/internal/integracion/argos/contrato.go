@@ -325,9 +325,9 @@ type entradaGuardarContrato struct {
 	// marca, null: Iris activa al cerrar).
 	Capacidades    *capacidadesEstado `json:"capacidades,omitempty"`
 	ConCapacidades bool               `json:"con_capacidades,omitempty"`
-	// SinFirmaV2: GET …/estado no existe (Argos 1.5.x o volvió a ella): capacidades_firma_v2 se borra
-	// (0.19.0 §1.6: sin la marca, Iris firma solo con v1).
-	SinFirmaV2 bool `json:"sin_firma_v2,omitempty"`
+	// SinMarcas: GET …/estado no existe (Argos 1.5.x o volvió a ella): se borran capacidades_firma_v2
+	// (0.19.0 §1.6: sin la marca, Iris firma solo con v1) y capacidad_directorio (0.20.0 §16.2).
+	SinMarcas bool `json:"sin_marcas,omitempty"`
 }
 
 // InformarContrato: PUT /integraciones/iris/contrato y GET /integraciones/iris/estado fuera de
@@ -361,16 +361,21 @@ func nuevoInformarContrato(m *Modulo) *InformarContrato {
 			r := ResultadoContrato{ConectorID: despues.ID, VersionRemota: despues.VersionRemota, ContratoRemoto: despues.ContratoRemoto,
 				ContratoInformado: despues.ContratoInformado, Estado: in.Estado}
 			campos := []string{}
-			if in.SinFirmaV2 && !in.ConCapacidades {
-				var antesFirma *bool
-				if err := t.QueryRow(ctx, `SELECT capacidades_firma_v2 FROM integracion.conectores WHERE id = $1`, in.ConectorID).Scan(&antesFirma); err != nil {
+			if in.SinMarcas && !in.ConCapacidades {
+				var antesFirma, antesDirectorio *bool
+				if err := t.QueryRow(ctx, `SELECT capacidades_firma_v2, capacidad_directorio FROM integracion.conectores WHERE id = $1`,
+					in.ConectorID).Scan(&antesFirma, &antesDirectorio); err != nil {
 					return ResultadoContrato{}, err
 				}
-				if _, err := t.Exec(ctx, `UPDATE integracion.conectores SET capacidades_firma_v2 = NULL WHERE id = $1`, in.ConectorID); err != nil {
+				if _, err := t.Exec(ctx, `UPDATE integracion.conectores SET capacidades_firma_v2 = NULL, capacidad_directorio = NULL WHERE id = $1`,
+					in.ConectorID); err != nil {
 					return ResultadoContrato{}, err
 				}
 				if antesFirma != nil && *antesFirma {
 					campos = append(campos, "capacidades_firma_v2")
+				}
+				if antesDirectorio != nil && *antesDirectorio {
+					campos = append(campos, "capacidad_directorio")
 				}
 			}
 			if in.ConCapacidades {
@@ -657,8 +662,8 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 		switch {
 		case get.sinRuta:
 			// Sin /estado: Argos anterior a 1.6.0 (o volvió a ella). Nada de lo que informaba antes vale:
-			// sin versión, Iris manda bodega_id, y sin capacidades.firma_v2, solo v1 (0.19.0 §1.6).
-			in.Version, in.Contrato, in.SinVersion, in.SinFirmaV2 = nil, nil, true, true
+			// sin versión, Iris manda bodega_id; sin capacidades.firma_v2, solo v1 (0.19.0 §1.6), y sin directorio.
+			in.Version, in.Contrato, in.SinVersion, in.SinMarcas = nil, nil, true, true
 		case get.html && !conector.VersionAlMenos(versionAntes, VersionInventarioTecnico):
 			// Una página HTML sin una versión ≥ 1.6.0 guardada: no hay nada que conservar.
 			in.Version, in.Contrato, in.SinVersion = nil, nil, true
