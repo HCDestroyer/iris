@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cabecerasCliente, redesConfiables, reenviar } from "./proxy";
 
 describe("proxy /api → IRIS_API_URL", () => {
@@ -37,7 +37,8 @@ describe("proxy /api → IRIS_API_URL", () => {
         expect(h.get("cookie")).toBe("iris_sesion=viejo");
         expect(h.get("x-csrf-token")).toBe("c");
         expect(h.get("host")).toBeNull();
-        expect(h.get("x-forwarded-host")).toBe("panel.test");
+        // Sin IRIS_BASE_URL no hay host público que mandar (nunca el Host del cliente).
+        expect(h.get("x-forwarded-host")).toBeNull();
         expect(new TextDecoder().decode(recibida?.init.body as ArrayBuffer)).toBe('{"correo":"a@b"}');
         expect(r.headers.getSetCookie()).toEqual(["iris_sesion=s; Path=/; HttpOnly", "iris_csrf=c; Path=/"]);
         expect(r.headers.get("content-encoding")).toBeNull();
@@ -122,5 +123,34 @@ describe("proxy /api → IRIS_API_URL", () => {
         expect(r.status).toBe(502);
         expect(r.headers.get("content-type")).toBe("application/problem+json");
         expect((await r.json()).type).toBe("urn:iris:problema:api_no_disponible");
+    });
+});
+
+describe("proxy /api: X-Forwarded-Host", () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    const enviadas = async (cabeceras: Record<string, string>) => {
+        let h = new Headers();
+        const fetchFalso: typeof fetch = async (_url, init) => {
+            h = new Headers(init?.headers);
+            return new Response("{}", { status: 200 });
+        };
+        await reenviar(new Request("http://panel.test/api/v1/yo", { headers: cabeceras }), fetchFalso, "http://api");
+        return h;
+    };
+
+    it("nunca copia el X-Forwarded-Host ni el Host del cliente: manda el host de IRIS_BASE_URL", async () => {
+        vi.stubEnv("IRIS_BASE_URL", "https://iris.isp.gt");
+        const h = await enviadas({ "X-Forwarded-Host": "evil.example", Host: "evil.example" });
+        expect(h.get("x-forwarded-host")).toBe("iris.isp.gt");
+    });
+
+    it("sin IRIS_BASE_URL (o mal escrita) no manda X-Forwarded-Host", async () => {
+        vi.stubEnv("IRIS_BASE_URL", "");
+        expect((await enviadas({ "X-Forwarded-Host": "evil.example" })).get("x-forwarded-host")).toBeNull();
+        vi.stubEnv("IRIS_BASE_URL", "javascript:alert(1)");
+        expect((await enviadas({ "X-Forwarded-Host": "evil.example" })).get("x-forwarded-host")).toBeNull();
     });
 });

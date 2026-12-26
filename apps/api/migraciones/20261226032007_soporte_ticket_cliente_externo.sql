@@ -55,7 +55,7 @@ CREATE TABLE soporte.ticket_cliente_externo (
 );
 -- Historial del mismo cliente externo.
 CREATE INDEX ticket_cliente_externo_cliente_idx
-    ON soporte.ticket_cliente_externo (servidor_uid, cliente_remoto_id, ticket_id);
+    ON soporte.ticket_cliente_externo (servidor_uid, empresa_remota_id, cliente_remoto_id, ticket_id);
 
 -- +goose Down
 DROP TABLE soporte.ticket_cliente_externo;

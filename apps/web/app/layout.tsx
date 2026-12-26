@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { ProveedorApariencia } from "@/componentes/apariencia/proveedor-apariencia";
 import { ProveedorConfirmaciones } from "@/componentes/proveedor-confirmaciones";
@@ -25,6 +26,10 @@ export default async function LayoutRaiz({ children }: { children: ReactNode }) 
     // La apariencia de la instalación (color, modo predeterminado y marca). Si la API no responde,
     // la de fábrica: el índigo de los tokens.
     const apariencia = await leerAparienciaPublica();
+    // Nonce de la CSP de esta respuesta (middleware.ts): lo lleva el script en línea del tema. Leer
+    // la cabecera hace dinámicas todas las páginas, como pide una CSP con nonce (un HTML generado en
+    // el build no tendría el de cada petición).
+    const nonce = (await headers()).get("x-nonce") ?? undefined;
     return (
         <html lang="es" suppressHydrationWarning>
             <head>
@@ -33,7 +38,7 @@ export default async function LayoutRaiz({ children }: { children: ReactNode }) 
             </head>
             <body className="bg-background font-sans text-foreground antialiased">
                 <RastroHistorial />
-                <ProveedorTema temaInicial={temaInicial(apariencia.modoPredeterminado)}>
+                <ProveedorTema temaInicial={temaInicial(apariencia.modoPredeterminado)} nonce={nonce}>
                     <ProveedorApariencia inicial={apariencia}>
                         <div className="app-aura" aria-hidden="true" />
                         <ProveedorConfirmaciones>{children}</ProveedorConfirmaciones>

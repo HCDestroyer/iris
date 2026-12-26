@@ -5,8 +5,9 @@ import { TECNICO, TECNICO_B } from "./datos-campo";
 
 /*
  * Aislamiento entre técnicos que comparten el teléfono (390 px): la cola de uno nunca sale con la
- * sesión de otro, cerrar sesión borra el teléfono (o conserva solo lo pendiente) y sin señal no se
- * abre con datos sin una verificación reciente del mismo usuario.
+ * sesión de otro ni se borra (al entrar otra persona solo se borra lo que vino del servidor; contrato
+ * sync.md §1), cerrar sesión borra el teléfono (o conserva solo lo pendiente) y sin señal no se abre
+ * con datos sin una verificación reciente del mismo usuario.
  */
 
 const BASE_A = `iris-campo-${TECNICO.id}-0`;
@@ -58,6 +59,8 @@ async function abrirComo(page: Page, nombre: string) {
 }
 
 test("la cola de A nunca se envía con la sesión de B, no se pierde y A no ve órdenes de B", async ({ page, context, baseURL }) => {
+    // Tres entradas seguidas (A, B y otra vez A) en el mismo navegador.
+    test.setTimeout(60_000);
     await conSesionTecnico(context, baseURL ?? "", TECNICO);
     const api = await simularApiCampo(page);
     await abrirComo(page, TECNICO.nombre);
@@ -81,22 +84,56 @@ test("la cola de A nunca se envía con la sesión de B, no se pierde y A no ve �
     expect(api.peticiones.filter((p) => p.usuario === TECNICO_B.correo).every((p) => p.ruta === "/api/v1/yo")).toBe(true);
     expect(await filas(page, BASE_A, "operaciones")).toBe(2);
 
-    // Continuar abre la app de Beatriz: su orden, nada de Tomás.
+    // Continuar abre la app de Beatriz: su orden, nada de Tomás. De la base de Tomás se borra lo que
+    // vino del servidor (sus órdenes con los datos del cliente); su cola queda, bloqueada.
     await page.getByRole("button", { name: "Continuar" }).click();
     await abrirComo(page, TECNICO_B.nombre);
     await expect(page.getByRole("link", { name: /OT-000201/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /OT-000101/ })).toHaveCount(0);
     await expect(page.locator('[data-slot="barra-conexion"] [data-indicador="sincronizacion"]')).toHaveAccessibleName("Todo enviado, toca para ver el estado");
+    await expect.poll(() => filas(page, BASE_A, "ordenes")).toBe(0);
     expect(await filas(page, BASE_A, "operaciones")).toBe(2);
     expect(api.lotes).toHaveLength(0);
 
-    // Vuelve Tomás: su cola sale con su sesión.
+    // Vuelve Tomás: su cola sale con su sesión y la nota llega.
     await conSesionTecnico(context, baseURL ?? "", TECNICO);
     await abrirComo(page, TECNICO.nombre);
     await expect(page.locator('[data-slot="barra-conexion"] [data-indicador="sincronizacion"]')).toHaveAccessibleName("Todo enviado, toca para ver el estado", { timeout: 15_000 });
     expect(api.lotesDe.every((c) => c === TECNICO.correo)).toBe(true);
     expect(api.ordenes.get(101)?.estado).toBe("en_camino");
     expect(api.ordenes.get(101)?.notas?.map((n) => n.texto)).toEqual(["Nota de Tomás"]);
+});
+
+test("sesión vencida o revocada con la app abierta: se borran las órdenes del teléfono y la cola queda para su dueño", async ({ page, context, baseURL }) => {
+    // El motor verifica la sesión una vez por minuto (como en campo-mapa: hasta 75 s).
+    test.setTimeout(120_000);
+    await conSesionTecnico(context, baseURL ?? "", TECNICO);
+    const api = await simularApiCampo(page);
+    await abrirComo(page, TECNICO.nombre);
+    await sinSenal(page, api);
+    await page.getByRole("link", { name: /OT-000101/ }).click();
+    await empezarTrabajo(page);
+    await page.getByRole("button", { name: "En camino" }).click();
+    await declinarUbicacion(page);
+    await expect(page.getByTestId("pendientes-por-enviar")).toHaveText("1 pendiente por enviar");
+    expect(await filas(page, BASE_A, "ordenes")).toBeGreaterThan(0);
+
+    // La API ya no reconoce la sesión (vencida o cerrada desde el panel): 401 al volver la señal.
+    await context.clearCookies();
+    await conSenal(page, api);
+    await expect(page.getByText("Tu sesión terminó")).toBeVisible({ timeout: 75_000 });
+    await expect(page.getByText("Las órdenes se borraron del teléfono.", { exact: false })).toBeVisible();
+    await expect.poll(() => filas(page, BASE_A, "ordenes")).toBe(0);
+    expect(await filas(page, BASE_A, "chatMensajes")).toBe(0);
+    expect(await filas(page, BASE_A, "operaciones")).toBe(1);
+    expect(api.lotes).toHaveLength(0);
+
+    // Vuelve a entrar el mismo técnico: su cola sale con su sesión.
+    await conSesionTecnico(context, baseURL ?? "", TECNICO);
+    await abrirComo(page, TECNICO.nombre);
+    await expect(page.locator('[data-slot="barra-conexion"] [data-indicador="sincronizacion"]')).toHaveAccessibleName("Todo enviado, toca para ver el estado", { timeout: 15_000 });
+    expect(api.lotesDe.every((c) => c === TECNICO.correo)).toBe(true);
+    expect(api.ordenes.get(101)?.estado).toBe("en_camino");
 });
 
 test("cerrar sesión sin pendientes borra la base del teléfono y la sesión guardada", async ({ page, context, baseURL }) => {

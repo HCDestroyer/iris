@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -39,25 +38,26 @@ type EntradaListarTickets struct {
 	TicketPadreID   int64  `query:"ticketPadreId" minimum:"0" doc:"Hijos de un incidente maestro"`
 	Q               string `query:"q" maxLength:"120" doc:"Busca en número, asunto y nombre de contacto"`
 
-	// Historial de un cliente de otro servidor Argos (contrato §16): siempre los dos juntos.
-	ServidorUID      string `query:"servidorUid" maxLength:"36" doc:"Con clienteExternoId: los tickets de ese cliente de otro servidor Argos. Van juntos y excluyen a clienteId y servicioId"`
-	ClienteExternoID int64  `query:"clienteExternoId" minimum:"0" doc:"Id del cliente en ese servidor (exige servidorUid). No es clienteId"`
+	// Historial de un cliente de otro servidor Argos (contrato §16): siempre los tres juntos.
+	ServidorUID             string `query:"servidorUid" maxLength:"36" doc:"Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId"`
+	ClienteExternoEmpresaID int64  `query:"clienteExternoEmpresaId" minimum:"0" doc:"Id de la empresa en ese servidor. No es una empresa de Iris"`
+	ClienteExternoID        int64  `query:"clienteExternoId" minimum:"0" doc:"Id del cliente en ese servidor. No es clienteId"`
 
 	// desconocidos: los parámetros de consulta que la ruta no declara (los llena Resolve).
 	desconocidos []string
 }
 
-// filtroExterno: servidorUid y clienteExternoId van juntos y nunca con clienteId.
-func (in EntradaListarTickets) filtroExterno() (uid pgtype.UUID, hay bool, err error) {
-	if in.ServidorUID == "" && in.ClienteExternoID == 0 {
+// filtroExterno: servidorUid, clienteExternoEmpresaId y clienteExternoId van juntos y nunca con clienteId.
+func (in EntradaListarTickets) filtroExterno() (uid uuid.UUID, hay bool, err error) {
+	if in.ServidorUID == "" && in.ClienteExternoID == 0 && in.ClienteExternoEmpresaID == 0 {
 		return uid, false, nil
 	}
 	u, errUID := uuid.Parse(in.ServidorUID)
-	if errUID != nil || in.ClienteExternoID <= 0 || in.ClienteID != 0 || in.ServicioID != 0 {
+	if errUID != nil || in.ClienteExternoID <= 0 || in.ClienteExternoEmpresaID <= 0 || in.ClienteID != 0 || in.ServicioID != 0 {
 		return uid, false, nucleo.Validacion(nucleo.ErrorCampo{Field: "servidorUid",
-			Message: "servidorUid (UUID) y clienteExternoId van juntos, y no con clienteId ni servicioId", Rule: "cliente_externo"})
+			Message: "servidorUid (UUID), clienteExternoEmpresaId y clienteExternoId van juntos, y no con clienteId ni servicioId", Rule: "cliente_externo"})
 	}
-	return pgtype.UUID{Bytes: u, Valid: true}, true, nil
+	return u, true, nil
 }
 
 func filtro(v int64) *int64 {
@@ -110,13 +110,18 @@ func (m *Modulo) nuevoListarTickets() *auditoria.Caso[EntradaListarTickets, nucl
 			if texto := strings.TrimSpace(in.Q); texto != "" {
 				p.Q = &texto
 			}
+			q := soportebd.New(t)
 			if externo {
-				p.ServidorUid, p.ClienteRemotoID = uid, &in.ClienteExternoID
+				ids, err := q.TicketsDeFichaExterna(ctx, soportebd.TicketsDeFichaExternaParams{ServidorUid: uid,
+					EmpresaRemotaID: in.ClienteExternoEmpresaID, ClienteRemotoID: in.ClienteExternoID})
+				if err != nil {
+					return nucleo.Pagina[Ticket]{}, err
+				}
+				p.Externos = noNulo(ids) // ninguno = lista vacía, nunca «sin filtro»
 			}
 			if actor := contexto.ActorDe(ctx); actor.EsUsuario() {
 				p.ActorID = &actor.ID
 			}
-			q := soportebd.New(t)
 			filas, err := q.ListarTickets(ctx, p)
 			if err != nil {
 				return nucleo.Pagina[Ticket]{}, err

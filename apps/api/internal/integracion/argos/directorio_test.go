@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,10 +54,12 @@ type directorioFalso struct {
 	ajuste map[string]func(map[string]any)
 	// nivel máximo que deja leer.
 	nivelMaximo string
-	pedidos     []map[string]any // cuerpos de buscar y leer, con "ruta" y "actor"
-	lista       int              // GET /directorio/servidores
-	nombres     map[string]string
-	telefonos   map[string]string
+	// espera (opcional) corre con la respuesta ya calculada, sin el candado, antes de mandarla.
+	espera    func(ruta string)
+	pedidos   []map[string]any // cuerpos de buscar y leer, con "ruta" y "actor"
+	lista     int              // GET /directorio/servidores
+	nombres   map[string]string
+	telefonos map[string]string
 }
 
 func (d *directorioFalso) con(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
@@ -78,9 +81,25 @@ func servidorFalso(id int, uid, nombre string, propio bool) map[string]any {
 }
 
 func (d *directorioFalso) atender(w http.ResponseWriter, r *http.Request) {
+	ruta := strings.TrimPrefix(r.URL.Path, "/api/v1/directorio/")
+	grab := httptest.NewRecorder()
+	d.responder(grab, r, ruta)
+	d.mu.Lock()
+	espera := d.espera
+	d.mu.Unlock()
+	if espera != nil {
+		espera(ruta)
+	}
+	for k, v := range grab.Header() {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(grab.Code)
+	_, _ = w.Write(grab.Body.Bytes())
+}
+
+func (d *directorioFalso) responder(w http.ResponseWriter, r *http.Request, ruta string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	ruta := strings.TrimPrefix(r.URL.Path, "/api/v1/directorio/")
 	if c := d.codigo[ruta]; c != "" {
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.Header().Set("Retry-After", "17")
@@ -447,14 +466,15 @@ func TestDirectorioTicketNoSeMezcla(t *testing.T) {
 	}
 	for consulta, quiere := range map[string][]int64{
 		"clienteId=877": {idLocal}, "cliente_id=877": {idLocal},
-		"servidorUid=" + uidNorte + "&clienteExternoId=877": {norte}, "servidorUid=" + uidSur + "&clienteExternoId=877": {sur},
-		"servidorUid=" + uidPropio + "&clienteExternoId=877": {}, "": {idLocal, sur, norte},
+		"servidorUid=" + uidNorte + "&clienteExternoEmpresaId=1&clienteExternoId=877": {norte}, "servidorUid=" + uidSur + "&clienteExternoEmpresaId=1&clienteExternoId=877": {sur},
+		"servidorUid=" + uidPropio + "&clienteExternoEmpresaId=1&clienteExternoId=877": {}, "": {idLocal, sur, norte},
+		"servidorUid=" + uidNorte + "&clienteExternoEmpresaId=2&clienteExternoId=877": {},
 	} {
 		if got := ids(consulta); got != fmt.Sprint(quiere) {
 			t.Errorf("lista %q: %s, quiere %v", consulta, got, quiere)
 		}
 	}
-	for _, mala := range []string{"servidorUid=" + uidNorte, "clienteExternoId=877", "servidorUid=x&clienteExternoId=877", "clienteId=877&servidorUid=" + uidNorte + "&clienteExternoId=877"} {
+	for _, mala := range []string{"servidorUid=" + uidNorte, "clienteExternoId=877", "clienteExternoEmpresaId=1", "servidorUid=" + uidNorte + "&clienteExternoId=877", "servidorUid=x&clienteExternoEmpresaId=1&clienteExternoId=877", "clienteId=877&servidorUid=" + uidNorte + "&clienteExternoEmpresaId=1&clienteExternoId=877"} {
 		admin.pedir("GET", "/api/v1/tickets?"+mala, nil).problema(t, 422, "validacion")
 	}
 
@@ -504,27 +524,17 @@ func TestDirectorioTicketNoSeMezcla(t *testing.T) {
 		admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", norte), map[string]any{"version": x.version(norte), "destinoId": destino}).problema(t, 422, "fusion_invalida")
 		admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", destino), map[string]any{"version": x.version(destino), "destinoId": norte}).problema(t, 422, "fusion_invalida")
 	}
+	// Misma persona del mismo servidor, en otra empresa: es otra ficha.
 	otro, _ := x.crear(admin, uidNorte)
+	if _, err := x.pool.Exec(context.Background(), "UPDATE soporte.ticket_cliente_externo SET empresa_remota_id = 2 WHERE ticket_id = $1", otro); err != nil {
+		t.Fatal(err)
+	}
+	admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", otro), map[string]any{"version": 1, "destinoId": norte}).problema(t, 422, "fusion_invalida")
+	if _, err := x.pool.Exec(context.Background(), "UPDATE soporte.ticket_cliente_externo SET empresa_remota_id = 1 WHERE ticket_id = $1", otro); err != nil {
+		t.Fatal(err)
+	}
 	if r := admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", otro), map[string]any{"version": 1, "destinoId": norte}); r.status != 200 {
 		t.Errorf("fusionar dos de la misma ficha: %d %s", r.status, r.crudo)
-	}
-
-	// La orden desde el ticket: con el contacto, sin cliente; nunca con el 877 local ni de otro tipo.
-	orden := func(cuerpo map[string]any) respuesta {
-		cuerpo["ticketId"], cuerpo["direccion"] = norte, "La que dijo por teléfono"
-		return admin.pedir("POST", "/api/v1/ordenes", cuerpo)
-	}
-	o := orden(map[string]any{"tipo": "visita"})
-	if o.status != 201 || o.cuerpo["clienteId"] != nil || o.cuerpo["servicioId"] != nil || !strings.Contains(string(o.crudo), x.d.nombres[uidNorte]) {
-		t.Fatalf("orden: %d %s", o.status, o.crudo)
-	}
-	if con := x.enTodaLaBase(x.d.nombres[uidNorte], "soporte.tickets", "soporte.ticket_cliente_externo", "campo.ordenes"); len(con) > 0 {
-		t.Errorf("con la orden, el nombre quedó también en %v", con)
-	}
-	orden(map[string]any{"tipo": "visita", "clienteId": 877}).problema(t, 422, "cliente_externo")
-	orden(map[string]any{"tipo": "visita", "clienteId": 877, "servicioId": 8770}).problema(t, 422, "cliente_externo")
-	for _, tipo := range []string{"instalacion", "retiro", "cambio_equipo"} {
-		orden(map[string]any{"tipo": tipo}).problema(t, 422, "cliente_externo_solo_atencion")
 	}
 
 	// La base lo impide aunque el código falle.
@@ -882,7 +892,7 @@ func TestDirectorioAnonimizar(t *testing.T) {
 	if r := x.refrescar(sup, sur); r.cuerpo["resultado"] != "anonimizado" || x.d.veces("clientes/leer") != n {
 		t.Errorf("segunda vez: %s", r.crudo)
 	}
-	if h := sup.pedir("GET", "/api/v1/tickets?servidorUid="+uidSur+"&clienteExternoId=877", nil); !strings.Contains(string(h.crudo), fmt.Sprintf(`"id":%d,`, sur)) {
+	if h := sup.pedir("GET", "/api/v1/tickets?servidorUid="+uidSur+"&clienteExternoEmpresaId=1&clienteExternoId=877", nil); !strings.Contains(string(h.crudo), fmt.Sprintf(`"id":%d,`, sur)) {
 		t.Errorf("historial: %s", h.crudo)
 	}
 }
@@ -981,5 +991,352 @@ func TestDirectorioPermisoDeFabrica(t *testing.T) {
 	if !nucleo.EsPermiso("clientes.directorio") || nucleo.PermitidoEnDemo(nucleo.PermClientesDirectorio) ||
 		slices.Contains(nucleo.PermisosAsistenteIA(), nucleo.PermClientesDirectorio) {
 		t.Error("catálogo, demo o asistente")
+	}
+}
+
+// En F2 un ticket externo no lleva órdenes, por ningún camino, y lo que alguien escribió al intentarlo (la
+// dirección de la ficha leída) no queda en ninguna tabla.
+func TestDirectorioSinOrdenes(t *testing.T) {
+	x := nuevoDirectorio(t)
+	admin := x.usuario("admin")
+	id, _ := x.crear(admin, uidSur)
+	ficha := admin.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur))
+	direccion, _ := ficha.cuerpo["direccion"].(string)
+	if direccion != calleSecreta {
+		t.Fatalf("leer: %s", ficha.crudo)
+	}
+	nota := "Preguntar por " + x.d.nombres[uidSur]
+	contacto := map[string]any{"nombre": x.d.nombres[uidSur], "telefono": "+502 5512-0002"}
+	clave := func() []string { return []string{"Idempotency-Key", "ord-" + pruebas.Unico()} }
+	for _, tipo := range []string{"visita", "mantenimiento", "instalacion", "retiro", "cambio_equipo"} {
+		admin.pedir("POST", "/api/v1/ordenes", map[string]any{"tipo": tipo, "ticketId": id, "direccion": direccion, "lat": 14.301234, "lon": -90.785678,
+			"descripcion": nota, "contacto": contacto}, clave()...).problema(t, 422, "ticket_solo_atencion")
+	}
+	deTicket := fmt.Sprintf("/api/v1/tickets/%d/crear-orden", id)
+	tecnico := x.contar("SELECT max(id) FROM nucleo.usuarios")
+	admin.pedir("POST", deTicket, map[string]any{"direccion": direccion, "descripcion": nota, "tecnicoId": tecnico}, clave()...).problema(t, 422, "ticket_solo_atencion")
+	// También si la petición falla antes por otra cosa.
+	admin.pedir("POST", deTicket, map[string]any{"direccion": direccion, "descripcion": nota}, clave()...).problema(t, 422, "validacion")
+	admin.pedir("POST", "/api/v1/ordenes", map[string]any{"tipo": "visita", "plantillaId": 999999, "ticketId": id, "direccion": direccion,
+		"descripcion": nota, "contacto": contacto}, clave()...).problema(t, 422, "validacion")
+
+	if n := x.contar("SELECT count(*) FROM campo.ordenes WHERE ticket_id = $1", id); n != 0 {
+		t.Errorf("órdenes del ticket externo: %d", n)
+	}
+	for _, texto := range []string{direccion, "14.301234", "Preguntar por"} {
+		if con := x.enTodaLaBase(texto); len(con) > 0 {
+			t.Errorf("%q quedó en %v", texto, con)
+		}
+	}
+	if con := x.enTodaLaBase(x.d.nombres[uidSur], "soporte.tickets", "soporte.ticket_cliente_externo"); len(con) > 0 {
+		t.Errorf("el nombre quedó en %v", con)
+	}
+
+	// Un ticket sin cliente, con su orden, no se junta con el externo (en ninguna dirección).
+	suelto := admin.pedir("POST", "/api/v1/tickets", map[string]any{"asunto": "Sin cliente todavía"})
+	idSuelto := int64(suelto.cuerpo["id"].(float64))
+	if o := admin.pedir("POST", "/api/v1/ordenes", map[string]any{"tipo": "visita", "ticketId": idSuelto, "direccion": "Zona 1"}); o.status != 201 {
+		t.Fatalf("orden del ticket sin cliente: %d %s", o.status, o.crudo)
+	}
+	for _, par := range [][2]int64{{idSuelto, id}, {id, idSuelto}} {
+		admin.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/fusionar", par[0]), map[string]any{"version": x.version(par[0]), "destinoId": par[1]}).problema(t, 422, "fusion_invalida")
+	}
+}
+
+// Argos y Horus, con su token, no reciben los datos personales de un cliente que no es del Argos conectado.
+func TestDirectorioIntegracionesSinDatos(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	id, _ := x.crear(sup, uidSur)
+	ruta := fmt.Sprintf("/api/v1/tickets/%d", id)
+	for _, rol := range []string{"integracion_argos", "integracion_horus"} {
+		sis := pruebas.ContextoSistema(x.pool)
+		u, err := x.ident.CrearUsuario.Ejecutar(sis, identidad.EntradaCrearUsuario{Nombre: rol, Correo: pruebas.Correo(rol), Tipo: "integracion", Roles: []identidad.AsignacionRol{{Rol: rol}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x.ident.AsignarEmpresaUsuario.Ejecutar(sis, identidad.EntradaEmpresaUsuario{UsuarioID: u.ID, EmpresaID: 1}); err != nil {
+			t.Fatal(err)
+		}
+		tk, err := x.ident.CrearToken.Ejecutar(sis, identidad.EntradaCrearToken{UsuarioID: u.ID, Nombre: rol})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := x.anonimo().pedir("GET", ruta, nil, "Authorization", "Bearer "+tk.Valor)
+		c, _ := r.cuerpo["contacto"].(map[string]any)
+		if r.status != 200 || r.cuerpo["soloAtencion"] != true || c == nil || c["nombre"] != nil || c["telefono"] != nil || c["correo"] != nil ||
+			r.cuerpo["clienteExterno"] != nil || strings.Contains(string(r.crudo), x.d.nombres[uidSur]) {
+			t.Errorf("%s ve al cliente externo: %d %s", rol, r.status, r.crudo)
+		}
+		// Los otros caminos que devuelven tickets, con todos los permisos dados a propósito.
+		ctx := pruebas.ContextoUsuarioEnEmpresa(x.pool, u.ID, 1, nucleo.PermTicketsVer, nucleo.PermTicketsListarTodos, nucleo.PermTicketsNotaInterna, nucleo.PermTicketsResponder)
+		ctx = contexto.ConActor(ctx, contexto.Actor{Tipo: contexto.ActorIntegracion, ID: u.ID, TokenID: 1, Nombre: rol}, contexto.PermisosDe(ctx))
+		if _, err := x.pool.Exec(context.Background(), "UPDATE soporte.tickets SET riesgo_resolucion = now() - interval '9 years', vence_resolucion = now() - interval '9 years' WHERE id = $1", id); err != nil {
+			t.Fatal(err)
+		}
+		lista, e1 := x.sop.ListarTickets.Ejecutar(ctx, soporte.EntradaListarTickets{})
+		resumen, e2 := x.sop.ResumirTickets.Ejecutar(ctx, soporte.EntradaResumirTickets{})
+		accion, e3 := x.sop.AgregarNotaInterna.Ejecutar(ctx, soporte.EntradaNotaInterna{ID: id, Cuerpo: "x"})
+		otra, e4 := x.sop.ResponderTicket.Ejecutar(ctx, soporte.EntradaResponderTicket{ID: id, Cuerpo: "x"})
+		for i, v := range []any{lista, resumen, accion, otra} {
+			if err := []error{e1, e2, e3, e4}[i]; err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(v)
+			if !strings.Contains(string(b), fmt.Sprintf(`"id":%d,`, id)) || strings.Contains(string(b), x.d.nombres[uidSur]) || strings.Contains(string(b), "5512-0002") {
+				t.Errorf("%s, camino %d: %s", rol, i+1, b)
+			}
+		}
+	}
+	// Una persona sí los ve.
+	if r := sup.pedir("GET", ruta, nil); !strings.Contains(string(r.crudo), x.d.nombres[uidSur]) {
+		t.Errorf("la persona no lo ve: %s", r.crudo)
+	}
+}
+
+// El contacto escrito a mano y las respuestas guardadas por Idempotency-Key tampoco dejan datos: solo están
+// en el ticket y su copia. Repetir la clave no crea otro ticket.
+func TestDirectorioContactoEIdempotencia(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup, sin := x.usuario("supervisor"), x.usuario("lectura")
+	mano := "Hermana Escrita " + pruebas.Unico()
+	cuerpo := ticketCon(uidSur)
+	cuerpo["contacto"] = map[string]any{"nombre": mano, "telefono": "4444 7777", "correo": "hermana.escrita@example.com"}
+	k := "ext-" + pruebas.Unico()
+	a := sup.pedir("POST", "/api/v1/tickets", cuerpo, "Idempotency-Key", k)
+	if a.status != 201 || a.cuerpo["contacto"].(map[string]any)["nombre"] != mano || a.cuerpo["clienteExterno"] == nil {
+		t.Fatalf("crear: %d %s", a.status, a.crudo)
+	}
+	b := sup.pedir("POST", "/api/v1/tickets", cuerpo, "Idempotency-Key", k)
+	if b.status != 201 || b.cuerpo["id"] != a.cuerpo["id"] || b.h.Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("repetir: %d %s", b.status, b.crudo)
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.tickets WHERE asunto = $1", cuerpo["asunto"]); n != 1 {
+		t.Errorf("tickets con la misma clave: %d", n)
+	}
+	otro := ticketCon(uidNorte)
+	sup.pedir("POST", "/api/v1/tickets", otro, "Idempotency-Key", k).problema(t, 422, "idempotencia_reutilizada")
+	id := int64(a.cuerpo["id"].(float64))
+	if r := sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/responder", id), map[string]any{"cuerpo": "Hola"}, "Idempotency-Key", "resp-"+pruebas.Unico()); r.status != 200 ||
+		!strings.Contains(string(r.crudo), mano) {
+		t.Fatalf("responder: %d %s", r.status, r.crudo)
+	}
+	x.envejecer(id)
+	sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/refrescar-cliente-externo", id), nil, "Idempotency-Key", "ref-"+pruebas.Unico())
+	// Rechazos (sin permiso, excluyente): el contacto tampoco queda en la fila de error.
+	if r := sin.pedir("POST", "/api/v1/tickets", cuerpo); r.status != 403 {
+		t.Fatalf("sin permiso: %d", r.status)
+	}
+	cuerpo["clienteId"] = 877
+	sup.pedir("POST", "/api/v1/tickets", cuerpo).problema(t, 422, "validacion")
+	for _, dato := range []string{mano, "4444 7777", "hermana.escrita@example.com", x.d.nombres[uidSur], "+502 5512-0002"} {
+		if con := x.enTodaLaBase(dato, "soporte.tickets", "soporte.ticket_cliente_externo"); len(con) > 0 {
+			t.Errorf("%q quedó en %v", dato, con)
+		}
+	}
+}
+
+// Un nivel menor conserva lo que no trae: el servicio elegido, y el teléfono y el correo si no vinieron.
+func TestDirectorioRefrescarConNivelMenor(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	c := ticketCon(uidSur)
+	r := ref(uidSur)
+	r["servicioId"] = 1203
+	c["clienteExterno"] = r
+	id := int64(sup.pedir("POST", "/api/v1/tickets", c).cuerpo["id"].(float64))
+	leer := func() (map[string]any, map[string]any) {
+		t.Helper()
+		x.envejecer(id)
+		r := x.refrescar(sup, id)
+		if r.cuerpo["resultado"] != "actualizado" {
+			t.Fatalf("refrescar: %s", r.crudo)
+		}
+		tk := r.cuerpo["ticket"].(map[string]any)
+		return tk["clienteExterno"].(map[string]any), tk["contacto"].(map[string]any)
+	}
+	x.d.con(func() {
+		x.d.nivelMaximo = "basica"
+		x.d.ajuste["clientes/leer"] = func(o map[string]any) {
+			for _, k := range []string{"telefono", "movil", "email"} {
+				delete(o["cliente"].(map[string]any), k)
+			}
+		}
+	})
+	e, contacto := leer()
+	s := e["servicio"].(map[string]any)
+	if s["codigo"] != "S-1203" || s["plan"] != "Hogar 20" || s["estado"] != "suspendido" {
+		t.Errorf("servicio: %v", s)
+	}
+	if e["telefono"] != "+502 5512-0002" || e["correo"] == nil || contacto["telefono"] != "+502 5512-0002" || contacto["correo"] == nil {
+		t.Errorf("teléfono y correo: %v %v", e, contacto)
+	}
+	// En null sí dice que ya no tiene.
+	x.d.con(func() {
+		x.d.ajuste["clientes/leer"] = func(o map[string]any) {
+			c := o["cliente"].(map[string]any)
+			c["telefono"], c["movil"], c["email"] = nil, nil, nil
+		}
+	})
+	if e, contacto = leer(); e["telefono"] != nil || e["correo"] != nil || contacto["telefono"] != nil {
+		t.Errorf("en null: %v %v", e, contacto)
+	}
+}
+
+// Al anonimizar se borran también las direcciones de los correos del ticket, sin tocar el historial de
+// envíos; la auditoría dice los tickets de la empresa de quien refrescó y el total.
+func TestDirectorioAnonimizarCorreosYAuditoria(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	bg := context.Background()
+	id, tk := x.crear(sup, uidSur)
+	aMano, _ := x.crear(sup, uidSur)
+	ajeno, _ := x.crear(sup, uidSur)
+	suyo := tk["contacto"].(map[string]any)["correo"].(string)
+	uno := func(sql string, args ...any) int64 {
+		t.Helper()
+		var n int64
+		if err := x.pool.QueryRow(bg, sql, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const viejo, otra = "direccion.anterior@example.com", "vecina.a.mano@example.com"
+	if _, err := x.pool.Exec(bg, "UPDATE soporte.tickets SET contacto_correo = $2 WHERE id = $1", aMano, otra); err != nil {
+		t.Fatal(err)
+	}
+	// Otra empresa de Iris con un ticket de la misma ficha.
+	if _, err := x.pool.Exec(bg, "INSERT INTO nucleo.empresas (id, nombre) VALUES (2, 'Otra')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.pool.Exec(bg, "UPDATE soporte.tickets SET empresa_id = 2 WHERE id = $1", ajeno); err != nil {
+		t.Fatal(err)
+	}
+	buzon := uno(`INSERT INTO soporte.buzones (nombre, correo, imap_host, imap_puerto, imap_tls, imap_usuario)
+		VALUES ('B', $1, 'x', 993, 'tls', 'u') RETURNING id`, pruebas.Correo("buzon"))
+	saliente := func(ticket int64, a, estado, fallo string) int64 {
+		m := uno("INSERT INTO soporte.ticket_mensajes (ticket_id, publico, autor_tipo, autor_nombre, canal, cuerpo) VALUES ($1, true, 'usuario', 'Ana', 'panel', 'Hola') RETURNING id", ticket)
+		return uno(`INSERT INTO soporte.correos_salientes (buzon_id, ticket_id, mensaje_id, message_id, destinatario, asunto, estado, ultimo_error)
+			VALUES ($1, $2, $3, $4, $5, 'Caso', $6, nullif($7, '')) RETURNING id`, buzon, ticket, m, pruebas.Unico(), a, estado, fallo)
+	}
+	enviado, pendiente := saliente(id, viejo, "enviado", ""), saliente(id, suyo, "pendiente", "550 <"+suyo+"> no existe")
+	conservado := saliente(aMano, otra, "enviado", "")
+	msj := uno("INSERT INTO soporte.ticket_mensajes (ticket_id, publico, autor_tipo, autor_nombre, canal, cuerpo) VALUES ($1, true, 'cliente', 'Pedro Firmante', 'correo', 'Gracias') RETURNING id", id)
+	uno(`INSERT INTO soporte.correos_entrantes (buzon_id, message_id, uid_validity, uid, remitente, remitente_nombre, estado, resultado, ticket_id, mensaje_id)
+		VALUES ($1, $2, 1, 1, $3, 'Pedro Firmante', 'procesado', 'respuesta', $4, $5) RETURNING id`, buzon, pruebas.Unico(), viejo, id, msj)
+
+	x.envejecer(id)
+	// La base de pruebas guarda tickets de la misma ficha de otras pruebas: también cuentan.
+	const vivos = "SELECT count(*) FROM soporte.ticket_cliente_externo e JOIN soporte.tickets t ON t.id = e.ticket_id WHERE e.servidor_uid = $1 AND e.anonimizado_en IS NULL"
+	total, propios := x.contar(vivos, uidSur), x.contar(vivos+" AND t.empresa_id = 1", uidSur)
+	x.d.con(func() { delete(x.d.nombres, uidSur) })
+	if r := x.refrescar(sup, id); r.cuerpo["resultado"] != "anonimizado" {
+		t.Fatalf("anonimizar: %s", r.crudo)
+	}
+	for _, dato := range []string{suyo, viejo, "Pedro Firmante"} {
+		if con := x.enTodaLaBase(dato); len(con) > 0 {
+			t.Errorf("%q sigue en %v", dato, con)
+		}
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.correos_salientes WHERE (id = $1 AND estado = 'enviado' AND destinatario = '') OR (id = $2 AND destinatario = '' AND ultimo_error IS NULL) OR (id = $3 AND destinatario = $4)",
+		enviado, pendiente, conservado, otra); n != 3 {
+		t.Errorf("historial de envíos: %d", n)
+	}
+	// El pendiente ya no sale (sin tocar el buzón, que ni siquiera tiene SMTP).
+	if err := x.sop.EnviarCorreo(pruebas.ContextoSistema(x.pool), pendiente); err != nil {
+		t.Errorf("enviar un correo sin destinatario: %v", err)
+	}
+	if n := x.contar(`SELECT count(*) FROM auditoria.acciones WHERE id > $1 AND accion = 'tickets.refrescar_cliente_externo' AND resultado = 'ok'
+		AND entrada->'auditoria'->'anonimizados' @> to_jsonb(ARRAY[$2::bigint, $3::bigint])
+		AND NOT entrada->'auditoria'->'anonimizados' @> to_jsonb($4::bigint) AND jsonb_array_length(entrada->'auditoria'->'anonimizados') = $5
+		AND (entrada->'auditoria'->>'total')::int = $6`, x.base, id, aMano, ajeno, propios, total); n != 1 {
+		t.Errorf("auditoría: %s", x.consultarTexto("SELECT coalesce(string_agg(entrada::text, ' '), '') FROM auditoria.acciones WHERE id > $1 AND accion = 'tickets.refrescar_cliente_externo'", x.base))
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo WHERE ticket_id = $1 AND anonimizado_en IS NOT NULL", ajeno); n != 1 {
+		t.Error("el ticket de la otra empresa no se anonimizó")
+	}
+}
+
+// Refrescar y anonimizar a la vez: lo leído antes de saber que ya no existe no revive los datos, y un «ya no
+// existe» más viejo que la última lectura no los borra.
+func TestDirectorioRefrescarContraAnonimizar(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	nombre := x.d.nombres[uidSur]
+	existe := func(si bool) {
+		x.d.con(func() {
+			if si {
+				x.d.nombres[uidSur] = nombre
+			} else {
+				delete(x.d.nombres, uidSur)
+			}
+		})
+	}
+	// carrera: la primera lectura contesta (existe o no) y queda retenida; la segunda corre entera con lo
+	// contrario; después se suelta la primera. Devuelve el resultado de las dos.
+	carrera := func(id int64, primeraExiste bool) (primera, segunda respuesta) {
+		t.Helper()
+		x.envejecer(id)
+		existe(primeraExiste)
+		retenida, soltar := make(chan struct{}), make(chan struct{})
+		var una atomic.Bool
+		x.d.con(func() {
+			x.d.espera = func(ruta string) {
+				if ruta == "clientes/leer" && una.CompareAndSwap(false, true) {
+					close(retenida)
+					<-soltar
+				}
+			}
+		})
+		listo := make(chan respuesta, 1)
+		go func() {
+			listo <- sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/refrescar-cliente-externo", id), nil)
+		}()
+		<-retenida
+		existe(!primeraExiste)
+		segunda = x.refrescar(sup, id)
+		close(soltar)
+		primera = <-listo
+		x.d.con(func() { x.d.espera = nil })
+		return primera, segunda
+	}
+	id, _ := x.crear(sup, uidSur)
+	p, s := carrera(id, true)
+	if s.cuerpo["resultado"] != "anonimizado" || p.cuerpo["resultado"] != "anonimizado" || strings.Contains(string(p.crudo), nombre) {
+		t.Errorf("la lectura vieja revivió los datos: %s", p.crudo)
+	}
+	if con := x.enTodaLaBase(nombre); len(con) > 0 {
+		t.Errorf("el nombre volvió a %v", con)
+	}
+	existe(true)
+	id, _ = x.crear(sup, uidSur)
+	p, s = carrera(id, false)
+	if s.cuerpo["resultado"] != "actualizado" || p.cuerpo["resultado"] != "actualizado" || !strings.Contains(string(p.crudo), nombre) {
+		t.Errorf("un «ya no existe» viejo borró lo que se leyó después: %s", p.crudo)
+	}
+
+	// Sin orden: muchos a la vez sobre varios tickets de la misma ficha, sin interbloqueos.
+	ids := []int64{id}
+	for range 3 {
+		existe(true)
+		n, _ := x.crear(sup, uidSur)
+		ids = append(ids, n)
+	}
+	for _, n := range ids {
+		x.envejecer(n)
+	}
+	var wg sync.WaitGroup
+	for i := range 24 {
+		wg.Go(func() {
+			existe(i%3 != 0)
+			if r := sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/refrescar-cliente-externo", ids[i%len(ids)]), nil); r.status != 200 {
+				t.Errorf("concurrente: %d %s", r.status, r.crudo)
+			}
+		})
+	}
+	wg.Wait()
+	if n := x.contar(`SELECT count(*) FROM soporte.ticket_cliente_externo e JOIN soporte.tickets t ON t.id = e.ticket_id WHERE e.ticket_id = ANY($1)
+		AND (e.anonimizado_en IS NOT NULL) <> (t.contacto_nombre IS NULL)`, ids); n != 0 {
+		t.Errorf("tickets con la copia y el contacto en estados distintos: %d", n)
 	}
 }

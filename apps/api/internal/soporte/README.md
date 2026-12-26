@@ -79,27 +79,35 @@ instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los we
   servidor propio da 422 `cliente_propio`. Con el permiso limitado por zona, hay que indicar una zona de Iris.
 - **Copia:** `soporte.ticket_cliente_externo`, con lo que permite §16.1 y nada más (no hay columna de dirección).
   El teléfono es el móvil o, si no tiene, el fijo. Nombre, teléfono y correo se copian al contacto en lo que la
-  persona no escribió: por eso la lista, la búsqueda, la respuesta por correo y las órdenes no cambian.
+  persona no escribió: por eso la lista, la búsqueda y la encuesta por correo no cambian.
 - **La base lo impide:** `tickets.cliente_externo` con su check y la llave (`ticket_id`, `es_externo`) →
   (`id`, `cliente_externo`). Ningún camino deja `cliente_id` y cliente externo a la vez.
 - **Refrescar:** `POST /tickets/{id}/refrescar-cliente-externo` (`tickets.ver`), al abrir el ticket. Lee por
   `servidor_uid` solo si la copia tiene más de 15 minutos y quien mira puede; siempre responde 200 con
-  `resultado`. Cambia el contacto solo donde sigue siendo el que se copió. Con 404 `cliente_no_encontrado`
-  (problem+json; un 404 de un proxy no cuenta) borra los datos de **todos** los tickets con esa ficha y el contacto
-  copiado, y deja una nota; un contacto cambiado a mano se queda. Con otro error conserva la copia y lo dice.
-- **No se borra al anonimizar:** el contacto que ya heredó una orden de trabajo, los correos enviados y lo que
-  alguien escribió en el asunto o en los mensajes.
-- **Respuestas:** `Ticket.soloAtencion` y `Ticket.clienteExterno` en todas (a una integración, solo la marca).
-  Historial: `GET /tickets?servidorUid=&clienteExternoId=`, con la empresa y el alcance de siempre.
-- **Fusionar:** solo con otro ticket de la misma ficha (servidor y cliente) o sin cliente; si no, 422
-  `fusion_invalida`.
-- **Órdenes:** desde el ticket, solo `visita` y `mantenimiento`, con el contacto y sin cliente, servicio ni
-  prospecto (422 `cliente_externo`, `cliente_externo_solo_atencion`). Una llamada de un cliente de este Argos no se
-  vincula a un ticket externo (422 `cliente_distinto`).
+  `resultado`. Cambia el contacto solo donde sigue siendo el que se copió. Lo que el nivel leído no trae (el
+  servicio, o el teléfono y el correo si no vienen) se conserva de la copia. Con 404 `cliente_no_encontrado`
+  (problem+json; un 404 de un proxy no cuenta) anonimiza; con otro error conserva la copia y lo dice.
+- **Anonimizar**, en una transacción y en **todos** los tickets con esa ficha: la copia, el contacto copiado (uno
+  cambiado a mano se queda), el destinatario de sus correos salientes (la fila y su estado quedan; uno pendiente ya
+  no sale), y el remitente, el nombre y la firma de los correos que mandó. Deja una nota. La auditoría lleva los
+  tickets de la empresa de quien refrescó y el total. Una lectura más vieja que lo ya guardado no revive los datos
+  ni los borra. **No se borra** el texto libre: asunto, mensajes, cuerpo de los correos y comentario de la encuesta.
+- **Respuestas:** `Ticket.soloAtencion` y `Ticket.clienteExterno` en todas. A una integración (Argos, Horus) solo
+  la marca: sin `clienteExterno` y con `contacto` vacío. Historial:
+  `GET /tickets?servidorUid=&clienteExternoEmpresaId=&clienteExternoId=` (los tres), con la empresa y el alcance de
+  siempre; parte del índice de `ticket_cliente_externo`.
+- **Idempotencia:** `nucleo.idempotencia` guarda la respuesta sin contacto ni `clienteExterno`
+  (`nucleo.GuardarEnLugar`). Repetir la clave devuelve el mismo ticket así; completo, en `GET /tickets/{id}`.
+- **Fusionar:** solo con otro ticket de la misma ficha (servidor, empresa y cliente) o sin cliente, y sin órdenes en
+  ninguno de los dos; si no, 422 `fusion_invalida`.
+- **Órdenes:** ninguna, de ningún tipo ni por ningún camino (`ordenes.crear`, `tickets.crear_orden`,
+  `conversaciones.crear_orden`, asistente): 422 `ticket_solo_atencion`, en `TicketParaOrden` con el ticket bloqueado.
+  Lo que la petición traía (dirección, contacto, descripción) va como `***` en la auditoría. La visita llega en F4.
+- **Llamadas:** la de un cliente de este Argos no se vincula a un ticket externo (422 `cliente_distinto`).
 - **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. **Portales:** no lo ven (filtran
   por `cliente_id`). **Reincidencias:** no se evalúan (sin cliente ni servicio).
-- **Auditoría:** los campos del contacto de un ticket externo van como `***` en `auditoria.cambios` (no se puede
-  borrar después).
+- **Auditoría:** el contacto de un ticket externo va como `***` en `auditoria.acciones` y `auditoria.cambios` (no se
+  puede borrar después).
 - **No hay** acción para asociar, cambiar o quitar el cliente externo de un ticket existente: Iris tampoco permite
   cambiar el `cliente_id` de un ticket.
 

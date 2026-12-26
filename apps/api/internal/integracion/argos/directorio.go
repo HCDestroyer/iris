@@ -196,6 +196,10 @@ type FichaDirectorio struct {
 	Referencia     *string              `json:"referencia" nullable:"true" doc:"Solo en vivo: Iris no la guarda"`
 	Servicios      []ServicioDirectorio `json:"servicios" nullable:"true" doc:"null con nivel basica"`
 	LeidoEn        time.Time            `json:"leidoEn"`
+	// TraeTelefono y TraeCorreo: la lectura traía el campo (aunque fuera null). Sin él, quien tiene una
+	// copia conserva lo que sabía.
+	TraeTelefono bool `json:"-"`
+	TraeCorreo   bool `json:"-"`
 }
 
 // RefClienteExterno es el trío que identifica una ficha de otro servidor.
@@ -325,24 +329,36 @@ type filaRemota struct {
 	GrupoTipo             *string       `json:"grupo_tipo"`
 }
 
+// opcionalRemoto distingue un campo que no vino (el nivel no lo da) de uno que vino en null (no tiene).
+type opcionalRemoto struct {
+	valor *string
+	vino  bool
+}
+
+// UnmarshalJSON implementa json.Unmarshaler (también se llama con null).
+func (o *opcionalRemoto) UnmarshalJSON(b []byte) error {
+	o.vino = true
+	return json.Unmarshal(b, &o.valor)
+}
+
 type fichaRemota struct {
 	ServidorUID string        `json:"servidor_uid"`
 	Empresa     empresaRemota `json:"empresa"`
 	Nivel       string        `json:"nivel"`
 	Cliente     struct {
-		ID             int64       `json:"id"`
-		Codigo         *string     `json:"codigo"`
-		Nombre         *string     `json:"nombre"`
-		Tipo           *string     `json:"tipo"`
-		EstadoGeneral  *string     `json:"estado_general"`
-		ServiciosTotal int64       `json:"servicios_total"`
-		Zona           *zonaRemota `json:"zona"`
-		Municipio      *string     `json:"municipio"`
-		Telefono       *string     `json:"telefono"`
-		Movil          *string     `json:"movil"`
-		Email          *string     `json:"email"`
-		Direccion      *string     `json:"direccion"`
-		Referencia     *string     `json:"referencia"`
+		ID             int64          `json:"id"`
+		Codigo         *string        `json:"codigo"`
+		Nombre         *string        `json:"nombre"`
+		Tipo           *string        `json:"tipo"`
+		EstadoGeneral  *string        `json:"estado_general"`
+		ServiciosTotal int64          `json:"servicios_total"`
+		Zona           *zonaRemota    `json:"zona"`
+		Municipio      *string        `json:"municipio"`
+		Telefono       opcionalRemoto `json:"telefono"`
+		Movil          opcionalRemoto `json:"movil"`
+		Email          opcionalRemoto `json:"email"`
+		Direccion      *string        `json:"direccion"`
+		Referencia     *string        `json:"referencia"`
 	} `json:"cliente"`
 	Servicios []struct {
 		ID           int64   `json:"id"`
@@ -962,8 +978,9 @@ func fichaDe(r fichaRemota, uid uuid.UUID, in EntradaLeerDirectorio, nivel strin
 		ServidorUID: uid, Empresa: EmpresaDirectorio{ID: r.Empresa.ID, Nombre: *empresa}, Nivel: nivel, ClienteID: c.ID,
 		Codigo: *codigo, Nombre: *nombre, Tipo: enumRemoto(c.Tipo, []string{"persona", "empresa"}),
 		EstadoGeneral: enumRemoto(c.EstadoGeneral, estadosGenerales), ServiciosTotal: max(c.ServiciosTotal, 0),
-		Zona: c.Zona.texto(), Municipio: textoRemoto(c.Municipio, 120), Telefono: textoRemoto(c.Telefono, 40), Movil: textoRemoto(c.Movil, 40),
-		Correo: correoRemoto(c.Email), Direccion: textoLibreRemoto(c.Direccion, 300), Referencia: textoLibreRemoto(c.Referencia, 500),
+		Zona: c.Zona.texto(), Municipio: textoRemoto(c.Municipio, 120), Telefono: textoRemoto(c.Telefono.valor, 40), Movil: textoRemoto(c.Movil.valor, 40),
+		Correo: correoRemoto(c.Email.valor), Direccion: textoLibreRemoto(c.Direccion, 300), Referencia: textoLibreRemoto(c.Referencia, 500),
+		TraeTelefono: c.Telefono.vino || c.Movil.vino, TraeCorreo: c.Email.vino,
 	}
 	if nivel != NivelDirectorioServicios {
 		return f, true

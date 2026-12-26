@@ -258,6 +258,37 @@ Panel web de Iris (Next.js 15, App Router, React 19, Tailwind 4) con la identida
 
 No emite ni consume eventos.
 
+## Seguridad del navegador
+
+- **CSP con nonce por petición** (`middleware.ts`, `lib/seguridad/cabeceras.ts`). El layout lee el
+  nonce (`headers()`), así que **todas las páginas se renderizan en cada petición** (render dinámico,
+  nada se genera en el build) y Next las sirve con `Cache-Control: private, no-cache, no-store,
+  max-age=0, must-revalidate`: ninguna caché (ni un proxy delante) guarda un HTML con el nonce de
+  otra respuesta. El shell de `/campo` lo guarda el service worker con su propia CSP (la del mismo
+  HTML), así que abre sin señal igual.
+- **Reportes de la CSP:** `report-uri /csp-reporte` (Firefox y Safari) y `report-to csp` con
+  `Reporting-Endpoints` (Chromium). `app/csp-reporte/route.ts` registra cada violación en el log
+  (`{"msg":"csp_violacion", directiva, bloqueado, documento, …}`): solo la directiva, el origen
+  bloqueado y la ruta de la página, nunca la consulta, el fragmento, el `script-sample` ni la IP; como
+  mucho 60 por minuto por proceso (los demás se cuentan en `omitidos_antes`), cuerpo de 16 KB como
+  máximo y siempre 204. No exige sesión.
+- **Probada en tres motores:** Chromium (toda la suite), WebKit como Mobile Safari en un iPhone
+  (`/campo`: entrada, mapa con MapLibre y ficha) y Firefox de escritorio (panel: entrada y ficha), en
+  `e2e/csp-navegadores.spec.ts` (proyectos `webkit-iphone` y `firefox-escritorio`; en CI, job
+  `web-e2e-navegadores`). En local: `pnpm --filter @iris/web exec playwright install webkit firefox`
+  (WebKit en Linux pide además `playwright install-deps webkit`).
+- **Redirecciones del middleware** (sin sesión → `/entrar`): con `IRIS_BASE_URL`, a ese origen;
+  sin él, al origen con que Next ve la petición, que Next devuelve como `Location` relativo (un
+  laboratorio por IP no salta a `localhost`): así sale con la imagen de Docker y el compose
+  (`HOSTNAME=0.0.0.0`) y con `next start` sin `-H`. Con `-H 127.0.0.1` o `HOSTNAME=127.0.0.1`, Next
+  cambia el host por `localhost` y la deja absoluta: ahí configura `IRIS_BASE_URL`. Nunca sale del
+  `Host` ni del `X-Forwarded-Host` del cliente.
+- **PWA sin datos tras perder la sesión** (contrato `sync.md` §1): `AlmacenDexie.limpiarBasesDeCampo`
+  recorre las bases con `indexedDB.databases()`, que **Firefox trae desde la versión 126** (Safari
+  desde la 14 y Chromium desde la 71). En un Firefox anterior no puede listar las bases de otras
+  personas y no las limpia: solo se limpia la base abierta (el motor la limpia al perder la sesión y al
+  cerrar sesión). La cola sin enviar de otra persona nunca se borra.
+
 ## Uso
 
 ```sh

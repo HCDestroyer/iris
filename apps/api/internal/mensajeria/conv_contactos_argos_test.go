@@ -595,6 +595,24 @@ func TestOrdenConTicketAjeno(t *testing.T) {
 	}
 	b.exigirProblema(b.apiClave(b.supervisor, http.MethodPost, "/conversaciones/"+cid(c)+"/crear-orden", "or-aj-"+cid(c),
 		map[string]any{"tipo": "visita", "ticketId": ticket, "descripcion": "Sin internet"}), http.StatusUnprocessableEntity, "ticket_ajeno")
+	// Un ticket de un cliente de otro servidor Argos (contrato 0.20.0 §16): solo atención, y la dirección que
+	// se mandó no queda en la auditoría. Igual si la conversación es del titular.
+	numT := numeroCliente()
+	b.clienteArgos("Titular", numT, codigoUnico())
+	b.texto(numT, "wamid.tkt", "Hola")
+	var externo int64
+	if err := b.bd.QueryRow(b.ctx, `INSERT INTO soporte.tickets (empresa_id, asunto, prioridad, estado, origen, sla_inicio, cliente_externo)
+		VALUES (1, 'De otro servidor', 'media', 'abierto', 'panel', now(), true) RETURNING id`).Scan(&externo); err != nil {
+		t.Fatal(err)
+	}
+	for i, conv := range []string{cid(c), cid(b.conv(numT))} {
+		b.exigirProblema(b.apiClave(b.supervisor, http.MethodPost, "/conversaciones/"+conv+"/crear-orden", fmt.Sprintf("or-ext-%s-%d", conv, i),
+			map[string]any{"tipo": "visita", "ticketId": externo, "descripcion": "Portón secreto", "direccion": "4a calle reservada"}), http.StatusUnprocessableEntity, "ticket_solo_atencion")
+	}
+	var quedo int
+	if err := b.bd.QueryRow(b.ctx, "SELECT count(*) FROM auditoria.acciones a WHERE a::text LIKE '%4a calle reservada%' OR a::text LIKE '%Portón secreto%'").Scan(&quedo); err != nil || quedo != 0 {
+		t.Fatalf("la dirección quedó en la auditoría: %d %v", quedo, err)
+	}
 	// B-d: un ticket de su cliente pero de un servicio que el contacto no cubre, y uno sin cliente.
 	_ = cliente
 	propio, sp := b.clienteArgos("Dueña", "", codigoUnico(), codigoUnico())

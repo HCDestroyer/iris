@@ -79,6 +79,11 @@ type Caso[In, Out any] struct {
 	SinEmpresa bool
 }
 
+// ConEntradaAuditable la implementa una entrada que lleva datos que no deben quedar en
+// auditoria.acciones según sus propios campos (p. ej. el contacto de un ticket de un cliente de otro
+// servidor Argos). Vale para éxitos y errores, también si el caso se rechaza antes de su lógica.
+type ConEntradaAuditable interface{ EntradaAuditable() any }
+
 // Nuevo valida la definición y devuelve el caso listo. Entra en pánico si está mal armado (se
 // descubre al arrancar, no en producción): sin acción, sin lógica o con un permiso que no está
 // en el catálogo.
@@ -119,6 +124,9 @@ const claveTxCaso claveCaso = 0
 func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 	var salida Out
 	entrada := Enmascarar(in)
+	if a, ok := any(in).(ConEntradaAuditable); ok {
+		entrada = Enmascarar(a.EntradaAuditable())
+	}
 	externa, _ := ctx.Value(claveTxCaso).(*Tx)
 	var t *Tx
 	if a := contexto.ActorDe(ctx); c.Acceso == Cliente && a.EsCliente() {
@@ -219,6 +227,13 @@ func (c *Caso[In, Out]) autorizar(ctx context.Context) error {
 }
 
 func (t *Tx) entradaAuditada(entrada any) any {
+	if m, ok := entrada.(map[string]any); ok {
+		for _, campo := range t.ocultos {
+			if m[campo] != nil {
+				m[campo] = Mascara
+			}
+		}
+	}
 	if len(t.anotacion) == 0 {
 		return entrada
 	}

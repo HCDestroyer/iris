@@ -199,13 +199,18 @@ func nuevoArgosFalso(t *testing.T) *argosFalso {
 		}
 		a.rutaContactos(w, r)
 	})
-	mux.HandleFunc("/api/v1/directorio/", a.conToken(func(w http.ResponseWriter, r *http.Request) {
-		if a.rutaDirectorio == nil {
-			http.NotFound(w, r)
-			return
+	mux.HandleFunc("/api/v1/directorio/", func(w http.ResponseWriter, r *http.Request) {
+		// Fuera del candado de a: dos lecturas del directorio pueden correr a la vez.
+		var atiende http.HandlerFunc
+		a.conToken(func(w http.ResponseWriter, r *http.Request) {
+			if atiende = a.rutaDirectorio; atiende == nil {
+				http.NotFound(w, r)
+			}
+		})(w, r)
+		if atiende != nil {
+			atiende(w, r)
 		}
-		a.rutaDirectorio(w, r)
-	}))
+	})
 	mux.HandleFunc("GET /api/v1/clientes/{id}/contactos", contactos)
 	mux.HandleFunc("GET /api/v1/contactos/buscar", contactos)
 	mux.HandleFunc("GET /api/v1/clientes/{id}/estado-cuenta", a.conToken(a.estadoCuenta))

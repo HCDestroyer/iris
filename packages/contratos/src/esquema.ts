@@ -65904,9 +65904,11 @@ export interface operations {
                 ticketPadreId?: number;
                 /** @description Busca en número, asunto y nombre de contacto */
                 q?: string;
-                /** @description Con clienteExternoId: los tickets de ese cliente de otro servidor Argos. Van juntos y excluyen a clienteId y servicioId */
+                /** @description Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId */
                 servidorUid?: string;
-                /** @description Id del cliente en ese servidor (exige servidorUid). No es clienteId */
+                /** @description Id de la empresa en ese servidor. No es una empresa de Iris */
+                clienteExternoEmpresaId?: number;
+                /** @description Id del cliente en ese servidor. No es clienteId */
                 clienteExternoId?: number;
             };
             header?: never;

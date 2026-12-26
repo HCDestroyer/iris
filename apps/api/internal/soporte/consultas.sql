@@ -130,11 +130,9 @@ WHERE (sqlc.narg(antes_de)::bigint IS NULL OR id < sqlc.narg(antes_de))
   AND (NOT @sin_asignar::boolean OR asignado_a IS NULL)
   AND (sqlc.narg(cliente_id)::bigint IS NULL OR cliente_id = sqlc.narg(cliente_id))
   AND (sqlc.narg(servicio_id)::bigint IS NULL OR servicio_id = sqlc.narg(servicio_id))
-  -- Historial de un cliente de otro servidor Argos: por (servidor, cliente remoto), nunca por cliente_id.
-  AND (sqlc.narg(servidor_uid)::uuid IS NULL OR (cliente_externo AND EXISTS (
-       SELECT 1 FROM soporte.ticket_cliente_externo x
-       WHERE x.ticket_id = tickets.id AND x.servidor_uid = sqlc.narg(servidor_uid)::uuid
-         AND x.cliente_remoto_id = sqlc.narg(cliente_remoto_id)::bigint)))
+  -- Historial de un cliente de otro servidor Argos: sus tickets, ya resueltos por el trío
+  -- (TicketsDeFichaExterna), nunca por cliente_id. null = sin ese filtro.
+  AND (sqlc.narg(externos)::bigint[] IS NULL OR id = ANY(sqlc.narg(externos)::bigint[]))
   AND (sqlc.narg(cuadrilla_id)::bigint IS NULL OR cuadrilla_id = sqlc.narg(cuadrilla_id))
   AND (sqlc.narg(ticket_padre_id)::bigint IS NULL OR ticket_padre_id = sqlc.narg(ticket_padre_id))
   AND (sqlc.narg(q)::text IS NULL OR numero ILIKE '%' || sqlc.narg(q) || '%' OR asunto ILIKE '%' || sqlc.narg(q) || '%'
