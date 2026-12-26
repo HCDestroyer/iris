@@ -165,6 +165,7 @@ Una tarea está terminada solo si:
 | `ticket.respondido` | soporte | ticket_id, mensaje_id, numero, empresa_id, cliente_id, autor_tipo (agente, sistema), masivo, aviso_por_correo; va a Argos (§6.6, 0.9.0) |
 | `ticket.escalado` | soporte | ticket_id, de, a, nivel, motivo |
 | `ticket.fusionado` | soporte | ticket_id, destino_id, motivo (o null) |
+| `ticket.cliente_externo_cambiado` | soporte (cliente de otro servidor Argos, 0.20.0 §16) | ticket_id, empresa_id, cambio (actualizado, anonimizado); nunca el servidor, los ids del otro servidor ni datos personales; no va a Argos |
 | `ticket.sla_en_riesgo` / `ticket.sla_vencido` | soporte (cron) | ticket_id, sla, vence_en |
 | `ticket.resolucion_propuesta` | soporte (Horus, cierre de orden) | ticket_id, accion (resolver \| cerrar), motivo, origen (horus \| orden), entrante_id (o null), orden_id (o null) |
 | `ticket.mensaje_cliente` | soporte (portal, portal de Argos) | ticket_id, mensaje_id, canal (portal, portal_argos); nunca vuelve a Argos |

@@ -17,6 +17,9 @@ COMMIT más externo) y `AlFallar` (trabajo que debe quedar escrito aunque la acc
 contar un intento de login fallido: corre en la transacción de la fila de error). Con el actor
 cliente, `auditoria.acciones.actor_tipo = 'cliente'` y `actor_id` = id del cliente en Argos.
 
+Lo que no debe quedar en `acciones.entrada`: `auditoria:"sensible"` en el campo; `EntradaAuditable()` en la entrada
+(`ConEntradaAuditable`) si depende de sus otros campos, y `OcultarEntrada` si solo se sabe al leer la base.
+
 **Eventos:** no emite ni consume eventos propios; `Tx.Emitir` escribe los de cada módulo.
 
 Uso detallado para otros frentes: `.claude/integration/i1.md`.

@@ -5849,6 +5849,242 @@
         },
         "type": "object"
       },
+      "ClienteDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "Id en ese servidor: NO es un cliente del Argos conectado. La ficha se identifica con (servidorUid, empresa.id, clienteId)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "coincidencia": {
+            "enum": [
+              "nombre",
+              "telefono",
+              "codigo"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/EmpresaDirectorio"
+          },
+          "estadoGeneral": {
+            "enum": [
+              "suspendido",
+              "limitado",
+              "pendiente_instalacion",
+              "activo",
+              "retirado",
+              "sin_servicios"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grupo": {
+            "description": "Vale solo dentro de esta respuesta",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grupoTipo": {
+            "enum": [
+              "misma_ficha",
+              "misma_persona",
+              "misma_empresa",
+              "posible"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "serviciosTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviciosTotalCliente": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servidorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servidorNombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "telefonoFinal": {
+            "description": "Los últimos 4 dígitos",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "empresa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servidorId",
+          "servidorUid",
+          "servidorNombre",
+          "empresa",
+          "clienteId",
+          "codigo",
+          "nombre",
+          "tipo",
+          "estadoGeneral",
+          "serviciosTotal",
+          "serviciosTotalCliente",
+          "zona",
+          "municipio",
+          "telefonoFinal",
+          "coincidencia",
+          "grupo",
+          "grupoTipo"
+        ],
+        "type": "object"
+      },
+      "ClienteExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "anonimizado": {
+            "description": "true: su servidor dijo que ya no existe; solo quedan los ids y los nombres del servidor y la empresa",
+            "type": "boolean"
+          },
+          "clienteId": {
+            "description": "Cliente en ese servidor: NO es un cliente del Argos conectado",
+            "format": "int64",
+            "type": "integer"
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresaId": {
+            "description": "Empresa en ese servidor: no es una empresa de Iris",
+            "format": "int64",
+            "type": "integer"
+          },
+          "empresaNombre": {
+            "type": "string"
+          },
+          "leidoEn": {
+            "description": "Cuándo se leyó de su servidor",
+            "format": "date-time",
+            "type": "string"
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio": {
+            "$ref": "#/components/schemas/ServicioExterno",
+            "description": "El servicio elegido; ausente si no se eligió uno"
+          },
+          "servidorNombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "soloAtencion": {
+            "description": "Siempre true: sin cobros, activaciones, equipos ni portal",
+            "type": "boolean"
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "empresa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servidorUid",
+          "servidorNombre",
+          "empresaId",
+          "empresaNombre",
+          "clienteId",
+          "codigo",
+          "nombre",
+          "tipo",
+          "zona",
+          "municipio",
+          "telefono",
+          "correo",
+          "soloAtencion",
+          "leidoEn",
+          "anonimizado"
+        ],
+        "type": "object"
+      },
       "ClientePortal": {
         "additionalProperties": false,
         "properties": {
@@ -10356,6 +10592,58 @@
         ],
         "type": "object"
       },
+      "DisponibilidadDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "detalle": {
+            "description": "Qué hacer, para mostrar",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disponible": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "description": "null si está disponible. sin_conector, contrato y capacidad_apagada: la instalación no lo tiene (no mostrar la opción); los demás: mostrar detalle",
+            "enum": [
+              "sin_conector",
+              "contrato",
+              "capacidad_apagada",
+              "sin_vinculo",
+              "usuario_inactivo",
+              "sin_permiso_argos",
+              "sin_alcance",
+              "sin_otros_servidores",
+              "iris_apagado",
+              "argos_no_disponible",
+              "argos_rechazo"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servidores": {
+            "description": "Los otros servidores (nunca el del Argos conectado)",
+            "items": {
+              "$ref": "#/components/schemas/ServidorDirectorio"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "disponible",
+          "motivo",
+          "detalle",
+          "servidores"
+        ],
+        "type": "object"
+      },
       "Dispositivo": {
         "additionalProperties": false,
         "properties": {
@@ -10712,6 +11000,24 @@
           "id",
           "nombre",
           "nit"
+        ],
+        "type": "object"
+      },
+      "EmpresaDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id en ese servidor: no es una empresa de Iris",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
         ],
         "type": "object"
       },
@@ -12564,6 +12870,35 @@
         },
         "type": "object"
       },
+      "EntradaBuscarDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "limite": {
+            "description": "Filas por servidor, de 1 a 20 (20 por defecto)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "q": {
+            "description": "Nombre, teléfono o código; de 3 a 100 caracteres. Nunca queda guardado",
+            "type": "string"
+          },
+          "servidores": {
+            "description": "Ids de GET /directorio/servidores; sin él, todos los otros servidores. «Reintentar» manda solo el que falló",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
       "EntradaCambiarActivoRol": {
         "additionalProperties": false,
         "properties": {
@@ -13078,6 +13413,43 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "EntradaClienteExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "clienteId de la búsqueda (el cliente en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "empresaId": {
+            "description": "empresa.id de la búsqueda (la empresa en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "servicioId": {
+            "description": "servicios[].id de la ficha leída (el servicio en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "servidorUid": {
+            "description": "servidorUid de la búsqueda",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "servidorUid",
+          "empresaId",
+          "clienteId"
         ],
         "type": "object"
       },
@@ -14594,6 +14966,10 @@
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "clienteExterno": {
+            "$ref": "#/components/schemas/EntradaClienteExterno",
+            "description": "Cliente de otro servidor Argos (POST /directorio/buscar), en lugar de clienteId y servicioId (los dos: 422). Exige clientes.directorio y una persona con su sesión. Iris lee la ficha de su servidor antes de crear y copia nombre, teléfono y correo al contacto (lo que venga en contacto manda). Un cliente del Argos conectado: 422 cliente_propio"
           },
           "clienteId": {
             "description": "Cliente en Argos",
@@ -16521,6 +16897,44 @@
         },
         "required": [
           "hastaMensajeId"
+        ],
+        "type": "object"
+      },
+      "EntradaLeerDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "clienteId de la búsqueda (el cliente en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "empresaId": {
+            "description": "empresa.id de la búsqueda (la empresa en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nivel": {
+            "description": "Sin él, el mayor que la persona pueda leer (servicios y, si no, basica)",
+            "enum": [
+              "basica",
+              "servicios"
+            ],
+            "type": "string"
+          },
+          "servidorUid": {
+            "description": "servidorUid de la búsqueda",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "servidorUid",
+          "empresaId",
+          "clienteId"
         ],
         "type": "object"
       },
@@ -21996,6 +22410,146 @@
           "estadoCuentaError",
           "stale",
           "sincronizadoEn"
+        ],
+        "type": "object"
+      },
+      "FichaDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "Id en ese servidor: NO es un cliente del Argos conectado",
+            "format": "int64",
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "description": "Solo en vivo: Iris no la guarda",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/EmpresaDirectorio"
+          },
+          "estadoGeneral": {
+            "enum": [
+              "suspendido",
+              "limitado",
+              "pendiente_instalacion",
+              "activo",
+              "retirado",
+              "sin_servicios"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leidoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "movil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nivel": {
+            "enum": [
+              "basica",
+              "servicios"
+            ],
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "referencia": {
+            "description": "Solo en vivo: Iris no la guarda",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicios": {
+            "description": "null con nivel basica",
+            "items": {
+              "$ref": "#/components/schemas/ServicioDirectorio"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "serviciosTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servidorNombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "empresa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servidorUid",
+          "servidorNombre",
+          "empresa",
+          "nivel",
+          "clienteId",
+          "codigo",
+          "nombre",
+          "tipo",
+          "estadoGeneral",
+          "serviciosTotal",
+          "zona",
+          "municipio",
+          "telefono",
+          "movil",
+          "correo",
+          "direccion",
+          "referencia",
+          "servicios",
+          "leidoEn"
         ],
         "type": "object"
       },
@@ -31343,6 +31897,7 @@
           "chat.enviar",
           "chat.supervisar",
           "chat.ver",
+          "clientes.directorio",
           "clientes.estado_cuenta",
           "clientes.ver",
           "contratos.crear",
@@ -35555,6 +36110,38 @@
         ],
         "type": "object"
       },
+      "RefrescoClienteExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "detalle": {
+            "description": "Por qué no se actualizó, para mostrar",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resultado": {
+            "description": "actualizado: se leyó de su servidor. vigente: la copia tiene 15 minutos o menos. sin_permiso: quien mira no puede leerlo (sigue viendo la copia). no_disponible: no se pudo leer; la copia se conserva. anonimizado: ya no existe en su servidor",
+            "enum": [
+              "actualizado",
+              "vigente",
+              "sin_permiso",
+              "no_disponible",
+              "anonimizado"
+            ],
+            "type": "string"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/Ticket"
+          }
+        },
+        "required": [
+          "resultado",
+          "detalle",
+          "ticket"
+        ],
+        "type": "object"
+      },
       "RegistroQR": {
         "additionalProperties": false,
         "properties": {
@@ -36557,6 +37144,39 @@
           "data",
           "nextCursor",
           "stale"
+        ],
+        "type": "object"
+      },
+      "ResultadoDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "completa": {
+            "description": "false: falta al menos un servidor (o una fila que Iris no entendió). Nunca mostrar «sin resultados» ni un total como completos: mostrar lo que llegó, qué servidores faltan y «Reintentar»",
+            "type": "boolean"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ClienteDirectorio"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "servidores": {
+            "items": {
+              "$ref": "#/components/schemas/ServidorConsultado"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "servidores",
+          "completa"
         ],
         "type": "object"
       },
@@ -38639,6 +39259,67 @@
         ],
         "type": "object"
       },
+      "ServicioDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "desde": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "enum": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Id en ese servidor",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "tipo",
+          "estado",
+          "plan",
+          "direccion",
+          "desde"
+        ],
+        "type": "object"
+      },
       "ServicioEliminado": {
         "additionalProperties": false,
         "properties": {
@@ -38682,6 +39363,48 @@
           "codigo",
           "planNombre",
           "eliminadoEn"
+        ],
+        "type": "object"
+      },
+      "ServicioExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "enum": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Id en ese servidor: no es un servicio del Argos conectado",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "plan",
+          "estado"
         ],
         "type": "object"
       },
@@ -38867,6 +39590,120 @@
           "zonaNombre",
           "estado",
           "sincronizadoEn"
+        ],
+        "type": "object"
+      },
+      "ServidorConsultado": {
+        "additionalProperties": false,
+        "properties": {
+          "estado": {
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "en_pausa"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "motivo": {
+            "enum": [
+              "timeout",
+              "error",
+              "limite",
+              "credencial_revocada",
+              "no_expuesto",
+              "uid_cambiado",
+              "version",
+              "circuito_abierto"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "resultados": {
+            "description": "Filas que se muestran de ese servidor; null si no respondió",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "truncado": {
+            "description": "Hay más: afinar la búsqueda",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "servidorUid",
+          "nombre",
+          "estado",
+          "motivo",
+          "resultados",
+          "truncado"
+        ],
+        "type": "object"
+      },
+      "ServidorDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "estado": {
+            "description": "El último conocido; null si nadie lo ha consultado",
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "en_pausa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Id de la conexión en el Argos conectado: vale solo para esta sesión (para servidores[] y «Reintentar»)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nivelMaximo": {
+            "description": "Hasta dónde puede leer la persona; una empresa concreta puede permitir menos. null = Argos no lo dijo",
+            "enum": [
+              "resultado",
+              "basica",
+              "servicios"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "description": "Identidad estable del servidor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "servidorUid",
+          "nombre",
+          "nivelMaximo",
+          "estado"
         ],
         "type": "object"
       },
@@ -40979,6 +41816,10 @@
               "null"
             ]
           },
+          "clienteExterno": {
+            "$ref": "#/components/schemas/ClienteExterno",
+            "description": "La copia del cliente de otro servidor Argos; ausente si el ticket no es de uno"
+          },
           "clienteId": {
             "description": "Cliente en Argos",
             "format": "int64",
@@ -41101,6 +41942,10 @@
           },
           "slaRespuesta": {
             "$ref": "#/components/schemas/RelojSLA"
+          },
+          "soloAtencion": {
+            "description": "true: el cliente es de otro servidor Argos (clienteExterno). Sin cobros, activaciones, equipos ni portal; clienteId y servicioId son null",
+            "type": "boolean"
           },
           "ticketPadreId": {
             "description": "Incidente maestro",
@@ -51307,6 +52152,319 @@
         "tags": [
           "datos legales"
         ]
+      }
+    },
+    "/api/v1/directorio/buscar": {
+      "post": {
+        "description": "Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Es `POST` para que el texto no vaya en la URL; no queda guardado en ningún lado (la `Idempotency-Key` se ignora). El servidor propio no se busca aquí (`GET /clientes`). Un servidor que falla no hace fallar la búsqueda: con `completa: false` se muestra lo que llegó y «Reintentar» repite con `servidores: [id]`. Auditada: servidores, estados y cuántas filas. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).",
+        "operationId": "buscarDirectorio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaBuscarDirectorio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoDirectorio"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Buscar clientes en los otros servidores Argos",
+        "tags": [
+          "clientes"
+        ],
+        "x-permiso": "clientes.directorio"
+      }
+    },
+    "/api/v1/directorio/clientes/leer": {
+      "post": {
+        "description": "Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado`; 503 `directorio_servidor_sin_respuesta`. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).",
+        "operationId": "leerClienteDirectorio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaLeerDirectorio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaDirectorio"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Leer en vivo la ficha de un cliente de otro servidor Argos",
+        "tags": [
+          "clientes"
+        ],
+        "x-permiso": "clientes.directorio"
+      }
+    },
+    "/api/v1/directorio/servidores": {
+      "get": {
+        "description": "Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Siempre responde 200 con `disponible` o el `motivo` y el `detalle` de qué hacer: el panel muestra u oculta la opción sin errores.",
+        "operationId": "servidoresDirectorio",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisponibilidadDirectorio"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Otros servidores Argos en los que puedes buscar clientes",
+        "tags": [
+          "clientes"
+        ],
+        "x-permiso": "clientes.directorio"
       }
     },
     "/api/v1/dispositivos": {
@@ -103133,6 +104291,41 @@
               "maxLength": 120,
               "type": "string"
             }
+          },
+          {
+            "description": "Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId",
+            "explode": false,
+            "in": "query",
+            "name": "servidorUid",
+            "schema": {
+              "description": "Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Id de la empresa en ese servidor. No es una empresa de Iris",
+            "explode": false,
+            "in": "query",
+            "name": "clienteExternoEmpresaId",
+            "schema": {
+              "description": "Id de la empresa en ese servidor. No es una empresa de Iris",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Id del cliente en ese servidor. No es clienteId",
+            "explode": false,
+            "in": "query",
+            "name": "clienteExternoId",
+            "schema": {
+              "description": "Id del cliente en ese servidor. No es clienteId",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -103202,7 +104395,7 @@
         "x-permiso": "tickets.ver"
       },
       "post": {
-        "description": "Permiso: `tickets.crear`. Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`.",
+        "description": "Permiso: `tickets.crear`. Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`. Con `clienteExterno` (un cliente de otro servidor Argos) lee antes su ficha: los mismos errores que `POST /directorio/clientes/leer`.",
         "operationId": "crearTicket",
         "parameters": [
           {
@@ -103257,6 +104450,26 @@
             },
             "description": "Forbidden"
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -103267,6 +104480,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -103276,6 +104499,26 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -104980,6 +106223,99 @@
           "soporte"
         ],
         "x-permiso": "tickets.reanudar"
+      }
+    },
+    "/api/v1/tickets/{id}/refrescar-cliente-externo": {
+      "post": {
+        "description": "Permiso: `tickets.ver`. Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Con cualquier otro error conserva la copia (`no_disponible`). 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió.",
+        "operationId": "refrescarClienteExterno",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefrescoClienteExterno"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Refrescar los datos del cliente de otro servidor Argos",
+        "tags": [
+          "soporte"
+        ],
+        "x-permiso": "tickets.ver"
       }
     },
     "/api/v1/tickets/{id}/resolver": {

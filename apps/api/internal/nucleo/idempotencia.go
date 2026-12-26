@@ -122,14 +122,30 @@ func NoRepetible(ctx context.Context) {
 	}
 }
 
+// GuardarEnLugar guarda v (en JSON) en nucleo.idempotencia en vez de la respuesta que recibe quien
+// llama: para respuestas con datos personales que después hay que poder borrar. Repetir la clave no
+// repite la acción y devuelve v con el mismo status. Sin Idempotency-Key no hace nada.
+func GuardarEnLugar(ctx context.Context, v any) {
+	m, ok := ctx.Value(claveMarcasEjecucion(0)).(*marcasEjecucion)
+	if !ok {
+		return
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		b = []byte("{}") // nunca la respuesta completa
+	}
+	m.enLugar = b
+}
+
 type claveMarcasEjecucion int
 
 // marcasEjecucion: qué pasó con los casos de uso de la petición (lo marcan auditoria.Caso).
 type marcasEjecucion struct {
-	autorizacionFallida bool // un caso respondió 401/403/… antes de ejecutar su lógica
-	confirmado          bool // algún caso confirmó su transacción
-	conEfectos          bool // algún caso confirmó su transacción y auditó o emitió eventos
-	externo             int  // llamadas a otro sistema con una operación que no es idempotente (EfectoExterno, LlamadaExterna)
+	autorizacionFallida bool   // un caso respondió 401/403/… antes de ejecutar su lógica
+	confirmado          bool   // algún caso confirmó su transacción
+	conEfectos          bool   // algún caso confirmó su transacción y auditó o emitió eventos
+	enLugar             []byte // GuardarEnLugar: lo que se guarda en vez de la respuesta
+	externo             int    // llamadas a otro sistema con una operación que no es idempotente (EfectoExterno, LlamadaExterna)
 }
 
 // conEfecto: algo de la petición pudo cambiar estado (aquí o en otro sistema).
@@ -412,6 +428,9 @@ func MiddlewareIdempotencia(op OpcionesIdempotencia) func(http.Handler) http.Han
 				completa.Estado, completa.ContentType, completa.Respuesta = "incierta", nil, nil
 			case noRepetible:
 				completa.Estado, completa.ContentType, completa.Respuesta = "no_repetible", nil, nil
+			}
+			if marcas.enLugar != nil && completa.Respuesta != nil && grabadora.status < 400 {
+				completa.Respuesta = marcas.enLugar
 			}
 			completa.Reserva = reserva
 			if filas, err := q.CompletarIdempotencia(bdCtx, completa); err != nil {

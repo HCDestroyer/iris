@@ -110,7 +110,7 @@ SELECT EXISTS (
 -- name: TicketParaOrden :one
 -- El servicio de un ticket de la empresa y de uno de esos clientes (orden con ticket desde la
 -- conversación: permiso del contacto sobre el servicio del ticket).
-SELECT cliente_id, servicio_id FROM soporte.tickets
+SELECT cliente_id, servicio_id, cliente_externo FROM soporte.tickets
 WHERE id = @id AND coalesce(empresa_id, 0) = @empresa::bigint AND (cliente_id IS NULL OR cliente_id = ANY (@clientes::bigint[]));
 
 -- name: MarcarCopiasAviso :exec

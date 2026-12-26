@@ -75,7 +75,8 @@ func (m *Modulo) nuevoResponderTicket() *auditoria.Caso[EntradaResponderTicket, 
 			if err := t.Emitir("ticket.respondido", eventoRespondido(f, msj, false)); err != nil {
 				return TicketConMensaje{}, err
 			}
-			return TicketConMensaje{Ticket: aTicket(f, ahora), Mensaje: aMensaje(msj)}, nil
+			tk, err := unTicket(ctx, q, f, ahora)
+			return TicketConMensaje{Ticket: tk, Mensaje: aMensaje(msj)}, err
 		},
 	})
 }

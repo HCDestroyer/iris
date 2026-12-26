@@ -831,3 +831,38 @@ internos que consume soporte:
   solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Decidir`: lo que está en cola se
   pospone y sale al reactivarse; nunca queda enviado ni entregado), sin cron de SLA ni lectura de buzones. El estado de la conexión la muestra en `empresasRetiradas`.
 - Pruebas: `empresas_releer_test.go` (Argos falso con la ruta: `argosFalso.empresasLectura`).
+
+## Directorio de clientes entre varios Argos (`directorio.go`, contrato 0.20.0 §16)
+
+Buscar y leer clientes de los **otros** servidores Argos. Iris habla solo con su Argos (el conector activo) y ese
+pregunta a los demás. Solo lectura y atención: nada entra en `integracion.argos_*`. El ticket está en
+[soporte](../../soporte/README.md).
+
+| Ruta de Iris | Ruta de Argos | Qué hace |
+| --- | --- | --- |
+| `GET /directorio/servidores` | `GET /directorio/servidores` | Siempre 200: `disponible`, o `motivo` y `detalle`. Sin el servidor propio. |
+| `POST /directorio/buscar` | `GET …/servidores` y `POST /directorio/buscar` | `{ q, servidores?, limite? }`, solo en los ajenos. `completa: false` si falta alguno. |
+| `POST /directorio/clientes/leer` | `GET …/servidores` y `POST /directorio/clientes/leer` | `{ servidorUid, empresaId, clienteId, nivel? }`, en vivo. |
+
+- **Quién:** `clientes.directorio`. De fábrica solo `admin` y `supervisor`; un administrador lo agrega a un rol
+  propio. Solo una persona con su sesión (`SoloPersonaDirectorio`): el asistente de IA, los usuarios de integración
+  y los tokens de API reciben 403 `solo_personas` aunque su rol lo tenga. Las variantes de demo no lo llevan.
+- **Falla cerrado:** conector activo, contrato ≥ 0.20.0 informado por Argos **y** por Iris, y
+  `capacidades.directorio_clientes: true` leído de `GET …/estado` (`conectores.capacidad_directorio`).
+- **Validación:** la ficha tiene que ser exactamente la pedida (uid, empresa y cliente) o no se usa ni un dato. En
+  la búsqueda, una fila que no se entiende o de un servidor no pedido se descarta y `completa` pasa a `false`. Un
+  servidor sin `propio` se trata como el propio. Los errores de Argos se traducen por su código; su texto no se copia
+  ni se registra.
+- **Empresas de prueba:** una empresa demo de Iris solo ve clientes de empresas demo, y una real solo de reales.
+  Así nadie con acceso a la de prueba lee clientes reales de otros servidores.
+- **Plazo:** 4 s por operación con todas sus llamadas, sin reintentos. Con más de 20 servidores, los que no caben
+  salen como `sin_respuesta` / `limite` y se piden con «Reintentar».
+- **Auditoría:** `clientes.buscar_directorio` (servidores, estados y filas) y `clientes.leer_directorio` (el trío y
+  el nivel), también si fallan. Nunca el texto buscado, y tampoco en la idempotencia (`SinIdempotenciaDirectorio` en
+  `cmd/iris`).
+
+**Qué falta para encenderlo:** hoy Iris informa la 0.18.0, así que `GET /directorio/servidores` responde
+`motivo: contrato` y Argos no se consulta. Cuando la 0.19.0 esté en `main`: poner `ContratoIris = "0.20.0"`, agregar
+`0.20.0` y `0.19.0` a `VersionesContrato`, y que Argos publique la 0.20.0 con el directorio encendido. Argos da
+`directorio.buscar` al token solo cuando Iris informa la 0.20.0 (§16.2). Cada persona vincula su usuario de Argos y
+recibe allá el permiso y su alcance.

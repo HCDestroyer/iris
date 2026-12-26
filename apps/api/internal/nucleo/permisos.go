@@ -285,6 +285,12 @@ const (
 
 // Conector Argos (lectura) e integraciones.
 const (
+	// PermClientesDirectorio: buscar y leer clientes de los otros servidores Argos y abrirles tickets
+	// (contrato 0.20.0 §16). De fábrica solo admin y supervisor (decisión del PM); un administrador lo
+	// puede agregar a un rol propio. Solo sirve a una persona con su sesión: el asistente de IA, los
+	// usuarios de integración y los tokens de API quedan fuera aunque su rol lo incluya
+	// (argos.SoloPersonaDirectorio).
+	PermClientesDirectorio   Permiso = "clientes.directorio"
 	PermClientesEstadoCuenta Permiso = "clientes.estado_cuenta"
 	PermClientesVer          Permiso = "clientes.ver"
 	// Datos sensibles del servicio de Argos (contrato argosisp.md 0.8.0 §2.4, decidido por el PM en
@@ -697,6 +703,7 @@ var Catalogo = []DefPermiso{
 	{PermChatEnviar, "Abrir conversaciones del chat interno, enviar mensajes, eliminar los propios en 15 minutos y unirse al hilo de una orden que puedes ver"},
 	{PermChatSupervisar, "Ser miembro de los chats de cuadrilla y de orden de tu alcance (zona o cuadrilla; sin alcance, todos los de la empresa). No da acceso a los mensajes directos"},
 	{PermChatVer, "Ver tus conversaciones del chat interno del equipo y sus mensajes"},
+	{PermClientesDirectorio, "Buscar clientes de los otros servidores Argos y abrirles tickets (solo atención; una persona con su sesión, nunca un token ni el asistente)"},
 	{PermClientesEstadoCuenta, "Ver el estado de cuenta resumido de un cliente de Argos (saldo y facturas vencidas)"},
 	{PermClientesVer, "Buscar clientes de Argos y ver su ficha y servicios (lectura auditada)"},
 	{PermContratosCrear, "Generar el contrato de un prospecto con la cotización aceptada"},
@@ -963,7 +970,7 @@ var RolesBase = []DefRol{
 	{Codigo: "admin", Nombre: "Administrador", Descripcion: "Todos los permisos", Todos: true},
 	{Codigo: "supervisor", Nombre: "Supervisor", Descripcion: "Supervisa soporte, campo y despacho",
 		Permisos: append([]Permiso{PermUsuariosVer, PermRolesVer, PermPermisosVer, PermTokensVer,
-			PermClientesVer, PermClientesEstadoCuenta, PermServiciosVerRed, PermServiciosVerUbicacion, PermIntegracionesVer, PermEmpresasVer,
+			PermClientesVer, PermClientesDirectorio, PermClientesEstadoCuenta, PermServiciosVerRed, PermServiciosVerUbicacion, PermIntegracionesVer, PermEmpresasVer,
 			PermAdjuntosSubir, PermAdjuntosVer, PermIntegracionesReintentar, PermIntegracionesResolverPendiente, PermIntegracionesVerPendientes,
 			PermIntegracionesConfirmarCobro,
 			PermTicketsConfigurarCaidas,

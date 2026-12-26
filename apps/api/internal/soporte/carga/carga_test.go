@@ -54,9 +54,13 @@ LIMIT $2`
 // consulta devuelve el SQL que generó sqlc para una consulta (la que corre en producción).
 func consulta(t *testing.T, nombre string) string {
 	t.Helper()
-	fuente, err := os.ReadFile("../bd/consultas.sql.go")
-	if err != nil {
-		t.Fatal(err)
+	var fuente []byte
+	for _, archivo := range []string{"../bd/consultas.sql.go", "../bd/consultas_externo.sql.go"} {
+		b, err := os.ReadFile(archivo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fuente = append(fuente, b...)
 	}
 	m := regexp.MustCompile("(?s)const " + nombre + " = `-- name: [^\\n]*\\n(.*?)`").FindSubmatch(fuente)
 	if m == nil {
@@ -222,7 +226,7 @@ func TestCargaSoporte(t *testing.T) {
 	// 2. Búsqueda q: trigramas (GIN) y el mismo resultado que sin índices.
 	listar := consulta(t, "listarTickets")
 	args := func(q string) []any {
-		return []any{nil, true, nil, []string{}, []string{}, nil, nil, false, nil, nil, nil, nil, q, true, []int64{}, []int64{}, nil, 51}
+		return []any{nil, true, nil, []string{}, []string{}, nil, nil, false, nil, nil, nil, nil, nil, q, true, []int64{}, []int64{}, nil, 51}
 	}
 	ids := func(sinIndices bool, q string) ([]int64, time.Duration) {
 		t.Helper()
@@ -266,4 +270,27 @@ func TestCargaSoporte(t *testing.T) {
 		t.Errorf("la búsqueda no usa los índices de trigramas:\n%s", p)
 	}
 	t.Logf("plan de la búsqueda:\n%s", p)
+
+	// 3. Historial de un cliente de otro servidor Argos: parte del índice de su tabla, no de los tickets.
+	if _, err := pruebas.Pool(t).Exec(context.Background(), `WITH n AS (
+			INSERT INTO soporte.tickets (prioridad, origen, asunto, sla_inicio, cliente_externo)
+			SELECT 'media', 'panel', 'De otro servidor', now(), true FROM generate_series(1, 3000) RETURNING id)
+		INSERT INTO soporte.ticket_cliente_externo (ticket_id, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, leido_en)
+		SELECT id, '0193f5a3-4e08-7f61-a2c9-3d6b8e1f0a95', 1, 1 + id % 1500, 'Sur', 'E', 'C', 'N', now() FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pruebas.Pool(t).Exec(context.Background(), "ANALYZE soporte.tickets; ANALYZE soporte.ticket_cliente_externo"); err != nil {
+		t.Fatal(err)
+	}
+	p = plan(t, consulta(t, "ticketsDeFichaExterna"), "0193f5a3-4e08-7f61-a2c9-3d6b8e1f0a95", int64(1), int64(877))
+	if !strings.Contains(p, "ticket_cliente_externo_cliente_idx") {
+		t.Errorf("la ficha externa no usa su índice:\n%s", p)
+	}
+	externo := args("")
+	externo[10], externo[13] = []int64{5, 9}, nil
+	p = plan(t, listar, externo...)
+	if !strings.Contains(p, "tickets_pkey") || !strings.Contains(p, "Index Cond: (id = ANY") {
+		t.Errorf("el historial del cliente externo no parte de sus ids:\n%s", p)
+	}
+	t.Logf("plan del historial externo:\n%s", p)
 }

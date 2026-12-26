@@ -37,11 +37,15 @@ func (m *Modulo) nuevoVerTicket() *auditoria.Caso[EntradaVerTicket, Ticket] {
 		AuditarExito: soloLecturas[Ticket],
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaVerTicket) (Ticket, error) {
 			t.FijarEntidad("ticket", in.ID)
-			f, err := leer(ctx, soportebd.New(t), in.ID)
+			q := soportebd.New(t)
+			f, err := leer(ctx, q, in.ID)
 			if err != nil {
 				return Ticket{}, err
 			}
-			tk := aTicket(f, m.ahora())
+			tk, err := unTicket(ctx, q, f, m.ahora())
+			if err != nil {
+				return Ticket{}, err
+			}
 			// La copia trae datos personales del cliente (documento, correo, teléfonos): solo con
 			// clientes.ver, como la ficha.
 			if contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesVer)) {

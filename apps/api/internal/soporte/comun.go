@@ -245,7 +245,7 @@ func guardar(ctx context.Context, t *auditoria.Tx, q *soportebd.Queries, antes, 
 	if err != nil {
 		return f, nucleo.VerificarVersion(err, "ticket", antes.ID)
 	}
-	t.RegistrarCambios("ticket", f.ID, antes, f)
+	t.RegistrarCambios("ticket", f.ID, sinDatosPersonales(antes), sinDatosPersonales(f))
 	return f, nil
 }
 
@@ -346,7 +346,8 @@ func mensajeRepetido(ctx context.Context, q *soportebd.Queries, id int64, idem *
 	if err != nil {
 		return nil, err
 	}
-	return &TicketConMensaje{Ticket: aTicket(f, ahora), Mensaje: aMensaje(msj)}, nil
+	tk, err := unTicket(ctx, q, f, ahora)
+	return &TicketConMensaje{Ticket: tk, Mensaje: aMensaje(msj)}, err
 }
 
 // abrirSiNuevo: la primera atención (asignar o responder) pasa el ticket de nuevo a abierto.

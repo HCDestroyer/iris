@@ -157,6 +157,11 @@ func (m *Modulo) nuevoCrearOrdenCon(permiso nucleo.Permiso) *auditoria.Caso[Entr
 		Accion:  "ordenes.crear",
 		Permiso: permiso,
 		Logica: sinDeadlockEn(func(ctx context.Context, t *auditoria.Tx, in EntradaCrearOrden) (Orden, error) {
+			if in.TicketID != nil {
+				if err := soporte.OcultarOrdenDeExterno(ctx, t, *in.TicketID); err != nil {
+					return Orden{}, err
+				}
+			}
 			if err := sinNulos(in); err != nil {
 				return Orden{}, err
 			}
