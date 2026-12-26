@@ -24,6 +24,7 @@ import { alcanceDe, menuVisible } from "@/lib/menu";
 import { useSesion } from "@/lib/sesion";
 import { slaCumplido, useResumenTickets, type DiaTickets } from "@/lib/tickets/resumen";
 import { describirSla, type Ticket } from "@/lib/tickets/sla";
+import { contactoConServidor } from "@/lib/directorio/directorio";
 
 
 const sinLectura = <T,>(): Lectura<T | null> => ({
@@ -470,7 +471,7 @@ function pendienteDeTicket(t: Ticket, ahora: number, puedeAsignar: boolean): Pen
         tono: vencido ? "error" : "warning",
         titulo: `${t.numero} · ${t.asunto}`,
         detalle: [
-            t.contacto.nombre,
+            contactoConServidor(t),
             d.detalle ? `SLA ${d.texto.toLowerCase()} · ${d.detalle}` : `SLA ${d.texto.toLowerCase()}`,
             t.asignadoA === null ? "sin asignar" : null,
         ]

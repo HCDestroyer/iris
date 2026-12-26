@@ -9,6 +9,7 @@ import { FormularioCrearOrden } from "@/componentes/ordenes/crear-orden";
 import { FormularioCrearOrdenTicket } from "@/componentes/ordenes/crear-orden-ticket";
 import { useUsuarios, type Usuario } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
+import { AVISO_SOLO_ATENCION, esExterno } from "@/lib/directorio/directorio";
 import { useLectura } from "@/lib/lectura";
 import { idDeParametro } from "@/lib/parametros";
 import { useSesion } from "@/lib/sesion";
@@ -52,6 +53,21 @@ function OrdenDeTicket({ ticket: t, conAsignacion, usuarios }: { ticket: Schema<
                 }
             >
                 Un ticket cerrado no recibe órdenes nuevas. Reábrelo si hace falta otra visita.
+            </Aviso>
+        );
+    }
+    if (esExterno(t)) {
+        return (
+            <Aviso
+                tono="info"
+                titulo={`El ticket ${t.numero} es de un cliente de otro servidor Argos`}
+                accion={
+                    <Boton asChild variante="secundario" tamano="sm">
+                        <Link href={`/tickets/${t.id}`}>Volver al ticket</Link>
+                    </Boton>
+                }
+            >
+                {AVISO_SOLO_ATENCION}
             </Aviso>
         );
     }

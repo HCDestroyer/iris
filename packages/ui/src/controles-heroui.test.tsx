@@ -245,6 +245,15 @@ describe("ListaOpciones (ListBox) y Autocompletar con opciones ricas", () => {
         expect(html).toMatch(/aria-disabled="true"/);
     });
 
+    it("ListaOpciones en filas: sin caja por opción, separadas con una línea", () => {
+        const opciones = [{ valor: "1", texto: "Uno", contenido: "Uno" }];
+        const filas = renderToStaticMarkup(<ListaOpciones etiqueta="Clientes" variante="filas" opciones={opciones} alElegir={() => undefined} />);
+        expect(filas).toContain("divide-separador");
+        expect(filas).not.toContain("rounded-md border border-border");
+        const tarjetas = renderToStaticMarkup(<ListaOpciones etiqueta="Clientes" opciones={opciones} alElegir={() => undefined} />);
+        expect(tarjetas).toContain("rounded-md border border-border");
+    });
+
     it("Autocompletar con lupa, texto controlado y límite de caracteres", () => {
         const html = renderToStaticMarkup(
             <Autocompletar
@@ -257,6 +266,7 @@ describe("ListaOpciones (ListBox) y Autocompletar con opciones ricas", () => {
                 conLupa
                 maxLength={100}
                 cargando
+                accionFinal={{ etiqueta: "Buscar en otros Argos", alElegir: () => undefined }}
             />,
         );
         expect(html).toMatch(/<input[^>]*role="combobox"/);

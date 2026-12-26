@@ -3,6 +3,7 @@ import { coincideBusqueda } from "@iris/ui";
 import { CircleUserRound, ClipboardList, Handshake, LifeBuoy, UserRound, type LucideIcon } from "lucide-react";
 import { ajustesPermitidos, tituloGrupo, type ContextoAjustes } from "../ajustes/catalogo";
 import { menuVisible, tieneAlguno, type Permiso } from "../menu";
+import { contactoConServidor } from "../directorio/directorio";
 
 /*
  * Buscador global (Ctrl/⌘ + K): pantallas (filtradas por permiso, en el navegador) y registros
@@ -70,7 +71,7 @@ export function fuentesActivas(permisos: readonly Permiso[], texto: string): Fue
 export const resultadoTicket = (t: Schema<"Ticket">): ResultadoBusqueda => ({
     id: `ticket:${t.id}`,
     etiqueta: `${t.numero} · ${t.asunto}`,
-    ...(t.contacto?.nombre ? { detalle: t.contacto.nombre } : {}),
+    ...(contactoConServidor(t) ? { detalle: contactoConServidor(t) ?? "" } : {}),
     icono: LifeBuoy,
     href: `/tickets/${t.id}`,
 });

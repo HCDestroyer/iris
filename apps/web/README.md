@@ -25,6 +25,9 @@ Panel web de Iris (Next.js 15, App Router, React 19, Tailwind 4) con la identida
   cliente o contacto a mano. «Contacto sin verificar» (correo sin DMARC/DKIM) y correos
   retenidos como nota interna; «Ver en Argos/Horus» (`GET /integraciones/enlaces`, `clientes.ver`)
   con `rel="noopener noreferrer"`; incidente maestro y sus tickets. «Crear orden» desde el ticket.
+  Clientes de otros servidores Argos (`lib/directorio`, `componentes/clientes/directorio.tsx` y
+  `ficha-externa.tsx`, contrato §16, `clientes.directorio`): se buscan solo al pulsar «Buscar en otros
+  Argos», se identifican por servidor + empresa + cliente y son solo atención (sin órdenes).
 - **Órdenes** (`/ordenes`, `/ordenes/[id]`, `lib/ordenes`, `componentes/ordenes`): tablero en
   lista o columnas por estado con filtros, cursor y marca «Pendiente en Argos»; detalle con
   checklist, galería de fotos y firma (descarga autenticada a `blob:`, visor dentro del panel),

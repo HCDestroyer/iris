@@ -47,8 +47,9 @@ type EntradaRegistrarCorreo struct {
 	UIDValidity uint32 `json:"uidValidity"`
 	UID         uint32 `json:"uid"`
 	MessageID   string `json:"messageId"`
-	Remitente   string `json:"remitente"`
-	Truncado    bool   `json:"truncado"`
+	// Remitente: dato personal; vive en soporte.correos_entrantes, no en la auditoría.
+	Remitente string `json:"remitente" auditoria:"sensible"`
+	Truncado  bool   `json:"truncado"`
 	// AvanzarCursor: en una lectura normal el UID avanza con el guardado. En la primera (solo
 	// los no leídos) el cursor se fija al terminar.
 	AvanzarCursor bool `json:"avanzarCursor"`

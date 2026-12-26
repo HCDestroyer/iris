@@ -34,6 +34,8 @@ El reloj de SLA de cada ticket dice si va a tiempo:
 
 La prioridad va de **Baja** a **Media**, **Alta** y **Crítica**.
 
+Un ticket con la etiqueta de un **servidor** (por ejemplo **Servidor Sur**) es de un cliente de otro servidor Argos: solo se atiende desde Iris.
+
 ## Preguntas frecuentes
 
 **¿Dónde quedan mis vistas guardadas?**

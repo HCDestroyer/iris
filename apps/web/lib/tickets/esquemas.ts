@@ -109,8 +109,16 @@ export const esquemaCrearTicket = z.object({
 export type EntradaFormCrear = z.input<typeof esquemaCrearTicket>;
 export type DatosCrearTicket = z.output<typeof esquemaCrearTicket>;
 
-/** Cuerpo de `POST /tickets`: sin claves vacías (la API rechaza `contacto` con campos vacíos). */
-export function entradaCrearTicket(datos: DatosCrearTicket): Schema<"EntradaCrearTicket"> {
+/**
+ * Cuerpo de `POST /tickets`: sin claves vacías (la API rechaza `contacto` con campos vacíos). Con un
+ * cliente de otro servidor (`externo`), solo van sus ids: nunca con `clienteId`, y el contacto lo copia la
+ * API de la ficha que vuelve a leer.
+ */
+export function entradaCrearTicket(datos: DatosCrearTicket, externo?: Schema<"EntradaClienteExterno">): Schema<"EntradaCrearTicket"> {
+    if (externo) {
+        const { asunto, prioridad, categoriaId, descripcion } = datos;
+        return { asunto, prioridad, ...(categoriaId !== undefined ? { categoriaId } : {}), ...(descripcion !== undefined ? { descripcion } : {}), clienteExterno: externo };
+    }
     const contacto: Schema<"EntradaContacto"> = {};
     if (datos.contacto.nombre) contacto.nombre = datos.contacto.nombre;
     if (datos.contacto.telefono) contacto.telefono = datos.contacto.telefono;
