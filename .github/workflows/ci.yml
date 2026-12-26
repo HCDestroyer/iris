@@ -15,8 +15,9 @@ permissions:
 
 env:
   # Versiones fijadas de las herramientas de Go (las mismas que el Makefile)
-  GOLANGCI_LINT_VERSION: v2.5.0
-  SQLC_VERSION: 1.30.0
+  GOLANGCI_LINT_VERSION: v2.16.0
+  SQLC_VERSION: 1.31.1
+  GOVULNCHECK_VERSION: v1.11.0
 
 jobs:
   # Qué partes del monorepo existen. Los jobs de Go y web se saltan (en gris, no en rojo) mientras
@@ -128,6 +129,26 @@ jobs:
           else
             echo "Sin configuración de sqlc en apps/api; se omite sqlc diff."
           fi
+
+  # Vulnerabilidades conocidas que el código de la API llama (biblioteca estándar del toolchain de
+  # go.mod y módulos): bloquea la PR. Corre siempre que exista apps/api, aunque la PR no toque Go:
+  # un aviso nuevo de la biblioteca estándar aparece sin cambiar el código.
+  govulncheck:
+    name: Go (govulncheck)
+    needs: detectar
+    if: needs.detectar.outputs.api == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - name: govulncheck ./...
+        run: scripts/vulns-go.sh
 
   # Pruebas con Postgres real, en 4 partes (cada una con su propio Postgres). `mensajeria` es un solo
   # paquete de Go (205 archivos, ~500 pruebas: la división por «asistente», «conv», «voz»… es solo de

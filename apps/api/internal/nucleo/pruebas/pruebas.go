@@ -40,7 +40,7 @@ import (
 )
 
 // URLPorDefecto apunta al Postgres compartido de desarrollo.
-const URLPorDefecto = "postgres://iris:iris@localhost:5432/iris_test_i1?sslmode=disable"
+const URLPorDefecto = "postgres://iris:iris@localhost:5432/iris_test_i1?sslmode=disable" //nolint:gosec // Postgres local de desarrollo y CI, no una credencial
 
 var pool *pgxpool.Pool
 
@@ -84,7 +84,7 @@ func Correr(m *testing.M) int {
 	defer func() { _ = admin.Close(ctx) }()
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(nombre))
-	candado := int64(h.Sum64() >> 1) //nolint:gosec // cabe en int64
+	candado := int64(h.Sum64() >> 1) // cabe en int64
 	if _, err := admin.Exec(ctx, "SELECT pg_advisory_lock($1)", candado); err != nil {
 		fmt.Fprintln(os.Stderr, "pruebas: candado:", err)
 		return 1

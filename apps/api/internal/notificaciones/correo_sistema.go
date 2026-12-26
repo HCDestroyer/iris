@@ -862,7 +862,7 @@ func (m *Modulo) ProbarCorreoSistema(ctx context.Context, in EntradaProbarCorreo
 	return r, nil
 }
 
-var detalleCausa = map[string]string{
+var detalleCausa = map[string]string{ //nolint:gosec // textos de error para la persona, no credenciales
 	CausaNoConecta:             "No se pudo conectar: revisa el servidor y el puerto.",
 	CausaDestinoNoPermitido:    "Ese servidor no se puede usar desde Iris (red interna o no permitida).",
 	CausaCertificado:           "El certificado del servidor no es válido para ese nombre.",

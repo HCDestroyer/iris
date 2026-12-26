@@ -82,7 +82,7 @@ func (m *Modulo) cookiesPortal(token, csrf string, expira time.Time) []http.Cook
 		expira, maxAge = time.Unix(0, 0), -1
 	}
 	return []http.Cookie{
-		{Name: CookiePortal, Value: token, Path: "/", Expires: expira, MaxAge: maxAge, HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},
-		{Name: CookiePortalCSRF, Value: csrf, Path: "/", Expires: expira, MaxAge: maxAge, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},
+		{Name: CookiePortal, Value: token, Path: "/", Expires: expira, MaxAge: maxAge, HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode}, //nolint:gosec // Secure según IRIS_COOKIE_SEGURA (falso solo en dev sin HTTPS)
+		{Name: CookiePortalCSRF, Value: csrf, Path: "/", Expires: expira, MaxAge: maxAge, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},              //nolint:gosec // CSRF de doble envío: el portal la lee (sin HttpOnly); Secure según IRIS_COOKIE_SEGURA
 	}
 }
