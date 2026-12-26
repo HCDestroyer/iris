@@ -236,7 +236,7 @@ func segundos(d time.Duration) int32 {
 	if d > 24*time.Hour {
 		d = 24 * time.Hour
 	}
-	return int32(d / time.Second) //nolint:gosec // acotado arriba
+	return int32(d / time.Second) // acotado arriba
 }
 
 func valorODefecto(s *string) string {

@@ -144,6 +144,6 @@ func (m *Modulo) cookieVinculacion(valor string, expira time.Time) http.Cookie {
 	if valor == "" {
 		expira, maxAge = time.Unix(0, 0), -1
 	}
-	return http.Cookie{Name: CookieVinculacionSSO, Value: valor, Path: RutasSSO, Expires: expira, MaxAge: maxAge,
+	return http.Cookie{Name: CookieVinculacionSSO, Value: valor, Path: RutasSSO, Expires: expira, MaxAge: maxAge, //nolint:gosec // Secure según IRIS_COOKIE_SEGURA (falso solo en dev sin HTTPS)
 		HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode}
 }

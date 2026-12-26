@@ -117,3 +117,12 @@ test("app del técnico: /manual/campo/… abre /campo/manual/… a pantalla comp
     expect(sinPagina?.status()).toBe(404);
     await expect(page.getByText("Esta pantalla todavía no tiene manual")).toBeVisible();
 });
+
+test("«Atrás» por un enlace directo va al inicio de Iris, no a la página de antes", async ({ page }) => {
+    // Otra página antes (como un enlace desde el correo): `history.length` es 2, pero detrás no hay Iris.
+    await page.goto("about:blank");
+    await page.goto("/manual/tickets/lista");
+    await expect(page.getByRole("heading", { level: 1, name: "Bandeja de tickets" })).toBeVisible();
+    await page.getByRole("button", { name: "Atrás" }).click();
+    await expect(page).toHaveURL(/^http:\/\/[^/]+\/$/);
+});

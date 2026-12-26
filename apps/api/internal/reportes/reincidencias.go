@@ -106,7 +106,7 @@ func (m *Modulo) nuevoReincidencias() *auditoria.Caso[EntradaReincidencias, Repo
 			AlcanceGlobal: base.AlcanceGlobal, Zonas: base.Zonas, Cuadrillas: base.Cuadrillas, ZonaID: base.ZonaID,
 			CuadrillaID: base.CuadrillaID, TecnicoID: base.TecnicoID, CategoriaID: base.CategoriaID,
 			Prioridades: base.Prioridades, Dias: int32(dias), //nolint:gosec // 1–90
-			Limite: int32(limite + 1), //nolint:gosec // ≤ MaxFilasCSV + 1
+			Limite: int32(limite + 1), // ≤ MaxFilasCSV + 1
 		}
 		if hay {
 			p.AntesEn, p.AntesID = &antesEn, &antesID
