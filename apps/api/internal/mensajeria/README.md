@@ -328,8 +328,10 @@ Contrato completo: `.claude/integration/contratos/conversaciones.md`. Código en
   supervisor (`confirmar-cliente`). Sin verificar: ni plantillas fuera de ventana, ni boletas, ni
   promesas. Contactos de Iris: permiso por número (`mensajeria.consentimientos_numero`); `BAJA` por
   chat también lo registra (antes de guardar el mensaje).
-- **Medios:** el tipo de un medio entrante sale de sus bytes (`http.DetectContentType`); las boletas
-  solo aceptan JPEG, PNG, WebP o PDF por firma.
+- **Medios:** el tipo de un medio entrante sale de sus bytes (`http.DetectContentType`); un tipo
+  activo (HTML, SVG, XHTML, XML, JavaScript) se guarda como `application/octet-stream` y se descarga
+  siempre como archivo (`attachment`, `nosniff`, CSP `sandbox`). Las boletas solo aceptan JPEG, PNG,
+  WebP o PDF por firma.
 - **Varios números en una app de Meta:** configura `override_callback_uri` por número en Meta
   (`…/canales/{id}/webhook`). Un cambio de otro `phone_number_id` que llegue a un canal se pasa al
   canal activo de ese número solo si es de la misma empresa y comparte el `app_secret` que verificó
@@ -615,7 +617,12 @@ si se envió igual o editada). No registra pagos, promesas ni reconexiones.
   sin leer `ANTHROPIC_*` del entorno). Interfaz
   `Proveedor` (`Generar`, `Modelos`); los adaptadores no tienen reglas de negocio. La clave se cifra
   con `IRIS_CLAVE_CIFRADO` (`DatosAsociadosAsistente`, rota con `iris clave rotar`) y nunca sale.
-- **Red (SSRF):** solo http/https sin credenciales ni parámetros; IP privadas sí; loopback solo con
+- **Red (SSRF):** solo http/https sin credenciales ni parámetros; IP privadas sí, pero solo dentro de
+  `IRIS_ASISTENTE_REDES_PERMITIDAS` si la hay (vacía = cualquier privada) y nunca en la subred del
+  compose (`IRIS_RED_COMPOSE`, los servicios de la instalación; `RedIA`; la misma red se bloquea
+  también para el AMI y el WSS de la centralita y el Servidor de IA, `redInstalacion`; una 6to4 vale
+  por su IPv4 embebida); una falla de probar o listar modelos responde a los 12 s fijos
+  (`RetardoFallaPruebaIA`, sin oráculo de tiempo); loopback solo con
   `IRIS_ASISTENTE_PERMITIR_LOOPBACK`; link-local, metadata (AWS, GCP, Azure, Alibaba), NAT64, Teredo,
   IPv4-compatible, 6to4 con IPv4 bloqueada, sin especificar y multicast nunca. Se revisa al guardar y
   en cada conexión (después del DNS, `controlIA`). Ninguna redirección se sigue (`sinRedirecciones`:

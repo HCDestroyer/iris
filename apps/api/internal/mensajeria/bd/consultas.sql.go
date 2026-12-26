@@ -2477,7 +2477,7 @@ func (q *Queries) WebhooksPorEnviar(ctx context.Context, arg WebhooksPorEnviarPa
 const webhooksVencidos = `-- name: WebhooksVencidos :many
 SELECT id FROM mensajeria.webhooks_salida
 WHERE estado = 'pendiente' AND proximo_intento <= $1
-ORDER BY proximo_intento
+ORDER BY proximo_intento, id
 LIMIT $2
 `
 
@@ -2486,6 +2486,8 @@ type WebhooksVencidosParams struct {
 	Limite int32
 }
 
+// Con el mismo proximo_intento, en el orden del outbox (id UUID v7): un desvinculado sale antes que el
+// vinculado que lo espera, en la misma corrida.
 func (q *Queries) WebhooksVencidos(ctx context.Context, arg WebhooksVencidosParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, webhooksVencidos, arg.Ahora, arg.Limite)
 	if err != nil {

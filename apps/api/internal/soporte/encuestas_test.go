@@ -296,8 +296,19 @@ func TestEncuestaTopeYSinClave(t *testing.T) {
 			problema(t, err, 429, "demasiados_intentos")
 		}
 	}
-	// Con la ventana excedida, los handlers responden 429 antes de abrir la transacción.
-	problema(t, m.TopeEncuestasExcedido(), 429, "demasiados_intentos")
+	// Con el tope global agotado por tokens inválidos, un token válido entra igual: el tope solo
+	// cambia la respuesta de los fallidos (M1).
+	ag0 := agente(t)
+	ctx0 := como(t, ag0, conEncuestas...)
+	valido := tokenDe(t, m, ctx0, encuestaDe(t, m, ctx0, resolverNuevo(t, m, ctx0, soporte.EntradaCrearTicket{Asunto: "Tope agotado"}).ID))
+	if pub, err := m.VerEncuestaPublica.Ejecutar(anonimo(t), soporte.EntradaEncuestaPublica{Token: valido}); err != nil || pub.Estado != "pendiente" {
+		t.Fatalf("token válido con el tope agotado: %+v %v", pub, err)
+	}
+	if pub, err := m.ResponderEncuesta.Ejecutar(anonimo(t), soporte.EntradaResponderEncuesta{Token: valido, Calificacion: 5}); err != nil || pub.Estado != "respondida" {
+		t.Fatalf("responder con el tope agotado: %+v %v", pub, err)
+	}
+	_, err := m.VerEncuestaPublica.Ejecutar(anonimo(t), soporte.EntradaEncuestaPublica{Token: strings.Repeat("C", 43)})
+	problema(t, err, 429, "demasiados_intentos")
 
 	// Sin clave: la encuesta se crea, pero el enlace no se puede volver a mostrar.
 	ag := agente(t)
