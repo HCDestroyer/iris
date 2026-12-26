@@ -1,0 +1,350 @@
+{
+    "servidores": {
+        "data": [
+            {
+                "id": 1,
+                "servidor_uid": "01a2b1d5-e856-7d1f-8cea-eba174ad1bbc",
+                "nombre": "Norte",
+                "propio": true,
+                "nivel_maximo": "servicios",
+                "estado": null
+            },
+            {
+                "id": 3,
+                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "nombre": "Este",
+                "propio": false,
+                "nivel_maximo": "servicios",
+                "estado": "ok"
+            },
+            {
+                "id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "nombre": "Sur",
+                "propio": false,
+                "nivel_maximo": "servicios",
+                "estado": "ok"
+            }
+        ]
+    },
+    "buscar": {
+        "data": [
+            {
+                "servidor_id": 3,
+                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "empresa": {
+                    "id": 1,
+                    "nombre": "Internet Este",
+                    "es_demo": false
+                },
+                "cliente_id": 5,
+                "codigo": "C-000005",
+                "nombre": "Juan Pérez López",
+                "tipo": "persona",
+                "estado_general": "suspendido",
+                "servicios_total": 2,
+                "servicios_total_cliente": 2,
+                "zona": {
+                    "id": 1,
+                    "nombre": "Este centro"
+                },
+                "municipio": null,
+                "telefono_final": "3344",
+                "coincidencia": "nombre",
+                "grupo": null,
+                "grupo_tipo": null
+            },
+            {
+                "servidor_id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "empresa": {
+                    "id": 1,
+                    "nombre": "Internet Sur",
+                    "es_demo": false
+                },
+                "cliente_id": 5,
+                "codigo": "C-000005",
+                "nombre": "Juan Pérez López",
+                "tipo": "persona",
+                "estado_general": "suspendido",
+                "servicios_total": 1,
+                "servicios_total_cliente": 2,
+                "zona": {
+                    "id": 1,
+                    "nombre": "Sur centro"
+                },
+                "municipio": "Municipio Sur",
+                "telefono_final": "3344",
+                "coincidencia": "nombre",
+                "grupo": 1,
+                "grupo_tipo": "misma_ficha"
+            },
+            {
+                "servidor_id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "empresa": {
+                    "id": 2,
+                    "nombre": "Sur Fibra",
+                    "es_demo": false
+                },
+                "cliente_id": 5,
+                "codigo": "C-000005",
+                "nombre": "Juan Pérez López",
+                "tipo": "persona",
+                "estado_general": "activo",
+                "servicios_total": 1,
+                "servicios_total_cliente": 2,
+                "zona": {
+                    "id": 1,
+                    "nombre": "Sur centro"
+                },
+                "municipio": "Municipio Sur",
+                "telefono_final": "3344",
+                "coincidencia": "nombre",
+                "grupo": 1,
+                "grupo_tipo": "misma_ficha"
+            }
+        ],
+        "servidores": [
+            {
+                "id": 3,
+                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "nombre": "Este",
+                "propio": false,
+                "estado": "ok",
+                "motivo": null,
+                "resultados": 1,
+                "truncado": false
+            },
+            {
+                "id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "nombre": "Sur",
+                "propio": false,
+                "estado": "ok",
+                "motivo": null,
+                "resultados": 2,
+                "truncado": false
+            }
+        ],
+        "completa": true
+    },
+    "basica": {
+        "servidor_id": 5,
+        "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+        "empresa": {
+            "id": 2,
+            "nombre": "Sur Fibra",
+            "es_demo": false
+        },
+        "nivel": "basica",
+        "cliente": {
+            "id": 5,
+            "codigo": "C-000005",
+            "nombre": "Juan Pérez López",
+            "tipo": "persona",
+            "estado_general": "activo",
+            "servicios_total": 1,
+            "servicios_total_cliente": 2,
+            "zona": {
+                "id": 1,
+                "nombre": "Sur centro"
+            },
+            "municipio": "Municipio Sur",
+            "telefono": "+502 5200-0005",
+            "movil": "+502 5512-3344",
+            "email": "juan@sur.example.com",
+            "direccion": "4a calle 3-21 zona 1, Sur",
+            "referencia": "Portón negro"
+        },
+        "leido_en": "2026-12-26T10:25:20Z"
+    },
+    "servicios": {
+        "servidor_id": 5,
+        "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+        "empresa": {
+            "id": 1,
+            "nombre": "Internet Sur",
+            "es_demo": false
+        },
+        "nivel": "servicios",
+        "cliente": {
+            "id": 5,
+            "codigo": "C-000005",
+            "nombre": "Juan Pérez López",
+            "tipo": "persona",
+            "estado_general": "suspendido",
+            "servicios_total": 1,
+            "servicios_total_cliente": 2,
+            "zona": {
+                "id": 1,
+                "nombre": "Sur centro"
+            },
+            "municipio": "Municipio Sur",
+            "telefono": "+502 5200-0005",
+            "movil": "+502 5512-3344",
+            "email": "juan@sur.example.com",
+            "direccion": "4a calle 3-21 zona 1, Sur",
+            "referencia": "Portón negro"
+        },
+        "leido_en": "2026-12-26T10:25:20Z",
+        "servicios": [
+            {
+                "id": 12,
+                "codigo": "S-000012",
+                "tipo_servicio": "internet",
+                "estado": "suspendido",
+                "plan": {
+                    "id": 1,
+                    "nombre": "Hogar 20 Mbps"
+                },
+                "direccion": "4a calle 3-21",
+                "desde": "2026-09-27"
+            }
+        ]
+    },
+    "sin_datos": {
+        "servidor_id": 5,
+        "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+        "empresa": {
+            "id": 1,
+            "nombre": "Internet Sur",
+            "es_demo": false
+        },
+        "nivel": "servicios",
+        "cliente": {
+            "id": 3,
+            "codigo": "C-000003",
+            "nombre": "Carlos Sin Datos Sur",
+            "tipo": "persona",
+            "estado_general": "retirado",
+            "servicios_total": 0,
+            "servicios_total_cliente": 0,
+            "zona": null,
+            "municipio": null,
+            "telefono": null,
+            "movil": null,
+            "email": null,
+            "direccion": null,
+            "referencia": null
+        },
+        "leido_en": "2026-12-26T10:25:20Z",
+        "servicios": [
+            {
+                "id": 7,
+                "codigo": "S-000007",
+                "tipo_servicio": "internet",
+                "estado": "retirado",
+                "plan": {
+                    "id": 1,
+                    "nombre": "Hogar 20 Mbps"
+                },
+                "direccion": null,
+                "desde": "2026-09-27"
+            }
+        ]
+    },
+    "no_encontrado": {
+        "type": "urn:argosisp:problema:cliente_no_encontrado",
+        "title": "Cliente no encontrado",
+        "status": 404,
+        "detail": "El cliente no existe en ese servidor o no tiene presencia en esa empresa"
+    },
+    "nivel": {
+        "type": "urn:argosisp:problema:nivel_no_permitido",
+        "title": "Nivel no permitido",
+        "status": 403,
+        "detail": "Tu alcance en ese servidor y empresa llega hasta el nivel basica"
+    },
+    "no_disponible": {
+        "type": "urn:argosisp:problema:servidor_no_disponible",
+        "title": "Servidor no disponible",
+        "status": 503,
+        "detail": "El servidor dueño no respondió, no dejó leer o cambió de identidad",
+        "extensions": {
+            "servidor": {
+                "id": 3,
+                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "estado": "sin_respuesta",
+                "motivo": "error"
+            }
+        }
+    },
+    "buscar_con_caido": {
+        "data": [
+            {
+                "servidor_id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "empresa": {
+                    "id": 1,
+                    "nombre": "Internet Sur",
+                    "es_demo": false
+                },
+                "cliente_id": 5,
+                "codigo": "C-000005",
+                "nombre": "Juan Pérez López",
+                "tipo": "persona",
+                "estado_general": "suspendido",
+                "servicios_total": 1,
+                "servicios_total_cliente": 2,
+                "zona": {
+                    "id": 1,
+                    "nombre": "Sur centro"
+                },
+                "municipio": "Municipio Sur",
+                "telefono_final": "3344",
+                "coincidencia": "nombre",
+                "grupo": 1,
+                "grupo_tipo": "misma_ficha"
+            },
+            {
+                "servidor_id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "empresa": {
+                    "id": 2,
+                    "nombre": "Sur Fibra",
+                    "es_demo": false
+                },
+                "cliente_id": 5,
+                "codigo": "C-000005",
+                "nombre": "Juan Pérez López",
+                "tipo": "persona",
+                "estado_general": "activo",
+                "servicios_total": 1,
+                "servicios_total_cliente": 2,
+                "zona": {
+                    "id": 1,
+                    "nombre": "Sur centro"
+                },
+                "municipio": "Municipio Sur",
+                "telefono_final": "3344",
+                "coincidencia": "nombre",
+                "grupo": 1,
+                "grupo_tipo": "misma_ficha"
+            }
+        ],
+        "servidores": [
+            {
+                "id": 3,
+                "servidor_uid": "01a2b1d6-15ab-7e36-816c-f598171ebc84",
+                "nombre": "Este",
+                "propio": false,
+                "estado": "sin_respuesta",
+                "motivo": "error",
+                "resultados": null,
+                "truncado": false
+            },
+            {
+                "id": 5,
+                "servidor_uid": "01a2b1d6-004b-766b-bebd-c590c2dff94c",
+                "nombre": "Sur",
+                "propio": false,
+                "estado": "ok",
+                "motivo": null,
+                "resultados": 2,
+                "truncado": false
+            }
+        ],
+        "completa": false
+    }
+}

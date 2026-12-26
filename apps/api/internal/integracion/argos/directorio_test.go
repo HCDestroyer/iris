@@ -189,7 +189,7 @@ type entornoDir struct {
 // nuevoDirectorio: Iris conectado a un Argos con el directorio encendido, con soporte y campo como cmd/iris.
 func nuevoDirectorio(t *testing.T) *entornoDir {
 	t.Helper()
-	e := nuevoEntornoCon(t, func(c *argos.Config) { c.ContratoIris = "0.20.0" })
+	e := nuevoEntorno(t)
 	d := &directorioFalso{codigo: map[string]string{}, status: map[string]int{}, ajuste: map[string]func(map[string]any){}, nivelMaximo: "servicios",
 		nombres:   map[string]string{uidPropio: "Persona Local", uidNorte: "Juana Del Norte " + pruebas.Unico(), uidSur: "Pedro Del Sur " + pruebas.Unico()},
 		telefonos: map[string]string{uidNorte: "+502 5512-0001", uidSur: "+502 5512-0002"}}
@@ -764,16 +764,69 @@ func TestDirectorioPermisosUnoPorUno(t *testing.T) {
 	}
 }
 
-// Con el contrato que Iris informa hoy, el directorio está apagado aunque Argos ya lo tenga.
-func TestDirectorioApagadoConElContratoDeHoy(t *testing.T) {
+// La versión de fábrica de Iris es la primera con el directorio, y de ahí baja a la 0.19.0.
+func TestContratoIrisEsLa0200(t *testing.T) {
+	if argos.ContratoIris != "0.20.0" || !slices.Equal(argos.VersionesContrato[:2], []string{"0.20.0", "0.19.0"}) {
+		t.Fatalf("ContratoIris %s, versiones %v", argos.ContratoIris, argos.VersionesContrato[:2])
+	}
+}
+
+// Una instalación conectada con una versión anterior de Iris (0.19.0) se actualiza sin volver a conectar:
+// hasta que Iris informa la 0.20.0 el directorio está apagado y Argos no recibe nada; la revisión de siempre
+// la informa y lo enciende. El cambio de la marca queda en conector.actualizado y en la auditoría.
+func TestDirectorioSeEnciendeAlActualizarIris(t *testing.T) {
+	x := nuevoDirectorio(t)
+	admin, ctx := x.usuario("admin"), t.Context()
+	motivo := func(quiere any) {
+		t.Helper()
+		if r := admin.pedir("GET", "/api/v1/directorio/servidores", nil); r.status != 200 || r.cuerpo["motivo"] != quiere {
+			t.Fatalf("esperaba %v: %d %s", quiere, r.status, r.crudo)
+		}
+	}
+	avisos := func() int {
+		t.Helper()
+		return x.contar(`SELECT count(*) FROM integracion.outbox WHERE evento = 'conector.actualizado'
+			AND (payload->>'conector_id')::bigint = $1 AND payload->'campos' ? 'capacidad_directorio'`, x.con)
+	}
+	if _, err := x.pool.Exec(ctx, `UPDATE integracion.conectores SET contrato_informado = '0.19.0' WHERE id = $1`, x.con); err != nil {
+		t.Fatal(err)
+	}
+	motivo(argos.MotivoContrato)
+	x.d.con(func() {
+		if x.d.lista != 0 {
+			t.Error("con la 0.19.0 informada se llamó al directorio")
+		}
+	})
+	x.informar()
+	motivo(nil)
+	if n := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND contrato_informado = '0.20.0'", x.con); n != 1 {
+		t.Error("no quedó informada la 0.20.0")
+	}
+
+	// Argos lo apaga y lo vuelve a encender: cada cambio avisa una vez; sin cambio, ninguna.
+	n := avisos()
+	for _, encendido := range []bool{false, false, true} {
+		x.argos.con(func() { x.argos.capacidades = map[string]any{"directorio_clientes": encendido} })
+		x.informar()
+	}
+	motivo(nil)
+	if m := avisos(); m != n+2 {
+		t.Errorf("conector.actualizado con capacidad_directorio: %d, esperaba %d", m, n+2)
+	}
+}
+
+// Un Argos que solo habla la 0.19.0 sigue igual: Iris baja a esa y no llama al directorio, aunque la marca viniera.
+func TestDirectorioApagadoConArgos0190(t *testing.T) {
 	e := nuevoEntorno(t)
 	e.argos.con(func() {
-		e.argos.version, e.argos.capacidades, e.argos.contratoMax = "1.60.0", map[string]any{"directorio_clientes": true}, "0.20.0"
+		e.argos.version, e.argos.capacidades = "1.49.0", map[string]any{"directorio_clientes": true}
 		e.argos.rutaDirectorio = func(http.ResponseWriter, *http.Request) { t.Error("se llamó al directorio") }
 	})
 	_, id, _ := e.conectado()
-	if _, err := e.mod.InformarContrato.Ejecutar(pruebas.ContextoSistema(e.pool), id); err != nil {
-		t.Fatal(err)
+	e.argos.con(func() { e.argos.contrato, e.argos.contratoMax, e.argos.noSoportaMayor = "0.19.0", "0.19.0", true })
+	r, err := e.mod.InformarContrato.Ejecutar(pruebas.ContextoSistema(e.pool), id)
+	if err != nil || r.ContratoInformado == nil || *r.ContratoInformado != "0.19.0" || r.Estado != argos.VersionOK {
+		t.Fatalf("informar: %+v %v", r, err)
 	}
 	if r := e.usuario("admin").pedir("GET", "/api/v1/directorio/servidores", nil); r.status != 200 || r.cuerpo["motivo"] != argos.MotivoContrato {
 		t.Fatalf("%d %s", r.status, r.crudo)

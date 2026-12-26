@@ -44,13 +44,16 @@ import (
 //
 // 0.19.0: firma v2 de los webhooks (§1.6), aditiva. Un Argos que acepta hasta la 0.18.0 (1.48) responde
 // 422 a la 0.19.0 e Iris baja a la 0.18.0; uno con la firma v2 (argos-isp#525) acepta la 0.19.0.
-const ContratoIris = "0.19.0"
+//
+// 0.20.0: directorio de clientes entre varios Argos (§16, directorio.go), aditiva. Un Argos que habla la
+// 0.19.0 o menos sigue igual: Iris baja a la suya y el directorio no aparece.
+const ContratoIris = "0.20.0"
 
 // VersionesContrato son las versiones del contrato que esta versión de Iris sabe hablar, de la más
 // nueva a la más vieja (§4). Si Argos rechaza la que Iris informa (422 contrato_no_soportado), Iris baja
 // por esta lista, una por una, hasta la primera que Argos acepte (InformarContrato); nunca informa una
 // versión que no está aquí (una 0.16.3 de Argos se acuerda como 0.16.2).
-var VersionesContrato = []string{"0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
+var VersionesContrato = []string{"0.20.0", "0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
 	"0.14.3", "0.14.2", "0.14.1", "0.14.0", "0.13.0", "0.12.1", "0.12.0", "0.11.0", "0.10.1", "0.10.0",
 	"0.9.0", "0.8.1", "0.8.0", "0.7.1", "0.7.0", "0.6.4", "0.6.3", "0.6.2", "0.6.1", "0.6.0", "0.5.1", "0.5.0"}
 
@@ -374,18 +377,18 @@ func nuevoInformarContrato(m *Modulo) *InformarContrato {
 				// 0.9.0 §4.3: capacidades.aprovisionamiento (sin la marca, null).
 				// 0.19.0 §1.6: también capacidades.firma_v2 (con ella, Iris firma sus webhooks con v1 y v2).
 				var antesCaps []byte
-				var antesFirma *bool
-				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento, capacidades_firma_v2 FROM integracion.conectores WHERE id = $1`,
-					in.ConectorID).Scan(&antesCaps, &antesFirma); err != nil {
+				var antesFirma, antesDirectorio *bool
+				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento, capacidades_firma_v2, capacidad_directorio FROM integracion.conectores WHERE id = $1`,
+					in.ConectorID).Scan(&antesCaps, &antesFirma, &antesDirectorio); err != nil {
 					return ResultadoContrato{}, err
 				}
 				if err := guardarCapacidades(ctx, t, in.ConectorID, in.Capacidades); err != nil {
 					return ResultadoContrato{}, err
 				}
 				var ahoraCaps []byte
-				var ahoraFirma *bool
-				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento, capacidades_firma_v2 FROM integracion.conectores WHERE id = $1`,
-					in.ConectorID).Scan(&ahoraCaps, &ahoraFirma); err != nil {
+				var ahoraFirma, ahoraDirectorio *bool
+				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento, capacidades_firma_v2, capacidad_directorio FROM integracion.conectores WHERE id = $1`,
+					in.ConectorID).Scan(&ahoraCaps, &ahoraFirma, &ahoraDirectorio); err != nil {
 					return ResultadoContrato{}, err
 				}
 				if !mismoJSONCrudo(antesCaps, ahoraCaps) {
@@ -393,6 +396,10 @@ func nuevoInformarContrato(m *Modulo) *InformarContrato {
 				}
 				if (antesFirma != nil && *antesFirma) != (ahoraFirma != nil && *ahoraFirma) {
 					campos = append(campos, "capacidades_firma_v2")
+				}
+				// 0.20.0 §16.2: Argos encendió o apagó el directorio de clientes.
+				if (antesDirectorio != nil && *antesDirectorio) != (ahoraDirectorio != nil && *ahoraDirectorio) {
+					campos = append(campos, "capacidad_directorio")
 				}
 			}
 			if !mismoTexto(antes.VersionRemota, despues.VersionRemota) {
