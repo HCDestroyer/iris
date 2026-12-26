@@ -483,7 +483,10 @@ func (m *Modulo) nuevoRefrescadorExterno() *RefrescadorExterno {
 		guardar: auditoria.Nuevo(auditoria.Caso[entradaGuardarExterno, Ticket]{
 			Accion: accion, Permiso: nucleo.PermTicketsVer,
 			Logica: func(ctx context.Context, t *auditoria.Tx, in entradaGuardarExterno) (Ticket, error) {
-				if in.ficha == nil {
+				switch {
+				case in.Cambio == RefrescoFueraDeEmpresa:
+					return m.marcarFueraDeEmpresa(ctx, t, in)
+				case in.ficha == nil:
 					return m.anonimizarExterno(ctx, t, in)
 				}
 				return m.actualizarExterno(ctx, t, in)
@@ -515,6 +518,9 @@ func (k *RefrescadorExterno) Ejecutar(ctx context.Context, in EntradaRefrescarEx
 		return igual(RefrescoSinPermiso, "")
 	case k.m.cfg.Directorio == nil:
 		return igual(RefrescoNoDisponible, "El directorio de clientes de otros servidores no está disponible")
+	case v.copia.FueraDeEmpresaEn != nil && inicio.Sub(*v.copia.FueraDeEmpresaEn) <= VigenciaClienteExterno:
+		// Ya se preguntó hace poco: repetirlo no cambia nada.
+		return igual(RefrescoFueraDeEmpresa, detalleFueraDeEmpresa)
 	}
 	f, err := k.m.cfg.Directorio.Ejecutar(ctx, argos.EntradaLeerDirectorio{RefClienteExterno: argos.RefClienteExterno{
 		ServidorUID: v.copia.ServidorUid.String(), EmpresaID: v.copia.EmpresaRemotaID, ClienteID: v.copia.ClienteRemotoID}})
@@ -527,7 +533,7 @@ func (k *RefrescadorExterno) Ejecutar(ctx context.Context, in EntradaRefrescarEx
 	case p.Codigo() == argos.CodigoClienteExternoNoExiste:
 		guardar.Cambio, guardar.ficha = RefrescoAnonimizado, nil
 	case p.Codigo() == argos.CodigoClienteExternoFueraDeEmpresa:
-		return igual(RefrescoFueraDeEmpresa, "Este cliente ya no está en esa empresa de su servidor. Los datos son los últimos que leyó Iris")
+		guardar.Cambio, guardar.ficha = RefrescoFueraDeEmpresa, nil
 	case p.Status == http.StatusForbidden || p.Codigo() == "argos_sin_vinculo":
 		return igual(RefrescoSinPermiso, p.Detail)
 	default:
@@ -542,8 +548,26 @@ func (k *RefrescadorExterno) Ejecutar(ctx context.Context, in EntradaRefrescarEx
 	if tk.ClienteExterno != nil && tk.ClienteExterno.Anonimizado {
 		r.Resultado = RefrescoAnonimizado
 		r.Detalle = ptr("El cliente ya no existe en su servidor: Iris borró sus datos de este ticket")
+	} else if guardar.Cambio == RefrescoFueraDeEmpresa {
+		r.Resultado, r.Detalle = RefrescoFueraDeEmpresa, ptr(detalleFueraDeEmpresa)
 	}
 	return r, nil
+}
+
+const detalleFueraDeEmpresa = "Este cliente ya no está en esa empresa de su servidor. Los datos son los últimos que leyó Iris"
+
+// marcarFueraDeEmpresa anota cuándo respondió eso el servidor dueño. La copia, el contacto y leido_en no
+// cambian, así que no hay evento.
+func (m *Modulo) marcarFueraDeEmpresa(ctx context.Context, t *auditoria.Tx, in entradaGuardarExterno) (Ticket, error) {
+	q := soportebd.New(t)
+	f, err := tomar(ctx, t, q, in.ID, nucleo.PermTicketsVer, nil)
+	if err != nil {
+		return Ticket{}, err
+	}
+	if _, err := q.MarcarFueraDeEmpresa(ctx, soportebd.MarcarFueraDeEmpresaParams{TicketID: in.ID, FueraDeEmpresaEn: &in.inicio}); err != nil {
+		return Ticket{}, err
+	}
+	return unTicket(ctx, q, f, m.ahora())
 }
 
 // emitirExterno: ticket.cliente_externo_cambiado, sin datos personales ni los ids del otro servidor.

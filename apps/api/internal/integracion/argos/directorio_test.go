@@ -55,11 +55,12 @@ type directorioFalso struct {
 	// nivel máximo que deja leer.
 	nivelMaximo string
 	// espera (opcional) corre con la respuesta ya calculada, sin el candado, antes de mandarla.
-	espera    func(ruta string)
-	pedidos   []map[string]any // cuerpos de buscar y leer, con "ruta" y "actor"
-	lista     int              // GET /directorio/servidores
-	nombres   map[string]string
-	telefonos map[string]string
+	espera      func(ruta string)
+	pedidos     []map[string]any // cuerpos de buscar y leer, con "ruta" y "actor"
+	sinProblema bool             // los errores de codigo salen como application/json (un proxy)
+	lista       int              // GET /directorio/servidores
+	nombres     map[string]string
+	telefonos   map[string]string
 }
 
 func (d *directorioFalso) con(fn func()) { d.mu.Lock(); defer d.mu.Unlock(); fn() }
@@ -102,6 +103,9 @@ func (d *directorioFalso) responder(w http.ResponseWriter, r *http.Request, ruta
 	defer d.mu.Unlock()
 	if c := d.codigo[ruta]; c != "" {
 		w.Header().Set("Content-Type", "application/problem+json")
+		if d.sinProblema {
+			w.Header().Set("Content-Type", "application/json")
+		}
 		w.Header().Set("Retry-After", "17")
 		w.WriteHeader(d.status[ruta])
 		// El detalle trae a propósito lo que Iris nunca debe copiar ni registrar.
@@ -904,6 +908,54 @@ func TestDirectorioFueraDeEmpresa(t *testing.T) {
 	sup.pedir("POST", "/api/v1/tickets", ticketCon(uidSur)).problema(t, 404, "cliente_externo_fuera_de_empresa")
 	if n := x.contar("SELECT count(*) FROM soporte.tickets"); n != antes {
 		t.Error("se creó el ticket")
+	}
+
+	// Abrir el ticket otra vez no vuelve a preguntar por 15 minutos; después sí.
+	llamadas := 0
+	x.d.con(func() {
+		x.d.espera = func(ruta string) {
+			if ruta == "clientes/leer" {
+				llamadas++
+			}
+		}
+	})
+	abrir := func(quiere string, quiereLlamadas int) {
+		t.Helper()
+		llamadas = 0
+		if r := x.refrescar(sup, id); r.cuerpo["resultado"] != quiere {
+			t.Fatalf("esperaba %s: %s", quiere, r.crudo)
+		}
+		if llamadas != quiereLlamadas {
+			t.Fatalf("%s: %d lecturas en Argos, esperaba %d", quiere, llamadas, quiereLlamadas)
+		}
+	}
+	marca := func() int {
+		return x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo WHERE ticket_id = $1 AND fuera_de_empresa_en IS NOT NULL", id)
+	}
+	envejecerMarca := func() {
+		t.Helper()
+		if _, err := x.pool.Exec(t.Context(), `UPDATE soporte.ticket_cliente_externo SET fuera_de_empresa_en = fuera_de_empresa_en - interval '16 minutes' WHERE ticket_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	abrir("fuera_de_empresa", 0)
+	envejecerMarca()
+	abrir("fuera_de_empresa", 1)
+
+	// El mismo código sin problem+json (un proxy) no cuenta: ni marca ni borra.
+	envejecerMarca()
+	x.d.con(func() { x.d.sinProblema = true })
+	abrir("no_disponible", 1)
+	abrir("no_disponible", 1)
+
+	// Volvió a esa empresa: se actualiza y la marca se quita.
+	x.d.con(func() { delete(x.d.codigo, "clientes/leer") })
+	if marca() != 1 {
+		t.Fatal("la marca vieja debía seguir hasta la próxima lectura buena")
+	}
+	abrir("actualizado", 1)
+	if marca() != 0 {
+		t.Error("la marca no se quitó al leer la ficha")
 	}
 }
 

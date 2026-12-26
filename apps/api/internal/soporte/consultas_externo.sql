@@ -22,7 +22,8 @@ SELECT * FROM soporte.ticket_cliente_externo WHERE ticket_id = @ticket_id FOR UP
 UPDATE soporte.ticket_cliente_externo SET
     servidor_nombre = @servidor_nombre, empresa_nombre = @empresa_nombre, codigo = @codigo, nombre = @nombre, tipo = @tipo,
     zona = @zona, municipio = @municipio, telefono = @telefono, correo = @correo, servicio_codigo = @servicio_codigo,
-    servicio_plan = @servicio_plan, servicio_estado = @servicio_estado, leido_en = @leido_en, updated_at = now()
+    servicio_plan = @servicio_plan, servicio_estado = @servicio_estado, leido_en = @leido_en,
+    fuera_de_empresa_en = NULL, updated_at = now()
 WHERE ticket_id = @ticket_id AND anonimizado_en IS NULL
 RETURNING *;
 
@@ -39,8 +40,14 @@ FOR UPDATE OF t;
 -- name: AnonimizarClienteExterno :execrows
 UPDATE soporte.ticket_cliente_externo SET
     codigo = NULL, nombre = NULL, tipo = NULL, zona = NULL, municipio = NULL, telefono = NULL, correo = NULL,
-    servicio_codigo = NULL, servicio_plan = NULL, servicio_estado = NULL, anonimizado_en = @anonimizado_en, updated_at = now()
+    servicio_codigo = NULL, servicio_plan = NULL, servicio_estado = NULL, anonimizado_en = @anonimizado_en,
+    fuera_de_empresa_en = NULL, updated_at = now()
 WHERE ticket_id = @ticket_id AND anonimizado_en IS NULL;
+
+-- name: MarcarFueraDeEmpresa :execrows
+-- La ficha existe, pero ya no en esa empresa. Una copia leída después de empezar esa consulta no se marca.
+UPDATE soporte.ticket_cliente_externo SET fuera_de_empresa_en = @fuera_de_empresa_en, updated_at = now()
+WHERE ticket_id = @ticket_id AND anonimizado_en IS NULL AND leido_en <= @fuera_de_empresa_en;
 
 -- name: FijarContactoTicket :one
 -- El contacto copiado del cliente externo cambió (refresco) o se borra (anonimización).

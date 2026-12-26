@@ -3878,6 +3878,7 @@ type SoporteTicketClienteExterno struct {
 	AnonimizadoEn    *time.Time
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	FueraDeEmpresaEn *time.Time
 }
 
 type SoporteTicketEvento struct {

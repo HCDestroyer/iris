@@ -87,7 +87,8 @@ instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los we
   `resultado`. Cambia el contacto solo donde sigue siendo el que se copió. Lo que el nivel leído no trae (el
   servicio, o el teléfono y el correo si no vienen) se conserva de la copia. Con 404 `cliente_no_encontrado`
   (problem+json; un 404 de un proxy no cuenta) anonimiza; con `cliente_fuera_de_empresa` (existe, pero ya no en esa
-  empresa; 0.20.1) responde `fuera_de_empresa` y conserva la copia; con otro error también la conserva y lo dice.
+  empresa; 0.20.1) responde `fuera_de_empresa`, conserva la copia y anota `fuera_de_empresa_en`: por 15 minutos no
+  lo vuelve a preguntar; con otro error también la conserva y lo dice.
 - **Anonimizar**, en una transacción y en **todos** los tickets con esa ficha: la copia, el contacto copiado (uno
   cambiado a mano se queda), el destinatario de sus correos salientes (la fila y su estado quedan; uno pendiente ya
   no sale), y la dirección y el nombre de los correos que mandó: en `correos_entrantes`, en el
