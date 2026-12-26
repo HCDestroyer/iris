@@ -132,7 +132,8 @@ async function pixeles(page: Page, color: number[]): Promise<number> {
     await estilo.evaluate((e) => (e as Element).remove());
     return page.evaluate(
         async ([base64, c]) => {
-            const mapaBits = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+            // Sin `fetch(data:…)`: la CSP de la página (connect-src) no deja pedir un data: URL.
+            const mapaBits = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (x) => x.charCodeAt(0))], { type: "image/png" }));
             const lienzo = new OffscreenCanvas(mapaBits.width, mapaBits.height);
             const ctx = lienzo.getContext("2d");
             ctx?.drawImage(mapaBits, 0, 0);

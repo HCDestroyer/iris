@@ -43,6 +43,19 @@ const LLAVE_OPERACIONES = "operaciones";
 /** Prefijo de las bases de la app de campo (`iris-campo-<usuario>-<empresa>`). */
 export const PREFIJO_BASES_CAMPO = "iris-campo-";
 
+/** Lo que el servidor puso en `meta` (vuelve con el próximo paquete); el resto es del teléfono. */
+const CLAVES_META_DEL_SERVIDOR: (keyof MetaSync)[] = ["cursor", "fecha", "existencias", "ruta", "turno", "plantillas", "tareas", "tomarLibres", "avisos"];
+
+/**
+ * Qué hizo `limpiarBasesDeCampo`: bases revisadas, bases borradas (no tenían nada por enviar) y
+ * bases conservadas solo con su cola (para su dueño).
+ */
+export interface ResultadoLimpieza {
+    bases: number;
+    borradas: number;
+    conservadas: number;
+}
+
 class BaseSync extends Dexie {
     operaciones!: Table<FilaOperacion, string>;
     ordenes!: Table<OrdenLocal, number>;
@@ -199,6 +212,97 @@ export class AlmacenDexie implements Almacen, AlmacenPosiciones, AlmacenChat {
             }
         }
         return n;
+    }
+
+    /**
+     * Limpia las bases de campo de este navegador cuando la sesión no es de su dueño (contrato
+     * sync.md §1, «Sesión perdida u otra persona»). La regla es la misma en los dos modos: de cada
+     * base se borra lo que vino del servidor y lo sensible (`olvidarDelServidor`) y la cola sin
+     * enviar queda, bloqueada hasta que vuelva su autor. Solo se borra entera la base que no tenga
+     * nada por enviar. **Nunca se borra la cola de otra persona.**
+     * - `sin_sesion` (401: sesión vencida o revocada, o sin entrar): todas las bases.
+     * - `otra_persona` (entró otra persona; `excepto` = prefijo `iris-campo-<usuario>-` de quien
+     *   entró): las bases de las demás; las de quien entró no se tocan.
+     * `exceptoBase` deja fuera una base exacta (la del motor abierto, que se limpia por el motor).
+     */
+    static async limpiarBasesDeCampo(opciones: {
+        modo: "sin_sesion" | "otra_persona";
+        excepto?: string;
+        exceptoBase?: string;
+        dexie?: DexieOptions;
+    }): Promise<ResultadoLimpieza> {
+        const resultado: ResultadoLimpieza = { bases: 0, borradas: 0, conservadas: 0 };
+        for (const nombre of await AlmacenDexie.basesDeCampo(opciones.dexie)) {
+            if ((opciones.excepto && nombre.startsWith(opciones.excepto)) || nombre === opciones.exceptoBase) {
+                continue;
+            }
+            const almacen = new AlmacenDexie({ nombre, ...(opciones.dexie ? { dexie: opciones.dexie } : {}) });
+            resultado.bases++;
+            try {
+                await almacen.olvidarDelServidor();
+                const { cambios, posiciones } = await almacen.pendientes();
+                if (cambios + posiciones === 0) {
+                    await almacen.borrar();
+                    resultado.borradas++;
+                } else {
+                    resultado.conservadas++;
+                }
+            } finally {
+                almacen.cerrar();
+            }
+        }
+        return resultado;
+    }
+
+    /**
+     * Nombres de las bases de campo de este navegador. Vacío si no se pueden listar:
+     * `indexedDB.databases()` llegó a Firefox en la versión 126 (Safari 14, Chromium 71); en un
+     * Firefox anterior solo se limpia la base del motor abierto.
+     */
+    private static async basesDeCampo(dexie?: DexieOptions): Promise<string[]> {
+        const fabrica = (dexie?.indexedDB ?? globalThis.indexedDB) as (IDBFactory & { databases?: () => Promise<{ name?: string }[]> }) | undefined;
+        if (!fabrica?.databases) {
+            return [];
+        }
+        return (await fabrica.databases()).map((d) => d.name ?? "").filter((n) => n.startsWith(PREFIJO_BASES_CAMPO));
+    }
+
+    /**
+     * Lo que el técnico hizo y no salió: `cambios` = operaciones de la cola, fotos y firmas por subir
+     * (o rechazadas) y mensajes del chat por enviar; `posiciones` = puntos de ubicación por enviar.
+     */
+    async pendientes(): Promise<{ cambios: number; posiciones: number }> {
+        return this.db.transaction("r", [this.db.operaciones, this.db.adjuntos, this.db.chatSalida, this.db.posiciones], async () => {
+            const [operaciones, adjuntos, chat, posiciones] = await Promise.all([
+                this.db.operaciones.count(),
+                this.db.adjuntos.filter((a) => a.estado !== "subido").count(),
+                this.db.chatSalida.count(),
+                this.db.posiciones.count(),
+            ]);
+            return { cambios: operaciones + adjuntos + chat, posiciones };
+        });
+    }
+
+    /**
+     * Sesión perdida sin el motor abierto: borra lo que vino del servidor (órdenes con los datos del
+     * cliente, existencias, ruta, tareas, plantillas, cursor y avisos), los adjuntos ya subidos, la
+     * caché del chat y lo sensible de la cola con su llave. Quedan la cola, lo que falta subir, los
+     * mensajes del chat por enviar y las ubicaciones por enviar. Lo mismo que hace el cierre de
+     * sesión con «conservar lo pendiente» (`MotorSync.olvidarDatosDelServidor` y compañía).
+     */
+    async olvidarDelServidor(): Promise<void> {
+        const tablas = [this.db.ordenes, this.db.adjuntos, this.db.bytes, this.db.meta, this.db.chatConversaciones, this.db.chatMensajes, this.db.chatMeta];
+        await this.db.transaction("rw", tablas, async () => {
+            await this.db.ordenes.clear();
+            const subidos = (await this.db.adjuntos.filter((a) => a.estado === "subido").toArray()).map((a) => a.id);
+            await this.db.adjuntos.bulkDelete(subidos);
+            await this.db.bytes.bulkDelete(subidos);
+            await this.db.meta.bulkDelete(CLAVES_META_DEL_SERVIDOR);
+            await this.db.chatConversaciones.clear();
+            await this.db.chatMensajes.clear();
+            await this.db.chatMeta.bulkDelete(["cursor", "cargadas"]);
+        });
+        await this.olvidarSensibles();
     }
 
     /** ¿Existe ya esa base? (para no crear una vacía al limpiar). */

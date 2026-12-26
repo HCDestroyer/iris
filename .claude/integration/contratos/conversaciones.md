@@ -1561,12 +1561,12 @@ Endpoints (todos con `canales.configurar` **en la empresa dueña** y solo person
 | Método y ruta | Qué hace |
 | --- | --- |
 | `GET /canales/{id}/prestamos` | `{ data: Prestamo[], nextCursor: null }` (activos y revocados) |
-| `GET /canales/{id}/prestamos/opciones` | `{ empresas: [{ id, nombre, colas: [{ id, nombre }] }] }`: las otras empresas registradas de la instalación (no tienen estado inactivo) con sus colas activas (para «Agregar empresa» y «Cola en …») |
+| `GET /canales/{id}/prestamos/opciones` | `{ empresas: [{ id, nombre, colas: [{ id, nombre }] }] }`: las otras empresas **activas** de la instalación (una retirada, contrato con Argos 0.18.0 §2.5, no sale) con sus colas activas (para «Agregar empresa» y «Cola en …») |
 | `POST /canales/{id}/prestamos` | `{ empresaId, usos[], colaId, version? }` crea o cambia el préstamo (`version` obligatoria si ya existe; 0/ausente para uno nuevo; uno revocado se vuelve a activar) → `Prestamo`. Evento `canal_mensajeria.prestado` `{ canal_id, empresa_id (dueña), prestatario_id, usos, cola_id, nuevo }` |
 | `POST /canales/{id}/prestamos/{empresa}/revocar` | `{ version, motivo }` (motivo 5–300, la confirmación) → `Prestamo`. Evento `canal_mensajeria.prestamo_revocado` `{ canal_id, empresa_id, prestatario_id, motivo, conversaciones_cerradas, avisos_cancelados }` |
 
-Validaciones: la empresa existe (las empresas no tienen estado activo/inactivo en Iris: vale cualquiera
-registrada) y no es la dueña (422 `empresa_no_valida`); la cola es de **esa**
+Validaciones: la empresa existe y no es la dueña (422 `empresa_no_valida`); no está retirada
+(contrato con Argos 0.18.0 §2.5: sus datos solo se leen; 422 `empresa_retirada`); la cola es de **esa**
 empresa y está activa (422 `colaId`); el número está activo (422 `canal_inactivo`). Quitar
 `avisos` de los usos quita `avisosEmpresa`.
 
@@ -1642,7 +1642,8 @@ conversación no es de la dueña del número o no hay ninguna. El panel no neces
 
 **Pasar a otra empresa** — `POST /conversaciones/{id}/pasar-empresa` `{ version, empresaId, nota? }`
 (`conversaciones.transferir`; solo en la empresa **dueña** del número y solo a una empresa con
-préstamo activo de ese número que tenga un uso de conversación; si no, 422 `empresa_no_valida`).
+préstamo activo de ese número que tenga un uso de conversación; si no, 422 `empresa_no_valida`;
+a una empresa retirada, 422 `empresa_retirada`).
 La conversación **pasa** a esa empresa: queda en la cola del préstamo, sin asignar, sin etiquetas,
 sin participantes y sin contacto (cliente, contacto de Iris y prospecto son de la dueña). Pasan
 **solo** los mensajes del cliente y los salientes, con sus adjuntos (su `empresa_id` pasa a la otra
