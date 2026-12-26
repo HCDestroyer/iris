@@ -55,7 +55,7 @@ func ConexionesWorker() int32 {
 		}
 		n += c.MaxWorkers * ConexionesPorTrabajo
 	}
-	return int32(n) //nolint:gosec // unas decenas
+	return int32(n)
 }
 
 // NuevoClienteRiver arma el cliente de River con el relay del outbox y su corrida periódica.

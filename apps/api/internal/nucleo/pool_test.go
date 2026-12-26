@@ -10,7 +10,7 @@ import (
 
 func TestConfigPool(t *testing.T) {
 	const base = "postgres://iris:clave-secreta@localhost:5432/iris?sslmode=disable"
-	porDefecto := int32(max(4, runtime.NumCPU())) //nolint:gosec // núcleos
+	porDefecto := int32(max(4, runtime.NumCPU()))
 	casos := []struct {
 		nombre, url string
 		minimo      int32
