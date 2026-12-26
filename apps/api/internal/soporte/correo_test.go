@@ -340,6 +340,18 @@ func TestCorreoDuplicadoAutorespuestaYReanudacion(t *testing.T) {
 	if r.Nuevos != 4 || r.Duplicados != 1 {
 		t.Fatalf("lectura: %+v", r)
 	}
+	// La dirección del remitente vive en la tabla del correo; en la auditoría queda "***".
+	var enTabla, enmascarados, filtrados int
+	if err := pruebas.Pool(t).QueryRow(context.Background(), `SELECT
+			(SELECT count(*) FROM soporte.correos_entrantes WHERE buzon_id = $1 AND remitente = $2),
+			(SELECT count(*) FROM auditoria.acciones WHERE accion = 'correos.registrar' AND (entrada->>'buzonId')::bigint = $1 AND entrada->>'remitente' = '***'),
+			(SELECT count(*) FROM auditoria.acciones a WHERE accion LIKE 'correos.%' AND strpos(to_jsonb(a)::text, $2) > 0)`,
+		e.buzon.ID, cliente).Scan(&enTabla, &enmascarados, &filtrados); err != nil {
+		t.Fatal(err)
+	}
+	if enTabla != 3 || enmascarados != 5 || filtrados != 0 {
+		t.Fatalf("remitente: %d en la tabla, %d enmascarados y %d sin máscara en la auditoría", enTabla, enmascarados, filtrados)
+	}
 	if c := entranteDe(t, e.buzon.ID, auto); c.estado != "ignorado" || c.ticketID != nil || !strings.Contains(*c.motivo, "auto_submitted") {
 		t.Fatalf("autorespuesta: %+v", c)
 	}
