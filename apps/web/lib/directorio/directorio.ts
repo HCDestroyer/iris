@@ -223,7 +223,7 @@ export type ErrorExterno = {
     enCliente: boolean;
 };
 
-const DE_CLIENTE: ReadonlySet<string> = new Set(["cliente_externo_no_encontrado", "cliente_propio", "empresa_de_prueba", "directorio_fuera_de_alcance", "directorio_nivel_no_permitido"]);
+const DE_CLIENTE: ReadonlySet<string> = new Set(["cliente_externo_no_encontrado", "cliente_externo_fuera_de_empresa", "cliente_propio", "empresa_de_prueba", "directorio_fuera_de_alcance", "directorio_nivel_no_permitido"]);
 
 /** Espera si el servidor no dijo cuánto. */
 const ESPERA_POR_OMISION = 30;
@@ -334,21 +334,27 @@ export const PAUSA_FALLO_MS = 2 * 60_000;
 export type Refresco = Schema<"RefrescoClienteExterno">;
 export type IntentoRefresco = { resultado: Refresco["resultado"]; detalle: string | null; hasta: number };
 
+/** Resultados que no se repiten solos por un rato. */
+const EN_MEMORIA = ["sin_permiso", "fuera_de_empresa", "no_disponible"] as const satisfies readonly Refresco["resultado"][];
+type ResultadoEnMemoria = (typeof EN_MEMORIA)[number];
+
 /**
  * Lo que ya se intentó en esta pestaña, solo en memoria. Cada refresco rechazado (sin vínculo o sin
  * alcance) deja una fila en la auditoría de Argos y de Iris: abrir diez veces el ticket no debe dejar
- * diez. Sin permiso vale para el servidor entero; un fallo, para ese ticket.
+ * diez. Sin permiso vale para el servidor entero; que el cliente ya no esté en esa empresa, para todos sus
+ * tickets; un fallo, para ese ticket.
  */
 export class MemoriaRefresco {
     private readonly intentos = new Map<string, IntentoRefresco>();
 
-    private clave(persona: string, x: ClienteExterno, ticketId: number, sinPermiso: boolean): string {
-        return sinPermiso ? `${persona}|s:${uid(x.servidorUid)}:${x.empresaId}` : `${persona}|t:${ticketId}`;
+    private clave(persona: string, x: ClienteExterno, ticketId: number, resultado: ResultadoEnMemoria): string {
+        if (resultado === "sin_permiso") return `${persona}|s:${uid(x.servidorUid)}:${x.empresaId}`;
+        return resultado === "fuera_de_empresa" ? `${persona}|c:${claveExterno(x)}` : `${persona}|t:${ticketId}`;
     }
 
     vigente(persona: string, x: ClienteExterno, ticketId: number, ahora: number): IntentoRefresco | null {
-        for (const sinPermiso of [true, false]) {
-            const i = this.intentos.get(this.clave(persona, x, ticketId, sinPermiso));
+        for (const resultado of EN_MEMORIA) {
+            const i = this.intentos.get(this.clave(persona, x, ticketId, resultado));
             if (i && i.hasta > ahora) return i;
         }
         return null;
@@ -356,14 +362,13 @@ export class MemoriaRefresco {
 
     /** Guarda cómo terminó; un resultado bueno borra lo anterior. */
     anotar(persona: string, x: ClienteExterno, ticketId: number, r: Pick<Refresco, "resultado" | "detalle">, ahora: number): void {
-        this.intentos.delete(this.clave(persona, x, ticketId, true));
-        this.intentos.delete(this.clave(persona, x, ticketId, false));
-        if (r.resultado !== "sin_permiso" && r.resultado !== "no_disponible") return;
-        const sinPermiso = r.resultado === "sin_permiso";
-        this.intentos.set(this.clave(persona, x, ticketId, sinPermiso), {
-            resultado: r.resultado,
+        for (const resultado of EN_MEMORIA) this.intentos.delete(this.clave(persona, x, ticketId, resultado));
+        const resultado = EN_MEMORIA.find((v) => v === r.resultado);
+        if (!resultado) return;
+        this.intentos.set(this.clave(persona, x, ticketId, resultado), {
+            resultado,
             detalle: r.detalle,
-            hasta: ahora + (sinPermiso ? VIGENCIA_COPIA_MS : PAUSA_FALLO_MS),
+            hasta: ahora + (resultado === "no_disponible" ? PAUSA_FALLO_MS : VIGENCIA_COPIA_MS),
         });
     }
 }

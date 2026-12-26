@@ -47,13 +47,16 @@ import (
 //
 // 0.20.0: directorio de clientes entre varios Argos (§16, directorio.go), aditiva. Un Argos que habla la
 // 0.19.0 o menos sigue igual: Iris baja a la suya y el directorio no aparece.
-const ContratoIris = "0.20.0"
+//
+// 0.20.1: `leer` separa el cliente que ya no existe (cliente_no_encontrado) del que ya no está en esa empresa
+// (cliente_fuera_de_empresa, §16.5). Con un Argos 0.20.0 Iris baja a esa y el directorio sigue encendido.
+const ContratoIris = "0.20.1"
 
 // VersionesContrato son las versiones del contrato que esta versión de Iris sabe hablar, de la más
 // nueva a la más vieja (§4). Si Argos rechaza la que Iris informa (422 contrato_no_soportado), Iris baja
 // por esta lista, una por una, hasta la primera que Argos acepte (InformarContrato); nunca informa una
 // versión que no está aquí (una 0.16.3 de Argos se acuerda como 0.16.2).
-var VersionesContrato = []string{"0.20.0", "0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
+var VersionesContrato = []string{"0.20.1", "0.20.0", "0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
 	"0.14.3", "0.14.2", "0.14.1", "0.14.0", "0.13.0", "0.12.1", "0.12.0", "0.11.0", "0.10.1", "0.10.0",
 	"0.9.0", "0.8.1", "0.8.0", "0.7.1", "0.7.0", "0.6.4", "0.6.3", "0.6.2", "0.6.1", "0.6.0", "0.5.1", "0.5.0"}
 

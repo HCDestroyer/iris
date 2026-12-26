@@ -35,9 +35,9 @@ func TestArgos145SoloAcepta0150(t *testing.T) {
 		rechazados []string
 	}{
 		// GET …/estado dice 0.15.0: Iris baja directo a la mayor que conoce que no pasa de esa.
-		{"con estado", false, []string{"0.20.0"}},
+		{"con estado", false, []string{"0.20.1"}},
 		// Sin el contrato en GET …/estado: baja una por una hasta la que Argos acepta.
-		{"versión por versión", true, []string{"0.20.0", "0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1"}},
+		{"versión por versión", true, []string{"0.20.1", "0.20.0", "0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1"}},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			e := nuevoEntorno(t)
@@ -86,10 +86,10 @@ func TestArgos146Acepta0180(t *testing.T) {
 		r.ContratoRemoto == nil || *r.ContratoRemoto != "0.18.0" {
 		t.Fatalf("informar a Argos 1.46: %+v %v", r, err)
 	}
-	// Iris informa primero la 0.20.0; Argos 1.46 la rechaza (422) y baja a la 0.18.0.
+	// Iris informa primero la 0.20.1; Argos 1.46 la rechaza (422) y baja a la 0.18.0.
 	var rechazados []string
 	e.argos.con(func() { rechazados = append(rechazados, e.argos.rechazados...) })
-	if !slices.Equal(rechazados, []string{"0.20.0"}) {
+	if !slices.Equal(rechazados, []string{"0.20.1"}) {
 		t.Fatalf("rechazados %v", rechazados)
 	}
 	disponible, err := argos.CambioTipoDisponible(nucleo.ConBD(ctx, e.pool), e.pool)
@@ -98,7 +98,7 @@ func TestArgos146Acepta0180(t *testing.T) {
 	}
 }
 
-// §3.3: Argos volvió a una versión que solo habla la 0.15.0 pero guarda la 0.20.0 que aceptó antes.
+// §3.3: Argos volvió a una versión que solo habla la 0.15.0 pero guarda la 0.20.1 que aceptó antes.
 // Iris baja hasta el 409 contrato_regresivo y ahí para: no sigue bajando ni pierde lo que Argos
 // guarda; el contrato acordado queda en lo que Argos habla (0.15.0) y B36 se apaga.
 func TestContratoRegresivoCortaLaBajada(t *testing.T) {
@@ -106,8 +106,8 @@ func TestContratoRegresivoCortaLaBajada(t *testing.T) {
 	e.argos.con(func() { e.argos.version = "1.50.0" })
 	_, id, _ := e.conectado()
 	ctx := pruebas.ContextoSistema(e.pool)
-	e.argos.con(func() { e.argos.contrato, e.argos.contratoMax, e.argos.noRetrocede = "0.20.0", "0.20.0", true })
-	if r, err := e.mod.InformarContrato.Ejecutar(ctx, id); err != nil || r.ContratoInformado == nil || *r.ContratoInformado != "0.20.0" {
+	e.argos.con(func() { e.argos.contrato, e.argos.contratoMax, e.argos.noRetrocede = "0.20.1", "0.20.1", true })
+	if r, err := e.mod.InformarContrato.Ejecutar(ctx, id); err != nil || r.ContratoInformado == nil || *r.ContratoInformado != "0.20.1" {
 		t.Fatalf("primer informe: %+v %v", r, err)
 	}
 	var antes int
@@ -125,10 +125,10 @@ func TestContratoRegresivoCortaLaBajada(t *testing.T) {
 	e.argos.con(func() {
 		rechazados, regresivos, despues = append(rechazados, e.argos.rechazados...), append(regresivos, e.argos.regresivos...), len(e.argos.informados)
 	})
-	if !slices.Equal(rechazados, []string{"0.20.0"}) || !slices.Equal(regresivos, []string{"0.15.0"}) || despues != antes {
+	if !slices.Equal(rechazados, []string{"0.20.1"}) || !slices.Equal(regresivos, []string{"0.15.0"}) || despues != antes {
 		t.Fatalf("rechazados %v, regresivos %v, informados %d → %d", rechazados, regresivos, antes, despues)
 	}
-	if r.ContratoInformado == nil || *r.ContratoInformado != "0.20.0" || r.ContratoRemoto == nil || *r.ContratoRemoto != "0.15.0" ||
+	if r.ContratoInformado == nil || *r.ContratoInformado != "0.20.1" || r.ContratoRemoto == nil || *r.ContratoRemoto != "0.15.0" ||
 		r.Estado != argos.VersionError {
 		t.Fatalf("tras el 409: %+v", r)
 	}
@@ -142,7 +142,7 @@ func TestContratoRegresivoCortaLaBajada(t *testing.T) {
 }
 
 // N1: si GET …/estado ya dijo que Argos habla una versión menor, la revisión siguiente va directo a ella
-// (sin el PUT 0.20.0 que Argos rechazaría); cuando Argos sube, la misma revisión informa la mayor.
+// (sin el PUT 0.20.1 que Argos rechazaría); cuando Argos sube, la misma revisión informa la mayor.
 func TestContratoSaltaALaVersionLeida(t *testing.T) {
 	e := nuevoEntorno(t)
 	e.argos.con(func() { e.argos.version = "1.45.0" })

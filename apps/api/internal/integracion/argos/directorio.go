@@ -61,6 +61,10 @@ const rutaDirectorio = "/api/v1/directorio/"
 // cliente_no_encontrado). Es el único error con el que se anonimiza una copia.
 const CodigoClienteExternoNoExiste = "cliente_externo_no_encontrado"
 
+// CodigoClienteExternoFueraDeEmpresa: el cliente existe en su servidor, pero ya no en esa empresa (404
+// cliente_fuera_de_empresa, 0.20.1). La copia se conserva.
+const CodigoClienteExternoFueraDeEmpresa = "cliente_externo_fuera_de_empresa"
+
 // SinIdempotenciaDirectorio: buscar y leer son POST solo para que el texto no vaya en la URL. Son
 // lecturas: su petición y su respuesta (datos personales de otro servidor) no se guardan aunque llegue una
 // Idempotency-Key.
@@ -421,7 +425,10 @@ func problemaDirectorio(ctx context.Context, err error) error {
 		}
 	case er.Status == http.StatusNotFound && er.ProblemJSON && er.Codigo == "cliente_no_encontrado":
 		return nucleo.NuevoProblema(http.StatusNotFound, CodigoClienteExternoNoExiste, "El cliente ya no existe",
-			"Ese cliente ya no existe en su servidor o ya no tiene relación con esa empresa")
+			"Ese cliente ya no existe en su servidor")
+	case er.Status == http.StatusNotFound && er.ProblemJSON && er.Codigo == "cliente_fuera_de_empresa":
+		return nucleo.NuevoProblema(http.StatusNotFound, CodigoClienteExternoFueraDeEmpresa, "El cliente ya no está en esa empresa",
+			"Ese cliente ya no está en esa empresa de su servidor: búscalo otra vez, puede aparecer en otra")
 	case er.Status == http.StatusConflict && er.Codigo == "iris_apagado":
 		return IrisApagado()
 	case er.Status == http.StatusUnprocessableEntity && er.Codigo == CodigoCapacidadNoDisponible:
@@ -1030,7 +1037,7 @@ func (m *Modulo) registrarDirectorio(api huma.API) {
 	leer := conector.Operacion(etiquetaClientes, "leerClienteDirectorio", http.MethodPost, "/api/v1/directorio/clientes/leer",
 		"Leer en vivo la ficha de un cliente de otro servidor Argos", nucleo.PermClientesDirectorio, http.StatusOK,
 		http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable)
-	leer.Description += comun + " Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado`; 503 `directorio_servidor_sin_respuesta`." + errores
+	leer.Description += comun + " Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado` (ya no existe en su servidor) y `cliente_externo_fuera_de_empresa` (existe, pero ya no en esa empresa: buscarlo otra vez); 503 `directorio_servidor_sin_respuesta`." + errores
 	huma.Register(api, leer, func(ctx context.Context, in *conector.Cuerpo[EntradaLeerDirectorio]) (*conector.Cuerpo[FichaDirectorio], error) {
 		return conector.Responder(m.LeerDirectorio.Ejecutar(ctx, in.Body))
 	})

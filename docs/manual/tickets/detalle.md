@@ -28,7 +28,8 @@ La tarjeta **Cliente** dice de qué servidor es y lleva la etiqueta **Solo atenc
 - **Ver dirección:** la lee en ese momento. Iris no la guarda.
 - **Fusionar:** solo con otro ticket de esa misma persona.
 - **Tickets anteriores:** los demás tickets de esa misma persona.
-- **Este cliente ya no existe en su servidor o ya no es de esa empresa:** Iris borró sus datos de este ticket. La conversación y el historial siguen.
+- **Este cliente ya no existe en su servidor:** Iris borró sus datos de este ticket. La conversación y el historial siguen.
+- **Este cliente ya no está en esa empresa de su servidor:** sigue existiendo, pero su servicio pasó a otra empresa. Iris guarda los últimos datos que leyó. Para abrirle un ticket nuevo, búscalo otra vez.
 
 ## Qué significa cada estado
 

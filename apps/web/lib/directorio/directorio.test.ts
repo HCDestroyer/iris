@@ -187,7 +187,7 @@ describe("textos y errores", () => {
         const e = (estado: number, codigo: string, reintentarEn?: number) => errorExterno(new ErrorApi({ estado, codigo, titulo: "t", detalle: "d", reintentarEn }));
         expect(e(429, "limite_busquedas", 20)).toMatchObject({ espera: 20, reintentable: true });
         expect(e(429, "limite_busquedas").espera).toBe(30);
-        expect(e(404, "cliente_externo_no_encontrado")).toMatchObject({ enCliente: true, reintentable: false, detalle: "d" });
+        for (const c of ["cliente_externo_no_encontrado", "cliente_externo_fuera_de_empresa"]) expect(e(404, c)).toMatchObject({ enCliente: true, reintentable: false, detalle: "d" });
         expect(e(409, "argos_sin_vinculo")).toMatchObject({ sinVinculo: true, reintentable: false });
         expect(e(502, "argos_no_disponible")).toMatchObject({ reintentable: true, enCliente: false });
     });
@@ -232,6 +232,11 @@ describe("ticket de un cliente externo", () => {
         m.anotar("1:10", copia, 50, { resultado: "no_disponible", detalle: null }, AHORA);
         expect(m.vigente("1:10", copia, 50, AHORA + 60_000)).not.toBeNull();
         expect(m.vigente("1:10", copia, 51, AHORA)).toBeNull();
+        // Ya no está en esa empresa: vale para todos sus tickets, no para otro cliente, y dura lo de una copia.
+        m.anotar("1:10", copia, 50, { resultado: "fuera_de_empresa", detalle: "Ya no está" }, AHORA);
+        expect(m.vigente("1:10", copia, 51, AHORA + 14 * 60_000)?.detalle).toBe("Ya no está");
+        expect(m.vigente("1:10", { ...copia, clienteId: 5 }, 50, AHORA)).toBeNull();
+        expect(m.vigente("1:10", copia, 51, AHORA + 16 * 60_000)).toBeNull();
     });
 
     it("el contacto dice de qué servidor es y separa lo escrito a mano", () => {

@@ -764,15 +764,15 @@ func TestDirectorioPermisosUnoPorUno(t *testing.T) {
 	}
 }
 
-// La versión de fábrica de Iris es la primera con el directorio, y de ahí baja a la 0.19.0.
-func TestContratoIrisEsLa0200(t *testing.T) {
-	if argos.ContratoIris != "0.20.0" || !slices.Equal(argos.VersionesContrato[:2], []string{"0.20.0", "0.19.0"}) {
-		t.Fatalf("ContratoIris %s, versiones %v", argos.ContratoIris, argos.VersionesContrato[:2])
+// La versión de fábrica de Iris y las dos siguientes: con la 0.20.0 sigue habiendo directorio; con la 0.19.0, no.
+func TestContratoIrisEsLa0201(t *testing.T) {
+	if argos.ContratoIris != "0.20.1" || !slices.Equal(argos.VersionesContrato[:3], []string{"0.20.1", "0.20.0", "0.19.0"}) {
+		t.Fatalf("ContratoIris %s, versiones %v", argos.ContratoIris, argos.VersionesContrato[:3])
 	}
 }
 
 // Una instalación conectada con una versión anterior de Iris (0.19.0) se actualiza sin volver a conectar:
-// hasta que Iris informa la 0.20.0 el directorio está apagado y Argos no recibe nada; la revisión de siempre
+// hasta que Iris informa la suya el directorio está apagado y Argos no recibe nada; la revisión de siempre
 // la informa y lo enciende. El cambio de la marca queda en conector.actualizado y en la auditoría.
 func TestDirectorioSeEnciendeAlActualizarIris(t *testing.T) {
 	x := nuevoDirectorio(t)
@@ -799,8 +799,8 @@ func TestDirectorioSeEnciendeAlActualizarIris(t *testing.T) {
 	})
 	x.informar()
 	motivo(nil)
-	if n := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND contrato_informado = '0.20.0'", x.con); n != 1 {
-		t.Error("no quedó informada la 0.20.0")
+	if n := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND contrato_informado = $2", x.con, argos.ContratoIris); n != 1 {
+		t.Error("no quedó informada la versión de Iris")
 	}
 
 	// Argos lo apaga y lo vuelve a encender: cada cambio avisa una vez; sin cambio, ninguna.
@@ -846,6 +846,64 @@ func TestDirectorioApagadoConArgos0190(t *testing.T) {
 	}
 	if r := e.usuario("admin").pedir("GET", "/api/v1/directorio/servidores", nil); r.status != 200 || r.cuerpo["motivo"] != argos.MotivoContrato {
 		t.Fatalf("%d %s", r.status, r.crudo)
+	}
+}
+
+// Con un Argos que habla la 0.20.0 (sin cliente_fuera_de_empresa), Iris baja a esa y el directorio sigue.
+func TestDirectorioConArgos0200(t *testing.T) {
+	x := nuevoDirectorio(t)
+	x.argos.con(func() {
+		x.argos.contrato, x.argos.contratoMax, x.argos.noSoportaMayor = "0.20.0", "0.20.0", true
+		x.argos.rechazados = nil
+	})
+	x.informar()
+	x.argos.con(func() {
+		if !slices.Equal(x.argos.rechazados, []string{"0.20.1"}) {
+			t.Errorf("rechazados: %v", x.argos.rechazados)
+		}
+	})
+	if n := x.contar("SELECT count(*) FROM integracion.conectores WHERE id = $1 AND contrato_informado = '0.20.0' AND version_estado = 'ok'", x.con); n != 1 {
+		t.Error("no quedó informada la 0.20.0")
+	}
+	sup := x.usuario("supervisor")
+	if r := sup.pedir("GET", "/api/v1/directorio/servidores", nil); r.cuerpo["disponible"] != true {
+		t.Fatalf("servidores: %s", r.crudo)
+	}
+	if r := sup.pedir("POST", "/api/v1/directorio/buscar", map[string]any{"q": "del"}); r.status != 200 || len(r.cuerpo["data"].([]any)) != 2 {
+		t.Fatalf("buscar: %d %s", r.status, r.crudo)
+	}
+	x.crear(sup, uidSur)
+}
+
+// El cliente existe en su servidor, pero ya no en esa empresa (0.20.1): la copia y el contacto se quedan, y al
+// leer o crear hay que buscarlo otra vez. Un 404 con ese código que no es problem+json (un proxy) no cuenta.
+func TestDirectorioFueraDeEmpresa(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	id, _ := x.crear(sup, uidSur)
+	x.envejecer(id)
+	x.d.con(func() { x.d.codigo["clientes/leer"], x.d.status["clientes/leer"] = "cliente_fuera_de_empresa", 404 })
+	r := x.refrescar(sup, id)
+	if d, _ := r.cuerpo["detalle"].(string); r.cuerpo["resultado"] != "fuera_de_empresa" || !strings.Contains(d, "ya no está en esa empresa") {
+		t.Fatalf("refrescar: %s", r.crudo)
+	}
+	tk := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", id), nil).cuerpo
+	e, c := tk["clienteExterno"].(map[string]any), tk["contacto"].(map[string]any)
+	if e["anonimizado"] != false || e["nombre"] != x.d.nombres[uidSur] || c["nombre"] != x.d.nombres[uidSur] || c["telefono"] != x.d.telefonos[uidSur] {
+		t.Fatalf("se perdió la copia: %v %v", e, c)
+	}
+	if n := x.contar("SELECT count(*) FROM integracion.outbox WHERE evento = 'ticket.cliente_externo_cambiado' AND payload->>'ticket_id' = $1", strconv.FormatInt(id, 10)); n != 0 {
+		t.Errorf("eventos sin cambio: %d", n)
+	}
+	leer := sup.pedir("POST", "/api/v1/directorio/clientes/leer", ref(uidSur))
+	leer.problema(t, 404, "cliente_externo_fuera_de_empresa")
+	if !strings.Contains(string(leer.crudo), "búscalo otra vez") || strings.Contains(string(leer.crudo), textoSecreto) {
+		t.Errorf("leer: %s", leer.crudo)
+	}
+	antes := x.contar("SELECT count(*) FROM soporte.tickets")
+	sup.pedir("POST", "/api/v1/tickets", ticketCon(uidSur)).problema(t, 404, "cliente_externo_fuera_de_empresa")
+	if n := x.contar("SELECT count(*) FROM soporte.tickets"); n != antes {
+		t.Error("se creó el ticket")
 	}
 }
 

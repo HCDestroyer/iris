@@ -285,7 +285,7 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
                 lecturas.push(e);
                 await retenidas.get("leer");
                 const f = buscarFicha(e);
-                await (limitada("leer", route) ?? (f ? json(route, e.nivel === "basica" ? { ...f, nivel: "basica", servicios: null } : f) : problema(route, P("cliente_externo_no_encontrado", 404, "El cliente ya no existe", "Ese cliente ya no existe en su servidor o ya no tiene relación con esa empresa"))));
+                await (limitada("leer", route) ?? (f ? json(route, e.nivel === "basica" ? { ...f, nivel: "basica", servicios: null } : f) : problema(route, P("cliente_externo_no_encontrado", 404, "El cliente ya no existe", "Ese cliente ya no existe en su servidor"))));
                 return true;
             }
             return false;

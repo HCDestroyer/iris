@@ -47,6 +47,9 @@ Prueba con **Buscar en otros Argos**. Si Iris no está conectado a Argos, captur
 **No veo «Buscar en otros Argos».**
 Falta el permiso `clientes.directorio` o el permiso `clientes.ver` (sin este último no aparece el buscador de clientes), o tu Argos no tiene encendida la búsqueda entre servidores. Si en su lugar sale un aviso, dice qué hace falta (por ejemplo, vincular tu usuario de Argos).
 
+**Dice que el cliente ya no está en esa empresa.**
+Su servicio pasó a otra empresa de ese servidor mientras lo elegías. Búscalo otra vez y elige la que salga.
+
 **Dice que hice demasiadas búsquedas.**
 Los servidores ponen un límite. El botón te dice cuánto falta para volver a buscar.
 

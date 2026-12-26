@@ -174,7 +174,7 @@ func (m *Modulo) Registrar(api huma.API) {
 
 	refrescar := operacion("refrescarClienteExterno", http.MethodPost, "/api/v1/tickets/{id}/refrescar-cliente-externo",
 		"Refrescar los datos del cliente de otro servidor Argos", nucleo.PermTicketsVer, http.StatusOK, http.StatusNotFound)
-	refrescar.Description += " Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Con cualquier otro error conserva la copia (`no_disponible`). 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió."
+	refrescar.Description += " Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Si existe pero ya no está en esa empresa (`fuera_de_empresa`), o con cualquier otro error (`no_disponible`), conserva la copia. 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió."
 	huma.Register(api, refrescar, func(ctx context.Context, in *EntradaRefrescarExterno) (*cuerpo[RefrescoClienteExterno], error) {
 		r, err := m.RefrescarClienteExterno.Ejecutar(ctx, *in)
 		if err == nil {
