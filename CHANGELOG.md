@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.58.0](https://github.com/HCDestroyer/iris/compare/v0.57.0...v0.58.0) (2026-12-26)
+
+
+### Funcionalidades
+
+* **integracion:** contrato 0.20.1, cliente que ya no está en esa empresa de su servidor ([#462](https://github.com/HCDestroyer/iris/issues/462)) ([22c01da](https://github.com/HCDestroyer/iris/commit/22c01da320b25eed57dc3c3a54d7871d2eb6561d))
+* **integracion:** firma v2 de los webhooks (contrato 0.19.0) ([#453](https://github.com/HCDestroyer/iris/issues/453)) ([423d8a6](https://github.com/HCDestroyer/iris/commit/423d8a62c6034697dda4dc5e69806d5d6040abcb))
+* **integracion:** Iris informa el contrato 0.20.0 y enciende el directorio de clientes ([#459](https://github.com/HCDestroyer/iris/issues/459)) ([318d151](https://github.com/HCDestroyer/iris/commit/318d151610d7182163be59df43a35680a8fd9fa8))
+* **soporte:** pantallas para buscar clientes de otros Argos y abrirles tickets (F2) ([#457](https://github.com/HCDestroyer/iris/issues/457)) ([eac2c54](https://github.com/HCDestroyer/iris/commit/eac2c544b8b62dff36ca7bc2e62f8f57009f49d3))
+* **soporte:** tickets de clientes de otros Argos, servidor (F2, contrato 0.20.0 §16) ([#454](https://github.com/HCDestroyer/iris/issues/454)) ([c16cdf7](https://github.com/HCDestroyer/iris/commit/c16cdf7fd47bf14a8875ff5853b0a23f4622cfe7))
+* **ui:** acción principal fija en las fichas del teléfono ([#444](https://github.com/HCDestroyer/iris/issues/444)) ([2d74a4d](https://github.com/HCDestroyer/iris/commit/2d74a4d8e897bee8d3ed4b8dcae4920e92b0e3f4))
+
+
+### Correcciones
+
+* **mensajeria:** solo administradores prestan números a otra empresa ([#450](https://github.com/HCDestroyer/iris/issues/450)) ([1024b12](https://github.com/HCDestroyer/iris/commit/1024b129e0698af26226a6898f7b233686166b0a))
+* **seguridad:** cabeceras y CSP del panel, Next al día, PWA sin datos tras revocar y CI fijado ([#445](https://github.com/HCDestroyer/iris/issues/445)) ([798aaca](https://github.com/HCDestroyer/iris/commit/798aacaa77e277b78716e35019f3be7aa157b2f7))
+* **seguridad:** hallazgos bajos de la auditoría ([#458](https://github.com/HCDestroyer/iris/issues/458)) ([cc04b4e](https://github.com/HCDestroyer/iris/commit/cc04b4e1b6d389f2bda76ddea0d014ef9d9baf09))
+* **seguridad:** MFA sin fuerza bruta, bloqueo por IP y autologin con confirmación ([#451](https://github.com/HCDestroyer/iris/issues/451)) ([e783ae6](https://github.com/HCDestroyer/iris/commit/e783ae64ca87183dd9f110bdb46c4d5bf9aad2f6))
+* **seguridad:** sin datos de clientes de otra empresa en órdenes libres, push y guardias ([#447](https://github.com/HCDestroyer/iris/issues/447)) ([8979619](https://github.com/HCDestroyer/iris/commit/8979619ac3db8ab2231d1b8fc63aad4c87702cae))
+* **seguridad:** topes por IP, red del proveedor de IA y subidas por dueño ([#446](https://github.com/HCDestroyer/iris/issues/446)) ([ace2553](https://github.com/HCDestroyer/iris/commit/ace2553c5c094edc5b177bce8faf753bb7cd4a69))
+* **soporte:** `correos.registrar` no copia la dirección del remitente en la auditoría ([#455](https://github.com/HCDestroyer/iris/issues/455)) ([64077c2](https://github.com/HCDestroyer/iris/commit/64077c2c22ee4731c2856af27187859286c56dc4))
+* **web:** al arrancar el chat del equipo ya no se pierde lo escrito en la pantalla ([#461](https://github.com/HCDestroyer/iris/issues/461)) ([48ad6c1](https://github.com/HCDestroyer/iris/commit/48ad6c13e86f5648d3b1bc4da71f9192325e5c44))
+* **worker:** conexiones suficientes a la base para el relay y todas las colas ([#460](https://github.com/HCDestroyer/iris/issues/460)) ([96a4454](https://github.com/HCDestroyer/iris/commit/96a44546088ccccf0f3417e181c290a0ec46e954))
+
 ## [0.57.0](https://github.com/HCDestroyer/iris/compare/v0.56.0...v0.57.0) (2026-12-25)
 
 
