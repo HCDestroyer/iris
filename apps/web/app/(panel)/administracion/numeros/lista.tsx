@@ -70,6 +70,8 @@ export function ListaNumeros() {
     const router = useRouter();
     const credenciales = puede(["mensajeria.configurar"]);
     const configurar = puede(["canales.configurar"]);
+    // Prestar el número a otra empresa: solo administración (§15.3).
+    const compartir = puede(["canales.prestar"]);
     // Voz E1: llamadas de WhatsApp por número (solo los conectados por la API).
     const llamadas = puede(["llamadas.configurar"]);
     const verPlantillas = puede([PERMISO_VER_PLANTILLAS_WA]);
@@ -253,7 +255,7 @@ export function ListaNumeros() {
                             n={n}
                             colas={colas}
                             horarios={horarios}
-                            permisos={{ credenciales, configurar, llamadas }}
+                            permisos={{ credenciales, configurar, llamadas, compartir }}
                             activar={() => pedirActivar(n)}
                             ir={(ruta) => router.push(ruta)}
                         />
@@ -321,7 +323,7 @@ function FilaNumero({
     n: Fila;
     colas: Datos["colas"];
     horarios: Datos["horarios"];
-    permisos: { credenciales: boolean; configurar: boolean; llamadas: boolean };
+    permisos: { credenciales: boolean; configurar: boolean; llamadas: boolean; compartir: boolean };
     activar: () => void;
     ir: (ruta: string) => void;
 }) {
@@ -349,7 +351,7 @@ function FilaNumero({
               { id: "configurar", texto: "Configurar", icono: SlidersHorizontal, permitida: permisos.configurar && n.activo, alElegir: () => ir(`${base}/configurar`) },
               { id: "credenciales", texto: "Credenciales", icono: KeyRound, permitida: permisos.credenciales && !qr, alElegir: () => ir(`${base}/credenciales`) },
               { id: "llamadas", texto: "Llamadas", icono: Phone, permitida: permisos.llamadas && n.activo && !qr, alElegir: () => ir(`${base}/llamadas`) },
-              { id: "compartir", texto: "Compartir", icono: Share2, permitida: permisos.configurar && n.activo && m !== null, alElegir: () => ir(`${base}/compartir`) },
+              { id: "compartir", texto: "Compartir", icono: Share2, permitida: permisos.compartir && n.activo && m !== null, alElegir: () => ir(`${base}/compartir`) },
               {
                   id: "historial",
                   texto: "Traer historial",

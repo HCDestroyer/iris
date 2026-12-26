@@ -569,11 +569,11 @@ func TestLlamadaSalienteLimitesYEmpresas(t *testing.T) {
 	sup2 := x.persona([]int64{2}, rolBase("supervisor"))
 	sup2.navegador, sup2.pestana = "navegador-de-la-empresa-2", "pestana-de-la-empresa-2"
 	rc := x.exigir(x.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Norte " + numeroCliente()}), http.StatusCreated)
-	x.exigir(x.api(x.supervisor, http.MethodPost, x.rutaCanal("/prestamos"), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": rc.cuerpo["id"]}), http.StatusOK)
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, x.rutaCanal("/prestamos"), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": rc.cuerpo["id"]}), http.StatusOK)
 	numP := numeroCliente()
 	x.texto(numP, "wamid.prest"+numP, "Hola")
 	convP := cid(x.conv(numP))
-	x.exigir(x.api(x.supervisor, http.MethodPost, "/conversaciones/"+convP+"/pasar-empresa", map[string]any{"version": ver(x.conv(numP)), "empresaId": 2}), http.StatusOK)
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, "/conversaciones/"+convP+"/pasar-empresa", map[string]any{"version": ver(x.conv(numP)), "empresaId": 2}), http.StatusOK)
 	if p := x.exigir(x.api(sup2, http.MethodGet, "/conversaciones/"+convP+"/permiso-llamada", nil), http.StatusOK); p.cuerpo["puedeLlamar"] != false ||
 		p.cuerpo["puedeSolicitar"] != false || p.cuerpo["motivo"] != "llamadas_inactivas" {
 		t.Fatalf("permiso en un número prestado: %s", crudo(p))

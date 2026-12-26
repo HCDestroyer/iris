@@ -965,11 +965,11 @@ func TestLlamadaEnNumeroPrestado(t *testing.T) {
 	sup2 := x.persona([]int64{2}, rolBase("supervisor"))
 	rc := x.exigir(x.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Norte " + numeroCliente()}), http.StatusCreated)
 	cola2 := int64(rc.cuerpo["id"].(float64))
-	x.exigir(x.api(x.supervisor, http.MethodPost, x.rutaCanal("/prestamos"), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}), http.StatusOK)
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, x.rutaCanal("/prestamos"), map[string]any{"empresaId": 2, "usos": []string{"soporte"}, "colaId": cola2}), http.StatusOK)
 	num, call := numeroCliente(), "wacid.prestado"+numeroCliente()
 	x.texto(num, "wamid.prestado"+num, "Hola")
 	conv := cid(x.conv(num))
-	x.exigir(x.api(x.supervisor, http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": ver(x.conv(num)), "empresaId": 2}), http.StatusOK)
+	x.exigir(x.api(x.adminPrestamo(), http.MethodPost, "/conversaciones/"+conv+"/pasar-empresa", map[string]any{"version": ver(x.conv(num)), "empresaId": 2}), http.StatusOK)
 	x.connect(num, call)
 	id, estado, motivo := x.llamada(call)
 	if estado != "perdida" || motivo != "nadie_contesto" || x.g.cuenta("reject:"+call) != 1 {

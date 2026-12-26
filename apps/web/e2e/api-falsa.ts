@@ -249,6 +249,8 @@ export const PERMISOS_ADMIN: Permiso[] = [
     // Credenciales y conexión de los números de WhatsApp (e2e/api-numeros.ts) y conexión con Meta (§15).
     "mensajeria.configurar",
     "mensajeria.conexion_meta",
+    // Prestar números a otras empresas (§15.3): solo administración.
+    "canales.prestar",
     "adjuntos.subir",
     PERMISO_CONFIGURAR,
 ];
