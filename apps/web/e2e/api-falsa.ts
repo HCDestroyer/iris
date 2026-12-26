@@ -22,6 +22,7 @@ import { apiEquipo, type ApiEquipo } from "./api-equipo";
 import { apiOrdenes } from "./api-ordenes";
 import { apiPlantillas, type ApiPlantillas } from "./api-plantillas";
 import { apiPlantillasWA, PERMISOS_PLANTILLAS_WA, PERMISOS_PLANTILLAS_WA_SOPORTE, type ApiPlantillasWA, type OpcionesPlantillasWA } from "./api-plantillas-wa";
+import { apiDirectorio, JUAN_PROPIO, type ApiDirectorio, type OpcionesDirectorio } from "./api-directorio";
 import { apiRutas, type ApiRutas } from "./api-rutas";
 import { apiCorreo, type ApiCorreo, type OpcionesCorreo } from "./api-correo";
 import { apiLegal, PERMISOS_LEGAL, type ApiLegal, type OpcionesLegal } from "./api-legal";
@@ -393,6 +394,11 @@ export type OpcionesApi = {
     plantillasWA?: OpcionesPlantillasWA;
     /** Teléfono de Iris (E4c, con `centralita`): mi teléfono, abrir, llamar, transferir y su administración. */
     telefono?: OpcionesTelefono;
+    /**
+     * Clientes de otros servidores Argos (e2e/api-directorio.ts, contrato §16): Ana (admin) recibe
+     * `clientes.directorio`. Sin esta opción nadie lo tiene y el panel no pregunta por el directorio.
+     */
+    directorio?: OpcionesDirectorio;
 };
 
 export type Peticion = { metodo: string; ruta: string; query: URLSearchParams; empresa: string | undefined; idempotencia: string | undefined; cuerpo: unknown };
@@ -463,6 +469,8 @@ export type ApiFalsa = {
     /** Centralita (E4a): hacer sonar una extensión y lo que recibió el servidor. */
     centralita: ApiCentralita;
     telefono: ApiTelefono;
+    /** Otros servidores Argos: retener respuestas, hacer que respondan y lo que se pidió. */
+    directorio: ApiDirectorio;
     /** ¿Hay un flujo de eventos de conversaciones abierto ahora (esperando eventos)? */
     flujoAbierto: () => boolean;
     /** Números de WhatsApp: resultados de Meta, cuerpos recibidos y credenciales guardadas. */
@@ -482,6 +490,7 @@ const OPERATIVAS = [
     "/api/v1/categorias",
     "/api/v1/slas",
     "/api/v1/clientes",
+    "/api/v1/directorio",
     "/api/v1/buzones",
     "/api/v1/ordenes",
     "/api/v1/adjuntos",
@@ -558,6 +567,9 @@ function problema(route: Route, p: Problema, cabeceras: Record<string, string> =
     });
 }
 
+const deExterno = (t: Schema<"Ticket">, q: URLSearchParams) =>
+    t.clienteExterno?.servidorUid === q.get("servidorUid") && t.clienteExterno.empresaId === Number(q.get("clienteExternoEmpresaId")) && t.clienteExterno.clienteId === Number(q.get("clienteExternoId"));
+
 const cookiesSesion = (valor: string) =>
     [`iris_sesion=${valor}; Path=/; HttpOnly; SameSite=Lax`, `iris_csrf=${CSRF}; Path=/; SameSite=Lax`].join("\n");
 
@@ -581,6 +593,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
     const legal = apiLegal(opciones.legal);
     const apariencia = apiApariencia(opciones.apariencia);
     const sistema = apiSistema(opciones.sistema);
+    const directorio = apiDirectorio(opciones.directorio);
     const seguridad = apiSeguridad(opciones.seguridad);
     const mfaPendiente = new Map<string, number>();
     const empresas = opciones.sinEmpresa ? [] : (opciones.empresas ?? []);
@@ -813,6 +826,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 ? (["centralita.configurar", "centralita.asignar_extension", "llamadas.ver", "llamadas.anotar"] satisfies Permiso[]).filter((p) => !(opciones.centralita?.sinConfigurar && p === "centralita.configurar"))
                 : []),
             ...(opciones.telefono && actual.correo === ADMIN.correo ? (["centralita.llamar", "centralita.transferir"] satisfies Permiso[]) : []),
+            ...(opciones.directorio && actual.correo === ADMIN.correo ? (["clientes.directorio"] satisfies Permiso[]) : []),
             ...(opciones.seguridad && (actual.correo === ADMIN.correo || actual.correo === ELENA.correo) ? (["seguridad.ver", "seguridad.configurar"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa?.soloUso && actual.correo === LECTOR.correo ? [PERMISO_SIA_VER_USO] : []),
             ...(opciones.servidorIa && actual.correo === SUPERVISOR_ZONA.correo ? (opciones.servidorIa.zonaAdministra ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : [PERMISO_SIA_VER_USO]) : []),
@@ -1088,6 +1102,9 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             return route.fulfill({ json: b });
         }
 
+        if (await directorio.manejar({ route, metodo, ruta, cuerpo, puede, visibles })) {
+            return;
+        }
         if (ruta.startsWith("/api/v1/clientes")) {
             if (!puede("clientes.ver")) return prohibido();
             if (opciones.conectorApagado) {
@@ -1100,7 +1117,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                     return problema(route, { type: "urn:iris:problema:interno", title: "Error del servidor", status: 500, detail: "Falló la búsqueda" });
                 }
                 const conServicios = url.searchParams.get("servicios") === "true";
-                const data = CLIENTES.filter(
+                const data = [...CLIENTES, ...(opciones.directorio ? [JUAN_PROPIO] : [])].filter(
                     (c) => c.nombre.toLowerCase().includes(q) || c.codigo.toLowerCase().includes(q) || c.telefono.replace(/\s/g, "").includes(q.replace(/\s/g, "")),
                 ).map((c) => (conServicios ? { ...c, servicios: serviciosDe(c.id).map((s) => recortarServicio(s, puede)) } : c));
                 return route.fulfill({ json: { data, nextCursor: null, stale: false } satisfies Schema<"ResultadoBusqueda"> });
@@ -1114,6 +1131,10 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 return route.fulfill({ json: { ip, clienteId: s.clienteId, servicioId: s.id, empresaId: s.empresaId, fuente: "argos", stale: false } satisfies Schema<"IPResuelta"> });
             }
             const id = Number(ruta.split("/").pop());
+            if (opciones.directorio && id === JUAN_PROPIO.id) {
+                const base = ficha(501, false);
+                return base ? route.fulfill({ json: { ...base, cliente: JUAN_PROPIO, servicios: [] } satisfies Schema<"Ficha"> }) : noEncontrado();
+            }
             // ?refrescar=true: Argos responde y la instantánea queda al día; con el 502, la cuota de
             // lecturas a pedido está agotada (refrescoOmitido) y vuelve la misma instantánea.
             const refrescar = url.searchParams.get("refrescar") === "true";
@@ -1212,6 +1233,11 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             if (metodo === "GET") {
                 if (!puede("tickets.ver")) return prohibido();
                 const q = url.searchParams;
+                // El historial de un cliente externo va con el trío completo (contrato §16).
+                const trio = ["servidorUid", "clienteExternoEmpresaId", "clienteExternoId"].filter((k) => q.get(k));
+                if (trio.length > 0 && (trio.length < 3 || q.get("clienteId"))) {
+                    return problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, errors: [{ field: "servidorUid", message: "van los tres juntos" }] });
+                }
                 // La API lee los arreglos separados por coma (explode=false): `estado=nuevo,abierto`.
                 if (q.getAll("estado").length > 1 || q.getAll("prioridad").length > 1) {
                     return problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, detail: "estado repetido" });
@@ -1224,6 +1250,8 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                     .filter((t) => !prioridades || prioridades.includes(t.prioridad))
                     .filter((t) => !q.get("categoriaId") || t.categoriaId === Number(q.get("categoriaId")))
                     .filter((t) => !q.get("asignadoA") || t.asignadoA === Number(q.get("asignadoA")))
+                    .filter((t) => !q.get("clienteId") || t.clienteId === Number(q.get("clienteId")))
+                    .filter((t) => !q.get("servidorUid") || deExterno(t, q))
                     .filter((t) => q.get("sinAsignar") !== "true" || t.asignadoA === null)
                     .filter((t) => !q.get("ticketPadreId") || t.ticketPadreId === Number(q.get("ticketPadreId")))
                     .filter((t) => !texto || t.numero.toLowerCase().includes(texto) || t.asunto.toLowerCase().includes(texto))
@@ -1242,6 +1270,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 if (!entrada.asunto || entrada.asunto.length < 3) {
                     return problema(route, { type: "urn:iris:problema:validacion", title: "Datos inválidos", status: 422, errors: [{ field: "body.asunto", message: "mínimo 3 caracteres" }] });
                 }
+                const externo = entrada.clienteExterno ? directorio.copiaDe(entrada.clienteExterno) : undefined;
                 const id = siguienteTicket++;
                 const ahora = new Date().toISOString();
                 const base = esc.tickets[4];
@@ -1255,7 +1284,13 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                     prioridad: entrada.prioridad ?? "media",
                     categoriaId: entrada.categoriaId ?? null,
                     clienteId: entrada.clienteId ?? null,
-                    contacto: { nombre: entrada.contacto?.nombre ?? null, telefono: entrada.contacto?.telefono ?? null, correo: entrada.contacto?.correo ?? null, verificado: true },
+                    contacto: {
+                        nombre: entrada.contacto?.nombre ?? externo?.nombre ?? null,
+                        telefono: entrada.contacto?.telefono ?? externo?.telefono ?? null,
+                        correo: entrada.contacto?.correo ?? externo?.correo ?? null,
+                        verificado: true,
+                    },
+                    ...(externo ? { soloAtencion: true, clienteExterno: externo } : {}),
                     estado: "nuevo",
                     asignadoA: null,
                     version: 1,
@@ -1308,6 +1343,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         chat,
         numeros: { resultados: numeros.resultados, cuerpos: numeros.cuerpos, secretos: numeros.secretos, ultimoCreado: numeros.ultimoCreado, marcarPorEnvio: numeros.marcarPorEnvio },
         meta: { conexion: meta.conexion, cuerpos: meta.cuerpos, prestamos: meta.prestamos, resultadoQr: meta.resultadoQr },
+        directorio,
         mutaciones,
         peticiones,
         correo,

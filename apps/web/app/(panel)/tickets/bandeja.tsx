@@ -11,11 +11,13 @@ import { z } from "zod";
 import { EncabezadoPagina } from "@/componentes/encabezado-pagina";
 import { useCategorias, useUsuarios } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
+import { claveExterno, contactoConServidor, externoDeParametros, type RefExterna } from "@/lib/directorio/directorio";
 import { useDiferido } from "@/lib/diferido";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
 import {
     consultaDeFiltros,
+    consultaExterna,
     FILTROS_INICIALES,
     guardarVistas,
     leerVistas,
@@ -43,9 +45,11 @@ function clienteDeParametros(params: URLSearchParams): number | null {
 export function PantallaTickets() {
     const params = useSearchParams();
     const clienteId = clienteDeParametros(params);
+    // `?servidorUid=&clienteExternoEmpresaId=&clienteExternoId=`: el historial de un cliente de otro servidor Argos.
+    const externo = clienteId === null ? externoDeParametros(params) : null;
     // `?vista=` (Inicio, «Mis vistas»): la bandeja arranca con esa vista; cambiarla en la URL la remonta.
     const vista = params.get("vista");
-    return <Bandeja key={`${clienteId ?? "todos"}|${vista ?? ""}`} clienteId={clienteId} vistaInicial={vista} />;
+    return <Bandeja key={`${clienteId ?? (externo ? claveExterno(externo) : "todos")}|${vista ?? ""}`} clienteId={clienteId} externo={externo} vistaInicial={vista} />;
 }
 
 /** Aviso del filtro por cliente: «Cliente #id» hasta leer el nombre, o si no se pudo leer. */
@@ -56,6 +60,27 @@ function AvisoCliente({ clienteId, alQuitar }: { clienteId: number; alQuitar: ()
         <Aviso
             tono="info"
             titulo={`Tickets de ${nombre}`}
+            data-testid="filtro-cliente"
+            accion={
+                <Boton variante="secundario" tamano="sm" onClick={alQuitar}>
+                    <X />
+                    Ver todos los tickets
+                </Boton>
+            }
+        >
+            Solo los de este cliente, en cualquier estado.
+        </Aviso>
+    );
+}
+
+/** Filtro por un cliente de otro servidor: su nombre sale de sus propios tickets, nunca de la URL. */
+function AvisoExterno({ externo: x, alQuitar }: { externo: RefExterna; alQuitar: () => void }) {
+    const uno = useLectura((signal) => resolver(api().GET("/api/v1/tickets", { params: { query: { ...consultaExterna(x), limit: 1 } }, signal })));
+    const t = uno.estado === "listo" ? uno.datos.data?.[0] : undefined;
+    return (
+        <Aviso
+            tono="info"
+            titulo={`Tickets de ${(t && contactoConServidor(t)) ?? "un cliente de otro servidor Argos"}`}
             data-testid="filtro-cliente"
             accion={
                 <Boton variante="secundario" tamano="sm" onClick={alQuitar}>
@@ -94,15 +119,16 @@ const A_MANO = "a-mano";
 const claseSelectorChip =
     "w-auto [&_button]:h-[1.875rem] [&_button]:min-h-0 [&_button]:w-auto [&_button]:border-0 [&_button]:bg-transparent [&_button]:pl-1 [&_button]:text-xs [&_button]:font-semibold [&_button]:text-foreground [&_button]:shadow-none [&_[data-slot=select-value]]:text-xs";
 
-function Bandeja({ clienteId, vistaInicial }: { clienteId: number | null; vistaInicial: string | null }) {
+function Bandeja({ clienteId, externo, vistaInicial }: { clienteId: number | null; externo: RefExterna | null; vistaInicial: string | null }) {
     const { yo, puede } = useSesion();
+    const deCliente = clienteId !== null || externo !== null;
     const router = useRouter();
     const categorias = useCategorias();
     const usuarios = useUsuarios();
     const resumen = useResumenTickets();
     const [propias, setPropias] = useState<Vista[]>(() => leerVistas(yo.usuario.id));
     const [filtros, setFiltros] = useState<Filtros>(() => {
-        if (clienteId) return { ...FILTROS_INICIALES, estado: "todos" };
+        if (deCliente) return { ...FILTROS_INICIALES, estado: "todos" };
         return vistaDeUrl(vistaInicial, leerVistas(yo.usuario.id))?.filtros ?? FILTROS_INICIALES;
     });
     const [guardando, setGuardando] = useState(false);
@@ -110,7 +136,7 @@ function Bandeja({ clienteId, vistaInicial }: { clienteId: number | null; vistaI
     const q = useDiferido(filtros.q, 350);
 
     const efectivos: Filtros = { ...filtros, q };
-    const consulta = { ...consultaDeFiltros(efectivos, yo.usuario.id), ...(clienteId ? { clienteId } : {}) };
+    const consulta = { ...consultaDeFiltros(efectivos, yo.usuario.id), ...(clienteId ? { clienteId } : {}), ...(externo ? consultaExterna(externo) : {}) };
     const vistas: (Vista & { contador?: (typeof VISTAS_PREDEFINIDAS)[number]["contador"] })[] = [...VISTAS_PREDEFINIDAS, ...propias];
     const vistaActiva = vistas.find((v) => mismosFiltros(v.filtros, filtros));
     const cambiar = (parcial: Partial<Filtros>) => setFiltros((f) => ({ ...f, ...parcial }));
@@ -140,6 +166,7 @@ function Bandeja({ clienteId, vistaInicial }: { clienteId: number | null; vistaI
             />
 
             {clienteId ? <AvisoCliente clienteId={clienteId} alQuitar={() => router.replace("/tickets")} /> : null}
+            {externo ? <AvisoExterno externo={externo} alQuitar={() => router.replace("/tickets")} /> : null}
 
             <ListaTickets
                 cabecera={
@@ -154,7 +181,7 @@ function Bandeja({ clienteId, vistaInicial }: { clienteId: number | null; vistaI
                             }}
                             pestanas={[
                                 ...vistas.map((v) => {
-                                    const n = v.contador && !clienteId ? contadorDe(resumen, v.contador) : undefined;
+                                    const n = v.contador && !deCliente ? contadorDe(resumen, v.contador) : undefined;
                                     return { id: v.id, etiqueta: v.nombre, ...(n !== undefined ? { contador: n } : {}) };
                                 }),
                                 // Filtros que no son ninguna vista: se dice en lugar de marcar otra.
@@ -278,7 +305,7 @@ function Bandeja({ clienteId, vistaInicial }: { clienteId: number | null; vistaI
                 categorias={categorias.estado === "listo" ? categorias.datos : undefined}
                 usuarios={usuarios.estado === "listo" ? usuarios.datos : undefined}
                 yo={{ id: yo.usuario.id, nombre: yo.usuario.nombre }}
-                hayFiltros={clienteId !== null || !mismosFiltros(efectivos, FILTROS_INICIALES)}
+                hayFiltros={deCliente || !mismosFiltros(efectivos, FILTROS_INICIALES)}
                 alCambiar={() => void resumen?.refrescar()}
             />
 

@@ -2,7 +2,7 @@
 
 import { ComboBox, Input, Label, ListBox } from "@heroui/react";
 import { Search } from "lucide-react";
-import { useContext, useEffect, type Key, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type Key, type KeyboardEvent, type ReactNode } from "react";
 import { ComboBoxStateContext } from "react-aria-components";
 import { cn } from "../utilidades";
 import { PieCampo, useIdsCampo } from "./campo";
@@ -44,6 +44,12 @@ export type PropsAutocompletar = {
     cabeceraLista?: ReactNode;
     /** Nombre de la lista para el lector de pantalla («Clientes recientes»). */
     etiquetaLista?: string;
+    /**
+     * Última línea de la lista: una acción que no es una opción (p. ej. «Buscar en otros Argos»). Se
+     * llega con la flecha o con un toque; nunca queda resaltada sola, así que Enter no la dispara sin
+     * querer, y no cambia lo escrito.
+     */
+    accionFinal?: { etiqueta: string; contenido?: ReactNode; alElegir: () => void } | undefined;
     /** Lupa a la izquierda del campo (búsquedas). */
     conLupa?: boolean;
     placeholder?: string;
@@ -57,6 +63,9 @@ export type PropsAutocompletar = {
     className?: string;
     "data-testid"?: string;
 };
+
+/** Clave de `accionFinal` en la lista: nunca sale como valor elegido. */
+const CLAVE_ACCION = "__accion-final__";
 
 /**
  * Con búsqueda en el servidor, la primera opción que llega queda resaltada (como en un buscador):
@@ -92,6 +101,18 @@ function ResaltarPrimera({ primera }: { primera: string | undefined }) {
 }
 
 /**
+ * Deja a mano cómo cerrar la lista: con el valor controlado, React Aria no la cierra al elegir (espera un
+ * valor nuevo), y la acción final no cambia el valor.
+ */
+function CerrarLista({ guardar }: { guardar: (cerrar: (() => void) | null) => void }) {
+    const estado = useContext(ComboBoxStateContext);
+    useEffect(() => {
+        guardar(estado ? () => estado.close() : null);
+    });
+    return null;
+}
+
+/**
  * Enter nunca envía el formulario desde el campo: con la lista abierta elige la opción resaltada
  * (React Aria, que sigue recibiendo la tecla) y con la lista cerrada no hace nada. Sin esto, un
  * Enter con lo escrito sin elegir mandaba el formulario sin el cliente.
@@ -118,6 +139,7 @@ export function Autocompletar({
     sinResultados = "Sin resultados",
     cabeceraLista,
     etiquetaLista,
+    accionFinal,
     conLupa = false,
     placeholder,
     ayuda,
@@ -131,7 +153,10 @@ export function Autocompletar({
     "data-testid": testid,
 }: PropsAutocompletar) {
     const ids = useIdsCampo(id, error, ayuda);
+    const cerrar = useRef<(() => void) | null>(null);
     const deshabilitadas = opciones.filter((o) => o.deshabilitada).map((o) => o.valor);
+    const enLista = accionFinal ? [...opciones, { valor: CLAVE_ACCION, etiqueta: accionFinal.etiqueta, contenido: accionFinal.contenido }] : opciones;
+    const vacia = <div className="px-3 py-2 text-sm text-muted-foreground">{cargando ? <Cargando texto={textoCargando} visible /> : sinResultados}</div>;
     return (
         <ComboBox
             data-slot="autocompletar"
@@ -139,13 +164,18 @@ export function Autocompletar({
             className={cn("grid w-full min-w-0 grid-cols-1 gap-1.5", className)}
             selectedKey={valor}
             onSelectionChange={(clave: Key | null) => {
+                if (clave === CLAVE_ACCION) {
+                    cerrar.current?.();
+                    accionFinal?.alElegir();
+                    return;
+                }
                 const elegida = clave === null ? null : String(clave);
                 // Con el texto controlado, React Aria espera que la app ponga el de la opción elegida.
                 const etiquetaElegida = opciones.find((o) => o.valor === elegida)?.etiqueta;
                 if (alBuscar && texto !== undefined && etiquetaElegida !== undefined) alBuscar(etiquetaElegida);
                 alCambiar(elegida);
             }}
-            {...(alBuscar ? { onInputChange: alBuscar, items: opciones } : { defaultItems: opciones })}
+            {...(alBuscar ? { onInputChange: alBuscar, items: enLista } : { defaultItems: enLista })}
             // En una búsqueda, salir del campo o Escape no borran lo escrito (el aviso de error
             // con «Reintentar» queda bajo el campo y se puede tocar).
             allowsCustomValue={Boolean(alBuscar)}
@@ -179,12 +209,14 @@ export function Autocompletar({
                         {cargando && opciones.length > 0 ? <Cargando texto={textoCargando} visible /> : null}
                     </div>
                 ) : null}
+                {/* Con la acción final la lista nunca queda vacía: «sin resultados» (o «buscando») va encima. */}
+                {accionFinal && opciones.length === 0 ? <div role="status">{vacia}</div> : null}
                 <ListBox
                     {...(etiquetaLista ? { "aria-label": etiquetaLista } : {})}
-                    renderEmptyState={() => <div className="px-3 py-2 text-sm text-muted-foreground">{cargando ? <Cargando texto={textoCargando} visible /> : sinResultados}</div>}
+                    renderEmptyState={() => vacia}
                 >
                     {(o: OpcionAutocompletar) => (
-                        <ListBox.Item id={o.valor} textValue={o.etiqueta}>
+                        <ListBox.Item id={o.valor} textValue={o.etiqueta} {...(o.valor === CLAVE_ACCION ? { "data-accion-final": true, className: "mt-1 border-t border-separador" } : {})}>
                             {o.contenido ?? (
                                 <span className="grid min-w-0">
                                     <span className="truncate">{o.etiqueta}</span>
@@ -197,6 +229,13 @@ export function Autocompletar({
                 </ListBox>
             </ComboBox.Popover>
             <PieCampo idAyuda={ids.idAyuda} idError={ids.idError} ayuda={ayuda} error={error} />
+            {accionFinal ? (
+                <CerrarLista
+                    guardar={(f) => {
+                        cerrar.current = f;
+                    }}
+                />
+            ) : null}
             {alBuscar ? <ResaltarPrimera primera={opciones.find((o) => !o.deshabilitada)?.valor} /> : null}
         </ComboBox>
     );

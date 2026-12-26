@@ -252,9 +252,9 @@ dibuja afuera y la pieza de HeroUI va en un archivo `"use client"` aparte (`avis
 | `Selector`, `CampoSelector` | `Select`, `Select.Trigger`, `Select.Value`, `Select.Indicator`, `Select.Popover`, `ListBox`, `ListBox.Item`, `Label` | Se escriben con `<option>` como antes. `register`, `reset` y `setValue` siguen sirviendo: el `ref` va a un input oculto con el `name` y cada escritura de `value` mueve la opción (`control-nativo.tsx`); `onChange(e)` recibe `e.target.value`. El botón lleva `data-valor`. Chevron de Lucide. En el teléfono la lista es un popover del ancho del campo que no se sale de la pantalla |
 | `SelectorFecha`, `SelectorRangoFechas` | `DatePicker`, `DateRangePicker` | |
 | `CampoFecha`, `CampoHora` | `DatePicker` (con `DateField` y `Calendar`), `TimeField` | Reemplazan a `<Campo type="date">` y `type="time"` con la misma forma (`register` o `value` + `onChange`). Valores `AAAA-MM-DD` y `HH:MM` (24 h): hora local de Guatemala, a UTC al enviar. Se ven como `Campo`: la misma `Etiqueta`, 40 px de alto, contorno índigo al enfocar y borde de error (`iris-grupo-segmentos` en `tema-heroui.css`); `CampoHora` lleva el reloj de Lucide. ESLint rechaza un `Campo`/`Entrada` con `type` de fecha u hora o con un ejemplo «08:00» / «AAAA-MM-DD», y las pistas «Escribe la hora como…» ya no existen |
-| `Autocompletar` | `ComboBox` | Con `alBuscar` busca en el servidor: `cargando`, `sinResultados`, `cabeceraLista` («Recientes») y opciones con `contenido` propio; la primera queda resaltada al llegar los resultados y Enter la elige. Enter nunca envía el formulario desde el campo. Salir del campo o Escape no borran lo escrito. `SelectorCliente` avisa con `alBuscarSinElegir` si hay una búsqueda sin elegir o «Cambiar cliente» abierto, y el formulario no se envía hasta elegir, borrar o «Dejar el cliente elegido» |
+| `Autocompletar` | `ComboBox` | Con `alBuscar` busca en el servidor: `cargando`, `sinResultados`, `cabeceraLista` («Recientes») y opciones con `contenido` propio; la primera queda resaltada al llegar los resultados y Enter la elige. Enter nunca envía el formulario desde el campo. Salir del campo o Escape no borran lo escrito. `accionFinal`: una acción como última línea de la lista («Buscar en otros Argos»); nunca queda resaltada sola, así que Enter no la dispara sin querer, no cambia lo escrito y cierra la lista. `SelectorCliente` avisa con `alBuscarSinElegir` si hay una búsqueda sin elegir o «Cambiar cliente» abierto, y el formulario no se envía hasta elegir, borrar o «Dejar el cliente elegido» |
 | `ListaEleccion` | `RadioGroup`, `Label`, `Radio`, `Radio.Content`, `Radio.Indicator` | Una entre varias filas con contenido propio (avatar, detalle, estado a la derecha); `deshabilitada` no se elige, `atenuada` sí; `pegadas` para una lista de búsqueda |
-| `ListaOpciones` | `ListBox` (`onAction`) | Elegir una tarjeta entre pocas (servicio del cliente): flechas, Enter y clic |
+| `ListaOpciones` | `ListBox` (`onAction`) | Elegir una tarjeta entre pocas (servicio del cliente): flechas, Enter y clic. `variante="filas"`: sin caja por opción, para resultados dentro de una caja con borde (clientes por servidor) |
 | `Interruptor` | `Switch`, `Switch.Content`, `Switch.Control`, `Switch.Thumb` | Ajustes de encendido/apagado que cambian lo que sigue. Con `register` como `Casilla`. `alFinal`: la etiqueta a la izquierda y el control a la derecha, a todo el ancho (filas de una lista de ajustes) |
 | `CampoNumero` | `NumberField` (+ `DecrementButton` / `IncrementButton` con `conPasos`) | Cantidades y montos; el formulario recibe el texto del número (`"250.5"`) |
 | `CampoBusqueda` | `SearchField` (`SearchIcon`, `Input`, `ClearButton`) | Lupa y «X» de Lucide; Escape borra |
@@ -2022,6 +2022,18 @@ Debajo, la lista y el mapa. La página no se desplaza: la pantalla llena el alto
   separadas por una línea (sin caja por mensaje); la nota interna y el correo retenido se distinguen por fondo ámbar y franja.
   El contacto del alta rápida se separa con `border-t`, no con otra caja.
 - Ningún archivo de tickets estaba en `pantallasConFilasEnCaja`, así que la lista de deuda no cambia.
+
+## Clientes de otros servidores Argos (dic. 2026)
+
+Contrato con Argos 0.20.0 §16. Código: `lib/directorio/directorio.ts` y `componentes/clientes/directorio.tsx` y `ficha-externa.tsx`.
+
+- **Quién es:** un cliente externo se identifica con servidor + empresa + cliente (`claveExterno`), nunca con el número solo. Con esa clave van las `key`, la selección, las comparaciones y la URL de su historial. En `SelectorCliente` va en `externo`, aparte de `valor`: no es un cliente de este Argos.
+- **Buscar:** los propios salen al escribir; en los otros servidores solo al pulsar «Buscar en otros Argos» (última línea de la lista y caja «¿No está aquí?» bajo el campo). Al escribir otra cosa o cambiar de empresa se descarta lo anterior, también lo que venga en camino.
+- **Resultados:** una sola lista con «Este Argos» arriba y un grupo por servidor. El que falla dice «No respondió · Reintentar» y repite solo él. Con `completa: false` nunca se dice que nadie coincide. El teléfono va recortado (`•••• 3321`).
+- **Elegido y ficha:** nombre, `InsigniaServidor`, `InsigniaSoloAtencion` y el aviso de lo que se hace en su Argos. Sin órdenes, cobros, activaciones ni equipos.
+- **La dirección** se lee en vivo y vive solo en memoria: nunca en `localStorage`, borradores ni URL.
+- **Refresco de la ficha:** al abrir, solo con la copia de más de 15 minutos y con `clientes.directorio`. Un rechazo o un fallo se recuerda en la pestaña para no repetir la lectura (y su auditoría); «Actualizar» siempre lo intenta.
+- **429:** el botón dice cuánto falta y no deja insistir.
 
 ## Plan por fases
 
