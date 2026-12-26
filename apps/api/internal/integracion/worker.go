@@ -23,6 +23,41 @@ type OpcionesWorker struct {
 	Periodicos []*river.PeriodicJob
 }
 
+// colasWorker son las colas de cmd/worker y sus trabajos a la vez.
+func colasWorker() map[string]river.QueueConfig {
+	return map[string]river.QueueConfig{
+		river.QueueDefault: {MaxWorkers: 10},
+		ColaIntegracion:    {MaxWorkers: 2},
+		ColaRelay:          {MaxWorkers: 1}, // el advisory lock ya deja correr uno a la vez
+	}
+}
+
+const (
+	// ConexionesPorTrabajo: un job usa hasta 2 a la vez (su transacción y otra conexión, como el
+	// cálculo de almacenamiento con su candado).
+	ConexionesPorTrabajo = 2
+	// conexionesRelay: el candado, la transacción del evento y la del suscriptor (Relay.vaciar).
+	conexionesRelay = 3
+	// escuchasWorker: los LISTEN fijos de EscucharOutbox y campo.EscucharInstantaneas.
+	escuchasWorker = 2
+	// MargenRiver: lo que River usa por su cuenta (tomar jobs, líder, mantenimiento y su LISTEN).
+	MargenRiver = 5
+)
+
+// ConexionesWorker es el mínimo del pool de cmd/worker (nucleo.AbrirPool): con todas las colas llenas,
+// el relay todavía tiene sus conexiones. Sale de colasWorker: si sube una cola, sube solo.
+func ConexionesWorker() int32 {
+	n := escuchasWorker + MargenRiver
+	for cola, c := range colasWorker() {
+		if cola == ColaRelay {
+			n += c.MaxWorkers * conexionesRelay
+			continue
+		}
+		n += c.MaxWorkers * ConexionesPorTrabajo
+	}
+	return int32(n) //nolint:gosec // unas decenas
+}
+
 // NuevoClienteRiver arma el cliente de River con el relay del outbox y su corrida periódica.
 func NuevoClienteRiver(pool *pgxpool.Pool, relay *Relay, op OpcionesWorker) (*river.Client[pgx.Tx], error) {
 	if op.RelayIntervalo <= 0 {
@@ -34,13 +69,9 @@ func NuevoClienteRiver(pool *pgxpool.Pool, relay *Relay, op OpcionesWorker) (*ri
 		op.Registrar(workers)
 	}
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Schema: op.Esquema,
-		Logger: op.Log,
-		Queues: map[string]river.QueueConfig{
-			river.QueueDefault: {MaxWorkers: 10},
-			ColaIntegracion:    {MaxWorkers: 2},
-			ColaRelay:          {MaxWorkers: 1}, // el advisory lock ya deja correr uno a la vez
-		},
+		Schema:       op.Esquema,
+		Logger:       op.Log,
+		Queues:       colasWorker(),
 		Workers:      workers,
 		PeriodicJobs: append([]*river.PeriodicJob{TrabajoPeriodicoRelay(op.RelayIntervalo, pool, op.Esquema)}, op.Periodicos...),
 	})

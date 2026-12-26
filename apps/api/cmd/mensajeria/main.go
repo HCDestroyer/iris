@@ -81,10 +81,22 @@ func correr(args []string) error {
 	return servir(ctx, cfg, ent, log)
 }
 
+const (
+	// trabajosCola: trabajos a la vez de la cola mensajeria.
+	trabajosCola = 5
+	// escuchas: los LISTEN fijos de EscucharChat, EscucharConversaciones y CorrerRelevo.
+	escuchas = 3
+	// conexionesHTTP: peticiones y tareas propias del proceso (centralitas, guardias) a la vez.
+	conexionesHTTP = 10
+	// conexionesPool es el mínimo del pool (nucleo.AbrirPool): con 4, los LISTEN dejaban una sola
+	// conexión para los trabajos y las peticiones.
+	conexionesPool = trabajosCola*integracion.ConexionesPorTrabajo + escuchas + integracion.MargenRiver + conexionesHTTP
+)
+
 func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log *slog.Logger) error {
-	pool, err := pgxpool.New(ctx, cfg.DBURL)
+	pool, err := nucleo.AbrirPool(ctx, cfg.DBURL, conexionesPool, log)
 	if err != nil {
-		return fmt.Errorf("conectar a Postgres: %w", err)
+		return err
 	}
 	defer pool.Close()
 	if err := identidad.SincronizarCatalogo(ctx, pool); err != nil {
@@ -227,7 +239,7 @@ func clienteRiver(pool *pgxpool.Pool, m *mensajeria.Modulo, log *slog.Logger) (*
 	m.RegistrarWorkers(workers, pool)
 	return river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema: migraciones.EsquemaRiverMensajeria, Logger: log,
-		Queues:       map[string]river.QueueConfig{mensajeria.Cola: {MaxWorkers: 5}},
+		Queues:       map[string]river.QueueConfig{mensajeria.Cola: {MaxWorkers: trabajosCola}},
 		Workers:      workers,
 		PeriodicJobs: mensajeria.TrabajosPeriodicos(),
 	})

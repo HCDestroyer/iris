@@ -145,11 +145,7 @@ func correr(args []string) error {
 }
 
 func conectar(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, cfg.DBURL)
-	if err != nil {
-		return nil, fmt.Errorf("conectar a Postgres: %w", err)
-	}
-	return pool, nil
+	return nucleo.AbrirPool(ctx, cfg.DBURL, nucleo.ConexionesAPI, cfg.Logger())
 }
 
 func cifrador(cfg config.Config) (*nucleo.Cifrador, error) {

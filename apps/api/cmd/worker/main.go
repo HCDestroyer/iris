@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/riverqueue/river"
 
@@ -67,7 +66,7 @@ func correr() error {
 		return err
 	}
 	log := cfg.Logger()
-	pool, err := pgxpool.New(ctx, cfg.DBURL)
+	pool, err := nucleo.AbrirPool(ctx, cfg.DBURL, integracion.ConexionesWorker(), log)
 	if err != nil {
 		return err
 	}

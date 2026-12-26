@@ -313,6 +313,19 @@ If Argos runs on the same server and Iris reaches it through a private address, 
 `IRIS_ARGOS_REDES_PERMITIDAS` (otherwise the SSRF protection blocks it). If Iris reaches Argos
 through its public HTTPS name, leave it empty.
 
+### Database connections
+
+Each process sets its own maximum number of connections: worker 34, `mensajeria` 28, API 20 (or one per
+CPU core, if the server has more cores than that). They open on demand, and the total (82) fits in the
+default `max_connections` of Postgres (100). Nothing to configure on a single server.
+
+- **More than one replica, or a shared Postgres:** raise `max_connections` so that the sum fits.
+- **To set it by hand:** add `pool_max_conns=N` to `IRIS_DB_URL`. It applies to every process that uses
+  that URL. Below its minimum the worker can get stuck waiting for a connection; it logs a warning at
+  startup.
+- **Symptom of too few connections:** `context deadline exceeded` in `irisctl logs worker`, and events
+  that arrive late or not at all.
+
 ### AI assistant network
 
 Each company's admin writes the URL of its AI provider (Settings › AI assistant). Iris connects to it
