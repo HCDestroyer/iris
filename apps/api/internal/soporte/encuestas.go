@@ -555,7 +555,7 @@ func (m *Modulo) nuevoResponderEncuesta() *auditoria.Caso[EntradaResponderEncues
 				return EncuestaPublica{}, encuestaVencida()
 			}
 			despues, err := q.ResponderEncuesta(ctx, soportebd.ResponderEncuestaParams{
-				ID: e.ID, Calificacion: ptr(int16(in.Calificacion)), Comentario: comentario, Ahora: &ahora, //nolint:gosec // 1–5
+				ID: e.ID, Calificacion: ptr(int16(in.Calificacion)), Comentario: comentario, Ahora: &ahora, // 1–5
 				Ip: textoONulo(recortarTexto(in.IP, 64)), UserAgent: textoONulo(recortarTexto(in.UserAgent, 255)),
 			})
 			if err != nil {

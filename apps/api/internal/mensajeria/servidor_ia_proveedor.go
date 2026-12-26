@@ -46,7 +46,7 @@ var cubetasLatencia = []int64{250, 500, 1000, 2000, 4000, 8000, 15000, 30000, 60
 func cubetaDe(ms int64) int32 {
 	for i, tope := range cubetasLatencia {
 		if ms <= tope {
-			return int32(i + 1) //nolint:gosec // índice pequeño
+			return int32(i + 1) // índice pequeño
 		}
 	}
 	return int32(len(cubetasLatencia) + 1) //nolint:gosec // índice pequeño

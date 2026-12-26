@@ -77,7 +77,7 @@ func (m *Modulo) nuevoRevisarSLA() *RevisorSLA {
 				lote = LoteSLAPorDefecto
 			}
 			filas, err := q.AlertasSLAPendientes(ctx, soportebd.AlertasSLAPendientesParams{
-				Ahora: in.Ahora, Limite: int32(lote), //nolint:gosec // lote acotado por quien llama
+				Ahora: in.Ahora, Limite: int32(lote), // lote acotado por quien llama
 			})
 			if err != nil {
 				return ResultadoRevisarSLA{}, err

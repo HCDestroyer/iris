@@ -311,7 +311,7 @@ func calcularLineas(in entradaCrearCotizacion) ([]lineaCalculada, int64, int64, 
 	for i, l := range in.Lineas {
 		campo := func(c string) string { return "lineas[" + strconv.Itoa(i) + "]." + c }
 		lc := lineaCalculada{}
-		lc.Posicion, lc.Tipo, lc.ProductoID = int32(i+1), l.Tipo, l.ProductoID //nolint:gosec // máximo 50
+		lc.Posicion, lc.Tipo, lc.ProductoID = int32(i+1), l.Tipo, l.ProductoID // máximo 50
 		cantidad := l.Cantidad
 		if cantidad == "" {
 			cantidad = "1"

@@ -430,7 +430,7 @@ func (m *Modulo) herrEstadoServicio(ctx context.Context, t *turnoIA, l LlamadaIA
 	for _, f := range fallas {
 		zona = limpiarDato(f.ZonaNombre, 60)
 		// Nunca el nombre del router (contrato argosisp.md 0.8.0 §2.4): solo la zona.
-		b.WriteString(fmt.Sprintf("Falla de red abierta: un equipo de red de %s está caído y afecta al cliente. No hay hora estimada de solución.\n", zonaFalla(zona)))
+		fmt.Fprintf(&b, "Falla de red abierta: un equipo de red de %s está caído y afecta al cliente. No hay hora estimada de solución.\n", zonaFalla(zona))
 	}
 	if len(fallas) == 0 {
 		b.WriteString("No hay fallas de red abiertas que afecten al cliente.\n")
@@ -701,7 +701,7 @@ func (m *Modulo) herrCuentasBoleta(ctx context.Context, t *turnoIA, l LlamadaIA,
 		if !cuentaParaBoleta(k, t.empresa) {
 			continue
 		}
-		b.WriteString(fmt.Sprintf("- cuenta id %d: %s\n", k.ID, limpiarDato(nombreCuentaModelo(k), 80)))
+		fmt.Fprintf(&b, "- cuenta id %d: %s\n", k.ID, limpiarDato(nombreCuentaModelo(k), 80))
 		if cuentaParaOfrecer(k, t.empresa) {
 			ofrecibles = append(ofrecibles, k)
 		}
@@ -711,7 +711,7 @@ func (m *Modulo) herrCuentasBoleta(ctx context.Context, t *turnoIA, l LlamadaIA,
 		if i == 40 {
 			break
 		}
-		b.WriteString(fmt.Sprintf("- banco id %d: %s\n", k.ID, limpiarDato(k.Nombre, 60)))
+		fmt.Fprintf(&b, "- banco id %d: %s\n", k.ID, limpiarDato(k.Nombre, 60))
 	}
 	// Dar las cuentas al cliente (§7.8, decisión del PM §10.2 punto 6): solo a un número registrado;
 	// el texto lo pone el servidor en lugar de la marca, y solo con las cuentas que tienen titular.

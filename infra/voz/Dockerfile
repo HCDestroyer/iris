@@ -10,7 +10,7 @@
 # La imagen final es distroless con glibc (base-debian12:nonroot, uid 65532, sin shell): el medidor
 # ejecuta el nvidia-smi que inyecta el runtime de NVIDIA, que necesita glibc.
 
-FROM golang:1.24.13-bookworm@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac AS build
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY apps/api/go.mod apps/api/go.sum ./
