@@ -3102,7 +3102,7 @@ Todos son de negocio y no se reintentan, salvo `409 idempotencia_en_curso` y los
 
 - Iris no guarda resultados de búsqueda, grupos ni fichas leídas, salvo la del cliente que una persona **asocia a un ticket**. De ese cliente guarda solo el trío (`servidor_uid`, `empresa.id`, `cliente_id`), con `servidor_id` solo como dato de la sesión (puede cambiar al reconectar, §16.4), el nombre del servidor y de la empresa, `codigo`, `nombre`, `tipo`, `zona`/`municipio`, el teléfono y el correo de `basica` (si el nivel lo permitió), el `servicio` elegido (id, código, plan y estado, si el nivel lo permitió) y `leido_en`. Nunca guarda la dirección exacta ni la referencia, salvo para una visita de atención (fase F4). Se refresca con `leer` (por `servidor_uid`) cuando alguien abre el ticket, si esa persona puede leerlo y la copia tiene más de 15 minutos; quien no tenga vínculo o permiso ve la copia, sin gastar lecturas ni recibir un error. Solo si el dueño responde `404 cliente_no_encontrado` (el cliente ya no existe en ese servidor), Iris anonimiza la copia. Con `404 cliente_fuera_de_empresa` (existe, pero ya no está en esa empresa; 0.20.1) o con cualquier otro error, Iris conserva la copia y lo dice. No entra en la instantánea de §2.2 ni se usa como `cliente_id` en ninguna otra ruta. No mezcla la ficha con su instantánea de §2.2, salvo en el servidor `propio`, donde puede enlazarla con el cliente que ya conoce.
 - El servidor dueño vuelve a comprobar empresa y nivel al leer (el segundo candado). Si ya no los permite, responde `403 fuera_de_alcance` o `403 nivel_no_permitido`, aunque la búsqueda anterior mostrara la ficha.
-- **Cliente que no está (0.20.1).** `404 cliente_no_encontrado` solo si el cliente no existe en ese servidor. Si existe pero ya no tiene presencia en esa empresa (sus servicios pasaron a otra empresa, o la empresa ya no está activa), `404 cliente_fuera_de_empresa`. Ninguno de los dos dice a qué empresa pasó ni lleva datos del cliente. Un cliente sin ningún servicio sigue presente en la empresa.
+- **Cliente que no está (0.20.1).** `404 cliente_no_encontrado` solo si el cliente no existe en ese servidor. Si existe pero ya no tiene presencia en esa empresa (sus servicios pasaron a otra empresa, o la empresa ya no está activa), `404 cliente_fuera_de_empresa`. Ninguno de los dos dice a qué empresa pasó ni lleva datos del cliente. Un cliente sin ningún servicio sigue presente en la empresa. Si el servidor dueño todavía habla un `contrato_directorio` anterior a 1.1.0 (§16.9), no distingue los dos casos; su `cliente_no_encontrado` llega a Iris como `cliente_fuera_de_empresa`, para que Iris conserve la copia: más vale no borrar que borrar de más.
 - Si el servidor no responde o no deja leer: `503 servidor_no_disponible` con `extensions.servidor { id, servidor_uid, estado, motivo }` (los mismos valores de §16.4; con `uid_cambiado`, el servidor ya no es el que Iris guardó y no se devuelve ningún dato).
 
 ### 16.5 bis Servidores del alcance
@@ -3180,7 +3180,7 @@ Los contadores viven en Redis y los comparten todas las copias de la API (regla 
 
 ### 16.9 Entre servidores Argos (informativo para Iris)
 
-Es un contrato interno entre instalaciones de Argos, con su propia versión (`contrato_directorio` `1.0.0`). Iris no lo llama; está aquí para que sepa qué significa cada estado de §16.4.
+Es un contrato interno entre instalaciones de Argos, con su propia versión (`contrato_directorio` `1.1.0` desde la 0.20.1; empezó en `1.0.0`). Iris no lo llama; está aquí para que sepa qué significa cada estado de §16.4.
 
 **Conexión.** En el servidor dueño, un admin con `directorio.exponer` genera un **código de conexión de directorio** (15 min, un solo uso) y elige las empresas que expone, el nivel máximo (`resultado`, `basica` o `servicios`) y el tope por minuto. En el Argos directorio, un admin con `directorio.conexiones` pega el enlace `https://<dueño>/conectar#<codigo>`. El canje es de servidor a servidor:
 
@@ -3193,7 +3193,7 @@ Es un contrato interno entre instalaciones de Argos, con su propia versión (`co
 
 ```
 Authorization: Bearer atk_…
-X-Directorio-Contrato: 1.0.0
+X-Directorio-Contrato: 1.1.0
 X-Directorio-Id: <uuid v7, uno por petición>
 X-Directorio-Timestamp: <unix segundos>
 X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto_firma, id + "." + timestamp + "." + cuerpo))>
@@ -3222,6 +3222,7 @@ X-Directorio-Firma: v2=<hex(HMAC-SHA256(secreto_firma, id + "." + timestamp + ".
     - **El directorio lo comprueba en cada respuesta del dueño.** Si no es el que guardó en el canje, descarta la respuesta (no muestra ni un dato), marca el servidor `sin_acceso` con `motivo: uid_cambiado` y avisa al admin del directorio. Solo un canje nuevo, aprobado por el admin, guarda el uid nuevo. Un canje cuyo uid ya tiene otra conexión viva responde `409 servidor_uid_duplicado` (dos máquinas con la misma base).
     - **Copia restaurada en otra máquina (nota).** El instalador escribe en cada máquina de la instalación una marca con el uid (`/etc/argosisp/instalacion`, el mismo valor en todas). Al arrancar, si la base trae un uid distinto de la marca (una base restaurada en otra máquina), Argos **no expone el directorio** (las rutas `…/directorio/servidor/*` responden `503 uid_por_confirmar`) hasta que un admin elige con el comando de consola `node ace directorio:servidor_uid`: `--regenerar` (es una copia: nuevo uid, se revocan las credenciales de directorio que tenía y la marca se reescribe) o `--adoptar` (es el mismo servidor en otra máquina: la marca toma el uid de la base). El restaurador (`argosisp restaurar`) pregunta lo mismo y llama al comando. Las dos opciones quedan auditadas.
 - **Versión.** El directorio lee `GET …/version` al canjear, con «Probar» y cuando el dueño responde `422 contrato_incompatible` o devuelve otra `X-Directorio-Contrato`. Con otra versión mayor, el servidor queda `incompatible` (`motivo: version`) y no se adivinan campos. Una versión menor más nueva se acepta.
+    - **1.1.0 (contrato Iris 0.20.1):** el dueño distingue `404 cliente_no_encontrado` (no existe en ese servidor) de `404 cliente_fuera_de_empresa` (existe, pero ya no está en esa empresa). Si un dueño informa `contrato_directorio` < 1.1.0 y responde `cliente_no_encontrado` al leer, el directorio responde `404 cliente_fuera_de_empresa`. Al actualizar, primero los servidores dueños y luego el Argos conectado a Iris.
 
 **Estados de un servidor en §16.4:**
 

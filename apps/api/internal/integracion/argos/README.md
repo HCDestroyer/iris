@@ -873,8 +873,8 @@ mismo `servidor_uid` los tickets siguen y, desde Argos 0.20.1, también el alcan
 
 **Dos 404 al leer:** `cliente_no_encontrado` (ya no existe: `cliente_externo_no_encontrado`, y al refrescar se anonimiza)
 y `cliente_fuera_de_empresa` (existe, pero ya no en esa empresa: `cliente_externo_fuera_de_empresa`, y la copia se
-conserva). Un servidor dueño que aún habla la 0.20.0 manda `cliente_no_encontrado` en los dos casos, y ni el Argos
-conectado ni Iris lo pueden distinguir: ahí Iris anonimiza, como pide §16.1, y dice «ya no existe» aunque solo haya
-cambiado de empresa. Se evita actualizando **primero los servidores dueños**.
+conserva). Un servidor dueño anterior a la 0.20.1 manda `cliente_no_encontrado` en los dos casos: el Argos conectado,
+desde la 0.20.1, lo pasa como `cliente_fuera_de_empresa`, e Iris conserva la copia (§16.5 y §16.9). Con el Argos
+conectado todavía en 0.20.0, Iris anonimiza en los dos casos. Al actualizar, **primero los servidores dueños**.
 
 `directorio_real_test.go` fija la forma de las respuestas de un Argos real (`testdata/directorio_argos_real.json`).
