@@ -71,8 +71,9 @@ comunes de conectores); aquí queda lo propio de Argos.
   si Argos no responde se devuelve la última con `stale: true` (y la búsqueda cae a las
   instantáneas locales). El estado de cuenta nunca se guarda.
 - **Webhooks** (`POST /integraciones/argosisp/webhook/{conector_id}`): firma HMAC-SHA256
-  (`X-Webhook-Signature: v1=<hex>` sobre `"<timestamp>.<cuerpo>"`) verificada antes que la
-  ventana `IRIS_WEBHOOK_VENTANA`; guardado en `integracion.entrantes` deduplicado por el `id` del
+  (`X-Webhook-Signature: v1=<hex>` sobre `"<timestamp>.<cuerpo>"`; desde la 0.19.0 §1.6 también
+  `v2=<hex>` sobre `"<X-Webhook-Id>.<timestamp>.<cuerpo>"`, que manda si llega: al menos una `v2`
+  válida y las `v1` ya no cuentan) verificada antes que la ventana `IRIS_WEBHOOK_VENTANA`; guardado en `integracion.entrantes` deduplicado por el `id` del
   cuerpo (firmado, obligatorio e igual a `X-Webhook-Id`) y job de River en la misma transacción.
   `id` texto o número; `ocurrido_en` no RFC 3339 → hora de recepción. El job
   (`ProcesarEntrante`) es idempotente. Los 401 anónimos (y los del canje) no se auditan: se
@@ -425,9 +426,15 @@ partes (ficha, ticket, orden, comercial y app de campo).
   `PUT /integraciones/iris/contrato` (también el del cierre de la carga de vínculos, que repite la ya
   aceptada), `GET /integraciones/argosisp/capacidades` (`contrato_iris` y las marcas del portal) y
   `GET /integraciones/argosisp/estado`.
-- **Iris habla la 0.18.0** (`ContratoIris`, desde B36: con el cambio de tipo de servicio tiene completa la
-  0.15.1, y ya tenía la 0.16.x, la 0.17.0 y la 0.18.0). `VersionesContrato` lista las que sabe hablar, de la
-  más nueva a la más vieja.
+- **Iris habla la 0.19.0** (`ContratoIris`; desde B36 tiene completa la 0.15.1, y ya tenía la 0.16.x, la
+  0.17.0 y la 0.18.0; la 0.19.0 suma la firma v2 de los webhooks, §1.6). `VersionesContrato` lista las que
+  sabe hablar, de la más nueva a la más vieja. Un Argos 1.48 (hasta la 0.18.0) responde 422 a la 0.19.0 e
+  Iris baja a la 0.18.0; uno con argos-isp#525 acepta la 0.19.0 (`firma_v2_test.go`).
+- **Firma v2 (0.19.0 §1.6, §4.3):** el receptor de webhooks aplica la regla v2 (`Sistema.FirmaV2`,
+  `conector/firma.go`) y `GET …/argosisp/capacidades` (y `…/estado`) declaran `firma_v2: true` siempre.
+  `capacidades.firma_v2` de Argos (`GET /integraciones/iris/estado`, en `informar_contrato`) se guarda en
+  `integracion.conectores.capacidades_firma_v2` (null sin la marca; su cambio sale en `conector.actualizado`)
+  y la usa mensajería para firmar `v1=…,v2=…` (§6.6).
 - **Lo que Argos no soporta (§3.3, 0.14.0):** a un `422 contrato_no_soportado` del PUT, Iris lee
   `GET …/estado` y baja por `VersionesContrato`, **una por una**, hasta la primera que Argos acepte, sin
   pasar de la que Argos dice hablar (`versionesABajar`; una 0.16.3 de Argos se acuerda como 0.16.2) y sin

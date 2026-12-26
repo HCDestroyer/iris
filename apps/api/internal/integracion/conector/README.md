@@ -93,6 +93,13 @@ una `Conexion` con sus casos de uso. El núcleo lo crea `argos.Nuevo`; `horus.Nu
   de cada sistema a ser idempotente. `ocurrido_en` es la hora del cuerpo si es RFC 3339
   (`ocurrido_origen = argos`, el reloj del remitente) o la de recepción (`iris`): quien ordene
   avisos por hora compara solo las del remitente.
+- **Firma v2** (`firma.go`, contrato Iris ↔ ArgosISP 0.19.0 §1.6; solo con `Sistema.FirmaV2`, Argos):
+  `v2=<hex(HMAC-SHA256(secreto, id + "." + timestamp + "." + cuerpo))>` con `id` = `X-Webhook-Id`, que
+  debe tener de 1 a 200 caracteres ASCII visibles y no llevar `.` (si no, la v2 nunca vale). Si la
+  cabecera trae al menos una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan
+  (`401 firma_invalida`); sin `v2`, rige v1. Varias firmas separadas por coma (rotación del secreto),
+  cada una en tiempo constante. Horus sigue solo con v1 (`FirmaValida`, las `v2` se ignoran). El
+  emisor usa `FirmarWebhookConV2` (`v1=…,v2=…`).
 - **Cliente HTTP** (`cliente.go`) y **SSRF** (`red.go`): `net.Dialer` que bloquea IPs internas ya
   resueltas (salvo las redes permitidas del sistema), sin proxy ni redirecciones; problem+json
   mapeado a `<codigo>_no_disponible|_sin_permiso|_rechazo` sin filtrar el `detail` del otro lado.

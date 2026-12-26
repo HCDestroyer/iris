@@ -191,6 +191,8 @@ func Nuevo(cfg Config) *Modulo {
 		RutaAutorizar:     "/integraciones/iris/autorizar",
 		RegistrarEmpresas: true, RedesPermitidas: cfg.RedesPermitidas, Origenes: cfg.Origenes, Etiqueta: "Argos",
 		Timeout: cfg.Timeout, Intentos: cfg.Intentos, Espera: cfg.Espera,
+		// 0.19.0 §1.6: el receptor acepta la firma v2 (y lo anuncia con capacidades.firma_v2).
+		FirmaV2: true,
 		// Primera carga de zonas y routers e informe del contrato (0.5.0), en la transacción de la
 		// activación (también al reconectar: el conector nuevo se activa).
 		AlActivar: func(ctx context.Context, tx pgx.Tx, conectorID int64) error {

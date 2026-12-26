@@ -649,7 +649,8 @@ func (q *Queries) ClientesAvisadosEn(ctx context.Context, arg ClientesAvisadosEn
 
 const conectorArgosParaWebhooks = `-- name: ConectorArgosParaWebhooks :one
 
-SELECT id, contrato_remoto, contrato_informado, webhook_salida_url, webhook_salida_secreto_cifrado, empresas, coalesce(alcance_global, false)::boolean AS alcance_global
+SELECT id, contrato_remoto, contrato_informado, webhook_salida_url, webhook_salida_secreto_cifrado, empresas, coalesce(alcance_global, false)::boolean AS alcance_global,
+    coalesce(capacidades_firma_v2, false)::boolean AS firma_v2
 FROM integracion.conectores WHERE sistema = 'argosisp' AND estado = 'activo'
 `
 
@@ -661,10 +662,12 @@ type ConectorArgosParaWebhooksRow struct {
 	WebhookSalidaSecretoCifrado []byte
 	Empresas                    []int64
 	AlcanceGlobal               bool
+	FirmaV2                     bool
 }
 
 // Datos de otros módulos (solo lectura) --------------------------------------------------------
 // El conector Argos activo con su receptor (§6.6) y sus contratos (el acordado: conector.ContratoAcordado).
+// firma_v2: Argos declaró capacidades.firma_v2 (0.19.0 §1.6): Iris firma con v1 y v2.
 func (q *Queries) ConectorArgosParaWebhooks(ctx context.Context) (ConectorArgosParaWebhooksRow, error) {
 	row := q.db.QueryRow(ctx, conectorArgosParaWebhooks)
 	var i ConectorArgosParaWebhooksRow
@@ -676,6 +679,7 @@ func (q *Queries) ConectorArgosParaWebhooks(ctx context.Context) (ConectorArgosP
 		&i.WebhookSalidaSecretoCifrado,
 		&i.Empresas,
 		&i.AlcanceGlobal,
+		&i.FirmaV2,
 	)
 	return i, err
 }

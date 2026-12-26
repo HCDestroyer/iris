@@ -13,7 +13,7 @@ const estado = (sinc: "completa" | "en_curso" | "con_errores" | null, empresas =
     ({
         contratoIris: "0.15.1", contratoArgos: "0.15.1", versionArgos: null, funcionesApagadas: [], instantaneas: [], empresas, empresasRetiradas: [], empresasReleidasEn: null, alcanceGlobal: false,
         fallos: { webhooksConError: 0, ultimoWebhookErrorEn: null, webhooksRechazados: 0, pendientes: [] },
-        capacidades: { portal_argos: false, solicitudes_servicio: false, adjuntos_ticket: false, tipo_servicio: false, corte_manual: false, corte_manual_causas_acs: false },
+        capacidades: { portal_argos: false, solicitudes_servicio: false, adjuntos_ticket: false, tipo_servicio: false, corte_manual: false, corte_manual_causas_acs: false, firma_v2: true },
         ...(sinc ? { sincronizacion: { id: "s", conectorId: 1, estado: sinc, origen: "activacion", excluirRetirados: true, contratoArgos: null, iniciadaEn: "", actualizadaEn: "", terminadaEn: null, informeEstado: "informado", informadoEn: null, informeDetalle: null, etapas: [] } } : {}),
     }) as EstadoArgos;
 
