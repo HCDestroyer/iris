@@ -137,13 +137,10 @@ func TestCapacidadesDeIrisDeclaranFirmaV2(t *testing.T) {
 	}
 }
 
-// Iris 0.19.0 frente a los Argos reales: Argos 1.48 acepta hasta la 0.18.0 (422 a la 0.19.0: Iris baja
-// a la 0.18.0) y Argos con la firma v2 (argos-isp#525) acepta la 0.19.0. La marca capacidades.firma_v2
+// Iris frente a los Argos reales anteriores al directorio: Argos 1.48 acepta hasta la 0.18.0 (422 a la
+// 0.20.0: Iris baja a la 0.18.0) y Argos con la firma v2 (argos-isp#525), hasta la 0.19.0. La marca capacidades.firma_v2
 // de GET …/estado queda guardada en el conector (la lee el emisor de mensajería).
-func TestContratoIrisEsLa0190(t *testing.T) {
-	if argos.ContratoIris != "0.19.0" || argos.VersionesContrato[0] != argos.ContratoIris || argos.VersionesContrato[1] != "0.18.0" {
-		t.Fatalf("ContratoIris %s, versiones %v", argos.ContratoIris, argos.VersionesContrato[:2])
-	}
+func TestContratoFirmaV2ConLosArgosReales(t *testing.T) {
 	firmaV2 := func(e *entorno, id int64) *bool {
 		t.Helper()
 		var v *bool
@@ -170,7 +167,7 @@ func TestContratoIrisEsLa0190(t *testing.T) {
 		}
 		var rechazados []string
 		e.argos.con(func() { rechazados = append(rechazados, e.argos.rechazados...) })
-		if !slices.Equal(rechazados, []string{"0.19.0"}) {
+		if !slices.Equal(rechazados, []string{"0.20.0"}) {
 			t.Fatalf("rechazados %v", rechazados)
 		}
 		if v := firmaV2(e, id); v != nil {
@@ -178,7 +175,7 @@ func TestContratoIrisEsLa0190(t *testing.T) {
 		}
 	})
 
-	t.Run("Argos con la firma v2 acepta la 0.19.0", func(t *testing.T) {
+	t.Run("Argos con la firma v2 acepta hasta la 0.19.0", func(t *testing.T) {
 		e := nuevoEntorno(t)
 		e.argos.con(func() { e.argos.version = "1.49.0" })
 		_, id, _ := e.conectado()
@@ -195,7 +192,7 @@ func TestContratoIrisEsLa0190(t *testing.T) {
 		}
 		var rechazados []string
 		e.argos.con(func() { rechazados = append(rechazados, e.argos.rechazados...) })
-		if len(rechazados) != 0 {
+		if !slices.Equal(rechazados, []string{"0.20.0"}) {
 			t.Fatalf("rechazados %v", rechazados)
 		}
 		if v := firmaV2(e, id); v == nil || !*v {

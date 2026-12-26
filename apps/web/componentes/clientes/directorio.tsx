@@ -1,7 +1,7 @@
 "use client";
 
 import { Aviso, Boton, Cargando, InsigniaEstado, ListaOpciones } from "@iris/ui";
-import { ArrowLeft, Building2, CircleAlert, Headset, Mail, MapPin, Phone, RotateCw, Search, Server, X } from "lucide-react";
+import { ArrowLeft, Building2, CircleAlert, Copy, Headset, Mail, MapPin, Phone, RotateCw, Search, Server, X } from "lucide-react";
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { BotonVincularArgos } from "@/componentes/integraciones/abrir-argos";
 import { api, resolver } from "@/lib/api/cliente";
@@ -13,11 +13,13 @@ import {
     claveExterno,
     cuantosClientes,
     directorioVisible,
+    enOtraEmpresa,
     errorExterno,
     lineaExterna,
     lugarDe,
     nombresServidores,
     ordenarServiciosExternos,
+    personasDistintas,
     porConfirmar,
     PERMISO_DIRECTORIO,
     presentacionGeneral,
@@ -297,7 +299,7 @@ export function ResultadosDirectorio({
     const { estado, espera } = busqueda;
     if (!estado) return null;
     const grupos = estado.fase === "listo" ? estado.grupos : [];
-    const llegaron = grupos.reduce((n, g) => n + g.clientes.length, 0);
+    const llegaron = grupos.reduce((n, g) => n + personasDistintas(g.clientes), 0);
     const dudosos = porConfirmar(grupos).map((g) => g.servidor.nombre);
     const sinConfirmar = grupos.some((g) => g.servidor.estado === "ok" && !g.confirmado);
     const faltan = grupos.filter((g) => g.servidor.estado !== "ok").map((g) => g.servidor.nombre);
@@ -351,7 +353,7 @@ function GrupoDeServidor({ grupo: g, espera, alElegir, alReintentar }: { grupo: 
     const fallo = g.error ? errorExterno(g.error) : null;
     return (
         <section aria-label={s.nombre} data-grupo={s.servidorUid} data-estado-servidor={s.estado} className="border-t border-separador">
-            <CabeceraGrupo nombre={s.nombre} detalle={ok && g.clientes.length > 0 ? cuantosClientes(g.clientes.length, s.truncado || !g.confirmado) : null} />
+            <CabeceraGrupo nombre={s.nombre} detalle={ok && g.clientes.length > 0 ? cuantosClientes(personasDistintas(g.clientes), s.truncado || !g.confirmado) : null} />
             {!ok ? (
                 <NotaGrupo>
                     {g.reintentando ? (
@@ -377,7 +379,7 @@ function GrupoDeServidor({ grupo: g, espera, alElegir, alReintentar }: { grupo: 
                     <ListaOpciones
                         variante="filas"
                         etiqueta={`Clientes de ${s.nombre}`}
-                        opciones={g.clientes.map((c) => ({ valor: claveExterno(refDeFila(c)), texto: `${c.nombre}, ${c.codigo}, ${c.empresa.nombre}`, contenido: <OpcionExterna cliente={c} /> }))}
+                        opciones={g.clientes.map((c) => ({ valor: claveExterno(refDeFila(c)), texto: `${c.nombre}, ${c.codigo}, ${c.empresa.nombre}`, contenido: <OpcionExterna cliente={c} repetido={enOtraEmpresa(c, g.clientes)} /> }))}
                         alElegir={(clave) => {
                             const c = g.clientes.find((x) => claveExterno(refDeFila(x)) === clave);
                             if (c) alElegir(c);
@@ -390,7 +392,7 @@ function GrupoDeServidor({ grupo: g, espera, alElegir, alReintentar }: { grupo: 
     );
 }
 
-function OpcionExterna({ cliente: c }: { cliente: ClienteDirectorio }) {
+function OpcionExterna({ cliente: c, repetido }: { cliente: ClienteDirectorio; repetido: boolean }) {
     const estado = presentacionGeneral(c.estadoGeneral);
     const lugar = lugarDe(c);
     return (
@@ -409,6 +411,7 @@ function OpcionExterna({ cliente: c }: { cliente: ClienteDirectorio }) {
                 ) : null}
                 <Linea icono={Building2}>{c.empresa.nombre}</Linea>
             </span>
+            {repetido ? <Linea icono={Copy}>Mismo cliente en otra empresa</Linea> : null}
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span>{textoServicios(c)}</span>
                 {estado ? <InsigniaEstado tono={estado.tono} icono={estado.icono} texto={estado.texto} /> : null}
