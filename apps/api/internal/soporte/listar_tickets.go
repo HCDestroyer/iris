@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
@@ -36,8 +38,26 @@ type EntradaListarTickets struct {
 	TicketPadreID   int64  `query:"ticketPadreId" minimum:"0" doc:"Hijos de un incidente maestro"`
 	Q               string `query:"q" maxLength:"120" doc:"Busca en número, asunto y nombre de contacto"`
 
+	// Historial de un cliente de otro servidor Argos (contrato §16): siempre los tres juntos.
+	ServidorUID             string `query:"servidorUid" maxLength:"36" doc:"Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId"`
+	ClienteExternoEmpresaID int64  `query:"clienteExternoEmpresaId" minimum:"0" doc:"Id de la empresa en ese servidor. No es una empresa de Iris"`
+	ClienteExternoID        int64  `query:"clienteExternoId" minimum:"0" doc:"Id del cliente en ese servidor. No es clienteId"`
+
 	// desconocidos: los parámetros de consulta que la ruta no declara (los llena Resolve).
 	desconocidos []string
+}
+
+// filtroExterno: servidorUid, clienteExternoEmpresaId y clienteExternoId van juntos y nunca con clienteId.
+func (in EntradaListarTickets) filtroExterno() (uid uuid.UUID, hay bool, err error) {
+	if in.ServidorUID == "" && in.ClienteExternoID == 0 && in.ClienteExternoEmpresaID == 0 {
+		return uid, false, nil
+	}
+	u, errUID := uuid.Parse(in.ServidorUID)
+	if errUID != nil || in.ClienteExternoID <= 0 || in.ClienteExternoEmpresaID <= 0 || in.ClienteID != 0 || in.ServicioID != 0 {
+		return uid, false, nucleo.Validacion(nucleo.ErrorCampo{Field: "servidorUid",
+			Message: "servidorUid (UUID), clienteExternoEmpresaId y clienteExternoId van juntos, y no con clienteId ni servicioId", Rule: "cliente_externo"})
+	}
+	return u, true, nil
 }
 
 func filtro(v int64) *int64 {
@@ -66,6 +86,10 @@ func (m *Modulo) nuevoListarTickets() *auditoria.Caso[EntradaListarTickets, nucl
 			if err := nucleo.ExigirFiltroCliente(ctx, in.ClienteID, nucleo.PermTicketsListarTodos, "tickets"); err != nil {
 				return nucleo.Pagina[Ticket]{}, err
 			}
+			uid, externo, err := in.filtroExterno()
+			if err != nil {
+				return nucleo.Pagina[Ticket]{}, err
+			}
 			var antesDe int64
 			hay, err := nucleo.DecodificarCursor(in.Cursor, &antesDe)
 			if err != nil {
@@ -83,20 +107,34 @@ func (m *Modulo) nuevoListarTickets() *auditoria.Caso[EntradaListarTickets, nucl
 			if hay {
 				p.AntesDe = &antesDe
 			}
-			if q := strings.TrimSpace(in.Q); q != "" {
-				p.Q = &q
+			if texto := strings.TrimSpace(in.Q); texto != "" {
+				p.Q = &texto
+			}
+			q := soportebd.New(t)
+			if externo {
+				ids, err := q.TicketsDeFichaExterna(ctx, soportebd.TicketsDeFichaExternaParams{ServidorUid: uid,
+					EmpresaRemotaID: in.ClienteExternoEmpresaID, ClienteRemotoID: in.ClienteExternoID})
+				if err != nil {
+					return nucleo.Pagina[Ticket]{}, err
+				}
+				p.Externos = noNulo(ids) // ninguno = lista vacía, nunca «sin filtro»
 			}
 			if actor := contexto.ActorDe(ctx); actor.EsUsuario() {
 				p.ActorID = &actor.ID
 			}
-			filas, err := soportebd.New(t).ListarTickets(ctx, p)
+			filas, err := q.ListarTickets(ctx, p)
 			if err != nil {
 				return nucleo.Pagina[Ticket]{}, err
 			}
 			ahora := m.ahora()
-			return nucleo.Paginar(filas, in.Limite(),
+			r := nucleo.Paginar(filas, in.Limite(),
 				func(f soportebd.SoporteTicket) Ticket { return aTicket(f, ahora) },
-				func(f soportebd.SoporteTicket) []any { return []any{f.ID} }), nil
+				func(f soportebd.SoporteTicket) []any { return []any{f.ID} })
+			ts := make([]*Ticket, 0, len(r.Data))
+			for i := range r.Data {
+				ts = append(ts, &r.Data[i])
+			}
+			return r, conExternos(ctx, q, ts)
 		},
 	})
 }

@@ -18,9 +18,16 @@ async function sinDesbordar(page: Page) {
     expect(ancho).toBeLessThanOrEqual(0);
 }
 
+/** Sin sesión, el autologin pide confirmar la cuenta («Vas a entrar como …») antes de entrar. */
+async function confirmarEntrada(page: Page, nombre: string) {
+    await expect(page.getByRole("heading", { name: `Vas a entrar como ${nombre}` })).toBeVisible();
+    await page.getByRole("button", { name: `Continuar como ${nombre}` }).click();
+}
+
 /** Entra desde Argos con el ticket de Sofía (sesión sso) y espera el ticket de destino. */
 async function entrarDesdeArgos(page: Page) {
     await page.goto(`/sso/entrar#${TICKETS.sesion}`);
+    await confirmarEntrada(page, SOPORTE.nombre);
     await expect(page).toHaveURL(/\/tickets\/1$/);
 }
 
@@ -28,8 +35,9 @@ test.describe("/sso/entrar", () => {
     test("sesion: canjea sin cabeceras del panel, borra el ticket de la URL y va al destino", async ({ page }) => {
         const api = await simularApi(page);
         await entrarDesdeArgos(page);
-        expect(api.sso.canjes).toHaveLength(1);
+        expect(api.sso.canjes).toHaveLength(2);
         expect(api.sso.canjes[0]).toMatchObject({ cuerpo: { ticket: TICKETS.sesion }, csrf: false, empresa: false });
+        expect(api.sso.canjes[1]).toMatchObject({ cuerpo: { ticket: TICKETS.sesion, confirmar: true }, csrf: false, empresa: false });
         expect(page.url()).not.toContain(TICKETS.sesion);
         expect(api.sso.sesionesSSO.has(SOPORTE.correo)).toBe(true);
     });
@@ -37,12 +45,41 @@ test.describe("/sso/entrar", () => {
     test("un destino que no es interno (otra URL) lleva al inicio", async ({ page }) => {
         await simularApi(page);
         await page.goto(`/sso/entrar#${TICKETS.destinoExterno}`);
+        await confirmarEntrada(page, SOPORTE.nombre);
         await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+    });
+
+    test("confirmar_entrada: sin sesión no entra sola; «No soy yo» no consume el ticket ni entra", async ({ page }, info) => {
+        const api = await simularApi(page);
+        await page.goto(`/sso/entrar#${TICKETS.sesion}`);
+        await expect(page.getByRole("heading", { name: `Vas a entrar como ${SOPORTE.nombre}` })).toBeVisible();
+        await expect(page.getByText(`«${SOPORTE.nombre} (Argos)»`)).toBeVisible();
+        await expect(page.getByText("Si no abriste este enlace tú desde Argos, no continúes.")).toBeVisible();
+        await sinDesbordar(page);
+        await page.screenshot({ path: path.join(carpeta, `sso-confirmar-entrada-${info.project.name}.png`) });
+        expect(api.sso.sesionesSSO.has(SOPORTE.correo)).toBe(false);
+        await page.getByRole("button", { name: "No soy yo" }).click();
+        await expect(page).toHaveURL(/\/entrar$/);
+        expect(api.sso.canjes.map((c) => c.cuerpo.confirmar ?? false)).toEqual([false]);
+        expect(api.sso.sesionesSSO.has(SOPORTE.correo)).toBe(false);
+    });
+
+    test("si el enlace vence antes de confirmar, lo explica y ofrece «Volver a Argos»", async ({ page }) => {
+        await simularApi(page);
+        await page.goto("/entrar");
+        await page.goto(`/sso/entrar#${TICKETS.venceAlConfirmar}`);
+        await confirmarEntrada(page, SOPORTE.nombre);
+        await expect(page.getByRole("heading", { name: "El enlace de Argos venció" })).toBeVisible();
+        await expect(page.getByText("vale 60 segundos")).toBeVisible();
+        await sinDesbordar(page);
+        await page.getByRole("button", { name: "Volver a Argos" }).click();
+        await expect(page).toHaveURL(/\/entrar$/);
     });
 
     test("mfa: pide el código como el login y sigue al destino", async ({ page }) => {
         await simularApi(page);
         await page.goto(`/sso/entrar#${TICKETS.mfa}`);
+        await page.getByRole("button", { name: /^Continuar como / }).click();
         await expect(page.getByRole("heading", { name: "Verificación en dos pasos" })).toBeVisible();
         await page.getByLabel("Código de verificación").fill("000000");
         await page.getByRole("button", { name: "Verificar" }).click();

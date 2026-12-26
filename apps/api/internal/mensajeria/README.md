@@ -92,8 +92,10 @@ Emite (outbox; detalle en `.claude/integration/contratos/eventos.md`):
 
 Consume: `aviso.entregado`, `aviso.fallido`, `aviso.bloqueado` (solo los de origen `argos`) y `contacto.baja` (suscriptor
 `mensajeria.webhooks` en el relay de `cmd/worker`) para los webhooks hacia Argos (§6.6): cuerpo
-`{ id, evento, ocurrido_en, payload }`, `X-Webhook-Id` = `id` (el del evento del outbox), firma v1 con
-el secreto que Argos entregó en el canje, reintentos a 1 min, 5 min, 30 min, 2 h y 12 h, y solo al
+`{ id, evento, ocurrido_en, payload }`, `X-Webhook-Id` = `id` (el del evento del outbox, un UUID sin `.`), firma v1 con
+el secreto que Argos entregó en el canje (y, desde la 0.19.0 §1.6, también la v2 sobre el id, `v1=…,v2=…`, solo si
+Argos declara `capacidades.firma_v2` en `GET /integraciones/iris/estado`, guardada en `capacidades_firma_v2`; sin la
+marca, solo v1, y nunca deja de mandar la v1), reintentos a 1 min, 5 min, 30 min, 2 h y 12 h, y solo al
 conector Argos activo con contrato ≥ 0.6.0 (si no, `omitido`). Cada aviso emite un solo webhook final.
 `aviso.bloqueado` va solo a un conector con contrato ≥ 0.15.1 y con la empresa en su alcance.
 
@@ -328,8 +330,10 @@ Contrato completo: `.claude/integration/contratos/conversaciones.md`. Código en
   supervisor (`confirmar-cliente`). Sin verificar: ni plantillas fuera de ventana, ni boletas, ni
   promesas. Contactos de Iris: permiso por número (`mensajeria.consentimientos_numero`); `BAJA` por
   chat también lo registra (antes de guardar el mensaje).
-- **Medios:** el tipo de un medio entrante sale de sus bytes (`http.DetectContentType`); las boletas
-  solo aceptan JPEG, PNG, WebP o PDF por firma.
+- **Medios:** el tipo de un medio entrante sale de sus bytes (`http.DetectContentType`); un tipo
+  activo (HTML, SVG, XHTML, XML, JavaScript) se guarda como `application/octet-stream` y se descarga
+  siempre como archivo (`attachment`, `nosniff`, CSP `sandbox`). Las boletas solo aceptan JPEG, PNG,
+  WebP o PDF por firma.
 - **Varios números en una app de Meta:** configura `override_callback_uri` por número en Meta
   (`…/canales/{id}/webhook`). Un cambio de otro `phone_number_id` que llegue a un canal se pasa al
   canal activo de ese número solo si es de la misma empresa y comparte el `app_secret` que verificó
@@ -615,7 +619,12 @@ si se envió igual o editada). No registra pagos, promesas ni reconexiones.
   sin leer `ANTHROPIC_*` del entorno). Interfaz
   `Proveedor` (`Generar`, `Modelos`); los adaptadores no tienen reglas de negocio. La clave se cifra
   con `IRIS_CLAVE_CIFRADO` (`DatosAsociadosAsistente`, rota con `iris clave rotar`) y nunca sale.
-- **Red (SSRF):** solo http/https sin credenciales ni parámetros; IP privadas sí; loopback solo con
+- **Red (SSRF):** solo http/https sin credenciales ni parámetros; IP privadas sí, pero solo dentro de
+  `IRIS_ASISTENTE_REDES_PERMITIDAS` si la hay (vacía = cualquier privada) y nunca en la subred del
+  compose (`IRIS_RED_COMPOSE`, los servicios de la instalación; `RedIA`; la misma red se bloquea
+  también para el AMI y el WSS de la centralita y el Servidor de IA, `redInstalacion`; una 6to4 vale
+  por su IPv4 embebida); una falla de probar o listar modelos responde a los 12 s fijos
+  (`RetardoFallaPruebaIA`, sin oráculo de tiempo); loopback solo con
   `IRIS_ASISTENTE_PERMITIR_LOOPBACK`; link-local, metadata (AWS, GCP, Azure, Alibaba), NAT64, Teredo,
   IPv4-compatible, 6to4 con IPv4 bloqueada, sin especificar y multicast nunca. Se revisa al guardar y
   en cada conexión (después del DNS, `controlIA`). Ninguna redirección se sigue (`sinRedirecciones`:

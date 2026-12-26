@@ -138,6 +138,9 @@ type ErrorRemoto struct {
 	// §14.3), de primer nivel o dentro de `extensions`. Solo identificadores (serie y MAC con letras,
 	// dígitos y `:._-`, hasta 64): nunca texto libre ni la clave. nil si no vino o no se entiende.
 	EquipoActual *EquipoActual
+	// Servidor: `extensions.servidor { estado, motivo }` del 503 servidor_no_disponible (contrato 0.20.0
+	// §16.7), solo sus dos códigos simples. nil si no vino.
+	Servidor *ServidorProblema
 
 	reintentarEn time.Duration
 	causa        error
@@ -523,6 +526,7 @@ func (c *Cliente) errorDeRespuesta(resp *http.Response, crudo []byte) *ErrorRemo
 		e.Codigo = codigoDeProblema(p.Code, p.Type)
 		e.Extensiones = extensionesDe(crudo)
 		e.EquipoActual = equipoActualDe(crudo)
+		e.Servidor = servidorProblemaDe(crudo)
 		for i, f := range p.Errors {
 			if i >= 20 {
 				break
@@ -602,6 +606,34 @@ func extensionesDe(crudo []byte) map[string]string {
 		return nil
 	}
 	return out
+}
+
+// ServidorProblema: por qué un servidor del directorio no dejó leer (0.20.0 §16.7).
+type ServidorProblema struct {
+	Estado string
+	Motivo string
+}
+
+// servidorProblemaDe lee `servidor` de `extensions`; un valor que no es un código simple queda vacío.
+func servidorProblemaDe(crudo []byte) *ServidorProblema {
+	var todo struct {
+		Extensions struct {
+			Servidor *struct {
+				Estado *string `json:"estado"`
+				Motivo *string `json:"motivo"`
+			} `json:"servidor"`
+		} `json:"extensions"`
+	}
+	if json.Unmarshal(crudo, &todo) != nil || todo.Extensions.Servidor == nil {
+		return nil
+	}
+	codigo := func(s *string) string {
+		if s == nil || !codigoSimple.MatchString(*s) {
+			return ""
+		}
+		return *s
+	}
+	return &ServidorProblema{Estado: codigo(todo.Extensions.Servidor.Estado), Motivo: codigo(todo.Extensions.Servidor.Motivo)}
 }
 
 // EquipoActual es el aparato que Argos tiene hoy en un rol del servicio (0.16.0 §14.3).

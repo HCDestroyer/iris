@@ -151,6 +151,11 @@ type Modulo struct {
 	VerCapacidades       *auditoria.Caso[struct{}, CapacidadesConector]
 	RegistrarCertificado *auditoria.Caso[EntradaCertificado, ResultadoCertificado]
 
+	// Directorio de clientes entre varios Argos (contrato 0.20.0 §16): directorio.go.
+	ServidoresDirectorio *ServidoresDirectorio
+	BuscarDirectorio     *BuscarDirectorio
+	LeerDirectorio       *LeerDirectorio
+
 	// capMensajeria: capacidades.mensajeria[] (0.15.0 §13.3); la conecta cmd/iris.
 	capMensajeria DeclararMensajeria
 }
@@ -191,6 +196,8 @@ func Nuevo(cfg Config) *Modulo {
 		RutaAutorizar:     "/integraciones/iris/autorizar",
 		RegistrarEmpresas: true, RedesPermitidas: cfg.RedesPermitidas, Origenes: cfg.Origenes, Etiqueta: "Argos",
 		Timeout: cfg.Timeout, Intentos: cfg.Intentos, Espera: cfg.Espera,
+		// 0.19.0 §1.6: el receptor acepta la firma v2 (y lo anuncia con capacidades.firma_v2).
+		FirmaV2: true,
 		// Primera carga de zonas y routers e informe del contrato (0.5.0), en la transacción de la
 		// activación (también al reconectar: el conector nuevo se activa).
 		AlActivar: func(ctx context.Context, tx pgx.Tx, conectorID int64) error {
@@ -254,6 +261,7 @@ func Nuevo(cfg Config) *Modulo {
 	m.VerCapacidades = nuevoVerCapacidades(m)
 	m.prepararPortal, m.cerrarPortal = nuevoPrepararPortal(m), nuevoCerrarPortal(m)
 	m.RegistrarCertificado = nuevoRegistrarCertificado()
+	m.ServidoresDirectorio, m.BuscarDirectorio, m.LeerDirectorio = nuevoServidoresDirectorio(m), nuevoBuscarDirectorio(m), nuevoLeerDirectorio(m)
 	return m
 }
 

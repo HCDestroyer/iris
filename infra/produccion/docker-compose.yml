@@ -38,6 +38,9 @@ x-api-env: &api-env
   IRIS_S3_ENDPOINT: http://minio:9000
   IRIS_S3_REGION: ${IRIS_S3_REGION:-us-east-1}
   IRIS_S3_PATH_STYLE: 'true'
+  # The compose subnet: per-IP limits never count its addresses (the gateway, when the host proxy is
+  # not in IRIS_PROXIES_CONFIABLES), and the AI assistant, the PBX and the AI server can never point there.
+  IRIS_RED_COMPOSE: ${IRIS_RED_COMPOSE:-172.28.10.0/24}
   # Street routing is only for api and worker (x-api-env-rutas). Fixed empty here, over the env_file, so
   # that turning it on does not recreate mensajeria nor migrar.
   IRIS_OSRM: ''

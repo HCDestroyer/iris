@@ -1547,6 +1547,47 @@
         ],
         "type": "object"
       },
+      "AjustesSeguridad": {
+        "additionalProperties": false,
+        "properties": {
+          "actualizadoEn": {
+            "description": "Cuándo se cambió por última vez (ausente si nunca)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "actualizadoPor": {
+            "description": "Quién lo cambió por última vez (ausente: valor de la instalación o la consola)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "adminsSinMfa": {
+            "description": "Personas activas con permisos de administración (o empresas.todas) que entran con contraseña y no tienen MFA",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mfaDisponible": {
+            "description": "false: el servidor no tiene IRIS_CLAVE_CIFRADO; nadie puede configurar el MFA y no se exige aunque esté encendido",
+            "type": "boolean"
+          },
+          "mfaObligatorioAdmins": {
+            "description": "true: los administradores que entran con contraseña sin MFA solo pueden configurarlo (403 mfa_requerido en lo demás)",
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mfaObligatorioAdmins",
+          "version",
+          "mfaDisponible",
+          "adminsSinMfa"
+        ],
+        "type": "object"
+      },
       "AjustesSolicitudes": {
         "additionalProperties": false,
         "properties": {
@@ -4443,11 +4484,12 @@
             "$ref": "#/components/schemas/EntrarComoSSO"
           },
           "estado": {
-            "description": "sesion: entró (o se reutilizó la sesión del mismo usuario); mfa: falta POST /api/v1/sesion/mfa; vincular: inicia sesión, confirma y POST /api/v1/sso/vincular; confirmar_cambio: el navegador tiene la sesión de otro usuario (repetir con confirmar: true)",
+            "description": "sesion: entró (o se reutilizó la sesión del mismo usuario); mfa: falta POST /api/v1/sesion/mfa; vincular: inicia sesión, confirma y POST /api/v1/sso/vincular; confirmar_entrada: sin sesión, mostrar «Vas a entrar como …» y repetir con confirmar: true; confirmar_cambio: el navegador tiene la sesión de otro usuario (repetir con confirmar: true)",
             "enum": [
               "sesion",
               "mfa",
               "vincular",
+              "confirmar_entrada",
               "confirmar_cambio"
             ],
             "type": "string"
@@ -4609,6 +4651,10 @@
             "description": "Contrato 0.16.2 (§13.2): Iris acepta las causas acs_sin_parametro y acs_fallo en servicio.corte_manual_*; en false, Argos manda catv_no_soportado y smartolt_fallo en su lugar",
             "type": "boolean"
           },
+          "firma_v2": {
+            "description": "Contrato 0.19.0 (§1.6): Iris acepta la firma v2 en los webhooks Argos → Iris (si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan). Argos manda v1=…,v2=… solo con la marca en true",
+            "type": "boolean"
+          },
           "mensajeria": {
             "description": "Contrato 0.15.0 §13.3 (solo en GET …/capacidades, a un Argos ≥ 0.15.0): por empresa del alcance del conector, los canales por los que Iris entrega recordatorios y los códigos de §6.3 aprobados en cada uno. Ausente = entrega_auto false para todas",
             "items": {
@@ -4638,7 +4684,8 @@
           "adjuntos_ticket",
           "tipo_servicio",
           "corte_manual",
-          "corte_manual_causas_acs"
+          "corte_manual_causas_acs",
+          "firma_v2"
         ],
         "type": "object"
       },
@@ -5844,6 +5891,242 @@
         },
         "type": "object"
       },
+      "ClienteDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "Id en ese servidor: NO es un cliente del Argos conectado. La ficha se identifica con (servidorUid, empresa.id, clienteId)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "coincidencia": {
+            "enum": [
+              "nombre",
+              "telefono",
+              "codigo"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/EmpresaDirectorio"
+          },
+          "estadoGeneral": {
+            "enum": [
+              "suspendido",
+              "limitado",
+              "pendiente_instalacion",
+              "activo",
+              "retirado",
+              "sin_servicios"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grupo": {
+            "description": "Vale solo dentro de esta respuesta",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grupoTipo": {
+            "enum": [
+              "misma_ficha",
+              "misma_persona",
+              "misma_empresa",
+              "posible"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "serviciosTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviciosTotalCliente": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servidorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servidorNombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "telefonoFinal": {
+            "description": "Los últimos 4 dígitos",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "empresa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servidorId",
+          "servidorUid",
+          "servidorNombre",
+          "empresa",
+          "clienteId",
+          "codigo",
+          "nombre",
+          "tipo",
+          "estadoGeneral",
+          "serviciosTotal",
+          "serviciosTotalCliente",
+          "zona",
+          "municipio",
+          "telefonoFinal",
+          "coincidencia",
+          "grupo",
+          "grupoTipo"
+        ],
+        "type": "object"
+      },
+      "ClienteExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "anonimizado": {
+            "description": "true: su servidor dijo que ya no existe; solo quedan los ids y los nombres del servidor y la empresa",
+            "type": "boolean"
+          },
+          "clienteId": {
+            "description": "Cliente en ese servidor: NO es un cliente del Argos conectado",
+            "format": "int64",
+            "type": "integer"
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresaId": {
+            "description": "Empresa en ese servidor: no es una empresa de Iris",
+            "format": "int64",
+            "type": "integer"
+          },
+          "empresaNombre": {
+            "type": "string"
+          },
+          "leidoEn": {
+            "description": "Cuándo se leyó de su servidor",
+            "format": "date-time",
+            "type": "string"
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio": {
+            "$ref": "#/components/schemas/ServicioExterno",
+            "description": "El servicio elegido; ausente si no se eligió uno"
+          },
+          "servidorNombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "soloAtencion": {
+            "description": "Siempre true: sin cobros, activaciones, equipos ni portal",
+            "type": "boolean"
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "empresa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servidorUid",
+          "servidorNombre",
+          "empresaId",
+          "empresaNombre",
+          "clienteId",
+          "codigo",
+          "nombre",
+          "tipo",
+          "zona",
+          "municipio",
+          "telefono",
+          "correo",
+          "soloAtencion",
+          "leidoEn",
+          "anonimizado"
+        ],
+        "type": "object"
+      },
       "ClientePortal": {
         "additionalProperties": false,
         "properties": {
@@ -6503,7 +6786,7 @@
         "additionalProperties": false,
         "properties": {
           "clave": {
-            "description": "Identificador estable: api, postgres, redis, cola:\u003cnombre\u003e, outbox, worker, mensajeria, turn, cron:\u003ctrabajo\u003e, respaldos, cpu, memoria, disco, disco_base",
+            "description": "Identificador estable: api, postgres, redis, ip_clientes, cola:\u003cnombre\u003e, outbox, worker, mensajeria, turn, cron:\u003ctrabajo\u003e, respaldos, cpu, memoria, disco, disco_base",
             "type": "string"
           },
           "desde": {
@@ -7470,6 +7753,113 @@
           "activas",
           "revision",
           "atender"
+        ],
+        "type": "object"
+      },
+      "ContrasenaCambiada": {
+        "additionalProperties": false,
+        "properties": {
+          "activo": {
+            "type": "boolean"
+          },
+          "actualizadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cambioContrasenaRequerido": {
+            "description": "Solo presente (true) si tiene una contraseña temporal: hasta cambiarla (POST /api/v1/yo/contrasena) su sesión solo puede cambiarla, ver /yo o cerrar sesión (403 cambio_contrasena_requerido)",
+            "type": "boolean"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "empresas": {
+            "description": "Empresas de Argos asignadas al usuario (ids). Con el permiso empresas.todas opera además en todas",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mfaActivo": {
+            "description": "Tiene TOTP activo",
+            "type": "boolean"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/AsignacionRol"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sesionesCerradas": {
+            "description": "Otras sesiones del usuario que se cerraron (la actual sigue)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "integracion"
+            ],
+            "type": "string"
+          },
+          "tokensConservados": {
+            "description": "Tokens que no se revocaron porque los usa un conector activo de Argos u Horus",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tokensRevocados": {
+            "description": "Tokens iris_pat_ del usuario que se revocaron",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "vinculosSsoBorrados": {
+            "description": "Vínculos de autologin desde Argos que se borraron (el próximo «Ver en Iris» pide vincular otra vez)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sesionesCerradas",
+          "tokensRevocados",
+          "tokensConservados",
+          "vinculosSsoBorrados",
+          "id",
+          "nombre",
+          "correo",
+          "tipo",
+          "activo",
+          "mfaActivo",
+          "roles",
+          "empresas",
+          "version",
+          "creadoEn",
+          "actualizadoEn"
         ],
         "type": "object"
       },
@@ -10351,6 +10741,58 @@
         ],
         "type": "object"
       },
+      "DisponibilidadDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "detalle": {
+            "description": "Qué hacer, para mostrar",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disponible": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "description": "null si está disponible. sin_conector, contrato y capacidad_apagada: la instalación no lo tiene (no mostrar la opción); los demás: mostrar detalle",
+            "enum": [
+              "sin_conector",
+              "contrato",
+              "capacidad_apagada",
+              "sin_vinculo",
+              "usuario_inactivo",
+              "sin_permiso_argos",
+              "sin_alcance",
+              "sin_otros_servidores",
+              "iris_apagado",
+              "argos_no_disponible",
+              "argos_rechazo"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servidores": {
+            "description": "Los otros servidores (nunca el del Argos conectado)",
+            "items": {
+              "$ref": "#/components/schemas/ServidorDirectorio"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "disponible",
+          "motivo",
+          "detalle",
+          "servidores"
+        ],
+        "type": "object"
+      },
       "Dispositivo": {
         "additionalProperties": false,
         "properties": {
@@ -10707,6 +11149,24 @@
           "id",
           "nombre",
           "nit"
+        ],
+        "type": "object"
+      },
+      "EmpresaDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id en ese servidor: no es una empresa de Iris",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre"
         ],
         "type": "object"
       },
@@ -12559,6 +13019,35 @@
         },
         "type": "object"
       },
+      "EntradaBuscarDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "limite": {
+            "description": "Filas por servidor, de 1 a 20 (20 por defecto)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "q": {
+            "description": "Nombre, teléfono o código; de 3 a 100 caracteres. Nunca queda guardado",
+            "type": "string"
+          },
+          "servidores": {
+            "description": "Ids de GET /directorio/servidores; sin él, todos los otros servidores. «Reintentar» manda solo el que falló",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
       "EntradaCambiarActivoRol": {
         "additionalProperties": false,
         "properties": {
@@ -12908,7 +13397,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmar": {
-            "description": "true tras estado confirmar_cambio: cerrar la sesión del otro usuario y entrar",
+            "description": "true tras estado confirmar_entrada o confirmar_cambio: entrar (cerrando la sesión del otro usuario, si la hay)",
             "type": "boolean"
           },
           "ticket": {
@@ -13073,6 +13562,43 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "EntradaClienteExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "clienteId de la búsqueda (el cliente en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "empresaId": {
+            "description": "empresa.id de la búsqueda (la empresa en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "servicioId": {
+            "description": "servicios[].id de la ficha leída (el servicio en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "servidorUid": {
+            "description": "servidorUid de la búsqueda",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "servidorUid",
+          "empresaId",
+          "clienteId"
         ],
         "type": "object"
       },
@@ -14590,6 +15116,10 @@
             "minimum": 1,
             "type": "integer"
           },
+          "clienteExterno": {
+            "$ref": "#/components/schemas/EntradaClienteExterno",
+            "description": "Cliente de otro servidor Argos (POST /directorio/buscar), en lugar de clienteId y servicioId (los dos: 422). Exige clientes.directorio y una persona con su sesión. Iris lee la ficha de su servidor antes de crear y copia nombre, teléfono y correo al contacto (lo que venga en contacto manda). Un cliente del Argos conectado: 422 cliente_propio"
+          },
           "clienteId": {
             "description": "Cliente en Argos",
             "format": "int64",
@@ -14916,6 +15446,25 @@
         "required": [
           "estado",
           "version"
+        ],
+        "type": "object"
+      },
+      "EntradaEditarAjustesSeguridad": {
+        "additionalProperties": false,
+        "properties": {
+          "mfaObligatorioAdmins": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Versión leída; si cambió, 409",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "mfaObligatorioAdmins"
         ],
         "type": "object"
       },
@@ -16516,6 +17065,44 @@
         },
         "required": [
           "hastaMensajeId"
+        ],
+        "type": "object"
+      },
+      "EntradaLeerDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "clienteId de la búsqueda (el cliente en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "empresaId": {
+            "description": "empresa.id de la búsqueda (la empresa en ese servidor)",
+            "format": "int64",
+            "maximum": 1000000000000000000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nivel": {
+            "description": "Sin él, el mayor que la persona pueda leer (servicios y, si no, basica)",
+            "enum": [
+              "basica",
+              "servicios"
+            ],
+            "type": "string"
+          },
+          "servidorUid": {
+            "description": "servidorUid de la búsqueda",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "servidorUid",
+          "empresaId",
+          "clienteId"
         ],
         "type": "object"
       },
@@ -21991,6 +22578,146 @@
           "estadoCuentaError",
           "stale",
           "sincronizadoEn"
+        ],
+        "type": "object"
+      },
+      "FichaDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "clienteId": {
+            "description": "Id en ese servidor: NO es un cliente del Argos conectado",
+            "format": "int64",
+            "type": "integer"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "correo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "description": "Solo en vivo: Iris no la guarda",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresa": {
+            "$ref": "#/components/schemas/EmpresaDirectorio"
+          },
+          "estadoGeneral": {
+            "enum": [
+              "suspendido",
+              "limitado",
+              "pendiente_instalacion",
+              "activo",
+              "retirado",
+              "sin_servicios"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leidoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "movil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nivel": {
+            "enum": [
+              "basica",
+              "servicios"
+            ],
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "referencia": {
+            "description": "Solo en vivo: Iris no la guarda",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicios": {
+            "description": "null con nivel basica",
+            "items": {
+              "$ref": "#/components/schemas/ServicioDirectorio"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "serviciosTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servidorNombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "empresa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "servidorUid",
+          "servidorNombre",
+          "empresa",
+          "nivel",
+          "clienteId",
+          "codigo",
+          "nombre",
+          "tipo",
+          "estadoGeneral",
+          "serviciosTotal",
+          "zona",
+          "municipio",
+          "telefono",
+          "movil",
+          "correo",
+          "direccion",
+          "referencia",
+          "servicios",
+          "leidoEn"
         ],
         "type": "object"
       },
@@ -31338,6 +32065,7 @@
           "chat.enviar",
           "chat.supervisar",
           "chat.ver",
+          "clientes.directorio",
           "clientes.estado_cuenta",
           "clientes.ver",
           "contratos.crear",
@@ -31491,6 +32219,8 @@
           "rutas.proponer",
           "rutas.publicar",
           "rutas.ver",
+          "seguridad.configurar",
+          "seguridad.ver",
           "servicios.cambiar_wifi",
           "servicios.ver_equipo",
           "servicios.ver_red",
@@ -35550,6 +36280,38 @@
         ],
         "type": "object"
       },
+      "RefrescoClienteExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "detalle": {
+            "description": "Por qué no se actualizó, para mostrar",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resultado": {
+            "description": "actualizado: se leyó de su servidor. vigente: la copia tiene 15 minutos o menos. sin_permiso: quien mira no puede leerlo (sigue viendo la copia). no_disponible: no se pudo leer; la copia se conserva. anonimizado: ya no existe en su servidor",
+            "enum": [
+              "actualizado",
+              "vigente",
+              "sin_permiso",
+              "no_disponible",
+              "anonimizado"
+            ],
+            "type": "string"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/Ticket"
+          }
+        },
+        "required": [
+          "resultado",
+          "detalle",
+          "ticket"
+        ],
+        "type": "object"
+      },
       "RegistroQR": {
         "additionalProperties": false,
         "properties": {
@@ -36552,6 +37314,39 @@
           "data",
           "nextCursor",
           "stale"
+        ],
+        "type": "object"
+      },
+      "ResultadoDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "completa": {
+            "description": "false: falta al menos un servidor (o una fila que Iris no entendió). Nunca mostrar «sin resultados» ni un total como completos: mostrar lo que llegó, qué servidores faltan y «Reintentar»",
+            "type": "boolean"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ClienteDirectorio"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "servidores": {
+            "items": {
+              "$ref": "#/components/schemas/ServidorConsultado"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "servidores",
+          "completa"
         ],
         "type": "object"
       },
@@ -38634,6 +39429,67 @@
         ],
         "type": "object"
       },
+      "ServicioDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "desde": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "enum": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Id en ese servidor",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "tipo",
+          "estado",
+          "plan",
+          "direccion",
+          "desde"
+        ],
+        "type": "object"
+      },
       "ServicioEliminado": {
         "additionalProperties": false,
         "properties": {
@@ -38677,6 +39533,48 @@
           "codigo",
           "planNombre",
           "eliminadoEn"
+        ],
+        "type": "object"
+      },
+      "ServicioExterno": {
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "enum": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Id en ese servidor: no es un servicio del Argos conectado",
+            "format": "int64",
+            "type": "integer"
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "plan",
+          "estado"
         ],
         "type": "object"
       },
@@ -38862,6 +39760,120 @@
           "zonaNombre",
           "estado",
           "sincronizadoEn"
+        ],
+        "type": "object"
+      },
+      "ServidorConsultado": {
+        "additionalProperties": false,
+        "properties": {
+          "estado": {
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "en_pausa"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "motivo": {
+            "enum": [
+              "timeout",
+              "error",
+              "limite",
+              "credencial_revocada",
+              "no_expuesto",
+              "uid_cambiado",
+              "version",
+              "circuito_abierto"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "resultados": {
+            "description": "Filas que se muestran de ese servidor; null si no respondió",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "servidorUid": {
+            "type": "string"
+          },
+          "truncado": {
+            "description": "Hay más: afinar la búsqueda",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "servidorUid",
+          "nombre",
+          "estado",
+          "motivo",
+          "resultados",
+          "truncado"
+        ],
+        "type": "object"
+      },
+      "ServidorDirectorio": {
+        "additionalProperties": false,
+        "properties": {
+          "estado": {
+            "description": "El último conocido; null si nadie lo ha consultado",
+            "enum": [
+              "ok",
+              "sin_respuesta",
+              "sin_acceso",
+              "incompatible",
+              "en_pausa"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Id de la conexión en el Argos conectado: vale solo para esta sesión (para servidores[] y «Reintentar»)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nivelMaximo": {
+            "description": "Hasta dónde puede leer la persona; una empresa concreta puede permitir menos. null = Argos no lo dijo",
+            "enum": [
+              "resultado",
+              "basica",
+              "servicios"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "servidorUid": {
+            "description": "Identidad estable del servidor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "servidorUid",
+          "nombre",
+          "nivelMaximo",
+          "estado"
         ],
         "type": "object"
       },
@@ -40974,6 +41986,10 @@
               "null"
             ]
           },
+          "clienteExterno": {
+            "$ref": "#/components/schemas/ClienteExterno",
+            "description": "La copia del cliente de otro servidor Argos; ausente si el ticket no es de uno"
+          },
           "clienteId": {
             "description": "Cliente en Argos",
             "format": "int64",
@@ -41096,6 +42112,10 @@
           },
           "slaRespuesta": {
             "$ref": "#/components/schemas/RelojSLA"
+          },
+          "soloAtencion": {
+            "description": "true: el cliente es de otro servidor Argos (clienteExterno). Sin cobros, activaciones, equipos ni portal; clienteId y servicioId son null",
+            "type": "boolean"
           },
           "ticketPadreId": {
             "description": "Incidente maestro",
@@ -43485,6 +44505,10 @@
             "description": "Solo para admin global (empresas.adoptar): hay empresas registradas y quedan datos operativos con empresa_id null, que nadie ve; se asignan con POST /empresas/{id}/adoptar-sin-empresa. false para los demás",
             "type": "boolean"
           },
+          "mfaPorConfigurar": {
+            "description": "true: tu usuario tiene permisos de administración, no tiene MFA y la instalación lo exige; hasta configurarlo (POST /api/v1/yo/mfa y /activar), lo demás responde 403 mfa_requerido",
+            "type": "boolean"
+          },
           "modoEmpresa": {
             "description": "activa: hay empresa activa; por_elegir: tiene varias y falta X-Iris-Empresa (lo operativo responde 422 empresa_requerida); sin_empresa: no tiene ninguna asignada (lo operativo responde 403 sin_empresa); sin_conector: no hay empresas registradas y se trabaja con empresa_id null",
             "enum": [
@@ -43525,7 +44549,8 @@
           "empresas",
           "modoEmpresa",
           "todasLasEmpresas",
-          "hayDatosSinEmpresa"
+          "hayDatosSinEmpresa",
+          "mfaPorConfigurar"
         ],
         "type": "object"
       },
@@ -44421,7 +45446,7 @@
     },
     "/api/v1/adjuntos/{id}/subida": {
       "head": {
-        "description": "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset.",
+        "description": "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset. Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, 404.",
         "operationId": "consultarSubidaAdjunto",
         "parameters": [
           {
@@ -44537,7 +45562,7 @@
         "x-permiso": "adjuntos.subir"
       },
       "patch": {
-        "description": "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Cuerpo crudo `application/offset+octet-stream` (415 si no). Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 `almacen_no_disponible`: repite el PATCH con Upload-Offset = tamaño y sin cuerpo. Completo emite `adjunto.completado`.",
+        "description": "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, aunque pueda subir a la misma entidad, 404. Cuerpo crudo `application/offset+octet-stream` (415 si no). Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 `almacen_no_disponible`: repite el PATCH con Upload-Offset = tamaño y sin cuerpo. Completo emite `adjunto.completado`.",
         "operationId": "subirParteAdjunto",
         "parameters": [
           {
@@ -51304,6 +52329,319 @@
         ]
       }
     },
+    "/api/v1/directorio/buscar": {
+      "post": {
+        "description": "Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Es `POST` para que el texto no vaya en la URL; no queda guardado en ningún lado (la `Idempotency-Key` se ignora). El servidor propio no se busca aquí (`GET /clientes`). Un servidor que falla no hace fallar la búsqueda: con `completa: false` se muestra lo que llegó y «Reintentar» repite con `servidores: [id]`. Auditada: servidores, estados y cuántas filas. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).",
+        "operationId": "buscarDirectorio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaBuscarDirectorio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoDirectorio"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Buscar clientes en los otros servidores Argos",
+        "tags": [
+          "clientes"
+        ],
+        "x-permiso": "clientes.directorio"
+      }
+    },
+    "/api/v1/directorio/clientes/leer": {
+      "post": {
+        "description": "Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado`; 503 `directorio_servidor_sin_respuesta`. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).",
+        "operationId": "leerClienteDirectorio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaLeerDirectorio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaDirectorio"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Leer en vivo la ficha de un cliente de otro servidor Argos",
+        "tags": [
+          "clientes"
+        ],
+        "x-permiso": "clientes.directorio"
+      }
+    },
+    "/api/v1/directorio/servidores": {
+      "get": {
+        "description": "Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Siempre responde 200 con `disponible` o el `motivo` y el `detalle` de qué hacer: el panel muestra u oculta la opción sin errores.",
+        "operationId": "servidoresDirectorio",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisponibilidadDirectorio"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Otros servidores Argos en los que puedes buscar clientes",
+        "tags": [
+          "clientes"
+        ],
+        "x-permiso": "clientes.directorio"
+      }
+    },
     "/api/v1/dispositivos": {
       "get": {
         "description": "Una persona con sesión de la app o token propio (un usuario de integración: 403). Solo los tuyos, en la empresa activa. Contrato: `.claude/integration/contratos/push.md`.",
@@ -52212,7 +53550,7 @@
     },
     "/api/v1/encuestas/publica/consultar": {
       "post": {
-        "description": "Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), 429 `demasiados_intentos` con `Retry-After`, sin tocar la base.",
+        "description": "Sin sesión (la cookie del panel no cuenta aquí). El token va en el cuerpo, nunca en la ruta. Datos mínimos (número del ticket u orden, fecha, empresa, estado `pendiente`, `respondida`, `vencida` o `anulada`); nada personal. Token inválido: 404 `encuesta_no_encontrada` (no se audita); pasados 1000 tokens inválidos por minuto (de todos), los inválidos responden 429 `demasiados_intentos` con `Retry-After`, pero un token válido siempre entra. Pasados 30 tokens inválidos en 10 minutos desde una IP (la real; no cuentan la red del compose ni los proxies), los inválidos de esa IP responden 429 `demasiados_intentos`; un token válido entra igual.",
         "operationId": "consultarEncuestaPublica",
         "requestBody": {
           "content": {
@@ -56468,7 +57806,7 @@
     },
     "/api/v1/integraciones/argosisp/webhook/{conector_id}": {
       "post": {
-        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
+        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. Con Argos (contrato 0.19.0 §1.6) también `v2=\u003chex\u003e` sobre `\"\u003cX-Webhook-Id\u003e.\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
         "operationId": "webhookArgos",
         "parameters": [
           {
@@ -56500,11 +57838,11 @@
             }
           },
           {
-            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
             "in": "header",
             "name": "X-Webhook-Signature",
             "schema": {
-              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
               "type": "string"
             }
           }
@@ -58144,7 +59482,7 @@
     },
     "/api/v1/integraciones/horus/webhook/{conector_id}": {
       "post": {
-        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
+        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. Con Argos (contrato 0.19.0 §1.6) también `v2=\u003chex\u003e` sobre `\"\u003cX-Webhook-Id\u003e.\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
         "operationId": "webhookHorus",
         "parameters": [
           {
@@ -58176,11 +59514,11 @@
             }
           },
           {
-            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
             "in": "header",
             "name": "X-Webhook-Signature",
             "schema": {
-              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
               "type": "string"
             }
           }
@@ -85724,7 +87062,7 @@
     },
     "/api/v1/mensajeria/telefono/timbres/{id}/rechazar": {
       "post": {
-        "description": " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, 429 `demasiados_intentos` con `Retry-After`); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).",
+        "description": " Sin sesión: lo manda el botón «Rechazar» de la notificación con la `clave` que trajo el push de esa llamada (solo sirve para rechazar ese timbre mientras suena). La Issabel recibe 486, como «Rechazar» del panel. Sin una clave válida, siempre 404 `timbre_no_encontrado` (no se auditan; pasadas 60 por minuto en el proceso, las inválidas responden 429 `demasiados_intentos` con `Retry-After`, pero una clave válida siempre entra; pasadas 10 claves inválidas en 10 minutos desde una IP, las inválidas de esa IP responden 429; la red del compose y los proxies no cuentan); 410 `timbre_terminado` solo con la clave correcta y el timbre que ya no suena o venció. Contrato: `.claude/integration/contratos/voz.md` §3.12 (E4c fase 4).",
         "operationId": "rechazarTimbre",
         "parameters": [
           {
@@ -100204,6 +101542,180 @@
         ]
       }
     },
+    "/api/v1/seguridad/ajustes": {
+      "get": {
+        "description": "Permiso: `seguridad.ver`. Si se exige MFA a los administradores (personas con algún permiso de administración o `empresas.todas` que entran con contraseña) y cuántos no lo tienen (`adminsSinMfa`). Es de toda la instalación: exige además `empresas.todas` sin límite (403). Encendido en una instalación nueva; apagado en las que ya existían al llegar esta versión.",
+        "operationId": "verAjustesSeguridad",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesSeguridad"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ver los ajustes de seguridad del acceso",
+        "tags": [
+          "identidad"
+        ],
+        "x-permiso": "seguridad.ver"
+      }
+    },
+    "/api/v1/seguridad/ajustes/editar": {
+      "post": {
+        "description": "Permiso: `seguridad.configurar`. Con `mfaObligatorioAdmins: true`, un administrador sin MFA que entra con contraseña queda con la sesión limitada a configurarlo: lo demás responde 403 `mfa_requerido` (`GET /yo` lo dice con `mfaPorConfigurar`). Los tokens no cambian y el autologin ya exigía el MFA a los administradores. Exige además `empresas.todas` sin límite (403). Encenderlo sin tener tu propio MFA responde 422 `mfa_propio_requerido`. Versión distinta, 409. Emite `seguridad.ajustes_cambiados`.",
+        "operationId": "editarAjustesSeguridad",
+        "parameters": [
+          {
+            "description": "Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaEditarAjustesSeguridad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesSeguridad"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cambiar los ajustes de seguridad del acceso",
+        "tags": [
+          "identidad"
+        ],
+        "x-permiso": "seguridad.configurar"
+      }
+    },
     "/api/v1/sesion": {
       "delete": {
         "operationId": "cerrarSesion",
@@ -100263,7 +101775,7 @@
         ]
       },
       "post": {
-        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Tras 10 fallos seguidos con un correo (exista o no) en 15 min, ese correo queda bloqueado 15 min: 429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta. Entrar bien reinicia la cuenta.",
+        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 100 fallos en 15 min desde una IP de cliente (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), menos para un correo que entró bien desde ella en los últimos 7 días, y solo con la contraseña correcta (con una incorrecta, el mismo 429 de la IP). Una IP que no identifica a nadie (`IRIS_RED_COMPOSE` y los proxies confiables, p. ej. el gateway de Docker) no cuenta para el límite por IP y su pareja se bloquea a los 50 fallos (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`). Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`.",
         "operationId": "iniciarSesion",
         "requestBody": {
           "content": {
@@ -100342,7 +101854,7 @@
     },
     "/api/v1/sesion/mfa": {
       "post": {
-        "description": "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Al 5.º código inválido (o ya usado) la sesión pendiente se revoca (401 `mfa_bloqueado`) y hay que volver a iniciar sesión.",
+        "description": "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Cada código cuenta antes de evaluarse: una sesión pendiente evalúa a lo más 5, aunque lleguen en paralelo; al 5.º inválido (o ya usado) se revoca y los siguientes responden 401 `mfa_bloqueado` sin evaluarse (hay que volver a iniciar sesión). Además, tras 10 códigos inválidos del usuario en 24 h (de cualquier sesión; espaciarlos no reinicia la cuenta, ni entrar con la contraseña: solo un código correcto o «Reiniciar MFA»), su MFA, su login y su autologin quedan bloqueados 15 min, el doble en cada bloqueo siguiente y hasta 24 h: 429 `demasiados_intentos` con `Retry-After`, y emite `usuario.mfa_bloqueado`.",
         "operationId": "verificarMFA",
         "requestBody": {
           "content": {
@@ -100832,7 +102344,7 @@
     },
     "/api/v1/sso/canjear": {
       "post": {
-        "description": "Lo llama la página `/sso/entrar#\u003cticket\u003e` (sin CSRF, como el login). Ticket vencido, usado o inexistente: 401 `ticket_invalido`; conector apagado: 409 `conector_apagado`. Con vínculo: abre una sesión de origen `sso` del usuario de Iris (cookies `iris_sesion` e `iris_csrf`; dura a lo más 8 h y las acciones sensibles piden `POST /api/v1/sesion/reautenticar`) y responde `estado: sesion`, o `estado: mfa` si tiene MFA (falta `POST /api/v1/sesion/mfa`). Barreras del login: cuenta inactiva, de integración o sin contraseña, 403; bloqueada por fallos, 429 `demasiados_intentos`; con permisos de administración y sin MFA, 403 `sso_requiere_mfa`. Si el navegador ya tiene la sesión completa de **otro** usuario, responde `estado: confirmar_cambio` con `entrarComo` (nombre en Iris, id y nombre en Argos) sin consumir el ticket: repetir con `confirmar: true` cierra esa sesión y entra; si es del mismo usuario, la reutiliza (`estado: sesion`, `sesionReutilizada: true`, sin `sesion`). Sin vínculo: `estado: vincular` con `externo` (id, correo y nombre en Argos) y la cookie `iris_sso_vincular` (HttpOnly, solo `/api/v1/sso`, 10 min). `destino.ruta` es la ruta del panel (`/tickets/{id}`, `/ordenes/{id}`, `/comercial/{id}` o `/administracion/plantillas-whatsapp/{id}[?empresa={id}]`): siempre interna. Freno global propio: pasados 1000 canjes fallidos en un minuto, 429 `demasiados_canjes`.",
+        "description": "Lo llama la página `/sso/entrar#\u003cticket\u003e` (sin CSRF, como el login). Ticket vencido, usado o inexistente: 401 `ticket_invalido`; conector apagado: 409 `conector_apagado`. Con vínculo: abre una sesión de origen `sso` del usuario de Iris (cookies `iris_sesion` e `iris_csrf`; dura a lo más 8 h y las acciones sensibles piden `POST /api/v1/sesion/reautenticar`) y responde `estado: sesion`, o `estado: mfa` si tiene MFA (falta `POST /api/v1/sesion/mfa`). Barreras del login: cuenta inactiva, de integración o sin contraseña, 403; MFA bloqueado por códigos inválidos, 429 `demasiados_intentos`; con permisos de administración y sin MFA, 403 `sso_requiere_mfa`. Con vínculo y sin `confirmar: true`, nunca entra sin preguntar: sin sesión en el navegador responde `estado: confirmar_entrada` y, si ya tiene la sesión completa de **otro** usuario, `estado: confirmar_cambio`; los dos con `entrarComo` (nombre en Iris, id y nombre en Argos) y sin consumir el ticket (el panel muestra «Vas a entrar como …»). Repetir con `confirmar: true` entra (y cierra la sesión del otro usuario, si la había); así un enlace reenviado no mete a nadie en una cuenta ajena sin avisar. Si la sesión es del mismo usuario, la reutiliza (`estado: sesion`, `sesionReutilizada: true`, sin `sesion`). Sin vínculo: `estado: vincular` con `externo` (id, correo y nombre en Argos) y la cookie `iris_sso_vincular` (HttpOnly, solo `/api/v1/sso`, 10 min). `destino.ruta` es la ruta del panel (`/tickets/{id}`, `/ordenes/{id}`, `/comercial/{id}` o `/administracion/plantillas-whatsapp/{id}[?empresa={id}]`): siempre interna. Freno global propio: pasados 1000 canjes fallidos en un minuto, 429 `demasiados_canjes`.",
         "operationId": "canjearSSO",
         "requestBody": {
           "content": {
@@ -103128,6 +104640,41 @@
               "maxLength": 120,
               "type": "string"
             }
+          },
+          {
+            "description": "Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId",
+            "explode": false,
+            "in": "query",
+            "name": "servidorUid",
+            "schema": {
+              "description": "Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId",
+              "maxLength": 36,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Id de la empresa en ese servidor. No es una empresa de Iris",
+            "explode": false,
+            "in": "query",
+            "name": "clienteExternoEmpresaId",
+            "schema": {
+              "description": "Id de la empresa en ese servidor. No es una empresa de Iris",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Id del cliente en ese servidor. No es clienteId",
+            "explode": false,
+            "in": "query",
+            "name": "clienteExternoId",
+            "schema": {
+              "description": "Id del cliente en ese servidor. No es clienteId",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -103197,7 +104744,7 @@
         "x-permiso": "tickets.ver"
       },
       "post": {
-        "description": "Permiso: `tickets.crear`. Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`.",
+        "description": "Permiso: `tickets.crear`. Calcula el SLA (categoría → SLA, o el por defecto; objetivos de la prioridad) y emite `ticket.creado`. Con `clienteExterno` (un cliente de otro servidor Argos) lee antes su ficha: los mismos errores que `POST /directorio/clientes/leer`.",
         "operationId": "crearTicket",
         "parameters": [
           {
@@ -103252,6 +104799,26 @@
             },
             "description": "Forbidden"
           },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -103262,6 +104829,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -103271,6 +104848,26 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -104977,6 +106574,99 @@
         "x-permiso": "tickets.reanudar"
       }
     },
+    "/api/v1/tickets/{id}/refrescar-cliente-externo": {
+      "post": {
+        "description": "Permiso: `tickets.ver`. Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Con cualquier otro error conserva la copia (`no_disponible`). 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió.",
+        "operationId": "refrescarClienteExterno",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefrescoClienteExterno"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Refrescar los datos del cliente de otro servidor Argos",
+        "tags": [
+          "soporte"
+        ],
+        "x-permiso": "tickets.ver"
+      }
+    },
     "/api/v1/tickets/{id}/resolver": {
       "post": {
         "description": "Permiso: `tickets.resolver`. nuevo, abierto o en_espera → resuelto, con la solución como mensaje público. Emite `ticket.estado_cambiado`.",
@@ -106574,7 +108264,7 @@
     },
     "/api/v1/usuarios/{id}/asignar-empresa": {
       "post": {
-        "description": "Permiso: `usuarios.asignar_empresa`. Solo empresas en que operas tú y, sin `empresas.todas` global, solo a usuarios cuyas empresas son todas tuyas (403; un usuario sin empresas solo lo administra un admin global). 422 `empresa_ya_asignada`. Los tokens del usuario operan en las mismas empresas.",
+        "description": "Permiso: `usuarios.asignar_empresa`. Solo empresas en que operas tú y usuarios cuyos permisos tienes sin límite de alcance (lo mismo que para quitarla: asignarla extiende sus permisos a esa empresa) y, sin `empresas.todas` global, cuyas empresas son todas tuyas (403; un usuario sin empresas solo lo administra un admin global). 422 `empresa_ya_asignada`. Los tokens del usuario operan en las mismas empresas.",
         "operationId": "asignarEmpresaUsuario",
         "parameters": [
           {
@@ -107405,7 +109095,7 @@
     },
     "/api/v1/usuarios/{id}/reiniciar-mfa": {
       "post": {
-        "description": "Permiso: `usuarios.reiniciar_mfa`. Borra su secreto TOTP (activo o a medio configurar), reemplaza su contraseña por `contrasenaTemporal` (que el admin le entrega fuera de banda), cierra sus sesiones y, salvo `revocarTokens: false`, revoca sus tokens (`token.revocado` por cada uno) menos los que usa un conector activo (`tokensConservados`: revocarlos cortaría la integración; se cambian desde Integraciones). Al entrar con la temporal, el usuario debe cambiarla (`POST /api/v1/yo/contrasena`) antes de cualquier otra cosa, y luego configura el MFA. Un usuario fuera de tu alcance de empresas responde 404, como si no existiera. No sirve para el propio usuario (422 `reinicio_mfa_propio`); sin MFA, 422 `mfa_no_configurado`. Responde el `Usuario` actualizado con `sesionesCerradas` y `tokensRevocados` (los mismos números del evento). Emite `usuario.mfa_reiniciado`. Sin `empresas.todas` global, solo usuarios cuyas empresas son todas tuyas; uno sin empresas, o con `empresas.todas`, solo lo administra un admin global (403).",
+        "description": "Permiso: `usuarios.reiniciar_mfa`. Borra su secreto TOTP (activo o a medio configurar) y libera un bloqueo de su MFA por códigos inválidos, reemplaza su contraseña por `contrasenaTemporal` (que el admin le entrega fuera de banda), cierra sus sesiones y, salvo `revocarTokens: false`, revoca sus tokens (`token.revocado` por cada uno) menos los que usa un conector activo (`tokensConservados`: revocarlos cortaría la integración; se cambian desde Integraciones). Al entrar con la temporal, el usuario debe cambiarla (`POST /api/v1/yo/contrasena`) antes de cualquier otra cosa, y luego configura el MFA. Un usuario fuera de tu alcance de empresas responde 404, como si no existiera. No sirve para el propio usuario (422 `reinicio_mfa_propio`); sin MFA, 422 `mfa_no_configurado`. Responde el `Usuario` actualizado con `sesionesCerradas` y `tokensRevocados` (los mismos números del evento). Emite `usuario.mfa_reiniciado`. Sin `empresas.todas` global, solo usuarios cuyas empresas son todas tuyas; uno sin empresas, o con `empresas.todas`, solo lo administra un admin global (403).",
         "operationId": "reiniciarMFAUsuario",
         "parameters": [
           {
@@ -108617,7 +110307,7 @@
     },
     "/api/v1/yo/contrasena": {
       "post": {
-        "description": "Solo con sesión del panel. Exige la contraseña actual; la nueva debe tener 12 caracteres o más y ser distinta. Cierra las demás sesiones del usuario (la actual sigue). Límite como el login: tras 10 contraseñas actuales incorrectas seguidas (15 min) responde 429 `demasiados_intentos` con `Retry-After`, cierra la sesión y bloquea el cambio 15 min. Con una contraseña temporal (`cambioContrasenaRequerido`), es lo único que la sesión puede hacer además de `GET /yo` y cerrar sesión: el resto responde 403 `cambio_contrasena_requerido`.",
+        "description": "Solo con sesión del panel. Exige la contraseña actual; la nueva debe tener 12 caracteres o más y ser distinta. Como el restablecimiento por un administrador: cierra las demás sesiones del usuario (la actual sigue), revoca sus tokens `iris_pat_` (`token.revocado`, motivo `contrasena_cambiada`) menos los que usa un conector activo (`tokensConservados`) y borra sus vínculos de autologin desde Argos (`usuario.sso_desvinculado`, motivo `contrasena_cambiada`). Emite `usuario.contrasena_cambiada` con los contadores, que también vienen en la respuesta. Límite como el login: tras 10 contraseñas actuales incorrectas seguidas (15 min) responde 429 `demasiados_intentos` con `Retry-After`, cierra la sesión y bloquea el cambio 15 min. Con una contraseña temporal (`cambioContrasenaRequerido`), es lo único que la sesión puede hacer además de `GET /yo` y cerrar sesión: el resto responde 403 `cambio_contrasena_requerido`.",
         "operationId": "cambiarContrasenaPropia",
         "parameters": [
           {
@@ -108646,7 +110336,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Usuario"
+                  "$ref": "#/components/schemas/ContrasenaCambiada"
                 }
               }
             },

@@ -112,12 +112,12 @@ func campoCentralita(campo, detalle string) error {
 
 // validarHostCentralita aplica las reglas de URL de §16.1 del chat a la dirección del AMI: se
 // permiten IP privadas; nunca link-local, metadata ni loopback (salvo configuración de pruebas). El
-// DNS se vuelve a revisar en cada conexión (controlIA).
+// DNS se vuelve a revisar en cada conexión (RedIA.control, con la red del compose bloqueada).
 func (m *Modulo) validarHostCentralita(host string) error {
 	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	if ip, err := netip.ParseAddr(h); err == nil {
-		if !ipPermitidaIA(ip, m.cfg.CentralitaLoopback) {
-			return nucleo.ReglaNegocio("url_no_permitida", "Esa dirección no se permite (loopback, link-local o metadata de la nube)")
+		if !m.redInstalacion(m.cfg.CentralitaLoopback).Permite(ip) {
+			return nucleo.ReglaNegocio("url_no_permitida", "Esa dirección no se permite (red interna de la instalación, loopback, link-local o metadata de la nube)")
 		}
 		return nil
 	}
@@ -659,7 +659,7 @@ func nuevoProbarCentralita(m *Modulo) *ProbarCentralita {
 // opcionesAMI arma la conexión con las reglas de red de la instalación.
 func (m *Modulo) opcionesAMI(host string, puerto int32, usuario, secreto, huella string) ami.Opciones {
 	return ami.Opciones{Host: host, Puerto: int(puerto), Usuario: usuario, Secreto: secreto, Huella: huella,
-		Plazo: m.cfg.CentralitaPlazo, Control: controlIA(m.cfg.CentralitaLoopback)}
+		Plazo: m.cfg.CentralitaPlazo, Control: m.redInstalacion(m.cfg.CentralitaLoopback).control()}
 }
 
 // probarAMI conecta, entra, hace Ping y ListCommands, cada uno con el plazo de la conexión (una

@@ -78,6 +78,9 @@ type Ticket struct {
 	// Propuesta: Horus avisó que el problema terminó, o se cerró la orden de trabajo del
 	// ticket; un agente decide (resolver o cerrar).
 	Propuesta *PropuestaTicket `json:"propuesta,omitempty" doc:"Propuesta pendiente: de Horus (el router volvió, el hallazgo se resolvió) o del cierre de su orden de trabajo; se descarta al cambiar de estado"`
+	// ClienteExterno: el ticket es de un cliente de otro servidor Argos (cliente_externo.go).
+	SoloAtencion   bool            `json:"soloAtencion" required:"false" doc:"true: el cliente es de otro servidor Argos (clienteExterno). Sin cobros, activaciones, equipos ni portal; clienteId y servicioId son null"`
+	ClienteExterno *ClienteExterno `json:"clienteExterno,omitempty" doc:"La copia del cliente de otro servidor Argos; ausente si el ticket no es de uno"`
 	// DatosArgos: la copia de Argos con la que se creó (solo en el detalle).
 	DatosArgos *argos.CopiaArgos `json:"datosArgos,omitempty" doc:"Solo en el detalle (GET /tickets/{id}): lo que Iris sabía del cliente y del servicio de Argos al crear el ticket (dirección, teléfono, plan, IP…). Se conserva tal cual; el panel lo muestra si la ficha no se puede leer. Ausente si se creó sin cliente de Argos o sin su instantánea"`
 }
@@ -139,7 +142,7 @@ func aTicket(f soportebd.SoporteTicket, ahora time.Time) Ticket {
 		SLAResolucion: reloj(f.SlaResolucionMin, f.RiesgoResolucion, f.VenceResolucion, f.ResueltoEn, f.Estado == EstadoEnEspera, ref),
 		EnEsperaDesde: f.EnEsperaDesde, CerradoEn: f.CerradoEn, TicketPadreID: f.TicketPadreID,
 		FusionadoEnID: f.FusionadoEnID, Version: f.Version, CreadoEn: f.CreatedAt, ActualizadoEn: f.UpdatedAt,
-		Incidente: incidenteDe(f), Propuesta: propuestaDe(f),
+		Incidente: incidenteDe(f), Propuesta: propuestaDe(f), SoloAtencion: f.ClienteExterno,
 	}
 }
 

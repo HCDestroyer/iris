@@ -141,6 +141,17 @@ func canjear(c *cliente, ticket string, extra ...any) respuesta {
 	return r
 }
 
+// entrarSSO canjea el ticket sin sesión: primero confirmar_entrada (sin consumir el ticket; B1 de la
+// auditoría de identidad) y luego, con confirmar: true, el canje de verdad.
+func entrarSSO(t *testing.T, c *cliente, ticket string) respuesta {
+	t.Helper()
+	r := canjear(c, ticket)
+	if r.status != 200 || r.cuerpo["estado"] != "confirmar_entrada" {
+		t.Fatalf("sin sesión debía pedir confirmar: %d %s", r.status, r.crudo)
+	}
+	return canjear(c, ticket, "confirmar", true)
+}
+
 func vincular(c *cliente, externo string) respuesta {
 	c.t.Helper()
 	return c.pedir(http.MethodPost, "/api/v1/sso/vincular", map[string]any{"id_externo": externo})
@@ -265,7 +276,7 @@ func TestSSOVincularYEntrar(t *testing.T) {
 
 	// Con vínculo: entra con una sesión sso (8 h como máximo), sin CSRF.
 	sso := e.cliente()
-	r = canjear(sso, e.ticket("u-17", correoArgos, "prospecto", "9"))
+	r = entrarSSO(t, sso, e.ticket("u-17", correoArgos, "prospecto", "9"))
 	destino, _ = r.cuerpo["destino"].(map[string]any)
 	if r.status != 200 || r.cuerpo["estado"] != "sesion" || destino["ruta"] != "/comercial/9" {
 		t.Fatalf("canje con vínculo: %d %s", r.status, r.crudo)
@@ -374,13 +385,23 @@ func TestSSOBarrerasYVinculosBorrados(t *testing.T) {
 	e.vincularCon("u-admin", admin)
 	canjear(e.cliente(), e.ticket("u-admin", "", "ticket", "1")).problema(t, 403, "sso_requiere_mfa")
 
-	// Bloqueada por fuerza bruta: 429 como el login.
+	// Los fallos de contraseña de otros (antes, un bloqueo por correo) ya no frenan el autologin:
+	// son por correo + IP (auditoría de identidad, M1).
 	ana, correo := e.usuario("lectura")
 	e.vincularCon("u-ana", ana)
 	e.ejecutar(`INSERT INTO nucleo.intentos_login (correo, bloqueado_hasta) VALUES ($1, now() + interval '10 minutes')
 		ON CONFLICT (correo) DO UPDATE SET bloqueado_hasta = EXCLUDED.bloqueado_hasta`, correo)
-	canjear(e.cliente(), e.ticket("u-ana", "", "ticket", "1")).problema(t, 429, "demasiados_intentos")
+	if r := canjear(e.cliente(), e.ticket("u-ana", "", "ticket", "1")); r.status != 200 || r.cuerpo["estado"] != "confirmar_entrada" {
+		t.Fatalf("un bloqueo por correo no debía frenar el autologin: %d %s", r.status, r.crudo)
+	}
 	e.ejecutar(`DELETE FROM nucleo.intentos_login WHERE correo = $1`, correo)
+	// Con el MFA del usuario bloqueado por códigos inválidos: 429 como el login, antes de confirmar.
+	e.ejecutar(`UPDATE nucleo.usuarios SET totp_activo = true WHERE id = $1`, ana)
+	e.ejecutar(`INSERT INTO nucleo.intentos_login (correo, bloqueado_hasta) VALUES ($1, now() + interval '10 minutes')`, fmt.Sprintf("mfa:%d", ana))
+	canjear(e.cliente(), e.ticket("u-ana", "", "ticket", "1")).problema(t, 429, "demasiados_intentos")
+	canjear(e.cliente(), e.ticket("u-ana", "", "ticket", "1"), "confirmar", true).problema(t, 429, "demasiados_intentos")
+	e.ejecutar(`DELETE FROM nucleo.intentos_login WHERE correo = $1`, fmt.Sprintf("mfa:%d", ana))
+	e.ejecutar(`UPDATE nucleo.usuarios SET totp_activo = false WHERE id = $1`, ana)
 	// Sin contraseña: 403.
 	e.ejecutar(`UPDATE nucleo.usuarios SET contrasena_hash = NULL WHERE id = $1`, ana)
 	canjear(e.cliente(), e.ticket("u-ana", "", "ticket", "1")).problema(t, 403, "prohibido")
@@ -431,7 +452,7 @@ func TestSSOConMFAVencidoYConectorApagado(t *testing.T) {
 	e.vincularCon("u-5", id)
 	// Con MFA, la sesión queda pendiente como en el login.
 	nav := e.cliente()
-	r := canjear(nav, e.ticket("u-5", "", "ticket", "8"))
+	r := entrarSSO(t, nav, e.ticket("u-5", "", "ticket", "8"))
 	sesion, _ := r.cuerpo["sesion"].(map[string]any)
 	if r.status != 200 || r.cuerpo["estado"] != "mfa" || sesion["mfaRequerido"] != true || sesion["usuario"] != nil {
 		t.Fatalf("canje con MFA: %d %s", r.status, r.crudo)
@@ -499,7 +520,7 @@ func TestSSOReautenticarConContadorPropio(t *testing.T) {
 	id, correo := e.usuario("lectura")
 	e.vincularCon("u-r", id)
 	sso := e.cliente()
-	if r := canjear(sso, e.ticket("u-r", "", "ticket", "1")); r.cuerpo["estado"] != "sesion" {
+	if r := entrarSSO(t, sso, e.ticket("u-r", "", "ticket", "1")); r.cuerpo["estado"] != "sesion" {
 		t.Fatalf("canje: %s", r.crudo)
 	}
 	for range 2 {
@@ -565,7 +586,7 @@ func TestIdempotenciaLiberaRechazoDeAutorizacion(t *testing.T) {
 	id, _ := e.usuario("lectura")
 	e.vincularCon("u-idem", id)
 	sso := e.cliente()
-	if r := canjear(sso, e.ticket("u-idem", "", "ticket", "1")); r.cuerpo["estado"] != "sesion" {
+	if r := entrarSSO(t, sso, e.ticket("u-idem", "", "ticket", "1")); r.cuerpo["estado"] != "sesion" {
 		t.Fatalf("canje: %s", r.crudo)
 	}
 	clave := "clave-" + pruebas.Unico()
@@ -663,7 +684,7 @@ func TestSSODestinoPlantillaWhatsApp(t *testing.T) {
 			t.Fatalf("emitir %v: %d %s", d, r.status, r.crudo)
 		}
 		nav := e.cliente()
-		r = canjear(nav, ticket)
+		r = entrarSSO(t, nav, ticket)
 		destino, _ := r.cuerpo["destino"].(map[string]any)
 		if r.status != 200 || r.cuerpo["estado"] != "sesion" || destino["tipo"] != "plantilla_whatsapp" || destino["id"] != float64(aprobada) || destino["ruta"] != quiere {
 			t.Fatalf("canje %v: %d %s", d, r.status, r.crudo)
@@ -672,4 +693,37 @@ func TestSSODestinoPlantillaWhatsApp(t *testing.T) {
 	if e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE destino_tipo = 'plantilla_whatsapp' AND destino_id = $1 AND destino_empresa_id = $2`, aprobada, empA) != 2 {
 		t.Fatal("el ticket guarda el id y la empresa de la ruta")
 	}
+}
+
+// Auditoría de identidad, B1: sin sesión en el navegador, el canje con vínculo no entra solo:
+// responde confirmar_entrada con la cuenta («Vas a entrar como …») sin consumir el ticket ni
+// dejar cookies, y solo con confirmar: true abre la sesión. Un enlace reenviado no mete a nadie en
+// una cuenta ajena sin avisar.
+func TestSSOSinSesionPideConfirmar(t *testing.T) {
+	e := nuevoEntornoSSO(t, identidad.Config{})
+	ana, _ := e.usuario("lectura")
+	e.vincularCon("u-conf", ana)
+	ticket := e.ticket("u-conf", "", "ticket", "4")
+	victima := e.cliente()
+	r := canjear(victima, ticket)
+	como, _ := r.cuerpo["entrarComo"].(map[string]any)
+	if r.status != 200 || r.cuerpo["estado"] != "confirmar_entrada" || r.cuerpo["sesion"] != nil ||
+		como["idExterno"] != "u-conf" || !strings.HasPrefix(fmt.Sprint(como["nombreIris"]), "Usuario ") {
+		t.Fatalf("canje sin sesión: %d %s", r.status, r.crudo)
+	}
+	if victima.cookie(identidad.CookieSesion) != nil {
+		t.Fatal("confirmar_entrada no debía dejar cookie de sesión")
+	}
+	if e.contar(`SELECT count(*) FROM nucleo.sso_tickets WHERE ticket_hash = $1 AND canjeado_en IS NULL`, identidad.Hash256(ticket)) != 1 {
+		t.Fatal("confirmar_entrada no debía consumir el ticket")
+	}
+	victima.pedir(http.MethodGet, "/api/v1/yo", nil).problema(t, 401, "no_autenticado")
+	if r := canjear(victima, ticket, "confirmar", true); r.status != 200 || r.cuerpo["estado"] != "sesion" {
+		t.Fatalf("confirmado: %d %s", r.status, r.crudo)
+	}
+	if y := victima.pedir(http.MethodGet, "/api/v1/yo", nil); y.status != 200 {
+		t.Fatalf("yo tras confirmar: %d %s", y.status, y.crudo)
+	}
+	// Ya usado, no sirve otra vez.
+	canjear(e.cliente(), ticket, "confirmar", true).problema(t, 401, "ticket_invalido")
 }

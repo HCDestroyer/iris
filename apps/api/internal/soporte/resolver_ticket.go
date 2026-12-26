@@ -69,7 +69,7 @@ func (m *Modulo) nuevoResolverTicket() *auditoria.Caso[EntradaResolverTicket, Ti
 					return Ticket{}, err
 				}
 			}
-			return aTicket(f, ahora), nil
+			return unTicket(ctx, q, f, ahora)
 		},
 	})
 }

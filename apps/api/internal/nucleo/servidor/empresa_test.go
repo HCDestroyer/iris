@@ -240,7 +240,19 @@ func TestAsignarEmpresaSoloPropia(t *testing.T) {
 	asignar(idJefe, 1, 3)
 	asignar(idOtro, 1)
 	asignar(idAjeno, 2)
-	jefe := pruebas.ContextoUsuario(pool, idJefe, nucleo.PermUsuariosAsignarEmpresa)
+	// Asignar exige además superar al usuario (auditoría de identidad, B2): sin los permisos de su
+	// rol (lectura), 403; el jefe los tiene.
+	soloAsignar := pruebas.ContextoUsuario(pool, idJefe, nucleo.PermUsuariosAsignarEmpresa)
+	if _, err := e.mod.AsignarEmpresaUsuario.Ejecutar(soloAsignar, identidad.EntradaEmpresaUsuario{UsuarioID: idOtro, EmpresaID: 3}); !esProblema(err, "prohibido") {
+		t.Fatalf("asignar sin superar al usuario debía ser 403: %v", err)
+	}
+	var lectura []nucleo.Permiso
+	for _, r := range nucleo.RolesBase {
+		if r.Codigo == "lectura" {
+			lectura = r.PermisosDeRol()
+		}
+	}
+	jefe := pruebas.ContextoUsuario(pool, idJefe, append(lectura, nucleo.PermUsuariosAsignarEmpresa)...)
 	if _, err := e.mod.AsignarEmpresaUsuario.Ejecutar(jefe, identidad.EntradaEmpresaUsuario{UsuarioID: idOtro, EmpresaID: 2}); !esProblema(err, "prohibido") {
 		t.Fatalf("asignar una empresa ajena debía ser 403: %v", err)
 	}

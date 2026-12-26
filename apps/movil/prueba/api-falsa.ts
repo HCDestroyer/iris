@@ -75,4 +75,5 @@ export const yo = (id = 5, empresas: Schema<"EmpresaResumen">[] = [{ id: 1, nomb
     modoEmpresa: empresas.length === 1 ? "activa" : "por_elegir",
     todasLasEmpresas: false,
     hayDatosSinEmpresa: false,
+    mfaPorConfigurar: false,
 });

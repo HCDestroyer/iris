@@ -98,6 +98,7 @@ Lo que ve el cliente al entrar a su soporte, para orientarlo por teléfono.
 - [Roles y permisos](/manual/administracion/roles)
 - [Tokens de API](/manual/administracion/tokens)
 - [Accesos](/manual/administracion/accesos)
+- [Seguridad](/manual/administracion/seguridad)
 - [Actividad de la app](/manual/administracion/actividad-app)
 - [Cuadrillas](/manual/administracion/cuadrillas)
 - [Zonas](/manual/administracion/zonas)

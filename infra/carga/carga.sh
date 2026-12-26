@@ -69,6 +69,9 @@ ADMIN="admin-$(date -u +%Y%m%d%H%M%S)-$RANDOM@carga.local"
 # exec y no run: api tiene IP fija y un contenedor de un solo uso chocaría con ella.
 printf '%s\n' "$CONTRASENA" | "${compose[@]}" exec -T api /usr/local/bin/iris admin crear \
     --correo "$ADMIN" --nombre "Administrador de carga" --contrasena-stdin >/dev/null
+# La siembra entra como ese admin con contraseña y sin MFA: en una instalación nueva Iris le exige
+# configurar el MFA antes de nada (403 mfa_requerido). Esta base es desechable: se apaga.
+"${compose[@]}" exec -T api /usr/local/bin/iris seguridad mfa-admins apagar >/dev/null
 
 log "siembra por la API (empresa, zonas, cuadrillas, técnicos, órdenes del día, usuarios del panel)"
 CARGA_API="http://127.0.0.1:$IRIS_CARGA_API_PUERTO" CARGA_SALIDA="$SALIDA" CARGA_EMPRESA="$EMPRESA" \

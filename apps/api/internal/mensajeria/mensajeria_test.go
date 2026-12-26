@@ -49,6 +49,10 @@ type webhookRecibido struct {
 	ID     string
 	Cuerpo map[string]any
 	Firma  bool
+	// Cabecera X-Webhook-Signature, Marca X-Webhook-Timestamp y Crudo el cuerpo tal como llegó (firma
+	// v2, 0.19.0 §1.6).
+	Cabecera, Marca string
+	Crudo           []byte
 }
 
 // nuevoReceptor: lo comparten las pruebas del paquete (el conector activo es uno); vive hasta el final.
@@ -67,7 +71,8 @@ func nuevoReceptor() *receptorArgos {
 		_ = dec.Decode(&c)
 		ok := conector.FirmaValida(r.secreto, req.Header.Get("X-Webhook-Signature"), req.Header.Get("X-Webhook-Timestamp"), crudo)
 		r.mu.Lock()
-		r.recibido = append(r.recibido, webhookRecibido{ID: req.Header.Get("X-Webhook-Id"), Cuerpo: c, Firma: ok})
+		r.recibido = append(r.recibido, webhookRecibido{ID: req.Header.Get("X-Webhook-Id"), Cuerpo: c, Firma: ok,
+			Cabecera: req.Header.Get("X-Webhook-Signature"), Marca: req.Header.Get("X-Webhook-Timestamp"), Crudo: crudo})
 		r.mu.Unlock()
 		if c["id"] != req.Header.Get("X-Webhook-Id") {
 			w.WriteHeader(http.StatusBadRequest)
@@ -292,8 +297,10 @@ func nuevoEntorno(t *testing.T, ajustar func(*mensajeria.Config)) *entorno {
 	meta := nuevoMeta(t)
 	cfg := mensajeria.Config{
 		Cifrador: cif, Contactos: contactos, Simulado: true, MetaURL: meta.srv.URL, Version: "prueba",
-		HTTPArgos: conector.NuevoHTTP([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}),
-		Ahora:     func() time.Time { return reloj },
+		// Las fallas de «Probar» no esperan los 12 s (asistente_red_test.go prueba el retardo).
+		RetardoFallaPruebaIA: time.Millisecond,
+		HTTPArgos:            conector.NuevoHTTP([]netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}),
+		Ahora:                func() time.Time { return reloj },
 		Encolar: func(_ context.Context, _ pgx.Tx, a river.JobArgs) error {
 			*jobs = append(*jobs, a)
 			return nil

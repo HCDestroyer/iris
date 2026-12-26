@@ -34,6 +34,9 @@ type Deps struct {
 	// ProxiesConfiables: redes cuyo X-Forwarded-For se cree (IRIS_PROXIES_CONFIABLES). Vacío =
 	// la IP del cliente es la de la conexión.
 	ProxiesConfiables []netip.Prefix
+	// SinMFA: el proceso no tiene IRIS_CLAVE_CIFRADO, así que el MFA no se puede configurar y no se
+	// exige a los administradores aunque el ajuste esté encendido (identidad.OpcionesMiddleware).
+	SinMFA bool
 	// Delegados: prefijo de ruta → handler de otro proceso (ProxyHacia), que se atiende antes de la
 	// identidad y la idempotencia (las aplica el destino). La API delega /api/v1/mensajeria.
 	Delegados map[string]http.Handler
@@ -53,7 +56,7 @@ func Nuevo(d Deps) (http.Handler, huma.API) {
 	instalarErrores(d.Log)
 
 	r := chi.NewRouter()
-	r.Use(middlewareIPReal(d.ProxiesConfiables), middlewareRequestID, middlewareLog(d.Log), middlewarePanico(d.Log))
+	r.Use(middlewareIPReal(d.ProxiesConfiables), middlewareRequestID, middlewareLog(d.Log), middlewarePanico(d.Log), middlewareTipoContenido)
 	if d.BD != nil {
 		r.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -61,7 +64,7 @@ func Nuevo(d Deps) (http.Handler, huma.API) {
 			})
 		})
 	}
-	r.Use(identidad.Middleware(d.Log), identidad.MiddlewareEmpresa(d.Log))
+	r.Use(identidad.Middleware(d.Log, identidad.OpcionesMiddleware{SinMFA: d.SinMFA}), identidad.MiddlewareEmpresa(d.Log))
 	idem := d.Idempotencia
 	if idem.Log == nil {
 		idem.Log = d.Log

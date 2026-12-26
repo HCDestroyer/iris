@@ -795,3 +795,31 @@ func TestActividadReciente(t *testing.T) {
 		t.Fatalf("auditó la lectura: %d", n)
 	}
 }
+
+// Auditoría de identidad (revisión de la #451): si los inicios de sesión llegan con la IP del gateway
+// de Docker (el proxy del host no es confiable), la salud lo avisa con lo que hay que configurar.
+func TestSaludIPDeLosClientes(t *testing.T) {
+	var atribuible, noAtribuible time.Time
+	x := nuevoEntorno(t, sistema.Config{DiscoDatos: t.TempDir(), IPsDeInicioDeSesion: func() (time.Time, time.Time) { return atribuible, noAtribuible }})
+	admin := x.persona("admin")
+	leer := func() map[string]any {
+		t.Helper()
+		return componentes(t, x.esperar(x.api(admin, http.MethodGet, rutaSalud), http.StatusOK).cuerpo)["ip_clientes"]
+	}
+	if c := leer(); c["estado"] != "desconocido" {
+		t.Fatalf("sin inicios de sesión: %v", c)
+	}
+	atribuible = time.Now()
+	if c := leer(); c["estado"] != "ok" {
+		t.Fatalf("con la IP de cada persona: %v", c)
+	}
+	noAtribuible = time.Now().Add(-time.Hour)
+	c := leer()
+	if c["estado"] != "degradado" || c["desde"] == nil || !strings.Contains(fmt.Sprint(c["detalle"]), "IRIS_PROXIES_CONFIABLES e IRIS_WEB_PROXIES_CONFIABLES") {
+		t.Fatalf("con la IP del gateway: %v", c)
+	}
+	noAtribuible = time.Now().Add(-25 * time.Hour)
+	if c := leer(); c["estado"] != "ok" {
+		t.Fatalf("pasadas 24 h: %v", c)
+	}
+}

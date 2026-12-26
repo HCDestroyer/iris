@@ -1481,6 +1481,8 @@ type IntegracionConectore struct {
 	EmpresasRetiroPendienteEn    *time.Time
 	EmpresasReleerErrorEn        *time.Time
 	EmpresasReleidasOkEn         *time.Time
+	CapacidadesFirmaV2           *bool
+	CapacidadDirectorio          *bool
 }
 
 type IntegracionDatosTransito struct {
@@ -3232,6 +3234,15 @@ type NucleoAdjuntosParte struct {
 	Datos     []byte
 }
 
+type NucleoAjustesSeguridad struct {
+	ID                   bool
+	MfaObligatorioAdmins bool
+	Version              int32
+	ActualizadoPor       *int64
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
 type NucleoAlmacenamientoCalculo struct {
 	ID          int64
 	Origen      string
@@ -3335,6 +3346,7 @@ type NucleoIntentosLogin struct {
 	BloqueadoHasta *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Bloqueos       int32
 }
 
 type NucleoPermiso struct {
@@ -3840,6 +3852,32 @@ type SoporteTicket struct {
 	PropuestaOrdenID   *int64
 	CreadoPorContacto  *int64
 	ClienteRevision    *string
+	ClienteExterno     bool
+}
+
+type SoporteTicketClienteExterno struct {
+	TicketID         int64
+	EsExterno        bool
+	ServidorUid      uuid.UUID
+	EmpresaRemotaID  int64
+	ClienteRemotoID  int64
+	ServidorNombre   string
+	EmpresaNombre    string
+	Codigo           *string
+	Nombre           *string
+	Tipo             *string
+	Zona             *string
+	Municipio        *string
+	Telefono         *string
+	Correo           *string
+	ServicioRemotoID *int64
+	ServicioCodigo   *string
+	ServicioPlan     *string
+	ServicioEstado   *string
+	LeidoEn          time.Time
+	AnonimizadoEn    *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type SoporteTicketEvento struct {

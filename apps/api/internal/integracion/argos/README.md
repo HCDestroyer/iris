@@ -71,8 +71,9 @@ comunes de conectores); aquí queda lo propio de Argos.
   si Argos no responde se devuelve la última con `stale: true` (y la búsqueda cae a las
   instantáneas locales). El estado de cuenta nunca se guarda.
 - **Webhooks** (`POST /integraciones/argosisp/webhook/{conector_id}`): firma HMAC-SHA256
-  (`X-Webhook-Signature: v1=<hex>` sobre `"<timestamp>.<cuerpo>"`) verificada antes que la
-  ventana `IRIS_WEBHOOK_VENTANA`; guardado en `integracion.entrantes` deduplicado por el `id` del
+  (`X-Webhook-Signature: v1=<hex>` sobre `"<timestamp>.<cuerpo>"`; desde la 0.19.0 §1.6 también
+  `v2=<hex>` sobre `"<X-Webhook-Id>.<timestamp>.<cuerpo>"`, que manda si llega: al menos una `v2`
+  válida y las `v1` ya no cuentan) verificada antes que la ventana `IRIS_WEBHOOK_VENTANA`; guardado en `integracion.entrantes` deduplicado por el `id` del
   cuerpo (firmado, obligatorio e igual a `X-Webhook-Id`) y job de River en la misma transacción.
   `id` texto o número; `ocurrido_en` no RFC 3339 → hora de recepción. El job
   (`ProcesarEntrante`) es idempotente. Los 401 anónimos (y los del canje) no se auditan: se
@@ -425,9 +426,15 @@ partes (ficha, ticket, orden, comercial y app de campo).
   `PUT /integraciones/iris/contrato` (también el del cierre de la carga de vínculos, que repite la ya
   aceptada), `GET /integraciones/argosisp/capacidades` (`contrato_iris` y las marcas del portal) y
   `GET /integraciones/argosisp/estado`.
-- **Iris habla la 0.18.0** (`ContratoIris`, desde B36: con el cambio de tipo de servicio tiene completa la
-  0.15.1, y ya tenía la 0.16.x, la 0.17.0 y la 0.18.0). `VersionesContrato` lista las que sabe hablar, de la
-  más nueva a la más vieja.
+- **Iris habla la 0.19.0** (`ContratoIris`; desde B36 tiene completa la 0.15.1, y ya tenía la 0.16.x, la
+  0.17.0 y la 0.18.0; la 0.19.0 suma la firma v2 de los webhooks, §1.6). `VersionesContrato` lista las que
+  sabe hablar, de la más nueva a la más vieja. Un Argos 1.48 (hasta la 0.18.0) responde 422 a la 0.19.0 e
+  Iris baja a la 0.18.0; uno con argos-isp#525 acepta la 0.19.0 (`firma_v2_test.go`).
+- **Firma v2 (0.19.0 §1.6, §4.3):** el receptor de webhooks aplica la regla v2 (`Sistema.FirmaV2`,
+  `conector/firma.go`) y `GET …/argosisp/capacidades` (y `…/estado`) declaran `firma_v2: true` siempre.
+  `capacidades.firma_v2` de Argos (`GET /integraciones/iris/estado`, en `informar_contrato`) se guarda en
+  `integracion.conectores.capacidades_firma_v2` (null sin la marca; su cambio sale en `conector.actualizado`)
+  y la usa mensajería para firmar `v1=…,v2=…` (§6.6).
 - **Lo que Argos no soporta (§3.3, 0.14.0):** a un `422 contrato_no_soportado` del PUT, Iris lee
   `GET …/estado` y baja por `VersionesContrato`, **una por una**, hasta la primera que Argos acepte, sin
   pasar de la que Argos dice hablar (`versionesABajar`; una 0.16.3 de Argos se acuerda como 0.16.2) y sin
@@ -824,3 +831,38 @@ internos que consume soporte:
   solo lectura (422 `empresa_retirada` al escribir), sin envíos (`demo.Decidir`: lo que está en cola se
   pospone y sale al reactivarse; nunca queda enviado ni entregado), sin cron de SLA ni lectura de buzones. El estado de la conexión la muestra en `empresasRetiradas`.
 - Pruebas: `empresas_releer_test.go` (Argos falso con la ruta: `argosFalso.empresasLectura`).
+
+## Directorio de clientes entre varios Argos (`directorio.go`, contrato 0.20.0 §16)
+
+Buscar y leer clientes de los **otros** servidores Argos. Iris habla solo con su Argos (el conector activo) y ese
+pregunta a los demás. Solo lectura y atención: nada entra en `integracion.argos_*`. El ticket está en
+[soporte](../../soporte/README.md).
+
+| Ruta de Iris | Ruta de Argos | Qué hace |
+| --- | --- | --- |
+| `GET /directorio/servidores` | `GET /directorio/servidores` | Siempre 200: `disponible`, o `motivo` y `detalle`. Sin el servidor propio. |
+| `POST /directorio/buscar` | `GET …/servidores` y `POST /directorio/buscar` | `{ q, servidores?, limite? }`, solo en los ajenos. `completa: false` si falta alguno. |
+| `POST /directorio/clientes/leer` | `GET …/servidores` y `POST /directorio/clientes/leer` | `{ servidorUid, empresaId, clienteId, nivel? }`, en vivo. |
+
+- **Quién:** `clientes.directorio`. De fábrica solo `admin` y `supervisor`; un administrador lo agrega a un rol
+  propio. Solo una persona con su sesión (`SoloPersonaDirectorio`): el asistente de IA, los usuarios de integración
+  y los tokens de API reciben 403 `solo_personas` aunque su rol lo tenga. Las variantes de demo no lo llevan.
+- **Falla cerrado:** conector activo, contrato ≥ 0.20.0 informado por Argos **y** por Iris, y
+  `capacidades.directorio_clientes: true` leído de `GET …/estado` (`conectores.capacidad_directorio`).
+- **Validación:** la ficha tiene que ser exactamente la pedida (uid, empresa y cliente) o no se usa ni un dato. En
+  la búsqueda, una fila que no se entiende o de un servidor no pedido se descarta y `completa` pasa a `false`. Un
+  servidor sin `propio` se trata como el propio. Los errores de Argos se traducen por su código; su texto no se copia
+  ni se registra.
+- **Empresas de prueba:** una empresa demo de Iris solo ve clientes de empresas demo, y una real solo de reales.
+  Así nadie con acceso a la de prueba lee clientes reales de otros servidores.
+- **Plazo:** 4 s por operación con todas sus llamadas, sin reintentos. Con más de 20 servidores, los que no caben
+  salen como `sin_respuesta` / `limite` y se piden con «Reintentar».
+- **Auditoría:** `clientes.buscar_directorio` (servidores, estados y filas) y `clientes.leer_directorio` (el trío y
+  el nivel), también si fallan. Nunca el texto buscado, y tampoco en la idempotencia (`SinIdempotenciaDirectorio` en
+  `cmd/iris`).
+
+**Qué falta para encenderlo:** hoy Iris informa la 0.18.0, así que `GET /directorio/servidores` responde
+`motivo: contrato` y Argos no se consulta. Cuando la 0.19.0 esté en `main`: poner `ContratoIris = "0.20.0"`, agregar
+`0.20.0` y `0.19.0` a `VersionesContrato`, y que Argos publique la 0.20.0 con el directorio encendido. Argos da
+`directorio.buscar` al token solo cuando Iris informa la 0.20.0 (§16.2). Cada persona vincula su usuario de Argos y
+recibe allá el permiso y su alcance.

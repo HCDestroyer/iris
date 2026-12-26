@@ -60,6 +60,9 @@ type Config struct {
 	PortalArgos PortalArgos
 	// Almacen guarda los adjuntos que sube el portal de Argos (§11.6). nil = no se aceptan.
 	Almacen adjuntos.Almacen
+	// Directorio lee los clientes de otros servidores Argos (argos.Modulo.LeerDirectorio, contrato
+	// 0.20.0 §16). nil = no se pueden abrir tickets de ellos (503).
+	Directorio LectorDirectorio
 }
 
 // PortalArgos es lo que soporte usa del conector Argos para el portal del cliente (§11).
@@ -107,6 +110,9 @@ type Modulo struct {
 	ReabrirTicket       *auditoria.Caso[EntradaReabrirTicket, Ticket]
 	CerrarTicket        *auditoria.Caso[EntradaCerrarTicket, Ticket]
 	FusionarTickets     *auditoria.Caso[EntradaFusionarTickets, ResultadoFusion]
+
+	// RefrescarClienteExterno relee la copia de un cliente de otro servidor Argos (cliente_externo.go).
+	RefrescarClienteExterno *RefrescadorExterno
 
 	VerTicket        *auditoria.Caso[EntradaVerTicket, Ticket]
 	ListarTickets    *auditoria.Caso[EntradaListarTickets, nucleo.Pagina[Ticket]]
@@ -176,6 +182,7 @@ type Modulo struct {
 	ListarEncuestas    *auditoria.Caso[EntradaListarEncuestas, nucleo.Pagina[Encuesta]]
 	CompartirEncuesta  *auditoria.Caso[EntradaCompartirEncuesta, EnlaceEncuesta]
 	topeEncuestas      topeFallidos
+	limiteIPEncuestas  nucleo.LimiteIP
 	rechazosEncuesta   atomic.Int64
 }
 
@@ -185,10 +192,19 @@ func Nuevo(cfg Config) *Modulo {
 		cfg.Reloj = time.Now
 	}
 	m := &Modulo{cfg: cfg}
+	m.limiteIPEncuestas = nucleo.LimiteIP{Max: MaxFallidosEncuestaPorIP, Ventana: VentanaFallidosEncuestaIP, Excluidas: cfg.Encuestas.IPsSinLimite}
+	if cfg.Encuestas.MaxFallidosPorIP > 0 {
+		m.limiteIPEncuestas.Max = cfg.Encuestas.MaxFallidosPorIP
+	}
+	if cfg.Encuestas.VentanaPorIP > 0 {
+		m.limiteIPEncuestas.Ventana = cfg.Encuestas.VentanaPorIP
+	}
 	m.CrearTicket = &argos.ConInstantanea[EntradaCrearTicket, Ticket]{
 		Caso: m.nuevoCrearTicket(), Permiso: nucleo.PermTicketsCrear, Asegurar: cfg.AsegurarArgos,
-		Ids: func(in EntradaCrearTicket) (*int64, *int64) { return in.ClienteID, in.ServicioID },
+		Ids:      func(in EntradaCrearTicket) (*int64, *int64) { return in.ClienteID, in.ServicioID },
+		Preparar: m.prepararExterno,
 	}
+	m.RefrescarClienteExterno = m.nuevoRefrescadorExterno()
 	m.AsignarTicket = m.nuevoAsignarTicket()
 	m.ResponderTicket = m.nuevoResponderTicket()
 	m.AgregarNotaInterna = m.nuevoAgregarNotaInterna()

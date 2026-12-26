@@ -158,6 +158,9 @@ type ConfigProveedor struct {
 	Modelo    string
 	// PermitirLoopback: IRIS_ASISTENTE_PERMITIR_LOOPBACK (Ollama en el mismo host).
 	PermitirLoopback bool
+	// Red: las redes internas permitidas y las siempre bloqueadas (IRIS_ASISTENTE_REDES_PERMITIDAS,
+	// IRIS_RED_COMPOSE). Su Loopback se suma a PermitirLoopback.
+	Red RedIA
 	// EmpresaID: la empresa que pide (solo servidor_ia: reparto de plazas y uso por empresa).
 	EmpresaID int64
 }
@@ -167,19 +170,21 @@ type FabricaProveedor func(cfg ConfigProveedor, cliente *http.Client) (Proveedor
 
 // NuevoProveedor es la fábrica real.
 func NuevoProveedor(cfg ConfigProveedor, cliente *http.Client) (Proveedor, error) {
+	red := cfg.Red
+	red.Loopback = red.Loopback || cfg.PermitirLoopback
 	switch cfg.Proveedor {
 	case ProveedorOllama, ProveedorOpenAICompatible:
 		base, err := baseOpenAI(cfg.URL)
 		if err != nil {
 			return nil, err
 		}
-		if err := validarURLIA(base, cfg.PermitirLoopback, cfg.Clave != ""); err != nil {
+		if err := red.validarURL(base, cfg.Clave != ""); err != nil {
 			return nil, err
 		}
 		return &proveedorOpenAI{base: base, clave: cfg.Clave, http: cliente}, nil
 	case ProveedorAnthropic:
 		u := NormalizarURLIA(cfg.Proveedor, cfg.URL)
-		if err := validarURLIA(u, cfg.PermitirLoopback, cfg.Clave != ""); err != nil {
+		if err := red.validarURL(u, cfg.Clave != ""); err != nil {
 			return nil, err
 		}
 		cli := anthropic.NewClient(option.WithoutEnvironmentDefaults(), option.WithBaseURL(u+"/"), option.WithAPIKey(cfg.Clave),
@@ -225,10 +230,99 @@ func esLocalhost(host string) bool {
 	return host == "localhost" || strings.HasSuffix(host, ".localhost")
 }
 
-// validarURLIA: http/https, con host, sin usuario ni contraseña ni parámetros; una IP literal debe
-// estar permitida y, con clave, https (salvo IP privada o loopback permitido). Las IP de un nombre
-// se revisan al conectar (controlIA).
+// RedIA es a dónde puede conectar Iris por una URL que escribió alguien de una empresa (el
+// proveedor del asistente). Las IP privadas y de la LAN se permiten porque el servidor de IA del ISP
+// (Ollama, vLLM) suele estar ahí, pero:
+//
+//   - Internas (IRIS_RED_COMPOSE: la subred de los servicios de la instalación: Postgres, Redis,
+//     MinIO, la API…) se bloquean siempre, aunque caigan dentro de Permitidas.
+//   - Permitidas (IRIS_ASISTENTE_REDES_PERMITIDAS): si no está vacía, una IP que no es pública solo
+//     se permite dentro de estas redes; vacía, cualquier privada (lo de antes, para no romper las
+//     instalaciones que ya tienen su Ollama en la LAN).
+//   - Loopback solo con IRIS_ASISTENTE_PERMITIR_LOOPBACK; link-local, metadata de la nube, NAT64,
+//     Teredo, multicast y sin especificar nunca (ipPermitidaIA).
+//
+// La regla se aplica a la IP literal al guardar y a la IP ya resuelta en cada conexión (Control del
+// Dialer), así un nombre que cambia de IP después de validarlo (DNS rebinding) no pasa.
+type RedIA struct {
+	Loopback   bool
+	Permitidas []netip.Prefix
+	Internas   []netip.Prefix
+}
+
+// noPublicasIA: rangos que no son Internet pública aunque Go no los marque como privados.
+var noPublicasIA = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"), // CGNAT (la red del ISP)
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("2001:db8::/32"),
+}
+
+// esPublicaIA: una IP de Internet (ni privada, ni CGNAT, ni reservada).
+func esPublicaIA(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	for _, p := range noPublicasIA {
+		if p.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// Permite dice si Iris puede conectar a la IP.
+func (r RedIA) Permite(ip netip.Addr) bool {
+	if !ipPermitidaIA(ip, r.Loopback) {
+		return false
+	}
+	ip = ip.Unmap()
+	if seisAcuatro.Contains(ip) {
+		// 6to4: la regla vale para la IPv4 embebida (una IPv4 interna o fuera de la lista no pasa
+		// disfrazada de IPv6).
+		b := ip.As16()
+		return r.Permite(netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}))
+	}
+	for _, p := range r.Internas {
+		if p.Contains(ip) {
+			return false
+		}
+	}
+	if ip.IsLoopback() || len(r.Permitidas) == 0 || esPublicaIA(ip) {
+		return true
+	}
+	for _, p := range r.Permitidas {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// validarURLIA: validarURL con solo la regla de loopback (pruebas y compatibilidad; el código del
+// módulo usa redInstalacion, que además bloquea la red del compose).
 func validarURLIA(crudo string, loopback, conClave bool) error {
+	return RedIA{Loopback: loopback}.validarURL(crudo, conClave)
+}
+
+// redInstalacion: la red de los destinos que configura alguien desde el panel (centralita, teléfono,
+// Servidor de IA): IP privadas sí, nunca la subred de los servicios de la instalación
+// (IRIS_RED_COMPOSE), y loopback solo con la opción dada.
+func (m *Modulo) redInstalacion(loopback bool) RedIA {
+	return RedIA{Loopback: loopback, Internas: m.cfg.RedesInternasIA}
+}
+
+// validarURL: http/https, con host, sin usuario ni contraseña ni parámetros; una IP literal debe
+// estar permitida y, con clave, https (salvo IP privada o loopback permitido). Las IP de un nombre
+// se revisan al conectar (control).
+func (r RedIA) validarURL(crudo string, conClave bool) error {
+	loopback := r.Loopback
 	u, err := url.Parse(crudo)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" {
 		return &ErrorIA{Codigo: ErrIAURL, Detalle: "La URL debe ser http:// o https:// con un servidor"}
@@ -243,6 +337,9 @@ func validarURLIA(crudo string, loopback, conClave bool) error {
 	ip, errIP := netip.ParseAddr(host)
 	if errIP == nil && !ipPermitidaIA(ip, loopback) {
 		return &ErrorIA{Codigo: ErrIAURL, Detalle: "Esa dirección no se permite (loopback, link-local o metadata de la nube)"}
+	}
+	if errIP == nil && !r.Permite(ip) {
+		return &ErrorIA{Codigo: ErrIAURL, Detalle: "Esa dirección no se permite (red interna de la instalación o fuera de IRIS_ASISTENTE_REDES_PERMITIDAS)"}
 	}
 	if esLocalhost(host) && !loopback {
 		return &ErrorIA{Codigo: ErrIAURL, Detalle: "Esa dirección no se permite (loopback); se activa con IRIS_ASISTENTE_PERMITIR_LOOPBACK"}
@@ -299,16 +396,16 @@ func ipPermitidaIA(ip netip.Addr, loopback bool) bool {
 	return true
 }
 
-// controlIA revisa la IP ya resuelta en cada conexión (también si el DNS cambia): así un nombre
-// que apunta a la metadata o a loopback no pasa.
-func controlIA(loopback bool) func(_, direccion string, _ syscall.RawConn) error {
+// control es el Control del Dialer: revisa con Permite la IP ya resuelta en cada conexión (también si
+// el DNS cambia): así un nombre que apunta a la metadata, a loopback o a la red interna no pasa.
+func (r RedIA) control() func(_, direccion string, _ syscall.RawConn) error {
 	return func(_, direccion string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(direccion)
 		if err != nil {
 			return err
 		}
 		ip, err := netip.ParseAddr(host)
-		if err != nil || !ipPermitidaIA(ip, loopback) {
+		if err != nil || !r.Permite(ip) {
 			return errDestinoIA
 		}
 		return nil
@@ -338,8 +435,8 @@ func (s sinRedirecciones) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // NuevoHTTPIA es el cliente hacia el proveedor: sin proxy (para que la revisión de la IP valga),
 // conexión en 10 s, sin keep-alive y sin seguir redirecciones (un 3xx es proveedor_redirige).
-func NuevoHTTPIA(timeout time.Duration, loopback bool) *http.Client {
-	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: controlIA(loopback)}
+func NuevoHTTPIA(timeout time.Duration, red RedIA) *http.Client {
+	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: red.control()}
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	t.DialContext = d.DialContext
@@ -357,7 +454,8 @@ func clasificarErrorRed(err error) error {
 		return e
 	}
 	if errors.Is(err, errDestinoIA) {
-		return &ErrorIA{Codigo: ErrIAURL, Detalle: "El servidor resolvió a una dirección no permitida (loopback, link-local o metadata)"}
+		return &ErrorIA{Codigo: ErrIAURL, Detalle: "El servidor resolvió a una dirección no permitida (red interna de la instalación, fuera de " +
+			"IRIS_ASISTENTE_REDES_PERMITIDAS, loopback, link-local o metadata)"}
 	}
 	if errors.Is(err, errRedireccionIA) {
 		return &ErrorIA{Codigo: ErrIARedirige, Detalle: "El servidor respondió con una redirección; usa la URL final"}

@@ -184,6 +184,8 @@ set -a
 set +a
 "$TRABAJO/bin/iris" migrar >"$TRABAJO/logs/iris-migrar.log" 2>&1 || falla "iris migrar (logs/iris-migrar.log)"
 echo "admin-iris-e2e-123" | "$TRABAJO/bin/iris" admin crear --correo admin@iris-e2e.test --nombre "Admin E2E" --contrasena-stdin >/dev/null
+# El e2e entra como ese admin con contraseña y sin MFA: en una base nueva Iris le exigiría configurarlo.
+"$TRABAJO/bin/iris" seguridad mfa-admins apagar >/dev/null
 arrancar iris-api "$TRABAJO" "$TRABAJO/bin/iris" servir
 arrancar iris-worker "$TRABAJO" "$TRABAJO/bin/iris-worker"
 esperar_http "http://127.0.0.1:$PUERTO_IRIS/api/v1/salud" 30 || falla "Iris no arrancó (logs/iris-api.log)"

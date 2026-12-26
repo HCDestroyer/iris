@@ -284,16 +284,16 @@ INSERT INTO soporte.tickets (
     categoria_id, prioridad, origen, asunto, ticket_padre_id,
     sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min,
     riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, idempotencia,
-    maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus
+    maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, cliente_externo
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12,
     $13, $14, $15, $16, $17,
     $18, $19, $20, $21, $22,
     $23, $24, $25, $26,
-    $27, $28
+    $27, $28, $29
 )
-RETURNING id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision
+RETURNING id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo
 `
 
 type CrearTicketParams struct {
@@ -325,6 +325,7 @@ type CrearTicketParams struct {
 	IncidenteNombre  *string
 	HallazgoID       *string
 	UrlHorus         *string
+	ClienteExterno   bool
 }
 
 // Tickets ----------------------------------------------------------------------
@@ -358,6 +359,7 @@ func (q *Queries) CrearTicket(ctx context.Context, arg CrearTicketParams) (Sopor
 		arg.IncidenteNombre,
 		arg.HallazgoID,
 		arg.UrlHorus,
+		arg.ClienteExterno,
 	)
 	var i SoporteTicket
 	err := row.Scan(
@@ -412,6 +414,7 @@ func (q *Queries) CrearTicket(ctx context.Context, arg CrearTicketParams) (Sopor
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }
@@ -472,7 +475,7 @@ UPDATE soporte.tickets SET
     propuesta_origen = $21, propuesta_orden_id = $22,
     version = version + 1, updated_at = now()
 WHERE id = $23 AND version = $24
-RETURNING id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision
+RETURNING id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo
 `
 
 type GuardarTicketParams struct {
@@ -583,6 +586,7 @@ func (q *Queries) GuardarTicket(ctx context.Context, arg GuardarTicketParams) (S
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }
@@ -804,7 +808,7 @@ func (q *Queries) ListarSLAs(ctx context.Context, empresaID *int64) ([]ListarSLA
 }
 
 const listarTickets = `-- name: ListarTickets :many
-SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision FROM soporte.tickets
+SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo FROM soporte.tickets
 WHERE ($1::bigint IS NULL OR id < $1)
   -- Empresa: @todas_empresas solo para el actor sistema; si no, la activa o (sin conector) null.
   AND ($2::boolean
@@ -817,16 +821,19 @@ WHERE ($1::bigint IS NULL OR id < $1)
   AND (NOT $8::boolean OR asignado_a IS NULL)
   AND ($9::bigint IS NULL OR cliente_id = $9)
   AND ($10::bigint IS NULL OR servicio_id = $10)
-  AND ($11::bigint IS NULL OR cuadrilla_id = $11)
-  AND ($12::bigint IS NULL OR ticket_padre_id = $12)
-  AND ($13::text IS NULL OR numero ILIKE '%' || $13 || '%' OR asunto ILIKE '%' || $13 || '%'
-       OR contacto_nombre ILIKE '%' || $13 || '%')
-  AND ($14::boolean
-       OR zona_id = ANY($15::bigint[])
-       OR cuadrilla_id = ANY($16::bigint[])
-       OR ($17::bigint IS NOT NULL AND asignado_a = $17))
+  -- Historial de un cliente de otro servidor Argos: sus tickets, ya resueltos por el trío
+  -- (TicketsDeFichaExterna), nunca por cliente_id. null = sin ese filtro.
+  AND ($11::bigint[] IS NULL OR id = ANY($11::bigint[]))
+  AND ($12::bigint IS NULL OR cuadrilla_id = $12)
+  AND ($13::bigint IS NULL OR ticket_padre_id = $13)
+  AND ($14::text IS NULL OR numero ILIKE '%' || $14 || '%' OR asunto ILIKE '%' || $14 || '%'
+       OR contacto_nombre ILIKE '%' || $14 || '%')
+  AND ($15::boolean
+       OR zona_id = ANY($16::bigint[])
+       OR cuadrilla_id = ANY($17::bigint[])
+       OR ($18::bigint IS NOT NULL AND asignado_a = $18))
 ORDER BY id DESC
-LIMIT $18
+LIMIT $19
 `
 
 type ListarTicketsParams struct {
@@ -840,6 +847,7 @@ type ListarTicketsParams struct {
 	SinAsignar    bool
 	ClienteID     *int64
 	ServicioID    *int64
+	Externos      []int64
 	CuadrillaID   *int64
 	TicketPadreID *int64
 	Q             *string
@@ -863,6 +871,7 @@ func (q *Queries) ListarTickets(ctx context.Context, arg ListarTicketsParams) ([
 		arg.SinAsignar,
 		arg.ClienteID,
 		arg.ServicioID,
+		arg.Externos,
 		arg.CuadrillaID,
 		arg.TicketPadreID,
 		arg.Q,
@@ -931,6 +940,7 @@ func (q *Queries) ListarTickets(ctx context.Context, arg ListarTicketsParams) ([
 			&i.PropuestaOrdenID,
 			&i.CreadoPorContacto,
 			&i.ClienteRevision,
+			&i.ClienteExterno,
 		); err != nil {
 			return nil, err
 		}
@@ -1264,7 +1274,7 @@ func (q *Queries) SerieTicketsPorDia(ctx context.Context, arg SerieTicketsPorDia
 }
 
 const ticketPorID = `-- name: TicketPorID :one
-SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision FROM soporte.tickets WHERE id = $1
+SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo FROM soporte.tickets WHERE id = $1
 `
 
 func (q *Queries) TicketPorID(ctx context.Context, id int64) (SoporteTicket, error) {
@@ -1322,12 +1332,13 @@ func (q *Queries) TicketPorID(ctx context.Context, id int64) (SoporteTicket, err
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }
 
 const ticketPorIDCompartido = `-- name: TicketPorIDCompartido :one
-SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision FROM soporte.tickets WHERE id = $1 FOR SHARE
+SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo FROM soporte.tickets WHERE id = $1 FOR SHARE
 `
 
 // Lectura con FOR SHARE: el ticket no cambia (p. ej. se cierra) hasta el COMMIT.
@@ -1386,12 +1397,13 @@ func (q *Queries) TicketPorIDCompartido(ctx context.Context, id int64) (SoporteT
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }
 
 const ticketPorIDParaActualizar = `-- name: TicketPorIDParaActualizar :one
-SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision FROM soporte.tickets WHERE id = $1 FOR UPDATE
+SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo FROM soporte.tickets WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) TicketPorIDParaActualizar(ctx context.Context, id int64) (SoporteTicket, error) {
@@ -1449,12 +1461,13 @@ func (q *Queries) TicketPorIDParaActualizar(ctx context.Context, id int64) (Sopo
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }
 
 const ticketPorIdempotencia = `-- name: TicketPorIdempotencia :one
-SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision FROM soporte.tickets WHERE idempotencia = $1
+SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo FROM soporte.tickets WHERE idempotencia = $1
 `
 
 func (q *Queries) TicketPorIdempotencia(ctx context.Context, idempotencia *string) (SoporteTicket, error) {
@@ -1512,12 +1525,13 @@ func (q *Queries) TicketPorIdempotencia(ctx context.Context, idempotencia *strin
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }
 
 const ticketsUrgentes = `-- name: TicketsUrgentes :many
-SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision FROM soporte.tickets
+SELECT id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo FROM soporte.tickets
 WHERE estado IN ('nuevo', 'abierto')
   AND vence_resolucion IS NOT NULL
   AND (vence_resolucion <= $1::timestamptz OR (riesgo_resolucion IS NOT NULL AND riesgo_resolucion <= $1::timestamptz))
@@ -1614,6 +1628,7 @@ func (q *Queries) TicketsUrgentes(ctx context.Context, arg TicketsUrgentesParams
 			&i.PropuestaOrdenID,
 			&i.CreadoPorContacto,
 			&i.ClienteRevision,
+			&i.ClienteExterno,
 		); err != nil {
 			return nil, err
 		}
@@ -1628,7 +1643,7 @@ func (q *Queries) TicketsUrgentes(ctx context.Context, arg TicketsUrgentesParams
 const tocarTicket = `-- name: TocarTicket :one
 UPDATE soporte.tickets SET version = version + 1, updated_at = now()
 WHERE id = $1
-RETURNING id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision
+RETURNING id, numero, empresa_id, cliente_id, servicio_id, zona_id, contacto_nombre, contacto_telefono, contacto_correo, categoria_id, prioridad, estado, origen, asunto, asignado_a, cuadrilla_id, nivel_escalamiento, sla_id, calendario_id, sla_inicio, sla_respuesta_min, sla_resolucion_min, pausa_seg, riesgo_respuesta, vence_respuesta, riesgo_resolucion, vence_resolucion, primera_respuesta_en, en_espera_desde, resuelto_en, cerrado_en, ticket_padre_id, fusionado_en_id, version, created_at, updated_at, idempotencia, contacto_verificado, maestro, router_id, infra_id, incidente_nombre, hallazgo_id, url_horus, propuesta, propuesta_en, propuesta_motivo, propuesta_origen, propuesta_orden_id, creado_por_contacto, cliente_revision, cliente_externo
 `
 
 // Sube la versión de un ticket que cambió sin tocar sus campos (p. ej. al recibir una fusión).
@@ -1687,6 +1702,7 @@ func (q *Queries) TocarTicket(ctx context.Context, id int64) (SoporteTicket, err
 		&i.PropuestaOrdenID,
 		&i.CreadoPorContacto,
 		&i.ClienteRevision,
+		&i.ClienteExterno,
 	)
 	return i, err
 }

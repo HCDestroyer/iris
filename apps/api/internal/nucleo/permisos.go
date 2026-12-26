@@ -285,6 +285,12 @@ const (
 
 // Conector Argos (lectura) e integraciones.
 const (
+	// PermClientesDirectorio: buscar y leer clientes de los otros servidores Argos y abrirles tickets
+	// (contrato 0.20.0 §16). De fábrica solo admin y supervisor (decisión del PM); un administrador lo
+	// puede agregar a un rol propio. Solo sirve a una persona con su sesión: el asistente de IA, los
+	// usuarios de integración y los tokens de API quedan fuera aunque su rol lo incluya
+	// (argos.SoloPersonaDirectorio).
+	PermClientesDirectorio   Permiso = "clientes.directorio"
 	PermClientesEstadoCuenta Permiso = "clientes.estado_cuenta"
 	PermClientesVer          Permiso = "clientes.ver"
 	// Datos sensibles del servicio de Argos (contrato argosisp.md 0.8.0 §2.4, decidido por el PM en
@@ -435,6 +441,14 @@ const (
 	PermDatosLegalesVer Permiso = "datos_legales.ver"
 	// PermDatosLegalesConfigurar: cambiar lo que publican las páginas de privacidad, términos y eliminación de datos.
 	PermDatosLegalesConfigurar Permiso = "datos_legales.configurar"
+)
+
+// Seguridad del acceso de la instalación (identidad/ajustes_seguridad.go).
+const (
+	// PermSeguridadVer: ver los ajustes de seguridad del acceso y cuántos administradores no tienen MFA.
+	PermSeguridadVer Permiso = "seguridad.ver"
+	// PermSeguridadConfigurar: exigir (o no) el MFA a los administradores.
+	PermSeguridadConfigurar Permiso = "seguridad.configurar"
 )
 
 // Apariencia de la instalación (internal/nucleo/apariencia): color, modo predeterminado, marca y
@@ -609,6 +623,8 @@ var PermisosSensibles = map[Permiso]bool{
 	PermCorreoSistemaConfigurar: true,
 	// Lo que publican las páginas legales (a quién escribe un cliente para ejercer sus derechos).
 	PermDatosLegalesConfigurar: true,
+	// Quién debe entrar con MFA: apagarlo debilita el acceso de todos los administradores.
+	PermSeguridadConfigurar: true,
 	// Lo que ve cualquiera en el inicio de sesión (marca, logo y fondo) y el color de todo el panel.
 	PermAparienciaEditar: true, PermAparienciaSubirLogo: true, PermAparienciaQuitarLogo: true,
 	PermAparienciaSubirFondo: true, PermAparienciaQuitarFondo: true, PermAparienciaRestablecer: true,
@@ -697,6 +713,7 @@ var Catalogo = []DefPermiso{
 	{PermChatEnviar, "Abrir conversaciones del chat interno, enviar mensajes, eliminar los propios en 15 minutos y unirse al hilo de una orden que puedes ver"},
 	{PermChatSupervisar, "Ser miembro de los chats de cuadrilla y de orden de tu alcance (zona o cuadrilla; sin alcance, todos los de la empresa). No da acceso a los mensajes directos"},
 	{PermChatVer, "Ver tus conversaciones del chat interno del equipo y sus mensajes"},
+	{PermClientesDirectorio, "Buscar clientes de los otros servidores Argos y abrirles tickets (solo atención; una persona con su sesión, nunca un token ni el asistente)"},
 	{PermClientesEstadoCuenta, "Ver el estado de cuenta resumido de un cliente de Argos (saldo y facturas vencidas)"},
 	{PermClientesVer, "Buscar clientes de Argos y ver su ficha y servicios (lectura auditada)"},
 	{PermContratosCrear, "Generar el contrato de un prospecto con la cotización aceptada"},
@@ -850,6 +867,8 @@ var Catalogo = []DefPermiso{
 	{PermRutasProponer, "Proponer la ruta del día de un técnico (orden de visita con OSRM y las ventanas de cita)"},
 	{PermRutasPublicar, "Publicar la ruta del día de un técnico (la recibe en la app de campo)"},
 	{PermRutasVer, "Ver las rutas del día: propuesta, publicada y el recorrido real (según el alcance)"},
+	{PermSeguridadConfigurar, "Exigir o no la verificación en dos pasos (MFA) a los administradores que entran con contraseña"},
+	{PermSeguridadVer, "Ver los ajustes de seguridad del acceso (si se exige MFA a los administradores) y cuántos administradores no lo tienen"},
 	{PermServiciosCambiarWifi, "Cambiar el nombre o la clave del Wi-Fi del equipo del cliente desde la orden o el ticket (el técnico solo en sus órdenes en curso; la clave nunca se guarda)"},
 	{PermServiciosVerEquipo, "Ver el estado del equipo del cliente (en línea, señal) desde la orden, el ticket o la conversación"},
 	{PermServiciosVerRed, "Ver los datos de red de los servicios de Argos: IP, prefijos IPv6, usuario PPPoE, tipo de conexión, router y planta (el técnico, solo en sus órdenes)"},
@@ -963,7 +982,7 @@ var RolesBase = []DefRol{
 	{Codigo: "admin", Nombre: "Administrador", Descripcion: "Todos los permisos", Todos: true},
 	{Codigo: "supervisor", Nombre: "Supervisor", Descripcion: "Supervisa soporte, campo y despacho",
 		Permisos: append([]Permiso{PermUsuariosVer, PermRolesVer, PermPermisosVer, PermTokensVer,
-			PermClientesVer, PermClientesEstadoCuenta, PermServiciosVerRed, PermServiciosVerUbicacion, PermIntegracionesVer, PermEmpresasVer,
+			PermClientesVer, PermClientesDirectorio, PermClientesEstadoCuenta, PermServiciosVerRed, PermServiciosVerUbicacion, PermIntegracionesVer, PermEmpresasVer,
 			PermAdjuntosSubir, PermAdjuntosVer, PermIntegracionesReintentar, PermIntegracionesResolverPendiente, PermIntegracionesVerPendientes,
 			PermIntegracionesConfirmarCobro,
 			PermTicketsConfigurarCaidas,

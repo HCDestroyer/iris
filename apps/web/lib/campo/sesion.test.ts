@@ -22,6 +22,7 @@ function yo(id: number, empresa?: number): Schema<"Yo"> {
         modoEmpresa: empresa ? "activa" : "sin_conector",
         todasLasEmpresas: false,
         hayDatosSinEmpresa: false,
+        mfaPorConfigurar: false,
         ...(empresa ? { empresaActiva: { id: empresa, nombre: "E" } } : {}),
     };
 }

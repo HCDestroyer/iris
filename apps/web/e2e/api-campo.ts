@@ -645,6 +645,7 @@ export async function simularApiCampo(page: Page, opciones: OpcionesCampo = {}):
                 modoEmpresa: empresas.length === 0 ? "sin_conector" : activa ? "activa" : "por_elegir",
                 todasLasEmpresas: false,
                 hayDatosSinEmpresa: false,
+                mfaPorConfigurar: false,
                 ...(activa ? { empresaActiva: activa } : {}),
             };
             return json(route, yo);

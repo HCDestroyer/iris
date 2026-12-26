@@ -48,6 +48,7 @@ async function simularCuenta(page: Page, inicial: Partial<Cuenta> = {}): Promise
                 modoEmpresa: "activa",
                 todasLasEmpresas: false,
                 hayDatosSinEmpresa: false,
+                mfaPorConfigurar: false,
             };
             return responder(route, 200, yo);
         }

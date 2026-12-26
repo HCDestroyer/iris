@@ -51,7 +51,11 @@ func (m *Modulo) nuevoListarMensajes() *auditoria.Caso[EntradaListarMensajes, nu
 			if err != nil {
 				return nucleo.Pagina[Mensaje]{}, err
 			}
-			return nucleo.Paginar(filas, in.Limite(), aMensaje,
+			convertir := aMensaje
+			if f.ClienteExterno && contexto.ActorDe(ctx).Tipo == contexto.ActorIntegracion {
+				convertir = func(x soportebd.SoporteTicketMensaje) Mensaje { return mensajeSinPersonales(aMensaje(x)) }
+			}
+			return nucleo.Paginar(filas, in.Limite(), convertir,
 				func(f soportebd.SoporteTicketMensaje) []any { return []any{f.ID} }), nil
 		},
 	})

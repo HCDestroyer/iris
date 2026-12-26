@@ -8,6 +8,7 @@
 //	iris admin crear --correo admin@isp.gt --nombre "Admin" [--contrasena-stdin]
 //	iris user reset-password --email <correo> --password-stdin [--motivo …] [--revocar-tokens]
 //	                        contraseña temporal por stdin; cierra sesiones, auditado (canal consola)
+//	iris seguridad mfa-admins <encender|apagar>   exigir (o no) el MFA a los administradores
 //	iris portal acceso --cliente <id> --empresa <id> [--nombre "Ana"]   URL de entrada al portal
 //	iris integracion crear --sistema argosisp|horus --empresa 1,2 [--correo …] [--nombre …]
 //	                        usuario de integración con su rol base y un token iris_pat_ nuevo
@@ -22,6 +23,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -104,6 +106,8 @@ func correr(args []string) error {
 			return errors.New("uso: iris admin crear --correo <correo> --nombre <nombre> [--contrasena-stdin]")
 		}
 		return crearAdmin(ctx, cfg, args[1:])
+	case "seguridad":
+		return ajustarSeguridad(ctx, cfg, args, os.Stdout)
 	case "portal":
 		if len(args) == 0 || args[0] != "acceso" {
 			return errors.New(usoPortal)
@@ -172,6 +176,9 @@ func moduloConArgos(cfg config.Config, a *argos.Modulo) (*identidad.Modulo, erro
 		BaseURL: cfg.BaseURL, DuracionSesionPortal: cfg.DuracionSesionPortal,
 		DuracionSesionSSO: cfg.DuracionSesionSSO, SSOTopeEmision: cfg.SSOTopeEmision,
 		SSOAlertaExternos: cfg.SSOAlertaExternos, SSOVentanaAlerta: cfg.SSOVentanaAlerta,
+		// Límites del login: la red del compose y los proxies confiables no identifican a nadie.
+		IPsSinLimite: cfg.IPsSinLimite(), LoginMaxFallosIP: int32(min(cfg.LoginMaxFallosIP, 1<<30)), //nolint:gosec // acotado
+		LoginMaxFallosCorreoCompartida: int32(min(cfg.LoginMaxFallosCorreoCompartida, 1<<30)), //nolint:gosec // acotado
 	}
 	if a != nil {
 		icfg.ValidarCliente = func(ctx context.Context, clienteID int64) (identidad.ValidacionCliente, error) {
@@ -273,7 +280,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	// Portal del cliente de Argos (contrato 0.9.0 §11): la sesión la resuelve el conector y los
 	// adjuntos van al mismo almacenamiento.
 	sop := soporte.Nuevo(soporte.Config{AsegurarArgos: conectorArgos.AsegurarInstantanea, Cifrador: acfg.Cifrador, Correo: ccfg, Portal: lportal, Encolar: encolar,
-		Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL}, PortalArgos: conectorArgos, Almacen: almacen})
+		Encuestas: soporte.ConfigEncuestas{Claves: clavesEnc, BaseURL: cfg.BaseURL, IPsSinLimite: cfg.IPsSinLimite()}, PortalArgos: conectorArgos, Almacen: almacen, Directorio: conectorArgos.LeerDirectorio})
 	conectorHorus := horus.Nuevo(configHorus(cfg, conectorArgos))
 	// La orden acepta adjuntos (campo decide quién ve y sube); el cierre cuenta los completos.
 	campo.RegistrarAdjuntos()
@@ -360,9 +367,10 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	notif := notificaciones.Nuevo(notificaciones.Config{Estado: estPush, Log: log, Correo: correoEntorno, Cifrador: acfg.Cifrador, RedCorreo: ccfg.Red})
 	handler, _ := servidor.Nuevo(servidor.Deps{
-		BD: pool, Log: log, Version: cfg.Version, Identidad: id,
+		BD: pool, Log: log, Version: cfg.Version, Identidad: id, SinMFA: cfg.ClaveCifrado == "",
 		NotificacionesPush: func() string { return estPush.Estado },
-		Idempotencia:       nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Regla: nucleo.PrimeraRegla(comercial.ReglaIdempotenciaArgos, argos.ReglaIdempotenciaPortal)},
+		Idempotencia: nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Regla: nucleo.PrimeraRegla(comercial.ReglaIdempotenciaArgos, argos.ReglaIdempotenciaPortal),
+			Omitir: argos.SinIdempotenciaDirectorio},
 		Modulos: []func(huma.API){
 			conectorArgos.Registrar,
 			conectorHorus.Registrar,
@@ -378,7 +386,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			legal.Nuevo(legal.Config{}).Registrar,
 			apariencia.Nuevo(apariencia.Config{Almacen: almacen}).Registrar,
 			// Salud del sistema y uso de almacenamiento (botón «Sistema» del encabezado).
-			sistema.Nuevo(configSistema(cfg, pool, almacen, entMsj.URL)).Registrar,
+			sistema.Nuevo(configSistema(cfg, pool, almacen, entMsj.URL, id.IPsDeInicioDeSesion)).Registrar,
 		},
 		ProxiesConfiables: cfg.ProxiesConfiables,
 		// Las plantillas de WhatsApp que lee Argos (contrato 0.13.0 §6.7) también las sirve la mensajería.
@@ -410,11 +418,11 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 }
 
 // configSistema arma la salud del sistema y el cálculo del almacenamiento.
-func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almacen, urlMensajeria string) sistema.Config {
+func configSistema(cfg config.Config, pool *pgxpool.Pool, almacen adjuntos.Almacen, urlMensajeria string, ips func() (time.Time, time.Time)) sistema.Config {
 	return sistema.Config{
 		Pool: pool, Version: cfg.Version, Commit: commit, RedisURL: cfg.RedisURL, MensajeriaURL: urlMensajeria, Almacen: almacen,
 		DiscoDatos: sistema.DiscoDatos(cfg), DiscoBase: cfg.SistemaDiscoBase, EsquemaRiver: migraciones.EsquemaRiver, EsquemaRiverMensajeria: migraciones.EsquemaRiverMensajeria,
-		RelayIntervalo: cfg.RelayIntervalo,
+		RelayIntervalo: cfg.RelayIntervalo, IPsDeInicioDeSesion: ips,
 	}
 }
 
@@ -505,6 +513,44 @@ func crearAdmin(ctx context.Context, cfg config.Config, args []string) error {
 	if generada {
 		fmt.Printf("Contraseña (no se vuelve a mostrar): %s\n", contrasena)
 	}
+	return nil
+}
+
+const usoSeguridad = "uso: iris seguridad mfa-admins <encender|apagar>"
+
+// ajustarSeguridad enciende o apaga «exigir MFA a los administradores» desde la consola (por
+// ejemplo, en un laboratorio o una prueba de carga que entra como admin sin MFA, o para
+// recuperar una instalación). Corre como actor sistema por el mismo caso de uso (auditado y con
+// su evento).
+func ajustarSeguridad(ctx context.Context, cfg config.Config, args []string, salida io.Writer) error {
+	if len(args) != 2 || args[0] != "mfa-admins" || (args[1] != "encender" && args[1] != "apagar") {
+		return errors.New(usoSeguridad)
+	}
+	pool, err := conectar(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	id, err := modulo(cfg)
+	if err != nil {
+		return err
+	}
+	cctx := nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), pool)
+	actual, err := id.VerAjustesSeguridad.Ejecutar(cctx, struct{}{})
+	if err != nil {
+		return err
+	}
+	a, err := id.EditarAjustesSeguridad.Ejecutar(cctx, identidad.EntradaEditarAjustesSeguridad{
+		Version: actual.Version, MFAObligatorioAdmins: args[1] == "encender",
+	})
+	if err != nil {
+		return err
+	}
+	estado := "apagado"
+	if a.MFAObligatorioAdmins {
+		estado = "encendido"
+	}
+	_, _ = fmt.Fprintf(salida, "Exigir MFA a los administradores: %s (administradores sin MFA: %d)\n", estado, a.AdminsSinMFA)
 	return nil
 }
 
