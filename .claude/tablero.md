@@ -19,7 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 60 % | 2 | 2 | 1 |
+| Clientes de otros Argos (directorio) | 80 % | 3 | 1 | 1 |
 | Pendientes del PM | — | — | — | 4 |
 
 ## Versiones
@@ -149,8 +149,9 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 | --- | --- | --- | --- |
 | ✅ | Contrato 0.20.0 §16 acordado; espejo (argos-isp#526) | #452 | agente-mapa |
 | ✅ | Maquetas: buscador, crear ticket y ticket «solo atención» (mostradas al PM) | — | agente-mapa |
-| 🔵 | F2 servidor: búsqueda y ticket con cliente externo (2.ª revisión de seguridad hecha, últimos arreglos) | rama `agente/directorio-f2` | agente-mapa |
-| 🔵 | F2 pantallas del panel y manual | rama `agente/directorio-pantallas` | agente-mapa |
+| ✅ | F2 servidor: búsqueda y ticket con cliente externo (apagado hasta la 0.20.0) | #454 | agente-mapa |
+| 🔵 | F2 pantallas del panel y manual (revisadas; van tras la #451 y la #455) | rama `agente/directorio-pantallas` | agente-mapa |
+| 🔵 | El remitente de un correo no se copia en la auditoría de `correos.registrar` | #455 | agente-mapa |
 | ⬜ | Encender: Iris informa la 0.20.0 (antes, la 0.19.0) y Argos con su F1 | — | — |
 
 ## Pendientes del PM
