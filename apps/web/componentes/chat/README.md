@@ -7,6 +7,8 @@ Diseño y reglas: `docs/ui/guia.md`, «Chat del equipo en el panel».
 - `proveedor.tsx`: un solo `MotorChat` (`@iris/sync/chat`) por usuario y empresa, con `chat.ver`;
   contadores de `GET /resumen`, «En vivo» / «Reconectando…», eliminar con «Deshacer» (5 s), el
   estado del panel lateral y los borradores del compositor por conversación (en memoria).
+  El motor vive **junto** al panel, no lo envuelve: al arrancar o reintentar no puede cambiar el árbol de
+  arriba, porque la pantalla se montaría otra vez y se perdería lo escrito (`e2e/chat-icono.spec.ts`).
 - `panel-chat.tsx`: el ícono de la barra superior y el panel lateral. Con `chat.ver` el ícono se ve
   siempre: listo, o apagado y diciendo por qué (abriendo, no se pudo abrir con «Reintentar», o sin
   empresa activa con la lista para elegirla). Sin `chat.ver` no se muestra.
