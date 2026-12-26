@@ -35,7 +35,7 @@ import { pieListaFilas } from "@/componentes/pie-lista";
 import { nombreCategoria, nombreUsuario, type Categoria, type Usuario } from "@/componentes/tickets/catalogos";
 import { InsigniaEstadoTicket, InsigniaPrioridad, SlaVisible, useAhora } from "@/componentes/tickets/insignias";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
-import { servidorDeTicket } from "@/lib/directorio/directorio";
+import { nombreClienteTicket, servidorDeTicket } from "@/lib/directorio/directorio";
 import { formatearFecha, haceCuanto } from "@/lib/fechas";
 import { useLectura } from "@/lib/lectura";
 import { useSesion } from "@/lib/sesion";
@@ -301,7 +301,7 @@ export function ListaTickets({ consulta, categorias, usuarios, yo, hayFiltros, c
                             detalle={
                                 <>
                                     <span className="font-mono">{t.numero}</span>
-                                    {[categoria, t.contacto.nombre, asignado(t) ?? "Sin asignar", haceCuanto(t.actualizadoEn, ahora)]
+                                    {[categoria, nombreClienteTicket(t), asignado(t) ?? "Sin asignar", haceCuanto(t.actualizadoEn, ahora)]
                                         .filter(Boolean)
                                         .map((parte) => ` · ${parte}`)
                                         .join("")}
@@ -402,7 +402,7 @@ function VistaTicket({
     const { tipo, reloj } = relojPrincipal(t);
     const servidor = servidorDeTicket(t);
     const datos: [string, ReactNode][] = [
-        ["Cliente", t.contacto.nombre ?? "—"],
+        ["Cliente", nombreClienteTicket(t) ?? "—"],
         ...(servidor ? ([["Servidor", `${[servidor, t.clienteExterno?.empresaNombre].filter(Boolean).join(" · ")} (solo atención)`]] satisfies [string, ReactNode][]) : []),
         ["Categoría", categoria ?? "Sin categoría"],
         ["Responsable", responsable],

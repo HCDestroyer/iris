@@ -129,6 +129,8 @@ export type ApiDirectorio = {
     /** Refrescos pedidos, por ticket. */
     refrescos: number[];
     revivir: (servidorId: number) => void;
+    /** Ese servidor contesta `ok`, pero con una fila que Iris no entiende (`completa: false`); con `false`, ya no. */
+    estropear: (servidorId: number, si?: boolean) => void;
     /** Retiene la respuesta de las búsquedas con ese texto (o de «leer», con `"leer"`); devuelve cómo soltarla. */
     retener: (que: string) => () => void;
     /** Las próximas `n` peticiones a esa ruta (`buscar`, `leer`) responden 429 con `Retry-After`. */
@@ -147,6 +149,7 @@ const normal = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerC
 
 export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDirectorio {
     const caidos = new Set(opciones?.caidos ?? []);
+    const estropeados = new Set<number>();
     const retenidas = new Map<string, Promise<void>>();
     const limites: Record<"buscar" | "leer", { segundos: number; n: number }> = { buscar: { segundos: 0, n: 0 }, leer: { segundos: 0, n: 0 } };
     const refrescosPedidos: { resultado: Schema<"RefrescoClienteExterno">["resultado"]; detalle?: string }[] = [];
@@ -190,7 +193,7 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
                 });
             }
         }
-        return { data, servidores, completa: servidores.every((s) => s.estado === "ok") };
+        return { data, servidores, completa: servidores.every((s) => s.estado === "ok" && !estropeados.has(s.id)) };
     }
 
     function limitada(ruta: "buscar" | "leer", route: Route): Promise<void> | null {
@@ -205,6 +208,10 @@ export function apiDirectorio(opciones: OpcionesDirectorio | undefined): ApiDire
         lecturas,
         refrescos,
         revivir: (id) => caidos.delete(id),
+        estropear: (id, si = true) => {
+            if (si) estropeados.add(id);
+            else estropeados.delete(id);
+        },
         retener: (que) => {
             let soltar: () => void = () => undefined;
             retenidas.set(

@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { ErrorAlta, errorEnCliente } from "@/componentes/clientes/error-alta";
+import { useEspera } from "@/componentes/clientes/directorio";
 import { SelectorCliente, type SeleccionCliente } from "@/componentes/clientes/selector-cliente";
 import { useCategorias } from "@/componentes/tickets/catalogos";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi } from "@/lib/api/errores";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { vincularTicketCentralita } from "@/lib/centralita/api";
-import { claveExterno, errorExterno, refDeFicha, type SeleccionExterna } from "@/lib/directorio/directorio";
+import { claveExterno, errorExterno, refDeFicha, textoEspera, type SeleccionExterna } from "@/lib/directorio/directorio";
 import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
 import { erroresACampos } from "@/lib/formularios";
 import { useSesion } from "@/lib/sesion";
@@ -51,6 +52,9 @@ export function NuevoTicket() {
     // Cliente de otro servidor Argos (solo atención): aparte del propio, nunca como `clienteId`.
     const [externo, setExterno] = useState<SeleccionExterna | null>(null);
     const empresa = useEmpresaPantalla();
+    // 429 al leer la ficha en su servidor: no se insiste hasta que pase (con un cliente propio no cuenta).
+    const { segundos, esperar } = useEspera();
+    const espera = externo ? segundos : 0;
     const [apagado, setApagado] = useState(false);
     // Búsqueda sin elegir o «Cambiar cliente» abierto: no se manda ni el anterior ni ninguno.
     const [clienteAMedias, setClienteAMedias] = useState<string | null>(null);
@@ -71,7 +75,7 @@ export function NuevoTicket() {
     }, [form]);
 
     async function crear(datos: DatosCrearTicket) {
-        if (clienteAMedias) return;
+        if (clienteAMedias || espera > 0) return;
         setErrorGeneral(null);
         if (!empresa.vigente()) {
             setSeleccion(null);
@@ -104,6 +108,8 @@ export function NuevoTicket() {
             router.replace(`/tickets/${ticket.id}`);
         } catch (error) {
             clave.trasError(error);
+            const pausa = externo ? errorExterno(error).espera : null;
+            if (pausa) esperar(pausa);
             const campos = ["asunto", "categoriaId", "prioridad", "descripcion", "contacto.nombre", "contacto.telefono", "contacto.correo"] as const;
             if (!erroresACampos(error, campos, form.setError)) {
                 setErrorGeneral(error);
@@ -123,10 +129,10 @@ export function NuevoTicket() {
                 textoGuardar: "Crear ticket",
                 textoEnviando: "Creando…",
                 enviando: form.formState.isSubmitting,
-                faltan: clienteAMedias ? ["el cliente"] : [],
-                ...(clienteAMedias ? { motivo: clienteAMedias } : {}),
+                faltan: clienteAMedias ? ["el cliente"] : espera > 0 ? ["esperar"] : [],
+                ...(clienteAMedias ? { motivo: clienteAMedias } : espera > 0 ? { motivo: `Podrás crear el ticket en ${textoEspera(espera)}.` } : {}),
             }}
-            error={errorGeneral ? <ErrorAlta error={errorGeneral} que="el ticket" externo={externo !== null} /> : null}
+            error={errorGeneral ? <ErrorAlta error={errorGeneral} que="el ticket" externo={externo !== null} espera={espera} /> : null}
         >
             {llamada ? (
                 <Aviso tono="info" titulo="Desde una llamada de la centralita" data-slot="ticket-desde-llamada">

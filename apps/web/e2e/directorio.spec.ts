@@ -2,8 +2,8 @@ import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { copiaExterna, ESTE, JUAN_SUR, SUR } from "./api-directorio";
 import { ADMIN, conSesion, EMPRESAS, simularApi, SOPORTE, type ApiFalsa, type OpcionesApi } from "./api-falsa";
-import { abrirCuenta, guardarIsla, selectorEmpresa } from "./ayudas";
-import { buscarSugerencias, elegirOpcion } from "./controles";
+import { abrirCuenta, accionFila, guardarIsla, selectorEmpresa } from "./ayudas";
+import { abrirSugerencias, buscarSugerencias, elegirOpcion } from "./controles";
 import { buscarDesbordes } from "./desbordes";
 
 /*
@@ -139,12 +139,62 @@ test("desde la lista: la última línea busca en otros Argos; Enter sin elegirla
     await expect(ultima).not.toHaveAttribute("data-focused", "true");
     await campo.press("Enter");
     expect(api.directorio.busquedas).toHaveLength(0);
-    await buscarSugerencias(campo, "Juana");
-    await ultima.dispatchEvent("click");
+    // Con el teclado: la flecha llega a la última línea y Enter la elige (en el teléfono, un desplazamiento
+    // tardío puede cerrar la lista antes: se vuelve a abrir).
+    await expect(async () => {
+        await abrirSugerencias(campo);
+        if ((await ultima.getAttribute("data-focused", { timeout: 1000 })) !== "true") await campo.press("ArrowDown");
+        await expect(ultima).toHaveAttribute("data-focused", "true", { timeout: 1000 });
+    }).toPass();
+    await campo.press("Enter");
+    await expect(ultima).toHaveCount(0);
     await expect(grupo(formulario, "Servidor Este")).toContainText("Juana Pérez Cuc");
     await expect(grupo(formulario, "Servidor Sur")).toContainText("Ningún cliente coincide en este servidor.");
     await expect(campo).toHaveValue("Juana");
     expect(api.directorio.busquedas).toEqual([{ q: "Juana" }]);
+});
+
+test("un reintento que llega incompleto lo dice y no da el total por bueno", async ({ page, baseURL }) => {
+    const { api, formulario, campo } = await nuevoTicket(page, baseURL, { directorio: { caidos: [ESTE.id] } });
+    await buscarEnOtros(page, formulario, campo, "Juana");
+    const este = grupo(formulario, "Servidor Este");
+    await expect(este).toContainText("No respondió");
+    api.directorio.revivir(ESTE.id);
+    api.directorio.estropear(ESTE.id);
+    await este.getByRole("button", { name: /Reintentar/ }).click();
+    await expect(este).toContainText("Juana Pérez Cuc");
+    await expect(este).toContainText("1 o más clientes");
+    await expect(formulario.getByText("Puede faltar algún cliente")).toBeVisible();
+    api.directorio.estropear(ESTE.id, false);
+    await formulario.getByRole("button", { name: "Buscar otra vez" }).click();
+    await expect(este).toContainText("1 cliente");
+    await expect(formulario.getByText("Puede faltar algún cliente")).toHaveCount(0);
+});
+
+test("429 al crear: dice cuánto falta y no deja insistir hasta entonces", async ({ page, baseURL }) => {
+    const { api, formulario, campo } = await nuevoTicket(page, baseURL);
+    await formulario.getByLabel("Asunto").fill("Sin internet");
+    await buscarEnOtros(page, formulario, campo, "Juana");
+    await grupo(formulario, "Servidor Este").getByRole("option", { name: /Juana/ }).click();
+    await expect(formulario.getByTestId("cliente-externo")).toBeVisible();
+    let limitadas = 0;
+    await page.route(
+        (url) => url.pathname === "/api/v1/tickets",
+        (ruta) => {
+            if (ruta.request().method() !== "POST" || limitadas > 0) return ruta.fallback();
+            limitadas += 1;
+            return ruta.fulfill({ status: 429, headers: { "Content-Type": "application/problem+json", "Retry-After": "4" }, body: JSON.stringify({ type: "urn:iris:problema:limite_busquedas", title: "Demasiados intentos", status: 429, detail: "Hiciste demasiadas búsquedas en otros servidores; espera un momento" }) });
+        },
+    );
+    await guardarIsla(page).click();
+    const enPagina = formulario.locator('[data-slot="error-formulario"]').getByRole("button", { name: /Reintentar/ });
+    await expect(enPagina).toHaveText(/Reintentar en \d s/);
+    await expect(enPagina).toBeDisabled();
+    await expect(guardarIsla(page)).toBeDisabled();
+    expect(api.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets")).toHaveLength(0);
+    await expect(enPagina).toBeEnabled({ timeout: 8000 });
+    await enPagina.click();
+    await expect(page).toHaveURL(/\/tickets\/1000$/);
 });
 
 test("sin el permiso, o si la instalación no lo tiene, no aparece nada", async ({ page, baseURL }) => {
@@ -392,6 +442,33 @@ test.describe("ficha y bandeja", () => {
         await expect(ficha).toContainText("Juan Pérez López");
         expect(claves).toHaveLength(2);
         expect(claves[0]).toBe(claves[1]);
+    });
+
+    test("el nombre es el de la ficha, no el del contacto escrito a mano", async ({ page, baseURL }) => {
+        const api = await simularApi(page, { directorio: {} });
+        const t = hacerExterno(api, 5, 0);
+        t.contacto = { ...t.contacto, nombre: "Vecina del segundo" };
+        await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+        await page.goto(`/tickets?servidorUid=${SUR.servidorUid}&clienteExternoEmpresaId=1&clienteExternoId=877`);
+        await expect(page.getByTestId("filtro-cliente")).toContainText("Tickets de Juan Pérez López (Servidor Sur)");
+        await accionFila(page, "TK-000105", "Vista rápida");
+        const vista = page.getByRole("dialog", { name: "Router reinicia solo" });
+        await expect(vista).toContainText("Juan Pérez López");
+        await expect(vista).not.toContainText("Vecina del segundo");
+    });
+
+    test("fusionar: un ticket externo no se ofrece dentro de uno de este Argos", async ({ page, baseURL }) => {
+        const api = await simularApi(page, { directorio: {} });
+        hacerExterno(api, 5, 0);
+        await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets/5");
+        await page.getByRole("button", { name: "Más acciones" }).click();
+        await page.getByRole("menuitem", { name: "Fusionar" }).click();
+        const dialogo = page.getByRole("dialog", { name: "Fusionar con otro ticket" });
+        await dialogo.getByLabel("Ticket que se queda").fill("TK-000101");
+        await dialogo.getByRole("button", { name: "Fusionar" }).click();
+        await expect(dialogo.getByText(/Este ticket es de un cliente de otro servidor Argos/)).toBeVisible();
+        expect(api.peticiones.some((p) => p.ruta === "/api/v1/tickets/5/fusionar")).toBe(false);
     });
 
     test("sin teléfono ni correo en la copia no hay «Llamar»", async ({ page, baseURL }) => {

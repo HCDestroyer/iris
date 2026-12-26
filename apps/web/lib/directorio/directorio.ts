@@ -119,6 +119,11 @@ export type GrupoServidor = {
      * `completa: false` puede faltar una fila aunque el servidor diga `ok`.
      */
     confirmado: boolean;
+    /**
+     * Respondió, pero en una petición en la que todos dijeron `ok` y aun así no está completa: Iris no
+     * entendió alguna fila. Su total no vale como completo, también si llegó al reintentar.
+     */
+    incompleto: boolean;
     reintentando: boolean;
     /** Falló el «Reintentar» de este servidor (la petición entera, no el servidor). */
     error: unknown;
@@ -131,7 +136,7 @@ export type GrupoServidor = {
 export type EstadoBusqueda =
     | { n: number; q: string; fase: "buscando" }
     | { n: number; q: string; fase: "error"; error: unknown }
-    | { n: number; q: string; fase: "listo"; grupos: GrupoServidor[]; ilegible: boolean };
+    | { n: number; q: string; fase: "listo"; grupos: GrupoServidor[] };
 
 export type AccionBusqueda =
     | { tipo: "iniciar"; n: number; q: string }
@@ -148,10 +153,13 @@ function gruposDe(r: ResultadoDirectorio): GrupoServidor[] {
         const clave = claveExterno(refDeFila(c));
         return vistas.has(clave) ? false : Boolean(vistas.add(clave));
     });
-    return (r.servidores ?? []).map((servidor) => ({
+    const servidores = r.servidores ?? [];
+    const incompleto = !r.completa && servidores.every((s) => s.estado === "ok");
+    return servidores.map((servidor) => ({
         servidor,
         clientes: servidor.estado === "ok" ? filas.filter((c) => uid(c.servidorUid) === uid(servidor.servidorUid)) : [],
         confirmado: r.completa && servidor.estado === "ok",
+        incompleto,
         reintentando: false,
         error: null,
     }));
@@ -162,11 +170,7 @@ export function reducirBusqueda(e: EstadoBusqueda | null, a: AccionBusqueda): Es
     if (a.tipo === "iniciar") return { n: a.n, q: a.q, fase: "buscando" };
     if (!e || e.n !== a.n) return e;
     if (a.tipo === "fallo") return { n: e.n, q: e.q, fase: "error", error: a.error };
-    if (a.tipo === "llego") {
-        const grupos = gruposDe(a.r);
-        // Todos respondieron y aun así no está completa: Iris no entendió alguna fila.
-        return { n: e.n, q: e.q, fase: "listo", grupos, ilegible: !a.r.completa && grupos.every((g) => g.servidor.estado === "ok") };
-    }
+    if (a.tipo === "llego") return { n: e.n, q: e.q, fase: "listo", grupos: gruposDe(a.r) };
     if (e.fase !== "listo") return e;
     const cambiar = (nuevo: (g: GrupoServidor) => GrupoServidor): EstadoBusqueda => ({
         ...e,
@@ -240,11 +244,30 @@ export function servidorDeTicket(t: TicketExterno): string | null {
     return esExterno(t) ? (t.clienteExterno?.servidorNombre ?? "Otro servidor") : null;
 }
 
-/** El contacto del ticket con su servidor: «Juan Pérez (Servidor Sur)». */
+/**
+ * De quién es el ticket. Si es de otro servidor, el nombre de su ficha: el contacto pudo escribirse a mano
+ * (quien llama) y solo queda de respaldo.
+ */
+export function nombreClienteTicket(t: TicketExterno & Pick<Schema<"Ticket">, "contacto">): string | null {
+    return t.clienteExterno?.nombre || t.contacto?.nombre || null;
+}
+
+/** El cliente del ticket con su servidor: «Juan Pérez (Servidor Sur)». */
 export function contactoConServidor(t: TicketExterno & Pick<Schema<"Ticket">, "contacto">): string | null {
     const servidor = servidorDeTicket(t);
-    if (!servidor) return t.contacto?.nombre ?? null;
-    return t.contacto?.nombre ? `${t.contacto.nombre} (${servidor})` : `Cliente de ${servidor}`;
+    const nombre = nombreClienteTicket(t);
+    if (!servidor) return nombre;
+    return nombre ? `${nombre} (${servidor})` : `Cliente de ${servidor}`;
+}
+
+/**
+ * Por qué no se puede fusionar `origen` en `destino` cuando hay un cliente de otro servidor de por medio
+ * (la API responde 422 `fusion_invalida`); null si por esto se puede.
+ */
+export function motivoNoFusionar(origen: TicketExterno, destino: TicketExterno & Pick<Schema<"Ticket">, "clienteId">): string | null {
+    if (esExterno(origen) && !esExterno(destino)) return "Este ticket es de un cliente de otro servidor Argos: elige otro ticket de ese mismo cliente";
+    if (esExterno(origen) && origen.clienteExterno && destino.clienteExterno && claveExterno(origen.clienteExterno) !== claveExterno(destino.clienteExterno)) return "Ese ticket es de otro cliente: elige uno de este mismo cliente";
+    return null;
 }
 
 /** Lo escrito a mano en el contacto que no es lo que se copió de la ficha. */

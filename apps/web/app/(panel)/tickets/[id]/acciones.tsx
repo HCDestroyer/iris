@@ -46,7 +46,7 @@ import type { Usuario } from "@/componentes/tickets/catalogos";
 import { api, claveTrasError, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
 import { useRenovarClaveAlCambiar } from "@/lib/idempotencia";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { esExterno } from "@/lib/directorio/directorio";
+import { esExterno, motivoNoFusionar } from "@/lib/directorio/directorio";
 import { erroresACampos } from "@/lib/formularios";
 import type { Permiso } from "@/lib/menu";
 import { useSesion } from "@/lib/sesion";
@@ -774,19 +774,24 @@ function FormFusionar({ ticket, enviar, pie }: PropsFormulario) {
                     form.setError("destino", { message: "Elige otro ticket: este es el que se cierra" });
                     return;
                 }
-                let destinoId: number | undefined;
+                let destino: Ticket | undefined;
                 try {
                     const pagina = await resolver(api().GET("/api/v1/tickets", { params: { query: { q: numero, limit: 10 } } }));
-                    destinoId = (pagina.data ?? []).find((t) => t.numero === numero)?.id;
+                    destino = (pagina.data ?? []).find((t) => t.numero === numero);
                 } catch (e) {
                     form.setError("destino", { message: `No se pudo buscar el ticket: ${mensajeDeError(e).titulo}` });
                     return;
                 }
-                if (destinoId === undefined) {
+                if (!destino) {
                     form.setError("destino", { message: `No encontramos ${numero} en esta empresa` });
                     return;
                 }
-                const id = destinoId;
+                const noSePuede = motivoNoFusionar(ticket, destino);
+                if (noSePuede) {
+                    form.setError("destino", { message: noSePuede });
+                    return;
+                }
+                const id = destino.id;
                 await enviar(
                     async (clave) =>
                         (

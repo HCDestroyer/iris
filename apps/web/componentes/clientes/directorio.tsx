@@ -297,13 +297,14 @@ export function ResultadosDirectorio({
     if (!estado) return null;
     const grupos = estado.fase === "listo" ? estado.grupos : [];
     const llegaron = grupos.reduce((n, g) => n + g.clientes.length, 0);
+    const incompleta = grupos.some((g) => g.incompleto);
     const faltan = grupos.filter((g) => g.servidor.estado !== "ok").map((g) => g.servidor.nombre);
     const resumen =
         estado.fase === "buscando"
             ? "Buscando en otros Argos…"
             : estado.fase === "error"
               ? ""
-              : [llegaron > 0 ? `Otros Argos: ${cuantosClientes(llegaron)}.` : "No llegaron clientes de otros Argos.", faltan.length > 0 ? `Falta la respuesta de ${nombresServidores(faltan, "y")}.` : ""].join(" ").trim();
+              : [llegaron > 0 ? `Otros Argos: ${cuantosClientes(llegaron, incompleta)}.` : "No llegaron clientes de otros Argos.", faltan.length > 0 ? `Falta la respuesta de ${nombresServidores(faltan, "y")}.` : ""].join(" ").trim();
     return (
         <div className="grid gap-3" data-testid="resultados-directorio" data-busqueda={estado.fase}>
             <span className="sr-only" role="status">
@@ -324,7 +325,7 @@ export function ResultadosDirectorio({
                 ) : null}
             </div>
             {estado.fase === "error" ? <ErrorDirectorio error={estado.error} titulo="No se pudo buscar en otros Argos" espera={espera} reintentar={() => busqueda.buscar(estado.q)} /> : null}
-            {estado.fase === "listo" && estado.ilegible ? (
+            {incompleta ? (
                 <Aviso
                     tono="warning"
                     titulo="Puede faltar algún cliente"
@@ -348,7 +349,7 @@ function GrupoDeServidor({ grupo: g, espera, alElegir, alReintentar }: { grupo: 
     const fallo = g.error ? errorExterno(g.error) : null;
     return (
         <section aria-label={s.nombre} data-grupo={s.servidorUid} data-estado-servidor={s.estado} className="border-t border-separador">
-            <CabeceraGrupo nombre={s.nombre} detalle={ok && g.clientes.length > 0 ? cuantosClientes(g.clientes.length, s.truncado) : null} />
+            <CabeceraGrupo nombre={s.nombre} detalle={ok && g.clientes.length > 0 ? cuantosClientes(g.clientes.length, s.truncado || g.incompleto) : null} />
             {!ok ? (
                 <NotaGrupo>
                     {g.reintentando ? (

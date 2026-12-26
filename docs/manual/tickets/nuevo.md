@@ -45,7 +45,7 @@ Si lo abriste desde el aviso de una llamada, el ticket se liga a esa llamada. Si
 Prueba con **Buscar en otros Argos**. Si Iris no está conectado a Argos, captura el contacto a mano.
 
 **No veo «Buscar en otros Argos».**
-Falta el permiso `clientes.directorio`, o tu Argos no tiene encendida la búsqueda entre servidores. Si en su lugar sale un aviso, dice qué hace falta (por ejemplo, vincular tu usuario de Argos).
+Falta el permiso `clientes.directorio` o el permiso `clientes.ver` (sin este último no aparece el buscador de clientes), o tu Argos no tiene encendida la búsqueda entre servidores. Si en su lugar sale un aviso, dice qué hace falta (por ejemplo, vincular tu usuario de Argos).
 
 **Dice que hice demasiadas búsquedas.**
 Los servidores ponen un límite. El botón te dice cuánto falta para volver a buscar.
@@ -53,4 +53,5 @@ Los servidores ponen un límite. El botón te dice cuánto falta para volver a b
 ## Permisos necesarios
 
 - `tickets.crear`. Lo tienen **Soporte**, **Supervisor** y **Despacho**.
-- Buscar en otros servidores Argos: `clientes.directorio`. Lo tienen **Administrador** y **Supervisor**. Además, tu usuario de Argos debe estar vinculado y tener permiso allá.
+- Buscar clientes en tu Argos: `clientes.ver`. Sin él no aparece el buscador y se captura el contacto a mano.
+- Buscar en otros servidores Argos: `clientes.directorio`, además de `clientes.ver`. Los dos los tienen **Administrador** y **Supervisor**. Además, tu usuario de Argos debe estar vinculado y tener permiso allá.

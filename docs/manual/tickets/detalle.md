@@ -26,6 +26,7 @@ La tarjeta **Cliente** dice de qué servidor es y lleva la etiqueta **Solo atenc
 - **Llamar:** marca su teléfono.
 - **Actualizar:** vuelve a leer sus datos en su servidor. Iris también lo hace al abrir el ticket si la copia tiene más de 15 minutos. **Datos leídos hace…** dice de cuándo son.
 - **Ver dirección:** la lee en ese momento. Iris no la guarda.
+- **Fusionar:** solo con otro ticket de esa misma persona.
 - **Tickets anteriores:** los demás tickets de esa misma persona.
 - **Este cliente ya no existe en su servidor:** Iris borró sus datos de este ticket. La conversación y el historial siguen.
 

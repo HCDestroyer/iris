@@ -14,6 +14,8 @@ import {
     externoDeParametros,
     lugarDe,
     MemoriaRefresco,
+    motivoNoFusionar,
+    nombreClienteTicket,
     nombresServidores,
     reducirBusqueda,
     refDeFila,
@@ -117,11 +119,21 @@ describe("búsqueda en otros servidores", () => {
     it("sin `completa` no confirma ausencias, aunque el servidor diga ok", () => {
         const e = listo(reducirBusqueda({ n: 1, q: "x", fase: "buscando" }, { tipo: "llego", n: 1, r: { data: [], servidores: [servidor(SUR), servidor(ESTE, "sin_respuesta")], completa: false } }));
         expect(e.grupos.map((g) => g.confirmado)).toEqual([false, false]);
-        expect(e.ilegible).toBe(false);
+        expect(e.grupos.map((g) => g.incompleto)).toEqual([false, false]);
         const ilegible = listo(reducirBusqueda({ n: 1, q: "x", fase: "buscando" }, { tipo: "llego", n: 1, r: { data: null, servidores: [servidor(SUR)], completa: false } }));
-        expect(ilegible).toMatchObject({ ilegible: true, grupos: [{ confirmado: false }] });
+        expect(ilegible).toMatchObject({ grupos: [{ confirmado: false, incompleto: true }] });
         const completa = listo(reducirBusqueda({ n: 1, q: "x", fase: "buscando" }, { tipo: "llego", n: 1, r: { data: [], servidores: [servidor(SUR)], completa: true } }));
         expect(completa.grupos[0]?.confirmado).toBe(true);
+    });
+
+    it("un reintento con filas pero sin `completa` queda incompleto; otro completo lo arregla", () => {
+        const respuesta = (completa: boolean): ResultadoDirectorio => ({ data: [fila(ESTE, 1, 5, "Juana")], servidores: [servidor(ESTE, "ok", 1)], completa });
+        let e = reducirBusqueda({ n: 1, q: "x", fase: "buscando" }, { tipo: "llego", n: 1, r: primera });
+        e = reducirBusqueda(e, { tipo: "reintento_llego", n: 1, servidorUid: ESTE, r: respuesta(false) });
+        expect(listo(e).grupos.map((g) => g.incompleto)).toEqual([false, true]);
+        expect(listo(e).grupos[1]?.clientes).toHaveLength(1);
+        e = reducirBusqueda(e, { tipo: "reintento_llego", n: 1, servidorUid: ESTE, r: respuesta(true) });
+        expect(listo(e).grupos.some((g) => g.incompleto)).toBe(false);
     });
 
     it("el reintento que falla conserva lo demás y deja decir el error", () => {
@@ -204,11 +216,23 @@ describe("ticket de un cliente externo", () => {
     it("el contacto dice de qué servidor es y separa lo escrito a mano", () => {
         expect(contactoConServidor({ soloAtencion: true, clienteExterno: copia, contacto })).toBe("Juan (Servidor Sur)");
         expect(contactoConServidor({ contacto })).toBe("Juan");
+        // Quien llamó no es el cliente: manda el nombre de la ficha.
+        expect(contactoConServidor({ soloAtencion: true, clienteExterno: copia, contacto: { ...contacto, nombre: "Vecina" } })).toBe("Juan (Servidor Sur)");
+        expect(nombreClienteTicket({ soloAtencion: true, clienteExterno: { ...copia, nombre: null }, contacto: { ...contacto, nombre: "Vecina" } })).toBe("Vecina");
         expect(contactoConServidor({ soloAtencion: true, clienteExterno: { ...copia, nombre: null, anonimizado: true }, contacto: { ...contacto, nombre: null } })).toBe("Cliente de Servidor Sur");
         expect(contactoPropio({ clienteExterno: copia, contacto })).toBeNull();
         expect(contactoPropio({ clienteExterno: { ...copia, telefono: null }, contacto: { ...contacto, telefono: "", correo: "" } })).toBeNull();
         expect([{ soloAtencion: true }, { soloAtencion: true, clienteExterno: copia }, {}].map(respuestaRecortada)).toEqual([true, false, false]);
         expect(contactoPropio({ clienteExterno: copia, contacto: { ...contacto, telefono: "4444 5555" } })).toMatchObject({ nombre: null, telefono: "4444 5555" });
+    });
+
+    it("un ticket externo solo se fusiona con otro del mismo cliente", () => {
+        const externo = { soloAtencion: true, clienteExterno: copia };
+        expect(motivoNoFusionar(externo, { clienteId: 877 })).toContain("otro servidor Argos");
+        expect(motivoNoFusionar(externo, { clienteId: null })).toContain("otro servidor Argos");
+        expect(motivoNoFusionar(externo, { ...externo, clienteId: null, clienteExterno: { ...copia, empresaId: 2 } })).toContain("otro cliente");
+        expect(motivoNoFusionar(externo, { ...externo, clienteId: null })).toBeNull();
+        expect(motivoNoFusionar({}, { clienteId: 1 })).toBeNull();
     });
 
     it("un refresco viejo no pisa una acción más nueva", () => {
