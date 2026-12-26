@@ -2398,7 +2398,7 @@ FROM agenda.ruta_paradas p
 JOIN campo.ordenes o ON o.id = p.orden_id
 JOIN campo.tipos_orden tp ON tp.id = o.tipo_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
-    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY(ac.empresas))
+    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY(ac.empresas) OR ac.sin_servicios)
 WHERE p.ruta_id = ANY($1::bigint[])
 ORDER BY p.ruta_id, p.posicion
 `
@@ -2439,7 +2439,8 @@ type ParadasDeRutasRow struct {
 
 // Paradas con el estado actual de su orden (llegada y salida reales), su contacto y el nombre del
 // cliente en Argos, este solo si la instantánea es de la empresa de la orden (su clienteId pudo
-// guardarse sin verificar, con Argos caído).
+// guardarse sin verificar, con Argos caído) o un cliente sin servicios (Argos lo guarda sin empresa),
+// la misma regla que clienteEnEmpresaDeOrden y OrdenParaPush.
 func (q *Queries) ParadasDeRutas(ctx context.Context, rutas []int64) ([]ParadasDeRutasRow, error) {
 	rows, err := q.db.Query(ctx, paradasDeRutas, rutas)
 	if err != nil {

@@ -14,6 +14,10 @@ raiz="$(cd "$(dirname "$0")/.." && pwd)"
 version="${GOVULNCHECK_VERSION:-v1.11.0}"
 
 cd "$raiz/apps/api"
-echo "govulncheck $version con $(go env GOVERSION) en apps/api"
+# La versión de Go del repo (la del toolchain de go.mod). Se fija en GOTOOLCHAIN: si `go run` cambiara
+# de toolchain para compilar govulncheck (porque su go.mod pide otro Go), ese cambio pasaría al `go`
+# que govulncheck llama y analizaría la biblioteca estándar de otra versión.
+go_repo="$(go env GOVERSION)"
+echo "govulncheck $version con $go_repo en apps/api"
 # Sale 3 si hay vulnerabilidades alcanzables (nivel de símbolo); 0 si no hay.
-go run "golang.org/x/vuln/cmd/govulncheck@$version" ./...
+GOTOOLCHAIN="$go_repo" go run "golang.org/x/vuln/cmd/govulncheck@$version" ./...

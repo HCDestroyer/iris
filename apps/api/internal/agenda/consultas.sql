@@ -462,7 +462,8 @@ FROM jsonb_to_recordset(@paradas::jsonb)
 -- name: ParadasDeRutas :many
 -- Paradas con el estado actual de su orden (llegada y salida reales), su contacto y el nombre del
 -- cliente en Argos, este solo si la instantánea es de la empresa de la orden (su clienteId pudo
--- guardarse sin verificar, con Argos caído).
+-- guardarse sin verificar, con Argos caído) o un cliente sin servicios (Argos lo guarda sin empresa),
+-- la misma regla que clienteEnEmpresaDeOrden y OrdenParaPush.
 SELECT p.*, o.numero, o.estado, o.direccion, o.zona_id, o.cuadrilla_id, o.tecnico_id AS orden_tecnico_id,
        o.en_camino_en, o.en_sitio_en, o.finalizada_en, tp.codigo AS tipo_codigo,
        COALESCE(o.contacto_nombre, '')::text AS contacto_nombre, COALESCE(ac.nombre, '')::text AS argos_nombre
@@ -470,7 +471,7 @@ FROM agenda.ruta_paradas p
 JOIN campo.ordenes o ON o.id = p.orden_id
 JOIN campo.tipos_orden tp ON tp.id = o.tipo_id
 LEFT JOIN integracion.argos_clientes ac ON ac.id = o.cliente_id
-    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY(ac.empresas))
+    AND (o.empresa_id IS NULL OR ac.empresa_id = o.empresa_id OR o.empresa_id = ANY(ac.empresas) OR ac.sin_servicios)
 WHERE p.ruta_id = ANY(@rutas::bigint[])
 ORDER BY p.ruta_id, p.posicion;
 
