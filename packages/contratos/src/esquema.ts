@@ -1291,7 +1291,7 @@ export interface paths {
         put?: never;
         /**
          * Leer en vivo la ficha de un cliente de otro servidor Argos
-         * @description Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado`; 503 `directorio_servidor_sin_respuesta`. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).
+         * @description Permiso: `clientes.directorio`. Contrato con Argos 0.20.0 §16. Solo una persona con su sesión (el asistente de IA, una integración o un token de API, aunque su rol tenga el permiso: 403 `solo_personas`). Solo lectura y atención: nada de esto es un cliente del Argos conectado. Iris no guarda la ficha. La dirección y la referencia solo salen aquí. Auditada con el servidor, la empresa, el cliente y el nivel. 422 `cliente_propio` (es del Argos conectado: usar `GET /clientes/{id}`) y `empresa_de_prueba`; 403 `directorio_fuera_de_alcance` y `directorio_nivel_no_permitido`; 404 `cliente_externo_no_encontrado` (ya no existe en su servidor) y `cliente_externo_fuera_de_empresa` (existe, pero ya no en esa empresa: buscarlo otra vez); 503 `directorio_servidor_sin_respuesta`. 422 `directorio_no_disponible` (la instalación no lo tiene) y `directorio_servidor_no_disponible`; 409 `argos_sin_vinculo` (vincular el usuario de Argos) e `iris_apagado`; 403 `argos_usuario_inactivo`, `argos_sin_permiso`, `directorio_sin_alcance`; 429 `limite_busquedas` con `Retry-After`; 502 `argos_no_disponible` («Reintentar»).
          */
         post: operations["leerClienteDirectorio"];
         delete?: never;
@@ -10134,7 +10134,7 @@ export interface paths {
         put?: never;
         /**
          * Refrescar los datos del cliente de otro servidor Argos
-         * @description Permiso: `tickets.ver`. Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Con cualquier otro error conserva la copia (`no_disponible`). 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió.
+         * @description Permiso: `tickets.ver`. Lo llama el panel al abrir el ticket. Relee la ficha en su servidor solo si la copia tiene más de 15 minutos y quien mira tiene `clientes.directorio`; si no, responde 200 con la copia y el `resultado`. Si su servidor confirma que ya no existe, Iris borra sus datos del ticket. Si existe pero ya no está en esa empresa (`fuera_de_empresa`), o con cualquier otro error (`no_disponible`), conserva la copia. 422 `ticket_sin_cliente_externo`. La dirección no se guarda: se pide con `POST /directorio/clientes/leer`. Emite `ticket.cliente_externo_cambiado` si algo cambió.
          */
         post: operations["refrescarClienteExterno"];
         delete?: never;
@@ -23215,10 +23215,10 @@ export interface components {
             /** @description Por qué no se actualizó, para mostrar */
             detalle: string | null;
             /**
-             * @description actualizado: se leyó de su servidor. vigente: la copia tiene 15 minutos o menos. sin_permiso: quien mira no puede leerlo (sigue viendo la copia). no_disponible: no se pudo leer; la copia se conserva. anonimizado: ya no existe en su servidor
+             * @description actualizado: se leyó de su servidor. vigente: la copia tiene 15 minutos o menos. sin_permiso: quien mira no puede leerlo (sigue viendo la copia). no_disponible: no se pudo leer; la copia se conserva. anonimizado: ya no existe en su servidor. fuera_de_empresa: existe, pero ya no en esa empresa; la copia se conserva y no hace falta reintentar
              * @enum {string}
              */
-            resultado: "actualizado" | "vigente" | "sin_permiso" | "no_disponible" | "anonimizado";
+            resultado: "actualizado" | "vigente" | "sin_permiso" | "no_disponible" | "anonimizado" | "fuera_de_empresa";
             ticket: components["schemas"]["Ticket"];
         };
         RegistroQR: {

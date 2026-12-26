@@ -20,15 +20,15 @@ import (
 // baja. Con un contrato menor (de Argos o de Iris), todo sigue como en la 0.15.0.
 
 // conIris0151 y conIris0150 fijan la versión de Iris (ContratoIris) en la configuración. Sin ellas,
-// Iris habla la suya (argos.ContratoIris, 0.20.0), que incluye la 0.15.1.
+// Iris habla la suya (argos.ContratoIris, 0.20.1), que incluye la 0.15.1.
 func conIris0151(c *mensajeria.Config) { c.ContratoIris = "0.15.1" }
 func conIris0150(c *mensajeria.Config) { c.ContratoIris = "0.15.0" }
 
-// Con la versión de esta Iris (0.20.0, sin fijarla) el bloque C se enciende solo con el contrato
+// Con la versión de esta Iris (0.20.1, sin fijarla) el bloque C se enciende solo con el contrato
 // acordado: con un Argos que habla la 0.18.0 o más, aviso.bloqueado; con uno que habla la 0.15.0 (Argos 1.45),
 // aviso.fallido como en la 0.15.0.
 func TestBloqueCConLaVersionDeIris(t *testing.T) {
-	if argos.ContratoIris != "0.20.0" {
+	if argos.ContratoIris != "0.20.1" {
 		t.Fatalf("ContratoIris: %s", argos.ContratoIris)
 	}
 	for _, c := range []struct {
@@ -36,6 +36,7 @@ func TestBloqueCConLaVersionDeIris(t *testing.T) {
 		estado, motivo   string
 		bloqueo, fallido int
 	}{
+		{"0.20.1", "bloqueado", "canal_no_disponible", 1, 0},
 		{"0.20.0", "bloqueado", "canal_no_disponible", 1, 0},
 		{"0.19.0", "bloqueado", "canal_no_disponible", 1, 0},
 		{"0.18.0", "bloqueado", "canal_no_disponible", 1, 0},

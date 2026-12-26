@@ -334,7 +334,7 @@ test("al crear: el servidor del cliente no responde → «Reintentar» con la mi
     api.responderProblema("/api/v1/tickets", { type: "urn:iris:problema:directorio_servidor_sin_respuesta", title: "Servidor no disponible", status: 503, detail: "El servidor del cliente no respondió; vuelve a intentar en unos minutos" }, 1, { exacta: true });
     await guardarIsla(page).click();
     await expect(page.getByText(/El servidor del cliente no respondió/).first()).toBeVisible();
-    api.responderProblema("/api/v1/tickets", { type: "urn:iris:problema:cliente_externo_no_encontrado", title: "El cliente ya no existe", status: 404, detail: "Ese cliente ya no existe en su servidor o ya no tiene relación con esa empresa" }, 1, { exacta: true });
+    api.responderProblema("/api/v1/tickets", { type: "urn:iris:problema:cliente_externo_no_encontrado", title: "El cliente ya no existe", status: 404, detail: "Ese cliente ya no existe en su servidor" }, 1, { exacta: true });
     await guardarIsla(page).click();
     await expect(formulario.getByText("No se puede abrir el ticket con este cliente: elige otro.")).toBeVisible();
     const claves = api.peticiones.filter((p) => p.metodo === "POST" && p.ruta === "/api/v1/tickets").map((p) => p.idempotencia);
@@ -432,6 +432,26 @@ test.describe("ficha y bandeja", () => {
         for (const n of ["Llamar", "Actualizar", "Ver dirección"]) await expect(ficha.getByRole("button", { name: n }).or(ficha.getByRole("link", { name: n }))).toHaveCount(0);
         await page.reload();
         await expect(ficha.getByTestId("cliente-anonimizado")).toBeVisible();
+        expect(api.directorio.refrescos).toEqual([5]);
+    });
+
+    test("ya no está en esa empresa: se queda la copia, se dice una vez y no se vuelve a pedir solo", async ({ page, baseURL }) => {
+        const api = await simularApi(page, { directorio: {} });
+        hacerExterno(api, 5, HORA);
+        hacerExterno(api, 6, HORA);
+        const detalle = "Este cliente ya no está en esa empresa de su servidor. Los datos son los últimos que leyó Iris";
+        api.directorio.alRefrescar({ resultado: "fuera_de_empresa", detalle });
+        await conSesion(page.context(), baseURL ?? "", ADMIN.correo);
+        await page.goto("/tickets/5");
+        const ficha = page.getByTestId("ficha-externa");
+        await expect(ficha.getByTestId("nota-refresco")).toHaveText(`${detalle}.`);
+        await expect(ficha).toContainText("Juan Pérez López");
+        await expect(ficha.getByTestId("cliente-anonimizado")).toHaveCount(0);
+        // Otro ticket del mismo cliente, sin recargar: lo dice sin volver a leer.
+        await ficha.getByTestId("tickets-anteriores").click();
+        await page.locator('[data-ticket="TK-000106"]').filter({ visible: true }).getByRole("link").first().click();
+        await expect(page).toHaveURL(/\/tickets\/6$/);
+        await expect(ficha.getByTestId("nota-refresco")).toHaveText(`${detalle}.`);
         expect(api.directorio.refrescos).toEqual([5]);
     });
 

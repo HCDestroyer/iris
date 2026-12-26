@@ -16,9 +16,10 @@ const actualizarClienteExterno = `-- name: ActualizarClienteExterno :one
 UPDATE soporte.ticket_cliente_externo SET
     servidor_nombre = $1, empresa_nombre = $2, codigo = $3, nombre = $4, tipo = $5,
     zona = $6, municipio = $7, telefono = $8, correo = $9, servicio_codigo = $10,
-    servicio_plan = $11, servicio_estado = $12, leido_en = $13, updated_at = now()
+    servicio_plan = $11, servicio_estado = $12, leido_en = $13,
+    fuera_de_empresa_en = NULL, updated_at = now()
 WHERE ticket_id = $14 AND anonimizado_en IS NULL
-RETURNING ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at
+RETURNING ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at, fuera_de_empresa_en
 `
 
 type ActualizarClienteExternoParams struct {
@@ -80,6 +81,7 @@ func (q *Queries) ActualizarClienteExterno(ctx context.Context, arg ActualizarCl
 		&i.AnonimizadoEn,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FueraDeEmpresaEn,
 	)
 	return i, err
 }
@@ -87,7 +89,8 @@ func (q *Queries) ActualizarClienteExterno(ctx context.Context, arg ActualizarCl
 const anonimizarClienteExterno = `-- name: AnonimizarClienteExterno :execrows
 UPDATE soporte.ticket_cliente_externo SET
     codigo = NULL, nombre = NULL, tipo = NULL, zona = NULL, municipio = NULL, telefono = NULL, correo = NULL,
-    servicio_codigo = NULL, servicio_plan = NULL, servicio_estado = NULL, anonimizado_en = $1, updated_at = now()
+    servicio_codigo = NULL, servicio_plan = NULL, servicio_estado = NULL, anonimizado_en = $1,
+    fuera_de_empresa_en = NULL, updated_at = now()
 WHERE ticket_id = $2 AND anonimizado_en IS NULL
 `
 
@@ -187,7 +190,7 @@ func (q *Queries) BorrarRemitentesTicket(ctx context.Context, arg BorrarRemitent
 }
 
 const clienteExternoParaActualizar = `-- name: ClienteExternoParaActualizar :one
-SELECT ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at FROM soporte.ticket_cliente_externo WHERE ticket_id = $1 FOR UPDATE
+SELECT ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at, fuera_de_empresa_en FROM soporte.ticket_cliente_externo WHERE ticket_id = $1 FOR UPDATE
 `
 
 // Con el ticket ya bloqueado.
@@ -217,12 +220,13 @@ func (q *Queries) ClienteExternoParaActualizar(ctx context.Context, ticketID int
 		&i.AnonimizadoEn,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FueraDeEmpresaEn,
 	)
 	return i, err
 }
 
 const clientesExternosDeTickets = `-- name: ClientesExternosDeTickets :many
-SELECT ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at FROM soporte.ticket_cliente_externo WHERE ticket_id = ANY($1::bigint[])
+SELECT ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at, fuera_de_empresa_en FROM soporte.ticket_cliente_externo WHERE ticket_id = ANY($1::bigint[])
 `
 
 func (q *Queries) ClientesExternosDeTickets(ctx context.Context, tickets []int64) ([]SoporteTicketClienteExterno, error) {
@@ -257,6 +261,7 @@ func (q *Queries) ClientesExternosDeTickets(ctx context.Context, tickets []int64
 			&i.AnonimizadoEn,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.FueraDeEmpresaEn,
 		); err != nil {
 			return nil, err
 		}
@@ -357,7 +362,7 @@ INSERT INTO soporte.ticket_cliente_externo (
     $1, $2, $3, $4, $5, $6, $7, $8, $9,
     $10, $11, $12, $13, $14, $15, $16, $17, $18
 )
-RETURNING ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at
+RETURNING ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at, fuera_de_empresa_en
 `
 
 type GuardarClienteExternoParams struct {
@@ -427,8 +432,28 @@ func (q *Queries) GuardarClienteExterno(ctx context.Context, arg GuardarClienteE
 		&i.AnonimizadoEn,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FueraDeEmpresaEn,
 	)
 	return i, err
+}
+
+const marcarFueraDeEmpresa = `-- name: MarcarFueraDeEmpresa :execrows
+UPDATE soporte.ticket_cliente_externo SET fuera_de_empresa_en = $1, updated_at = now()
+WHERE ticket_id = $2 AND anonimizado_en IS NULL AND leido_en <= $1
+`
+
+type MarcarFueraDeEmpresaParams struct {
+	FueraDeEmpresaEn *time.Time
+	TicketID         int64
+}
+
+// La ficha existe, pero ya no en esa empresa. Una copia leída después de empezar esa consulta no se marca.
+func (q *Queries) MarcarFueraDeEmpresa(ctx context.Context, arg MarcarFueraDeEmpresaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarFueraDeEmpresa, arg.FueraDeEmpresaEn, arg.TicketID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const ticketTieneOrdenes = `-- name: TicketTieneOrdenes :one

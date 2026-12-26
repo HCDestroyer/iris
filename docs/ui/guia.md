@@ -2032,7 +2032,7 @@ Contrato con Argos 0.20.0 §16. Código: `lib/directorio/directorio.ts` y `compo
 - **Resultados:** una sola lista con «Este Argos» arriba y un grupo por servidor. El que falla dice «No respondió · Reintentar» y repite solo él. Con `completa: false` nunca se dice que nadie coincide. El teléfono va recortado (`•••• 3321`).
 - **Elegido y ficha:** nombre, `InsigniaServidor`, `InsigniaSoloAtencion` y el aviso de lo que se hace en su Argos. Sin órdenes, cobros, activaciones ni equipos.
 - **La dirección** se lee en vivo y vive solo en memoria: nunca en `localStorage`, borradores ni URL.
-- **Refresco de la ficha:** al abrir, solo con la copia de más de 15 minutos y con `clientes.directorio`. Un rechazo o un fallo se recuerda en la pestaña para no repetir la lectura (y su auditoría); «Actualizar» siempre lo intenta.
+- **Refresco de la ficha:** al abrir, solo con la copia de más de 15 minutos y con `clientes.directorio`. Un rechazo, un fallo o «ya no está en esa empresa» (`fuera_de_empresa`, conserva la copia) se recuerda en la pestaña para no repetir la lectura (y su auditoría); «Actualizar» siempre lo intenta.
 - **429:** el botón dice cuánto falta y no deja insistir.
 
 ## Plan por fases

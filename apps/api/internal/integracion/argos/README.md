@@ -426,10 +426,10 @@ partes (ficha, ticket, orden, comercial y app de campo).
   `PUT /integraciones/iris/contrato` (también el del cierre de la carga de vínculos, que repite la ya
   aceptada), `GET /integraciones/argosisp/capacidades` (`contrato_iris` y las marcas del portal) y
   `GET /integraciones/argosisp/estado`.
-- **Iris habla la 0.20.0** (`ContratoIris`; desde B36 tiene completa la 0.15.1, y ya tenía la 0.16.x, la
-  0.17.0 y la 0.18.0; la 0.19.0 suma la firma v2 de los webhooks, §1.6, y la 0.20.0 el directorio de clientes,
-  §16). `VersionesContrato` lista las que sabe hablar, de la más nueva a la más vieja. Un Argos que habla menos
-  responde 422 a la 0.20.0 e Iris baja a la suya: 0.18.0 con Argos 1.48 y 0.19.0 con argos-isp#525
+- **Iris habla la 0.20.1** (`ContratoIris`; desde B36 tiene completa la 0.15.1, y ya tenía la 0.16.x, la
+  0.17.0 y la 0.18.0; la 0.19.0 suma la firma v2 de los webhooks, §1.6, la 0.20.0 el directorio de clientes, §16,
+  y la 0.20.1 `cliente_fuera_de_empresa`). `VersionesContrato` lista las que sabe hablar, de la más nueva a la más vieja. Un Argos que habla menos
+  responde 422 a la 0.20.1 e Iris baja a la suya: 0.20.0 (el directorio sigue), 0.18.0 con Argos 1.48 y 0.19.0 con argos-isp#525
   (`firma_v2_test.go`). Al bajar, el directorio no aparece y lo demás sigue igual.
 - **Firma v2 (0.19.0 §1.6, §4.3):** el receptor de webhooks aplica la regla v2 (`Sistema.FirmaV2`,
   `conector/firma.go`) y `GET …/argosisp/capacidades` (y `…/estado`) declaran `firma_v2: true` siempre.
@@ -862,13 +862,19 @@ pregunta a los demás. Solo lectura y atención: nada entra en `integracion.argo
   el nivel), también si fallan. Nunca el texto buscado, y tampoco en la idempotencia (`SinIdempotenciaDirectorio` en
   `cmd/iris`).
 
-**Cómo se enciende:** Iris informa la 0.20.0 desde esta versión. Una instalación ya conectada no se vuelve a
+**Cómo se enciende:** Iris informa la 0.20.1 (basta la 0.20.0 en los dos lados). Una instalación ya conectada no se vuelve a
 conectar: la migración de Argos suma `directorio.buscar` al token vigente y la revisión del contrato (al arrancar el
-worker, cada 6 h y con «Revisar ahora») informa la 0.20.0 y lee la marca. Si un administrador enciende el directorio en
+worker, cada 6 h y con «Revisar ahora») informa la versión y lee la marca. Si un administrador enciende el directorio en
 Argos **después** de esa revisión, Iris sigue con `capacidad_apagada` hasta la siguiente: conviene «Revisar ahora». El
 cambio de la marca queda en la auditoría y en `conector.actualizado` (`capacidad_directorio`). Además, en Argos hay que
 encender el directorio, conectar los otros servidores y darle a cada persona el permiso `directorio.buscar` y su
-alcance; y cada persona vincula su usuario de Argos. Una conexión nueva a un servidor tiene otro `servidor_id`: el
-alcance de la anterior no se hereda (los tickets sí, van por `servidor_uid`).
+alcance; y cada persona vincula su usuario de Argos. Una conexión nueva a un servidor tiene otro `servidor_id`; con el
+mismo `servidor_uid` los tickets siguen y, desde Argos 0.20.1, también el alcance.
+
+**Dos 404 al leer:** `cliente_no_encontrado` (ya no existe: `cliente_externo_no_encontrado`, y al refrescar se anonimiza)
+y `cliente_fuera_de_empresa` (existe, pero ya no en esa empresa: `cliente_externo_fuera_de_empresa`, y la copia se
+conserva). Un servidor dueño anterior a la 0.20.1 manda `cliente_no_encontrado` en los dos casos: el Argos conectado,
+desde la 0.20.1, lo pasa como `cliente_fuera_de_empresa`, e Iris conserva la copia (§16.5 y §16.9). Con el Argos
+conectado todavía en 0.20.0, Iris anonimiza en los dos casos. Al actualizar, **primero los servidores dueños**.
 
 `directorio_real_test.go` fija la forma de las respuestas de un Argos real (`testdata/directorio_argos_real.json`).

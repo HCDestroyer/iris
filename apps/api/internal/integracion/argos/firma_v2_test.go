@@ -138,7 +138,7 @@ func TestCapacidadesDeIrisDeclaranFirmaV2(t *testing.T) {
 }
 
 // Iris frente a los Argos reales anteriores al directorio: Argos 1.48 acepta hasta la 0.18.0 (422 a la
-// 0.20.0: Iris baja a la 0.18.0) y Argos con la firma v2 (argos-isp#525), hasta la 0.19.0. La marca capacidades.firma_v2
+// 0.20.1: Iris baja a la 0.18.0) y Argos con la firma v2 (argos-isp#525), hasta la 0.19.0. La marca capacidades.firma_v2
 // de GET …/estado queda guardada en el conector (la lee el emisor de mensajería).
 func TestContratoFirmaV2ConLosArgosReales(t *testing.T) {
 	firmaV2 := func(e *entorno, id int64) *bool {
@@ -167,7 +167,7 @@ func TestContratoFirmaV2ConLosArgosReales(t *testing.T) {
 		}
 		var rechazados []string
 		e.argos.con(func() { rechazados = append(rechazados, e.argos.rechazados...) })
-		if !slices.Equal(rechazados, []string{"0.20.0"}) {
+		if !slices.Equal(rechazados, []string{"0.20.1"}) {
 			t.Fatalf("rechazados %v", rechazados)
 		}
 		if v := firmaV2(e, id); v != nil {
@@ -192,7 +192,7 @@ func TestContratoFirmaV2ConLosArgosReales(t *testing.T) {
 		}
 		var rechazados []string
 		e.argos.con(func() { rechazados = append(rechazados, e.argos.rechazados...) })
-		if !slices.Equal(rechazados, []string{"0.20.0"}) {
+		if !slices.Equal(rechazados, []string{"0.20.1"}) {
 			t.Fatalf("rechazados %v", rechazados)
 		}
 		if v := firmaV2(e, id); v == nil || !*v {

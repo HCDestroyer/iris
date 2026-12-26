@@ -48,6 +48,8 @@ function textoRefresco(r: EstadoRefresco): string | null {
             return `Ves la última copia. ${r.detalle ?? "No tienes acceso a ese servidor en Argos."}`;
         case "no_disponible":
             return `Ves la última copia. ${r.detalle ?? "El servidor del cliente no respondió."}`;
+        case "fuera_de_empresa":
+            return `${r.detalle ?? "Este cliente ya no está en esa empresa de su servidor. Los datos son los últimos que leyó Iris"}.`;
         case "vigente":
             return r.aMano ? "Ya estaba al día: se leyó hace 15 minutos o menos." : null;
         default:
@@ -129,7 +131,7 @@ export function FichaExterna({ ticket, externo: x, alRefrescar }: { ticket: Tick
                 />
                 {x.anonimizado ? (
                     <p className="text-sm" data-testid="cliente-anonimizado">
-                        Este cliente ya no existe en su servidor o ya no es de esa empresa: Iris borró sus datos de este ticket.
+                        Este cliente ya no existe en su servidor: Iris borró sus datos de este ticket.
                     </p>
                 ) : (
                     <AvisoSoloAtencion />
