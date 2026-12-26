@@ -17,10 +17,31 @@ Subpaquetes:
   `EmpresaID` de Argos), `Canal`, `RequestID`, permisos efectivos con alcance (zona/cuadrilla) y
   empresa activa (`EmpresaDe`, `EmpresasDe`).
 - `identidad`: usuarios (argon2id), sesiones con cookie + CSRF, TOTP, roles, tokens `iris_pat_`,
-  límites de intentos (login: 10 fallos por correo → 15 min con 429; MFA: 5 fallos → sesión
-  pendiente revocada; el job `nucleo.intentos_login_purga` del worker borra cada hora, por lotes,
-  los intentos sin bloqueo vigente cuyo último fallo tiene más de max(ventana, bloqueo, 24 h),
-  con el corte calculado por `now()` de la base), empresas (`nucleo.empresas`, membresía `nucleo.usuarios_empresas`) y la
+  límites de intentos (`limites_acceso.go`, todos en `nucleo.intentos_login`; ninguno es solo por
+  correo, así que nadie deja fuera a otro desde una IP distinta: login, 10 fallos de la pareja
+  correo + IP → esa pareja 15 min con 429; 50 fallos desde una IP (IPv4 exacta, IPv6 por /64) con
+  cualquier correo → esa IP 15 min; más de 300 fallos por minuto en la instalación → aviso y límite
+  por pareja a la mitad; la IP es la de `IRIS_PROXIES_CONFIABLES`, que debe estar bien puesta o
+  todos compartirían el límite por IP. MFA: cada código suma **antes** de validarse, en la
+  transacción del caso, con la fila del usuario tomada (`auditoria.FallarConfirmando` confirma los
+  contadores aunque responda error): una sesión pendiente evalúa 5 como mucho, aunque lleguen en
+  paralelo; 10 códigos inválidos del usuario en 15 min, de cualquier sesión (un login correcto no
+  los borra), bloquean su MFA, su login y su autologin 15 min, el doble cada vez y hasta 24 h,
+  con `usuario.mfa_bloqueado`; el job `nucleo.intentos_login_purga` del worker borra cada hora,
+  por lotes, los intentos sin bloqueo vigente cuyo último fallo tiene más de
+  max(ventana, bloqueo, 24 h), con el corte calculado por `now()` de la base). **MFA obligatorio
+  para administradores** (`ajustes_seguridad.go`, `GET /seguridad/ajustes` y
+  `POST /seguridad/ajustes/editar`, permisos `seguridad.ver` y `seguridad.configurar`; consola
+  `iris seguridad mfa-admins encender|apagar`): con el ajuste encendido, una persona con algún
+  permiso de administración (o `empresas.todas`) sin TOTP que entra con contraseña solo puede
+  configurarlo (403 `mfa_requerido`; `GET /yo` lo dice con `mfaPorConfigurar`). **Encendido en una
+  instalación nueva** (sin personas al migrar) y **apagado en las que ya existían** al llegar la
+  migración `nucleo_seguridad_acceso`: encenderlo sin aviso dejaría a cada administrador sin MFA
+  limitado a configurarlo en su próxima petición, quizá en medio de una operación; la pantalla
+  Administración › Seguridad muestra cuántos administradores no lo tienen. Sin
+  `IRIS_CLAVE_CIFRADO` nadie puede configurar el MFA y no se exige (`servidor.Deps.SinMFA`).
+  Cambiar la contraseña propia cierra las demás sesiones, revoca los tokens personales (salvo los
+  de un conector activo) y borra los vínculos de autologin (`usuario.contrasena_cambiada`). empresas (`nucleo.empresas`, membresía `nucleo.usuarios_empresas`) y la
   empresa activa por petición (`MiddlewareEmpresa`, cabecera `X-Iris-Empresa`). **Portal de
   soporte** (`portal.go`): Argos emite un acceso de un solo uso (`POST /portal/tickets-acceso`,
   permiso `portal.emitir`, 60 s), el canje (`POST /portal/sesion`) abre una sesión de actor
@@ -33,14 +54,17 @@ Subpaquetes:
   `ticket`, `orden`, `prospecto` por id y, desde 0.16.1, `plantilla_whatsapp` por la `ruta` de §6.7 con el
   patrón exacto de `nucleo.LeerRutaPlantillaWhatsApp` y solo si §6.7 se la muestra a una empresa del
   alcance del conector); la
-  página `/sso/entrar` canjea (`POST /sso/canjear`): con vínculo abre la sesión (pendiente de MFA
+  página `/sso/entrar` canjea (`POST /sso/canjear`): con vínculo pide primero confirmar la cuenta
+  («Vas a entrar como …», `estado: confirmar_entrada` sin sesión o `confirmar_cambio` con la de
+  otro usuario, sin consumir el ticket: un enlace reenviado no mete a nadie en una cuenta ajena) y,
+  con `confirmar: true`, abre la sesión (pendiente de MFA
   si lo tiene; TOTP obligatorio para los privilegiados; sesión de origen `sso`, 8 h, con
   re-autenticación `POST /sesion/reautenticar` para las acciones sensibles), sin vínculo deja la
   cookie `iris_sso_vincular` y, tras un login posterior al canje y la confirmación del usuario,
   `POST /sso/vincular { id_externo }` guarda el vínculo si el correo de Argos es el de la cuenta (si
   no, lo crea un admin). Vínculos: `GET|POST /usuarios/{id}/vinculos-sso` y
-  `POST /usuarios/{id}/vinculos-sso/{vinculoId}/borrar`; se borran al desactivar al usuario o
-  reiniciar su MFA o su contraseña. El job
+  `POST /usuarios/{id}/vinculos-sso/{vinculoId}/borrar`; se borran al desactivar al usuario,
+  reiniciar su MFA o su contraseña, o al cambiar él mismo su contraseña. El job
   `nucleo.portal_purga` (worker, cada hora) borra las sesiones vencidas o revocadas y los tickets
   vencidos sin sesiones 30 días después. **Integraciones**
   (`integracion.go`): roles base `integracion_argos` / `integracion_horus` y
@@ -88,7 +112,7 @@ Subpaquetes:
   re-cifra TOTP, conectores y buzones con la clave nueva en una transacción auditada (`clave.rotar`,
   actor sistema). `Cifrador` acepta la anterior (`IRIS_CLAVE_CIFRADO_ANTERIOR`) para descifrar
   durante la transición. Runbook: `docs/runbooks/rotar-clave-cifrado.md`.
-- `servidor`: chi + huma, middlewares (request id, log, pánicos, identidad, idempotencia),
+- `servidor`: chi + huma, middlewares (request id, log, pánicos, `Content-Type` ilegible → 415 `tipo_no_soportado` antes de huma, identidad, idempotencia),
   `/salud` y `/listo`. `ProxyHacia` reenvía `/api/v1/mensajeria/*` al proceso de mensajería con los
   plazos del servidor (60 s), salvo la lista cerrada de flujos SSE (`rutasFlujoSSE`, rutas exactas y
   solo GET, sin cuerpo y sin escapes en la ruta): `/api/v1/mensajeria/chat/eventos` y
@@ -108,7 +132,7 @@ guardan: repetir la clave da 409 `idempotencia_no_repetible`. Una clave abandona
 **Eventos que emite** (`identidad`, con `empresa_id` null): `usuario.creado`,
 `usuario.actualizado`, `usuario.desactivado`, `usuario.mfa_reiniciado` (`POST /usuarios/{id}/reiniciar-mfa`,
 solo admin, nunca el propio: borra el TOTP, pone una contraseña temporal que hay que cambiar con
-`POST /yo/contrasena` antes de cualquier otra cosa, cierra sesiones y revoca tokens salvo los que usa un conector activo; responde el `Usuario` con `sesionesCerradas`, `tokensRevocados` y `tokensConservados`), `usuario.contrasena_restablecida` (`POST /usuarios/{id}/restablecer-contrasena`, permiso `usuarios.restablecer_contrasena`, solo admin y nunca la propia (422 `restablecer_propia`) ni una integración (422 `usuario_integracion`): pone una contraseña temporal que hay que cambiar al entrar, cierra todas sus sesiones y borra sus vínculos de autologin; no toca el MFA y, solo con `revocarTokens: true`, revoca sus tokens salvo los de un conector activo), `token.creado`, `token.revocado`, `token.eliminado` (borrado lógico de un token revocado o vencido: `POST /tokens/{id}/eliminar`, motivo `manual`; el lote `POST /tokens/eliminar-inactivos`, motivo `lote`, con su conteo en `GET /tokens/eliminables`; y al eliminar un conector, motivo `conector`. Uno vigente responde 409 `token_vigente`, uno que usa un conector activo 409 `token_en_uso_por_conector`; el hash se borra y la lista nunca trae eliminados. `POST /tokens/{id}/revocar-y-eliminar` (acción `tokens.revocar_y_eliminar`, una transacción) **no tiene permiso propio, a propósito**: exige `tokens.eliminar` y, si el token aún vale, también `tokens.revocar`; así nadie revoca con él sin tener `tokens.revocar`. Ni revocar ni revocar y eliminar tocan el token de un conector activo (`enUsoPorConector`), y revocar todos los de un usuario (cerrar sesiones con `revocarTokens`, reiniciar MFA) lo conserva (`tokensConservados`)); y, con la
+`POST /yo/contrasena` antes de cualquier otra cosa, cierra sesiones y revoca tokens salvo los que usa un conector activo; responde el `Usuario` con `sesionesCerradas`, `tokensRevocados` y `tokensConservados`), `usuario.contrasena_cambiada` (`POST /yo/contrasena`: la propia; cierra las demás sesiones, revoca los tokens salvo los de un conector activo y borra los vínculos de autologin; responde el `Usuario` con `sesionesCerradas`, `tokensRevocados`, `tokensConservados` y `vinculosSsoBorrados`), `usuario.mfa_bloqueado`, `seguridad.ajustes_cambiados`, `usuario.contrasena_restablecida` (`POST /usuarios/{id}/restablecer-contrasena`, permiso `usuarios.restablecer_contrasena`, solo admin y nunca la propia (422 `restablecer_propia`) ni una integración (422 `usuario_integracion`): pone una contraseña temporal que hay que cambiar al entrar, cierra todas sus sesiones y borra sus vínculos de autologin; no toca el MFA y, solo con `revocarTokens: true`, revoca sus tokens salvo los de un conector activo), `token.creado`, `token.revocado`, `token.eliminado` (borrado lógico de un token revocado o vencido: `POST /tokens/{id}/eliminar`, motivo `manual`; el lote `POST /tokens/eliminar-inactivos`, motivo `lote`, con su conteo en `GET /tokens/eliminables`; y al eliminar un conector, motivo `conector`. Uno vigente responde 409 `token_vigente`, uno que usa un conector activo 409 `token_en_uso_por_conector`; el hash se borra y la lista nunca trae eliminados. `POST /tokens/{id}/revocar-y-eliminar` (acción `tokens.revocar_y_eliminar`, una transacción) **no tiene permiso propio, a propósito**: exige `tokens.eliminar` y, si el token aún vale, también `tokens.revocar`; así nadie revoca con él sin tener `tokens.revocar`. Ni revocar ni revocar y eliminar tocan el token de un conector activo (`enUsoPorConector`), y revocar todos los de un usuario (cerrar sesiones con `revocarTokens`, reiniciar MFA) lo conserva (`tokensConservados`)); y, con la
 empresa afectada, `empresa.creada`, `empresa.actualizada`, `usuario.empresa_asignada`,
 `usuario.empresa_quitada`, `empresa.datos_adoptados`; y, del autologin desde Argos (`sso.go`),
 `usuario.sso_vinculado` y `usuario.sso_desvinculado`; de accesos y roles (`accesos.go`, `roles.go`),

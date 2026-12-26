@@ -354,13 +354,44 @@ DELETE FROM nucleo.intentos_login WHERE correo IN (
     LIMIT @lote::integer
     FOR UPDATE SKIP LOCKED);
 
--- name: FallosMFASesion :one
-SELECT mfa_fallos FROM nucleo.sesiones WHERE id = @id;
-
--- name: RegistrarFalloMFA :one
+-- name: SumarIntentoMFASesion :one
+-- Cuenta un intento de código MFA ANTES de validarlo, en la transacción del caso y con la fila
+-- tomada hasta el COMMIT: las peticiones en paralelo sobre la misma sesión esperan y ven cada
+-- intento. Sin fila (sesión ya no pendiente o con @max intentos), no se valida nada.
 UPDATE nucleo.sesiones SET mfa_fallos = mfa_fallos + 1, updated_at = now()
-WHERE id = @id AND mfa_pendiente AND revocada_en IS NULL
+WHERE id = @id AND mfa_pendiente AND revocada_en IS NULL AND expira_en > now() AND mfa_fallos < @max::integer
 RETURNING mfa_fallos;
+
+-- name: BloquearLoginCreciente :one
+-- Bloqueo que crece con cada episodio: @base_seg × 2^bloqueos (hasta @tope_seg). Deja fallos en 0
+-- y suma el episodio; la purga borra la fila (y la cuenta) 24 h después del último fallo.
+UPDATE nucleo.intentos_login
+SET fallos = 0, bloqueos = bloqueos + 1,
+    bloqueado_hasta = now() + least(make_interval(secs => @base_seg::bigint) * power(2, least(bloqueos, 16)), make_interval(secs => @tope_seg::bigint)),
+    updated_at = now()
+WHERE correo = @correo
+RETURNING bloqueado_hasta::timestamptz AS hasta, bloqueos;
+
+-- Ajustes de seguridad de la instalación ------------------------------------------------
+
+-- name: AjustesSeguridad :one
+SELECT mfa_obligatorio_admins, version, actualizado_por, updated_at FROM nucleo.ajustes_seguridad WHERE id;
+
+-- name: AjustesSeguridadParaActualizar :one
+SELECT mfa_obligatorio_admins, version, actualizado_por, updated_at FROM nucleo.ajustes_seguridad WHERE id FOR UPDATE;
+
+-- name: GuardarAjustesSeguridad :one
+UPDATE nucleo.ajustes_seguridad
+SET mfa_obligatorio_admins = @mfa_obligatorio_admins, actualizado_por = sqlc.narg(actualizado_por),
+    version = version + 1, updated_at = now()
+WHERE id
+RETURNING mfa_obligatorio_admins, version, actualizado_por, updated_at;
+
+-- name: PersonasActivasSinMFA :many
+-- Personas activas que entran con contraseña y sin TOTP: el caso de uso cuenta las privilegiadas.
+SELECT id FROM nucleo.usuarios
+WHERE tipo = 'persona' AND activo AND NOT totp_activo AND contrasena_hash IS NOT NULL
+ORDER BY id;
 
 -- Empresas y empresa activa ---------------------------------------------------
 

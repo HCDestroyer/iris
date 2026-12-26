@@ -106,7 +106,7 @@ func (m *Modulo) Registrar(api huma.API) {
 	// Sesión ----------------------------------------------------------------------------
 	login := operacion("iniciarSesion", http.MethodPost, "/api/v1/sesion", "Iniciar sesión", "", http.StatusOK, http.StatusTooManyRequests)
 	login.Security = nil
-	login.Description = "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Tras 10 fallos seguidos con un correo (exista o no) en 15 min, ese correo queda bloqueado 15 min: 429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta. Entrar bien reinicia la cuenta."
+	login.Description = "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 50 fallos en 15 min desde una IP (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min. Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`."
 	huma.Register(api, login, func(ctx context.Context, in *entradaLogin) (*salidaSesion, error) {
 		e := in.Body
 		e.IP, e.UserAgent = in.ip, in.userAgent
@@ -118,7 +118,7 @@ func (m *Modulo) Registrar(api huma.API) {
 	})
 
 	mfa := operacion("verificarMFA", http.MethodPost, "/api/v1/sesion/mfa", "Completar el inicio de sesión con el código TOTP", "", http.StatusOK)
-	mfa.Description = "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Al 5.º código inválido (o ya usado) la sesión pendiente se revoca (401 `mfa_bloqueado`) y hay que volver a iniciar sesión."
+	mfa.Description = "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Cada código cuenta antes de evaluarse: una sesión pendiente evalúa a lo más 5, aunque lleguen en paralelo; al 5.º inválido (o ya usado) se revoca y los siguientes responden 401 `mfa_bloqueado` sin evaluarse (hay que volver a iniciar sesión). Además, tras 10 códigos inválidos del usuario en 15 min (de cualquier sesión; entrar con la contraseña no los borra, solo un código correcto), su MFA, su login y su autologin quedan bloqueados 15 min, el doble en cada bloqueo siguiente y hasta 24 h: 429 `demasiados_intentos` con `Retry-After`, y emite `usuario.mfa_bloqueado`."
 	huma.Register(api, mfa, func(ctx context.Context, in *entradaMFA) (*salidaSesion, error) {
 		e := in.Body
 		e.IP, e.UserAgent = in.ip, in.userAgent
@@ -151,7 +151,7 @@ func (m *Modulo) Registrar(api huma.API) {
 			return responder(m.ObtenerYo.Ejecutar(ctx, struct{}{}))
 		})
 
-	configMFA := operacion("configurarMFA", http.MethodPost, "/api/v1/yo/mfa", "Generar el secreto TOTP del usuario", "", http.StatusOK, http.StatusConflict)
+	configMFA := operacion("configurarMFA", http.MethodPost, RutaConfigurarMFA, "Generar el secreto TOTP del usuario", "", http.StatusOK, http.StatusConflict)
 	configMFA.Description = descNoRepetible
 	huma.Register(api, configMFA,
 		func(ctx context.Context, _ *soloClave) (*cuerpo[MFAConfigurado], error) {
@@ -159,17 +159,29 @@ func (m *Modulo) Registrar(api huma.API) {
 			return responderSecreto(ctx, v, err)
 		})
 
-	huma.Register(api, operacion("activarMFA", http.MethodPost, "/api/v1/yo/mfa/activar", "Activar el MFA con un código válido", "", http.StatusOK),
+	huma.Register(api, operacion("activarMFA", http.MethodPost, RutaConfigurarMFA+"/activar", "Activar el MFA con un código válido", "", http.StatusOK),
 		func(ctx context.Context, in *conClave[EntradaActivarMFA]) (*cuerpo[Usuario], error) {
 			return responder(m.ActivarMFA.Ejecutar(ctx, in.Body))
 		})
 
 	cambiar := operacion("cambiarContrasenaPropia", http.MethodPost, RutaCambiarContrasena, "Cambiar la contraseña propia", "", http.StatusOK, http.StatusTooManyRequests)
-	cambiar.Description = "Solo con sesión del panel. Exige la contraseña actual; la nueva debe tener 12 caracteres o más y ser distinta. Cierra las demás sesiones del usuario (la actual sigue). Límite como el login: tras 10 contraseñas actuales incorrectas seguidas (15 min) responde 429 `demasiados_intentos` con `Retry-After`, cierra la sesión y bloquea el cambio 15 min. Con una contraseña temporal (`cambioContrasenaRequerido`), es lo único que la sesión puede hacer además de `GET /yo` y cerrar sesión: el resto responde 403 `cambio_contrasena_requerido`."
+	cambiar.Description = "Solo con sesión del panel. Exige la contraseña actual; la nueva debe tener 12 caracteres o más y ser distinta. Como el restablecimiento por un administrador: cierra las demás sesiones del usuario (la actual sigue), revoca sus tokens `iris_pat_` (`token.revocado`, motivo `contrasena_cambiada`) menos los que usa un conector activo (`tokensConservados`) y borra sus vínculos de autologin desde Argos (`usuario.sso_desvinculado`, motivo `contrasena_cambiada`). Emite `usuario.contrasena_cambiada` con los contadores, que también vienen en la respuesta. Límite como el login: tras 10 contraseñas actuales incorrectas seguidas (15 min) responde 429 `demasiados_intentos` con `Retry-After`, cierra la sesión y bloquea el cambio 15 min. Con una contraseña temporal (`cambioContrasenaRequerido`), es lo único que la sesión puede hacer además de `GET /yo` y cerrar sesión: el resto responde 403 `cambio_contrasena_requerido`."
 	huma.Register(api, cambiar,
-		func(ctx context.Context, in *conClave[EntradaCambiarContrasena]) (*cuerpo[Usuario], error) {
+		func(ctx context.Context, in *conClave[EntradaCambiarContrasena]) (*cuerpo[ContrasenaCambiada], error) {
 			return responder(m.CambiarContrasena.Ejecutar(ctx, in.Body))
 		})
+
+	// Ajustes de seguridad del acceso ---------------------------------------------------
+	verSeg := operacion("verAjustesSeguridad", http.MethodGet, "/api/v1/seguridad/ajustes", "Ver los ajustes de seguridad del acceso", nucleo.PermSeguridadVer, http.StatusOK)
+	verSeg.Description += " Si se exige MFA a los administradores (personas con algún permiso de administración o `empresas.todas` que entran con contraseña) y cuántos no lo tienen (`adminsSinMfa`). Es de toda la instalación: exige además `empresas.todas` sin límite (403). Encendido en una instalación nueva; apagado en las que ya existían al llegar esta versión."
+	huma.Register(api, verSeg, func(ctx context.Context, _ *struct{}) (*cuerpo[AjustesSeguridad], error) {
+		return responder(m.VerAjustesSeguridad.Ejecutar(ctx, struct{}{}))
+	})
+	editarSeg := operacion("editarAjustesSeguridad", http.MethodPost, "/api/v1/seguridad/ajustes/editar", "Cambiar los ajustes de seguridad del acceso", nucleo.PermSeguridadConfigurar, http.StatusOK, http.StatusConflict)
+	editarSeg.Description += " Con `mfaObligatorioAdmins: true`, un administrador sin MFA que entra con contraseña queda con la sesión limitada a configurarlo: lo demás responde 403 `mfa_requerido` (`GET /yo` lo dice con `mfaPorConfigurar`). Los tokens no cambian y el autologin ya exigía el MFA a los administradores. Exige además `empresas.todas` sin límite (403). Encenderlo sin tener tu propio MFA responde 422 `mfa_propio_requerido`. Versión distinta, 409. Emite `seguridad.ajustes_cambiados`."
+	huma.Register(api, editarSeg, func(ctx context.Context, in *conClave[EntradaEditarAjustesSeguridad]) (*cuerpo[AjustesSeguridad], error) {
+		return responder(m.EditarAjustesSeguridad.Ejecutar(ctx, in.Body))
+	})
 
 	// Usuarios --------------------------------------------------------------------------
 	listarUsuarios := operacion("listarUsuarios", http.MethodGet, "/api/v1/usuarios", "Listar usuarios", nucleo.PermUsuariosVer, http.StatusOK)
@@ -249,7 +261,7 @@ func (m *Modulo) Registrar(api huma.API) {
 		})
 
 	asignar := operacion("asignarEmpresaUsuario", http.MethodPost, "/api/v1/usuarios/{id}/asignar-empresa", "Asignar una empresa a un usuario", nucleo.PermUsuariosAsignarEmpresa, http.StatusOK, http.StatusNotFound)
-	asignar.Description += " Solo empresas en que operas tú y, sin `empresas.todas` global, solo a usuarios cuyas empresas son todas tuyas (403; un usuario sin empresas solo lo administra un admin global). 422 `empresa_ya_asignada`. Los tokens del usuario operan en las mismas empresas."
+	asignar.Description += " Solo empresas en que operas tú y usuarios cuyos permisos tienes sin límite de alcance (lo mismo que para quitarla: asignarla extiende sus permisos a esa empresa) y, sin `empresas.todas` global, cuyas empresas son todas tuyas (403; un usuario sin empresas solo lo administra un admin global). 422 `empresa_ya_asignada`. Los tokens del usuario operan en las mismas empresas."
 	huma.Register(api, asignar, func(ctx context.Context, in *conID[EntradaEmpresaUsuario]) (*cuerpo[Usuario], error) {
 		e := in.Body
 		e.UsuarioID = in.ID

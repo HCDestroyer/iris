@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Schema } from "@iris/contratos";
 import { Aviso, Boton, Campo, Cargando, EstadoVacio, InsigniaEstado } from "@iris/ui";
-import { CircleCheck, CircleHelp, Link2, LinkIcon, LogIn, ShieldCheck, ShieldQuestion, UserRoundX, Users } from "lucide-react";
+import { CircleCheck, CircleHelp, Link2, LinkIcon, LogIn, ShieldCheck, ShieldQuestion, UserRoundCheck, UserRoundX, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { api, nuevaClaveIdempotencia, resolver } from "@/lib/api/cliente";
@@ -22,6 +22,7 @@ type Paso =
     | { paso: "canjeando" }
     | { paso: "sin_enlace" }
     | { paso: "mfa"; destino: string }
+    | { paso: "confirmar_entrada"; entrarComo: NonNullable<CanjeSSO["entrarComo"]> }
     | { paso: "confirmar_cambio"; entrarComo: NonNullable<CanjeSSO["entrarComo"]>; actual: string | null }
     | { paso: "vincular"; externo: UsuarioExterno; destino: string }
     | { paso: "login"; externo: UsuarioExterno; destino: string; aviso?: string }
@@ -82,6 +83,12 @@ export function EntrarSSO() {
         if (r.estado === "mfa") {
             ticket.current = null;
             setPaso({ paso: "mfa", destino });
+            return;
+        }
+        if (r.estado === "confirmar_entrada" && r.entrarComo) {
+            // Sin sesión, la API no entra sola: el enlace pudo llegar reenviado (login CSRF). El
+            // ticket sigue en memoria (no se consumió) para «Continuar».
+            setPaso({ paso: "confirmar_entrada", entrarComo: r.entrarComo });
             return;
         }
         if (r.estado === "confirmar_cambio" && r.entrarComo) {
@@ -150,6 +157,36 @@ export function EntrarSSO() {
             );
         case "mfa":
             return <PasoCodigo alListo={(u) => void irConUsuario(paso.destino, u)} alSalir={() => setPaso({ paso: "error", mensaje: mensajeSSO(401, "ticket_invalido") })} />;
+        case "confirmar_entrada":
+            return (
+                <Pantalla
+                    icono={UserRoundCheck}
+                    titulo={`Vas a entrar como ${paso.entrarComo.nombreIris}`}
+                    descripcion={
+                        <>
+                            Es la cuenta de Iris vinculada a «{paso.entrarComo.nombreExterno}» ({paso.entrarComo.idExterno}) de Argos. Si no abriste este
+                            enlace tú desde Argos, no continúes.
+                        </>
+                    }
+                >
+                    <div className="grid gap-2">
+                        <Boton className="w-full" onClick={() => void canjear(true)}>
+                            <LogIn />
+                            Continuar como {paso.entrarComo.nombreIris}
+                        </Boton>
+                        <Boton
+                            variante="secundario"
+                            className="w-full"
+                            onClick={() => {
+                                ticket.current = null;
+                                ir("/entrar");
+                            }}
+                        >
+                            No soy yo
+                        </Boton>
+                    </div>
+                </Pantalla>
+            );
         case "confirmar_cambio":
             return (
                 <Pantalla

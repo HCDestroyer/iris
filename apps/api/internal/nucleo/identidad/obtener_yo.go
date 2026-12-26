@@ -23,9 +23,11 @@ type Yo struct {
 	TodasLasEmpresas bool             `json:"todasLasEmpresas" doc:"Tiene empresas.todas (rol global)"`
 	// HayDatosSinEmpresa: para quien puede adoptarlos (admin global).
 	HayDatosSinEmpresa bool `json:"hayDatosSinEmpresa" doc:"Solo para admin global (empresas.adoptar): hay empresas registradas y quedan datos operativos con empresa_id null, que nadie ve; se asignan con POST /empresas/{id}/adoptar-sin-empresa. false para los demás"`
+	// MFAPorConfigurar: la sesión está limitada a configurar el MFA (ajustes_seguridad.go).
+	MFAPorConfigurar bool `json:"mfaPorConfigurar" doc:"true: tu usuario tiene permisos de administración, no tiene MFA y la instalación lo exige; hasta configurarlo (POST /api/v1/yo/mfa y /activar), lo demás responde 403 mfa_requerido"`
 }
 
-func nuevoObtenerYo() *auditoria.Caso[struct{}, Yo] {
+func nuevoObtenerYo(cfg Config) *auditoria.Caso[struct{}, Yo] {
 	return auditoria.Nuevo(auditoria.Caso[struct{}, Yo]{
 		Accion:       "yo.ver",
 		Acceso:       auditoria.Autenticado,
@@ -73,6 +75,10 @@ func nuevoObtenerYo() *auditoria.Caso[struct{}, Yo] {
 			}
 			if actor.TokenID != 0 {
 				yo.TokenID = &actor.TokenID
+			} else if actor.Tipo == contexto.ActorUsuario && cfg.Cifrador != nil {
+				if yo.MFAPorConfigurar, err = mfaPorConfigurar(ctx, q, u, contexto.PermisosDe(ctx), contexto.SesionDe(ctx).Origen); err != nil {
+					return Yo{}, err
+				}
 			}
 			if todasGlobal(ctx) && contexto.PermisosDe(ctx).Tiene(string(nucleo.PermEmpresasAdoptar)) {
 				if yo.HayDatosSinEmpresa, err = hayDatosSinEmpresa(ctx, t); err != nil {

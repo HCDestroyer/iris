@@ -437,6 +437,14 @@ const (
 	PermDatosLegalesConfigurar Permiso = "datos_legales.configurar"
 )
 
+// Seguridad del acceso de la instalación (identidad/ajustes_seguridad.go).
+const (
+	// PermSeguridadVer: ver los ajustes de seguridad del acceso y cuántos administradores no tienen MFA.
+	PermSeguridadVer Permiso = "seguridad.ver"
+	// PermSeguridadConfigurar: exigir (o no) el MFA a los administradores.
+	PermSeguridadConfigurar Permiso = "seguridad.configurar"
+)
+
 // Apariencia de la instalación (internal/nucleo/apariencia): color, modo predeterminado, marca y
 // el logo y el fondo del inicio de sesión.
 const (
@@ -605,6 +613,8 @@ var PermisosSensibles = map[Permiso]bool{
 	PermCorreoSistemaConfigurar: true,
 	// Lo que publican las páginas legales (a quién escribe un cliente para ejercer sus derechos).
 	PermDatosLegalesConfigurar: true,
+	// Quién debe entrar con MFA: apagarlo debilita el acceso de todos los administradores.
+	PermSeguridadConfigurar: true,
 	// Lo que ve cualquiera en el inicio de sesión (marca, logo y fondo) y el color de todo el panel.
 	PermAparienciaEditar: true, PermAparienciaSubirLogo: true, PermAparienciaQuitarLogo: true,
 	PermAparienciaSubirFondo: true, PermAparienciaQuitarFondo: true, PermAparienciaRestablecer: true,
@@ -843,6 +853,8 @@ var Catalogo = []DefPermiso{
 	{PermRutasProponer, "Proponer la ruta del día de un técnico (orden de visita con OSRM y las ventanas de cita)"},
 	{PermRutasPublicar, "Publicar la ruta del día de un técnico (la recibe en la app de campo)"},
 	{PermRutasVer, "Ver las rutas del día: propuesta, publicada y el recorrido real (según el alcance)"},
+	{PermSeguridadConfigurar, "Exigir o no la verificación en dos pasos (MFA) a los administradores que entran con contraseña"},
+	{PermSeguridadVer, "Ver los ajustes de seguridad del acceso (si se exige MFA a los administradores) y cuántos administradores no lo tienen"},
 	{PermServiciosCambiarWifi, "Cambiar el nombre o la clave del Wi-Fi del equipo del cliente desde la orden o el ticket (el técnico solo en sus órdenes en curso; la clave nunca se guarda)"},
 	{PermServiciosVerEquipo, "Ver el estado del equipo del cliente (en línea, señal) desde la orden, el ticket o la conversación"},
 	{PermServiciosVerRed, "Ver los datos de red de los servicios de Argos: IP, prefijos IPv6, usuario PPPoE, tipo de conexión, router y planta (el técnico, solo en sus órdenes)"},

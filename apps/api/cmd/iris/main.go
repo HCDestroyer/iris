@@ -8,6 +8,7 @@
 //	iris admin crear --correo admin@isp.gt --nombre "Admin" [--contrasena-stdin]
 //	iris user reset-password --email <correo> --password-stdin [--motivo …] [--revocar-tokens]
 //	                        contraseña temporal por stdin; cierra sesiones, auditado (canal consola)
+//	iris seguridad mfa-admins <encender|apagar>   exigir (o no) el MFA a los administradores
 //	iris portal acceso --cliente <id> --empresa <id> [--nombre "Ana"]   URL de entrada al portal
 //	iris integracion crear --sistema argosisp|horus --empresa 1,2 [--correo …] [--nombre …]
 //	                        usuario de integración con su rol base y un token iris_pat_ nuevo
@@ -22,6 +23,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -104,6 +106,8 @@ func correr(args []string) error {
 			return errors.New("uso: iris admin crear --correo <correo> --nombre <nombre> [--contrasena-stdin]")
 		}
 		return crearAdmin(ctx, cfg, args[1:])
+	case "seguridad":
+		return ajustarSeguridad(ctx, cfg, args, os.Stdout)
 	case "portal":
 		if len(args) == 0 || args[0] != "acceso" {
 			return errors.New(usoPortal)
@@ -360,7 +364,7 @@ func servir(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	notif := notificaciones.Nuevo(notificaciones.Config{Estado: estPush, Log: log, Correo: correoEntorno, Cifrador: acfg.Cifrador, RedCorreo: ccfg.Red})
 	handler, _ := servidor.Nuevo(servidor.Deps{
-		BD: pool, Log: log, Version: cfg.Version, Identidad: id,
+		BD: pool, Log: log, Version: cfg.Version, Identidad: id, SinMFA: cfg.ClaveCifrado == "",
 		NotificacionesPush: func() string { return estPush.Estado },
 		Idempotencia:       nucleo.OpcionesIdempotencia{Reclamo: cfg.IdempotenciaReclamo, Claves: clavesIdem, Regla: nucleo.PrimeraRegla(comercial.ReglaIdempotenciaArgos, argos.ReglaIdempotenciaPortal)},
 		Modulos: []func(huma.API){
@@ -505,6 +509,44 @@ func crearAdmin(ctx context.Context, cfg config.Config, args []string) error {
 	if generada {
 		fmt.Printf("Contraseña (no se vuelve a mostrar): %s\n", contrasena)
 	}
+	return nil
+}
+
+const usoSeguridad = "uso: iris seguridad mfa-admins <encender|apagar>"
+
+// ajustarSeguridad enciende o apaga «exigir MFA a los administradores» desde la consola (por
+// ejemplo, en un laboratorio o una prueba de carga que entra como admin sin MFA, o para
+// recuperar una instalación). Corre como actor sistema por el mismo caso de uso (auditado y con
+// su evento).
+func ajustarSeguridad(ctx context.Context, cfg config.Config, args []string, salida io.Writer) error {
+	if len(args) != 2 || args[0] != "mfa-admins" || (args[1] != "encender" && args[1] != "apagar") {
+		return errors.New(usoSeguridad)
+	}
+	pool, err := conectar(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	id, err := modulo(cfg)
+	if err != nil {
+		return err
+	}
+	cctx := nucleo.ConBD(contexto.Sistema(ctx, contexto.CanalConsola), pool)
+	actual, err := id.VerAjustesSeguridad.Ejecutar(cctx, struct{}{})
+	if err != nil {
+		return err
+	}
+	a, err := id.EditarAjustesSeguridad.Ejecutar(cctx, identidad.EntradaEditarAjustesSeguridad{
+		Version: actual.Version, MFAObligatorioAdmins: args[1] == "encender",
+	})
+	if err != nil {
+		return err
+	}
+	estado := "apagado"
+	if a.MFAObligatorioAdmins {
+		estado = "encendido"
+	}
+	_, _ = fmt.Fprintf(salida, "Exigir MFA a los administradores: %s (administradores sin MFA: %d)\n", estado, a.AdminsSinMFA)
 	return nil
 }
 

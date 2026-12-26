@@ -127,6 +127,7 @@ func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 	}
 
 	rechazado := false // la autorización lo rechazó antes de ejecutar la lógica
+	var causa error    // el error de un FallarConfirmando (la transacción se confirmó igual)
 	err := nucleo.EnTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		t = &Tx{Tx: tx}
 		ctx = context.WithValue(ctx, claveTxCaso, t)
@@ -141,6 +142,20 @@ func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 		}
 		var err error
 		salida, err = c.Logica(ctx, t, in)
+		var confirmado *errorConfirmado
+		if errors.As(err, &confirmado) {
+			// FallarConfirmando: lo escrito queda, con la fila de error en la misma transacción.
+			causa = confirmado.error
+			for _, fn := range t.alFallar {
+				c.correrAlFallar(ctx, tx, fn)
+			}
+			t.alFallar = nil
+			if c.AuditarError == nil || c.AuditarError(causa) {
+				t.auditado = true
+				return registrar(ctx, t, tx, c.Accion, t.entradaAuditada(entrada), causa)
+			}
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -160,6 +175,15 @@ func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 		return cero, err
 	}
 
+	if causa != nil {
+		// Confirmado con error: los ganchos AlConfirmar no corren (la acción no se hizo) y la
+		// respuesta es el error. Un caso anidado deja la decisión al externo.
+		if externa != nil {
+			externa.efectosHijos = externa.efectosHijos || t.conEfectos()
+		}
+		var cero Out
+		return cero, causa
+	}
 	if externa != nil {
 		externa.ganchos = append(externa.ganchos, t.ganchos...)
 		externa.efectosHijos = externa.efectosHijos || t.conEfectos()
@@ -170,6 +194,24 @@ func (c *Caso[In, Out]) Ejecutar(ctx context.Context, in In) (Out, error) {
 		correrGancho(ctx, g)
 	}
 	return salida, nil
+}
+
+// errorConfirmado envuelve el error de FallarConfirmando.
+type errorConfirmado struct{ error }
+
+func (e *errorConfirmado) Unwrap() error { return e.error }
+
+// FallarConfirmando devuelve, desde Logica, un error que NO revierte la transacción: lo que la
+// lógica escribió se confirma, los ganchos AlFallar corren en la misma transacción y la fila de
+// error de auditoría (y los eventos emitidos) salen en el mismo COMMIT; Ejecutar devuelve err.
+// Es para contadores que deben sumar de forma atómica antes de validar (el código MFA: la fila
+// queda tomada hasta el COMMIT, así las peticiones en paralelo ven cada fallo). Los ganchos
+// AlConfirmar no corren. Úsalo solo cuando todo lo escrito hasta ahí deba quedar.
+func FallarConfirmando(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &errorConfirmado{err}
 }
 
 func (c *Caso[In, Out]) autorizar(ctx context.Context) error {

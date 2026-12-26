@@ -15,6 +15,7 @@ import { apiEncuestas, type ApiEncuestas } from "./api-encuestas";
 import { apiMeta, type ApiMeta, type OpcionesMeta } from "./api-meta";
 import { apiNumeros, type ApiNumeros, type OpcionesNumeros } from "./api-numeros";
 import { apiReportes, type ApiReportes } from "./api-reportes";
+import { apiSeguridad, type ApiSeguridad, type OpcionesSeguridad } from "./api-seguridad";
 import { apiSSO, type ApiSSO } from "./api-sso";
 import { apiCuenta, CONTRASENA_DEFECTO, type ApiCuenta } from "./api-cuenta";
 import { apiEquipo, type ApiEquipo } from "./api-equipo";
@@ -302,6 +303,8 @@ export type OpcionesApi = {
     sinEmpresa?: boolean;
     /** `GET /yo` trae `hayDatosSinEmpresa` (solo si el usuario tiene `empresas.adoptar`). */
     hayDatosSinEmpresa?: boolean;
+    /** Ajustes de seguridad (e2e/api-seguridad.ts): Ana (sin MFA) y Elena (con MFA) reciben `seguridad.ver` y `seguridad.configurar`. */
+    seguridad?: OpcionesSeguridad;
     /** Conector con Argos apagado: `/clientes*` responde 503 `conector_apagado`. */
     conectorApagado?: boolean;
     /** Respuesta de `GET /integraciones/enlaces` (por defecto, sin conectores activos). */
@@ -441,7 +444,7 @@ export type ApiFalsa = {
     /** Prospectos, cotizaciones y contratos del escenario comercial. */
     comercial: Pick<ApiComercial, "escenario" | "cambiarVersion">;
     /** Cuenta y reinicio de MFA: subir la versión de un usuario, sacarlo del alcance, cuerpos recibidos. */
-    cuenta: Pick<ApiCuenta, "cambiarVersion" | "sacarDelAlcance" | "reinicios" | "restablecimientos" | "tokens">;
+    cuenta: Pick<ApiCuenta, "cambiarVersion" | "sacarDelAlcance" | "reinicios" | "restablecimientos" | "tokens" | "cortes">;
     /** Reportes: hacer que el próximo CSV responda 422 `exportacion_excedida`. */
     reportes: Pick<ApiReportes, "exportacionExcedida">;
     /** Pedido B3: boletas, decisiones recibidas y enlaces a Argos pedidos. */
@@ -467,6 +470,8 @@ export type ApiFalsa = {
     /** Encuestas: lista, respuestas públicas y peticiones públicas que llevaron sesión. */
     encuestas: Pick<ApiEncuestas, "encuestas" | "publicasConSesion" | "respuestas" | "enlacesPedidos">;
     /** Autologin desde Argos, re-autenticación, vínculos y conectores. */
+    /** Ajustes de seguridad (con `opciones.seguridad`). */
+    seguridad: Pick<ApiSeguridad, "ediciones"> & { ajustes: () => ApiSeguridad["ajustes"] };
     sso: Pick<ApiSSO, "canjes" | "vinculaciones" | "vinculos" | "conectores" | "revisiones" | "eliminaciones" | "autorizaciones" | "completados" | "enProceso" | "sesionesSSO"> & { reautenticaciones: () => number; descartes: () => number };
 };
 
@@ -574,6 +579,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
     const legal = apiLegal(opciones.legal);
     const apariencia = apiApariencia(opciones.apariencia);
     const sistema = apiSistema(opciones.sistema);
+    const seguridad = apiSeguridad(opciones.seguridad);
     const mfaPendiente = new Map<string, number>();
     const empresas = opciones.sinEmpresa ? [] : (opciones.empresas ?? []);
     const hayRegistradas = opciones.sinEmpresa === true || empresas.length > 0;
@@ -805,9 +811,15 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 ? (["centralita.configurar", "centralita.asignar_extension", "llamadas.ver", "llamadas.anotar"] satisfies Permiso[]).filter((p) => !(opciones.centralita?.sinConfigurar && p === "centralita.configurar"))
                 : []),
             ...(opciones.telefono && actual.correo === ADMIN.correo ? (["centralita.llamar", "centralita.transferir"] satisfies Permiso[]) : []),
+            ...(opciones.seguridad && (actual.correo === ADMIN.correo || actual.correo === ELENA.correo) ? (["seguridad.ver", "seguridad.configurar"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa?.soloUso && actual.correo === LECTOR.correo ? [PERMISO_SIA_VER_USO] : []),
             ...(opciones.servidorIa && actual.correo === SUPERVISOR_ZONA.correo ? (opciones.servidorIa.zonaAdministra ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : [PERMISO_SIA_VER_USO]) : []),
         ].filter((p) => !opciones.sinPermisos?.includes(p));
+        // Administrador sin MFA con «exigir MFA a los administradores»: solo puede configurarlo.
+        const mfaPorConfigurar = seguridad.limitada(actual, permisos.some((p) => p === "usuarios.crear" || p === "empresas.todas"));
+        if (await seguridad.cortar(route, mfaPorConfigurar, metodo, ruta)) {
+            return;
+        }
         if (await sso.manejar({ route, metodo, ruta, actual, puede: (p) => permisos.includes(p), cuerpo, cookies, idempotencia: cabeceras["idempotency-key"] })) {
             return;
         }
@@ -890,6 +902,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 modoEmpresa: modo,
                 todasLasEmpresas: puede("empresas.todas"),
                 hayDatosSinEmpresa: hayDatosSinEmpresa && puede("empresas.adoptar"),
+                mfaPorConfigurar,
             };
             return route.fulfill({ json: yo });
         }
@@ -907,6 +920,9 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
             return route.fulfill({ json: { ...pagina, data: (pagina.data ?? []).map(cuenta.ver).filter(visible) } satisfies Schema<"PaginaUsuario"> });
         }
         if (await cuenta.manejar({ route, metodo, ruta, actual, puede: (p) => permisos.includes(p), cuerpo, idempotencia: cabeceras["idempotency-key"] })) {
+            return;
+        }
+        if (await seguridad.manejar({ route, metodo, ruta, actual, puede, cuerpo, idempotencia: cabeceras["idempotency-key"] })) {
             return;
         }
 
@@ -1326,6 +1342,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         plantillas: { plantillas: plantillas.plantillas, cambiarVersion: plantillas.cambiarVersion, agregarRelleno: plantillas.agregarRelleno },
         comercial: { escenario: comercial.escenario, cambiarVersion: comercial.cambiarVersion },
         reportes: { exportacionExcedida: reportes.exportacionExcedida },
+        seguridad: { ediciones: seguridad.ediciones, ajustes: () => seguridad.ajustes },
         sso: {
             canjes: sso.canjes,
             vinculaciones: sso.vinculaciones,
@@ -1349,7 +1366,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
         flujoAbierto: conversaciones.flujoAbierto,
         pagos,
         encuestas: { encuestas: encuestas.encuestas, publicasConSesion: encuestas.publicasConSesion, respuestas: encuestas.respuestas, enlacesPedidos: encuestas.enlacesPedidos },
-        cuenta: { cambiarVersion: cuenta.cambiarVersion, sacarDelAlcance: cuenta.sacarDelAlcance, reinicios: cuenta.reinicios, restablecimientos: cuenta.restablecimientos, tokens: cuenta.tokens },
+        cuenta: { cambiarVersion: cuenta.cambiarVersion, sacarDelAlcance: cuenta.sacarDelAlcance, reinicios: cuenta.reinicios, restablecimientos: cuenta.restablecimientos, tokens: cuenta.tokens, cortes: cuenta.cortes },
         cambiarVersionOrden: (ordenId) => {
             const o = ordenes.escenario.ordenes.find((x) => x.id === ordenId);
             if (o) o.version++;

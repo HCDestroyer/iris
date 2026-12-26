@@ -74,6 +74,7 @@ export const RUTAS_PANEL: readonly string[] = [
     "/administracion/roles/[id]",
     "/administracion/roles/nuevo",
     "/administracion/salud",
+    "/administracion/seguridad",
     "/administracion/servidor-ia",
     "/administracion/servidor-ia/avisos",
     "/administracion/servidor-ia/enlazar",

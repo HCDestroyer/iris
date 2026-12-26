@@ -37,17 +37,27 @@ type entorno struct {
 
 func nuevoEntorno(t *testing.T) *entorno {
 	t.Helper()
+	// Todas las pruebas entran desde 127.0.0.1 y comparten la base: el límite por IP (50 fallos en
+	// 15 min) se cruzaría entre pruebas. Las del límite por IP usan nuevoEntornoCon con el suyo.
+	return nuevoEntornoCon(t, identidad.Config{LoginMaxFallosIP: 1 << 30}, servidor.Deps{})
+}
+
+// nuevoEntornoCon arma el entorno con esta configuración de identidad (se le agregan el cifrador
+// y CookieSegura=false) y estas dependencias del servidor (se les agregan la base, el módulo, la
+// versión y el log).
+func nuevoEntornoCon(t *testing.T, cfg identidad.Config, d servidor.Deps) *entorno {
+	t.Helper()
 	clave := make([]byte, 32)
 	_, _ = rand.Read(clave)
 	cifrador, err := nucleo.NuevoCifrador(base64.StdEncoding.EncodeToString(clave))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := identidad.Nuevo(identidad.Config{Cifrador: cifrador, CookieSegura: false})
-	h, _ := servidor.Nuevo(servidor.Deps{
-		BD: pruebas.Pool(t), Identidad: mod, Version: "prueba",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-	})
+	cfg.Cifrador, cfg.CookieSegura = cifrador, false
+	mod := identidad.Nuevo(cfg)
+	d.BD, d.Identidad, d.Version = pruebas.Pool(t), mod, "prueba"
+	d.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	h, _ := servidor.Nuevo(d)
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return &entorno{t: t, srv: srv, mod: mod}

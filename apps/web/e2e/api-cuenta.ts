@@ -67,6 +67,8 @@ export type ApiCuenta = {
     restablecimientos: { id: number; cuerpo: Schema<"EntradaRestablecerContrasena">; idempotencia: string | undefined }[];
     /** Lo que el próximo reinicio informa de sus tokens (como la API): revocados y los conservados del conector activo. */
     tokens: { revocados: number; conservados: number };
+    /** Lo que informa el próximo cambio de la contraseña propia (tokens revocados y vínculos de autologin borrados). */
+    cortes: { tokensRevocados: number; vinculosSsoBorrados: number };
 };
 
 export function apiCuenta(todos: () => Usuario[]): ApiCuenta {
@@ -77,6 +79,7 @@ export function apiCuenta(todos: () => Usuario[]): ApiCuenta {
     const reinicios: ApiCuenta["reinicios"] = [];
     const restablecimientos: ApiCuenta["restablecimientos"] = [];
     const tokens: ApiCuenta["tokens"] = { revocados: 0, conservados: 0 };
+    const cortes: ApiCuenta["cortes"] = { tokensRevocados: 0, vinculosSsoBorrados: 0 };
 
     const ver = (u: Usuario): Usuario => {
         const c = cambios.get(u.id);
@@ -100,6 +103,7 @@ export function apiCuenta(todos: () => Usuario[]): ApiCuenta {
         reinicios,
         restablecimientos,
         tokens,
+        cortes,
         contrasenaValida: (u, c) => c === contrasena(u),
         fueraDeAlcance: (id) => fuera.has(id),
         cambiarVersion: (id) => {
@@ -153,7 +157,15 @@ export function apiCuenta(todos: () => Usuario[]): ApiCuenta {
                     return true;
                 }
                 contrasenas.set(actual.id, e.nueva);
-                await json(route, cambiar(actual, { cambioContrasenaRequerido: false }));
+                // Como la API: cierra las otras sesiones, revoca los tokens y borra los vínculos de autologin.
+                const salida: Schema<"ContrasenaCambiada"> = {
+                    ...cambiar(actual, { cambioContrasenaRequerido: false }),
+                    sesionesCerradas: 1,
+                    tokensRevocados: cortes.tokensRevocados,
+                    tokensConservados: 0,
+                    vinculosSsoBorrados: cortes.vinculosSsoBorrados,
+                };
+                await json(route, salida);
                 return true;
             }
             if (metodo === "POST" && ruta === "/api/v1/yo/mfa") {

@@ -2,7 +2,7 @@ import { crearCliente, type ClienteIris } from "@iris/contratos";
 import { claveTrasErrorPorOmision } from "@iris/ui/idempotencia";
 import { limpiarClientesRecientes } from "../clientes/selector";
 import { limpiarBorradores } from "../conversaciones/borradores";
-import { CODIGO_CAMBIO_REQUERIDO, notificarCambioRequerido } from "../cuenta/sesion";
+import { CODIGO_CAMBIO_REQUERIDO, CODIGO_MFA_REQUERIDO, notificarCambioRequerido, notificarMfaRequerido } from "../cuenta/sesion";
 import { CABECERA_EMPRESA, empresaGuardada, esProblemaEmpresa, notificarProblemaEmpresa, type ProblemaEmpresa } from "../empresa";
 import { errorDesdeRespuesta, errorSinConexion } from "./errores";
 import { CODIGO_REAUTENTICACION, RUTA_REAUTENTICAR, solicitarReautenticacion } from "./reautenticacion";
@@ -42,6 +42,8 @@ export type OpcionesCliente = {
     alProblemaEmpresa?: (problema: ProblemaEmpresa) => void;
     /** Aviso de un 403 `cambio_contrasena_requerido` (contraseña temporal); por defecto, al panel. */
     alCambioRequerido?: () => void;
+    /** Aviso de un 403 `mfa_requerido` (administrador sin MFA con el ajuste encendido); por defecto, al panel. */
+    alMfaRequerido?: () => void;
     /** 403 `reautenticacion_requerida` (sesión desde Argos): pide la contraseña; por defecto, el diálogo del panel. */
     reautenticar?: () => Promise<boolean>;
 };
@@ -76,6 +78,7 @@ export function crearClienteIris(opciones: OpcionesCliente = {}): ClienteIris {
     const leerEmpresa = opciones.leerEmpresa ?? empresaGuardada;
     const alProblemaEmpresa = opciones.alProblemaEmpresa ?? notificarProblemaEmpresa;
     const alCambioRequerido = opciones.alCambioRequerido ?? notificarCambioRequerido;
+    const alMfaRequerido = opciones.alMfaRequerido ?? notificarMfaRequerido;
     const reautenticar = opciones.reautenticar ?? solicitarReautenticacion;
     const fetchBase = opciones.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
     // Copia de cada petición antes de enviarla: el cuerpo se consume al mandarla y, tras
@@ -120,6 +123,8 @@ export function crearClienteIris(opciones: OpcionesCliente = {}): ClienteIris {
                 alProblemaEmpresa(codigo);
             } else if (codigo === CODIGO_CAMBIO_REQUERIDO && response.status === 403) {
                 alCambioRequerido();
+            } else if (codigo === CODIGO_MFA_REQUERIDO && response.status === 403) {
+                alMfaRequerido();
             } else if (codigo === CODIGO_REAUTENTICACION && response.status === 403 && new URL(request.url).pathname !== RUTA_REAUTENTICAR) {
                 const copia = copias.get(request);
                 if (copia && (await reautenticar())) {

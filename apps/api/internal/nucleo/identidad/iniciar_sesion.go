@@ -2,12 +2,8 @@ package identidad
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -33,6 +29,11 @@ type SesionIniciada struct {
 	Usuario      *Usuario  `json:"usuario,omitempty" doc:"El usuario, cuando la sesión quedó completa"`
 }
 
+// nuevoIniciarSesion: login con correo y contraseña. Límites contra fuerza bruta
+// (limites_acceso.go): bloqueo por la pareja (correo, IP) a los LoginMaxFallos fallos, por IP a
+// los LoginMaxFallosIP (con cualquier correo) y un aviso global; ninguno es solo por correo, así
+// que nadie deja fuera a otro desde una IP distinta. Con TOTP, la sesión queda pendiente del
+// código; si el MFA del usuario está bloqueado por códigos inválidos, 429 sin abrirla.
 func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, SesionIniciada] {
 	return auditoria.Nuevo(auditoria.Caso[EntradaIniciarSesion, SesionIniciada]{
 		Accion: "sesion.iniciar",
@@ -41,20 +42,26 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 			q := identidadbd.New(t)
 			t.Anotar(map[string]any{"ip": in.IP, "user_agent": in.UserAgent})
 			correo := strings.ToLower(strings.TrimSpace(in.Correo))
-			// Bloqueo por fuerza bruta: por correo, exista o no, para no revelar cuáles existen.
-			hasta, err := q.BloqueoLogin(ctx, correo)
-			switch {
-			case err == nil:
+			// Bloqueos por IP y por la pareja (correo, IP), exista o no el correo (no revela cuáles
+			// existen). Con el bloqueo vigente no se verifica la contraseña.
+			for _, b := range []struct{ clave, detalle string }{
+				{claveIPLogin(in.IP), "Demasiados intentos fallidos desde tu red; espera antes de volver a intentar"},
+				{claveParLogin(in.IP, correo), "Demasiados intentos fallidos con este correo; espera antes de volver a intentar"},
+			} {
+				hasta, bloqueado, err := bloqueoVigente(ctx, q, b.clave)
+				if err != nil {
+					return SesionIniciada{}, err
+				}
+				if !bloqueado {
+					continue
+				}
 				// En el historial, con el usuario solo si existe (la respuesta es la misma).
 				var id *int64
 				if u, err := q.UsuarioPorCorreo(ctx, correo); err == nil {
 					id = &u.ID
 				}
 				accesoFallido(t, cfg, id, AccesoBloqueado, origenPassword)
-				return SesionIniciada{}, nucleo.DemasiadosIntentos("demasiados_intentos",
-					"Demasiados intentos fallidos con este correo; espera antes de volver a intentar", time.Until(hasta))
-			case !errors.Is(err, pgx.ErrNoRows):
-				return SesionIniciada{}, err
+				return SesionIniciada{}, nucleo.DemasiadosIntentos("demasiados_intentos", b.detalle, time.Until(hasta))
 			}
 			u, err := q.UsuarioPorCorreo(ctx, correo)
 			if err != nil || !u.Activo || u.ContrasenaHash == nil {
@@ -70,7 +77,7 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 				if err == nil {
 					t.FijarEntidad("usuario", u.ID)
 				}
-				contarFalloLogin(t, cfg, correo)
+				contarFalloLogin(t, cfg, correo, in.IP)
 				return SesionIniciada{}, nucleo.CredencialesInvalidas()
 			}
 			t.FijarEntidad("usuario", u.ID)
@@ -80,36 +87,24 @@ func nuevoIniciarSesion(cfg Config) *auditoria.Caso[EntradaIniciarSesion, Sesion
 			}
 			if !ok {
 				accesoFallido(t, cfg, &u.ID, AccesoContrasenaErronea, origenPassword)
-				contarFalloLogin(t, cfg, correo)
+				contarFalloLogin(t, cfg, correo, in.IP)
 				return SesionIniciada{}, nucleo.CredencialesInvalidas()
 			}
-			if err := q.LimpiarIntentosLogin(ctx, correo); err != nil {
+			if u.TotpActivo {
+				if hasta, bloqueado, err := bloqueoVigente(ctx, q, claveMFAUsuario(u.ID)); err != nil {
+					return SesionIniciada{}, err
+				} else if bloqueado {
+					accesoFallido(t, cfg, &u.ID, AccesoBloqueado, origenPassword)
+					return SesionIniciada{}, mfaBloqueadoUsuario(time.Until(hasta))
+				}
+			}
+			// Solo la pareja se limpia: el contador de la IP y el del MFA siguen.
+			if err := q.LimpiarIntentosLogin(ctx, claveParLogin(in.IP, correo)); err != nil {
 				return SesionIniciada{}, err
 			}
 			t.IdentificarActor(contexto.Actor{Tipo: contexto.ActorUsuario, ID: u.ID, Nombre: u.Nombre})
 			return abrirSesion(ctx, q, cfg, u, u.TotpActivo, in.IP, in.UserAgent, origenPassword)
 		},
-	})
-}
-
-// contarFalloLogin suma el fallo al correo (en la transacción de auditoría del error, que sí
-// se confirma) y, al llegar a LoginMaxFallos, lo bloquea LoginBloqueo; el bloqueo queda en la
-// fila de auditoría (entrada.auditoria.bloqueado_hasta) y en el log.
-func contarFalloLogin(t *auditoria.Tx, cfg Config, correo string) {
-	t.AlFallar(func(ctx context.Context, tx pgx.Tx) error {
-		q := identidadbd.New(tx)
-		ahora := time.Now()
-		fallos, err := q.RegistrarFalloLogin(ctx, identidadbd.RegistrarFalloLoginParams{Correo: correo, Desde: ahora.Add(-cfg.LoginVentana)})
-		if err != nil || fallos < cfg.LoginMaxFallos {
-			return err
-		}
-		hasta := ahora.Add(cfg.LoginBloqueo)
-		if err := q.BloquearLogin(ctx, identidadbd.BloquearLoginParams{Correo: correo, Hasta: &hasta}); err != nil {
-			return err
-		}
-		t.Anotar(map[string]any{"bloqueado_hasta": hasta.UTC(), "fallos": fallos})
-		slog.WarnContext(ctx, "identidad: inicio de sesión bloqueado por fallos", "correo", correo, "fallos", fallos, "hasta", hasta)
-		return nil
 	})
 }
 

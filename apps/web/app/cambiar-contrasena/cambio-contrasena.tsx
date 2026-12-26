@@ -10,12 +10,13 @@ import { BloqueoContrasena, FormularioContrasena } from "@/componentes/cuenta/fo
 import { ErrorLectura } from "@/componentes/error-lectura";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
-import { esRutaCampo, requiereCambio, rutaConfigurarMfa, siguienteSeguro } from "@/lib/cuenta/sesion";
+import { esRutaCampo, requiereCambio, rutaConfigurarMfa, siguienteSeguro, textoCortesContrasena } from "@/lib/cuenta/sesion";
 import { useLectura } from "@/lib/lectura";
 import { rutaEntrar } from "@/lib/sesion";
 
-type Usuario = Schema<"Usuario">;
-type Etapa = { tipo: "formulario" } | { tipo: "listo"; usuario: Usuario } | { tipo: "bloqueado"; segundos: number };
+type ContrasenaCambiada = Schema<"ContrasenaCambiada">;
+type Etapa = { tipo: "formulario" } | { tipo: "listo"; usuario: ContrasenaCambiada } | { tipo: "bloqueado"; segundos: number };
+
 
 /**
  * Cambio de contraseña con la sesión del panel: obligatorio con una contraseña temporal (solo
@@ -80,7 +81,7 @@ export function CambioContrasena() {
         return (
             <div className="grid gap-5">
                 <Titulo icono={CircleCheck} titulo="Contraseña cambiada" tono="success">
-                    Desde ahora entra con tu contraseña nueva. Cerramos tus otras sesiones abiertas.
+                    Desde ahora entra con tu contraseña nueva. {textoCortesContrasena(etapa.usuario)}
                 </Titulo>
                 {sinMfa ? (
                     <>
@@ -138,7 +139,8 @@ export function CambioContrasena() {
                 </Titulo>
             ) : (
                 <Titulo icono={KeyRound} titulo="Cambiar contraseña">
-                    Escribe tu contraseña actual y la nueva. Cerraremos tus otras sesiones abiertas.
+                    Escribe tu contraseña actual y la nueva. Cerraremos tus otras sesiones, revocaremos tus tokens de API y quitaremos la
+                    entrada directa desde Argos.
                 </Titulo>
             )}
             {errorSalir ? (

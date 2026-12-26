@@ -612,7 +612,8 @@ create_admin() {
     User:      $email
     Password:  $pw
 
-  Sign in, change the password and turn on MFA (panel → your profile).
+  Sign in and change the password. Iris asks administrators to set up MFA
+  (an authenticator app) at the first sign-in.
 
 EOF
 }

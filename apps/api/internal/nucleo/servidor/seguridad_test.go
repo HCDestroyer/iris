@@ -188,9 +188,10 @@ func TestTokenParaOtroSoloIntegracion(t *testing.T) {
 	}
 }
 
-// Regresión: 10 inicios de sesión fallidos bloquean el correo 15 min (429 con Retry-After,
-// también con la contraseña correcta); el bloqueo queda auditado; un correo que no existe se
-// comporta igual; entrar bien reinicia la cuenta.
+// Regresión: 10 inicios de sesión fallidos desde una IP bloquean ese correo desde esa IP 15 min
+// (429 con Retry-After, también con la contraseña correcta); el bloqueo queda auditado; un correo
+// que no existe se comporta igual; entrar bien reinicia la cuenta. Desde otra IP:
+// TestLoginBloqueaLaParejaNoLaCuenta.
 func TestLoginSeBloqueaTrasFallos(t *testing.T) {
 	e := nuevoEntorno(t)
 	id, correo := e.usuario("lectura")
@@ -221,9 +222,9 @@ func TestLoginSeBloqueaTrasFallos(t *testing.T) {
 	}
 	c.pedir(http.MethodPost, "/api/v1/sesion", nadie).problema(t, 429, "demasiados_intentos")
 
-	// Vencido el bloqueo, entra; y entrar bien reinicia el contador.
+	// Vencido el bloqueo (es de la pareja correo + IP), entra; y entrar bien reinicia el contador.
 	if _, err := pruebas.Pool(t).Exec(context.Background(),
-		`UPDATE nucleo.intentos_login SET bloqueado_hasta = now() - interval '1 second' WHERE correo = $1`, correo); err != nil {
+		`UPDATE nucleo.intentos_login SET bloqueado_hasta = now() - interval '1 second' WHERE correo = $1`, "par:127.0.0.1|"+correo); err != nil {
 		t.Fatal(err)
 	}
 	for range 9 {

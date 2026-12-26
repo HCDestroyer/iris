@@ -3232,6 +3232,15 @@ type NucleoAdjuntosParte struct {
 	Datos     []byte
 }
 
+type NucleoAjustesSeguridad struct {
+	ID                   bool
+	MfaObligatorioAdmins bool
+	Version              int32
+	ActualizadoPor       *int64
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
 type NucleoAlmacenamientoCalculo struct {
 	ID          int64
 	Origen      string
@@ -3335,6 +3344,7 @@ type NucleoIntentosLogin struct {
 	BloqueadoHasta *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Bloqueos       int32
 }
 
 type NucleoPermiso struct {

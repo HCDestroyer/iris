@@ -251,7 +251,7 @@ func valorODefecto(s *string) string {
 // EntradaCanjearSSO es el ticket del fragmento de /sso/entrar.
 type EntradaCanjearSSO struct {
 	Ticket    string `json:"ticket" minLength:"16" maxLength:"512" auditoria:"sensible"`
-	Confirmar bool   `json:"confirmar,omitempty" required:"false" doc:"true tras estado confirmar_cambio: cerrar la sesión del otro usuario y entrar"`
+	Confirmar bool   `json:"confirmar,omitempty" required:"false" doc:"true tras estado confirmar_entrada o confirmar_cambio: entrar (cerrando la sesión del otro usuario, si la hay)"`
 	IP        string `json:"-"`
 	UserAgent string `json:"-"`
 }
@@ -280,13 +280,13 @@ type EntrarComoSSO struct {
 
 // CanjeSSO es el resultado del canje.
 type CanjeSSO struct {
-	Estado  string             `json:"estado" enum:"sesion,mfa,vincular,confirmar_cambio" doc:"sesion: entró (o se reutilizó la sesión del mismo usuario); mfa: falta POST /api/v1/sesion/mfa; vincular: inicia sesión, confirma y POST /api/v1/sso/vincular; confirmar_cambio: el navegador tiene la sesión de otro usuario (repetir con confirmar: true)"`
+	Estado  string             `json:"estado" enum:"sesion,mfa,vincular,confirmar_entrada,confirmar_cambio" doc:"sesion: entró (o se reutilizó la sesión del mismo usuario); mfa: falta POST /api/v1/sesion/mfa; vincular: inicia sesión, confirma y POST /api/v1/sso/vincular; confirmar_entrada: sin sesión, mostrar «Vas a entrar como …» y repetir con confirmar: true; confirmar_cambio: el navegador tiene la sesión de otro usuario (repetir con confirmar: true)"`
 	Destino DestinoSSOResuelto `json:"destino"`
 	// Sesion: con estado sesion (nueva) o mfa (como POST /api/v1/sesion).
 	Sesion *SesionIniciada `json:"sesion,omitempty" required:"false"`
 	// SesionReutilizada: estado sesion con la sesión que ya tenía el navegador (mismo usuario).
 	SesionReutilizada bool `json:"sesionReutilizada,omitempty" required:"false"`
-	// EntrarComo: con estado confirmar_cambio, la cuenta con que se entraría.
+	// EntrarComo: con estado confirmar_entrada o confirmar_cambio, la cuenta con que se entraría.
 	EntrarComo *EntrarComoSSO `json:"entrarComo,omitempty" required:"false"`
 	// Externo y VinculacionExpiraEn: con estado vincular.
 	Externo             *UsuarioExternoVisto `json:"externo,omitempty" required:"false"`
@@ -328,7 +328,7 @@ func esPrivilegiado(p contexto.Permisos) bool {
 }
 
 // usuarioParaSSO aplica al usuario vinculado las barreras del login (activo, persona, con
-// contraseña, sin bloqueo por fuerza bruta) y exige TOTP a los privilegiados.
+// contraseña, sin el MFA bloqueado por fuerza bruta) y exige TOTP a los privilegiados.
 func usuarioParaSSO(ctx context.Context, q *identidadbd.Queries, id int64) (identidadbd.NucleoUsuario, error) {
 	u, err := q.UsuarioPorID(ctx, id)
 	if err != nil {
@@ -337,13 +337,14 @@ func usuarioParaSSO(ctx context.Context, q *identidadbd.Queries, id int64) (iden
 	if !u.Activo || u.Tipo != "persona" || u.ContrasenaHash == nil {
 		return u, nucleo.Prohibido("La cuenta de Iris vinculada no está disponible para entrar")
 	}
-	hasta, err := q.BloqueoLogin(ctx, u.Correo)
-	switch {
-	case err == nil:
-		return u, nucleo.DemasiadosIntentos("demasiados_intentos",
-			"La cuenta está bloqueada por intentos fallidos; espera antes de volver a intentar", time.Until(hasta))
-	case !errors.Is(err, pgx.ErrNoRows):
-		return u, err
+	// Los fallos de contraseña ya no bloquean la cuenta (son por correo + IP, limites_acceso.go):
+	// el autologin solo se frena con el MFA del usuario bloqueado por códigos inválidos.
+	if u.TotpActivo {
+		if hasta, bloqueado, err := bloqueoVigente(ctx, q, claveMFAUsuario(u.ID)); err != nil {
+			return u, err
+		} else if bloqueado {
+			return u, mfaBloqueadoUsuario(time.Until(hasta))
+		}
 	}
 	if !u.TotpActivo {
 		permisos, err := cargarPermisos(ctx, q, u.ID, nil)
@@ -401,8 +402,12 @@ func nuevoCanjearSSO(m *Modulo) *auditoria.Caso[EntradaCanjearSSO, CanjeSSO] {
 				previa = contexto.Sesion{} // una sesión a medio entrar no cuenta
 			}
 
-			// Sesión de otro usuario en el navegador: confirmar antes de consumir el ticket.
-			if previa.ID != 0 && !in.Confirmar {
+			// Antes de consumir el ticket, el usuario confirma con qué cuenta va a entrar: si el
+			// navegador tiene la sesión de otro usuario (confirmar_cambio) y también sin sesión
+			// (confirmar_entrada). El ticket no está atado al navegador: sin esta pantalla, un enlace
+			// /sso/entrar#<ticket> reenviado metería a quien lo abre en la cuenta de otro sin
+			// avisar (login CSRF; auditoría de identidad, B1).
+			if !in.Confirmar {
 				vista, err := q.VerTicketSSO(ctx, Hash256(in.Ticket))
 				if errors.Is(err, pgx.ErrNoRows) {
 					return fallo()
@@ -411,14 +416,24 @@ func nuevoCanjearSSO(m *Modulo) *auditoria.Caso[EntradaCanjearSSO, CanjeSSO] {
 					return CanjeSSO{}, err
 				}
 				v, err := q.VinculoSSO(ctx, identidadbd.VinculoSSOParams{ConectorID: vista.ConectorID, UsuarioExterno: vista.UsuarioExterno})
-				if err == nil && v.UsuarioID != previa.UsuarioID {
-					u, err := q.UsuarioPorID(ctx, v.UsuarioID)
+				if err == nil && (previa.ID == 0 || v.UsuarioID != previa.UsuarioID) {
+					// El conector y las barreras del login primero: no se pide confirmar algo que va a fallar.
+					if activo, err := q.ConectorSigueActivo(ctx, vista.ConectorID); err != nil {
+						return CanjeSSO{}, err
+					} else if !activo {
+						return CanjeSSO{}, conectorApagadoSSO()
+					}
+					u, err := usuarioParaSSO(ctx, q, v.UsuarioID)
 					if err != nil {
 						return CanjeSSO{}, err
 					}
+					estado := "confirmar_entrada"
+					if previa.ID != 0 {
+						estado = "confirmar_cambio"
+					}
 					t.FijarEntidad("sso_ticket", vista.ID)
-					t.Anotar(map[string]any{"resultado": "confirmar_cambio"})
-					return CanjeSSO{Estado: "confirmar_cambio",
+					t.Anotar(map[string]any{"resultado": estado})
+					return CanjeSSO{Estado: estado,
 						EntrarComo: &EntrarComoSSO{NombreIris: u.Nombre, IDExterno: vista.UsuarioExterno, NombreExterno: vista.Nombre},
 						Destino:    DestinoSSOResuelto{Tipo: vista.DestinoTipo, ID: vista.DestinoID, Ruta: rutaDestino(vista.DestinoTipo, vista.DestinoID, vista.DestinoEmpresaID)}}, nil
 				} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -750,19 +765,25 @@ func emitirDesvinculado(t *auditoria.Tx, v identidadbd.NucleoSsoVinculo, motivo 
 // contraseña: quien tome la cuenta no hereda el autologin) y emite un usuario.sso_desvinculado
 // por cada uno.
 func borrarVinculosSSO(ctx context.Context, t *auditoria.Tx, q *identidadbd.Queries, usuario int64, motivo string) error {
+	_, err := borrarVinculosSSOContando(ctx, t, q, usuario, motivo)
+	return err
+}
+
+// borrarVinculosSSOContando es borrarVinculosSSO y devuelve cuántos vínculos borró.
+func borrarVinculosSSOContando(ctx context.Context, t *auditoria.Tx, q *identidadbd.Queries, usuario int64, motivo string) (int, error) {
 	borrados, err := q.BorrarVinculosSSODeUsuario(ctx, usuario)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	for _, v := range borrados {
 		if err := emitirDesvinculado(t, v, motivo); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if len(borrados) > 0 {
 		t.Anotar(map[string]any{"vinculos_sso_borrados": len(borrados)})
 	}
-	return nil
+	return len(borrados), nil
 }
 
 // exigirSobreVinculos: los propios vínculos los ve y quita el usuario; los de otro exigen el
