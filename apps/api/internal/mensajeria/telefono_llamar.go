@@ -57,7 +57,7 @@ const (
 	motivoAudio = "audio_no_configurado"
 )
 
-var detallesTelefono = map[string]string{
+var detallesTelefono = map[string]string{ //nolint:gosec // textos de error para la persona, no credenciales
 	motivoSinCentralita:       "Tu empresa no tiene una centralita conectada",
 	motivoSinExtension:        "No tienes una extensión: pide que te asignen una en Administración",
 	motivoExtensionEscritorio: "Tu extensión es de un teléfono de escritorio, no del teléfono de Iris",

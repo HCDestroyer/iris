@@ -22,7 +22,10 @@ Ver lo que está guardado en tu teléfono y todavía no se envía: llegadas, che
 ## Preguntas frecuentes
 
 **¿Puedo cerrar sesión con cosas por enviar?**
-Mejor envíalas antes. Si sales, se conservan sin datos de clientes y se envían cuando vuelvas a entrar.
+Mejor envíalas antes. Si sales, se conservan sin datos de clientes y se envían cuando vuelvas a entrar. Si mientras tanto entra otra persona en el teléfono, no ve ni envía lo tuyo: queda guardado hasta que vuelvas tú.
+
+**¿Qué pasa si mi sesión vence o la cierran desde el panel?**
+El teléfono borra las órdenes y los datos de clientes. Lo que no alcanzaste a enviar se queda guardado y sale cuando vuelvas a entrar tú.
 
 ## Permisos necesarios
 

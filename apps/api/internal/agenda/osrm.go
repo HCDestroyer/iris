@@ -209,7 +209,7 @@ func MatrizEnLineaRecta(puntos []Punto) Matriz {
 			if i == j {
 				continue
 			}
-			d := Haversine(puntos[i], puntos[j]) * FactorRodeo
+			d := Haversine(puntos[i], puntos[j]) * FactorRodeo //nolint:gosec // i, j < n = len(puntos)
 			m.Metros[i][j], m.Segundos[i][j] = d, d/(VelocidadUrbana*1000/3600)
 		}
 	}

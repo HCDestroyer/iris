@@ -40,15 +40,21 @@ const config: NextConfig = {
     eslint: { ignoreDuringBuilds: true },
     // La API se alcanza por el proxy de app/api/[...ruta]/route.ts (IRIS_API_URL leída en
     // tiempo de ejecución, no de build), así las cookies de sesión son del mismo origen.
+    // Iris no usa next/image (los adjuntos y logos salen de la API o de un blob: local): el optimizador
+    // de /_next/image queda apagado, así nadie lo alcanza sin sesión para procesar imágenes ajenas.
+    images: { unoptimized: true },
+    // Cabeceras fijas. La CSP de las páginas (con nonce por petición) y HSTS las pone middleware.ts;
+    // aquí solo la de lo que no pasa por él (el proxy de /api y el service worker).
     async headers() {
         return [
-            // Nadie embebe Iris en un iframe (clickjacking): X-Frame-Options para navegadores viejos y
-            // frame-ancestors de CSP para los actuales. Va en todo, también /encuesta y /api.
             {
                 source: "/:path*",
                 headers: [
+                    // Nadie embebe Iris en un iframe (clickjacking): X-Frame-Options para navegadores
+                    // viejos; frame-ancestors va en la CSP. Va en todo, también /encuesta y /api.
                     { key: "X-Frame-Options", value: "DENY" },
-                    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+                    // Ningún archivo se interpreta con otro tipo que el declarado.
+                    { key: "X-Content-Type-Options", value: "nosniff" },
                     // A otro sitio (Argos, Horus, mapas) solo le llega el origen de Iris, nunca la ruta
                     // ni la consulta (ids de clientes, conversaciones, filtros).
                     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -57,8 +63,17 @@ const config: NextConfig = {
                     { key: "Permissions-Policy", value: "microphone=(self), camera=(self), geolocation=(self)" },
                 ],
             },
+            // Lo que no pasa por el middleware: el proxy de /api (los adjuntos traen además la CSP
+            // `sandbox` de la API) y el service worker.
+            { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
             // El service worker nunca se cachea en HTTP: el navegador debe ver cada versión nueva.
-            { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+            {
+                source: "/sw.js",
+                headers: [
+                    { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+                    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+                ],
+            },
         ];
     },
 };

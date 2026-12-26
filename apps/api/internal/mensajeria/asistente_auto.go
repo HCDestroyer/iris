@@ -1771,7 +1771,7 @@ var textoAccionHecha = map[string]string{
 func notaDePaso(motivo, resumen string, turnos int32, hechas []mensajeriabd.AccionesAsistenteConvRow, aviso bool) string {
 	var b strings.Builder
 	b.WriteString("Asistente de IA: pasa la conversación a una persona porque " + textoMotivoPaso[motivo] + ".")
-	b.WriteString(fmt.Sprintf(" Turnos atendidos: %d.", turnos))
+	fmt.Fprintf(&b, " Turnos atendidos: %d.", turnos)
 	var lista []string
 	for _, h := range hechas {
 		tx, ok := textoAccionHecha[h.Accion]

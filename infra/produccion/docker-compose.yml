@@ -249,6 +249,7 @@ services:
       IRIS_API_URL: http://api:8080
       IRIS_BASE_URL: ${IRIS_BASE_URL:?IRIS_BASE_URL is required}
       IRIS_WEB_PROXIES_CONFIABLES: ${IRIS_WEB_PROXIES_CONFIABLES:-}
+      IRIS_HSTS: ${IRIS_HSTS:-true}
     depends_on:
       api:
         condition: service_healthy

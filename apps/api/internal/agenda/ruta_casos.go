@@ -679,7 +679,7 @@ func guardarParadas(ctx context.Context, q *agendabd.Queries, ruta int64, p plan
 	ids := make([]int64, 0, len(p.Tramos))
 	for i, tr := range p.Tramos {
 		pp := tr.Parada
-		f := fila{Posicion: int16(i + 1), OrdenID: pp.OrdenID, DuracionMin: minutosDe(pp.Duracion), VentanaInicio: pp.VentanaIni, //nolint:gosec // ≤ 100 paradas
+		f := fila{Posicion: int16(i + 1), OrdenID: pp.OrdenID, DuracionMin: minutosDe(pp.Duracion), VentanaInicio: pp.VentanaIni, // ≤ 100 paradas
 			VentanaFin: pp.VentanaFin, CitaInicio: pp.CitaInicio, Fija: pp.Fija, LlegadaEstimada: tr.Llegada,
 			SalidaEstimada: tr.Salida, ViajeSeg: tr.ViajeSeg, DistanciaM: tr.Metros, EsperaSeg: tr.EsperaSeg, RetrasoSeg: tr.Retraso, Prioridad: "normal"}
 		if pp.Urgente {
@@ -971,7 +971,7 @@ func (m *Modulo) detalleRuta(ctx context.Context, q *agendabd.Queries, r agendab
 
 func segundosFirmados(d time.Duration) int32 {
 	s := int64(d / time.Second)
-	return int32(max(min(s, math.MaxInt32), math.MinInt32)) //nolint:gosec // acotado arriba
+	return int32(max(min(s, math.MaxInt32), math.MinInt32)) // acotado arriba
 }
 
 // puedeVerPosiciones: el actor tiene campo.ver_posiciones con alcance sobre la cuadrilla del
