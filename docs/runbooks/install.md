@@ -337,9 +337,17 @@ open or closed ports.
 assistant, Administration › Integrations › PBX, Iris AI server) write the server's **LAN IP**
 (`hostname -I`, e.g. `192.168.10.5`), never the compose gateway (`172.28.10.1`, the `.1` of
 `IRIS_RED_COMPOSE`). The gateway is inside the compose subnet, so it is always refused
-(`url_no_permitida`, «dirección no permitida»). The service must listen on that LAN IP (for Ollama,
-`OLLAMA_HOST=0.0.0.0` or the LAN IP). For an Ollama used as a company's provider with
-`IRIS_ASISTENTE_REDES_PERMITIDAS` set, that IP must also be inside the list (e.g. `192.168.10.5/32`).
+(`url_no_permitida`, «dirección no permitida»). The service must listen on that LAN IP only: for
+Ollama, `OLLAMA_HOST=192.168.10.5:11434`. Ollama, the Issabel AMI and its WSS have no login of their
+own that protects them from the Internet, so never bind them to `0.0.0.0` on a server that also has a
+public IP. If you must, restrict the port in the firewall (see «Firewall» above: a `DOCKER-USER` or ufw
+rule that allows only the LAN and the compose subnet, e.g. `ufw deny 11434/tcp` for the rest).
+
+For an Ollama used as a company's provider with `IRIS_ASISTENTE_REDES_PERMITIDAS` set, the server's IP
+must also be inside the list (e.g. `192.168.10.5/32`). The list filters by IP, not by port: with that
+`/32`, any company administrator can point the AI provider at any port of this server (SSH, the
+reverse proxy, the API). Add it only when Ollama really runs on this server, and do not publish the
+API on the LAN IP without the firewall rule.
 
 ## 4. Mail (real SMTP)
 
