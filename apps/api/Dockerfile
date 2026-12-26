@@ -12,7 +12,7 @@
 #   docker build --secret id=ca_extra,src=/ruta/ca.pem …   (compose: IRIS_BUILD_CA_EXTRA)
 # No queda en ninguna capa de la imagen final.
 
-FROM golang:1.24.13-bookworm AS build
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY apps/api/go.mod apps/api/go.sum ./

@@ -291,7 +291,7 @@ func nuevoBuscarDestinatarios(m *Modulo) *auditoria.Caso[EntradaDestinatarios, L
 			}
 			out := ListaDestinatarios{Data: []Destinatario{}}
 			cs, err := q.BuscarClientesInstantanea(ctx, mensajeriabd.BuscarClientesInstantaneaParams{Empresa: a.empresa, Q: escaparLike(texto),
-				Digitos: digitos, Limite: int32(limite)}) //nolint:gosec // limite ≤ 20
+				Digitos: digitos, Limite: int32(limite)}) // limite ≤ 20
 			if err != nil {
 				return ListaDestinatarios{}, err
 			}
@@ -305,7 +305,7 @@ func nuevoBuscarDestinatarios(m *Modulo) *auditoria.Caso[EntradaDestinatarios, L
 			}
 			if resto := limite - len(out.Data); resto > 0 {
 				ks, err := q.BuscarContactosIrisDestino(ctx, mensajeriabd.BuscarContactosIrisDestinoParams{Empresa: a.empresa, Q: escaparLike(texto),
-					Digitos: digitos, Limite: int32(resto)}) //nolint:gosec // resto ≤ 20
+					Digitos: digitos, Limite: int32(resto)}) // resto ≤ 20
 				if err != nil {
 					return ListaDestinatarios{}, err
 				}

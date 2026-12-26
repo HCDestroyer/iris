@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { elegirOpcion, escribirFecha, escribirHora } from "./controles";
+import { elegirOpcion, escribirFecha, escribirHora, esperarValorCampo } from "./controles";
 
 /*
  * «Programar visita» (docs/ui/programar-visita.md): el mismo panel en la ficha, la lista, la Agenda,
@@ -22,8 +22,19 @@ export async function elegirTecnico(panel: Locator, nombre: string): Promise<voi
     await elegirOpcion(panel.getByLabel("Técnico"), new RegExp(`^${nombre}`));
 }
 
+/**
+ * Espera a que el panel tenga las horas libres del día elegido. Mientras las busca no hay franjas y la
+ * hora se ve como un campo «Hora»; si la respuesta llega entre que se mira y se hace clic, ese campo
+ * desaparece (lo reemplaza el grupo de franjas) y el clic espera para siempre. Cada cifra del año
+ * escrito es otra fecha y otra consulta, así que esto pasa justo después de `escribirFecha`.
+ */
+async function esperarHorasLibres(panel: Locator): Promise<void> {
+    await expect(panel.getByText("Buscando sus horas libres…")).toHaveCount(0);
+}
+
 /** Elige la hora: la franja libre si está; si no, «Otra hora» y la escribe. */
 export async function elegirHora(panel: Locator, hora: string): Promise<void> {
+    await esperarHorasLibres(panel);
     const grupo = panel.getByRole("radiogroup", { name: "Hora" });
     if ((await grupo.count()) > 0) {
         const franja = grupo.getByRole("radio", { name: hora, exact: true });
@@ -41,7 +52,10 @@ export async function elegirHora(panel: Locator, hora: string): Promise<void> {
 
 /** Día, técnico y hora en el orden del panel. */
 export async function programarEn(panel: Locator, d: { dia?: string; tecnico?: string; hora?: string }): Promise<void> {
-    if (d.dia) await escribirFecha(panel, "Día", d.dia);
+    if (d.dia) {
+        await escribirFecha(panel, "Día", d.dia);
+        await esperarValorCampo(panel, "Día", d.dia);
+    }
     if (d.tecnico) await elegirTecnico(panel, d.tecnico);
     if (d.hora) await elegirHora(panel, d.hora);
 }

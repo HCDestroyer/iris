@@ -531,7 +531,7 @@ func (m *Modulo) cerrarLlamada(ctx context.Context, t *auditoria.Tx, l *mensajer
 	l.Estado, l.MotivoFin, l.TerminadaEn = estado, &motivo, &ahora
 	l.SdpOferta, l.ReclamadaPor, l.ReclamadaHasta, l.PreAceptadaEn = nil, nil, nil, nil
 	if l.ContestadaEn != nil {
-		d := int32(min(max(0, ahora.Sub(*l.ContestadaEn)/time.Second), 24*3600)) //nolint:gosec // acotado a un día
+		d := int32(min(max(0, ahora.Sub(*l.ContestadaEn)/time.Second), 24*3600)) // acotado a un día
 		l.DuracionSeg = &d
 	}
 	l.AccionMeta, l.AccionMetaEstado, l.AccionMetaEn, l.AccionMetaPor = nil, nil, nil, nil
@@ -719,7 +719,7 @@ func (m *Modulo) terminarPorMeta(ctx context.Context, t *auditoria.Tx, canal men
 	if l.Estado == LlamadaTerminada {
 		cambio := false
 		if n, err := ev.Duration.Int64(); err == nil && n >= 0 && n < 24*3600 {
-			d := int32(n) //nolint:gosec // 0 ≤ n < 86 400
+			d := int32(n) // 0 ≤ n < 86 400
 			l.DuracionSeg, cambio = &d, true
 		}
 		if ev.EndTime != "" {

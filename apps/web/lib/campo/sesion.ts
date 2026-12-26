@@ -249,19 +249,24 @@ export function olvidarUsuarioRecordado(): void {
     borrarLocal(CLAVE_USUARIO_RECORDADO);
 }
 
+/** Qué limpiar de las bases de campo del navegador (`AlmacenDexie.limpiarBasesDeCampo`). */
+export type LimpiezaBases = { modo: "sin_sesion" } | { modo: "otra_persona"; excepto: string };
+
 /**
- * Datos del titular de la cola (contrato argosisp.md 0.10.0 §3.4.8): qué bases de campo olvidan lo
- * sensible según cómo arrancó la app. Sin sesión (vencida, revocada con 401, sin entrar o cerrada sin
- * señal): todas.
- * Con la sesión de una persona: las de las demás (entró otra persona en este teléfono). null = nada.
+ * Qué se limpia de las bases de campo según cómo arrancó la app (contrato sync.md §1, «Sesión
+ * perdida u otra persona», y argosisp.md 0.10.0 §3.4.8):
+ * - sin sesión (401 por sesión vencida o revocada, sin entrar o cerrada sin señal): de todas, lo
+ *   que vino del servidor y lo sensible; la cola sin enviar queda para su dueño;
+ * - con la sesión de una persona (entró otra persona en el teléfono): de las bases de las demás, lo
+ *   mismo; su cola sin enviar nunca se borra y queda bloqueada hasta que vuelva su autor;
+ * - cargando, sin señal o con error: nada.
  */
-export function sensiblesAOlvidar(fase: string, usuarioId?: number, motivo?: string): { excepto?: string } | null {
-    // Sin sesión, o tras cerrarla sin señal: de todas.
+export function limpiezaDeBases(fase: string, usuarioId?: number, motivo?: string): LimpiezaBases | null {
     if (fase === "sin_sesion" || (fase === "conectate" && motivo === "sesion_cerrada")) {
-        return {};
+        return { modo: "sin_sesion" };
     }
     if (fase === "lista" && usuarioId !== undefined) {
-        return { excepto: `iris-campo-${usuarioId}-` };
+        return { modo: "otra_persona", excepto: `iris-campo-${usuarioId}-` };
     }
     return null;
 }

@@ -17,10 +17,10 @@ CONTRATOS    := packages/contratos
 ENV_FILE     ?= $(if $(wildcard .env),.env,.env.example)
 COMPOSE      := docker compose -f infra/docker-compose.yml --env-file $(ENV_FILE)
 
-# Herramientas de Go fijadas (las últimas compatibles con Go 1.24). Se pueden reemplazar por un
-# binario local: make sqlc SQLC=sqlc
-SQLC_VERSION  ?= v1.30.0
-GOOSE_VERSION ?= v3.26.0
+# Herramientas de Go fijadas (compatibles con Go 1.27; las mismas que CI). Se pueden reemplazar por
+# un binario local: make sqlc SQLC=sqlc
+SQLC_VERSION  ?= v1.31.1
+GOOSE_VERSION ?= v3.30.2
 SQLC          ?= go run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
 GOOSE         ?= go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 GOLANGCI_LINT ?= golangci-lint
@@ -86,7 +86,7 @@ logs: ## Sigue los logs del compose
 
 # --- Verificación -----------------------------------------------------------------------------
 
-.PHONY: lint lint-go lint-ts lint-infra
+.PHONY: lint lint-go lint-ts lint-infra vulns
 lint: lint-infra lint-ts ## golangci-lint + eslint + scripts y compose (lo que exista)
 ifneq ($(HAY_API),)
 	$(MAKE) --no-print-directory lint-go
@@ -98,11 +98,16 @@ lint-go: ## golangci-lint en apps/api
 	$(requiere_api)
 	cd $(API_DIR) && $(GOLANGCI_LINT) run ./...
 
+vulns: ## govulncheck en apps/api: falla si hay vulnerabilidades alcanzables (biblioteca estándar o módulos)
+	$(requiere_api)
+	scripts/vulns-go.sh
+
 lint-ts: ## eslint de los paquetes del workspace (pnpm lint)
 	pnpm lint
 
-lint-infra: ## bash -n + shellcheck de scripts y docker compose config (avisa si falta una herramienta)
+lint-infra: ## bash -n + shellcheck de scripts, acciones fijadas por SHA y docker compose config (avisa si falta una herramienta)
 	@for s in $(SCRIPTS); do bash -n "$$s"; done
+	@scripts/verificar-acciones.sh
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		shellcheck $(SCRIPTS) && echo "shellcheck: ok"; \
 	else \

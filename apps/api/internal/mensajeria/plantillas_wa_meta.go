@@ -161,7 +161,7 @@ func (g graphPlantillasHTTP) pedir(ctx context.Context, metodo, ruta string, con
 }
 
 func (g graphPlantillasHTTP) hacer(req *http.Request) ([]byte, error) {
-	resp, err := g.m.cfg.HTTPMeta.Do(req)
+	resp, err := g.m.cfg.HTTPMeta.Do(req) //nolint:gosec // MetaURL es configuración del operador y la ruta la arma Iris (Graph API de Meta)
 	if err != nil {
 		return nil, &ErrMetaPlantilla{SinRespuesta: true, causa: err}
 	}

@@ -857,7 +857,7 @@ func nuevosCasosLlamadasCentralita(m *Modulo) (*auditoria.Caso[EntradaListarLlam
 			}
 			usuario := contexto.ActorDe(ctx).ID
 			ac, errConv := alcanceConvDe(ctx)
-			p := mensajeriabd.ListarLlamadasClienteParams{Empresa: empresaDeCtx(ctx), CursorEn: en, CursorID: pgUUID(id), Limite: int32(limite + 1), //nolint:gosec // ≤ 101
+			p := mensajeriabd.ListarLlamadasClienteParams{Empresa: empresaDeCtx(ctx), CursorEn: en, CursorID: pgUUID(id), Limite: int32(limite + 1), // ≤ 101
 				Conversaciones: errConv == nil, Usuario: usuario, Supervisa: ac.supervisa,
 				Estados: []string{}, ConNombres: contexto.PermisosDe(ctx).Tiene(string(nucleo.PermClientesVer))}
 			if in.ClienteID > 0 {
