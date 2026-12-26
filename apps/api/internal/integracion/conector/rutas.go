@@ -60,7 +60,7 @@ type entradaWebhookHTTP struct {
 	ConectorID int64  `path:"conector_id" minimum:"1"`
 	WebhookID  string `header:"X-Webhook-Id" doc:"Id estable del webhook (deduplicación)"`
 	Timestamp  string `header:"X-Webhook-Timestamp" doc:"Segundos Unix del envío"`
-	Firma      string `header:"X-Webhook-Signature" doc:"v1=<hex(HMAC-SHA256(secreto, \"<timestamp>.<cuerpo>\"))>"`
+	Firma      string `header:"X-Webhook-Signature" doc:"v1=<hex(HMAC-SHA256(secreto, \"<timestamp>.<cuerpo>\"))>; con Argos (contrato 0.19.0 §1.6) también v2=<hex(HMAC-SHA256(secreto, \"<id>.<timestamp>.<cuerpo>\"))>, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma"`
 	RawBody    []byte
 }
 
@@ -194,7 +194,9 @@ func (c *Conexion) Registrar(api huma.API) {
 	webhook.Security = nil
 	webhook.MaxBodyBytes = MaxCuerpoWebhook
 	webhook.BodyReadTimeout = 10 * time.Second
-	webhook.Description = "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=<hex>` sobre `\"<X-Webhook-Timestamp>.<cuerpo>\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB."
+	webhook.Description = "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=<hex>` sobre `\"<X-Webhook-Timestamp>.<cuerpo>\"`), ventana de 5 min. " +
+		"Con Argos (contrato 0.19.0 §1.6) también `v2=<hex>` sobre `\"<X-Webhook-Id>.<X-Webhook-Timestamp>.<cuerpo>\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): " +
+		"si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB."
 	// El cuerpo se lee crudo (la firma es sobre los bytes exactos) y no lo valida huma antes
 	// de la firma; su forma queda publicada como el esquema CuerpoWebhook.
 	api.OpenAPI().Components.Schemas.Schema(reflect.TypeOf(CuerpoWebhook{}), true, "CuerpoWebhook")

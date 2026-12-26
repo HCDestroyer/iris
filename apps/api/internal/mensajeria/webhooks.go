@@ -33,6 +33,11 @@ import (
 //	POST <webhook.url del canje> { id, evento, ocurrido_en, payload }
 //	X-Webhook-Id, X-Webhook-Timestamp, X-Webhook-Signature: v1=<hex(HMAC-SHA256(secreto, "<ts>.<cuerpo>"))>
 //
+// Desde la 0.19.0 (§1.6), si Argos declara capacidades.firma_v2 (guardada al leer GET
+// /integraciones/iris/estado), la cabecera lleva también la v2: v1=…,v2=<hex(HMAC-SHA256(secreto,
+// "<id>.<ts>.<cuerpo>"))>. Sin la marca, solo v1; en la 0.19.0 Iris nunca deja de mandar v1. El id es
+// un UUID (sin "."), como pide la v2.
+//
 // con el secreto de entrada que Argos dio en el canje (§1.3) y reintentos a 1 min, 5 min, 30 min,
 // 2 h y 12 h (después, agotado). Solo al conector Argos activo con contrato ≥ 0.6.0 y con receptor;
 // si no lo tiene, el webhook queda omitido. Solo los avisos que pidió Argos (origen argos).
@@ -443,7 +448,7 @@ func (m *Modulo) enviarWebhook(ctx context.Context, c mensajeriabd.ConectorArgos
 	// X-Webhook-Id = id del cuerpo (0.6.1: si no coinciden, Argos responde 400).
 	req.Header.Set("X-Webhook-Id", w.ID.String())
 	req.Header.Set("X-Webhook-Timestamp", marca)
-	req.Header.Set("X-Webhook-Signature", conector.FirmarWebhook(string(secreto), marca, cuerpo))
+	req.Header.Set("X-Webhook-Signature", FirmaWebhookArgos(string(secreto), w.ID.String(), marca, cuerpo, c.FirmaV2))
 	resp, err := m.cfg.HTTPArgos.Do(req)
 	if err != nil {
 		if conector.EsBloqueado(err) || errors.Is(err, conector.ErrDestinoBloqueado) {
@@ -457,6 +462,15 @@ func (m *Modulo) enviarWebhook(ctx context.Context, c mensajeriabd.ConectorArgos
 		return fmt.Errorf("respuesta %d de Argos", resp.StatusCode)
 	}
 	return nil
+}
+
+// FirmaWebhookArgos es X-Webhook-Signature de un webhook a Argos: v1 y, si Argos declara
+// capacidades.firma_v2 (0.19.0 §1.6), también v2 sobre el id; sin la marca, solo v1.
+func FirmaWebhookArgos(secreto, id, marca string, cuerpo []byte, firmaV2 bool) string {
+	if firmaV2 {
+		return conector.FirmarWebhookConV2(secreto, id, marca, cuerpo)
+	}
+	return conector.FirmarWebhook(secreto, marca, cuerpo)
 }
 
 // Jobs del despacho -----------------------------------------------------------------------------

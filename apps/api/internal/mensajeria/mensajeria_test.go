@@ -49,6 +49,10 @@ type webhookRecibido struct {
 	ID     string
 	Cuerpo map[string]any
 	Firma  bool
+	// Cabecera X-Webhook-Signature, Marca X-Webhook-Timestamp y Crudo el cuerpo tal como llegó (firma
+	// v2, 0.19.0 §1.6).
+	Cabecera, Marca string
+	Crudo           []byte
 }
 
 // nuevoReceptor: lo comparten las pruebas del paquete (el conector activo es uno); vive hasta el final.
@@ -67,7 +71,8 @@ func nuevoReceptor() *receptorArgos {
 		_ = dec.Decode(&c)
 		ok := conector.FirmaValida(r.secreto, req.Header.Get("X-Webhook-Signature"), req.Header.Get("X-Webhook-Timestamp"), crudo)
 		r.mu.Lock()
-		r.recibido = append(r.recibido, webhookRecibido{ID: req.Header.Get("X-Webhook-Id"), Cuerpo: c, Firma: ok})
+		r.recibido = append(r.recibido, webhookRecibido{ID: req.Header.Get("X-Webhook-Id"), Cuerpo: c, Firma: ok,
+			Cabecera: req.Header.Get("X-Webhook-Signature"), Marca: req.Header.Get("X-Webhook-Timestamp"), Crudo: crudo})
 		r.mu.Unlock()
 		if c["id"] != req.Header.Get("X-Webhook-Id") {
 			w.WriteHeader(http.StatusBadRequest)

@@ -112,6 +112,10 @@ type Sistema struct {
 	// webhooks se aceptan) hasta que una llamada con el token nuevo responde 2xx, o 24 h (contrato Iris ↔
 	// ArgosISP 0.6.3 §1.3, reconexion.go). false = se revoca al activar (Horus).
 	ConfirmarReconexion bool
+	// FirmaV2: el receptor de webhooks aplica la regla de la firma v2 (contrato Iris ↔ ArgosISP 0.19.0
+	// §1.6, FirmaValidaV2): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no
+	// cuentan. false = solo v1 (Horus, que tiene su propio contrato).
+	FirmaV2 bool
 	// Capacidades del conector según la versión que informó el otro sistema (p. ej.
 	// inventario_por_tecnico con Argos ≥ 1.6.0). Opcional.
 	Capacidades func(version, contrato *string) []string
