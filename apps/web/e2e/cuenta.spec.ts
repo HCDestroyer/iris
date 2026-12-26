@@ -116,8 +116,11 @@ test.describe("contraseña temporal", () => {
 });
 
 test.describe("cambiar contraseña desde el menú del usuario", () => {
-    test("pide la actual, muestra el 422 en su campo y confirma el cambio", async ({ page, context, baseURL }) => {
+    test("pide la actual, muestra el 422 en su campo y confirma el cambio con lo que cortó", async ({ page, context, baseURL }) => {
         const api = await simularApi(page);
+        // Como la API: cambiar la propia revoca los tokens y borra los vínculos de autologin.
+        api.cuenta.cortes.tokensRevocados = 2;
+        api.cuenta.cortes.vinculosSsoBorrados = 1;
         await conSesion(context, baseURL ?? "", ADMIN.correo);
         await page.goto("/usuarios");
         await abrirCuenta(page);
@@ -130,6 +133,9 @@ test.describe("cambiar contraseña desde el menú del usuario", () => {
         await expect(dialogo.getByText("La contraseña actual no es correcta")).toBeVisible();
         await llenarCambio(page, CONTRASENA, NUEVA);
         await expect(dialogo.getByText("Contraseña cambiada")).toBeVisible();
+        await expect(
+            dialogo.getByText("Cerramos tus otras sesiones abiertas, revocamos tus 2 tokens de API y quitamos la entrada directa desde Argos (la próxima vez te pedirá vincular otra vez)."),
+        ).toBeVisible();
         await dialogo.getByRole("button", { name: "Listo" }).click();
         await expect(dialogo).toHaveCount(0);
         await expect(page).toHaveURL(/\/usuarios$/);

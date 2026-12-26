@@ -38,6 +38,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/administracion/respuestas-rapidas (nueva y editar)` | `administracion/respuestas-rapidas` | `docs/manual/administracion/respuestas-rapidas.md` |
 | `/administracion/roles (nuevo y ficha)` | `administracion/roles` | `docs/manual/administracion/roles.md` |
 | `/administracion/salud` | `administracion/salud` | `docs/manual/administracion/salud.md` |
+| `/administracion/seguridad` | `administracion/seguridad` | `docs/manual/administracion/seguridad.md` |
 | `/administracion/servidor-ia (avisos, enlazar y mantenimiento)` | `administracion/servidor-ia` | `docs/manual/administracion/servidor-ia.md` |
 | `/administracion/tokens` | `administracion/tokens` | `docs/manual/administracion/tokens.md` |
 | `/administracion/zonas` | `administracion/zonas` | `docs/manual/administracion/zonas.md` |

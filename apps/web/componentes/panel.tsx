@@ -11,7 +11,7 @@ import { limpiarClientesRecientes } from "@/lib/clientes/selector";
 import { limpiarBorradores } from "@/lib/conversaciones/borradores";
 import { useNoLeidosConversaciones } from "@/lib/conversaciones/contador";
 import { ProveedorDisponibilidad, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
-import { requiereCambio, rutaCambiarContrasena, suscribirCambioRequerido } from "@/lib/cuenta/sesion";
+import { requiereCambio, requiereMfa, rutaCambiarContrasena, rutaConfigurarMfaObligatorio, suscribirCambioRequerido, suscribirMfaRequerido } from "@/lib/cuenta/sesion";
 import { guardarEmpresa, limpiarEmpresa, suscribirProblemasEmpresa } from "@/lib/empresa";
 import { buscarAjustes, contextoDe, esRutaAjustes, tituloGrupo } from "@/lib/ajustes/catalogo";
 import { claveManualDeRuta } from "@/lib/manual/claves";
@@ -93,14 +93,22 @@ export function Panel({ children }: { children: ReactNode }) {
     const [cambioRequerido, setCambioRequerido] = useState(false);
     useEffect(() => suscribirCambioRequerido(() => setCambioRequerido(true)), []);
     const debeCambiar = cambioRequerido || (yo.estado === "listo" && requiereCambio(yo.datos.usuario));
+    // Administrador sin MFA con «exigir MFA a los administradores»: `GET /yo` lo dice y lo demás
+    // responde 403 `mfa_requerido`. Solo queda configurarlo (fuera del panel).
+    const [mfaRequerido, setMfaRequerido] = useState(false);
+    useEffect(() => suscribirMfaRequerido(() => setMfaRequerido(true)), []);
+    const debeConfigurarMfa = !debeCambiar && (mfaRequerido || (yo.estado === "listo" && requiereMfa(yo.datos)));
     useEffect(() => {
+        const aqui = `${window.location.pathname}${window.location.search}`;
         if (debeCambiar) {
-            router.replace(rutaCambiarContrasena(`${window.location.pathname}${window.location.search}`));
+            router.replace(rutaCambiarContrasena(aqui));
+        } else if (debeConfigurarMfa) {
+            router.replace(rutaConfigurarMfaObligatorio(aqui));
         }
-    }, [debeCambiar, router]);
+    }, [debeCambiar, debeConfigurarMfa, router]);
     const refrescarSesion = useCallback(() => void refrescar(), [refrescar]);
 
-    if (debeCambiar) {
+    if (debeCambiar || debeConfigurarMfa) {
         return <EsqueletoPanel />;
     }
     if (yo.estado === "listo") {

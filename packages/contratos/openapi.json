@@ -1547,6 +1547,47 @@
         ],
         "type": "object"
       },
+      "AjustesSeguridad": {
+        "additionalProperties": false,
+        "properties": {
+          "actualizadoEn": {
+            "description": "Cuándo se cambió por última vez (ausente si nunca)",
+            "format": "date-time",
+            "type": "string"
+          },
+          "actualizadoPor": {
+            "description": "Quién lo cambió por última vez (ausente: valor de la instalación o la consola)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "adminsSinMfa": {
+            "description": "Personas activas con permisos de administración (o empresas.todas) que entran con contraseña y no tienen MFA",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mfaDisponible": {
+            "description": "false: el servidor no tiene IRIS_CLAVE_CIFRADO; nadie puede configurar el MFA y no se exige aunque esté encendido",
+            "type": "boolean"
+          },
+          "mfaObligatorioAdmins": {
+            "description": "true: los administradores que entran con contraseña sin MFA solo pueden configurarlo (403 mfa_requerido en lo demás)",
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mfaObligatorioAdmins",
+          "version",
+          "mfaDisponible",
+          "adminsSinMfa"
+        ],
+        "type": "object"
+      },
       "AjustesSolicitudes": {
         "additionalProperties": false,
         "properties": {
@@ -4443,11 +4484,12 @@
             "$ref": "#/components/schemas/EntrarComoSSO"
           },
           "estado": {
-            "description": "sesion: entró (o se reutilizó la sesión del mismo usuario); mfa: falta POST /api/v1/sesion/mfa; vincular: inicia sesión, confirma y POST /api/v1/sso/vincular; confirmar_cambio: el navegador tiene la sesión de otro usuario (repetir con confirmar: true)",
+            "description": "sesion: entró (o se reutilizó la sesión del mismo usuario); mfa: falta POST /api/v1/sesion/mfa; vincular: inicia sesión, confirma y POST /api/v1/sso/vincular; confirmar_entrada: sin sesión, mostrar «Vas a entrar como …» y repetir con confirmar: true; confirmar_cambio: el navegador tiene la sesión de otro usuario (repetir con confirmar: true)",
             "enum": [
               "sesion",
               "mfa",
               "vincular",
+              "confirmar_entrada",
               "confirmar_cambio"
             ],
             "type": "string"
@@ -6744,7 +6786,7 @@
         "additionalProperties": false,
         "properties": {
           "clave": {
-            "description": "Identificador estable: api, postgres, redis, cola:\u003cnombre\u003e, outbox, worker, mensajeria, turn, cron:\u003ctrabajo\u003e, respaldos, cpu, memoria, disco, disco_base",
+            "description": "Identificador estable: api, postgres, redis, ip_clientes, cola:\u003cnombre\u003e, outbox, worker, mensajeria, turn, cron:\u003ctrabajo\u003e, respaldos, cpu, memoria, disco, disco_base",
             "type": "string"
           },
           "desde": {
@@ -7711,6 +7753,113 @@
           "activas",
           "revision",
           "atender"
+        ],
+        "type": "object"
+      },
+      "ContrasenaCambiada": {
+        "additionalProperties": false,
+        "properties": {
+          "activo": {
+            "type": "boolean"
+          },
+          "actualizadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cambioContrasenaRequerido": {
+            "description": "Solo presente (true) si tiene una contraseña temporal: hasta cambiarla (POST /api/v1/yo/contrasena) su sesión solo puede cambiarla, ver /yo o cerrar sesión (403 cambio_contrasena_requerido)",
+            "type": "boolean"
+          },
+          "correo": {
+            "type": "string"
+          },
+          "creadoEn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "empresas": {
+            "description": "Empresas de Argos asignadas al usuario (ids). Con el permiso empresas.todas opera además en todas",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mfaActivo": {
+            "description": "Tiene TOTP activo",
+            "type": "boolean"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/AsignacionRol"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sesionesCerradas": {
+            "description": "Otras sesiones del usuario que se cerraron (la actual sigue)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tipo": {
+            "enum": [
+              "persona",
+              "integracion"
+            ],
+            "type": "string"
+          },
+          "tokensConservados": {
+            "description": "Tokens que no se revocaron porque los usa un conector activo de Argos u Horus",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tokensRevocados": {
+            "description": "Tokens iris_pat_ del usuario que se revocaron",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "vinculosSsoBorrados": {
+            "description": "Vínculos de autologin desde Argos que se borraron (el próximo «Ver en Iris» pide vincular otra vez)",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sesionesCerradas",
+          "tokensRevocados",
+          "tokensConservados",
+          "vinculosSsoBorrados",
+          "id",
+          "nombre",
+          "correo",
+          "tipo",
+          "activo",
+          "mfaActivo",
+          "roles",
+          "empresas",
+          "version",
+          "creadoEn",
+          "actualizadoEn"
         ],
         "type": "object"
       },
@@ -13248,7 +13397,7 @@
         "additionalProperties": false,
         "properties": {
           "confirmar": {
-            "description": "true tras estado confirmar_cambio: cerrar la sesión del otro usuario y entrar",
+            "description": "true tras estado confirmar_entrada o confirmar_cambio: entrar (cerrando la sesión del otro usuario, si la hay)",
             "type": "boolean"
           },
           "ticket": {
@@ -15297,6 +15446,25 @@
         "required": [
           "estado",
           "version"
+        ],
+        "type": "object"
+      },
+      "EntradaEditarAjustesSeguridad": {
+        "additionalProperties": false,
+        "properties": {
+          "mfaObligatorioAdmins": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "Versión leída; si cambió, 409",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "mfaObligatorioAdmins"
         ],
         "type": "object"
       },
@@ -32051,6 +32219,8 @@
           "rutas.proponer",
           "rutas.publicar",
           "rutas.ver",
+          "seguridad.configurar",
+          "seguridad.ver",
           "servicios.cambiar_wifi",
           "servicios.ver_equipo",
           "servicios.ver_red",
@@ -44335,6 +44505,10 @@
             "description": "Solo para admin global (empresas.adoptar): hay empresas registradas y quedan datos operativos con empresa_id null, que nadie ve; se asignan con POST /empresas/{id}/adoptar-sin-empresa. false para los demás",
             "type": "boolean"
           },
+          "mfaPorConfigurar": {
+            "description": "true: tu usuario tiene permisos de administración, no tiene MFA y la instalación lo exige; hasta configurarlo (POST /api/v1/yo/mfa y /activar), lo demás responde 403 mfa_requerido",
+            "type": "boolean"
+          },
           "modoEmpresa": {
             "description": "activa: hay empresa activa; por_elegir: tiene varias y falta X-Iris-Empresa (lo operativo responde 422 empresa_requerida); sin_empresa: no tiene ninguna asignada (lo operativo responde 403 sin_empresa); sin_conector: no hay empresas registradas y se trabaja con empresa_id null",
             "enum": [
@@ -44375,7 +44549,8 @@
           "empresas",
           "modoEmpresa",
           "todasLasEmpresas",
-          "hayDatosSinEmpresa"
+          "hayDatosSinEmpresa",
+          "mfaPorConfigurar"
         ],
         "type": "object"
       },
@@ -101367,6 +101542,180 @@
         ]
       }
     },
+    "/api/v1/seguridad/ajustes": {
+      "get": {
+        "description": "Permiso: `seguridad.ver`. Si se exige MFA a los administradores (personas con algún permiso de administración o `empresas.todas` que entran con contraseña) y cuántos no lo tienen (`adminsSinMfa`). Es de toda la instalación: exige además `empresas.todas` sin límite (403). Encendido en una instalación nueva; apagado en las que ya existían al llegar esta versión.",
+        "operationId": "verAjustesSeguridad",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesSeguridad"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Ver los ajustes de seguridad del acceso",
+        "tags": [
+          "identidad"
+        ],
+        "x-permiso": "seguridad.ver"
+      }
+    },
+    "/api/v1/seguridad/ajustes/editar": {
+      "post": {
+        "description": "Permiso: `seguridad.configurar`. Con `mfaObligatorioAdmins: true`, un administrador sin MFA que entra con contraseña queda con la sesión limitada a configurarlo: lo demás responde 403 `mfa_requerido` (`GET /yo` lo dice con `mfaPorConfigurar`). Los tokens no cambian y el autologin ya exigía el MFA a los administradores. Exige además `empresas.todas` sin límite (403). Encenderlo sin tener tu propio MFA responde 422 `mfa_propio_requerido`. Versión distinta, 409. Emite `seguridad.ajustes_cambiados`.",
+        "operationId": "editarAjustesSeguridad",
+        "parameters": [
+          {
+            "description": "Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "Clave de idempotencia: con la misma clave y el mismo cuerpo se devuelve la misma respuesta; con otro cuerpo, 422",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntradaEditarAjustesSeguridad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesSeguridad"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cambiar los ajustes de seguridad del acceso",
+        "tags": [
+          "identidad"
+        ],
+        "x-permiso": "seguridad.configurar"
+      }
+    },
     "/api/v1/sesion": {
       "delete": {
         "operationId": "cerrarSesion",
@@ -101426,7 +101775,7 @@
         ]
       },
       "post": {
-        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Tras 10 fallos seguidos con un correo (exista o no) en 15 min, ese correo queda bloqueado 15 min: 429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta. Entrar bien reinicia la cuenta.",
+        "description": "Valida correo y contraseña y abre la sesión: cookie `iris_sesion` (HttpOnly, SameSite=Lax) y `iris_csrf` (para la cabecera `X-CSRF-Token`). Con MFA activo la sesión queda pendiente hasta `POST /api/v1/sesion/mfa`. Límites contra fuerza bruta (429 `demasiados_intentos` con `Retry-After`, aun con la contraseña correcta): tras 10 fallos en 15 min con un correo (exista o no) **desde una misma IP**, esa pareja queda bloqueada 15 min, sin afectar a quien entra con ese correo desde otra IP; tras 100 fallos en 15 min desde una IP de cliente (IPv4 exacta, IPv6 por /64) con cualquier correo, esa IP queda bloqueada 15 min (`IRIS_LOGIN_MAX_FALLOS_IP`), menos para un correo que entró bien desde ella en los últimos 7 días, y solo con la contraseña correcta (con una incorrecta, el mismo 429 de la IP). Una IP que no identifica a nadie (`IRIS_RED_COMPOSE` y los proxies confiables, p. ej. el gateway de Docker) no cuenta para el límite por IP y su pareja se bloquea a los 50 fallos (`IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA`). Con más de 300 fallos por minuto en toda la instalación, el límite por pareja baja a la mitad. Entrar bien reinicia la pareja (no la IP). Con el MFA del usuario bloqueado por códigos inválidos, 429 tras la contraseña correcta. La IP es la del cliente según `IRIS_PROXIES_CONFIABLES`.",
         "operationId": "iniciarSesion",
         "requestBody": {
           "content": {
@@ -101505,7 +101854,7 @@
     },
     "/api/v1/sesion/mfa": {
       "post": {
-        "description": "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Al 5.º código inválido (o ya usado) la sesión pendiente se revoca (401 `mfa_bloqueado`) y hay que volver a iniciar sesión.",
+        "description": "Con la sesión pendiente de MFA (cookie) y `X-CSRF-Token`. Cambia la sesión por una nueva. Cada código cuenta antes de evaluarse: una sesión pendiente evalúa a lo más 5, aunque lleguen en paralelo; al 5.º inválido (o ya usado) se revoca y los siguientes responden 401 `mfa_bloqueado` sin evaluarse (hay que volver a iniciar sesión). Además, tras 10 códigos inválidos del usuario en 24 h (de cualquier sesión; espaciarlos no reinicia la cuenta, ni entrar con la contraseña: solo un código correcto o «Reiniciar MFA»), su MFA, su login y su autologin quedan bloqueados 15 min, el doble en cada bloqueo siguiente y hasta 24 h: 429 `demasiados_intentos` con `Retry-After`, y emite `usuario.mfa_bloqueado`.",
         "operationId": "verificarMFA",
         "requestBody": {
           "content": {
@@ -101995,7 +102344,7 @@
     },
     "/api/v1/sso/canjear": {
       "post": {
-        "description": "Lo llama la página `/sso/entrar#\u003cticket\u003e` (sin CSRF, como el login). Ticket vencido, usado o inexistente: 401 `ticket_invalido`; conector apagado: 409 `conector_apagado`. Con vínculo: abre una sesión de origen `sso` del usuario de Iris (cookies `iris_sesion` e `iris_csrf`; dura a lo más 8 h y las acciones sensibles piden `POST /api/v1/sesion/reautenticar`) y responde `estado: sesion`, o `estado: mfa` si tiene MFA (falta `POST /api/v1/sesion/mfa`). Barreras del login: cuenta inactiva, de integración o sin contraseña, 403; bloqueada por fallos, 429 `demasiados_intentos`; con permisos de administración y sin MFA, 403 `sso_requiere_mfa`. Si el navegador ya tiene la sesión completa de **otro** usuario, responde `estado: confirmar_cambio` con `entrarComo` (nombre en Iris, id y nombre en Argos) sin consumir el ticket: repetir con `confirmar: true` cierra esa sesión y entra; si es del mismo usuario, la reutiliza (`estado: sesion`, `sesionReutilizada: true`, sin `sesion`). Sin vínculo: `estado: vincular` con `externo` (id, correo y nombre en Argos) y la cookie `iris_sso_vincular` (HttpOnly, solo `/api/v1/sso`, 10 min). `destino.ruta` es la ruta del panel (`/tickets/{id}`, `/ordenes/{id}`, `/comercial/{id}` o `/administracion/plantillas-whatsapp/{id}[?empresa={id}]`): siempre interna. Freno global propio: pasados 1000 canjes fallidos en un minuto, 429 `demasiados_canjes`.",
+        "description": "Lo llama la página `/sso/entrar#\u003cticket\u003e` (sin CSRF, como el login). Ticket vencido, usado o inexistente: 401 `ticket_invalido`; conector apagado: 409 `conector_apagado`. Con vínculo: abre una sesión de origen `sso` del usuario de Iris (cookies `iris_sesion` e `iris_csrf`; dura a lo más 8 h y las acciones sensibles piden `POST /api/v1/sesion/reautenticar`) y responde `estado: sesion`, o `estado: mfa` si tiene MFA (falta `POST /api/v1/sesion/mfa`). Barreras del login: cuenta inactiva, de integración o sin contraseña, 403; MFA bloqueado por códigos inválidos, 429 `demasiados_intentos`; con permisos de administración y sin MFA, 403 `sso_requiere_mfa`. Con vínculo y sin `confirmar: true`, nunca entra sin preguntar: sin sesión en el navegador responde `estado: confirmar_entrada` y, si ya tiene la sesión completa de **otro** usuario, `estado: confirmar_cambio`; los dos con `entrarComo` (nombre en Iris, id y nombre en Argos) y sin consumir el ticket (el panel muestra «Vas a entrar como …»). Repetir con `confirmar: true` entra (y cierra la sesión del otro usuario, si la había); así un enlace reenviado no mete a nadie en una cuenta ajena sin avisar. Si la sesión es del mismo usuario, la reutiliza (`estado: sesion`, `sesionReutilizada: true`, sin `sesion`). Sin vínculo: `estado: vincular` con `externo` (id, correo y nombre en Argos) y la cookie `iris_sso_vincular` (HttpOnly, solo `/api/v1/sso`, 10 min). `destino.ruta` es la ruta del panel (`/tickets/{id}`, `/ordenes/{id}`, `/comercial/{id}` o `/administracion/plantillas-whatsapp/{id}[?empresa={id}]`): siempre interna. Freno global propio: pasados 1000 canjes fallidos en un minuto, 429 `demasiados_canjes`.",
         "operationId": "canjearSSO",
         "requestBody": {
           "content": {
@@ -107915,7 +108264,7 @@
     },
     "/api/v1/usuarios/{id}/asignar-empresa": {
       "post": {
-        "description": "Permiso: `usuarios.asignar_empresa`. Solo empresas en que operas tú y, sin `empresas.todas` global, solo a usuarios cuyas empresas son todas tuyas (403; un usuario sin empresas solo lo administra un admin global). 422 `empresa_ya_asignada`. Los tokens del usuario operan en las mismas empresas.",
+        "description": "Permiso: `usuarios.asignar_empresa`. Solo empresas en que operas tú y usuarios cuyos permisos tienes sin límite de alcance (lo mismo que para quitarla: asignarla extiende sus permisos a esa empresa) y, sin `empresas.todas` global, cuyas empresas son todas tuyas (403; un usuario sin empresas solo lo administra un admin global). 422 `empresa_ya_asignada`. Los tokens del usuario operan en las mismas empresas.",
         "operationId": "asignarEmpresaUsuario",
         "parameters": [
           {
@@ -108746,7 +109095,7 @@
     },
     "/api/v1/usuarios/{id}/reiniciar-mfa": {
       "post": {
-        "description": "Permiso: `usuarios.reiniciar_mfa`. Borra su secreto TOTP (activo o a medio configurar), reemplaza su contraseña por `contrasenaTemporal` (que el admin le entrega fuera de banda), cierra sus sesiones y, salvo `revocarTokens: false`, revoca sus tokens (`token.revocado` por cada uno) menos los que usa un conector activo (`tokensConservados`: revocarlos cortaría la integración; se cambian desde Integraciones). Al entrar con la temporal, el usuario debe cambiarla (`POST /api/v1/yo/contrasena`) antes de cualquier otra cosa, y luego configura el MFA. Un usuario fuera de tu alcance de empresas responde 404, como si no existiera. No sirve para el propio usuario (422 `reinicio_mfa_propio`); sin MFA, 422 `mfa_no_configurado`. Responde el `Usuario` actualizado con `sesionesCerradas` y `tokensRevocados` (los mismos números del evento). Emite `usuario.mfa_reiniciado`. Sin `empresas.todas` global, solo usuarios cuyas empresas son todas tuyas; uno sin empresas, o con `empresas.todas`, solo lo administra un admin global (403).",
+        "description": "Permiso: `usuarios.reiniciar_mfa`. Borra su secreto TOTP (activo o a medio configurar) y libera un bloqueo de su MFA por códigos inválidos, reemplaza su contraseña por `contrasenaTemporal` (que el admin le entrega fuera de banda), cierra sus sesiones y, salvo `revocarTokens: false`, revoca sus tokens (`token.revocado` por cada uno) menos los que usa un conector activo (`tokensConservados`: revocarlos cortaría la integración; se cambian desde Integraciones). Al entrar con la temporal, el usuario debe cambiarla (`POST /api/v1/yo/contrasena`) antes de cualquier otra cosa, y luego configura el MFA. Un usuario fuera de tu alcance de empresas responde 404, como si no existiera. No sirve para el propio usuario (422 `reinicio_mfa_propio`); sin MFA, 422 `mfa_no_configurado`. Responde el `Usuario` actualizado con `sesionesCerradas` y `tokensRevocados` (los mismos números del evento). Emite `usuario.mfa_reiniciado`. Sin `empresas.todas` global, solo usuarios cuyas empresas son todas tuyas; uno sin empresas, o con `empresas.todas`, solo lo administra un admin global (403).",
         "operationId": "reiniciarMFAUsuario",
         "parameters": [
           {
@@ -109958,7 +110307,7 @@
     },
     "/api/v1/yo/contrasena": {
       "post": {
-        "description": "Solo con sesión del panel. Exige la contraseña actual; la nueva debe tener 12 caracteres o más y ser distinta. Cierra las demás sesiones del usuario (la actual sigue). Límite como el login: tras 10 contraseñas actuales incorrectas seguidas (15 min) responde 429 `demasiados_intentos` con `Retry-After`, cierra la sesión y bloquea el cambio 15 min. Con una contraseña temporal (`cambioContrasenaRequerido`), es lo único que la sesión puede hacer además de `GET /yo` y cerrar sesión: el resto responde 403 `cambio_contrasena_requerido`.",
+        "description": "Solo con sesión del panel. Exige la contraseña actual; la nueva debe tener 12 caracteres o más y ser distinta. Como el restablecimiento por un administrador: cierra las demás sesiones del usuario (la actual sigue), revoca sus tokens `iris_pat_` (`token.revocado`, motivo `contrasena_cambiada`) menos los que usa un conector activo (`tokensConservados`) y borra sus vínculos de autologin desde Argos (`usuario.sso_desvinculado`, motivo `contrasena_cambiada`). Emite `usuario.contrasena_cambiada` con los contadores, que también vienen en la respuesta. Límite como el login: tras 10 contraseñas actuales incorrectas seguidas (15 min) responde 429 `demasiados_intentos` con `Retry-After`, cierra la sesión y bloquea el cambio 15 min. Con una contraseña temporal (`cambioContrasenaRequerido`), es lo único que la sesión puede hacer además de `GET /yo` y cerrar sesión: el resto responde 403 `cambio_contrasena_requerido`.",
         "operationId": "cambiarContrasenaPropia",
         "parameters": [
           {
@@ -109987,7 +110336,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Usuario"
+                  "$ref": "#/components/schemas/ContrasenaCambiada"
                 }
               }
             },

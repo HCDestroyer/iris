@@ -5,7 +5,7 @@ import { ChevronDown, CircleCheck, CircleUserRound, KeyRound, Link2, LogOut, Shi
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { PERMISO_ABRIR_ARGOS } from "@/lib/asistente/permisos";
-import { rutaConfigurarMfa } from "@/lib/cuenta/sesion";
+import { rutaConfigurarMfa, textoCortesContrasena } from "@/lib/cuenta/sesion";
 import { listaColas, useDisponibilidad } from "@/lib/conversaciones/disponibilidad";
 import { claveManualDeRuta } from "@/lib/manual/claves";
 import { rutaEntrar, useSesion } from "@/lib/sesion";
@@ -315,7 +315,7 @@ function CuentaConDisponibilidad({ cerrando, cerrarSesion, contraida, rol }: Pro
     );
 }
 
-type Etapa = { tipo: "formulario" } | { tipo: "listo" } | { tipo: "bloqueado"; segundos: number };
+type Etapa = { tipo: "formulario" } | { tipo: "listo"; texto: string } | { tipo: "bloqueado"; segundos: number };
 
 function DialogoCambiarContrasena({
     alTerminar,
@@ -332,7 +332,11 @@ function DialogoCambiarContrasena({
     return (
         <DialogoContenido
             titulo="Cambiar contraseña"
-            descripcion={etapa.tipo === "formulario" ? "Escribe tu contraseña actual y la nueva. Cerraremos tus otras sesiones abiertas." : undefined}
+            descripcion={
+                etapa.tipo === "formulario"
+                    ? "Escribe tu contraseña actual y la nueva. Cerraremos tus otras sesiones, revocaremos tus tokens de API y quitaremos la entrada directa desde Argos."
+                    : undefined
+            }
             // Tras el 429 la sesión ya no existe: cerrar el diálogo dejaría un panel muerto.
             cerrable={etapa.tipo !== "bloqueado"}
         >
@@ -344,7 +348,7 @@ function DialogoCambiarContrasena({
                         <CircleCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
                         <div className="grid gap-1">
                             <p className="font-medium">Contraseña cambiada</p>
-                            <p className="text-sm text-muted-foreground">Desde ahora entra con tu contraseña nueva. Cerramos tus otras sesiones abiertas.</p>
+                            <p className="text-sm text-muted-foreground">Desde ahora entra con tu contraseña nueva. {etapa.texto}</p>
                         </div>
                     </div>
                     <Boton onClick={alTerminar} className="justify-self-end">
@@ -353,7 +357,7 @@ function DialogoCambiarContrasena({
                 </div>
             ) : (
                 <FormularioContrasena
-                    alCambiar={() => setEtapa({ tipo: "listo" })}
+                    alCambiar={(r) => setEtapa({ tipo: "listo", texto: textoCortesContrasena(r) })}
                     alBloquear={(segundos) => setEtapa({ tipo: "bloqueado", segundos })}
                     alExpirar={alExpirar}
                     acciones={

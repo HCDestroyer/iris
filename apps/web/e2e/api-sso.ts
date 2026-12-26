@@ -4,8 +4,8 @@ import type { Route } from "@playwright/test";
 /*
  * Autologin desde Argos, re-autenticación, vínculos y conectores en la API falsa (e2e/api-falsa.ts),
  * tipados con packages/contratos y fieles a identidad/sso.go, identidad/reautenticar.go y
- * integracion (conectores, #54): el canje es público (sin CSRF), `confirmar_cambio` no consume el
- * ticket, `vincular` deja la cookie `iris_sso_vincular`, la vinculación exige correo verificado e
+ * integracion (conectores, #54): el canje es público (sin CSRF), `confirmar_entrada` (sin sesión) y
+ * `confirmar_cambio` (con la de otro usuario) no consumen el ticket, `vincular` deja la cookie `iris_sso_vincular`, la vinculación exige correo verificado e
  * igual al de la cuenta (si no, 409 `vinculo_requiere_admin`) y una sesión `sso` pide
  * `POST /sesion/reautenticar` antes de las acciones sensibles.
  */
@@ -41,6 +41,8 @@ export const TICKETS = {
     plantilla: tk("PlantillaWhatsApp"),
     /** La misma ruta con algo de más: el panel la descarta y va al inicio. */
     plantillaMala: tk("PlantillaWhatsAppMala"),
+    /** Pide confirmar sin sesión y vence antes de confirmar (60 s): 401 ticket_invalido con confirmar. */
+    venceAlConfirmar: tk("VenceAlConfirmar"),
     /** Un usuario sin plantillas_whatsapp.ver: «Sin permiso». */
     plantillaSinPermiso: tk("PlantillaWhatsAppSinPermiso"),
 } as const;
@@ -200,9 +202,14 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
                 const u = usuario(correo);
                 if (!u) return err(403, "prohibido", "Sin permiso");
                 const actual = sesion?.startsWith("s:") ? decodeURIComponent(sesion.slice(2)) : undefined;
+                const entrarComo = { nombreIris: u.nombre, idExterno: `argos-${u.id}`, nombreExterno: `${u.nombre} (Argos)` };
                 if (actual && actual !== correo && !entrada.confirmar) {
                     // No consume el ticket.
-                    return json(route, { estado: "confirmar_cambio", destino: d, entrarComo: { nombreIris: u.nombre, idExterno: `argos-${u.id}`, nombreExterno: `${u.nombre} (Argos)` } } satisfies Canje);
+                    return json(route, { estado: "confirmar_cambio", destino: d, entrarComo } satisfies Canje);
+                }
+                if (!actual && !entrada.confirmar) {
+                    // Sin sesión tampoco entra sola: «Vas a entrar como …» (no consume el ticket).
+                    return json(route, { estado: "confirmar_entrada", destino: d, entrarComo } satisfies Canje);
                 }
                 usados.add(t);
                 if (actual === correo) {
@@ -221,6 +228,8 @@ export function apiSSO(deps: DepsSSO): ApiSSO {
                     "Set-Cookie": deps.cookiesSesion(`s:${correo}`),
                 });
             };
+            if (t === TICKETS.venceAlConfirmar && entrada.confirmar) return (await err(401, "ticket_invalido", "Ticket inválido"), true);
+            if (t === TICKETS.venceAlConfirmar) return (await entrar("sofia@iris.test", destino("ticket", 1, "/tickets/1")), true);
             if (t === TICKETS.sesion) return (await entrar("sofia@iris.test", destino("ticket", 1, "/tickets/1")), true);
             if (t === TICKETS.destinoExterno) return (await entrar("sofia@iris.test", destino("ticket", 1, "https://malo.test/tickets/1")), true);
             if (t === TICKETS.plantilla) return (await entrar("sofia@iris.test", destino("plantilla_whatsapp", 501, "/administracion/plantillas-whatsapp/501?empresa=20")), true);

@@ -33,6 +33,7 @@ const yo: Schema<"Yo"> = {
     modoEmpresa: "sin_conector",
     todasLasEmpresas: false,
     hayDatosSinEmpresa: false,
+    mfaPorConfigurar: false,
     usuario: {
         id: 1,
         nombre: "Ana",
@@ -209,6 +210,29 @@ describe("cliente: empresa activa", () => {
         await resolver(api.GET("/api/v1/tickets")).catch(() => undefined);
         expect(cambios).toBe(1);
         expect(empresa).toEqual([]);
+    });
+
+    it("avisa del 403 mfa_requerido (administrador sin MFA con el ajuste encendido), no de otros", async () => {
+        let mfa = 0;
+        let cambios = 0;
+        let respuesta = () => problema({ type: "urn:iris:problema:mfa_requerido", title: "Verificación en dos pasos requerida", status: 403 });
+        const { fetchFalso } = falso(() => respuesta());
+        const api = crearClienteIris({
+            baseUrl: "http://panel.test",
+            fetch: fetchFalso,
+            leerEmpresa: () => undefined,
+            alCambioRequerido: () => cambios++,
+            alMfaRequerido: () => mfa++,
+        });
+        const e = (await resolver(api.GET("/api/v1/usuarios")).catch((x: unknown) => x)) as ErrorApi;
+        expect(e.codigo).toBe("mfa_requerido");
+        expect(mfa).toBe(1);
+        respuesta = () => problema({ type: "urn:iris:problema:mfa_requerido", title: "x", status: 422 });
+        await resolver(api.GET("/api/v1/usuarios")).catch(() => undefined);
+        respuesta = () => problema({ type: "urn:iris:problema:prohibido", title: "Sin permiso", status: 403 });
+        await resolver(api.GET("/api/v1/usuarios")).catch(() => undefined);
+        expect(mfa).toBe(1);
+        expect(cambios).toBe(0);
     });
 
     it("los arreglos de la query van separados por coma", async () => {

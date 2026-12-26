@@ -143,6 +143,54 @@ func (q *Queries) AgregarPermisosARol(ctx context.Context, arg AgregarPermisosAR
 	return err
 }
 
+const ajustesSeguridad = `-- name: AjustesSeguridad :one
+
+SELECT mfa_obligatorio_admins, version, actualizado_por, updated_at FROM nucleo.ajustes_seguridad WHERE id
+`
+
+type AjustesSeguridadRow struct {
+	MfaObligatorioAdmins bool
+	Version              int32
+	ActualizadoPor       *int64
+	UpdatedAt            time.Time
+}
+
+// Ajustes de seguridad de la instalación ------------------------------------------------
+func (q *Queries) AjustesSeguridad(ctx context.Context) (AjustesSeguridadRow, error) {
+	row := q.db.QueryRow(ctx, ajustesSeguridad)
+	var i AjustesSeguridadRow
+	err := row.Scan(
+		&i.MfaObligatorioAdmins,
+		&i.Version,
+		&i.ActualizadoPor,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const ajustesSeguridadParaActualizar = `-- name: AjustesSeguridadParaActualizar :one
+SELECT mfa_obligatorio_admins, version, actualizado_por, updated_at FROM nucleo.ajustes_seguridad WHERE id FOR UPDATE
+`
+
+type AjustesSeguridadParaActualizarRow struct {
+	MfaObligatorioAdmins bool
+	Version              int32
+	ActualizadoPor       *int64
+	UpdatedAt            time.Time
+}
+
+func (q *Queries) AjustesSeguridadParaActualizar(ctx context.Context) (AjustesSeguridadParaActualizarRow, error) {
+	row := q.db.QueryRow(ctx, ajustesSeguridadParaActualizar)
+	var i AjustesSeguridadParaActualizarRow
+	err := row.Scan(
+		&i.MfaObligatorioAdmins,
+		&i.Version,
+		&i.ActualizadoPor,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const asignarEmpresa = `-- name: AsignarEmpresa :execrows
 INSERT INTO nucleo.usuarios_empresas (usuario_id, empresa_id, asignado_por)
 VALUES ($1, $2, $3)
@@ -208,6 +256,35 @@ type BloquearLoginParams struct {
 func (q *Queries) BloquearLogin(ctx context.Context, arg BloquearLoginParams) error {
 	_, err := q.db.Exec(ctx, bloquearLogin, arg.Hasta, arg.Correo)
 	return err
+}
+
+const bloquearLoginCreciente = `-- name: BloquearLoginCreciente :one
+UPDATE nucleo.intentos_login
+SET fallos = 0, bloqueos = bloqueos + 1,
+    bloqueado_hasta = now() + least(make_interval(secs => $1::bigint) * power(2, least(bloqueos, 16)), make_interval(secs => $2::bigint)),
+    updated_at = now()
+WHERE correo = $3
+RETURNING bloqueado_hasta::timestamptz AS hasta, bloqueos
+`
+
+type BloquearLoginCrecienteParams struct {
+	BaseSeg int64
+	TopeSeg int64
+	Correo  string
+}
+
+type BloquearLoginCrecienteRow struct {
+	Hasta    time.Time
+	Bloqueos int32
+}
+
+// Bloqueo que crece con cada episodio: @base_seg × 2^bloqueos (hasta @tope_seg). Deja fallos en 0
+// y suma el episodio; la purga borra la fila (y la cuenta) 24 h después del último fallo.
+func (q *Queries) BloquearLoginCreciente(ctx context.Context, arg BloquearLoginCrecienteParams) (BloquearLoginCrecienteRow, error) {
+	row := q.db.QueryRow(ctx, bloquearLoginCreciente, arg.BaseSeg, arg.TopeSeg, arg.Correo)
+	var i BloquearLoginCrecienteRow
+	err := row.Scan(&i.Hasta, &i.Bloqueos)
+	return i, err
 }
 
 const bloquearTokensDeUsuario = `-- name: BloquearTokensDeUsuario :exec
@@ -1229,15 +1306,20 @@ func (q *Queries) ExisteAsignacionRol(ctx context.Context, arg ExisteAsignacionR
 	return exists, err
 }
 
-const fallosMFASesion = `-- name: FallosMFASesion :one
-SELECT mfa_fallos FROM nucleo.sesiones WHERE id = $1
+const exitoLoginDesde = `-- name: ExitoLoginDesde :one
+SELECT EXISTS (SELECT 1 FROM nucleo.intentos_login WHERE correo = $1 AND updated_at >= $2::timestamptz)::boolean
 `
 
-func (q *Queries) FallosMFASesion(ctx context.Context, id int64) (int32, error) {
-	row := q.db.QueryRow(ctx, fallosMFASesion, id)
-	var mfa_fallos int32
-	err := row.Scan(&mfa_fallos)
-	return mfa_fallos, err
+type ExitoLoginDesdeParams struct {
+	Correo string
+	Desde  time.Time
+}
+
+func (q *Queries) ExitoLoginDesde(ctx context.Context, arg ExitoLoginDesdeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, exitoLoginDesde, arg.Correo, arg.Desde)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const fallosVigentes = `-- name: FallosVigentes :one
@@ -1256,6 +1338,38 @@ func (q *Queries) FallosVigentes(ctx context.Context, arg FallosVigentesParams) 
 	var fallos int32
 	err := row.Scan(&fallos)
 	return fallos, err
+}
+
+const guardarAjustesSeguridad = `-- name: GuardarAjustesSeguridad :one
+UPDATE nucleo.ajustes_seguridad
+SET mfa_obligatorio_admins = $1, actualizado_por = $2,
+    version = version + 1, updated_at = now()
+WHERE id
+RETURNING mfa_obligatorio_admins, version, actualizado_por, updated_at
+`
+
+type GuardarAjustesSeguridadParams struct {
+	MfaObligatorioAdmins bool
+	ActualizadoPor       *int64
+}
+
+type GuardarAjustesSeguridadRow struct {
+	MfaObligatorioAdmins bool
+	Version              int32
+	ActualizadoPor       *int64
+	UpdatedAt            time.Time
+}
+
+func (q *Queries) GuardarAjustesSeguridad(ctx context.Context, arg GuardarAjustesSeguridadParams) (GuardarAjustesSeguridadRow, error) {
+	row := q.db.QueryRow(ctx, guardarAjustesSeguridad, arg.MfaObligatorioAdmins, arg.ActualizadoPor)
+	var i GuardarAjustesSeguridadRow
+	err := row.Scan(
+		&i.MfaObligatorioAdmins,
+		&i.Version,
+		&i.ActualizadoPor,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const guardarPermiso = `-- name: GuardarPermiso :exec
@@ -1714,6 +1828,17 @@ func (q *Queries) ListarUsuarios(ctx context.Context, arg ListarUsuariosParams) 
 	return items, nil
 }
 
+const marcarExitoLogin = `-- name: MarcarExitoLogin :exec
+INSERT INTO nucleo.intentos_login (correo, fallos) VALUES ($1, 0)
+ON CONFLICT (correo) DO UPDATE SET updated_at = now()
+`
+
+// Un correo entró bien desde una IP (clave okip:<ip>|<correo>): su updated_at es el último éxito.
+func (q *Queries) MarcarExitoLogin(ctx context.Context, correo string) error {
+	_, err := q.db.Exec(ctx, marcarExitoLogin, correo)
+	return err
+}
+
 const marcarSesionReautenticada = `-- name: MarcarSesionReautenticada :execrows
 UPDATE nucleo.sesiones SET reautenticada_en = now(), updated_at = now()
 WHERE id = $1 AND revocada_en IS NULL AND NOT mfa_pendiente
@@ -1794,6 +1919,33 @@ func (q *Queries) PermisosDeUsuario(ctx context.Context, usuarioID int64) ([]Per
 	return items, nil
 }
 
+const personasActivasSinMFA = `-- name: PersonasActivasSinMFA :many
+SELECT id FROM nucleo.usuarios
+WHERE tipo = 'persona' AND activo AND NOT totp_activo AND contrasena_hash IS NOT NULL
+ORDER BY id
+`
+
+// Personas activas que entran con contraseña y sin TOTP: el caso de uso cuenta las privilegiadas.
+func (q *Queries) PersonasActivasSinMFA(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, personasActivasSinMFA)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prepararVinculacionSSO = `-- name: PrepararVinculacionSSO :one
 UPDATE nucleo.sso_tickets SET vinculacion_hash = $1,
     vinculacion_expira_en = now() + make_interval(secs => $2::integer), updated_at = now()
@@ -1865,6 +2017,8 @@ DELETE FROM nucleo.intentos_login WHERE correo IN (
     SELECT i.correo FROM nucleo.intentos_login i
     WHERE i.updated_at < now() - make_interval(secs => $1::bigint)
       AND (i.bloqueado_hasta IS NULL OR i.bloqueado_hasta <= now())
+      -- Los éxitos por IP (okip:) valen 7 días para pasar el bloqueo de la IP.
+      AND (i.correo NOT LIKE 'okip:%' OR i.updated_at < now() - interval '7 days')
     ORDER BY i.updated_at
     LIMIT $2::integer
     FOR UPDATE SKIP LOCKED)
@@ -2243,19 +2397,6 @@ func (q *Queries) RegistrarFalloLogin(ctx context.Context, arg RegistrarFalloLog
 	var fallos int32
 	err := row.Scan(&fallos)
 	return fallos, err
-}
-
-const registrarFalloMFA = `-- name: RegistrarFalloMFA :one
-UPDATE nucleo.sesiones SET mfa_fallos = mfa_fallos + 1, updated_at = now()
-WHERE id = $1 AND mfa_pendiente AND revocada_en IS NULL
-RETURNING mfa_fallos
-`
-
-func (q *Queries) RegistrarFalloMFA(ctx context.Context, id int64) (int32, error) {
-	row := q.db.QueryRow(ctx, registrarFalloMFA, id)
-	var mfa_fallos int32
-	err := row.Scan(&mfa_fallos)
-	return mfa_fallos, err
 }
 
 const registrarPasoTOTP = `-- name: RegistrarPasoTOTP :execrows
@@ -2875,6 +3016,27 @@ func (q *Queries) SubirVersionUsuario(ctx context.Context, arg SubirVersionUsuar
 		&i.DebeCambiarContrasena,
 	)
 	return i, err
+}
+
+const sumarIntentoMFASesion = `-- name: SumarIntentoMFASesion :one
+UPDATE nucleo.sesiones SET mfa_fallos = mfa_fallos + 1, updated_at = now()
+WHERE id = $1 AND mfa_pendiente AND revocada_en IS NULL AND expira_en > now() AND mfa_fallos < $2::integer
+RETURNING mfa_fallos
+`
+
+type SumarIntentoMFASesionParams struct {
+	ID  int64
+	Max int32
+}
+
+// Cuenta un intento de código MFA ANTES de validarlo, en la transacción del caso y con la fila
+// tomada hasta el COMMIT: las peticiones en paralelo sobre la misma sesión esperan y ven cada
+// intento. Sin fila (sesión ya no pendiente o con @max intentos), no se valida nada.
+func (q *Queries) SumarIntentoMFASesion(ctx context.Context, arg SumarIntentoMFASesionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, sumarIntentoMFASesion, arg.ID, arg.Max)
+	var mfa_fallos int32
+	err := row.Scan(&mfa_fallos)
+	return mfa_fallos, err
 }
 
 const tecnicosVisibles = `-- name: TecnicosVisibles :many

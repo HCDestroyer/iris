@@ -71,7 +71,7 @@ func nuevoReautenticar(cfg Config) *auditoria.Caso[EntradaReautenticar, Reautent
 				return Reautenticado{}, err
 			}
 			if !ok {
-				contarFalloLogin(t, cfg, clave)
+				contarFalloClave(t, cfg, clave)
 				return Reautenticado{}, nucleo.CredencialesInvalidas()
 			}
 			if err := q.LimpiarIntentosLogin(ctx, clave); err != nil {

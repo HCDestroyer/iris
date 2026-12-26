@@ -13,11 +13,12 @@ import { erroresACampos } from "@/lib/formularios";
 import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { formatearEspera } from "@/lib/tiempo";
 
-type Usuario = Schema<"Usuario">;
+type ContrasenaCambiada = Schema<"ContrasenaCambiada">;
 
 export type PropsFormularioContrasena = {
     /** 200: la API devolvió el usuario (ya sin `cambioContrasenaRequerido`). */
-    alCambiar: (usuario: Usuario) => void;
+    /** El usuario y lo que se cortó (otras sesiones, tokens y vínculos de autologin). */
+    alCambiar: (resultado: ContrasenaCambiada) => void;
     /** 429 `demasiados_intentos`: la API ya cerró la sesión. */
     alBloquear: (segundos: number) => void;
     /** 401: la sesión ya no existe. */
