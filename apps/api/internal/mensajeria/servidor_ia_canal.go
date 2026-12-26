@@ -121,7 +121,7 @@ func (k *ConectarMotor) Ejecutar(ctx context.Context, id int64) (MotorIA, error)
 	}
 	cctx, cancelar := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelar()
-	r, err := voz.Enlazar(cctx, voz.OpcionesEnlace{URL: e.fila.Url, Codigo: e.codigo, Cert: e.cert, Control: controlIA(k.m.cfg.PermitirLoopbackIA)})
+	r, err := voz.Enlazar(cctx, voz.OpcionesEnlace{URL: e.fila.Url, Codigo: e.codigo, Cert: e.cert, Control: k.m.controlServidorIA()})
 	if err != nil {
 		// Queda en la auditoría (sin el código): un intento fallido también es un hecho.
 		_, _ = k.k.conectarFallido.Ejecutar(ctx, id)

@@ -44,6 +44,10 @@ type Config struct {
 	// IRIS_PROXIES_CONFIABLES: redes (CIDR o IP, separadas por coma) de los proxies cuyo
 	// X-Forwarded-For se cree. Vacía = no se confía en ninguno (se usa la IP de la conexión).
 	ProxiesConfiables []netip.Prefix
+	// IRIS_RED_COMPOSE: la subred de los servicios de la instalación (CIDR). Una IP de cliente que cae
+	// ahí es la del gateway (proxy del host no confiable): no identifica a nadie y los límites por IP
+	// no la cuentan. Vacía = sin esa regla.
+	RedCompose []netip.Prefix
 	// IRIS_ARGOS_REDES_PERMITIDAS: redes internas (CIDR o IP, separadas por coma) a las que el
 	// conector sí puede llamar. Vacía = Argos debe estar en una IP pública: loopback, privadas,
 	// enlace local, CGNAT y demás reservadas se bloquean al conectar (protección SSRF). Solo
@@ -207,6 +211,11 @@ func Cargar() (Config, error) {
 		errs = append(errs, "IRIS_PROXIES_CONFIABLES inválido: "+err.Error())
 	}
 	c.ProxiesConfiables = redes
+	compose, err := ParsearRedes(os.Getenv("IRIS_RED_COMPOSE"))
+	if err != nil {
+		errs = append(errs, "IRIS_RED_COMPOSE inválido: "+err.Error())
+	}
+	c.RedCompose = compose
 	permitidas, err := ParsearRedes(os.Getenv("IRIS_ARGOS_REDES_PERMITIDAS"))
 	if err != nil {
 		errs = append(errs, "IRIS_ARGOS_REDES_PERMITIDAS inválido: "+err.Error())
@@ -382,4 +391,10 @@ func ParsearOrigenes(v string) ([]string, error) {
 // Logger arma el slog JSON del proceso.
 func (c Config) Logger() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: c.LogNivel}))
+}
+
+// IPsSinLimite: las IP que no identifican a un cliente en los límites por IP (la red del compose y los
+// proxies confiables; nucleo.LimiteIP.Excluidas).
+func (c Config) IPsSinLimite() []netip.Prefix {
+	return append(append([]netip.Prefix{}, c.RedCompose...), c.ProxiesConfiables...)
 }

@@ -102,7 +102,7 @@ func dominioSIP(f mensajeriabd.MensajeriaCentralita) string {
 }
 
 func (m *Modulo) opcionesWSS(host string, puerto int32, ruta, huella string) sippuente.OpcionesWSS {
-	return sippuente.OpcionesWSS{Host: host, Puerto: int(puerto), Ruta: ruta, Huella: huella, Plazo: m.cfg.CentralitaPlazo, Control: controlIA(m.cfg.CentralitaLoopback)}
+	return sippuente.OpcionesWSS{Host: host, Puerto: int(puerto), Ruta: ruta, Huella: huella, Plazo: m.cfg.CentralitaPlazo, Control: m.redInstalacion(m.cfg.CentralitaLoopback).control()}
 }
 
 // Configurar --------------------------------------------------------------------------------------------

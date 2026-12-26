@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -61,38 +60,6 @@ const (
 	MaxEnlaceWifiPorIP  = 20
 	VentanaEnlaceWifiIP = 10 * time.Minute
 )
-
-// limiteIP cuenta las peticiones por IP en una ventana (solo en memoria, por proceso).
-type limiteIP struct {
-	mu   sync.Mutex
-	vist map[string][]time.Time
-}
-
-func (l *limiteIP) permitir(ip string, ahora time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.vist == nil {
-		l.vist = map[string][]time.Time{}
-	}
-	desde := ahora.Add(-VentanaEnlaceWifiIP)
-	v := l.vist[ip][:0]
-	for _, t := range l.vist[ip] {
-		if t.After(desde) {
-			v = append(v, t)
-		}
-	}
-	if len(v) >= MaxEnlaceWifiPorIP {
-		l.vist[ip] = v
-		return false
-	}
-	l.vist[ip] = append(v, ahora)
-	if len(l.vist) > 10000 {
-		l.vist = map[string][]time.Time{}
-	}
-	return true
-}
-
-var limiteEnlaceWifi limiteIP
 
 // VigenciaEnlaceWifi: el enlace dura 10 min; la verificación también (§12.4).
 const VigenciaEnlaceWifi = 10 * time.Minute
@@ -309,10 +276,7 @@ type entradaToken struct {
 
 // Resolve toma la IP remota (huma.Resolver).
 func (e *entradaToken) Resolve(ctx huma.Context) []error {
-	e.ip = ctx.RemoteAddr()
-	if h, _, ok := strings.Cut(e.ip, ":"); ok && !strings.Contains(h, "[") {
-		e.ip = h
-	}
+	e.ip = nucleo.HostDe(ctx.RemoteAddr())
 	return nil
 }
 
@@ -424,7 +388,7 @@ func (m *Modulo) registrarEnlaceWifi(api huma.API) {
 	ver.Security = nil
 	ver.Description = "Sin sesión: el token es la credencial (256 bits; Iris guarda solo su huella). Dice si el enlace sigue vigente (10 min, un solo uso)."
 	huma.Register(api, ver, func(ctx context.Context, in *entradaToken) (*salidaEnlace[EnlaceWifiPublico], error) {
-		if !limiteEnlaceWifi.permitir(in.ip, time.Now()) {
+		if !m.limiteEnlaceWifi.Permitir(in.ip, time.Now()) {
 			return nil, demasiadasPeticiones()
 		}
 		r, err := m.VerEnlaceWifi.Ejecutar(ctx, in.Token)
@@ -440,7 +404,7 @@ func (m *Modulo) registrarEnlaceWifi(api huma.API) {
 		"(POST /servicios/:id/wifi con X-Iris-Actor: asistente_ia y la verificación de la conversación). 410 `enlace_vencido` (usado, vencido o el " +
 		"cliente de la conversación cambió); 429 `demasiados_cambios_wifi`. La clave nunca se guarda ni se devuelve."
 	huma.Register(api, usar, func(ctx context.Context, in *entradaUsarEnlace) (*salidaEnlace[WifiPedido], error) {
-		if !limiteEnlaceWifi.permitir(in.ip, time.Now()) {
+		if !m.limiteEnlaceWifi.Permitir(in.ip, time.Now()) {
 			return nil, demasiadasPeticiones()
 		}
 		e := in.Body

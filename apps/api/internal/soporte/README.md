@@ -109,7 +109,8 @@ instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los we
   quien la manda no tiene permiso de crear órdenes, el 403 sale antes de leer el ticket y lo que escribió queda en
   `auditoria.acciones`. La visita llega en F4.
 - **Llamadas:** la de un cliente de este Argos no se vincula a un ticket externo (422 `cliente_distinto`).
-- **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. **Portales:** no lo ven (filtran
+- **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. La encuesta por correo de un ticket externo
+  se manda igual: es parte de la atención, y su destinatario se borra al anonimizar. **Portales:** no lo ven (filtran
   por `cliente_id`). **Reincidencias:** no se evalúan (sin cliente ni servicio).
 - **Auditoría:** el contacto de un ticket externo va como `***` en `auditoria.acciones` y `auditoria.cambios` (no se
   puede borrar después).
@@ -401,9 +402,14 @@ el `token_portal` bajo `/api/v1/integraciones/argosisp/portal/clientes/{cliente_
   { token, calificacion 1–5, comentario? ≤ 1000 }` (guarda IP y User-Agent ≤ 255). Repetir la misma
   respuesta → 200 sin cambios; otra → 409 `encuesta_respondida`; vencida → 410 `encuesta_vencida`;
   anulada → 410 `encuesta_anulada`. Token inválido → 404 `encuesta_no_encontrada` sin auditar
-  (contados, log con muestreo); más de 1000 inválidos por minuto → 429 `demasiados_intentos`, y
-  mientras dure la ventana, 429 antes de abrir la transacción. Token y comentario como `***` en la
-  auditoría.
+  (contados, log con muestreo); más de 1000 inválidos por minuto (de todos) → los inválidos responden
+  429 `demasiados_intentos` en vez de 404, pero un token válido siempre entra (el caso de uso se
+  ejecuta siempre, como el canje del portal). El freno es por IP (la real, con
+  `IRIS_PROXIES_CONFIABLES`): pasados 30 tokens inválidos en 10 minutos, los inválidos de esa IP
+  responden 429 con `Retry-After` (un token válido entra igual; solo un token sin forma de token se
+  corta antes de la base); las demás IP no lo pagan. La red del compose (`IRIS_RED_COMPOSE`) y los
+  proxies no cuentan: detrás del proxy del host todos llegan con la IP del gateway (`nucleo.LimiteIP`). Token y
+  comentario como `***` en la auditoría.
 
 ## Rendimiento (prueba de carga de I5)
 

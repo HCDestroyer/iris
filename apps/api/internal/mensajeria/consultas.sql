@@ -263,9 +263,11 @@ FOR UPDATE SKIP LOCKED;
 UPDATE mensajeria.webhooks_salida SET proximo_intento = @hasta, updated_at = now() WHERE id = @id;
 
 -- name: WebhooksVencidos :many
+-- Con el mismo proximo_intento, en el orden del outbox (id UUID v7): un desvinculado sale antes que el
+-- vinculado que lo espera, en la misma corrida.
 SELECT id FROM mensajeria.webhooks_salida
 WHERE estado = 'pendiente' AND proximo_intento <= @ahora
-ORDER BY proximo_intento
+ORDER BY proximo_intento, id
 LIMIT @limite;
 
 -- name: WebhookParaEnviar :one
@@ -284,7 +286,9 @@ SELECT * FROM mensajeria.webhooks_salida WHERE id = $1;
 
 -- name: ConectorArgosParaWebhooks :one
 -- El conector Argos activo con su receptor (§6.6) y sus contratos (el acordado: conector.ContratoAcordado).
-SELECT id, contrato_remoto, contrato_informado, webhook_salida_url, webhook_salida_secreto_cifrado, empresas, coalesce(alcance_global, false)::boolean AS alcance_global
+-- firma_v2: Argos declaró capacidades.firma_v2 (0.19.0 §1.6): Iris firma con v1 y v2.
+SELECT id, contrato_remoto, contrato_informado, webhook_salida_url, webhook_salida_secreto_cifrado, empresas, coalesce(alcance_global, false)::boolean AS alcance_global,
+    coalesce(capacidades_firma_v2, false)::boolean AS firma_v2
 FROM integracion.conectores WHERE sistema = 'argosisp' AND estado = 'activo';
 
 -- name: CuentasParaBienvenida :many

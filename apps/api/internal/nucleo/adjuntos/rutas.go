@@ -174,10 +174,11 @@ func (m *Modulo) registrarTus(api huma.API) {
 	}
 	cabeza := &huma.Operation{
 		OperationID: "consultarSubidaAdjunto", Method: http.MethodHead, Path: ruta, Tags: []string{etiqueta}, Security: seguridad,
-		Summary:     "Consultar cuánto se ha subido (tus HEAD)",
-		Description: "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset.",
-		Extensions:  map[string]any{"x-permiso": string(nucleo.PermAdjuntosSubir)},
-		Parameters:  []*huma.Param{id, version},
+		Summary: "Consultar cuánto se ha subido (tus HEAD)",
+		Description: "Permiso: `adjuntos.subir`. Responde `Upload-Offset` (bytes recibidos) y `Upload-Length`; el cliente sigue con PATCH desde ese offset. " +
+			"Solo quien registró el adjunto (la misma persona o el mismo token); cualquier otro, 404.",
+		Extensions: map[string]any{"x-permiso": string(nucleo.PermAdjuntosSubir)},
+		Parameters: []*huma.Param{id, version},
 		Responses: map[string]*huma.Response{"200": {Description: "Estado de la subida", Headers: map[string]*huma.Header{
 			"Upload-Offset": cabOffset, "Upload-Length": {Description: "Tamaño declarado", Schema: &huma.Schema{Type: huma.TypeInteger}},
 		}}},
@@ -185,7 +186,8 @@ func (m *Modulo) registrarTus(api huma.API) {
 	parche := &huma.Operation{
 		OperationID: "subirParteAdjunto", Method: http.MethodPatch, Path: ruta, Tags: []string{etiqueta}, Security: seguridad,
 		Summary: "Subir bytes desde Upload-Offset (tus PATCH)",
-		Description: "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Cuerpo crudo `application/offset+octet-stream` (415 si no). " +
+		Description: "Permiso: `adjuntos.subir`. Con sesión, `X-CSRF-Token`. Solo quien registró el adjunto (la misma persona o el mismo " +
+			"token); cualquier otro, aunque pueda subir a la misma entidad, 404. Cuerpo crudo `application/offset+octet-stream` (415 si no). " +
 			"Se guarda a medida que llega: si la conexión se corta, lo recibido cuenta (consulta con HEAD). Al completar el tamaño declarado " +
 			"se verifica el SHA-256 y que el contenido sea del MIME declarado: si no, 422 `sha256_distinto` / `mime_distinto` y el adjunto " +
 			"queda `rechazado`; más bytes que los declarados, 413 `tamano_excedido` (rechazado). Si el almacenamiento falla, 503 " +

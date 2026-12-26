@@ -1481,6 +1481,7 @@ type IntegracionConectore struct {
 	EmpresasRetiroPendienteEn    *time.Time
 	EmpresasReleerErrorEn        *time.Time
 	EmpresasReleidasOkEn         *time.Time
+	CapacidadesFirmaV2           *bool
 	CapacidadDirectorio          *bool
 }
 
