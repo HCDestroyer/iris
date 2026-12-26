@@ -337,7 +337,7 @@ func TestAvisoAutoAlRevocarPrestamo(t *testing.T) {
 			}
 			l := p.api(p.supervisor, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil)
 			pr := l.cuerpo["data"].([]any)[0].(map[string]any)
-			p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"],
+			p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos/2/revocar", p.canal.ID), map[string]any{"version": pr["version"],
 				"motivo": "Cable Norte tiene su propio número"}), http.StatusOK, "estado", "revocado")
 			var estado, motivo, detalle string
 			if err := p.bd.QueryRow(p.ctx, `SELECT estado, motivo, detalle FROM mensajeria.avisos WHERE id = $1`, aviso).Scan(&estado, &motivo, &detalle); err != nil {

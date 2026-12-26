@@ -32,8 +32,8 @@ go run ./cmd/iris clave rotar --simular   # rotación de IRIS_CLAVE_CIFRADO (doc
 ```
 
 `make test | lint | sqlc | sqlc-verificar | openapi | openapi-verificar | migrar` (Makefile local).
-Herramientas: `sqlc` 1.30, `goose` v3.26 (`go install github.com/pressly/goose/v3/cmd/goose@v3.26.0`),
-`golangci-lint` v2.
+Herramientas (Go 1.27): `sqlc` 1.31, `goose` v3.30 (`go install github.com/pressly/goose/v3/cmd/goose@v3.30.2`),
+`golangci-lint` v2.16 y `govulncheck` v1.11 (`make vulns`).
 
 Pruebas: `go test ./...` contra Postgres real. Cada paquete borra, recrea y migra
 `iris_test_i1` (o `IRIS_DB` / `IRIS_DB_URL`) bajo un advisory lock, así los paquetes no chocan.

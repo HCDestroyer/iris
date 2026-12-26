@@ -356,7 +356,7 @@ func leerDisco(ruta string) Uso {
 	}
 	bloque := uint64(s.Bsize)
 	total, libre := s.Blocks*bloque, s.Bavail*bloque
-	return Uso{UsadoMb: int64((total - min(libre, total)) >> 20), TotalMb: int64(total >> 20)} //nolint:gosec // megas: cabe en int64
+	return Uso{UsadoMb: int64((total - min(libre, total)) >> 20), TotalMb: int64(total >> 20)} // megas: cabe en int64
 }
 
 // --- Medidor: el único proceso que ve la GPU ------------------------------------------------------

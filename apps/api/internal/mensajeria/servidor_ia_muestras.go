@@ -74,8 +74,8 @@ func muestraDe(mt voz.Metricas) (muestraGuardada, mensajeriabd.InsertarMuestraIA
 		s.Disco = &DiscoTablero{UsadoMb: mt.Disco.UsadoMb, TotalMb: mt.Disco.TotalMb}
 		p.DiscoPct = ptrF32(100 * float64(mt.Disco.UsadoMb) / float64(mt.Disco.TotalMb))
 	}
-	s.LLM = OcupacionIA{EnCurso: int64(mt.LLM.EnCurso), MaxSimultaneas: int32(mt.LLM.MaxSimultaneas)} //nolint:gosec // acotado arriba
-	enCurso := int32(mt.LLM.EnCurso)                                                                  //nolint:gosec // acotado arriba
+	s.LLM = OcupacionIA{EnCurso: int64(mt.LLM.EnCurso), MaxSimultaneas: int32(mt.LLM.MaxSimultaneas)} // acotado arriba
+	enCurso := int32(mt.LLM.EnCurso)                                                                  // acotado arriba
 	p.EnCurso = &enCurso
 	var usada, total, uso, temp float64
 	var conUso, conTemp int
@@ -286,7 +286,7 @@ func (m *Modulo) seriesIA(ctx context.Context, q *mensajeriabd.Queries, motor in
 	type gpu struct{ uso, vram *float64 }
 	lecturas := map[int64]gpu{}
 	if conServidor && paso < 3600 {
-		filas, err := q.SerieMuestrasIA(ctx, mensajeriabd.SerieMuestrasIAParams{MotorID: motor, Desde: desde, Paso: int32(paso)}) //nolint:gosec // 10 o 60
+		filas, err := q.SerieMuestrasIA(ctx, mensajeriabd.SerieMuestrasIAParams{MotorID: motor, Desde: desde, Paso: int32(paso)}) // 10 o 60
 		if err != nil {
 			return nil, desde, err
 		}

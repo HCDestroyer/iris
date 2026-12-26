@@ -29,7 +29,7 @@ El plan está en `.claude/PLAN.md`, el modelo de datos en `.claude/modelo-datos.
 
 | Capa | Tecnología |
 | --- | --- |
-| API | Go 1.24, `chi` (rutas), `pgx/v5` + `sqlc` (SQL tipado), `goose` (migraciones), `River` (colas sobre Postgres) |
+| API | Go 1.27, `chi` (rutas), `pgx/v5` + `sqlc` (SQL tipado), `goose` (migraciones), `River` (colas sobre Postgres) |
 | Base de datos | PostgreSQL 16, un schema por módulo: `nucleo`, `soporte`, `campo`, `agenda`, `comercial`, `integracion`, `auditoria` |
 | Caché | Redis 7, solo como caché, con invalidación por evento |
 | Panel web | Next.js 15 (App Router) con React 19, TypeScript estricto, Tailwind 4 y HeroUI v3 (React Aria) envuelto en `packages/ui` con los tokens de Iris (`--iris-*`: índigo y cian, logo en degradado) |

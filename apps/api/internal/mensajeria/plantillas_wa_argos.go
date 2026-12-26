@@ -98,7 +98,7 @@ func (m *Modulo) nuevoPlantillasArgos() *auditoria.Caso[EntradaPlantillasArgos, 
 				limite = TopePlantillasArgos
 			}
 			fs, err := mensajeriabd.New(t).PlantillasWAParaArgos(ctx, mensajeriabd.PlantillasWAParaArgosParams{Empresa: in.EmpresaID, Despues: despues,
-				Limite: int32(limite + 1)}) //nolint:gosec // limite ≤ 500
+				Limite: int32(limite + 1)}) // limite ≤ 500
 			if err != nil {
 				return ListaPlantillasArgos{}, err
 			}

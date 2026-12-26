@@ -408,7 +408,7 @@ func (m *Modulo) nuevoOrdenesLibres() *auditoria.Caso[EntradaOrdenesLibres, Orde
 				}
 				l := OrdenLibre{Orden: aOrden(pagina[i], tipos[c.fila.TipoID]), DistanciaM: c.distancia}
 				for _, cl := range cs {
-					if c.fila.ClienteID != nil && cl.ID == *c.fila.ClienteID {
+					if c.fila.ClienteID != nil && cl.ID == *c.fila.ClienteID && clienteEnEmpresaDeOrden(cl, c.fila.EmpresaID) {
 						l.ClienteNombre = ptr(cl.Nombre)
 					}
 				}

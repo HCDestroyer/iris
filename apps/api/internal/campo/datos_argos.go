@@ -214,7 +214,7 @@ func datosArgosActuales(ctx context.Context, q *campobd.Queries, f campobd.Campo
 			return d, instantaneaNoHay, err
 		default:
 			hay = true
-			if f.EmpresaID == nil || c.EmpresaID == *f.EmpresaID || slices.Contains(c.Empresas, *f.EmpresaID) {
+			if clienteEnEmpresaDeOrden(c, f.EmpresaID) {
 				sirve = true
 				if d.direccion == nil {
 					d.direccion = noVacio(c.Direccion)

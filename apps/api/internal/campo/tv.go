@@ -895,7 +895,7 @@ func (m *Modulo) credencialesDelReintento(ctx context.Context, t *auditoria.Tx, 
 		return nil
 	}
 	t.RegistrarCambios("orden_tv", f.ID, map[string]any{"credenciales": CausaCredencialesReemplazadas},
-		map[string]any{"credenciales": "nuevas_del_reintento", "con_usuario": in.Usuario != nil, "con_contrasena": in.Contrasena != nil})
+		map[string]any{"credenciales": "nuevas_del_reintento", "con_usuario": in.Usuario != nil, "con_contrasena": in.Contrasena != nil}) //nolint:gosec // valores de auditoría («nuevas_del_reintento»), no una credencial
 	motivo := "credenciales_nuevas"
 	return historial(ctx, t, campobd.New(t), f.ID, "tv", nil, nil, &motivo, nil, m.ahora())
 }

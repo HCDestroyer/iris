@@ -266,6 +266,10 @@ type AsociarCliente struct {
 // la instantánea (AsegurarInstantanea); si aun así no está, Argos no respondió o no se le pudo
 // preguntar: 503 con «Reintentar», nunca «fuera de la empresa».
 func clienteEnEmpresa(ctx context.Context, q *mensajeriabd.Queries, empresa, cliente int64, servicio *int64, conArgos bool) error {
+	empresa, err := empresaDeFiltro(ctx, q, empresa)
+	if err != nil {
+		return err
+	}
 	c, err := q.ClienteInstantanea(ctx, cliente)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if conArgos {
@@ -276,7 +280,7 @@ func clienteEnEmpresa(ctx context.Context, q *mensajeriabd.Queries, empresa, cli
 	if err != nil {
 		return err
 	}
-	if empresa != 0 && c.EmpresaID != empresa && !slices.Contains(c.Empresas, empresa) && !c.SinServicios {
+	if !clienteDeEmpresa(c, empresa) {
 		return clienteFueraDeEmpresaConv()
 	}
 	if servicio == nil {
@@ -293,6 +297,48 @@ func clienteEnEmpresa(ctx context.Context, q *mensajeriabd.Queries, empresa, cli
 	}
 	return nucleo.NuevoProblema(422, "servicio_fuera_de_empresa", "Servicio fuera de la empresa", "El servicio no es del cliente o no es de la empresa",
 		nucleo.ErrorCampo{Field: "servicioId", Message: "No es un servicio del cliente en la empresa", Rule: "empresa"})
+}
+
+// empresaSinDatos es el filtro de «sin empresa» cuando hay empresas registradas: ninguna instantánea
+// lo cumple (las empresas de Argos son mayores que 0).
+const empresaSinDatos int64 = -1
+
+// empresaDeFiltro: la empresa con que se filtran las instantáneas de Argos. 0 (sin empresa) significa
+// «todas» solo sin empresas registradas (modo sin conector); con empresas, un camino sin empresa (un
+// número sin adoptar, el asistente de una conversación sin empresa) no ve clientes de ninguna:
+// empresaSinDatos. Es la misma regla que las consultas con @empresa = 0.
+func empresaDeFiltro(ctx context.Context, q *mensajeriabd.Queries, empresa int64) (int64, error) {
+	if empresa != 0 {
+		return empresa, nil
+	}
+	hay, err := q.HayEmpresasRegistradas(ctx)
+	if err != nil || !hay {
+		return 0, err
+	}
+	return empresaSinDatos, nil
+}
+
+// clienteDeEmpresa: la instantánea del cliente es de la empresa (la suya, una de las suyas o sin
+// servicios, como en Argos). empresa ya pasó por empresaDeFiltro (0 = todas; empresaSinDatos, ninguna).
+func clienteDeEmpresa(c mensajeriabd.IntegracionArgosCliente, empresa int64) bool {
+	if empresa == empresaSinDatos {
+		return false
+	}
+	return empresa == 0 || c.EmpresaID == empresa || slices.Contains(c.Empresas, empresa) || c.SinServicios
+}
+
+// serviciosDeEmpresa: solo los servicios de la empresa (0 = todos, ver empresaDeFiltro).
+func serviciosDeEmpresa(ss []mensajeriabd.IntegracionArgosServicio, empresa int64) []mensajeriabd.IntegracionArgosServicio {
+	if empresa == 0 {
+		return ss
+	}
+	out := make([]mensajeriabd.IntegracionArgosServicio, 0, len(ss))
+	for _, s := range ss {
+		if s.EmpresaID == empresa {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func clienteFueraDeEmpresaConv() *nucleo.Problema {

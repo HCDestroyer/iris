@@ -681,7 +681,7 @@ func nuevosCasosLatido(m *Modulo, k *CasosServidorIA) {
 				if p.Catalogo, err = json.Marshal(cat); err != nil {
 					return f, err
 				}
-				p.MaxSimultaneas = int32(min(max(s.LLM.MaxSimultaneas, 0), 64)) //nolint:gosec // acotado
+				p.MaxSimultaneas = int32(min(max(s.LLM.MaxSimultaneas, 0), 64)) // acotado
 				p.RestringeIp = s.RestringirIP
 				if ip := s.IPObservada; len(ip) <= 64 && esIP(ip) {
 					p.IpObservada = &ip

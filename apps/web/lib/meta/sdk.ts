@@ -4,12 +4,12 @@ import type { RespuestaLogin } from "./registro-embebido";
 
 /*
  * SDK de Facebook para JavaScript, cargado **solo** en la pantalla «Conectar con QR» (nunca en el
- * layout): `https://connect.facebook.net/<locale>/sdk.js`. La CSP del panel hoy solo pone
- * `frame-ancestors 'none'` (next.config.ts), así que el script, sus iframes y la ventana emergente
- * de Meta no necesitan excepciones. Si algún día se agrega `script-src`, `frame-src` o
- * `connect-src`, esta ruta necesita `https://connect.facebook.net` y `https://*.facebook.com`
- * (anotado en `.claude/integration/i3.md`). Tampoco hay `Cross-Origin-Opener-Policy`; si se agrega,
- * debe ser `same-origin-allow-popups` para que la ventana de Meta pueda avisar con `postMessage`.
+ * layout): `https://connect.facebook.net/<locale>/sdk.js`. La CSP del panel (middleware.ts,
+ * `lib/seguridad/cabeceras.ts`) lo deja pasar porque lo inserta un script con nonce
+ * (`strict-dynamic`), y permite sus llamadas e iframes (`https://connect.facebook.net`,
+ * `https://*.facebook.com`) y sus imágenes (`https://*.fbcdn.net`). No hay
+ * `Cross-Origin-Opener-Policy`; si se agrega, debe ser `same-origin-allow-popups` para que la ventana
+ * de Meta pueda avisar con `postMessage`.
  */
 
 export const LOCALE_SDK = "es_LA";

@@ -95,7 +95,7 @@ func (m *Modulo) nuevoAvisarDatosArgos() *auditoria.Caso[EntradaAvisarDatosArgos
 				limite = TandaInstantaneas
 			}
 			q := campobd.New(t)
-			p := campobd.TomarInstantaneasPorAvisarParams{Limite: int32(limite)} //nolint:gosec // ≤ 5000
+			p := campobd.TomarInstantaneasPorAvisarParams{Limite: int32(limite)} // ≤ 5000
 			if in.Entidad != "" {
 				p.Entidad, p.EntidadID, p.Limite = &in.Entidad, &in.EntidadID, 1
 			}

@@ -291,7 +291,7 @@ func nuevoBuscarDestinatarios(m *Modulo) *auditoria.Caso[EntradaDestinatarios, L
 			}
 			out := ListaDestinatarios{Data: []Destinatario{}}
 			cs, err := q.BuscarClientesInstantanea(ctx, mensajeriabd.BuscarClientesInstantaneaParams{Empresa: a.empresa, Q: escaparLike(texto),
-				Digitos: digitos, Limite: int32(limite)}) //nolint:gosec // limite ≤ 20
+				Digitos: digitos, Limite: int32(limite)}) // limite ≤ 20
 			if err != nil {
 				return ListaDestinatarios{}, err
 			}
@@ -305,7 +305,7 @@ func nuevoBuscarDestinatarios(m *Modulo) *auditoria.Caso[EntradaDestinatarios, L
 			}
 			if resto := limite - len(out.Data); resto > 0 {
 				ks, err := q.BuscarContactosIrisDestino(ctx, mensajeriabd.BuscarContactosIrisDestinoParams{Empresa: a.empresa, Q: escaparLike(texto),
-					Digitos: digitos, Limite: int32(resto)}) //nolint:gosec // resto ≤ 20
+					Digitos: digitos, Limite: int32(resto)}) // resto ≤ 20
 				if err != nil {
 					return ListaDestinatarios{}, err
 				}
@@ -762,11 +762,15 @@ func (m *Modulo) numeroDestino(ctx context.Context, q *mensajeriabd.Queries, a a
 			}
 		}
 	}
-	if !c.Existe || (a.empresa != 0 && !c.EnEmpresa(a.empresa)) {
+	filtro, err := empresaDeFiltro(ctx, q, a.empresa)
+	if err != nil {
+		return "", err
+	}
+	if !c.Existe || filtro == empresaSinDatos || (filtro != 0 && !c.EnEmpresa(filtro)) {
 		return "", clienteFueraDeEmpresaConv()
 	}
 	if in.ServicioID != nil {
-		if e, ok := c.Servicios[*in.ServicioID]; !ok || (a.empresa != 0 && e != a.empresa) {
+		if e, ok := c.Servicios[*in.ServicioID]; !ok || (filtro != 0 && e != filtro) {
 			return "", nucleo.NuevoProblema(http.StatusUnprocessableEntity, "servicio_fuera_de_empresa", "Servicio fuera de la empresa",
 				"El servicio no es del cliente o no es de la empresa", nucleo.ErrorCampo{Field: "servicioId", Message: "No es un servicio del cliente en la empresa", Rule: "empresa"})
 		}

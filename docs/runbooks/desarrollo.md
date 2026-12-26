@@ -7,8 +7,8 @@ perfil `app` del compose.
 ## Requisitos
 
 - Docker con Compose v2 (daemon corriendo).
-- Go 1.24 (`apps/api`), Node 22 (`.nvmrc`) y pnpm 10 (`corepack enable` toma la versión de
-  `packageManager`).
+- Go 1.27 (`apps/api`; `go.mod` fija el toolchain y `go` lo baja solo), Node 22 (`.nvmrc`) y pnpm
+  10 (`corepack enable` toma la versión de `packageManager`).
 - `make`, `curl`, `openssl` (certificados de Mailpit) y, para `scripts/integrar.sh`,
   `psql`/`createdb`/`dropdb`.
 - Opcional: `golangci-lint` v2 y `shellcheck` (los usa `make lint`; sin `shellcheck`, `make lint`

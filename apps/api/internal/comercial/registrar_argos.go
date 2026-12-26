@@ -627,7 +627,7 @@ func (m *Modulo) crearProspectoArgos(ctx context.Context, t *auditoria.Tx, q *co
 	t.RegistrarCambios("prospecto", f.ID, nil, f)
 	for i, tel := range in.telefonos {
 		if _, err := q.CrearTelefonoProspecto(ctx, comercialbd.CrearTelefonoProspectoParams{ProspectoID: f.ID, EmpresaID: &empresa,
-			Posicion: int16(i), Numero: tel.numero, Whatsapp: tel.whatsapp, Principal: tel.principal, Nombre: tel.nombre, Relacion: tel.relacion}); err != nil { //nolint:gosec // de 0 a 4
+			Posicion: int16(i), Numero: tel.numero, Whatsapp: tel.whatsapp, Principal: tel.principal, Nombre: tel.nombre, Relacion: tel.relacion}); err != nil { // de 0 a 4
 			return resultadoRegistroArgos{}, err
 		}
 	}

@@ -1,4 +1,5 @@
 import { BlockList, isIP } from "node:net";
+import { origenPublico } from "./seguridad/cabeceras";
 
 /**
  * Proxy del panel hacia la API (`/api/*` → `IRIS_API_URL/api/*`). Así el navegador habla solo con
@@ -22,6 +23,8 @@ const NO_REENVIAR_PETICION = new Set([
     // IP y protocolo del cliente: se arman aquí (ver `cabecerasCliente`), nunca se copian tal cual.
     "x-forwarded-for",
     "x-forwarded-proto",
+    // El host público sale de IRIS_BASE_URL, nunca del cliente.
+    "x-forwarded-host",
     "x-real-ip",
     "forwarded",
     // Anotaciones de la precarga (ip-cliente.mjs): solo para el panel, no salen hacia la API.
@@ -112,9 +115,11 @@ export async function reenviar(peticion: Request, fetchApi: typeof fetch = fetch
             cabeceras.set(clave, valor);
         }
     });
-    // Origen público tal como lo vio el navegador (o el proxy delante del panel).
+    // El host público es el configurado (IRIS_BASE_URL), nunca el Host o X-Forwarded-Host que
+    // escribió el cliente; sin configurar, no se manda.
     const h = peticion.headers;
-    cabeceras.set("X-Forwarded-Host", h.get("x-forwarded-host") ?? h.get("host") ?? entrante.host);
+    const publico = origenPublico();
+    if (publico) cabeceras.set("X-Forwarded-Host", publico.host);
     const cliente = cabecerasCliente(h);
     if (cliente.xff) cabeceras.set("X-Forwarded-For", cliente.xff);
     cabeceras.set("X-Forwarded-Proto", cliente.xfp);

@@ -486,7 +486,7 @@ func (m *Modulo) sembrarCategorias(ctx context.Context, q *mensajeriabd.Queries,
 		return err
 	}
 	for i, p := range categoriasIniciales {
-		p.EmpresaID, p.Orden, p.ManualIds = empresaPtrDe(empresa), int32(i+1), []int64{} //nolint:gosec // seis filas
+		p.EmpresaID, p.Orden, p.ManualIds = empresaPtrDe(empresa), int32(i+1), []int64{} // seis filas
 		if _, err := q.InsertarCategoria(ctx, p); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}

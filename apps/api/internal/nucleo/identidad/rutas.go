@@ -369,15 +369,15 @@ func responder[T any](v T, err error) (*cuerpo[T], error) {
 
 func (m *Modulo) cookiesSesion(s SesionIniciada) []http.Cookie {
 	return []http.Cookie{
-		{Name: CookieSesion, Value: s.Token, Path: "/", Expires: s.ExpiraEn, HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},
-		{Name: CookieCSRF, Value: s.CSRFToken, Path: "/", Expires: s.ExpiraEn, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},
+		{Name: CookieSesion, Value: s.Token, Path: "/", Expires: s.ExpiraEn, HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode}, //nolint:gosec // Secure según IRIS_COOKIE_SEGURA (falso solo en dev sin HTTPS)
+		{Name: CookieCSRF, Value: s.CSRFToken, Path: "/", Expires: s.ExpiraEn, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},               //nolint:gosec // CSRF de doble envío: el panel la lee (sin HttpOnly); Secure según IRIS_COOKIE_SEGURA
 	}
 }
 
 func (m *Modulo) cookiesBorradas() []http.Cookie {
 	pasado := time.Unix(0, 0)
 	return []http.Cookie{
-		{Name: CookieSesion, Value: "", Path: "/", Expires: pasado, MaxAge: -1, HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},
-		{Name: CookieCSRF, Value: "", Path: "/", Expires: pasado, MaxAge: -1, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},
+		{Name: CookieSesion, Value: "", Path: "/", Expires: pasado, MaxAge: -1, HttpOnly: true, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode}, //nolint:gosec // Secure según IRIS_COOKIE_SEGURA (falso solo en dev sin HTTPS)
+		{Name: CookieCSRF, Value: "", Path: "/", Expires: pasado, MaxAge: -1, Secure: m.cfg.CookieSegura, SameSite: http.SameSiteLaxMode},                   //nolint:gosec // CSRF de doble envío: el panel la lee (sin HttpOnly); Secure según IRIS_COOKIE_SEGURA
 	}
 }

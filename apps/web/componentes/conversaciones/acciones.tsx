@@ -27,7 +27,7 @@ import {
     MenuDesplegableSeparador,
     useCambiosSinGuardar,
 } from "@iris/ui";
-import { CirclePause, CirclePlay, ArrowLeftRight, AtSign, BookOpen, Building2, Check, ChevronDown, Ellipsis, LifeBuoy, Lock, RotateCcw, RotateCw, Tag, Unlink, User, UserCheck, UserMinus, UserPlus, X } from "lucide-react";
+import { CirclePause, CirclePlay, ArrowLeftRight, AtSign, BookOpen, Building2, Check, ChevronDown, Ellipsis, LifeBuoy, Lock, LockKeyhole, RotateCcw, RotateCw, Tag, Unlink, User, UserCheck, UserMinus, UserPlus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, useWatch, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
 import { z } from "zod";
@@ -41,7 +41,9 @@ import { useClaveIdempotencia } from "@/lib/idempotencia";
 import { useSesion } from "@/lib/sesion";
 import { pasarConversacion } from "@/lib/conversaciones/api-equipo";
 import { EN_OTRA_EMPRESA, esEnOtraEmpresa, estaDisponible, personasDeCola, supervisaCola, textoCarga, textoMotivoNoDisponible } from "@/lib/conversaciones/atencion";
+import { solicitarReautenticacion } from "@/lib/api/reautenticacion";
 import { leerEmpresasDestino, pasarAEmpresa } from "@/lib/meta/api";
+import { opcionPasarEmpresa, type LecturaEmpresasDestino, type OpcionPasarEmpresa } from "@/lib/meta/pasar-empresa";
 import { esquemaPasarEmpresa } from "@/lib/meta/esquemas";
 import type { EmpresaDestino } from "@/lib/meta/tipos";
 import type { Schema } from "@iris/contratos";
@@ -93,7 +95,8 @@ export function AccionesConversacion({ conv, estrecho, alActualizar, recargar, a
             (mia || puede(["conversaciones.supervisar"]) || supervisaCola(yoAgente, conv.cola?.id)),
     };
 
-    const empresasDestino = useEmpresasParaPasar(conv);
+    const pasarEmpresa = useEmpresasParaPasar(conv);
+    const empresasDestino = pasarEmpresa.opcion?.accion === "pasar" ? pasarEmpresa.opcion.empresas : [];
 
     /** Acción de un toque (tomar, resolver, reabrir, quitar asignación), con aviso y «Deshacer» si se puede. */
     async function rapida(nombre: string, hacer: (clave: string) => Promise<Conversacion>, aviso: (c: Conversacion) => Parameters<typeof avisar>[0]) {
@@ -287,12 +290,17 @@ export function AccionesConversacion({ conv, estrecho, alActualizar, recargar, a
                                     <OpcionConDetalle titulo="Pasar a…" detalle={`A un compañero de ${conv.cola?.nombre ?? "la empresa"}, con una nota.`} />
                                 </MenuDesplegableElemento>
                             ) : null}
-                            {empresasDestino.length > 0 ? (
-                                <MenuDesplegableElemento icono={Building2} onSelect={() => setDialogo("pasar-empresa")} textValue="Pasar a otra empresa" className="h-auto py-2">
-                                    <OpcionConDetalle titulo="Pasar a otra empresa" detalle={`A ${empresasDestino.map((e) => e.nombre).join(" o ")}, con los mensajes del cliente.`} />
+                            {pasarEmpresa.opcion ? (
+                                <MenuDesplegableElemento
+                                    icono={pasarEmpresa.opcion.accion === "pasar" ? Building2 : LockKeyhole}
+                                    onSelect={() => (pasarEmpresa.opcion?.accion === "pasar" ? setDialogo("pasar-empresa") : void pasarEmpresa.confirmar())}
+                                    textValue={pasarEmpresa.opcion.titulo}
+                                    className="h-auto py-2"
+                                >
+                                    <OpcionConDetalle titulo={pasarEmpresa.opcion.titulo} detalle={pasarEmpresa.opcion.detalle} />
                                 </MenuDesplegableElemento>
                             ) : null}
-                            {p.asignar || p.pasar || empresasDestino.length > 0 ? <MenuDesplegableSeparador /> : null}
+                            {p.asignar || p.pasar || pasarEmpresa.opcion ? <MenuDesplegableSeparador /> : null}
                             {accionAsistente === "pausar" ? (
                                 <MenuDesplegableElemento icono={CirclePause} onSelect={() => void pausarAsistenteAqui()}>
                                     Pausar el asistente aquí
@@ -842,26 +850,34 @@ function DialogoPasar(props: PropsDialogo) {
 
 /**
  * Empresas a las que se puede pasar esta conversación (contrato §15.3): las da el servidor
- * (`GET /conversaciones/{id}/empresas-destino`, con `conversaciones.transferir`); si la empresa no es
- * la dueña del número, la lista viene vacía. La opción solo aparece con la lista no vacía; si la
- * lectura falla, tampoco: nunca se ofrece una empresa que no se pudo comprobar.
+ * (`GET /conversaciones/{id}/empresas-destino`, con `canales.prestar`: solo administración, y solo las
+ * empresas en las que también opera); si la empresa no es la dueña del número, la lista viene vacía.
+ * La opción solo aparece con la lista no vacía; si la lectura falla, tampoco: nunca se ofrece una
+ * empresa que no se pudo comprobar. En una sesión desde Argos la lectura pide la contraseña: la opción
+ * lo explica y «confirmar» abre el diálogo y vuelve a leer.
  */
-function useEmpresasParaPasar(conv: Conversacion): EmpresaDestino[] {
+function useEmpresasParaPasar(conv: Conversacion): { opcion: OpcionPasarEmpresa | null; confirmar: () => Promise<void> } {
     const { puede } = useSesion();
-    const habilitado = puede(["conversaciones.transferir"]) && !conv.soloLectura;
+    const habilitado = puede(["canales.prestar"]) && !conv.soloLectura;
     const id = conv.id;
-    const [empresas, setEmpresas] = useState<{ id: number; lista: EmpresaDestino[] } | null>(null);
+    const [lectura, setLectura] = useState<{ id: number; resultado: LecturaEmpresasDestino } | null>(null);
+    const [vuelta, setVuelta] = useState(0);
     useEffect(() => {
         if (!habilitado) return undefined;
         const control = new AbortController();
         leerEmpresasDestino(id, control.signal).then(
-            (lista) => setEmpresas({ id, lista }),
-            () => undefined,
+            (lista) => setLectura({ id, resultado: { lista } }),
+            (error: unknown) => {
+                if (!control.signal.aborted) setLectura({ id, resultado: { error } });
+            },
         );
         return () => control.abort();
-    }, [habilitado, id]);
-    if (!habilitado || empresas?.id !== id) return [];
-    return empresas.lista;
+    }, [habilitado, id, vuelta]);
+    async function confirmar() {
+        if (await solicitarReautenticacion()) setVuelta((v) => v + 1);
+    }
+    const opcion = habilitado && lectura?.id === id ? opcionPasarEmpresa(lectura.resultado) : null;
+    return { opcion, confirmar };
 }
 
 /**

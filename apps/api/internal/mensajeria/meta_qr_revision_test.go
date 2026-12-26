@@ -104,7 +104,7 @@ func qrCompartido(t *testing.T) (*bandeja, string, string, int64) {
 	sup2 := b.persona([]int64{2}, rolBase("supervisor"))
 	cola := b.api(sup2, http.MethodPost, "/colas", map[string]any{"nombre": "Norte " + pruebas.Unico()})
 	b.exigir(cola, http.StatusCreated)
-	b.exigir(b.api(b.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
+	b.exigir(b.api(b.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", canal), map[string]any{"empresaId": 2, "usos": []string{"soporte"},
 		"colaId": cola.cuerpo["id"]}), http.StatusOK)
 	return b, pnid, "9" + pnid[1:], canal
 }
@@ -313,28 +313,29 @@ func TestRevisionB7(t *testing.T) {
 	p.exigir(p.api(admin1, http.MethodGet, fmt.Sprintf("/canales/%d", p.canal.ID), nil), http.StatusOK, "compartidoCon", "1")
 }
 
-// Empresas a las que se puede pasar una conversación: con el permiso de pasar (sin
-// canales.configurar), solo préstamos activos con uso de conversación y solo para la dueña.
+// Empresas a las que se puede pasar una conversación: con el permiso de pasar (canales.prestar, solo
+// administración), solo préstamos activos con uso de conversación y solo para la dueña.
 func TestEmpresasDestino(t *testing.T) {
 	p := nuevoPrestamo(t)
 	if _, err := p.bd.Exec(p.ctx, `INSERT INTO nucleo.empresas (id, nombre, origen) VALUES (3, 'Empresa 3', 'argos') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	// La 3 lo usa solo para avisos: no es destino.
-	p.exigir(p.api(p.supervisor, http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 3, "usos": []string{"avisos"}}),
+	p.exigir(p.api(p.adminPrestamo(), http.MethodPost, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), map[string]any{"empresaId": 3, "usos": []string{"avisos"}}),
 		http.StatusOK)
 	n := numeroCliente()
 	p.texto(n, "wamid.ed-"+pruebas.Unico(), "Hola")
 	c, _, _ := p.convDe(n)
-	// soporte (sin canales.configurar) de la cola de la conversación.
-	r := p.api(p.agente, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c), nil)
+	r := p.api(p.adminPrestamo(), http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c), nil)
 	p.exigir(r, http.StatusOK)
 	if d := r.cuerpo["data"].([]any); len(d) != 1 || d[0].(map[string]any)["empresaId"].(float64) != 2 || d[0].(map[string]any)["nombre"] != "Empresa 2" {
 		t.Fatalf("destinos: %v", r.cuerpo)
 	}
 	p.exigir(p.api(p.agente, http.MethodGet, fmt.Sprintf("/canales/%d/prestamos", p.canal.ID), nil), http.StatusForbidden)
-	// Sin el permiso de pasar (lectura): 403.
-	p.exigir(p.api(p.lectura, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c), nil), http.StatusForbidden)
+	// Sin el permiso de pasar (soporte de la cola, supervisor, lectura): 403.
+	for _, sin := range []persona{p.agente, p.supervisor, p.lectura} {
+		p.exigir(p.api(sin, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c), nil), http.StatusForbidden)
+	}
 	// Quien usa el número: en su conversación, [].
 	n2 := numeroCliente()
 	p.clienteArgos(2, n2)
@@ -343,13 +344,15 @@ func TestEmpresasDestino(t *testing.T) {
 	if e2 != 2 {
 		t.Fatal("no fue a la 2")
 	}
-	r = p.api(p.sup2, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c2), nil)
+	adm2 := p.persona([]int64{2}, rolBase("admin"))
+	adm2.empresa = 2
+	r = p.api(adm2, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c2), nil)
 	p.exigir(r, http.StatusOK)
 	if d := r.cuerpo["data"].([]any); len(d) != 0 {
 		t.Fatalf("destinos de quien usa el número: %v", d)
 	}
 	// La conversación de la otra empresa: 404.
-	p.exigir(p.api(p.sup2, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c), nil), http.StatusNotFound)
+	p.exigir(p.api(adm2, http.MethodGet, fmt.Sprintf("/conversaciones/%d/empresas-destino", c), nil), http.StatusNotFound)
 }
 
 // N1: reabrir una conversación vieja en un número compartido no le quita a otra empresa la abierta.

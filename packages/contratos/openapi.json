@@ -31330,6 +31330,7 @@
           "campo.ver_bodega",
           "campo.ver_posiciones",
           "canales.configurar",
+          "canales.prestar",
           "centralita.asignar_extension",
           "centralita.configurar",
           "centralita.llamar",
@@ -33782,6 +33783,7 @@
             ]
           },
           "colaNombre": {
+            "description": "null si quien mira no opera en la empresa",
             "type": [
               "string",
               "null"
@@ -33796,6 +33798,7 @@
             "type": "integer"
           },
           "empresaNombre": {
+            "description": "«Otra empresa» si quien mira no opera en ella",
             "type": "string"
           },
           "estado": {
@@ -62739,7 +62742,7 @@
         "x-permiso": "canales.configurar"
       },
       "post": {
-        "description": "Permiso: `canales.configurar`. Solo la empresa dueña. 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`.",
+        "description": "Permiso: `canales.prestar`. Solo la empresa dueña y solo quien opera también en la empresa que lo recibe (si no, 403). 422 `empresa_no_valida`, `canal_inactivo`; `colaId` debe ser una cola activa de esa empresa. Evento `canal_mensajeria.prestado`.",
         "operationId": "prestarCanal",
         "parameters": [
           {
@@ -62857,12 +62860,12 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/opciones": {
       "get": {
-        "description": "Permiso: `canales.configurar`.",
+        "description": "Permiso: `canales.prestar`.",
         "operationId": "opcionesPrestamoCanal",
         "parameters": [
           {
@@ -62960,12 +62963,12 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/prestamos/{empresa}/revocar": {
       "post": {
-        "description": "Permiso: `canales.configurar`. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
+        "description": "Permiso: `canales.prestar`. Basta canales.prestar en la dueña, aunque no opere en la empresa que lo usa. Sus conversaciones abiertas por el número se resuelven y quedan de solo lectura; sus avisos en cola fallan; lo nuevo llega a la dueña. Evento `canal_mensajeria.prestamo_revocado`.",
         "operationId": "revocarPrestamoCanal",
         "parameters": [
           {
@@ -63093,7 +63096,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "canales.configurar"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/canales/{id}/probar": {
@@ -74250,7 +74253,7 @@
     },
     "/api/v1/mensajeria/conversaciones/{id}/empresas-destino": {
       "get": {
-        "description": "Permiso: `conversaciones.transferir`. Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número y un uso de conversación; `[]` si la conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar.",
+        "description": "Permiso: `canales.prestar`. Mismo permiso que pasar-empresa. Solo empresas con préstamo activo del número, un uso de conversación y en las que opera quien la pide; `[]` si la conversación no es de la dueña del número o no hay ninguna. Lectura sin auditar.",
         "operationId": "empresasDestinoConversacion",
         "parameters": [
           {
@@ -74338,7 +74341,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "conversaciones.transferir"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/conversaciones/{id}/enviar-manual": {
@@ -76081,7 +76084,7 @@
     },
     "/api/v1/mensajeria/conversaciones/{id}/pasar-empresa": {
       "post": {
-        "description": "Permiso: `conversaciones.transferir`. Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación. 422 `empresa_no_valida`, `conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`).",
+        "description": "Permiso: `canales.prestar`. Solo la empresa dueña del número y solo a una empresa con préstamo activo y un uso de conversación en la que también opera quien la pasa (si no, 403). 422 `empresa_no_valida`, `conversacion_con_vinculos`; 409 `conversacion_existente`. Evento `conversacion.empresa_asignada` (motivo `pasada`).",
         "operationId": "pasarConversacionEmpresa",
         "parameters": [
           {
@@ -76199,7 +76202,7 @@
         "tags": [
           "mensajeria"
         ],
-        "x-permiso": "conversaciones.transferir"
+        "x-permiso": "canales.prestar"
       }
     },
     "/api/v1/mensajeria/conversaciones/{id}/permiso-llamada": {
