@@ -4651,6 +4651,10 @@
             "description": "Contrato 0.16.2 (§13.2): Iris acepta las causas acs_sin_parametro y acs_fallo en servicio.corte_manual_*; en false, Argos manda catv_no_soportado y smartolt_fallo en su lugar",
             "type": "boolean"
           },
+          "firma_v2": {
+            "description": "Contrato 0.19.0 (§1.6): Iris acepta la firma v2 en los webhooks Argos → Iris (si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan). Argos manda v1=…,v2=… solo con la marca en true",
+            "type": "boolean"
+          },
           "mensajeria": {
             "description": "Contrato 0.15.0 §13.3 (solo en GET …/capacidades, a un Argos ≥ 0.15.0): por empresa del alcance del conector, los canales por los que Iris entrega recordatorios y los códigos de §6.3 aprobados en cada uno. Ausente = entrega_auto false para todas",
             "items": {
@@ -4680,7 +4684,8 @@
           "adjuntos_ticket",
           "tipo_servicio",
           "corte_manual",
-          "corte_manual_causas_acs"
+          "corte_manual_causas_acs",
+          "firma_v2"
         ],
         "type": "object"
       },
@@ -56643,7 +56648,7 @@
     },
     "/api/v1/integraciones/argosisp/webhook/{conector_id}": {
       "post": {
-        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
+        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. Con Argos (contrato 0.19.0 §1.6) también `v2=\u003chex\u003e` sobre `\"\u003cX-Webhook-Id\u003e.\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
         "operationId": "webhookArgos",
         "parameters": [
           {
@@ -56675,11 +56680,11 @@
             }
           },
           {
-            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
             "in": "header",
             "name": "X-Webhook-Signature",
             "schema": {
-              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
               "type": "string"
             }
           }
@@ -58319,7 +58324,7 @@
     },
     "/api/v1/integraciones/horus/webhook/{conector_id}": {
       "post": {
-        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
+        "description": "Firmado con HMAC-SHA256 (`X-Webhook-Signature: v1=\u003chex\u003e` sobre `\"\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"`), ventana de 5 min. Con Argos (contrato 0.19.0 §1.6) también `v2=\u003chex\u003e` sobre `\"\u003cX-Webhook-Id\u003e.\u003cX-Webhook-Timestamp\u003e.\u003ccuerpo\u003e\"` (id de 1 a 200 caracteres ASCII visibles, sin punto): si llega una `v2`, al menos una `v2` tiene que ser válida y las `v1` ya no cuentan; varias firmas separadas por coma. 401 `firma_invalida` / `firma_vencida`. Se guarda en `integracion.entrantes` deduplicado por el `id` del cuerpo (firmado, igual a `X-Webhook-Id`; un repetido responde 200 con `duplicado: true`) y se procesa en un job. Con el conector apagado responde 503 `conector_apagado` con `Retry-After`. Máximo 1 MiB. Cuerpo JSON con la forma del esquema `CuerpoWebhook`: `{ id, evento, ocurrido_en, payload }`.",
         "operationId": "webhookHorus",
         "parameters": [
           {
@@ -58351,11 +58356,11 @@
             }
           },
           {
-            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+            "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
             "in": "header",
             "name": "X-Webhook-Signature",
             "schema": {
-              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e",
+              "description": "v1=\u003chex(HMAC-SHA256(secreto, \"\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e; con Argos (contrato 0.19.0 §1.6) también v2=\u003chex(HMAC-SHA256(secreto, \"\u003cid\u003e.\u003ctimestamp\u003e.\u003ccuerpo\u003e\"))\u003e, con id = X-Webhook-Id (1 a 200 caracteres ASCII visibles, sin punto): si llega una v2, al menos una v2 tiene que ser válida y las v1 ya no cuentan. Varias firmas separadas por coma",
               "type": "string"
             }
           }

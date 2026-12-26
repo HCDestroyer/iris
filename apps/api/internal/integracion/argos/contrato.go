@@ -41,13 +41,16 @@ import (
 // 0.18.0: con B36 (cambio de tipo de servicio, §13.4) Iris tiene completa la 0.15.1 y ya tenía la 0.16.x
 // (claves de los equipos y causas del ACS), la 0.17.0 (paso Nodo) y la 0.18.0 (empresas). El código de
 // confirmación de A57 salió de la 0.15.1 (§3.4.6): no la bloquea.
-const ContratoIris = "0.18.0"
+//
+// 0.19.0: firma v2 de los webhooks (§1.6), aditiva. Un Argos que acepta hasta la 0.18.0 (1.48) responde
+// 422 a la 0.19.0 e Iris baja a la 0.18.0; uno con la firma v2 (argos-isp#525) acepta la 0.19.0.
+const ContratoIris = "0.19.0"
 
 // VersionesContrato son las versiones del contrato que esta versión de Iris sabe hablar, de la más
 // nueva a la más vieja (§4). Si Argos rechaza la que Iris informa (422 contrato_no_soportado), Iris baja
 // por esta lista, una por una, hasta la primera que Argos acepte (InformarContrato); nunca informa una
 // versión que no está aquí (una 0.16.3 de Argos se acuerda como 0.16.2).
-var VersionesContrato = []string{"0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
+var VersionesContrato = []string{"0.19.0", "0.18.0", "0.17.0", "0.16.2", "0.16.1", "0.16.0", "0.15.1", "0.15.0",
 	"0.14.3", "0.14.2", "0.14.1", "0.14.0", "0.13.0", "0.12.1", "0.12.0", "0.11.0", "0.10.1", "0.10.0",
 	"0.9.0", "0.8.1", "0.8.0", "0.7.1", "0.7.0", "0.6.4", "0.6.3", "0.6.2", "0.6.1", "0.6.0", "0.5.1", "0.5.0"}
 
@@ -319,6 +322,9 @@ type entradaGuardarContrato struct {
 	// marca, null: Iris activa al cerrar).
 	Capacidades    *capacidadesEstado `json:"capacidades,omitempty"`
 	ConCapacidades bool               `json:"con_capacidades,omitempty"`
+	// SinFirmaV2: GET …/estado no existe (Argos 1.5.x o volvió a ella): capacidades_firma_v2 se borra
+	// (0.19.0 §1.6: sin la marca, Iris firma solo con v1).
+	SinFirmaV2 bool `json:"sin_firma_v2,omitempty"`
 }
 
 // InformarContrato: PUT /integraciones/iris/contrato y GET /integraciones/iris/estado fuera de
@@ -352,21 +358,41 @@ func nuevoInformarContrato(m *Modulo) *InformarContrato {
 			r := ResultadoContrato{ConectorID: despues.ID, VersionRemota: despues.VersionRemota, ContratoRemoto: despues.ContratoRemoto,
 				ContratoInformado: despues.ContratoInformado, Estado: in.Estado}
 			campos := []string{}
+			if in.SinFirmaV2 && !in.ConCapacidades {
+				var antesFirma *bool
+				if err := t.QueryRow(ctx, `SELECT capacidades_firma_v2 FROM integracion.conectores WHERE id = $1`, in.ConectorID).Scan(&antesFirma); err != nil {
+					return ResultadoContrato{}, err
+				}
+				if _, err := t.Exec(ctx, `UPDATE integracion.conectores SET capacidades_firma_v2 = NULL WHERE id = $1`, in.ConectorID); err != nil {
+					return ResultadoContrato{}, err
+				}
+				if antesFirma != nil && *antesFirma {
+					campos = append(campos, "capacidades_firma_v2")
+				}
+			}
 			if in.ConCapacidades {
 				// 0.9.0 §4.3: capacidades.aprovisionamiento (sin la marca, null).
+				// 0.19.0 §1.6: también capacidades.firma_v2 (con ella, Iris firma sus webhooks con v1 y v2).
 				var antesCaps []byte
-				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento FROM integracion.conectores WHERE id = $1`, in.ConectorID).Scan(&antesCaps); err != nil {
+				var antesFirma *bool
+				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento, capacidades_firma_v2 FROM integracion.conectores WHERE id = $1`,
+					in.ConectorID).Scan(&antesCaps, &antesFirma); err != nil {
 					return ResultadoContrato{}, err
 				}
 				if err := guardarCapacidades(ctx, t, in.ConectorID, in.Capacidades); err != nil {
 					return ResultadoContrato{}, err
 				}
 				var ahoraCaps []byte
-				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento FROM integracion.conectores WHERE id = $1`, in.ConectorID).Scan(&ahoraCaps); err != nil {
+				var ahoraFirma *bool
+				if err := t.QueryRow(ctx, `SELECT capacidades_aprovisionamiento, capacidades_firma_v2 FROM integracion.conectores WHERE id = $1`,
+					in.ConectorID).Scan(&ahoraCaps, &ahoraFirma); err != nil {
 					return ResultadoContrato{}, err
 				}
 				if !mismoJSONCrudo(antesCaps, ahoraCaps) {
 					campos = append(campos, "capacidades_aprovisionamiento")
+				}
+				if (antesFirma != nil && *antesFirma) != (ahoraFirma != nil && *ahoraFirma) {
+					campos = append(campos, "capacidades_firma_v2")
 				}
 			}
 			if !mismoTexto(antes.VersionRemota, despues.VersionRemota) {
@@ -624,8 +650,8 @@ func (k *InformarContrato) Ejecutar(ctx context.Context, conectorID int64) (Resu
 		switch {
 		case get.sinRuta:
 			// Sin /estado: Argos anterior a 1.6.0 (o volvió a ella). Nada de lo que informaba antes vale:
-			// sin versión, Iris manda bodega_id.
-			in.Version, in.Contrato, in.SinVersion = nil, nil, true
+			// sin versión, Iris manda bodega_id, y sin capacidades.firma_v2, solo v1 (0.19.0 §1.6).
+			in.Version, in.Contrato, in.SinVersion, in.SinFirmaV2 = nil, nil, true, true
 		case get.html && !conector.VersionAlMenos(versionAntes, VersionInventarioTecnico):
 			// Una página HTML sin una versión ≥ 1.6.0 guardada: no hay nada que conservar.
 			in.Version, in.Contrato, in.SinVersion = nil, nil, true

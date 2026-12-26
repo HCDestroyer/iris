@@ -72,6 +72,9 @@ type capacidadesEstado struct {
 	Aprovisionamiento []CapacidadAprovisionamiento `json:"aprovisionamiento"`
 	Equipos           []CapacidadEquipos           `json:"equipos"`
 	IPTV              []CapacidadIPTV              `json:"iptv"`
+	// FirmaV2 (0.19.0 §1.6 y §4.3): Argos acepta la firma v2 en los webhooks Iris → Argos; nil = no la
+	// declara (solo v1).
+	FirmaV2 *bool `json:"firma_v2"`
 }
 
 // CapacidadIPTV: el paso Nodo de una empresa (0.17.0 §4.3): quién entrega al cliente las credenciales
@@ -246,8 +249,8 @@ func (m *Modulo) EntregaCredencialesIPTV(ctx context.Context, q conector.DBTX, e
 // Funcion arma el argumento de Aprovisionamiento para una función de capacidades.equipos.
 func Funcion(f string) string { return "funcion:" + f }
 
-// guardarCapacidades guarda capacidades.aprovisionamiento, .equipos e .iptv del conector (cada una null
-// si Argos no la mandó).
+// guardarCapacidades guarda capacidades.aprovisionamiento, .equipos, .iptv y .firma_v2 del conector
+// (cada una null si Argos no la mandó).
 func guardarCapacidades(ctx context.Context, q conector.DBTX, conectorID int64, caps *capacidadesEstado) error {
 	var crudo []byte
 	if caps != nil && caps.Aprovisionamiento != nil {
@@ -270,8 +273,12 @@ func guardarCapacidades(ctx context.Context, q conector.DBTX, conectorID int64, 
 			return err
 		}
 	}
+	var firmaV2 *bool
+	if caps != nil {
+		firmaV2 = caps.FirmaV2
+	}
 	_, err := q.Exec(ctx, `UPDATE integracion.conectores SET capacidades_aprovisionamiento = $2, capacidades_equipos = $3,
-		capacidades_iptv = $4 WHERE id = $1`, conectorID, crudo, equipos, iptv)
+		capacidades_iptv = $4, capacidades_firma_v2 = $5 WHERE id = $1`, conectorID, crudo, equipos, iptv, firmaV2)
 	return err
 }
 

@@ -23,9 +23,10 @@ import (
 // procesa, todo en la misma transacción. Responder 2xx significa «guardado»; el efecto ocurre
 // en el job.
 //
-// Deduplicación: por el id del CUERPO, que va firmado. X-Webhook-Id no está firmado, así que
-// debe coincidir con él (422 si no): un webhook capturado no se puede reenviar con otro id para
-// que se procese de nuevo.
+// Deduplicación: por el id del CUERPO, que va firmado. Con la firma v1, X-Webhook-Id no está
+// firmado, así que debe coincidir con él (422 si no): un webhook capturado no se puede reenviar con
+// otro id para que se procese de nuevo. Con la firma v2 (Argos, 0.19.0 §1.6) la cabecera también va
+// firmada, y la regla de que coincidan sigue igual.
 //
 // Los 401 (firma inválida o vencida) son de anónimos y no se auditan (cualquiera los provoca
 // sin límite): se cuentan y se registran en el log con muestreo (auditarRechazo). El tamaño del
@@ -91,6 +92,15 @@ type WebhookRecibido struct {
 	Duplicado  bool  `json:"duplicado" doc:"true: ese id de webhook ya se había recibido; no se vuelve a procesar"`
 }
 
+// firmaValida aplica la regla de firma del sistema: con FirmaV2 (Argos, 0.19.0 §1.6), la v2 manda si
+// llega (firmada sobre el X-Webhook-Id tal como vino); sin FirmaV2, solo v1.
+func (c *Conexion) firmaValida(secreto string, in EntradaWebhook) bool {
+	if c.s.FirmaV2 {
+		return FirmaValidaV2(secreto, in.Firma, in.WebhookID, in.Marca, in.Cuerpo)
+	}
+	return FirmaValida(secreto, in.Firma, in.Marca, in.Cuerpo)
+}
+
 func firmaInvalida(detalle string) *nucleo.Problema {
 	return nucleo.NuevoProblema(http.StatusUnauthorized, "firma_invalida", "Firma inválida", detalle)
 }
@@ -136,7 +146,7 @@ func nuevoRecibirWebhook(c *Conexion) *auditoria.Caso[EntradaWebhook, WebhookRec
 			}
 			// Primero la firma: con la ventana antes, un timestamp viejo daría firma_vencida solo
 			// en los conectores que existen (enumeración).
-			if !FirmaValida(l.secreto, in.Firma, in.Marca, in.Cuerpo) {
+			if !c.firmaValida(l.secreto, in) {
 				return WebhookRecibido{}, firmaInvalida("La firma no corresponde al conector")
 			}
 			recibido := time.Now()
