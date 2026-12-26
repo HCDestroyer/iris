@@ -10,7 +10,9 @@ porque lo usan varios módulos: cada uno registra su entidad.
   tamaño configurables (`IRIS_ADJUNTOS_MIME`, `IRIS_ADJUNTOS_TAMANO_MAX`); la entidad la valida su
   módulo y su empresa debe ser la activa (404 si no). Devuelve `urlSubida`.
 - `HEAD`/`PATCH /api/v1/adjuntos/{id}/subida` (`adjuntos.subir`): tus 1.0 (sin la extensión
-  creation: el recurso lo crea el alta). Las partes se guardan en la base de a 256 KiB a medida que
+  creation: el recurso lo crea el alta). Solo quien registró el adjunto (`subido_por`: la misma
+  persona o el usuario del mismo token) consulta o escribe su subida; otro con acceso a la entidad
+  recibe 404, como si no existiera (no puede sabotear la evidencia de un compañero). Las partes se guardan en la base de a 256 KiB a medida que
   llegan (un corte no pierde lo recibido y cualquier réplica de la API retoma). Al completar:
   tamaño, SHA-256 y firma del contenido (imágenes y PDF por `http.DetectContentType`; SVG debe ser
   XML con `<svg`; nunca HTML) → almacenamiento → `completo`. Si no coincide → `rechazado`.

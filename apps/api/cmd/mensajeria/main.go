@@ -148,6 +148,7 @@ func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log 
 		Cifrador: cif, Contactos: conectorArgos, Simulado: ent.Simulado, LimiteDiario: ent.LimiteDiario, PorMinuto: ent.PorMinuto,
 		Silencio: ent.Silencio, MetaURL: ent.MetaURL, HTTPArgos: conector.NuevoHTTP(cfg.ArgosRedesPermitidas), Version: version,
 		Encolar: encolar, Meta: ent.Meta, PermitirLoopbackIA: ent.PermitirLoopbackIA, TURN: ent.TURN,
+		RedesPermitidasIA: ent.RedesPermitidasIA, RedesInternasIA: ent.RedesInternasIA, IPsSinLimite: cfg.IPsSinLimite(),
 	})
 	cliente, err = clienteRiver(pool, m, log)
 	if err != nil {
