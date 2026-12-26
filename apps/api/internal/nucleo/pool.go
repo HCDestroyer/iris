@@ -4,28 +4,31 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ParametroPool es el parámetro de IRIS_DB_URL que fija a mano el máximo de conexiones de un proceso.
-const ParametroPool = "pool_max_conns"
+// parametroPool es el parámetro de pgxpool que fija el máximo en la propia IRIS_DB_URL.
+const parametroPool = "pool_max_conns"
 
-// ConexionesAPI es el mínimo del pool de cmd/iris: su LISTEN del feed de campo y las peticiones a la
-// vez. No corre jobs: con pocas conexiones las peticiones esperan, pero no se traban entre sí por él.
+// ConexionesAPI es el máximo del pool de cmd/iris: su LISTEN del feed de campo y las peticiones a la
+// vez. No corre jobs ni el relay.
 const ConexionesAPI = 20
 
-// AbrirPool abre el pool de un proceso con al menos `minimo` conexiones como máximo del pool.
+// AbrirPool abre el pool de un proceso con las `necesarias` conexiones como máximo: las que usan a la vez
+// sus trabajos. Se abren según hagan falta; el máximo no las reserva.
 //
-// pgxpool, sin decirle nada, usa max(4, núcleos). En un servidor de 4 núcleos eso no alcanza para el
-// worker: los LISTEN ocupan conexiones fijas y el relay necesita 3 a la vez (candado, evento y
-// suscriptor), así que se quedaba esperando una conexión que nunca se soltaba. Las conexiones se abren
-// según hagan falta: el máximo no las reserva.
+// pgxpool, sin decirle nada, usa max(4, núcleos). En un servidor de 4 núcleos no alcanza para el worker:
+// los LISTEN ocupan 2 fijas y el relay necesita 3 a la vez (candado, evento y suscriptor), así que un
+// suscriptor con su propia transacción no recibía sus eventos. En uno de muchos núcleos sobran, y entre
+// todos los procesos pasarían del max_connections de Postgres. Por eso no depende de los núcleos.
 //
-// Si la URL trae pool_max_conns, manda ese valor, y se avisa si queda por debajo del mínimo.
-func AbrirPool(ctx context.Context, url string, minimo int32, log *slog.Logger) (*pgxpool.Pool, error) {
-	cfg, err := configPool(url, minimo, log)
+// Manda, en este orden: aMano (IRIS_DB_MAX_CONEXIONES; 0 = sin fijar), pool_max_conns de la URL y las
+// necesarias. Si lo puesto a mano no alcanza, se respeta y se avisa.
+func AbrirPool(ctx context.Context, url string, aMano int, necesarias int32, log *slog.Logger) (*pgxpool.Pool, error) {
+	cfg, err := configPool(url, aMano, necesarias, log)
 	if err != nil {
 		return nil, fmt.Errorf("conectar a Postgres: %w", err)
 	}
@@ -36,7 +39,7 @@ func AbrirPool(ctx context.Context, url string, minimo int32, log *slog.Logger) 
 	return pool, nil
 }
 
-func configPool(url string, minimo int32, log *slog.Logger) (*pgxpool.Config, error) {
+func configPool(url string, aMano int, necesarias int32, log *slog.Logger) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
@@ -46,11 +49,16 @@ func configPool(url string, minimo int32, log *slog.Logger) (*pgxpool.Config, er
 	if err != nil {
 		return nil, err
 	}
-	if _, aMano := crudo.RuntimeParams[ParametroPool]; !aMano {
-		cfg.MaxConns = max(cfg.MaxConns, minimo)
-	} else if cfg.MaxConns < minimo && log != nil {
-		log.Warn("pool_max_conns de IRIS_DB_URL es menor que el mínimo de este proceso: sus trabajos pueden trabarse esperando una conexión",
-			"pool_max_conns", cfg.MaxConns, "minimo", minimo)
+	_, enURL := crudo.RuntimeParams[parametroPool]
+	switch {
+	case aMano > 0:
+		cfg.MaxConns = int32(min(aMano, math.MaxInt32))
+	case !enURL:
+		cfg.MaxConns = necesarias
+	}
+	if cfg.MaxConns < necesarias && log != nil {
+		log.Warn("el máximo de conexiones a Postgres puesto a mano (IRIS_DB_MAX_CONEXIONES o pool_max_conns) no alcanza para este proceso: sus trabajos pueden trabarse",
+			"maximo", cfg.MaxConns, "necesarias", necesarias)
 	}
 	return cfg, nil
 }

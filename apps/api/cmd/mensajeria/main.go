@@ -88,13 +88,13 @@ const (
 	escuchas = 3
 	// conexionesHTTP: peticiones y tareas propias del proceso (centralitas, guardias) a la vez.
 	conexionesHTTP = 10
-	// conexionesPool es el mínimo del pool (nucleo.AbrirPool): con 4, los LISTEN dejaban una sola
+	// conexionesPool es el máximo del pool (nucleo.AbrirPool). Con las 4 de pgxpool en 4 núcleos, los LISTEN dejaban una sola
 	// conexión para los trabajos y las peticiones.
 	conexionesPool = trabajosCola*integracion.ConexionesPorTrabajo + escuchas + integracion.MargenRiver + conexionesHTTP
 )
 
 func servir(ctx context.Context, cfg config.Config, ent mensajeria.Entorno, log *slog.Logger) error {
-	pool, err := nucleo.AbrirPool(ctx, cfg.DBURL, conexionesPool, log)
+	pool, err := nucleo.AbrirPool(ctx, cfg.DBURL, cfg.DBMaxConexiones, conexionesPool, log)
 	if err != nil {
 		return err
 	}

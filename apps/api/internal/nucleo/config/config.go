@@ -19,6 +19,9 @@ import (
 type Config struct {
 	// IRIS_DB_URL: cadena de conexión de Postgres (obligatoria).
 	DBURL string
+	// IRIS_DB_MAX_CONEXIONES: máximo de conexiones a Postgres de cada proceso. 0 (vacía) = el que
+	// calcula cada uno según sus trabajos (nucleo.AbrirPool).
+	DBMaxConexiones int
 	// IRIS_PUERTO (o PORT): puerto HTTP. 3500 por defecto.
 	Puerto int
 	// IRIS_LOG_NIVEL: debug, info, warn, error.
@@ -255,7 +258,7 @@ func Cargar() (Config, error) {
 		}
 	}
 	for nombre, destino := range map[string]*int{"IRIS_SSO_TOPE_EMISION": &c.SSOTopeEmision, "IRIS_SSO_ALERTA_EXTERNOS": &c.SSOAlertaExternos,
-		"IRIS_LOGIN_MAX_FALLOS_IP": &c.LoginMaxFallosIP, "IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA": &c.LoginMaxFallosCorreoCompartida} {
+		"IRIS_DB_MAX_CONEXIONES": &c.DBMaxConexiones, "IRIS_LOGIN_MAX_FALLOS_IP": &c.LoginMaxFallosIP, "IRIS_LOGIN_MAX_FALLOS_CORREO_COMPARTIDA": &c.LoginMaxFallosCorreoCompartida} {
 		if v := os.Getenv(nombre); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n <= 0 {

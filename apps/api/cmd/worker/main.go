@@ -66,7 +66,7 @@ func correr() error {
 		return err
 	}
 	log := cfg.Logger()
-	pool, err := nucleo.AbrirPool(ctx, cfg.DBURL, integracion.ConexionesWorker(), log)
+	pool, err := nucleo.AbrirPool(ctx, cfg.DBURL, cfg.DBMaxConexiones, integracion.ConexionesWorker(), log)
 	if err != nil {
 		return err
 	}

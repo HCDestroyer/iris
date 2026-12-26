@@ -315,14 +315,14 @@ through its public HTTPS name, leave it empty.
 
 ### Database connections
 
-Each process sets its own maximum number of connections: worker 34, `mensajeria` 28, API 20 (or one per
-CPU core, if the server has more cores than that). They open on demand, and the total (82) fits in the
-default `max_connections` of Postgres (100). Nothing to configure on a single server.
+Each process opens up to a fixed number of connections, whatever the number of CPU cores: worker 36,
+`mensajeria` 28 and API 20. They open on demand, and the total (84) fits in the default
+`max_connections` of Postgres (100). Nothing to configure.
 
-- **More than one replica, or a shared Postgres:** raise `max_connections` so that the sum fits.
-- **To set it by hand:** add `pool_max_conns=N` to `IRIS_DB_URL`. It applies to every process that uses
-  that URL. Below its minimum the worker can get stuck waiting for a connection; it logs a warning at
-  startup.
+- **To set it by hand:** `IRIS_DB_MAX_CONEXIONES=N` in the `.env`, then `irisctl compose up -d`. It is the
+  limit of **each** of the three processes, so three times N must stay below 100. Under 36 the worker can
+  get stuck waiting for a connection; each process logs a warning at startup if its limit is too low.
+- **Do not add `pool_max_conns` to a URL that `psql` or `pg_dump` also use** (backups): they reject it.
 - **Symptom of too few connections:** `context deadline exceeded` in `irisctl logs worker`, and events
   that arrive late or not at all.
 

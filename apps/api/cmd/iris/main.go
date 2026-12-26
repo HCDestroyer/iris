@@ -145,7 +145,7 @@ func correr(args []string) error {
 }
 
 func conectar(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
-	return nucleo.AbrirPool(ctx, cfg.DBURL, nucleo.ConexionesAPI, cfg.Logger())
+	return nucleo.AbrirPool(ctx, cfg.DBURL, cfg.DBMaxConexiones, nucleo.ConexionesAPI, cfg.Logger())
 }
 
 func cifrador(cfg config.Config) (*nucleo.Cifrador, error) {

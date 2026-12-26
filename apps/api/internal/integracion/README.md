@@ -10,7 +10,7 @@ Outbox y entrega de eventos (CLAUDE.md §3).
   evento se reintenta con espera exponencial (5 s, 10 s, … hasta 1 h) para todos sus
   suscriptores; tras `MaxIntentos` (20) queda `fallido_en` y no se reintenta (error en el log;
   para reintentarlo a mano: `fallido_en = NULL, proximo_intento = now()`).
-- `ConexionesWorker`: mínimo del pool del worker (`nucleo.AbrirPool`), calculado con las colas. El relay usa 3
+- `ConexionesWorker`: máximo del pool del worker (`nucleo.AbrirPool`), calculado con las colas. El relay usa 3
   conexiones a la vez (candado, evento y suscriptor) y los `LISTEN` ocupan 2 fijas: con las 4 que da pgxpool en
   un servidor de 4 núcleos, un suscriptor con transacción propia no recibía sus eventos.
 - `NuevoClienteRiver` + `EscucharOutbox`: el worker (`cmd/worker`) corre el relay con River por

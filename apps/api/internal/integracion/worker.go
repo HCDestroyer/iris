@@ -33,21 +33,24 @@ func colasWorker() map[string]river.QueueConfig {
 }
 
 const (
-	// ConexionesPorTrabajo: un job usa hasta 2 a la vez (su transacción y otra conexión, como el
-	// cálculo de almacenamiento con su candado).
+	// ConexionesPorTrabajo: un job usa hasta 2 a la vez (su transacción y otra conexión).
 	ConexionesPorTrabajo = 2
+	// extraAlmacenamiento: el cálculo de almacenamiento (nucleo/sistema) es la excepción y usa hasta 4:
+	// su transacción, la del candado y dos partes que mide a la vez. Corre uno a la vez.
+	extraAlmacenamiento = 2
 	// conexionesRelay: el candado, la transacción del evento y la del suscriptor (Relay.vaciar).
 	conexionesRelay = 3
 	// escuchasWorker: los LISTEN fijos de EscucharOutbox y campo.EscucharInstantaneas.
 	escuchasWorker = 2
-	// MargenRiver: lo que River usa por su cuenta (tomar jobs, líder, mantenimiento y su LISTEN).
+	// MargenRiver: lo que River toma del pool por su cuenta (buscar jobs por cola, líder y
+	// mantenimiento). Su LISTEN no cuenta: saca su conexión del pool.
 	MargenRiver = 5
 )
 
-// ConexionesWorker es el mínimo del pool de cmd/worker (nucleo.AbrirPool): con todas las colas llenas,
+// ConexionesWorker es el máximo del pool de cmd/worker (nucleo.AbrirPool): con todas las colas llenas,
 // el relay todavía tiene sus conexiones. Sale de colasWorker: si sube una cola, sube solo.
 func ConexionesWorker() int32 {
-	n := escuchasWorker + MargenRiver
+	n := escuchasWorker + MargenRiver + extraAlmacenamiento
 	for cola, c := range colasWorker() {
 		if cola == ColaRelay {
 			n += c.MaxWorkers * conexionesRelay

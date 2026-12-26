@@ -2,7 +2,6 @@ package integracion_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,9 +20,9 @@ func TestRelayEntregaConElWorkerLleno(t *testing.T) {
 	// 2 LISTEN + (10 + 2) jobs × 2.
 	const ocupadas = 26
 
-	entrega := func(t *testing.T, minimo int32, ocupar int) error {
+	entrega := func(t *testing.T, maximo int32, ocupar int) error {
 		t.Helper()
-		pool, err := nucleo.AbrirPool(context.Background(), url, minimo, nil)
+		pool, err := nucleo.AbrirPool(context.Background(), url, 0, maximo, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -39,10 +38,12 @@ func TestRelayEntregaConElWorkerLleno(t *testing.T) {
 			defer c.Release()
 		}
 		var errEntrega error
+		corrio := 0
 		bus := integracion.NuevoBus()
 		bus.Suscribir("lleno", "prueba.lleno", func(ctx context.Context, _ integracion.Evento) error {
 			ctx, cancelar := context.WithTimeout(ctx, 2*time.Second)
 			defer cancelar()
+			corrio++
 			errEntrega = nucleo.EnTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, "SELECT 1")
 				return err
@@ -52,19 +53,17 @@ func TestRelayEntregaConElWorkerLleno(t *testing.T) {
 		if _, err := (&integracion.Relay{BD: pool, Bus: bus}).Ejecutar(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		if corrio != 1 {
+			t.Fatalf("el suscriptor corrió %d veces, esperaba 1", corrio)
+		}
 		return errEntrega
 	}
 
 	if err := entrega(t, integracion.ConexionesWorker(), ocupadas); err != nil {
-		t.Errorf("con el mínimo del worker: %v", err)
+		t.Errorf("con el máximo del worker: %v", err)
 	}
 	// El caso que se vio: 4 conexiones y solo los 2 LISTEN ocupados.
-	sep := "?"
-	if strings.Contains(url, "?") {
-		sep = "&"
-	}
-	url += sep + "pool_max_conns=4"
-	if err := entrega(t, 0, 2); err == nil {
+	if err := entrega(t, 4, 2); err == nil {
 		t.Error("con 4 conexiones el suscriptor debía quedarse sin la suya; si ya no es así, revisa conexionesRelay")
 	}
 }
@@ -72,7 +71,7 @@ func TestRelayEntregaConElWorkerLleno(t *testing.T) {
 // El número está escrito para quien instala: si cambia una cola, hay que cambiarlo también ahí y
 // revisar que la suma de los procesos quepa en max_connections.
 func TestConexionesWorkerDocumentadas(t *testing.T) {
-	if n := integracion.ConexionesWorker(); n != 34 {
-		t.Errorf("el mínimo del worker es %d: actualiza docs/runbooks/install.md y los dos .env.example", n)
+	if n := integracion.ConexionesWorker(); n != 36 {
+		t.Errorf("el máximo del worker es %d: actualiza docs/runbooks/install.md y los .env.example", n)
 	}
 }
