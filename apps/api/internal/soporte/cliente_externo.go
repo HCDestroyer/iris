@@ -83,9 +83,14 @@ func aClienteExterno(f soportebd.SoporteTicketClienteExterno) *ClienteExterno {
 }
 
 // conExternos pone el cliente externo en los tickets que lo tienen (una sola consulta, y ninguna si no hay
-// ninguno). Una integración (el Argos conectado, Horus) no lo recibe: no es un cliente suyo.
+// ninguno). Una integración (el Argos conectado, Horus) no lo recibe, ni el contacto: no es un cliente suyo.
 func conExternos(ctx context.Context, q *soportebd.Queries, ts []*Ticket) error {
 	if contexto.ActorDe(ctx).Tipo == contexto.ActorIntegracion {
+		for _, t := range ts {
+			if t.SoloAtencion {
+				*t = t.sinPersonales()
+			}
+		}
 		return nil
 	}
 	ids := []int64{}
@@ -109,6 +114,50 @@ func conExternos(ctx context.Context, q *soportebd.Queries, ts []*Ticket) error 
 	return nil
 }
 
+// sinPersonales quita del ticket de un cliente externo sus datos personales: el contacto y la copia.
+func (t Ticket) sinPersonales() Ticket {
+	if t.SoloAtencion {
+		t.Contacto = Contacto{Verificado: t.Contacto.Verificado}
+		t.ClienteExterno = nil
+	}
+	return t
+}
+
+func (t TicketConMensaje) sinPersonales() TicketConMensaje {
+	t.Ticket = t.Ticket.sinPersonales()
+	return t
+}
+
+func (r ResultadoFusion) sinPersonales() ResultadoFusion {
+	r.Origen, r.Destino = r.Origen.sinPersonales(), r.Destino.sinPersonales()
+	return r
+}
+
+func (r RefrescoClienteExterno) sinPersonales() RefrescoClienteExterno {
+	r.Ticket = r.Ticket.sinPersonales()
+	return r
+}
+
+// guardarSinPersonales: con Idempotency-Key, lo que se guarda para repetir la respuesta no lleva los datos
+// del cliente externo (no se podrían borrar al anonimizar). Repetir la clave devuelve el mismo ticket, sin
+// contacto ni clienteExterno; el panel lo lee completo en GET /tickets/{id}.
+func guardarSinPersonales[T any](ctx context.Context, v T) {
+	externo := false
+	switch x := any(v).(type) {
+	case Ticket:
+		externo = x.SoloAtencion
+	case TicketConMensaje:
+		externo = x.Ticket.SoloAtencion
+	case ResultadoFusion:
+		externo = x.Origen.SoloAtencion || x.Destino.SoloAtencion
+	case RefrescoClienteExterno:
+		externo = true
+	}
+	if s, ok := any(v).(interface{ sinPersonales() T }); ok && externo {
+		nucleo.GuardarEnLugar(ctx, s.sinPersonales())
+	}
+}
+
 // unTicket es aTicket con su cliente externo.
 func unTicket(ctx context.Context, q *soportebd.Queries, f soportebd.SoporteTicket, ahora time.Time) (Ticket, error) {
 	t := aTicket(f, ahora)
@@ -116,6 +165,22 @@ func unTicket(ctx context.Context, q *soportebd.Queries, f soportebd.SoporteTick
 }
 
 // Crear -----------------------------------------------------------------------------------------------
+
+// EntradaAuditable: con un cliente externo, el contacto (de esa persona) va como «***» en la auditoría,
+// que no se puede borrar.
+func (in EntradaCrearTicket) EntradaAuditable() any {
+	if in.ClienteExterno == nil || in.Contacto == nil {
+		return in
+	}
+	c := *in.Contacto
+	for _, p := range []**string{&c.Nombre, &c.Telefono, &c.Correo} {
+		if *p != nil {
+			*p = ptr(auditoria.Mascara)
+		}
+	}
+	in.Contacto = &c
+	return in
+}
 
 // permitirExterno: el cliente externo no convive con clienteId ni servicioId, y solo lo pone una persona
 // con su sesión y clientes.directorio.
@@ -283,10 +348,20 @@ func sinDatosPersonales(f soportebd.SoporteTicket) soportebd.SoporteTicket {
 // Fusionar --------------------------------------------------------------------------------------------
 
 // fusionMismoCliente: con un cliente externo de por medio, los dos tickets tienen que ser de la misma ficha
-// (servidor y cliente), o el otro no tener cliente. El 877 de otro servidor no es el clienteId 877.
+// (servidor, empresa y cliente), o el otro no tener cliente. Y un ticket con órdenes no se junta con uno de
+// solo atención, que no las puede tener. El 877 de otro servidor no es el clienteId 877.
 func fusionMismoCliente(ctx context.Context, q *soportebd.Queries, a, b soportebd.SoporteTicket) error {
 	if !a.ClienteExterno && !b.ClienteExterno {
 		return nil
+	}
+	for _, x := range []soportebd.SoporteTicket{a, b} {
+		hay, err := q.TicketTieneOrdenes(ctx, x.ID)
+		if err != nil {
+			return err
+		}
+		if hay {
+			return fusionInvalida(x.Numero + " tiene órdenes de trabajo y el otro ticket es de un cliente de otro servidor Argos (solo atención)")
+		}
 	}
 	distintos := fusionInvalida("Los tickets son de clientes distintos (uno es de otro servidor Argos)")
 	if a.ClienteExterno != b.ClienteExterno {
@@ -299,7 +374,7 @@ func fusionMismoCliente(ctx context.Context, q *soportebd.Queries, a, b soporteb
 	if err != nil {
 		return err
 	}
-	if len(fs) != 2 || fs[0].ServidorUid != fs[1].ServidorUid || fs[0].ClienteRemotoID != fs[1].ClienteRemotoID {
+	if len(fs) != 2 || fs[0].ServidorUid != fs[1].ServidorUid || fs[0].EmpresaRemotaID != fs[1].EmpresaRemotaID || fs[0].ClienteRemotoID != fs[1].ClienteRemotoID {
 		return distintos
 	}
 	return nil
@@ -426,8 +501,10 @@ func (k *RefrescadorExterno) Ejecutar(ctx context.Context, in EntradaRefrescarEx
 	if err != nil {
 		return RefrescoClienteExterno{}, err
 	}
-	r := RefrescoClienteExterno{Resultado: guardar.Cambio, Ticket: tk}
-	if guardar.ficha == nil {
+	// Lo que quedó, no lo que se pidió: otra sesión pudo anonimizar o refrescar mientras se leía.
+	r := RefrescoClienteExterno{Resultado: RefrescoActualizado, Ticket: tk}
+	if tk.ClienteExterno != nil && tk.ClienteExterno.Anonimizado {
+		r.Resultado = RefrescoAnonimizado
 		r.Detalle = ptr("El cliente ya no existe en su servidor: Iris borró sus datos de este ticket")
 	}
 	return r, nil
@@ -456,6 +533,16 @@ func (m *Modulo) actualizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 	// La ficha tiene que ser la misma: el trío no cambia nunca.
 	if p.ServidorUid != antes.ServidorUid || p.EmpresaRemotaID != antes.EmpresaRemotaID || p.ClienteRemotoID != antes.ClienteRemotoID {
 		return Ticket{}, nucleo.ErrorInterno()
+	}
+	// Lo que el nivel leído no trae se conserva de la copia anterior (otra persona pudo leer más).
+	if in.ficha.Nivel != argos.NivelDirectorioServicios {
+		p.ServicioCodigo, p.ServicioPlan, p.ServicioEstado = antes.ServicioCodigo, antes.ServicioPlan, antes.ServicioEstado
+	}
+	if !in.ficha.TraeTelefono {
+		p.Telefono = antes.Telefono
+	}
+	if !in.ficha.TraeCorreo {
+		p.Correo = antes.Correo
 	}
 	despues, err := q.ActualizarClienteExterno(ctx, soportebd.ActualizarClienteExternoParams{
 		TicketID: in.ID, ServidorNombre: p.ServidorNombre, EmpresaNombre: p.EmpresaNombre, Codigo: p.Codigo, Nombre: p.Nombre, Tipo: p.Tipo,
@@ -525,7 +612,7 @@ func (m *Modulo) anonimizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 	if err != nil {
 		return Ticket{}, err
 	}
-	hechos := []int64{}
+	hechos, total := []int64{}, 0 // hechos: solo los de la empresa de quien refrescó
 	for _, x := range tickets {
 		copia, err := q.ClienteExternoParaActualizar(ctx, x.ID)
 		if err != nil {
@@ -543,15 +630,30 @@ func (m *Modulo) anonimizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 		if _, err := q.AnonimizarClienteExterno(ctx, soportebd.AnonimizarClienteExternoParams{TicketID: x.ID, AnonimizadoEn: &ahora}); err != nil {
 			return Ticket{}, err
 		}
+		// Los correos que se le mandaron y los que mandó: sin su dirección ni su nombre. El de un contacto que
+		// una persona puso a mano se conserva.
+		correos, err := q.BorrarDestinatariosTicket(ctx, soportebd.BorrarDestinatariosTicketParams{TicketID: x.ID, Conservar: x.ContactoCorreo})
+		if err != nil {
+			return Ticket{}, err
+		}
+		if copia.Correo != nil && !mismoTexto(copia.Correo, x.ContactoCorreo) {
+			correos = append(correos, *copia.Correo)
+		}
+		if err := q.BorrarRemitentesTicket(ctx, soportebd.BorrarRemitentesTicketParams{TicketID: x.ID, Correos: noNulo(correos), Conservar: x.ContactoCorreo}); err != nil {
+			return Ticket{}, err
+		}
 		if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos: Iris borró sus datos de este ticket."); err != nil {
 			return Ticket{}, err
 		}
 		if err := emitirExterno(t, x, RefrescoAnonimizado); err != nil {
 			return Ticket{}, err
 		}
-		hechos = append(hechos, x.ID)
+		total++
+		if mismoID(x.EmpresaID, f.EmpresaID) {
+			hechos = append(hechos, x.ID)
+		}
 	}
-	t.Anotar(map[string]any{"anonimizados": hechos})
+	t.Anotar(map[string]any{"anonimizados": hechos, "total": total})
 	if f, err = q.TicketPorID(ctx, in.ID); err != nil {
 		return Ticket{}, err
 	}

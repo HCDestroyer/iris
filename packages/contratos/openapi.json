@@ -104285,23 +104285,35 @@
             }
           },
           {
-            "description": "Con clienteExternoId: los tickets de ese cliente de otro servidor Argos. Van juntos y excluyen a clienteId y servicioId",
+            "description": "Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId",
             "explode": false,
             "in": "query",
             "name": "servidorUid",
             "schema": {
-              "description": "Con clienteExternoId: los tickets de ese cliente de otro servidor Argos. Van juntos y excluyen a clienteId y servicioId",
+              "description": "Con clienteExternoEmpresaId y clienteExternoId: los tickets de ese cliente de otro servidor Argos. Los tres van juntos y excluyen a clienteId y servicioId",
               "maxLength": 36,
               "type": "string"
             }
           },
           {
-            "description": "Id del cliente en ese servidor (exige servidorUid). No es clienteId",
+            "description": "Id de la empresa en ese servidor. No es una empresa de Iris",
+            "explode": false,
+            "in": "query",
+            "name": "clienteExternoEmpresaId",
+            "schema": {
+              "description": "Id de la empresa en ese servidor. No es una empresa de Iris",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Id del cliente en ese servidor. No es clienteId",
             "explode": false,
             "in": "query",
             "name": "clienteExternoId",
             "schema": {
-              "description": "Id del cliente en ese servidor (exige servidorUid). No es clienteId",
+              "description": "Id del cliente en ese servidor. No es clienteId",
               "format": "int64",
               "minimum": 0,
               "type": "integer"

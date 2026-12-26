@@ -48,3 +48,35 @@ UPDATE soporte.tickets SET contacto_nombre = @contacto_nombre, contacto_telefono
     version = version + 1, updated_at = now()
 WHERE id = @id AND cliente_externo
 RETURNING *;
+
+-- name: TicketTieneOrdenes :one
+SELECT EXISTS (SELECT 1 FROM campo.ordenes WHERE ticket_id = @ticket_id::bigint);
+
+-- name: BorrarDestinatariosTicket :many
+-- Anonimización: las direcciones a las que se le escribió, menos la que una persona puso a mano
+-- (@conservar). La fila queda (a qué ticket, qué día y si salió); una pendiente ya no se envía.
+UPDATE soporte.correos_salientes c SET destinatario = '',
+    ultimo_error = CASE WHEN strpos(lower(c.ultimo_error), lower(v.destinatario)) > 0 THEN NULL ELSE c.ultimo_error END, updated_at = now()
+FROM (SELECT s.id, s.destinatario FROM soporte.correos_salientes s
+      WHERE s.ticket_id = @ticket_id::bigint AND s.destinatario <> '' AND s.destinatario IS DISTINCT FROM sqlc.narg(conservar)::text FOR UPDATE) v
+WHERE c.id = v.id
+RETURNING v.destinatario::text AS destinatario;
+
+-- name: BorrarRemitentesTicket :exec
+-- Los correos que mandó esa persona al ticket: su dirección y su nombre, y el nombre con que firma en la
+-- conversación. Son los de sus direcciones y los que entraron como mensaje del cliente, menos los del
+-- contacto puesto a mano. El message_id queda (no se importa dos veces).
+WITH suyos AS (
+    UPDATE soporte.correos_entrantes e SET remitente = '', remitente_nombre = '', updated_at = now()
+    WHERE e.ticket_id = @ticket_id::bigint AND e.remitente IS DISTINCT FROM sqlc.narg(conservar)::text
+      AND (e.remitente = ANY(@correos::text[])
+           OR EXISTS (SELECT 1 FROM soporte.ticket_mensajes y WHERE y.id = e.mensaje_id AND y.autor_tipo = 'cliente'))
+    RETURNING e.mensaje_id
+)
+UPDATE soporte.ticket_mensajes m SET autor_nombre = 'Cliente'
+WHERE m.autor_tipo = 'cliente' AND m.id IN (SELECT suyos.mensaje_id FROM suyos);
+
+-- name: TicketsDeFichaExterna :many
+-- Los ids de los tickets de una ficha de otro servidor (el trío), por su índice.
+SELECT ticket_id FROM soporte.ticket_cliente_externo
+WHERE servidor_uid = @servidor_uid AND empresa_remota_id = @empresa_remota_id AND cliente_remoto_id = @cliente_remoto_id;

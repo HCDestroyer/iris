@@ -104,6 +104,68 @@ func (q *Queries) AnonimizarClienteExterno(ctx context.Context, arg AnonimizarCl
 	return result.RowsAffected(), nil
 }
 
+const borrarDestinatariosTicket = `-- name: BorrarDestinatariosTicket :many
+UPDATE soporte.correos_salientes c SET destinatario = '',
+    ultimo_error = CASE WHEN strpos(lower(c.ultimo_error), lower(v.destinatario)) > 0 THEN NULL ELSE c.ultimo_error END, updated_at = now()
+FROM (SELECT s.id, s.destinatario FROM soporte.correos_salientes s
+      WHERE s.ticket_id = $1::bigint AND s.destinatario <> '' AND s.destinatario IS DISTINCT FROM $2::text FOR UPDATE) v
+WHERE c.id = v.id
+RETURNING v.destinatario::text AS destinatario
+`
+
+type BorrarDestinatariosTicketParams struct {
+	TicketID  int64
+	Conservar *string
+}
+
+// Anonimización: las direcciones a las que se le escribió, menos la que una persona puso a mano
+// (@conservar). La fila queda (a qué ticket, qué día y si salió); una pendiente ya no se envía.
+func (q *Queries) BorrarDestinatariosTicket(ctx context.Context, arg BorrarDestinatariosTicketParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, borrarDestinatariosTicket, arg.TicketID, arg.Conservar)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var destinatario string
+		if err := rows.Scan(&destinatario); err != nil {
+			return nil, err
+		}
+		items = append(items, destinatario)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const borrarRemitentesTicket = `-- name: BorrarRemitentesTicket :exec
+WITH suyos AS (
+    UPDATE soporte.correos_entrantes e SET remitente = '', remitente_nombre = '', updated_at = now()
+    WHERE e.ticket_id = $1::bigint AND e.remitente IS DISTINCT FROM $2::text
+      AND (e.remitente = ANY($3::text[])
+           OR EXISTS (SELECT 1 FROM soporte.ticket_mensajes y WHERE y.id = e.mensaje_id AND y.autor_tipo = 'cliente'))
+    RETURNING e.mensaje_id
+)
+UPDATE soporte.ticket_mensajes m SET autor_nombre = 'Cliente'
+WHERE m.autor_tipo = 'cliente' AND m.id IN (SELECT suyos.mensaje_id FROM suyos)
+`
+
+type BorrarRemitentesTicketParams struct {
+	TicketID  int64
+	Conservar *string
+	Correos   []string
+}
+
+// Los correos que mandó esa persona al ticket: su dirección y su nombre, y el nombre con que firma en la
+// conversación. Son los de sus direcciones y los que entraron como mensaje del cliente, menos los del
+// contacto puesto a mano. El message_id queda (no se importa dos veces).
+func (q *Queries) BorrarRemitentesTicket(ctx context.Context, arg BorrarRemitentesTicketParams) error {
+	_, err := q.db.Exec(ctx, borrarRemitentesTicket, arg.TicketID, arg.Conservar, arg.Correos)
+	return err
+}
+
 const clienteExternoParaActualizar = `-- name: ClienteExternoParaActualizar :one
 SELECT ticket_id, es_externo, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, tipo, zona, municipio, telefono, correo, servicio_remoto_id, servicio_codigo, servicio_plan, servicio_estado, leido_en, anonimizado_en, created_at, updated_at FROM soporte.ticket_cliente_externo WHERE ticket_id = $1 FOR UPDATE
 `
@@ -347,6 +409,49 @@ func (q *Queries) GuardarClienteExterno(ctx context.Context, arg GuardarClienteE
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const ticketTieneOrdenes = `-- name: TicketTieneOrdenes :one
+SELECT EXISTS (SELECT 1 FROM campo.ordenes WHERE ticket_id = $1::bigint)
+`
+
+func (q *Queries) TicketTieneOrdenes(ctx context.Context, ticketID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, ticketTieneOrdenes, ticketID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const ticketsDeFichaExterna = `-- name: TicketsDeFichaExterna :many
+SELECT ticket_id FROM soporte.ticket_cliente_externo
+WHERE servidor_uid = $1 AND empresa_remota_id = $2 AND cliente_remoto_id = $3
+`
+
+type TicketsDeFichaExternaParams struct {
+	ServidorUid     uuid.UUID
+	EmpresaRemotaID int64
+	ClienteRemotoID int64
+}
+
+// Los ids de los tickets de una ficha de otro servidor (el trío), por su índice.
+func (q *Queries) TicketsDeFichaExterna(ctx context.Context, arg TicketsDeFichaExternaParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, ticketsDeFichaExterna, arg.ServidorUid, arg.EmpresaRemotaID, arg.ClienteRemotoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var ticket_id int64
+		if err := rows.Scan(&ticket_id); err != nil {
+			return nil, err
+		}
+		items = append(items, ticket_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const ticketsDelClienteExterno = `-- name: TicketsDelClienteExterno :many

@@ -553,7 +553,7 @@ func (q *Queries) ServiciosDeClientesInstantanea(ctx context.Context, arg Servic
 }
 
 const ticketParaOrden = `-- name: TicketParaOrden :one
-SELECT cliente_id, servicio_id FROM soporte.tickets
+SELECT cliente_id, servicio_id, cliente_externo FROM soporte.tickets
 WHERE id = $1 AND coalesce(empresa_id, 0) = $2::bigint AND (cliente_id IS NULL OR cliente_id = ANY ($3::bigint[]))
 `
 
@@ -564,8 +564,9 @@ type TicketParaOrdenParams struct {
 }
 
 type TicketParaOrdenRow struct {
-	ClienteID  *int64
-	ServicioID *int64
+	ClienteID      *int64
+	ServicioID     *int64
+	ClienteExterno bool
 }
 
 // El servicio de un ticket de la empresa y de uno de esos clientes (orden con ticket desde la
@@ -573,6 +574,6 @@ type TicketParaOrdenRow struct {
 func (q *Queries) TicketParaOrden(ctx context.Context, arg TicketParaOrdenParams) (TicketParaOrdenRow, error) {
 	row := q.db.QueryRow(ctx, ticketParaOrden, arg.ID, arg.Empresa, arg.Clientes)
 	var i TicketParaOrdenRow
-	err := row.Scan(&i.ClienteID, &i.ServicioID)
+	err := row.Scan(&i.ClienteID, &i.ServicioID, &i.ClienteExterno)
 	return i, err
 }

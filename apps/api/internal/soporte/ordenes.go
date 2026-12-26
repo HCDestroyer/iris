@@ -33,8 +33,28 @@ type TicketDeOrden struct {
 	ContactoNombre   *string
 	ContactoTelefono *string
 	Asunto           string
-	// ClienteExterno: el ticket es de un cliente de otro servidor Argos (§16): solo visitas de atención.
-	ClienteExterno bool
+}
+
+// TicketSoloAtencion: el ticket es de un cliente de otro servidor Argos (contrato §16) y no lleva órdenes:
+// la visita, con su dirección, llega en la fase F4.
+func TicketSoloAtencion() *nucleo.Problema {
+	return nucleo.ReglaNegocio("ticket_solo_atencion",
+		"El cliente de este ticket es de otro servidor Argos: desde Iris solo se le atiende. La orden de trabajo se crea en su servidor")
+}
+
+// OcultarOrdenDeExterno deja fuera de la auditoría lo que la petición de una orden trae de la persona
+// (dirección, contacto, descripción…) si su ticket es de un cliente externo: la orden se va a rechazar y
+// la auditoría no se puede borrar. Se llama lo primero, antes de cualquier validación que pueda fallar. No
+// decide nada: la orden la rechaza TicketParaOrden, con el ticket bloqueado y el acceso comprobado.
+func OcultarOrdenDeExterno(ctx context.Context, t *auditoria.Tx, ticketID int64) error {
+	f, err := soportebd.New(t).TicketPorID(ctx, ticketID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err == nil && f.ClienteExterno {
+		t.OcultarEntrada("direccion", "lat", "lon", "contacto", "descripcion")
+	}
+	return err
 }
 
 // TicketParaOrden lee el ticket con FOR UPDATE dentro de la transacción del caso de uso de campo
@@ -55,13 +75,16 @@ func TicketParaOrden(ctx context.Context, t *auditoria.Tx, id int64) (TicketDeOr
 	if err := verificarAcceso(ctx, nucleo.PermTicketsVer, f); err != nil {
 		return TicketDeOrden{}, err
 	}
+	if f.ClienteExterno {
+		return TicketDeOrden{}, TicketSoloAtencion()
+	}
 	if f.Estado == EstadoCerrado {
 		return TicketDeOrden{}, nucleo.ReglaNegocio("ticket_cerrado", "El ticket "+f.Numero+" está cerrado")
 	}
 	return TicketDeOrden{
 		ID: f.ID, Numero: f.Numero, Estado: f.Estado, EmpresaID: f.EmpresaID, ClienteID: f.ClienteID,
 		ServicioID: f.ServicioID, ZonaID: f.ZonaID, CuadrillaID: f.CuadrillaID, AsignadoA: f.AsignadoA, Version: f.Version,
-		ContactoNombre: f.ContactoNombre, ContactoTelefono: f.ContactoTelefono, Asunto: f.Asunto, ClienteExterno: f.ClienteExterno,
+		ContactoNombre: f.ContactoNombre, ContactoTelefono: f.ContactoTelefono, Asunto: f.Asunto,
 	}, nil
 }
 

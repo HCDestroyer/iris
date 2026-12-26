@@ -821,44 +821,41 @@ WHERE ($1::bigint IS NULL OR id < $1)
   AND (NOT $8::boolean OR asignado_a IS NULL)
   AND ($9::bigint IS NULL OR cliente_id = $9)
   AND ($10::bigint IS NULL OR servicio_id = $10)
-  -- Historial de un cliente de otro servidor Argos: por (servidor, cliente remoto), nunca por cliente_id.
-  AND ($11::uuid IS NULL OR (cliente_externo AND EXISTS (
-       SELECT 1 FROM soporte.ticket_cliente_externo x
-       WHERE x.ticket_id = tickets.id AND x.servidor_uid = $11::uuid
-         AND x.cliente_remoto_id = $12::bigint)))
-  AND ($13::bigint IS NULL OR cuadrilla_id = $13)
-  AND ($14::bigint IS NULL OR ticket_padre_id = $14)
-  AND ($15::text IS NULL OR numero ILIKE '%' || $15 || '%' OR asunto ILIKE '%' || $15 || '%'
-       OR contacto_nombre ILIKE '%' || $15 || '%')
-  AND ($16::boolean
-       OR zona_id = ANY($17::bigint[])
-       OR cuadrilla_id = ANY($18::bigint[])
-       OR ($19::bigint IS NOT NULL AND asignado_a = $19))
+  -- Historial de un cliente de otro servidor Argos: sus tickets, ya resueltos por el trío
+  -- (TicketsDeFichaExterna), nunca por cliente_id. null = sin ese filtro.
+  AND ($11::bigint[] IS NULL OR id = ANY($11::bigint[]))
+  AND ($12::bigint IS NULL OR cuadrilla_id = $12)
+  AND ($13::bigint IS NULL OR ticket_padre_id = $13)
+  AND ($14::text IS NULL OR numero ILIKE '%' || $14 || '%' OR asunto ILIKE '%' || $14 || '%'
+       OR contacto_nombre ILIKE '%' || $14 || '%')
+  AND ($15::boolean
+       OR zona_id = ANY($16::bigint[])
+       OR cuadrilla_id = ANY($17::bigint[])
+       OR ($18::bigint IS NOT NULL AND asignado_a = $18))
 ORDER BY id DESC
-LIMIT $20
+LIMIT $19
 `
 
 type ListarTicketsParams struct {
-	AntesDe         *int64
-	TodasEmpresas   bool
-	EmpresaID       *int64
-	Estados         []string
-	Prioridades     []string
-	CategoriaID     *int64
-	AsignadoA       *int64
-	SinAsignar      bool
-	ClienteID       *int64
-	ServicioID      *int64
-	ServidorUid     pgtype.UUID
-	ClienteRemotoID *int64
-	CuadrillaID     *int64
-	TicketPadreID   *int64
-	Q               *string
-	AlcanceGlobal   bool
-	Zonas           []int64
-	Cuadrillas      []int64
-	ActorID         *int64
-	Limite          int32
+	AntesDe       *int64
+	TodasEmpresas bool
+	EmpresaID     *int64
+	Estados       []string
+	Prioridades   []string
+	CategoriaID   *int64
+	AsignadoA     *int64
+	SinAsignar    bool
+	ClienteID     *int64
+	ServicioID    *int64
+	Externos      []int64
+	CuadrillaID   *int64
+	TicketPadreID *int64
+	Q             *string
+	AlcanceGlobal bool
+	Zonas         []int64
+	Cuadrillas    []int64
+	ActorID       *int64
+	Limite        int32
 }
 
 // Más recientes primero (cursor: id). El alcance limita a zonas, cuadrillas o lo asignado al actor.
@@ -874,8 +871,7 @@ func (q *Queries) ListarTickets(ctx context.Context, arg ListarTicketsParams) ([
 		arg.SinAsignar,
 		arg.ClienteID,
 		arg.ServicioID,
-		arg.ServidorUid,
-		arg.ClienteRemotoID,
+		arg.Externos,
 		arg.CuadrillaID,
 		arg.TicketPadreID,
 		arg.Q,

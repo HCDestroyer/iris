@@ -204,6 +204,11 @@ func nuevoCrearOrdenConv(m *Modulo) *CrearOrdenConv {
 	k.final = auditoria.Nuevo(auditoria.Caso[EntradaOrdenConv, VinculoCreado]{
 		Accion: "conversaciones.crear_orden", Permiso: nucleo.PermOrdenesCrear,
 		Logica: func(ctx context.Context, t *auditoria.Tx, in EntradaOrdenConv) (VinculoCreado, error) {
+			if in.TicketID != nil {
+				if err := soporte.OcultarOrdenDeExterno(ctx, t, *in.TicketID); err != nil {
+					return VinculoCreado{}, err
+				}
+			}
 			var v VinculoConversacion
 			d, err := m.accionConvDe(ctx, t, "conversaciones.crear_orden", in.ID, 0, func(a alcanceConv, q *mensajeriabd.Queries, c *mensajeriabd.MensajeriaConversacion) error {
 				// Quién la pide (§3.5): el titular, o un contacto con «reportar» sobre un servicio suyo
@@ -229,6 +234,9 @@ func nuevoCrearOrdenConv(m *Modulo) *CrearOrdenConv {
 						}
 						if err != nil {
 							return err
+						}
+						if tk.ClienteExterno {
+							return soporte.TicketSoloAtencion()
 						}
 						ticketCliente, ticketServicio = tk.ClienteID, tk.ServicioID
 						if servicio == nil {
