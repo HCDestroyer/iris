@@ -76,6 +76,7 @@ Contrato entre el botón «?» de cada pantalla (`BotonManual({ clave })` de `@i
 | `/cuenta/mfa` | `cuenta/mfa` | `docs/manual/cuenta/mfa.md` |
 | `/cuenta` | `cuenta/perfil` | `docs/manual/cuenta/perfil.md` |
 | `/despacho` | `despacho/tablero` | `docs/manual/despacho/tablero.md` |
+| `/directorio` | `directorio/clientes` | `docs/manual/directorio/clientes.md` |
 | `/encuestas` | `encuestas/lista` | `docs/manual/encuestas/lista.md` |
 | `/equipo` | `equipo/chat` | `docs/manual/equipo/chat.md` |
 | `/` | `inicio/tablero` | `docs/manual/inicio/tablero.md` |

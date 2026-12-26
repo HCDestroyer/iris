@@ -24,6 +24,7 @@ import { BuscadorGlobal } from "./buscador-global";
 import { CuentaEncabezado, ProveedorCuenta, textoRol } from "./cuenta/menu-usuario";
 import { BotonAvisos } from "./barra-superior";
 import { AccesosRapidos, EstadoSistema } from "./marco/encabezado";
+import { ProveedorDirectorio } from "./directorio/proveedor";
 import { BotonChatEquipo, PanelChatEquipo } from "./chat/panel-chat";
 import { ProveedorChatEquipo, useChatEquipo } from "./chat/proveedor";
 import { MigasPanel, ProveedorMigas } from "./migas-panel";
@@ -130,7 +131,10 @@ export function Panel({ children }: { children: ReactNode }) {
                         ) : elegir ? (
                             <ElegirEmpresa motivo={noPermitida ? "no_permitida" : undefined} />
                         ) : (
-                            <div key={clave}>{children}</div>
+                            <div key={clave}>
+                                {/* La búsqueda del Directorio sigue en memoria al ir a «Nuevo ticket» y volver; se va con la empresa. */}
+                                <ProveedorDirectorio>{children}</ProveedorDirectorio>
+                            </div>
                         )}
                     </Estructura>
                 </ProveedorResumenTickets>

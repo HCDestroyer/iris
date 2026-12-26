@@ -22,6 +22,7 @@ import {
     PERMISO_DIRECTORIO,
     refDeFicha,
     type ClienteExterno,
+    type RefExterna,
     type Refresco,
 } from "@/lib/directorio/directorio";
 import { useEmpresaPantalla } from "@/lib/empresa-pantalla";
@@ -262,20 +263,29 @@ function Llamar({ telefono, nombre }: { telefono: Telefono; nombre: string }) {
 const LIMITE_ANTERIORES = 50;
 
 /** Los otros tickets del mismo cliente, con el enlace a la bandeja filtrada. */
-function Anteriores({ ticketId, externo: x }: { ticketId: number; externo: ClienteExterno }) {
+function Anteriores({ ticketId, externo: x }: { ticketId: number | null; externo: RefExterna }) {
     const { puede } = useSesion();
     if (!puede(["tickets.ver"])) return null;
     return <ConteoAnteriores ticketId={ticketId} externo={x} />;
 }
 
-function ConteoAnteriores({ ticketId, externo: x }: { ticketId: number; externo: ClienteExterno }) {
+/** Los tickets que Iris ya tiene de ese cliente (vista rápida del Directorio). */
+export function TicketsDelExterno({ externo }: { externo: RefExterna }) {
+    return (
+        <div className="text-[0.8125rem] empty:hidden">
+            <Anteriores ticketId={null} externo={externo} />
+        </div>
+    );
+}
+
+function ConteoAnteriores({ ticketId, externo: x }: { ticketId: number | null; externo: RefExterna }) {
     const lectura = useLectura((signal) => resolver(api().GET("/api/v1/tickets", { params: { query: { ...consultaExterna(x), limit: LIMITE_ANTERIORES } }, signal })));
     if (lectura.estado === "cargando") return <Cargando texto="Leyendo sus tickets…" visible />;
     if (lectura.estado === "error") return <ErrorLectura error={lectura.error} que="los tickets anteriores" reintentar={lectura.reintentar} />;
     const otros = (lectura.datos.data ?? []).filter((t) => t.id !== ticketId);
-    if (otros.length === 0) return <span data-testid="tickets-anteriores">Sin otros tickets</span>;
+    if (otros.length === 0) return <span data-testid="tickets-anteriores">{ticketId === null ? "Sin tickets anteriores" : "Sin otros tickets"}</span>;
     const mas = lectura.datos.nextCursor !== null;
-    const anteriores = otros.every((t) => t.id < ticketId);
+    const anteriores = ticketId === null || otros.every((t) => t.id < ticketId);
     return (
         <Link href={enlaceHistorialExterno(x)} className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline" data-testid="tickets-anteriores">
             <History aria-hidden className="size-3.5" />

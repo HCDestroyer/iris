@@ -2,7 +2,7 @@ import type { Schema } from "@iris/contratos";
 import { coincideBusqueda } from "@iris/ui";
 import { CircleUserRound, ClipboardList, Handshake, LifeBuoy, UserRound, type LucideIcon } from "lucide-react";
 import { ajustesPermitidos, tituloGrupo, type ContextoAjustes } from "../ajustes/catalogo";
-import { menuVisible, tieneAlguno, type Permiso } from "../menu";
+import { menuVisible, tieneAlguno, type AlcanceMenu, type Permiso } from "../menu";
 import { contactoConServidor } from "../directorio/directorio";
 
 /*
@@ -43,7 +43,7 @@ export function normalizar(texto: string): string {
  * Pantallas que el usuario puede abrir: el menú, las de Ajustes (del mismo catálogo que la lista de
  * Ajustes, con su grupo y sus palabras clave) y su perfil.
  */
-export function pantallasVisibles(permisos: readonly Permiso[], alcance: Omit<ContextoAjustes, "permisos">): ResultadoBusqueda[] {
+export function pantallasVisibles(permisos: readonly Permiso[], alcance: Omit<ContextoAjustes, "permisos"> & Pick<AlcanceMenu, "directorio">): ResultadoBusqueda[] {
     const menu = menuVisible(permisos, alcance).map((e) => ({ id: `pantalla:${e.href}`, etiqueta: e.etiqueta, icono: e.icono, href: e.href }));
     const ajustes = ajustesPermitidos({ ...alcance, permisos }).map((p) => ({
         id: `pantalla:${p.href}`,

@@ -259,6 +259,11 @@
     --tw-ring-offset-shadow: 0 0 transparent;
 }
 
+/* Caja de búsqueda: el foco lo pinta el grupo completo, no además el `<input>` de adentro. */
+.search-field__input:focus-visible {
+    outline: none;
+}
+
 /*
  * Campos de fecha y hora (`CampoFecha`, `CampoHora`, `SelectorFecha`): el grupo de segmentos de
  * HeroUI (`.date-input-group`) con el mismo aspecto que `.input` (`Campo`): el contorno índigo del

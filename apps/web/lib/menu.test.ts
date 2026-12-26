@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { accesosIsla, entradaActiva, GRUPOS, MENU, menuAgrupado, menuVisible, perfilIsla, type Permiso } from "./menu";
+import { accesosIsla, alcanceDe, entradaActiva, GRUPOS, MENU, menuAgrupado, menuVisible, perfilIsla, type Permiso } from "./menu";
 
 /** Quien opera en todas las empresas (el alcance de siempre en estas pruebas). */
 const GLOBAL = { todasLasEmpresas: true, sinConector: false };
@@ -48,6 +48,15 @@ describe("menú por permisos", () => {
             expect(entrada?.proximamente).toBeUndefined();
             expect(menuVisible(["tickets.ver"], GLOBAL).map((e) => e.href)).not.toContain(href);
         }
+    });
+
+    it("Directorio: con clientes.directorio y si `GET /yo` dice que la instalación lo tiene, tras Conversaciones", () => {
+        const con = { ...GLOBAL, directorio: true };
+        expect(menuVisible(["clientes.directorio"], GLOBAL).map((e) => e.href)).not.toContain("/directorio");
+        expect(menuVisible(["clientes.ver"], con).map((e) => e.href)).not.toContain("/directorio");
+        const atencion = menuVisible(["clientes.directorio", "tickets.ver", "conversaciones.ver"], con).filter((e) => e.grupo === "atencion").map((e) => e.href);
+        expect(atencion.slice(0, 3)).toEqual(["/tickets", "/conversaciones", "/directorio"]);
+        expect([alcanceDe({ directorio: true }).directorio, alcanceDe({}).directorio]).toEqual([true, false]);
     });
 
     it("tickets.ver muestra Tickets", () => {

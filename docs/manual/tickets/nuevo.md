@@ -11,22 +11,17 @@ Registrar un caso de soporte cuando el cliente llama, escribe o se acerca. Es un
 3. Elige **Categoría** y **Prioridad**. La categoría define el plazo de SLA.
 4. En **Descripción** cuenta el problema. Es el primer mensaje público del ticket.
 5. En **Cliente en Argos**, busca al cliente y elige su servicio.
-6. Si no aparece, puede ser cliente de otro servidor Argos: pulsa **Buscar en otros Argos** (más abajo se explica).
+6. Si es cliente de otro servidor Argos, búscalo en el [Directorio de clientes](/manual/directorio/clientes) y pulsa ahí **Crear ticket**.
 7. Si no es cliente de Argos, deja el cliente vacío y llena **Datos de contacto**: nombre, teléfono o correo.
 8. Pulsa **Crear ticket**. Se abre su ficha.
 
-### Clientes de otros servidores Argos
+### Si vienes del Directorio de clientes
 
-Si tu empresa tiene varios servidores Argos, puedes abrirle un ticket a un cliente de cualquiera de ellos.
-
-1. Escribe el nombre, el teléfono completo o el código. Iris busca solo en tu Argos.
-2. Pulsa **Buscar en otros Argos**. Los resultados salen agrupados por servidor.
-3. Fíjate en el **servidor** y en la **empresa** antes de elegir: el mismo número de cliente puede ser otra persona en otro servidor. **Mismo cliente en otra empresa** es la misma persona con servicios en dos empresas de ese servidor: elige la del servicio con el problema.
-4. Elige al cliente y, si tiene varios, su servicio. Iris lee su ficha en ese momento.
+El cliente ya viene puesto, con su servidor, su empresa y su servicio.
 
 - **Solo atención:** puedes atender y dar seguimiento. Las visitas, los cobros, las activaciones y los equipos se hacen en su Argos.
-- Los resultados muestran solo los últimos 4 números del teléfono. La **dirección** se ve al elegirlo y no se guarda en Iris.
-- **No respondió:** ese servidor no contestó. Pulsa **Reintentar** a su lado: se repite solo la búsqueda en ese servidor. Mientras falte uno, el cliente puede estar ahí.
+- **Cambiar cliente** te regresa al Directorio, con los resultados que tenías.
+- La dirección se lee en ese momento y no se guarda en Iris.
 
 ## Qué significa cada estado
 
@@ -42,19 +37,19 @@ Iris te pregunta antes de descartar lo que escribiste.
 Si lo abriste desde el aviso de una llamada, el ticket se liga a esa llamada. Si la llamada no se pudo agregar, Iris te avisa y puedes agregarla desde la ficha del cliente.
 
 **No encuentro al cliente.**
-Prueba con **Buscar en otros Argos**. Si Iris no está conectado a Argos, captura el contacto a mano.
+Aquí salen solo los de tu Argos. Si puede ser de otro servidor, búscalo en el [Directorio de clientes](/manual/directorio/clientes). Si Iris no está conectado a Argos, captura el contacto a mano.
 
-**No veo «Buscar en otros Argos».**
-Falta el permiso `clientes.directorio` o el permiso `clientes.ver` (sin este último no aparece el buscador de clientes), o tu Argos no tiene encendida la búsqueda entre servidores. Si en su lugar sale un aviso, dice qué hace falta (por ejemplo, vincular tu usuario de Argos).
+**No se pudo leer la ficha del cliente.**
+Su servidor no respondió, o no tienes permiso para leerla. Si aparece **Reintentar**, púlsalo; si no, vuelve al Directorio y elige otro.
 
 **Dice que el cliente ya no está en esa empresa.**
-Su servicio pasó a otra empresa de ese servidor mientras lo elegías. Búscalo otra vez y elige la que salga.
+Su servicio pasó a otra empresa de ese servidor mientras lo elegías. Vuelve al Directorio, búscalo otra vez y elige la que salga.
 
 **Dice que hice demasiadas búsquedas.**
-Los servidores ponen un límite. El botón te dice cuánto falta para volver a buscar.
+Los servidores ponen un límite. El botón te dice cuánto falta para volver a intentarlo.
 
 ## Permisos necesarios
 
 - `tickets.crear`. Lo tienen **Soporte**, **Supervisor** y **Despacho**.
 - Buscar clientes en tu Argos: `clientes.ver`. Sin él no aparece el buscador y se captura el contacto a mano.
-- Buscar en otros servidores Argos: `clientes.directorio`, además de `clientes.ver`. Los dos los tienen **Administrador** y **Supervisor**. Además, tu usuario de Argos debe estar vinculado y tener permiso allá.
+- Cliente de otro servidor Argos: `clientes.directorio` (ver [Directorio de clientes](/manual/directorio/clientes)).

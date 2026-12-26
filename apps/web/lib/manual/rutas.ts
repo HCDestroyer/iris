@@ -94,6 +94,7 @@ export const RUTAS_PANEL: readonly string[] = [
     "/cuenta",
     "/cuenta/mfa",
     "/despacho",
+    "/directorio",
     "/encuestas",
     "/equipo",
     "/mapa",

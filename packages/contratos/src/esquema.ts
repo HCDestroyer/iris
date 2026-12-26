@@ -26093,6 +26093,8 @@ export interface components {
              * @enum {string}
              */
             actor: "usuario" | "token" | "integracion";
+            /** @description Puedes ver el Directorio de clientes de los otros servidores Argos: es tu sesión de persona, tienes clientes.directorio y la instalación lo tiene (contrato y capacidad). Sale de la base, sin preguntarle a Argos; si además se puede buscar ahora, lo dice GET /directorio/servidores */
+            directorio?: boolean;
             /** @description Empresa activa de esta petición (X-Iris-Empresa o la única disponible); ausente si no hay */
             empresaActiva?: components["schemas"]["EmpresaResumen"];
             /** @description Empresas en que puede operar (todas las registradas si tiene empresas.todas) */

@@ -6,6 +6,7 @@
 package identidad
 
 import (
+	"context"
 	"net/netip"
 	"sync/atomic"
 	"time"
@@ -74,6 +75,10 @@ type Config struct {
 	// (cmd/iris lo cablea con el conector Argos). nil = no se valida (se audita
 	// cliente_validado=false).
 	ValidarCliente ValidadorCliente
+	// HayDirectorio dice si la instalación tiene el directorio de clientes entre varios Argos
+	// (contrato argosisp.md §16.2). Lo lee de la base, sin llamar a Argos: GET /yo lo da en cada carga
+	// del panel. cmd/iris lo cablea con el conector Argos; nil = no lo tiene.
+	HayDirectorio func(ctx context.Context, t *auditoria.Tx) (bool, error)
 	// VigenciaAccesoPortal: vida del ticket de acceso (60 s, un solo uso).
 	VigenciaAccesoPortal time.Duration
 	// PortalTope: canjes fallidos del portal (de todos, no por IP) por PortalVentanaTope a partir

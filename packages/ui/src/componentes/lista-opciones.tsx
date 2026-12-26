@@ -23,12 +23,14 @@ export type PropsListaOpciones = {
     autoFocus?: boolean;
     /** `filas`: sin caja por opción, separadas con una línea (dentro de una caja que ya tiene borde). */
     variante?: "tarjetas" | "filas";
+    /** `valor` de la que está abierta al lado (vista rápida): queda resaltada. */
+    activa?: string | null;
     className?: string;
 };
 
 const CLASE_OPCION = {
     tarjetas: "rounded-md border border-border bg-background p-3 data-[hovered=true]:border-primary/60 data-[focused=true]:border-primary data-[focused=true]:bg-primary/10",
-    filas: "w-full grid-cols-[minmax(0,1fr)] rounded-none px-3.5 py-3 data-[hovered=true]:bg-primary/5 data-[focused=true]:bg-primary/10",
+    filas: "w-full grid-cols-[minmax(0,1fr)] rounded-none px-4 py-3 data-[hovered=true]:bg-primary/5 data-[focused=true]:bg-primary/10",
 };
 
 /**
@@ -36,7 +38,7 @@ const CLASE_OPCION = {
  * búsqueda por letra, Enter o clic eligen. Para escoger entre pocas tarjetas con detalle (el
  * servicio de un cliente); para un campo de formulario, `Selector`.
  */
-export function ListaOpciones({ etiqueta, opciones, alElegir, autoFocus, variante = "tarjetas", className }: PropsListaOpciones) {
+export function ListaOpciones({ etiqueta, opciones, alElegir, autoFocus, variante = "tarjetas", activa = null, className }: PropsListaOpciones) {
     return (
         <ListBox
             data-slot="lista-opciones"
@@ -51,7 +53,8 @@ export function ListaOpciones({ etiqueta, opciones, alElegir, autoFocus, variant
                 <ListBox.Item
                     id={o.valor}
                     textValue={o.texto}
-                    className={cn("grid cursor-pointer gap-1 text-sm", CLASE_OPCION[variante])}
+                    className={cn("grid cursor-pointer gap-1 text-sm", CLASE_OPCION[variante], o.valor === activa && "bg-primario-suave")}
+                    data-activa={o.valor === activa || undefined}
                 >
                     {o.contenido}
                 </ListBox.Item>

@@ -850,6 +850,8 @@ pregunta a los demás. Solo lectura y atención: nada entra en `integracion.argo
   y los tokens de API reciben 403 `solo_personas` aunque su rol lo tenga. Las variantes de demo no lo llevan.
 - **Falla cerrado:** conector activo, contrato ≥ 0.20.0 informado por Argos **y** por Iris, y
   `capacidades.directorio_clientes: true` leído de `GET …/estado` (`conectores.capacidad_directorio`).
+- **Para el menú:** `GET /yo` trae `directorio: true` si la persona tiene el permiso y se cumple lo de arriba
+  (`HayDirectorio`: solo lee la base, sin llamar a Argos). No dice nada del vínculo ni del alcance de la persona.
 - **Validación:** la ficha tiene que ser exactamente la pedida (uid, empresa y cliente) o no se usa ni un dato. En
   la búsqueda, una fila que no se entiende o de un servidor no pedido se descarta y `completa` pasa a `false`. Un
   servidor sin `propio` se trata como el propio. Los errores de Argos se traducen por su código; su texto no se copia

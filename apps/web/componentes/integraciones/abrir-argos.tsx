@@ -68,13 +68,13 @@ export function BotonAbrirArgos({ destino, respaldo }: { destino: DestinoArgos; 
  * contraseña de Argos y crea el vínculo que autoriza aprobar y rechazar boletas. Iris no sabe si el
  * vínculo ya existe: por eso el botón está siempre.
  */
-export function BotonVincularArgos({ alAbrir, className, tamano = "sm" }: { alAbrir?: () => void; className?: string; tamano?: "sm" | "md" }) {
+export function BotonVincularArgos({ alAbrir, className, tamano = "sm", variante = "secundario" }: { alAbrir?: () => void; className?: string; tamano?: "sm" | "md"; variante?: "primario" | "secundario" }) {
     const { estado, abrir } = useAbrirArgos(undefined, useOrigenArgos());
     return (
         <div className={cn("grid min-w-0 gap-1.5", className)} data-slot="vincular-argos">
             <div>
                 <Boton
-                    variante="secundario"
+                    variante={variante}
                     tamano={tamano}
                     disabled={estado.tipo === "abriendo"}
                     onClick={async () => {

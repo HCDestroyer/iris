@@ -1,9 +1,8 @@
 "use client";
 
 import { Autocompletar, Aviso, Boton, Cargando, InsigniaEstado, ListaOpciones } from "@iris/ui";
-import { ArrowLeft, Building2, History, MapPin, Phone, PlugZap, RotateCw, Search, Server, UserRound, X } from "lucide-react";
+import { ArrowLeft, Building2, History, MapPin, Phone, PlugZap, RotateCw, Search, UserRound, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { CajaOtrosArgos, ConfirmarExterno, ExternoElegido, ResultadosDirectorio, useBusquedaDirectorio, useDirectorio, type GrupoPropio } from "@/componentes/clientes/directorio";
 import { LineaServicio } from "@/componentes/clientes/linea-servicio";
 import { api, resolver } from "@/lib/api/cliente";
 import { ErrorApi, mensajeDeError } from "@/lib/api/errores";
@@ -25,7 +24,6 @@ import {
 } from "@/lib/clientes/selector";
 import { etiquetaServicio } from "@/lib/datos/servicio";
 import { useDiferido } from "@/lib/diferido";
-import { cuantosClientes, nombresServidores, type ClienteDirectorio, type SeleccionExterna } from "@/lib/directorio/directorio";
 import { useSesion } from "@/lib/sesion";
 
 export type { ClienteResumen, SeleccionCliente, ServicioCliente } from "@/lib/clientes/selector";
@@ -46,12 +44,6 @@ type PropsSelector = {
      * silencio.
      */
     alBuscarSinElegir?: (motivo: string | null) => void;
-    /**
-     * Clientes de otros servidores Argos (contrato §16), solo atención: con esto y `clientes.directorio`
-     * ofrece «Buscar en otros Argos». Va aparte de `valor` porque NO es un cliente de este Argos: su
-     * número nunca se manda como `clienteId`. Solo uno de los dos está elegido a la vez.
-     */
-    externo?: { valor: SeleccionExterna | null; alCambiar: (valor: SeleccionExterna | null) => void };
 };
 
 export const MOTIVO_BUSQUEDA_SIN_ELEGIR = "Elige un cliente de la lista o borra la búsqueda.";
@@ -66,12 +58,10 @@ export const MOTIVO_CAMBIAR_CLIENTE = "Elige el otro cliente o pulsa «Dejar el 
  * Al elegir, confirma contra la ficha y, si el cliente tiene varios servicios, pide cuál
  * (`ListaOpciones`, HeroUI `ListBox`). Los errores van bajo el campo con «Reintentar».
  */
-export function SelectorCliente({ valor, alCambiar, alConectorApagado, alBuscarSinElegir, etiqueta = "Cliente", ayuda, error, externo }: PropsSelector) {
+export function SelectorCliente({ valor, alCambiar, alConectorApagado, alBuscarSinElegir, etiqueta = "Cliente", ayuda, error }: PropsSelector) {
     const [cambiando, setCambiando] = useState(false);
     const [aMedias, setAMedias] = useState<string | null>(null);
-    const otro = externo?.valor ?? null;
-    const elegido = otro?.ficha.nombre ?? valor?.cliente.nombre;
-    const motivo = elegido !== undefined && !cambiando ? null : elegido !== undefined ? MOTIVO_CAMBIAR_CLIENTE : aMedias;
+    const motivo = valor && !cambiando ? null : valor ? MOTIVO_CAMBIAR_CLIENTE : aMedias;
     const avisoRef = useRef(alBuscarSinElegir);
     useEffect(() => {
         avisoRef.current = alBuscarSinElegir;
@@ -79,15 +69,11 @@ export function SelectorCliente({ valor, alCambiar, alConectorApagado, alBuscarS
     useEffect(() => {
         avisoRef.current?.(motivo);
     }, [motivo]);
-    if ((valor || otro) && !cambiando) {
+    if (valor && !cambiando) {
         return (
             <div className="grid gap-1.5" data-testid="selector-cliente">
                 <span className="text-sm font-medium">{etiqueta}</span>
-                {otro ? (
-                    <ExternoElegido seleccion={otro} alCambiar={() => setCambiando(true)} alQuitar={() => externo?.alCambiar(null)} />
-                ) : valor ? (
-                    <ClienteElegido seleccion={valor} alCambiar={() => setCambiando(true)} alQuitar={() => alCambiar(null)} />
-                ) : null}
+                <ClienteElegido seleccion={valor} alCambiar={() => setCambiando(true)} alQuitar={() => alCambiar(null)} />
                 {error ? (
                     <p className="text-sm text-error" role="alert">
                         {error}
@@ -104,22 +90,12 @@ export function SelectorCliente({ valor, alCambiar, alConectorApagado, alBuscarS
                 error={error}
                 enfocar={cambiando}
                 alAMedias={setAMedias}
-                {...(elegido !== undefined ? { elegido } : {})}
+                {...(valor ? { elegido: valor.cliente.nombre } : {})}
                 alElegir={(s) => {
-                    externo?.alCambiar(null);
                     alCambiar(s);
                     setCambiando(false);
                 }}
-                {...(externo
-                    ? {
-                          alElegirExterno: (s: SeleccionExterna) => {
-                              alCambiar(null);
-                              externo.alCambiar(s);
-                              setCambiando(false);
-                          },
-                      }
-                    : {})}
-                {...(elegido !== undefined ? { alCancelar: () => setCambiando(false) } : {})}
+                {...(valor ? { alCancelar: () => setCambiando(false) } : {})}
                 {...(alConectorApagado ? { alConectorApagado } : {})}
             />
         </div>
@@ -157,7 +133,7 @@ function ClienteElegido({ seleccion, alCambiar, alQuitar }: { seleccion: Selecci
 }
 
 type Estado =
-    | { q: string; tipo: "listo"; datos: ClienteResumen[]; stale: boolean; hayMas?: boolean; servicioIP?: number | null; sinPermisoIP?: boolean }
+    | { q: string; tipo: "listo"; datos: ClienteResumen[]; stale: boolean; servicioIP?: number | null; sinPermisoIP?: boolean }
     | { q: string; tipo: "error"; error: unknown };
 
 /**
@@ -179,7 +155,7 @@ async function buscarClientes(q: string, signal: AbortSignal, porIP: boolean): P
         }
     }
     const r = await resolver(api().GET("/api/v1/clientes", { params: { query: { q: q.slice(0, 100), limit: 8, servicios: true } }, signal }));
-    return { q, tipo: "listo", datos: r.data ?? [], stale: r.stale, hayMas: r.nextCursor !== null };
+    return { q, tipo: "listo", datos: r.data ?? [], stale: r.stale };
 }
 
 function Busqueda({
@@ -190,7 +166,6 @@ function Busqueda({
     elegido,
     alAMedias,
     alElegir,
-    alElegirExterno,
     alCancelar,
     alConectorApagado,
 }: {
@@ -202,8 +177,6 @@ function Busqueda({
     elegido?: string;
     alAMedias: (motivo: string | null) => void;
     alElegir: (s: SeleccionCliente) => void;
-    /** Con él se puede buscar en otros servidores Argos. */
-    alElegirExterno?: (s: SeleccionExterna) => void;
     alCancelar?: () => void;
     alConectorApagado?: (apagado: boolean) => void;
 }) {
@@ -217,9 +190,6 @@ function Busqueda({
     const [estado, setEstado] = useState<Estado | null>(null);
     const [intento, setIntento] = useState(0);
     const [pendiente, setPendiente] = useState<{ elegido: ClienteReciente; servicioIP: number | null | undefined } | null>(null);
-    const { estado: directorio, reintentar: releerDirectorio } = useDirectorio(alElegirExterno !== undefined);
-    const otros = useBusquedaDirectorio();
-    const [externoPendiente, setExternoPendiente] = useState<ClienteDirectorio | null>(null);
     const apagadoRef = useRef(alConectorApagado);
     useEffect(() => {
         apagadoRef.current = alConectorApagado;
@@ -227,7 +197,7 @@ function Busqueda({
     // Con el conector apagado no hay cliente que elegir: la pantalla pide el contacto y lo escrito
     // no bloquea el envío.
     const conectorApagado = estado?.tipo === "error" && estado.error instanceof ErrorApi && estado.error.codigo === "conector_apagado";
-    const aMedias = pendiente || externoPendiente ? MOTIVO_CONFIRMAR_CLIENTE : texto.trim() !== "" && !conectorApagado ? MOTIVO_BUSQUEDA_SIN_ELEGIR : null;
+    const aMedias = pendiente ? MOTIVO_CONFIRMAR_CLIENTE : texto.trim() !== "" && !conectorApagado ? MOTIVO_BUSQUEDA_SIN_ELEGIR : null;
     useEffect(() => {
         alAMedias(aMedias);
     }, [alAMedias, aMedias]);
@@ -267,16 +237,6 @@ function Busqueda({
         return <ConfirmarCliente elegido={pendiente.elegido} servicioIP={pendiente.servicioIP} alVolver={() => setPendiente(null)} alTerminar={terminar} />;
     }
 
-    if (externoPendiente && alElegirExterno) {
-        return <ConfirmarExterno elegido={externoPendiente} espera={otros.espera} esperar={otros.esperar} alVolver={() => setExternoPendiente(null)} alTerminar={alElegirExterno} />;
-    }
-
-    // Lo de otros servidores es de un texto exacto: al escribir otra cosa se descarta, también lo que
-    // venga en camino. Nunca se busca allá al escribir, solo al pulsar el botón.
-    const escribir = (nuevo: string) => {
-        if (nuevo.trim() !== texto.trim()) otros.limpiar();
-        setTexto(nuevo);
-    };
     const corta = q.length < MIN_BUSQUEDA;
     const vigente = estado && estado.q === q && !corta ? estado : null;
     const escribiendo = texto.trim() !== q;
@@ -307,18 +267,6 @@ function Busqueda({
         </span>
     );
 
-    // En otros servidores se busca por nombre, teléfono o código: con una IP no se ofrece.
-    const escrito = texto.trim();
-    const ofrecer = directorio.tipo !== "oculto" && escrito.length >= MIN_BUSQUEDA && !esIP(escrito) && otros.estado === null;
-    const puedeBuscarOtros = ofrecer && directorio.tipo === "listo" && directorio.datos.disponible && otros.espera === 0;
-    const servidores = directorio.tipo === "listo" ? (directorio.datos.servidores ?? []).map((s) => s.nombre) : [];
-    const propio: GrupoPropio = {
-        detalle: vigente?.tipo === "listo" && vigente.datos.length > 0 ? cuantosClientes(vigente.datos.length, vigente.hayMas) : null,
-        opciones: vigente?.tipo === "listo" ? vigente.datos.map((c) => ({ valor: String(c.id), texto: `${c.nombre}, ${c.codigo}`, contenido: <OpcionCliente cliente={c} /> })) : [],
-        nota: buscando ? <Cargando texto="Buscando clientes…" visible /> : vigente?.tipo === "error" ? "No se pudo buscar en este Argos." : "Ningún cliente coincide en este Argos.",
-        alElegir: elegir,
-    };
-
     return (
         <>
             <Autocompletar
@@ -329,7 +277,7 @@ function Busqueda({
                 maxLength={100}
                 autoFocus={enfocar}
                 texto={texto}
-                alBuscar={escribir}
+                alBuscar={setTexto}
                 valor={null}
                 alCambiar={elegir}
                 cargando={buscando}
@@ -345,23 +293,6 @@ function Busqueda({
                     ) : undefined
                 }
                 opciones={lista.map((c) => ({ valor: String(c.id), etiqueta: c.nombre, contenido: <OpcionCliente cliente={c} /> }))}
-                accionFinal={
-                    puedeBuscarOtros
-                        ? {
-                              etiqueta: "Buscar en otros Argos",
-                              contenido: (
-                                  <span className="flex items-center gap-2 py-1 text-sm">
-                                      <Server aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                                      <span className="grid">
-                                          <span className="font-medium">Buscar en otros Argos</span>
-                                          <span className="text-xs text-muted-foreground">{`¿No está aquí? Puede ser cliente de ${nombresServidores(servidores)}.`}</span>
-                                      </span>
-                                  </span>
-                              ),
-                              alElegir: () => otros.buscar(escrito),
-                          }
-                        : undefined
-                }
                 ayuda={ayuda}
                 error={error}
             />
@@ -369,8 +300,6 @@ function Busqueda({
             {vigente?.tipo === "listo" && vigente.stale ? (
                 <InsigniaEstado tono="warning" icono={History} texto="Desactualizado: Argos no respondió, resultados de la copia local" className="justify-self-start whitespace-normal" />
             ) : null}
-            {ofrecer ? <CajaOtrosArgos directorio={directorio} espera={otros.espera} alBuscar={() => otros.buscar(escrito)} alReintentar={releerDirectorio} /> : null}
-            <ResultadosDirectorio propio={propio} busqueda={otros} servidores={servidores} alElegir={setExternoPendiente} />
             {alCancelar ? (
                 <>
                     {elegido ? (

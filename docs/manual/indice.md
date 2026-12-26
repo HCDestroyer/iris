@@ -15,6 +15,7 @@ Cada pantalla de Iris tiene un botón **?** que abre su página de este manual. 
 - [Bandeja de tickets](/manual/tickets/lista)
 - [Ficha del ticket](/manual/tickets/detalle)
 - [Nuevo ticket](/manual/tickets/nuevo)
+- [Directorio de clientes](/manual/directorio/clientes)
 - [Encuestas](/manual/encuestas/lista)
 
 ## Conversaciones de WhatsApp

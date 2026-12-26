@@ -24,6 +24,7 @@ const EXACTAS: Readonly<Record<string, string>> = {
     "/cuenta": "cuenta/perfil",
     "/cuenta/mfa": "cuenta/mfa",
     "/despacho": "despacho/tablero",
+    "/directorio": "directorio/clientes",
     "/encuestas": "encuestas/lista",
     "/equipo": "equipo/chat",
     "/mapa": "mapa/tecnicos",

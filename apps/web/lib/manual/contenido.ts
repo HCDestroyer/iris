@@ -45,6 +45,7 @@ const SECCIONES: Record<string, string> = {
     conversaciones: "Conversaciones",
     cuenta: "Tu cuenta",
     despacho: "Despacho",
+    directorio: "Directorio",
     encuestas: "Encuestas",
     equipo: "Chat del equipo",
     inicio: "Inicio",

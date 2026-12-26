@@ -22,7 +22,7 @@ import { apiEquipo, type ApiEquipo } from "./api-equipo";
 import { apiOrdenes } from "./api-ordenes";
 import { apiPlantillas, type ApiPlantillas } from "./api-plantillas";
 import { apiPlantillasWA, PERMISOS_PLANTILLAS_WA, PERMISOS_PLANTILLAS_WA_SOPORTE, type ApiPlantillasWA, type OpcionesPlantillasWA } from "./api-plantillas-wa";
-import { apiDirectorio, JUAN_PROPIO, type ApiDirectorio, type OpcionesDirectorio } from "./api-directorio";
+import { apiDirectorio, JUAN_PROPIO, SIN_DIRECTORIO, type ApiDirectorio, type OpcionesDirectorio } from "./api-directorio";
 import { apiRutas, type ApiRutas } from "./api-rutas";
 import { apiCorreo, type ApiCorreo, type OpcionesCorreo } from "./api-correo";
 import { apiLegal, PERMISOS_LEGAL, type ApiLegal, type OpcionesLegal } from "./api-legal";
@@ -826,7 +826,7 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 ? (["centralita.configurar", "centralita.asignar_extension", "llamadas.ver", "llamadas.anotar"] satisfies Permiso[]).filter((p) => !(opciones.centralita?.sinConfigurar && p === "centralita.configurar"))
                 : []),
             ...(opciones.telefono && actual.correo === ADMIN.correo ? (["centralita.llamar", "centralita.transferir"] satisfies Permiso[]) : []),
-            ...(opciones.directorio && actual.correo === ADMIN.correo ? (["clientes.directorio"] satisfies Permiso[]) : []),
+            ...(opciones.directorio && actual.correo === ADMIN.correo ? (["clientes.directorio", "integraciones.abrir_argos"] satisfies Permiso[]) : []),
             ...(opciones.seguridad && (actual.correo === ADMIN.correo || actual.correo === ELENA.correo) ? (["seguridad.ver", "seguridad.configurar"] satisfies Permiso[]) : []),
             ...(opciones.servidorIa?.soloUso && actual.correo === LECTOR.correo ? [PERMISO_SIA_VER_USO] : []),
             ...(opciones.servidorIa && actual.correo === SUPERVISOR_ZONA.correo ? (opciones.servidorIa.zonaAdministra ? [PERMISO_SIA_VER, PERMISO_SIA_ADMINISTRAR] : [PERMISO_SIA_VER_USO]) : []),
@@ -919,6 +919,8 @@ export async function simularApi(page: Page, opciones: OpcionesApi = {}): Promis
                 todasLasEmpresas: puede("empresas.todas"),
                 hayDatosSinEmpresa: hayDatosSinEmpresa && puede("empresas.adoptar"),
                 mfaPorConfigurar,
+                // Como la API: solo con el permiso, y si la instalación tiene el directorio.
+                ...(opciones.directorio && puede("clientes.directorio") && !SIN_DIRECTORIO.has(opciones.directorio.motivo ?? "") ? { directorio: true } : {}),
             };
             return route.fulfill({ json: yo });
         }

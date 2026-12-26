@@ -1,6 +1,7 @@
 import type { Schema } from "@iris/contratos";
 import { ajustesPermitidos, PERMISOS_AJUSTES } from "./ajustes/catalogo";
 import {
+    BookUser,
     CalendarDays,
     ChartColumn,
     ClipboardList,
@@ -65,11 +66,16 @@ export type EntradaMenu = {
 };
 
 /** El alcance del usuario (`GET /yo`): opera en todas las empresas o la instalación no tiene empresas. */
-export type AlcanceMenu = { todasLasEmpresas: boolean; sinConector: boolean };
+export type AlcanceMenu = {
+    todasLasEmpresas: boolean;
+    sinConector: boolean;
+    /** La instalación tiene el Directorio de clientes y la persona lo puede ver (`GET /yo`). Sin dato, no. */
+    directorio?: boolean;
+};
 
 /** El alcance de un `GET /yo`. */
-export function alcanceDe(yo: { todasLasEmpresas?: boolean | undefined; modoEmpresa?: string | undefined }): AlcanceMenu {
-    return { todasLasEmpresas: yo.todasLasEmpresas === true, sinConector: yo.modoEmpresa === "sin_conector" };
+export function alcanceDe(yo: { todasLasEmpresas?: boolean | undefined; modoEmpresa?: string | undefined; directorio?: boolean | undefined }): AlcanceMenu {
+    return { todasLasEmpresas: yo.todasLasEmpresas === true, sinConector: yo.modoEmpresa === "sin_conector", directorio: yo.directorio === true };
 }
 
 /*
@@ -88,6 +94,8 @@ export const MENU: readonly EntradaMenu[] = [
     { href: "/", grupo: "inicio", etiqueta: "Inicio", icono: LayoutDashboard, permisos: null },
     { href: "/tickets", grupo: "atencion", etiqueta: "Tickets", icono: LifeBuoy, permisos: ["tickets.ver"] },
     { href: "/conversaciones", grupo: "atencion", etiqueta: "Conversaciones", etiquetaCorta: "Bandeja", icono: MessagesSquare, permisos: ["conversaciones.ver"] },
+    // Clientes de los otros servidores Argos (contrato §16): solo si la instalación lo tiene.
+    { href: "/directorio", grupo: "atencion", etiqueta: "Directorio", icono: BookUser, permisos: ["clientes.directorio"], visible: (_permisos, alcance) => alcance.directorio === true },
     // Chat interno del equipo (burbuja redonda: no se confunde con la bandeja de clientes). Sin entrada
     // en el menú: tiene su botón en el encabezado («lo que vigilas», con su contador), y un dato va una
     // sola vez. Se encuentra con el buscador global.
