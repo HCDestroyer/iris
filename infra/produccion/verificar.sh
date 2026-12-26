@@ -151,6 +151,16 @@ worker http://osrm:5000 7s" ] || { echo "compose de producción: IRIS_OSRM_URL e
 cambian="$(comm -3 "$tmp/huellas.no" "$tmp/huellas.si" | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
 [ "$cambian" = "api worker " ] || { echo "compose de producción: encender OSRM recrearía: $cambian" >&2; exit 1; }
 echo "compose de producción: IRIS_OSRM_URL e IRIS_OSRM_ESPERA solo en api y worker, y encenderlas no recrea nada más"
+
+# El máximo de conexiones a la base puesto en el .env llega a los tres procesos que abren un pool.
+sed 's|^IRIS_DB_MAX_CONEXIONES=.*|IRIS_DB_MAX_CONEXIONES=40|' "$tmp/.env.antes" > "$tmp/.env"
+conexiones="$(docker compose --env-file "$tmp/.env" "${base[@]}" config --format json | jq -r '
+    .services | to_entries[] | select(.key == ("api", "mensajeria", "worker")) | "\(.key) \(.value.environment.IRIS_DB_MAX_CONEXIONES)"' | sort)"
+cp "$tmp/.env.antes" "$tmp/.env"
+[ "$conexiones" = "api 40
+mensajeria 40
+worker 40" ] || { echo "compose de producción: IRIS_DB_MAX_CONEXIONES debe llegar a api, mensajeria y worker: $conexiones" >&2; exit 1; }
+echo "compose de producción: IRIS_DB_MAX_CONEXIONES llega a api, mensajeria y worker"
 "$aqui/probar-mapas.sh"
 
 "$aqui/package.sh" 0.0.0 "$tmp/dist" > /dev/null
