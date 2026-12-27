@@ -110,7 +110,10 @@ instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los we
   Lo que la petición traía (dirección, contacto, descripción) va como `***` en la auditoría. Excepción aceptada: si
   quien la manda no tiene permiso de crear órdenes, el 403 sale antes de leer el ticket y lo que escribió queda en
   `auditoria.acciones`. La visita llega en F4.
-- **Llamadas:** la de un cliente de este Argos no se vincula a un ticket externo (422 `cliente_distinto`).
+- **Llamadas:** `POST /telefono/llamar` con el `ticketId` marca el número de la copia (o el contacto del ticket) y la
+  llamada queda ligada al ticket, sin cliente, aunque un cliente de este Argos tenga el mismo número. La de un cliente de
+  este Argos no se vincula a un ticket externo (422 `cliente_distinto`). Al anonimizar se borra el número de esas
+  llamadas; la fila (cuándo, quién, cuánto duró) queda.
 - **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. La encuesta por correo de un ticket externo
   se manda igual: es parte de la atención, y su destinatario se borra al anonimizar. **Portales:** no lo ven (filtran
   por `cliente_id`). **Reincidencias:** no se evalúan (sin cliente ni servicio).

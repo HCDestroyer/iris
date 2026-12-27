@@ -18,6 +18,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos/formato"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -332,6 +333,31 @@ func telefonosDeCliente(ctx context.Context, q *mensajeriabd.Queries, empresa, c
 	return tels, nil
 }
 
+// telefonosExternos: los de un ticket de un cliente de otro servidor Argos. La copia guarda uno solo (el
+// móvil o, si no tiene, el fijo): vale como principal y como móvil. Un campo puede traer varios números:
+// el primero, que es el que muestra la ficha.
+func telefonosExternos(tk soporte.Ticket) map[string]string {
+	primero := func(campo *string) string {
+		if campo == nil {
+			return ""
+		}
+		ts := formato.Telefonos("telefono", *campo)
+		if len(ts) == 0 {
+			return ""
+		}
+		if ts[0].E164 != nil {
+			return *ts[0].E164
+		}
+		return ts[0].Original
+	}
+	tels := map[string]string{"contacto": primero(tk.Contacto.Telefono)}
+	if tk.ClienteExterno != nil {
+		tels["principal"] = primero(tk.ClienteExterno.Telefono)
+		tels["movil"] = tels["principal"]
+	}
+	return tels
+}
+
 // verOrden: la orden si quien pide la ve (ordenes.ver, o ordenes.ver_propias si es suya); si no, 404.
 func (m *Modulo) verOrden(ctx context.Context, id int64) (campo.OrdenDetalle, error) {
 	if m.cfg.Campo == nil {
@@ -613,6 +639,16 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 				tk, err := m.cfg.Soporte.VerTicket.Ejecutar(ctx, soporte.EntradaVerTicket{ID: *in.TicketID})
 				if err != nil {
 					return MarcacionTelefono{}, err
+				}
+				if tk.SoloAtencion {
+					// De un cliente de otro servidor Argos: el número de la copia (o el contacto del ticket). La
+					// llamada queda en el ticket y sin cliente: el suyo no es de este Argos, ni se busca por número.
+					num, err := elegirTelefono(in.Telefono, []string{"movil", "principal", "contacto"}, telefonosExternos(tk))
+					if err != nil {
+						return MarcacionTelefono{}, err
+					}
+					r.nacional, r.ticketID = nacionalGT(num), &tk.ID
+					break
 				}
 				if tk.ClienteID == nil {
 					return MarcacionTelefono{}, nucleo.ReglaNegocio("sin_contacto", "El ticket no tiene cliente")

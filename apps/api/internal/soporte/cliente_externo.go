@@ -14,6 +14,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos/formato"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo/contexto"
 	soportebd "github.com/HCDestroyer/iris/apps/api/internal/soporte/bd"
@@ -649,6 +650,19 @@ func camposDistintos(a, b soportebd.SoporteTicketClienteExterno) []string {
 	return campos
 }
 
+// numerosE164: los números de un campo de teléfono, como los guardan las llamadas.
+func numerosE164(campo *string) []string {
+	out := []string{}
+	if campo != nil {
+		for _, t := range formato.Telefonos("telefono", *campo) {
+			if t.E164 != nil {
+				out = append(out, *t.E164)
+			}
+		}
+	}
+	return out
+}
+
 // anonimizarExterno: el servidor dueño dijo que la ficha ya no existe. Borra los datos de todos los
 // tickets con copia de esa ficha (el trío completo) leída antes, y el contacto que se copió de ella. Un
 // contacto que una persona cambió a mano se conserva.
@@ -701,6 +715,10 @@ func (m *Modulo) anonimizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 		}
 		if err := q.BorrarRemitentesTicket(ctx, soportebd.BorrarRemitentesTicketParams{TicketID: x.ID, Correos: noNulo(correos), Conservar: x.ContactoCorreo,
 			Autor: autorAnonimo, Nota: notaCorreoAnonima}); err != nil {
+			return Ticket{}, err
+		}
+		if err := q.BorrarNumerosLlamadasTicket(ctx, soportebd.BorrarNumerosLlamadasTicketParams{TicketID: x.ID, Numeros: numerosE164(copia.Telefono),
+			Conservar: numerosE164(x.ContactoTelefono)}); err != nil {
 			return Ticket{}, err
 		}
 		if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos: Iris borró sus datos de este ticket."); err != nil {

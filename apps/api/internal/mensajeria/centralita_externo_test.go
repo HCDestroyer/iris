@@ -1,6 +1,7 @@
 package mensajeria_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -43,4 +44,53 @@ func TestCentralitaTicketDeClienteExterno(t *testing.T) {
 	if err := x.bd.QueryRow(x.ctx, "SELECT count(*) FROM mensajeria.llamadas WHERE ticket_id = $1 AND cliente_id IS NOT NULL", ticket).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("llamadas de un cliente local en el ticket externo: %d %v", n, err)
 	}
+}
+
+// Llamar desde un ticket externo: el número lo pone el servidor (el de la copia) y la llamada queda en ese
+// ticket y sin cliente, aunque un cliente del Argos conectado tenga el mismo número.
+func TestTelefonoLlamarDesdeTicketExterno(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	b.clienteConMovil("44447777", "Cliente Local")
+	ticket := func(telefono, contacto any) (id int64) {
+		if err := b.bd.QueryRow(b.ctx, `INSERT INTO soporte.tickets (empresa_id, prioridad, origen, asunto, sla_inicio, cliente_externo, contacto_telefono)
+			VALUES (1, 'media', 'panel', 'De otro servidor', now(), true, $1) RETURNING id`, contacto).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		b.sql(`INSERT INTO soporte.ticket_cliente_externo (ticket_id, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, telefono, leido_en)
+			VALUES ($1, gen_random_uuid(), 1, 877, 'Sur', 'Cable Sur', 'C-877', 'Pedro', $2, now())`, id, telefono)
+		return id
+	}
+	llamar := func(id int64, telefono string) respuesta {
+		c := map[string]any{"ticketId": id}
+		if telefono != "" {
+			c["telefono"] = telefono
+		}
+		return b.api(b.agente, http.MethodPost, "/telefono/llamar", c)
+	}
+	id := ticket("4444 7777 / 2222-3333", "5555-8888")
+	for telefono, numero := range map[string]string{"": "+50244447777", "principal": "+50244447777", "movil": "+50244447777", "contacto": "+50255558888"} {
+		r := llamar(id, telefono)
+		b.exigir(r, http.StatusCreated)
+		l := r.cuerpo["llamada"].(map[string]any)
+		if l["numero"] != numero || l["ticketId"] != float64(id) || l["contacto"].(map[string]any)["clienteId"] != nil {
+			t.Errorf("%q: %v", telefono, l)
+		}
+		if p := b.outbox("llamada.saliente_iniciada", l["id"].(string)); p["ticket_id"] != float64(id) {
+			t.Errorf("evento: %v", p)
+		}
+	}
+	r := b.api(b.agente, http.MethodGet, fmt.Sprintf("/centralitas/llamadas?ticketId=%d", id), nil)
+	b.exigir(r, http.StatusOK)
+	if n := len(r.cuerpo["data"].([]any)); n != 4 {
+		t.Errorf("llamadas del ticket: %d", n)
+	}
+	// Sin teléfono en la copia, el del contacto; sin ninguno, o si se pidió el que no hay, no se llama.
+	b.exigir(llamar(ticket(nil, "5555-8888"), ""), http.StatusCreated)
+	b.exigirProblema(llamar(ticket(nil, "5555-8888"), "principal"), http.StatusUnprocessableEntity, "sin_contacto")
+	b.exigirProblema(llamar(ticket(nil, nil), ""), http.StatusUnprocessableEntity, "sin_contacto")
+	b.exigirProblema(llamar(ticket("+1 555 123 4567", nil), ""), http.StatusUnprocessableEntity, "destino_no_permitido")
+	// De otra empresa: no existe.
+	otro := ticket("4444-7777", nil)
+	b.sql(`UPDATE soporte.tickets SET empresa_id = 2 WHERE id = $1`, otro)
+	b.exigir(llamar(otro, ""), http.StatusNotFound)
 }

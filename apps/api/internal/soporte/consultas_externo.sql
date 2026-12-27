@@ -95,6 +95,14 @@ UPDATE soporte.ticket_mensajes m SET autor_nombre = @autor::text,
 FROM recibidos r
 WHERE m.id = r.mensaje_id AND m.ticket_id = @ticket_id::bigint AND m.autor_tipo IN ('cliente', 'sistema');
 
+-- name: BorrarNumerosLlamadasTicket :exec
+-- Anonimización: el número de las llamadas del ticket que son de esa persona, las que salieron desde él
+-- (puente) y las de sus números (@numeros). La fila queda (cuándo, quién y cuánto duró). No se toca el
+-- número de un contacto puesto a mano (@conservar) ni el de otra persona que alguien vinculó al ticket.
+UPDATE mensajeria.llamadas SET numero = '', updated_at = now()
+WHERE ticket_id = @ticket_id::bigint AND cliente_id IS NULL AND numero <> ''
+  AND (puente OR numero = ANY(@numeros::text[])) AND numero <> ALL(@conservar::text[]);
+
 -- name: TicketsDeFichaExterna :many
 -- Los ids de los tickets de una ficha de otro servidor (el trío), por su índice.
 SELECT ticket_id FROM soporte.ticket_cliente_externo
