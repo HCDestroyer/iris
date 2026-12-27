@@ -39,6 +39,8 @@ type EntradaCrearTicket struct {
 	ClaveIdempotencia string `json:"-"`
 	// externo: la ficha que leyó prepararExterno. Solo la pone el servidor.
 	externo *argos.FichaDirectorio
+	// seguimiento: la copia del ticket externo cerrado al que responde un correo. Solo la pone el sistema.
+	seguimiento *soportebd.SoporteTicketClienteExterno
 }
 
 // origenesDeIntegracion son los orígenes que solo declara una integración o el sistema.
