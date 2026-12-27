@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.59.1](https://github.com/HCDestroyer/iris/compare/v0.59.0...v0.59.1) (2026-12-27)
+
+
+### Correcciones
+
+* **mensajeria:** la llamada desde un ticket externo queda ligada a ese ticket ([#466](https://github.com/HCDestroyer/iris/issues/466)) ([80932b0](https://github.com/HCDestroyer/iris/commit/80932b012090388020282e0e9effa3f4beb3d8ba))
+* **soporte:** la respuesta por correo a un ticket externo cerrado sigue con ese cliente ([#465](https://github.com/HCDestroyer/iris/issues/465)) ([77f6a60](https://github.com/HCDestroyer/iris/commit/77f6a60cb7dc420794f3bde160c8e749ef4c60cc))
+
 ## [0.59.0](https://github.com/HCDestroyer/iris/compare/v0.58.0...v0.59.0) (2026-12-26)
 
 
