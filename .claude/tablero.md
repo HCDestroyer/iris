@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 27 dic 2026 · 0.59.0 publicada (directorio en su propia pantalla); auditoría de seguridad integrada; en curso: dos arreglos de tickets externos
+Última actualización: 27 dic 2026 · 0.59.0 publicada (directorio en su propia pantalla); auditoría de seguridad integrada; tickets externos: correo (#465) y llamadas (#466) integrados, para la próxima versión
 
 ## Resumen
 
@@ -19,7 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 79 % | 11 | 2 | 1 |
+| Clientes de otros Argos (directorio) | 93 % | 13 | 0 | 1 |
 | Auditoría de seguridad | 100 % | 10 | 0 | 0 |
 | Pendientes del PM | — | — | — | 8 |
 
@@ -176,7 +176,7 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 | ✅ | Contrato 0.20.1: `cliente_fuera_de_empresa` y segunda prueba real (argos-isp#530) | #462 | agente-mapa |
 | ✅ | Lo escrito al abrir una pantalla se perdía al arrancar el chat (hallado en esa prueba) | #461 | agente-mapa |
 | ✅ | Directorio en su propia pantalla del panel (`/directorio`) y fuera de crear ticket (pedido del PM, 26 dic) | #463 | agente-mapa |
-| 🟡 | Una llamada desde un ticket externo queda ligada a ese ticket | #466 | agente-mapa |
+| ✅ | Una llamada desde un ticket externo queda ligada a ese ticket | #466 | agente-mapa |
 | ✅ | Respuesta por correo a un ticket externo cerrado: abre un seguimiento del mismo cliente (cerrado es final, como los locales) | #465 | agente-mapa |
 | ⬜ | Encenderlo en producción: Iris ≥ 0.59.0, Argos ≥ 1.49.1 primero en los servidores dueños y sus pantallas de configuración | — | — |
 
