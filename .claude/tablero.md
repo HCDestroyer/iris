@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 27 dic 2026 · 0.59.0 publicada (directorio en su propia pantalla); auditoría de seguridad integrada; tickets externos: correo (#465) y llamadas (#466) integrados, para la próxima versión
+Última actualización: 27 dic 2026 · 0.59.1 publicada (arreglos de tickets externos)
 
 ## Resumen
 
@@ -37,6 +37,7 @@
 | 0.57.0 | ✅ publicada (25 dic, #439): Programar visita (#438, #441), «Cómo llegar» con el mapa de Iris (#440), cambio de tipo de servicio B36 (#442, #443) |
 | 0.58.0 | ✅ publicada (26 dic, #449): auditoría de seguridad (#445–#451, #453, #458), firma v2 de webhooks (0.19.0), directorio de clientes (0.20.0 y 0.20.1), conexiones a la base (#460), acción fija en el teléfono (#444) |
 | 0.59.0 | ✅ publicada (26 dic, #464): directorio en su propia pantalla `/directorio` (#463). APK de prueba: faltan los secretos de Android |
+| 0.59.1 | ✅ publicada (27 dic, #467): correo y llamadas de tickets externos (#465, #466) |
 | 0.50.0 | ✅ publicada (11 dic): avisos sin tapar, menú nuevo, Servidor de IA en Ajustes, Mapa, Comercial, Reportes, Agenda, sin «En pruebas» en WhatsApp, Ajustes de la app de campo, asistente que vende (#381, #387), llamadas WhatsApp+centralita a la vez (#391), guía de la centralita con el caso real (#390, #392, #368), lista de Ajustes estable (#397) |
 
 ## Rediseño estilo Argos
@@ -186,7 +187,7 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 - ⬜ Plantilla neutra de WhatsApp aprobada en Meta.
 - ⬜ Configuración del asistente (y encender «Vender» si se quiere).
 - ⬜ Restringir el contexto `from-iris` en la Issabel (runbook 9.3.1) y confirmar colgar con 0.50.0.
-- ⬜ Instalar la 0.59.0 en producción y avisar (para avisar a Argos).
+- ⬜ Instalar la 0.59.1 en producción y avisar (para avisar a Argos).
 - ⬜ Número de núcleos del servidor (`nproc`); con ≤ 4, recuperar los eventos con `fallido_en` del outbox.
 - ⬜ Decidir la acción principal de la ficha de ticket en el teléfono.
 - ⬜ Hacer obligatorio govulncheck en las reglas de la rama `main`.
