@@ -1449,10 +1449,10 @@ func TestDirectorioAnonimizarCorreosYAuditoria(t *testing.T) {
 	// Llamadas del ticket: las que salieron desde él y las de su número pierden el número; la de otra persona, no.
 	centralita := uno(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario) VALUES ($1, 'PBX', 'pbx', 'iris')
 		ON CONFLICT ((coalesce(empresa_id, 0))) DO UPDATE SET nombre = 'PBX' RETURNING id`, 987654)
-	llamada := func(ticket int64, numero string, puente bool) {
+	llamada := func(ticket int64, numero string, desde bool) {
 		if _, err := x.pool.Exec(bg, `INSERT INTO mensajeria.llamadas (id, empresa_id, origen, centralita_id, id_externo, direccion, numero, coincidencias, estado, extension,
-			sono_en, suena_hasta, terminada_en, ticket_id, puente) VALUES (gen_random_uuid(), 1, 'centralita', $1, gen_random_uuid()::text, 'saliente', $2, 0, 'terminada', '201',
-			now(), now(), now(), $3, $4)`, centralita, numero, ticket, puente); err != nil {
+			sono_en, suena_hasta, terminada_en, ticket_id, puente, de_ticket_externo) VALUES (gen_random_uuid(), 1, 'centralita', $1, gen_random_uuid()::text, 'saliente', $2, 0, 'terminada', '201',
+			now(), now(), now(), $3, true, $4)`, centralita, numero, ticket, desde); err != nil {
 			t.Fatal(err)
 		}
 	}

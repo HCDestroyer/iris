@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 )
 
 // Un ticket de un cliente de otro servidor Argos (contrato 0.20.0 §16) no se junta con una llamada de un
@@ -93,4 +94,49 @@ func TestTelefonoLlamarDesdeTicketExterno(t *testing.T) {
 	otro := ticket("4444-7777", nil)
 	b.sql(`UPDATE soporte.tickets SET empresa_id = 2 WHERE id = $1`, otro)
 	b.exigir(llamar(otro, ""), http.StatusNotFound)
+}
+
+// Si el aviso de la centralita llega cuando la llamada del ticket externo ya se cerró, o se anonimizó, no se
+// crea otra fila: por el número quedaría a nombre de un cliente del Argos conectado.
+func TestTelefonoTicketExternoAvisoTardio(t *testing.T) {
+	b := nuevoBancoTelefono(t)
+	b.arrancar()
+	movil := movilUnico()
+	b.clienteConMovil(movil, "Cliente Local")
+	var id int64
+	if err := b.bd.QueryRow(b.ctx, `INSERT INTO soporte.tickets (empresa_id, prioridad, origen, asunto, sla_inicio, cliente_externo, contacto_telefono)
+		VALUES (1, 'media', 'panel', 'De otro servidor', now(), true, $1) RETURNING id`, movil).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	marca := func(linkedid, numero string) {
+		b.ami.Emitir("Event", "DialBegin", "Channel", "PJSIP/201-1", "DestChannel", "PJSIP/troncal-2", "DestExten", "9"+numero, "Linkedid", linkedid)
+	}
+	for i, cambio := range []string{"estado = 'perdida', terminada_en = now()", "numero = ''"} {
+		r := b.api(b.agente, http.MethodPost, "/telefono/llamar", map[string]any{"ticketId": id})
+		b.exigir(r, http.StatusCreated)
+		b.sql(`UPDATE mensajeria.llamadas SET `+cambio+` WHERE id = $1`, r.cuerpo["llamada"].(map[string]any)["id"])
+		tardio, testigo := fmt.Sprintf("1900.%d1", i), fmt.Sprintf("1900.%d2", i)
+		marca(tardio, movil)
+		// El testigo entra después: cuando ya está, el tardío se procesó.
+		otro := movilUnico()
+		b.clienteConMovil(otro, "Testigo")
+		if i == 1 {
+			// Con el número ya borrado, durante 2 minutos no se sabe cuál era: lo de esa extensión no se registra.
+			time.Sleep(300 * time.Millisecond)
+		} else {
+			marca(testigo, otro)
+			b.hasta(func() bool { return b.cuantas(testigo) == 1 }, "el testigo no llegó")
+		}
+		if n := b.cuantas(tardio); n != 0 {
+			t.Errorf("%s: se creó otra fila", cambio)
+		}
+	}
+}
+
+func (b *bancoTelefono) cuantas(linkedid string) (n int) {
+	b.t.Helper()
+	if err := b.bd.QueryRow(b.ctx, "SELECT count(*) FROM mensajeria.llamadas WHERE centralita_id = $1 AND id_externo = $2", b.id, linkedid).Scan(&n); err != nil {
+		b.t.Fatal(err)
+	}
+	return n
 }

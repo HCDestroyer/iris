@@ -290,6 +290,8 @@ type numeroResuelto struct {
 	servicioID *int64
 	ticketID   *int64
 	ordenID    *int64
+	// externo: desde el ticket de un cliente de otro servidor Argos.
+	externo bool
 }
 
 // elegirTelefono: el teléfono pedido (o el primero que exista en el orden de fábrica).
@@ -571,6 +573,13 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 				return MarcacionTelefono{}, problemaTelefono(motivo)
 			}
 			ahora := m.ahora()
+			if in.TicketID != nil {
+				// El ticket no cambia hasta el COMMIT: si se anonimiza a la vez, o ve esta llamada y borra su número,
+				// o ya no hay número que marcar. Antes que las llamadas, en el mismo orden que la anonimización.
+				if _, err := t.Exec(ctx, "SELECT 1 FROM soporte.tickets WHERE id = $1 FOR SHARE", *in.TicketID); err != nil {
+					return MarcacionTelefono{}, err
+				}
+			}
 			if err := m.cerrarMarcacionesVencidas(ctx, t, q, ahora); err != nil {
 				return MarcacionTelefono{}, err
 			}
@@ -647,7 +656,7 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 					if err != nil {
 						return MarcacionTelefono{}, err
 					}
-					r.nacional, r.ticketID = nacionalGT(num), &tk.ID
+					r.nacional, r.ticketID, r.externo = nacionalGT(num), &tk.ID, true
 					break
 				}
 				if tk.ClienteID == nil {
@@ -701,7 +710,7 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			}
 			p := mensajeriabd.InsertarLlamadaPuenteParams{ID: id, IDExterno: "iris:" + id.String(), EmpresaID: ptrEmpresa(empresaDeCtx(ctx)), CentralitaID: x.CentralitaID,
 				Numero: "+502" + r.nacional, ClienteID: r.clienteID, ServicioID: r.servicioID, UsuarioID: usuario, Extension: x.Extension, SonoEn: ahora,
-				SuenaHasta: ahora.Add(CentralitaSonandoMax), TicketID: r.ticketID, OrdenID: r.ordenID}
+				SuenaHasta: ahora.Add(CentralitaSonandoMax), TicketID: r.ticketID, OrdenID: r.ordenID, DeTicketExterno: r.externo}
 			if r.clienteID != nil {
 				p.Asociacion, p.Coincidencias = texto("manual"), 1
 				if in.Numero != nil {

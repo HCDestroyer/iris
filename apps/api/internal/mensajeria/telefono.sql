@@ -165,10 +165,10 @@ DELETE FROM mensajeria.telefono_conexiones WHERE id = @id;
 
 -- name: InsertarLlamadaPuente :one
 INSERT INTO mensajeria.llamadas (id, empresa_id, origen, centralita_id, id_externo, direccion, numero, cliente_id, servicio_id, asociacion, coincidencias,
-    estado, usuario_id, extension, sono_en, suena_hasta, ticket_id, orden_id, puente)
+    estado, usuario_id, extension, sono_en, suena_hasta, ticket_id, orden_id, puente, de_ticket_externo)
 VALUES (@id, sqlc.narg('empresa_id'), 'centralita', @centralita_id::bigint, @id_externo, 'saliente', @numero, sqlc.narg('cliente_id'),
     sqlc.narg('servicio_id'), sqlc.narg('asociacion'), @coincidencias, 'marcando', @usuario_id::bigint, @extension::text, @sono_en, @suena_hasta,
-    sqlc.narg('ticket_id'), sqlc.narg('orden_id'), true)
+    sqlc.narg('ticket_id'), sqlc.narg('orden_id'), true, @de_ticket_externo)
 RETURNING *;
 
 -- name: ContarDirectasOrdenDia :one
@@ -220,6 +220,13 @@ WHERE puente AND origen = 'centralita' AND centralita_id = @centralita_id::bigin
 ORDER BY sono_en DESC
 LIMIT 5
 FOR UPDATE;
+
+-- name: LlamadaExternaReciente :one
+-- La extensión acaba de marcar ese número desde un ticket de un cliente de otro servidor Argos y su fila ya
+-- no se puede adoptar (se cerró antes de que llegara el AMI, o se anonimizó y no tiene número).
+SELECT EXISTS (SELECT 1 FROM mensajeria.llamadas
+WHERE puente AND origen = 'centralita' AND centralita_id = @centralita_id::bigint AND extension = @extension::text
+  AND id_externo LIKE 'iris:%' AND de_ticket_externo AND numero IN (@numero::text, '') AND sono_en > @desde::timestamptz);
 
 -- name: AdoptarLlamadaPuente :one
 UPDATE mensajeria.llamadas SET id_externo = @linkedid, updated_at = now() WHERE id = @id RETURNING *;
