@@ -6,7 +6,7 @@
 - Estados: ⬜ en lista · 🟡 en curso · 🔵 PR abierta (en pruebas o revisión) · ✅ integrada · ⛔ bloqueada (y por qué).
 - El porcentaje de cada frente = tareas ✅ / tareas totales del frente.
 
-Última actualización: 25 dic 2026 · B36 integrado; 0.57.0 lista esperando al PM; auditoría de seguridad en curso
+Última actualización: 27 dic 2026 · 0.59.0 publicada (directorio en su propia pantalla); auditoría de seguridad integrada; en curso: dos arreglos de tickets externos
 
 ## Resumen
 
@@ -19,8 +19,9 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 95 % | 10 | 0 | 1 |
-| Pendientes del PM | — | — | — | 4 |
+| Clientes de otros Argos (directorio) | 85 % | 11 | 2 | 1 |
+| Auditoría de seguridad | 100 % | 10 | 0 | 0 |
+| Pendientes del PM | — | — | — | 8 |
 
 ## Versiones
 
@@ -33,7 +34,9 @@
 | 0.49.0 | ✅ publicada (11 dic): colgar desde Iris (#388), claves de equipos (#380), Tickets, historial de llamadas, empresa activa en centralita, errores con texto, reset-password por consola, guía de la centralita (#386) |
 | 0.51.0–0.55.0 | ✅ publicadas (12–22 dic) |
 | 0.56.0 | ✅ publicada (24 dic): empresa demo (#430, #436), espejo 0.15.1 (#437), mapa y rutas |
-| 0.57.0 | 🔵 lista (#439), espera el «Apruebo» del PM: Programar visita (#438, #441), «Cómo llegar» con el mapa de Iris (#440), cambio de tipo de servicio B36 (#442, #443) |
+| 0.57.0 | ✅ publicada (25 dic, #439): Programar visita (#438, #441), «Cómo llegar» con el mapa de Iris (#440), cambio de tipo de servicio B36 (#442, #443) |
+| 0.58.0 | ✅ publicada (26 dic, #449): auditoría de seguridad (#445–#451, #453, #458), firma v2 de webhooks (0.19.0), directorio de clientes (0.20.0 y 0.20.1), conexiones a la base (#460), acción fija en el teléfono (#444) |
+| 0.59.0 | ✅ publicada (26 dic, #464): directorio en su propia pantalla `/directorio` (#463). APK de prueba: faltan los secretos de Android |
 | 0.50.0 | ✅ publicada (11 dic): avisos sin tapar, menú nuevo, Servidor de IA en Ajustes, Mapa, Comercial, Reportes, Agenda, sin «En pruebas» en WhatsApp, Ajustes de la app de campo, asistente que vende (#381, #387), llamadas WhatsApp+centralita a la vez (#391), guía de la centralita con el caso real (#390, #392, #368), lista de Ajustes estable (#397) |
 
 ## Rediseño estilo Argos
@@ -138,8 +141,23 @@
 | ✅ | «Programar visita»: una sola acción para asignar y programar (servidor y panel) | #438, #441 | agente-programar |
 | ✅ | «Cómo llegar» abre primero el mapa de Iris | #440 | líder del mapa |
 | ✅ | B36: orden de cambio de tipo de servicio; Iris informa la 0.18.0 (espejo en argos-isp#505) | #442, #443 | agente-b36 |
-| 🟡 | Acción principal fija abajo en las fichas del teléfono y «Volver» con `hayPantallaDetras()` | — | agente-accion-fija |
-| 🟡 | Auditoría de seguridad: identidad y ACL, multiempresa, integraciones y archivos, web/app/infra | — | auditores |
+| ✅ | Acción principal fija abajo en las fichas del teléfono y «Volver» con `hayPantallaDetras()` | #444 | agente-accion-fija |
+| ✅ | Auditoría de seguridad: identidad y ACL, multiempresa, integraciones y archivos, web/app/infra (detalle abajo) | #445–#451, #453, #458 | auditores |
+
+## Auditoría de seguridad (pedido del PM, 26 dic)
+
+| Estado | Tarea | PR | Quién |
+| --- | --- | --- | --- |
+| ✅ | Cabeceras y CSP del panel, Next al día, PWA sin datos tras revocar, CI fijado | #445 | auditores |
+| ✅ | Topes por IP, red del proveedor de IA y subidas por dueño | #446 | auditores |
+| ✅ | Sin datos de clientes de otra empresa en órdenes libres, push y guardias | #447 | auditores |
+| ✅ | Go 1.27.5 y dependencias sin vulnerabilidades conocidas | #448 | auditores |
+| ✅ | Solo administradores prestan números a otra empresa | #450 | auditores |
+| ✅ | MFA sin fuerza bruta, bloqueo por IP y autologin con confirmación | #451 | auditores |
+| ✅ | Firma v2 de los webhooks (contrato 0.19.0) y viñeta «Etiqueta» | #453, #456 | auditores, líder |
+| ✅ | Hallazgos bajos (plantillas por empresa, paradas sin servicios, Ollama/AMI solo en la LAN) | #458 | auditores |
+| ⬜ | Actualizar gobwas/ws cuando cumpla 2 semanas (después del 27 dic) | — | — |
+| ⬜ | Hacer obligatorio el job de govulncheck (ajuste del repo, PM) | — | — |
 
 ## Clientes de otros Argos: buscar y abrir tickets (pedido del PM, 26 dic)
 
@@ -158,7 +176,9 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 | ✅ | Contrato 0.20.1: `cliente_fuera_de_empresa` y segunda prueba real (argos-isp#530) | #462 | agente-mapa |
 | ✅ | Lo escrito al abrir una pantalla se perdía al arrancar el chat (hallado en esa prueba) | #461 | agente-mapa |
 | ✅ | Directorio en su propia pantalla del panel (`/directorio`) y fuera de crear ticket (pedido del PM, 26 dic) | #463 | agente-mapa |
-| ⬜ | Encenderlo en producción: Iris 0.58.0, Argos ≥ 1.49.1 y sus pantallas de configuración | — | — |
+| 🟡 | Una llamada desde un ticket externo queda ligada a ese ticket | — | agente-mapa |
+| 🟡 | Respuesta por correo a un ticket externo cerrado va a ese ticket (no abre uno normal) | — | agente-mapa |
+| ⬜ | Encenderlo en producción: Iris ≥ 0.59.0, Argos ≥ 1.49.1 primero en los servidores dueños y sus pantallas de configuración | — | — |
 
 ## Pendientes del PM
 
@@ -166,6 +186,10 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 - ⬜ Plantilla neutra de WhatsApp aprobada en Meta.
 - ⬜ Configuración del asistente (y encender «Vender» si se quiere).
 - ⬜ Restringir el contexto `from-iris` en la Issabel (runbook 9.3.1) y confirmar colgar con 0.50.0.
+- ⬜ Instalar la 0.59.0 en producción y avisar (para avisar a Argos).
+- ⬜ Número de núcleos del servidor (`nproc`); con ≤ 4, recuperar los eventos con `fallido_en` del outbox.
+- ⬜ Decidir la acción principal de la ficha de ticket en el teléfono.
+- ⬜ Hacer obligatorio govulncheck en las reglas de la rama `main`.
 - ✅ Firewall de Iris y reenvío del 3478 en el MikroTik (11 dic).
 - ✅ Llamada real de WhatsApp (11 dic).
 - ✅ Visto bueno al diseño del asistente que vende (11 dic).
