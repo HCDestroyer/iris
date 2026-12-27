@@ -28,7 +28,8 @@ import (
 //     que enviamos o un correo ya ligado) o si el asunto trae el número ([TK-000123]) y el
 //     remitente es el contacto del ticket. El ticket debe ser de la misma empresa del buzón (si
 //     no, se trata como correo nuevo). Si se fusionó, va al destino; si está cerrado, se abre uno
-//     nuevo que lo menciona.
+//     nuevo que lo menciona. Si el cerrado es de un cliente de otro servidor Argos y escribe su
+//     contacto verificado, el nuevo es de ese mismo cliente (solo atención).
 //   - En ese ticket (el destino, tras una fusión), solo el contacto del ticket (dirección
 //     normalizada) con el remitente verificado (Authentication-Results del authserv_id del
 //     buzón: ver correo.Verificar) entra como mensaje público del cliente y cambia el estado:
@@ -133,9 +134,9 @@ func (m *Modulo) procesarCorreo(ctx context.Context, t *auditoria.Tx, q *soporte
 	return m.ticketDesdeCorreo(ctx, t, q, b, e, cerrado)
 }
 
-// ticketDelCorreo busca el ticket al que responde el correo (FOR UPDATE). cerrado es el número
-// de un ticket cerrado al que respondía (para mencionarlo en el nuevo).
-func (m *Modulo) ticketDelCorreo(ctx context.Context, q *soportebd.Queries, b soportebd.SoporteBuzon, e soportebd.SoporteCorreosEntrante) (*soportebd.SoporteTicket, string, error) {
+// ticketDelCorreo busca el ticket al que responde el correo (FOR UPDATE). cerrado es el ticket
+// cerrado al que respondía, también bloqueado (el nuevo lo menciona y puede seguir su cliente externo).
+func (m *Modulo) ticketDelCorreo(ctx context.Context, q *soportebd.Queries, b soportebd.SoporteBuzon, e soportebd.SoporteCorreosEntrante) (abierto, cerrado *soportebd.SoporteTicket, err error) {
 	var id int64
 	ids := append([]string{}, e.Referencias...)
 	if e.InReplyTo != nil {
@@ -144,7 +145,7 @@ func (m *Modulo) ticketDelCorreo(ctx context.Context, q *soportebd.Queries, b so
 	if len(ids) > 0 {
 		v, err := q.TicketDeHilo(ctx, soportebd.TicketDeHiloParams{BuzonID: b.ID, Ids: ids})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, "", err
+			return nil, nil, err
 		}
 		id = v
 	}
@@ -154,21 +155,20 @@ func (m *Modulo) ticketDelCorreo(ctx context.Context, q *soportebd.Queries, b so
 		if n := numeroEnAsunto.FindStringSubmatch(e.Asunto); n != nil {
 			f, err := q.TicketPorNumero(ctx, n[1])
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return nil, "", err
+				return nil, nil, err
 			}
 			if err == nil && esContacto(f, e.Remitente) {
 				id = f.ID
 			}
 		}
 	}
-	cerrado := ""
 	for saltos := 0; id != 0 && saltos < 5; saltos++ {
 		f, err := q.TicketPorIDParaActualizar(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, cerrado, nil
 		}
 		if err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 		// Un buzón nunca toca tickets de otra empresa.
 		if !mismoID(f.EmpresaID, b.EmpresaID) {
@@ -177,7 +177,7 @@ func (m *Modulo) ticketDelCorreo(ctx context.Context, q *soportebd.Queries, b so
 		if f.Estado != EstadoCerrado {
 			return &f, cerrado, nil
 		}
-		cerrado = f.Numero
+		cerrado = &f
 		if f.FusionadoEnID == nil {
 			return nil, cerrado, nil
 		}
@@ -315,14 +315,28 @@ func asuntoDelCorreo(e soportebd.SoporteCorreosEntrante) string {
 
 // ticketDesdeCorreo crea el ticket (tickets.crear anidado, origen correo) y le agrega el correo
 // como primer mensaje del cliente.
-func (m *Modulo) ticketDesdeCorreo(ctx context.Context, t *auditoria.Tx, q *soportebd.Queries, b soportebd.SoporteBuzon, e soportebd.SoporteCorreosEntrante, cerrado string) (ResultadoProcesarCorreo, error) {
+func (m *Modulo) ticketDesdeCorreo(ctx context.Context, t *auditoria.Tx, q *soportebd.Queries, b soportebd.SoporteBuzon, e soportebd.SoporteCorreosEntrante, cerrado *soportebd.SoporteTicket) (ResultadoProcesarCorreo, error) {
 	contacto := &EntradaContacto{Correo: &e.Remitente}
 	if e.RemitenteNombre != "" {
 		contacto.Nombre = ptr(correo.Recortar(e.RemitenteNombre, 120))
 	}
+	asunto := asuntoDelCorreo(e)
+	seguimiento, err := externoDelCerrado(ctx, q, cerrado, e)
+	if err != nil {
+		return ResultadoProcesarCorreo{}, err
+	}
+	if seguimiento != nil {
+		if len([]rune(strings.TrimSpace(e.Asunto))) < 3 {
+			// Sin asunto, Iris no escribe la dirección: ni el asunto ni la auditoría se borran al anonimizar.
+			asunto = "Seguimiento de " + cerrado.Numero
+		}
+		// El contacto del cerrado, no el nombre que trae el correo: así, si su servidor dice que ya no
+		// existe, la anonimización reconoce lo que se copió de la ficha.
+		contacto = &EntradaContacto{Nombre: cerrado.ContactoNombre, Telefono: cerrado.ContactoTelefono, Correo: cerrado.ContactoCorreo}
+	}
 	tk, err := m.CrearTicket.Ejecutar(ctx, EntradaCrearTicket{
 		EmpresaID: b.EmpresaID, CategoriaID: b.CategoriaID, Prioridad: b.Prioridad, Origen: "correo",
-		Asunto: asuntoDelCorreo(e), Contacto: contacto,
+		Asunto: asunto, Contacto: contacto, seguimiento: seguimiento,
 	})
 	if err != nil {
 		return ResultadoProcesarCorreo{}, err
@@ -334,8 +348,8 @@ func (m *Modulo) ticketDesdeCorreo(ctx context.Context, t *auditoria.Tx, q *sopo
 		}
 	}
 	cuerpo := textoDelCorreo(e, false)
-	if cerrado != "" {
-		cuerpo = correo.Recortar("(Seguimiento de "+cerrado+", que ya estaba cerrado.)\n\n"+cuerpo, maxCuerpoCorreo)
+	if cerrado != nil {
+		cuerpo = correo.Recortar("(Seguimiento de "+cerrado.Numero+", que ya estaba cerrado.)\n\n"+cuerpo, maxCuerpoCorreo)
 	}
 	msj, err := q.CrearMensajeCliente(ctx, soportebd.CrearMensajeClienteParams{
 		TicketID: tk.ID, EmpresaID: tk.EmpresaID, AutorNombre: autorDelCorreo(e), Canal: "correo", Cuerpo: cuerpo,

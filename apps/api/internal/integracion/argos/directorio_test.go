@@ -1709,3 +1709,192 @@ func TestDirectorioCorreosDelTicketExterno(t *testing.T) {
 		t.Error("se tocó una nota que no nació de un correo")
 	}
 }
+
+// correoDe deja un correo de un remitente en un buzón de la empresa 1 y lo procesa de verdad.
+func (x *entornoDir) correoDe(buzon int64, de, nombre, asunto string, verificado bool, hilo ...string) (resultado string, ticket int64) {
+	x.t.Helper()
+	bg := context.Background()
+	id := pruebas.Unico()
+	if _, err := x.pool.Exec(bg, `INSERT INTO soporte.correos_entrantes (buzon_id, empresa_id, message_id, uid_validity, uid, remitente, remitente_nombre, asunto, cuerpo, verificado, in_reply_to)
+		VALUES ($1, 1, $2, 1, (SELECT count(*) + 1 FROM soporte.correos_entrantes WHERE buzon_id = $1), $3, $4, $5, 'Volvió a fallar', $6, nullif($7, ''))`, buzon, id, de, nombre, asunto, verificado, strings.Join(hilo, "")); err != nil {
+		x.t.Fatal(err)
+	}
+	if _, err := x.sop.ProcesarCorreos(pruebas.ContextoSistema(x.pool), buzon); err != nil {
+		x.t.Fatal(err)
+	}
+	if err := x.pool.QueryRow(bg, "SELECT coalesce(resultado, estado || ' ' || coalesce(motivo, '')), coalesce(ticket_id, 0) FROM soporte.correos_entrantes WHERE buzon_id = $1 AND message_id = $2",
+		buzon, id).Scan(&resultado, &ticket); err != nil {
+		x.t.Fatal(err)
+	}
+	return resultado, ticket
+}
+
+func (x *entornoDir) buzon() (id int64) {
+	x.t.Helper()
+	if err := x.pool.QueryRow(context.Background(), `INSERT INTO soporte.buzones (empresa_id, nombre, correo, imap_host, imap_puerto, imap_tls, imap_usuario)
+		VALUES (1, 'B', $1, 'x', 993, 'tls', 'u') RETURNING id`, pruebas.Correo("buzon")).Scan(&id); err != nil {
+		x.t.Fatal(err)
+	}
+	return id
+}
+
+// La respuesta por correo a un ticket externo sigue la regla de los locales: reabre el resuelto y, con el
+// cerrado (final), abre uno nuevo que lo menciona y que sigue siendo del mismo cliente del otro servidor.
+func TestDirectorioRespuestaPorCorreoAlCerrado(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	buzon := x.buzon()
+	id, tk := x.crear(sup, uidSur)
+	suyo, nombre := tk["contacto"].(map[string]any)["correo"].(string), tk["contacto"].(map[string]any)["nombre"].(string)
+	numero := tk["numero"].(string)
+	asunto := "Re: [" + numero + "] Caso"
+	accion := func(que string) {
+		t.Helper()
+		v := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", id), nil).cuerpo["version"]
+		cuerpo := map[string]any{"version": v}
+		if que == "resolver" {
+			cuerpo["solucion"] = "Se arregló"
+		}
+		if r := sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/%s", id, que), cuerpo); r.status != 200 {
+			t.Fatalf("%s: %d %s", que, r.status, r.crudo)
+		}
+	}
+
+	accion("resolver")
+	if r, n := x.correoDe(buzon, suyo, "Pedro Firmante", asunto, true); r != "respuesta" || n != id {
+		t.Fatalf("al resuelto: %s %d", r, n)
+	}
+	if e := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", id), nil).cuerpo["estado"]; e != "abierto" {
+		t.Fatalf("no se reabrió: %v", e)
+	}
+
+	accion("resolver")
+	accion("cerrar")
+	x.envejecer(id)
+	lecturas := x.d.veces("clientes/leer")
+	r, nuevo := x.correoDe(buzon, suyo, "Pedro Firmante", asunto, true)
+	if r != "ticket_creado" || nuevo == id {
+		t.Fatalf("al cerrado: %s %d", r, nuevo)
+	}
+	if n := x.contar(`SELECT count(*) FROM soporte.ticket_cliente_externo a JOIN soporte.ticket_cliente_externo b
+		ON (to_jsonb(a) - 'ticket_id' - 'created_at' - 'updated_at') = (to_jsonb(b) - 'ticket_id' - 'created_at' - 'updated_at')
+		JOIN soporte.tickets t ON t.id = b.ticket_id AND t.cliente_externo AND t.cliente_id IS NULL AND t.contacto_correo = $3 AND t.contacto_nombre = $4
+		WHERE a.ticket_id = $1 AND b.ticket_id = $2`, id, nuevo, suyo, nombre); n != 1 {
+		t.Error("el nuevo no quedó con el mismo cliente externo y su contacto")
+	}
+	if n := x.d.veces("clientes/leer"); n != lecturas {
+		t.Errorf("el correo leyó en Argos: %d", n-lecturas)
+	}
+	d := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", nuevo), nil).cuerpo
+	if d["soloAtencion"] != true || d["origen"] != "correo" || d["clienteExterno"] == nil {
+		t.Errorf("el nuevo: %v", d)
+	}
+	if m := string(sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d/mensajes", nuevo), nil).crudo); !strings.Contains(m, "Seguimiento de "+numero) {
+		t.Errorf("no menciona el cerrado: %s", m)
+	}
+	if e := sup.pedir("GET", fmt.Sprintf("/api/v1/tickets/%d", id), nil).cuerpo["estado"]; e != "cerrado" {
+		t.Errorf("cerrado es final: %v", e)
+	}
+	// Ni la auditoría ni los eventos, que no se pueden borrar, llevan sus datos.
+	for _, sql := range []string{"SELECT coalesce(string_agg(a::text, ' '), '') FROM auditoria.acciones a WHERE id > $1", "SELECT coalesce(string_agg(payload::text, ' '), '') FROM integracion.outbox WHERE $1::bigint IS NOT NULL"} {
+		if todo := x.consultarTexto(sql, x.base); strings.Contains(todo, suyo) || strings.Contains(todo, "Pedro Firmante") {
+			t.Errorf("datos personales en %s", sql)
+		}
+	}
+
+	// Por el hilo y sin asunto: Iris no pone la dirección en el que inventa.
+	hilo := pruebas.Unico()
+	if _, err := x.pool.Exec(context.Background(), `WITH m AS (INSERT INTO soporte.ticket_mensajes (ticket_id, empresa_id, publico, autor_tipo, autor_nombre, canal, cuerpo)
+		VALUES ($2, 1, true, 'usuario', 'Ana', 'panel', 'Hola') RETURNING id)
+		INSERT INTO soporte.correos_salientes (buzon_id, empresa_id, ticket_id, mensaje_id, message_id, destinatario, asunto, estado)
+		SELECT $1, 1, $2, m.id, $3, $4, 'Caso', 'enviado' FROM m`, buzon, id, hilo, suyo); err != nil {
+		t.Fatal(err)
+	}
+	r, sinAsunto := x.correoDe(buzon, suyo, "Pedro Firmante", "", true, hilo)
+	if r != "ticket_creado" || x.contar("SELECT count(*) FROM soporte.tickets WHERE id = $1 AND cliente_externo AND asunto = 'Seguimiento de ' || $2", sinAsunto, numero) != 1 {
+		t.Errorf("sin asunto: %s %d", r, sinAsunto)
+	}
+	if todo := x.consultarTexto("SELECT coalesce(string_agg(a::text, ' '), '') FROM auditoria.acciones a WHERE id > $1", x.base); strings.Contains(todo, suyo) {
+		t.Error("la dirección quedó en la auditoría")
+	}
+
+	// Sin verificar, u otra persona que pone el número: no se le cuelga la ficha de nadie.
+	for _, c := range []struct {
+		de         string
+		verificado bool
+	}{{suyo, false}, {pruebas.Correo("intruso"), true}} {
+		r, n := x.correoDe(buzon, c.de, "Quien Sea", asunto, c.verificado)
+		if r != "ticket_creado" || x.contar("SELECT count(*) FROM soporte.tickets WHERE id = $1 AND NOT cliente_externo", n) != 1 ||
+			x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo WHERE ticket_id = $1", n) != 0 {
+			t.Errorf("%+v: %s %d", c, r, n)
+		}
+	}
+
+	// Al anonimizar, el seguimiento también; y desde entonces no se hereda nada, aunque el contacto lo haya puesto una persona.
+	x.d.con(func() { delete(x.d.nombres, uidSur) })
+	if r := x.refrescar(sup, id); r.cuerpo["resultado"] != "anonimizado" {
+		t.Fatalf("anonimizar: %s", r.crudo)
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo e JOIN soporte.tickets t ON t.id = e.ticket_id WHERE t.id = $1 AND e.anonimizado_en IS NOT NULL AND t.contacto_nombre IS NULL AND t.contacto_correo IS NULL", nuevo); n != 1 {
+		t.Error("el seguimiento no se anonimizó")
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.tickets WHERE id = $1 AND contacto_correo IS NULL AND strpos(to_jsonb(tickets)::text, $2) = 0", sinAsunto, suyo); n != 1 {
+		t.Error("la dirección sigue en el seguimiento sin asunto")
+	}
+	const aMano = "contacto.a.mano@example.com"
+	if _, err := x.pool.Exec(context.Background(), "UPDATE soporte.tickets SET contacto_correo = $2 WHERE id = $1", id, aMano); err != nil {
+		t.Fatal(err)
+	}
+	if r, n := x.correoDe(buzon, aMano, "Vecina", asunto, true); r != "ticket_creado" || x.contar("SELECT count(*) FROM soporte.tickets WHERE id = $1 AND NOT cliente_externo", n) != 1 {
+		t.Errorf("después de anonimizar: %s %d", r, n)
+	}
+}
+
+// Un seguimiento que se confirma mientras la anonimización espera el candado del cerrado también se borra.
+func TestDirectorioAnonimizarContraSeguimiento(t *testing.T) {
+	x := nuevoDirectorio(t)
+	sup := x.usuario("supervisor")
+	bg := context.Background()
+	id, _ := x.crear(sup, uidSur)
+	x.envejecer(id)
+	tx, err := x.pool.Begin(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(bg) }()
+	// Lo que hace el correo: bloquea el cerrado y crea otro con su copia.
+	var pid int32
+	if err := tx.QueryRow(bg, "SELECT pg_backend_pid() FROM soporte.tickets WHERE id = $1 FOR UPDATE", id).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	var nuevo int64
+	if err := tx.QueryRow(bg, `INSERT INTO soporte.tickets (empresa_id, prioridad, origen, asunto, sla_inicio, cliente_externo, contacto_nombre, contacto_telefono, contacto_correo)
+		SELECT empresa_id, prioridad, 'correo', 'Sigue', now(), true, contacto_nombre, contacto_telefono, contacto_correo FROM soporte.tickets WHERE id = $1 RETURNING id`, id).Scan(&nuevo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(bg, `INSERT INTO soporte.ticket_cliente_externo (ticket_id, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, leido_en)
+		SELECT $2, servidor_uid, empresa_remota_id, cliente_remoto_id, servidor_nombre, empresa_nombre, codigo, nombre, leido_en FROM soporte.ticket_cliente_externo WHERE ticket_id = $1`, id, nuevo); err != nil {
+		t.Fatal(err)
+	}
+	x.d.con(func() { delete(x.d.nombres, uidSur) })
+	listo := make(chan respuesta, 1)
+	go func() {
+		listo <- sup.pedir("POST", fmt.Sprintf("/api/v1/tickets/%d/refrescar-cliente-externo", id), nil)
+	}()
+	esperando := false
+	for limite := time.Now().Add(10 * time.Second); !esperando && time.Now().Before(limite); time.Sleep(20 * time.Millisecond) {
+		esperando = x.contar("SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", pid) > 0
+	}
+	if !esperando {
+		t.Fatal("la anonimización no esperó el candado")
+	}
+	if err := tx.Commit(bg); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-listo; r.cuerpo["resultado"] != "anonimizado" {
+		t.Fatalf("anonimizar: %s", r.crudo)
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo WHERE ticket_id = ANY($1) AND anonimizado_en IS NOT NULL", []int64{id, nuevo}); n != 2 {
+		t.Errorf("anonimizados: %d de 2", n)
+	}
+}

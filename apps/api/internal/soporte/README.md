@@ -115,6 +115,10 @@ instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los we
   este Argos no se vincula a un ticket externo (422 `cliente_distinto`). Al anonimizar se borra el número de las
   marcadas desde el ticket (`de_ticket_externo`) y de las de su número; la fila (cuándo, quién, cuánto duró) queda. No se
   toca una del teclado vinculada a mano ni una entrante de un número suyo anterior: pueden ser de otra persona.
+- **Respuesta por correo:** igual que en un ticket local: reanuda el que está en espera, reabre el resuelto y, si está
+  cerrado (es final), abre uno nuevo que lo menciona. Ese nuevo es del **mismo cliente externo**, solo atención: hereda
+  la copia (con su `leido_en`) y el contacto del cerrado, sin leer nada de Argos. Solo si escribe el contacto del
+  ticket con el remitente verificado y la copia no está anonimizada; si no, es un ticket normal sin cliente, como hoy.
 - **Encuestas, correo, SLA e incidentes** funcionan por el contacto y el ticket. La encuesta por correo de un ticket externo
   se manda igual: es parte de la atención, y su destinatario se borra al anonimizar. **Portales:** no lo ven (filtran
   por `cliente_id`). **Reincidencias:** no se evalúan (sin cliente ni servicio).
@@ -166,7 +170,8 @@ Paquete de protocolo en `correo/` (IMAP con go-imap v2, MIME con go-message, SMT
   `Return-Path: <>`) y correos del propio buzón se ignoran. Respuesta si `In-Reply-To`/`References`
   apuntan a una respuesta enviada o a un correo ya ligado (mismo buzón), o si el asunto trae
   `[TK-…]` **y** el remitente es el contacto del ticket; el ticket debe ser de la empresa del
-  buzón; si estaba fusionado, va al destino; si está cerrado, abre otro que lo menciona. En ese
+  buzón; si estaba fusionado, va al destino; si está cerrado, abre otro que lo menciona (y sigue su
+  cliente externo, si tenía). En ese
   ticket (el destino, tras una fusión) **solo el contacto del ticket** (dirección normalizada)
   **con el remitente verificado** entra como mensaje público del cliente (`autor_tipo = cliente`,
   canal `correo`, sin la cita) y cambia el estado: `en_espera → abierto` (reanuda) y `resuelto →

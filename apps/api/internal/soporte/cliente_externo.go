@@ -194,7 +194,7 @@ const (
 // EntradaAuditable: con un cliente externo, el contacto (de esa persona) va como «***» en la auditoría,
 // que no se puede borrar.
 func (in EntradaCrearTicket) EntradaAuditable() any {
-	if in.ClienteExterno == nil || in.Contacto == nil {
+	if (in.ClienteExterno == nil && in.seguimiento == nil) || in.Contacto == nil {
 		return in
 	}
 	c := *in.Contacto
@@ -283,6 +283,9 @@ func servicioDe(f argos.FichaDirectorio, id *int64) *argos.ServicioDirectorio {
 
 // externoParaCrear valida el pedido dentro del caso y arma la copia (nil sin cliente externo).
 func externoParaCrear(ctx context.Context, in EntradaCrearTicket) (*soportebd.GuardarClienteExternoParams, error) {
+	if in.seguimiento != nil {
+		return copiaDeSeguimiento(ctx, in)
+	}
 	if in.ClienteExterno == nil {
 		return nil, nil
 	}
@@ -303,6 +306,38 @@ func externoParaCrear(ctx context.Context, in EntradaCrearTicket) (*soportebd.Gu
 	}
 	p := copiaExterna(*f, pedido.ServicioID)
 	return &p, nil
+}
+
+// externoDelCerrado: la copia que hereda el ticket nuevo cuando el contacto de un ticket externo cerrado
+// responde por correo. nil si no toca: el cerrado no es externo, quien escribe no es su contacto o no está
+// verificado (no se le cuelga la ficha de otra persona), o su servidor ya dijo que el cliente no existe. El
+// ticket cerrado ya está bloqueado: una anonimización a la vez espera, y después también ve el nuevo.
+func externoDelCerrado(ctx context.Context, q *soportebd.Queries, cerrado *soportebd.SoporteTicket, e soportebd.SoporteCorreosEntrante) (*soportebd.SoporteTicketClienteExterno, error) {
+	if cerrado == nil || !cerrado.ClienteExterno || remitenteNoAutorizado(*cerrado, e) != "" {
+		return nil, nil
+	}
+	c, err := q.ClienteExternoParaActualizar(ctx, cerrado.ID)
+	if err != nil || c.AnonimizadoEn != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// copiaDeSeguimiento repite la copia del ticket cerrado, con su leido_en: no se leyó de nuevo.
+func copiaDeSeguimiento(ctx context.Context, in EntradaCrearTicket) (*soportebd.GuardarClienteExternoParams, error) {
+	if err := esSistema(ctx); err != nil {
+		return nil, err
+	}
+	if in.ClienteExterno != nil || in.ClienteID != nil || in.ServicioID != nil {
+		return nil, nucleo.ErrorInterno()
+	}
+	c := in.seguimiento
+	return &soportebd.GuardarClienteExternoParams{
+		ServidorUid: c.ServidorUid, EmpresaRemotaID: c.EmpresaRemotaID, ClienteRemotoID: c.ClienteRemotoID, ServidorNombre: c.ServidorNombre,
+		EmpresaNombre: c.EmpresaNombre, Codigo: c.Codigo, Nombre: c.Nombre, Tipo: c.Tipo, Zona: c.Zona, Municipio: c.Municipio,
+		Telefono: c.Telefono, Correo: c.Correo, ServicioRemotoID: c.ServicioRemotoID, ServicioCodigo: c.ServicioCodigo,
+		ServicioPlan: c.ServicioPlan, ServicioEstado: c.ServicioEstado, LeidoEn: c.LeidoEn,
+	}, nil
 }
 
 // contactoCopiado son los datos de la copia que van al contacto del ticket (lista, búsqueda, respuesta por
@@ -681,55 +716,62 @@ func (m *Modulo) anonimizarExterno(ctx context.Context, t *auditoria.Tx, in entr
 	if err != nil || len(ref) == 0 {
 		return Ticket{}, err
 	}
-	tickets, err := q.TicketsDelClienteExterno(ctx, soportebd.TicketsDelClienteExternoParams{ServidorUid: ref[0].ServidorUid,
-		EmpresaRemotaID: ref[0].EmpresaRemotaID, ClienteRemotoID: ref[0].ClienteRemotoID, LeidaAntes: in.inicio})
-	if err != nil {
-		return Ticket{}, err
-	}
 	hechos, total := []int64{}, 0 // hechos: solo los de la empresa de quien refrescó
-	for _, x := range tickets {
-		copia, err := q.ClienteExternoParaActualizar(ctx, x.ID)
+	// Hasta que no quede ninguno: mientras se espera el candado de uno cerrado, un correo puede abrir su
+	// seguimiento con la misma copia (externoDelCerrado), y la primera lectura no lo vio.
+	for {
+		tickets, err := q.TicketsDelClienteExterno(ctx, soportebd.TicketsDelClienteExternoParams{ServidorUid: ref[0].ServidorUid,
+			EmpresaRemotaID: ref[0].EmpresaRemotaID, ClienteRemotoID: ref[0].ClienteRemotoID, LeidaAntes: in.inicio})
 		if err != nil {
 			return Ticket{}, err
 		}
-		if copia.AnonimizadoEn != nil || copia.LeidoEn.After(in.inicio) {
-			continue
+		if len(tickets) == 0 {
+			break
 		}
-		if len(contactoDeCopia(copia.Nombre, copia.Telefono, copia.Correo).reemplazar(&x, contactoCopiado{})) > 0 {
-			if x, err = q.FijarContactoTicket(ctx, soportebd.FijarContactoTicketParams{ID: x.ID, ContactoNombre: x.ContactoNombre,
-				ContactoTelefono: x.ContactoTelefono, ContactoCorreo: x.ContactoCorreo}); err != nil {
+		for _, x := range tickets {
+			copia, err := q.ClienteExternoParaActualizar(ctx, x.ID)
+			if err != nil {
 				return Ticket{}, err
 			}
-		}
-		if _, err := q.AnonimizarClienteExterno(ctx, soportebd.AnonimizarClienteExternoParams{TicketID: x.ID, AnonimizadoEn: &ahora}); err != nil {
-			return Ticket{}, err
-		}
-		// Los correos que se le mandaron y los que mandó: sin su dirección ni su nombre. El de un contacto que
-		// una persona puso a mano se conserva.
-		correos, err := q.BorrarDestinatariosTicket(ctx, soportebd.BorrarDestinatariosTicketParams{TicketID: x.ID, Conservar: x.ContactoCorreo})
-		if err != nil {
-			return Ticket{}, err
-		}
-		if copia.Correo != nil && !mismoTexto(copia.Correo, x.ContactoCorreo) {
-			correos = append(correos, *copia.Correo)
-		}
-		if err := q.BorrarRemitentesTicket(ctx, soportebd.BorrarRemitentesTicketParams{TicketID: x.ID, Correos: noNulo(correos), Conservar: x.ContactoCorreo,
-			Autor: autorAnonimo, Nota: notaCorreoAnonima}); err != nil {
-			return Ticket{}, err
-		}
-		if err := q.BorrarNumerosLlamadasTicket(ctx, soportebd.BorrarNumerosLlamadasTicketParams{TicketID: x.ID, Numeros: numerosE164(copia.Telefono),
-			Conservar: numerosE164(x.ContactoTelefono)}); err != nil {
-			return Ticket{}, err
-		}
-		if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos: Iris borró sus datos de este ticket."); err != nil {
-			return Ticket{}, err
-		}
-		if err := emitirExterno(t, x, RefrescoAnonimizado); err != nil {
-			return Ticket{}, err
-		}
-		total++
-		if mismoID(x.EmpresaID, f.EmpresaID) {
-			hechos = append(hechos, x.ID)
+			if copia.AnonimizadoEn != nil || copia.LeidoEn.After(in.inicio) {
+				continue
+			}
+			if len(contactoDeCopia(copia.Nombre, copia.Telefono, copia.Correo).reemplazar(&x, contactoCopiado{})) > 0 {
+				if x, err = q.FijarContactoTicket(ctx, soportebd.FijarContactoTicketParams{ID: x.ID, ContactoNombre: x.ContactoNombre,
+					ContactoTelefono: x.ContactoTelefono, ContactoCorreo: x.ContactoCorreo}); err != nil {
+					return Ticket{}, err
+				}
+			}
+			if _, err := q.AnonimizarClienteExterno(ctx, soportebd.AnonimizarClienteExternoParams{TicketID: x.ID, AnonimizadoEn: &ahora}); err != nil {
+				return Ticket{}, err
+			}
+			// Los correos que se le mandaron y los que mandó: sin su dirección ni su nombre. El de un contacto que
+			// una persona puso a mano se conserva.
+			correos, err := q.BorrarDestinatariosTicket(ctx, soportebd.BorrarDestinatariosTicketParams{TicketID: x.ID, Conservar: x.ContactoCorreo})
+			if err != nil {
+				return Ticket{}, err
+			}
+			if copia.Correo != nil && !mismoTexto(copia.Correo, x.ContactoCorreo) {
+				correos = append(correos, *copia.Correo)
+			}
+			if err := q.BorrarRemitentesTicket(ctx, soportebd.BorrarRemitentesTicketParams{TicketID: x.ID, Correos: noNulo(correos), Conservar: x.ContactoCorreo,
+				Autor: autorAnonimo, Nota: notaCorreoAnonima}); err != nil {
+				return Ticket{}, err
+			}
+			if err := q.BorrarNumerosLlamadasTicket(ctx, soportebd.BorrarNumerosLlamadasTicketParams{TicketID: x.ID, Numeros: numerosE164(copia.Telefono),
+				Conservar: numerosE164(x.ContactoTelefono)}); err != nil {
+				return Ticket{}, err
+			}
+			if _, err := mensajeSistema(ctx, q, x, false, "El cliente ya no existe en su servidor Argos: Iris borró sus datos de este ticket."); err != nil {
+				return Ticket{}, err
+			}
+			if err := emitirExterno(t, x, RefrescoAnonimizado); err != nil {
+				return Ticket{}, err
+			}
+			total++
+			if mismoID(x.EmpresaID, f.EmpresaID) {
+				hechos = append(hechos, x.ID)
+			}
 		}
 	}
 	t.Anotar(map[string]any{"anonimizados": hechos, "total": total})
