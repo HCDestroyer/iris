@@ -143,6 +143,26 @@ func (q *Queries) BorrarDestinatariosTicket(ctx context.Context, arg BorrarDesti
 	return items, nil
 }
 
+const borrarNumerosLlamadasTicket = `-- name: BorrarNumerosLlamadasTicket :exec
+UPDATE mensajeria.llamadas SET numero = '', updated_at = now()
+WHERE ticket_id = $1::bigint AND cliente_id IS NULL AND numero <> ''
+  AND (de_ticket_externo OR numero = ANY($2::text[])) AND numero <> ALL($3::text[])
+`
+
+type BorrarNumerosLlamadasTicketParams struct {
+	TicketID  int64
+	Numeros   []string
+	Conservar []string
+}
+
+// Anonimización: el número de las llamadas del ticket que son de esa persona: las que se marcaron desde
+// él y las de sus números (@numeros). La fila queda (cuándo, quién y cuánto duró). No se toca el
+// número de un contacto puesto a mano (@conservar) ni el de otra persona que alguien vinculó al ticket.
+func (q *Queries) BorrarNumerosLlamadasTicket(ctx context.Context, arg BorrarNumerosLlamadasTicketParams) error {
+	_, err := q.db.Exec(ctx, borrarNumerosLlamadasTicket, arg.TicketID, arg.Numeros, arg.Conservar)
+	return err
+}
+
 const borrarRemitentesTicket = `-- name: BorrarRemitentesTicket :exec
 WITH suyas AS (
     SELECT unnest($4::text[]) AS direccion

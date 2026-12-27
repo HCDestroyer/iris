@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ type planesCambioFalsos struct {
 	falla bool
 	n     *atomic.Int32 // llamadas (nil: no se cuentan)
 }
+
+// horaOUUID: una fecha con hora o un UUID, como valor de un JSON.
+var horaOUUID = regexp.MustCompile(`"(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})"`)
 
 func (p planesCambioFalsos) PlanesCambioTipo(context.Context, string) ([]argos.PlanCambioTipo, error) {
 	if p.n != nil {
@@ -215,7 +219,12 @@ func TestCambioTipoActivoAgregaInternet(t *testing.T) {
 	if oc == nil || oc.CambioTipo == nil || oc.CambioTipo.Precio != nil || oc.CambioTipo.Moneda != nil {
 		t.Fatalf("el técnico ve el precio en el paquete: %+v", oc)
 	}
-	if b, _ := json.Marshal(oc); strings.Contains(string(b), "275") || strings.Contains(string(b), "GTQ") {
+	b, err := json.Marshal(oc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sin las horas ni los UUID: sus dígitos pueden traer un 275 por casualidad («…:51.275174Z»).
+	if b = horaOUUID.ReplaceAll(b, []byte(`""`)); strings.Contains(string(b), "275") || strings.Contains(string(b), "GTQ") {
 		t.Fatalf("el precio va en el paquete de campo: %s", b)
 	}
 	if n := contar(t, `SELECT count(*) FROM campo.ordenes WHERE id = $1 AND descripcion LIKE '%275%'`, o.ID); n != 0 {

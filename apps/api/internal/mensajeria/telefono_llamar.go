@@ -18,6 +18,7 @@ import (
 
 	"github.com/HCDestroyer/iris/apps/api/internal/auditoria"
 	"github.com/HCDestroyer/iris/apps/api/internal/campo"
+	"github.com/HCDestroyer/iris/apps/api/internal/integracion/argos/formato"
 	mensajeriabd "github.com/HCDestroyer/iris/apps/api/internal/mensajeria/bd"
 	"github.com/HCDestroyer/iris/apps/api/internal/mensajeria/relevo"
 	"github.com/HCDestroyer/iris/apps/api/internal/nucleo"
@@ -289,6 +290,8 @@ type numeroResuelto struct {
 	servicioID *int64
 	ticketID   *int64
 	ordenID    *int64
+	// externo: desde el ticket de un cliente de otro servidor Argos.
+	externo bool
 }
 
 // elegirTelefono: el teléfono pedido (o el primero que exista en el orden de fábrica).
@@ -330,6 +333,31 @@ func telefonosDeCliente(ctx context.Context, q *mensajeriabd.Queries, empresa, c
 		}
 	}
 	return tels, nil
+}
+
+// telefonosExternos: los de un ticket de un cliente de otro servidor Argos. La copia guarda uno solo (el
+// móvil o, si no tiene, el fijo): vale como principal y como móvil. Un campo puede traer varios números:
+// el primero, que es el que muestra la ficha.
+func telefonosExternos(tk soporte.Ticket) map[string]string {
+	primero := func(campo *string) string {
+		if campo == nil {
+			return ""
+		}
+		ts := formato.Telefonos("telefono", *campo)
+		if len(ts) == 0 {
+			return ""
+		}
+		if ts[0].E164 != nil {
+			return *ts[0].E164
+		}
+		return ts[0].Original
+	}
+	tels := map[string]string{"contacto": primero(tk.Contacto.Telefono)}
+	if tk.ClienteExterno != nil {
+		tels["principal"] = primero(tk.ClienteExterno.Telefono)
+		tels["movil"] = tels["principal"]
+	}
+	return tels
 }
 
 // verOrden: la orden si quien pide la ve (ordenes.ver, o ordenes.ver_propias si es suya); si no, 404.
@@ -545,6 +573,13 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 				return MarcacionTelefono{}, problemaTelefono(motivo)
 			}
 			ahora := m.ahora()
+			if in.TicketID != nil {
+				// El ticket no cambia hasta el COMMIT: si se anonimiza a la vez, o ve esta llamada y borra su número,
+				// o ya no hay número que marcar. Antes que las llamadas, en el mismo orden que la anonimización.
+				if _, err := t.Exec(ctx, "SELECT 1 FROM soporte.tickets WHERE id = $1 FOR SHARE", *in.TicketID); err != nil {
+					return MarcacionTelefono{}, err
+				}
+			}
 			if err := m.cerrarMarcacionesVencidas(ctx, t, q, ahora); err != nil {
 				return MarcacionTelefono{}, err
 			}
@@ -614,6 +649,16 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 				if err != nil {
 					return MarcacionTelefono{}, err
 				}
+				if tk.SoloAtencion {
+					// De un cliente de otro servidor Argos: el número de la copia (o el contacto del ticket). La
+					// llamada queda en el ticket y sin cliente: el suyo no es de este Argos, ni se busca por número.
+					num, err := elegirTelefono(in.Telefono, []string{"movil", "principal", "contacto"}, telefonosExternos(tk))
+					if err != nil {
+						return MarcacionTelefono{}, err
+					}
+					r.nacional, r.ticketID, r.externo = nacionalGT(num), &tk.ID, true
+					break
+				}
 				if tk.ClienteID == nil {
 					return MarcacionTelefono{}, nucleo.ReglaNegocio("sin_contacto", "El ticket no tiene cliente")
 				}
@@ -665,7 +710,7 @@ func (m *Modulo) nuevosCasosTelefonoPersona(k *casosTelefono) {
 			}
 			p := mensajeriabd.InsertarLlamadaPuenteParams{ID: id, IDExterno: "iris:" + id.String(), EmpresaID: ptrEmpresa(empresaDeCtx(ctx)), CentralitaID: x.CentralitaID,
 				Numero: "+502" + r.nacional, ClienteID: r.clienteID, ServicioID: r.servicioID, UsuarioID: usuario, Extension: x.Extension, SonoEn: ahora,
-				SuenaHasta: ahora.Add(CentralitaSonandoMax), TicketID: r.ticketID, OrdenID: r.ordenID}
+				SuenaHasta: ahora.Add(CentralitaSonandoMax), TicketID: r.ticketID, OrdenID: r.ordenID, DeTicketExterno: r.externo}
 			if r.clienteID != nil {
 				p.Asociacion, p.Coincidencias = texto("manual"), 1
 				if in.Numero != nil {

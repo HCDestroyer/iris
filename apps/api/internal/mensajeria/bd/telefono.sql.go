@@ -14,7 +14,7 @@ import (
 )
 
 const adoptarLlamadaPuente = `-- name: AdoptarLlamadaPuente :one
-UPDATE mensajeria.llamadas SET id_externo = $1, updated_at = now() WHERE id = $2 RETURNING id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en
+UPDATE mensajeria.llamadas SET id_externo = $1, updated_at = now() WHERE id = $2 RETURNING id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo
 `
 
 type AdoptarLlamadaPuenteParams struct {
@@ -83,6 +83,7 @@ func (q *Queries) AdoptarLlamadaPuente(ctx context.Context, arg AdoptarLlamadaPu
 		&i.OrdenID,
 		&i.Puente,
 		&i.InviteEn,
+		&i.DeTicketExterno,
 	)
 	return i, err
 }
@@ -286,7 +287,7 @@ func (q *Queries) CambiosGuardiaRecientes(ctx context.Context, arg CambiosGuardi
 }
 
 const candidatasAdoptarPuente = `-- name: CandidatasAdoptarPuente :many
-SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en FROM mensajeria.llamadas
+SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo FROM mensajeria.llamadas
 WHERE puente AND origen = 'centralita' AND centralita_id = $1::bigint AND extension = $2::text
   AND id_externo LIKE 'iris:%' AND estado IN ('marcando', 'en_curso') AND sono_en > $3::timestamptz
 ORDER BY sono_en DESC
@@ -368,6 +369,7 @@ func (q *Queries) CandidatasAdoptarPuente(ctx context.Context, arg CandidatasAdo
 			&i.OrdenID,
 			&i.Puente,
 			&i.InviteEn,
+			&i.DeTicketExterno,
 		); err != nil {
 			return nil, err
 		}
@@ -1165,7 +1167,7 @@ INSERT INTO mensajeria.llamadas (id, empresa_id, origen, id_externo, direccion, 
     atendida_por, motivo_fin, sono_en, suena_hasta, terminada_en, orden_id)
 VALUES ($1, $2, 'celular', $3, 'saliente', $4, $5, $6,
     0, 'terminada', $7::bigint, 'persona', 'directa', $8::timestamptz, $8::timestamptz, $8::timestamptz, $9::bigint)
-RETURNING id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en
+RETURNING id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo
 `
 
 type InsertarLlamadaDirectaParams struct {
@@ -1251,6 +1253,7 @@ func (q *Queries) InsertarLlamadaDirecta(ctx context.Context, arg InsertarLlamad
 		&i.OrdenID,
 		&i.Puente,
 		&i.InviteEn,
+		&i.DeTicketExterno,
 	)
 	return i, err
 }
@@ -1258,29 +1261,30 @@ func (q *Queries) InsertarLlamadaDirecta(ctx context.Context, arg InsertarLlamad
 const insertarLlamadaPuente = `-- name: InsertarLlamadaPuente :one
 
 INSERT INTO mensajeria.llamadas (id, empresa_id, origen, centralita_id, id_externo, direccion, numero, cliente_id, servicio_id, asociacion, coincidencias,
-    estado, usuario_id, extension, sono_en, suena_hasta, ticket_id, orden_id, puente)
+    estado, usuario_id, extension, sono_en, suena_hasta, ticket_id, orden_id, puente, de_ticket_externo)
 VALUES ($1, $2, 'centralita', $3::bigint, $4, 'saliente', $5, $6,
     $7, $8, $9, 'marcando', $10::bigint, $11::text, $12, $13,
-    $14, $15, true)
-RETURNING id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en
+    $14, $15, true, $16)
+RETURNING id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo
 `
 
 type InsertarLlamadaPuenteParams struct {
-	ID            uuid.UUID
-	EmpresaID     *int64
-	CentralitaID  int64
-	IDExterno     string
-	Numero        string
-	ClienteID     *int64
-	ServicioID    *int64
-	Asociacion    *string
-	Coincidencias int32
-	UsuarioID     int64
-	Extension     string
-	SonoEn        time.Time
-	SuenaHasta    time.Time
-	TicketID      *int64
-	OrdenID       *int64
+	ID              uuid.UUID
+	EmpresaID       *int64
+	CentralitaID    int64
+	IDExterno       string
+	Numero          string
+	ClienteID       *int64
+	ServicioID      *int64
+	Asociacion      *string
+	Coincidencias   int32
+	UsuarioID       int64
+	Extension       string
+	SonoEn          time.Time
+	SuenaHasta      time.Time
+	TicketID        *int64
+	OrdenID         *int64
+	DeTicketExterno bool
 }
 
 // Llamadas del puente y directas ---------------------------------------------------------------------
@@ -1301,6 +1305,7 @@ func (q *Queries) InsertarLlamadaPuente(ctx context.Context, arg InsertarLlamada
 		arg.SuenaHasta,
 		arg.TicketID,
 		arg.OrdenID,
+		arg.DeTicketExterno,
 	)
 	var i MensajeriaLlamada
 	err := row.Scan(
@@ -1361,6 +1366,7 @@ func (q *Queries) InsertarLlamadaPuente(ctx context.Context, arg InsertarLlamada
 		&i.OrdenID,
 		&i.Puente,
 		&i.InviteEn,
+		&i.DeTicketExterno,
 	)
 	return i, err
 }
@@ -1496,8 +1502,35 @@ func (q *Queries) LlamadaEntranteDeUsuario(ctx context.Context, arg LlamadaEntra
 	return id, err
 }
 
+const llamadaExternaReciente = `-- name: LlamadaExternaReciente :one
+SELECT EXISTS (SELECT 1 FROM mensajeria.llamadas
+WHERE puente AND origen = 'centralita' AND centralita_id = $1::bigint AND extension = $2::text
+  AND id_externo LIKE 'iris:%' AND de_ticket_externo AND numero IN ($3::text, '') AND sono_en > $4::timestamptz)
+`
+
+type LlamadaExternaRecienteParams struct {
+	CentralitaID int64
+	Extension    string
+	Numero       string
+	Desde        time.Time
+}
+
+// La extensión acaba de marcar ese número desde un ticket de un cliente de otro servidor Argos y su fila ya
+// no se puede adoptar (se cerró antes de que llegara el AMI, o se anonimizó y no tiene número).
+func (q *Queries) LlamadaExternaReciente(ctx context.Context, arg LlamadaExternaRecienteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, llamadaExternaReciente,
+		arg.CentralitaID,
+		arg.Extension,
+		arg.Numero,
+		arg.Desde,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const llamadaPuenteParaActualizar = `-- name: LlamadaPuenteParaActualizar :one
-SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en FROM mensajeria.llamadas WHERE id = $1 AND puente FOR UPDATE
+SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo FROM mensajeria.llamadas WHERE id = $1 AND puente FOR UPDATE
 `
 
 func (q *Queries) LlamadaPuenteParaActualizar(ctx context.Context, id uuid.UUID) (MensajeriaLlamada, error) {
@@ -1561,12 +1594,13 @@ func (q *Queries) LlamadaPuenteParaActualizar(ctx context.Context, id uuid.UUID)
 		&i.OrdenID,
 		&i.Puente,
 		&i.InviteEn,
+		&i.DeTicketExterno,
 	)
 	return i, err
 }
 
 const llamadaPuenteParaInvitar = `-- name: LlamadaPuenteParaInvitar :one
-SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en FROM mensajeria.llamadas
+SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo FROM mensajeria.llamadas
 WHERE id = $1 AND puente AND usuario_id = $2::bigint AND estado = 'marcando' AND invite_en IS NULL AND sono_en > $3::timestamptz
 FOR UPDATE
 `
@@ -1638,12 +1672,13 @@ func (q *Queries) LlamadaPuenteParaInvitar(ctx context.Context, arg LlamadaPuent
 		&i.OrdenID,
 		&i.Puente,
 		&i.InviteEn,
+		&i.DeTicketExterno,
 	)
 	return i, err
 }
 
 const marcacionesVencidas = `-- name: MarcacionesVencidas :many
-SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en FROM mensajeria.llamadas
+SELECT id, empresa_id, origen, canal_id, conversacion_id, mensaje_id, id_externo, direccion, numero, cliente_id, servicio_id, cola_id, estado, atendida_por, usuario_id, reclamada_por, reclamada_hasta, motivo_fin, sono_en, suena_hasta, contestada_en, terminada_en, duracion_seg, nota, resultado, grabada, sdp_oferta, accion_meta, accion_meta_estado, accion_meta_en, pre_aceptada_en, aviso_perdida, created_at, updated_at, accion_meta_por, reclamada_navegador, sdp_respuesta, devolucion_id, navegador, pestana, pestana_vista_en, externo_webhook, accion_meta_no_existe, rafaga_hasta, rafaga_intentos, rafaga_ultimo_call_id, rafaga_avisada_en, centralita_id, extension, ticket_id, asociacion, coincidencias, anotada_por, version, orden_id, puente, invite_en, de_ticket_externo FROM mensajeria.llamadas
 WHERE puente AND usuario_id = $1::bigint AND estado = 'marcando' AND invite_en IS NULL AND sono_en < $2::timestamptz
 ORDER BY sono_en
 LIMIT 50
@@ -1723,6 +1758,7 @@ func (q *Queries) MarcacionesVencidas(ctx context.Context, arg MarcacionesVencid
 			&i.OrdenID,
 			&i.Puente,
 			&i.InviteEn,
+			&i.DeTicketExterno,
 		); err != nil {
 			return nil, err
 		}

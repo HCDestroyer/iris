@@ -1446,6 +1446,29 @@ func TestDirectorioAnonimizarCorreosYAuditoria(t *testing.T) {
 	uno(`INSERT INTO soporte.correos_entrantes (buzon_id, message_id, uid_validity, uid, remitente, remitente_nombre, estado, resultado, ticket_id, mensaje_id)
 		VALUES ($1, $2, 1, 1, $3, 'Pedro Firmante', 'procesado', 'respuesta', $4, $5) RETURNING id`, buzon, pruebas.Unico(), viejo, id, msj)
 
+	// Llamadas del ticket: las que salieron desde él y las de su número pierden el número; la de otra persona, no.
+	centralita := uno(`INSERT INTO mensajeria.centralitas (empresa_id, nombre, host, usuario) VALUES ($1, 'PBX', 'pbx', 'iris')
+		ON CONFLICT ((coalesce(empresa_id, 0))) DO UPDATE SET nombre = 'PBX' RETURNING id`, 987654)
+	llamada := func(ticket int64, numero string, desde bool) {
+		if _, err := x.pool.Exec(bg, `INSERT INTO mensajeria.llamadas (id, empresa_id, origen, centralita_id, id_externo, direccion, numero, coincidencias, estado, extension,
+			sono_en, suena_hasta, terminada_en, ticket_id, puente, de_ticket_externo) VALUES (gen_random_uuid(), 1, 'centralita', $1, gen_random_uuid()::text, 'saliente', $2, 0, 'terminada', '201',
+			now(), now(), now(), $3, true, $4)`, centralita, numero, ticket, desde); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var suNumero string
+	if err := x.pool.QueryRow(bg, "SELECT '+502' || right(regexp_replace(telefono, '[^0-9]', '', 'g'), 8) FROM soporte.ticket_cliente_externo WHERE ticket_id = $1", id).Scan(&suNumero); err != nil {
+		t.Fatal(err)
+	}
+	const administrador, vecina = "+50255550001", "+50255550002"
+	if _, err := x.pool.Exec(bg, "UPDATE soporte.tickets SET contacto_telefono = '5555-0002' WHERE id = $1", aMano); err != nil {
+		t.Fatal(err)
+	}
+	llamada(id, suNumero, false)
+	llamada(id, "+50255550003", true) // un número anterior de la copia
+	llamada(id, administrador, false)
+	llamada(aMano, vecina, true)
+
 	x.envejecer(id)
 	// La base de pruebas guarda tickets de la misma ficha de otras pruebas: también cuentan.
 	const vivos = "SELECT count(*) FROM soporte.ticket_cliente_externo e JOIN soporte.tickets t ON t.id = e.ticket_id WHERE e.servidor_uid = $1 AND e.anonimizado_en IS NULL"
@@ -1462,6 +1485,12 @@ func TestDirectorioAnonimizarCorreosYAuditoria(t *testing.T) {
 	if n := x.contar("SELECT count(*) FROM soporte.correos_salientes WHERE (id = $1 AND estado = 'enviado' AND destinatario = '') OR (id = $2 AND destinatario = '' AND ultimo_error IS NULL) OR (id = $3 AND destinatario = $4)",
 		enviado, pendiente, conservado, otra); n != 3 {
 		t.Errorf("historial de envíos: %d", n)
+	}
+	if n := x.contar("SELECT count(*) FROM mensajeria.llamadas WHERE ticket_id = $1 AND numero = ''", id); n != 2 {
+		t.Errorf("llamadas sin número: %d de 2", n)
+	}
+	if n := x.contar("SELECT count(*) FROM mensajeria.llamadas WHERE (ticket_id = $1 AND numero = $2) OR (ticket_id = $3 AND numero = $4)", id, administrador, aMano, vecina); n != 2 {
+		t.Errorf("números de otras personas: %d de 2", n)
 	}
 	// El pendiente ya no sale (sin tocar el buzón, que ni siquiera tiene SMTP).
 	if err := x.sop.EnviarCorreo(pruebas.ContextoSistema(x.pool), pendiente); err != nil {

@@ -2507,6 +2507,7 @@ type MensajeriaLlamada struct {
 	OrdenID            *int64
 	Puente             bool
 	InviteEn           *time.Time
+	DeTicketExterno    bool
 }
 
 type MensajeriaLlamadaCandidato struct {

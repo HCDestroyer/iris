@@ -110,7 +110,11 @@ instantánea, las copias de Argos (`CopiarDatos`), los cobros, el portal, los we
   Lo que la petición traía (dirección, contacto, descripción) va como `***` en la auditoría. Excepción aceptada: si
   quien la manda no tiene permiso de crear órdenes, el 403 sale antes de leer el ticket y lo que escribió queda en
   `auditoria.acciones`. La visita llega en F4.
-- **Llamadas:** la de un cliente de este Argos no se vincula a un ticket externo (422 `cliente_distinto`).
+- **Llamadas:** `POST /telefono/llamar` con el `ticketId` marca el número de la copia (o el contacto del ticket) y la
+  llamada queda ligada al ticket, sin cliente, aunque un cliente de este Argos tenga el mismo número. La de un cliente de
+  este Argos no se vincula a un ticket externo (422 `cliente_distinto`). Al anonimizar se borra el número de las
+  marcadas desde el ticket (`de_ticket_externo`) y de las de su número; la fila (cuándo, quién, cuánto duró) queda. No se
+  toca una del teclado vinculada a mano ni una entrante de un número suyo anterior: pueden ser de otra persona.
 - **Respuesta por correo:** igual que en un ticket local: reanuda el que está en espera, reabre el resuelto y, si está
   cerrado (es final), abre uno nuevo que lo menciona. Ese nuevo es del **mismo cliente externo**, solo atención: hereda
   la copia (con su `leido_en`) y el contacto del cerrado, sin leer nada de Argos. Solo si escribe el contacto del

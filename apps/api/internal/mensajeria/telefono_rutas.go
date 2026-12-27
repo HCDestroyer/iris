@@ -123,7 +123,8 @@ func (m *Modulo) registrarTelefono(api huma.API) {
 		http.StatusCreated, http.StatusConflict, http.StatusNotFound),
 		"Uno de `clienteId`, `ticketId`, `ordenId` (con `telefono` opcional), `usuarioId` (un compañero) o `numero` (teclado). El número externo lo "+
 			"pone el servidor y solo puede ser de Guatemala (+502 y 8 dígitos que empiezan por 2 a 7); el teclado acepta además extensiones y grupos "+
-			"de la centralita. Devuelve el `destino` que el teléfono marca (60 s) y la llamada en `marcando`. 422 `destino_no_permitido`, "+
+			"de la centralita. Con el `ticketId` de un cliente de otro servidor Argos, el número es el de su copia y la llamada queda ligada al "+
+			"ticket, sin cliente. Devuelve el `destino` que el teléfono marca (60 s) y la llamada en `marcando`. 422 `destino_no_permitido`, "+
 			"`sin_contacto`, `limite_llamadas`, los de `abrir`; 409 `llamadas_simultaneas`; 404 si no ves el cliente, el ticket o la orden. Evento "+
 			"`llamada.saliente_iniciada`."),
 		func(ctx context.Context, in *cuerpoHTTP[EntradaLlamarTelefono]) (*cuerpo[MarcacionTelefono], error) {

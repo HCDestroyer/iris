@@ -144,7 +144,7 @@ export function FichaExterna({ ticket, externo: x, alRefrescar }: { ticket: Tick
                     </div>
                 ) : null}
                 <div className="flex flex-wrap gap-3 empty:hidden">
-                    {tels[0] ? <Llamar telefono={tels[0]} nombre={x.nombre ?? "el cliente"} /> : null}
+                    {tels[0] ? <Llamar ticketId={ticket.id} telefono={tels[0]} nombre={x.nombre ?? "el cliente"} /> : null}
                     {puedeLeer ? (
                         <Boton variante="secundario" disabled={refresco.tipo === "leyendo"} onClick={() => {
                                 setRefresco({ tipo: "leyendo" });
@@ -227,10 +227,10 @@ function Direccion({ externo: x }: { externo: ClienteExterno }) {
 }
 
 /**
- * «Llamar»: con el teléfono de Iris encendido y un número de Guatemala, por la extensión; si no, el
- * teléfono del aparato (`tel:`). La API no llama por el ticket cuando el cliente es de otro servidor.
+ * «Llamar»: con el teléfono de Iris encendido y un número de Guatemala, por la extensión (el número lo pone
+ * el servidor con la copia, y la llamada queda en el ticket); si no, el teléfono del aparato (`tel:`).
  */
-function Llamar({ telefono, nombre }: { telefono: Telefono; nombre: string }) {
+function Llamar({ ticketId, telefono, nombre }: { ticketId: number; telefono: Telefono; nombre: string }) {
     const t = useTelefono();
     const [ocupado, setOcupado] = useState(false);
     const marcado = clasificarMarcado(telefono.e164 ?? telefono.original);
@@ -240,7 +240,7 @@ function Llamar({ telefono, nombre }: { telefono: Telefono; nombre: string }) {
                 disabled={ocupado}
                 onClick={async () => {
                     setOcupado(true);
-                    await t.llamar({ clave: "externo", etiqueta: telefono.mostrar, entrada: { numero: marcado.nacional }, nombre, numero: telefono.mostrar });
+                    await t.llamar({ clave: "externo", etiqueta: telefono.mostrar, entrada: { ticketId, telefono: "principal" }, nombre, numero: telefono.mostrar });
                     setOcupado(false);
                 }}
             >

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { llamadaCentralita, type OpcionesCentralita } from "./api-centralita";
+import { copiaExterna, JUAN_SUR } from "./api-directorio";
 import { ADMIN, conSesion, EMPRESAS, simularApi } from "./api-falsa";
 import { HUELLA_WSS, type OpcionesTelefono } from "./api-telefono";
 import { guardarIsla, islaDinamica } from "./ayudas";
@@ -287,6 +288,22 @@ test.describe("Teléfono: llamadas", () => {
         await expect(barra).toHaveAttribute("data-fase", "en_curso", { timeout: 15_000 });
         await barra.getByRole("button", { name: "Colgar" }).click();
         await expect.poll(() => sip.de("BYE").length).toBe(1);
+    });
+
+    test("desde un ticket de otro servidor Argos: la llamada queda en ese ticket", async ({ page }) => {
+        const { api, sip } = await abrir(page, "/tickets");
+        await listo(page, sip);
+        const t = api.tickets.find((x) => x.id === 5);
+        if (!t) throw new Error("falta el ticket 5");
+        const copia = copiaExterna(JUAN_SUR, 8771, new Date().toISOString());
+        Object.assign(t, { clienteId: null, servicioId: null, soloAtencion: true, clienteExterno: copia, contacto: { nombre: copia.nombre, telefono: copia.telefono, correo: copia.correo, verificado: true } });
+        delete t.datosArgos;
+        await page.goto("/tickets/5");
+        await listo(page, sip);
+        await page.getByTestId("ficha-externa").getByRole("button", { name: "Llamar" }).click();
+        // El número lo pone el servidor con la copia: el panel no lo manda.
+        await expect.poll(() => api.telefono.recibido.llamadas).toEqual([{ ticketId: 5, telefono: "principal" }]);
+        await esperarSinDesbordes(page);
     });
 
     test("marcar con el teclado: solo Guatemala y extensiones", async ({ page }) => {
