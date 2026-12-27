@@ -1682,12 +1682,12 @@ func TestDirectorioCorreosDelTicketExterno(t *testing.T) {
 }
 
 // correoDe deja un correo de un remitente en un buzón de la empresa 1 y lo procesa de verdad.
-func (x *entornoDir) correoDe(buzon int64, de, nombre, asunto string, verificado bool) (resultado string, ticket int64) {
+func (x *entornoDir) correoDe(buzon int64, de, nombre, asunto string, verificado bool, hilo ...string) (resultado string, ticket int64) {
 	x.t.Helper()
 	bg := context.Background()
 	id := pruebas.Unico()
-	if _, err := x.pool.Exec(bg, `INSERT INTO soporte.correos_entrantes (buzon_id, empresa_id, message_id, uid_validity, uid, remitente, remitente_nombre, asunto, cuerpo, verificado)
-		VALUES ($1, 1, $2, 1, (SELECT count(*) + 1 FROM soporte.correos_entrantes WHERE buzon_id = $1), $3, $4, $5, 'Volvió a fallar', $6)`, buzon, id, de, nombre, asunto, verificado); err != nil {
+	if _, err := x.pool.Exec(bg, `INSERT INTO soporte.correos_entrantes (buzon_id, empresa_id, message_id, uid_validity, uid, remitente, remitente_nombre, asunto, cuerpo, verificado, in_reply_to)
+		VALUES ($1, 1, $2, 1, (SELECT count(*) + 1 FROM soporte.correos_entrantes WHERE buzon_id = $1), $3, $4, $5, 'Volvió a fallar', $6, nullif($7, ''))`, buzon, id, de, nombre, asunto, verificado, strings.Join(hilo, "")); err != nil {
 		x.t.Fatal(err)
 	}
 	if _, err := x.sop.ProcesarCorreos(pruebas.ContextoSistema(x.pool), buzon); err != nil {
@@ -1773,6 +1773,22 @@ func TestDirectorioRespuestaPorCorreoAlCerrado(t *testing.T) {
 		}
 	}
 
+	// Por el hilo y sin asunto: Iris no pone la dirección en el que inventa.
+	hilo := pruebas.Unico()
+	if _, err := x.pool.Exec(context.Background(), `WITH m AS (INSERT INTO soporte.ticket_mensajes (ticket_id, empresa_id, publico, autor_tipo, autor_nombre, canal, cuerpo)
+		VALUES ($2, 1, true, 'usuario', 'Ana', 'panel', 'Hola') RETURNING id)
+		INSERT INTO soporte.correos_salientes (buzon_id, empresa_id, ticket_id, mensaje_id, message_id, destinatario, asunto, estado)
+		SELECT $1, 1, $2, m.id, $3, $4, 'Caso', 'enviado' FROM m`, buzon, id, hilo, suyo); err != nil {
+		t.Fatal(err)
+	}
+	r, sinAsunto := x.correoDe(buzon, suyo, "Pedro Firmante", "", true, hilo)
+	if r != "ticket_creado" || x.contar("SELECT count(*) FROM soporte.tickets WHERE id = $1 AND cliente_externo AND asunto = 'Seguimiento de ' || $2", sinAsunto, numero) != 1 {
+		t.Errorf("sin asunto: %s %d", r, sinAsunto)
+	}
+	if todo := x.consultarTexto("SELECT coalesce(string_agg(a::text, ' '), '') FROM auditoria.acciones a WHERE id > $1", x.base); strings.Contains(todo, suyo) {
+		t.Error("la dirección quedó en la auditoría")
+	}
+
 	// Sin verificar, u otra persona que pone el número: no se le cuelga la ficha de nadie.
 	for _, c := range []struct {
 		de         string
@@ -1792,6 +1808,9 @@ func TestDirectorioRespuestaPorCorreoAlCerrado(t *testing.T) {
 	}
 	if n := x.contar("SELECT count(*) FROM soporte.ticket_cliente_externo e JOIN soporte.tickets t ON t.id = e.ticket_id WHERE t.id = $1 AND e.anonimizado_en IS NOT NULL AND t.contacto_nombre IS NULL AND t.contacto_correo IS NULL", nuevo); n != 1 {
 		t.Error("el seguimiento no se anonimizó")
+	}
+	if n := x.contar("SELECT count(*) FROM soporte.tickets WHERE id = $1 AND contacto_correo IS NULL AND strpos(to_jsonb(tickets)::text, $2) = 0", sinAsunto, suyo); n != 1 {
+		t.Error("la dirección sigue en el seguimiento sin asunto")
 	}
 	const aMano = "contacto.a.mano@example.com"
 	if _, err := x.pool.Exec(context.Background(), "UPDATE soporte.tickets SET contacto_correo = $2 WHERE id = $1", id, aMano); err != nil {

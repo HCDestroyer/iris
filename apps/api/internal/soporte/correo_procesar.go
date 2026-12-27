@@ -320,18 +320,23 @@ func (m *Modulo) ticketDesdeCorreo(ctx context.Context, t *auditoria.Tx, q *sopo
 	if e.RemitenteNombre != "" {
 		contacto.Nombre = ptr(correo.Recortar(e.RemitenteNombre, 120))
 	}
+	asunto := asuntoDelCorreo(e)
 	seguimiento, err := externoDelCerrado(ctx, q, cerrado, e)
 	if err != nil {
 		return ResultadoProcesarCorreo{}, err
 	}
 	if seguimiento != nil {
+		if len([]rune(strings.TrimSpace(e.Asunto))) < 3 {
+			// Sin asunto, Iris no escribe la dirección: ni el asunto ni la auditoría se borran al anonimizar.
+			asunto = "Seguimiento de " + cerrado.Numero
+		}
 		// El contacto del cerrado, no el nombre que trae el correo: así, si su servidor dice que ya no
 		// existe, la anonimización reconoce lo que se copió de la ficha.
 		contacto = &EntradaContacto{Nombre: cerrado.ContactoNombre, Telefono: cerrado.ContactoTelefono, Correo: cerrado.ContactoCorreo}
 	}
 	tk, err := m.CrearTicket.Ejecutar(ctx, EntradaCrearTicket{
 		EmpresaID: b.EmpresaID, CategoriaID: b.CategoriaID, Prioridad: b.Prioridad, Origen: "correo",
-		Asunto: asuntoDelCorreo(e), Contacto: contacto, seguimiento: seguimiento,
+		Asunto: asunto, Contacto: contacto, seguimiento: seguimiento,
 	})
 	if err != nil {
 		return ResultadoProcesarCorreo{}, err
