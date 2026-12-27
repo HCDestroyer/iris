@@ -19,7 +19,7 @@
 | Robustez e idempotencia | 100 % | 7 | 0 | 0 |
 | Asistente que vende | 100 % | 3 | 0 | 0 |
 | Mapa y rutas | 100 % | 10 | 0 | 0 |
-| Clientes de otros Argos (directorio) | 85 % | 11 | 2 | 1 |
+| Clientes de otros Argos (directorio) | 79 % | 11 | 2 | 1 |
 | Auditoría de seguridad | 100 % | 10 | 0 | 0 |
 | Pendientes del PM | — | — | — | 8 |
 
