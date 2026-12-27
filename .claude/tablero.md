@@ -176,8 +176,8 @@ Propuesta: rama `agente/directorio-clientes`, `.claude/integration/propuestas/di
 | ✅ | Contrato 0.20.1: `cliente_fuera_de_empresa` y segunda prueba real (argos-isp#530) | #462 | agente-mapa |
 | ✅ | Lo escrito al abrir una pantalla se perdía al arrancar el chat (hallado en esa prueba) | #461 | agente-mapa |
 | ✅ | Directorio en su propia pantalla del panel (`/directorio`) y fuera de crear ticket (pedido del PM, 26 dic) | #463 | agente-mapa |
-| 🟡 | Una llamada desde un ticket externo queda ligada a ese ticket | — | agente-mapa |
-| 🟡 | Respuesta por correo a un ticket externo cerrado va a ese ticket (no abre uno normal) | — | agente-mapa |
+| 🟡 | Una llamada desde un ticket externo queda ligada a ese ticket | #466 | agente-mapa |
+| ✅ | Respuesta por correo a un ticket externo cerrado: abre un seguimiento del mismo cliente (cerrado es final, como los locales) | #465 | agente-mapa |
 | ⬜ | Encenderlo en producción: Iris ≥ 0.59.0, Argos ≥ 1.49.1 primero en los servidores dueños y sus pantallas de configuración | — | — |
 
 ## Pendientes del PM
