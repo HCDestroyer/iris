@@ -438,7 +438,8 @@ func (m *Modulo) centralitaMarca(ctx context.Context, t *auditoria.Tx, q *mensaj
 			return true, nil
 		}
 		// Desde un ticket externo y ya cerrada (o anonimizada): no se crea otra fila, que por el número
-		// quedaría a nombre de un cliente de este Argos.
+		// quedaría a nombre de un cliente de este Argos. Sin número no se sabe cuál era: en esos 2 minutos no se
+		// registra ninguna otra saliente de la extensión hecha fuera de Iris.
 		externa, err := q.LlamadaExternaReciente(ctx, mensajeriabd.LlamadaExternaRecienteParams{CentralitaID: c.ID, Extension: x.Extension, Numero: h.numero,
 			Desde: ahora.Add(-2 * time.Minute)})
 		if err != nil || externa {

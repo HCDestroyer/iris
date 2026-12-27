@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-	"time"
 )
 
 // Un ticket de un cliente de otro servidor Argos (contrato 0.20.0 §16) no se junta con una llamada de un
@@ -108,25 +107,20 @@ func TestTelefonoTicketExternoAvisoTardio(t *testing.T) {
 		VALUES (1, 'media', 'panel', 'De otro servidor', now(), true, $1) RETURNING id`, movil).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	marca := func(linkedid, numero string) {
-		b.ami.Emitir("Event", "DialBegin", "Channel", "PJSIP/201-1", "DestChannel", "PJSIP/troncal-2", "DestExten", "9"+numero, "Linkedid", linkedid)
+	marca := func(ext, linkedid, numero string) {
+		b.ami.Emitir("Event", "DialBegin", "Channel", "PJSIP/"+ext+"-1", "DestChannel", "PJSIP/troncal-2", "DestExten", "9"+numero, "Linkedid", linkedid)
 	}
 	for i, cambio := range []string{"estado = 'perdida', terminada_en = now()", "numero = ''"} {
 		r := b.api(b.agente, http.MethodPost, "/telefono/llamar", map[string]any{"ticketId": id})
 		b.exigir(r, http.StatusCreated)
 		b.sql(`UPDATE mensajeria.llamadas SET `+cambio+` WHERE id = $1`, r.cuerpo["llamada"].(map[string]any)["id"])
 		tardio, testigo := fmt.Sprintf("1900.%d1", i), fmt.Sprintf("1900.%d2", i)
-		marca(tardio, movil)
-		// El testigo entra después: cuando ya está, el tardío se procesó.
+		marca("201", tardio, movil)
+		// El testigo entra después y desde otra extensión: cuando ya está, el tardío se procesó.
 		otro := movilUnico()
 		b.clienteConMovil(otro, "Testigo")
-		if i == 1 {
-			// Con el número ya borrado, durante 2 minutos no se sabe cuál era: lo de esa extensión no se registra.
-			time.Sleep(300 * time.Millisecond)
-		} else {
-			marca(testigo, otro)
-			b.hasta(func() bool { return b.cuantas(testigo) == 1 }, "el testigo no llegó")
-		}
+		marca("205", testigo, otro)
+		b.hasta(func() bool { return b.cuantas(testigo) == 1 }, "el testigo no llegó")
 		if n := b.cuantas(tardio); n != 0 {
 			t.Errorf("%s: se creó otra fila", cambio)
 		}
